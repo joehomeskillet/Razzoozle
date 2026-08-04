@@ -249,8 +249,62 @@ describe("SkeletonPlantView — destroy", () => {
 })
 
 // ---------------------------------------------------------------------------
-// No redraw per idle frame (expensive regression)
+// Pot orientation — rim wider than base, rim at top in pixi +y-down space
+// (regression gate: DISPATCH-WP.md — flb-pot-orientation bug report)
 // ---------------------------------------------------------------------------
+
+describe("SkeletonPlantView — pot orientation", () => {
+  /** Sampled horizontal width of `pot` at fractional depth `frac` (0=top,1=bottom). */
+  function potWidthAt(pot: Graphics, frac: number): number {
+    const b = pot.getLocalBounds()
+    const y = b.y + b.height * frac
+    let minX = Infinity
+    let maxX = -Infinity
+    const step = b.width / 300
+    for (let x = b.x; x <= b.x + b.width; x += step) {
+      if (pot.containsPoint({ x, y } as { x: number; y: number })) {
+        minX = Math.min(minX, x)
+        maxX = Math.max(maxX, x)
+      }
+    }
+    return maxX > minX ? maxX - minX : 0
+  }
+
+  const CHECK_SEEDS = [1, 4242, 777]
+
+  it("has rim wider than base (w@15% > w@85%) for multiple seeds", () => {
+    for (const seed of CHECK_SEEDS) {
+      const plant = makePlant({ seed, reducedMotion: true })
+      plant.setGrowthStage(10)
+      const pot = plant.root.getChildByLabel("plant-pot", true)
+      expect(pot, `seed ${seed}`).toBeInstanceOf(Graphics)
+      if (!(pot instanceof Graphics)) throw new Error("expected Graphics")
+
+      const w15 = potWidthAt(pot, 0.15)
+      const w85 = potWidthAt(pot, 0.85)
+      expect(w15, `seed ${seed} w@15%`).toBeGreaterThan(0)
+      expect(w85, `seed ${seed} w@85%`).toBeGreaterThan(0)
+      expect(w15, `seed ${seed}: rim(15%) wider than base(85%)`).toBeGreaterThan(w85)
+    }
+  })
+
+  it("positions rim at top (smaller pixi-y) in +y-down space for multiple seeds", () => {
+    for (const seed of CHECK_SEEDS) {
+      const plant = makePlant({ seed, reducedMotion: true })
+      plant.setGrowthStage(10)
+      const pot = plant.root.getChildByLabel("plant-pot", true)
+      if (!(pot instanceof Graphics)) throw new Error("expected Graphics")
+
+      const b = pot.getLocalBounds()
+      const h = b.height
+      // In pixi +y-down: rim at minY (small y = top), foot near maxY (large y = bottom).
+      // Assert rim is visibly above the vertical midpoint of the pot.
+      expect(b.y, `seed ${seed}: rim minY`).toBeLessThan(b.y + h * 0.5)
+      // Assert base is visibly below the midpoint.
+      expect(b.y + h, `seed ${seed}: base maxY`).toBeGreaterThan(b.y + h * 0.5)
+    }
+  })
+})
 
 describe("SkeletonPlantView — no idle redraw", () => {
   it("does not call Graphics.clear during idle updates after the stage settles", () => {
