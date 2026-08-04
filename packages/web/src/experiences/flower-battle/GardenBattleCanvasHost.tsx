@@ -44,6 +44,7 @@ import {
 } from "./FlowerEventBubble"
 import { FlowerGardenScene } from "./FlowerGardenScene"
 import { GardenTeamOverlay } from "./GardenTeamOverlay"
+import type { FlowerBattleTeamState } from "./flower-battle-scene.types"
 import type {
   GardenBattleCanvasHostProps,
   GardenE2EProbeHandle,
@@ -308,7 +309,7 @@ export function GardenBattleCanvasHost({
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const hostRef = useRef<HTMLDivElement | null>(null)
   const disposeRef = useRef<(() => void) | undefined>(undefined)
-  const teamSnapshotRef = useRef<FlowerBattleCanvasHostProps["teams"]>([])
+  const teamSnapshotRef = useRef<GardenBattleCanvasHostProps["teams"]>([])
   const [app, setApp] = useState<Application | null>(null)
   const [scene, setScene] = useState<GardenScene | null>(null)
   const [isReady, setIsReady] = useState(false)
@@ -354,7 +355,7 @@ export function GardenBattleCanvasHost({
   // empty packets blanking HUD cards while Pixi/overlay re-anchor.
   useEffect(() => {
     if (teams.length <= 0) return
-    teamSnapshotRef.current = teams.map((team) => ({
+    teamSnapshotRef.current = teams.map((team: FlowerBattleTeamState) => ({
       ...team,
     }))
   }, [teams])
@@ -485,7 +486,7 @@ export function GardenBattleCanvasHost({
   useEffect(() => {
     if (!scene || typeof scene.updateSnapshot !== "function") return
     scene.updateSnapshot({
-      teams: renderedTeams.map((team) => ({
+      teams: renderedTeams.map((team: FlowerBattleTeamState) => ({
         name: team.name,
         growthStage: team.growthStage,
       })),

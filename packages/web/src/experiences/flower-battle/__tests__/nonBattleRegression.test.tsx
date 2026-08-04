@@ -5,7 +5,7 @@ import { STATUS } from "@razzoozle/common/types/game/status"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { defaultValue?: string }) =>
+    t: (key: string, options?: { defaultValue?: string }): string =>
       options?.defaultValue ?? key,
   }),
 }))

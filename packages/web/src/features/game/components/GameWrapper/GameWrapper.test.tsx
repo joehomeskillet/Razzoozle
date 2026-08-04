@@ -10,7 +10,7 @@ const socketState = vi.hoisted(() => ({ isConnected: true }))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { defaultValue?: string }) =>
+    t: (key: string, options?: { defaultValue?: string }): string =>
       options?.defaultValue ?? key,
   }),
 }))

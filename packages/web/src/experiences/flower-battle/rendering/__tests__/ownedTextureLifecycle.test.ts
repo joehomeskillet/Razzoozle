@@ -43,6 +43,15 @@ function makeLoaded(release?: () => void): GardenSceneLoadedAssets {
     plantHeads: {},
     plantBody: {},
     plantVariants: null,
+    atmosphere: {
+      birdUp: null,
+      birdDown: null,
+      windLeaves: [],
+      mote: null,
+      pollen: null,
+      sparkle: null,
+      ring: null,
+    },
     texturesByAlias: {},
     diagnostics: {
       requiredAliases: [],
