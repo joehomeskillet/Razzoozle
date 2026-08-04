@@ -171,6 +171,27 @@ describe("GardenEggController", () => {
     expect(yolk.children.length).toBe(0)
   })
 
+  it("C2: destroy() releases the baked egg / shard / yolk textures (no GPU leak)", () => {
+    const { c } = makeEggController()
+    const internals = c as unknown as {
+      eggTexture: { destroyed: boolean }
+      yolkTexture: { destroyed: boolean }
+      miniYolkTextures: Array<{ destroyed: boolean }>
+      shardTextures: Array<{ destroyed: boolean }>
+    }
+    expect(internals.eggTexture.destroyed).toBe(false)
+    expect(internals.yolkTexture.destroyed).toBe(false)
+    expect(internals.miniYolkTextures.length).toBeGreaterThan(0)
+    for (const t of internals.miniYolkTextures) expect(t.destroyed).toBe(false)
+    expect(internals.shardTextures.length).toBeGreaterThan(0)
+    for (const t of internals.shardTextures) expect(t.destroyed).toBe(false)
+    c.destroy()
+    expect(internals.eggTexture.destroyed).toBe(true)
+    expect(internals.yolkTexture.destroyed).toBe(true)
+    for (const t of internals.miniYolkTextures) expect(t.destroyed).toBe(true)
+    for (const t of internals.shardTextures) expect(t.destroyed).toBe(true)
+  })
+
   it("shell pieces and yolk splats fade out over their duration", () => {
     const { c } = makeEggController()
     c.spawn(120, 0)
