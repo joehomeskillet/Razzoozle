@@ -124,8 +124,6 @@ export class GardenBirdController {
    * back-compat with pre-FU-I callers. Both are accepted in the constructor.
    */
   private readonly skyLifeForeground: Container
-  /** Deprecated back-compat alias of `skyLifeForeground`. */
-  private readonly skyLife: Container
   private readonly pool: BirdSlot[] = []
   private readonly spawnIntervalRangeMs: readonly [number, number]
   private readonly firstSpawnRangeMs: readonly [number, number]
@@ -158,7 +156,6 @@ export class GardenBirdController {
       )
     }
     this.skyLifeForeground = foreground
-    this.skyLife = foreground
     this.birdTextures = options.birdTextures ?? null
     this.safeZones = options.safeZones ?? []
     this.sunPosition = options.sunPosition ?? null
