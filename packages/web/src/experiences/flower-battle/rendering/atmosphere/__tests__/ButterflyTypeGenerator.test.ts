@@ -24,9 +24,11 @@ import {
   BUTTERFLY_TYPES,
 } from "../ButterflyTypeGenerator"
 import {
+  acquireButterflyTextures,
   bakeButterflyTextures,
   clearButterflyTextureCache,
   getButterflyTextureCacheSource,
+  releaseButterflyTextures,
 } from "../ButterflyTypeBake"
 import {
   BUTTERFLY_FLAP_FREQ_RANGE,
@@ -139,6 +141,49 @@ describe("ButterflyTypeGenerator (FU-Q)", () => {
     for (const config of BUTTERFLY_TYPES) {
       expect(sourceMap.get(config.id)).toBe("renderer")
     }
+  })
+
+  it("refcount: textures survive one consumer's release, freed by the last (C4)", () => {
+    const upTex = Texture.from(
+      { resource: new Uint8Array(36 * 28 * 4), width: 36, height: 28 },
+      true,
+    )
+    const downTex = Texture.from(
+      { resource: new Uint8Array(36 * 28 * 4), width: 36, height: 28 },
+      true,
+    )
+    clearButterflyTextureCache()
+    const renderer = {
+      generateTexture(_g: Container, label: string): Texture {
+        return label === "up" ? upTex : downTex
+      },
+    }
+    const baked = bakeButterflyTextures(renderer)
+    const typeIds = BUTTERFLY_TYPES.map((c) => c.id)
+    // Grab the entry before any release — `baked` is the live cache and
+    // the last release removes the entry.
+    const probe = baked.get(0)!
+
+    // Two consumers (e.g. two GardenButterflyController instances)
+    // hold the shared bake cache.
+    acquireButterflyTextures(typeIds)
+    acquireButterflyTextures(typeIds)
+
+    // First consumer goes away — the second still holds, so the
+    // textures must live on.
+    releaseButterflyTextures(typeIds)
+    expect(getButterflyTextureCacheSource().size).toBe(8)
+    expect(probe.up.destroyed).toBe(false)
+    expect(probe.down.destroyed).toBe(false)
+
+    // Second consumer goes away — last release empties the cache and
+    // frees the owned textures.
+    releaseButterflyTextures(typeIds)
+    expect(getButterflyTextureCacheSource().size).toBe(0)
+    expect(probe.up.destroyed).toBe(true)
+    expect(probe.down.destroyed).toBe(true)
+
+    clearButterflyTextureCache()
   })
 
   it("BUTTERFLY_TYPES is frozen from the consumer's perspective", () => {
