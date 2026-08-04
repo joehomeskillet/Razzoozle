@@ -469,19 +469,58 @@ export function isRasterUrl(url: string): boolean {
 }
 
 /**
- * Load a PNG/JPEG URL into a Pixi Texture, 2× upscaling small sources so
- * mid-ground props (Kenney trees ~128px) stay soft rather than blocky.
+ * Expected max on-screen size (logical px, longest side) for raster aliases
+ * whose display footprint is known and verified against the sprite code that
+ * places them. Only aliases listed here get a target-size-aware upscale
+ * decision (see `rasterUpscaleFactor`); every other raster alias keeps the
+ * original flat "source below 512px -> 2x" rule so untouched props never
+ * regress.
+ */
+const RASTER_MAX_DISPLAY_SIZE: Partial<Record<GardenSceneAssetAlias, number>> = {
+  // Distant flock birds render at BIRD_SCALE_RANGE [0.14, 0.21] of the
+  // 259x146 source (~36-54 logical px, garden-atmosphere.constants.ts) --
+  // well under the source resolution even at 2x DPR, so upscaling only
+  // wastes canvas memory without any visible sharpness gain.
+  env_bird_distant_wings_up: 54,
+  env_bird_distant_wings_down: 54,
+}
+
+/** Typical device pixel ratio budgeted for target-size-aware upscaling. */
+const TYPICAL_DPR = 2
+
+/**
+ * Decide the canvas upscale factor for a raster source.
+ * - Alias has a known `RASTER_MAX_DISPLAY_SIZE` entry: upscale only if the
+ *   display size at `TYPICAL_DPR` would exceed the source's longest side.
+ * - No entry (fallback, keeps prior behavior for all untouched props):
+ *   upscale tiny sources 2x so mid-ground props (Kenney trees ~128px) stay
+ *   soft rather than blocky; large sample plates (1024) are left as-is.
+ */
+export function rasterUpscaleFactor(
+  alias: GardenSceneAssetAlias,
+  maxSide: number,
+): 1 | 2 {
+  const expectedDisplaySize = RASTER_MAX_DISPLAY_SIZE[alias]
+  if (expectedDisplaySize != null) {
+    return expectedDisplaySize * TYPICAL_DPR > maxSide ? 2 : 1
+  }
+  return maxSide < 512 ? 2 : 1
+}
+
+/**
+ * Load a PNG/JPEG URL into a Pixi Texture. Upscales small sources 2x so
+ * mid-ground props (Kenney trees ~128px) stay soft rather than blocky, unless
+ * the alias has a known small display footprint (see `rasterUpscaleFactor`).
  */
 export async function loadRasterTexture(
   url: string,
-  _alias: GardenSceneAssetAlias,
+  alias: GardenSceneAssetAlias,
 ): Promise<Texture> {
   const img = await loadHtmlImage(url)
   const iw = Math.max(1, img.naturalWidth || 64)
   const ih = Math.max(1, img.naturalHeight || 64)
   const maxSide = Math.max(iw, ih)
-  // Upscale tiny props; keep large sample plates (1024) as-is.
-  const upscale = maxSide < 512 ? 2 : 1
+  const upscale = rasterUpscaleFactor(alias, maxSide)
   const canvas = document.createElement("canvas")
   canvas.width = iw * upscale
   canvas.height = ih * upscale

@@ -11,6 +11,7 @@ import {
   loadGardenSceneAssets,
   normalizeSvgViewBox,
   parseSvgViewBox,
+  rasterUpscaleFactor,
   targetRasterSize,
 } from "../loadGardenSceneAssets"
 import {
@@ -171,6 +172,31 @@ describe("targetRasterSize", () => {
       height: 56,
     })
     expect(size).toEqual({ width: 256, height: 149 })
+  })
+})
+
+describe("rasterUpscaleFactor", () => {
+  it("skips upscale for an alias with a small known display size", () => {
+    // Bird source is 259x146; RASTER_MAX_DISPLAY_SIZE caps display at 54px,
+    // well under the source even at 2x DPR.
+    expect(rasterUpscaleFactor("env_bird_distant_wings_up", 259)).toBe(1)
+    expect(rasterUpscaleFactor("env_bird_distant_wings_down", 259)).toBe(1)
+  })
+
+  it("falls back to the old below-512px rule for aliases without an entry", () => {
+    expect(rasterUpscaleFactor("bg_sun_glow", 87)).toBe(2)
+    expect(rasterUpscaleFactor("bg_tree_mid_01", 230)).toBe(2)
+  })
+
+  it("still upscales a known-alias source when the target size demands it", () => {
+    // A hypothetical small source under a demanding display target would
+    // still upscale -- exercised here by forcing the source smaller than the
+    // bird's display budget at 2x DPR (54 * 2 = 108).
+    expect(rasterUpscaleFactor("env_bird_distant_wings_up", 90)).toBe(2)
+  })
+
+  it("keeps large sample plates unscaled regardless of alias", () => {
+    expect(rasterUpscaleFactor("bg_cloud_01", 1024)).toBe(1)
   })
 })
 
