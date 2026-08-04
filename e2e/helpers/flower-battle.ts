@@ -36,9 +36,10 @@ export async function ensureExperienceModesEnabled(host: Page) {
   if (checked !== "true") {
     await toggle.click()
   }
-  // Wait for the save to land + the badge row to render (proves the
-  // server-side allow-list was updated with the mode tokens).
-  await expect(host.getByTestId("action-footer-compact")).toBeVisible({
+  // ConfigGameMode auto-saves on toggle (no action footer involved).
+  // The component re-syncs local state from the server echo after a save,
+  // so a persistent aria-checked=true IS the save-landed signal.
+  await expect(toggle).toHaveAttribute("aria-checked", "true", {
     timeout: 15_000,
   })
 }
