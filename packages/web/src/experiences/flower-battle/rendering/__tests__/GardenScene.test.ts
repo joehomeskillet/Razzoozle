@@ -4,7 +4,7 @@
  */
 
 import { Container, Graphics, Sprite, Texture } from "pixi.js"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   registerGardenTextureAlias,
@@ -12,6 +12,7 @@ import {
   type PlantVariantTextures,
 } from "../../assets/loadGardenSceneAssets"
 import type { GardenPixiApplicationHandle } from "../../garden-pixi.types"
+import { GardenGrowthPuffController } from "../atmosphere"
 import { createGardenScene, LAYER_LABELS } from "../GardenScene"
 import type { GardenPalette } from "../gardenPalette"
 import {
@@ -462,6 +463,91 @@ describe("createGardenScene", () => {
 
       scene.destroy()
     })
+  })
+})
+
+describe("WP-PUFF: growth-stage puff wiring", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("mounts smoke/spark inside the plant root — layers.actors stays plant roots only", () => {
+    const app = fakeApp()
+    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+    scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
+
+    // The actors-layer contract other tests rely on (children === plant
+    // roots, `children[i]` addressable, exact length) must stay intact.
+    expect(scene.layers.actors.children).toHaveLength(2)
+    const plantRoot = scene.layers.actors.children[0] as Container
+    expect(plantRoot.label).toBe("actor-plant-0")
+    expect(plantRoot.children[0]!.label).toBe("growth-puff-smoke")
+    expect(plantRoot.children[plantRoot.children.length - 1]!.label).toBe(
+      "growth-puff-spark",
+    )
+
+    scene.destroy()
+  })
+
+  it("fires a full-intensity puff on the very first sprout (0 → 1), never on an unchanged snapshot", () => {
+    const spawnSpy = vi.spyOn(GardenGrowthPuffController.prototype, "spawn")
+    const app = fakeApp()
+    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
+    expect(spawnSpy).not.toHaveBeenCalled()
+
+    // Same growth stage again — no puff, even though updateSnapshot runs.
+    scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
+    expect(spawnSpy).not.toHaveBeenCalled()
+
+    scene.updateSnapshot({ teams: [team("A", 1), team("B", 0)] })
+    expect(spawnSpy).toHaveBeenCalledTimes(1)
+    expect(spawnSpy).toHaveBeenLastCalledWith(0, 0, 1)
+
+    scene.destroy()
+  })
+
+  it("scales intensity by macro-stage change: 1.0 on macro flip / stage-0 start, 0.45 within a macro stage", () => {
+    const spawnSpy = vi.spyOn(GardenGrowthPuffController.prototype, "spawn")
+    const app = fakeApp()
+    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+
+    // 0 -> 1: both "seedling" (plantMacroStageForGrowth <= 1) — full puff
+    // purely via the stage-0 special case (no macro change here).
+    scene.updateSnapshot({ teams: [team("A", 1), team("B", 0)] })
+    expect(spawnSpy).toHaveBeenNthCalledWith(1, 0, 0, 1)
+
+    // 1 -> 3: "seedling" -> "sprout" — macro change, full puff.
+    scene.updateSnapshot({ teams: [team("A", 3), team("B", 0)] })
+    expect(spawnSpy).toHaveBeenNthCalledWith(2, 0, 0, 1)
+
+    // 3 -> 4: still "sprout" — in-macro step, reduced puff.
+    scene.updateSnapshot({ teams: [team("A", 4), team("B", 0)] })
+    expect(spawnSpy).toHaveBeenNthCalledWith(3, 0, 0, 0.45)
+
+    // 4 -> 6: "sprout" -> "bud" — macro change again, full puff.
+    scene.updateSnapshot({ teams: [team("A", 6), team("B", 0)] })
+    expect(spawnSpy).toHaveBeenNthCalledWith(4, 0, 0, 1)
+
+    expect(spawnSpy).toHaveBeenCalledTimes(4)
+    scene.destroy()
+  })
+
+  it("survives repeated grow/shrink cycles and idempotent destroy without throwing", () => {
+    const app = fakeApp()
+    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({
+      teams: [team("A", 1), team("B", 2), team("C", 3)],
+    })
+    scene.updateSnapshot({ teams: [team("A", 4)] })
+    scene.updateSnapshot({
+      teams: [team("A", 5), team("B", 6), team("C", 7), team("D", 8)],
+    })
+
+    expect(() => scene.destroy()).not.toThrow()
+    expect(() => scene.destroy()).not.toThrow()
   })
 })
 

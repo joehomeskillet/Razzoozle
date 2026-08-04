@@ -31,6 +31,7 @@ import type {
 } from "../garden-pixi.types"
 import {
   gardenAssetAliasForTexture,
+  plantMacroStageForGrowth,
   TEAM_PLANT_KEYS,
 } from "../assets/loadGardenSceneAssets"
 import { AssetPlantView } from "./AssetPlantView"
@@ -74,7 +75,7 @@ import type {
   BoundGardenAtmosphere,
   CreateGardenAtmosphereOptions,
 } from "./atmosphere"
-import { createGardenAtmosphere } from "./atmosphere"
+import { createGardenAtmosphere, GardenGrowthPuffController } from "./atmosphere"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
 import type { GardenButterflyRenderer } from "./atmosphere/GardenButterflyController"
 
@@ -409,14 +410,14 @@ export function createGardenScene(
         spr.scale.x = 1 + stretch
       }
     }
-    // Atmosphere drives wind / birds / motes / gust leaves off the SAME
-    // ticker. Delta clamped to [0, 50] ms per the brief.
+    // Atmosphere + growth-puff pools drive off the SAME ticker delta,
+    // clamped to [0, 50] ms per the atmosphere brief.
+    const deltaMs = Math.min(50, Math.max(0, ticker.deltaTime * (1000 / 60)))
     if (atmosphere) {
-      const deltaMs = Math.min(
-        50,
-        Math.max(0, ticker.deltaTime * (1000 / 60)),
-      )
       atmosphere.update(deltaMs)
+    }
+    for (const puff of growthPuffs) {
+      puff.update(deltaMs)
     }
     // Drive per-plant stage transitions (AssetPlantView only; no-op otherwise).
     for (const plant of plants) {
@@ -439,6 +440,13 @@ export function createGardenScene(
   // Union: AssetPlantView when Fluent variants are available, else DummyPlantView.
   type PlantView = DummyPlantView | AssetPlantView
   const plants: PlantView[] = []
+  // Growth-stage puff (WP-PUFF wiring): one controller per plant slot,
+  // mounted directly inside that plant's own root (see mountGrowthPuff)
+  // so the smoke/spark pools share the plant's stable, identity-locked
+  // z-order instead of a new scene-wide layer (which would break the
+  // `layers.actors.children === plant roots` contract other tests rely
+  // on). Parallel to `plants` by index.
+  const growthPuffs: GardenGrowthPuffController[] = []
   const teamNames: string[] = []
   // FB-HUD4 (Gartenmodus-Korrektur): the per-plot Pixi team HUD
   // (pill + segmented growth/sun meters) is gone. Per-team compact cards
@@ -499,6 +507,32 @@ export function createGardenScene(
     teamTints = resolveTeamPlotColors(count, resolveThemeTokenColor)
   }
 
+  /**
+   * Mount a growth-stage puff controller directly inside `plant.root`:
+   * smoke as the very first child (behind pot/stem/head), sparks as the
+   * last child (in front of everything). The plant's own children are
+   * only ever added once, in its constructor, so this ordering stays
+   * stable for the plant's whole lifetime. Spawning at local (0, 0)
+   * already lands on the plot anchor, because `plant.root.position` is
+   * kept in sync with `anchors[i]` on every snapshot below — no separate
+   * coordinate is invented here.
+   */
+  function mountGrowthPuff(plant: PlantView): GardenGrowthPuffController {
+    const smokeContainer = new Container()
+    smokeContainer.label = "growth-puff-smoke"
+    const sparkContainer = new Container()
+    sparkContainer.label = "growth-puff-spark"
+    plant.root.addChildAt(smokeContainer, 0)
+    plant.root.addChild(sparkContainer)
+    return new GardenGrowthPuffController({
+      smokeContainer,
+      sparkContainer,
+      smokeTint: palette.cloud,
+      sparkTint: palette.sun,
+      reducedMotion: prefersReducedMotion,
+    })
+  }
+
   function rebuildPlotsForCount(teamCount: number): void {
     const nextAnchors = computePlotAnchors(
       teamCount,
@@ -536,6 +570,10 @@ export function createGardenScene(
     // Grow/shrink plant views while reusing existing instances by index.
     while (plants.length > teamCount) {
       const removed = plants.pop()
+      // Tear the puff down before its host plant so it never keeps a
+      // dangling pool reference into a container that's about to be
+      // destroyed as part of `plant.destroy()`.
+      growthPuffs.pop()?.destroy()
       removed?.destroy()
     }
     while (teamNames.length > teamCount) {
@@ -571,6 +609,7 @@ export function createGardenScene(
         })
       }
       plants.push(plant)
+      growthPuffs.push(mountGrowthPuff(plant))
       // SDD §30 probe-v3: per-plant team name parallel to the actorPlants
       // array; defaults to "" until the next updateSnapshot applies a name.
       teamNames.push("")
@@ -754,7 +793,23 @@ export function createGardenScene(
       for (let i = 0; i < plants.length; i += 1) {
         const team = teams[i]
         const plant = plants[i]!
-        plant.setGrowthStage(team?.growthStage ?? 0)
+        const nextGrowth = team?.growthStage ?? 0
+        const prevGrowth = plant.getGrowthStage()
+        plant.setGrowthStage(nextGrowth)
+        // WP-PUFF wiring: fire the smoke+spark burst only on a REAL stage
+        // change (never on every snapshot). Full intensity (1.0) on a
+        // macro-stage change (plantMacroStageForGrowth flips) or on the
+        // very first sprout (stage 0 → anything, e.g. 0 → 1, which maps
+        // to the same "seedling" macro stage and would otherwise miss
+        // the macro check); a smaller in-between-macro step (e.g. 3 → 4,
+        // still "sprout") gets the reduced 0.45 puff.
+        if (nextGrowth !== prevGrowth) {
+          const nextMacro = plantMacroStageForGrowth(nextGrowth)
+          const prevMacro = plantMacroStageForGrowth(prevGrowth)
+          const intensity =
+            prevGrowth === 0 || nextMacro !== prevMacro ? 1 : 0.45
+          growthPuffs[i]?.spawn(0, 0, intensity)
+        }
         // SDD §30 probe-v3: record the team name bound to this plant slot
         // so the E2E identity carries the normalized team identity, not
         // just a positional index. teamNames follows the snapshot team
@@ -790,6 +845,12 @@ export function createGardenScene(
       if (typeof stageHost.ticker?.remove === "function") {
         stageHost.ticker.remove(onTick)
       }
+      // Growth puffs are nested inside their plant's root — tear them
+      // down first so `plant.destroy()` never races a pool it still owns.
+      for (const puff of growthPuffs) {
+        puff.destroy()
+      }
+      growthPuffs.length = 0
       for (const plant of plants) {
         plant.destroy()
       }
