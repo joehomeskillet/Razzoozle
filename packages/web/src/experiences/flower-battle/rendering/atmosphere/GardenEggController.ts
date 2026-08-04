@@ -86,8 +86,6 @@ const YOLK_TINT = 0xf4a261
 const YOLK_OUTLINE = 0xd97a3a
 const YOLK_TEXTURE_SEED = 0xe995
 
-const EGG_TINT_HEX = hexToCssColor(EGG_TINT)
-const EGG_OUTLINE_HEX = hexToCssColor(EGG_OUTLINE)
 const YOLK_TINT_HEX = hexToCssColor(YOLK_TINT)
 const YOLK_OUTLINE_HEX = hexToCssColor(YOLK_OUTLINE)
 
@@ -642,69 +640,6 @@ function textureFromCanvas(canvas: HTMLCanvasElement): Texture {
       }),
     })
   }
-}
-
-function createEggCanvas(
-  size: number,
-  fill: number,
-  stroke: number,
-  lineWidth: number,
-  inset: number,
-): HTMLCanvasElement {
-  const canvas = document.createElement("canvas")
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext("2d")
-  if (!ctx) return canvas
-  ctx.fillStyle = hexToCssColor(fill)
-  ctx.fillRect(0, 0, size, size)
-  ctx.lineWidth = lineWidth
-  ctx.strokeStyle = hexToCssColor(stroke)
-  ctx.strokeRect(inset, inset, size - inset * 2, size - inset * 2)
-  return canvas
-}
-
-function createCubistEggCanvas(
-  size: number,
-  fill: number,
-  stroke: number,
-  lineWidth: number,
-): HTMLCanvasElement {
-  const canvas = document.createElement("canvas")
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext("2d")
-  if (!ctx) return canvas
-  const cx = size / 2
-  const cy = size / 2
-  const baseR = 7
-  const points = 10
-  // Fixed phase from canonical seed 0xe995 (FU-V): every egg bake shares
-  // the same facet wobble so the silhouette is deterministic across
-  // spawns and controller instances.
-  const facetRng = createSeededRandom(0xe995)
-  const phi = facetRng.range(0, Math.PI * 2)
-  ctx.beginPath()
-  for (let i = 0; i < points; i += 1) {
-    const theta = (i / points) * Math.PI * 2
-    const facet = 0.85 + 0.3 * Math.sin(theta * 3 + phi)
-    const sy = Math.sin(theta)
-    const topPinch = Math.max(0, -sy)
-    const bottomPinch = Math.max(0, sy)
-    const pinch = 1 - topPinch * 0.45 - bottomPinch * 0.3
-    const r = baseR * facet * pinch
-    const x = cx + Math.cos(theta) * r
-    const y = cy + sy * r
-    if (i === 0) ctx.moveTo(x, y)
-    else ctx.lineTo(x, y)
-  }
-  ctx.closePath()
-  ctx.fillStyle = hexToCssColor(fill)
-  ctx.fill()
-  ctx.lineWidth = lineWidth
-  ctx.strokeStyle = hexToCssColor(stroke)
-  ctx.stroke()
-  return canvas
 }
 
 function bufferTexture(

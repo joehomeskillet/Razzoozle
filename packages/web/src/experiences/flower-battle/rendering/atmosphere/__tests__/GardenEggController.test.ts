@@ -9,7 +9,7 @@
  *   - `destroy()` empties every pool and detaches the sprites.
  */
 
-import { Container } from "pixi.js"
+import { Container, Sprite } from "pixi.js"
 import { describe, expect, it } from "vitest"
 
 import { GardenEggController } from "../GardenEggController"
@@ -48,7 +48,7 @@ describe("GardenEggController", () => {
 
   it("bakes the main yolk at 24×9 with a darker amber rim", () => {
     const { c, yolk } = makeEggController()
-    const main = yolk.children[0]!
+    const main = yolk.children[0] as Sprite
     expect(main.texture.source.width).toBe(24)
     expect(main.texture.source.height).toBe(9)
     const resource = main.texture.source.resource as Uint8Array
@@ -64,7 +64,7 @@ describe("GardenEggController", () => {
 
   it("bakes the mini-yolk as a 6×6 irregular amber dot", () => {
     const { c, yolk } = makeEggController()
-    const mini = yolk.children[1]!
+    const mini = yolk.children[1] as Sprite
     expect(mini.texture.source.width).toBe(6)
     expect(mini.texture.source.height).toBe(6)
     const resource = mini.texture.source.resource as Uint8Array
@@ -89,7 +89,7 @@ describe("GardenEggController", () => {
     c.spawn(120, 50)
     const stats = c.getStats()
     expect(stats.activeEggs).toBe(1)
-    const visible = egg.children.filter((s) => s.visible)
+    const visible = egg.children.filter((s) => s.visible) as Sprite[]
     expect(visible.length).toBe(1)
     expect(visible[0]!.visible).toBe(true)
     expect(visible[0]!.alpha).toBe(1)
@@ -323,9 +323,8 @@ describe("GardenEggController", () => {
   it("FU-V (SHARD-V): shard pool is EGG_SHATTER_POOL_SIZE and at least one shard texture source is >= 18 px wide", () => {
     const { c, shatter } = makeEggController()
     expect(shatter.children.length).toBe(EGG_SHATTER_POOL_SIZE)
-    const widths = shatter.children.map(
-      (s) => (s as unknown as { texture: { source: { width: number } } })
-        .texture.source.width,
+    const widths = (shatter.children as Sprite[]).map(
+      (s) => s.texture.source.width,
     )
     expect(Math.max(...widths)).toBeGreaterThanOrEqual(18)
     c.destroy()
