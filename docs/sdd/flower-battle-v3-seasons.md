@@ -608,3 +608,34 @@ Regen/Schnee als parametrisierte Emitter nach dem Muster des §6-Snow-Drift
 (EIN Emitter, Parameter je Art — keine 3 Dateien); Blitz-Bolzen prozedural
 gebacken nach dem Egg-/Puff-Controller-Muster. Alles im bestehenden
 `layer-weather`, Qualitätsstufen und reduced-motion wie §7.
+
+---
+
+## 14. Addendum V1.2 — Finale-Nacht (Owner-Entscheid 2026-08-04 spät)
+
+Die letzten 2–3 Fragen des Spiels kippen in Abenddämmerung/Nacht — als
+Dramaturgie-Zustand, NICHT als Echtzeit-Uhr (bleibt ausgeschlossen) und NICHT
+ans Wetter gekoppelt (Gewitter-Verdunkelung geprüft und verworfen: koppelt
+Stimmung an ein Zufallsereignis statt an die Dramaturgie, deepseek-v4-pro-
+Prüfung). Referenzen: `docs/attachments/2026-08-04/at-ref-*-night-*` und die
+zwei Nacht-Stills im selben Ordner.
+
+**Auslöser:** `current_question_index >= total - 2` (dieselbe rundenbasierte
+Quelle wie der Season-Schedule, kein neuer Zustand im Protokoll nötig — der
+Client kennt total und index bereits).
+
+**Visuals (Paletten- + Emitter-Swap im bestehenden Layer-System):**
+- Himmel → tiefes Navy mit Sternen (statischer Sternen-Layer, kein Funkeln
+  bei reduced-motion), Mondsichel als schlichte Scheibe mit dünner Kontur —
+  ersetzt die Sonne positionsgleich.
+- Wolken → lange lila Schlieren mit hellem Rand (Nacht-Referenz), dünne
+  gedämpfte Kontur, wenige.
+- Grün-Töne → abgedunkelt Richtung Teal (Nacht-Referenz 1), Team-Farben und
+  Pflanzen-Lesbarkeit bleiben unangetastet (Token-Ebene: eigene
+  `--flower-battle-*-night`-Varianten nach dem Muster der Season-Tokens).
+- **Glühwürmchen**: der vorhandene Motes-Emitter in Warm-Gelb mit sanftem
+  Puls — KEIN neuer Controller. Podium/Sieger-Moment bekommt dadurch warme
+  Akzente statt Verdunkelung (Prüfer-Argument, vom Owner übernommen).
+
+**Prioritätsregel:** Finale-Nacht überstimmt Season-Himmel; aktives Wetter
+rendert weiter darüber (Regen in der Nacht ist erlaubt und hübsch).
