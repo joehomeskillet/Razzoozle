@@ -1,13 +1,13 @@
+import { Sprout, Sun } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import { TEAMS, type Team } from "@razzoozle/common/constants"
+import { TEAMS } from "@razzoozle/common/constants"
 import type {
   FlowerBattleEffect,
   FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData,
 } from "@razzoozle/common/types/game/socket"
-import { teamColor } from "@razzoozle/web/features/game/utils/teams"
+import { teamColor, teamDot } from "@razzoozle/web/features/game/utils/teams"
 
-import { FlowerPlant } from "./FlowerPlant"
 import {
   clampGrowthStage,
   GROWTH_STAGE_MAX,
@@ -95,8 +95,8 @@ const clampSunPoints = (value: number): number => {
   return Math.min(MAX_SUN_POINTS, Math.max(0, Math.floor(value)))
 }
 
-// #982 / wp-b813aed8d3fc: maxGrowthStage is a display bound too — clamp it
-// strictly into the plant's 0..10 stage range (never "Blüte 4/99").
+// Issue 982 / wp-b813aed8d3fc: maxGrowthStage is a display bound too — clamp
+// it strictly into the plant's 0..10 stage range (never "Blüte 4/99").
 const clampMaxGrowth = (value: number): number => {
   if (!Number.isFinite(value)) return GROWTH_STAGE_MIN
   return Math.min(
@@ -205,10 +205,17 @@ const resolveFromLegacy = (
   }
 }
 
+/** Shared non-interactive pill chip — icon + short text, never a button look. */
+const CHIP_CLASS =
+  "inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
+
 /**
- * FlowerBattlePlayerStatus — compact team/plant/growth/sun-points status for
- * the mobile player. role="status" + aria-live="polite". Semantic token classes
- * only. Renders FlowerPlant + one icon+text line per active effect kind.
+ * FlowerBattlePlayerStatus — compact in-client HUD strip for the mobile
+ * player (WP-flb-hud-integrate): team dot + name, then small non-interactive
+ * pills for growth and sun points. role="status" + aria-live="polite". A
+ * single sr-only sentence carries the full accessible summary; the visible
+ * pills stay lightweight (icon + number) and hide themselves once their
+ * value is zero so the strip never shows empty state.
  */
 export function FlowerBattlePlayerStatus(props: FlowerBattlePlayerStatusProps) {
   const { t } = useTranslation("game")
@@ -221,78 +228,113 @@ export function FlowerBattlePlayerStatus(props: FlowerBattlePlayerStatusProps) {
     ? resolveFromLegacy(props)
     : resolveFromStatus(props.status)
 
-  const plantTeam: Team | undefined = isTeamColorKey(view.teamId)
-    ? view.teamId
-    : undefined
-  // #982 / wp-b813aed8d3fc: teamColor() is only defined for known colour
-  // keys. An unknown team id stays semantically neutral (surface + ink) —
-  // never the raw gray teamColor fallback classes.
-  const colors = isTeamColorKey(view.teamId)
-    ? teamColor(view.teamId)
-    : { bg: "", text: "text-ink" }
+  // Issue 982 / wp-b813aed8d3fc: teamColor()/teamDot() are only defined for
+  // known colour keys. An unknown team id stays semantically neutral (ink
+  // text, no dot) — never the raw gray teamColor fallback classes.
+  const teamKey = isTeamColorKey(view.teamId) ? view.teamId : null
+  const dotClass = teamKey ? teamDot(teamKey) : undefined
+  const colors = teamKey ? teamColor(teamKey) : { text: "text-ink" }
 
   // Human team label only: legacy explicit name, or i18n for known colour keys.
   // Never surface raw wire teamId ("green") as the visible team name (WP-946-C3).
   const displayTeamName = (() => {
     if (view.teamName) return view.teamName
-    if (!isTeamColorKey(view.teamId)) return null
-    return t(`teams.${view.teamId}`, {
-      defaultValue: TEAM_LABEL_DEFAULTS[view.teamId],
+    if (!teamKey) return null
+    return t(`teams.${teamKey}`, {
+      defaultValue: TEAM_LABEL_DEFAULTS[teamKey],
     })
   })()
 
-  const header = displayTeamName
-    ? t("flowerBattlePlayerStatus.header", {
+  // Single clean sentence for the aria-live announcement — always carries the
+  // full growth/sun numbers, even when the matching pill below is hidden.
+  const srSummary = displayTeamName
+    ? t("flowerBattlePlayerStatus.srSummary", {
         defaultValue:
-          "Team {{teamName}} · Blüte {{growthStage}}/{{maxGrowthStage}} · ☀ {{sunPoints}}/{{maxSunPoints}}",
+          "Team {{teamName}}. Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}. Sonnen {{sunPoints}} von {{maxSunPoints}}.",
         teamName: displayTeamName,
         growthStage: view.growthStage,
         maxGrowthStage: view.maxGrowthStage,
         sunPoints: view.sunPoints,
         maxSunPoints: MAX_SUN_POINTS,
       })
-    : t("flowerBattlePlayerStatus.headerNeutral", {
+    : t("flowerBattlePlayerStatus.srSummaryNeutral", {
         defaultValue:
-          "Blüte {{growthStage}}/{{maxGrowthStage}} · ☀ {{sunPoints}}/{{maxSunPoints}}",
+          "Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}. Sonnen {{sunPoints}} von {{maxSunPoints}}.",
         growthStage: view.growthStage,
         maxGrowthStage: view.maxGrowthStage,
         sunPoints: view.sunPoints,
         maxSunPoints: MAX_SUN_POINTS,
       })
 
+  const growthLabel = t("flowerBattlePlayerStatus.growthLabel", {
+    defaultValue: "Blüte",
+  })
+
+  // Nothing grown / no sun yet → hide the pill instead of showing "0/x"
+  // clutter. The sr-only sentence above still announces the zero state.
+  const showGrowthPill = view.growthStage > 0
+  const showSunPill = view.sunPoints > 0
+
   return (
     <div
       data-testid="flower-battle-player-status"
       role="status"
       aria-live="polite"
-      className={`border-line bg-surface-2 flex items-center gap-2 rounded-2xl border px-3 py-2 ${colors.bg}`.trim()}
+      className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1"
     >
-      <div
-        className="h-14 w-10 shrink-0"
-        data-testid="flower-battle-player-status-plant"
-      >
-        <FlowerPlant
-          growthStage={view.growthStage}
-          variant="round"
-          teamColor={plantTeam}
-        />
-      </div>
-      <div className="flex min-w-0 flex-col gap-1">
-        <p className={`text-sm font-semibold ${colors.text}`}>{header}</p>
-        {view.effectKinds.map((kind) => {
-          const meta = EFFECT_META[kind]
-          return (
-            <p
-              key={kind}
-              data-testid={meta.testId}
-              data-effect-kind={kind}
-              className="text-ink-subtle text-xs"
-            >
-              {t(meta.i18nKey, { defaultValue: meta.defaultValue })}
-            </p>
-          )
-        })}
-      </div>
+      <span className="sr-only">{srSummary}</span>
+
+      {displayTeamName && (
+        <span className="flex min-w-0 shrink items-center gap-1.5">
+          {dotClass && (
+            <span
+              aria-hidden="true"
+              data-testid="flower-battle-player-status-dot"
+              className={`size-2.5 shrink-0 rounded-full ${dotClass}`}
+            />
+          )}
+          <span
+            className={`min-w-0 max-w-[8rem] truncate text-sm font-semibold ${colors.text}`}
+            title={displayTeamName}
+          >
+            {displayTeamName}
+          </span>
+        </span>
+      )}
+
+      {showGrowthPill && (
+        <span
+          data-testid="flower-battle-player-status-growth-pill"
+          className={CHIP_CLASS}
+        >
+          <Sprout aria-hidden="true" className="size-3.5 text-ink-subtle" />
+          {growthLabel} {view.growthStage}/{view.maxGrowthStage}
+        </span>
+      )}
+
+      {showSunPill && (
+        <span
+          data-testid="flower-battle-player-status-sun-pill"
+          className={CHIP_CLASS}
+        >
+          <Sun aria-hidden="true" className="size-3.5 text-accent" />
+          {view.sunPoints}/{MAX_SUN_POINTS}
+        </span>
+      )}
+
+      {view.effectKinds.map((kind) => {
+        const meta = EFFECT_META[kind]
+        return (
+          <span
+            key={kind}
+            data-testid={meta.testId}
+            data-effect-kind={kind}
+            className="inline-flex shrink-0 items-center rounded-full bg-surface px-2 py-0.5 text-xs text-ink-subtle"
+          >
+            {t(meta.i18nKey, { defaultValue: meta.defaultValue })}
+          </span>
+        )
+      })}
     </div>
   )
 }
