@@ -87,7 +87,7 @@ vi.mock("@razzoozle/web/components/Button", () => ({
     "data-testid": dataTestId,
     ...props
   }: {
-    children?: unknown
+    children?: import("react").ReactNode
     "data-testid"?: string
     [key: string]: unknown
   }) => (
