@@ -766,7 +766,7 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
     })
   })
 
-  describe("Fluent AssetPlantView production path", () => {
+  describe("Fluent-gated SkeletonPlantView production path", () => {
     function makeStageTexture(label: string): Texture {
       return new Texture({ source: Texture.WHITE.source, label })
     }
@@ -864,7 +864,7 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
       return { diagnostics, face, pot, variants }
     }
 
-    it("uses AssetPlantView (no Graphics flower) when plantVariants are provided", () => {
+    it("uses SkeletonPlantView (procedural Graphics, no legacy sprite) when plantVariants are provided", () => {
       const app = fakeApp()
       const scene = createGardenScene(app, {
         palette: TEST_PALETTE,
@@ -875,19 +875,25 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
       })
       const identity = scene.getE2EIdentity()
       expect(identity.actorPlants).toHaveLength(4)
-      // AssetPlantView roots use full-colour Sprites, never procedural flowers.
+      // SkeletonPlantView roots draw with plain Graphics (plant-render-contract
+      // Module 3 dropped AssetPlantView's Sprite path entirely), never a
+      // texture Sprite and never DummyPlantView's Graphics-fallback markers.
       for (const plantRoot of identity.actorPlants) {
         const container = plantRoot as Container
         const labels = container.children.map((c) => c.label)
-        expect(labels).toContain("plant-sprite")
-        expect(labels).not.toContain("plant-head-graphics")
+        expect(labels).toContain("plant-stem")
+        expect(labels).toContain("plant-blooms")
+        expect(labels).not.toContain("plant-sprite")
         expect(labels).not.toContain("plant-stem-graphics")
+        expect(container.children.some((c) => c instanceof Sprite)).toBe(
+          false,
+        )
       }
       scene.destroy()
     })
 
-    describe("HQ pot composition wiring", () => {
-      it("mounts pot and body Sprites without face or procedural plant parts", () => {
+    describe("procedural pot/body composition (SkeletonPlantView ignores legacy asset inputs)", () => {
+      it("mounts a procedural pot Graphics, ignores the supplied pot/face textures, and never mounts a Sprite", () => {
         const app = fakeApp()
         const { diagnostics, face, pot, variants } = makeCompositionAssets()
         const scene = createGardenScene(app, {
@@ -903,40 +909,25 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
 
         for (const plantRoot of scene.getE2EIdentity().actorPlants) {
           const root = plantRoot as Container
-          const potSprite = root.getChildByLabel("plant-pot-sprite")
-          const bodySprite = root.getChildByLabel("plant-sprite")
-          const spriteLabels = root.children
-            .filter((child): child is Sprite => child instanceof Sprite)
-            .map((child) => child.label)
+          const potGraphics = root.getChildByLabel("plant-pot")
+          const stemGraphics = root.getChildByLabel("plant-stem")
 
-          // `plant-sprite-outgoing` is the reused crossfade partner: it is
-          // always mounted alongside the pot/body sprites in constructor
-          // order once `reducedMotion` is off (the default here), even
-          // before it ever becomes visible on a macro-stage change.
-          expect(spriteLabels).toEqual([
-            "plant-pot-sprite",
-            "plant-sprite-outgoing",
-            "plant-sprite",
-          ])
-          expect(potSprite).toBeInstanceOf(Sprite)
-          expect(bodySprite).toBeInstanceOf(Sprite)
-          expect((potSprite as Sprite).texture).toBe(pot)
-          expect(potSprite?.visible).toBe(true)
-          expect(root.children.indexOf(potSprite!)).toBeLessThan(
-            root.children.indexOf(bodySprite!),
-          )
-          expect(root.children.some((child) => child instanceof Graphics)).toBe(
+          // `plantBody.pot` / `plantHeads.faceHappy` are AssetPlantView-only
+          // inputs; SkeletonPlantView draws its own procedural pot and never
+          // mounts a Sprite for either, even when both are supplied.
+          expect(potGraphics).toBeInstanceOf(Graphics)
+          expect(stemGraphics).toBeInstanceOf(Graphics)
+          expect(root.children.some((child) => child instanceof Sprite)).toBe(
             false,
           )
           expect(root.getChildByLabel(/face/i, true)).toBeNull()
-          expect(root.getChildByLabel("plant-head-graphics", true)).toBeNull()
-          expect(root.getChildByLabel("plant-stem-graphics", true)).toBeNull()
-          expect(root.getChildByLabel("plant-pot-graphics", true)).toBeNull()
+          expect(root.getChildByLabel("plant-pot-sprite", true)).toBeNull()
+          expect(root.getChildByLabel("plant-sprite", true)).toBeNull()
         }
         scene.destroy()
       })
 
-      it("keeps pot identity and plot anchors stable while the body grows", () => {
+      it("keeps pot Graphics identity and plot anchors stable while the body grows", () => {
         const app = fakeApp()
         const { face, pot, variants } = makeCompositionAssets()
         const scene = createGardenScene(app, {
@@ -952,29 +943,10 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
           x: anchor.x,
           y: anchor.y,
         }))
-        const potSprites = rootsBefore.map((plantRoot) =>
-          (plantRoot as Container).getChildByLabel("plant-pot-sprite"),
+        const potsBefore = rootsBefore.map(
+          (plantRoot) => (plantRoot as Container).getChildByLabel("plant-pot"),
         )
-        expect(potSprites.every((sprite) => sprite instanceof Sprite)).toBe(
-          true,
-        )
-        const stablePots = potSprites.filter(
-          (sprite): sprite is Sprite => sprite instanceof Sprite,
-        )
-        const potTransforms = stablePots.map((sprite) => ({
-          alpha: sprite.alpha,
-          scaleX: sprite.scale.x,
-          scaleY: sprite.scale.y,
-          visible: sprite.visible,
-          x: sprite.position.x,
-          y: sprite.position.y,
-        }))
-        const bodyScalesBefore = rootsBefore.map((plantRoot) => {
-          const sprite = (plantRoot as Container).getChildByLabel(
-            "plant-sprite",
-          ) as Sprite
-          return { x: sprite.scale.x, y: sprite.scale.y }
-        })
+        expect(potsBefore.every((g) => g instanceof Graphics)).toBe(true)
 
         for (const stage of [5, 8, 10]) {
           scene.updateSnapshot({
@@ -982,8 +954,10 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
           })
         }
 
-        const rootsAfter = scene.getE2EIdentity().actorPlants
+        const identityAfter = scene.getE2EIdentity()
+        const rootsAfter = identityAfter.actorPlants
         expect(rootsAfter).toEqual(rootsBefore)
+        expect(identityAfter.growthStages).toEqual([10, 10])
         expect(
           scene.getPlotAnchors().map((anchor) => ({
             x: anchor.x,
@@ -992,27 +966,17 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
         ).toEqual(anchorsBefore)
         for (let index = 0; index < rootsAfter.length; index += 1) {
           const root = rootsAfter[index]! as Container
-          const stablePot = stablePots[index]!
-          const body = root.getChildByLabel("plant-sprite") as Sprite
           expect(root.position.x).toBe(anchorsBefore[index]!.x)
           expect(root.position.y).toBe(anchorsBefore[index]!.y)
-          expect(root.getChildByLabel("plant-pot-sprite")).toBe(stablePot)
-          expect({
-            alpha: stablePot.alpha,
-            scaleX: stablePot.scale.x,
-            scaleY: stablePot.scale.y,
-            visible: stablePot.visible,
-            x: stablePot.position.x,
-            y: stablePot.position.y,
-          }).toEqual(potTransforms[index])
-          expect({ x: body.scale.x, y: body.scale.y }).not.toEqual(
-            bodyScalesBefore[index],
-          )
+          // Contract Module 2: "der Topf wird bei Wachstum NICHT mitskaliert"
+          // — the pot Graphics is drawn once at construction and only ever
+          // shown/hidden afterwards, so its object identity never changes.
+          expect(root.getChildByLabel("plant-pot")).toBe(potsBefore[index])
         }
         scene.destroy()
       })
 
-      it("records the visible pot alias once and never records the face alias", () => {
+      it("never records a plant sprite alias now that plants render via procedural Graphics", () => {
         const app = fakeApp()
         const { diagnostics, face, pot, variants } = makeCompositionAssets()
         const scene = createGardenScene(app, {
@@ -1026,43 +990,64 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
           teams: [team("A", 10), team("B", 10), team("C", 10), team("D", 10)],
         })
 
-        expect(
-          diagnostics.usedSpriteAliases.filter(
-            (alias) => alias === "plant_pot_01",
-          ),
-        ).toHaveLength(1)
+        expect(diagnostics.usedSpriteAliases).not.toContain("plant_pot_01")
         expect(diagnostics.usedSpriteAliases).not.toContain("face_emote_happy")
+        expect(
+          diagnostics.usedSpriteAliases.some((alias) =>
+            alias.startsWith("plant_"),
+          ),
+        ).toBe(false)
         scene.destroy()
       })
     })
 
-    it("maps team slots 0-3 to violet/blue/orange/green species deterministically", () => {
-      const app = fakeApp()
-      const variants = makeVariants()
-      const scene = createGardenScene(app, {
-        palette: TEST_PALETTE,
-        plantVariants: variants,
-      })
-      scene.updateSnapshot({
-        teams: [team("A", 10), team("B", 10), team("C", 10), team("D", 10)],
-      })
-      const identity = scene.getE2EIdentity()
-      expect(identity.actorPlants).toHaveLength(4)
-      expect(identity.growthStages).toEqual([10, 10, 10, 10])
-      const actualTextures = identity.actorPlants.map((plantRoot) => {
-        const container = plantRoot as Container
-        const sprite = container.children.find(
-          (child) => child.label === "plant-sprite",
-        ) as Sprite
-        return sprite.texture
-      })
-      expect(actualTextures).toEqual([
-        variants.violet.fullBloom,
-        variants.blue.fullBloom,
-        variants.orange.fullBloom,
-        variants.green.fullBloom,
-      ])
-      scene.destroy()
+    /**
+     * Species→texture mapping no longer exists (SkeletonPlantView draws
+     * every part procedurally, no per-species texture). What the contract
+     * still requires: the same plot slot always seeds identical geometry
+     * (every client draws the same plant) and distinct slots seed distinct
+     * geometry (GardenScene has no game-id/team-id reaching it — see the
+     * seed comment at the `SkeletonPlantView` construction site — so the
+     * plot index is what must vary the look). Settle every transition
+     * before comparing bounds so the check isn't racing the ~520ms ease.
+     */
+    it("seeds deterministic, per-slot-distinct bloom geometry (no game-id/team-id reaches GardenScene)", () => {
+      function buildSettledBloomBounds() {
+        const app = fakeApp()
+        const ticks: Array<(ticker: { deltaTime: number }) => void> = []
+        Object.assign(app.ticker, {
+          add: (fn: (ticker: { deltaTime: number }) => void) =>
+            ticks.push(fn),
+          remove: () => {},
+        })
+        const scene = createGardenScene(app, {
+          palette: TEST_PALETTE,
+          plantVariants: makeVariants(),
+        })
+        scene.updateSnapshot({
+          teams: [team("A", 10), team("B", 10), team("C", 10), team("D", 10)],
+        })
+        let frames = 0
+        while (!scene.arePlantTransitionsSettled() && frames < 60) {
+          ticks[0]!({ deltaTime: 1 })
+          frames += 1
+        }
+        const bounds = scene.getE2EIdentity().actorPlants.map((plantRoot) => {
+          const blooms = (plantRoot as Container).getChildByLabel(
+            "plant-blooms",
+          )!
+          const b = blooms.getLocalBounds()
+          return { x: b.x, y: b.y, width: b.width, height: b.height }
+        })
+        scene.destroy()
+        return bounds
+      }
+
+      const first = buildSettledBloomBounds()
+      const second = buildSettledBloomBounds()
+      expect(second).toEqual(first) // same construction twice -> byte-identical geometry
+      const unique = new Set(first.map((b) => JSON.stringify(b)))
+      expect(unique.size).toBeGreaterThan(1) // distinct slots -> distinct geometry
     })
 
     it("keeps plant root identity stable across stage changes", () => {
@@ -1127,7 +1112,7 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
       const roots = scene.getE2EIdentity().actorPlants as Container[]
       for (const root of roots.slice(0, 3)) {
         expect(root.children.map((child) => child.label)).toContain(
-          "plant-sprite",
+          "plant-stem",
         )
       }
       expect(roots[3]!.children.map((child) => child.label)).toContain(
@@ -1136,7 +1121,7 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
       scene.destroy()
     })
 
-    it("separates loaded aliases from visible runtime use and accumulates all 14", () => {
+    it("keeps usedSpriteAliases empty across every stage sweep (SkeletonPlantView never mounts a Sprite)", () => {
       const app = fakeApp()
       const diagnostics = makeAssetDiagnostics()
       const scene = createGardenScene(app, {
@@ -1145,12 +1130,17 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
         assetDiagnostics: diagnostics,
       })
 
+      // `loadedAliases` is asset-loading diagnostics, unrelated to which
+      // plant view class consumes them — the fixture still reports all 14.
       expect(diagnostics.loadedAliases).toHaveLength(14)
       expect(diagnostics.usedSpriteAliases).toEqual([])
 
-      // 1→5→8→10 genuinely selects 13 assets. Sprout is not used by those
-      // stages, so truthful diagnostics must not claim it yet.
-      for (const stage of [1, 5, 8, 10]) {
+      // Sweep every macro stage — previously this is exactly what proved
+      // 13-then-14 Fluent aliases were selected by AssetPlantView's Sprite.
+      // SkeletonPlantView draws every part with Graphics, so none of the
+      // loaded aliases is ever selected as a visible plant Sprite, at any
+      // stage.
+      for (const stage of [1, 2, 5, 8, 10]) {
         scene.updateSnapshot({
           teams: [
             team("A", stage),
@@ -1160,22 +1150,16 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
           ],
         })
       }
-      expect(diagnostics.usedSpriteAliases).not.toContain("plant_shared_sprout")
-      expect(diagnostics.usedSpriteAliases).toHaveLength(13)
-
-      // Stage 2 is required to select the shared sprout and complete all 14.
-      scene.updateSnapshot({
-        teams: [team("A", 2), team("B", 2), team("C", 2), team("D", 2)],
-      })
-      expect(new Set(diagnostics.usedSpriteAliases)).toEqual(
-        new Set(FLUENT_PLANT_ALIASES),
+      expect(diagnostics.usedSpriteAliases).toEqual([])
+      // Sanity: the fixture still exists and stage sweeps didn't throw —
+      // `FLUENT_PLANT_ALIASES` remains a valid superset of `loadedAliases`.
+      expect(FLUENT_PLANT_ALIASES.length).toBeLessThanOrEqual(
+        diagnostics.loadedAliases.length,
       )
-      expect(diagnostics.usedSpriteAliases).not.toContain("plant_head_round")
-      expect(diagnostics.usedSpriteAliases).not.toContain("plant_stem_01")
       scene.destroy()
     })
 
-    it("reports transition readiness from actual visible sprite state", () => {
+    it("reports transition readiness from actual skeleton transition state", () => {
       const app = fakeApp()
       const ticks: Array<(ticker: { deltaTime: number }) => void> = []
       Object.assign(app.ticker, {

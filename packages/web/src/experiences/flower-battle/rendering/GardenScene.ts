@@ -34,12 +34,12 @@ import {
   plantMacroStageForGrowth,
   TEAM_PLANT_KEYS,
 } from "../assets/loadGardenSceneAssets"
-import { AssetPlantView } from "./AssetPlantView"
 import {
   defaultPlantColors,
   DummyPlantView,
   plantHeadKeyForIndex,
 } from "./DummyPlantView"
+import { SkeletonPlantView } from "./SkeletonPlantView"
 import {
   resolveGardenPalette,
   resolveTeamPlotColors,
@@ -176,13 +176,15 @@ export interface CreateGardenSceneOptions {
   plantBody?: PlantBodyTextures
   /**
    * Full-color Fluent production plant stage textures per species. When
-   * present for a species, high-quality `AssetPlantView` is used for that
-   * species. Missing species fall back independently to DummyPlantView.
+   * present for a species, the procedural `SkeletonPlantView` (WP-FLB
+   * plant-render-contract Module 3, direct replacement for the retired
+   * `AssetPlantView` sprite path) is used for that species. Missing species
+   * fall back independently to DummyPlantView.
    */
   plantVariants?: PlantVariantTextures | null
   /**
    * Honours `prefers-reduced-motion`: disables the stage transition
-   * (AssetPlantView). Forwarded from the attach path.
+   * (SkeletonPlantView). Forwarded from the attach path.
    */
   prefersReducedMotion?: boolean
   /** Diagnostics snapshot for E2E / window probe. */
@@ -419,9 +421,9 @@ export function createGardenScene(
     for (const puff of growthPuffs) {
       puff.update(deltaMs)
     }
-    // Drive per-plant stage transitions (AssetPlantView only; no-op otherwise).
+    // Drive per-plant stage transitions (SkeletonPlantView only; no-op otherwise).
     for (const plant of plants) {
-      if (plant instanceof AssetPlantView) {
+      if (plant instanceof SkeletonPlantView) {
         plant.update(ticker.deltaTime)
       }
     }
@@ -437,8 +439,8 @@ export function createGardenScene(
   let lastTeamCount = 0
   // SDD §30 probe-v3: monotonic normalized-state revision counter.
   let revision = 0
-  // Union: AssetPlantView when Fluent variants are available, else DummyPlantView.
-  type PlantView = DummyPlantView | AssetPlantView
+  // Union: SkeletonPlantView when Fluent variants are available, else DummyPlantView.
+  type PlantView = DummyPlantView | SkeletonPlantView
   const plants: PlantView[] = []
   // Growth-stage puff (WP-PUFF wiring): one controller per plant slot,
   // mounted directly inside that plant's own root (see mountGrowthPuff)
@@ -457,11 +459,8 @@ export function createGardenScene(
 
   function arePlantTransitionsSettled(): boolean {
     for (const plant of plants) {
-      if (!(plant instanceof AssetPlantView)) continue
-      const sprite = plant.root.getChildByLabel("plant-sprite")
-      if (sprite instanceof Sprite && sprite.visible && sprite.alpha < 1) {
-        return false
-      }
+      if (!(plant instanceof SkeletonPlantView)) continue
+      if (!plant.isTransitionSettled()) return false
     }
     return true
   }
@@ -541,6 +540,13 @@ export function createGardenScene(
       lastVisibleRect ?? undefined,
     )
     anchors = nextAnchors
+    // Plant-render-contract Module 3: SkeletonPlantView's maxWidth is derived
+    // from the *actual* plot spacing (anchors are evenly spaced, so the gap
+    // between any two adjacent anchors is the same value) — at four teams on
+    // the 1920-wide logical frame that is ~486px; 0.85 of it per the frozen
+    // contract (docs/sdd/flower-battle-plant-render-contract.md, Module 3).
+    const plotSpacing =
+      anchors.length > 1 ? anchors[1]!.x - anchors[0]!.x : GARDEN_LOGICAL_WIDTH
     // FU-C: re-derive bird safe zones so the list follows the plot count
     // (2 → 3 → 4 teams). The closure-local snapshot mirrors anchors; the
     // bird controller's frozen copy was already populated at bind time.
@@ -582,17 +588,33 @@ export function createGardenScene(
     while (plants.length < teamCount) {
       const index = plants.length
       const tint = teamTints[index] ?? palette.plantPetal
-      // High-quality production path: Fluent-derived species per slot, no
-      // global team tint on the plant. Falls back to the legacy asset-built
-      // DummyPlantView when plantVariants are unavailable.
+      // High-quality production path: procedural SkeletonPlantView per slot,
+      // team tint only on the bloom (see below). Falls back to the legacy
+      // asset-built DummyPlantView when plantVariants are unavailable.
       const speciesKey = TEAM_PLANT_KEYS[index % TEAM_PLANT_KEYS.length]!
       const variants = plantVariants?.[speciesKey]
       let plant: PlantView
       if (variants) {
-        plant = new AssetPlantView({
+        // Plant-render-contract Module 3: no game-id or dedicated team-id
+        // field reaches GardenScene.ts (checked CreateGardenSceneOptions,
+        // GardenSceneSnapshot/GardenSceneTeamSnapshot and the upstream
+        // FlowerBattleTeamState wire type — none carry either). The plot
+        // slot `index` (0-3, the same value that already drives species and
+        // team-tint selection above) is the only stable per-team identity
+        // available at construction time, so it stands in for "Team-ID" per
+        // the contract's documented fallback ("nimm die Team-ID allein").
+        plant = new SkeletonPlantView({
           label: `actor-plant-${index}`,
-          stages: variants,
-          potTexture: plantBody?.pot,
+          seed: index,
+          bloomTint: tint,
+          palette: {
+            stem: palette.plantStem,
+            leaf: palette.plantLeaf,
+            pot: palette.soil,
+            ink: palette.teamMeterFrame,
+          },
+          maxHeight: 480,
+          maxWidth: plotSpacing * 0.85,
           reducedMotion: prefersReducedMotion,
         })
       } else {
