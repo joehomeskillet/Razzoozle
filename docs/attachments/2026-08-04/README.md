@@ -14,6 +14,8 @@ landen immer im Projektordner, damit nichts nur im Chat lebt).
 | plant-closeup-before-redesign.png | Pflanzen-Nahaufnahme vor dem Redesign | Referenz Kunst-Durchgang |
 | presenter-scene-reference.webp | Presenter-Szene, vom Inhaber als Schärfe-/Toolbar-Referenz freigegeben | Referenz |
 
+| at-tree.jpg / at-cloud.jpg / at-star.jpg | AT-fixierte Stil-Proben (grok-imagine, 1024², KI-generiert, Owner-autorisiert) | Stil-Referenz Kulissen-/Brand-Arbeit |
+
 Fehlt: der „Spieloptionen"-Popup-Screenshot (21:35) — er liegt in einem
 Transcript-Format, das der Extraktor nicht erfasst; Inhalt ist in EPIC #1155
 Teil A textlich beschrieben (fehlender Bestätigen-Button, Label-als-Wert-Bug
