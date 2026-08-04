@@ -1,63 +1,26 @@
 <!--
-  soil-plot-team-01.svg — Adventure-Time soil mound (asymmetric, clod washes).
-  Group B (not tinted): currentColor + var(--line) wash + outline.
-  Dimensions: 240x100. Stroke ~10.5 SVG units.
+  soil-plot-team-01.svg  - cartoon soil mound base (team plot under flower bed).
+  Self-generated, Razzoozle-internal CC0.
+  Dimensions: 240x100. Mound with subtle soil texture specks.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 100" aria-hidden="true">
   <g id="soil-plot-team-01">
-    <!-- asymmetric mound: left flank steeper/higher than right -->
-    <path
-      fill="currentColor"
-      d="M 22 92
-         C 28 70 35 42 55 32
-         C 80 18 115 14 150 28
-         C 175 38 195 52 212 78
-         C 218 86 220 92 218 94
-         L 28 94
-         C 24 94 20 94 22 92 Z"
-    />
-    <!-- earth clod washes (Rule 4 second tone) — flat hard-edge -->
-    <path
-      fill="var(--line)"
-      opacity="0.28"
-      d="M 48 78
-         C 55 68 70 62 88 66
-         C 100 68 108 76 102 84
-         C 92 90 60 90 48 78 Z"
-    />
-    <path
-      fill="var(--line)"
-      opacity="0.22"
-      d="M 130 80
-         C 140 70 160 68 178 74
-         C 190 78 192 86 182 90
-         C 165 94 140 92 130 80 Z"
-    />
-    <!-- lower/side shadow edge -->
-    <path
-      fill="var(--line)"
-      opacity="0.3"
-      d="M 30 88
-         C 50 92 100 96 160 90
-         C 185 86 205 82 214 86
-         C 216 90 210 94 195 95
-         C 140 100 70 100 35 94
-         C 28 92 28 90 30 88 Z"
-    />
-    <!-- outline after fill -->
-    <path
-      fill="none"
-      stroke="var(--line)"
-      stroke-width="10.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      d="M 22 92
-         C 28 70 35 42 55 32
-         C 80 18 115 14 150 28
-         C 175 38 195 52 212 78
-         C 218 86 220 92 218 94
-         L 28 94
-         C 24 94 20 94 22 92 Z"
-    />
+    <!-- main soil mound (slightly trapezoidal) -->
+    <path d="M 30 90 L 50 40 Q 120 22 190 40 L 210 90 Z" fill="currentColor" />
+    <!-- highlight on top -->
+    <path d="M 60 50 Q 120 36 180 50" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity="0.5" />
+    <!-- soil texture specks -->
+    <g fill="var(--line)" opacity="0.45">
+      <circle cx="70" cy="68" r="1.5" />
+      <circle cx="90" cy="76" r="1.5" />
+      <circle cx="110" cy="62" r="1.5" />
+      <circle cx="130" cy="78" r="1.5" />
+      <circle cx="150" cy="68" r="1.5" />
+      <circle cx="170" cy="76" r="1.5" />
+      <circle cx="190" cy="66" r="1.5" />
+      <circle cx="80" cy="84" r="1.5" />
+      <circle cx="120" cy="86" r="1.5" />
+      <circle cx="160" cy="84" r="1.5" />
+    </g>
   </g>
 </svg>
