@@ -23,9 +23,11 @@ import {
   NEAR_TREE_LAYER_OPACITY,
   buildSkyLifeLayer,
   createGardenLayers,
+  syncPlotSoil,
   type LayerAssets,
 } from "../gardenLayers"
 import type { GardenPalette } from "../gardenPalette"
+import { potFootOffset } from "../SkeletonPlantView"
 
 const TEST_PALETTE: GardenPalette = {
   sky: 0x87b5e0,
@@ -251,5 +253,71 @@ describe("sky-life layer container (atmosphere hook point)", () => {
     expect(skyIdx).toBeLessThan(lifeIdx)
     expect(lifeIdx).toBeLessThan(hillsIdx)
     expect(LAYER_LABELS).toContain("layer-sky-life")
+  })
+})
+
+/**
+ * Walk a Graphics' recorded draw list for ellipse y values (Pixi 8:
+ * context.instructions → fill → path.instructions → action "ellipse").
+ */
+function ellipseYs(g: Graphics): number[] {
+  const ys: number[] = []
+  const top = (g as Graphics & {
+    context?: { instructions?: Array<{ data?: { path?: { instructions?: Array<{ action?: string; data?: unknown[] }> } } }> }
+  }).context?.instructions
+  if (!Array.isArray(top)) return ys
+  for (const inst of top) {
+    const pathInst = inst.data?.path?.instructions
+    if (!Array.isArray(pathInst)) continue
+    for (const p of pathInst) {
+      if (p.action === "ellipse" && Array.isArray(p.data) && typeof p.data[1] === "number") {
+        ys.push(p.data[1] as number)
+      }
+    }
+  }
+  return ys
+}
+
+describe("syncPlotSoil — pot-foot contact shadow", () => {
+  const anchors = [{ index: 0, x: 400, y: 700 }] as const
+  const teamTint = [0xe57373]
+
+  it("places contact-shadow ellipse at pot foot (graphics fallback, not near anchor)", () => {
+    const layer = new Container()
+    syncPlotSoil(layer, anchors, TEST_PALETTE.soil, TEST_PALETTE.soilEdge, teamTint)
+
+    const mound = layer.children[0]?.children.find(
+      (c): c is Graphics => c instanceof Graphics && c.label === "soil-graphics-0",
+    )
+    expect(mound, "soil-graphics-0").toBeInstanceOf(Graphics)
+    const ys = ellipseYs(mound!)
+    // Last ellipse is the Kontaktschatten; must sit at/near pot foot, not y≈0–2.
+    const contactY = ys[ys.length - 1]
+    expect(contactY).toBeGreaterThan(potFootOffset() / 2)
+    expect(contactY).toBeCloseTo(potFootOffset(), 5)
+  })
+
+  it("places contact-shadow ellipse at pot foot (soilTexture branch)", () => {
+    const layer = new Container()
+    // Texture.WHITE has width > 0 so the soilTexture branch is taken.
+    syncPlotSoil(
+      layer,
+      anchors,
+      TEST_PALETTE.soil,
+      TEST_PALETTE.soilEdge,
+      teamTint,
+      undefined,
+      Texture.WHITE,
+    )
+
+    const contact = layer.children[0]?.children.find(
+      (c): c is Graphics => c instanceof Graphics && c.label === "soil-contact-0",
+    )
+    expect(contact, "soil-contact-0").toBeInstanceOf(Graphics)
+    const ys = ellipseYs(contact!)
+    expect(ys.length).toBeGreaterThanOrEqual(1)
+    const contactY = ys[0]
+    expect(contactY).toBeGreaterThan(potFootOffset() / 2)
+    expect(contactY).toBeCloseTo(potFootOffset(), 5)
   })
 })

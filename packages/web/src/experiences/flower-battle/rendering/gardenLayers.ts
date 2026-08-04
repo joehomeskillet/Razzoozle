@@ -28,6 +28,7 @@ import {
 } from "./gardenViewport"
 import type { GardenPalette } from "./gardenPalette"
 import type { PlotAnchor } from "./plotAnchors"
+import { potFootOffset } from "./SkeletonPlantView"
 
 export const LAYER_LABELS = [
   "layer-sky",
@@ -1260,10 +1261,16 @@ export function syncPlotSoil(
   teamTint: readonly number[],
   frameColor?: number,
   soilTexture?: Texture,
+  maxHeight?: number,
 ): void {
   plotsLayer.removeChildren().forEach((child) => {
     child.destroy({ children: true })
   })
+
+  // Pot hangs down from the plant/plot anchor (rim near y=0, foot at potFootY).
+  // Contact shadows must sit at the foot — not at the raw anchor — or they cut
+  // across the pot body at rim height and read as a "mirrored" hat-brim.
+  const potFootY = potFootOffset(maxHeight)
 
   for (const anchor of anchors) {
     const tint = teamTint[anchor.index] ?? soilColor
@@ -1293,12 +1300,11 @@ export function syncPlotSoil(
       sprite.scale.set(scale)
       holder.addChild(sprite)
 
-      // Kontaktschatten: narrow, low-alpha contact cue right where the pot
-      // base sits (holder-local origin — the plant root is positioned at
-      // the same anchor). Deliberately much narrower than the bed itself.
+      // Kontaktschatten: narrow, low-alpha contact cue at the pot FOOT
+      // (holder-local y = potFootY). Deliberately much narrower than the bed.
       const contact = new Graphics()
       contact.label = `soil-contact-${anchor.index}`
-      contact.ellipse(0, 2, 28, 7)
+      contact.ellipse(0, potFootY, 28, 7)
       contact.fill({ color: darkenColor(edgeColor, 0.4), alpha: 0.22 })
       holder.addChild(contact)
 
@@ -1322,9 +1328,9 @@ export function syncPlotSoil(
       mound.fill({ color: soilColor })
       mound.ellipse(0, -6, 44, 11)
       mound.fill({ color: tint, alpha: 0.5 })
-      // Kontaktschatten: narrow, low-alpha contact cue at the mound's
-      // visual origin — the pot base sits here (plant root shares anchor).
-      mound.ellipse(0, 2, 26, 7)
+      // Kontaktschatten: narrow, low-alpha contact cue at the pot FOOT
+      // (holder-local y = potFootY), not the plant-root/rim anchor.
+      mound.ellipse(0, potFootY, 26, 7)
       mound.fill({ color: darkenColor(soilColor, 0.45), alpha: 0.22 })
       holder.addChild(mound)
     }
