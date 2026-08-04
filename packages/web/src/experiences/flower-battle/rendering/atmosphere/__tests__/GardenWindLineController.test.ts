@@ -252,4 +252,25 @@ describe("GardenWindLineController (FU-P, FU-Q corridor)", () => {
     expect(() => controller.destroy()).not.toThrow()
     expect(weather.children).toHaveLength(0)
   })
+
+  it("reducedMotion: update() does not move the lines", () => {
+    const weather = new Container()
+    const controller = new GardenWindLineController({
+      weather,
+      windField: makeWindField(),
+      reducedMotion: true,
+    })
+    const internals = controller as unknown as {
+      lines: Array<{ x: number; graphics: Graphics }>
+    }
+    const beforeXs = internals.lines.map((l) => ({ x: l.x, gx: l.graphics.x }))
+    for (let i = 0; i < 20; i += 1) controller.update(50, 0.5)
+    for (let i = 0; i < internals.lines.length; i += 1) {
+      const line = internals.lines[i]!
+      const before = beforeXs[i]!
+      expect(line.x).toBe(before.x)
+      expect(line.graphics.x).toBe(before.gx)
+    }
+    controller.destroy()
+  })
 })

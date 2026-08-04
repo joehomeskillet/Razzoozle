@@ -65,12 +65,20 @@ export interface GardenWindLineControllerOptions {
    * stay coherent with gust leaves spawned by `GardenParticleController`.
    */
   windField: { getState(): WindFieldState }
+  /**
+   * When true, freeze the speed-lines: mount them at
+   * `WIND_LINE_BASE_ALPHA` and skip every per-frame drift / alpha
+   * update so `prefersReducedMotion` users see no scrolling motion.
+   * Mirrors the gate in `GardenParticleController`.
+   */
+  reducedMotion?: boolean
 }
 
 export class GardenWindLineController {
   private readonly weather: Container
   private readonly rng: SeededRandom
   private readonly windField: { getState(): WindFieldState }
+  private readonly reducedMotion: boolean
   private readonly lines: WindLine[] = []
   private destroyed = false
 
@@ -78,6 +86,7 @@ export class GardenWindLineController {
     this.weather = options.weather
     this.rng = createSeededRandom(options.seed ?? 0xc0ffee)
     this.windField = options.windField
+    this.reducedMotion = options.reducedMotion ?? false
     const state = this.windField.getState()
     for (let i = 0; i < WIND_LINE_COUNT; i += 1) {
       this.lines.push(this.buildLine(i, state))
@@ -100,7 +109,7 @@ export class GardenWindLineController {
    *  drifts continuously on `vx`. On recycle we read the latest
    *  `windField.direction` so the stream flips with the wind. */
   update(deltaMs: number, windSample: number): void {
-    if (this.destroyed) return
+    if (this.destroyed || this.reducedMotion) return
     const clamped = Math.min(50, Math.max(0, deltaMs))
     const dt = clamped / 1000
     const alpha = Math.min(
