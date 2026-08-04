@@ -1,0 +1,454 @@
+// FLB-T5 — player party route: power-up-vote mount gating (gated by the
+// isFlowerBattleGameplay predicate, NOT bare flowerBattlePlayerStatus
+// presence — that was the pre-revert bug) + FLOWER_BATTLE.POWERUP_*/SNAPSHOT/
+// GAME_COMPLETED handler wiring to the player store. GameWrapper and the vote
+// components are mocked to stub markup so this stays a route-wiring test, not
+// a re-test of GameWrapper's own topbar behavior (untouched by this WP).
+//
+// renderToStaticMarkup + store/socket/router mocks (vitest node env), mirrors
+// the established pattern in satellite/__tests__/$gameId.test.tsx. No jsdom.
+
+import { renderToStaticMarkup } from "react-dom/server"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { EVENTS } from "@razzoozle/common/constants"
+import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
+import type { Status } from "@razzoozle/common/types/game/status"
+import { STATUS } from "@razzoozle/common/types/game/status"
+
+// --- Controllable player store mock ----------------------------------------
+
+type MockGameStatus = {
+  name: Status
+  data: unknown
+}
+
+type MockPowerupOffer = { id: string; offerType: string; expiresAt: number }
+type MockPowerupSelection = {
+  offerId: string
+  optionId: string
+  selectedAtServerMs: number
+}
+
+type PlayerStoreSlice = {
+  status: MockGameStatus | null
+  flowerBattlePlayerStatus: FlowerBattlePlayerStatusData | null
+  flowerBattlePowerup: {
+    offer: MockPowerupOffer | null
+    selection: MockPowerupSelection | null
+  }
+  player: { username?: string; points?: number } | null
+  setPlayer: ReturnType<typeof vi.fn>
+  setGameId: ReturnType<typeof vi.fn>
+  setStatus: ReturnType<typeof vi.fn>
+  reset: ReturnType<typeof vi.fn>
+  hydrateFlowerBattlePlayerStatus: ReturnType<typeof vi.fn>
+  receiveFlowerBattlePlayerStatus: ReturnType<typeof vi.fn>
+  clearFlowerBattlePlayerStatus: ReturnType<typeof vi.fn>
+  receiveFlowerBattlePowerupOffered: ReturnType<typeof vi.fn>
+  receiveFlowerBattlePowerupSelected: ReturnType<typeof vi.fn>
+  receiveFlowerBattlePowerupApplied: ReturnType<typeof vi.fn>
+}
+
+const playerStore: PlayerStoreSlice = {
+  status: null,
+  flowerBattlePlayerStatus: null,
+  flowerBattlePowerup: { offer: null, selection: null },
+  player: { username: "Ada", points: 0 },
+  setPlayer: vi.fn(),
+  setGameId: vi.fn(),
+  setStatus: vi.fn(),
+  reset: vi.fn(),
+  hydrateFlowerBattlePlayerStatus: vi.fn(),
+  receiveFlowerBattlePlayerStatus: vi.fn(),
+  clearFlowerBattlePlayerStatus: vi.fn(),
+  receiveFlowerBattlePowerupOffered: vi.fn(),
+  receiveFlowerBattlePowerupSelected: vi.fn(),
+  receiveFlowerBattlePowerupApplied: vi.fn(),
+}
+
+vi.mock("@razzoozle/web/features/game/stores/player", () => ({
+  usePlayerStore: Object.assign(() => playerStore, {
+    getState: () => playerStore,
+  }),
+}))
+
+// --- Other mocks -----------------------------------------------------------
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (
+      _key: string,
+      options?: { defaultValue?: string; [param: string]: unknown },
+    ) => {
+      if (!options?.defaultValue) return _key
+      return options.defaultValue
+    },
+  }),
+}))
+
+vi.mock("react-hot-toast", () => ({
+  default: { success: vi.fn(), error: vi.fn() },
+}))
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (opts: { component: unknown }) => opts,
+  useNavigate: () => vi.fn(),
+  useParams: () => ({ gameId: "game-a" }),
+}))
+
+const { socketEmit } = vi.hoisted(() => ({
+  socketEmit: vi.fn(),
+}))
+
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
+  socketClient: { emit: vi.fn() },
+  useSocket: () => ({ isConnected: true, socket: { emit: socketEmit } }),
+  useEvent: vi.fn(),
+  useClockSync: vi.fn(),
+}))
+
+vi.mock("@razzoozle/web/features/game/stores/answer", () => ({
+  useAnswerStore: (
+    sel?: (s: { setAlreadyAnswered: () => void }) => unknown,
+  ) => {
+    const store = { setAlreadyAnswered: vi.fn() }
+    return typeof sel === "function" ? sel(store) : store
+  },
+}))
+
+const lowLatencyState = { offsetMs: 42 }
+
+vi.mock("@razzoozle/web/features/game/stores/lowLatency", () => ({
+  useLowLatencyStore: Object.assign(
+    (sel?: (s: { setActive: () => void; offsetMs: number }) => unknown) => {
+      const store = { setActive: vi.fn(), offsetMs: lowLatencyState.offsetMs }
+      return typeof sel === "function" ? sel(store) : store
+    },
+    { getState: () => lowLatencyState },
+  ),
+}))
+
+vi.mock("@razzoozle/web/features/game/stores/question", () => ({
+  useQuestionStore: () => ({
+    questionStates: null,
+    setQuestionStates: vi.fn(),
+    setDisplayOrder: vi.fn(),
+  }),
+}))
+
+vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
+  default: ({
+    children,
+    statusName,
+    contentTransitionKey,
+    hidePlayerTopbar,
+  }: {
+    children?: React.ReactNode
+    statusName?: string
+    contentTransitionKey?: string
+    hidePlayerTopbar?: boolean
+  }) => (
+    <main
+      data-testid="game-wrapper"
+      data-status-name={statusName ?? ""}
+      data-content-transition-key={contentTransitionKey ?? ""}
+      data-hide-player-topbar={hidePlayerTopbar ? "true" : "false"}
+    >
+      {children}
+    </main>
+  ),
+}))
+
+vi.mock("@razzoozle/web/features/game/components/PluginRenderSlot", () => ({
+  default: () => null,
+}))
+
+vi.mock("@razzoozle/web/features/game/components/states/Ended", () => ({
+  default: () => <div data-testid="state-ENDED">ended</div>,
+}))
+
+vi.mock("@razzoozle/web/features/game/components/states/Result", () => ({
+  default: () => <div data-testid="state-SHOW_RESULT">result</div>,
+}))
+
+vi.mock("@razzoozle/web/features/game/components/player/FlowerPowerupVote", () => ({
+  default: ({
+    mode,
+    offer,
+  }: {
+    mode: string
+    offer?: { id: string } | null
+  }) => (
+    <div
+      data-testid="flower-powerup-vote"
+      data-mode={mode}
+      data-offer-id={offer?.id ?? ""}
+    />
+  ),
+}))
+
+vi.mock("@razzoozle/web/features/game/components/player/TargetTeamVote", () => ({
+  default: ({
+    mode,
+    selection,
+    teams,
+    ownTeamName,
+  }: {
+    mode: string
+    selection?: { optionId: string } | null
+    teams?: unknown[]
+    ownTeamName?: string
+  }) => (
+    <div
+      data-testid="target-team-vote"
+      data-mode={mode}
+      data-selection-option={selection?.optionId ?? ""}
+      data-teams-count={teams?.length ?? 0}
+      data-own-team={ownTeamName ?? ""}
+    />
+  ),
+}))
+
+vi.mock("@razzoozle/web/features/game/utils/constants", async () => {
+  const actual = await vi.importActual<
+    typeof import("@razzoozle/web/features/game/utils/constants")
+  >("@razzoozle/web/features/game/utils/constants")
+  const Stub = ({ label }: { label: string }) => (
+    <div data-testid={`state-${label}`}>{label}</div>
+  )
+  return {
+    ...actual,
+    GAME_STATE_COMPONENTS: {
+      [STATUS.SELECT_ANSWER]: () => <Stub label="SELECT_ANSWER" />,
+      [STATUS.SHOW_QUESTION]: () => <Stub label="SHOW_QUESTION" />,
+      [STATUS.SHOW_START]: () => <Stub label="SHOW_START" />,
+      [STATUS.SHOW_RESULT]: () => <Stub label="SHOW_RESULT" />,
+      [STATUS.FINISHED]: () => <Stub label="FINISHED" />,
+      [STATUS.PAUSED]: () => <Stub label="PAUSED" />,
+    },
+  }
+})
+
+import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { PlayerGamePage } from "../$gameId"
+
+const makeFlowerStatus = (
+  overrides: Partial<FlowerBattlePlayerStatusData> = {},
+): FlowerBattlePlayerStatusData => ({
+  gameId: "game-a",
+  revision: "1",
+  questionIndex: 1,
+  teamId: "blue",
+  growthStage: 3,
+  maxGrowthStage: 10,
+  sunPoints: 1,
+  activeEffects: [],
+  victoryResolved: false,
+  winnerTeamIds: [],
+  isWinner: false,
+  ...overrides,
+})
+
+const setGameStatus = (name: Status, data: unknown = {}) => {
+  playerStore.status = { name, data }
+}
+
+/** Finds the handler registered for `event` on the most recent render. */
+const handlerFor = (event: string) => {
+  const call = vi.mocked(useEvent).mock.calls.find(([e]) => e === event)
+  if (!call) {
+    throw new Error(`PlayerGamePage did not register a handler for ${event}`)
+  }
+  return call[1] as (_payload: unknown) => void
+}
+
+describe("PlayerGamePage power-up-vote mount gating (FLB-T5)", () => {
+  beforeEach(() => {
+    playerStore.status = null
+    playerStore.flowerBattlePlayerStatus = null
+    playerStore.flowerBattlePowerup = { offer: null, selection: null }
+    playerStore.player = { username: "Ada", points: 0 }
+  })
+
+  it("does not mount the vote components for a classic (non-Flower) game", () => {
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).not.toContain('data-testid="flower-powerup-vote"')
+    expect(html).not.toContain('data-testid="target-team-vote"')
+  })
+
+  it("does not mount the vote components during pre-gameplay phases even with hydrated flower status (regression: gate is isFlowerBattleGameplay, not bare status presence)", () => {
+    playerStore.flowerBattlePlayerStatus = makeFlowerStatus()
+    setGameStatus(STATUS.SHOW_START, { time: 5, subject: "Quiz" })
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).toContain('data-testid="state-SHOW_START"')
+    expect(html).not.toContain('data-testid="flower-powerup-vote"')
+    expect(html).not.toContain('data-testid="target-team-vote"')
+  })
+
+  it("mounts FlowerPowerupVote + TargetTeamVote during real Flower Battle gameplay", () => {
+    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
+    playerStore.flowerBattlePowerup = {
+      offer: { id: "offer-1", offerType: "fertilizer,sunbeam,acid_rain", expiresAt: 1000 },
+      selection: null,
+    }
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).toContain('data-testid="flower-powerup-vote"')
+    expect(html).toContain('data-offer-id="offer-1"')
+    expect(html).toContain('data-testid="target-team-vote"')
+    expect(html).toContain('data-own-team="blue"')
+  })
+
+  it("passes a null targetVoteSelection for a garbled/unknown optionId, and the parsed PowerupType otherwise", () => {
+    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    playerStore.flowerBattlePowerup = {
+      offer: null,
+      selection: { offerId: "o1", optionId: "not_a_real_powerup", selectedAtServerMs: 1 },
+    }
+    const garbled = renderToStaticMarkup(<PlayerGamePage />)
+    expect(garbled).toContain('data-selection-option=""')
+
+    playerStore.flowerBattlePowerup = {
+      offer: null,
+      selection: { offerId: "o1", optionId: "acid_rain", selectedAtServerMs: 1 },
+    }
+    const valid = renderToStaticMarkup(<PlayerGamePage />)
+    expect(valid).toContain('data-selection-option="acid_rain"')
+  })
+
+  it("leaves hidePlayerTopbar wired to flowerBattleGameplay unchanged by the vote-wiring addition", () => {
+    playerStore.flowerBattlePlayerStatus = makeFlowerStatus()
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    const gameplay = renderToStaticMarkup(<PlayerGamePage />)
+    expect(gameplay).toContain('data-hide-player-topbar="true"')
+
+    setGameStatus(STATUS.SHOW_START, { time: 5, subject: "Quiz" })
+    const preGameplay = renderToStaticMarkup(<PlayerGamePage />)
+    expect(preGameplay).toContain('data-hide-player-topbar="false"')
+  })
+})
+
+describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
+  beforeEach(() => {
+    playerStore.status = null
+    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
+    playerStore.flowerBattlePowerup = { offer: null, selection: null }
+    playerStore.player = { username: "Ada", points: 0 }
+    playerStore.receiveFlowerBattlePowerupOffered.mockClear()
+    playerStore.receiveFlowerBattlePowerupSelected.mockClear()
+    playerStore.receiveFlowerBattlePowerupApplied.mockClear()
+    playerStore.clearFlowerBattlePlayerStatus.mockClear()
+    setGameStatus(STATUS.SELECT_ANSWER)
+    renderToStaticMarkup(<PlayerGamePage />)
+  })
+
+  it("POWERUP_OFFERED forwards the payload and the route gameId", () => {
+    const payload = {
+      gameId: "game-a",
+      teamId: "blue",
+      offer: { id: "offer-1", offerType: "fertilizer,sunbeam,acid_rain", expiresAt: 1000 },
+    }
+    handlerFor(EVENTS.FLOWER_BATTLE.POWERUP_OFFERED)(payload)
+
+    expect(playerStore.receiveFlowerBattlePowerupOffered).toHaveBeenCalledExactlyOnceWith(
+      payload,
+      "game-a",
+    )
+  })
+
+  it("POWERUP_SELECTED forwards the payload, route gameId, and derived anchors from the open offer", () => {
+    playerStore.flowerBattlePowerup = {
+      offer: { id: "offer-9", offerType: "fertilizer,sunbeam,acid_rain", expiresAt: 1000 },
+      selection: null,
+    }
+    const payload = {
+      gameId: "game-a",
+      teamId: "blue",
+      offerId: "offer-9",
+      optionIndex: 2,
+      optionId: "acid_rain",
+    }
+    handlerFor(EVENTS.FLOWER_BATTLE.POWERUP_SELECTED)(payload)
+
+    expect(playerStore.receiveFlowerBattlePowerupSelected).toHaveBeenCalledExactlyOnceWith(
+      payload,
+      "game-a",
+      {
+        fallbackOfferId: "offer-9",
+        localSelectedAtServerMs: expect.any(Number),
+      },
+    )
+  })
+
+  it("POWERUP_SELECTED falls back to a null anchor offer id when no offer is open", () => {
+    playerStore.flowerBattlePowerup = { offer: null, selection: null }
+    const payload = {
+      gameId: "game-a",
+      teamId: "blue",
+      offerId: "offer-9",
+      optionIndex: 2,
+      optionId: "acid_rain",
+    }
+    handlerFor(EVENTS.FLOWER_BATTLE.POWERUP_SELECTED)(payload)
+
+    expect(playerStore.receiveFlowerBattlePowerupSelected).toHaveBeenCalledExactlyOnceWith(
+      payload,
+      "game-a",
+      { fallbackOfferId: null, localSelectedAtServerMs: expect.any(Number) },
+    )
+  })
+
+  it("POWERUP_APPLIED forwards the payload and the route gameId", () => {
+    const payload = {
+      gameId: "game-a",
+      sourceTeamId: "blue",
+      optionId: "acid_rain",
+      applied: {},
+    }
+    handlerFor(EVENTS.FLOWER_BATTLE.POWERUP_APPLIED)(payload)
+
+    expect(playerStore.receiveFlowerBattlePowerupApplied).toHaveBeenCalledExactlyOnceWith(
+      payload,
+      "game-a",
+    )
+  })
+
+  it("GAME_COMPLETED clears the Flower status and force-clears any lingering powerup vote", () => {
+    handlerFor(EVENTS.FLOWER_BATTLE.GAME_COMPLETED)({ gameId: "game-a" })
+
+    expect(playerStore.clearFlowerBattlePlayerStatus).toHaveBeenCalledOnce()
+    expect(playerStore.receiveFlowerBattlePowerupApplied).toHaveBeenCalledExactlyOnceWith(
+      { gameId: "game-a" },
+      "game-a",
+    )
+  })
+
+  it("SNAPSHOT ignores empty/short team payloads without throwing", () => {
+    expect(() => handlerFor(EVENTS.FLOWER_BATTLE.SNAPSHOT)({})).not.toThrow()
+    expect(() =>
+      handlerFor(EVENTS.FLOWER_BATTLE.SNAPSHOT)({ teams: [] }),
+    ).not.toThrow()
+  })
+
+  it("SNAPSHOT accepts a populated team payload without throwing", () => {
+    expect(() =>
+      handlerFor(EVENTS.FLOWER_BATTLE.SNAPSHOT)({
+        teams: [
+          { name: "blue", effects: [{ kind: "sunbeam" }], previousAttackerTeamId: undefined },
+          { name: "red", effects: [], previousAttackerTeamId: "blue" },
+        ],
+      }),
+    ).not.toThrow()
+  })
+})
