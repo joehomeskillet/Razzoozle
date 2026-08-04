@@ -174,3 +174,17 @@ Vor Umsetzung der neuen Marke müssen drei alte, gleichzeitig verwendete Markeng
 3. `favicon-64.png`, `apple-touch-icon.png`, `pwa-192.png`, `pwa-512.png`, `pwa-maskable-512.png` und `og-image.webp`: rosa-violette Blitzmarke auf Cream.
 
 Zusätzlich referenziert `packages/web/index.html:5-9` vier Icon-Pfade, darunter zwei inhaltlich identische SVGs. Vor UI-Migration braucht es einen kanonischen Ersatzvektor, daraus reproduzierbar erzeugte Silhouette-, Maskottchen-, PWA-, Apple-Touch- und OG-Assets sowie eine konsolidierte Icon-Linkliste. Kein Rebrand-Schritt darf ausgeliefert werden, solange ein Fallback noch eine alte Z-, Wortmarken- oder Blitzgeneration anzeigen kann.
+
+---
+
+## Owner-Entscheide (2026-08-04, interaktiv)
+
+1. **Manager-Nav:** 7 Tages-Tabs exakt wie Mockup + „Verwaltung"-Menü
+   (Zahnrad) im rechten Utility-Cluster mit Sektionen Inhalte→Quiz,
+   Schule→Klassen/Schülerverwaltung/Fächer, System→Design. Sidebar entfällt,
+   ActionFooter bleibt. (Empfehlung des GPT-Richters, angenommen.)
+2. **Dialog-Commit:** Draft-Semantik — Änderungen leben im Dialog,
+   „Übernehmen" schreibt, ×/Esc/Overlay/„Abbrechen" verwerfen wirklich.
+   ConfigKlassen-Footer ist der Präzedenzfall. Migration beginnt beim
+   Spieloptionen-Dialog inkl. Label-als-Wert-Bugfix. (Empfehlung angenommen;
+   Fables leichtere Auto-Save-Variante abgelehnt.)
