@@ -622,6 +622,8 @@
     "klassenModeNeedsClass": "Please select a class",
     "intro": "Pick a quiz and start a game.",
     "optionsTitle": "Game options",
+    "applyOptions": "Apply options",
+    "optionsActivateHint": "Settings take effect once you click “Start game”.",
     "teamAssignment": {
       "label": "Team assignment",
       "self": "Self-select",

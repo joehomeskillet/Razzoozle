@@ -4,6 +4,7 @@ import type {
   SelectedModes,
 } from "@razzoozle/common/types/game/socket"
 import Input from "@razzoozle/web/components/Input"
+import Button from "@razzoozle/web/components/Button"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import {
   RadioGroup,
@@ -24,11 +25,22 @@ import {
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useClassManager } from "@razzoozle/web/features/manager/components/configurations/klassen/useClassManager"
 import { ParticipantCapSetting } from "@razzoozle/web/features/manager/components/configurations/ParticipantCapSetting"
+import {
+  applyOptionsDraft,
+  buildOptionsDraft,
+  withKlassenModeSelection,
+  withTeamModeSelection,
+  type OptionsDraft,
+} from "@razzoozle/web/features/manager/components/configurations/ConfigSelectQuizz.optionsDraft"
 import { useNavigate } from "@tanstack/react-router"
 import {
   Flower2,
+  Gauge,
   ListChecks,
   Pyramid,
+  SlidersHorizontal,
+  Sparkles,
+  Users,
   Waves,
   type LucideIcon,
 } from "lucide-react"
@@ -38,7 +50,7 @@ import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 /** Manager-selectable experience modes (WP-EXP-05, extended WP-FLB-18) — UI option keys. */
-type ExperienceModeKey =
+export type ExperienceModeKey =
   "classic" | "pyramid_climb" | "deep_sea_escape" | "flower_battle"
 
 interface ExperienceModeOption {
@@ -268,7 +280,7 @@ const ConfigSelectQuizz = () => {
     setSelected((current) => (current === id ? null : id))
 
   // Unlocked experience modes from the global CSV allow-list (toggled in the
-  // game-mode tab, WP #879 EXP-05). None unlocked → the RadioGroup stays hidden.
+  // game-mode tab, WP-879 EXP-05). None unlocked → the RadioGroup stays hidden.
   const unlockedExperienceModes = useMemo(() => {
     const tokens = (config.experienceModesEnabled ?? "")
       .split(",")
@@ -303,13 +315,84 @@ const ConfigSelectQuizz = () => {
   // E-13: pyramid_climb and flower_battle are team play — surface the shared
   // team-assignment control and force teamMode in the create payload (server
   // soft-gates it regardless, evaluate_experience_start_gate treats both the
-  // same way).
+  // same way). Read from the COMMITTED experienceMode — handleSubmit only
+  // ever reads committed state, never the in-dialog draft (see Sicherheitsnetz
+  // note on handleSubmit below).
   const selectedRequiresTeams =
     experienceModesActive &&
     (EXPERIENCE_MODE_OPTIONS.find((o) => o.key === experienceMode)
       ?.requiresTeams ??
       false)
 
+  const committedOptions: OptionsDraft = useMemo(
+    () => ({
+      scoringMode,
+      teamMode,
+      teamAssignment,
+      klassenMode,
+      classId,
+      endScreen,
+      participantCap,
+      experienceMode,
+    }),
+    [
+      scoringMode,
+      teamMode,
+      teamAssignment,
+      klassenMode,
+      classId,
+      endScreen,
+      participantCap,
+      experienceMode,
+    ],
+  )
+
+  // Draft-Semantik (star-brand.md Dialog-Muster, Owner-Entscheid 2026-08-04):
+  // the options dialog edits `draft`, never the committed state above
+  // directly. Only "Optionen übernehmen" (handleApplyOptions) copies the
+  // draft into the committed setters; ×/Esc/Overlay/"Abbrechen" all route
+  // through DialogPanel's onOpenChange(false), which only closes the panel —
+  // the draft is discarded and rebuilt fresh from committed state next time
+  // the dialog opens.
+  const [draft, setDraft] = useState<OptionsDraft>(committedOptions)
+
+  // Same requires-teams gate as `selectedRequiresTeams`, but evaluated
+  // against the in-dialog DRAFT experienceMode so the team-mode row reacts
+  // immediately while the options dialog is still open (before "Optionen
+  // übernehmen" commits anything).
+  const draftRequiresTeams =
+    experienceModesActive &&
+    (EXPERIENCE_MODE_OPTIONS.find((o) => o.key === draft.experienceMode)
+      ?.requiresTeams ??
+      false)
+
+  const handleOpenOptions = useCallback(() => {
+    setDraft(buildOptionsDraft(committedOptions))
+    setIsOptionsPanelOpen(true)
+  }, [committedOptions])
+
+  const handleApplyOptions = useCallback(() => {
+    applyOptionsDraft(draft, {
+      setScoringMode,
+      setTeamMode,
+      setTeamAssignment,
+      setKlassenMode,
+      setClassId,
+      setEndScreen,
+      setParticipantCap,
+      setExperienceMode,
+    })
+    setIsOptionsPanelOpen(false)
+  }, [draft])
+
+  // Sicherheitsnetz: handleSubmit reads ONLY the committed scoringMode /
+  // teamMode / teamAssignment / klassenMode / classId / endScreen /
+  // participantCap / experienceMode state — never `draft` — and only runs
+  // when the manager clicks "Spiel starten" (quizz-start-btn), which emits
+  // EVENTS.GAME.CREATE. The options dialog therefore can never reconfigure a
+  // game that has already started: values are read exactly once, at game
+  // creation time, from whatever was last committed via "Optionen
+  // übernehmen" (or the field defaults if the dialog was never opened).
   const handleSubmit = useCallback(() => {
     if (!selected) {
       return
@@ -330,7 +413,7 @@ const ConfigSelectQuizz = () => {
       hasCustomModes = true
     }
 
-    // Experience presentation mode (WP #879 EXP-05): only send the selected
+    // Experience presentation mode (WP-879 EXP-05): only send the selected
     // mode when it is unlocked — the server clamps against the same allow-list.
     if (experienceModesActive) {
       const opt = EXPERIENCE_MODE_OPTIONS.find((o) => o.key === experienceMode)
@@ -461,28 +544,36 @@ const ConfigSelectQuizz = () => {
     <div className="grid grid-cols-1 gap-3">
       {config.scoringMode !== undefined && (
         <LabelRow
-          label={t("manager:gameMode.speedMode")}
-          htmlFor="play-scoring-mode"
+          id="play-scoring-mode-label"
+          label={t("manager:gameMode.scoringTitle")}
+          icon={Gauge}
         >
-          <Select
+          <RadioGroup
             id="play-scoring-mode"
-            value={scoringMode}
-            disabled={footerControlsDisabled}
-            onChange={(e) =>
-              setScoringMode(
-                e.target.value === "accuracy" ? "accuracy" : "speed",
-              )
-            }
             data-testid="play-scoring-mode"
-            className="min-h-11 min-w-[9rem]"
-          >
-            <option value="speed">{t("manager:gameMode.speedMode")}</option>
-            <option value="accuracy">
-              {t("manager:gameMode.accuracyMode", {
-                defaultValue: "Genauigkeit",
-              })}
-            </option>
-          </Select>
+            name="play-scoring-mode"
+            value={draft.scoringMode}
+            onChange={(v) =>
+              setDraft((prev) => ({
+                ...prev,
+                scoringMode: v === "accuracy" ? "accuracy" : "speed",
+              }))
+            }
+            options={[
+              {
+                value: "speed",
+                label: t("manager:gameMode.speedMode"),
+                disabled: footerControlsDisabled,
+              },
+              {
+                value: "accuracy",
+                label: t("manager:gameMode.accuracyMode"),
+                disabled: footerControlsDisabled,
+              },
+            ]}
+            aria-labelledby="play-scoring-mode-label-title"
+            className="flex-row flex-wrap items-center gap-4"
+          />
         </LabelRow>
       )}
 
@@ -490,13 +581,17 @@ const ConfigSelectQuizz = () => {
         <LabelRow
           label={t("manager:selectQuizz.experienceMode.label")}
           htmlFor="play-experience-mode"
+          icon={Sparkles}
         >
           <Select
             id="play-experience-mode"
-            value={experienceMode}
+            value={draft.experienceMode}
             disabled={footerControlsDisabled}
             onChange={(e) =>
-              setExperienceMode(e.target.value as ExperienceModeKey)
+              setDraft((prev) => ({
+                ...prev,
+                experienceMode: e.target.value as ExperienceModeKey,
+              }))
             }
             data-testid="experience-mode-select"
             className="min-h-11 min-w-[10rem]"
@@ -518,70 +613,93 @@ const ConfigSelectQuizz = () => {
 
       {config.teamMode === true && (
         <LabelRow
+          id="play-team-mode-label"
           label={t("manager:gameMode.teamMode")}
-          htmlFor="play-team-mode"
+          icon={Users}
         >
-          <Select
+          <RadioGroup
             id="play-team-mode"
-            value={teamMode || selectedRequiresTeams ? teamAssignment : "off"}
-            disabled={footerControlsDisabled || selectedRequiresTeams}
-            onChange={(e) => {
-              const v = e.target.value
-              if (v === "off") {
-                setTeamMode(false)
-              } else {
-                setTeamMode(true)
-                setTeamAssignment(v as "self" | "auto")
-              }
-            }}
             data-testid="play-team-mode"
-            className="min-h-11 min-w-[9rem]"
-          >
-            {!selectedRequiresTeams && (
-              <option value="off">
-                {t("common:off", { defaultValue: "Aus" })}
-              </option>
-            )}
-            <option value="self">
-              {t("manager:selectQuizz.teamAssignment.self")}
-            </option>
-            <option value="auto">
-              {t("manager:selectQuizz.teamAssignment.auto")}
-            </option>
-          </Select>
+            name="play-team-mode"
+            value={
+              draft.teamMode || draftRequiresTeams
+                ? draft.teamAssignment
+                : "off"
+            }
+            onChange={(v) =>
+              setDraft((prev) =>
+                withTeamModeSelection(prev, v as "off" | "self" | "auto"),
+              )
+            }
+            options={[
+              ...(!draftRequiresTeams
+                ? [
+                    {
+                      value: "off",
+                      label: t("common:off", { defaultValue: "Aus" }),
+                      disabled: footerControlsDisabled,
+                    },
+                  ]
+                : []),
+              {
+                value: "self",
+                label: t("manager:selectQuizz.teamAssignment.self"),
+                disabled: footerControlsDisabled || draftRequiresTeams,
+              },
+              {
+                value: "auto",
+                label: t("manager:selectQuizz.teamAssignment.auto"),
+                disabled: footerControlsDisabled || draftRequiresTeams,
+              },
+            ]}
+            aria-labelledby="play-team-mode-label-title"
+            className="flex-row flex-wrap items-center gap-4"
+          />
         </LabelRow>
       )}
 
       {config.klassenEnabled === true && (
         <LabelRow
+          id="play-klassen-mode-label"
           label={t("manager:gameMode.klassenMode")}
-          htmlFor="play-klassen-mode"
         >
-          <Select
+          <RadioGroup
             id="play-klassen-mode"
-            value={klassenMode ? "on" : "off"}
-            disabled={footerControlsDisabled}
-            onChange={(e) => setKlassenMode(e.target.value === "on")}
             data-testid="play-klassen-mode"
-            className="min-h-11 min-w-[8rem]"
-          >
-            <option value="off">
-              {t("common:off", { defaultValue: "Aus" })}
-            </option>
-            <option value="on">{t("common:on", { defaultValue: "An" })}</option>
-          </Select>
+            name="play-klassen-mode"
+            value={draft.klassenMode ? "on" : "off"}
+            onChange={(v) =>
+              setDraft((prev) => withKlassenModeSelection(prev, v === "on"))
+            }
+            options={[
+              {
+                value: "off",
+                label: t("common:off", { defaultValue: "Aus" }),
+                disabled: footerControlsDisabled,
+              },
+              {
+                value: "on",
+                label: t("common:on", { defaultValue: "An" }),
+                disabled: footerControlsDisabled,
+              },
+            ]}
+            aria-labelledby="play-klassen-mode-label-title"
+            className="flex-row flex-wrap items-center gap-4"
+          />
         </LabelRow>
       )}
 
-      {config.klassenEnabled === true && klassenMode && (
+      {config.klassenEnabled === true && draft.klassenMode && (
         <LabelRow
           label={t("manager:selectQuizz.selectClass")}
           htmlFor="class-select"
         >
           <Select
             id="class-select"
-            value={classId}
-            onChange={(e) => setClassId(e.target.value)}
+            value={draft.classId}
+            onChange={(e) =>
+              setDraft((prev) => ({ ...prev, classId: e.target.value }))
+            }
             data-testid="class-select"
             disabled={footerControlsDisabled}
             className="min-h-11 min-w-[10rem]"
@@ -600,29 +718,53 @@ const ConfigSelectQuizz = () => {
 
       {endScreenModesList.length > 1 && (
         <LabelRow
+          id="endscreen-select-label"
           label={t("manager:gameMode.endScreenSelectTitle")}
-          htmlFor="endscreen-select"
+          htmlFor={endScreenModesList.length > 3 ? "endscreen-select" : undefined}
         >
-          <Select
-            id="endscreen-select"
-            value={endScreen}
-            disabled={footerControlsDisabled}
-            onChange={(e) => setEndScreen(e.target.value)}
-            className="min-h-11 min-w-[9rem]"
-          >
-            {endScreenModesList.map((mode) => (
-              <option key={mode} value={mode}>
-                {t(`manager:gameMode.endScreenMode.${mode}`)}
-              </option>
-            ))}
-          </Select>
+          {endScreenModesList.length <= 3 ? (
+            <RadioGroup
+              id="endscreen-select"
+              data-testid="endscreen-select"
+              name="play-endscreen-mode"
+              value={draft.endScreen}
+              onChange={(v) =>
+                setDraft((prev) => ({ ...prev, endScreen: v }))
+              }
+              options={endScreenModesList.map((mode) => ({
+                value: mode,
+                label: t(`manager:gameMode.endScreenMode.${mode}`),
+                disabled: footerControlsDisabled,
+              }))}
+              aria-labelledby="endscreen-select-label-title"
+              className="flex-row flex-wrap items-center gap-4"
+            />
+          ) : (
+            <Select
+              id="endscreen-select"
+              value={draft.endScreen}
+              disabled={footerControlsDisabled}
+              onChange={(e) =>
+                setDraft((prev) => ({ ...prev, endScreen: e.target.value }))
+              }
+              className="min-h-11 min-w-[9rem]"
+            >
+              {endScreenModesList.map((mode) => (
+                <option key={mode} value={mode}>
+                  {t(`manager:gameMode.endScreenMode.${mode}`)}
+                </option>
+              ))}
+            </Select>
+          )}
         </LabelRow>
       )}
 
       <ParticipantCapSetting
         variant="compact"
-        value={participantCap}
-        onChange={setParticipantCap}
+        value={draft.participantCap}
+        onChange={(cap) =>
+          setDraft((prev) => ({ ...prev, participantCap: cap }))
+        }
         disabled={footerControlsDisabled}
         testIdPrefix="select-quizz-"
       />
@@ -686,6 +828,28 @@ const ConfigSelectQuizz = () => {
         contentTestId="play-options-panel"
         scrollable
         title={startOptionsTitle}
+        headerIcon={SlidersHorizontal}
+        subtitle={t("manager:selectQuizz.optionsActivateHint")}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setIsOptionsPanelOpen(false)}
+              data-testid="play-options-cancel-btn"
+            >
+              {t("common:cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={handleApplyOptions}
+              data-testid="play-options-apply-btn"
+            >
+              {t("manager:selectQuizz.applyOptions")}
+            </Button>
+          </>
+        }
       >
         {optionsContent}
       </DialogPanel>
@@ -711,7 +875,7 @@ const ConfigSelectQuizz = () => {
             intent: "secondary",
             testId: "play-options-btn",
             label: startOptionsTitle,
-            onClick: () => setIsOptionsPanelOpen(true),
+            onClick: handleOpenOptions,
             popup: {
               hasPopup: "dialog",
               controls: "play-options-panel",

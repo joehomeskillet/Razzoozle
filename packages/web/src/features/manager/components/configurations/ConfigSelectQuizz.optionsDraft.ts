@@ -1,0 +1,92 @@
+import type { ExperienceModeKey } from "./ConfigSelectQuizz"
+
+/**
+ * Draft-state pure logic for the "Spieloptionen" dialog (star-brand.md
+ * Dialog-Muster / Owner-Entscheid 2026-08-04): the dialog edits a local
+ * snapshot of the start-options and only writes it back to the committed
+ * config state when the manager clicks "Optionen übernehmen". Extracted out
+ * of ConfigSelectQuizz.tsx so the commit/rollback semantics stay testable
+ * without a DOM (this repo's web tests run under a plain node environment,
+ * see vitest.config.ts).
+ */
+export interface OptionsDraft {
+  scoringMode: "speed" | "accuracy"
+  teamMode: boolean
+  teamAssignment: "self" | "auto"
+  klassenMode: boolean
+  classId: string
+  endScreen: string
+  participantCap: number | null
+  experienceMode: ExperienceModeKey
+}
+
+/** Snapshot the currently committed options into a fresh, independent draft. */
+export const buildOptionsDraft = (committed: OptionsDraft): OptionsDraft => ({
+  scoringMode: committed.scoringMode,
+  teamMode: committed.teamMode,
+  teamAssignment: committed.teamAssignment,
+  klassenMode: committed.klassenMode,
+  classId: committed.classId,
+  endScreen: committed.endScreen,
+  participantCap: committed.participantCap,
+  experienceMode: committed.experienceMode,
+})
+
+/**
+ * Applies the "Klassen-Modus" segmented choice to a draft. Turning it off
+ * also clears the selected class — mirrors the reset effect that used to
+ * run against the live `klassenMode` state before the draft existed.
+ */
+export const withKlassenModeSelection = (
+  draft: OptionsDraft,
+  enabled: boolean,
+): OptionsDraft => ({
+  ...draft,
+  klassenMode: enabled,
+  classId: enabled ? draft.classId : "",
+})
+
+/**
+ * Applies the team-mode segmented choice ("off" | "self" | "auto") to a
+ * draft. Picking "off" only disables team mode; picking an assignment turns
+ * team mode on and records which assignment was chosen.
+ */
+export const withTeamModeSelection = (
+  draft: OptionsDraft,
+  selection: "off" | "self" | "auto",
+): OptionsDraft =>
+  selection === "off"
+    ? { ...draft, teamMode: false }
+    : { ...draft, teamMode: true, teamAssignment: selection }
+
+/** Committed-state setters the "Optionen übernehmen" action writes into. */
+export interface OptionsDraftSetters {
+  setScoringMode: (value: OptionsDraft["scoringMode"]) => void
+  setTeamMode: (value: boolean) => void
+  setTeamAssignment: (value: OptionsDraft["teamAssignment"]) => void
+  setKlassenMode: (value: boolean) => void
+  setClassId: (value: string) => void
+  setEndScreen: (value: string) => void
+  setParticipantCap: (value: number | null) => void
+  setExperienceMode: (value: OptionsDraft["experienceMode"]) => void
+}
+
+/**
+ * Commits every draft field to its committed-state setter. This is the ONLY
+ * path that writes draft edits into the live config used by `handleSubmit` —
+ * the cancel/×/Esc/overlay paths never call it, so unbestätigte edits are
+ * discarded by simply closing the dialog.
+ */
+export const applyOptionsDraft = (
+  draft: OptionsDraft,
+  setters: OptionsDraftSetters,
+): void => {
+  setters.setScoringMode(draft.scoringMode)
+  setters.setTeamMode(draft.teamMode)
+  setters.setTeamAssignment(draft.teamAssignment)
+  setters.setKlassenMode(draft.klassenMode)
+  setters.setClassId(draft.classId)
+  setters.setEndScreen(draft.endScreen)
+  setters.setParticipantCap(draft.participantCap)
+  setters.setExperienceMode(draft.experienceMode)
+}

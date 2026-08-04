@@ -622,6 +622,8 @@
     "klassenModeNeedsClass": "Seleziona una classe",
     "intro": "Scegli un quiz e avvia una partita.",
     "optionsTitle": "Opzioni del gioco",
+    "applyOptions": "Applica opzioni",
+    "optionsActivateHint": "Le impostazioni si attivano cliccando su “Inizia il gioco”.",
     "teamAssignment": {
       "label": "Assegnazione squadra",
       "self": "Scegli da solo",

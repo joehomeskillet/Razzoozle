@@ -622,6 +622,8 @@
     "klassenModeNeedsClass": "请选择一个班级",
     "intro": "选择一个测验并开始游戏。",
     "optionsTitle": "游戏选项",
+    "applyOptions": "应用选项",
+    "optionsActivateHint": "设置将在点击“开始游戏”时生效。",
     "teamAssignment": {
       "label": "队伍分配",
       "self": "自行选择",
