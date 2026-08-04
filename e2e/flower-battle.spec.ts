@@ -88,12 +88,15 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         await openOptionsPanel(host)
       })
 
-      await test.step("05 set experience mode to flower_battle", async () => {
-        await setExperienceModeFlowerBattle(host)
+      // Order matters: once flower_battle is selected the team-mode select
+      // is intentionally disabled (selectedRequiresTeams) and only DISPLAYS
+      // the previously chosen assignment — so choose "auto" first.
+      await test.step("05 set team mode to auto", async () => {
+        await setTeamModeAuto(host)
       })
 
-      await test.step("06 set team mode to auto", async () => {
-        await setTeamModeAuto(host)
+      await test.step("06 set experience mode to flower_battle", async () => {
+        await setExperienceModeFlowerBattle(host)
       })
 
       await test.step("07 start quiz + read PIN", async () => {
