@@ -95,9 +95,11 @@ export interface GardenBirdControllerOptions {
    *  When null (default), the sun safe zone is disabled — back-compatible
    *  with callers that do not have a sun holder. */
   sunPosition?: { x: number; y: number } | null
-  /** FU-R: egg-drop callback (birdX, birdY) — invoked when an active
-   *  bird is over the flower-bed corridor. Default = no-op. */
-  eggDropper?: (x: number, y: number) => void
+  /** FU-R: egg-drop callback (birdX, birdY, birdWidthPx) — invoked when
+   *  an active bird is over the flower-bed corridor. The bird's rendered
+   *  width (logical px) is passed too so the egg can be sized
+   *  proportionally to the specific bird that dropped it. Default = no-op. */
+  eggDropper?: (x: number, y: number, birdWidthPx: number) => void
   /** FU-R: override the egg drop interval band (ms). Tests tighten to
    *  make assertions deterministic. */
   eggDropIntervalRangeMs?: readonly [number, number]
@@ -137,7 +139,7 @@ export class GardenBirdController {
   /** Sun-holder world position. Null disables the sun safe radius. */
   private readonly sunPosition: { x: number; y: number } | null
   /** FU-R: shared drop hook. */
-  private readonly eggDropper: (x: number, y: number) => void
+  private readonly eggDropper: (x: number, y: number, birdWidthPx: number) => void
   private readonly eggDropIntervalRangeMs: readonly [number, number]
   private readonly eggDropRangeXFrac: readonly [number, number]
   /** FU-R: ms from bind when the next egg drop is allowed. */
@@ -305,7 +307,7 @@ export class GardenBirdController {
       this.nextDropAtMs = this.elapsedMs + 250
       return
     }
-    this.eggDropper(dropper.sprite.x, dropper.sprite.y)
+    this.eggDropper(dropper.sprite.x, dropper.sprite.y, dropper.sprite.width)
     this.nextDropAtMs =
       this.elapsedMs +
       this.rng.rangeInt(

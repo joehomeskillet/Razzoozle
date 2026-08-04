@@ -197,6 +197,13 @@ export const BIRD_SPAWN_INTERVAL_RANGE: readonly [number, number] =
   BIRD_SPAWN_INTERVAL_RANGE_MS
 
 /**
+ * Bird source-frame width (logical px, pre-scale). Named so the egg
+ * proportion math below (FU-EGGPROP) and this comment share one number
+ * instead of a duplicated "259" magic literal.
+ */
+export const BIRD_TEXTURE_SOURCE_WIDTH = 259
+
+/**
  * Bird visual scale. Source frame is 259×146, so 0.14 → ~36 px wide,
  * 0.21 → ~54 px wide — matches Plan §5.3's "36–54 logical px"
  * window so birds read as small and far rather than dominating the
@@ -521,6 +528,36 @@ export const EGG_SHELL_FADE_DURATION_RANGE: readonly [number, number] = [
 export const EGG_POOL_SIZE = 6
 export const EGG_SHATTER_POOL_SIZE = 32
 export const EGG_YOLK_POOL_SIZE = 12
+
+/**
+ * FU-EGGPROP: egg size is coupled to the bird that drops it instead of a
+ * fixed constant (owner report: eggs read as 50-75 % of a bird's width —
+ * far too big — because they used to be a flat 27px regardless of which
+ * bird spawned them, while a bird's own width already varies 36-54px via
+ * `BIRD_SCALE_RANGE`). `GardenBirdController` passes the dropping bird's
+ * actual rendered width to `GardenEggController.spawn`; the controller
+ * multiplies it by this fraction to get the egg's logical width. Brief:
+ * 30-35 % of bird width — 0.32 lands mid-band.
+ */
+export const EGG_TO_BIRD_WIDTH_FRACTION = 0.32
+
+/**
+ * Fallback bird width (logical px) for `spawn()` callers that don't pass
+ * one (tests, defensive default) — midpoint of the 36-54px window
+ * documented on `BIRD_SCALE_RANGE` above.
+ */
+export const EGG_FALLBACK_BIRD_WIDTH_PX =
+  BIRD_TEXTURE_SOURCE_WIDTH * ((BIRD_SCALE_RANGE[0] + BIRD_SCALE_RANGE[1]) / 2)
+
+/**
+ * Legacy reference egg width (logical px) — what the shell-shard bake
+ * sizes and the yolk bake dimensions/scale ranges below were originally
+ * tuned against, back when every egg was a fixed 27px square regardless
+ * of the dropping bird. Shards and yolk scale their final per-spawn size
+ * by `eggWidth / this` so a smaller (bird-coupled) egg produces
+ * proportionally smaller debris instead of oversized shards on a tiny egg.
+ */
+export const EGG_LEGACY_REFERENCE_WIDTH_PX = 27
 
 /**
  * WP-PUFF: growth-stage "puff" — soft smoke wisps + a radial spark burst

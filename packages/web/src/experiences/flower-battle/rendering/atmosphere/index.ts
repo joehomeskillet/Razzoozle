@@ -147,6 +147,10 @@ export {
   EGG_POOL_SIZE,
   EGG_SHATTER_POOL_SIZE,
   EGG_YOLK_POOL_SIZE,
+  EGG_TO_BIRD_WIDTH_FRACTION,
+  EGG_FALLBACK_BIRD_WIDTH_PX,
+  EGG_LEGACY_REFERENCE_WIDTH_PX,
+  BIRD_TEXTURE_SOURCE_WIDTH,
   type WindFieldState,
   resolveGustLeafColors,
 } from "./garden-atmosphere.constants"
