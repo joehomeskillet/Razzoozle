@@ -6,6 +6,7 @@ import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import PluginRenderSlot from "@razzoozle/web/features/game/components/PluginRenderSlot"
 import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/FlowerPowerupVote"
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
+import { FlowerBattlePlayerStatus } from "@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus"
 import {
   isPowerupType,
   type FlowerTeamView,
@@ -355,6 +356,9 @@ export const PlayerGamePage = () => {
       contentTransitionKey={flowerBattleGameplay ? "flowerBattle" : undefined}
       hidePlayerTopbar={flowerBattleGameplay}
     >
+      {flowerBattleGameplay && flowerBattlePlayerStatus && (
+        <FlowerBattlePlayerStatus status={flowerBattlePlayerStatus} />
+      )}
       {CurrentComponent && (
         <CurrentComponent
           {...(CurrentComponent === Result ? { audience: "player" } : {})}
