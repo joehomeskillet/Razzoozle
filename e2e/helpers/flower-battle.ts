@@ -344,6 +344,11 @@ export async function advanceToLeaderboardAndNext(
   // sit in responses-view, round-recap or leaderboard between questions —
   // watching only the leaderboard row stalls on the other two (observed
   // live: player showed the "Nice!" result screen while the loop waited).
+  // In flower-battle the toolbar Next button stays enabled DURING the
+  // question too, so a repeat-click would skip the next answer window
+  // (observed live: answer-btn-1 already disabled). Click at most once
+  // per advance and then just wait for the answer control to appear.
+  let fbAdvanceClicked = false
   for (let s = 0; s < 10; s++) {
     if (await player1.getByTestId(controlId).isVisible().catch(() => false)) return
     if (await host.getByTestId("round-recap").isVisible().catch(() => false)) {
@@ -359,7 +364,9 @@ export async function advanceToLeaderboardAndNext(
       // while the loop refused to click). Treat a visible flower-battle
       // display plus an enabled next-btn as an advanceable state.
       ((await host.getByTestId("flower-battle-display").isVisible().catch(() => false)) &&
-        (await host.getByTestId("next-btn").isEnabled().catch(() => false)))
+        !fbAdvanceClicked &&
+        (await host.getByTestId("next-btn").isEnabled().catch(() => false)) &&
+        ((fbAdvanceClicked = true), true))
     ) {
       await host.getByTestId("next-btn").click().catch(() => {})
     }
