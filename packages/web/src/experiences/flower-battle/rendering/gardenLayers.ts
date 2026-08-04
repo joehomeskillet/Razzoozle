@@ -1283,14 +1283,14 @@ export function syncPlotSoil(
       const scale = targetW / soilTexture.width
       const scaledH = soilTexture.height * scale
 
-      // Beet-Rand: a darkened rim drawn BEHIND the sprite, sized a touch
-      // larger than the plot art so it peeks out along the front/bottom
-      // edge — gives the bed a lip instead of reading as a flat scrim.
-      // Sized off the same `targetW`/`scaledH` the sprite scales with, so
-      // it tracks any future per-team bed-width change.
+      // Beet-Rand (bed saum): darkened ellipse drawn BEHIND the sprite.
+      // Historic y was scaledH*0.1 (~rim height) when the pot floor sat at
+      // the anchor; with the pot hanging down that wide disc cut across the
+      // pot body as a hat-brim. Sit it at potFootY so it reads as soil the
+      // pot's base sits in. Width unchanged (mound under foot is ok wider).
       const rand = new Graphics()
       rand.label = `soil-rand-${anchor.index}`
-      rand.ellipse(0, scaledH * 0.1, targetW * 0.48, scaledH * 0.16)
+      rand.ellipse(0, potFootY, targetW * 0.48, scaledH * 0.16)
       rand.fill({ color: darkenColor(edgeColor, 0.55) })
       holder.addChild(rand)
 
@@ -1317,10 +1317,10 @@ export function syncPlotSoil(
     } else {
       const mound = new Graphics()
       mound.label = `soil-graphics-${anchor.index}`
-      // Beet-Rand: a darkened, oversized base ellipse drawn first so only
-      // its bottom-front crescent peeks out beyond the edgeColor ellipse
-      // above it — reads as a seam instead of a flat disc.
-      mound.ellipse(0, 14, 84, 33)
+      // Beet-Rand (bed saum): darkened base ellipse drawn first. Same
+      // pot-foot re-anchor as the soilTexture `rand` path — y was 14 (near
+      // rim) and wider than the pot, which hat-brimmed the hanging pot.
+      mound.ellipse(0, potFootY, 84, 33)
       mound.fill({ color: darkenColor(edgeColor, 0.55) })
       mound.ellipse(0, 10, 78, 30)
       mound.fill({ color: edgeColor })

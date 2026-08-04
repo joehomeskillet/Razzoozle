@@ -256,26 +256,49 @@ describe("sky-life layer container (atmosphere hook point)", () => {
   })
 })
 
+/** Pixi 8 ellipse instruction: [x, y, radiusX, radiusY, ...] */
+type EllipseParams = { x: number; y: number; radiusX: number; radiusY: number }
+
 /**
- * Walk a Graphics' recorded draw list for ellipse y values (Pixi 8:
- * context.instructions → fill → path.instructions → action "ellipse").
+ * Walk a Graphics' recorded draw list for ellipses (Pixi 8:
+ * context.instructions → fill/stroke → path.instructions → action "ellipse").
  */
-function ellipseYs(g: Graphics): number[] {
-  const ys: number[] = []
+function ellipseParams(g: Graphics): EllipseParams[] {
+  const out: EllipseParams[] = []
   const top = (g as Graphics & {
-    context?: { instructions?: Array<{ data?: { path?: { instructions?: Array<{ action?: string; data?: unknown[] }> } } }> }
+    context?: {
+      instructions?: Array<{
+        data?: { path?: { instructions?: Array<{ action?: string; data?: unknown[] }> } }
+      }>
+    }
   }).context?.instructions
-  if (!Array.isArray(top)) return ys
+  if (!Array.isArray(top)) return out
   for (const inst of top) {
     const pathInst = inst.data?.path?.instructions
     if (!Array.isArray(pathInst)) continue
     for (const p of pathInst) {
-      if (p.action === "ellipse" && Array.isArray(p.data) && typeof p.data[1] === "number") {
-        ys.push(p.data[1] as number)
+      if (
+        p.action === "ellipse" &&
+        Array.isArray(p.data) &&
+        typeof p.data[0] === "number" &&
+        typeof p.data[1] === "number" &&
+        typeof p.data[2] === "number" &&
+        typeof p.data[3] === "number"
+      ) {
+        out.push({
+          x: p.data[0],
+          y: p.data[1],
+          radiusX: p.data[2],
+          radiusY: p.data[3],
+        })
       }
     }
   }
-  return ys
+  return out
+}
+
+function ellipseYs(g: Graphics): number[] {
+  return ellipseParams(g).map((e) => e.y)
 }
 
 describe("syncPlotSoil — pot-foot contact shadow", () => {
@@ -319,5 +342,56 @@ describe("syncPlotSoil — pot-foot contact shadow", () => {
     const contactY = ys[0]
     expect(contactY).toBeGreaterThan(potFootOffset() / 2)
     expect(contactY).toBeCloseTo(potFootOffset(), 5)
+  })
+})
+
+describe("syncPlotSoil — Beet-Rand (bed saum) at pot foot, not rim", () => {
+  const anchors = [{ index: 0, x: 400, y: 700 }] as const
+  const teamTint = [0xe57373]
+  // Historic hat-brim sat near y≈0–14 (rim). Foot is potFootOffset() ≫ that.
+  const rimBandMax = 20
+
+  it("places soilTexture Beet-Rand (soil-rand) at pot foot, not at rim height", () => {
+    const layer = new Container()
+    syncPlotSoil(
+      layer,
+      anchors,
+      TEST_PALETTE.soil,
+      TEST_PALETTE.soilEdge,
+      teamTint,
+      undefined,
+      Texture.WHITE,
+    )
+
+    const rand = layer.children[0]?.children.find(
+      (c): c is Graphics => c instanceof Graphics && c.label === "soil-rand-0",
+    )
+    expect(rand, "soil-rand-0").toBeInstanceOf(Graphics)
+    const ellipses = ellipseParams(rand!)
+    expect(ellipses.length).toBeGreaterThanOrEqual(1)
+    const beet = ellipses[0]!
+    // Regression: was scaledH*0.1 (~rim) — that drew the hat-brim across the pot.
+    expect(beet.y).toBeGreaterThan(rimBandMax)
+    expect(beet.y).toBeCloseTo(potFootOffset(), 5)
+    expect(beet.radiusX).toBeGreaterThan(0)
+    expect(beet.radiusY).toBeGreaterThan(0)
+  })
+
+  it("places graphics-fallback Beet-Rand (first mound ellipse) at pot foot", () => {
+    const layer = new Container()
+    syncPlotSoil(layer, anchors, TEST_PALETTE.soil, TEST_PALETTE.soilEdge, teamTint)
+
+    const mound = layer.children[0]?.children.find(
+      (c): c is Graphics => c instanceof Graphics && c.label === "soil-graphics-0",
+    )
+    expect(mound, "soil-graphics-0").toBeInstanceOf(Graphics)
+    const ellipses = ellipseParams(mound!)
+    expect(ellipses.length).toBeGreaterThanOrEqual(1)
+    // First ellipse is the dark Beet-Rand (was y=14); contact is last.
+    const beet = ellipses[0]!
+    expect(beet.y).toBeGreaterThan(rimBandMax)
+    expect(beet.y).toBeCloseTo(potFootOffset(), 5)
+    expect(beet.radiusX).toBe(84)
+    expect(beet.radiusY).toBe(33)
   })
 })
