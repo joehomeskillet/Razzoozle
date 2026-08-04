@@ -66,13 +66,13 @@ export function TargetTeamChips({
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <h2 id={TITLE_ID} className="text-lg font-bold text-[color:var(--game-fg)]">
+        <h2 id={TITLE_ID} className="text-lg font-bold text-ink">
           {t("game:flowerBattle.targetVote.title")}
         </h2>
         <CircularTimer seconds={cooldownSec} total={totalSec || 1} size={48} />
       </div>
 
-      <p id={DESCRIPTION_ID} className="mt-1 text-sm text-[color:var(--game-fg)]/70">
+      <p id={DESCRIPTION_ID} className="mt-1 text-sm text-ink-subtle">
         {t("game:flowerBattle.targetVote.description")}
       </p>
 
@@ -113,7 +113,7 @@ export function TargetTeamChips({
                   aria-hidden="true"
                   className={clsx("size-3 shrink-0 rounded-full", teamDot(team.name))}
                 />
-                <span className="min-w-0 flex-1 font-semibold text-[color:var(--game-fg)]">
+                <span className="min-w-0 flex-1 font-semibold text-ink">
                   {t(`game:teams.${team.name}`)}
                 </span>
                 {isSelected && (
@@ -137,7 +137,7 @@ export function TargetTeamChips({
               {antiRepeat && (
                 <p
                   data-testid={`target-team-${team.name}-reason`}
-                  className="px-1 text-xs text-[color:var(--game-fg)]/60"
+                  className="px-1 text-xs text-ink-subtle"
                 >
                   {t("game:flowerBattle.targetVote.disabledReason.recentlyAttacked")}
                 </p>

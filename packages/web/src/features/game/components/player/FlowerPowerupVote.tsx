@@ -83,13 +83,13 @@ export function FlowerPowerupVoteCards({
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <h2 id={TITLE_ID} className="text-lg font-bold text-[color:var(--game-fg)]">
+        <h2 id={TITLE_ID} className="text-lg font-bold text-ink">
           {t("game:flowerBattle.powerupVote.title")}
         </h2>
         <CircularTimer seconds={cooldownSec} total={totalSec || 1} size={48} />
       </div>
 
-      <p id={DESCRIPTION_ID} className="mt-1 text-sm text-[color:var(--game-fg)]/70">
+      <p id={DESCRIPTION_ID} className="mt-1 text-sm text-ink-subtle">
         {t("game:flowerBattle.powerupVote.description")}
       </p>
 
@@ -117,7 +117,7 @@ export function FlowerPowerupVoteCards({
               data-testid={`flb-powerup-option-${id}`}
               onClick={() => onSelect(id)}
               className={clsx(
-                "flex min-h-16 w-full items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-3 text-left text-[color:var(--game-fg)] transition-colors",
+                "flex min-h-16 w-full items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-3 text-left text-ink transition-colors",
                 "disabled:cursor-not-allowed disabled:opacity-60",
                 // Selection is never color-only: the amber ring plus the
                 // checkmark badge below are the non-color signals.
