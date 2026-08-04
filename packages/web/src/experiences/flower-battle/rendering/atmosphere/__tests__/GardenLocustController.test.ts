@@ -23,8 +23,10 @@ import { describe, expect, it } from "vitest"
 
 import { GardenLocustController } from "../GardenLocustController"
 
-function activeSprites(container: Container): Sprite[] {
-  return (container.children as Sprite[]).filter((s) => s.visible)
+function activeLocusts(container: Container): Sprite[] {
+  return (container.children as Sprite[]).filter(
+    (s) => s.visible && (s.label?.startsWith("locust-body-") ?? false),
+  )
 }
 
 function makeController(
@@ -58,15 +60,15 @@ describe("GardenLocustController", () => {
   it("constructor pre-populates the pool onto the given container, all inactive", () => {
     const { container } = makeController()
     expect(container.children.length).toBeGreaterThan(0)
-    expect(activeSprites(container).length).toBe(0)
+    expect(activeLocusts(container).length).toBe(0)
   })
 
   it("attack() makes locusts visible over the target bed", () => {
     const { c, container } = makeController()
-    expect(activeSprites(container).length).toBe(0)
+    expect(activeLocusts(container).length).toBe(0)
     c.attack(200, 150, 1)
     tick(c, 5, 50) // small warm-up in case entry is animated in, not instant
-    expect(activeSprites(container).length).toBeGreaterThan(0)
+    expect(activeLocusts(container).length).toBeGreaterThan(0)
     c.destroy()
   })
 
@@ -76,7 +78,7 @@ describe("GardenLocustController", () => {
     })
     full.attack(0, 0, 1)
     tick(full, 5, 50)
-    const fullCount = activeSprites(fullContainer).length
+    const fullCount = activeLocusts(fullContainer).length
     full.destroy()
 
     const { c: small, container: smallContainer } = makeController({
@@ -84,7 +86,7 @@ describe("GardenLocustController", () => {
     })
     small.attack(0, 0, 0.25)
     tick(small, 5, 50)
-    const smallCount = activeSprites(smallContainer).length
+    const smallCount = activeLocusts(smallContainer).length
     small.destroy()
 
     expect(fullCount).toBeGreaterThan(0)
@@ -96,12 +98,12 @@ describe("GardenLocustController", () => {
     const { c, container } = makeController()
     c.attack(150, 100, 1)
     tick(c, 5, 50)
-    expect(activeSprites(container).length).toBeGreaterThan(0)
+    expect(activeLocusts(container).length).toBeGreaterThan(0)
 
     c.release(150, 100)
     // 15 s budget — generous headroom for any dissolve/fly-off duration.
     tick(c, 300, 50)
-    expect(activeSprites(container).length).toBe(0)
+    expect(activeLocusts(container).length).toBe(0)
     c.destroy()
   })
 
@@ -113,7 +115,7 @@ describe("GardenLocustController", () => {
     })
     c.attack(300, 200, 1)
     tick(c, 5, 50)
-    const active = activeSprites(container)
+    const active = activeLocusts(container)
     expect(active.length).toBeGreaterThanOrEqual(2)
     const a = active[0]!
     const b = active[1]!
@@ -159,12 +161,12 @@ describe("GardenLocustController", () => {
   it("reducedMotion: swarm is visible immediately but does not move over time", () => {
     const { c, container } = makeController({ reducedMotion: true })
     c.attack(120, 80, 1)
-    const active = activeSprites(container)
+    const active = activeLocusts(container)
     expect(active.length).toBeGreaterThan(0)
 
     const before = active.map((s) => ({ x: s.x, y: s.y }))
     tick(c, 50, 100) // 5 s — plenty of time for circling to show up if not gated
-    const after = activeSprites(container).map((s) => ({ x: s.x, y: s.y }))
+    const after = activeLocusts(container).map((s) => ({ x: s.x, y: s.y }))
 
     expect(after.length).toBe(before.length)
     for (let i = 0; i < before.length; i += 1) {
@@ -179,7 +181,7 @@ describe("GardenLocustController", () => {
       const { c, container } = makeController({ seed })
       c.attack(250, 180, 1)
       tick(c, 15, 50)
-      const positions = activeSprites(container).map((s) => ({ x: s.x, y: s.y }))
+      const positions = activeLocusts(container).map((s) => ({ x: s.x, y: s.y }))
       c.destroy()
       return positions
     }
