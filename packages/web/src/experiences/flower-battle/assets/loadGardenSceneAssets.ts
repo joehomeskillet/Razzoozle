@@ -334,6 +334,16 @@ export function targetRasterSize(
   alias: GardenSceneAssetAlias,
   vb: SvgViewBox,
 ): { width: number; height: number } {
+  // Stems + pots: high-DPI rasters at minimum 256×512 (WP-7). Slight aspect
+  // stretch is acceptable — the source SVG is vector and the rasterization
+  // runs at full canvas pixel resolution. Checked before the Fluent-plant
+  // branch below: plant_pot_01 is also Fluent-derived (full-color bake +
+  // contain-fit rasterization) but must keep this dedicated 256×512 floor,
+  // not the Fluent branch's 1024 max-side.
+  if (alias === "plant_stem_01" || alias === "plant_pot_01") {
+    return { width: 256, height: 512 }
+  }
+
   // Fluent-derived production plants: max-side 1024 while preserving aspect.
   if (isFluentPlantAlias(alias)) {
     const scale = 1024 / Math.max(vb.width, vb.height)
@@ -346,14 +356,6 @@ export function targetRasterSize(
   const isHead = alias.startsWith("plant_head_") || alias.startsWith("face_")
   if (isHead) {
     return { width: 512, height: 512 }
-  }
-
-  // Stems + pots: high-DPI rasters at minimum 256×512 (WP-7). Slight aspect
-  // stretch is acceptable — the source SVG is vector and the rasterization
-  // runs at full canvas pixel resolution. Leaves are smaller details;
-  // preserve aspect, floor short side at 256, cap long side at 512.
-  if (alias === "plant_stem_01" || alias === "plant_pot_01") {
-    return { width: 256, height: 512 }
   }
   if (alias === "plant_leaf_01") {
     const minShortSide = 256
@@ -407,10 +409,12 @@ export function targetRasterSize(
   }
 
   // Clouds (vector, WP-SHARP-2): gardenLayers.ts draws baseW = 300 * scale
-  // with scale up to ~1.35, so known max display width ~405 logical px at up
-  // to 3x DPR budget, capped at 2048. Preserve viewBox aspect ratio.
+  // with scale up to ~1.35, so known max display width ~405 logical px.
+  // Capped at 768, not the full 3x DPR budget: clouds are soft, partially
+  // transparent background shapes (alpha 0.68-0.95) that don't need
+  // foreground-asset sharpness. Preserve viewBox aspect ratio.
   if (alias.startsWith("bg_cloud_")) {
-    const maxSide = Math.min(405 * 3, 2048)
+    const maxSide = 768
     const scale = maxSide / Math.max(vb.width, vb.height)
     return {
       width: Math.round(vb.width * scale),
