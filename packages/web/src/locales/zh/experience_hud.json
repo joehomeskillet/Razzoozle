@@ -41,6 +41,9 @@
       "sunbeam": "阳光束生效中",
       "umbrellaShield": "护盾生效中",
       "acidRain": "下次成长 −1"
+    },
+    "plantCard": {
+      "effectsSummary": "生效中的效果：{{effects}}"
     }
   },
   "flowerPlant": {

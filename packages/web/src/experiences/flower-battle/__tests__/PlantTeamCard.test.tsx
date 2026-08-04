@@ -4,9 +4,18 @@ import { describe, expect, it, vi } from "vitest"
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (
-      key: string,
-      options?: { defaultValue?: string },
-    ) => options?.defaultValue ?? key,
+      _key: string,
+      options?: { defaultValue?: string; [param: string]: unknown },
+    ) => {
+      if (!options?.defaultValue) {
+        return _key
+      }
+      return Object.entries(options).reduce(
+        (str, [k, v]) =>
+          k === "defaultValue" ? str : str.replaceAll(`{{${k}}}`, String(v)),
+        options.defaultValue,
+      )
+    },
   }),
 }))
 
@@ -126,6 +135,102 @@ describe("PlantTeamCard", () => {
   })
 })
 
+describe("PlantTeamCard effect icons (FLB effect icon row)", () => {
+  it("always mounts a fixed-height effects row, even with zero active effects", () => {
+    const html = renderToStaticMarkup(
+      <PlantTeamCard teamName="A" teamKey="red" growthStage={1} sunPoints={1} />,
+    )
+    expect(html).toContain('data-testid="plant-team-card-effects"')
+    // Non-interactive status region — never a button / toolbar.
+    expect(html).toContain('role="status"')
+    expect(html).not.toContain('role="button"')
+    // No icon spans and no sr-only summary when nothing is active.
+    expect(html).not.toContain("plant-team-card-effect-umbrella-shield")
+    expect(html).not.toContain("plant-team-card-effect-acid-rain")
+    expect(html).not.toContain("plant-team-card-effect-sunbeam")
+  })
+
+  it("renders one icon per active effect, each with its own accessible name", () => {
+    const html = renderToStaticMarkup(
+      <PlantTeamCard
+        teamName="A"
+        teamKey="red"
+        growthStage={1}
+        sunPoints={1}
+        effects={["umbrella_shield", "acid_rain", "sunbeam"]}
+      />,
+    )
+    expect(html).toContain('data-testid="plant-team-card-effect-umbrella-shield"')
+    expect(html).toContain('data-testid="plant-team-card-effect-acid-rain"')
+    expect(html).toContain('data-testid="plant-team-card-effect-sunbeam"')
+    // Each icon is a non-interactive graphic with its own name.
+    expect(html).toContain('role="img"')
+    expect(html).toContain('aria-label="Schutz aktiv"')
+    expect(html).toContain('aria-label="Nächstes Wachstum −1"')
+    expect(html).toContain('aria-label="Sonnenstrahl aktiv"')
+  })
+
+  it("renders icons in the canonical order regardless of the wire order", () => {
+    const html = renderToStaticMarkup(
+      <PlantTeamCard
+        teamName="A"
+        teamKey="red"
+        growthStage={1}
+        sunPoints={1}
+        effects={["sunbeam", "umbrella_shield"]}
+      />,
+    )
+    const shieldIndex = html.indexOf("plant-team-card-effect-umbrella-shield")
+    const sunbeamIndex = html.indexOf("plant-team-card-effect-sunbeam")
+    expect(shieldIndex).toBeGreaterThan(-1)
+    expect(sunbeamIndex).toBeGreaterThan(-1)
+    expect(shieldIndex).toBeLessThan(sunbeamIndex)
+  })
+
+  it("includes an sr-only sentence naming the active effects in words", () => {
+    const html = renderToStaticMarkup(
+      <PlantTeamCard
+        teamName="A"
+        teamKey="red"
+        growthStage={1}
+        sunPoints={1}
+        effects={["umbrella_shield", "sunbeam"]}
+      />,
+    )
+    expect(html).toContain("sr-only")
+    expect(html).toContain("Aktive Effekte: Schutz aktiv, Sonnenstrahl aktiv")
+  })
+
+  it("drops unknown effect values defensively without crashing", () => {
+    const html = renderToStaticMarkup(
+      <PlantTeamCard
+        teamName="A"
+        teamKey="red"
+        growthStage={1}
+        sunPoints={1}
+        // @ts-expect-error — defensive runtime test against an unknown wire value
+        effects={["not_a_real_effect", "sunbeam"]}
+      />,
+    )
+    expect(html).toContain('data-testid="plant-team-card-effect-sunbeam"')
+    expect(html).not.toContain("not_a_real_effect")
+  })
+
+  it("deduplicates repeated effect values", () => {
+    const html = renderToStaticMarkup(
+      <PlantTeamCard
+        teamName="A"
+        teamKey="red"
+        growthStage={1}
+        sunPoints={1}
+        effects={["sunbeam", "sunbeam"]}
+      />,
+    )
+    const count = html.split('data-testid="plant-team-card-effect-sunbeam"').length - 1
+    expect(count).toBe(1)
+  })
+})
+
 describe("teamKeyFromName (FB-HUD5: identity-first colour mapping)", () => {
   it("matches English colour keywords", () => {
     expect(teamKeyFromName("blue")).toBe("blue")
@@ -184,5 +289,12 @@ describe("plantTeamCardPropsFromTeam", () => {
     const b = plantTeamCardPropsFromTeam(makeTeam("Team Quokka", 0, 0), 3)
     expect(a.teamKey).toBe(b.teamKey)
     expect(["red", "blue", "green", "yellow"]).toContain(a.teamKey)
+  })
+
+  it("carries the team's active effects through to the card props", () => {
+    const team = makeTeam("Rot", 1, 1)
+    team.effects = ["umbrella_shield", "sunbeam"]
+    const props = plantTeamCardPropsFromTeam(team, 0)
+    expect(props.effects).toEqual(["umbrella_shield", "sunbeam"])
   })
 })
