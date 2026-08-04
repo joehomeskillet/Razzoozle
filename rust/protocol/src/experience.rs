@@ -146,6 +146,16 @@ pub enum FlowerBattleEffect {
         #[serde(rename = "expiresAfterQuestionId")]
         expires_after_question_id: i32,
     },
+    /// Victim team's growth contribution is zero for the question it targets,
+    /// then consumed. Points / ranking are untouched; growth stage never drops.
+    /// If an umbrella shield is active on the victim when the swarm would land,
+    /// both are consumed and growth proceeds normally (same shield as acid rain).
+    LocustSwarm {
+        #[serde(rename = "sourceTeamId")]
+        source_team_id: String,
+        #[serde(rename = "expiresAfterQuestionId")]
+        expires_after_question_id: i32,
+    },
 }
 
 impl FlowerBattleEffect {
@@ -155,6 +165,7 @@ impl FlowerBattleEffect {
             Self::Sunbeam { .. } => "sunbeam",
             Self::UmbrellaShield { .. } => "umbrella_shield",
             Self::AcidRain { .. } => "acid_rain",
+            Self::LocustSwarm { .. } => "locust_swarm",
         }
     }
 
@@ -173,10 +184,15 @@ impl FlowerBattleEffect {
         matches!(self, Self::AcidRain { .. })
     }
 
+    #[inline]
+    pub fn is_locust_swarm(&self) -> bool {
+        matches!(self, Self::LocustSwarm { .. })
+    }
+
     /// Negative statuses (max one per target team).
     #[inline]
     pub fn is_negative(&self) -> bool {
-        self.is_acid_rain()
+        self.is_acid_rain() || self.is_locust_swarm()
     }
 
     pub fn sunbeam(expires_after_question_id: i32) -> Self {
@@ -193,6 +209,13 @@ impl FlowerBattleEffect {
 
     pub fn acid_rain(source_team_id: impl Into<String>, expires_after_question_id: i32) -> Self {
         Self::AcidRain {
+            source_team_id: source_team_id.into(),
+            expires_after_question_id,
+        }
+    }
+
+    pub fn locust_swarm(source_team_id: impl Into<String>, expires_after_question_id: i32) -> Self {
+        Self::LocustSwarm {
             source_team_id: source_team_id.into(),
             expires_after_question_id,
         }
@@ -559,6 +582,19 @@ mod tests {
                 "expiresAfterQuestionId": 3
             })
         );
+        // Locust swarm mirrors acid_rain's wire shape exactly (WP-FLB-locust).
+        assert_eq!(
+            serde_json::to_value(FlowerBattleEffect::locust_swarm("red", 3)).unwrap(),
+            json!({
+                "kind": "locust_swarm",
+                "sourceTeamId": "red",
+                "expiresAfterQuestionId": 3
+            })
+        );
+        assert!(FlowerBattleEffect::acid_rain("red", 0).is_negative());
+        assert!(FlowerBattleEffect::locust_swarm("red", 0).is_negative());
+        assert!(!FlowerBattleEffect::sunbeam(0).is_negative());
+        assert!(!FlowerBattleEffect::umbrella_shield(1).is_negative());
     }
 
     #[test]
@@ -930,6 +966,42 @@ mod tests {
         );
         let back: PowerupApplied = serde_json::from_value(v).unwrap();
         assert_eq!(back, restored);
+    }
+
+    #[test]
+    fn powerup_applied_s2c_golden_locust_swarm() {
+        // Locust swarm mirrors acid_rain's targeted-status shape exactly.
+        let locust = PowerupApplied {
+            game_id: "g1".into(),
+            source_team_id: "blue".into(),
+            option_id: "locust_swarm".into(),
+            target_team_id: Some("red".into()),
+            applied: PowerupAppliedResult::Status {
+                team_id: "red".into(),
+                effect: FlowerBattleEffect::locust_swarm("blue", 0),
+            },
+        };
+        let v = serde_json::to_value(&locust).unwrap();
+        assert_eq!(
+            v,
+            json!({
+                "gameId": "g1",
+                "sourceTeamId": "blue",
+                "optionId": "locust_swarm",
+                "targetTeamId": "red",
+                "applied": {
+                    "kind": "status",
+                    "teamId": "red",
+                    "effect": {
+                        "kind": "locust_swarm",
+                        "sourceTeamId": "blue",
+                        "expiresAfterQuestionId": 0
+                    }
+                }
+            })
+        );
+        let back: PowerupApplied = serde_json::from_value(v).unwrap();
+        assert_eq!(back, locust);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 import type { ComponentType, SVGProps } from "react"
 import AcidRainIcon from "@razzoozle/web/experiences/flower-battle/assets/icons/AcidRainIcon"
 import FertilizerIcon from "@razzoozle/web/experiences/flower-battle/assets/icons/FertilizerIcon"
+import LocustSwarmIcon from "@razzoozle/web/experiences/flower-battle/assets/icons/LocustSwarmIcon"
 import SunbeamIcon from "@razzoozle/web/experiences/flower-battle/assets/icons/SunbeamIcon"
 import UmbrellaShieldIcon from "@razzoozle/web/experiences/flower-battle/assets/icons/UmbrellaShieldIcon"
 
@@ -15,6 +16,7 @@ export const POWERUP_TYPES = [
   "sunbeam",
   "umbrella_shield",
   "acid_rain",
+  "locust_swarm",
 ] as const
 
 export type PowerupType = (typeof POWERUP_TYPES)[number]
@@ -48,6 +50,7 @@ export const POWERUP_ICONS: Record<PowerupType, IconComponent> = {
   sunbeam: SunbeamIcon,
   umbrella_shield: UmbrellaShieldIcon,
   acid_rain: AcidRainIcon,
+  locust_swarm: LocustSwarmIcon,
 }
 
 // Mirrors the wire-relevant subset of rust/protocol/bindings/PowerupOffer.ts

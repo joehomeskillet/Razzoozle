@@ -282,9 +282,11 @@ pub async fn finish_once(
 mod tests {
     use super::*;
     use crate::socket::lifecycle::flower_battle_emit::build_player_status;
+    use razzoozle_protocol::experience::FlowerBattleEffect;
     use razzoozle_protocol::game::ExperienceMode;
     use razzoozle_protocol::player::Player;
-    use razzoozle_protocol::quizz::Quizz;
+    use razzoozle_protocol::quizz::{Question, QuestionType, Quizz};
+    use razzoozle_protocol::status::ScoringMode;
 
     fn make_io() -> SocketIo {
         let (_layer, io) = SocketIo::builder().build_layer();
@@ -308,6 +310,42 @@ mod tests {
         );
         game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
         game
+    }
+
+    /// Minimal scored single-choice question (solution index 0), 10s window.
+    fn choice_question() -> Question {
+        Question {
+            question: "Test?".to_string(),
+            r#type: Some(QuestionType::Choice),
+            media: None,
+            answers: None,
+            solutions: Some(vec![0]),
+            min: None,
+            max: None,
+            correct: None,
+            step: None,
+            unit: None,
+            chunks: None,
+            cooldown: 1,
+            time: 10,
+            practice: None,
+            bonus: None,
+            submitted_by: None,
+            accepted_answers: None,
+            match_mode: None,
+            tolerance: None,
+            decimals: None,
+            sentence: None,
+            tokens: None,
+            pos_set: None,
+            disabled_tokens: None,
+            items: None,
+            correct_order: None,
+            segments: None,
+            slots: None,
+            left_items: None,
+            hotspots: None,
+        }
     }
 
     fn mk_player(socket_id: &str, client_id: &str, team_id: &str, points: i32) -> Player {
@@ -439,5 +477,79 @@ mod tests {
         assert!(red.is_winner);
         assert!(!green.is_winner);
         assert_eq!(blue.winner_team_ids, vec!["blue", "red"]);
+    }
+
+    /// WP-FLB-locust acceptance: a team hit by locust swarm earns points from a
+    /// correct answer exactly like anyone else (real `engine.reveal()` scoring),
+    /// but its plant gets zero growth for that question while an unblocked team
+    /// still grows — proving growth application never touches points.
+    #[tokio::test]
+    async fn locust_swarm_blocks_growth_but_not_points_on_correct_answer() {
+        let mut game = flb_game();
+        game.engine.quiz.questions = vec![choice_question()];
+        game.engine.players = vec![
+            mk_player("s-blue", "c-blue", "blue", 0),
+            mk_player("s-red", "c-red", "red", 0),
+        ];
+        game.players = game.engine.players.clone();
+
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("c-blue", Some(0), None, None)
+            .unwrap();
+        game.engine
+            .record_answer("c-red", Some(0), None, None)
+            .unwrap();
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+
+        // Locust swarm lands on blue's plant for this question.
+        game.flower_battle_effects
+            .push_effect("blue", FlowerBattleEffect::locust_swarm("red", 0));
+
+        let blue_points_before = game
+            .engine
+            .players
+            .iter()
+            .find(|p| p.client_id == "c-blue")
+            .unwrap()
+            .points;
+        assert!(
+            blue_points_before > 0,
+            "reveal must award points for a correct answer"
+        );
+
+        apply_growth_from_answers(&mut game);
+
+        assert_eq!(
+            game.flower_battle_effects.stage_of("blue"),
+            0,
+            "locust swarm blocks the blocked team's growth for this question"
+        );
+        assert!(
+            game.flower_battle_effects.stage_of("red") > 0,
+            "an unblocked team still grows from the same correct answer"
+        );
+
+        let blue_points_after = game
+            .engine
+            .players
+            .iter()
+            .find(|p| p.client_id == "c-blue")
+            .unwrap()
+            .points;
+        assert_eq!(
+            blue_points_after, blue_points_before,
+            "growth application never mutates points"
+        );
+        assert!(
+            !game
+                .flower_battle_effects
+                .effects_for("blue")
+                .iter()
+                .any(|e| e.is_locust_swarm()),
+            "locust swarm is consumed after the question it blocked"
+        );
     }
 }

@@ -44,6 +44,11 @@ export {
 } from "./GardenGrowthPuffController"
 
 export {
+  GardenLocustController,
+  type GardenLocustControllerOptions,
+} from "./GardenLocustController"
+
+export {
   GardenParticleController,
   type GardenParticleControllerOptions,
 } from "./GardenParticleController"

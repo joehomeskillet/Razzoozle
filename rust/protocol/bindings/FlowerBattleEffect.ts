@@ -6,4 +6,4 @@
  * Fertilizer is **not** a status — it is applied instantly (+2 growth) and never
  * stored here. Wire shape is internally tagged (`kind` + camelCase fields).
  */
-export type FlowerBattleEffect = { "kind": "sunbeam", expiresAfterQuestionId: number, } | { "kind": "umbrella_shield", remainingQuestions: number, } | { "kind": "acid_rain", sourceTeamId: string, expiresAfterQuestionId: number, };
+export type FlowerBattleEffect = { "kind": "sunbeam", expiresAfterQuestionId: number, } | { "kind": "umbrella_shield", remainingQuestions: number, } | { "kind": "acid_rain", sourceTeamId: string, expiresAfterQuestionId: number, } | { "kind": "locust_swarm", sourceTeamId: string, expiresAfterQuestionId: number, };

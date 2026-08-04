@@ -117,6 +117,17 @@ describe("FlowerBattlePlayerStatus", () => {
       expect(html).toContain('data-testid="flower-battle-effect-acid-rain"')
     })
 
+    it("renders the locust_swarm status chip with its label", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePlayerStatus
+          {...baseLegacy}
+          activeEffects={["locust_swarm"]}
+        />,
+      )
+      expect(html).toContain("⚠ Kein Wachstum diese Runde")
+      expect(html).toContain('data-testid="flower-battle-effect-locust-swarm"')
+    })
+
     it("renders the sunbeam status chip with its label", () => {
       const html = renderToStaticMarkup(
         <FlowerBattlePlayerStatus

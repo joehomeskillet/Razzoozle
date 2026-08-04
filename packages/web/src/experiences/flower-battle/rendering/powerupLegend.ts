@@ -28,6 +28,7 @@ export const POWERUP_KINDS = [
   "acid_rain",
   "umbrella_shield",
   "sunbeam",
+  "locust_swarm",
 ] as const
 
 export type PowerupKind = (typeof POWERUP_KINDS)[number]
@@ -62,6 +63,7 @@ export interface PowerupLegendLabels {
   acid_rain: string
   umbrella_shield: string
   sunbeam: string
+  locust_swarm: string
 }
 
 export interface PowerupLegendOptions {
