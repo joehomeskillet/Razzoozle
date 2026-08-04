@@ -1,34 +1,5 @@
-<!--
-  kenney-sun-01.svg — Adventure-Time sun disc (wobbly off-circle, no perfect circle).
-  Group A (tinted): single currentColor fill + var(--line) outline only.
-  Dimensions: 87x86. Stroke ~5.2 SVG units.
--->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 87 86" width="87" height="86" aria-hidden="true">
-  <!-- wobbly disc: radius bulges ±10–15% on 3 sides -->
-  <path
-    fill="currentColor"
-    d="M 43.5 6
-       C 56 5 68 12 74 24
-       C 82 30 84 42 80 54
-       C 78 66 68 76 54 80
-       C 44 86 30 84 20 76
-       C 10 70 6 56 8 44
-       C 6 30 14 16 28 10
-       C 34 6 38 6 43.5 6 Z"
-  />
-  <path
-    fill="none"
-    stroke="var(--line)"
-    stroke-width="5.2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    d="M 43.5 6
-       C 56 5 68 12 74 24
-       C 82 30 84 42 80 54
-       C 78 66 68 76 54 80
-       C 44 86 30 84 20 76
-       C 10 70 6 56 8 44
-       C 6 30 14 16 28 10
-       C 34 6 38 6 43.5 6 Z"
-  />
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Generator: visioncortex VTracer 0.6.5 -->
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 87 86" width="87" height="86">
+<path d="M0 0 C1.43 1.24 2.82 2.51 4.19 3.81 C4.9 4.48 5.61 5.15 6.34 5.84 C14.53 14.26 17.81 24.05 18.38 35.62 C18.13 47.38 14.09 58.1 5.94 66.69 C-5.22 77.05 -15.8 79.5 -30.59 79.18 C-41.56 78.63 -50.1 73.41 -57.81 65.81 C-66.31 56.28 -69.62 44.96 -69.2 32.3 C-68.14 22.7 -65.16 15.05 -58.81 7.81 C-58.5 7.4 -58.5 7.4 -56.94 5.32 C-43.55 -10.45 -16.23 -11.93 0 0 Z " fill="#FCFCFC" transform="translate(68.8125,7.1875)"/>
 </svg>
