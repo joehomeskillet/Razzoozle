@@ -349,13 +349,17 @@ export async function advanceToLeaderboardAndNext(
   // sit in responses-view, round-recap or leaderboard between questions —
   // watching only the leaderboard row stalls on the other two (observed
   // live: player showed the "Nice!" result screen while the loop waited).
-  // In flower-battle the toolbar Next button stays enabled DURING the
-  // question too, so a repeat-click would skip the next answer window
-  // (observed live: answer-btn-1 already disabled). Click at most once
-  // per advance and then just wait for the answer control to appear.
-  let fbAdvanceClicked = false
+  // Flower-battle's own manager status walks the SAME classic chain under
+  // the hood (SHOW_RESPONSES -> SHOW_LEADERBOARD -> NEXT_QUESTION), just
+  // with the garden scene painted over every one of those phases, so a
+  // single click can land on an intermediate hop and never actually reach
+  // NEXT_QUESTION (observed live: host frozen on "1 / 12" with an enabled
+  // Next button that visually never seems to do anything). Click on every
+  // iteration where the garden scene shows an enabled Next button; the
+  // check right below only returns once player1's NEXT answer control is
+  // actually up, so this can't over-click into player1's SELECT_ANSWER
+  // window (no repeat click fires once that control is visible).
   for (let s = 0; s < 10; s++) {
-    if (await player1.getByTestId(controlId).isVisible().catch(() => false)) return
     if (await host.getByTestId("round-recap").isVisible().catch(() => false)) {
       // Recap self-advances; nudge via its own buttons, never the toolbar.
       await host.getByTestId("recap-final-advance").click({ timeout: 2_000 }).catch(() => {})
@@ -369,13 +373,19 @@ export async function advanceToLeaderboardAndNext(
       // while the loop refused to click). Treat a visible flower-battle
       // display plus an enabled next-btn as an advanceable state.
       ((await host.getByTestId("flower-battle-display").isVisible().catch(() => false)) &&
-        !fbAdvanceClicked &&
-        (await host.getByTestId("next-btn").isEnabled().catch(() => false)) &&
-        ((fbAdvanceClicked = true), true))
+        (await host.getByTestId("next-btn").isEnabled().catch(() => false)))
     ) {
       await host.getByTestId("next-btn").click().catch(() => {})
     }
     await host.waitForTimeout(2_000)
+    // Check AFTER the click+settle wait, not before: the outgoing question's
+    // OWN answer control can share the identical testid with the incoming
+    // one (choice and boolean questions both render their first option as
+    // "answer-btn-0"), so checking before any click/wait can match the
+    // outgoing question's still-mounted (disabled, about-to-unmount) button
+    // and return without the host ever having clicked Next (observed live:
+    // host + player both frozen on the pre-advance question indefinitely).
+    if (await player1.getByTestId(controlId).isVisible().catch(() => false)) return
   }
   await expect(player1.getByTestId(controlId)).toBeVisible({ timeout: 30_000 })
 }
