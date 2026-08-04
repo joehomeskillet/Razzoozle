@@ -552,3 +552,29 @@ export const GROWTH_PUFF_SPARK_TWINKLE_FREQ_RANGE: readonly [number, number] =
 export const GROWTH_PUFF_SPARK_TEXTURE_SIZE = 10
 /** Default seed when the host doesn't pass one. */
 export const GROWTH_PUFF_DEFAULT_SEED = 0x9057
+
+/**
+ * Flower-battle locust-swarm-contract Teil B. A swarm of body+wing
+ * sprite pairs that flies in over a host bed, wheels uneasily around
+ * an anchor, and lifts off on cue. Fixed pool, deterministic,
+ * reduced-motion-aware. Constants are imported only by
+ * `GardenLocustController` — they are not re-exported via
+ * `index.ts` (same pattern as `GROWTH_PUFF_*`).
+ */
+export const LOCUST_POOL_SIZE = 14
+export const LOCUST_ATTACK_COUNT_RANGE: readonly [number, number] = [8, 14]
+export const LOCUST_ENTER_DURATION_RANGE: readonly [number, number] = [0.6, 1.1]
+export const LOCUST_EXIT_DURATION_RANGE: readonly [number, number] = [0.5, 0.9]
+export const LOCUST_SWARM_RADIUS_RANGE: readonly [number, number] = [28, 70]
+export const LOCUST_SWARM_VERTICAL_SQUASH = 0.55
+/** Magnitude in rad/s — direction (+/-) is sampled per slot in the controller. */
+export const LOCUST_ANGULAR_SPEED_RANGE: readonly [number, number] = [1.2, 2.6]
+export const LOCUST_BOB_AMP_RANGE: readonly [number, number] = [3, 8]
+export const LOCUST_BOB_FREQ_RANGE: readonly [number, number] = [2, 5]
+export const LOCUST_BODY_SIZE = 10
+export const LOCUST_WING_SIZE = 8
+export const LOCUST_SCALE_RANGE: readonly [number, number] = [0.85, 1.25]
+export const LOCUST_ENTRY_EDGE_INSET = 60
+export const LOCUST_WING_FLAP_FREQ_RANGE: readonly [number, number] = [10, 16]
+export const LOCUST_RELEASE_ANCHOR_EPS = 1
+export const LOCUST_DEFAULT_SEED = 0x10c057
