@@ -31,8 +31,9 @@ const LEAF_LENGTH_RATIO = 0.18
 const BLOOM_RADIUS_RATIO = 0.14
 const STEM_MIN_WIDTH_PX = 1
 // Rule 3: stem must read as 1/6–1/10 of bloom diameter. Bloom diameter
-// = 2 * maxHeight * BLOOM_RADIUS_RATIO; 3.2× lands in the visual sweet spot.
-const STEM_WIDTH_MULTIPLIER = 3.2
+// = 2 * maxHeight * BLOOM_RADIUS_RATIO; 1.2× preserves the skeleton sizing
+// with a light visual boost.
+const STEM_WIDTH_MULTIPLIER = 1.2
 // Rule 1: contour 5–8% of object width, constant (NOT scaled by part
 // thickness) so thin stem and big bloom both read at the same px.
 const CONTOUR_WIDTH_PX = 6
@@ -144,6 +145,7 @@ function drawPart(
   g: Graphics, paths: PartPaths, t: PartTransform, fillColor: number, inkColor: number,
 ): void {
   const fill = transformPath(paths.fill, t)
+  const contourWidth = Math.max(4, CONTOUR_WIDTH_PX * t.scale)
   if (fill.length > 0) {
     tracePath(g, fill)
     g.fill({ color: fillColor })
@@ -151,14 +153,14 @@ function drawPart(
     // across PixiJS versions regardless of fill→stroke path-consumption
     // behavior). Same shape, drawn as a stroke after the fill — rule 1.
     tracePath(g, fill)
-    g.stroke({ color: inkColor, width: CONTOUR_WIDTH_PX, alpha: 1, cap: "round", join: "round" })
+    g.stroke({ color: inkColor, width: contourWidth, alpha: 1, cap: "round", join: "round" })
   }
   const shade = transformPath(paths.shade, t)
   if (shade.length > 0) {
     tracePath(g, shade)
     g.fill({ color: deriveShadeColor(fillColor), alpha: SHADE_ALPHA })
   }
-  const detailWidth = Math.max(1, CONTOUR_WIDTH_PX * DETAIL_CONTOUR_RATIO)
+  const detailWidth = Math.max(1, contourWidth * DETAIL_CONTOUR_RATIO)
   for (const detail of paths.detail) {
     const line = transformPath(detail, t)
     if (line.length === 0) continue
