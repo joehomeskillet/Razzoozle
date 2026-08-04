@@ -605,9 +605,11 @@ export class GardenButterflyController {
     let t = current.segmentElapsed / current.segmentDuration
     if (t >= 1) {
       const next = buildContinuationSegment(this.rng, current)
+      const overshoot = current.segmentElapsed - current.segmentDuration
+      next.segmentElapsed = overshoot
       slot.segments.push(next)
       slot.wingSwapTimerSec = 0
-      t = Math.min(1.05, current.segmentElapsed / current.segmentDuration)
+      t = Math.min(1, Math.max(0, overshoot / next.segmentDuration))
     }
     const seg = slot.segments[slot.segments.length - 1]!
     const pos = cubicBezier(seg.C0, seg.C1, seg.C2, seg.C3, t)

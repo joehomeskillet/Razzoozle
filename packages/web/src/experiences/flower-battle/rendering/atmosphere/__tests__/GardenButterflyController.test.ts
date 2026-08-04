@@ -348,6 +348,47 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
     c.destroy()
   })
 
+  it("carries bezier overshoot into the continuation segment — position stays continuous across segment boundaries (C1)", () => {
+    const c = new GardenButterflyController({
+      quality: "high",
+      ambient: new Container(),
+      bodyColor: STUB_BODY_COLOR,
+      firstSpawnRangeMs: [0, 1],
+      seed: 0xc0ffee,
+    })
+    c.update(50)
+    expect(c.getActiveCount()).toBe(6)
+
+    // Drive the pool frame-by-frame. Whenever a slot's segment
+    // count increases (boundary crossed), the frame-to-frame
+    // position jump must stay small — a single dt's worth of
+    // motion on the new segment starting at C0_new (= C3_old).
+    // With the C1 bug the butterfly teleports to ~C3 of the new
+    // segment, which can be hundreds of px from the previous
+    // frame's position (near C3_old).
+    let crossings = 0
+    const MAX_FRAMES = 600
+    for (let f = 0; f < MAX_FRAMES && crossings < 6; f += 1) {
+      const prev = c.getSlots().map((s) => ({
+        x: s.sprite.x,
+        y: s.sprite.y,
+        n: s.segments.length,
+      }))
+      c.update(50)
+      for (let i = 0; i < c.getSlots().length; i += 1) {
+        const slot = c.getSlots()[i]!
+        const a = prev[i]!
+        if (slot.segments.length > a.n) {
+          const dist = Math.hypot(slot.sprite.x - a.x, slot.sprite.y - a.y)
+          expect(dist).toBeLessThan(60)
+          crossings += 1
+        }
+      }
+    }
+    expect(crossings).toBeGreaterThan(0)
+    c.destroy()
+  })
+
   it("cycles frames between up and down on the wing-swap cadence (Texture.WHITE fallback path)", () => {
     const c = new GardenButterflyController({
       quality: "high",
