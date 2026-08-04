@@ -360,7 +360,9 @@ function bakeAlphaTexture(
     const canvas = document.createElement("canvas")
     canvas.width = size
     canvas.height = size
-    const ctx = canvas.getContext("2d")
+    // Guard: in vitest the stubbed canvas may lack getContext entirely —
+    // fall through to the raw RGBA buffer when it is absent or returns null.
+    const ctx = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null
     if (ctx) {
       const imageData = ctx.createImageData(size, size)
       writeAlphaPixels(size, alphaAt, imageData.data)
