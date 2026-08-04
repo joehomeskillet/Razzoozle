@@ -495,3 +495,60 @@ export const EGG_SHELL_FADE_DURATION_RANGE: readonly [number, number] = [
 export const EGG_POOL_SIZE = 6
 export const EGG_SHATTER_POOL_SIZE = 32
 export const EGG_YOLK_POOL_SIZE = 12
+
+/**
+ * WP-PUFF: growth-stage "puff" — soft smoke wisps + a radial spark burst
+ * fired when a team's plant jumps a growth stage. Two independent pools
+ * (smoke / spark), each baked once per controller instance and reused —
+ * same shape as the FU-R egg pools above. `spawn(x, y, intensity)`
+ * scales count + size by `intensity` (1 = macro stage-up, smaller = an
+ * intra-stage step).
+ */
+export const GROWTH_PUFF_SMOKE_POOL_SIZE = 8
+export const GROWTH_PUFF_SPARK_POOL_SIZE = 16
+
+/** Soft wisps per spawn — WP-PUFF: "4–6 weiche Wölkchen". */
+export const GROWTH_PUFF_SMOKE_COUNT_RANGE: readonly [number, number] = [4, 6]
+/** Four-ray sparks per spawn — WP-PUFF: "6–10 Vierstrahl-Funken". */
+export const GROWTH_PUFF_SPARK_COUNT_RANGE: readonly [number, number] = [
+  6, 10,
+]
+
+/** Baked cloud-blob sizes (px) — 2–3 size variants reused across the pool. */
+export const GROWTH_PUFF_SMOKE_VARIANT_SIZES: readonly number[] = [14, 17, 20]
+/** Wisps fade from GROWTH_PUFF_SMOKE_START_ALPHA to 0 over this span. */
+export const GROWTH_PUFF_SMOKE_FADE_DURATION_MS = 600
+/** Wisps grow by this factor (1.4 = +40 %) over their lifetime. */
+export const GROWTH_PUFF_SMOKE_GROWTH_FACTOR = 1.4
+export const GROWTH_PUFF_SMOKE_START_ALPHA = 0.6
+/** Outward horizontal drift (px/s). */
+export const GROWTH_PUFF_SMOKE_DRIFT_VX_RANGE: readonly [number, number] = [
+  -14, 14,
+]
+/** Upward drift (px/s, negative = up in screen space). */
+export const GROWTH_PUFF_SMOKE_DRIFT_VY_RANGE: readonly [number, number] = [
+  -22, -10,
+]
+
+/**
+ * Spark launch angle (degrees, screen space: -90° = straight up). Range
+ * spans roughly the WP's "−140°…−40°" upward fan.
+ */
+export const GROWTH_PUFF_SPARK_ANGLE_RANGE_DEG: readonly [number, number] = [
+  -140, -40,
+]
+export const GROWTH_PUFF_SPARK_SPEED_RANGE: readonly [number, number] = [
+  60, 110,
+]
+/** Light downward pull (px/s²) applied to spark velocity each tick. */
+export const GROWTH_PUFF_SPARK_GRAVITY = 90
+export const GROWTH_PUFF_SPARK_LIFETIME_RANGE_MS: readonly [number, number] = [
+  700, 900,
+]
+/** Twinkle oscillation frequency (Hz) layered on the fade-out alpha. */
+export const GROWTH_PUFF_SPARK_TWINKLE_FREQ_RANGE: readonly [number, number] =
+  [6, 10]
+/** Baked four-ray spark texture size (px). */
+export const GROWTH_PUFF_SPARK_TEXTURE_SIZE = 10
+/** Default seed when the host doesn't pass one. */
+export const GROWTH_PUFF_DEFAULT_SEED = 0x9057
