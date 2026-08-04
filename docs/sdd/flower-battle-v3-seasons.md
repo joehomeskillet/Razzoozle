@@ -560,3 +560,51 @@ Pakete.
 **Nicht-Ziele bestätigt:** kein neuer Root-State, keine neue `GamePhase`,
 keine Season-Regeln in React/Socket-Handlern, kein `Math.random`, kein 19.
 Pixi-Layer, additive Rust-Typen im bestehenden Experience/Battle-Envelope.
+
+---
+
+## 13. Addendum V1.1 — Echtes Wetter (Owner-Entscheid 2026-08-04)
+
+Der Owner hebt die YAGNI-Grenze „kein vierter+ Wetter-Typ" auf: Donner/Blitz,
+Regen und Schnee kommen als **echte, globale Wetterarten** dazu und sind mit
+den Effekten verknüpft. Empfehlung von deepseek-v4-pro gegengeprüft, vom
+Owner interaktiv entschieden.
+
+### Mechanik (global — der Gegenpol zu den gezielten Powerups)
+
+`WeatherKind` wird erweitert um `Rain`, `Thunderstorm`, `Snow`. Wetter trifft
+**alle Teams gleich**, über dieselben `positive_modifiers`/
+`negative_modifiers`-Beiträge der bestehenden Wachstums-Pipeline — keine
+zweite Pipeline:
+
+| Wetter | Wirkung | Saison-Gewichtung | Interaktion |
+|---|---|---|---|
+| Regen | +1 Wachstum für ALLE Teams in der Runde | Frühling, Herbst | keine — sanft, nicht blockbar |
+| Gewitter | −1 für alle Teams, AUSSER Schirm-geschützte | Sommer | Schirm schützt — an derselben Stelle wie gegen sauren Regen und Heuschrecken, kein zweiter Mechanismus |
+| Schnee | rein visuell | nur Winter | Winter dämpft bereits (`dormant_growth`) — bewusst KEINE Doppelstrafe |
+
+Bestehende Regeln bleiben: max. 1 Wetter aktiv, 1 Runde vorher angekündigt
+(`announced_weather`), serverseitig geseedet, D2 ist damit entschieden als
+**(b) saisonal gewichtet** — die Tabelle oben ist die Gewichtung.
+
+Prüfer-Begründung (deepseek-v4-pro): globales Wetter ändert Ränge nicht
+direkt, beschleunigt aber kollektiv den Endspurt und wertet Schirm-Timing
+auf; −1 ist spürbar aber konterbar; stärkere Kopplung (Wetter × Powerup-
+Interaktionen) wurde geprüft und verworfen — zweite Regel-Matrix, verwässert
+das schnelle Quiz-Erlebnis. Der Owner hat „stärker gekoppelt" abgelehnt.
+
+### Blitz-Visual (Owner-Entscheid, a11y-bindend)
+
+**Kein Vollbild-Blitzen.** Gezeichneter Blitz-Bolzen aus den Wolken (Kontur-
+Stilsprache aus `flower-battle-plant-style-rules.md`) plus gedimmter
+Helligkeits-Puls NUR im Himmel-Layer, höchstens 2 Ereignisse pro
+Gewitterrunde (weit unter WCAG 2.3.1's 3/s). Bei `prefers-reduced-motion`:
+Bolzen statisch sichtbar, kein Puls. Donner über das bestehende Sound-System
+(AvToggles-respektierend).
+
+### Renderer-Anbindung
+
+Regen/Schnee als parametrisierte Emitter nach dem Muster des §6-Snow-Drift
+(EIN Emitter, Parameter je Art — keine 3 Dateien); Blitz-Bolzen prozedural
+gebacken nach dem Egg-/Puff-Controller-Muster. Alles im bestehenden
+`layer-weather`, Qualitätsstufen und reduced-motion wie §7.
