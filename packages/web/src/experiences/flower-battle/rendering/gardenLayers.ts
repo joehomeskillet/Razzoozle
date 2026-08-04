@@ -830,6 +830,20 @@ export function buildFenceLayer(
   const fenceBottomY = GARDEN_LOGICAL_HEIGHT * 0.76
   const maxFenceH = GARDEN_LOGICAL_HEIGHT * FENCE_MAX_HEIGHT_RATIO
 
+  // Soft contact-shadow ground line beneath the fence band — a faint
+  // grounding cue so the pickets read as standing on the lawn rather than
+  // floating. Two stacked flat ellipses fake a gentle falloff without a
+  // blur filter (no filters used elsewhere in this scene). Alpha stays
+  // low (<=0.12) so it never reads as a new dark element.
+  const shadow = new Graphics()
+  shadow.label = "fence-ground-shadow"
+  const shadowHalfW = GARDEN_LOGICAL_WIDTH * 0.49
+  shadow.ellipse(GARDEN_LOGICAL_WIDTH / 2, fenceBottomY, shadowHalfW, 14)
+  shadow.fill({ color: palette.foreground, alpha: 0.06 })
+  shadow.ellipse(GARDEN_LOGICAL_WIDTH / 2, fenceBottomY, shadowHalfW * 0.7, 8)
+  shadow.fill({ color: palette.foreground, alpha: 0.12 })
+  layer.addChild(shadow)
+
   // No cream underlay — pickets only, grass shows through gaps.
   if (assets?.fence && assets.fence.width > 0 && assets.fence.height > 0) {
     const sprite = new Sprite(assets.fence)
