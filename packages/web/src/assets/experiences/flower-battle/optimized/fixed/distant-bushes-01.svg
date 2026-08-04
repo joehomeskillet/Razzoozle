@@ -1,26 +1,136 @@
 <!--
-  distant-bushes-01.svg  - row of soft cartoon bushes (mid-back layer).
-  Self-generated, Razzoozle-internal CC0.
-  Dimensions: 1920x300.
+  distant-bushes-01.svg — Adventure-Time distant bush row (irregular clusters).
+  Group A (tinted): single currentColor fill + var(--line) outline only.
+  Dimensions: 1920x300. Stroke ~8 SVG units.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
   <g id="distant-bushes">
-    <!-- continuous ground line base -->
-    <rect x="0" y="270" width="1920" height="30" fill="currentColor" opacity="0.55" />
-    <!-- bushes spaced across the width -->
-    <g fill="currentColor" opacity="0.85">
-      <ellipse cx="80" cy="240" rx="70" ry="36" />
-      <ellipse cx="220" cy="248" rx="60" ry="30" />
-      <ellipse cx="380" cy="232" rx="80" ry="42" />
-      <ellipse cx="540" cy="244" rx="56" ry="28" />
-      <ellipse cx="700" cy="236" rx="72" ry="38" />
-      <ellipse cx="870" cy="246" rx="62" ry="32" />
-      <ellipse cx="1040" cy="232" rx="78" ry="40" />
-      <ellipse cx="1210" cy="240" rx="68" ry="34" />
-      <ellipse cx="1380" cy="246" rx="60" ry="30" />
-      <ellipse cx="1540" cy="236" rx="76" ry="38" />
-      <ellipse cx="1700" cy="244" rx="64" ry="32" />
-      <ellipse cx="1860" cy="238" rx="58" ry="30" />
+    <!-- continuous organic ground base (not straight rect) -->
+    <path
+      fill="currentColor"
+      d="M 0 268
+         C 200 255 400 278 600 262
+         C 800 250 1000 275 1200 258
+         C 1400 248 1600 272 1800 260
+         C 1860 256 1900 265 1920 268
+         L 1920 300
+         L 0 300
+         Z"
+    />
+    <!-- cluster A (left) — 3 overlapping blobs, uneven sizes -->
+    <path
+      fill="currentColor"
+      d="M 40 250
+         C 20 230 25 195 55 185
+         C 50 160 85 145 110 165
+         C 130 150 165 160 160 190
+         C 185 200 180 235 150 245
+         C 130 260 80 265 40 250 Z"
+    />
+    <!-- cluster B -->
+    <path
+      fill="currentColor"
+      d="M 240 255
+         C 220 240 230 210 255 200
+         C 250 180 280 170 300 185
+         C 320 175 345 190 335 215
+         C 355 225 345 250 320 255
+         C 295 268 260 268 240 255 Z"
+    />
+    <!-- cluster C (taller) -->
+    <path
+      fill="currentColor"
+      d="M 400 248
+         C 370 220 385 175 430 165
+         C 420 140 470 125 505 150
+         C 530 135 575 150 565 185
+         C 600 200 590 245 545 250
+         C 510 270 440 275 400 248 Z"
+    />
+    <!-- cluster D (small) -->
+    <path
+      fill="currentColor"
+      d="M 620 255
+         C 600 242 608 218 630 210
+         C 628 192 655 185 672 200
+         C 690 195 708 215 695 235
+         C 710 248 690 262 665 258
+         C 645 268 630 265 620 255 Z"
+    />
+    <!-- cluster E -->
+    <path
+      fill="currentColor"
+      d="M 760 250
+         C 735 225 750 185 790 175
+         C 785 150 830 140 860 165
+         C 885 155 920 175 905 205
+         C 935 220 920 255 875 255
+         C 840 272 790 275 760 250 Z"
+    />
+    <!-- cluster F (low wide) -->
+    <path
+      fill="currentColor"
+      d="M 960 258
+         C 940 245 950 220 975 212
+         C 970 195 1000 188 1020 200
+         C 1040 192 1070 205 1060 228
+         C 1085 238 1075 262 1045 262
+         C 1015 275 980 272 960 258 Z"
+    />
+    <!-- cluster G (tall mid) -->
+    <path
+      fill="currentColor"
+      d="M 1120 245
+         C 1090 215 1110 165 1160 155
+         C 1150 125 1210 110 1250 140
+         C 1280 125 1330 145 1315 185
+         C 1355 200 1340 250 1285 252
+         C 1240 275 1160 275 1120 245 Z"
+    />
+    <!-- cluster H -->
+    <path
+      fill="currentColor"
+      d="M 1380 252
+         C 1355 235 1365 200 1400 190
+         C 1395 168 1435 155 1465 175
+         C 1490 165 1525 185 1510 215
+         C 1535 230 1520 260 1480 258
+         C 1445 272 1400 270 1380 252 Z"
+    />
+    <!-- cluster I (small right) -->
+    <path
+      fill="currentColor"
+      d="M 1560 255
+         C 1540 240 1550 215 1575 208
+         C 1570 190 1600 182 1620 198
+         C 1640 190 1665 210 1650 232
+         C 1668 245 1655 265 1625 260
+         C 1600 270 1572 268 1560 255 Z"
+    />
+    <!-- cluster J (far right, large) -->
+    <path
+      fill="currentColor"
+      d="M 1700 248
+         C 1670 220 1690 175 1740 165
+         C 1730 140 1785 125 1825 150
+         C 1855 140 1900 160 1885 195
+         C 1915 215 1900 255 1850 255
+         C 1810 275 1735 275 1700 248 Z"
+    />
+
+    <!-- outlines for ground + each cluster (after fills) -->
+    <g fill="none" stroke="var(--line)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 0 268 C 200 255 400 278 600 262 C 800 250 1000 275 1200 258 C 1400 248 1600 272 1800 260 C 1860 256 1900 265 1920 268 L 1920 300 L 0 300 Z" />
+      <path d="M 40 250 C 20 230 25 195 55 185 C 50 160 85 145 110 165 C 130 150 165 160 160 190 C 185 200 180 235 150 245 C 130 260 80 265 40 250 Z" />
+      <path d="M 240 255 C 220 240 230 210 255 200 C 250 180 280 170 300 185 C 320 175 345 190 335 215 C 355 225 345 250 320 255 C 295 268 260 268 240 255 Z" />
+      <path d="M 400 248 C 370 220 385 175 430 165 C 420 140 470 125 505 150 C 530 135 575 150 565 185 C 600 200 590 245 545 250 C 510 270 440 275 400 248 Z" />
+      <path d="M 620 255 C 600 242 608 218 630 210 C 628 192 655 185 672 200 C 690 195 708 215 695 235 C 710 248 690 262 665 258 C 645 268 630 265 620 255 Z" />
+      <path d="M 760 250 C 735 225 750 185 790 175 C 785 150 830 140 860 165 C 885 155 920 175 905 205 C 935 220 920 255 875 255 C 840 272 790 275 760 250 Z" />
+      <path d="M 960 258 C 940 245 950 220 975 212 C 970 195 1000 188 1020 200 C 1040 192 1070 205 1060 228 C 1085 238 1075 262 1045 262 C 1015 275 980 272 960 258 Z" />
+      <path d="M 1120 245 C 1090 215 1110 165 1160 155 C 1150 125 1210 110 1250 140 C 1280 125 1330 145 1315 185 C 1355 200 1340 250 1285 252 C 1240 275 1160 275 1120 245 Z" />
+      <path d="M 1380 252 C 1355 235 1365 200 1400 190 C 1395 168 1435 155 1465 175 C 1490 165 1525 185 1510 215 C 1535 230 1520 260 1480 258 C 1445 272 1400 270 1380 252 Z" />
+      <path d="M 1560 255 C 1540 240 1550 215 1575 208 C 1570 190 1600 182 1620 198 C 1640 190 1665 210 1650 232 C 1668 245 1655 265 1625 260 C 1600 270 1572 268 1560 255 Z" />
+      <path d="M 1700 248 C 1670 220 1690 175 1740 165 C 1730 140 1785 125 1825 150 C 1855 140 1900 160 1885 195 C 1915 215 1900 255 1850 255 C 1810 275 1735 275 1700 248 Z" />
     </g>
   </g>
 </svg>
