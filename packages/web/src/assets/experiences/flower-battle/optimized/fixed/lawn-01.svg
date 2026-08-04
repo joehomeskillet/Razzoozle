@@ -31,7 +31,8 @@
     />
     <!-- grass tuft cluster 1 (left) -->
     <path
-      fill="currentColor"
+      fill="var(--line)"
+      opacity="0.35"
       d="M 140 420
          C 120 390 128 350 148 340
          C 138 320 155 300 172 312
@@ -56,7 +57,8 @@
     />
     <!-- grass tuft cluster 2 -->
     <path
-      fill="currentColor"
+      fill="var(--line)"
+      opacity="0.35"
       d="M 420 360
          C 400 330 412 290 435 282
          C 428 260 452 245 468 262
@@ -81,7 +83,8 @@
     />
     <!-- grass tuft cluster 3 (mid-left, taller) -->
     <path
-      fill="currentColor"
+      fill="var(--line)"
+      opacity="0.35"
       d="M 700 300
          C 675 265 690 215 715 200
          C 705 175 735 155 755 175
@@ -106,7 +109,8 @@
     />
     <!-- grass tuft cluster 4 (center) -->
     <path
-      fill="currentColor"
+      fill="var(--line)"
+      opacity="0.35"
       d="M 980 380
          C 960 350 968 310 990 300
          C 982 280 1005 265 1022 280
@@ -131,7 +135,8 @@
     />
     <!-- grass tuft cluster 5 (mid-right) -->
     <path
-      fill="currentColor"
+      fill="var(--line)"
+      opacity="0.35"
       d="M 1280 340
          C 1255 305 1270 255 1295 245
          C 1285 220 1315 200 1338 220
@@ -156,7 +161,8 @@
     />
     <!-- grass tuft cluster 6 -->
     <path
-      fill="currentColor"
+      fill="var(--line)"
+      opacity="0.35"
       d="M 1550 400
          C 1530 370 1540 330 1562 322
          C 1555 300 1580 285 1598 300
@@ -181,7 +187,8 @@
     />
     <!-- grass tuft cluster 7 (far right, small) -->
     <path
-      fill="currentColor"
+      fill="var(--line)"
+      opacity="0.35"
       d="M 1780 360
          C 1765 335 1772 300 1792 292
          C 1786 272 1810 260 1825 275
@@ -204,7 +211,8 @@
     />
     <!-- optional small front tuft near bottom-left -->
     <path
-      fill="currentColor"
+      fill="var(--line)"
+      opacity="0.35"
       d="M 280 500
          C 265 480 272 455 290 450
          C 285 435 305 425 318 438

@@ -1,7 +1,7 @@
 <!--
   kenney-cloud-01.svg — Adventure-Time cloud (4–6 soft lobes + bottom shade wash).
   Group B (not tinted): currentColor + var(--line) wash + outline.
-  Dimensions: 238x135. Stroke 14.2 SVG units.
+  Dimensions: 238x135. Stroke 11.9 SVG units.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 238 135" width="238" height="135" aria-hidden="true">
   <!-- main cloud silhouette: 5 asymmetric lobes -->
@@ -33,7 +33,7 @@
   <path
     fill="none"
     stroke="var(--line)"
-    stroke-width="14.2"
+    stroke-width="11.9"
     stroke-linecap="round"
     stroke-linejoin="round"
     d="M 28 98

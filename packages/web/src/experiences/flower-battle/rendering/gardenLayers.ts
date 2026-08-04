@@ -278,7 +278,8 @@ export function buildSkyLayer(
     g.fill({ color: palette.sun })
     sunHolder.addChild(g)
   }
-  layer.addChild(sunHolder)
+  // Defer sunHolder add until after clouds so the disc draws above the sky
+  // band (bake is neutral white + runtime tint; under clouds it reads as gone).
 
   const cloudTextures = [
     assets?.cloud01,
@@ -348,6 +349,9 @@ export function buildSkyLayer(
     }
     layer.addChild(g)
   }
+
+  // Sun above clouds so orange disc stays visible (placements unchanged).
+  layer.addChild(sunHolder)
 
   return layer
 }

@@ -701,7 +701,7 @@ function paletteFillForAlias(
   alias: GardenSceneAssetAlias,
   palette: GardenPalette,
 ): { fill: string; ink: string; accent: string } {
-  const ink = hexToCssColor(palette.plantStem)
+  const ink = hexToCssColor(palette.teamMeterFrame)
   const accent = hexToCssColor(palette.sun)
 
   // Plant heads are team-tinted via Pixi Sprite.tint (multiply). Bake:
@@ -732,6 +732,17 @@ function paletteFillForAlias(
       fill: hexToCssColor(0xffffff),
       ink: hexToCssColor(palette.teamMeterFrame),
       accent: hexToCssColor(0xffffff),
+    }
+  }
+
+  // Sun: bake neutral white so runtime sun.tint = palette.sun is the only
+  // colour source. Baking palette.sun into fill + tint multiplies orange×orange
+  // (washed/desaturated) — same double-tint pitfall as plant heads above.
+  if (alias === "bg_sun_glow") {
+    return {
+      fill: hexToCssColor(0xffffff),
+      ink: hexToCssColor(palette.teamMeterFrame),
+      accent: hexToCssColor(palette.sun),
     }
   }
 
