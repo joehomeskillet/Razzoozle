@@ -249,8 +249,73 @@ describe("SkeletonPlantView — destroy", () => {
 })
 
 // ---------------------------------------------------------------------------
-// No redraw per idle frame (expensive regression)
+// Pot orientation — rim wider than base, rim at top in pixi +y-down space
+// (regression gate: DISPATCH-WP.md — flb-pot-orientation bug report)
 // ---------------------------------------------------------------------------
+
+describe("SkeletonPlantView — pot orientation", () => {
+  /** Sampled horizontal width of `pot` at fractional depth `frac` (0=top,1=bottom). */
+  function potWidthAt(pot: Graphics, frac: number): number {
+    const b = pot.getLocalBounds()
+    const y = b.y + b.height * frac
+    let minX = Infinity
+    let maxX = -Infinity
+    const step = b.width / 300
+    for (let x = b.x; x <= b.x + b.width; x += step) {
+      if (pot.containsPoint({ x, y } as { x: number; y: number })) {
+        minX = Math.min(minX, x)
+        maxX = Math.max(maxX, x)
+      }
+    }
+    return maxX > minX ? maxX - minX : 0
+  }
+
+  const CHECK_SEEDS = [1, 4242, 777]
+
+  it("has rim wider than base (w@15% > w@85%) for multiple seeds", () => {
+    for (const seed of CHECK_SEEDS) {
+      const plant = makePlant({ seed, reducedMotion: true })
+      plant.setGrowthStage(10)
+      const pot = plant.root.getChildByLabel("plant-pot", true)
+      expect(pot, `seed ${seed}`).toBeInstanceOf(Graphics)
+      if (!(pot instanceof Graphics)) throw new Error("expected Graphics")
+
+      const w15 = potWidthAt(pot, 0.15)
+      const w85 = potWidthAt(pot, 0.85)
+      expect(w15, `seed ${seed} w@15%`).toBeGreaterThan(0)
+      expect(w85, `seed ${seed} w@85%`).toBeGreaterThan(0)
+      expect(w15, `seed ${seed}: rim(15%) wider than base(85%)`).toBeGreaterThan(w85)
+    }
+  })
+
+  it("anchors the rim near the plant base (small pixi-y), not the foot, for multiple seeds", () => {
+    // A trivial `b.y < b.y + h/2` check would pass for ANY positive height,
+    // flipped or not — this instead pins the rim's *absolute* offset from
+    // the plant's own origin (where the stem meets the soil), which the
+    // pot-render-contract fixes at POT_INSERTION_PX (6px, "stem sinks
+    // slightly into the pot rim"; see SkeletonPlantView.ts's drawPot()).
+    // A y-flip regression would move the rim to ~b.y+h instead, failing this.
+    const RIM_ANCHOR_TOLERANCE_PX = 20
+    for (const seed of CHECK_SEEDS) {
+      const plant = makePlant({ seed, reducedMotion: true })
+      plant.setGrowthStage(10)
+      const pot = plant.root.getChildByLabel("plant-pot", true)
+      if (!(pot instanceof Graphics)) throw new Error("expected Graphics")
+
+      const b = pot.getLocalBounds()
+      // Rim (top edge, smallest pixi-y) sits close to the plant's own
+      // anchor/origin — not drifted down near the foot.
+      expect(b.y, `seed ${seed}: rim minY near plant base`).toBeGreaterThanOrEqual(0)
+      expect(b.y, `seed ${seed}: rim minY near plant base`).toBeLessThan(RIM_ANCHOR_TOLERANCE_PX)
+      // Foot (bottom edge, absolute pixi-y) sits clearly further from the
+      // plant's origin than the tolerance band around the rim — not also
+      // pinned near zero, which a flipped/degenerate transform could produce.
+      expect(b.y + b.height, `seed ${seed}: foot maxY far from origin`).toBeGreaterThan(
+        RIM_ANCHOR_TOLERANCE_PX * 2,
+      )
+    }
+  })
+})
 
 describe("SkeletonPlantView — no idle redraw", () => {
   it("does not call Graphics.clear during idle updates after the stage settles", () => {
