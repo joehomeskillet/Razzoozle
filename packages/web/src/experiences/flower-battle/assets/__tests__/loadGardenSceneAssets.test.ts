@@ -214,14 +214,14 @@ describe("targetRasterSize", () => {
     expect(size).toEqual({ width: 480, height: 474 })
   })
 
-  it("caps cloud raster at 768 long side (soft/translucent bg shape, no 3x DPR budget, aspect preserved)", () => {
+  it("caps cloud raster at 660 long side (220 times 3 DPR budget, capped at 2048, aspect preserved)", () => {
     const size = targetRasterSize("bg_cloud_02", {
       minX: 0,
       minY: 0,
       width: 266,
       height: 138,
     })
-    expect(size).toEqual({ width: 768, height: 398 })
+    expect(size).toEqual({ width: 660, height: 342 })
   })
 })
 
@@ -475,7 +475,7 @@ describe("GARDEN_SCENE_ASSET_URLS", () => {
     expect(size).toEqual({ width: 1024, height: 1024 })
   })
 
-  it("uses the full-color Fluent pot at the dedicated 256×512 raster floor (not the Fluent 1024 max-side)", () => {
+  it("uses the full-color Fluent pot at a crisp 4:3 raster size", () => {
     expect(GARDEN_SCENE_ASSET_URLS.plant_pot_01).toMatch(
       /optimized\/plants\/shared\/pot\.svg/,
     )

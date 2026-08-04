@@ -241,27 +241,6 @@ export function buildSkyLayer(
   sunHolder.label = "sun-holder"
   sunHolder.position.set(sunX, sunY)
 
-  // Always paint a warm glow (token colour) so Kenney's pale disc reads golden.
-  {
-    const glow = new Graphics()
-    glow.label = "sun-glow"
-    glow.circle(0, 0, 90)
-    glow.fill({ color: palette.sun, alpha: 0.14 })
-    glow.circle(0, 0, 58)
-    glow.fill({ color: palette.sun, alpha: 0.28 })
-    // Soft rays
-    for (let i = 0; i < 12; i += 1) {
-      const a = (i / 12) * Math.PI * 2
-      const x0 = Math.cos(a) * 48
-      const y0 = Math.sin(a) * 48
-      const x1 = Math.cos(a) * 110
-      const y1 = Math.sin(a) * 110
-      glow.moveTo(x0, y0)
-      glow.lineTo(x1, y1)
-      glow.stroke({ color: palette.sun, width: 4, alpha: 0.35 })
-    }
-    sunHolder.addChild(glow)
-  }
   if (assets?.sun && assets.sun.width > 0) {
     const sun = new Sprite(assets.sun)
     sun.label = "sun-sprite"
@@ -279,7 +258,8 @@ export function buildSkyLayer(
     g.fill({ color: palette.sun })
     sunHolder.addChild(g)
   }
-  layer.addChild(sunHolder)
+  // Defer sunHolder add until after clouds so the disc draws above the sky
+  // band (bake is neutral white + runtime tint; under clouds it reads as gone).
 
   const cloudTextures = [
     assets?.cloud01,
@@ -289,6 +269,8 @@ export function buildSkyLayer(
   ].filter((t): t is Texture => t != null && t.width > 0)
   if (cloudTextures.length > 0) {
     // Far (smaller, higher) + near (larger, lower) depth bands.
+    // Round 4: sparse 5 placements (not a bank), open sky between; baseW
+    // 180×scale ≈ 126–207 logical px. alpha stays 1 (no ink-stacking).
     // Clouds sit fully under the top control safe zone (y ≥ ~120 logical).
     const placements: Array<{
       x: number
@@ -298,14 +280,11 @@ export function buildSkyLayer(
       tex: number
       depth: "far" | "near"
     }> = [
-      { x: 220, y: 140, scale: 0.85, alpha: 0.75, tex: 0, depth: "far" },
-      { x: 620, y: 180, scale: 0.7, alpha: 0.7, tex: 1, depth: "far" },
-      { x: 1100, y: 130, scale: 0.9, alpha: 0.72, tex: 2, depth: "far" },
-      { x: 1500, y: 165, scale: 0.65, alpha: 0.68, tex: 3, depth: "far" },
-      { x: 380, y: 250, scale: 1.25, alpha: 0.95, tex: 0, depth: "near" },
-      { x: 900, y: 290, scale: 1.1, alpha: 0.9, tex: 1, depth: "near" },
-      { x: 1400, y: 240, scale: 1.35, alpha: 0.92, tex: 2, depth: "near" },
-      { x: 1700, y: 310, scale: 0.95, alpha: 0.85, tex: 3, depth: "near" },
+      { x: 260, y: 155, scale: 0.82, alpha: 1, tex: 0, depth: "far" },
+      { x: 980, y: 120, scale: 0.7, alpha: 1, tex: 2, depth: "far" },
+      { x: 1580, y: 170, scale: 0.88, alpha: 1, tex: 1, depth: "far" },
+      { x: 480, y: 265, scale: 1.15, alpha: 1, tex: 3, depth: "near" },
+      { x: 1320, y: 240, scale: 1.05, alpha: 1, tex: 0, depth: "near" },
     ]
     for (let i = 0; i < placements.length; i += 1) {
       const p = placements[i]!
@@ -315,7 +294,7 @@ export function buildSkyLayer(
       cloud.anchor.set(0.5, 0.5)
       cloud.position.set(p.x, p.y)
       cloud.alpha = p.alpha
-      const baseW = 300 * p.scale
+      const baseW = 180 * p.scale
       const s = baseW / texture.width
       cloud.scale.set(s)
       // Soft white/cream clouds; Kenney PNGs keep their shading.
@@ -349,6 +328,9 @@ export function buildSkyLayer(
     }
     layer.addChild(g)
   }
+
+  // Sun above clouds so orange disc stays visible (placements unchanged).
+  layer.addChild(sunHolder)
 
   return layer
 }
@@ -393,9 +375,9 @@ export function buildSkyLifeForegroundLayer(): Container {
 
 /** Radius (logical px) of the sun incl. glow rays — clamp margin. */
 const SUN_SAFE_RADIUS = 130
-/** Half-width/height clamp margins for cloud sprites (largest ≈ 300×1.35). */
-const CLOUD_SAFE_MARGIN_X = 220
-const CLOUD_SAFE_MARGIN_Y = 90
+/** Half-width/height clamp margins for cloud sprites (largest ≈ 180×1.15). */
+const CLOUD_SAFE_MARGIN_X = 120
+const CLOUD_SAFE_MARGIN_Y = 55
 
 const clampValue = (v: number, min: number, max: number): number =>
   min > max ? (min + max) / 2 : Math.min(Math.max(v, min), max)
@@ -888,6 +870,10 @@ export function buildGrassLayer(
     0.62,
   )
 
+  // Freestanding grass tufts (kenney-grass-tuft-01/02/03.svg; final on-canvas
+  // width well under ~80 logical px per placement) deliberately omit an ink
+  // contour — style choice, not oversight. Large silhouettes (fence, trees,
+  // clouds) carry the full ~5–8% contour; small ground detail does not.
   const tuftTextures = (
     assets?.grassDetails?.length
       ? assets.grassDetails
