@@ -7,12 +7,12 @@
  * `loadGardenSceneAssets` to keep the run synchronous and hermetic) and
  * asserts the scene's bound atmosphere honours the host's `quality`.
  *
- * The assertion reads `scene.layers.skyLife.children.length`, which the
- * `GardenBirdController` populates at construction with one sprite per
+ * The assertion reads `scene.layers.skyLifeForeground.children` (FU-I
+ * mount target; birds no longer live on the legacy `skyLife` layer), which
+ * the `GardenBirdController` populates at construction with one sprite per
  * `BIRD_COUNTS[quality]` bird — the cheapest side-effect probe of the
- * effective atmosphere tier. `BIRD_COUNTS.medium = 1` (high = 2,
- * low = 0) gives a deterministic, multi-tier signal without exposing
- * `BoundGardenAtmosphere` on the scene.
+ * effective atmosphere tier. FU-J: medium=4, high=5, low=2, static=0.
+ * Multi-tier signal without exposing `BoundGardenAtmosphere` on the scene.
  */
 
 import { Texture } from "pixi.js"
@@ -169,7 +169,7 @@ describe("attachGardenPixiApplication quality forwarding (FU-D Minor-4)", () => 
     dispose()
   })
 
-  it("honours quality 'medium' on the bound atmosphere (1 bird vs high=2 / low=0)", async () => {
+  it("honours quality 'medium' on the bound atmosphere (4 birds vs high=5 / low=2)", async () => {
     const app = createApp()
     const result = await attachGardenPixiApplication(
       createCanvas(),
@@ -181,16 +181,16 @@ describe("attachGardenPixiApplication quality forwarding (FU-D Minor-4)", () => 
       createEnvironment(),
     )
     const scene = result.scene as unknown as {
-      layers: { skyLife: { children: { label: string }[] } }
+      layers: { skyLifeForeground: { children: { label: string }[] } }
     }
-    const birds = scene.layers.skyLife.children.filter((c) =>
+    const birds = scene.layers.skyLifeForeground.children.filter((c) =>
       c.label.startsWith("bird-"),
     )
-    expect(birds).toHaveLength(1)
+    expect(birds).toHaveLength(4)
     result.dispose()
   })
 
-  it("honours quality 'low' on the bound atmosphere (0 birds)", async () => {
+  it("honours quality 'low' on the bound atmosphere (2 birds)", async () => {
     const app = createApp()
     const result = await attachGardenPixiApplication(
       createCanvas(),
@@ -202,12 +202,12 @@ describe("attachGardenPixiApplication quality forwarding (FU-D Minor-4)", () => 
       createEnvironment(),
     )
     const scene = result.scene as unknown as {
-      layers: { skyLife: { children: { label: string }[] } }
+      layers: { skyLifeForeground: { children: { label: string }[] } }
     }
-    const birds = scene.layers.skyLife.children.filter((c) =>
+    const birds = scene.layers.skyLifeForeground.children.filter((c) =>
       c.label.startsWith("bird-"),
     )
-    expect(birds).toHaveLength(0)
+    expect(birds).toHaveLength(2)
     result.dispose()
   })
 
@@ -222,12 +222,12 @@ describe("attachGardenPixiApplication quality forwarding (FU-D Minor-4)", () => 
       createEnvironment(),
     )
     const scene = result.scene as unknown as {
-      layers: { skyLife: { children: { label: string }[] } }
+      layers: { skyLifeForeground: { children: { label: string }[] } }
     }
-    const birds = scene.layers.skyLife.children.filter((c) =>
+    const birds = scene.layers.skyLifeForeground.children.filter((c) =>
       c.label.startsWith("bird-"),
     )
-    expect(birds).toHaveLength(2)
+    expect(birds).toHaveLength(5)
     result.dispose()
   })
 
@@ -243,9 +243,9 @@ describe("attachGardenPixiApplication quality forwarding (FU-D Minor-4)", () => 
       createEnvironment(),
     )
     const scene = result.scene as unknown as {
-      layers: { skyLife: { children: { label: string }[] } }
+      layers: { skyLifeForeground: { children: { label: string }[] } }
     }
-    const birds = scene.layers.skyLife.children.filter((c) =>
+    const birds = scene.layers.skyLifeForeground.children.filter((c) =>
       c.label.startsWith("bird-"),
     )
     expect(birds).toHaveLength(0)
