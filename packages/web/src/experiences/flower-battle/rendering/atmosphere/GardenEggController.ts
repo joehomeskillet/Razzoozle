@@ -176,6 +176,9 @@ export class GardenEggController {
   private readonly shatterPool: ShellSlot[] = []
   private readonly yolkPool: YolkSlot[] = []
   private readonly shardTextures: Texture[]
+  private readonly eggTexture: Texture
+  private readonly yolkTexture: Texture
+  private readonly miniYolkTextures: Texture[]
   private destroyed = false
 
   constructor(options: GardenEggControllerOptions) {
@@ -193,6 +196,9 @@ export class GardenEggController {
       { length: EGG_YOLK_POOL_SIZE - 1 },
       (_, i) => buildMiniYolkTexture(YOLK_TEXTURE_SEED + i),
     )
+    this.eggTexture = eggTexture
+    this.yolkTexture = yolkTexture
+    this.miniYolkTextures = miniYolkTextures
 
     for (let i = 0; i < EGG_POOL_SIZE; i += 1) {
       const sprite = new Sprite(eggTexture)
@@ -337,6 +343,10 @@ export class GardenEggController {
       yolk.sprite.destroy()
     }
     this.yolkPool.length = 0
+    for (const t of this.shardTextures) t.destroy(true)
+    this.eggTexture.destroy(true)
+    this.yolkTexture.destroy(true)
+    for (const t of this.miniYolkTextures) t.destroy(true)
   }
 
   getStats(): GardenEggStats {
