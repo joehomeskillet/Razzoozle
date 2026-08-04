@@ -11,8 +11,7 @@
  *
  * Per-frame update per slot mirrors the FU-O physics:
  *   pos      = cubicBezier(C0, C1, C2, C3, t)
- *   vel      = cubicBezierDerivative(C0, C1, C2, C3, t)
- *   heading  = atan2(vel.y, vel.x)
+ *   heading  = atan2(pos.y - C0.y, pos.x - C0.x)
  *   flapFreq = config.flapFreqHz   ← per-type, sampled from BUTTERFLY_FLAP_FREQ_RANGE
  *   bobY     = sin(t_elapsed * flapFreq * 2/3) * BUTTERFLY_BOB_AMP
  *   sprite.x = pos.x; sprite.y = pos.y + bobY; sprite.rotation = heading
@@ -162,8 +161,6 @@ export interface GardenButterflyControllerOptions {
 const DEFAULT_BUTTERFLY_BODY_COLOR = 0xff9900
 const BUTTERFLY_WAYPOINT_COUNT = 5
 const BUTTERFLY_ENTRY_EDGE_INSET = 40
-const BUTTERFLY_TEXTURE_WIDTH = 36
-const BUTTERFLY_TEXTURE_HEIGHT = 28
 const BUTTERFLY_SPRITE_WIDTH = 36
 const BUTTERFLY_SPRITE_HEIGHT = 28
 
@@ -234,28 +231,6 @@ function cubicBezier(
   return {
     x: w0 * C0.x + w1 * C1.x + w2 * C2.x + w3 * C3.x,
     y: w0 * C0.y + w1 * C1.y + w2 * C2.y + w3 * C3.y,
-  }
-}
-
-function cubicBezierDerivative(
-  C0: BezierPoint,
-  C1: BezierPoint,
-  C2: BezierPoint,
-  C3: BezierPoint,
-  t: number,
-): BezierPoint {
-  const mt = 1 - t
-  const mt2 = mt * mt
-  const t2 = t * t
-  return {
-    x:
-      3 * mt2 * (C1.x - C0.x) +
-      6 * mt * t * (C2.x - C1.x) +
-      3 * t2 * (C3.x - C2.x),
-    y:
-      3 * mt2 * (C1.y - C0.y) +
-      6 * mt * t * (C2.y - C1.y) +
-      3 * t2 * (C3.y - C2.y),
   }
 }
 
@@ -680,10 +655,3 @@ function detectUsedFallback(
 ;(GardenButterflyController as unknown as {
   DEFAULT_BUTTERFLY_BODY_COLOR: number
 }).DEFAULT_BUTTERFLY_BODY_COLOR = DEFAULT_BUTTERFLY_BODY_COLOR
-
-// NOTE: ButterflyWaypoint, BezierPoint, BezierSegment are still exposed
-// here because some pre-FU-Q tests probe the same type names via the
-// controller's module re-exports. The single-slot -> pool refactor
-// kept the type surface stable; consumers that imported these names
-// directly continue to compile.
-export type { ButterflyWaypoint, BezierPoint, BezierSegment }

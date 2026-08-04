@@ -41,7 +41,6 @@ import {
   GardenWindLineController,
 } from "./GardenWindLineController"
 import {
-  resolveThemeTokenColor,
   type ThemeColorResolver,
 } from "../resolveThemeColor"
 import {
@@ -259,20 +258,15 @@ export function createGardenAtmosphere(
     windField,
   })
   // FU-L: ambient butterfly (Plan §7.2). Pool-of-6 gated on quality
-  // === "high" + !reducedMotion inside the controller. The aggregator
-  // resolves `--color-accent` once (when a `resolveColor` is
-  // provided) and threads the numeric value through so the controller
-  // itself stays DOM-free for the unit tests (which run under `node`,
-  // not jsdom).
-  const butterflyBodyColor = options.resolveColor
-    ? options.resolveColor("--color-accent" as never)
-    : undefined
+  // === "high" + !reducedMotion inside the controller. Per-type body
+  // colours live on the BUTTERFLY_TYPES config so the controller itself
+  // stays DOM-free for the unit tests (which run under `node`, not
+  // jsdom).
   const butterfly = new GardenButterflyController({
     seed,
     quality: options.quality,
     ambient: options.ambient,
     reducedMotion: options.prefersReducedMotion,
-    bodyColor: butterflyBodyColor,
     renderer: options.renderer,
   })
   // FU-P, FU-Q: cream-yellow Bezier speed-lines in the weather layer.
@@ -336,12 +330,9 @@ export function createGardenAtmosphere(
 }
 
 function createNoopAtmosphere(): BoundGardenAtmosphere {
-  let destroyed = false
   return {
     update: () => {},
-    destroy: () => {
-      destroyed = true
-    },
+    destroy: () => {},
     setGustPeriod: () => {},
     forceNextGustAt: () => {},
     getBirdCount: () => 0,
