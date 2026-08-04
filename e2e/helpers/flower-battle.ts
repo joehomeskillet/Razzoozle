@@ -340,13 +340,19 @@ export async function advanceToLeaderboardAndNext(
               : nextQType === "sequencing"
                 ? "sequencing-item-0"
                 : "answer-btn-0"
-  for (let s = 0; s < 6; s++) {
+  // Mirrors the proven advance loop from answer-flow.spec.ts: the host can
+  // sit in responses-view, round-recap or leaderboard between questions —
+  // watching only the leaderboard row stalls on the other two (observed
+  // live: player showed the "Nice!" result screen while the loop waited).
+  for (let s = 0; s < 10; s++) {
     if (await player1.getByTestId(controlId).isVisible().catch(() => false)) return
-    if (
-      await host
-        .getByTestId("leaderboard-row-FlbP1")
-        .isVisible()
-        .catch(() => false)
+    if (await host.getByTestId("round-recap").isVisible().catch(() => false)) {
+      // Recap self-advances; nudge via its own buttons, never the toolbar.
+      await host.getByTestId("recap-final-advance").click({ timeout: 2_000 }).catch(() => {})
+      await host.getByTestId("recap-advance").first().click({ timeout: 2_000 }).catch(() => {})
+    } else if (
+      (await host.getByTestId("responses-view").isVisible().catch(() => false)) ||
+      (await host.getByTestId("leaderboard-row-FlbP1").isVisible().catch(() => false))
     ) {
       await host.getByTestId("next-btn").click().catch(() => {})
     }
