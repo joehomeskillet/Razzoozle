@@ -352,7 +352,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
     const c = new GardenButterflyController({
       quality: "high",
       ambient: new Container(),
-      bodyColor: STUB_BODY_COLOR,
       firstSpawnRangeMs: [0, 1],
       seed: 0xc0ffee,
     })
