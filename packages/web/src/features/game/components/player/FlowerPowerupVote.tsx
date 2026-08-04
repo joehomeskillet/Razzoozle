@@ -7,6 +7,7 @@ import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLaten
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import clsx from "clsx"
+import { LoaderCircle } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
@@ -113,17 +114,19 @@ export function FlowerPowerupVoteCards({
               role="radio"
               aria-checked={isSelected}
               disabled={cardsDisabled}
-              data-testid={`powerup-option-${id}`}
+              data-testid={`flb-powerup-option-${id}`}
               onClick={() => onSelect(id)}
               className={clsx(
-                "flex min-h-16 w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors",
+                "flex min-h-16 w-full items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-3 text-left text-[color:var(--game-fg)] transition-colors",
                 "disabled:cursor-not-allowed disabled:opacity-60",
-                isSelected
-                  ? "border-transparent bg-accent-tint text-accent-contrast"
-                  : "border-[var(--border-hairline)] bg-transparent text-[color:var(--game-fg)] hover:bg-black/5",
+                // Selection is never color-only: the amber ring plus the
+                // checkmark badge below are the non-color signals.
+                isSelected ? "ring-2 ring-accent" : "hover:bg-[var(--surface-2)]",
               )}
             >
-              <Icon aria-hidden="true" className="size-7 shrink-0" />
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent/10">
+                <Icon aria-hidden="true" className="size-6 text-accent" />
+              </span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">
                   {t(`game:flowerBattle.powerupVote.options.${id}.name`)}
@@ -132,6 +135,24 @@ export function FlowerPowerupVoteCards({
                   {t(`game:flowerBattle.powerupVote.options.${id}.effect`)}
                 </span>
               </span>
+              {isSelected && (
+                <span
+                  aria-hidden="true"
+                  className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-[color:var(--accent-contrast-text)]"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="size-3.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={3}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M5 13l4 4L19 7" />
+                  </svg>
+                </span>
+              )}
             </button>
           )
         })}
@@ -141,8 +162,15 @@ export function FlowerPowerupVoteCards({
         variant="primary"
         className="mt-4 w-full"
         disabled={!selected || cardsDisabled}
+        data-testid="flb-powerup-submit"
         onClick={onSubmit}
       >
+        {locked && (
+          <LoaderCircle
+            className="size-4 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        )}
         {locked
           ? t("game:flowerBattle.powerupVote.status.submitted")
           : t("game:flowerBattle.powerupVote.submit")}
@@ -278,10 +306,10 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
         <RadixAlertDialog.Overlay className="data-[state=open]:animate-fade-in fixed inset-0 z-50 bg-black/40" />
 
         <RadixAlertDialog.Content
-          data-testid="flower-powerup-vote"
+          data-testid="flb-powerup-vote"
           aria-labelledby={TITLE_ID}
           aria-describedby={DESCRIPTION_ID}
-          className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
+          className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
         >
           <FlowerPowerupVoteCards
             options={options}
