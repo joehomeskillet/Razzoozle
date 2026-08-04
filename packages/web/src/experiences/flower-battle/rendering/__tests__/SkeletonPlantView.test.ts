@@ -288,7 +288,14 @@ describe("SkeletonPlantView — pot orientation", () => {
     }
   })
 
-  it("positions rim at top (smaller pixi-y) in +y-down space for multiple seeds", () => {
+  it("anchors the rim near the plant base (small pixi-y), not the foot, for multiple seeds", () => {
+    // A trivial `b.y < b.y + h/2` check would pass for ANY positive height,
+    // flipped or not — this instead pins the rim's *absolute* offset from
+    // the plant's own origin (where the stem meets the soil), which the
+    // pot-render-contract fixes at POT_INSERTION_PX (6px, "stem sinks
+    // slightly into the pot rim"; see SkeletonPlantView.ts's drawPot()).
+    // A y-flip regression would move the rim to ~b.y+h instead, failing this.
+    const RIM_ANCHOR_TOLERANCE_PX = 20
     for (const seed of CHECK_SEEDS) {
       const plant = makePlant({ seed, reducedMotion: true })
       plant.setGrowthStage(10)
@@ -296,12 +303,16 @@ describe("SkeletonPlantView — pot orientation", () => {
       if (!(pot instanceof Graphics)) throw new Error("expected Graphics")
 
       const b = pot.getLocalBounds()
-      const h = b.height
-      // In pixi +y-down: rim at minY (small y = top), foot near maxY (large y = bottom).
-      // Assert rim is visibly above the vertical midpoint of the pot.
-      expect(b.y, `seed ${seed}: rim minY`).toBeLessThan(b.y + h * 0.5)
-      // Assert base is visibly below the midpoint.
-      expect(b.y + h, `seed ${seed}: base maxY`).toBeGreaterThan(b.y + h * 0.5)
+      // Rim (top edge, smallest pixi-y) sits close to the plant's own
+      // anchor/origin — not drifted down near the foot.
+      expect(b.y, `seed ${seed}: rim minY near plant base`).toBeGreaterThanOrEqual(0)
+      expect(b.y, `seed ${seed}: rim minY near plant base`).toBeLessThan(RIM_ANCHOR_TOLERANCE_PX)
+      // Foot (bottom edge, absolute pixi-y) sits clearly further from the
+      // plant's origin than the tolerance band around the rim — not also
+      // pinned near zero, which a flipped/degenerate transform could produce.
+      expect(b.y + b.height, `seed ${seed}: foot maxY far from origin`).toBeGreaterThan(
+        RIM_ANCHOR_TOLERANCE_PX * 2,
+      )
     }
   })
 })
