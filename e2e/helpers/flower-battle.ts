@@ -3,6 +3,28 @@
 // per-question answer strategies so the spec file stays under the 400-LOC
 // budget. The testid contract is mirrored from answer-flow.spec.ts
 // (verified patterns only — no duplication of the answer strategy logic).
+//
+// Live-environment quirks learned the hard way against rust.razzoozle.xyz —
+// re-reading this before debugging a fresh failure here saves re-deriving
+// all of it from scratch:
+//   1. managerLogin must wait for the login card to DETACH before any
+//      subsequent goto() — an immediate navigation aborts the in-flight
+//      login request and the session never gets established.
+//   2. ConfigGameMode is auto-save (writes on toggle), not an ActionFooter
+//      form — there's no save/submit button to click after flipping it.
+//   3. Team mode must be chosen BEFORE the experience mode: once
+//      flower_battle is selected, the team-mode select becomes disabled
+//      (selectedRequiresTeams) and only displays the prior assignment.
+//   4. The Startoptionen options dialog (Radix overlay) must be explicitly
+//      closed before clicking Start — an open overlay eats the click.
+//   5. Flower-Battle's manager/presenter view renders the garden scene
+//      instead of the classic responses-view/leaderboard components — those
+//      testids never appear even though the underlying status still walks
+//      the classic SHOW_RESPONSES -> SHOW_LEADERBOARD -> NEXT_QUESTION
+//      chain under the hood (see advanceToLeaderboardAndNext below).
+//   6. SHOW_QUESTION renders the player's answer controls already visible
+//      but DISABLED; only the following SELECT_ANSWER phase enables them —
+//      wait for the real enabled state, not just visibility.
 import { expect, type Page } from "@playwright/test"
 import quizFixture from "../fixtures/all-types-quiz.json" with { type: "json" }
 
@@ -359,7 +381,15 @@ export async function advanceToLeaderboardAndNext(
   // check right below only returns once player1's NEXT answer control is
   // actually up, so this can't over-click into player1's SELECT_ANSWER
   // window (no repeat click fires once that control is visible).
-  for (let s = 0; s < 10; s++) {
+  //
+  // Loop/assert budget (15 * 3s + 90s, up from 10 * 2s + 30s): this is a
+  // shared dev host running many concurrent agent browsers — measured via
+  // trace action timestamps under load, a single "instant" isVisible /
+  // isEnabled check here can take seconds instead of milliseconds, stretching
+  // one loop iteration from ~2s to ~17s. The loop returns immediately the
+  // moment player1's control is up regardless of the ceiling, so a bigger
+  // budget costs nothing on a quiet host and only helps under load.
+  for (let s = 0; s < 15; s++) {
     if (await host.getByTestId("round-recap").isVisible().catch(() => false)) {
       // Recap self-advances; nudge via its own buttons, never the toolbar.
       await host.getByTestId("recap-final-advance").click({ timeout: 2_000 }).catch(() => {})
@@ -377,7 +407,7 @@ export async function advanceToLeaderboardAndNext(
     ) {
       await host.getByTestId("next-btn").click().catch(() => {})
     }
-    await host.waitForTimeout(2_000)
+    await host.waitForTimeout(3_000)
     // Check AFTER the click+settle wait, not before: the outgoing question's
     // OWN answer control can share the identical testid with the incoming
     // one (choice and boolean questions both render their first option as
@@ -387,7 +417,7 @@ export async function advanceToLeaderboardAndNext(
     // host + player both frozen on the pre-advance question indefinitely).
     if (await player1.getByTestId(controlId).isVisible().catch(() => false)) return
   }
-  await expect(player1.getByTestId(controlId)).toBeVisible({ timeout: 30_000 })
+  await expect(player1.getByTestId(controlId)).toBeVisible({ timeout: 90_000 })
 }
 
 export const _internal = {
