@@ -1,9 +1,10 @@
-// Unit tests for FlowerBattlePlayerStatus (WP-946-C2 / #979).
+// Unit tests for FlowerBattlePlayerStatus (WP-946-C2 / issue 979, compacted
+// for WP-flb-hud-integrate / issue 1118).
 //
 // Pure TSX — no jsdom (vitest `node` env), renderToStaticMarkup only. Hard
-// literals throughout (matches the header/effect-line copy exactly) rather
-// than asserting on i18n key names, so a translation edit that changes the
-// actual rendered copy is caught here too.
+// literals throughout (matches the sr-only summary / pill / effect copy
+// exactly) rather than asserting on i18n key names, so a translation edit
+// that changes the actual rendered copy is caught here too.
 
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
@@ -36,36 +37,6 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-// FlowerPlant pulls motion/react — static markup mock (same shape as FlowerPlant.test).
-vi.mock("motion/react", () => ({
-  useReducedMotion: () => false,
-  useMotionValue: (initial: number) => {
-    let current = initial
-    return {
-      get: () => current,
-      set: (value: number) => {
-        current = value
-      },
-    }
-  },
-  animate: vi.fn(() => Promise.resolve()),
-  motion: {
-    g: ({
-      children,
-      id,
-      ...rest
-    }: {
-      children?: React.ReactNode
-      id?: string
-      [key: string]: unknown
-    }) => (
-      <g id={id} {...rest}>
-        {children}
-      </g>
-    ),
-  },
-}))
-
 const baseLegacy: FlowerBattlePlayerStatusLegacyProps = {
   mode: "flowerBattle",
   team: "red",
@@ -95,14 +66,34 @@ const baseStatus = (
 
 describe("FlowerBattlePlayerStatus", () => {
   describe("legacy props (deprecated compatibility)", () => {
-    it("composes the header with team, growth stage, and sun points", () => {
+    it("renders team dot + name, growth pill, and sun pill", () => {
       const html = renderToStaticMarkup(
         <FlowerBattlePlayerStatus {...baseLegacy} />,
       )
-      expect(html).toContain("Team Rot · Blüte 4/10 · ☀ 2/3")
+      expect(html).toContain('data-testid="flower-battle-player-status"')
+      expect(html).toContain('data-testid="flower-battle-player-status-dot"')
+      expect(html).toContain(">Rot<")
+      expect(html).toContain(
+        'data-testid="flower-battle-player-status-growth-pill"',
+      )
+      expect(html).toContain("Blüte 4/10")
+      expect(html).toContain(
+        'data-testid="flower-battle-player-status-sun-pill"',
+      )
+      expect(html).toContain("2/3")
     })
 
-    it("renders the umbrella_shield status line with icon + text label", () => {
+    it("carries the full state in a single sr-only sentence", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePlayerStatus {...baseLegacy} />,
+      )
+      expect(html).toContain(
+        "Team Rot. Blütenfortschritt 4 von 10. Sonnen 2 von 3.",
+      )
+      expect(html).toContain("sr-only")
+    })
+
+    it("renders the umbrella_shield status chip with its label", () => {
       const html = renderToStaticMarkup(
         <FlowerBattlePlayerStatus
           {...baseLegacy}
@@ -115,7 +106,7 @@ describe("FlowerBattlePlayerStatus", () => {
       )
     })
 
-    it("renders the acid_rain status line with icon + text label", () => {
+    it("renders the acid_rain status chip with its label", () => {
       const html = renderToStaticMarkup(
         <FlowerBattlePlayerStatus
           {...baseLegacy}
@@ -126,7 +117,7 @@ describe("FlowerBattlePlayerStatus", () => {
       expect(html).toContain('data-testid="flower-battle-effect-acid-rain"')
     })
 
-    it("renders the sunbeam status line with icon + text label", () => {
+    it("renders the sunbeam status chip with its label", () => {
       const html = renderToStaticMarkup(
         <FlowerBattlePlayerStatus
           {...baseLegacy}
@@ -137,16 +128,17 @@ describe("FlowerBattlePlayerStatus", () => {
       expect(html).toContain('data-testid="flower-battle-effect-sunbeam"')
     })
 
-    it("renders no status line when no effect is active", () => {
+    it("renders no status chip when no effect is active", () => {
       const html = renderToStaticMarkup(
         <FlowerBattlePlayerStatus {...baseLegacy} />,
       )
       expect(html).not.toContain("flower-battle-effect-")
       expect(html).not.toContain("Schutz aktiv")
-      expect(html).not.toContain("Wachstum")
+      expect(html).not.toContain("Wachstum −1")
+      expect(html).not.toContain("Wachstum +1")
     })
 
-    it("renders multiple simultaneously active effect lines", () => {
+    it("renders multiple simultaneously active effect chips", () => {
       const html = renderToStaticMarkup(
         <FlowerBattlePlayerStatus
           {...baseLegacy}
@@ -155,7 +147,7 @@ describe("FlowerBattlePlayerStatus", () => {
       )
       expect(html).toContain("☂ Schutz aktiv")
       expect(html).toContain("☀ Nächstes Wachstum +1")
-      expect(html).not.toContain("Nächstes Wachstum −1")
+      expect(html).not.toContain("Wachstum −1")
     })
 
     it("renders null for a foreign experience mode", () => {
@@ -176,7 +168,8 @@ describe("FlowerBattlePlayerStatus", () => {
       const html = renderToStaticMarkup(
         <FlowerBattlePlayerStatus {...baseLegacy} sunPoints={99} />,
       )
-      expect(html).toContain("☀ 3/3")
+      expect(html).toContain("3/3")
+      expect(html).toContain("Sonnen 3 von 3")
     })
 
     it("legacy compile/render compatibility — Answers-shaped call still mounts", () => {
@@ -193,36 +186,45 @@ describe("FlowerBattlePlayerStatus", () => {
         />,
       )
       expect(html).toContain('data-testid="flower-battle-player-status"')
-      expect(html).toContain("Team Blau · Blüte 1/10 · ☀ 0/3")
       expect(html).toContain('role="status"')
       expect(html).toContain('aria-live="polite"')
+      expect(html).toContain(">Blau<")
+      expect(html).toContain("Blüte 1/10")
+      // sunPoints 0 → sun pill hidden, but still announced for screen readers.
+      expect(html).not.toContain(
+        'data-testid="flower-battle-player-status-sun-pill"',
+      )
+      expect(html).toContain("Sonnen 0 von 3")
     })
   })
 
   describe("typed status prop (preferred)", () => {
-    it("renders human team label (not raw teamId), growth/max, and sun points", () => {
+    it("renders human team label (not raw teamId) plus growth/sun pills", () => {
       const html = renderToStaticMarkup(
         <FlowerBattlePlayerStatus
           status={baseStatus({ teamId: "green", growthStage: 5, sunPoints: 1 })}
         />,
       )
       // WP-946-C3: never surface raw wire id "green" as the human team name.
-      expect(html).toContain("Team Grün · Blüte 5/10 · ☀ 1/3")
-      expect(html).not.toContain("Team green")
+      expect(html).toContain(">Grün<")
+      expect(html).not.toContain(">green<")
+      expect(html).toContain("Blüte 5/10")
+      expect(html).toContain("1/3")
       expect(html).toContain('role="status"')
       expect(html).toContain('aria-live="polite"')
     })
 
-    it("renders FlowerPlant at the clamped growth stage", () => {
+    it("does not render the FlowerPlant illustration (compact HUD, WP-flb-hud-integrate)", () => {
       const html = renderToStaticMarkup(
         <FlowerBattlePlayerStatus status={baseStatus({ growthStage: 7 })} />,
       )
-      expect(html).toContain('data-testid="flower-battle-player-status-plant"')
-      expect(html).toContain('data-testid="flower-plant-stage-7"')
-      expect(html).toContain('data-growth-stage="7"')
+      expect(html).not.toContain("flower-plant-stage-")
+      expect(html).not.toContain(
+        'data-testid="flower-battle-player-status-plant"',
+      )
     })
 
-    it("typed object effects — uses effect.kind for icon+text lines", () => {
+    it("typed object effects — uses effect.kind for chip labels", () => {
       const html = renderToStaticMarkup(
         <FlowerBattlePlayerStatus
           status={baseStatus({
@@ -268,18 +270,41 @@ describe("FlowerBattlePlayerStatus", () => {
       expect(html).toContain('data-effect-kind="acid_rain"')
     })
 
-    it("null team → neutral label, no guessed team name", () => {
+    it("null team → no team row, neutral sr-only sentence, pills still show", () => {
       const html = renderToStaticMarkup(
         <FlowerBattlePlayerStatus status={baseStatus({ teamId: null })} />,
       )
-      expect(html).toContain("Blüte 4/10 · ☀ 2/3")
+      expect(html).not.toContain(
+        'data-testid="flower-battle-player-status-dot"',
+      )
       expect(html).not.toContain("Team red")
       expect(html).not.toContain("Team null")
-      // Neutral plant (no forced team colour attribute on a guessed team).
-      expect(html).toContain('data-testid="flower-plant-stage-4"')
+      expect(html).toContain("Blütenfortschritt 4 von 10. Sonnen 2 von 3.")
+      expect(html).not.toContain("Team ")
+      expect(html).toContain("Blüte 4/10")
+      expect(html).toContain("2/3")
     })
 
-    it("numeric clamp — growthStage and sunPoints", () => {
+    it("zero growth and zero sun → both pills hidden, sr-only sentence still full", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePlayerStatus
+          status={baseStatus({
+            growthStage: -4,
+            sunPoints: -1,
+            maxGrowthStage: 10,
+          })}
+        />,
+      )
+      expect(html).not.toContain(
+        'data-testid="flower-battle-player-status-growth-pill"',
+      )
+      expect(html).not.toContain(
+        'data-testid="flower-battle-player-status-sun-pill"',
+      )
+      expect(html).toContain("Blütenfortschritt 0 von 10. Sonnen 0 von 3.")
+    })
+
+    it("numeric clamp — growthStage and sunPoints pill values", () => {
       const high = renderToStaticMarkup(
         <FlowerBattlePlayerStatus
           status={baseStatus({
@@ -290,21 +315,7 @@ describe("FlowerBattlePlayerStatus", () => {
         />,
       )
       expect(high).toContain("Blüte 10/10")
-      expect(high).toContain("☀ 3/3")
-      expect(high).toContain('data-testid="flower-plant-stage-10"')
-
-      const low = renderToStaticMarkup(
-        <FlowerBattlePlayerStatus
-          status={baseStatus({
-            growthStage: -4,
-            sunPoints: -1,
-            maxGrowthStage: 10,
-          })}
-        />,
-      )
-      expect(low).toContain("Blüte 0/10")
-      expect(low).toContain("☀ 0/3")
-      expect(low).toContain('data-testid="flower-plant-stage-0"')
+      expect(high).toContain("3/3")
     })
 
     it("clamps growthStage against maxGrowthStage (not only global stage max)", () => {
@@ -318,7 +329,6 @@ describe("FlowerBattlePlayerStatus", () => {
         />,
       )
       expect(html).toContain("Blüte 5/5")
-      expect(html).toContain('data-testid="flower-plant-stage-5"')
       expect(html).not.toContain("Blüte 10/5")
       expect(html).not.toContain("Blüte 99/5")
     })
@@ -329,74 +339,55 @@ describe("FlowerBattlePlayerStatus", () => {
           status={baseStatus({ teamId: "team-uuid-abc" as unknown as string })}
         />,
       )
-      expect(html).toContain("Blüte 4/10 · ☀ 2/3")
-      expect(html).not.toContain("Team team-uuid-abc")
+      expect(html).not.toContain(
+        'data-testid="flower-battle-player-status-dot"',
+      )
       expect(html).not.toContain("team-uuid-abc")
+      expect(html).toContain("Blüte 4/10")
     })
 
-    // #982 / wp-b813aed8d3fc: maxGrowthStage is a display bound too — clamp it
-    // strictly into the plant's 0..10 stage range before composing the header.
-    it("clamps maxGrowthStage strictly into 0..10", () => {
-      const overMax = renderToStaticMarkup(
-        <FlowerBattlePlayerStatus
-          status={baseStatus({
-            growthStage: 4,
-            maxGrowthStage: 99,
-            sunPoints: 0,
-          })}
-        />,
-      )
-      expect(overMax).toContain("Blüte 4/10")
-      expect(overMax).not.toContain("/99")
-
-      const overBoth = renderToStaticMarkup(
-        <FlowerBattlePlayerStatus
-          status={baseStatus({
-            growthStage: 99,
-            maxGrowthStage: 99,
-            sunPoints: 0,
-          })}
-        />,
-      )
-      expect(overBoth).toContain("Blüte 10/10")
-      expect(overBoth).toContain('data-testid="flower-plant-stage-10"')
-
-      const negative = renderToStaticMarkup(
-        <FlowerBattlePlayerStatus
-          status={baseStatus({
-            growthStage: 4,
-            maxGrowthStage: -3,
-            sunPoints: 0,
-          })}
-        />,
-      )
-      expect(negative).toContain("Blüte 0/0")
-      expect(negative).toContain('data-testid="flower-plant-stage-0"')
-    })
-
-    // #982 / wp-b813aed8d3fc: teamColor() is only defined for known colour
-    // keys. An unknown team id must stay semantically neutral (surface + ink),
-    // never the raw gray fallback classes from the teamColor fallback arm.
-    it("unknown team is semantically neutral — no gray fallback classes", () => {
+    // Issue 982 / wp-b813aed8d3fc: teamColor()/teamDot() are only defined
+    // for known colour keys. An unknown team id must stay semantically
+    // neutral (ink text, no dot), never the raw gray teamColor fallback.
+    it("unknown team is semantically neutral — no gray fallback classes, no dot", () => {
       const html = renderToStaticMarkup(
         <FlowerBattlePlayerStatus
           status={baseStatus({ teamId: "team-uuid-abc" as unknown as string })}
         />,
       )
       expect(html).toContain("text-ink")
+      expect(html).not.toContain(
+        'data-testid="flower-battle-player-status-dot"',
+      )
       expect(html).not.toContain("bg-gray-100")
       expect(html).not.toContain("text-gray-800")
       expect(html).not.toContain("bg-gray-400")
     })
 
-    it("known team keeps the team colour token classes", () => {
+    it("known team renders the team dot and truncatable name with a title", () => {
       const html = renderToStaticMarkup(
         <FlowerBattlePlayerStatus status={baseStatus({ teamId: "red" })} />,
       )
-      expect(html).toContain(
-        "bg-[color-mix(in_srgb,var(--team-red),white_85%)]",
+      expect(html).toContain('data-testid="flower-battle-player-status-dot"')
+      expect(html).toContain('title="Rot"')
+      expect(html).toContain("truncate")
+    })
+
+    it("long team name still renders via the legacy explicit-name path with truncation styling", () => {
+      const longName = "Die Unaufhaltsamen Sonnenblumen-Ritter vom Ostgarten"
+      const html = renderToStaticMarkup(
+        <FlowerBattlePlayerStatus
+          mode="flowerBattle"
+          team="yellow"
+          teamName={longName}
+          growthStage={2}
+          maxGrowthStage={10}
+          sunPoints={1}
+          activeEffects={[]}
+        />,
       )
-      expect(html).toContain("text-[var(--team-red-text)]")
+      expect(html).toContain(`title="${longName}"`)
+      expect(html).toContain("truncate")
     })
   })
 })
