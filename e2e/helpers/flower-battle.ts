@@ -301,7 +301,12 @@ export async function waitForAnswerControl(page: Page, qType: string) {
               : qType === "sequencing"
                 ? "sequencing-item-0"
                 : "answer-btn-0"
-  await expect(page.getByTestId(id)).toBeVisible({ timeout: 45_000 })
+  const control = page.getByTestId(id)
+  await expect(control).toBeVisible({ timeout: 45_000 })
+  // SHOW_QUESTION renders the answer controls already DISABLED; only the
+  // following SELECT_ANSWER phase enables them (observed live: click timed
+  // out on a visible-but-disabled answer-btn). Wait for the real window.
+  await expect(control).toBeEnabled({ timeout: 45_000 })
 }
 
 export async function answerOneQuestion(
