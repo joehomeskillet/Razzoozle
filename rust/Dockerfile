@@ -81,10 +81,17 @@ RUN mkdir -p /config/quizz /config/solo-results /config/media /config/theme && \
 # Run as non-root user
 USER appuser
 
+# Deploy identity (FLB-T7, #962 blocker 5): the git SHA this image was built
+# from, so /readyz can expose it for deploy-identity verification. The CD
+# build passes this as a build-arg with the repo SHA; if omitted it stays
+# empty and the server falls back to "unknown" (fail-closed signal).
+ARG RAZZOOZLE_BUILD_SHA=""
+
 # Environment configuration
 ENV PORT=3020 \
     CONFIG_PATH=/config \
-    WEB_DIST=/app/web
+    WEB_DIST=/app/web \
+    RAZZOOZLE_BUILD_SHA=${RAZZOOZLE_BUILD_SHA}
 
 # Expose listening port
 EXPOSE 3020

@@ -78,6 +78,11 @@ struct ReadinessResponse {
     timestamp: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     db: Option<String>,
+    /// Deploy identity for the live-probe (P02, #962 blocker 5): the git SHA
+    /// the running binary was built from. "unknown" is a fail-closed signal
+    /// (NO_DEPLOY_SHA) meaning the image was built without RAZZOOZLE_BUILD_SHA
+    /// set — not a success value.
+    build_sha: String,
 }
 
 // ── HTTP helpers (auth, error formatting, dev-gating) ──────────────────────
@@ -91,6 +96,14 @@ pub(crate) fn json_error_response(
 
 pub(crate) fn is_dev_mode() -> bool {
     std::env::var("RAZZOOLE_DEV").ok() == Some("1".to_string())
+}
+
+/// Git SHA the running binary was built from, set at container build time
+/// via the RAZZOOZLE_BUILD_SHA env var (see rust/Dockerfile). "unknown" if
+/// unset — the fail-closed signal a deploy-identity probe must treat as
+/// NO_DEPLOY_SHA, never as a passing value.
+pub(crate) fn build_sha() -> String {
+    std::env::var("RAZZOOZLE_BUILD_SHA").unwrap_or_else(|_| "unknown".to_string())
 }
 
 pub(crate) fn dev_api_key() -> Option<String> {
@@ -219,6 +232,7 @@ pub(crate) async fn handle_readyz(
         status: "ready".to_string(),
         timestamp,
         db: db_status,
+        build_sha: build_sha(),
     }))
 }
 
@@ -413,6 +427,43 @@ mod tests_health {
         let (status, msg) = handle_healthz().await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(msg, "ok");
+    }
+
+    /// FLB-T7 (#962 blocker 5): readyz must expose build_sha so a
+    /// deploy-identity probe (P02) can fail-closed on a missing/unset
+    /// value ("unknown") rather than silently treating any 200 as proof
+    /// of a specific deploy.
+    #[tokio::test]
+    async fn test_handle_readyz_exposes_build_sha() {
+        // No DB pool configured -> readyz takes the no-DB-check path and
+        // returns Ok without touching the network (see handle_readyz above).
+        let state = AppState {
+            registry: Arc::new(RwLock::new(
+                GameRegistry::new(&None, empty_test_quiz()).await,
+            )),
+            db_pool: None,
+            io: {
+                let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+                io
+            },
+        };
+
+        let result = handle_readyz(axum::extract::State(state)).await;
+        let response = result.expect("readyz should succeed with no DB configured");
+        assert_eq!(response.status, "ready");
+        assert!(
+            !response.build_sha.is_empty(),
+            "build_sha must never be empty"
+        );
+    }
+
+    fn empty_test_quiz() -> razzoozle_protocol::quizz::Quizz {
+        razzoozle_protocol::quizz::Quizz {
+            subject: "Test".to_string(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        }
     }
 }
 
