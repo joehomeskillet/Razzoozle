@@ -95,10 +95,10 @@ describe("TargetTeamChips (Player Client, WP-FLB-17)", () => {
     )
     const html = renderChips(candidates)
 
-    expect(html).toContain('data-testid="target-team-red"')
-    expect(html).toContain('data-testid="target-team-green"')
-    expect(html).toContain('data-testid="target-team-yellow"')
-    expect(html).not.toContain('data-testid="target-team-blue"')
+    expect(html).toContain('data-testid="flb-target-option-red"')
+    expect(html).toContain('data-testid="flb-target-option-green"')
+    expect(html).toContain('data-testid="flb-target-option-yellow"')
+    expect(html).not.toContain('data-testid="flb-target-option-blue"')
     expect(html.match(/role="radio"/g)?.length).toBe(3)
   })
 
@@ -115,7 +115,7 @@ describe("TargetTeamChips (Player Client, WP-FLB-17)", () => {
     // The className legitimately contains the Tailwind variant prefix
     // "disabled:cursor-not-allowed" even when NOT disabled — assert on the
     // real HTML attribute (`disabled=""`), not the bare substring.
-    const greenTag = /<button[^>]*data-testid="target-team-green"[^>]*>/.exec(html)?.[0]
+    const greenTag = /<button[^>]*data-testid="flb-target-option-green"[^>]*>/.exec(html)?.[0]
     expect(greenTag).toBeDefined()
     expect(greenTag).not.toContain('disabled=""')
   })
@@ -127,11 +127,11 @@ describe("TargetTeamChips (Player Client, WP-FLB-17)", () => {
       isTeamDisabled: (t) => t.name === "green",
     })
 
-    const greenTag = /<button[^>]*data-testid="target-team-green"[^>]*>/.exec(html)?.[0]
+    const greenTag = /<button[^>]*data-testid="flb-target-option-green"[^>]*>/.exec(html)?.[0]
     expect(greenTag).toContain('disabled=""')
     expect(html).toContain('data-testid="target-team-green-reason"')
 
-    const redTag = /<button[^>]*data-testid="target-team-red"[^>]*>/.exec(html)?.[0]
+    const redTag = /<button[^>]*data-testid="flb-target-option-red"[^>]*>/.exec(html)?.[0]
     expect(redTag).not.toContain('disabled=""')
     expect(html).not.toContain('data-testid="target-team-red-reason"')
   })
@@ -140,7 +140,7 @@ describe("TargetTeamChips (Player Client, WP-FLB-17)", () => {
     const candidates = [team("red"), team("green"), team("yellow")]
     const html = renderChips(candidates, { isTeamDisabled: () => true })
 
-    const tags = html.match(/<button[^>]*data-testid="target-team-[^"]+"[^>]*>/g)
+    const tags = html.match(/<button[^>]*data-testid="flb-target-option-[^"]+"[^>]*>/g)
     expect(tags?.length).toBe(3)
     for (const tag of tags ?? []) {
       expect(tag).toContain("disabled")
