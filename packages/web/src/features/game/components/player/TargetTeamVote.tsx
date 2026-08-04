@@ -1,9 +1,9 @@
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import Button from "@razzoozle/web/components/Button"
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
-import { teamSwatch, type Team } from "@razzoozle/web/features/game/utils/teams"
+import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 import clsx from "clsx"
-import { Umbrella } from "lucide-react"
+import { Check, Umbrella } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import type { FlowerTeamView, TargetTeamVoteProps } from "./flower-battle.types"
 import { useTargetTeamVote } from "./hooks/useTargetTeamVote"
@@ -41,6 +41,12 @@ export interface TargetTeamChipsProps {
  * within Dialog") outside a mounted Root/Content tree. Wired to
  * `RadixAlertDialog.Content`'s `aria-labelledby`/`aria-describedby` in
  * {@link TargetTeamVote} — standard, valid ARIA labelling either way.
+ *
+ * Cream-white restyle (FLB-T4): the team is a small round colour chip next to
+ * an ink label, never a full-colour card fill (design.md §2 guardrail #6 /
+ * #5 — a team's raw base colour fails contrast for a label and must never be
+ * the surface itself). Selection is a non-colour signal (amber ring + check
+ * badge), not a colour swap.
  */
 export function TargetTeamChips({
   candidates,
@@ -85,7 +91,6 @@ export function TargetTeamChips({
           const shielded = isTeamShielded(team)
           const antiRepeat = isTeamAntiRepeat(team)
           const disabled = isTeamDisabled(team)
-          const swatch = teamSwatch(team.name as Team)
 
           return (
             <div key={team.name} className="flex flex-col gap-1">
@@ -94,21 +99,35 @@ export function TargetTeamChips({
                 role="radio"
                 aria-checked={isSelected}
                 disabled={disabled}
-                data-testid={`target-team-${team.name}`}
+                data-testid={`flb-target-option-${team.name}`}
                 onClick={() => onSelect(team.name)}
                 className={clsx(
-                  "flex min-h-16 w-full items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors",
+                  "flex min-h-16 w-full items-center gap-3 rounded-xl border bg-[var(--surface)] p-3 text-left transition-colors",
                   "disabled:cursor-not-allowed disabled:opacity-60",
                   isSelected
-                    ? "border-transparent bg-accent-tint text-accent-contrast"
-                    : clsx("ring-2 ring-inset", swatch.bg, swatch.ring, swatch.label),
+                    ? "border-transparent ring-2 ring-[var(--color-accent)]"
+                    : "border-[var(--border-hairline)] hover:bg-black/5",
                 )}
               >
-                <span className="font-semibold">{t(`game:teams.${team.name}`)}</span>
+                <span
+                  aria-hidden="true"
+                  className={clsx("size-3 shrink-0 rounded-full", teamDot(team.name))}
+                />
+                <span className="min-w-0 flex-1 font-semibold text-[color:var(--game-fg)]">
+                  {t(`game:teams.${team.name}`)}
+                </span>
+                {isSelected && (
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[color:var(--accent-contrast-text)]"
+                  >
+                    <Check className="size-3.5" />
+                  </span>
+                )}
                 {shielded && (
                   <span
                     data-testid={`target-team-${team.name}-shield`}
-                    className="inline-flex items-center gap-1 rounded-full bg-accent-tint px-2 py-0.5 text-xs font-semibold text-accent-contrast"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-tint px-2 py-0.5 text-xs font-semibold text-accent-contrast"
                   >
                     <Umbrella aria-hidden="true" className="size-3.5" />
                     {t("game:flowerBattle.targetVote.shieldBadge")}
@@ -131,6 +150,7 @@ export function TargetTeamChips({
       <Button
         variant="primary"
         className="mt-4 w-full"
+        data-testid="flb-target-submit"
         disabled={
           !selectedTeam ||
           !selectedTeamData ||
@@ -186,7 +206,7 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
         <RadixAlertDialog.Overlay className="data-[state=open]:animate-fade-in fixed inset-0 z-50 bg-black/40" />
 
         <RadixAlertDialog.Content
-          data-testid="target-team-vote"
+          data-testid="flb-target-vote"
           aria-labelledby={TITLE_ID}
           aria-describedby={DESCRIPTION_ID}
           className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
