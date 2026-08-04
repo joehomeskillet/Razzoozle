@@ -381,6 +381,18 @@ export function targetRasterSize(
     }
   }
 
+  // Grass tufts (vector, WP-SHARP): gardenLayers.ts draws h = 52 * sc with sc
+  // up to 1.4, so known max display height ~73 logical px at up to 3x DPR
+  // budget, capped at 512. Preserve viewBox aspect ratio (scale-to-fit-longest-side).
+  if (alias.startsWith("env_grass_detail_")) {
+    const maxSide = Math.min(73 * 3, 512)
+    const scale = maxSide / Math.max(vb.width, vb.height)
+    return {
+      width: Math.round(vb.width * scale),
+      height: Math.round(vb.height * scale),
+    }
+  }
+
   // Wide stage strips (sky/hills/fence/lawn/trees): keep design pixels.
   if (vb.width >= 960) {
     const maxSide = 2048
