@@ -283,6 +283,7 @@ export function createGardenAtmosphere(
         weather: options.weather,
         seed,
         windField,
+        reducedMotion: options.prefersReducedMotion,
       })
     : null
 
