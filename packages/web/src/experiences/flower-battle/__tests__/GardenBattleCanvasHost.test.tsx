@@ -61,6 +61,19 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
+// V3 QUALITY: spy on the real attachGardenPixiApplication (delegates to the
+// actual implementation) so host-mounted tests can assert what options the
+// host forwards, without disturbing the direct attachGardenPixiApplication(...)
+// calls exercised elsewhere in this file.
+vi.mock("../attachGardenPixiApplication", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../attachGardenPixiApplication")>()
+  return {
+    ...actual,
+    attachGardenPixiApplication: vi.fn(actual.attachGardenPixiApplication),
+  }
+})
+
 import { Container } from "pixi.js"
 
 import {
@@ -1290,6 +1303,95 @@ describe("WP-PIX-05B production scene factory + live snapshot", () => {
 
       expect(appBefore?.destroy).toHaveBeenCalledTimes(1)
       expect(sceneDestroy).toHaveBeenCalledTimes(1)
+    })
+
+    it("forwards the resolved quality into attachGardenPixiApplication options (V3 QUALITY)", async () => {
+      vi.mocked(attachGardenPixiApplication).mockClear()
+      const browser = createBrowserFake()
+      const scene: GardenScene = { updateLayout: vi.fn(), destroy: vi.fn() }
+      const createScene = vi.fn(() => scene)
+      const createApplication = vi.fn(async () =>
+        Object.assign(createAppFake().app, { stage: new Container() }),
+      )
+
+      const container = domDocument.createElement("div")
+      domDocument.body.appendChild(container)
+      const root = createRoot(container as unknown as HTMLElement)
+
+      await flushAct(() => {
+        root.render(
+          createElement(GardenBattleCanvasHost, {
+            teams: TEAMS,
+            quality: "medium",
+            attachOptions: {
+              createApplication,
+              createScene,
+              background: TEST_CANVAS_BACKGROUND,
+            },
+            environment: browser.environment,
+          }),
+        )
+      })
+
+      const call = vi.mocked(attachGardenPixiApplication).mock.calls[0]
+      expect(call?.[1]?.quality).toBe("medium")
+
+      await flushAct(() => {
+        root.unmount()
+      })
+    })
+
+    it("does not attach Pixi when quality is 'static' (host stays on the static fallback)", () => {
+      // SSR markup only: the attach call lives inside a useEffect, which
+      // never runs during renderToStaticMarkup — this is enough to prove
+      // 'static' never reaches attachGardenPixiApplication (WP-02 contract),
+      // without the mounted-DOM harness's SVG (createElementNS) limitation.
+      vi.mocked(attachGardenPixiApplication).mockClear()
+      renderToStaticMarkup(
+        <GardenBattleCanvasHost teams={TEAMS} quality="static" />,
+      )
+      expect(attachGardenPixiApplication).not.toHaveBeenCalled()
+    })
+
+    it("keeps the reduced-motion high→low downgrade when forwarding quality to attach", async () => {
+      vi.mocked(attachGardenPixiApplication).mockClear()
+      const browser = createBrowserFake({ reducedMotion: true })
+      vi.stubGlobal("window", {
+        ...domDocument.defaultView,
+        matchMedia: browser.environment.matchMedia,
+        devicePixelRatio: browser.environment.devicePixelRatio,
+      })
+      const scene: GardenScene = { updateLayout: vi.fn(), destroy: vi.fn() }
+      const createScene = vi.fn(() => scene)
+      const createApplication = vi.fn(async () =>
+        Object.assign(createAppFake().app, { stage: new Container() }),
+      )
+
+      const container = domDocument.createElement("div")
+      domDocument.body.appendChild(container)
+      const root = createRoot(container as unknown as HTMLElement)
+
+      await flushAct(() => {
+        root.render(
+          createElement(GardenBattleCanvasHost, {
+            teams: TEAMS,
+            quality: "high",
+            attachOptions: {
+              createApplication,
+              createScene,
+              background: TEST_CANVAS_BACKGROUND,
+            },
+            environment: browser.environment,
+          }),
+        )
+      })
+
+      const call = vi.mocked(attachGardenPixiApplication).mock.calls[0]
+      expect(call?.[1]?.quality).toBe("low")
+
+      await flushAct(() => {
+        root.unmount()
+      })
     })
   })
 
