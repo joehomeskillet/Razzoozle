@@ -146,8 +146,12 @@ export class AssetPlantView {
   readonly root: Container
   private readonly pot?: Sprite
   private readonly sprite: Sprite
-  /** Reused crossfade partner for the outgoing texture on macro change. */
-  private readonly spriteOut: Sprite
+  /**
+   * Reused crossfade partner for the outgoing texture on macro change.
+   * Never created when `reducedMotion` is on: it is a readonly constructor
+   * option, so the no-crossfade case has nothing to keep alive.
+   */
+  private readonly spriteOut?: Sprite
   private readonly stages: PlantStageTextures
   private readonly reducedMotion: boolean
   private readonly swayPhase: number
@@ -179,12 +183,14 @@ export class AssetPlantView {
       this.root.addChild(this.pot)
     }
 
-    this.spriteOut = new Sprite(this.stages.seedling)
-    this.spriteOut.label = OUTGOING_SPRITE_LABEL
-    this.spriteOut.anchor.set(0.5, 1)
-    this.spriteOut.tint = 0xffffff
-    this.spriteOut.visible = false
-    this.root.addChild(this.spriteOut)
+    if (!this.reducedMotion) {
+      this.spriteOut = new Sprite(this.stages.seedling)
+      this.spriteOut.label = OUTGOING_SPRITE_LABEL
+      this.spriteOut.anchor.set(0.5, 1)
+      this.spriteOut.tint = 0xffffff
+      this.spriteOut.visible = false
+      this.root.addChild(this.spriteOut)
+    }
 
     this.sprite = new Sprite(this.stages.seedling)
     this.sprite.label = "plant-sprite"
@@ -249,7 +255,7 @@ export class AssetPlantView {
     if (stage === 0) {
       if (this.pot) this.pot.visible = false
       this.sprite.visible = false
-      this.spriteOut.visible = false
+      if (this.spriteOut) this.spriteOut.visible = false
       return
     }
     if (this.pot) this.pot.visible = true
@@ -258,12 +264,14 @@ export class AssetPlantView {
       this.sprite.texture = tex
     }
     this.sprite.visible = true
-    if (!this.reducedMotion && outgoingTexture && outgoingTexture !== tex) {
-      this.spriteOut.texture = outgoingTexture
-      this.spriteOut.visible = true
-      this.spriteOut.alpha = 1
-    } else {
-      this.spriteOut.visible = false
+    if (this.spriteOut) {
+      if (outgoingTexture && outgoingTexture !== tex) {
+        this.spriteOut.texture = outgoingTexture
+        this.spriteOut.visible = true
+        this.spriteOut.alpha = 1
+      } else {
+        this.spriteOut.visible = false
+      }
     }
     if (immediate || this.reducedMotion) {
       this.transitionT = 1
@@ -305,7 +313,8 @@ export class AssetPlantView {
 
     // Outgoing + incoming sprites share position, scale and sway; only
     // alpha differs (crossfade), never a hard pop from half transparency.
-    for (const sprite of [this.spriteOut, this.sprite]) {
+    const sprites = this.spriteOut ? [this.spriteOut, this.sprite] : [this.sprite]
+    for (const sprite of sprites) {
       if (!sprite.visible) continue
       sprite.scale.set(s, s)
       sprite.y = y
@@ -313,7 +322,7 @@ export class AssetPlantView {
       sprite.skew.x = skewX
     }
     this.sprite.alpha = trans
-    if (this.spriteOut.visible) {
+    if (this.spriteOut && this.spriteOut.visible) {
       this.spriteOut.alpha = 1 - trans
       if (trans >= 1) this.spriteOut.visible = false
     }

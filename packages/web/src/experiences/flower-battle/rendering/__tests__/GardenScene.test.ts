@@ -823,7 +823,15 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
             .filter((child): child is Sprite => child instanceof Sprite)
             .map((child) => child.label)
 
-          expect(spriteLabels).toEqual(["plant-pot-sprite", "plant-sprite"])
+          // `plant-sprite-outgoing` is the reused crossfade partner: it is
+          // always mounted alongside the pot/body sprites in constructor
+          // order once `reducedMotion` is off (the default here), even
+          // before it ever becomes visible on a macro-stage change.
+          expect(spriteLabels).toEqual([
+            "plant-pot-sprite",
+            "plant-sprite-outgoing",
+            "plant-sprite",
+          ])
           expect(potSprite).toBeInstanceOf(Sprite)
           expect(bodySprite).toBeInstanceOf(Sprite)
           expect((potSprite as Sprite).texture).toBe(pot)
@@ -1098,8 +1106,12 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
       scene.updateSnapshot({ teams: [team("A", 5), team("B", 5)] })
       expect(scene.arePlantTransitionsSettled()).toBe(false)
 
+      // The macro-stage transition now runs ~520ms (~32 ticks at the 60fps
+      // `deltaTime: 1` baseline the loop below drives) instead of the old
+      // short ramp; give the loop headroom well past that so it actually
+      // reaches settlement instead of timing out mid-transition.
       let frames = 0
-      while (!scene.arePlantTransitionsSettled() && frames < 30) {
+      while (!scene.arePlantTransitionsSettled() && frames < 45) {
         ticks[0]!({ deltaTime: 1 })
         frames += 1
       }
