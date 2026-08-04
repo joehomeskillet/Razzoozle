@@ -19,8 +19,8 @@
 //!
 //! Display emit does **not** require a connected manager socket.
 
-use crate::socket::manager::game_flow::flower_battle_display;
 use crate::socket::lifecycle::flower_battle_emit::{self, is_flower_battle};
+use crate::socket::manager::game_flow::flower_battle_display;
 use crate::state::{get_now_ms, Game};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
