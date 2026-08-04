@@ -405,6 +405,7 @@
     "effect": {
       "umbrellaShield": "☂ Shield active",
       "acidRain": "☁ Next growth −1",
+      "locustSwarm": "⚠ No growth this round",
       "sunbeam": "☀ Next growth +1"
     },
     "srSummary": "Team {{teamName}}. Blossom growth {{growthStage}} of {{maxGrowthStage}}. Suns {{sunPoints}} of {{maxSunPoints}}.",
@@ -436,6 +437,10 @@
         "acid_rain": {
           "name": "Acid rain",
           "effect": "Slows down the other team"
+        },
+        "locust_swarm": {
+          "name": "Locusts",
+          "effect": "Blocks the target's growth for one round"
         }
       }
     },

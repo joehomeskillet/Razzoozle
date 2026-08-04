@@ -26,7 +26,7 @@ import {
  * still consume the string-literal form until a later wave.
  */
 export type FlowerBattleActiveEffect =
-  "umbrella_shield" | "acid_rain" | "sunbeam"
+  "umbrella_shield" | "acid_rain" | "sunbeam" | "locust_swarm"
 
 /**
  * Sun-point threshold shown in the header ("☀ {sunPoints}/3"). UI-level
@@ -38,6 +38,7 @@ const KNOWN_EFFECT_KINDS = new Set<string>([
   "umbrella_shield",
   "acid_rain",
   "sunbeam",
+  "locust_swarm",
 ])
 
 /** @deprecated WP-946-C2 — flat props for pre-C3 call sites (Answers). */
@@ -149,6 +150,11 @@ const EFFECT_META: Record<
     testId: "flower-battle-effect-acid-rain",
     i18nKey: "flowerBattlePlayerStatus.effect.acidRain",
     defaultValue: "☁ Nächstes Wachstum −1",
+  },
+  locust_swarm: {
+    testId: "flower-battle-effect-locust-swarm",
+    i18nKey: "flowerBattlePlayerStatus.effect.locustSwarm",
+    defaultValue: "⚠ Kein Wachstum diese Runde",
   },
   sunbeam: {
     testId: "flower-battle-effect-sunbeam",

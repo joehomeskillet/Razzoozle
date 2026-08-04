@@ -109,6 +109,15 @@ describe("FlowerEventBubble", () => {
     expect(html).toContain("Saurer Regen")
   })
 
+  it("renders the locust_swarm powerup name from the event payload", () => {
+    const html = renderBubble({
+      event: makeEvent({ teamId: "blue", powerupType: "locust_swarm" }),
+      onDismiss: vi.fn(),
+    })
+    expect(html).toContain('data-powerup-type="locust_swarm"')
+    expect(html).toContain("Heuschrecken")
+  })
+
   it("auto-dismisses after ~3 seconds via scheduleBubbleDismiss", () => {
     const onDismiss = vi.fn()
     let handle: ReturnType<typeof setTimeout> | null = null

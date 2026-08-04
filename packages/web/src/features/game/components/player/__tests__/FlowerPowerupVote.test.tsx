@@ -109,12 +109,24 @@ describe("FlowerPowerupVoteCards (Player Client, WP-FLB-16)", () => {
     expect(html.match(/role="radio"/g)?.length).toBe(3)
   })
 
-  it("renders name and effect copy keys for all 4 possible power-up options", () => {
+  it("renders the locust_swarm option card with its testid", () => {
+    const html = renderCards(parsePowerupOptions("acid_rain,locust_swarm,fertilizer"))
+    expect(html).toContain('data-testid="flb-powerup-option-locust_swarm"')
+  })
+
+  it("renders name and effect copy keys for all 5 possible power-up options", () => {
     const comboA = renderCards(parsePowerupOptions("fertilizer,sunbeam,umbrella_shield"))
     const comboB = renderCards(parsePowerupOptions("sunbeam,umbrella_shield,acid_rain"))
-    const combined = comboA + comboB
+    const comboC = renderCards(parsePowerupOptions("fertilizer,acid_rain,locust_swarm"))
+    const combined = comboA + comboB + comboC
 
-    for (const id of ["fertilizer", "sunbeam", "umbrella_shield", "acid_rain"]) {
+    for (const id of [
+      "fertilizer",
+      "sunbeam",
+      "umbrella_shield",
+      "acid_rain",
+      "locust_swarm",
+    ]) {
       expect(combined).toContain(`flowerBattle.powerupVote.options.${id}.name`)
       expect(combined).toContain(`flowerBattle.powerupVote.options.${id}.effect`)
     }

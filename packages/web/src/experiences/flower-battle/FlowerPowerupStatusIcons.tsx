@@ -45,6 +45,16 @@ export function FlowerPowerupStatusIcons({
           })}
         </p>
       )}
+      {activeEffects.includes("locust_swarm") && (
+        <p
+          data-testid="flower-powerup-status-locust-swarm"
+          className="text-xs text-ink-subtle"
+        >
+          {t("flowerBattlePlayerStatus.effect.locustSwarm", {
+            defaultValue: "⚠ Kein Wachstum diese Runde",
+          })}
+        </p>
+      )}
       {activeEffects.includes("sunbeam") && (
         <p data-testid="flower-powerup-status-sunbeam" className="text-xs text-ink-subtle">
           {t("flowerBattlePlayerStatus.effect.sunbeam", {

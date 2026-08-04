@@ -43,6 +43,7 @@ const POWERUP_I18N_NAME_KEYS: Record<PowerupType, string> = {
   sunbeam: "flowerBattle.powerupVote.options.sunbeam.name",
   umbrella_shield: "flowerBattle.powerupVote.options.umbrella_shield.name",
   acid_rain: "flowerBattle.powerupVote.options.acid_rain.name",
+  locust_swarm: "flowerBattle.powerupVote.options.locust_swarm.name",
 }
 
 const POWERUP_DEFAULTS: Record<PowerupType, string> = {
@@ -50,6 +51,7 @@ const POWERUP_DEFAULTS: Record<PowerupType, string> = {
   sunbeam: "Sonnenstrahl",
   umbrella_shield: "Schirm-Schild",
   acid_rain: "Saurer Regen",
+  locust_swarm: "Heuschrecken",
 }
 
 const TEAM_DEFAULTS: Record<string, string> = {

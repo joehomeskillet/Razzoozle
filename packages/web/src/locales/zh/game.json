@@ -405,6 +405,7 @@
     "effect": {
       "umbrellaShield": "☂ 保护已启动",
       "acidRain": "☁ 下次成长 −1",
+      "locustSwarm": "⚠ 本轮无成长",
       "sunbeam": "☀ 下次成长 +1"
     },
     "srSummary": "队伍 {{teamName}}。花朵进度 {{growthStage}} / {{maxGrowthStage}}。太阳 {{sunPoints}} / {{maxSunPoints}}。",
@@ -436,6 +437,10 @@
         "acid_rain": {
           "name": "酸雨",
           "effect": "减慢对方队伍的速度"
+        },
+        "locust_swarm": {
+          "name": "蝗虫",
+          "effect": "阻止目标队伍本轮的成长"
         }
       }
     },
