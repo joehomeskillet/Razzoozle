@@ -1239,6 +1239,19 @@ export function createGardenLayers(
  * Plot soil sync — draws soft circular mounds at fixed anchors.
  * Called whenever the team count changes (not on growth/phase updates).
  * ────────────────────────────────────────────────────────────────────── */
+/**
+ * Darken a Pixi 0xRRGGBB color by scaling each channel toward black.
+ * `factor` in (0, 1); lower = darker. Mirrors the same tiny helper used
+ * by GardenParticleController/GardenButterflyController — kept local
+ * here (no shared export) to match that established per-file pattern.
+ */
+function darkenColor(color: number, factor: number): number {
+  const red = Math.round(((color >> 16) & 0xff) * factor)
+  const green = Math.round(((color >> 8) & 0xff) * factor)
+  const blue = Math.round((color & 0xff) * factor)
+  return (red << 16) | (green << 8) | blue
+}
+
 export function syncPlotSoil(
   plotsLayer: Container,
   anchors: readonly PlotAnchor[],
@@ -1259,12 +1272,36 @@ export function syncPlotSoil(
     holder.position.set(anchor.x, anchor.y)
 
     if (soilTexture && soilTexture.width > 0) {
+      const targetW = 200
+      const scale = targetW / soilTexture.width
+      const scaledH = soilTexture.height * scale
+
+      // Beet-Rand: a darkened rim drawn BEHIND the sprite, sized a touch
+      // larger than the plot art so it peeks out along the front/bottom
+      // edge — gives the bed a lip instead of reading as a flat scrim.
+      // Sized off the same `targetW`/`scaledH` the sprite scales with, so
+      // it tracks any future per-team bed-width change.
+      const rand = new Graphics()
+      rand.label = `soil-rand-${anchor.index}`
+      rand.ellipse(0, scaledH * 0.1, targetW * 0.48, scaledH * 0.16)
+      rand.fill({ color: darkenColor(edgeColor, 0.55) })
+      holder.addChild(rand)
+
       const sprite = new Sprite(soilTexture)
       sprite.label = `soil-sprite-${anchor.index}`
       sprite.anchor.set(0.5, 0.85)
-      const targetW = 200
-      sprite.scale.set(targetW / soilTexture.width)
+      sprite.scale.set(scale)
       holder.addChild(sprite)
+
+      // Kontaktschatten: narrow, low-alpha contact cue right where the pot
+      // base sits (holder-local origin — the plant root is positioned at
+      // the same anchor). Deliberately much narrower than the bed itself.
+      const contact = new Graphics()
+      contact.label = `soil-contact-${anchor.index}`
+      contact.ellipse(0, 2, 28, 7)
+      contact.fill({ color: darkenColor(edgeColor, 0.4), alpha: 0.22 })
+      holder.addChild(contact)
+
       // Soft team-tint lip above the mound
       const lip = new Graphics()
       lip.label = `soil-tint-${anchor.index}`
@@ -1274,12 +1311,21 @@ export function syncPlotSoil(
     } else {
       const mound = new Graphics()
       mound.label = `soil-graphics-${anchor.index}`
+      // Beet-Rand: a darkened, oversized base ellipse drawn first so only
+      // its bottom-front crescent peeks out beyond the edgeColor ellipse
+      // above it — reads as a seam instead of a flat disc.
+      mound.ellipse(0, 14, 84, 33)
+      mound.fill({ color: darkenColor(edgeColor, 0.55) })
       mound.ellipse(0, 10, 78, 30)
       mound.fill({ color: edgeColor })
       mound.ellipse(0, 0, 68, 24)
       mound.fill({ color: soilColor })
       mound.ellipse(0, -6, 44, 11)
       mound.fill({ color: tint, alpha: 0.5 })
+      // Kontaktschatten: narrow, low-alpha contact cue at the mound's
+      // visual origin — the pot base sits here (plant root shares anchor).
+      mound.ellipse(0, 2, 26, 7)
+      mound.fill({ color: darkenColor(soilColor, 0.45), alpha: 0.22 })
       holder.addChild(mound)
     }
 
