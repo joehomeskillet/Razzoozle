@@ -511,8 +511,6 @@ export function createGardenScene(
     // (2 → 3 → 4 teams). The closure-local snapshot mirrors anchors; the
     // bird controller's frozen copy was already populated at bind time.
     safeZones = anchorsToSafeZones(anchors)
-    // FU-R: bird drops target the closest plot anchor (impactY).
-    const flowerAnchors = anchors.map((a) => ({ x: a.x, y: a.y }))
     // FU-R: dedicated Pixi containers for the falling-egg system. The
     // scene owns the three sublayers so the bird drops always render
     // inside the scene graph (no orphan Containers).
