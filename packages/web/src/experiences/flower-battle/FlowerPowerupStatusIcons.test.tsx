@@ -52,6 +52,14 @@ describe("FlowerPowerupStatusIcons", () => {
     expect(html).toContain('data-testid="flower-powerup-status-acid-rain"')
   })
 
+  it("renders the locust_swarm status line with icon + text label", () => {
+    const html = renderToStaticMarkup(
+      <FlowerPowerupStatusIcons activeEffects={["locust_swarm"]} />,
+    )
+    expect(html).toContain("⚠ Kein Wachstum diese Runde")
+    expect(html).toContain('data-testid="flower-powerup-status-locust-swarm"')
+  })
+
   it("renders the sunbeam status line with icon + text label", () => {
     const html = renderToStaticMarkup(
       <FlowerPowerupStatusIcons activeEffects={["sunbeam"]} />,

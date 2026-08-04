@@ -405,6 +405,7 @@
     "effect": {
       "umbrellaShield": "☂ Bouclier actif",
       "acidRain": "☁ Prochaine croissance −1",
+      "locustSwarm": "⚠ Pas de croissance ce tour",
       "sunbeam": "☀ Prochaine croissance +1"
     },
     "srSummary": "Équipe {{teamName}}. Progression de la fleur {{growthStage}} sur {{maxGrowthStage}}. Soleils {{sunPoints}} sur {{maxSunPoints}}.",
@@ -436,6 +437,10 @@
         "acid_rain": {
           "name": "Pluie acide",
           "effect": "Ralentit l'équipe adverse"
+        },
+        "locust_swarm": {
+          "name": "Criquets",
+          "effect": "Bloque la croissance de l'équipe visée pendant un tour"
         }
       }
     },

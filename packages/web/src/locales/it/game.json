@@ -405,6 +405,7 @@
     "effect": {
       "umbrellaShield": "☂ Scudo attivo",
       "acidRain": "☁ Prossima crescita −1",
+      "locustSwarm": "⚠ Nessuna crescita questo turno",
       "sunbeam": "☀ Prossima crescita +1"
     },
     "srSummary": "Squadra {{teamName}}. Crescita del fiore {{growthStage}} su {{maxGrowthStage}}. Soli {{sunPoints}} su {{maxSunPoints}}.",
@@ -436,6 +437,10 @@
         "acid_rain": {
           "name": "Pioggia acida",
           "effect": "Rallenta la squadra avversaria"
+        },
+        "locust_swarm": {
+          "name": "Locuste",
+          "effect": "Blocca la crescita della squadra bersaglio per un turno"
         }
       }
     },
