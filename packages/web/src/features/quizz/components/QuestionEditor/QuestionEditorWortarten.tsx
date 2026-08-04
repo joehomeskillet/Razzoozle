@@ -135,14 +135,14 @@ const QuestionEditorWortarten = () => {
   return (
     <div className="z-10 flex flex-col gap-4 rounded-xl bg-white p-4 shadow-sm">
       <div className="flex flex-col gap-3">
-        <label className="text-sm font-semibold text-[var(--game-fg)]">
+        <label className="text-sm font-semibold text-ink">
           {t("quizz:wortarten.sentence")}
         </label>
         <textarea
           value={sentence}
           onChange={handleSentenceChange}
           placeholder={t("quizz:wortarten.sentencePlaceholder")}
-          className="focus-visible:border-primary focus-visible:ring-primary/30 rounded-lg border border-[var(--border-hairline)] bg-white px-3 py-2 text-[var(--game-fg)] outline-none placeholder:text-[var(--surface-muted)] focus-visible:ring-2"
+          className="focus-visible:border-primary focus-visible:ring-primary/30 rounded-lg border border-[var(--border-hairline)] bg-white px-3 py-2 text-ink outline-none placeholder:text-[var(--surface-muted)] focus-visible:ring-2"
           rows={3}
         />
         <button
@@ -156,7 +156,7 @@ const QuestionEditorWortarten = () => {
       </div>
 
       <div className="flex flex-col gap-3">
-        <label className="text-sm font-semibold text-[var(--game-fg)]">
+        <label className="text-sm font-semibold text-ink">
           {t("quizz:wortarten.tokensLabel")}
         </label>
 
@@ -188,7 +188,7 @@ const QuestionEditorWortarten = () => {
                     className={`min-w-0 flex-1 truncate font-semibold ${
                       isDisabled
                         ? "text-[var(--surface-muted)]"
-                        : "text-[var(--game-fg)]"
+                        : "text-ink"
                     }`}
                   >
                     {token}
@@ -202,7 +202,7 @@ const QuestionEditorWortarten = () => {
                     className={`focus-visible:border-primary focus-visible:ring-primary/30 rounded-lg border border-[var(--border-hairline)] bg-white px-2 py-2 text-sm outline-none focus-visible:ring-2 ${
                       isDisabled
                         ? "cursor-not-allowed text-[var(--surface-muted)]"
-                        : "text-[var(--game-fg)]"
+                        : "text-ink"
                     }`}
                   >
                     {POS_LABELS.map((label, idx) => (
@@ -229,7 +229,7 @@ const QuestionEditorWortarten = () => {
                     className={`flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-hairline)] text-sm font-semibold transition-colors outline-none ${
                       isDisabled
                         ? "bg-[var(--surface-muted)] text-white hover:opacity-80"
-                        : "bg-white text-[var(--game-fg)] hover:bg-[var(--surface)]"
+                        : "bg-white text-ink hover:bg-[var(--surface)]"
                     } focus-visible:border-primary focus-visible:ring-primary/30 focus-visible:ring-2`}
                     title={
                       isDisabled
