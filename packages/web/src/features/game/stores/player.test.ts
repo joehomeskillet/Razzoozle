@@ -65,6 +65,17 @@ describe("usePlayerStore flowerBattlePlayerStatus (WP-946-C1)", () => {
     expect(usePlayerStore.getState().flowerBattlePlayerStatus?.sunPoints).toBe(1)
   })
 
+  it("rejects foreign live payload while store gameId is still null", () => {
+    const store = usePlayerStore.getState()
+    expect(usePlayerStore.getState().gameId).toBeNull()
+
+    store.receiveFlowerBattlePlayerStatus(
+      makeStatus({ gameId: GAME_B, revision: "5", sunPoints: 99 }),
+      GAME_A,
+    )
+    expect(usePlayerStore.getState().flowerBattlePlayerStatus).toBeNull()
+  })
+
   it("ignores older and equal live revisions within the same game", () => {
     const store = usePlayerStore.getState()
     store.setGameId(GAME_A)
@@ -221,6 +232,45 @@ describe("usePlayerStore flowerBattlePlayerStatus (WP-946-C1)", () => {
     )
   })
 
+  it("hard-reload: live N+1 before setGameId survives older SUCCESS_RECONNECT hydrate N", () => {
+    // Hard reload starts at initialState (gameId=null). Server may emit live
+    // PLAYER_STATUS N+1 on the new socket before SUCCESS_RECONNECT (snapshot N).
+    // Route gameId is already known; store id is not. Highest revision must win.
+    const store = usePlayerStore.getState()
+    expect(usePlayerStore.getState().gameId).toBeNull()
+    expect(usePlayerStore.getState().flowerBattlePlayerStatus).toBeNull()
+
+    const newerLive = makeStatus({
+      revision: "21",
+      questionIndex: 2,
+      sunPoints: 5,
+      activeEffects: [{ kind: "sunbeam", expiresAfterQuestionId: 4 }],
+      victoryResolved: true,
+      winnerTeamIds: ["blue"],
+      isWinner: true,
+    })
+    const staleReconnect = makeStatus({
+      revision: "20",
+      questionIndex: 2,
+      sunPoints: 1,
+      activeEffects: [],
+      victoryResolved: false,
+      winnerTeamIds: [],
+      isWinner: false,
+    })
+
+    // No setGameId before live — mirrors real hard-reload ordering.
+    store.receiveFlowerBattlePlayerStatus(newerLive, GAME_A)
+    expect(usePlayerStore.getState().flowerBattlePlayerStatus).toEqual(newerLive)
+
+    // SUCCESS_RECONNECT path: setGameId then hydrate older snapshot.
+    store.setGameId(GAME_A)
+    store.hydrateFlowerBattlePlayerStatus(staleReconnect, GAME_A)
+
+    expect(usePlayerStore.getState().gameId).toBe(GAME_A)
+    expect(usePlayerStore.getState().flowerBattlePlayerStatus).toEqual(newerLive)
+  })
+
   it("hydrate clears when the reconnect payload omits the field (Classic)", () => {
     // SUCCESS_RECONNECT without flowerBattlePlayerStatus → clear, so a prior
     // Flower session cannot leak into Classic.
@@ -274,6 +324,22 @@ describe("usePlayerStore flowerBattlePlayerStatus (WP-946-C1)", () => {
     expect(usePlayerStore.getState().flowerBattlePlayerStatus).not.toBeNull()
 
     // Different id → cleared so the new game cannot inherit Flower state.
+    store.setGameId(GAME_B)
+    expect(usePlayerStore.getState().flowerBattlePlayerStatus).toBeNull()
+  })
+
+  it("setGameId preserves Flower status that already targets the new gameId", () => {
+    const store = usePlayerStore.getState()
+    const liveForA = makeStatus({ revision: "12", sunPoints: 8 })
+    // Simulate live accept while store gameId was still null.
+    store.setFlowerBattlePlayerStatus(liveForA)
+    expect(usePlayerStore.getState().gameId).toBeNull()
+
+    store.setGameId(GAME_A)
+    expect(usePlayerStore.getState().flowerBattlePlayerStatus).toEqual(liveForA)
+
+    // Foreign flower while switching to B must not leak.
+    store.setFlowerBattlePlayerStatus(makeStatus({ gameId: GAME_A, revision: "13" }))
     store.setGameId(GAME_B)
     expect(usePlayerStore.getState().flowerBattlePlayerStatus).toBeNull()
   })
