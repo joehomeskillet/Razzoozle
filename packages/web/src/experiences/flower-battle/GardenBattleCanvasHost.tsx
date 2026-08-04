@@ -491,8 +491,9 @@ export function GardenBattleCanvasHost({
         growthStage: team.growthStage,
       })),
       phase,
+      gameSeed: seed,
     })
-  }, [scene, renderedTeams, phase])
+  }, [scene, renderedTeams, phase, seed])
 
   // Guarded canvas-local E2E identity probe (no window global).
   // Only when `?gardenE2EProbe=1` and a real scene exposes getE2EIdentity.

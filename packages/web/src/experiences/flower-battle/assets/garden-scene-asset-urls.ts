@@ -9,11 +9,11 @@
  */
 
 import skyDayUrl from "../../../assets/experiences/flower-battle/optimized/fixed/sky-day.svg?url"
-import sunKenneyUrl from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-sun-01.png?url"
-import cloud01Url from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-cloud-01.png?url"
-import cloud02Url from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-cloud-02.png?url"
-import cloud03Url from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-cloud-03.png?url"
-import cloud04Url from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-cloud-04.png?url"
+import sunKenneyUrl from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-sun-01.svg?url"
+import cloud01Url from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-cloud-01.svg?url"
+import cloud02Url from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-cloud-02.svg?url"
+import cloud03Url from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-cloud-03.svg?url"
+import cloud04Url from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-cloud-04.svg?url"
 // Full Kenney "sample" plates are complete scenes (sky+hills) — too heavy as
 // single layers. Keep vector silhouettes for horizon depth.
 import distantHillsUrl from "../../../assets/experiences/flower-battle/optimized/fixed/distant-hills-01.svg?url"

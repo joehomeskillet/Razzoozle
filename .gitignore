@@ -33,10 +33,12 @@ playwright-report/
 /artifacts/*
 # Exception: FLB plant redesign before/after baseline — these screenshots ARE
 # the deliverable and must be checked in for visual diffing (chore/flb-visual-
-# baseline). Re-ignore everything else under artifacts/flower-battle/.
+# baseline; plant-render-contract Module 3 "after" set). Re-ignore everything
+# else under artifacts/flower-battle/.
 !/artifacts/flower-battle/
 /artifacts/flower-battle/*
 !/artifacts/flower-battle/plant-baseline/
+!/artifacts/flower-battle/plant-after/
 /live-*.png
 /smoke-*.png
 /mockup-*.png

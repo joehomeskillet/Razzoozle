@@ -370,10 +370,11 @@ export function targetRasterSize(
   }
 
   // Mid-ground trees (vector, WP-SHARP): known max display height ~280
-  // logical px at up to 3x DPR budget, capped at 1024 to bound canvas memory.
+  // logical px at up to 3x DPR budget, capped at 2048 to bound canvas memory
+  // (shared cap with every other WP-SHARP branch below, see WP-SHARP-2).
   // Preserve viewBox aspect ratio (scale-to-fit-longest-side).
   if (alias.startsWith("bg_tree_")) {
-    const maxSide = Math.min(280 * 3, 1024)
+    const maxSide = Math.min(280 * 3, 2048)
     const scale = maxSide / Math.max(vb.width, vb.height)
     return {
       width: Math.round(vb.width * scale),
@@ -383,9 +384,33 @@ export function targetRasterSize(
 
   // Grass tufts (vector, WP-SHARP): gardenLayers.ts draws h = 52 * sc with sc
   // up to 1.4, so known max display height ~73 logical px at up to 3x DPR
-  // budget, capped at 512. Preserve viewBox aspect ratio (scale-to-fit-longest-side).
+  // budget, capped at 2048. Preserve viewBox aspect ratio (scale-to-fit-longest-side).
   if (alias.startsWith("env_grass_detail_")) {
-    const maxSide = Math.min(73 * 3, 512)
+    const maxSide = Math.min(73 * 3, 2048)
+    const scale = maxSide / Math.max(vb.width, vb.height)
+    return {
+      width: Math.round(vb.width * scale),
+      height: Math.round(vb.height * scale),
+    }
+  }
+
+  // Sun disc (vector, WP-SHARP-2): gardenLayers.ts draws it at a fixed
+  // target = 160 logical px, so known max display size ~160 at up to 3x DPR
+  // budget, capped at 2048. Preserve viewBox aspect ratio.
+  if (alias === "bg_sun_glow") {
+    const maxSide = Math.min(160 * 3, 2048)
+    const scale = maxSide / Math.max(vb.width, vb.height)
+    return {
+      width: Math.round(vb.width * scale),
+      height: Math.round(vb.height * scale),
+    }
+  }
+
+  // Clouds (vector, WP-SHARP-2): gardenLayers.ts draws baseW = 300 * scale
+  // with scale up to ~1.35, so known max display width ~405 logical px at up
+  // to 3x DPR budget, capped at 2048. Preserve viewBox aspect ratio.
+  if (alias.startsWith("bg_cloud_")) {
+    const maxSide = Math.min(405 * 3, 2048)
     const scale = maxSide / Math.max(vb.width, vb.height)
     return {
       width: Math.round(vb.width * scale),
@@ -406,7 +431,7 @@ export function targetRasterSize(
     }
   }
 
-  // Clouds, tufts, soil mounds, leaves: 2× supersample for crisp scale-up.
+  // Tufts, soil mounds, leaves: 2× supersample for crisp scale-up.
   const scale = 2
   return {
     width: Math.round(vb.width * scale),

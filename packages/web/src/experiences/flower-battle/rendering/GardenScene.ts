@@ -34,12 +34,12 @@ import {
   plantMacroStageForGrowth,
   TEAM_PLANT_KEYS,
 } from "../assets/loadGardenSceneAssets"
-import { AssetPlantView } from "./AssetPlantView"
 import {
   defaultPlantColors,
   DummyPlantView,
   plantHeadKeyForIndex,
 } from "./DummyPlantView"
+import { SkeletonPlantView } from "./SkeletonPlantView"
 import {
   resolveGardenPalette,
   resolveTeamPlotColors,
@@ -78,6 +78,7 @@ import type {
 import { createGardenAtmosphere, GardenGrowthPuffController } from "./atmosphere"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
 import type { GardenButterflyRenderer } from "./atmosphere/GardenButterflyController"
+import { createSeededRandom } from "../../shared/random/createSeededRandom"
 
 /**
  * Plot-band safe-zone footprint (logical px). Anchors are plot *centres*
@@ -100,6 +101,29 @@ function anchorsToSafeZones(
   }))
 }
 
+/**
+ * Blueten-Battle plant-skeleton contract: seed = game-id + team-id
+ * (docs/sdd/flower-battle-plant-skeleton-contract.md). `gameSeed` carries
+ * FlowerBattleBackground.seed (forwarded via GardenBattleCanvasHost's
+ * `seed` prop); `teamIdentity` carries GardenSceneTeamSnapshot.name, which
+ * for Blueten-Battle already IS the server's stable team_id slug. Missing
+ * gameSeed (tests / legacy callers without it) falls back to the team
+ * identity alone -- same team looks identical across every game, a
+ * documented, acceptable degradation (not a bug). Same
+ * hash-a-string-then-floor-into-range idiom as SkeletonPlantView's
+ * `derivePartSeed` -- SkeletonPlantView itself is unrelated/unchanged.
+ */
+function derivePlantSeed(
+  gameSeed: string | number | undefined,
+  teamIdentity: string,
+): number {
+  const identity =
+    gameSeed === undefined || gameSeed === ""
+      ? teamIdentity
+      : `${gameSeed}:${teamIdentity}`
+  return Math.floor(createSeededRandom(identity)() * 0x7fffffff)
+}
+
 export interface GardenSceneTeamSnapshot {
   name: string
   growthStage: number
@@ -109,6 +133,14 @@ export interface GardenSceneSnapshot {
   teams: readonly GardenSceneTeamSnapshot[]
   /** Optional phase label for tests / future HUD — does not move anchors. */
   phase?: string
+  /**
+   * Server-derived per-game seed (FlowerBattleBackground.seed), forwarded
+   * from GardenBattleCanvasHost's `seed` prop. Combined with each team's
+   * stable identity (`teams[i].name`, which for Blueten-Battle already is
+   * the server's team_id slug) to derive a per-team plant seed. Optional --
+   * omitted by tests / legacy callers.
+   */
+  gameSeed?: string | number
 }
 
 /**
@@ -176,13 +208,15 @@ export interface CreateGardenSceneOptions {
   plantBody?: PlantBodyTextures
   /**
    * Full-color Fluent production plant stage textures per species. When
-   * present for a species, high-quality `AssetPlantView` is used for that
-   * species. Missing species fall back independently to DummyPlantView.
+   * present for a species, the procedural `SkeletonPlantView` (WP-FLB
+   * plant-render-contract Module 3, direct replacement for the retired
+   * `AssetPlantView` sprite path) is used for that species. Missing species
+   * fall back independently to DummyPlantView.
    */
   plantVariants?: PlantVariantTextures | null
   /**
    * Honours `prefers-reduced-motion`: disables the stage transition
-   * (AssetPlantView). Forwarded from the attach path.
+   * (SkeletonPlantView). Forwarded from the attach path.
    */
   prefersReducedMotion?: boolean
   /** Diagnostics snapshot for E2E / window probe. */
@@ -419,9 +453,9 @@ export function createGardenScene(
     for (const puff of growthPuffs) {
       puff.update(deltaMs)
     }
-    // Drive per-plant stage transitions (AssetPlantView only; no-op otherwise).
+    // Drive per-plant stage transitions (SkeletonPlantView only; no-op otherwise).
     for (const plant of plants) {
-      if (plant instanceof AssetPlantView) {
+      if (plant instanceof SkeletonPlantView) {
         plant.update(ticker.deltaTime)
       }
     }
@@ -437,8 +471,8 @@ export function createGardenScene(
   let lastTeamCount = 0
   // SDD §30 probe-v3: monotonic normalized-state revision counter.
   let revision = 0
-  // Union: AssetPlantView when Fluent variants are available, else DummyPlantView.
-  type PlantView = DummyPlantView | AssetPlantView
+  // Union: SkeletonPlantView when Fluent variants are available, else DummyPlantView.
+  type PlantView = DummyPlantView | SkeletonPlantView
   const plants: PlantView[] = []
   // Growth-stage puff (WP-PUFF wiring): one controller per plant slot,
   // mounted directly inside that plant's own root (see mountGrowthPuff)
@@ -457,11 +491,8 @@ export function createGardenScene(
 
   function arePlantTransitionsSettled(): boolean {
     for (const plant of plants) {
-      if (!(plant instanceof AssetPlantView)) continue
-      const sprite = plant.root.getChildByLabel("plant-sprite")
-      if (sprite instanceof Sprite && sprite.visible && sprite.alpha < 1) {
-        return false
-      }
+      if (!(plant instanceof SkeletonPlantView)) continue
+      if (!plant.isTransitionSettled()) return false
     }
     return true
   }
@@ -533,7 +564,11 @@ export function createGardenScene(
     })
   }
 
-  function rebuildPlotsForCount(teamCount: number): void {
+  function rebuildPlotsForCount(
+    teamCount: number,
+    teamIdentities: readonly string[],
+    gameSeed: string | number | undefined,
+  ): void {
     const nextAnchors = computePlotAnchors(
       teamCount,
       GARDEN_LOGICAL_WIDTH,
@@ -541,6 +576,13 @@ export function createGardenScene(
       lastVisibleRect ?? undefined,
     )
     anchors = nextAnchors
+    // Plant-render-contract Module 3: SkeletonPlantView's maxWidth is derived
+    // from the *actual* plot spacing (anchors are evenly spaced, so the gap
+    // between any two adjacent anchors is the same value) — at four teams on
+    // the 1920-wide logical frame that is ~486px; 0.85 of it per the frozen
+    // contract (docs/sdd/flower-battle-plant-render-contract.md, Module 3).
+    const plotSpacing =
+      anchors.length > 1 ? anchors[1]!.x - anchors[0]!.x : GARDEN_LOGICAL_WIDTH
     // FU-C: re-derive bird safe zones so the list follows the plot count
     // (2 → 3 → 4 teams). The closure-local snapshot mirrors anchors; the
     // bird controller's frozen copy was already populated at bind time.
@@ -582,17 +624,30 @@ export function createGardenScene(
     while (plants.length < teamCount) {
       const index = plants.length
       const tint = teamTints[index] ?? palette.plantPetal
-      // High-quality production path: Fluent-derived species per slot, no
-      // global team tint on the plant. Falls back to the legacy asset-built
-      // DummyPlantView when plantVariants are unavailable.
+      // High-quality production path: procedural SkeletonPlantView per slot,
+      // team tint only on the bloom (see below). Falls back to the legacy
+      // asset-built DummyPlantView when plantVariants are unavailable.
       const speciesKey = TEAM_PLANT_KEYS[index % TEAM_PLANT_KEYS.length]!
       const variants = plantVariants?.[speciesKey]
       let plant: PlantView
       if (variants) {
-        plant = new AssetPlantView({
+        // Plant-render-contract Module 3: per-team seed is derived from
+        // gameSeed + the team's stable identity slug (see derivePlantSeed
+        // above). When gameSeed is absent the seed collapses to the team
+        // identity alone -- the same team then looks identical across every
+        // game, a documented acceptable degradation (see helper doc).
+        plant = new SkeletonPlantView({
           label: `actor-plant-${index}`,
-          stages: variants,
-          potTexture: plantBody?.pot,
+          seed: derivePlantSeed(gameSeed, teamIdentities[index] ?? String(index)),
+          bloomTint: tint,
+          palette: {
+            stem: palette.plantStem,
+            leaf: palette.plantLeaf,
+            pot: palette.soil,
+            ink: palette.teamMeterFrame,
+          },
+          maxHeight: 480,
+          maxWidth: plotSpacing * 0.85,
           reducedMotion: prefersReducedMotion,
         })
       } else {
@@ -786,7 +841,11 @@ export function createGardenScene(
       const count = Math.min(MAX_PLOT_TEAMS, layoutCount)
 
       if (count !== lastTeamCount || anchors.length === 0) {
-        rebuildPlotsForCount(count)
+        rebuildPlotsForCount(
+          count,
+          teams.map((t) => t.name),
+          snapshot.gameSeed,
+        )
       }
 
       // Growth / phase only — never recompute anchors when count is stable.

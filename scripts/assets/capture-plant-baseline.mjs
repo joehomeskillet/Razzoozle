@@ -43,7 +43,22 @@ import { fileURLToPath } from "node:url"
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, "../..")
 const WEB_DIR = path.join(REPO_ROOT, "packages/web")
-const OUT_DIR = path.join(REPO_ROOT, "artifacts/flower-battle/plant-baseline")
+
+/**
+ * Which plant-view class the capture run must confirm rendered every frame.
+ * Defaults preserve the original "before" baseline invocation byte-for-byte
+ * (`node scripts/assets/capture-plant-baseline.mjs`, no env vars). Set
+ * PLANT_CAPTURE_RENDERER=skeleton + PLANT_CAPTURE_OUT_DIR=<dir> to capture
+ * the post plant-render-contract "after" set into a separate directory
+ * without ever touching the "before" baseline (plant-render-contract
+ * Module 3 replaced AssetPlantView's Sprite path with SkeletonPlantView's
+ * procedural Graphics, so the old asset-renderer proof no longer applies).
+ */
+const RENDERER_MODE =
+  process.env.PLANT_CAPTURE_RENDERER === "skeleton" ? "skeleton" : "asset"
+const OUT_DIR = process.env.PLANT_CAPTURE_OUT_DIR
+  ? path.resolve(REPO_ROOT, process.env.PLANT_CAPTURE_OUT_DIR)
+  : path.join(REPO_ROOT, "artifacts/flower-battle/plant-baseline")
 
 const TEAM_COUNTS = [2, 4]
 const STAGES = [0, 2, 5, 7, 10]
@@ -109,11 +124,14 @@ function stopViteServer(child) {
 /**
  * Ground-truth renderer proof: walks the real Pixi scene graph (not the
  * asset-loading diagnostics, which only prove textures loaded — not which
- * plant view class consumed them) for the AssetPlantView-only sprite label
- * and the absence of the DummyPlantView-only graphics label.
+ * plant view class consumed them). Mode "asset" proves AssetPlantView's
+ * Sprite path (pre plant-render-contract "before" baseline); mode "skeleton"
+ * proves SkeletonPlantView's procedural Graphics path (Module 3 "after" set)
+ * and that neither the retired Sprite path nor the DummyPlantView fallback
+ * rendered instead.
  */
-async function verifyAssetRenderer(page) {
-  return page.evaluate(() => {
+async function verifyRenderer(page, mode) {
+  return page.evaluate((rendererMode) => {
     const scene = window.__gardenScene
     if (!scene || typeof scene.getE2EIdentity !== "function") {
       return { rendererConfirmed: false, reason: "no getE2EIdentity on window.__gardenScene" }
@@ -131,14 +149,18 @@ async function verifyAssetRenderer(page) {
       teamName: identity.teamNames[i],
       hasAssetPlantSprite: hasLabel(root, "plant-sprite"),
       hasDummyStemGraphics: hasLabel(root, "plant-stem-graphics"),
+      hasSkeletonStem: hasLabel(root, "plant-stem"),
+      hasSkeletonBlooms: hasLabel(root, "plant-blooms"),
     }))
-    return {
-      rendererConfirmed:
-        perPlant.length > 0 &&
-        perPlant.every((p) => p.hasAssetPlantSprite && !p.hasDummyStemGraphics),
-      perPlant,
-    }
-  })
+    const rendererConfirmed =
+      perPlant.length > 0 &&
+      (rendererMode === "skeleton"
+        ? perPlant.every(
+            (p) => p.hasSkeletonStem && p.hasSkeletonBlooms && !p.hasAssetPlantSprite,
+          )
+        : perPlant.every((p) => p.hasAssetPlantSprite && !p.hasDummyStemGraphics))
+    return { rendererConfirmed, perPlant }
+  }, mode)
 }
 
 async function captureCombo(page, baseUrl, teams, stage) {
@@ -148,7 +170,7 @@ async function captureCombo(page, baseUrl, teams, stage) {
     timeout: READY_TIMEOUT_MS,
   })
   const diag = await page.evaluate(() => window.__gardenPreviewDiag)
-  const renderer = await verifyAssetRenderer(page)
+  const renderer = await verifyRenderer(page, RENDERER_MODE)
   if (!renderer.rendererConfirmed) {
     throw new Error(
       `renderer verification failed for teams=${teams} stage=${stage}: ${JSON.stringify(renderer)}`,
@@ -229,25 +251,52 @@ async function writeManifest(records, meta) {
 }
 
 async function writeReadme(records, meta) {
+  const isSkeleton = RENDERER_MODE === "skeleton"
+  const rendererLabel = isSkeleton
+    ? "SkeletonPlantView (confirmed)"
+    : "AssetPlantView (confirmed)"
   const rows = records
-    .map((r) => `| ${r.fileName} | ${r.teams} | ${r.stage} | ${r.url} | AssetPlantView (confirmed) |`)
+    .map((r) => `| ${r.fileName} | ${r.teams} | ${r.stage} | ${r.url} | ${rendererLabel} |`)
     .join("\n")
-  const readme = `# Flower Battle — Team Plant Visual Baseline
-
-Snapshot of the **current** team plant rendering, captured before the plant
-redesign, so "after" can be judged against real evidence.
-
-- Captured: ${meta.capturedAt}
-- Commit: \`${meta.commitSha}\`
-- Playwright: ${meta.playwrightVersion} (chromium, headless)
-- Viewport: ${VIEWPORT.width}x${VIEWPORT.height}
-- Renderer: **PixiJS \`AssetPlantView\`** (real Fluent plant textures) — NOT
+  const title = isSkeleton
+    ? "# Flower Battle — Team Plant Visual \"After\" Set (plant-render-contract Module 3)"
+    : "# Flower Battle — Team Plant Visual Baseline"
+  const intro = isSkeleton
+    ? `Snapshot of the team plant rendering **after** the plant-render-contract
+redesign (docs/sdd/flower-battle-plant-render-contract.md), so it can be
+judged against the "before" baseline in \`artifacts/flower-battle/plant-baseline/\`.`
+    : `Snapshot of the **current** team plant rendering, captured before the plant
+redesign, so "after" can be judged against real evidence.`
+  const rendererNote = isSkeleton
+    ? `- Renderer: **PixiJS \`SkeletonPlantView\`** (procedural Graphics, plant-
+  render-contract Module 2/3) — NOT the retired \`AssetPlantView\` Sprite path
+  and NOT the \`DummyPlantView\` fallback. Verified per captured frame (not
+  assumed) via \`scene.getE2EIdentity()\`: every \`actor-plant-N\` container in
+  the live scene graph contains descendants labeled \`plant-stem\` and
+  \`plant-blooms\` (SkeletonPlantView's Graphics parts) and none contain
+  \`plant-sprite\` (the retired AssetPlantView texture sprite). See
+  \`manifest.json\` for the raw per-frame \`renderer\` + asset-diagnostics
+  payload.`
+    : `- Renderer: **PixiJS \`AssetPlantView\`** (real Fluent plant textures) — NOT
   the \`DummyPlantView\`/DOM fallback. Verified per captured frame (not
   assumed) via \`scene.getE2EIdentity()\`: every \`actor-plant-N\` container in
   the live scene graph contains a descendant labeled \`plant-sprite\`
   (AssetPlantView's texture sprite) and none contain \`plant-stem-graphics\`
   (DummyPlantView's procedural-draw marker). See \`manifest.json\` for the
-  raw per-frame \`renderer\` + asset-diagnostics payload.
+  raw per-frame \`renderer\` + asset-diagnostics payload.`
+  const regenerateCmd = isSkeleton
+    ? `PLANT_CAPTURE_RENDERER=skeleton PLANT_CAPTURE_OUT_DIR=${path.relative(REPO_ROOT, OUT_DIR)} \\
+  node scripts/assets/capture-plant-baseline.mjs`
+    : `node scripts/assets/capture-plant-baseline.mjs`
+  const readme = `${title}
+
+${intro}
+
+- Captured: ${meta.capturedAt}
+- Commit: \`${meta.commitSha}\`
+- Playwright: ${meta.playwrightVersion} (chromium, headless)
+- Viewport: ${VIEWPORT.width}x${VIEWPORT.height}
+${rendererNote}
 
 ## Images
 
@@ -263,7 +312,7 @@ team count (${TEAM_COUNTS.join("/")}).
 ## Regenerate
 
 \`\`\`
-node scripts/assets/capture-plant-baseline.mjs
+${regenerateCmd}
 \`\`\`
 
 Run from the repo root. Spins up its own throwaway Vite dev server on a free
