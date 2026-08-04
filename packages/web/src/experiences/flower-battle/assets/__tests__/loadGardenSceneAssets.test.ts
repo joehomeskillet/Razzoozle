@@ -214,14 +214,14 @@ describe("targetRasterSize", () => {
     expect(size).toEqual({ width: 480, height: 474 })
   })
 
-  it("caps cloud raster at 1215 long side (405 times 3 DPR budget, capped at 2048, aspect preserved)", () => {
+  it("caps cloud raster at 660 long side (220 times 3 DPR budget, capped at 2048, aspect preserved)", () => {
     const size = targetRasterSize("bg_cloud_02", {
       minX: 0,
       minY: 0,
       width: 266,
       height: 138,
     })
-    expect(size).toEqual({ width: 1215, height: 630 })
+    expect(size).toEqual({ width: 660, height: 342 })
   })
 })
 

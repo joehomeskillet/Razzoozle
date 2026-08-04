@@ -210,6 +210,18 @@ export function hexToCssColor(value: number): string {
 }
 
 /**
+ * Darken a 0xRRGGBB color by scaling each channel toward black.
+ * `factor` in (0, 1); lower = darker. Local helper (same pattern as
+ * gardenLayers / particle controllers — no shared export).
+ */
+function darkenColor(color: number, factor: number): number {
+  const red = Math.round(((color >> 16) & 0xff) * factor)
+  const green = Math.round(((color >> 8) & 0xff) * factor)
+  const blue = Math.round((color & 0xff) * factor)
+  return (red << 16) | (green << 8) | blue
+}
+
+/**
  * Bake monochrome / token-driven SVGs so Pixi rasterisation sees concrete
  * colours. `fill` becomes currentColor; `ink` covers face/line strokes.
  */
@@ -406,11 +418,12 @@ export function targetRasterSize(
     }
   }
 
-  // Clouds (vector, WP-SHARP-2): gardenLayers.ts draws baseW = 300 * scale
-  // with scale up to ~1.35, so known max display width ~405 logical px at up
+  // Clouds (vector, WP-SHARP-2): gardenLayers.ts draws baseW = 180 * scale
+  // with scale up to ~1.15, so known max display width ~207 logical px at up
   // to 3x DPR budget, capped at 2048. Preserve viewBox aspect ratio.
+  // Slight oversample (use 220) keeps edges clean under parallax stretch.
   if (alias.startsWith("bg_cloud_")) {
-    const maxSide = Math.min(405 * 3, 2048)
+    const maxSide = Math.min(220 * 3, 2048)
     const scale = maxSide / Math.max(vb.width, vb.height)
     return {
       width: Math.round(vb.width * scale),
@@ -743,6 +756,22 @@ function paletteFillForAlias(
       fill: hexToCssColor(0xffffff),
       ink: hexToCssColor(palette.teamMeterFrame),
       accent: hexToCssColor(palette.sun),
+    }
+  }
+
+  // Clouds: fill stays palette.cloud; ink is a darkened cloud cream (not the
+  // hard teamMeterFrame navy) so far-sky outlines read soft/warm, not black.
+  // Distance exception per flower-battle-plant-style-rules (round 4).
+  if (
+    alias === "bg_cloud_01" ||
+    alias === "bg_cloud_02" ||
+    alias === "bg_cloud_03" ||
+    alias === "bg_cloud_04"
+  ) {
+    return {
+      fill: hexToCssColor(palette.cloud),
+      ink: hexToCssColor(darkenColor(palette.cloud, 0.68)),
+      accent,
     }
   }
 

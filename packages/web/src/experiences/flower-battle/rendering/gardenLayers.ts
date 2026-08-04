@@ -268,6 +268,8 @@ export function buildSkyLayer(
   ].filter((t): t is Texture => t != null && t.width > 0)
   if (cloudTextures.length > 0) {
     // Far (smaller, higher) + near (larger, lower) depth bands.
+    // Round 4: sparse 5 placements (not a bank), open sky between; baseW
+    // 180×scale ≈ 126–207 logical px. alpha stays 1 (no ink-stacking).
     // Clouds sit fully under the top control safe zone (y ≥ ~120 logical).
     const placements: Array<{
       x: number
@@ -277,14 +279,11 @@ export function buildSkyLayer(
       tex: number
       depth: "far" | "near"
     }> = [
-      { x: 220, y: 140, scale: 0.85, alpha: 1, tex: 0, depth: "far" },
-      { x: 620, y: 180, scale: 0.7, alpha: 1, tex: 1, depth: "far" },
-      { x: 1100, y: 130, scale: 0.9, alpha: 1, tex: 2, depth: "far" },
-      { x: 1500, y: 165, scale: 0.65, alpha: 1, tex: 3, depth: "far" },
-      { x: 380, y: 250, scale: 1.25, alpha: 1, tex: 0, depth: "near" },
-      { x: 900, y: 290, scale: 1.1, alpha: 1, tex: 1, depth: "near" },
-      { x: 1400, y: 240, scale: 1.35, alpha: 1, tex: 2, depth: "near" },
-      { x: 1700, y: 310, scale: 0.95, alpha: 1, tex: 3, depth: "near" },
+      { x: 260, y: 155, scale: 0.82, alpha: 1, tex: 0, depth: "far" },
+      { x: 980, y: 120, scale: 0.7, alpha: 1, tex: 2, depth: "far" },
+      { x: 1580, y: 170, scale: 0.88, alpha: 1, tex: 1, depth: "far" },
+      { x: 480, y: 265, scale: 1.15, alpha: 1, tex: 3, depth: "near" },
+      { x: 1320, y: 240, scale: 1.05, alpha: 1, tex: 0, depth: "near" },
     ]
     for (let i = 0; i < placements.length; i += 1) {
       const p = placements[i]!
@@ -294,7 +293,7 @@ export function buildSkyLayer(
       cloud.anchor.set(0.5, 0.5)
       cloud.position.set(p.x, p.y)
       cloud.alpha = p.alpha
-      const baseW = 300 * p.scale
+      const baseW = 180 * p.scale
       const s = baseW / texture.width
       cloud.scale.set(s)
       // Soft white/cream clouds; Kenney PNGs keep their shading.
@@ -375,9 +374,9 @@ export function buildSkyLifeForegroundLayer(): Container {
 
 /** Radius (logical px) of the sun incl. glow rays — clamp margin. */
 const SUN_SAFE_RADIUS = 130
-/** Half-width/height clamp margins for cloud sprites (largest ≈ 300×1.35). */
-const CLOUD_SAFE_MARGIN_X = 220
-const CLOUD_SAFE_MARGIN_Y = 90
+/** Half-width/height clamp margins for cloud sprites (largest ≈ 180×1.15). */
+const CLOUD_SAFE_MARGIN_X = 120
+const CLOUD_SAFE_MARGIN_Y = 55
 
 const clampValue = (v: number, min: number, max: number): number =>
   min > max ? (min + max) / 2 : Math.min(Math.max(v, min), max)
