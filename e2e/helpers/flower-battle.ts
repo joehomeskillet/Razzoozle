@@ -18,6 +18,11 @@ export async function managerLogin(host: Page) {
   await host.getByTestId("login-username").fill(E2E_USER)
   await host.getByTestId("login-password").fill(password)
   await host.getByTestId("login-submit").click()
+  // Wait for the login card to unmount before callers navigate away —
+  // an immediate goto() would abort the in-flight login request and the
+  // session would never be established (observed live: config route
+  // redirected back to an empty login form).
+  await host.getByTestId("login-username").waitFor({ state: "detached", timeout: 30_000 })
 }
 
 /** Enable the experience-modes allow-list toggle (idempotent). Reads
