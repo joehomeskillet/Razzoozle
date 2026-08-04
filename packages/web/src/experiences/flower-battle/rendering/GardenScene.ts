@@ -587,16 +587,6 @@ export function createGardenScene(
     // (2 → 3 → 4 teams). The closure-local snapshot mirrors anchors; the
     // bird controller's frozen copy was already populated at bind time.
     safeZones = anchorsToSafeZones(anchors)
-    // FU-R: dedicated Pixi containers for the falling-egg system. The
-    // scene owns the three sublayers so the bird drops always render
-    // inside the scene graph (no orphan Containers).
-    const eggLayer = new Container()
-    eggLayer.label = "layer-eggs"
-    const eggShatterLayer = new Container()
-    eggShatterLayer.label = "layer-egg-shatter"
-    const eggYolkLayer = new Container()
-    eggYolkLayer.label = "layer-egg-yolk"
-    layers.ambient.addChild(eggLayer, eggShatterLayer, eggYolkLayer)
     lastTeamCount = teamCount
     ensureTeamTints(teamCount)
     syncPlotSoil(
