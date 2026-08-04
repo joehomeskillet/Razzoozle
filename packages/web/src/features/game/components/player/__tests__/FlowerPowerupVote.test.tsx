@@ -101,10 +101,10 @@ describe("FlowerPowerupVoteCards (Player Client, WP-FLB-16)", () => {
   it("renders exactly 3 cards parsed from the comma-joined offerType wire field", () => {
     const html = renderCards(parsePowerupOptions("fertilizer,sunbeam,umbrella_shield"))
 
-    expect(html).toContain('data-testid="powerup-option-fertilizer"')
-    expect(html).toContain('data-testid="powerup-option-sunbeam"')
-    expect(html).toContain('data-testid="powerup-option-umbrella_shield"')
-    expect(html).not.toContain('data-testid="powerup-option-acid_rain"')
+    expect(html).toContain('data-testid="flb-powerup-option-fertilizer"')
+    expect(html).toContain('data-testid="flb-powerup-option-sunbeam"')
+    expect(html).toContain('data-testid="flb-powerup-option-umbrella_shield"')
+    expect(html).not.toContain('data-testid="flb-powerup-option-acid_rain"')
     // Exactly 3 radio cards, never a 4th.
     expect(html.match(/role="radio"/g)?.length).toBe(3)
   })
@@ -129,7 +129,7 @@ describe("FlowerPowerupVoteCards (Player Client, WP-FLB-16)", () => {
 
     // All 3 option cards (not the submit button) carry the native `disabled`
     // attribute on their own opening tag — no late tap possible.
-    const cardTags = html.match(/<button[^>]*data-testid="powerup-option-[^"]+"[^>]*>/g)
+    const cardTags = html.match(/<button[^>]*data-testid="flb-powerup-option-[^"]+"[^>]*>/g)
     expect(cardTags?.length).toBe(3)
     for (const tag of cardTags ?? []) {
       expect(tag).toContain("disabled")
@@ -146,8 +146,20 @@ describe("FlowerPowerupVoteCards (Player Client, WP-FLB-16)", () => {
     expect(html).toContain('role="status"')
     expect(html).toContain('aria-live="polite"')
 
-    const sunbeamCard = html.slice(html.indexOf('data-testid="powerup-option-sunbeam"') - 200)
+    const sunbeamCard = html.slice(html.indexOf('data-testid="flb-powerup-option-sunbeam"') - 200)
     expect(sunbeamCard.slice(0, 260)).toContain('aria-checked="true"')
+  })
+
+  it("renders the submit button testid and a spinner once locked", () => {
+    const unsubmitted = renderCards(parsePowerupOptions("fertilizer,sunbeam,umbrella_shield"))
+    expect(unsubmitted).toContain('data-testid="flb-powerup-submit"')
+
+    const locked = renderCards(parsePowerupOptions("fertilizer,sunbeam,umbrella_shield"), {
+      locked: true,
+      cardsDisabled: true,
+    })
+    expect(locked).toContain('data-testid="flb-powerup-submit"')
+    expect(locked).toContain("animate-spin")
   })
 })
 
