@@ -28,6 +28,7 @@ import {
 } from "./gardenViewport"
 import type { GardenPalette } from "./gardenPalette"
 import type { PlotAnchor } from "./plotAnchors"
+import { potFootOffset } from "./SkeletonPlantView"
 
 export const LAYER_LABELS = [
   "layer-sky",
@@ -1260,10 +1261,16 @@ export function syncPlotSoil(
   teamTint: readonly number[],
   frameColor?: number,
   soilTexture?: Texture,
+  maxHeight?: number,
 ): void {
   plotsLayer.removeChildren().forEach((child) => {
     child.destroy({ children: true })
   })
+
+  // Pot hangs down from the plant/plot anchor (rim near y=0, foot at potFootY).
+  // Contact shadows must sit at the foot — not at the raw anchor — or they cut
+  // across the pot body at rim height and read as a "mirrored" hat-brim.
+  const potFootY = potFootOffset(maxHeight)
 
   for (const anchor of anchors) {
     const tint = teamTint[anchor.index] ?? soilColor
@@ -1276,14 +1283,14 @@ export function syncPlotSoil(
       const scale = targetW / soilTexture.width
       const scaledH = soilTexture.height * scale
 
-      // Beet-Rand: a darkened rim drawn BEHIND the sprite, sized a touch
-      // larger than the plot art so it peeks out along the front/bottom
-      // edge — gives the bed a lip instead of reading as a flat scrim.
-      // Sized off the same `targetW`/`scaledH` the sprite scales with, so
-      // it tracks any future per-team bed-width change.
+      // Beet-Rand (bed saum): darkened ellipse drawn BEHIND the sprite.
+      // Historic y was scaledH*0.1 (~rim height) when the pot floor sat at
+      // the anchor; with the pot hanging down that wide disc cut across the
+      // pot body as a hat-brim. Sit it at potFootY so it reads as soil the
+      // pot's base sits in. Width unchanged (mound under foot is ok wider).
       const rand = new Graphics()
       rand.label = `soil-rand-${anchor.index}`
-      rand.ellipse(0, scaledH * 0.1, targetW * 0.48, scaledH * 0.16)
+      rand.ellipse(0, potFootY, targetW * 0.48, scaledH * 0.16)
       rand.fill({ color: darkenColor(edgeColor, 0.55) })
       holder.addChild(rand)
 
@@ -1293,12 +1300,11 @@ export function syncPlotSoil(
       sprite.scale.set(scale)
       holder.addChild(sprite)
 
-      // Kontaktschatten: narrow, low-alpha contact cue right where the pot
-      // base sits (holder-local origin — the plant root is positioned at
-      // the same anchor). Deliberately much narrower than the bed itself.
+      // Kontaktschatten: narrow, low-alpha contact cue at the pot FOOT
+      // (holder-local y = potFootY). Deliberately much narrower than the bed.
       const contact = new Graphics()
       contact.label = `soil-contact-${anchor.index}`
-      contact.ellipse(0, 2, 28, 7)
+      contact.ellipse(0, potFootY, 28, 7)
       contact.fill({ color: darkenColor(edgeColor, 0.4), alpha: 0.22 })
       holder.addChild(contact)
 
@@ -1311,10 +1317,10 @@ export function syncPlotSoil(
     } else {
       const mound = new Graphics()
       mound.label = `soil-graphics-${anchor.index}`
-      // Beet-Rand: a darkened, oversized base ellipse drawn first so only
-      // its bottom-front crescent peeks out beyond the edgeColor ellipse
-      // above it — reads as a seam instead of a flat disc.
-      mound.ellipse(0, 14, 84, 33)
+      // Beet-Rand (bed saum): darkened base ellipse drawn first. Same
+      // pot-foot re-anchor as the soilTexture `rand` path — y was 14 (near
+      // rim) and wider than the pot, which hat-brimmed the hanging pot.
+      mound.ellipse(0, potFootY, 84, 33)
       mound.fill({ color: darkenColor(edgeColor, 0.55) })
       mound.ellipse(0, 10, 78, 30)
       mound.fill({ color: edgeColor })
@@ -1322,9 +1328,9 @@ export function syncPlotSoil(
       mound.fill({ color: soilColor })
       mound.ellipse(0, -6, 44, 11)
       mound.fill({ color: tint, alpha: 0.5 })
-      // Kontaktschatten: narrow, low-alpha contact cue at the mound's
-      // visual origin — the pot base sits here (plant root shares anchor).
-      mound.ellipse(0, 2, 26, 7)
+      // Kontaktschatten: narrow, low-alpha contact cue at the pot FOOT
+      // (holder-local y = potFootY), not the plant-root/rim anchor.
+      mound.ellipse(0, potFootY, 26, 7)
       mound.fill({ color: darkenColor(soilColor, 0.45), alpha: 0.22 })
       holder.addChild(mound)
     }

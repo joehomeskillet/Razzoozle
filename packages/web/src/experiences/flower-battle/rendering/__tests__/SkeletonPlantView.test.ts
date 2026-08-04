@@ -8,7 +8,7 @@
 import { Container, Graphics } from "pixi.js"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { SkeletonPlantView } from "../SkeletonPlantView"
+import { potFootOffset, SkeletonPlantView } from "../SkeletonPlantView"
 
 /** One PixiJS ticker.deltaTime unit (~1 at 60fps). Time advances only via update(). */
 const FRAME_DELTA = 1
@@ -84,6 +84,21 @@ function isEmptyDrawn(g: Graphics): boolean {
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+// ---------------------------------------------------------------------------
+// potFootOffset — shared soil/pot ground cue
+// ---------------------------------------------------------------------------
+
+describe("potFootOffset", () => {
+  it("returns rim insertion + pot height for maxHeight=480", () => {
+    // Matches SkeletonPlantView: POT_INSERTION_PX + maxHeight * POT_WIDTH_RATIO * POT_HEIGHT_RATIO
+    const expected = 6 + 480 * 0.33 * 0.78
+    expect(potFootOffset(480)).toBe(expected)
+    expect(potFootOffset()).toBe(expected) // default maxHeight is 480
+    expect(potFootOffset(480)).toBeGreaterThan(6)
+    expect(potFootOffset(480)).toBeLessThan(480)
+  })
 })
 
 // ---------------------------------------------------------------------------

@@ -43,6 +43,17 @@ const STEM_MIN_WIDTH_PX = 1
 const SHADE_ALPHA = 0.22
 const DETAIL_ALPHA = 0.55
 
+/**
+ * Pixi-y offset of the pot foot relative to the shared plant/plot anchor.
+ * The procedural pot hangs DOWN from the anchor (rim at `POT_INSERTION_PX`,
+ * foot further down by pot height). Soil contact shadows and similar ground
+ * cues must use this offset — not the raw anchor y — so they sit under the
+ * pot base rather than cutting across the pot body at rim height.
+ */
+export function potFootOffset(maxHeight: number = DEFAULT_MAX_HEIGHT): number {
+  return POT_INSERTION_PX + maxHeight * POT_WIDTH_RATIO * POT_HEIGHT_RATIO
+}
+
 // --- Motion tuning, ported from AssetPlantView (frozen contract) ---------
 const TICKER_BASELINE_FPS = 60
 const TRANSITION_DURATION_MS = 520
