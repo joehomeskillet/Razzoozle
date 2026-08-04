@@ -161,7 +161,7 @@ describe("targetRasterSize", () => {
       width: 160,
       height: 100,
     })
-    expect(size).toEqual({ width: 512, height: 320 })
+    expect(size).toEqual({ width: 1024, height: 640 })
   })
 
   it("bumps leaves to 256×149 (smaller detail, aspect preserved)", () => {
@@ -172,6 +172,16 @@ describe("targetRasterSize", () => {
       height: 56,
     })
     expect(size).toEqual({ width: 256, height: 149 })
+  })
+
+  it("caps mid-ground tree raster at 840 long side (280 times 3 DPR budget, capped at 1024)", () => {
+    const size = targetRasterSize("bg_tree_mid_01", {
+      minX: 0,
+      minY: 0,
+      width: 128,
+      height: 230,
+    })
+    expect(size).toEqual({ width: 467, height: 840 })
   })
 })
 
@@ -415,14 +425,14 @@ describe("GARDEN_SCENE_ASSET_URLS", () => {
     }
   })
 
-  it("Fluent plant assets are rasterized at 512x512 (preserveSourceColors)", () => {
+  it("Fluent plant assets are rasterized at 1024x1024 (preserveSourceColors)", () => {
     const size = targetRasterSize("plant_violet_full", {
       minX: 0,
       minY: 0,
       width: 32,
       height: 32,
     })
-    expect(size).toEqual({ width: 512, height: 512 })
+    expect(size).toEqual({ width: 1024, height: 1024 })
   })
 
   it("uses the full-color Fluent pot at a crisp 4:3 raster size", () => {
@@ -436,7 +446,7 @@ describe("GARDEN_SCENE_ASSET_URLS", () => {
       width: 16,
       height: 12,
     })
-    expect(size).toEqual({ width: 512, height: 384 })
+    expect(size).toEqual({ width: 1024, height: 768 })
   })
 })
 

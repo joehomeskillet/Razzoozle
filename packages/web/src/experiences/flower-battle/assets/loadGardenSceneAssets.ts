@@ -334,9 +334,9 @@ export function targetRasterSize(
   alias: GardenSceneAssetAlias,
   vb: SvgViewBox,
 ): { width: number; height: number } {
-  // Fluent-derived production plants: max-side 512 while preserving aspect.
+  // Fluent-derived production plants: max-side 1024 while preserving aspect.
   if (isFluentPlantAlias(alias)) {
-    const scale = 512 / Math.max(vb.width, vb.height)
+    const scale = 1024 / Math.max(vb.width, vb.height)
     return {
       width: Math.round(vb.width * scale),
       height: Math.round(vb.height * scale),
@@ -366,6 +366,18 @@ export function targetRasterSize(
     return {
       width: targetWidth,
       height: Math.max(targetHeight, 1),
+    }
+  }
+
+  // Mid-ground trees (vector, WP-SHARP): known max display height ~280
+  // logical px at up to 3x DPR budget, capped at 1024 to bound canvas memory.
+  // Preserve viewBox aspect ratio (scale-to-fit-longest-side).
+  if (alias.startsWith("bg_tree_")) {
+    const maxSide = Math.min(280 * 3, 1024)
+    const scale = maxSide / Math.max(vb.width, vb.height)
+    return {
+      width: Math.round(vb.width * scale),
+      height: Math.round(vb.height * scale),
     }
   }
 
