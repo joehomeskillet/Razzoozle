@@ -71,6 +71,26 @@ interface InternalCacheEntry extends BakeFramePair {
 }
 
 const cache: Map<ButterflyTypeId, InternalCacheEntry> = new Map()
+const refCounts = new Map<ButterflyTypeId, number>()
+
+function incRef(typeId: ButterflyTypeId): void {
+  refCounts.set(typeId, (refCounts.get(typeId) ?? 0) + 1)
+}
+
+function decRef(typeId: ButterflyTypeId): void {
+  const current = refCounts.get(typeId) ?? 0
+  if (current <= 1) {
+    refCounts.delete(typeId)
+    const entry = cache.get(typeId)
+    if (entry) {
+      if (entry.ownedUp && !entry.up.destroyed) entry.up.destroy(true)
+      if (entry.ownedDown && !entry.down.destroyed) entry.down.destroy(true)
+      cache.delete(typeId)
+    }
+  } else {
+    refCounts.set(typeId, current - 1)
+  }
+}
 
 function frameGraphics(
   config: ButterflyTypeConfig,
@@ -649,9 +669,32 @@ export function bakeButterflyTextures(
 }
 
 /**
+ * Increment reference count for the given typeIds. Call once per
+ * consumer (e.g. GardenButterflyController instance) when it starts
+ * using the cached textures. Must be paired with a corresponding
+ * `releaseButterflyTextures` call on destroy.
+ */
+export function acquireButterflyTextures(
+  typeIds: Iterable<ButterflyTypeId>,
+): void {
+  for (const id of typeIds) incRef(id)
+}
+
+/**
+ * Decrement reference count for the given typeIds. When the count
+ * reaches zero the owned textures are destroyed and the cache entry
+ * is removed. Call once per consumer on destroy.
+ */
+export function releaseButterflyTextures(
+  typeIds: Iterable<ButterflyTypeId>,
+): void {
+  for (const id of typeIds) decRef(id)
+}
+
+/**
  * Test seam — drops the cache + destroys the textures the bake owned
  * so test cases can re-bake with different renderers / seeds without
- * leaking GPU resources across runs.
+ * leaking GPU resources across runs. Also resets all refcounts.
  */
 export function clearButterflyTextureCache(): void {
   for (const entry of cache.values()) {
@@ -663,6 +706,7 @@ export function clearButterflyTextureCache(): void {
     }
   }
   cache.clear()
+  refCounts.clear()
 }
 
 /**

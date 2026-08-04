@@ -50,8 +50,9 @@ import {
 } from "./ButterflyTypeGenerator"
 import {
   type BakeFramePair,
+  acquireButterflyTextures,
   bakeButterflyTextures,
-  clearButterflyTextureCache,
+  releaseButterflyTextures,
 } from "./ButterflyTypeBake"
 
 /** "Frame" identifiers — wings-up and wings-down. Re-exported from the
@@ -362,6 +363,9 @@ export class GardenButterflyController {
   /** True when at least one slot's texture bake returned Texture.WHITE.
    *  The int fallback tint-rotation per-slot still applies on top. */
   private readonly usedFallback: boolean
+  // Shared bake-cache typeIds this instance holds refcounts on (C4).
+  // Released in destroy().
+  private readonly acquiredTypeIds: ButterflyTypeId[] = []
 
   constructor(options: GardenButterflyControllerOptions) {
     this.quality = options.quality
@@ -403,6 +407,17 @@ export class GardenButterflyController {
       const slot = this.buildSlot(typeId, config, textures, i)
       this.slots.push(slot)
     }
+
+    // Refcount the shared module-global bake cache (C4): the controller
+    // participates in the whole bake (all 8 types), so it acquires a
+    // hold on every cache entry. destroy() releases the same set — the
+    // cache + its owned textures are freed only when the last
+    // controller instance goes away, instead of the first destroy()
+    // wiping textures sibling instances still reference.
+    for (const config of BUTTERFLY_TYPES) {
+      this.acquiredTypeIds.push(config.id)
+    }
+    acquireButterflyTextures(this.acquiredTypeIds)
 
     // Schedule the controller-wide first-spawn time. Once any slot
     // ticks past this mark, slots become visible + start their Bezier
@@ -531,15 +546,13 @@ export class GardenButterflyController {
       slot.sprite.destroy()
     }
     this.slots.length = 0
-    // We don't own the textures (the bake cache is shared across the
-    // whole session), but if a caller passed in custom textures via
-    // `butterflyTextures`, they keep ownership — the contract is
-    // documented on the option.
-    // Clear the bake cache so a subsequent re-bind in the same process
-    // doesn't try to reuse stale textures owned by a destroyed
-    // renderer. Production calls `bakeButterflyTextures` again before
-    // constructing a new controller.
-    clearButterflyTextureCache()
+    // We don't own the textures when a caller passed in custom textures
+    // via `butterflyTextures` — they keep ownership (contract
+    // documented on the option). For the shared bake cache, release our
+    // refcount instead of clearing it globally (C4): sibling controller
+    // instances may still reference the cached textures. The cache +
+    // its owned textures are freed when the last consumer releases.
+    releaseButterflyTextures(this.acquiredTypeIds)
   }
 
   /* -------------------------------------------------------------------- */
