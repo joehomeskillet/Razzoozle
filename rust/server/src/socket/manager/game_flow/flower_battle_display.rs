@@ -52,6 +52,25 @@ pub fn build_flower_battle_payload(game_id: &str, players: &[Player]) -> Experie
     })
 }
 
+fn round_for_question(index: usize, total: usize) -> FlowerBattlePhase {
+    if total == 0 {
+        return FlowerBattlePhase::Round1;
+    }
+    if total <= 2 {
+        return match index {
+            0 => FlowerBattlePhase::Round1,
+            _ => FlowerBattlePhase::Round3,
+        };
+    }
+    let per_round = (total + 2) / 3;
+    let round = (index / per_round).min(2);
+    match round {
+        0 => FlowerBattlePhase::Round1,
+        1 => FlowerBattlePhase::Round2,
+        _ => FlowerBattlePhase::Round3,
+    }
+}
+
 fn project_phase(game: &Game) -> FlowerBattlePhase {
     if game.flower_battle_effects.victory_resolved
         || game.engine.phase == GamePhase::Finished
@@ -65,13 +84,10 @@ fn project_phase(game: &Game) -> FlowerBattlePhase {
     match game.engine.phase {
         GamePhase::ShowRoom => FlowerBattlePhase::Start,
         GamePhase::ShowStart => FlowerBattlePhase::Greeting,
-        GamePhase::ShowQuestion | GamePhase::SelectAnswer => {
-            match game.engine.current_question_index {
-                0 => FlowerBattlePhase::Round1,
-                1 => FlowerBattlePhase::Round2,
-                _ => FlowerBattlePhase::Round3,
-            }
-        }
+        GamePhase::ShowQuestion | GamePhase::SelectAnswer => round_for_question(
+            game.engine.current_question_index as usize,
+            game.engine.quiz.questions.len(),
+        ),
         GamePhase::ShowResult | GamePhase::ShowRoundRecap | GamePhase::ShowLeaderboard => {
             FlowerBattlePhase::Results
         }
@@ -386,5 +402,48 @@ mod tests {
             }
             _ => {}
         }
+    }
+
+    #[test]
+    fn round_for_question_33_split_11_each() {
+        for i in 0..=10 {
+            assert_eq!(round_for_question(i, 33), FlowerBattlePhase::Round1);
+        }
+        for i in 11..=21 {
+            assert_eq!(round_for_question(i, 33), FlowerBattlePhase::Round2);
+        }
+        for i in 22..=32 {
+            assert_eq!(round_for_question(i, 33), FlowerBattlePhase::Round3);
+        }
+    }
+
+    #[test]
+    fn round_for_question_17_split_6_6_5() {
+        for i in 0..=5 {
+            assert_eq!(round_for_question(i, 17), FlowerBattlePhase::Round1);
+        }
+        for i in 6..=11 {
+            assert_eq!(round_for_question(i, 17), FlowerBattlePhase::Round2);
+        }
+        for i in 12..=16 {
+            assert_eq!(round_for_question(i, 17), FlowerBattlePhase::Round3);
+        }
+    }
+
+    #[test]
+    fn round_for_question_1_single_round1() {
+        assert_eq!(round_for_question(0, 1), FlowerBattlePhase::Round1);
+    }
+
+    #[test]
+    fn round_for_question_2_split_round1_round3() {
+        assert_eq!(round_for_question(0, 2), FlowerBattlePhase::Round1);
+        assert_eq!(round_for_question(1, 2), FlowerBattlePhase::Round3);
+    }
+
+    #[test]
+    fn round_for_question_zero_total_guards_division_by_zero() {
+        assert_eq!(round_for_question(0, 0), FlowerBattlePhase::Round1);
+        assert_eq!(round_for_question(5, 0), FlowerBattlePhase::Round1);
     }
 }
