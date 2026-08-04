@@ -161,7 +161,7 @@ describe("targetRasterSize", () => {
       width: 160,
       height: 100,
     })
-    expect(size).toEqual({ width: 1024, height: 640 })
+    expect(size).toEqual({ width: 256, height: 512 })
   })
 
   it("bumps leaves to 256×149 (smaller detail, aspect preserved)", () => {
@@ -214,14 +214,14 @@ describe("targetRasterSize", () => {
     expect(size).toEqual({ width: 480, height: 474 })
   })
 
-  it("caps cloud raster at 1215 long side (405 times 3 DPR budget, capped at 2048, aspect preserved)", () => {
+  it("caps cloud raster at 768 long side (soft/translucent bg shape, no 3x DPR budget, aspect preserved)", () => {
     const size = targetRasterSize("bg_cloud_02", {
       minX: 0,
       minY: 0,
       width: 266,
       height: 138,
     })
-    expect(size).toEqual({ width: 1215, height: 630 })
+    expect(size).toEqual({ width: 768, height: 398 })
   })
 })
 
@@ -475,7 +475,7 @@ describe("GARDEN_SCENE_ASSET_URLS", () => {
     expect(size).toEqual({ width: 1024, height: 1024 })
   })
 
-  it("uses the full-color Fluent pot at a crisp 4:3 raster size", () => {
+  it("uses the full-color Fluent pot at the dedicated 256×512 raster floor (not the Fluent 1024 max-side)", () => {
     expect(GARDEN_SCENE_ASSET_URLS.plant_pot_01).toMatch(
       /optimized\/plants\/shared\/pot\.svg/,
     )
@@ -486,7 +486,7 @@ describe("GARDEN_SCENE_ASSET_URLS", () => {
       width: 16,
       height: 12,
     })
-    expect(size).toEqual({ width: 1024, height: 768 })
+    expect(size).toEqual({ width: 256, height: 512 })
   })
 })
 
