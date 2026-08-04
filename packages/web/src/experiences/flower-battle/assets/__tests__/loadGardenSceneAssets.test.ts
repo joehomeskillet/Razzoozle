@@ -115,7 +115,7 @@ describe("targetRasterSize", () => {
   })
 
   it("2× supersamples small props", () => {
-    const size = targetRasterSize("bg_cloud_01", {
+    const size = targetRasterSize("env_soil_plot_01", {
       minX: 0,
       minY: 0,
       width: 320,
@@ -174,7 +174,7 @@ describe("targetRasterSize", () => {
     expect(size).toEqual({ width: 256, height: 149 })
   })
 
-  it("caps mid-ground tree raster at 840 long side (280 times 3 DPR budget, capped at 1024)", () => {
+  it("caps mid-ground tree raster at 840 long side (280 times 3 DPR budget, capped at 2048)", () => {
     const size = targetRasterSize("bg_tree_mid_01", {
       minX: 0,
       minY: 0,
@@ -184,7 +184,7 @@ describe("targetRasterSize", () => {
     expect(size).toEqual({ width: 467, height: 840 })
   })
 
-  it("caps grass tuft raster at 219 long side (73 times 3 DPR budget, capped at 512, aspect preserved)", () => {
+  it("caps grass tuft raster at 219 long side (73 times 3 DPR budget, capped at 2048, aspect preserved)", () => {
     const size = targetRasterSize("env_grass_detail_01", {
       minX: 0,
       minY: 0,
@@ -202,6 +202,26 @@ describe("targetRasterSize", () => {
       height: 35,
     })
     expect(size).toEqual({ width: 219, height: 202 })
+  })
+
+  it("caps the sun disc raster at 480 long side (160 times 3 DPR budget, capped at 2048)", () => {
+    const size = targetRasterSize("bg_sun_glow", {
+      minX: 0,
+      minY: 0,
+      width: 87,
+      height: 86,
+    })
+    expect(size).toEqual({ width: 480, height: 474 })
+  })
+
+  it("caps cloud raster at 1215 long side (405 times 3 DPR budget, capped at 2048, aspect preserved)", () => {
+    const size = targetRasterSize("bg_cloud_02", {
+      minX: 0,
+      minY: 0,
+      width: 266,
+      height: 138,
+    })
+    expect(size).toEqual({ width: 1215, height: 630 })
   })
 })
 
