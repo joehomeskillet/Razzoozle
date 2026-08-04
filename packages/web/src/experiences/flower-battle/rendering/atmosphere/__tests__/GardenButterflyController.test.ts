@@ -32,13 +32,10 @@ import {
   BUTTERFLY_TYPE_POOL,
 } from "../garden-atmosphere.constants"
 
-const STUB_BODY_COLOR = 0xff9900
-
 function makeButterfly(quality: "high" | "medium" | "low" | "static") {
   return new GardenButterflyController({
     quality,
     ambient: new Container(),
-    bodyColor: STUB_BODY_COLOR,
   })
 }
 
@@ -66,7 +63,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
       quality: "high",
       ambient: new Container(),
       reducedMotion: true,
-      bodyColor: STUB_BODY_COLOR,
     })
     expect(c.getCapacity()).toBe(0)
     expect(c.getSprites().length).toBe(0)
@@ -83,7 +79,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
     const c = new GardenButterflyController({
       quality: "high",
       ambient,
-      bodyColor: STUB_BODY_COLOR,
     })
     const sprites = c.getSprites()
     expect(sprites).toHaveLength(6)
@@ -151,7 +146,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
       quality: "high",
       ambient: new Container(),
       seed: 0xc0ffee,
-      bodyColor: STUB_BODY_COLOR,
     })
     const typeIds = c.getSlotTypeIds()
     expect(typeIds).toHaveLength(6)
@@ -170,8 +164,7 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
         quality: "high",
         ambient: new Container(),
         seed,
-        bodyColor: STUB_BODY_COLOR,
-      })
+        })
       const distinct = new Set(c.getSlotTypeIds())
       expect(distinct.size).toBe(6)
       c.destroy()
@@ -183,7 +176,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
       quality: "high",
       ambient: new Container(),
       seed: 0xc0ffee,
-      bodyColor: STUB_BODY_COLOR,
     })
     for (const slot of c.getSlots()) {
       expect(slot.config.id).toBe(slot.typeId)
@@ -196,7 +188,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
     const c = new GardenButterflyController({
       quality: "high",
       ambient: new Container(),
-      bodyColor: STUB_BODY_COLOR,
     })
     const slots = c.getSlots() as readonly ButterflySlot[]
     expect(slots).toHaveLength(6)
@@ -215,7 +206,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
     const c = new GardenButterflyController({
       quality: "high",
       ambient,
-      bodyColor: STUB_BODY_COLOR,
     })
     expect(ambient.children.length).toBe(6)
     c.destroy()
@@ -232,7 +222,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
     const c = new GardenButterflyController({
       quality: "high",
       ambient: new Container(),
-      bodyColor: STUB_BODY_COLOR,
     })
     expect(c.getUsedFallback()).toBe(true)
     for (const slot of c.getSlots()) {
@@ -246,7 +235,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
     const c = new GardenButterflyController({
       quality: "high",
       ambient: new Container(),
-      bodyColor: STUB_BODY_COLOR,
     })
     expect(c.getAntennaeCount()).toBe(2)
     expect(c.getFrameCount()).toBe(2)
@@ -257,7 +245,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
     const c = new GardenButterflyController({
       quality: "high",
       ambient: new Container(),
-      bodyColor: STUB_BODY_COLOR,
       firstSpawnRangeMs: [10_000, 15_000],
     })
     c.update(50)
@@ -270,7 +257,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
     const c = new GardenButterflyController({
       quality: "high",
       ambient: new Container(),
-      bodyColor: STUB_BODY_COLOR,
       firstSpawnRangeMs: [80, 120],
     })
     c.update(50)
@@ -287,7 +273,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
       quality: "high",
       ambient,
       reducedMotion: true,
-      bodyColor: STUB_BODY_COLOR,
     })
     const before = ambient.children.length
     for (let i = 0; i < 50; i += 1) c.update(100)
@@ -300,7 +285,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
     const c = new GardenButterflyController({
       quality: "high",
       ambient: new Container(),
-      bodyColor: STUB_BODY_COLOR,
       seed: 1,
     })
     for (const slot of c.getSlots()) {
@@ -328,7 +312,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
     const c = new GardenButterflyController({
       quality: "high",
       ambient: new Container(),
-      bodyColor: STUB_BODY_COLOR,
       firstSpawnRangeMs: [0, 1],
     })
     c.update(50)
@@ -392,7 +375,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
     const c = new GardenButterflyController({
       quality: "high",
       ambient: new Container(),
-      bodyColor: STUB_BODY_COLOR,
       firstSpawnRangeMs: [0, 1],
       wingSwapRangeMs: [40, 60],
     })
@@ -418,7 +400,6 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
     const c = new GardenButterflyController({
       quality: "high",
       ambient: new Container(),
-      bodyColor: STUB_BODY_COLOR,
     })
     // The bake cache should be populated after construct.
     const before = getButterflyTextureCacheSource().size
