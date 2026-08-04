@@ -14,7 +14,6 @@ import { describe, expect, it } from "vitest"
 import { GardenBirdController } from "../GardenBirdController"
 import {
   BIRD_FIRST_SPAWN_RANGE_MS,
-  BIRD_GROUP_HORIZONTAL_OFFSET_RANGE,
   BIRD_GROUP_VERTICAL_OFFSET_RANGE,
 } from "../garden-atmosphere.constants"
 import type { SeededRandom } from "../seededRandom"
@@ -354,15 +353,6 @@ describe("FU-J: GardenBirdController flock behaviour", () => {
       spawnIntervalRangeMs: [1, 2],
       firstSpawnRangeMs: [1, 2],
     })
-    const internals = birds as unknown as {
-      pool: Array<{
-        active: boolean
-        sprite: Sprite
-        baseY: number
-        direction: 1 | -1
-      }>
-      trySpawn: () => void
-    }
 
     // Try several seeds to exercise both flock sizes (2 and 3) and
     // both directions. We assert the invariant: every active bird in
@@ -457,15 +447,6 @@ describe("FU-L: GardenBirdController per-follower offsets", () => {
       spawnIntervalRangeMs: [1, 2],
       firstSpawnRangeMs: [1, 2],
     })
-    const internals = birds as unknown as {
-      pool: Array<{
-        active: boolean
-        sprite: Sprite
-        baseY: number
-        direction: 1 | -1
-      }>
-      trySpawn: () => void
-    }
     // Walk a handful of seeds so we exercise both flock sizes and
     // observe at least one 3-bird flock (which has 2 followers).
     for (const seed of [0xc0ffee, 1, 2, 42, 1234, 0xdeadbeef]) {

@@ -23,7 +23,6 @@ import {
   WIND_LINE_CORRIDOR_HEIGHT,
   WIND_LINE_GUST_ALPHA_GAIN,
   WIND_LINE_HEIGHT,
-  WIND_LINE_SPEED_RANGE,
   type WindFieldState,
 } from "../garden-atmosphere.constants"
 

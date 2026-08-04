@@ -13,7 +13,6 @@ import { describe, expect, it } from "vitest"
 import { GardenParticleController } from "../GardenParticleController"
 import {
   GUST_LEAF_CORAL,
-  GUST_LEAF_LIFETIME_RANGE,
   GUST_LEAF_MID_COUNT,
   GUST_LEAF_PEACH,
   GUST_LEAF_SCALE_RANGE,
@@ -914,7 +913,7 @@ describe("GardenParticleController", () => {
   it("FU-Q: getWindFieldState returns the wind field state the controller was constructed with", () => {
     const ambient = new Container()
     const wf = {
-      getState: () => ({ direction: -1, midlineY: 250 }),
+      getState: () => ({ direction: -1 as 1 | -1, midlineY: 250 }),
     }
     const controller = new GardenParticleController({
       quality: "high",
