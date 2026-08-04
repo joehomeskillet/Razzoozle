@@ -793,9 +793,10 @@ const Answers = ({
   // type-answer. Drives GameHud's `submitted` pill (game:hud.answerSaved).
   const answerLockedIn = choiceLocked || submitted
 
-  // Flower Battle player HUD is mounted on /party/$gameId from the typed
-  // player store (WP-946-C3), not from SELECT_ANSWER payloads — so Answers
-  // stays mode-agnostic and never double-renders the status.
+  // Flower Battle player HUD (FlowerBattlePlayerStatus) is mounted on
+  // /party/$gameId (see isFlowerBattleGameplay gating there), not here from
+  // SELECT_ANSWER payloads — so Answers stays mode-agnostic and never
+  // double-renders the status.
 
   return (
     <QuestionStage

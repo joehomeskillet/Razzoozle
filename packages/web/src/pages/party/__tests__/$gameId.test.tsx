@@ -210,6 +210,15 @@ vi.mock("@razzoozle/web/features/game/components/player/TargetTeamVote", () => (
   ),
 }))
 
+vi.mock("@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus", () => ({
+  FlowerBattlePlayerStatus: ({ status }: { status?: { teamId?: string | null } | null }) => (
+    <div
+      data-testid="flower-battle-player-status-mount"
+      data-team-id={status?.teamId ?? ""}
+    />
+  ),
+}))
+
 vi.mock("@razzoozle/web/features/game/utils/constants", async () => {
   const actual = await vi.importActual<
     typeof import("@razzoozle/web/features/game/utils/constants")
@@ -336,6 +345,52 @@ describe("PlayerGamePage power-up-vote mount gating (FLB-T5)", () => {
     setGameStatus(STATUS.SHOW_START, { time: 5, subject: "Quiz" })
     const preGameplay = renderToStaticMarkup(<PlayerGamePage />)
     expect(preGameplay).toContain('data-hide-player-topbar="false"')
+  })
+})
+
+describe("PlayerGamePage FlowerBattlePlayerStatus HUD mount (v3-hudmount)", () => {
+  beforeEach(() => {
+    playerStore.status = null
+    playerStore.flowerBattlePlayerStatus = null
+    playerStore.flowerBattlePowerup = { offer: null, selection: null }
+    playerStore.player = { username: "Ada", points: 0 }
+  })
+
+  it("does not mount flower-battle-player-status for a classic (non-Flower) game even when the typed store is set later", () => {
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).not.toContain('data-testid="flower-battle-player-status-mount"')
+  })
+
+  it("does not mount flower-battle-player-status during pre-gameplay phases even with a hydrated flower status (mirrors FLB-T5 vote regression)", () => {
+    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
+    setGameStatus(STATUS.SHOW_START, { time: 5, subject: "Quiz" })
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).toContain('data-testid="state-SHOW_START"')
+    expect(html).not.toContain('data-testid="flower-battle-player-status-mount"')
+  })
+
+  it("mounts flower-battle-player-status during real Flower Battle gameplay and forwards the teamId", () => {
+    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).toContain('data-testid="flower-battle-player-status-mount"')
+    expect(html).toContain('data-team-id="blue"')
+  })
+
+  it("does not mount flower-battle-player-status for Classic game states (SHOW_QUESTION/SELECT_ANSWER without a hydrated flower status)", () => {
+    setGameStatus(STATUS.SHOW_QUESTION, { time: 20, subject: "Quiz" })
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).toContain('data-testid="state-SHOW_QUESTION"')
+    expect(html).not.toContain('data-testid="flower-battle-player-status-mount"')
   })
 })
 
