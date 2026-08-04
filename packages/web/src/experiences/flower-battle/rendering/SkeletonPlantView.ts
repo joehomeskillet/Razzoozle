@@ -241,6 +241,16 @@ export class SkeletonPlantView {
     return this.growthStage
   }
 
+  /**
+   * True once the current stage's overshoot-ease transition has fully
+   * settled. Used by `GardenScene.arePlantTransitionsSettled()` (screenshot
+   * gates, dev preview) — the geometric analogue of AssetPlantView's
+   * sprite-alpha crossfade check, since this view never fades a Sprite.
+   */
+  isTransitionSettled(): boolean {
+    return this.transitionT >= 1
+  }
+
   setGrowthStage(stage: number): void {
     const next = Math.min(MAX_GROWTH, Math.max(0, Math.floor(stage)))
     if (next === this.growthStage) return
