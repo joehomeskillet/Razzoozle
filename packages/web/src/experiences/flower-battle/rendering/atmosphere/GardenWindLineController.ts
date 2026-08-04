@@ -33,13 +33,14 @@ import {
   WIND_LINE_BASE_ALPHA,
   WIND_LINE_COLOR,
   WIND_LINE_CORRIDOR_HEIGHT,
-  WIND_LINE_COUNT,
+  WIND_LINE_COUNTS,
   WIND_LINE_GUST_ALPHA_GAIN,
   WIND_LINE_HEIGHT,
   WIND_LINE_SPEED_RANGE,
 } from "./garden-atmosphere.constants"
 import { createSeededRandom, type SeededRandom } from "./seededRandom"
 import type { WindFieldState } from "./garden-atmosphere.constants"
+import type { GardenRenderQuality } from "../../garden-pixi.types"
 
 const WIND_LINE_OFFSCREEN_MARGIN = 80
 
@@ -72,6 +73,14 @@ export interface GardenWindLineControllerOptions {
    * Mirrors the gate in `GardenParticleController`.
    */
   reducedMotion?: boolean
+  /**
+   * Quality tier — line count follows `WIND_LINE_COUNTS` (the
+   * BIRD_COUNTS pattern: birds/motes/gust-leaves all scale down on
+   * weaker hosts; wind-lines previously ran at full count regardless).
+   * Defaults to `"high"` so existing callers that omit it keep the
+   * legacy always-6-lines behaviour.
+   */
+  quality?: GardenRenderQuality
 }
 
 export class GardenWindLineController {
@@ -79,6 +88,7 @@ export class GardenWindLineController {
   private readonly rng: SeededRandom
   private readonly windField: { getState(): WindFieldState }
   private readonly reducedMotion: boolean
+  private readonly quality: GardenRenderQuality
   private readonly lines: WindLine[] = []
   private destroyed = false
 
@@ -87,9 +97,11 @@ export class GardenWindLineController {
     this.rng = createSeededRandom(options.seed ?? 0xc0ffee)
     this.windField = options.windField
     this.reducedMotion = options.reducedMotion ?? false
+    this.quality = options.quality ?? "high"
     const state = this.windField.getState()
-    for (let i = 0; i < WIND_LINE_COUNT; i += 1) {
-      this.lines.push(this.buildLine(i, state))
+    const count = WIND_LINE_COUNTS[this.quality]
+    for (let i = 0; i < count; i += 1) {
+      this.lines.push(this.buildLine(i, count, state))
     }
   }
 
@@ -148,18 +160,21 @@ export class GardenWindLineController {
 
   private buildLine(
     index: number,
+    count: number,
     state: WindFieldState,
   ): WindLine {
     const graphics = new Graphics()
     graphics.label = `wind-line-${index}`
     // FU-Q: pick the Y in [midlineY - corridor/2, midlineY + corridor/2].
     // `i / (count - 1)` produces a tight vertical stack with a small
-    // `rng.signed()` jitter so the lines don't overlap exactly.
+    // `rng.signed()` jitter so the lines don't overlap exactly. `count`
+    // is the actual per-quality line count, not the fixed
+    // `WIND_LINE_COUNT` — otherwise a reduced-quality pool (e.g. medium
+    // = 4 lines) would only fill part of the corridor.
     const halfCorridor = WIND_LINE_CORRIDOR_HEIGHT / 2
     const minY = state.midlineY - halfCorridor
     const maxY = state.midlineY + halfCorridor
-    const stackT =
-      WIND_LINE_COUNT > 1 ? index / (WIND_LINE_COUNT - 1) : 0.5
+    const stackT = count > 1 ? index / (count - 1) : 0.5
     const baseY = minY + stackT * (maxY - minY)
     const jitter = this.rng.signed() * 4
     const y = Math.max(8, Math.min(ATMOSPHERE_HEIGHT - 8, baseY + jitter))

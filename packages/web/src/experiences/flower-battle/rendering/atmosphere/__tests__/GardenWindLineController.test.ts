@@ -20,6 +20,7 @@ import {
   ATMOSPHERE_WIDTH,
   WIND_LINE_BASE_ALPHA,
   WIND_LINE_COUNT,
+  WIND_LINE_COUNTS,
   WIND_LINE_CORRIDOR_HEIGHT,
   WIND_LINE_GUST_ALPHA_GAIN,
   WIND_LINE_HEIGHT,
@@ -125,6 +126,40 @@ describe("GardenWindLineController (FU-P, FU-Q corridor)", () => {
     for (const line of internals.lines) {
       expect(line.x).toBeGreaterThan(ATMOSPHERE_WIDTH / 2)
     }
+    controller.destroy()
+  })
+
+  it("wind-line count follows the quality tier (WIND_LINE_COUNTS, perf-2)", () => {
+    // Before the fix, GardenWindLineController was the only
+    // permanently-animated atmosphere layer with no quality gate —
+    // it mounted WIND_LINE_COUNT (6) lines regardless of quality,
+    // unlike birds/motes/gust-leaves which all scale via
+    // *_COUNTS-style maps. Low/static now mount none.
+    for (const quality of ["high", "medium", "low", "static"] as const) {
+      const weather = new Container()
+      const controller = new GardenWindLineController({
+        weather,
+        seed: 0xc0ffee,
+        windField: makeWindField(),
+        quality,
+      })
+      expect(controller.getCount()).toBe(WIND_LINE_COUNTS[quality])
+      const lineChildren = weather.children.filter(
+        (child): child is Graphics => child instanceof Graphics,
+      )
+      expect(lineChildren).toHaveLength(WIND_LINE_COUNTS[quality])
+      controller.destroy()
+    }
+  })
+
+  it("defaults to high quality (WIND_LINE_COUNT lines) when quality is omitted", () => {
+    const weather = new Container()
+    const controller = new GardenWindLineController({
+      weather,
+      seed: 0xc0ffee,
+      windField: makeWindField(),
+    })
+    expect(controller.getCount()).toBe(WIND_LINE_COUNTS.high)
     controller.destroy()
   })
 
