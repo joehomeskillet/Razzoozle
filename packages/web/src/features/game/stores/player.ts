@@ -71,7 +71,11 @@ interface PlayerStore<T> {
    */
   flowerBattlePlayerStatus: FlowerBattlePlayerStatus | null
 
-  /** Changing the game id also drops Flower status (no cross-game leak). */
+  /**
+   * Changing the game id drops Flower status unless the stored Flower payload
+   * already belongs to the new id (hard-reload: live status can arrive before
+   * SUCCESS_RECONNECT sets the store gameId).
+   */
   setGameId: (_gameId: string | null) => void
 
   setPlayer: (_state: PlayerState) => void
@@ -107,7 +111,8 @@ interface PlayerStore<T> {
   ) => void
   /**
    * Live `game:flowerBattle:playerStatus` path.
-   * Accepts only when payload.gameId equals both routeGameId and store gameId.
+   * Accepts when payload.gameId equals routeGameId and store gameId is either
+   * null (hard-reload before SUCCESS_RECONNECT) or already matches.
    * Same-game non-increasing revisions are ignored.
    */
   receiveFlowerBattlePlayerStatus: (
@@ -209,16 +214,23 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
   ...initialState,
 
   setGameId: (gameId) =>
-    set((state) =>
+    set((state) => {
+      if (state.gameId === gameId) {
+        return { gameId }
+      }
+      // Keep live Flower status when it already targets the new gameId
+      // (live PLAYER_STATUS can beat SUCCESS_RECONNECT on hard-reload).
+      const flower = state.flowerBattlePlayerStatus
+      if (flower && flower.gameId === gameId) {
+        return { gameId }
+      }
       // A different game must not inherit Flower status from the prior one.
-      state.gameId === gameId
-        ? { gameId }
-        : {
-            gameId,
-            flowerBattlePlayerStatus: null,
-            flowerBattlePowerup: NO_FLOWER_POWERUP,
-          },
-    ),
+      return {
+        gameId,
+        flowerBattlePlayerStatus: null,
+        flowerBattlePowerup: NO_FLOWER_POWERUP,
+      }
+    }),
 
   setPlayer: (player: PlayerState) => set({ player }),
   login: (username) =>
@@ -352,8 +364,12 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
 
   receiveFlowerBattlePlayerStatus: (status, routeGameId) =>
     set((state) => {
-      // Live path: payload must match both the active route and store gameId.
-      if (status.gameId !== routeGameId || status.gameId !== state.gameId) {
+      // Route is authoritative. Store gameId may still be null on hard-reload
+      // before SUCCESS_RECONNECT; reject only a concrete foreign store id.
+      if (status.gameId !== routeGameId) {
+        return state
+      }
+      if (state.gameId !== null && status.gameId !== state.gameId) {
         return state
       }
 

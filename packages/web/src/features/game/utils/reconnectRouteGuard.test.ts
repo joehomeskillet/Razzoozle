@@ -164,4 +164,74 @@ describe("SUCCESS_RECONNECT route apply sequence (#978)", () => {
     expect(usePlayerStore.getState().flowerBattlePlayerStatus).toEqual(statusB)
     expect(usePlayerStore.getState().player?.username).toBe("bob")
   })
+
+  it("hard-reload race: live N+1 before setGameId beats reconnect snapshot N", () => {
+    // initialState: gameId null. Live PLAYER_STATUS can land before
+    // SUCCESS_RECONNECT; route gameId is already known from the URL.
+    const store = usePlayerStore.getState()
+    expect(usePlayerStore.getState().gameId).toBeNull()
+
+    const liveN1 = makeStatus({
+      gameId: GAME_A,
+      revision: "21",
+      questionIndex: 2,
+      sunPoints: 5,
+      activeEffects: [{ kind: "sunbeam", expiresAfterQuestionId: 4 }],
+    })
+    const snapshotN = makeStatus({
+      gameId: GAME_A,
+      revision: "20",
+      questionIndex: 2,
+      sunPoints: 1,
+      activeEffects: [],
+    })
+
+    store.receiveFlowerBattlePlayerStatus(liveN1, GAME_A)
+    expect(usePlayerStore.getState().flowerBattlePlayerStatus).toEqual(liveN1)
+
+    const timeoutCleared = { value: false }
+    const applied = applySuccessReconnectLikeRoute({
+      routeGameId: GAME_A,
+      reconnectGameId: GAME_A,
+      flowerBattlePlayerStatus: snapshotN,
+      player: { username: "alice", points: 3 },
+      timeoutCleared,
+    })
+
+    expect(applied).toBe(true)
+    expect(timeoutCleared.value).toBe(true)
+    expect(usePlayerStore.getState().gameId).toBe(GAME_A)
+    expect(usePlayerStore.getState().flowerBattlePlayerStatus).toEqual(liveN1)
+    expect(usePlayerStore.getState().player?.username).toBe("alice")
+  })
+
+  it("delayed foreign SUCCESS_RECONNECT is a no-op after hard-reload live accept", () => {
+    const store = usePlayerStore.getState()
+    const liveA = makeStatus({
+      gameId: GAME_A,
+      revision: "5",
+      sunPoints: 4,
+    })
+    store.receiveFlowerBattlePlayerStatus(liveA, GAME_A)
+    store.setGameId(GAME_A)
+
+    const timeoutCleared = { value: false }
+    const applied = applySuccessReconnectLikeRoute({
+      routeGameId: GAME_A,
+      reconnectGameId: GAME_B,
+      flowerBattlePlayerStatus: makeStatus({
+        gameId: GAME_B,
+        revision: "99",
+        sunPoints: 99,
+      }),
+      player: { username: "intruder", points: 0 },
+      timeoutCleared,
+    })
+
+    expect(applied).toBe(false)
+    expect(timeoutCleared.value).toBe(false)
+    expect(usePlayerStore.getState().gameId).toBe(GAME_A)
+    expect(usePlayerStore.getState().flowerBattlePlayerStatus).toEqual(liveA)
+    expect(usePlayerStore.getState().player).toBeNull()
+  })
 })
