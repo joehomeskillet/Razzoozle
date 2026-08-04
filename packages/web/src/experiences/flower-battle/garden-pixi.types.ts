@@ -22,6 +22,14 @@ export interface GardenSceneLiveSnapshot {
   teams: readonly { name: string; growthStage: number }[]
   /** Experience / question phase label (optional; does not move anchors). */
   phase?: string
+  /**
+   * Server-derived per-game seed (FlowerBattleBackground.seed), forwarded
+   * from GardenBattleCanvasHost's `seed` prop. Combined with each team's
+   * stable identity (`name`, which for Blueten-Battle already is the
+   * server's team_id slug) to derive a per-team plant seed. Optional --
+   * omitted by tests / legacy callers.
+   */
+  gameSeed?: string | number
 }
 
 /**

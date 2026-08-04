@@ -78,6 +78,7 @@ import type {
 import { createGardenAtmosphere, GardenGrowthPuffController } from "./atmosphere"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
 import type { GardenButterflyRenderer } from "./atmosphere/GardenButterflyController"
+import { createSeededRandom } from "../../shared/random/createSeededRandom"
 
 /**
  * Plot-band safe-zone footprint (logical px). Anchors are plot *centres*
@@ -100,6 +101,29 @@ function anchorsToSafeZones(
   }))
 }
 
+/**
+ * Blueten-Battle plant-skeleton contract: seed = game-id + team-id
+ * (docs/sdd/flower-battle-plant-skeleton-contract.md). `gameSeed` carries
+ * FlowerBattleBackground.seed (forwarded via GardenBattleCanvasHost's
+ * `seed` prop); `teamIdentity` carries GardenSceneTeamSnapshot.name, which
+ * for Blueten-Battle already IS the server's stable team_id slug. Missing
+ * gameSeed (tests / legacy callers without it) falls back to the team
+ * identity alone -- same team looks identical across every game, a
+ * documented, acceptable degradation (not a bug). Same
+ * hash-a-string-then-floor-into-range idiom as SkeletonPlantView's
+ * `derivePartSeed` -- SkeletonPlantView itself is unrelated/unchanged.
+ */
+function derivePlantSeed(
+  gameSeed: string | number | undefined,
+  teamIdentity: string,
+): number {
+  const identity =
+    gameSeed === undefined || gameSeed === ""
+      ? teamIdentity
+      : `${gameSeed}:${teamIdentity}`
+  return Math.floor(createSeededRandom(identity)() * 0x7fffffff)
+}
+
 export interface GardenSceneTeamSnapshot {
   name: string
   growthStage: number
@@ -109,6 +133,14 @@ export interface GardenSceneSnapshot {
   teams: readonly GardenSceneTeamSnapshot[]
   /** Optional phase label for tests / future HUD — does not move anchors. */
   phase?: string
+  /**
+   * Server-derived per-game seed (FlowerBattleBackground.seed), forwarded
+   * from GardenBattleCanvasHost's `seed` prop. Combined with each team's
+   * stable identity (`teams[i].name`, which for Blueten-Battle already is
+   * the server's team_id slug) to derive a per-team plant seed. Optional --
+   * omitted by tests / legacy callers.
+   */
+  gameSeed?: string | number
 }
 
 /**
@@ -532,7 +564,11 @@ export function createGardenScene(
     })
   }
 
-  function rebuildPlotsForCount(teamCount: number): void {
+  function rebuildPlotsForCount(
+    teamCount: number,
+    teamIdentities: readonly string[],
+    gameSeed: string | number | undefined,
+  ): void {
     const nextAnchors = computePlotAnchors(
       teamCount,
       GARDEN_LOGICAL_WIDTH,
@@ -595,17 +631,14 @@ export function createGardenScene(
       const variants = plantVariants?.[speciesKey]
       let plant: PlantView
       if (variants) {
-        // Plant-render-contract Module 3: no game-id or dedicated team-id
-        // field reaches GardenScene.ts (checked CreateGardenSceneOptions,
-        // GardenSceneSnapshot/GardenSceneTeamSnapshot and the upstream
-        // FlowerBattleTeamState wire type — none carry either). The plot
-        // slot `index` (0-3, the same value that already drives species and
-        // team-tint selection above) is the only stable per-team identity
-        // available at construction time, so it stands in for "Team-ID" per
-        // the contract's documented fallback ("nimm die Team-ID allein").
+        // Plant-render-contract Module 3: per-team seed is derived from
+        // gameSeed + the team's stable identity slug (see derivePlantSeed
+        // above). When gameSeed is absent the seed collapses to the team
+        // identity alone -- the same team then looks identical across every
+        // game, a documented acceptable degradation (see helper doc).
         plant = new SkeletonPlantView({
           label: `actor-plant-${index}`,
-          seed: index,
+          seed: derivePlantSeed(gameSeed, teamIdentities[index] ?? String(index)),
           bloomTint: tint,
           palette: {
             stem: palette.plantStem,
@@ -808,7 +841,11 @@ export function createGardenScene(
       const count = Math.min(MAX_PLOT_TEAMS, layoutCount)
 
       if (count !== lastTeamCount || anchors.length === 0) {
-        rebuildPlotsForCount(count)
+        rebuildPlotsForCount(
+          count,
+          teams.map((t) => t.name),
+          snapshot.gameSeed,
+        )
       }
 
       // Growth / phase only — never recompute anchors when count is stable.

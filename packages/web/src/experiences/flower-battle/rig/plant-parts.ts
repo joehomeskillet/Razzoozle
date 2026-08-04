@@ -188,7 +188,7 @@ export function buildLeafPath(input: LeafPathInput): PartPaths {
  */
 export function buildBloomPath(input: BloomPathInput): PartPaths {
   const radius = sanitizeNumber(input.radius, 30, 1, Number.MAX_SAFE_INTEGER)
-  const petalCount = Math.round(sanitizeNumber(input.petalCount, 6, 3, 12))
+  const petalCount = Math.round(sanitizeNumber(input.petalCount, 6, 5, 7))
   const openness = clamp01(input.openness)
   const rng = createSeededRandom(Number.isFinite(input.seed) ? Math.trunc(input.seed) : 0)
 
