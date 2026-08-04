@@ -400,6 +400,67 @@ pub struct FlowerBattleCompleted {
 }
 
 // ============================================================================
+// Pending item vote + vote ack (V3 Wave-0-Freeze)
+// ============================================================================
+// V3 §11/§12 Wave-0-Freeze, Verdrahtung in Folge-WPs. Additive contract only
+// -- no handler wiring / engine integration in this WP.
+
+/// Consensus state of a [`PendingItemVote`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum PendingItemVoteStatus {
+    Open,
+    Accepted,
+    Rejected,
+    Expired,
+}
+
+/// Pending item (power-up) vote awaiting team consensus.
+///
+/// V3 §11/§12 Wave-0-Freeze, Verdrahtung in Folge-WPs. No Q&A / solution
+/// content -- same anti-cheat scope as the rest of `game:experience`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingItemVote {
+    pub vote_id: String,
+    pub window_id: String,
+    pub actor_team_id: String,
+    pub proposed_by_player_id: String,
+    pub item: String,
+    /// Absent for self-buff items (mirrors [`PowerupApplied::target_team_id`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub target_team_id: Option<String>,
+    pub eligible_player_ids: Vec<String>,
+    pub yes_player_ids: Vec<String>,
+    pub no_player_ids: Vec<String>,
+    pub opens_at_server_ms: i64,
+    pub expires_at_server_ms: i64,
+    pub status: PendingItemVoteStatus,
+}
+
+/// S2C ack for `game:flowerBattle:powerupVoteAck` -- command-level
+/// acknowledgement of a player's cast vote on a [`PendingItemVote`].
+///
+/// V3 §11/§12 Wave-0-Freeze, Verdrahtung in Folge-WPs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PowerupVoteAck {
+    pub client_message_id: String,
+    pub accepted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reason: Option<String>,
+    pub battle_revision: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub vote_id: Option<String>,
+}
+
+// ============================================================================
 // Mode-tagged payload union (pattern: status.rs GameStatus)
 // ============================================================================
 
@@ -890,5 +951,131 @@ mod tests {
         }
         let back: FlowerBattleCompleted = serde_json::from_value(v).unwrap();
         assert_eq!(back, completed);
+    }
+
+    // -------------------------------------------------------------------------
+    // V3 Wave-0-Freeze -- pending item vote + vote ack (golden serde)
+    // -------------------------------------------------------------------------
+
+    #[test]
+    fn pending_item_vote_status_wire_values() {
+        let statuses = [
+            (PendingItemVoteStatus::Open, "open"),
+            (PendingItemVoteStatus::Accepted, "accepted"),
+            (PendingItemVoteStatus::Rejected, "rejected"),
+            (PendingItemVoteStatus::Expired, "expired"),
+        ];
+        for (status, expected) in statuses {
+            assert_eq!(serde_json::to_value(status).unwrap(), json!(expected));
+        }
+    }
+
+    #[test]
+    fn pending_item_vote_golden_roundtrip() {
+        let vote = PendingItemVote {
+            vote_id: "vote-1".into(),
+            window_id: "window-1".into(),
+            actor_team_id: "blue".into(),
+            proposed_by_player_id: "player-1".into(),
+            item: "sunbeam".into(),
+            target_team_id: Some("green".into()),
+            eligible_player_ids: vec!["player-1".into(), "player-2".into()],
+            yes_player_ids: vec!["player-1".into()],
+            no_player_ids: vec![],
+            opens_at_server_ms: 1_700_000_000_000,
+            expires_at_server_ms: 1_700_000_010_000,
+            status: PendingItemVoteStatus::Open,
+        };
+        let v = serde_json::to_value(&vote).unwrap();
+        assert_eq!(
+            v,
+            json!({
+                "voteId": "vote-1",
+                "windowId": "window-1",
+                "actorTeamId": "blue",
+                "proposedByPlayerId": "player-1",
+                "item": "sunbeam",
+                "targetTeamId": "green",
+                "eligiblePlayerIds": ["player-1", "player-2"],
+                "yesPlayerIds": ["player-1"],
+                "noPlayerIds": [],
+                "opensAtServerMs": 1_700_000_000_000_i64,
+                "expiresAtServerMs": 1_700_000_010_000_i64,
+                "status": "open"
+            })
+        );
+        // No question/answer/solution content on the vote envelope -- same
+        // anti-cheat scope as the rest of `game:experience`.
+        for forbidden in ["question", "answers", "playerToken", "secret", "correct"] {
+            assert!(v.get(forbidden).is_none(), "forbidden key: {forbidden}");
+        }
+        let back: PendingItemVote = serde_json::from_value(v).unwrap();
+        assert_eq!(back, vote);
+    }
+
+    #[test]
+    fn pending_item_vote_target_team_id_omitted_when_absent() {
+        let vote = PendingItemVote {
+            vote_id: "vote-2".into(),
+            window_id: "window-2".into(),
+            actor_team_id: "blue".into(),
+            proposed_by_player_id: "player-1".into(),
+            item: "fertilizer".into(),
+            target_team_id: None,
+            eligible_player_ids: vec![],
+            yes_player_ids: vec![],
+            no_player_ids: vec![],
+            opens_at_server_ms: 0,
+            expires_at_server_ms: 0,
+            status: PendingItemVoteStatus::Expired,
+        };
+        let v = serde_json::to_value(&vote).unwrap();
+        assert!(v.get("targetTeamId").is_none());
+        let back: PendingItemVote = serde_json::from_value(v).unwrap();
+        assert_eq!(back, vote);
+    }
+
+    #[test]
+    fn powerup_vote_ack_accepted_golden() {
+        let ack = PowerupVoteAck {
+            client_message_id: "msg-1".into(),
+            accepted: true,
+            reason: None,
+            battle_revision: "42".into(),
+            vote_id: Some("vote-1".into()),
+        };
+        let v = serde_json::to_value(&ack).unwrap();
+        assert_eq!(
+            v,
+            json!({
+                "clientMessageId": "msg-1",
+                "accepted": true,
+                "battleRevision": "42",
+                "voteId": "vote-1"
+            })
+        );
+        assert!(v.get("reason").is_none());
+        for forbidden in ["question", "answers", "secret", "correct"] {
+            assert!(v.get(forbidden).is_none(), "forbidden key: {forbidden}");
+        }
+        let back: PowerupVoteAck = serde_json::from_value(v).unwrap();
+        assert_eq!(back, ack);
+    }
+
+    #[test]
+    fn powerup_vote_ack_rejected_with_reason() {
+        let ack = PowerupVoteAck {
+            client_message_id: "msg-2".into(),
+            accepted: false,
+            reason: Some("already_voted".into()),
+            battle_revision: "43".into(),
+            vote_id: None,
+        };
+        let v = serde_json::to_value(&ack).unwrap();
+        assert_eq!(v["accepted"], false);
+        assert_eq!(v["reason"], "already_voted");
+        assert!(v.get("voteId").is_none());
+        let back: PowerupVoteAck = serde_json::from_value(v).unwrap();
+        assert_eq!(back, ack);
     }
 }

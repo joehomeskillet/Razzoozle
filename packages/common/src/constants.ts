@@ -35,6 +35,8 @@ export const EVENTS = {
     GAME_COMPLETED: "game:flowerBattle:gameCompleted",
     /** S2C: personalized authoritative state for the receiving player. */
     PLAYER_STATUS: "game:flowerBattle:playerStatus",
+    /** S2C: command-level ack for a submitted pending-item vote (V3 §11/§12 Wave-0-Freeze). */
+    POWERUP_VOTE_ACK: "game:flowerBattle:powerupVoteAck",
     /** C2S: vote for a power-up offer id. */
     SUBMIT_POWERUP_VOTE: "player:flowerBattle:submitPowerupVote",
     /** C2S: vote for a power-up target (team/player). */
