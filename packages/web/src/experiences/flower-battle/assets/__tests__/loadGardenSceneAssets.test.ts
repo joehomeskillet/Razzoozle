@@ -183,6 +183,26 @@ describe("targetRasterSize", () => {
     })
     expect(size).toEqual({ width: 467, height: 840 })
   })
+
+  it("caps grass tuft raster at 219 long side (73 times 3 DPR budget, capped at 512, aspect preserved)", () => {
+    const size = targetRasterSize("env_grass_detail_01", {
+      minX: 0,
+      minY: 0,
+      width: 26,
+      height: 29,
+    })
+    expect(size).toEqual({ width: 196, height: 219 })
+  })
+
+  it("preserves the wider grass tuft variant's aspect ratio", () => {
+    const size = targetRasterSize("env_grass_detail_02", {
+      minX: 0,
+      minY: 0,
+      width: 38,
+      height: 35,
+    })
+    expect(size).toEqual({ width: 219, height: 202 })
+  })
 })
 
 describe("rasterUpscaleFactor", () => {
