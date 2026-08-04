@@ -1,4 +1,5 @@
 //! WP #932 / WP-FLB-07 — eight hard-literal effect cases.
+//! WP-FLB-locust adds three cases (9-11) for the locust swarm debuff.
 
 use super::*;
 use crate::flower_battle::scoring::DEFAULT_MAX_GROWTH_STAGE;
@@ -209,4 +210,101 @@ fn no_points_mutation_surface() {
         Err(EffectError::VictoryResolved)
     );
     assert_eq!(apply_question_growth(&mut s, "a", 3, 9), 0);
+}
+
+// --- 9. Locust-Blocks-Growth: nonzero base growth is zeroed for one question,
+//        growth stage never drops, swarm is consumed after that question ---
+
+#[test]
+fn locust_swarm_zeroes_growth_for_one_question_then_consumes() {
+    let mut s = state();
+    apply_effects(
+        &mut s,
+        "atk",
+        OfferedEffect::LocustSwarm {
+            target_team_id: "t".into(),
+        },
+        "o-locust",
+    )
+    .unwrap();
+    assert!(
+        s.has_negative("t"),
+        "locust swarm counts as a negative status"
+    );
+
+    let before = s.stage_of("t");
+    // A correct-team round would normally grow the plant (base 3 = top tier),
+    // but the swarm zeroes the contribution outright for this question.
+    let round = apply_question_growth(&mut s, "t", 3, 1);
+    assert_eq!(
+        round, 0,
+        "growth contribution is null while locust is active"
+    );
+    assert_eq!(
+        s.stage_of("t"),
+        before,
+        "growth stage never decreases and does not increase while blocked"
+    );
+    assert!(
+        !s.effects_for("t").iter().any(|e| e.is_locust_swarm()),
+        "locust swarm expires after the one question it blocked"
+    );
+
+    // Next question: swarm is gone, growth resumes normally.
+    let round2 = apply_question_growth(&mut s, "t", 3, 2);
+    assert_eq!(round2, 3, "growth resumes once the swarm has expired");
+}
+
+// --- 10. Umbrella-Blocks-Locust: same shield as acid rain, no second mechanism ---
+
+#[test]
+fn umbrella_blocks_locust_swarm_mutual_cancel_on_growth() {
+    let mut s = state();
+    apply_effects(&mut s, "t", OfferedEffect::UmbrellaShield, "o-sh").unwrap();
+    apply_effects(
+        &mut s,
+        "atk",
+        OfferedEffect::LocustSwarm {
+            target_team_id: "t".into(),
+        },
+        "o-locust",
+    )
+    .unwrap();
+    assert!(s.has_umbrella("t"));
+    assert!(s.has_negative("t"));
+
+    let round = apply_question_growth(&mut s, "t", 2, 1);
+    // Shield blocks the swarm; growth proceeds as if locust were absent.
+    assert_eq!(round, 2);
+    assert!(
+        s.effects_for("t").is_empty(),
+        "both umbrella and locust swarm are consumed by the block"
+    );
+}
+
+// --- 11. Locust-vs-Acid stacking reject: only one negative status per team ---
+
+#[test]
+fn stacking_reject_locust_swarm_on_top_of_acid_rain() {
+    let mut s = state();
+    apply_effects(
+        &mut s,
+        "atk1",
+        OfferedEffect::AcidRain {
+            target_team_id: "t".into(),
+        },
+        "o-acid",
+    )
+    .unwrap();
+    let err = apply_effects(
+        &mut s,
+        "atk2",
+        OfferedEffect::LocustSwarm {
+            target_team_id: "t".into(),
+        },
+        "o-locust",
+    )
+    .expect_err("locust rejected while acid rain is already active");
+    assert_eq!(err, EffectError::NegativeAlreadyActive);
+    assert_eq!(s.effects_for("t").len(), 1);
 }

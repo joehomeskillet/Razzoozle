@@ -34,6 +34,10 @@ pub enum OfferedEffect {
     AcidRain {
         target_team_id: String,
     },
+    /// `target_team_id` is the victim of the locust swarm status.
+    LocustSwarm {
+        target_team_id: String,
+    },
 }
 
 /// Result of a successful [`apply_effects`] call.
@@ -248,6 +252,21 @@ pub fn apply_effects(
                 effect,
             }
         }
+        OfferedEffect::LocustSwarm { target_team_id } => {
+            if target_team_id.is_empty() {
+                return Err(EffectError::MissingTarget);
+            }
+            // Max one negative status per target; shield does not block apply.
+            if state.has_negative(&target_team_id) {
+                return Err(EffectError::NegativeAlreadyActive);
+            }
+            let effect = FlowerBattleEffect::locust_swarm(acting_team_id, NO_FIXED_EXPIRY);
+            state.push_effect(&target_team_id, effect.clone());
+            AppliedEffect::Status {
+                team_id: target_team_id,
+                effect,
+            }
+        }
     };
 
     state
@@ -261,9 +280,9 @@ pub fn apply_effects(
 /// Resolve active statuses for one team's round growth, then run
 /// [`apply_growth_pipeline`] (base → pos → neg → min0 → clamp).
 ///
-/// Also ticks umbrella `remaining_questions` and consumes sunbeam / acid rain
-/// according to MVP rules. Returns the **round** growth contribution (not
-/// cumulative stage). Cumulative stage is updated in place.
+/// Also ticks umbrella `remaining_questions` and consumes sunbeam / acid rain /
+/// locust swarm according to MVP rules. Returns the **round** growth
+/// contribution (not cumulative stage). Cumulative stage is updated in place.
 ///
 /// After victory resolution this is a no-op returning `0`.
 pub fn apply_question_growth(
@@ -281,9 +300,15 @@ pub fn apply_question_growth(
     let mut consume_sunbeam = false;
     let mut consume_acid = false;
     let mut consume_umbrella = false;
+    let mut consume_locust = false;
+    let mut locust_blocks_growth = false;
 
     let has_sunbeam = state.effects_for(team_id).iter().any(|e| e.is_sunbeam());
     let has_acid = state.effects_for(team_id).iter().any(|e| e.is_acid_rain());
+    let has_locust = state
+        .effects_for(team_id)
+        .iter()
+        .any(|e| e.is_locust_swarm());
     let has_umbrella = state
         .effects_for(team_id)
         .iter()
@@ -308,14 +333,34 @@ pub fn apply_question_growth(
         }
     }
 
-    let round = apply_growth_pipeline(
-        base_growth,
-        positive_modifiers,
-        negative_modifiers,
-        state.max_growth_stage,
-    );
+    // Locust swarm: this question's growth contribution is zeroed outright
+    // (not reduced like acid rain), then the swarm is consumed — it targets
+    // exactly one question. Umbrella blocks it at the same site, same shield,
+    // no second protection mechanism (acid_rain and locust_swarm can never
+    // coexist on a team — `is_negative()` enforces max one at apply time).
+    if has_locust {
+        if has_umbrella {
+            consume_locust = true;
+            consume_umbrella = true;
+        } else {
+            locust_blocks_growth = true;
+            consume_locust = true;
+        }
+    }
 
-    // Cumulative stage: add round contribution, re-clamp.
+    let round = if locust_blocks_growth {
+        0
+    } else {
+        apply_growth_pipeline(
+            base_growth,
+            positive_modifiers,
+            negative_modifiers,
+            state.max_growth_stage,
+        )
+    };
+
+    // Cumulative stage: add round contribution, re-clamp. Growth stage never
+    // decreases — a blocked round simply adds 0.
     let next = state.stage_of(team_id).saturating_add(round);
     state.set_stage(team_id, next);
 
@@ -324,6 +369,9 @@ pub fn apply_question_growth(
     }
     if consume_acid {
         state.remove_matching(team_id, |e| e.is_acid_rain());
+    }
+    if consume_locust {
+        state.remove_matching(team_id, |e| e.is_locust_swarm());
     }
     if consume_umbrella {
         state.remove_matching(team_id, |e| e.is_umbrella_shield());
