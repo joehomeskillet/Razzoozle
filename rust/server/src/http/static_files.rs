@@ -183,13 +183,8 @@ pub async fn handle_spa_fallback(uri: Uri) -> Result<impl IntoResponse, (StatusC
     // Prefer real files under WEB_DIST (pwa-*.png, favicon, robots.txt, …).
     // Without this, SPA index.html is returned as text/html for every unknown
     // path — browsers then reject PWA icons as "not a valid image".
-    if !path.is_empty()
-        && !path.ends_with('/')
-        && path.contains('.')
-        && !path.contains("..")
-    {
-        if let Ok((status, mut headers, body)) =
-            serve_static_file(&get_web_dist_path(), path).await
+    if !path.is_empty() && !path.ends_with('/') && path.contains('.') && !path.contains("..") {
+        if let Ok((status, mut headers, body)) = serve_static_file(&get_web_dist_path(), path).await
         {
             // Root statics (icons, manifest siblings) should revalidate.
             headers.insert(

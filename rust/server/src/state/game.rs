@@ -349,9 +349,7 @@ impl Game {
         match serde_json::from_value::<GameStatus>(combined) {
             Ok(game_status) => Some(game_status),
             Err(error) => {
-                warn!(
-                    "last_manager_game_status: failed to deserialize recorded status: {error}"
-                );
+                warn!("last_manager_game_status: failed to deserialize recorded status: {error}");
                 None
             }
         }
