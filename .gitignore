@@ -30,7 +30,13 @@ tsconfig.tsbuildinfo
 test-results/
 playwright-report/
 **/*-snapshots/
-/artifacts/
+/artifacts/*
+# Exception: FLB plant redesign before/after baseline — these screenshots ARE
+# the deliverable and must be checked in for visual diffing (chore/flb-visual-
+# baseline). Re-ignore everything else under artifacts/flower-battle/.
+!/artifacts/flower-battle/
+/artifacts/flower-battle/*
+!/artifacts/flower-battle/plant-baseline/
 /live-*.png
 /smoke-*.png
 /mockup-*.png
