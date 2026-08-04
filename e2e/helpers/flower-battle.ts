@@ -352,7 +352,14 @@ export async function advanceToLeaderboardAndNext(
       await host.getByTestId("recap-advance").first().click({ timeout: 2_000 }).catch(() => {})
     } else if (
       (await host.getByTestId("responses-view").isVisible().catch(() => false)) ||
-      (await host.getByTestId("leaderboard-row-FlbP1").isVisible().catch(() => false))
+      (await host.getByTestId("leaderboard-row-FlbP1").isVisible().catch(() => false)) ||
+      // Flower-Battle presenter renders the garden scene instead of the
+      // classic responses-view/leaderboard, so those testids never appear
+      // (observed live: host sat on "2 / 12" with an enabled Next button
+      // while the loop refused to click). Treat a visible flower-battle
+      // display plus an enabled next-btn as an advanceable state.
+      ((await host.getByTestId("flower-battle-display").isVisible().catch(() => false)) &&
+        (await host.getByTestId("next-btn").isEnabled().catch(() => false)))
     ) {
       await host.getByTestId("next-btn").click().catch(() => {})
     }
