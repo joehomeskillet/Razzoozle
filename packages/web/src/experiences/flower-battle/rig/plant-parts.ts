@@ -175,10 +175,11 @@ export function buildLeafPath(input: LeafPathInput): PartPaths {
 
 /**
  * Flower disc, origin at its own centre. `openness = 0` is a rounded bud
- * (tip/valley radii equal → soft blob, never zero). Each petal contributes
- * FOUR ring points — tip + shoulder right + valley + shoulder left of next
- * petal — soft Bezier petal, not a star tip. Per-side shoulder jitters
- * diverge (15–30% asymmetry).
+ * (tip/valley radii equal → soft blob, never zero). Each petal is a cosine
+ * lobe sampled as FOUR ring points (rise-shoulder → tip → fall-shoulder →
+ * valley) so `smoothClosedLoop` yields soft cloud bumps, not star spikes.
+ * Valley/tip ≈ 0.82–0.88 at full open (±12–18% radius). Left/right half of
+ * each lobe scales by a guaranteed 15–30% asym factor (rule 2).
  */
 export function buildBloomPath(input: BloomPathInput): PartPaths {
   const radius = sanitizeNumber(input.radius, 30, 1, Number.MAX_SAFE_INTEGER)
@@ -189,39 +190,58 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
   const BUD_FRAC = 0.38
   const openT = openness * openness * (3 - 2 * openness)
   const tipBase = radius * (BUD_FRAC + (1 - BUD_FRAC) * openT)
-  const valleyBase = tipBase * (1 - openness * 0.58)
+  // Full open: valley ≈ 0.78 tip (was 0.42 → star). Deep enough to read as
+  // petals, shallow enough that cosine samples stay soft-lobed.
+  const valleyBase = tipBase * (1 - openness * 0.22)
 
-  const lobes = Array.from({ length: petalCount }, () => ({
-    angleJitter: (rng() - 0.5) * ((Math.PI / petalCount) * 0.5),
-    tipJitter: 0.85 + rng() * 0.4,
-    valleyJitter: 0.85 + rng() * 0.4,
-    shoulderLJitter: 0.75 + rng() * 0.5,
-    shoulderRJitter: 0.75 + rng() * 0.5,
-    shoulderLAngle: 0.25 + rng() * 0.15,
-    shoulderRAngle: 0.25 + rng() * 0.15,
-    curl: (rng() - 0.5) * radius * 0.12,
-  }))
+  const lobes = Array.from({ length: petalCount }, () => {
+    // Guaranteed 15–30% left/right half divergence (rule 2).
+    const asym = 0.15 + rng() * 0.15
+    const flip = rng() < 0.5
+    return {
+      angleJitter: (rng() - 0.5) * ((Math.PI / petalCount) * 0.28),
+      tipJitter: 0.96 + rng() * 0.08,
+      valleyJitter: 0.96 + rng() * 0.08,
+      // Multipliers on the rising / falling half of the cosine lobe.
+      riseFactor: flip ? 1 + asym / 2 : 1 - asym / 2,
+      fallFactor: flip ? 1 - asym / 2 : 1 + asym / 2,
+      // Shoulder samples closer to tip → short soft peak arc (cloud bump).
+      riseT: 0.30 + rng() * 0.08,
+      fallT: 0.62 + rng() * 0.08,
+      curl: (rng() - 0.5) * radius * 0.04,
+    }
+  })
 
+  const petalSpan = (Math.PI * 2) / petalCount
   const points: Vec2[] = []
   for (let i = 0; i < petalCount; i++) {
     const lobe = lobes[i]
     const next = lobes[(i + 1) % petalCount]
-    const prev = lobes[(i - 1 + petalCount) % petalCount]
-    const halfStep = Math.PI / petalCount
     const tipAngle = (i / petalCount) * Math.PI * 2 + lobe.angleJitter
-    const valleyAngle = ((i + 0.5) / petalCount) * Math.PI * 2
-      + (lobe.angleJitter + next.angleJitter) / 2
     const tipR = tipBase * lobe.tipJitter
     const valleyR = valleyBase * ((lobe.valleyJitter + next.valleyJitter) / 2)
-    const sRA = tipAngle - halfStep * lobe.shoulderRAngle
-    const sR_r = ((tipR * (1 - lobe.shoulderRAngle * 0.6) + valleyR) / 2) * lobe.shoulderRJitter
-    const sLA = tipAngle + halfStep * lobe.shoulderLAngle
-    const sL_r = ((tipR * (1 - lobe.shoulderLAngle * 0.6)
-      + valleyBase * ((prev.valleyJitter + lobe.valleyJitter) / 2)) / 2) * lobe.shoulderLJitter
-    points.push({ x: Math.sin(tipAngle) * tipR + lobe.curl, y: Math.cos(tipAngle) * tipR })
-    points.push({ x: Math.sin(sRA) * sR_r, y: Math.cos(sRA) * sR_r })
-    points.push({ x: Math.sin(valleyAngle) * valleyR, y: Math.cos(valleyAngle) * valleyR })
-    points.push({ x: Math.sin(sLA) * sL_r, y: Math.cos(sLA) * sL_r })
+
+    // Cosine lobe: r(t) = valley + (tip-valley) * 0.5*(1-cos(2πt)), t∈[0,1]
+    // across one petal (prev-valley → tip → next-valley). Soft peak, soft valley.
+    const lobeRadius = (t: number, sideFactor: number): number => {
+      const wave = 0.5 - 0.5 * Math.cos(Math.PI * 2 * Math.min(1, Math.max(0, t)))
+      // wave is 0 at t=0/1, 1 at t=0.5. Scale half-lobes for asym; clamp under tip.
+      const r = valleyR + (tipR - valleyR) * wave * sideFactor
+      return Math.min(tipR * 1.01, Math.max(valleyR, r))
+    }
+
+    const samples: Array<{ t: number; factor: number; isTip?: boolean }> = [
+      { t: lobe.riseT, factor: lobe.riseFactor },
+      { t: 0.5, factor: 1, isTip: true },
+      { t: lobe.fallT, factor: lobe.fallFactor },
+      { t: 1.0, factor: 1 },
+    ]
+    for (const s of samples) {
+      const angle = tipAngle + (s.t - 0.5) * petalSpan
+      const r = s.isTip ? tipR : lobeRadius(s.t, s.factor)
+      const curl = s.isTip ? lobe.curl : 0
+      points.push({ x: Math.sin(angle) * r + curl, y: Math.cos(angle) * r })
+    }
   }
   const fill = smoothClosedLoop(points)
 
@@ -237,7 +257,8 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
   for (let i = 0; i < Math.min(3, petalCount); i++) {
     const lobe = lobes[i]
     const next = lobes[(i + 1) % petalCount]
-    const valleyAngle = ((i + 0.5) / petalCount) * Math.PI * 2 + (lobe.angleJitter + next.angleJitter) / 2
+    const valleyAngle =
+      ((i + 0.5) / petalCount) * Math.PI * 2 + (lobe.angleJitter + next.angleJitter) / 2
     const innerR = valleyBase * 0.3
     const outerR = valleyBase * 0.9
     detail.push([

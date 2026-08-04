@@ -174,6 +174,82 @@ function derivePartSeed(baseSeed: number, id: string): number {
   return Math.floor(createSeededRandom(`${baseSeed}:${id}`)() * 0x7fffffff)
 }
 
+/**
+ * Visual S-curve on the skeleton (rule 3: 12–25° lean, never a straight column).
+ * Pure y→dx offset so parent/child branches and sockets stay joined at shared y.
+ * Compensates the skeleton's own base lean so foot→tip lands in the target band
+ * (additive C + lean could otherwise cancel down to ~5°). Does not mutate the
+ * skeleton from `buildPlantSkeleton` (contract-bound).
+ */
+function applyStemSCurve(skeleton: PlantSkeleton, seed: number): PlantSkeleton {
+  const H = Math.max(1, skeleton.height)
+  const rng = createSeededRandom(derivePartSeed(seed, "stem-s-curve"))
+  // 12–18°: lower half of rule-3 band, safer vs maxWidth after extra lean.
+  const angleDeg = 12 + rng() * 6
+  const leanSign = rng() < 0.5 ? -1 : 1
+  const targetTipX = H * Math.tan((angleDeg * Math.PI) / 180) * leanSign
+  const main0 = skeleton.branches.find((b) => b.index === 0) ?? skeleton.branches[0]
+  const skTipX = main0?.tipX ?? 0
+  // Final tip x ≈ skTipX + lean → targetTipX (tipY/H ≈ 1 after skeleton scale).
+  const lean = targetTipX - skTipX
+  const wiggleSign = rng() < 0.5 ? -1 : 1 // independent → real S inflection, not C-arc
+  const wiggle = H * (0.04 + rng() * 0.025) * wiggleSign
+  const offsetX = (y: number): number =>
+    lean * (y / H) + wiggle * Math.sin((2 * Math.PI * y) / H)
+
+  const branches = skeleton.branches.map((branch) => {
+    const segments = branch.segments.map((seg) => ({
+      ...seg,
+      x0: seg.x0 + offsetX(seg.y0),
+      x1: seg.x1 + offsetX(seg.y1),
+    }))
+    return {
+      ...branch,
+      segments,
+      tipX: branch.tipX + offsetX(branch.tipY),
+    }
+  })
+  const sockets = skeleton.sockets.map((socket) => ({
+    ...socket,
+    x: socket.x + offsetX(socket.y),
+  }))
+
+  let minX = Infinity
+  let maxX = -Infinity
+  let minY = Infinity
+  let maxY = -Infinity
+  for (const branch of branches) {
+    for (const seg of branch.segments) {
+      minX = Math.min(minX, seg.x0, seg.x1)
+      maxX = Math.max(maxX, seg.x0, seg.x1)
+      minY = Math.min(minY, seg.y0, seg.y1)
+      maxY = Math.max(maxY, seg.y0, seg.y1)
+    }
+    minX = Math.min(minX, branch.tipX)
+    maxX = Math.max(maxX, branch.tipX)
+    minY = Math.min(minY, branch.tipY)
+    maxY = Math.max(maxY, branch.tipY)
+  }
+  for (const socket of sockets) {
+    minX = Math.min(minX, socket.x)
+    maxX = Math.max(maxX, socket.x)
+    minY = Math.min(minY, socket.y)
+    maxY = Math.max(maxY, socket.y)
+  }
+
+  return {
+    branches,
+    sockets,
+    height: skeleton.height,
+    bounds: {
+      minX: Number.isFinite(minX) ? minX : skeleton.bounds.minX,
+      maxX: Number.isFinite(maxX) ? maxX : skeleton.bounds.maxX,
+      minY: Number.isFinite(minY) ? minY : skeleton.bounds.minY,
+      maxY: Number.isFinite(maxY) ? maxY : skeleton.bounds.maxY,
+    },
+  }
+}
+
 /** One tapered ribbon polygon (+y up) for a whole branch. Segment widths give
  *  the width at each segment's UPPER end — the lowest vertex reuses its first
  *  segment's width; adjacent segments are short enough that this reads as a
@@ -324,10 +400,13 @@ export class SkeletonPlantView {
   private rebuildFoliage(): void {
     const ease = this.reducedMotion ? 1 : easeOutBackClamped(this.transitionT)
     this.currentGrowth = this.fromGrowth + (this.toGrowth - this.fromGrowth) * ease
-    const skeleton = buildPlantSkeleton({
-      seed: this.seed, growth: this.currentGrowth,
-      maxHeight: this.maxHeight, maxWidth: this.maxWidth,
-    })
+    const skeleton = applyStemSCurve(
+      buildPlantSkeleton({
+        seed: this.seed, growth: this.currentGrowth,
+        maxHeight: this.maxHeight, maxWidth: this.maxWidth,
+      }),
+      this.seed,
+    )
     this.drawStem(skeleton); this.drawLeaves(skeleton); this.drawBlooms(skeleton)
   }
 
