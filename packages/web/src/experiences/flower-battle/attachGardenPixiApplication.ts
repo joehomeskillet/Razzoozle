@@ -92,6 +92,12 @@ export interface AttachGardenPixiOptions {
    * to do with it.
    */
   quality?: GardenRenderQuality
+  /**
+   * Upper bound for the resolution passed to Pixi's Application init (V3
+   * DPR cap). Defaults to 3 — see the `resolution` comment below for the
+   * DPR-2 vs. DPR-3 vs. uncapped history this trades off between.
+   */
+  maxDpr?: number
 }
 
 export interface AttachGardenPixiResult {
@@ -179,13 +185,21 @@ export async function attachGardenPixiApplication(
     "(prefers-reduced-motion: reduce)",
   ).matches
 
-  // WP3 (FB-HUD-WP3): use the actual devicePixelRatio (no cap). The previous
-  // `Math.min(dpr, 2)` clamped high-DPR beamers / phones (DPR 3+) to a 2×
-  // backing store, so the browser then bilinear-upscaled the canvas to fill
-  // every device pixel — that was the source of the presenter / HUD blur on
-  // 3× displays. Passing the true DPR keeps the backing store pixel-aligned
-  // to the device grid and the compositor from re-sampling.
-  const resolution = environment.devicePixelRatio || 1
+  // WP3 (FB-HUD-WP3) removed the old `Math.min(dpr, 2)` cap: it clamped
+  // high-DPR beamers / phones (DPR 3+) to a 2× backing store, so the browser
+  // then bilinear-upscaled the canvas to fill every device pixel — that was
+  // the source of the presenter / HUD blur on 3× displays.
+  //
+  // V3 DPR cap: uncapped DPR still lets DPR 4+ hardware (some Android
+  // tablets / rare beamers) allocate an unbounded backing store, which can
+  // exhaust GPU memory on large presenter canvases. Re-introduce a cap, but
+  // at 3 instead of 2 — this keeps the WP3 fix intact for DPR-3 displays
+  // (still pixel-aligned, no re-sampling) while bounding the extreme end.
+  // `maxDpr` lets a host override the ceiling if 3 is still too high/low.
+  const resolution = Math.min(
+    environment.devicePixelRatio || 1,
+    options.maxDpr ?? 3,
+  )
   const { width, height } = readCanvasSize(canvas)
 
   const app = await createApplication({
