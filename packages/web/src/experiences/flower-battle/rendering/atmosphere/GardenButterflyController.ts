@@ -37,6 +37,7 @@ import {
   BUTTERFLY_FIRST_SPAWN_RANGE_MS,
   BUTTERFLY_POOL_SIZE,
   BUTTERFLY_SEGMENT_DURATION_RANGE,
+  BUTTERFLY_SEGMENT_HISTORY_DEPTH,
   BUTTERFLY_TYPE_POOL,
 } from "./garden-atmosphere.constants"
 import { createSeededRandom, type SeededRandom } from "./seededRandom"
@@ -596,6 +597,13 @@ export class GardenButterflyController {
       const overshoot = current.segmentElapsed - current.segmentDuration
       next.segmentElapsed = overshoot
       slot.segments.push(next)
+      // Cap the live history (C-perf-1): only the current + previous
+      // segment are ever read (continuity carry above, cubicBezier
+      // sample below), so drop anything older than
+      // BUTTERFLY_SEGMENT_HISTORY_DEPTH instead of growing forever.
+      if (slot.segments.length > BUTTERFLY_SEGMENT_HISTORY_DEPTH) {
+        slot.segments.shift()
+      }
       slot.wingSwapTimerSec = 0
       t = Math.min(1, Math.max(0, overshoot / next.segmentDuration))
     }

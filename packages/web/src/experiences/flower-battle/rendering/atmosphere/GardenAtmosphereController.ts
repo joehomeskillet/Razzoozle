@@ -278,6 +278,7 @@ export function createGardenAtmosphere(
         seed,
         windField,
         reducedMotion: options.prefersReducedMotion,
+        quality: options.quality,
       })
     : null
 

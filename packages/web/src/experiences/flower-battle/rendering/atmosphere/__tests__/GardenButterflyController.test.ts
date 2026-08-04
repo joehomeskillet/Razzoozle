@@ -29,6 +29,7 @@ import {
   ATMOSPHERE_WIDTH,
   BUTTERFLY_BASE_Y_RANGE,
   BUTTERFLY_POOL_SIZE,
+  BUTTERFLY_SEGMENT_HISTORY_DEPTH,
   BUTTERFLY_TYPE_POOL,
 } from "../garden-atmosphere.constants"
 
@@ -368,6 +369,36 @@ describe("GardenButterflyController (FU-Q 6-slot pool)", () => {
       }
     }
     expect(crossings).toBeGreaterThan(0)
+    c.destroy()
+  })
+
+  it("caps live segment history at BUTTERFLY_SEGMENT_HISTORY_DEPTH across many ticks (C-perf-1: unbounded growth regression)", () => {
+    const c = new GardenButterflyController({
+      quality: "high",
+      ambient: new Container(),
+      firstSpawnRangeMs: [0, 1],
+      seed: 0xc0ffee,
+    })
+    c.update(50)
+    expect(c.getActiveCount()).toBe(6)
+
+    // Simulate ~30 min of presenter runtime at 50 ms ticks. Before the
+    // cap, `segments` grew by one BezierSegment every
+    // BUTTERFLY_SEGMENT_DURATION_RANGE (~4-7 s) forever — ~327 segments
+    // per slot after 30 min, O(session length) instead of O(1). Only
+    // the current + previous segment are ever read, so the cap must
+    // hold regardless of how long the controller runs.
+    const THIRTY_MIN_MS = 30 * 60 * 1000
+    const TICK_MS = 50
+    const ticks = THIRTY_MIN_MS / TICK_MS
+    for (let i = 0; i < ticks; i += 1) {
+      c.update(TICK_MS)
+    }
+    for (const slot of c.getSlots()) {
+      expect(slot.segments.length).toBeLessThanOrEqual(
+        BUTTERFLY_SEGMENT_HISTORY_DEPTH,
+      )
+    }
     c.destroy()
   })
 
