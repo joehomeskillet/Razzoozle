@@ -39,6 +39,8 @@ pub mod flower_battle {
     pub const GAME_COMPLETED: &str = "game:flowerBattle:gameCompleted";
     /// Personalized authoritative state for the receiving player.
     pub const PLAYER_STATUS: &str = "game:flowerBattle:playerStatus";
+    /// Command-level ack for a submitted pending-item vote (V3 §11/§12 Wave-0-Freeze).
+    pub const POWERUP_VOTE_ACK: &str = "game:flowerBattle:powerupVoteAck";
 
     // --- C2S (2 player commands) ---
     /// Vote for a power-up offer id.
