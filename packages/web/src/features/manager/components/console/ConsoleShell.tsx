@@ -1,7 +1,8 @@
 import * as Dialog from "@radix-ui/react-dialog"
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu"
 import clsx from "clsx"
 import type { LucideIcon } from "lucide-react"
-import { Menu, X } from "lucide-react"
+import { Menu, Settings, X } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
 import {
   type KeyboardEvent,
@@ -100,9 +101,9 @@ interface NavSection {
   items: ConsoleNavItem[]
 }
 
-// The D12 mobile-nav IA (design.md §8·B) — 18 flat nav items collapse into 4
-// groups, in this exact order, on both the Drawer (mobile) and the rail
-// (desktop; D12 applies to both).
+// The D12 mobile-nav IA (design.md §8·B) — flat nav items collapse into 4
+// groups, in this exact order, on the Drawer (mobile only; desktop uses the
+// top-tab strip + Verwaltung menu instead).
 const NAV_GROUPS: { labelKey: string; keys: readonly string[] }[] = [
   {
     labelKey: "manager:tabs.groups.operations",
@@ -118,6 +119,40 @@ const NAV_GROUPS: { labelKey: string; keys: readonly string[] }[] = [
   },
   {
     labelKey: "manager:tabs.groups.system",
+    keys: ["design", "gamemode", "ai", "users", "dev"],
+  },
+]
+
+/**
+ * Desktop top-nav order: full `operations` group + `content` without `quiz`
+ * (star-brand.md §Navigation). Icons/labels come from the live `nav` prop.
+ */
+const TOP_TAB_KEYS = [
+  "play",
+  "running",
+  "results",
+  "achievements",
+  "catalog",
+  "media",
+  "submissions",
+] as const
+
+/**
+ * Desktop "Verwaltung" menu sections (Owner-Entscheid + Reachability-Gate).
+ * Owner-named targets: quiz / classes / students / labels / design.
+ * Extra system keys stay reachable after the sidebar is gone.
+ */
+const MENU_SECTIONS: { labelKey: string; keys: readonly string[] }[] = [
+  {
+    labelKey: "manager:tabs.adminMenu.sections.content",
+    keys: ["quiz"],
+  },
+  {
+    labelKey: "manager:tabs.adminMenu.sections.school",
+    keys: ["classes", "students", "labels"],
+  },
+  {
+    labelKey: "manager:tabs.adminMenu.sections.system",
     keys: ["design", "gamemode", "ai", "users", "dev"],
   },
 ]
@@ -148,23 +183,55 @@ const groupNavItems = (nav: ConsoleNavItem[]): NavSection[] => {
   return sections
 }
 
+/** Desktop top strip: only the 7 day-to-day keys present in `nav`. */
+const pickTopTabs = (nav: ConsoleNavItem[]): ConsoleNavItem[] => {
+  const byKey = new Map(nav.map((item) => [item.key, item]))
+  return TOP_TAB_KEYS.map((key) => byKey.get(key)).filter(
+    (item): item is ConsoleNavItem => item !== undefined,
+  )
+}
+
 /**
- * The admin-console frame (spec §2): branded header band + a left NAV RAIL on
- * wide viewports (≥920px), or a hamburger-triggered Drawer below it (D12),
- * plus the content region. Both nav surfaces group the same 18 sections into
- * the 4 D12 IA groups via {@link SubGroup}.
+ * Desktop Verwaltung menu: MENU_SECTIONS filtered against real `nav`, with
+ * top-tab keys excluded and any leftover nav items as an ungrouped tail
+ * (same "never silently disappear" guarantee as {@link groupNavItems}).
+ */
+const groupAdminMenuItems = (nav: ConsoleNavItem[]): NavSection[] => {
+  const byKey = new Map(nav.map((item) => [item.key, item]))
+  // Top-tabs are not menu items — mark them used so they never land in rest.
+  const used = new Set<string>(TOP_TAB_KEYS)
+
+  const sections = MENU_SECTIONS.map(({ labelKey, keys }): NavSection => {
+    const items = keys
+      .map((key) => byKey.get(key))
+      .filter((item): item is ConsoleNavItem => item !== undefined)
+    items.forEach((item) => used.add(item.key))
+    return { labelKey, items }
+  }).filter((section) => section.items.length > 0)
+
+  const rest = nav.filter((item) => !used.has(item.key))
+  if (rest.length > 0) {
+    sections.push({ labelKey: null, items: rest })
+  }
+
+  return sections
+}
+
+/**
+ * The admin-console frame (spec §2 / star-brand.md §Navigation): branded
+ * header band with a horizontal top-tab strip on wide viewports (≥920px) plus
+ * a "Verwaltung" gear menu for secondary destinations; below 920px a
+ * hamburger-triggered Drawer still shows the full D12-grouped nav. ActionFooter
+ * host/slot chrome is unchanged.
  *
- * The nav is a single roving `role="tablist"` — arrow keys (Left/Right and
- * Up/Down), Home/End move focus between tabs. On the rail, focus-follows-
- * select (arrow keys switch the active section immediately, matching a
- * classic tab-widget); the Drawer is an overlay the user must explicitly
- * dismiss, so there arrow keys only move focus — Enter/Space or a click
- * select (and close the Drawer). Each item is focus-ringed via `NavItem`.
+ * Desktop top tabs are a horizontal roving `role="tablist"` — ArrowLeft/
+ * ArrowRight and Home/End move focus and select (focus-follows-select). The
+ * mobile Drawer keeps its own vertical tablist with focus-only arrows.
  *
- * Generic + presentational except for the D12 group labels and the Drawer's
- * own chrome strings (menu button, close button, title), which this
- * component translates itself — every OTHER string (brand, title, nav
- * labels, header actions) is still passed in by the caller.
+ * Generic + presentational except for the D12 group labels, the admin-menu
+ * section labels, and the Drawer's own chrome strings, which this component
+ * translates itself — every OTHER string (brand, title, nav labels, header
+ * actions) is still passed in by the caller.
  */
 const ConsoleShell = ({
   brand,
@@ -182,6 +249,7 @@ const ConsoleShell = ({
   const reducedMotion = useReducedMotion()
   const baseId = useId()
   const tablistRef = useRef<HTMLDivElement>(null)
+  const topTablistRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const isDesktop = useIsDesktopNav()
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -193,8 +261,8 @@ const ConsoleShell = ({
     panelRef.current?.scrollTo({ top: 0 })
   }, [activeKey])
 
-  // Resizing past the rail breakpoint mid-interaction shouldn't leave a
-  // stray open Drawer overlaying the now-visible rail.
+  // Resizing past the desktop breakpoint mid-interaction shouldn't leave a
+  // stray open Drawer overlaying the top-nav chrome.
   useEffect(() => {
     if (isDesktop) setDrawerOpen(false)
   }, [isDesktop])
@@ -204,7 +272,21 @@ const ConsoleShell = ({
     () => sections.flatMap((section) => section.items),
     [sections],
   )
+  const topTabs = useMemo(() => pickTopTabs(nav), [nav])
+  const adminSections = useMemo(() => groupAdminMenuItems(nav), [nav])
+  const isAdminActive = useMemo(
+    () =>
+      adminSections.some((section) =>
+        section.items.some((item) => item.key === activeKey),
+      ),
+    [adminSections, activeKey],
+  )
+  const activeInTopTabs = useMemo(
+    () => topTabs.some((item) => item.key === activeKey),
+    [topTabs, activeKey],
+  )
 
+  // ── Mobile Drawer roving tablist (vertical) — unchanged ──────────────────
   const focusItemAt = useCallback(
     (index: number) => {
       const list = tablistRef.current
@@ -250,6 +332,46 @@ const ConsoleShell = ({
       }
     },
     [activeKey, focusItemAt, orderedNav],
+  )
+
+  // ── Desktop top-nav roving tablist (horizontal, focus-follows-select) ────
+  const focusTopItemAt = useCallback((index: number) => {
+    const list = topTablistRef.current
+    if (!list) return
+    const items = list.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+    if (items.length === 0) return
+    const clamped = (index + items.length) % items.length
+    items[clamped]?.focus()
+    items[clamped]?.click()
+  }, [])
+
+  const handleTopKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      const foundIndex = topTabs.findIndex((item) => item.key === activeKey)
+      const currentIndex = foundIndex < 0 ? 0 : foundIndex
+
+      switch (event.key) {
+        case "ArrowRight":
+          event.preventDefault()
+          focusTopItemAt(currentIndex + 1)
+          break
+        case "ArrowLeft":
+          event.preventDefault()
+          focusTopItemAt(currentIndex - 1)
+          break
+        case "Home":
+          event.preventDefault()
+          focusTopItemAt(0)
+          break
+        case "End":
+          event.preventDefault()
+          focusTopItemAt(topTabs.length - 1)
+          break
+        default:
+          break
+      }
+    },
+    [activeKey, focusTopItemAt, topTabs],
   )
 
   const handleDrawerSelect = useCallback(
@@ -298,14 +420,13 @@ const ConsoleShell = ({
     </div>
   )
 
-  const showRail = isDesktop && !drawerOpen
-  // Tabs mount only in the active surface (rail or open drawer). Radix Dialog
-  // unmounts portal content when closed, so mobile+closed has no tab nodes —
-  // fall back to aria-label so aria-labelledby never points at a missing id.
+  // Tabs mount in the desktop top strip (when the active key is one of them)
+  // or in the open mobile drawer. Admin-menu destinations use aria-label.
   const activeTabId = `${baseId}-tab-${activeKey}`
-  const tabsMounted = showRail || drawerOpen
+  const tabsMounted = (isDesktop && activeInTopTabs) || drawerOpen
   const activeTabLabel =
     orderedNav.find((item) => item.key === activeKey)?.label ?? title
+  const adminMenuLabel = t("manager:tabs.adminMenu.label")
 
   return (
     <Dialog.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -331,7 +452,6 @@ const ConsoleShell = ({
           "console-shell z-10 m-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface-2)] shadow-lg sm:m-3",
           className,
         )}
-        style={{ ["--console-nav-width" as string]: "14rem" }}
       >
         {/* ── Branded header band (spec §2 differentiation move) ───────────── */}
         <header
@@ -360,17 +480,127 @@ const ConsoleShell = ({
             <div className="flex min-w-0 items-center gap-2 font-bold text-[var(--ink)]">
               {brand}
             </div>
+            {/* Title + divider: tablet only (sm–919px). Hidden on desktop so
+                the 7 top tabs keep the full header width. */}
             <span
               aria-hidden
-              className="hidden h-5 w-px bg-[var(--line)] sm:block"
+              className="hidden h-5 w-px bg-[var(--line)] sm:block min-[920px]:hidden"
             />
-            <h1 className="hidden truncate text-lg font-bold text-[var(--ink-muted)] sm:block">
+            <h1 className="hidden truncate text-lg font-bold text-[var(--ink-muted)] sm:block min-[920px]:hidden">
               {title}
             </h1>
           </div>
-          {headerActions && (
+
+          {/* Desktop (≥920px): horizontal day-to-day top tabs */}
+          {isDesktop && topTabs.length > 0 && (
+            <nav aria-label={title} className="min-w-0 flex-1 overflow-x-auto">
+              <div
+                ref={topTablistRef}
+                role="tablist"
+                aria-label={title}
+                aria-orientation="horizontal"
+                onKeyDown={handleTopKeyDown}
+                className="flex items-center gap-1"
+              >
+                {topTabs.map((item) => (
+                  <NavItem
+                    key={item.key}
+                    id={`${baseId}-tab-${item.key}`}
+                    aria-controls={`${baseId}-panel`}
+                    icon={item.icon}
+                    label={item.label}
+                    count={item.count}
+                    active={item.key === activeKey}
+                    orientation="horizontal"
+                    onClick={() => onSelect(item.key)}
+                  />
+                ))}
+              </div>
+            </nav>
+          )}
+
+          {(headerActions || isDesktop) && (
             <div className="ml-auto flex items-center gap-2">
               {headerActions}
+              {/* Verwaltung gear: desktop only — mobile already reaches every
+                  tab via the Drawer (no second mobile nav surface). */}
+              {isDesktop && (
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      type="button"
+                      aria-label={adminMenuLabel}
+                      title={adminMenuLabel}
+                      aria-current={isAdminActive ? "page" : undefined}
+                      data-active={isAdminActive ? "true" : undefined}
+                      className={
+                        isAdminActive
+                          ? // Match Profile / NavItem active treatment.
+                            "bg-accent-tint text-accent-contrast " +
+                              "hover:bg-accent-tint active:bg-accent-tint " +
+                              "ring-2 ring-[var(--accent-contrast)]/35"
+                          : undefined
+                      }
+                    >
+                      <Settings
+                        className="size-5"
+                        strokeWidth={isAdminActive ? 2.6 : 2}
+                        aria-hidden
+                      />
+                    </Button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content
+                      align="end"
+                      sideOffset={4}
+                      className="z-50 min-w-52 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]"
+                    >
+                      {adminSections.map((section, index) => (
+                        <div
+                          key={section.labelKey ?? `admin-group-${index}`}
+                          className={clsx(index > 0 && "mt-1 border-t border-[var(--line)] pt-1")}
+                        >
+                          {section.labelKey && (
+                            <DropdownMenu.Label className="px-2 py-1.5 text-xs font-semibold tracking-wide text-[var(--ink-faint)] uppercase">
+                              {t(section.labelKey)}
+                            </DropdownMenu.Label>
+                          )}
+                          {section.items.map((item) => {
+                            const Icon = item.icon
+                            const itemActive = item.key === activeKey
+                            return (
+                              <DropdownMenu.Item
+                                key={item.key}
+                                // Radix closes the menu on select; do not
+                                // manage open state manually.
+                                onSelect={() => onSelect(item.key)}
+                                className={clsx(
+                                  "flex min-h-11 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm font-semibold outline-none",
+                                  "focus:bg-[var(--surface-3)] data-[highlighted]:bg-[var(--surface-3)]",
+                                  itemActive
+                                    ? "bg-accent-tint text-accent-contrast"
+                                    : "text-[var(--ink-medium)]",
+                                )}
+                              >
+                                <Icon
+                                  className="size-4 shrink-0"
+                                  strokeWidth={itemActive ? 2.6 : 2}
+                                  aria-hidden
+                                />
+                                <span className="min-w-0 flex-1 truncate">
+                                  {item.label}
+                                </span>
+                              </DropdownMenu.Item>
+                            )
+                          })}
+                        </div>
+                      ))}
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
+              )}
             </div>
           )}
           {/* Mobile: title sits on its own line under the brand. */}
@@ -384,17 +614,8 @@ const ConsoleShell = ({
             it visually at the shell bottom under header + body. */}
         <ActionFooterHostSlot className="order-last" />
 
-        {/* ── Body: rail (≥920px) ↔ Drawer trigger (mobile) + content ──────── */}
-        <div className="order-2 flex min-h-0 flex-1 flex-col min-[920px]:flex-row">
-          {showRail && (
-            <nav
-              aria-label={title}
-              className="w-[var(--console-nav-width)] shrink-0 overflow-y-auto nav-scroll border-r border-[var(--line)] bg-[var(--surface-2)] p-2"
-            >
-              {renderNavSections(onSelect)}
-            </nav>
-          )}
-
+        {/* ── Body: full-width content (sidebar removed on desktop) ────────── */}
+        <div className="order-2 flex min-h-0 flex-1 flex-col">
           <div
             ref={panelRef}
             role="tabpanel"
@@ -415,7 +636,7 @@ const ConsoleShell = ({
       </motion.section>
       </ActionFooterHostProvider>
 
-      {/* ── Mobile nav Drawer (D12 + D10 dialog standard) ─────────────────── */}
+      {/* ── Mobile nav Drawer (D12 + D10 dialog standard) — full 4-group IA ─ */}
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
         <Dialog.Content

@@ -179,6 +179,14 @@
       "content": "Contenido",
       "school": "Escuela",
       "system": "Sistema"
+    },
+    "adminMenu": {
+      "label": "Administración",
+      "sections": {
+        "content": "Contenido",
+        "school": "Escuela",
+        "system": "Sistema"
+      }
     }
   },
   "dev": {
