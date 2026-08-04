@@ -1,0 +1,228 @@
+// e2e/flower-battle.spec.ts — Flower-Battle main-flow e2e (FLB-T6).
+//
+// 24-step scenario: manager login -> enable experience modes -> pick
+// "E2E All Types" quiz -> set experience mode flower_battle + team mode
+// auto -> 2 players join -> host starts game -> Q1..Q3 answered by P1
+// (correct/fast) and P2 (wrong/delayed) -> powerup offer poll -> vote
+// acid_rain -> target vote -> assert acid_rain effect on P2 -> display
+// route (world-shell) shows no question-text -> Q4..Q10 -> game
+// completed -> cleanup 4 contexts.
+//
+// All per-question answer helpers + host/join/setup helpers live in
+// e2e/helpers/flower-battle.ts (per the 400-LOC budget). The testid
+// contract is mirrored from answer-flow.spec.ts (verified patterns).
+//
+// Requires: twins running externally, E2E_PW set, quiz "E2E All Types"
+// upserted. Q1-Q10 are the covered subset; Q11-Q17 (brainstorm,
+// confidence, micro-lesson, fill-blank, matching, drop-pin, word-cloud)
+// are out of scope for the flower-battle main-flow.
+import { expect, test, type BrowserContext, type Page } from "@playwright/test"
+import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
+import {
+  answerOneQuestion,
+  advanceToLeaderboardAndNext,
+  ensureExperienceModesEnabled,
+  hostClickStartGame,
+  managerLogin,
+  openOptionsPanel,
+  playerJoin,
+  selectQuizRow,
+  setExperienceModeFlowerBattle,
+  setTeamModeAuto,
+  startQuizAndReadPin,
+} from "./helpers/flower-battle"
+
+const PLAYER1 = "FlbP1"
+const PLAYER2 = "FlbP2"
+
+type Contexts = {
+  hostCtx: BrowserContext
+  player1Ctx: BrowserContext
+  player2Ctx: BrowserContext
+  displayCtx: BrowserContext
+  host: Page
+  player1: Page
+  player2: Page
+  display: Page
+}
+
+test.describe("Flower Battle main flow (FLB-T6)", () => {
+  test("24-step main flow + confidentiality gate", async ({ browser }) => {
+    test.setTimeout(600_000)
+
+    const hostCtx = await browser.newContext()
+    const player1Ctx = await browser.newContext()
+    const player2Ctx = await browser.newContext()
+    const displayCtx = await browser.newContext()
+    const host = await hostCtx.newPage()
+    const player1 = await player1Ctx.newPage()
+    const player2 = await player2Ctx.newPage()
+    const display = await displayCtx.newPage()
+    const ctxs: Contexts = {
+      hostCtx,
+      player1Ctx,
+      player2Ctx,
+      displayCtx,
+      host,
+      player1,
+      player2,
+      display,
+    }
+
+    try {
+      let pin = ""
+
+      await test.step("01 manager login", async () => {
+        await managerLogin(host)
+      })
+
+      await test.step("02 enable experience-modes allow-list (idempotent)", async () => {
+        await ensureExperienceModesEnabled(host)
+      })
+
+      await test.step("03 select E2E All Types quiz on /manager/config/play", async () => {
+        await selectQuizRow(host)
+      })
+
+      await test.step("04 open Startoptionen options panel", async () => {
+        await openOptionsPanel(host)
+      })
+
+      await test.step("05 set experience mode to flower_battle", async () => {
+        await setExperienceModeFlowerBattle(host)
+      })
+
+      await test.step("06 set team mode to auto", async () => {
+        await setTeamModeAuto(host)
+      })
+
+      await test.step("07 start quiz + read PIN", async () => {
+        pin = await startQuizAndReadPin(host)
+      })
+
+      await test.step("08 player1 joins waiting room", async () => {
+        await playerJoin(player1, pin, PLAYER1)
+      })
+
+      await test.step("09 player2 joins waiting room", async () => {
+        await playerJoin(player2, pin, PLAYER2)
+      })
+
+      await test.step("10 host starts game (leave room)", async () => {
+        await hostClickStartGame(host)
+      })
+
+      await test.step("11 Q1 choice: P1 correct, P2 wrong", async () => {
+        await answerOneQuestion(quizFixture.questions[0], player1, player2)
+      })
+
+      await test.step("12 advance to Q2 boolean", async () => {
+        await advanceToLeaderboardAndNext(host, player1, "boolean")
+      })
+
+      await test.step("13 Q2 boolean: P1 correct (Wahr), P2 wrong", async () => {
+        await answerOneQuestion(quizFixture.questions[1], player1, player2)
+      })
+
+      await test.step("14 advance to Q3 slider", async () => {
+        await advanceToLeaderboardAndNext(host, player1, "slider")
+      })
+
+      await test.step("15 Q3 slider: P1 correct, P2 wrong; poll for powerup offer", async () => {
+        await answerOneQuestion(quizFixture.questions[2], player1, player2)
+        await expect(player1.getByTestId("flb-powerup-vote")).toBeVisible({
+          timeout: 20_000,
+        })
+      })
+
+      await test.step("16 powerup vote: pick acid_rain + submit", async () => {
+        await player1.getByTestId("flb-powerup-option-acid_rain").click()
+        await player1.getByTestId("flb-powerup-submit").click()
+      })
+
+      await test.step("17 target vote dialog appears", async () => {
+        await expect(player1.getByTestId("flb-target-vote")).toBeVisible({
+          timeout: 10_000,
+        })
+      })
+
+      await test.step("18 target vote: pick the only other team + submit", async () => {
+        const target = player1.getByTestId(/^flb-target-option-/).first()
+        await expect(target).toBeVisible({ timeout: 5_000 })
+        await target.click()
+        await player1.getByTestId("flb-target-submit").click()
+      })
+
+      await test.step("19 P2 (target team) shows acid_rain effect in player status", async () => {
+        await expect(
+          player2.getByTestId("flower-battle-player-status"),
+        ).toBeVisible({ timeout: 15_000 })
+        await expect(
+          player2.getByTestId("flower-battle-effect-acid-rain"),
+        ).toBeVisible({ timeout: 15_000 })
+      })
+
+      await test.step("20 confidentiality: display route shows garden scene, NO question-text", async () => {
+        const pinText = pin
+        await displayCtx.addInitScript(
+          ([p]) => {
+            try {
+              window.sessionStorage.setItem("display.pin", p)
+            } catch {
+              /* ignore */
+            }
+          },
+          [pinText] as const,
+        )
+        await display.goto("/display/play")
+        await expect(display.getByTestId("flower-battle-display")).toBeVisible({
+          timeout: 30_000,
+        })
+        await expect(display.getByTestId("flower-garden-scene")).toBeVisible({
+          timeout: 15_000,
+        })
+        await expect(display.getByTestId("question-text")).toHaveCount(0)
+        const displayText = await display.locator("body").innerText()
+        expect(displayText).not.toContain("Red Planet")
+        expect(displayText).not.toContain("Mars")
+      })
+
+      await test.step("21 Q4..Q10: complete remaining questions", async () => {
+        for (let i = 3; i < 10; i++) {
+          await answerOneQuestion(quizFixture.questions[i], player1, player2)
+          if (i < 9) {
+            await advanceToLeaderboardAndNext(
+              host,
+              player1,
+              quizFixture.questions[i + 1].type,
+            )
+          }
+        }
+      })
+
+      await test.step("22 game completed: powerup UI + player status unmount for P1", async () => {
+        await expect(player1.getByTestId("flb-powerup-vote")).toHaveCount(0, {
+          timeout: 30_000,
+        })
+        await expect(
+          player1.getByTestId("flower-battle-player-status"),
+        ).toHaveCount(0, { timeout: 15_000 })
+      })
+
+      await test.step("23 final podium visible on host", async () => {
+        await expect(host.getByTestId("podium")).toBeVisible({ timeout: 30_000 })
+      })
+
+      await test.step("24 host/display context state smoke: display did not blow up", async () => {
+        await expect(display.getByTestId("flower-garden-scene")).toBeVisible({
+          timeout: 10_000,
+        })
+      })
+    } finally {
+      await hostCtx.close()
+      await player1Ctx.close()
+      await player2Ctx.close()
+      await displayCtx.close()
+    }
+  })
+})
