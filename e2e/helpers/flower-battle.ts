@@ -95,6 +95,15 @@ export async function setTeamModeAuto(host: Page) {
 
 /** Start the quiz, read the PIN. Returns the PIN string. */
 export async function startQuizAndReadPin(host: Page): Promise<string> {
+  // The options dialog is a Radix modal: while it is open its overlay
+  // intercepts pointer events, so the footer start button is "visible and
+  // enabled" but never actually receives the click (observed live: click
+  // retried until timeout). Close it first, then start.
+  const panel = host.getByTestId("play-options-panel")
+  if (await panel.isVisible().catch(() => false)) {
+    await host.keyboard.press("Escape")
+    await panel.waitFor({ state: "hidden", timeout: 10_000 })
+  }
   await host.getByTestId("quizz-start-btn").click()
   const pinEl = host.getByTestId("game-pin")
   await expect(pinEl).toBeVisible({ timeout: 30_000 })
