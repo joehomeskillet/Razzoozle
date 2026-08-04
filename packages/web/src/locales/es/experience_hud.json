@@ -41,6 +41,9 @@
       "sunbeam": "Rayo de sol activo",
       "umbrellaShield": "Escudo activo",
       "acidRain": "Próximo crecimiento −1"
+    },
+    "plantCard": {
+      "effectsSummary": "Efectos activos: {{effects}}"
     }
   },
   "flowerPlant": {
