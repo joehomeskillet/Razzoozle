@@ -39,6 +39,8 @@ playwright-report/
 /artifacts/flower-battle/*
 !/artifacts/flower-battle/plant-baseline/
 !/artifacts/flower-battle/plant-after/
+!/artifacts/flower-battle/plant-baseline-skeleton/
+!/artifacts/flower-battle/scenery-at-style/
 /live-*.png
 /smoke-*.png
 /mockup-*.png
