@@ -402,13 +402,14 @@
     "upvoteAria": "支持想法'{{text}}'（{{count}} 票）"
   },
   "flowerBattlePlayerStatus": {
-    "header": "队伍 {{teamName}} · 花朵 {{growthStage}}/{{maxGrowthStage}} · ☀ {{sunPoints}}/{{maxSunPoints}}",
-    "headerNeutral": "花朵 {{growthStage}}/{{maxGrowthStage}} · ☀ {{sunPoints}}/{{maxSunPoints}}",
     "effect": {
       "umbrellaShield": "☂ 保护已启动",
       "acidRain": "☁ 下次成长 −1",
       "sunbeam": "☀ 下次成长 +1"
-    }
+    },
+    "srSummary": "队伍 {{teamName}}。花朵进度 {{growthStage}} / {{maxGrowthStage}}。太阳 {{sunPoints}} / {{maxSunPoints}}。",
+    "srSummaryNeutral": "花朵进度 {{growthStage}} / {{maxGrowthStage}}。太阳 {{sunPoints}} / {{maxSunPoints}}。",
+    "growthLabel": "花朵"
   },
   "flowerBattle": {
     "powerupVote": {

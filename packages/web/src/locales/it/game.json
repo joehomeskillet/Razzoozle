@@ -402,13 +402,14 @@
     "upvoteAria": "Sostieni l'idea '{{text}}' ({{count}} voti)"
   },
   "flowerBattlePlayerStatus": {
-    "header": "Squadra {{teamName}} · Fiore {{growthStage}}/{{maxGrowthStage}} · ☀ {{sunPoints}}/{{maxSunPoints}}",
-    "headerNeutral": "Fiore {{growthStage}}/{{maxGrowthStage}} · ☀ {{sunPoints}}/{{maxSunPoints}}",
     "effect": {
       "umbrellaShield": "☂ Scudo attivo",
       "acidRain": "☁ Prossima crescita −1",
       "sunbeam": "☀ Prossima crescita +1"
-    }
+    },
+    "srSummary": "Squadra {{teamName}}. Crescita del fiore {{growthStage}} su {{maxGrowthStage}}. Soli {{sunPoints}} su {{maxSunPoints}}.",
+    "srSummaryNeutral": "Crescita del fiore {{growthStage}} su {{maxGrowthStage}}. Soli {{sunPoints}} su {{maxSunPoints}}.",
+    "growthLabel": "Fiore"
   },
   "flowerBattle": {
     "powerupVote": {

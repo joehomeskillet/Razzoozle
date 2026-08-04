@@ -402,13 +402,14 @@
     "upvoteAria": "Idee '{{text}}' unterstützen ({{count}} Stimmen)"
   },
   "flowerBattlePlayerStatus": {
-    "header": "Team {{teamName}} · Blüte {{growthStage}}/{{maxGrowthStage}} · ☀ {{sunPoints}}/{{maxSunPoints}}",
-    "headerNeutral": "Blüte {{growthStage}}/{{maxGrowthStage}} · ☀ {{sunPoints}}/{{maxSunPoints}}",
     "effect": {
       "umbrellaShield": "☂ Schutz aktiv",
       "acidRain": "☁ Nächstes Wachstum −1",
       "sunbeam": "☀ Nächstes Wachstum +1"
-    }
+    },
+    "srSummary": "Team {{teamName}}. Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}. Sonnen {{sunPoints}} von {{maxSunPoints}}.",
+    "srSummaryNeutral": "Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}. Sonnen {{sunPoints}} von {{maxSunPoints}}.",
+    "growthLabel": "Blüte"
   },
   "flowerBattle": {
     "powerupVote": {
