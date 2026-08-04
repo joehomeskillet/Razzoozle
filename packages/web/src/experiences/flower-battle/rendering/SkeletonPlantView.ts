@@ -28,7 +28,9 @@ const POT_WIDTH_RATIO = 0.33
 const POT_HEIGHT_RATIO = 0.78
 const POT_INSERTION_PX = 6 // stem sinks slightly into the pot rim
 const LEAF_LENGTH_RATIO = 0.18
-const BLOOM_RADIUS_RATIO = 0.14
+// Bloom diameter = 2 * maxHeight * BLOOM_RADIUS_RATIO ≈ maxHeight / 1.56 —
+// stem:bloom lands in the 1.2–1.8:1 target band, centered near ~1.5:1.
+const BLOOM_RADIUS_RATIO = 0.32
 const STEM_MIN_WIDTH_PX = 1
 // Rule 3: stem must read as 1/6–1/10 of bloom diameter. Bloom diameter
 // = 2 * maxHeight * BLOOM_RADIUS_RATIO; 1.2× preserves the skeleton sizing
@@ -110,23 +112,27 @@ function tracePath(g: Graphics, cmds: readonly PathCommand[]): void {
   }
 }
 
-/** RGB → HSL → RGB with rule-4 cel-shade (hue+7.5°, sat+12.5%, light−20% — midpoints of +5..10° / +10..15% / −15..25%). */
-function deriveShadeColor(fillColor: number): number {
-  const r = (fillColor >> 16) & 0xff, g = (fillColor >> 8) & 0xff, b = fillColor & 0xff
+/** Pixi 0xRRGGBB → HSL (all channels 0..1, hue as fraction of a turn). */
+function rgbToHsl(color: number): { h: number; s: number; l: number } {
+  const r = (color >> 16) & 0xff, g = (color >> 8) & 0xff, b = color & 0xff
   const rn = r / 255, gn = g / 255, bn = b / 255
   const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn)
-  const l0 = (max + min) / 2
+  const l = (max + min) / 2
   let h = 0, s = 0
   if (max !== min) {
     const d = max - min
-    s = l0 > 0.5 ? d / (2 - max - min) : d / (max + min)
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
     h = max === rn ? (gn - bn) / d + (gn < bn ? 6 : 0)
       : max === gn ? (bn - rn) / d + 2
       : (rn - gn) / d + 4
     h /= 6
   }
-  const h2 = (h + 7.5 / 360 + 1) % 1, s2 = Math.min(1, s + 0.125), l2 = Math.max(0, l0 - 0.20)
-  const q = l2 < 0.5 ? l2 * (1 + s2) : l2 + s2 - l2 * s2, p = 2 * l2 - q
+  return { h, s, l }
+}
+
+/** HSL (all channels 0..1, hue as fraction of a turn) → Pixi 0xRRGGBB. */
+function hslToRgb(h: number, s: number, l: number): number {
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q
   const hue2rgb = (t: number): number => {
     t = (t + 1) % 1
     return t < 1 / 6 ? p + (q - p) * 6 * t
@@ -134,10 +140,24 @@ function deriveShadeColor(fillColor: number): number {
       : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6
       : p
   }
-  const nr = Math.round(hue2rgb(h2 + 1 / 3) * 255)
-  const ng = Math.round(hue2rgb(h2) * 255)
-  const nb = Math.round(hue2rgb(h2 - 1 / 3) * 255)
+  const nr = Math.round(hue2rgb(h + 1 / 3) * 255)
+  const ng = Math.round(hue2rgb(h) * 255)
+  const nb = Math.round(hue2rgb(h - 1 / 3) * 255)
   return ((nr & 0xff) << 16) | ((ng & 0xff) << 8) | (nb & 0xff)
+}
+
+/** RGB → HSL → RGB with rule-4 cel-shade (hue+7.5°, sat+12.5%, light−20% — midpoints of +5..10° / +10..15% / −15..25%). */
+function deriveShadeColor(fillColor: number): number {
+  const { h, s, l } = rgbToHsl(fillColor)
+  return hslToRgb((h + 7.5 / 360 + 1) % 1, Math.min(1, s + 0.125), Math.max(0, l - 0.20))
+}
+
+/** Flat, lighter "pollen disc" for the bloom center — same hue as the
+ *  petal fill (not hue-shifted like the cel-shade), desaturated and
+ *  lightened so the middle reads as a highlight, not more red. */
+function deriveCenterColor(fillColor: number): number {
+  const { h, s, l } = rgbToHsl(fillColor)
+  return hslToRgb(h, Math.max(0, s - 0.2), Math.min(0.92, l + 0.32))
 }
 
 /** Draws one `plant-parts` shape: fill, cel-shade, contour, optional detail lines. */
@@ -160,6 +180,11 @@ function drawPart(
     tracePath(g, shade)
     g.fill({ color: deriveShadeColor(fillColor), alpha: SHADE_ALPHA })
   }
+  const center = paths.center ? transformPath(paths.center, t) : []
+  if (center.length > 0) {
+    tracePath(g, center)
+    g.fill({ color: deriveCenterColor(fillColor), alpha: 1 })
+  }
   const detailWidth = Math.max(1, contourWidth * DETAIL_CONTOUR_RATIO)
   for (const detail of paths.detail) {
     const line = transformPath(detail, t)
@@ -181,7 +206,7 @@ function derivePartSeed(baseSeed: number, id: string): number {
  * (additive C + lean could otherwise cancel down to ~5°). Does not mutate the
  * skeleton from `buildPlantSkeleton` (contract-bound).
  */
-function applyStemSCurve(skeleton: PlantSkeleton, seed: number): PlantSkeleton {
+function applyStemSCurve(skeleton: PlantSkeleton, seed: number, growth: number): PlantSkeleton {
   const H = Math.max(1, skeleton.height)
   const rng = createSeededRandom(derivePartSeed(seed, "stem-s-curve"))
   // 12–18°: lower half of rule-3 band, safer vs maxWidth after extra lean.
@@ -193,7 +218,12 @@ function applyStemSCurve(skeleton: PlantSkeleton, seed: number): PlantSkeleton {
   // Final tip x ≈ skTipX + lean → targetTipX (tipY/H ≈ 1 after skeleton scale).
   const lean = targetTipX - skTipX
   const wiggleSign = rng() < 0.5 ? -1 : 1 // independent → real S inflection, not C-arc
-  const wiggle = H * (0.04 + rng() * 0.025) * wiggleSign
+  // Fade the wiggle in from growth 0.2 -> 0.8 (smoothstep) — a full S
+  // compressed into a short young stem reads as a dog-leg; young shoots
+  // stay a gentle lean, the full elegant S is only there once mature.
+  const wiggleT = Math.min(1, Math.max(0, (growth - 0.2) / 0.6))
+  const wiggleGrowthFactor = wiggleT * wiggleT * (3 - 2 * wiggleT)
+  const wiggle = H * (0.04 + rng() * 0.025) * wiggleSign * wiggleGrowthFactor
   const offsetX = (y: number): number =>
     lean * (y / H) + wiggle * Math.sin((2 * Math.PI * y) / H)
 
@@ -406,6 +436,7 @@ export class SkeletonPlantView {
         maxHeight: this.maxHeight, maxWidth: this.maxWidth,
       }),
       this.seed,
+      this.currentGrowth,
     )
     this.drawStem(skeleton); this.drawLeaves(skeleton); this.drawBlooms(skeleton)
   }
@@ -422,9 +453,16 @@ export class SkeletonPlantView {
   private drawLeaves(skeleton: PlantSkeleton): void {
     this.backLeavesGfx.clear()
     this.frontLeavesGfx.clear()
-    const length = this.maxHeight * LEAF_LENGTH_RATIO
+    const baseLength = this.maxHeight * LEAF_LENGTH_RATIO
     for (const socket of skeleton.sockets) {
       if (socket.kind !== "leaf") continue
+      // Bigger near the base, smaller near the tip — reads as a distributed
+      // plant instead of a same-size bunch. heightFrac 0 = pot, 1 = tip.
+      const heightFrac = skeleton.height > 0
+        ? Math.min(1, Math.max(0, socket.y / skeleton.height))
+        : 0
+      const sizeFactor = 1.3 - 0.6 * heightFrac
+      const length = baseLength * sizeFactor
       const target = socket.side === -1 ? this.backLeavesGfx : this.frontLeavesGfx
       const paths = buildLeafPath({ length, seed: derivePartSeed(this.seed, socket.id) })
       const transform: PartTransform = {

@@ -50,6 +50,10 @@ export interface PartPaths {
   shade: PathCommand[]
   /** Optionale Akzentlinien (Blattadern) — höchstens drei. */
   detail: PathCommand[][]
+  /** Optional flat lighter disc — bloom center only. Leaf/pot omit it
+   *  (undefined), so existing consumers/tests that only look at
+   *  fill/shade/detail are unaffected. */
+  center?: PathCommand[]
 }
 
 interface Vec2 {
@@ -253,6 +257,15 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
     { x: Math.sin(shadeAngle + 0.35) * shadeR * 0.3, y: Math.cos(shadeAngle + 0.35) * shadeR * 0.3 },
   ])
 
+  const CENTER_RADIUS_FRAC = 0.28
+  const centerR = tipBase * CENTER_RADIUS_FRAC
+  const centerPts: Vec2[] = []
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2
+    centerPts.push({ x: Math.sin(angle) * centerR, y: Math.cos(angle) * centerR })
+  }
+  const center = smoothClosedLoop(centerPts)
+
   const detail: PathCommand[][] = []
   for (let i = 0; i < Math.min(3, petalCount); i++) {
     const lobe = lobes[i]
@@ -267,7 +280,7 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
     ])
   }
 
-  return { fill, shade, detail }
+  return { fill, shade, detail, center }
 }
 
 /**

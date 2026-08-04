@@ -1253,6 +1253,15 @@ function darkenColor(color: number, factor: number): number {
   return (red << 16) | (green << 8) | blue
 }
 
+/** Lighten a Pixi 0xRRGGBB color by blending each channel toward white.
+ *  `factor` in (0, 1); higher = lighter. Mirror of darkenColor above. */
+function lightenColor(color: number, factor: number): number {
+  const red = Math.round(((color >> 16) & 0xff) + (255 - ((color >> 16) & 0xff)) * factor)
+  const green = Math.round(((color >> 8) & 0xff) + (255 - ((color >> 8) & 0xff)) * factor)
+  const blue = Math.round((color & 0xff) + (255 - (color & 0xff)) * factor)
+  return (red << 16) | (green << 8) | blue
+}
+
 export function syncPlotSoil(
   plotsLayer: Container,
   anchors: readonly PlotAnchor[],
@@ -1291,7 +1300,10 @@ export function syncPlotSoil(
       const rand = new Graphics()
       rand.label = `soil-rand-${anchor.index}`
       rand.ellipse(0, potFootY, targetW * 0.48, scaledH * 0.16)
-      rand.fill({ color: darkenColor(edgeColor, 0.55) })
+      // Soft, light earth mound (alpha ≤ 0.15) — NOT a hard dark disc, or
+      // it stacks with the view's own soft pot shadow and reads as two
+      // shadows ("saucer + straw plate"). Geometry pinned by tests.
+      rand.fill({ color: lightenColor(edgeColor, 0.5), alpha: 0.15 })
       holder.addChild(rand)
 
       const sprite = new Sprite(soilTexture)
@@ -1321,7 +1333,9 @@ export function syncPlotSoil(
       // pot-foot re-anchor as the soilTexture `rand` path — y was 14 (near
       // rim) and wider than the pot, which hat-brimmed the hanging pot.
       mound.ellipse(0, potFootY, 84, 33)
-      mound.fill({ color: darkenColor(edgeColor, 0.55) })
+      // Same softening as the soilTexture `rand` path: soft light mound
+      // (alpha ≤ 0.15), never a hard dark disc doubling the pot shadow.
+      mound.fill({ color: lightenColor(edgeColor, 0.5), alpha: 0.15 })
       mound.ellipse(0, 10, 78, 30)
       mound.fill({ color: edgeColor })
       mound.ellipse(0, 0, 68, 24)
