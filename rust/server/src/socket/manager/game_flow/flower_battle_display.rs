@@ -84,12 +84,10 @@ fn project_phase(game: &Game) -> FlowerBattlePhase {
     match game.engine.phase {
         GamePhase::ShowRoom => FlowerBattlePhase::Start,
         GamePhase::ShowStart => FlowerBattlePhase::Greeting,
-        GamePhase::ShowQuestion | GamePhase::SelectAnswer => {
-            round_for_question(
-                game.engine.current_question_index as usize,
-                game.engine.quiz.questions.len(),
-            )
-        }
+        GamePhase::ShowQuestion | GamePhase::SelectAnswer => round_for_question(
+            game.engine.current_question_index as usize,
+            game.engine.quiz.questions.len(),
+        ),
         GamePhase::ShowResult | GamePhase::ShowRoundRecap | GamePhase::ShowLeaderboard => {
             FlowerBattlePhase::Results
         }
