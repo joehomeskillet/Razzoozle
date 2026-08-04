@@ -127,7 +127,7 @@ const PlayerNameSelect = ({ roster, value, onChange, disabled = false }: Props) 
           maxLength={40}
           disabled={disabled}
           className={clsx(
-            "w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-3 text-[var(--game-fg)] placeholder-gray-400",
+            "w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-3 text-ink placeholder:text-ink-subtle",
             "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
             disabled && "cursor-not-allowed opacity-50",
           )}
@@ -184,7 +184,7 @@ const PlayerNameSelect = ({ roster, value, onChange, disabled = false }: Props) 
                 {/* Name */}
                 <div className="flex-1 min-w-0">
                   <p
-                    className="truncate text-sm font-medium text-[var(--game-fg)]"
+                    className="truncate text-sm font-medium text-ink"
                     title={entry.displayName}
                   >
                     {entry.displayName}

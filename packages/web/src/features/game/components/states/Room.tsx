@@ -348,7 +348,7 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
               <AlertDialog.Cancel asChild>
                 <button
                   type="button"
-                  className="rounded-md bg-[var(--surface)] px-4 py-2 font-bold text-[var(--game-fg)] border border-[var(--border-hairline)] shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-500"
+                  className="rounded-md bg-[var(--surface)] px-4 py-2 font-bold text-ink border border-[var(--border-hairline)] shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-500"
                 >
                   {t("common:cancel")}
                 </button>
