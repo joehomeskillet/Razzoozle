@@ -658,11 +658,32 @@ describe("attachGardenPixiApplication", () => {
     dispose()
   })
 
-  it("passes the actual devicePixelRatio through as resolution (WP3 / FB-HUD-WP3)", async () => {
+  it("passes devicePixelRatio 2 through as resolution unchanged (V3 DPR, no regression)", async () => {
+    const browser = createBrowserFake({ devicePixelRatio: 2 })
+    const createApplication = vi.fn(async () => createAppFake().app)
+
+    const { dispose } = await attachGardenPixiApplication(
+      createCanvasFake(),
+      {
+        createApplication,
+        createScene: () => createEmptyGardenScene(),
+        background: TEST_CANVAS_BACKGROUND,
+      },
+      browser.environment,
+    )
+
+    expect(createApplication).toHaveBeenCalledWith(
+      expect.objectContaining({ resolution: 2 }),
+    )
+    dispose()
+  })
+
+  it("passes the actual devicePixelRatio through as resolution up to the DPR-3 cap (WP3 / FB-HUD-WP3, V3 DPR)", async () => {
     // WP3 (FB-HUD-WP3): DPR is no longer clamped to 2. The backing store must
     // match the device pixel grid (DPR 1/2/3+) so the browser compositor does
     // not bilinear-upscale the canvas and re-introduce blur on high-DPR
-    // beamers / phones.
+    // beamers / phones. V3 DPR: DPR 3 stays uncapped (default `maxDpr` is 3),
+    // so this WP3 fix is preserved.
     const browser = createBrowserFake({ devicePixelRatio: 3 })
     const createApplication = vi.fn(async () => createAppFake().app)
 
@@ -678,6 +699,47 @@ describe("attachGardenPixiApplication", () => {
 
     expect(createApplication).toHaveBeenCalledWith(
       expect.objectContaining({ resolution: 3 }),
+    )
+    dispose()
+  })
+
+  it("caps devicePixelRatio 4 down to resolution 3 by default (V3 DPR cap)", async () => {
+    const browser = createBrowserFake({ devicePixelRatio: 4 })
+    const createApplication = vi.fn(async () => createAppFake().app)
+
+    const { dispose } = await attachGardenPixiApplication(
+      createCanvasFake(),
+      {
+        createApplication,
+        createScene: () => createEmptyGardenScene(),
+        background: TEST_CANVAS_BACKGROUND,
+      },
+      browser.environment,
+    )
+
+    expect(createApplication).toHaveBeenCalledWith(
+      expect.objectContaining({ resolution: 3 }),
+    )
+    dispose()
+  })
+
+  it("honours a host-supplied maxDpr override (V3 DPR)", async () => {
+    const browser = createBrowserFake({ devicePixelRatio: 4 })
+    const createApplication = vi.fn(async () => createAppFake().app)
+
+    const { dispose } = await attachGardenPixiApplication(
+      createCanvasFake(),
+      {
+        createApplication,
+        createScene: () => createEmptyGardenScene(),
+        background: TEST_CANVAS_BACKGROUND,
+        maxDpr: 2,
+      },
+      browser.environment,
+    )
+
+    expect(createApplication).toHaveBeenCalledWith(
+      expect.objectContaining({ resolution: 2 }),
     )
     dispose()
   })
