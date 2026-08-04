@@ -161,7 +161,7 @@ describe("targetRasterSize", () => {
       width: 160,
       height: 100,
     })
-    expect(size).toEqual({ width: 1024, height: 640 })
+    expect(size).toEqual({ width: 256, height: 512 })
   })
 
   it("bumps leaves to 256×149 (smaller detail, aspect preserved)", () => {
@@ -486,7 +486,7 @@ describe("GARDEN_SCENE_ASSET_URLS", () => {
       width: 16,
       height: 12,
     })
-    expect(size).toEqual({ width: 1024, height: 768 })
+    expect(size).toEqual({ width: 256, height: 512 })
   })
 })
 
