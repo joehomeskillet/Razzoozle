@@ -1,23 +1,13 @@
 /**
  * SkeletonPlantView.ts — Pixi view for the deterministic skeleton-rig team
  * plant (docs/sdd/flower-battle-plant-render-contract.md, Module 2). Reads
- * `buildPlantSkeleton` (…plant-skeleton-contract.md) for *where* parts sit
- * and the `plant-parts` path generators for *how* they look, then draws
- * both with plain Pixi `Graphics`.
+ * `buildPlantSkeleton` for *where* parts sit and the `plant-parts` path
+ * generators for *how* they look, then draws both with plain Pixi Graphics.
+ * Public API mirrors `AssetPlantView`. Motion ported from there.
  *
- * Public API mirrors `AssetPlantView` on purpose (small GardenScene swap).
- * Motion mechanics — the ~520ms overshoot-ease stage transition, the idle
- * sway via `computeFlowerRigIdleSway`, and `reducedMotion` — are ported from
- * `AssetPlantView`, not reinvented; only the drawing path differs.
- *
- * Coordinates: both contracts use +y-UP local/skeleton space, origin at the
- * plant base. Pixi is +y-DOWN. Every point reaching a `Graphics` call here
- * has already gone through that one flip (see `transformPoint`/`fillPolygon`).
- *
- * Exactly one `Graphics` per part group (never one per leaf); redrawn only
- * when geometry actually changes (construction, or mid stage-transition).
- * Idle sway is a per-frame `rotation` on already-drawn Graphics — a
- * transform, never a redraw.
+ * Coordinates: skeleton/+y-UP local, origin at plant base; Pixi is +y-DOWN.
+ * One Graphics per part group; redrawn only when geometry changes. Idle
+ * sway is a per-frame rotation on drawn Graphics — a transform, never a redraw.
  */
 
 import { Container, Graphics } from "pixi.js"
@@ -40,16 +30,19 @@ const POT_INSERTION_PX = 6 // stem sinks slightly into the pot rim
 const LEAF_LENGTH_RATIO = 0.18
 const BLOOM_RADIUS_RATIO = 0.14
 const STEM_MIN_WIDTH_PX = 1
-const SHADE_ALPHA = 0.22
+// Rule 3: stem must read as 1/6–1/10 of bloom diameter. Bloom diameter
+// = 2 * maxHeight * BLOOM_RADIUS_RATIO; 3.2× lands in the visual sweet spot.
+const STEM_WIDTH_MULTIPLIER = 3.2
+// Rule 1: contour 5–8% of object width, constant (NOT scaled by part
+// thickness) so thin stem and big bloom both read at the same px.
+const CONTOUR_WIDTH_PX = 6
+const DETAIL_CONTOUR_RATIO = 0.72 // 65–80% of outer contour (rule 1)
 const DETAIL_ALPHA = 0.55
+const SHADE_ALPHA = 1.0 // shade is its own HSL-derived color, not an alpha tint
 
-/**
- * Pixi-y offset of the pot foot relative to the shared plant/plot anchor.
- * The procedural pot hangs DOWN from the anchor (rim at `POT_INSERTION_PX`,
- * foot further down by pot height). Soil contact shadows and similar ground
- * cues must use this offset — not the raw anchor y — so they sit under the
- * pot base rather than cutting across the pot body at rim height.
- */
+/** Pixi-y offset of the pot foot from the shared plant/plot anchor. The
+ *  procedural pot hangs DOWN (rim at POT_INSERTION_PX, foot further down by
+ *  pot height) — soil-contact shadows must use this offset, not raw anchor y. */
 export function potFootOffset(maxHeight: number = DEFAULT_MAX_HEIGHT): number {
   return POT_INSERTION_PX + maxHeight * POT_WIDTH_RATIO * POT_HEIGHT_RATIO
 }
@@ -60,21 +53,17 @@ const TRANSITION_DURATION_MS = 520
 const TRANSITION_RATE_PER_TICK = 1 / (TRANSITION_DURATION_MS * (TICKER_BASELINE_FPS / 1000))
 const TRANSITION_BACK_C1 = 1.70158
 const TRANSITION_OVERSHOOT_MAX = 1.06
-
-/** Overshoot-ease with a hard cap — the "spring" stage-change curve. */
-function easeOutBackClamped(t: number): number {
-  const u = Math.min(1, Math.max(0, t))
-  const c3 = TRANSITION_BACK_C1 + 1
-  const x = u - 1
-  const eased = 1 + c3 * x * x * x + TRANSITION_BACK_C1 * x * x
-  return Math.min(TRANSITION_OVERSHOOT_MAX, eased)
-}
-
 const IDLE_SWAY_TARGET_PERIOD_SECONDS = 3.5
 const IDLE_SWAY_TIME_SCALE =
   1 / (FLOWER_RIG_IDLE_SWAY.components[0].frequencyHz * IDLE_SWAY_TARGET_PERIOD_SECONDS)
 const ROTATION_SWAY_MAX_RAD = 0.045
 const BLOOM_SWAY_LAG_SECONDS = 0.15 // bloom samples the signal slightly in the past
+
+/** Overshoot-ease with a hard cap — the "spring" stage-change curve. */
+function easeOutBackClamped(t: number): number {
+  const u = Math.min(1, Math.max(0, t)), c3 = TRANSITION_BACK_C1 + 1, x = u - 1
+  return Math.min(TRANSITION_OVERSHOOT_MAX, 1 + c3 * x * x * x + TRANSITION_BACK_C1 * x * x)
+}
 
 export interface SkeletonPlantViewOptions {
   seed: number
@@ -91,15 +80,10 @@ interface Vec2 { x: number; y: number }
 /** Attach-point + orientation for placing a `plant-parts` shape in world space. */
 interface PartTransform { attachX: number; attachY: number; angle: number; scale: number }
 
-/**
- * Local `plant-parts` point (+y-up) → final Pixi (+y-down) point: scale,
- * rotate (Pixi rotation is clockwise-positive on screen — exactly what the
- * skeleton contract's `angle` means), then translate by the flipped attach
- * point.
- */
+/** Local `plant-parts` point (+y-up) → Pixi (+y-down): scale, rotate (Pixi
+ *  rotation is CW-positive on screen — the skeleton's `angle`), translate. */
 function transformPoint(x: number, y: number, t: PartTransform): Vec2 {
-  const cos = Math.cos(t.angle)
-  const sin = Math.sin(t.angle)
+  const cos = Math.cos(t.angle), sin = Math.sin(t.angle)
   return {
     x: t.attachX + t.scale * (x * cos + y * sin),
     y: -t.attachY + t.scale * (x * sin - y * cos),
@@ -109,13 +93,10 @@ function transformPoint(x: number, y: number, t: PartTransform): Vec2 {
 function transformPath(cmds: readonly PathCommand[], t: PartTransform): PathCommand[] {
   return cmds.map((cmd) => {
     if (cmd.c === "Z") return cmd
-    if (cmd.c === "Q") {
-      const c1 = transformPoint(cmd.cx, cmd.cy, t)
-      const p = transformPoint(cmd.x, cmd.y, t)
-      return { c: "Q", cx: c1.x, cy: c1.y, x: p.x, y: p.y }
-    }
     const p = transformPoint(cmd.x, cmd.y, t)
-    return { c: cmd.c, x: p.x, y: p.y }
+    if (cmd.c !== "Q") return { c: cmd.c, x: p.x, y: p.y }
+    const c1 = transformPoint(cmd.cx, cmd.cy, t)
+    return { c: "Q", cx: c1.x, cy: c1.y, x: p.x, y: p.y }
   })
 }
 
@@ -128,7 +109,37 @@ function tracePath(g: Graphics, cmds: readonly PathCommand[]): void {
   }
 }
 
-/** Draws one `plant-parts` shape: fill, optional shade, optional detail lines. */
+/** RGB → HSL → RGB with rule-4 cel-shade (hue+7.5°, sat+12.5%, light−20% — midpoints of +5..10° / +10..15% / −15..25%). */
+function deriveShadeColor(fillColor: number): number {
+  const r = (fillColor >> 16) & 0xff, g = (fillColor >> 8) & 0xff, b = fillColor & 0xff
+  const rn = r / 255, gn = g / 255, bn = b / 255
+  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn)
+  const l0 = (max + min) / 2
+  let h = 0, s = 0
+  if (max !== min) {
+    const d = max - min
+    s = l0 > 0.5 ? d / (2 - max - min) : d / (max + min)
+    h = max === rn ? (gn - bn) / d + (gn < bn ? 6 : 0)
+      : max === gn ? (bn - rn) / d + 2
+      : (rn - gn) / d + 4
+    h /= 6
+  }
+  const h2 = (h + 7.5 / 360 + 1) % 1, s2 = Math.min(1, s + 0.125), l2 = Math.max(0, l0 - 0.20)
+  const q = l2 < 0.5 ? l2 * (1 + s2) : l2 + s2 - l2 * s2, p = 2 * l2 - q
+  const hue2rgb = (t: number): number => {
+    t = (t + 1) % 1
+    return t < 1 / 6 ? p + (q - p) * 6 * t
+      : t < 1 / 2 ? q
+      : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6
+      : p
+  }
+  const nr = Math.round(hue2rgb(h2 + 1 / 3) * 255)
+  const ng = Math.round(hue2rgb(h2) * 255)
+  const nb = Math.round(hue2rgb(h2 - 1 / 3) * 255)
+  return ((nr & 0xff) << 16) | ((ng & 0xff) << 8) | (nb & 0xff)
+}
+
+/** Draws one `plant-parts` shape: fill, cel-shade, contour, optional detail lines. */
 function drawPart(
   g: Graphics, paths: PartPaths, t: PartTransform, fillColor: number, inkColor: number,
 ): void {
@@ -136,18 +147,23 @@ function drawPart(
   if (fill.length > 0) {
     tracePath(g, fill)
     g.fill({ color: fillColor })
+    // Retrace before stroke so the contour is its own active path (works
+    // across PixiJS versions regardless of fill→stroke path-consumption
+    // behavior). Same shape, drawn as a stroke after the fill — rule 1.
+    tracePath(g, fill)
+    g.stroke({ color: inkColor, width: CONTOUR_WIDTH_PX, alpha: 1, cap: "round", join: "round" })
   }
   const shade = transformPath(paths.shade, t)
   if (shade.length > 0) {
     tracePath(g, shade)
-    g.fill({ color: inkColor, alpha: SHADE_ALPHA })
+    g.fill({ color: deriveShadeColor(fillColor), alpha: SHADE_ALPHA })
   }
-  const strokeWidth = Math.max(1, 1.5 * t.scale)
+  const detailWidth = Math.max(1, CONTOUR_WIDTH_PX * DETAIL_CONTOUR_RATIO)
   for (const detail of paths.detail) {
     const line = transformPath(detail, t)
     if (line.length === 0) continue
     tracePath(g, line)
-    g.stroke({ color: inkColor, width: strokeWidth, alpha: DETAIL_ALPHA })
+    g.stroke({ color: inkColor, width: detailWidth, alpha: DETAIL_ALPHA })
   }
 }
 
@@ -156,12 +172,10 @@ function derivePartSeed(baseSeed: number, id: string): number {
   return Math.floor(createSeededRandom(`${baseSeed}:${id}`)() * 0x7fffffff)
 }
 
-/**
- * One tapered ribbon polygon (absolute skeleton-space, +y up) for a whole
- * branch. Segment widths only give the width at each segment's UPPER end, so
- * the branch's lowest vertex reuses its first segment's width — adjacent
- * segments are short enough that this reads as a smooth taper, not a step.
- */
+/** One tapered ribbon polygon (+y up) for a whole branch. Segment widths give
+ *  the width at each segment's UPPER end — the lowest vertex reuses its first
+ *  segment's width; adjacent segments are short enough that this reads as a
+ *  smooth taper. Multiplied by STEM_WIDTH_MULTIPLIER (rule 3). */
 function buildStemRibbon(branch: PlantBranch): Vec2[] | null {
   const segments = branch.segments
   if (segments.length === 0) return null
@@ -179,7 +193,7 @@ function buildStemRibbon(branch: PlantBranch): Vec2[] | null {
     const len = Math.hypot(next.x - prev.x, next.y - prev.y) || 1
     const nx = -(next.y - prev.y) / len
     const ny = (next.x - prev.x) / len
-    const halfWidth = Math.max(STEM_MIN_WIDTH_PX, widths[i]) / 2
+    const halfWidth = Math.max(STEM_MIN_WIDTH_PX, widths[i] * STEM_WIDTH_MULTIPLIER) / 2
     const v = verts[i]
     left.push({ x: v.x + nx * halfWidth, y: v.y + ny * halfWidth })
     right.push({ x: v.x - nx * halfWidth, y: v.y - ny * halfWidth })
@@ -187,13 +201,19 @@ function buildStemRibbon(branch: PlantBranch): Vec2[] | null {
   return [...left, ...right.reverse()]
 }
 
-/** Fills one absolute-space (+y-up) polygon after flipping it into Pixi space. */
-function fillPolygon(g: Graphics, points: readonly Vec2[], color: number): void {
+/** Fills one absolute-space (+y-up) polygon after flipping it into Pixi space,
+ *  then strokes the same path with the shared contour (rule 1). */
+function fillPolygon(
+  g: Graphics, points: readonly Vec2[], color: number, inkColor: number,
+): void {
   if (points.length < 3) return
-  g.moveTo(points[0].x, -points[0].y)
-  for (let i = 1; i < points.length; i++) g.lineTo(points[i].x, -points[i].y)
-  g.closePath()
-  g.fill({ color })
+  for (let pass = 0; pass < 2; pass++) {
+    g.moveTo(points[0].x, -points[0].y)
+    for (let i = 1; i < points.length; i++) g.lineTo(points[i].x, -points[i].y)
+    g.closePath()
+    if (pass === 0) g.fill({ color })
+    else g.stroke({ color: inkColor, width: CONTOUR_WIDTH_PX, alpha: 1, cap: "round", join: "round" })
+  }
 }
 
 function makeGraphics(label: string): Graphics {
@@ -213,7 +233,6 @@ export class SkeletonPlantView {
   private readonly potGfx = makeGraphics("plant-pot")
   private readonly frontLeavesGfx = makeGraphics("plant-leaves-front")
   private readonly bloomsGfx = makeGraphics("plant-blooms")
-
   private readonly seed: number
   private readonly bloomTint: number
   private readonly palette: SkeletonPlantViewOptions["palette"]
@@ -223,11 +242,11 @@ export class SkeletonPlantView {
   private readonly swayPhase: number
 
   private growthStage = 0
-  private fromGrowth = 0 // growth fraction the current transition started from
-  private toGrowth = 0 // growth fraction the current transition is headed to
+  private fromGrowth = 0 // growth fraction the transition started from
+  private toGrowth = 0 // growth fraction the transition is headed to
   private currentGrowth = 0 // growth fraction actually rendered right now
   private transitionT = 1 // 0..1, 1 = settled
-  private elapsed = 0 // idle-sway clock, seconds; keeps advancing while invisible
+  private elapsed = 0 // idle-sway clock, seconds; advances while invisible
 
   constructor(options: SkeletonPlantViewOptions) {
     this.seed = Number.isFinite(options.seed) ? Math.trunc(options.seed) : 0
@@ -237,30 +256,20 @@ export class SkeletonPlantView {
     this.maxWidth = options.maxWidth
     this.reducedMotion = options.reducedMotion ?? false
     this.swayPhase = options.swayPhase ?? 0
-
     this.root.label = options.label ?? "skeleton-plant"
     this.root.addChild(
       this.potShadowGfx, this.soilContactGfx, this.backLeavesGfx, this.stemGfx,
       this.potGfx, this.frontLeavesGfx, this.bloomsGfx,
     )
-
     this.drawPot()
     this.rebuildFoliage()
   }
 
-  getGrowthStage(): number {
-    return this.growthStage
-  }
+  getGrowthStage(): number { return this.growthStage }
 
-  /**
-   * True once the current stage's overshoot-ease transition has fully
-   * settled. Used by `GardenScene.arePlantTransitionsSettled()` (screenshot
-   * gates, dev preview) — the geometric analogue of AssetPlantView's
-   * sprite-alpha crossfade check, since this view never fades a Sprite.
-   */
-  isTransitionSettled(): boolean {
-    return this.transitionT >= 1
-  }
+  /** True once the stage's overshoot-ease transition settled. Used by
+   *  GardenScene.arePlantTransitionsSettled() (screenshot gates). */
+  isTransitionSettled(): boolean { return this.transitionT >= 1 }
 
   setGrowthStage(stage: number): void {
     const next = Math.min(MAX_GROWTH, Math.max(0, Math.floor(stage)))
@@ -285,9 +294,7 @@ export class SkeletonPlantView {
     this.applySway()
   }
 
-  destroy(): void {
-    this.root.destroy({ children: true })
-  }
+  destroy(): void { this.root.destroy({ children: true }) }
 
   private updatePotVisibility(): void {
     const visible = this.growthStage > 0
@@ -298,42 +305,35 @@ export class SkeletonPlantView {
 
   /** Drawn once at construction — the pot never scales with growth. */
   private drawPot(): void {
-    const width = this.maxHeight * POT_WIDTH_RATIO
-    const height = width * POT_HEIGHT_RATIO
-    const paths = buildPotPath({ width, height, seed: derivePartSeed(this.seed, "pot") })
-    const transform: PartTransform = { attachX: 0, attachY: -POT_INSERTION_PX, angle: 0, scale: 1 }
-    drawPart(this.potGfx, paths, transform, this.palette.pot, this.palette.ink)
-
+    const width = this.maxHeight * POT_WIDTH_RATIO, height = width * POT_HEIGHT_RATIO
+    drawPart(this.potGfx, buildPotPath({ width, height, seed: derivePartSeed(this.seed, "pot") }),
+      { attachX: 0, attachY: -POT_INSERTION_PX, angle: 0, scale: 1 },
+      this.palette.pot, this.palette.ink)
     this.potShadowGfx.clear()
-    const shadowWidth = width * 0.92
-    this.potShadowGfx.ellipse(0, POT_INSERTION_PX + height * 0.94, shadowWidth, shadowWidth * 0.22)
+    this.potShadowGfx.ellipse(0, POT_INSERTION_PX + height * 0.94, width * 0.92, width * 0.92 * 0.22)
     this.potShadowGfx.fill({ color: this.palette.ink, alpha: 0.16 })
-
-    this.soilContactGfx.clear()
     const contactWidth = width * 0.3
+    this.soilContactGfx.clear()
     this.soilContactGfx.ellipse(0, POT_INSERTION_PX * 0.4, contactWidth, contactWidth * 0.35)
     this.soilContactGfx.fill({ color: this.palette.ink, alpha: 0.12 })
-
     this.updatePotVisibility()
   }
 
   private rebuildFoliage(): void {
     const ease = this.reducedMotion ? 1 : easeOutBackClamped(this.transitionT)
-    const growth = this.fromGrowth + (this.toGrowth - this.fromGrowth) * ease
-    this.currentGrowth = growth
+    this.currentGrowth = this.fromGrowth + (this.toGrowth - this.fromGrowth) * ease
     const skeleton = buildPlantSkeleton({
-      seed: this.seed, growth, maxHeight: this.maxHeight, maxWidth: this.maxWidth,
+      seed: this.seed, growth: this.currentGrowth,
+      maxHeight: this.maxHeight, maxWidth: this.maxWidth,
     })
-    this.drawStem(skeleton)
-    this.drawLeaves(skeleton)
-    this.drawBlooms(skeleton)
+    this.drawStem(skeleton); this.drawLeaves(skeleton); this.drawBlooms(skeleton)
   }
 
   private drawStem(skeleton: PlantSkeleton): void {
     this.stemGfx.clear()
     for (const branch of skeleton.branches) {
       const ribbon = buildStemRibbon(branch)
-      if (ribbon) fillPolygon(this.stemGfx, ribbon, this.palette.stem)
+      if (ribbon) fillPolygon(this.stemGfx, ribbon, this.palette.stem, this.palette.ink)
     }
   }
 
@@ -371,31 +371,26 @@ export class SkeletonPlantView {
     }
   }
 
-  /**
-   * Pure transform, never a redraw. Stem + leaves rotate around the plant's
-   * own foot point (their geometry is baked in absolute skeleton
-   * coordinates, so rotating the Graphics rotates around (0,0)) — that alone
-   * gives "calm at the foot, strongest at the tip" for free, since
-   * displacement from a pivot scales with distance from it. The bloom
-   * samples the same signal slightly in the past for a light lag.
-   */
+  /** Pure transform, never a redraw. Stem + leaves rotate around (0,0),
+   *  giving "calm at the foot, strongest at the tip" since displacement
+   *  scales with distance from the pivot. */
   private applySway(): void {
     if (this.reducedMotion) return
-    const amplitude = 0.4 + 0.6 * this.currentGrowth
-    const bodyAngle = this.sampleSwayAngle(this.elapsed) * amplitude
-    const bloomAngle = this.sampleSwayAngle(this.elapsed - BLOOM_SWAY_LAG_SECONDS) * amplitude
-    this.backLeavesGfx.rotation = bodyAngle
-    this.stemGfx.rotation = bodyAngle
-    this.frontLeavesGfx.rotation = bodyAngle
-    this.bloomsGfx.rotation = bloomAngle
+    const amp = 0.4 + 0.6 * this.currentGrowth
+    const body = this.sampleSwayAngle(this.elapsed) * amp
+    const bloom = this.sampleSwayAngle(this.elapsed - BLOOM_SWAY_LAG_SECONDS) * amp
+    this.backLeavesGfx.rotation = body
+    this.stemGfx.rotation = body
+    this.frontLeavesGfx.rotation = body
+    this.bloomsGfx.rotation = bloom
   }
 
   private sampleSwayAngle(elapsedSeconds: number): number {
-    const swayTimeMs = (elapsedSeconds + this.swayPhase) * 1000 * IDLE_SWAY_TIME_SCALE
-    const sway = computeFlowerRigIdleSway(swayTimeMs)
-    // Recover the shared [-1, 1] base signal from the rig's head bone (same trick as AssetPlantView).
-    const headSwayMax = FLOWER_RIG_IDLE_SWAY.boneAmplitudes[3] * FLOWER_RIG_IDLE_SWAY.segmentDamping[3]
-    const rawSignal = headSwayMax > 0 ? sway[3] / headSwayMax : 0
-    return Math.max(-1, Math.min(1, rawSignal)) * ROTATION_SWAY_MAX_RAD
+    const ms = (elapsedSeconds + this.swayPhase) * 1000 * IDLE_SWAY_TIME_SCALE
+    const sway = computeFlowerRigIdleSway(ms)
+    // Recover the [-1, 1] base signal from the rig's head bone (same as AssetPlantView).
+    const headMax = FLOWER_RIG_IDLE_SWAY.boneAmplitudes[3] * FLOWER_RIG_IDLE_SWAY.segmentDamping[3]
+    const raw = headMax > 0 ? sway[3] / headMax : 0
+    return Math.max(-1, Math.min(1, raw)) * ROTATION_SWAY_MAX_RAD
   }
 }

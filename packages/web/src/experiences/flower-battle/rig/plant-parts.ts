@@ -4,17 +4,10 @@
  * Pure, no pixi/DOM/colors — only *how* a leaf/bloom/pot outline looks, in
  * local coordinates with the origin at that part's attach point, +y up.
  *
- * Shared trick: every generator first builds its geometry from seed-only
- * "shape DNA" (fixed once the seed is fixed, independent of droop/openness),
- * then applies a single continuous transform driven by droop/openness. That
- * makes the 0.01-step / 4%-of-base-size continuity rule hold structurally —
- * no branching on droop/openness ever changes point count or ordering, only
- * coordinates move, and every move is bounded by construction.
- *
- * Outlines are built with a quadratic "through-point" technique: each vertex
- * acts as a Bezier control point, curve endpoints sit at the midpoints
- * between consecutive vertices. That yields soft, organic, never-perfectly-
- * circular/axis-symmetric silhouettes without needing more path commands.
+ * Each generator builds geometry from seed-only "shape DNA" (fixed once
+ * the seed is fixed), then applies a continuous transform driven by
+ * droop/openness — so the 0.01-step / 4%-of-base-size continuity rule
+ * holds. Outlines use a "through-point" technique.
  */
 
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
@@ -71,8 +64,7 @@ function sanitizeNumber(v: number | undefined, fallback: number, min: number, ma
 const clamp01 = (v: number | undefined): number => sanitizeNumber(v, 0, 0, 1)
 const midpoint = (a: Vec2, b: Vec2): Vec2 => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 const rotate = (p: Vec2, theta: number): Vec2 => {
-  const s = Math.sin(theta)
-  const c = Math.cos(theta)
+  const s = Math.sin(theta), c = Math.cos(theta)
   return { x: p.x * c - p.y * s, y: p.x * s + p.y * c }
 }
 
@@ -109,11 +101,11 @@ function rotatePaths(paths: PartPaths, theta: number): PartPaths {
 }
 
 /**
- * Blade: a quadratic spine from the attach point (0,0) to a tip, offset by a
- * sine-tapered half-width to left/right (organic, never mirror-symmetric).
- * Droop rotates the whole blade rigidly around (0,0) — cheap, and since the
- * farthest point sits at radius ≈ length, a 0.01 droop step moves it by at
- * most ≈ length * 2.1 * 0.01 ≈ 2.1% of length, safely under the 4% budget.
+ * Blade: quadratic spine (0,0) → tip, offset by a sine-tapered half-width
+ * (organic, never mirror-symmetric). Lower exponent → drop-shape profile;
+ * ±25% per-side jitter + sideAsym guarantee left/right edge divergence.
+ * Droop rotates rigidly around (0,0); a 0.01 step moves the farthest
+ * point ≈ 2.4% of length.
  */
 export function buildLeafPath(input: LeafPathInput): PartPaths {
   const length = sanitizeNumber(input.length, 40, 1, Number.MAX_SAFE_INTEGER)
@@ -123,9 +115,10 @@ export function buildLeafPath(input: LeafPathInput): PartPaths {
   const leanSign = rng() < 0.5 ? -1 : 1
   const ctrl: Vec2 = { x: leanSign * length * (0.05 + rng() * 0.08), y: length * (0.38 + rng() * 0.08) }
   const tip: Vec2 = { x: -leanSign * length * (0.03 + rng() * 0.06), y: length }
-  const halfWidth = length * (0.16 + rng() * 0.07)
-  const jitterL = 0.85 + rng() * 0.3
-  const jitterR = 0.85 + rng() * 0.3
+  const halfWidth = length * (0.18 + rng() * 0.07)
+  const jitterL = 0.75 + rng() * 0.5
+  const jitterR = 0.75 + rng() * 0.5
+  const sideAsym = (rng() - 0.5) * length * 0.06
   const theta = (rng() < 0.5 ? -1 : 1) * droop * 2.1
 
   const spine = (t: number): Vec2 => {
@@ -136,16 +129,18 @@ export function buildLeafPath(input: LeafPathInput): PartPaths {
     x: 2 * (1 - t) * ctrl.x + 2 * t * (tip.x - ctrl.x),
     y: 2 * (1 - t) * ctrl.y + 2 * t * (tip.y - ctrl.y),
   })
-  const halfW = (t: number): number => halfWidth * Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, t))), 0.75)
+  const halfW = (t: number): number => halfWidth * Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, t))), 0.55)
   const edgePoint = (t: number, side: 1 | -1, jitter: number): Vec2 => {
     const s = spine(t)
     const tan = tangent(t)
     const tanLen = Math.hypot(tan.x, tan.y) || 1
     const w = halfW(t) * jitter
-    return { x: s.x + (-tan.y / tanLen) * side * w, y: s.y + (tan.x / tanLen) * side * w }
+    const dx = (-tan.y / tanLen) * side * w + side * sideAsym
+    const dy = (tan.x / tanLen) * side * w
+    return { x: s.x + dx, y: s.y + dy }
   }
 
-  const samples = [0.18, 0.4, 0.62, 0.82]
+  const samples = [0.16, 0.34, 0.5, 0.66, 0.84]
   const leftEdge = samples.map((t) => edgePoint(t, 1, jitterL))
   const rightEdge = [...samples].reverse().map((t) => edgePoint(t, -1, jitterR))
   const ring = [...leftEdge, tip, ...rightEdge]
@@ -179,12 +174,11 @@ export function buildLeafPath(input: LeafPathInput): PartPaths {
 }
 
 /**
- * Flower disc, origin at its own centre. `openness = 0` is a rounded bud —
- * tip radius and valley (between-petal) radius are equal, so the lobed
- * outline degenerates to one soft blob, not a zero-size point. As openness
- * grows, tip radius grows toward `radius` and valleys pull inward, carving
- * distinct petals. Both radii are smoothstep/linear in openness with bounded
- * slope, so a 0.01 step moves any point by well under 4% of `radius`.
+ * Flower disc, origin at its own centre. `openness = 0` is a rounded bud
+ * (tip/valley radii equal → soft blob, never zero). Each petal contributes
+ * FOUR ring points — tip + shoulder right + valley + shoulder left of next
+ * petal — soft Bezier petal, not a star tip. Per-side shoulder jitters
+ * diverge (15–30% asymmetry).
  */
 export function buildBloomPath(input: BloomPathInput): PartPaths {
   const radius = sanitizeNumber(input.radius, 30, 1, Number.MAX_SAFE_INTEGER)
@@ -193,14 +187,18 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
   const rng = createSeededRandom(Number.isFinite(input.seed) ? Math.trunc(input.seed) : 0)
 
   const BUD_FRAC = 0.38
-  const openT = openness * openness * (3 - 2 * openness) // smoothstep
+  const openT = openness * openness * (3 - 2 * openness)
   const tipBase = radius * (BUD_FRAC + (1 - BUD_FRAC) * openT)
   const valleyBase = tipBase * (1 - openness * 0.58)
 
   const lobes = Array.from({ length: petalCount }, () => ({
     angleJitter: (rng() - 0.5) * ((Math.PI / petalCount) * 0.5),
-    radiusJitter: 0.86 + rng() * 0.28,
-    valleyJitter: 0.86 + rng() * 0.28,
+    tipJitter: 0.85 + rng() * 0.4,
+    valleyJitter: 0.85 + rng() * 0.4,
+    shoulderLJitter: 0.75 + rng() * 0.5,
+    shoulderRJitter: 0.75 + rng() * 0.5,
+    shoulderLAngle: 0.25 + rng() * 0.15,
+    shoulderRAngle: 0.25 + rng() * 0.15,
     curl: (rng() - 0.5) * radius * 0.12,
   }))
 
@@ -208,12 +206,22 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
   for (let i = 0; i < petalCount; i++) {
     const lobe = lobes[i]
     const next = lobes[(i + 1) % petalCount]
+    const prev = lobes[(i - 1 + petalCount) % petalCount]
+    const halfStep = Math.PI / petalCount
     const tipAngle = (i / petalCount) * Math.PI * 2 + lobe.angleJitter
-    const tipR = tipBase * lobe.radiusJitter
-    points.push({ x: Math.sin(tipAngle) * tipR + lobe.curl, y: Math.cos(tipAngle) * tipR })
-    const valleyAngle = ((i + 0.5) / petalCount) * Math.PI * 2 + (lobe.angleJitter + next.angleJitter) / 2
+    const valleyAngle = ((i + 0.5) / petalCount) * Math.PI * 2
+      + (lobe.angleJitter + next.angleJitter) / 2
+    const tipR = tipBase * lobe.tipJitter
     const valleyR = valleyBase * ((lobe.valleyJitter + next.valleyJitter) / 2)
+    const sRA = tipAngle - halfStep * lobe.shoulderRAngle
+    const sR_r = ((tipR * (1 - lobe.shoulderRAngle * 0.6) + valleyR) / 2) * lobe.shoulderRJitter
+    const sLA = tipAngle + halfStep * lobe.shoulderLAngle
+    const sL_r = ((tipR * (1 - lobe.shoulderLAngle * 0.6)
+      + valleyBase * ((prev.valleyJitter + lobe.valleyJitter) / 2)) / 2) * lobe.shoulderLJitter
+    points.push({ x: Math.sin(tipAngle) * tipR + lobe.curl, y: Math.cos(tipAngle) * tipR })
+    points.push({ x: Math.sin(sRA) * sR_r, y: Math.cos(sRA) * sR_r })
     points.push({ x: Math.sin(valleyAngle) * valleyR, y: Math.cos(valleyAngle) * valleyR })
+    points.push({ x: Math.sin(sLA) * sL_r, y: Math.cos(sLA) * sL_r })
   }
   const fill = smoothClosedLoop(points)
 
@@ -242,10 +250,10 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
 }
 
 /**
- * Pot, origin at the rim/soil line where the stem meets it; the body hangs
- * below (-y) down to -height. Rim and base half-widths get independent
- * left/right jitter so the taper is never a symmetric cone, and a small
- * outward belly plus the through-point smoothing keep the silhouette soft.
+ * Pot, origin at the rim/soil line where the stem meets it; body hangs
+ * below (-y) down to -height. Rim/base half-widths get independent L/R
+ * jitter (never a symmetric cone); small outward belly + through-point
+ * smoothing keep the silhouette soft.
  */
 export function buildPotPath(input: PotPathInput): PartPaths {
   const width = sanitizeNumber(input.width, 60, 1, Number.MAX_SAFE_INTEGER)
