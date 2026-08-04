@@ -378,6 +378,18 @@ export const BUTTERFLY_FLAP_SPEED_MULT = 2.0
 export const BUTTERFLY_BOB_AMP = 12.0
 
 /**
+ * FU-Q perf: max live Bezier segments retained per butterfly slot
+ * (`ButterflySlot.segments`). Only the most recent segment is ever
+ * read by `updateSlot()` — the history existed purely for the C1
+ * continuity test seam. Uncapped, `segments` grew by one entry every
+ * `BUTTERFLY_SEGMENT_DURATION_RANGE` seconds for the life of the
+ * session (~O(session length) instead of O(1)). Capping to the last 2
+ * keeps the C1 continuity check (which compares the segment before
+ * and after a boundary crossing) working while bounding memory.
+ */
+export const BUTTERFLY_SEGMENT_HISTORY_DEPTH = 2
+
+/**
  * Gust-leaf linear drag coefficient (1/s). Applied as
  * `vy = vy * exp(-LEAF_DRAG_K * dt) + LEAF_GRAVITY * liftFactor * dt`
  * for the ballistic integration. FU-O physics redesign.
@@ -453,6 +465,20 @@ export const LEAF_FLIGHT_STUCK_DURATION = 2.0
 
 /** Number of wind-line Graphics mounted into the weather container. */
 export const WIND_LINE_COUNT = 6
+
+/**
+ * Wind-line pool size per quality tier — the wind-line subsystem was
+ * the only permanently-animated atmosphere layer with no quality gate
+ * (birds/motes/gust-leaves all scale via `BIRD_COUNTS`-style maps).
+ * `low`/`static` mirror `GUST_LEAF_COUNTS` (off) since the speed-lines
+ * are a pure decorative overlay, not core garden readability.
+ */
+export const WIND_LINE_COUNTS: Record<GardenRenderQuality, number> = {
+  high: WIND_LINE_COUNT,
+  medium: 4,
+  low: 0,
+  static: 0,
+}
 
 /** Cream-yellow color (AGY: matches the speed-line palette). */
 export const WIND_LINE_COLOR = 0xfff5d1
