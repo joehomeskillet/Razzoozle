@@ -22,7 +22,7 @@ import {
 } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import QuestionMarksField from "@razzoozle/web/features/submission/QuestionMarksField"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
-import defaultLogo from "@razzoozle/web/assets/logo.svg"
+import logoMark from "@razzoozle/web/assets/logo-mark.svg"
 import { motion, useReducedMotion } from "motion/react"
 import { useState } from "react"
 import toast from "react-hot-toast"
@@ -62,7 +62,7 @@ const SubmitBrand = () => {
     return <span className="truncate">{appTitle}</span>
   }
 
-  return <img src={defaultLogo} alt="logo" className="h-7 w-auto shrink-0" />
+  return <img src={logoMark} alt="logo" className="h-7 w-auto shrink-0" />
 }
 
 const SubmitInner = ({ onReset }: SubmitInnerProps) => {
