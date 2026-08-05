@@ -1,0 +1,266 @@
+/**
+ * Garden rabbit texture bake — sit + hop silhouettes.
+ *
+ * Architecture mirrors `GardenEggTextures.ts`: Canvas2D primary path with a
+ * `SKIP_CANVAS_BAKE` / buffer-fallback escape hatch for the vitest `node`
+ * environment (no `document`). Soft ellipse/bezier blobs only — no irregular
+ * polygon machinery (overkill for a bunny silhouette).
+ *
+ * Plant-style contour (Regel 1): fill, one flat lighter cel-shade patch
+ * (belly / ear-inner / tail), dark contour stroke ~6% of shape width.
+ * Colors come exclusively from `GardenPalette` fields (soil / cloud / ink).
+ *
+ * Bake at ~2× oversample of the final on-screen size so the contour stays
+ * crisp after `sprite.scale` divides it back down (same reasoning as
+ * `EGG_BAKE_WIDTH` / `EGG_BAKE_HEIGHT`).
+ */
+
+import { Texture, TextureSource } from "pixi.js"
+
+import type { GardenPalette } from "../gardenPalette"
+
+/**
+ * Test escape hatch: when running under the `node` vitest env (no
+ * `document` / Canvas2D), skip Canvas2D and synthesize from a deterministic
+ * per-pixel RGBA buffer.
+ */
+export const SKIP_CANVAS_BAKE =
+  typeof (globalThis as { __gardenRabbitSkipCanvas?: boolean })
+    .__gardenRabbitSkipCanvas === "boolean"
+    ? (globalThis as { __gardenRabbitSkipCanvas?: boolean })
+        .__gardenRabbitSkipCanvas === true
+    : typeof document === "undefined"
+
+/** Bake canvas size (px) — ~2× the ~48 logical-px on-screen rabbit. */
+export const RABBIT_BAKE_WIDTH = 96
+export const RABBIT_BAKE_HEIGHT = 96
+/** Final on-screen scale = 1 / oversample so bake 96 → ~48 logical px. */
+export const RABBIT_DISPLAY_SCALE = 0.62
+const OUTLINE_FRACTION = 0.06
+
+function hexToCssColor(n: number): string {
+  return `#${n.toString(16).padStart(6, "0")}`
+}
+
+/** Lighten a Pixi 0xRRGGBB color by blending each channel toward white. */
+function lightenColor(color: number, factor: number): number {
+  const red = Math.round(
+    ((color >> 16) & 0xff) + (255 - ((color >> 16) & 0xff)) * factor,
+  )
+  const green = Math.round(
+    ((color >> 8) & 0xff) + (255 - ((color >> 8) & 0xff)) * factor,
+  )
+  const blue = Math.round(
+    (color & 0xff) + (255 - (color & 0xff)) * factor,
+  )
+  return (red << 16) | (green << 8) | blue
+}
+
+interface RabbitTones {
+  fur: number
+  furLight: number
+  belly: number
+  ink: number
+}
+
+function tonesFromPalette(palette: GardenPalette): RabbitTones {
+  return {
+    fur: lightenColor(palette.soil, 0.1),
+    furLight: lightenColor(palette.soil, 0.35),
+    belly: palette.cloud,
+    ink: palette.ink,
+  }
+}
+
+function textureFromCanvas(canvas: HTMLCanvasElement): Texture {
+  try {
+    return Texture.from(canvas)
+  } catch (err) {
+    console.warn(
+      "[GardenRabbitTextures] Texture.from(canvas) failed, falling back:",
+      err,
+    )
+    return new Texture({
+      source: TextureSource.from({
+        resource: canvas,
+        width: canvas.width,
+        height: canvas.height,
+      }),
+    })
+  }
+}
+
+function bufferTexture(
+  w: number,
+  h: number,
+  pick: (x: number, y: number) => number,
+): Texture {
+  const buf = new Uint8Array(w * h * 4)
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const c = pick(x, y)
+      const i = (y * w + x) * 4
+      buf[i] = (c >> 16) & 0xff
+      buf[i + 1] = (c >> 8) & 0xff
+      buf[i + 2] = c & 0xff
+      buf[i + 3] = c === 0 ? 0 : 0xff
+    }
+  }
+  return new Texture({
+    source: TextureSource.from({ resource: buf, width: w, height: h }),
+  })
+}
+
+type EllipseSpec = {
+  cx: number
+  cy: number
+  rx: number
+  ry: number
+  color: number
+}
+
+function inEllipse(
+  x: number,
+  y: number,
+  e: EllipseSpec,
+): boolean {
+  const dx = (x - e.cx) / e.rx
+  const dy = (y - e.cy) / e.ry
+  return dx * dx + dy * dy <= 1
+}
+
+/**
+ * Soft distance-to-ellipse-edge in bake px — used by the buffer path to
+ * fake the Canvas2D contour stroke.
+ */
+function ellipseEdgeDist(
+  x: number,
+  y: number,
+  e: EllipseSpec,
+): number {
+  const dx = (x - e.cx) / e.rx
+  const dy = (y - e.cy) / e.ry
+  const r = Math.sqrt(dx * dx + dy * dy)
+  if (r > 1) return Number.POSITIVE_INFINITY
+  // Approximate outward-normal distance in bake px.
+  const nx = dx / (r || 1)
+  const ny = dy / (r || 1)
+  const edgeX = e.cx + nx * e.rx
+  const edgeY = e.cy + ny * e.ry
+  return Math.hypot(edgeX - x, edgeY - y)
+}
+
+function drawEllipses(
+  ctx: CanvasRenderingContext2D,
+  ellipses: readonly EllipseSpec[],
+  stroke: number,
+  lineWidth: number,
+): void {
+  for (const e of ellipses) {
+    ctx.beginPath()
+    ctx.ellipse(e.cx, e.cy, e.rx, e.ry, 0, 0, Math.PI * 2)
+    ctx.fillStyle = hexToCssColor(e.color)
+    ctx.fill()
+  }
+  ctx.lineJoin = "round"
+  ctx.lineCap = "round"
+  ctx.lineWidth = lineWidth
+  ctx.strokeStyle = hexToCssColor(stroke)
+  for (const e of ellipses) {
+    ctx.beginPath()
+    ctx.ellipse(e.cx, e.cy, e.rx, e.ry, 0, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+}
+
+function bufferFromEllipses(
+  ellipses: readonly EllipseSpec[],
+  ink: number,
+  lineWidth: number,
+): Texture {
+  const half = lineWidth / 2
+  return bufferTexture(RABBIT_BAKE_WIDTH, RABBIT_BAKE_HEIGHT, (x, y) => {
+    const px = x + 0.5
+    const py = y + 0.5
+    let fill = 0
+    let nearestEdge = Number.POSITIVE_INFINITY
+    for (const e of ellipses) {
+      if (inEllipse(px, py, e)) {
+        fill = e.color
+        nearestEdge = Math.min(nearestEdge, ellipseEdgeDist(px, py, e))
+      }
+    }
+    if (fill === 0) return 0
+    if (nearestEdge <= half) return ink
+    return fill
+  })
+}
+
+/** Sitting posture: rounded body + long upright ears + small round tail puff. */
+function sitEllipses(t: RabbitTones): EllipseSpec[] {
+  const W = RABBIT_BAKE_WIDTH
+  const H = RABBIT_BAKE_HEIGHT
+  return [
+    // Body blob (compact haunch)
+    { cx: W * 0.48, cy: H * 0.68, rx: W * 0.26, ry: H * 0.2, color: t.fur },
+    // Head — clearly separated above the body
+    { cx: W * 0.58, cy: H * 0.48, rx: W * 0.15, ry: H * 0.13, color: t.furLight },
+    // Long upright ears (the rabbit read depends on these)
+    { cx: W * 0.5, cy: H * 0.2, rx: W * 0.045, ry: H * 0.22, color: t.fur },
+    { cx: W * 0.66, cy: H * 0.18, rx: W * 0.045, ry: H * 0.24, color: t.fur },
+    // Ear inners (cloud) — lighter so ears stay readable
+    { cx: W * 0.5, cy: H * 0.22, rx: W * 0.022, ry: H * 0.14, color: t.belly },
+    { cx: W * 0.66, cy: H * 0.2, rx: W * 0.022, ry: H * 0.15, color: t.belly },
+    // Belly patch
+    { cx: W * 0.5, cy: H * 0.74, rx: W * 0.13, ry: H * 0.09, color: t.belly },
+    // Tail puff (rear)
+    { cx: W * 0.26, cy: H * 0.62, rx: W * 0.08, ry: H * 0.08, color: t.belly },
+  ]
+}
+
+/** Hop posture: body stretched/leaning, ears trailing back, same tail puff. */
+function hopEllipses(t: RabbitTones): EllipseSpec[] {
+  const W = RABBIT_BAKE_WIDTH
+  const H = RABBIT_BAKE_HEIGHT
+  return [
+    // Stretched body leaning into the hop (rightward)
+    { cx: W * 0.5, cy: H * 0.62, rx: W * 0.3, ry: H * 0.15, color: t.fur },
+    // Head forward
+    { cx: W * 0.74, cy: H * 0.5, rx: W * 0.13, ry: H * 0.11, color: t.furLight },
+    // Ears trailing back / tilted (still long — readable mid-hop)
+    { cx: W * 0.42, cy: H * 0.32, rx: W * 0.16, ry: H * 0.045, color: t.fur },
+    { cx: W * 0.5, cy: H * 0.24, rx: W * 0.17, ry: H * 0.045, color: t.fur },
+    // Ear inners
+    { cx: W * 0.42, cy: H * 0.32, rx: W * 0.1, ry: H * 0.02, color: t.belly },
+    { cx: W * 0.5, cy: H * 0.24, rx: W * 0.11, ry: H * 0.02, color: t.belly },
+    // Belly
+    { cx: W * 0.52, cy: H * 0.68, rx: W * 0.14, ry: H * 0.07, color: t.belly },
+    // Tail puff
+    { cx: W * 0.22, cy: H * 0.58, rx: W * 0.08, ry: H * 0.08, color: t.belly },
+  ]
+}
+
+function bakeFrame(
+  ellipses: readonly EllipseSpec[],
+  ink: number,
+): Texture {
+  const lineWidth = RABBIT_BAKE_WIDTH * OUTLINE_FRACTION
+  if (SKIP_CANVAS_BAKE) return bufferFromEllipses(ellipses, ink, lineWidth)
+  const canvas = document.createElement("canvas")
+  canvas.width = RABBIT_BAKE_WIDTH
+  canvas.height = RABBIT_BAKE_HEIGHT
+  const ctx = canvas.getContext("2d")
+  if (!ctx) return bufferFromEllipses(ellipses, ink, lineWidth)
+  drawEllipses(ctx, ellipses, ink, lineWidth)
+  return textureFromCanvas(canvas)
+}
+
+export function buildRabbitSitTexture(palette: GardenPalette): Texture {
+  const tones = tonesFromPalette(palette)
+  return bakeFrame(sitEllipses(tones), tones.ink)
+}
+
+export function buildRabbitHopTexture(palette: GardenPalette): Texture {
+  const tones = tonesFromPalette(palette)
+  return bakeFrame(hopEllipses(tones), tones.ink)
+}
