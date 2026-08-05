@@ -489,6 +489,20 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
     )
   })
 
+  it("SHOW_QUESTION force-clears a lingering powerup vote even without a prior close event (owner bug regression)", () => {
+    playerStore.flowerBattlePowerup = {
+      offer: null,
+      selection: { offerId: "offer-9", optionId: "acid_rain", selectedAtServerMs: 1000 },
+    }
+
+    handlerFor(EVENTS.GAME.STATUS)({ name: STATUS.SHOW_QUESTION, data: {} })
+
+    expect(playerStore.receiveFlowerBattlePowerupApplied).toHaveBeenCalledExactlyOnceWith(
+      { gameId: "game-a" },
+      "game-a",
+    )
+  })
+
   it("SNAPSHOT ignores empty/short team payloads without throwing", () => {
     expect(() => handlerFor(EVENTS.FLOWER_BATTLE.SNAPSHOT)({})).not.toThrow()
     expect(() =>
