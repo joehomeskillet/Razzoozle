@@ -22,11 +22,11 @@
 use crate::state::{get_now_ms, Game};
 use razzoozle_engine::eval;
 use razzoozle_engine::flower_battle::{
-    apply_growth_pipeline, apply_question_growth, base_growth_to_sunpoints, check_mode_outcome,
-    consume_and_excess, existing_offer_or_create, generate_powerup_offer, mark_victory_resolved,
-    offer_seed, parse_offer_options, ratio_to_base_growth, select_offer_options,
-    should_trigger_offer, team_round_ratio, time_factor, PlayerRoundContribution, VoteState,
-    POWERUP_VOTE_TIMEOUT_MS,
+    advance_season_weather, apply_growth_pipeline, apply_question_growth, base_growth_to_sunpoints,
+    check_mode_outcome, consume_and_excess, existing_offer_or_create, is_finale_night,
+    mark_victory_resolved, offer_seed, parse_offer_options, ratio_to_base_growth, season_for_index,
+    should_trigger_offer, team_round_ratio, time_factor, PlayerRoundContribution, SeasonMode,
+    VoteState, POWERUP_VOTE_TIMEOUT_MS,
 };
 use razzoozle_engine::state::{GamePhase, ModeOutcome};
 use razzoozle_engine::team_vote::compute_team_standings;
@@ -62,7 +62,7 @@ pub async fn after_reveal_tick(
             return false;
         }
 
-        apply_growth_from_answers(&mut game);
+        let autumn_reward_teams = apply_growth_from_answers(&mut game);
         emit_round_resolved(io, game_id, &game);
         emit_flb_snapshot(io, game_id, &game);
 
@@ -87,7 +87,7 @@ pub async fn after_reveal_tick(
         match &outcome {
             ModeOutcome::Ongoing => {
                 // Offers only when not entering victory resolution.
-                generate_offers_after_growth(io, &mut game, game_id);
+                generate_offers_after_growth(io, &mut game, game_id, &autumn_reward_teams);
                 emit_flb_snapshot(io, game_id, &game);
             }
             ModeOutcome::Completed { winner_team_ids } => {
@@ -116,10 +116,26 @@ pub async fn after_reveal_tick(
 }
 
 /// Growth + sun points from real answer data (L-05). Uses eval base_factor.
-fn apply_growth_from_answers(game: &mut Game) {
+fn apply_growth_from_answers(game: &mut Game) -> Vec<String> {
     if game.flower_battle_effects.victory_resolved {
-        return;
+        return Vec::new();
     }
+
+    if game.season_state.mode != SeasonMode::Off {
+        let idx = game.engine.current_question_index as u32;
+        let total = game.engine.quiz.questions.len() as u32;
+        game.season_state.current = season_for_index(idx, &game.season_state.schedule);
+        let next_ordinal = idx + 1;
+        game.season_state.completed_eligible_scored_round_ordinal = if total > 0 {
+            next_ordinal.min(total)
+        } else {
+            next_ordinal
+        };
+        game.season_state.finale_night = is_finale_night(idx, total);
+        advance_season_weather(&mut game.season_state, game.flower_battle_seed, idx);
+    }
+
+    let mut autumn_reward_teams = Vec::new();
 
     let q_idx = game.engine.current_question_index as i32;
     let question = game
@@ -177,17 +193,75 @@ fn apply_growth_from_answers(game: &mut Game) {
         );
         let _round = apply_question_growth(
             &mut game.flower_battle_effects,
+            &game.season_state,
             &team_id,
             base_growth,
             q_idx,
         );
+        if _round.autumn_reward_eligible {
+            game.season_state
+                .autumn_offer_granted
+                .insert(team_id.clone());
+            autumn_reward_teams.push(team_id.clone());
+        }
         let sun = base_growth_to_sunpoints(base_growth);
         let entry = game.flower_battle_sun_points.entry(team_id).or_insert(0);
         *entry = entry.saturating_add(sun);
     }
+    autumn_reward_teams
 }
 
-fn generate_offers_after_growth(io: &SocketIo, game: &mut Game, game_id: &str) {
+fn offer_and_open_vote(
+    io: &SocketIo,
+    game: &mut Game,
+    game_id: &str,
+    team_id: &str,
+    q_idx: i32,
+    expires_at: i64,
+    has_multiple_teams: bool,
+) -> bool {
+    if game.flower_battle_votes.contains_key(team_id) {
+        return false;
+    }
+
+    let active = game.flower_battle_effects.effects_for(team_id).to_vec();
+    let offer = match existing_offer_or_create(
+        &mut game.flower_battle_offers,
+        game_id,
+        team_id,
+        q_idx,
+        &active,
+        expires_at,
+        has_multiple_teams,
+    ) {
+        Ok(o) => o,
+        Err(e) => {
+            warn!(
+                "FLB offer generation failed: gameId={} team={} err={:?}",
+                game_id, team_id, e
+            );
+            return false;
+        }
+    };
+
+    let options: Vec<String> = parse_offer_options(&offer.offer_type)
+        .into_iter()
+        .map(|s| s.to_string())
+        .collect();
+    let seed = offer_seed(game_id, team_id, q_idx);
+    let vote = VoteState::new_powerup(expires_at, seed, options, team_id.to_string());
+    game.flower_battle_votes.insert(team_id.to_string(), vote);
+
+    emit_powerup_offered(io, game_id, team_id, &offer);
+    true
+}
+
+fn generate_offers_after_growth(
+    io: &SocketIo,
+    game: &mut Game,
+    game_id: &str,
+    autumn_reward_teams: &[String],
+) {
     if game.flower_battle_effects.victory_resolved {
         return;
     }
@@ -222,49 +296,27 @@ fn generate_offers_after_growth(io: &SocketIo, game: &mut Game, game_id: &str) {
         }
         game.flower_battle_sun_points
             .insert(team_id.clone(), remaining);
-
-        let active = game.flower_battle_effects.effects_for(&team_id).to_vec();
-        // L-06: explicit select_offer_options + generate_powerup_offer call-sites
-        // (existing_offer_or_create also uses them; cache hit skips re-roll).
-        let seed = offer_seed(game_id, &team_id, q_idx);
-        let _selected = select_offer_options(seed, &active, has_multiple_teams);
-        let _generated = generate_powerup_offer(
+        let _ = offer_and_open_vote(
+            io,
+            game,
             game_id,
             &team_id,
             q_idx,
-            &active,
             expires_at,
             has_multiple_teams,
         );
-        let offer = match existing_offer_or_create(
-            &mut game.flower_battle_offers,
+    }
+
+    for team_id in autumn_reward_teams {
+        let _ = offer_and_open_vote(
+            io,
+            game,
             game_id,
-            &team_id,
+            team_id,
             q_idx,
-            &active,
             expires_at,
             has_multiple_teams,
-        ) {
-            Ok(o) => o,
-            Err(e) => {
-                warn!(
-                    "FLB offer generation failed: gameId={} team={} err={:?}",
-                    game_id, team_id, e
-                );
-                continue;
-            }
-        };
-
-        // Open vote session (L-03).
-        let options: Vec<String> = parse_offer_options(&offer.offer_type)
-            .into_iter()
-            .map(|s| s.to_string())
-            .collect();
-        let seed = offer_seed(game_id, &team_id, q_idx);
-        let vote = VoteState::new_powerup(expires_at, seed, options, team_id.clone());
-        game.flower_battle_votes.insert(team_id.clone(), vote);
-
-        emit_powerup_offered(io, game_id, &team_id, &offer);
+        );
     }
 }
 
@@ -550,6 +602,139 @@ mod tests {
                 .iter()
                 .any(|e| e.is_locust_swarm()),
             "locust swarm is consumed after the question it blocked"
+        );
+    }
+
+    #[test]
+    fn apply_growth_from_answers_advances_season_state() {
+        let mut game = flb_game();
+        game.season_state.mode = SeasonMode::Balanced;
+        game.season_state.schedule = razzoozle_engine::flower_battle::compute_season_schedule(8);
+        game.engine.players = vec![mk_player("s-blue", "c-blue", "blue", 0)];
+        game.engine.quiz.questions = (0..8).map(|_| choice_question()).collect();
+
+        let cases = [
+            (
+                0u32,
+                razzoozle_engine::flower_battle::SeasonKind::Spring,
+                1u32,
+            ),
+            (
+                2u32,
+                razzoozle_engine::flower_battle::SeasonKind::Summer,
+                3u32,
+            ),
+            (
+                4u32,
+                razzoozle_engine::flower_battle::SeasonKind::Autumn,
+                5u32,
+            ),
+            (
+                6u32,
+                razzoozle_engine::flower_battle::SeasonKind::Winter,
+                7u32,
+            ),
+        ];
+
+        for (idx, expected_season, expected_ordinal) in cases {
+            game.engine.current_question_index = idx as usize;
+            apply_growth_from_answers(&mut game);
+
+            assert_eq!(game.season_state.current, expected_season);
+            assert_eq!(
+                game.season_state.completed_eligible_scored_round_ordinal,
+                expected_ordinal
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn autumn_growth_grants_a_reward_offer_to_the_team() {
+        let io = make_io();
+        let mut game = flb_game();
+        game.season_state.mode = SeasonMode::Balanced;
+        game.season_state.schedule = razzoozle_engine::flower_battle::SeasonSchedule {
+            rounds_per_season: [0, 2, 1, 0],
+            total_scored_rounds: 3,
+        };
+        game.engine.quiz.questions = vec![choice_question(), choice_question(), choice_question()];
+        game.engine.players = vec![
+            mk_player("s-blue", "c-blue", "blue", 0),
+            mk_player("s-red", "c-red", "red", 0),
+        ];
+        game.players = game.engine.players.clone();
+
+        game.engine.start().unwrap();
+        game.engine.show_question(2).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("c-blue", Some(0), None, None)
+            .unwrap();
+        game.engine
+            .record_answer("c-red", Some(0), None, None)
+            .unwrap();
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+
+        let game_id = game.game_id.clone();
+        let game_ref = Arc::new(Mutex::new(game));
+
+        let first = after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+        assert!(!first);
+
+        let (
+            blue_offer_key,
+            red_offer_key,
+            blue_offer_before,
+            red_offer_before,
+            autumn_offer_count,
+        ) = {
+            let game = game_ref.lock().unwrap();
+            assert_eq!(
+                game.season_state.current,
+                razzoozle_engine::flower_battle::SeasonKind::Autumn
+            );
+            assert!(game.season_state.autumn_offer_granted.contains("blue"));
+            assert!(game.season_state.autumn_offer_granted.contains("red"));
+
+            let blue_offer_key = (game_id.clone(), "blue".to_string(), 2);
+            let red_offer_key = (game_id.clone(), "red".to_string(), 2);
+            let blue_offer_before = game
+                .flower_battle_offers
+                .get(&blue_offer_key)
+                .expect("blue autumn reward should generate an offer")
+                .id
+                .clone();
+            let red_offer_before = game
+                .flower_battle_offers
+                .get(&red_offer_key)
+                .expect("red autumn reward should generate an offer")
+                .id
+                .clone();
+            assert!(game.flower_battle_votes.contains_key("blue"));
+            assert!(game.flower_battle_votes.contains_key("red"));
+            let autumn_offer_count = game.flower_battle_offers.len();
+
+            (
+                blue_offer_key,
+                red_offer_key,
+                blue_offer_before,
+                red_offer_before,
+                autumn_offer_count,
+            )
+        };
+
+        let second = after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+        assert!(!second);
+
+        let game = game_ref.lock().unwrap();
+        assert_eq!(game.flower_battle_offers.len(), autumn_offer_count);
+        assert_eq!(
+            game.flower_battle_offers.get(&blue_offer_key).unwrap().id,
+            blue_offer_before
+        );
+        assert_eq!(
+            game.flower_battle_offers.get(&red_offer_key).unwrap().id,
+            red_offer_before
         );
     }
 }

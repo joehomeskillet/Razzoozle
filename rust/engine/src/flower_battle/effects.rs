@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use razzoozle_protocol::experience::FlowerBattleEffect;
 
 use super::scoring::apply_growth_pipeline;
+use super::season::{SeasonKind, SeasonMode, SeasonState, WeatherKind};
 use super::win_check::PLANT_MAX_GROWTH_STAGE;
 
 // Constants
@@ -52,6 +53,16 @@ pub enum AppliedEffect {
     },
     /// Placeholder after snapshot restore (offer id known; payload not rehydrated).
     RestoredIdempotent,
+}
+
+/// Result of [`apply_question_growth`] (extended in WP-SEASON-1A to carry the
+/// Autumn-reward-offer trigger flag alongside the existing round growth value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QuestionGrowthResult {
+    /// Same value the function returned directly pre-WP-SEASON-1A.
+    pub round_growth: u8,
+    /// `true` exactly once per team per Autumn season.
+    pub autumn_reward_eligible: bool,
 }
 
 /// Errors from [`apply_effects`] (non-idempotent failures).
@@ -287,12 +298,16 @@ pub fn apply_effects(
 /// After victory resolution this is a no-op returning `0`.
 pub fn apply_question_growth(
     state: &mut EffectsState,
+    season: &SeasonState,
     team_id: &str,
     base_growth: u8,
     _question_id: i32,
-) -> u8 {
+) -> QuestionGrowthResult {
     if state.victory_resolved {
-        return 0;
+        return QuestionGrowthResult {
+            round_growth: 0,
+            autumn_reward_eligible: false,
+        };
     }
 
     let mut positive_modifiers: i32 = 0;
@@ -348,6 +363,36 @@ pub fn apply_question_growth(
         }
     }
 
+    let season_mechanically_active =
+        matches!(season.mode, SeasonMode::Balanced | SeasonMode::Chaotic);
+
+    if season_mechanically_active {
+        if let Some(weather) = season.active_weather {
+            match weather.kind {
+                WeatherKind::Rain => {
+                    positive_modifiers += 1;
+                }
+                WeatherKind::Thunderstorm => {
+                    if has_umbrella {
+                        consume_umbrella = true;
+                    } else {
+                        negative_modifiers += 1;
+                    }
+                }
+                WeatherKind::Snow => {}
+                WeatherKind::Sunbeam
+                | WeatherKind::AcidRain
+                | WeatherKind::UmbrellaShield
+                | WeatherKind::Fertilizer => {}
+            }
+        }
+    }
+
+    let autumn_reward_eligible = season_mechanically_active
+        && season.current == SeasonKind::Autumn
+        && base_growth >= 1
+        && !season.autumn_offer_granted.contains(team_id);
+
     let round = if locust_blocks_growth {
         0
     } else {
@@ -380,7 +425,10 @@ pub fn apply_question_growth(
         tick_umbrella(state, team_id);
     }
 
-    round
+    QuestionGrowthResult {
+        round_growth: round,
+        autumn_reward_eligible,
+    }
 }
 
 fn tick_umbrella(state: &mut EffectsState, team_id: &str) {
