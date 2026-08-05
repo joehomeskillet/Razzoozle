@@ -4,8 +4,8 @@ Snapshot of the team plant rendering **after** the plant-render-contract
 redesign (docs/sdd/flower-battle-plant-render-contract.md), so it can be
 judged against the "before" baseline in `artifacts/flower-battle/plant-baseline/`.
 
-- Captured: 2026-08-05T10:06:23.175Z
-- Commit: `beeb45decebd2fec4cc2ea9d8ab24d2ae72cdd1c`
+- Captured: 2026-08-05T10:09:26.386Z
+- Commit: `3e044e606b4ea353a10188101769e11aba54d2f4`
 - Playwright: 1.61.1 (chromium, headless)
 - Viewport: 1920x1080
 - Renderer: **PixiJS `SkeletonPlantView`** (procedural Graphics, plant-
@@ -22,16 +22,16 @@ judged against the "before" baseline in `artifacts/flower-battle/plant-baseline/
 
 | File | Teams | Stage | URL (captured against) | Renderer |
 |---|---|---|---|---|
-| teams-2-stage-00.png | 2 | 0 | http://127.0.0.1:38495/garden-preview.html?teams=2&stage=0 | SkeletonPlantView (confirmed) |
-| teams-4-stage-00.png | 4 | 0 | http://127.0.0.1:38495/garden-preview.html?teams=4&stage=0 | SkeletonPlantView (confirmed) |
-| teams-2-stage-02.png | 2 | 2 | http://127.0.0.1:38495/garden-preview.html?teams=2&stage=2 | SkeletonPlantView (confirmed) |
-| teams-4-stage-02.png | 4 | 2 | http://127.0.0.1:38495/garden-preview.html?teams=4&stage=2 | SkeletonPlantView (confirmed) |
-| teams-2-stage-05.png | 2 | 5 | http://127.0.0.1:38495/garden-preview.html?teams=2&stage=5 | SkeletonPlantView (confirmed) |
-| teams-4-stage-05.png | 4 | 5 | http://127.0.0.1:38495/garden-preview.html?teams=4&stage=5 | SkeletonPlantView (confirmed) |
-| teams-2-stage-07.png | 2 | 7 | http://127.0.0.1:38495/garden-preview.html?teams=2&stage=7 | SkeletonPlantView (confirmed) |
-| teams-4-stage-07.png | 4 | 7 | http://127.0.0.1:38495/garden-preview.html?teams=4&stage=7 | SkeletonPlantView (confirmed) |
-| teams-2-stage-10.png | 2 | 10 | http://127.0.0.1:38495/garden-preview.html?teams=2&stage=10 | SkeletonPlantView (confirmed) |
-| teams-4-stage-10.png | 4 | 10 | http://127.0.0.1:38495/garden-preview.html?teams=4&stage=10 | SkeletonPlantView (confirmed) |
+| teams-2-stage-00.png | 2 | 0 | http://127.0.0.1:34585/garden-preview.html?teams=2&stage=0 | SkeletonPlantView (confirmed) |
+| teams-4-stage-00.png | 4 | 0 | http://127.0.0.1:34585/garden-preview.html?teams=4&stage=0 | SkeletonPlantView (confirmed) |
+| teams-2-stage-02.png | 2 | 2 | http://127.0.0.1:34585/garden-preview.html?teams=2&stage=2 | SkeletonPlantView (confirmed) |
+| teams-4-stage-02.png | 4 | 2 | http://127.0.0.1:34585/garden-preview.html?teams=4&stage=2 | SkeletonPlantView (confirmed) |
+| teams-2-stage-05.png | 2 | 5 | http://127.0.0.1:34585/garden-preview.html?teams=2&stage=5 | SkeletonPlantView (confirmed) |
+| teams-4-stage-05.png | 4 | 5 | http://127.0.0.1:34585/garden-preview.html?teams=4&stage=5 | SkeletonPlantView (confirmed) |
+| teams-2-stage-07.png | 2 | 7 | http://127.0.0.1:34585/garden-preview.html?teams=2&stage=7 | SkeletonPlantView (confirmed) |
+| teams-4-stage-07.png | 4 | 7 | http://127.0.0.1:34585/garden-preview.html?teams=4&stage=7 | SkeletonPlantView (confirmed) |
+| teams-2-stage-10.png | 2 | 10 | http://127.0.0.1:34585/garden-preview.html?teams=2&stage=10 | SkeletonPlantView (confirmed) |
+| teams-4-stage-10.png | 4 | 10 | http://127.0.0.1:34585/garden-preview.html?teams=4&stage=10 | SkeletonPlantView (confirmed) |
 
 ## Contact sheet
 

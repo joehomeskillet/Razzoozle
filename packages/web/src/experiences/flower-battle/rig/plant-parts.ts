@@ -212,9 +212,11 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
   const BUD_FRAC = 0.38
   const openT = openness * openness * (3 - 2 * openness)
   const tipBase = radius * (BUD_FRAC + (1 - BUD_FRAC) * openT)
-  // Full open: valley ~ 0.78 tip (was 0.42 -> star). Deep enough to read as
-  // petals, shallow enough that cosine samples stay soft-lobed.
-  const valleyBase = tipBase * (1 - openness * 0.22)
+  // Full open: valley ~ 0.74 tip (was 0.42 -> star, then 0.78 -> lobes read
+  // slightly fused; judge candidate "Lappen dürfen etwas tiefer gekerbt
+  // sein"). Deep enough that each lobe reads individually, still far from
+  // the 1.55 star clamp (ratio 1.35 at full open).
+  const valleyBase = tipBase * (1 - openness * 0.26)
   // Star-Verbots-Clamp -- grafted from art/flb-plant-v-minimax@daf78e790
   // (see plant-parts.test.ts "star guard" describe block, grafted 1:1).
   // No matter how tip-/valley-jitter combine, the valley is floored so the
