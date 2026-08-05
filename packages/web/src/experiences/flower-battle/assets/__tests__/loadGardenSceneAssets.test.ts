@@ -427,7 +427,9 @@ describe("GARDEN_SCENE_ASSET_URLS", () => {
     expect(GARDEN_SCENE_ASSET_URLS.plant_head_round).toMatch(
       /flower-head-round/,
     )
-    expect(GARDEN_SCENE_ASSET_URLS.env_fence_white).toMatch(/fence-white/)
+    // Variant B (fix/flb-fence-polish): env_fence_white serves the licensed
+    // Vecteezy-derived band (vendor-fence-01.svg) — alias name stays stable.
+    expect(GARDEN_SCENE_ASSET_URLS.env_fence_white).toMatch(/vendor-fence-01/)
   })
 
   it("production URLs never use /placeholders/ public path", () => {

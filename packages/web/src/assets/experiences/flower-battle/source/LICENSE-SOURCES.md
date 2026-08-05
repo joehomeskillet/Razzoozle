@@ -510,6 +510,26 @@ Produktionsfarben.
 **Verwendung:** Vordergrund-Busch einzeln (200×200)
 **Status:** Imported
 
+### Vecteezy Minimalistic Picket Fence (`vendor-fence-01`)
+
+**Quelle:** https://www.vecteezy.com/vector-art/89281-minimalistic-picket-fence-vectors (Vecteezy ID 89281, "Minimalistic Picket Fence Vectors")
+**Lizenz:** Vecteezy Pro — licensed via API, Account 171370, 2026-08-05
+**Abrufdatum:** 2026-08-05
+**Commit-SHA:** N/A (siehe Branch fix/flb-fence-polish)
+**SHA-256:** `845614d35301f1407bcda28ea1c135393773919c736b36b3d47b6f5bac13ff79`
+**Datei:** `optimized/fixed/vendor-fence-01.svg`
+**Verwendung:** Weißer Latten-Zaunstreifen Mittelgrund (1920×140), Alias `env_fence_white` (Variante B)
+**Status:** Imported
+**Farb-Token-Review:** Fable (Designer-WP fence-polish), 2026-08-05
+
+#### Erforderliche Änderungen
+- Motiv „runde Kappen + 2 Riegel" aus dem EPS-Sheet extrahiert (gs → pdftocairo), als 1920×140-Band in Vendor-Proportionen (Pitch/Breite = 2,0; Riegel bei 28 %/63 % Lattenhöhe; Two-Tone-Cel-Split) neu aufgebaut
+- Farben in die Garten-Palette gemappt: Vendor-Weiß → `currentColor` (bakes auf den Fence-Token), Hellblau-Schattenhälfte → `#e6e3d1`, Navy-Outline → `#a7a38b` (abgedunkelter Eigenton, Mittelgrund-Regel: nie Voll-Ink); Konturstärke 26 % → 20 % Lattenbreite moderiert
+
+#### Notizen
+- Kandidaten 59530102 / 22305243 / 87727 / 59529558 gesichtet und verworfen (braun/bunt bzw. Spitz-Latten = Stilbruch zum ruhigen weißen Bestand)
+- Original-EPS/JPG im Scratchpad-Archiv des WP; nicht ins Repo importiert
+
 ### Generierungs-Manifest (`garden-asset-manifest.json`)
 
 **Quelle:** self-generated via `scripts/generate-manifest.mjs`

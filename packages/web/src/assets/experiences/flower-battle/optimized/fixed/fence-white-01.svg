@@ -2,76 +2,52 @@
   fence-white-01.svg  - cartoon white picket fence (frontal view).
   CC0 Razzoozle-internal. Transparent gaps between pickets (no solid road slab).
   Dimensions: 1920x140.
+  Polish (fix/flb-fence-polish): same fence, cleaner lines —
+  * picket board+cap merged into one smooth path (removes the sub-pixel notch
+    where the old cap circle met the board corners),
+  * thin contour in a darkened self-tone of the fence cream
+    (#fefbf2 -> #a7a38b; midground layer rule: never full ink),
+  * ONE quiet hard cel shade (#e6e3d1) along the picket bottom edges.
+  Geometry, picket count (32), proportions and the white stay unchanged.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 140" width="1920" height="140" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-  <g id="fence-white" fill="currentColor">
-    <rect x="0" y="48" width="1920" height="8" opacity="0.95" />
-    <rect x="0" y="96" width="1920" height="7" opacity="0.9" />
+  <g id="fence-white" fill="currentColor" stroke="#a7a38b" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="-4" y="48" width="1928" height="8" opacity="0.95" />
+    <rect x="-4" y="96" width="1928" height="7" opacity="0.9" />
     <g opacity="0.98">
-    <path d="M 8 28 L 36 28 L 36 130 L 8 130 Z" />
-    <circle cx="22" cy="26" r="14" />
-    <path d="M 68 28 L 96 28 L 96 130 L 68 130 Z" />
-    <circle cx="82" cy="26" r="14" />
-    <path d="M 128 28 L 156 28 L 156 130 L 128 130 Z" />
-    <circle cx="142" cy="26" r="14" />
-    <path d="M 188 28 L 216 28 L 216 130 L 188 130 Z" />
-    <circle cx="202" cy="26" r="14" />
-    <path d="M 248 28 L 276 28 L 276 130 L 248 130 Z" />
-    <circle cx="262" cy="26" r="14" />
-    <path d="M 308 28 L 336 28 L 336 130 L 308 130 Z" />
-    <circle cx="322" cy="26" r="14" />
-    <path d="M 368 28 L 396 28 L 396 130 L 368 130 Z" />
-    <circle cx="382" cy="26" r="14" />
-    <path d="M 428 28 L 456 28 L 456 130 L 428 130 Z" />
-    <circle cx="442" cy="26" r="14" />
-    <path d="M 488 28 L 516 28 L 516 130 L 488 130 Z" />
-    <circle cx="502" cy="26" r="14" />
-    <path d="M 548 28 L 576 28 L 576 130 L 548 130 Z" />
-    <circle cx="562" cy="26" r="14" />
-    <path d="M 608 28 L 636 28 L 636 130 L 608 130 Z" />
-    <circle cx="622" cy="26" r="14" />
-    <path d="M 668 28 L 696 28 L 696 130 L 668 130 Z" />
-    <circle cx="682" cy="26" r="14" />
-    <path d="M 728 28 L 756 28 L 756 130 L 728 130 Z" />
-    <circle cx="742" cy="26" r="14" />
-    <path d="M 788 28 L 816 28 L 816 130 L 788 130 Z" />
-    <circle cx="802" cy="26" r="14" />
-    <path d="M 848 28 L 876 28 L 876 130 L 848 130 Z" />
-    <circle cx="862" cy="26" r="14" />
-    <path d="M 908 28 L 936 28 L 936 130 L 908 130 Z" />
-    <circle cx="922" cy="26" r="14" />
-    <path d="M 968 28 L 996 28 L 996 130 L 968 130 Z" />
-    <circle cx="982" cy="26" r="14" />
-    <path d="M 1028 28 L 1056 28 L 1056 130 L 1028 130 Z" />
-    <circle cx="1042" cy="26" r="14" />
-    <path d="M 1088 28 L 1116 28 L 1116 130 L 1088 130 Z" />
-    <circle cx="1102" cy="26" r="14" />
-    <path d="M 1148 28 L 1176 28 L 1176 130 L 1148 130 Z" />
-    <circle cx="1162" cy="26" r="14" />
-    <path d="M 1208 28 L 1236 28 L 1236 130 L 1208 130 Z" />
-    <circle cx="1222" cy="26" r="14" />
-    <path d="M 1268 28 L 1296 28 L 1296 130 L 1268 130 Z" />
-    <circle cx="1282" cy="26" r="14" />
-    <path d="M 1328 28 L 1356 28 L 1356 130 L 1328 130 Z" />
-    <circle cx="1342" cy="26" r="14" />
-    <path d="M 1388 28 L 1416 28 L 1416 130 L 1388 130 Z" />
-    <circle cx="1402" cy="26" r="14" />
-    <path d="M 1448 28 L 1476 28 L 1476 130 L 1448 130 Z" />
-    <circle cx="1462" cy="26" r="14" />
-    <path d="M 1508 28 L 1536 28 L 1536 130 L 1508 130 Z" />
-    <circle cx="1522" cy="26" r="14" />
-    <path d="M 1568 28 L 1596 28 L 1596 130 L 1568 130 Z" />
-    <circle cx="1582" cy="26" r="14" />
-    <path d="M 1628 28 L 1656 28 L 1656 130 L 1628 130 Z" />
-    <circle cx="1642" cy="26" r="14" />
-    <path d="M 1688 28 L 1716 28 L 1716 130 L 1688 130 Z" />
-    <circle cx="1702" cy="26" r="14" />
-    <path d="M 1748 28 L 1776 28 L 1776 130 L 1748 130 Z" />
-    <circle cx="1762" cy="26" r="14" />
-    <path d="M 1808 28 L 1836 28 L 1836 130 L 1808 130 Z" />
-    <circle cx="1822" cy="26" r="14" />
-    <path d="M 1868 28 L 1896 28 L 1896 130 L 1868 130 Z" />
-    <circle cx="1882" cy="26" r="14" />
+    <path d="M 8 130 L 8 26 A 14 14 0 0 1 36 26 L 36 130 Z" />
+    <path d="M 68 130 L 68 26 A 14 14 0 0 1 96 26 L 96 130 Z" />
+    <path d="M 128 130 L 128 26 A 14 14 0 0 1 156 26 L 156 130 Z" />
+    <path d="M 188 130 L 188 26 A 14 14 0 0 1 216 26 L 216 130 Z" />
+    <path d="M 248 130 L 248 26 A 14 14 0 0 1 276 26 L 276 130 Z" />
+    <path d="M 308 130 L 308 26 A 14 14 0 0 1 336 26 L 336 130 Z" />
+    <path d="M 368 130 L 368 26 A 14 14 0 0 1 396 26 L 396 130 Z" />
+    <path d="M 428 130 L 428 26 A 14 14 0 0 1 456 26 L 456 130 Z" />
+    <path d="M 488 130 L 488 26 A 14 14 0 0 1 516 26 L 516 130 Z" />
+    <path d="M 548 130 L 548 26 A 14 14 0 0 1 576 26 L 576 130 Z" />
+    <path d="M 608 130 L 608 26 A 14 14 0 0 1 636 26 L 636 130 Z" />
+    <path d="M 668 130 L 668 26 A 14 14 0 0 1 696 26 L 696 130 Z" />
+    <path d="M 728 130 L 728 26 A 14 14 0 0 1 756 26 L 756 130 Z" />
+    <path d="M 788 130 L 788 26 A 14 14 0 0 1 816 26 L 816 130 Z" />
+    <path d="M 848 130 L 848 26 A 14 14 0 0 1 876 26 L 876 130 Z" />
+    <path d="M 908 130 L 908 26 A 14 14 0 0 1 936 26 L 936 130 Z" />
+    <path d="M 968 130 L 968 26 A 14 14 0 0 1 996 26 L 996 130 Z" />
+    <path d="M 1028 130 L 1028 26 A 14 14 0 0 1 1056 26 L 1056 130 Z" />
+    <path d="M 1088 130 L 1088 26 A 14 14 0 0 1 1116 26 L 1116 130 Z" />
+    <path d="M 1148 130 L 1148 26 A 14 14 0 0 1 1176 26 L 1176 130 Z" />
+    <path d="M 1208 130 L 1208 26 A 14 14 0 0 1 1236 26 L 1236 130 Z" />
+    <path d="M 1268 130 L 1268 26 A 14 14 0 0 1 1296 26 L 1296 130 Z" />
+    <path d="M 1328 130 L 1328 26 A 14 14 0 0 1 1356 26 L 1356 130 Z" />
+    <path d="M 1388 130 L 1388 26 A 14 14 0 0 1 1416 26 L 1416 130 Z" />
+    <path d="M 1448 130 L 1448 26 A 14 14 0 0 1 1476 26 L 1476 130 Z" />
+    <path d="M 1508 130 L 1508 26 A 14 14 0 0 1 1536 26 L 1536 130 Z" />
+    <path d="M 1568 130 L 1568 26 A 14 14 0 0 1 1596 26 L 1596 130 Z" />
+    <path d="M 1628 130 L 1628 26 A 14 14 0 0 1 1656 26 L 1656 130 Z" />
+    <path d="M 1688 130 L 1688 26 A 14 14 0 0 1 1716 26 L 1716 130 Z" />
+    <path d="M 1748 130 L 1748 26 A 14 14 0 0 1 1776 26 L 1776 130 Z" />
+    <path d="M 1808 130 L 1808 26 A 14 14 0 0 1 1836 26 L 1836 130 Z" />
+    <path d="M 1868 130 L 1868 26 A 14 14 0 0 1 1896 26 L 1896 130 Z" />
     </g>
+    <path fill="#e6e3d1" stroke="none" opacity="0.9" d="M8 121h28v9h-28z M68 121h28v9h-28z M128 121h28v9h-28z M188 121h28v9h-28z M248 121h28v9h-28z M308 121h28v9h-28z M368 121h28v9h-28z M428 121h28v9h-28z M488 121h28v9h-28z M548 121h28v9h-28z M608 121h28v9h-28z M668 121h28v9h-28z M728 121h28v9h-28z M788 121h28v9h-28z M848 121h28v9h-28z M908 121h28v9h-28z M968 121h28v9h-28z M1028 121h28v9h-28z M1088 121h28v9h-28z M1148 121h28v9h-28z M1208 121h28v9h-28z M1268 121h28v9h-28z M1328 121h28v9h-28z M1388 121h28v9h-28z M1448 121h28v9h-28z M1508 121h28v9h-28z M1568 121h28v9h-28z M1628 121h28v9h-28z M1688 121h28v9h-28z M1748 121h28v9h-28z M1808 121h28v9h-28z M1868 121h28v9h-28z" />
   </g>
 </svg>

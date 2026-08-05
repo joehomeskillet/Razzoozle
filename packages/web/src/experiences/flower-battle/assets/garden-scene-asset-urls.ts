@@ -24,7 +24,9 @@ import tree03Url from "../../../assets/experiences/flower-battle/optimized/fixed
 import tree04Url from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-tree-04.svg?url"
 import tree05Url from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-tree-05.svg?url"
 import tree06Url from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-tree-06.svg?url"
-import fenceUrl from "../../../assets/experiences/flower-battle/optimized/fixed/fence-white-01.svg?url"
+// Variant B (fix/flb-fence-polish): licensed Vecteezy-derived fence band —
+// see optimized/fixed/vendor-fence-01.svg + LICENSE-SOURCES.md (ID 89281).
+import fenceUrl from "../../../assets/experiences/flower-battle/optimized/fixed/vendor-fence-01.svg?url"
 import lawnUrl from "../../../assets/experiences/flower-battle/optimized/fixed/lawn-01.svg?url"
 import lawnDetailUrl from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-grass-tuft-01.svg?url"
 import lawnDetail02Url from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-grass-tuft-02.svg?url"
