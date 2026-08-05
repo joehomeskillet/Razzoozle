@@ -137,6 +137,13 @@ export interface BoundGardenAtmosphere {
    * facades.
    */
   setNightMode(active: boolean): void
+  /**
+   * Owner directive "blätter im wind nur im herbst" (fix/flb-leaves-
+   * autumn-only). Forwards to the particle controller's gust-leaf gate —
+   * see `GardenParticleController.setSeasonalLeavesEnabled`. No-op on
+   * static-quality facades.
+   */
+  setSeasonalLeavesEnabled(enabled: boolean): void
 }
 
 /* --------------------------------------------------------------------------
@@ -296,6 +303,8 @@ export function createGardenAtmosphere(
     getElapsedSeconds: () => wind.getElapsedSeconds(),
     getEggStats: () => eggs.getStats(),
     setNightMode: (active) => particles.setNightMode(active),
+    setSeasonalLeavesEnabled: (enabled) =>
+      particles.setSeasonalLeavesEnabled(enabled),
   }
 }
 
@@ -314,5 +323,6 @@ function createNoopAtmosphere(): BoundGardenAtmosphere {
     getElapsedSeconds: () => 0,
     getEggStats: () => ({ activeEggs: 0, activeShatters: 0, activeYolks: 0 }),
     setNightMode: () => {},
+    setSeasonalLeavesEnabled: () => {},
   }
 }

@@ -9,7 +9,11 @@
  *     FU-O: each leaf now follows a ballistic motion model — linear
  *     drag on vy, rotation-driven lift factor, angular drag, and a
  *     stuck-detection that retires leaves that have fallen past 55 %
- *     of the canvas height for ≥ 2 s.
+ *     of the canvas height for ≥ 2 s. fix/flb-leaves-autumn-only: spawning
+ *     is additionally gated by `seasonalLeavesEnabled` (default `true`) —
+ *     the caller (GardenScene, via the season snapshot) suppresses new
+ *     spawns outside autumn once a season mode is active; leaves already
+ *     in flight are unaffected (soft stop, no pool clear).
  *   - Grass tufts: sweeps `layer-grass` looking for `grass-detail-*`
  *     sprites and applies a wind-driven rotation around the bottom anchor.
  *
@@ -78,6 +82,16 @@ export interface GardenParticleControllerOptions {
    * controller tests).
    */
   windField?: { getState(): WindFieldState }
+  /**
+   * Owner directive "blätter im wind nur im herbst" (fix/flb-leaves-autumn-only):
+   * gate the gust-leaf spawn on the caller's season decision. `true`
+   * (default) keeps today's wind-only behavior — the pool spawns
+   * whenever `windSample` crosses `GUST_LEAF_ACTIVATION_THRESHOLD`,
+   * independent of season. `false` suppresses new spawns (leaves
+   * already in flight keep flying out — soft stop, no pool clear) until
+   * re-enabled via `setSeasonalLeavesEnabled`.
+   */
+  seasonalLeavesEnabled?: boolean
 }
 
 interface MoteSlot {
@@ -213,6 +227,9 @@ export class GardenParticleController {
   private destroyed = false
   /** Finale-Nacht firefly mode (WP-SEASON-1B / SDD §14). */
   private nightMode = false
+  /** fix/flb-leaves-autumn-only: gates new gust-leaf spawns. Defaults to
+   *  `true` so season-less callers keep today's wind-only behavior. */
+  private seasonalLeavesEnabled: boolean
 
   constructor(options: GardenParticleControllerOptions) {
     this.quality = options.quality
@@ -223,6 +240,7 @@ export class GardenParticleController {
     this.windLeafTextures = options.windLeafTextures ?? []
     this.palette = options.palette
     this.windField = options.windField ?? { getState: defaultWindFieldState }
+    this.seasonalLeavesEnabled = options.seasonalLeavesEnabled ?? true
     this.rng = createSeededRandom(options.seed ?? 0xc0ffee)
 
     this.initMotes()
@@ -277,6 +295,24 @@ export class GardenParticleController {
   /** Test seam. */
   getNightMode(): boolean {
     return this.nightMode
+  }
+
+  /**
+   * Owner directive "blätter im wind nur im herbst" (fix/flb-leaves-
+   * autumn-only). `false` stops NEW gust-leaf spawns from the next
+   * `update()` call on — leaves already in flight are left alone and
+   * retire through their existing lifetime/off-screen/stuck-detection
+   * logic (soft stop, no pool clear, no visual pop). `true` resumes
+   * wind-driven spawning immediately.
+   */
+  setSeasonalLeavesEnabled(enabled: boolean): void {
+    if (this.destroyed) return
+    this.seasonalLeavesEnabled = enabled
+  }
+
+  /** Test seam. */
+  getSeasonalLeavesEnabled(): boolean {
+    return this.seasonalLeavesEnabled
   }
 
   getVeinTexture(): Texture {
@@ -553,7 +589,7 @@ export class GardenParticleController {
           slot.active = false
           slot.sprite.visible = false
         }
-      } else if (activeGust) {
+      } else if (activeGust && this.seasonalLeavesEnabled) {
         // FU-O spawn: startX at the windward edge (direction comes from
         // the shared WindField so leaves and speed-lines stay
         // coherent), vy / angVel / currentRotation sampled from the

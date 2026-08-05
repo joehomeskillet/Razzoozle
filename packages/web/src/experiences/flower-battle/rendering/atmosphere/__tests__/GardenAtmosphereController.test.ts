@@ -205,4 +205,50 @@ describe("createGardenAtmosphere", () => {
     })
     a.destroy()
   })
+
+  describe("fix/flb-leaves-autumn-only: setSeasonalLeavesEnabled forwarding", () => {
+    // seed 1 crosses GUST_LEAF_ACTIVATION_THRESHOLD on the very first
+    // `update(50)` tick (verified offline against the real wind formula) --
+    // deterministic and fast, no reliance on `forceNextGustAt` timing.
+    const LEAF_SEED = 1
+
+    it("false suppresses every gust-leaf spawn even while wind crosses the activation threshold", () => {
+      const a = createGardenAtmosphere(
+        makeAtmosphereOptions({
+          windLeafTextures: [Texture.WHITE],
+          seed: LEAF_SEED,
+        }),
+      )
+      a.setSeasonalLeavesEnabled(false)
+      for (let i = 0; i < 20; i += 1) {
+        a.update(50)
+        expect(a.getGustLeafCount()).toBe(0)
+      }
+      a.destroy()
+    })
+
+    it("true (default) forwards through to real gust-leaf spawns", () => {
+      const a = createGardenAtmosphere(
+        makeAtmosphereOptions({
+          windLeafTextures: [Texture.WHITE],
+          seed: LEAF_SEED,
+        }),
+      )
+      a.update(50)
+      expect(a.getGustLeafCount()).toBeGreaterThan(0)
+      a.destroy()
+    })
+
+    it("is a no-op on the static-quality no-op facade", () => {
+      const a = createGardenAtmosphere(
+        makeAtmosphereOptions({
+          quality: "static",
+          windLeafTextures: [Texture.WHITE],
+        }),
+      )
+      expect(() => a.setSeasonalLeavesEnabled(false)).not.toThrow()
+      expect(() => a.setSeasonalLeavesEnabled(true)).not.toThrow()
+      a.destroy()
+    })
+  })
 })

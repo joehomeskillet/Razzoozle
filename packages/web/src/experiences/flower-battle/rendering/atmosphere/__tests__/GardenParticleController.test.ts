@@ -324,6 +324,80 @@ describe("GardenParticleController", () => {
     }
   })
 
+  describe("fix/flb-leaves-autumn-only: setSeasonalLeavesEnabled", () => {
+    it("defaults to enabled -- season-less callers keep today's wind-only spawning", () => {
+      const controller = new GardenParticleController({
+        quality: "high",
+        ambient: new Container(),
+        grass: new Container(),
+        windLeafTextures: [makeLeafTexture()],
+        palette: TEST_PALETTE,
+      })
+      expect(controller.getSeasonalLeavesEnabled()).toBe(true)
+      controller.update(50, 1) // strong positive wind -- activates gust
+      expect(controller.getGustLeafCount()).toBeGreaterThan(0)
+      controller.destroy()
+    })
+
+    it("can be constructed disabled -- zero gust leaves regardless of wind", () => {
+      const controller = new GardenParticleController({
+        quality: "high",
+        ambient: new Container(),
+        grass: new Container(),
+        windLeafTextures: [makeLeafTexture()],
+        palette: TEST_PALETTE,
+        seasonalLeavesEnabled: false,
+      })
+      expect(controller.getSeasonalLeavesEnabled()).toBe(false)
+      for (let i = 0; i < 100; i += 1) controller.update(50, 1)
+      expect(controller.getGustLeafCount()).toBe(0)
+      controller.destroy()
+    })
+
+    it("setSeasonalLeavesEnabled(true) resumes wind-driven spawning after being constructed disabled", () => {
+      const controller = new GardenParticleController({
+        quality: "high",
+        ambient: new Container(),
+        grass: new Container(),
+        windLeafTextures: [makeLeafTexture()],
+        palette: TEST_PALETTE,
+        seasonalLeavesEnabled: false,
+      })
+      for (let i = 0; i < 20; i += 1) controller.update(50, 1)
+      expect(controller.getGustLeafCount()).toBe(0)
+      controller.setSeasonalLeavesEnabled(true)
+      controller.update(50, 1)
+      expect(controller.getGustLeafCount()).toBeGreaterThan(0)
+      controller.destroy()
+    })
+
+    it("setSeasonalLeavesEnabled(false) is a soft stop -- leaves already in flight are left alone, only NEW spawns stop", () => {
+      const controller = new GardenParticleController({
+        quality: "high",
+        ambient: new Container(),
+        grass: new Container(),
+        windLeafTextures: [makeLeafTexture()],
+        palette: TEST_PALETTE,
+      })
+      controller.update(50, 1) // spawn under an active gust
+      const activeAtDisable = controller.getGustLeafCount()
+      expect(activeAtDisable).toBeGreaterThan(0)
+      controller.setSeasonalLeavesEnabled(false)
+      // Sustained wind for many frames -- without the gate this would grow
+      // toward the pool cap (6 @ high). With the gate, the count never
+      // exceeds what was already in flight the moment it was disabled (it
+      // may only shrink, as leaves retire through their existing lifetime /
+      // off-screen / stuck-detection logic -- never a forced pool clear).
+      for (let i = 0; i < 200; i += 1) {
+        controller.update(16, 1)
+        expect(controller.getGustLeafCount()).toBeLessThanOrEqual(
+          activeAtDisable,
+        )
+      }
+      controller.destroy()
+    })
+  })
+
   it("rotates grass-detail tufts on update when wind is non-zero", () => {
     const grass = new Container()
     const tex = Texture.WHITE
