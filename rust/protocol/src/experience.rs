@@ -267,6 +267,91 @@ pub struct FlowerBattleTeamState {
     pub previous_attacker_team_id: Option<String>,
 }
 
+// ============================================================================
+// FlowerBattle Season/Weather contract (WP-SEASON-0)
+// ============================================================================
+// Client-facing projection of `razzoozle_engine::flower_battle::SeasonState`
+// (docs/sdd/flower-battle-v3-seasons.md §3/§8). Deliberately narrower than the
+// engine type: idempotency guard sets (`spring_bonus_granted`,
+// `autumn_offer_granted`, `dormant_growth`, `finale_dormant_applied`) are
+// server-internal bookkeeping and never ride the wire — the HUD (§8) only
+// needs mode/current season/schedule progress/weather status. Additive to
+// `FlowerBattleState`, always present (mirrors `background`/`powerups`); a
+// `SeasonMode::Off` default keeps pre-Season clients/tests unaffected.
+
+/// One of the four seasons, or the one-shot Finale ("Fruehlingserwachen")
+/// event (SDD §1 — never a 5th `ExperiencePhase`/`FlowerBattlePhase`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum FlowerBattleSeasonKind {
+    #[default]
+    Spring,
+    Summer,
+    Autumn,
+    Winter,
+    Finale,
+}
+
+/// Season system activation level (SDD §1/§8). `Balanced` is the product
+/// default; `Off` is also the safe fallback for pre-v9 snapshot restore.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum FlowerBattleSeasonMode {
+    #[default]
+    Off,
+    VisualOnly,
+    Balanced,
+    Chaotic,
+}
+
+/// Weather kind (SDD §3 base 4 + §13 Addendum V1.1 Rain/Thunderstorm/Snow).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum FlowerBattleWeatherKind {
+    Sunbeam,
+    AcidRain,
+    UmbrellaShield,
+    Fertilizer,
+    Rain,
+    Thunderstorm,
+    Snow,
+}
+
+/// Active/announced weather status projection (no seed — server-internal).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowerBattleWeatherStatus {
+    pub kind: FlowerBattleWeatherKind,
+    pub rounds_remaining: u8,
+}
+
+/// Client-facing Season/Weather forecast block (SDD §8) riding inside
+/// [`FlowerBattleState`]. WP-SEASON-0 wires this through with default values
+/// only — schedule/resolution logic lands in WP-SEASON-1/2/5.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowerBattleSeasonState {
+    pub mode: FlowerBattleSeasonMode,
+    pub current: FlowerBattleSeasonKind,
+    /// `[spring, summer, autumn, winter]` round counts (SDD §4).
+    pub rounds_per_season: [u32; 4],
+    pub total_scored_rounds: u32,
+    /// Rundenbasierter Fortschritt — NIE Wall-Clock (SDD §4).
+    pub completed_eligible_scored_round_ordinal: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub active_weather: Option<FlowerBattleWeatherStatus>,
+    /// Set exactly one round before `active_weather` (SDD §Weather).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub announced_weather: Option<FlowerBattleWeatherKind>,
+}
+
 /// Full FlowerBattle mode state snapshot body.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -276,6 +361,9 @@ pub struct FlowerBattleState {
     pub teams: Vec<FlowerBattleTeamState>,
     pub background: FlowerBattleBackground,
     pub powerups: Vec<PowerupOffer>,
+    /// Season/Weather forecast (WP-SEASON-0..7). Always present; `mode: off`
+    /// means the season system is inactive for this game.
+    pub season: FlowerBattleSeasonState,
 }
 
 /// FlowerBattle payload body inside [`ExperiencePayload`].
@@ -621,6 +709,7 @@ mod tests {
                     offer_type: "sunbeam".into(),
                     expires_at: 1_700_000_000_500,
                 }],
+                season: FlowerBattleSeasonState::default(),
             },
         });
         let v = serde_json::to_value(&p).unwrap();
@@ -654,6 +743,46 @@ mod tests {
         // Round-trip
         let back: ExperiencePayload = serde_json::from_value(v).unwrap();
         assert_eq!(back, p);
+    }
+
+    /// WP-SEASON-0: `season` rides the FlowerBattle envelope additively.
+    /// Default (mode `off`) serializes camelCase with weather fields
+    /// omitted; a populated state (active + announced weather) round-trips.
+    #[test]
+    fn flower_battle_season_state_serializes_camel_case_and_round_trips() {
+        let off = FlowerBattleSeasonState::default();
+        let v = serde_json::to_value(&off).unwrap();
+        assert_eq!(v["mode"], "off");
+        assert_eq!(v["current"], "spring");
+        assert_eq!(v["roundsPerSeason"], json!([0, 0, 0, 0]));
+        assert_eq!(v["totalScoredRounds"], 0);
+        assert_eq!(v["completedEligibleScoredRoundOrdinal"], 0);
+        assert!(v.get("activeWeather").is_none());
+        assert!(v.get("announcedWeather").is_none());
+        let back: FlowerBattleSeasonState = serde_json::from_value(v).unwrap();
+        assert_eq!(back, off);
+
+        let populated = FlowerBattleSeasonState {
+            mode: FlowerBattleSeasonMode::Balanced,
+            current: FlowerBattleSeasonKind::Winter,
+            rounds_per_season: [3, 3, 2, 2],
+            total_scored_rounds: 10,
+            completed_eligible_scored_round_ordinal: 9,
+            active_weather: Some(FlowerBattleWeatherStatus {
+                kind: FlowerBattleWeatherKind::Sunbeam,
+                rounds_remaining: 1,
+            }),
+            announced_weather: Some(FlowerBattleWeatherKind::Snow),
+        };
+        let v = serde_json::to_value(&populated).unwrap();
+        assert_eq!(v["mode"], "balanced");
+        assert_eq!(v["current"], "winter");
+        assert_eq!(v["roundsPerSeason"], json!([3, 3, 2, 2]));
+        assert_eq!(v["activeWeather"]["kind"], "sunbeam");
+        assert_eq!(v["activeWeather"]["roundsRemaining"], 1);
+        assert_eq!(v["announcedWeather"], "snow");
+        let back: FlowerBattleSeasonState = serde_json::from_value(v).unwrap();
+        assert_eq!(back, populated);
     }
 
     #[test]
@@ -717,6 +846,7 @@ mod tests {
                     recipe_version: 1,
                 },
                 powerups: vec![],
+                season: FlowerBattleSeasonState::default(),
             },
         });
         let v = serde_json::to_value(&flower).unwrap();

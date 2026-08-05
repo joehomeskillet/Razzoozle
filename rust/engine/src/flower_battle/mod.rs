@@ -3,6 +3,7 @@
 pub mod effects;
 pub mod powerups;
 pub mod scoring;
+pub mod season;
 pub mod votes;
 pub mod win_check;
 
@@ -22,6 +23,7 @@ pub use scoring::{
     team_round_ratio, time_factor, PlayerRoundContribution, DEFAULT_MAX_GROWTH_STAGE,
     GROWTH_RATIO_TIERS, GROWTH_RATIO_TIER_1, GROWTH_RATIO_TIER_2, GROWTH_RATIO_TIER_3,
 };
+pub use season::{SeasonKind, SeasonMode, SeasonSchedule, SeasonState, WeatherKind, WeatherState};
 pub use votes::{
     can_apply_acid_rain, determine_winner, is_eligible_voter, positive_defaults_from_options,
     powerup_requires_target, record_attack, validate_target_choice, VoteChoice, VoteError,
