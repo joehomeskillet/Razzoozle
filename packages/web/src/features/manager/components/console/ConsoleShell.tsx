@@ -480,15 +480,22 @@ const ConsoleShell = ({
             <div className="flex min-w-0 items-center gap-2 font-bold text-[var(--ink)]">
               {brand}
             </div>
-            {/* Title + divider: tablet only (sm–919px). Hidden on desktop so
-                the 7 top tabs keep the full header width. */}
-            <span
-              aria-hidden
-              className="hidden h-5 w-px bg-[var(--line)] sm:block min-[920px]:hidden"
-            />
-            <h1 className="hidden truncate text-lg font-bold text-[var(--ink-muted)] sm:block min-[920px]:hidden">
-              {title}
-            </h1>
+            {/* Title + divider: tablet only (sm–919px). Rendered conditionally
+                on the same isDesktop flag that mounts the top-tab strip — the
+                arbitrary 920px min-width variant proved unreliable in the
+                cascade (title stayed visible at 1280px and pushed the 7 tabs
+                into overflow), and JS already knows the breakpoint. */}
+            {!isDesktop && (
+              <>
+                <span
+                  aria-hidden
+                  className="hidden h-5 w-px bg-[var(--line)] sm:block"
+                />
+                <h1 className="hidden truncate text-lg font-bold text-[var(--ink-muted)] sm:block">
+                  {title}
+                </h1>
+              </>
+            )}
           </div>
 
           {/* Desktop (≥920px): horizontal day-to-day top tabs */}
