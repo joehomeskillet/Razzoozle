@@ -24,8 +24,10 @@ pub const OFFER_THRESHOLD: u8 = 3;
 pub const OPTION_FERTILIZER: &str = "fertilizer";
 pub const OPTION_SUNBEAM: &str = "sunbeam";
 pub const OPTION_UMBRELLA_SHIELD: &str = "umbrella_shield";
-/// Negative option id (attacks another team).
+/// Negative option ids (attack another team; max one per 3-option offer).
 pub const OPTION_ACID_RAIN: &str = "acid_rain";
+/// Growth-block debuff (WP-LOCUST-2). Same targeted shape as `acid_rain`.
+pub const OPTION_LOCUST_SWARM: &str = "locust_swarm";
 
 /// Canonical option catalogue (stable order for combinatorics).
 const ALL_OPTIONS: &[&str] = &[
@@ -33,6 +35,7 @@ const ALL_OPTIONS: &[&str] = &[
     OPTION_SUNBEAM,
     OPTION_UMBRELLA_SHIELD,
     OPTION_ACID_RAIN,
+    OPTION_LOCUST_SWARM,
 ];
 
 /// Documented safe fallback when no valid 3-option set can be built.
@@ -157,7 +160,7 @@ fn is_positive(id: &str) -> bool {
 }
 
 fn is_negative(id: &str) -> bool {
-    id == OPTION_ACID_RAIN
+    id == OPTION_ACID_RAIN || id == OPTION_LOCUST_SWARM
 }
 
 /// Kind-match helpers (method predicates — not PartialEq equality / manual_contains).
@@ -174,6 +177,15 @@ fn has_umbrella(active_effects: &[FlowerBattleEffect]) -> bool {
 }
 
 //< Whether `option_id` is allowed given active effects + target availability.
+///
+/// `locust_swarm` mirrors `acid_rain` exactly here: it needs a valid enemy
+/// target and nothing else gates it at the pool level. Whether the *target*
+/// team already carries an active negative status (acid_rain or locust_swarm)
+/// is deliberately **not** checked here — `acid_rain` never checked it either,
+/// because `active_effects` is the *offering* team's own effect list, not the
+/// target's. That coexistence rule (max one negative per team) is enforced at
+/// apply time in `effects::apply_effects` (`EffectError::NegativeAlreadyActive`),
+/// same single enforcement point both options already share.
 fn is_option_available(
     option_id: &str,
     active_effects: &[FlowerBattleEffect],
@@ -182,7 +194,7 @@ fn is_option_available(
     match option_id {
         OPTION_UMBRELLA_SHIELD if has_sunbeam(active_effects) => false,
         OPTION_SUNBEAM if has_umbrella(active_effects) => false,
-        OPTION_ACID_RAIN if !has_target_team => false,
+        OPTION_ACID_RAIN | OPTION_LOCUST_SWARM if !has_target_team => false,
         _ => true,
     }
 }
@@ -262,8 +274,9 @@ fn offer_id_from_seed(seed: u64) -> String {
 
 /// Generate a deterministic [`PowerupOffer`].
 ///
-/// `has_target_team`: when `false`, `acid_rain` is excluded (no valid target).
-/// For this WP, callers that always have another team pass `true`.
+/// `has_target_team`: when `false`, both targeted negatives (`acid_rain`,
+/// `locust_swarm`) are excluded (no valid target). For this WP, callers that
+/// always have another team pass `true`.
 ///
 /// On empty/unusable option pools, returns fertilizer fallback (`Ok`), never panics.
 /// [`OfferGenerationError`] is reserved for future strict modes.

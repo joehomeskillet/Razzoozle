@@ -15,7 +15,7 @@ pub use powerups::{
     consume_and_excess, encode_offer_options, existing_offer_or_create, generate_powerup_offer,
     is_positive_option, offer_seed, parse_offer_options, select_offer_options,
     should_trigger_offer, OfferCacheKey, OfferGenerationError, OFFER_THRESHOLD, OPTION_ACID_RAIN,
-    OPTION_FERTILIZER, OPTION_SUNBEAM, OPTION_UMBRELLA_SHIELD,
+    OPTION_FERTILIZER, OPTION_LOCUST_SWARM, OPTION_SUNBEAM, OPTION_UMBRELLA_SHIELD,
 };
 pub use scoring::{
     apply_growth_pipeline, base_growth_to_sunpoints, is_eligible_for_team, ratio_to_base_growth,

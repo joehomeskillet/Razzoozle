@@ -127,6 +127,59 @@ fn acid_rain_excluded_without_target_team() {
     }
 }
 
+// --- 6b. locust_swarm without target team (WP-LOCUST-2) ---
+
+#[test]
+fn locust_swarm_excluded_without_target_team() {
+    let e: &[FlowerBattleEffect] = &[];
+    for q in 0..32 {
+        let offer = generate_powerup_offer("g", "t", q, e, 1, false).expect("ok");
+        let opts = parse_offer_options(&offer.offer_type);
+        assert!(
+            !opts.contains(&OPTION_LOCUST_SWARM),
+            "q={q}: locust_swarm without target: {:?}",
+            opts
+        );
+    }
+}
+
+// --- 6c. locust_swarm appears in the pool deterministically once a target
+//         team exists — same seed always produces the same set (already
+//         covered by generate_offer_deterministic_id_and_type for id/type
+//         stability); here we assert the option is actually reachable at all
+//         across a spread of question indices. ---
+
+#[test]
+fn locust_swarm_reachable_in_pool_with_target_team() {
+    let e: &[FlowerBattleEffect] = &[];
+    let mut seen = false;
+    for q in 0..64 {
+        let offer = generate_powerup_offer("g", "t", q, e, 1, true).expect("ok");
+        let opts = parse_offer_options(&offer.offer_type);
+        if opts.contains(&OPTION_LOCUST_SWARM) {
+            seen = true;
+            // Same seed → same options (registry determinism, spot-checked here too).
+            let offer2 = generate_powerup_offer("g", "t", q, e, 1, true).expect("ok");
+            assert_eq!(offer.offer_type, offer2.offer_type, "q={q} not stable");
+        }
+    }
+    assert!(seen, "locust_swarm never offered across 64 questions");
+}
+
+// --- 6d. acid_rain and locust_swarm never coexist in the same offer (max
+//         one negative per 3-option set, enforced by valid_option_sets). ---
+
+#[test]
+fn acid_rain_and_locust_swarm_never_coexist_in_one_offer() {
+    let e: &[FlowerBattleEffect] = &[];
+    for q in 0..64 {
+        let offer = generate_powerup_offer("g", "t", q, e, 1, true).expect("ok");
+        let opts = parse_offer_options(&offer.offer_type);
+        let has_both = opts.contains(&OPTION_ACID_RAIN) && opts.contains(&OPTION_LOCUST_SWARM);
+        assert!(!has_both, "q={q}: both negatives in one offer: {:?}", opts);
+    }
+}
+
 // --- 7. All options excluded → fertilizer fallback (no panic) ---
 
 #[test]
