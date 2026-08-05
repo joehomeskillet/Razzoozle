@@ -1154,7 +1154,8 @@
     "title": "Avviare comunque?",
     "teamSetupIncomplete": "Questa modalità consiglia almeno due squadre. La configurazione attuale delle squadre è incompleta.",
     "confirmAnyway": "Avvia comunque",
-    "unscoredFiltered": "Alcune domande verranno saltate in questa modalità."
+    "unscoredFiltered": "Alcune domande verranno saltate in questa modalità.",
+    "seasonMinEligibleNotMet": "La modalità Season richiede almeno 4 domande valutate — questo quiz ne ha solo {{count}}."
   },
   "cap": {
     "title": "Limite di partecipanti",

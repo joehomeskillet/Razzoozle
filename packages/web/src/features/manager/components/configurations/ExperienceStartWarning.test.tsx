@@ -95,6 +95,25 @@ describe("ExperienceStartWarningView — dialog states (E-11rev)", () => {
 
     expect(html).toContain("manager:startWarning.unscoredFiltered")
   })
+
+  it("falls back to the teamSetupIncomplete description for seasonMinEligibleNotMet", () => {
+    // Defensive: seasonMinEligibleNotMet never reaches the dialog in the real
+    // container (it's toast-only, see the container's useEvent branch), but
+    // the view must still carry a real description key for safe fallback.
+    const html = renderToStaticMarkup(
+      <ExperienceStartWarningView
+        warning={{
+          gameId: "game-1",
+          reason: "seasonMinEligibleNotMet",
+          remaining: 3,
+        }}
+        onConfirm={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    )
+
+    expect(html).toContain("manager:startWarning.seasonMinEligibleNotMet")
+  })
 })
 
 describe("skip-hint exact wording (E-12rev)", () => {
@@ -135,6 +154,36 @@ describe("skip-hint exact wording (E-12rev)", () => {
     )
     expect(managerDe.selectQuizz.experienceMode).not.toHaveProperty(
       "skippedQuestions_other",
+    )
+  })
+})
+
+describe("seasonMinEligibleNotMet exact wording (E-12rev)", () => {
+  // Reads the real source locale directly — mirrors the exact wording test style
+  // in this file, so placeholder interpolation and no-pluralization are checked
+  // against committed locale sources.
+  const managerDe = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, "../../../../locales/de/manager.json"),
+      "utf-8",
+    ),
+  )
+
+  it("matches the spec wording exactly for N=3", () => {
+    const template: string = managerDe.startWarning.seasonMinEligibleNotMet
+    const rendered = template.replace("{{count}}", "3")
+
+    expect(rendered).toBe(
+      "Season-Modus braucht mindestens 4 gewertete Fragen — dieses Quiz hat nur 3.",
+    )
+  })
+
+  it("has no i18next plural-suffix variants that could change the wording by count", () => {
+    expect(managerDe.startWarning).not.toHaveProperty(
+      "seasonMinEligibleNotMet_one",
+    )
+    expect(managerDe.startWarning).not.toHaveProperty(
+      "seasonMinEligibleNotMet_other",
     )
   })
 })

@@ -1154,7 +1154,8 @@
     "title": "仍要开始吗？",
     "teamSetupIncomplete": "此模式建议至少两个队伍。当前的队伍分配尚不完整。",
     "confirmAnyway": "仍要开始",
-    "unscoredFiltered": "此模式下部分问题将被跳过。"
+    "unscoredFiltered": "此模式下部分问题将被跳过。",
+    "seasonMinEligibleNotMet": "Season 模式至少需要4个评分问题 — 本测验只有 {{count}} 个。"
   },
   "cap": {
     "title": "参与人数上限",

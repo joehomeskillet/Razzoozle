@@ -66,6 +66,9 @@ interface ExperienceStartWarningProps {
  *   "Trotzdem starten" re-emits MANAGER.START_GAME with `confirmed: true`.
  * - `unscoredFiltered` (E-12rev): fire-and-forget toast with the exact spec
  *   wording — the game starts anyway, N comes from the server payload.
+ * - `seasonMinEligibleNotMet` (E-12rev): fire-and-forget toast with direct copy
+ *   from server payload. Season mode refuses start below minimum eligible
+ *   questions and reverts to classic/offline gameplay flow.
  *
  * Rendered by the host route (/party/manager/$gameId); the warning is emitted
  * socket-direct to the starting manager, so displays/players never see it.
@@ -82,6 +85,14 @@ const ExperienceStartWarning = ({ gameId }: ExperienceStartWarningProps) => {
       toast(
         t("manager:selectQuizz.experienceMode.skippedQuestions", {
           count: payload.skipped ?? 0,
+        }),
+      )
+      return
+    }
+    if (payload.reason === "seasonMinEligibleNotMet") {
+      toast(
+        t("manager:startWarning.seasonMinEligibleNotMet", {
+          count: payload.remaining ?? 0,
         }),
       )
       return

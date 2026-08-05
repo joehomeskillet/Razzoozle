@@ -1154,7 +1154,8 @@
     "title": "¿Iniciar de todos modos?",
     "teamSetupIncomplete": "Este modo recomienda al menos dos equipos. La configuración actual de equipos está incompleta.",
     "confirmAnyway": "Iniciar de todos modos",
-    "unscoredFiltered": "Algunas preguntas se omitirán en este modo."
+    "unscoredFiltered": "Algunas preguntas se omitirán en este modo.",
+    "seasonMinEligibleNotMet": "El modo Season necesita al menos 4 preguntas puntuadas — este cuestionario solo tiene {{count}}."
   },
   "cap": {
     "title": "Límite de participantes",

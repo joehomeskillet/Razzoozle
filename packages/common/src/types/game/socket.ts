@@ -498,9 +498,13 @@ export interface ServerToClientEvents {
   // warning, NOT a hard block — the host confirms via START_GAME
   // { confirmed: true }. `unscoredFiltered` (E-12rev) is a pure notice (the
   // game starts anyway) carrying the skipped question count.
+  // `seasonMinEligibleNotMet` is a pure notice (also non-overrideable) when
+  // Season has too few scored questions: payload.remaining is the eligible
+  // question count and must be 0..n. TODO: this reason string is a client-side
+  // placeholder until WP-SEASON-1A emits the real START_WARNING payload.
   [EVENTS.MANAGER.START_WARNING]: (_payload: {
     gameId: string
-    reason: "teamSetupIncomplete" | "unscoredFiltered"
+    reason: "teamSetupIncomplete" | "unscoredFiltered" | "seasonMinEligibleNotMet"
     confirmedRequired?: boolean
     skipped?: number
     remaining?: number
