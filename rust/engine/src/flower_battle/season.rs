@@ -106,6 +106,16 @@ pub struct SeasonState {
     /// Idempotency guard — the Autumn reward offer is granted at most once
     /// per team per season (SDD §5 Schritt 5).
     pub autumn_offer_granted: HashSet<String>,
+    /// V1.2 Addendum — purely cosmetic dusk/night dramaturgy flag for the
+    /// last 2 scored rounds of the game. NOT tied to any real clock, NOT
+    /// coupled to weather (SDD §14). `#[serde(default)]` is REQUIRED here:
+    /// `SeasonState` round-trips through `serde_json` as a whole struct in
+    /// `rust/server/src/state/snapshot.rs` (v9) — an old v9 snapshot saved
+    /// before this field existed must still deserialize successfully with every
+    /// OTHER season field intact, not silently reset to `Default` because one
+    /// unknown-missing field made the whole struct fail to parse.
+    #[serde(default)]
+    pub finale_night: bool,
     /// At most one active weather at a time, serverseitig geseedet.
     pub active_weather: Option<WeatherState>,
     /// Set exactly one round before `active_weather` (SDD §Weather).
@@ -158,6 +168,113 @@ pub fn evaluate_season_start_gate(eligible_count: u32) -> Result<SeasonSchedule,
         return Err("seasonInsufficientQuestions");
     }
     Ok(compute_season_schedule(eligible_count))
+}
+
+/// Deterministic per-round weather seed derived from the persisted CSPRNG
+/// game seed (`Game::flower_battle_seed`, WP #939A) — NEVER wall-clock, NEVER
+/// a fresh `Math.random`-equivalent (SDD §3 RNG contract).
+pub fn weather_seed(game_seed: u64, round_ordinal: u32) -> u64 {
+    const FNV_OFFSET: u64 = 0xcbf29ce484222325;
+    const FNV_PRIME: u64 = 0x100000001b3;
+    let mut h = FNV_OFFSET ^ game_seed;
+    h = h.wrapping_mul(FNV_PRIME);
+    h ^= 0xa5;
+    h = h.wrapping_mul(FNV_PRIME);
+    h ^= u64::from(round_ordinal);
+    h = h.wrapping_mul(FNV_PRIME);
+    h ^= u64::from(round_ordinal).rotate_left(13);
+    h
+}
+
+fn weather_weight(kind: WeatherKind, season: SeasonKind) -> u32 {
+    match kind {
+        WeatherKind::Snow => {
+            if season == SeasonKind::Winter {
+                4
+            } else {
+                0
+            }
+        }
+        WeatherKind::Sunbeam => {
+            if season == SeasonKind::Winter {
+                3
+            } else {
+                1
+            }
+        }
+        WeatherKind::Rain => match season {
+            SeasonKind::Spring | SeasonKind::Autumn => 3,
+            _ => 1,
+        },
+        WeatherKind::Thunderstorm => match season {
+            SeasonKind::Summer => 3,
+            _ => 1,
+        },
+        WeatherKind::AcidRain | WeatherKind::UmbrellaShield | WeatherKind::Fertilizer => 1,
+    }
+}
+
+/// Deterministic weighted weather draw from `seed` (see
+/// `weather_seed`), biased by `season` per [`weather_weight`]. Pure, never
+/// panics: an all-zero-weight table falls back to `Sunbeam`.
+pub fn draw_weather(seed: u64, season: SeasonKind) -> WeatherKind {
+    const ALL: [WeatherKind; 7] = [
+        WeatherKind::Sunbeam,
+        WeatherKind::AcidRain,
+        WeatherKind::UmbrellaShield,
+        WeatherKind::Fertilizer,
+        WeatherKind::Rain,
+        WeatherKind::Thunderstorm,
+        WeatherKind::Snow,
+    ];
+    let weights: Vec<u32> = ALL.iter().map(|k| weather_weight(*k, season)).collect();
+    let total: u32 = weights.iter().sum();
+    if total == 0 {
+        return WeatherKind::Sunbeam;
+    }
+    // Tiny LCG draw (Numerical Recipes constants), same style as
+    // `powerups::mod::SeedRng` — deliberately independent from that private
+    // RNG type.
+    let mut state = seed | 1;
+    state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+    let mut roll = (state % u64::from(total)) as u32;
+    for (kind, weight) in ALL.iter().zip(weights.iter()) {
+        if roll < *weight {
+            return *kind;
+        }
+        roll -= *weight;
+    }
+    ALL[ALL.len() - 1]
+}
+
+/// Round-lifecycle weather tick. Active weather ticks down, queued announcement
+/// promotes one round later and a fresh weather is drawn when the announce slot
+/// is empty.
+pub fn advance_season_weather(season: &mut SeasonState, game_seed: u64, round_ordinal: u32) {
+    if let Some(active) = season.active_weather.as_mut() {
+        active.rounds_remaining = active.rounds_remaining.saturating_sub(1);
+        if active.rounds_remaining == 0 {
+            season.active_weather = None;
+        }
+    }
+    if season.active_weather.is_none() {
+        if let Some(kind) = season.announced_weather.take() {
+            season.active_weather = Some(WeatherState {
+                kind,
+                rounds_remaining: 2,
+                seed: weather_seed(game_seed, round_ordinal),
+            });
+        }
+    }
+    if season.announced_weather.is_none() {
+        let seed = weather_seed(game_seed, round_ordinal.wrapping_add(1));
+        season.announced_weather = Some(draw_weather(seed, season.current));
+    }
+}
+
+/// Finale-Nacht flag. `total < 2` never triggers.
+pub fn is_finale_night(current_question_index: u32, total: u32) -> bool {
+    total >= 2 && current_question_index >= total - 2
 }
 
 #[cfg(test)]

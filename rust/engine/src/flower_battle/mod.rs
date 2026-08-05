@@ -24,8 +24,9 @@ pub use scoring::{
     GROWTH_RATIO_TIERS, GROWTH_RATIO_TIER_1, GROWTH_RATIO_TIER_2, GROWTH_RATIO_TIER_3,
 };
 pub use season::{
-    compute_season_schedule, evaluate_season_start_gate, season_for_index, SeasonKind, SeasonMode,
-    SeasonSchedule, SeasonState, WeatherKind, WeatherState,
+    advance_season_weather, compute_season_schedule, draw_weather, evaluate_season_start_gate,
+    is_finale_night, season_for_index, weather_seed, SeasonKind, SeasonMode, SeasonSchedule,
+    SeasonState, WeatherKind, WeatherState,
 };
 pub use votes::{
     can_apply_acid_rain, determine_winner, is_eligible_voter, positive_defaults_from_options,
