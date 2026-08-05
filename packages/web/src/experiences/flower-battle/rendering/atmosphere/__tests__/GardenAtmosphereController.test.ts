@@ -19,7 +19,9 @@ import type { GardenPalette } from "../../gardenPalette"
  *  foreground so tint wiring (where it matters) is observable. */
 const TEST_PALETTE: GardenPalette = {
   sky: 0,
+  skyNight: 0,
   sun: 0,
+  moon: 0,
   cloud: 0,
   hillBack: 0,
   hillMid: 0,
@@ -31,6 +33,7 @@ const TEST_PALETTE: GardenPalette = {
   soil: 0,
   soilEdge: 0,
   foreground: 0x2f6b2f,
+  ink: 0x242236,
   plantStem: 0,
   plantLeaf: 0,
   plantPetal: 0,

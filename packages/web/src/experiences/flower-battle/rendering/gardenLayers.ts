@@ -230,10 +230,63 @@ export function buildSkyLayer(
 
   withFullBleedSprite(layer, "sky-sprite", assets?.sky, palette.sky)
 
+  // Finale-Nacht (WP-SEASON-1B / SDD §14): pre-built night sky + static
+  // stars, hidden until `setSkyFinaleNight` toggles visibility. Hard cut,
+  // no rebuild-from-scratch on transition.
+  {
+    const nightSky = new Container()
+    nightSky.label = "night-sky"
+    nightSky.visible = false
+    const nightFill = new Graphics()
+    nightFill.label = "night-sky-fill"
+    fillRect(
+      nightFill,
+      0,
+      0,
+      GARDEN_LOGICAL_WIDTH,
+      GARDEN_LOGICAL_HEIGHT,
+      palette.skyNight,
+    )
+    nightSky.addChild(nightFill)
+    // Static star dots (no twinkle animation — reduced-motion safe always;
+    // SDD §14: "statischer Sternen-Layer, kein Funkeln bei reduced-motion").
+    const stars = new Graphics()
+    stars.label = "night-sky-stars"
+    const starFracs: ReadonlyArray<readonly [number, number, number]> = [
+      [0.08, 0.1, 1.6],
+      [0.18, 0.18, 1.2],
+      [0.27, 0.07, 1.8],
+      [0.36, 0.22, 1.1],
+      [0.48, 0.12, 1.5],
+      [0.58, 0.05, 1.3],
+      [0.67, 0.2, 1.7],
+      [0.76, 0.09, 1.2],
+      [0.84, 0.16, 1.4],
+      [0.92, 0.06, 1.1],
+      [0.14, 0.28, 1.0],
+      [0.42, 0.3, 1.3],
+      [0.71, 0.32, 1.0],
+      [0.55, 0.25, 1.2],
+      [0.33, 0.14, 1.0],
+    ]
+    for (const [fx, fy, r] of starFracs) {
+      stars.circle(
+        GARDEN_LOGICAL_WIDTH * fx,
+        GARDEN_LOGICAL_HEIGHT * fy,
+        r,
+      )
+      stars.fill({ color: palette.moon, alpha: 0.85 })
+    }
+    nightSky.addChild(stars)
+    layer.addChild(nightSky)
+  }
+
   // Keep sun fully inside the top safe band (below floating presenter chips).
   // Sun lives in a repositionable holder so `layoutSkyForVisibleRect` can
   // pull it back into the visible band when a cover-crop host (4:3 crops
   // left/right, ultrawide crops top) would otherwise amputate it (§12.4).
+  // Finale-Nacht moon is a sibling inside the SAME holder so it inherits
+  // safe-zone repositioning for free.
   const sunX = GARDEN_LOGICAL_WIDTH * 0.86
   const sunY = GARDEN_LOGICAL_HEIGHT * 0.2
 
@@ -278,6 +331,22 @@ export function buildSkyLayer(
     g.circle(0, 0, 34)
     g.fill({ color: palette.sun })
     sunHolder.addChild(g)
+  }
+
+  // Moon: schlichte Scheibe mit dünner Kontur (SDD §14). Hidden by default;
+  // hard-cut toggle via setSkyFinaleNight (no crossfade).
+  {
+    const moonGroup = new Container()
+    moonGroup.label = "moon-group"
+    moonGroup.visible = false
+    const moon = new Graphics()
+    moon.label = "moon-disc"
+    moon.circle(0, 0, 30)
+    moon.fill({ color: palette.moon })
+    moon.circle(0, 0, 30)
+    moon.stroke({ color: palette.foreground, width: 2, alpha: 0.75 })
+    moonGroup.addChild(moon)
+    sunHolder.addChild(moonGroup)
   }
   layer.addChild(sunHolder)
 
@@ -434,6 +503,80 @@ export function layoutSkyForVisibleRect(
         visible.y + visible.height * 0.55,
       ),
     )
+  }
+}
+
+/**
+ * Finale-Nacht hard-cut (WP-SEASON-1B / SDD §14): swap day sky ↔ night sky
+ * and sun children ↔ moon group inside the existing `sun-holder`. Does NOT
+ * move `sun-holder` (layoutSkyForVisibleRect owns position). Pure visibility
+ * toggle on pre-built children — no rebuild, no crossfade.
+ */
+export function setSkyFinaleNight(skyLayer: Container, active: boolean): void {
+  for (const child of skyLayer.children) {
+    const label = typeof child.label === "string" ? child.label : ""
+    if (label === "night-sky") {
+      child.visible = active
+    } else if (label === "sky-sprite" || label === "sky-sprite-underlay") {
+      child.visible = !active
+    }
+  }
+  const sunHolder = skyLayer.children.find((c) => c.label === "sun-holder")
+  if (!(sunHolder instanceof Container)) return
+  for (const child of sunHolder.children) {
+    const label = typeof child.label === "string" ? child.label : ""
+    if (label === "moon-group" || label === "moon-disc") {
+      child.visible = active
+    } else if (
+      label === "sun-glow" ||
+      label === "sun-sprite" ||
+      label === "sun-disc"
+    ) {
+      child.visible = !active
+    }
+  }
+}
+
+/**
+ * Ground-level layer keys dimmed during Finale-Nacht (WP-SEASON-1B / SDD §14
+ * addendum). `setSkyFinaleNight` above only swaps the sky/moon/stars --
+ * without a matching ground dim the meadow/trees/bushes/hills/fence/soil
+ * stayed full daylight-bright at night (owner report). Weather / powerup /
+ * ambient / HUD / event-banner / flower-teams are intentionally excluded --
+ * FX and readable UI layers must stay at full brightness.
+ */
+const GROUND_NIGHT_TINT_LAYER_KEYS = [
+  "distantHills",
+  "distantBushes",
+  "grass",
+  "farTrees",
+  "midTrees",
+  "nearTrees",
+  "fence",
+  "soilPlots",
+] as const satisfies ReadonlyArray<keyof GardenLayerSet>
+
+/**
+ * Full-night brightness factor for the ground dim -- moderate, not a
+ * black-out (the meadow must stay readable). `1 - GROUND_NIGHT_DIM_FACTOR`
+ * is how far the tint travels toward black at full night (`t = 1`).
+ */
+const GROUND_NIGHT_DIM_FACTOR = 0.62
+
+/**
+ * Apply the Finale-Nacht ground dim at blend fraction `t` (0 = full
+ * daylight / no tint, 1 = full night dim). `Container.tint` (PixiJS v8)
+ * cascades to every descendant sprite/graphics, so this dims the EXISTING
+ * baked layer content in place -- no re-bake. Pure per-frame apply, safe to
+ * call every tick during a transition; the caller (GardenScene) owns the
+ * `t` ramp (soft fade in normal motion, instant snap under reducedMotion).
+ */
+export function setGroundNightTintAmount(layers: GardenLayerSet, t: number): void {
+  const clamped = Math.min(1, Math.max(0, t))
+  const brightness = 1 - (1 - GROUND_NIGHT_DIM_FACTOR) * clamped
+  const tint = darkenColor(0xffffff, brightness)
+  for (const key of GROUND_NIGHT_TINT_LAYER_KEYS) {
+    layers[key].tint = tint
   }
 }
 

@@ -30,7 +30,9 @@ import {
 /** Deterministic palette — test-only injection, not production fallback. */
 const TEST_PALETTE: GardenPalette = {
   sky: 0x87b5e0,
+  skyNight: 0x87b5e0,
   sun: 0xffd54a,
+  moon: 0xffd54a,
   cloud: 0xf5f5f5,
   hillBack: 0x4a8f4a,
   hillMid: 0x5aad5a,
@@ -42,6 +44,7 @@ const TEST_PALETTE: GardenPalette = {
   soil: 0xc4a574,
   soilEdge: 0x8b6914,
   foreground: 0x2f6b2f,
+  ink: 0x242236,
   plantStem: 0x2d6a2d,
   plantLeaf: 0x4caf50,
   plantPetal: 0xe57373,
@@ -638,6 +641,91 @@ describe("WP-LOCUST-1: locust-swarm debuff wiring", () => {
     })
 
     expect(() => scene.destroy()).not.toThrow()
+  })
+})
+
+describe("WP-SEASON-1B finale-night sky/moon swap", () => {
+  it("finaleNight:true hides day sun children and shows moon without moving sun-holder", () => {
+    const app = fakeApp()
+    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+    scene.updateLayout(1920, 1080)
+    scene.updateSnapshot({
+      teams: [team("A", 2), team("B", 3)],
+    })
+
+    const sunHolder = scene.layers.sky.children.find(
+      (c) => c.label === "sun-holder",
+    ) as Container
+    expect(sunHolder).toBeDefined()
+    const holderX = sunHolder.x
+    const holderY = sunHolder.y
+
+    const dayChild = (label: string) =>
+      sunHolder.children.find((c) => c.label === label)
+    const moonGroup = sunHolder.children.find((c) => c.label === "moon-group")
+    const nightSky = scene.layers.sky.children.find((c) => c.label === "night-sky")
+
+    // Day defaults.
+    expect(dayChild("sun-glow")?.visible).toBe(true)
+    expect(dayChild("sun-disc")?.visible ?? dayChild("sun-sprite")?.visible).toBe(
+      true,
+    )
+    expect(moonGroup?.visible).toBe(false)
+    expect(nightSky?.visible).toBe(false)
+
+    scene.updateSnapshot({
+      teams: [team("A", 2), team("B", 3)],
+      season: { finaleNight: true },
+    })
+
+    expect(dayChild("sun-glow")?.visible).toBe(false)
+    const dayDisc = dayChild("sun-disc") ?? dayChild("sun-sprite")
+    expect(dayDisc?.visible).toBe(false)
+    expect(moonGroup?.visible).toBe(true)
+    expect(nightSky?.visible).toBe(true)
+    // sun-holder position contract from layoutSkyForVisibleRect is unchanged.
+    expect(sunHolder.x).toBe(holderX)
+    expect(sunHolder.y).toBe(holderY)
+
+    // Toggle back restores day state (idempotent, no leaked children).
+    const childCount = sunHolder.children.length
+    scene.updateSnapshot({
+      teams: [team("A", 2), team("B", 3)],
+      season: { finaleNight: false },
+    })
+    expect(dayChild("sun-glow")?.visible).toBe(true)
+    expect(dayDisc?.visible).toBe(true)
+    expect(moonGroup?.visible).toBe(false)
+    expect(nightSky?.visible).toBe(false)
+    expect(sunHolder.children.length).toBe(childCount)
+    expect(sunHolder.x).toBe(holderX)
+    expect(sunHolder.y).toBe(holderY)
+
+    scene.destroy()
+  })
+
+  it("finaleNight edge-trigger does not re-fire on identical snapshots", () => {
+    const app = fakeApp()
+    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+    scene.updateSnapshot({
+      teams: [team("A", 1), team("B", 1)],
+      season: { finaleNight: true },
+    })
+    const moonGroup = scene.layers.sky.children
+      .find((c) => c.label === "sun-holder")!
+      .children.find((c) => c.label === "moon-group")!
+    expect(moonGroup.visible).toBe(true)
+    // Force-hide then re-apply same snapshot — edge-trigger must NOT re-show
+    // if we only track the boolean (visibility stays whatever we set… wait:
+    // edge-trigger skips the second call, so if we force-hide first, it
+    // stays hidden — that's the proof the guard fires).
+    moonGroup.visible = false
+    scene.updateSnapshot({
+      teams: [team("A", 1), team("B", 1)],
+      season: { finaleNight: true },
+    })
+    expect(moonGroup.visible).toBe(false)
+    scene.destroy()
   })
 })
 

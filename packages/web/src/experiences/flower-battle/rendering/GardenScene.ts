@@ -49,7 +49,9 @@ import {
   createGardenLayers,
   LAYER_LABELS,
   layoutSkyForVisibleRect,
+  setGroundNightTintAmount,
   setPlotTeamMarkerVisible,
+  setSkyFinaleNight,
   syncPlotSoil,
   type GardenLayerSet,
   type LayerAssets,
@@ -78,11 +80,32 @@ import type {
 } from "./atmosphere"
 import {
   createGardenAtmosphere,
+  DEFAULT_ATMOSPHERE_SEED,
   GardenGrowthPuffController,
   GardenLocustController,
+  GardenWeatherController,
 } from "./atmosphere"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
+
+/**
+ * Hand-mirrored from rust/protocol/bindings/FlowerBattleWeatherKind.ts.
+ * Only the 3 weather-layer-rendered kinds matter here; the other 4
+ * (sunbeam/acid_rain/umbrella_shield/fertilizer) already have their
+ * own non-weather-layer effect rendering elsewhere and are ignored.
+ */
+export type GardenWeatherKind = "rain" | "thunderstorm" | "snow"
+
+/**
+ * WP-SEASON-1B / blind-contract season fields the host will populate once
+ * the real server season/weather passthrough lands. Tests drive these
+ * directly via `scene.updateSnapshot(...)`.
+ */
+export interface GardenSceneSeasonSnapshot {
+  weather?: GardenWeatherKind | null
+  /** Client-only: host computes `current_question_index >= total - 2`. */
+  finaleNight?: boolean
+}
 
 /**
  * Plot-band safe-zone footprint (logical px). Anchors are plot *centres*
@@ -93,6 +116,14 @@ import { createSeededRandom } from "../../shared/random/createSeededRandom"
  */
 const SAFE_ZONE_HALF_WIDTH = 200
 const SAFE_ZONE_HALF_HEIGHT = 220
+
+/**
+ * Finale-Nacht ground-dim fade duration (seconds). SDD addendum: the
+ * ground tint (meadow/trees/hills/fence/soil) fades in sync with the sky's
+ * hard-cut swap in normal motion; reducedMotion snaps instantly instead
+ * (see `nextFinaleNight` handling below).
+ */
+const GROUND_NIGHT_TINT_FADE_SEC = 0.6
 
 function anchorsToSafeZones(
   anchors: readonly { x: number; y: number }[],
@@ -154,6 +185,11 @@ export interface GardenSceneSnapshot {
    * omitted by tests / legacy callers.
    */
   gameSeed?: string | number
+  /**
+   * WP-SEASON-1B / blind-contract season + weather passthrough. Optional —
+   * omitted by legacy callers; host populates once server wire lands.
+   */
+  season?: GardenSceneSeasonSnapshot
 }
 
 /**
@@ -280,7 +316,14 @@ export function createGardenScene(
   const plantHeads = options.plantHeads
   const plantBody = options.plantBody
   const plantVariants = options.plantVariants ?? null
-  const prefersReducedMotion = options.prefersReducedMotion ?? false
+  // Production attach (attachGardenPixiApplication) historically only threaded
+  // matchMedia into `atmosphere.prefersReducedMotion`. Weather / plants / FX
+  // all read this scene-level flag — fall back so the production path and the
+  // atmosphere path stay in sync (WP-SEASON-1B thunderstorm reduced-motion bolt).
+  const prefersReducedMotion =
+    options.prefersReducedMotion ??
+    options.atmosphere?.prefersReducedMotion ??
+    false
   const assetDiagnostics = options.assetDiagnostics ?? null
   const usedAliasSet = new Set<string>()
   if (assetDiagnostics) {
@@ -331,6 +374,30 @@ export function createGardenScene(
     (c) => typeof c.label === "string" && c.label.startsWith("cloud-sprite-"),
   )
   const cloudBaseX = cloudSprites.map((c) => c.x)
+
+  // WP-SEASON-1B: single global weather controller (rain/snow/thunderstorm)
+  // mounted into `layers.weather` as a sibling of GardenWindLineController.
+  // Always constructed (unlike optional atmosphere) so snapshot-driven
+  // weather works in tests without an atmosphere bind.
+  const weatherController = new GardenWeatherController({
+    container: layers.weather,
+    palette,
+    reducedMotion: prefersReducedMotion,
+    quality: options.atmosphere?.quality ?? "high",
+    seed: options.atmosphere?.seed ?? DEFAULT_ATMOSPHERE_SEED,
+  })
+  /** Edge-trigger guard — setWeather only on real kind transitions. */
+  let lastWeatherKind: GardenWeatherKind | null = null
+  /** Edge-trigger guard — finale-night sky/moon/firefly swap. */
+  let lastFinaleNight = false
+  /**
+   * Ground-dim blend fraction (0 = day, 1 = night) + its ramp target.
+   * `onTick` below advances `groundNightT` toward `groundNightTarget` over
+   * `GROUND_NIGHT_TINT_FADE_SEC` in normal motion; reducedMotion snaps both
+   * to the same value immediately (no tick-driven ramp).
+   */
+  let groundNightT = 0
+  let groundNightTarget = 0
 
   // Task 2: optional atmosphere (wind / birds / motes / gust leaves).
   // When `atmosphere` is undefined the legacy code path is unchanged.
@@ -449,9 +516,20 @@ export function createGardenScene(
     // Atmosphere + growth-puff pools drive off the SAME ticker delta,
     // clamped to [0, 50] ms per the atmosphere brief.
     const deltaMs = Math.min(50, Math.max(0, ticker.deltaTime * (1000 / 60)))
+    // Finale-Nacht ground-dim soft fade (reducedMotion already snapped both
+    // values equal above, so this is a no-op under reducedMotion).
+    if (groundNightT !== groundNightTarget) {
+      const step = (deltaMs / 1000) / GROUND_NIGHT_TINT_FADE_SEC
+      groundNightT =
+        groundNightT < groundNightTarget
+          ? Math.min(groundNightTarget, groundNightT + step)
+          : Math.max(groundNightTarget, groundNightT - step)
+      setGroundNightTintAmount(layers, groundNightT)
+    }
     if (atmosphere) {
       atmosphere.update(deltaMs)
     }
+    weatherController.update(deltaMs)
     for (const puff of growthPuffs) {
       puff.update(deltaMs)
     }
@@ -926,6 +1004,30 @@ export function createGardenScene(
           plant.root.position.set(anchor.x, anchor.y)
         }
       }
+      // WP-SEASON-1B weather: edge-trigger setWeather only on real kind
+      // transitions (same guard shape as locustActive above).
+      const nextWeather = snapshot.season?.weather ?? null
+      if (nextWeather !== lastWeatherKind) {
+        weatherController.setWeather(nextWeather)
+        lastWeatherKind = nextWeather
+      }
+      // WP-SEASON-1B finale-night: hard-cut sky/moon + firefly recolor.
+      // Finale-night overrides season sky; weather keeps rendering on
+      // layer-weather above (z-order already correct — no LAYER_LABELS change).
+      const nextFinaleNight = snapshot.season?.finaleNight ?? false
+      if (nextFinaleNight !== lastFinaleNight) {
+        setSkyFinaleNight(layers.sky, nextFinaleNight)
+        atmosphere?.setNightMode(nextFinaleNight)
+        lastFinaleNight = nextFinaleNight
+        // Ground dim (meadow/trees/hills/fence/soil): reducedMotion snaps
+        // instantly; normal motion ramps via onTick below, synced with the
+        // sky's hard-cut swap above.
+        groundNightTarget = nextFinaleNight ? 1 : 0
+        if (prefersReducedMotion) {
+          groundNightT = groundNightTarget
+          setGroundNightTintAmount(layers, groundNightT)
+        }
+      }
       recordUsedSpriteAliases(layers.actors)
       // SDD §30 probe-v3: drop padded slots beyond the snapshot team
       // count so teamNames.length === teams.length even when layout pads
@@ -946,6 +1048,9 @@ export function createGardenScene(
       // any in-flight `update()` cannot race a half-destroyed controller.
       atmosphere?.destroy()
       atmosphere = null
+      // Weather owns baked textures — free before the shared weather
+      // layer is swept by `root.destroy({ children: true })` below.
+      weatherController.destroy()
       if (typeof stageHost.ticker?.remove === "function") {
         stageHost.ticker.remove(onTick)
       }

@@ -31,7 +31,9 @@ import { potFootOffset } from "../SkeletonPlantView"
 
 const TEST_PALETTE: GardenPalette = {
   sky: 0x87b5e0,
+  skyNight: 0x87b5e0,
   sun: 0xffd54a,
+  moon: 0xffd54a,
   cloud: 0xf5f5f5,
   hillBack: 0x4a8f4a,
   hillMid: 0x5aad5a,
@@ -43,6 +45,7 @@ const TEST_PALETTE: GardenPalette = {
   soil: 0xc4a574,
   soilEdge: 0x8b6914,
   foreground: 0x2f6b2f,
+  ink: 0x242236,
   plantStem: 0x2d6a2d,
   plantLeaf: 0x4caf50,
   plantPetal: 0xe57373,

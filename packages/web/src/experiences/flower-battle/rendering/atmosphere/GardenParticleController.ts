@@ -86,6 +86,10 @@ interface MoteSlot {
   baseSpeedY: number
   lifetimeSec: number
   ageSec: number
+  /** Spawn alpha (before night-mode pulse multiplies). */
+  baseAlpha: number
+  /** Phase offset for night-mode firefly sine pulse. */
+  pulsePhase: number
   active: boolean
 }
 
@@ -207,6 +211,8 @@ export class GardenParticleController {
   private readonly grassBaseRotations: number[] = []
   private elapsedMs = 0
   private destroyed = false
+  /** Finale-Nacht firefly mode (WP-SEASON-1B / SDD §14). */
+  private nightMode = false
 
   constructor(options: GardenParticleControllerOptions) {
     this.quality = options.quality
@@ -248,6 +254,29 @@ export class GardenParticleController {
   /** Total gust-leaf pool capacity. */
   getGustLeafCapacity(): number {
     return this.gustLeaves.length
+  }
+
+  /**
+   * Finale-Nacht fireflies (WP-SEASON-1B / SDD §14): recolor motes to
+   * warm `palette.sun` and, when motion is allowed, apply a soft per-mote
+   * alpha sine pulse. No new controller — reuses the existing mote pool.
+   * Under reducedMotion the tint swap still applies; the pulse does not.
+   */
+  setNightMode(active: boolean): void {
+    if (this.destroyed) return
+    this.nightMode = active
+    const tint = active ? this.palette.sun : this.palette.foreground
+    for (const slot of this.motes) {
+      slot.sprite.tint = tint
+      if (!active) {
+        slot.sprite.alpha = slot.baseAlpha
+      }
+    }
+  }
+
+  /** Test seam. */
+  getNightMode(): boolean {
+    return this.nightMode
   }
 
   getVeinTexture(): Texture {
@@ -312,10 +341,11 @@ export class GardenParticleController {
       sprite.label = `atmosphere-mote-${i}`
       sprite.anchor.set(0.5, 0.5)
       sprite.tint = this.palette.foreground
-      sprite.alpha = this.rng.range(
+      const baseAlpha = this.rng.range(
         MOTE_ALPHA_RANGE[0],
         MOTE_ALPHA_RANGE[1],
       )
+      sprite.alpha = baseAlpha
       const scale = this.rng.range(
         MOTE_SCALE_RANGE[0],
         MOTE_SCALE_RANGE[1],
@@ -333,6 +363,8 @@ export class GardenParticleController {
         baseSpeedY: 0,
         lifetimeSec: lifetime,
         ageSec: lifetime, // start expired → first update respawns
+        baseAlpha,
+        pulsePhase: this.rng.range(0, Math.PI * 2),
         active: false,
       })
     }
@@ -358,6 +390,15 @@ export class GardenParticleController {
           -MOTE_BASE_SPEED_RANGE[0],
           MOTE_BASE_SPEED_RANGE[0] * 0.5,
         )
+        slot.baseAlpha = this.rng.range(
+          MOTE_ALPHA_RANGE[0],
+          MOTE_ALPHA_RANGE[1],
+        )
+        slot.pulsePhase = this.rng.range(0, Math.PI * 2)
+        slot.sprite.alpha = slot.baseAlpha
+        slot.sprite.tint = this.nightMode
+          ? this.palette.sun
+          : this.palette.foreground
         slot.sprite.position.set(
           this.rng.range(40, 1880),
           this.rng.range(yMin, yMax),
@@ -372,6 +413,20 @@ export class GardenParticleController {
       // Wrap horizontally so motes never crawl off the canvas.
       if (slot.sprite.x > 1940) slot.sprite.x = -20
       if (slot.sprite.x < -40) slot.sprite.x = 1940
+      // Finale-Nacht firefly pulse — multiplies spawn alpha, does not
+      // replace the lifetime fade (motes keep constant baseAlpha today;
+      // pulse is the only alpha modulation).
+      if (this.nightMode && !this.reducedMotion) {
+        const pulse =
+          0.55 +
+          0.45 *
+            (0.5 +
+              0.5 *
+                Math.sin(
+                  slot.ageSec * 2.4 * Math.PI * 2 + slot.pulsePhase,
+                ))
+        slot.sprite.alpha = slot.baseAlpha * pulse
+      }
     }
   }
 

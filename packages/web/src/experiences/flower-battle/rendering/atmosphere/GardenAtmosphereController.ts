@@ -131,6 +131,12 @@ export interface BoundGardenAtmosphere {
     activeShatters: number
     activeYolks: number
   }
+  /**
+   * Finale-Nacht firefly mode (WP-SEASON-1B / SDD §14). Forwards to the
+   * particle controller's mote recolor + pulse. No-op on static-quality
+   * facades.
+   */
+  setNightMode(active: boolean): void
 }
 
 /* --------------------------------------------------------------------------
@@ -289,6 +295,7 @@ export function createGardenAtmosphere(
     getWindSample: () => wind.getSample(),
     getElapsedSeconds: () => wind.getElapsedSeconds(),
     getEggStats: () => eggs.getStats(),
+    setNightMode: (active) => particles.setNightMode(active),
   }
 }
 
@@ -306,5 +313,6 @@ function createNoopAtmosphere(): BoundGardenAtmosphere {
     getWindSample: () => 0,
     getElapsedSeconds: () => 0,
     getEggStats: () => ({ activeEggs: 0, activeShatters: 0, activeYolks: 0 }),
+    setNightMode: () => {},
   }
 }
