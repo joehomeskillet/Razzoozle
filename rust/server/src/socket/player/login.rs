@@ -125,6 +125,33 @@ fn student_id_from_player(p: &razzoozle_protocol::player::Player) -> Option<i64>
         .and_then(|s| s.parse::<i64>().ok())
 }
 
+/// #952 SelfAssign late-join gap: should this teamless login be auto-assigned
+/// to the smallest team instead of joining without one?
+///
+/// `team_mode && team_assignment_auto` is the pre-existing Auto path
+/// (unchanged). The gap this closes is `team_assignment: self` (the
+/// default) — once an Experience team-mode game (PyramidClimb/FlowerBattle)
+/// has left ShowRoom there is no team-picker UI left for the player to reach
+/// (PlayerSelectTeam only renders pre-start), so a SelfAssign late joiner
+/// would otherwise stay teamless for the rest of the game. That fallback
+/// fires regardless of the `team_mode` toggle: both experience modes score
+/// per-team in the engine, so a connected player without one breaks the
+/// round either way. Pre-start SelfAssign joiners are unaffected — they can
+/// still pick their own team in the lobby (or get swept up by the
+/// `game_flow::mod::register_start_game` fill at start).
+pub(crate) fn should_auto_assign_team(
+    team_mode: bool,
+    already_has_team: bool,
+    team_assignment_auto: bool,
+    is_experience_team_mode: bool,
+    game_already_started: bool,
+) -> bool {
+    if already_has_team {
+        return false;
+    }
+    (team_mode && team_assignment_auto) || (is_experience_team_mode && game_already_started)
+}
+
 pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::player::JOIN, {
         let registry = ctx.registry.clone();
@@ -441,12 +468,24 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                 let join_locked = join_locked_opt.unwrap_or(false);
 
                                 // W1-M2: Read team_mode + team_assignment from per-game snapshot
-                                let (team_mode, team_assignment_auto) = {
+                                // (+ #952 late-join inputs: experience team mode + started?)
+                                let (
+                                    team_mode,
+                                    team_assignment_auto,
+                                    is_experience_team_mode,
+                                    game_already_started,
+                                ) = {
                                     let game = game_ref.lock().unwrap();
                                     (
                                         game.selected_modes.team_mode.unwrap_or(false),
                                         game.selected_modes.team_assignment
                                             == razzoozle_protocol::game::TeamAssignment::Auto,
+                                        matches!(
+                                            game.selected_modes.experience_mode,
+                                            Some(razzoozle_protocol::game::ExperienceMode::PyramidClimb)
+                                                | Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle)
+                                        ),
+                                        game.engine.phase != GamePhase::ShowRoom,
                                     )
                                 };
 
@@ -606,7 +645,16 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
 
                                     // WP #952: auto team assignment on login — smallest active team (only if unassigned).
                                     // Guard: rejoin/reconnect must not re-assign if player already has a team.
-                                    if team_mode && team_assignment_auto && player.team_id.is_none() {
+                                    // SelfAssign late-join gap: once an Experience team game has
+                                    // left ShowRoom, self-assign is unreachable (no picker UI
+                                    // left) — should_auto_assign_team() falls back to auto here too.
+                                    if should_auto_assign_team(
+                                        team_mode,
+                                        player.team_id.is_some(),
+                                        team_assignment_auto,
+                                        is_experience_team_mode,
+                                        game_already_started,
+                                    ) {
                                         let counts: Vec<(bool, Option<&str>)> = game
                                             .players
                                             .iter()
@@ -884,5 +932,58 @@ mod tests {
 
         // Empty room / only disconnected names not passed in → ok.
         assert!(!free_text_name_taken([], "Alice"));
+    }
+
+    // ── should_auto_assign_team (#952 SelfAssign late-join gap) ─────────────
+
+    #[test]
+    fn auto_assign_team_off_when_already_has_team() {
+        // Rejoin/reconnect guard: never re-assign an already-teamed player,
+        // even inside the Experience-started fallback window.
+        assert!(!should_auto_assign_team(true, true, true, true, true));
+    }
+
+    #[test]
+    fn auto_assign_team_classic_auto_path_requires_team_mode_on() {
+        // Pre-existing #952 Auto path for Classic games: unchanged — still
+        // gated on team_mode, works in ShowRoom and mid-game alike.
+        assert!(should_auto_assign_team(true, false, true, false, false));
+        assert!(should_auto_assign_team(true, false, true, false, true));
+        // team_mode off → Auto is moot for Classic (nothing to auto-join).
+        assert!(!should_auto_assign_team(false, false, true, false, true));
+    }
+
+    #[test]
+    fn auto_assign_team_classic_selfassign_never_falls_back() {
+        // Classic team_mode (non-Experience) is unaffected by this WP — the
+        // existing SelfAssign contract for Classic games is unchanged,
+        // regardless of phase.
+        assert!(!should_auto_assign_team(true, false, false, false, false));
+        assert!(!should_auto_assign_team(true, false, false, false, true));
+    }
+
+    #[test]
+    fn auto_assign_team_experience_selfassign_lobby_join_stays_teamless() {
+        // SelfAssign + still in ShowRoom: player can reach the picker — no
+        // fallback needed yet, they choose their own team (or get swept up
+        // by the start-time fill in game_flow::mod).
+        assert!(!should_auto_assign_team(true, false, false, true, false));
+    }
+
+    #[test]
+    fn auto_assign_team_experience_selfassign_late_join_falls_back_to_smallest() {
+        // The gap this WP closes: SelfAssign + Experience team mode + game
+        // already started (no picker reachable) → auto-assign instead of
+        // leaving the late joiner teamless.
+        assert!(should_auto_assign_team(true, false, false, true, true));
+    }
+
+    #[test]
+    fn auto_assign_team_experience_late_join_fallback_ignores_team_mode_toggle() {
+        // PyramidClimb/FlowerBattle score per-team in the engine regardless
+        // of the `team_mode` toggle (the start gate soft-warns on
+        // team_mode=false for these modes too) — the fallback must fire even
+        // when team_mode is off.
+        assert!(should_auto_assign_team(false, false, false, true, true));
     }
 }
