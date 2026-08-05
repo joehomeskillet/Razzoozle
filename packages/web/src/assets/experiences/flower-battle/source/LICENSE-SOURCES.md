@@ -559,7 +559,8 @@ kein currentColor-Bake, keine Tint-Anwendung (siehe `paletteFillForAlias`).
 **Lizenz:** Vecteezy Pro-Lizenz (licensed via Vecteezy API, Account 171370)
 **Abrufdatum:** 2026-08-05
 **Commit-SHA:** [wird nach Commit nachgetragen]
-**Datei:** `optimized/fixed/vendor-grass-tuft-0{1-3}.svg` (4.0-5.3 KB je Datei)
+**Datei:** `optimized/fixed/vendor-grass-tuft-0{1-3}.svg` (0.7-1.0 KB je Datei,
+fix-round 2026-08-05 — siehe unten)
 **Verwendung:** Erweitert die bestehende Grass-Tuft-Rotation in `buildGrassLayer`
 (`env_grass_detail_04/05/06`, zusammen mit den 3 Kenney-Tufts `01-03`).
 **Status:** Imported
@@ -572,11 +573,24 @@ via `sprite.tint = palette.foreground` eingefärbt; Quellfarbe ist irrelevant.
   3 einzelne Motive (unterschiedliche Blatt-Silhouetten, Spalte 1/3/5 der
   ersten Reihe) per Bounding-Box aus dem SVG isoliert und auf eigene viewBox
   verschoben — kein kompletter Set-Import.
+- **Fix-Runde (2026-08-05, Owner-Feedback "grass zu fein und pixelig"):** die
+  direkt aus dem EPS extrahierten Halm-Pfade (viele dünne, spitz zulaufende
+  Einzelblätter) wurden durch handgezeichnete, parametrisch generierte
+  Chunky-Blade-Silhouetten ERSETZT — wenige breite, weich gerundete Blätter
+  (2-Bezier-Blatt-Primitive je Halm) statt vieler feiner Zacken, an der
+  Kenney-Tuft-Blockigkeit orientiert. Die kleinen Kiesel/Basis-Ellipsen aus
+  der Original-Extraktion (bereits chunky) blieben als `<ellipse>`
+  erhalten. Silhouette-Proportionen (Breite/Höhe/Blatt-Anzahl je Variante)
+  bleiben an der Vecteezy-Vorlage orientiert, die Pfad-Geometrie selbst ist
+  ab der Fix-Runde Razzoozle-eigene Vereinfachung, kein direkter Trace mehr.
 - Pfade auf eine einzelne Flat-Fill-Farbe normalisiert (Tint überschreibt sie ohnehin)
 
 #### Notizen
 - Lizenz-PDF liegt NICHT im Repo, nur referenziert.
 - Die restlichen 27 Tuft-Varianten des Sets sind NICHT importiert (nur Referenz).
+- `targetRasterSize` (`loadGardenSceneAssets.ts`) gibt diesen 3 Aliasen seit
+  der Fix-Runde ein 6x- statt 3x-DPR-Budget (max. Seite 438px statt 219px),
+  ebenfalls Owner-Feedback ("pixelig").
 
 ---
 

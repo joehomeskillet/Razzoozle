@@ -384,6 +384,24 @@ export function targetRasterSize(
     }
   }
 
+  // Vendor grass tufts (vector, WP-DECOR-1 fix-round): same display formula
+  // as the Kenney tufts below (h = 52 * sc, max ~73 logical px), but a
+  // doubled 6x DPR budget — owner feedback (2026-08-05) flagged these as
+  // "pixelig" at the standard 3x tuft budget, so give them extra headroom.
+  // Checked BEFORE the generic env_grass_detail_ prefix match below.
+  if (
+    alias === "env_grass_detail_04" ||
+    alias === "env_grass_detail_05" ||
+    alias === "env_grass_detail_06"
+  ) {
+    const maxSide = Math.min(73 * 6, 2048)
+    const scale = maxSide / Math.max(vb.width, vb.height)
+    return {
+      width: Math.round(vb.width * scale),
+      height: Math.round(vb.height * scale),
+    }
+  }
+
   // Grass tufts (vector, WP-SHARP): gardenLayers.ts draws h = 52 * sc with sc
   // up to 1.4, so known max display height ~73 logical px at up to 3x DPR
   // budget, capped at 2048. Preserve viewBox aspect ratio (scale-to-fit-longest-side).
