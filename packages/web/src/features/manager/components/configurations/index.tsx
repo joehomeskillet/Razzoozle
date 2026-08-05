@@ -31,7 +31,7 @@ import {
 import { ActiveConsoleTabProvider } from "@razzoozle/web/features/manager/contexts/active-console-tab"
 import { SelectConsoleTabProvider } from "@razzoozle/web/features/manager/contexts/select-console-tab"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
-import defaultLogo from "@razzoozle/web/assets/logo.svg"
+import logoMark from "@razzoozle/web/assets/logo-mark.svg"
 import {
   Award,
   ClipboardList,
@@ -359,7 +359,7 @@ const ConsoleBrand = () => {
     return <span className="truncate">{appTitle}</span>
   }
 
-  return <img src={defaultLogo} alt="logo" className="h-7 w-auto shrink-0" />
+  return <img src={logoMark} alt="logo" className="h-7 w-auto shrink-0" />
 }
 
 interface ConsoleBodyProps {
