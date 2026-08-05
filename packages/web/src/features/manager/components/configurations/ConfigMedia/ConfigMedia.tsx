@@ -2,7 +2,6 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { MediaMeta } from "@razzoozle/common/types/media"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
-import Input from "@razzoozle/web/components/Input"
 import FilterGroup from "@razzoozle/web/components/manager/FilterGroup"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
@@ -10,7 +9,10 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { EmptyState } from "@razzoozle/web/features/manager/components/console"
+import {
+  EmptyState,
+  SearchField,
+} from "@razzoozle/web/features/manager/components/console"
 import LabelFilterPills from "@razzoozle/web/components/labels/LabelFilterPills"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useLabelManager } from "../labels/useLabelManager"
@@ -217,15 +219,13 @@ const ConfigMedia = () => {
           }
         />
 
-        <label htmlFor="media-search" className="sr-only">
-          {t("manager:media.search")}
-        </label>
-        <Input
+        <SearchField
           id="media-search"
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={setSearch}
           placeholder={t("manager:media.searchPlaceholder")}
-          className="min-h-11 w-full rounded-[var(--radius-theme)]"
+          label={t("manager:media.search")}
+          className="relative w-full"
         />
 
         <FilterGroup label={t("manager:media.filters.label")}>

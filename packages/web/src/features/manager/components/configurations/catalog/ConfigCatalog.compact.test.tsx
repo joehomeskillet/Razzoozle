@@ -177,6 +177,7 @@ vi.mock("@razzoozle/web/features/manager/components/console", () => ({
       </button>
     ) : null,
   ListRow: () => null,
+  SearchField: () => null,
 }))
 
 vi.mock(

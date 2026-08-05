@@ -484,88 +484,88 @@
         "flowerSunbeam": "Sonnenstahl-Sound (Blüten-Battle)",
         "flowerAcidRain": "Saueregen-Sound (Blüten-Battle)"
       },
-      "custom": "Custom sound",
-      "default": "Default",
-      "description": "Sound slots for game events.",
-      "reset": "Reset",
-      "test": "Test",
+      "custom": "Eigener Sound",
+      "default": "Standard",
+      "description": "Sound-Slots für Spielereignisse.",
+      "reset": "Zurücksetzen",
+      "test": "Testen",
       "title": "Sounds",
       "toast": {
-        "uploaded": "Sound uploaded"
+        "uploaded": "Sound hochgeladen"
       },
-      "upload": "Upload"
+      "upload": "Hochladen"
     },
-    "title": "Theme",
-    "intro": "Customize the look and feel of your quiz.",
-    "default": "Default",
+    "title": "Design",
+    "intro": "Passe das Erscheinungsbild deines Quiz an.",
+    "default": "Standard",
     "branding": "Branding",
-    "appTitle": "App title",
+    "appTitle": "App-Titel",
     "logo": "Logo",
-    "backgrounds": "Backgrounds",
-    "uiColors": "UI colors",
+    "backgrounds": "Hintergründe",
+    "uiColors": "UI-Farben",
     "colors": {
-      "primary": "Primary",
-      "background": "Background",
-      "accent": "Accent",
+      "primary": "Primärfarbe",
+      "background": "Hintergrund",
+      "accent": "Akzent",
       "text": "Text"
     },
-    "answerColors": "Answer colors",
-    "contrastNote": "Contrast automatically adjusts for readability.",
-    "showFooter": "Show footer",
+    "answerColors": "Antwortfarben",
+    "contrastNote": "Der Kontrast wird automatisch für gute Lesbarkeit angepasst.",
+    "showFooter": "Fußzeile anzeigen",
     "preview": {
-      "openWindow": "Open preview window",
-      "join": "Join",
-      "leaderboard": "Leaderboard",
-      "question": "Question",
-      "title": "Preview"
+      "openWindow": "Vorschau-Fenster öffnen",
+      "join": "Beitreten",
+      "leaderboard": "Rangliste",
+      "question": "Frage",
+      "title": "Vorschau"
     },
     "templates": {
-      "delete": "Delete template",
-      "apply": "Apply",
-      "edit": "Edit",
-      "emptyHeadline": "No templates yet",
-      "export": "Export",
-      "import": "Import",
-      "namePrompt": "Template name",
-      "none": "No templates available",
-      "save": "Save",
-      "title": "Templates",
-      "saved": "Template saved"
+      "delete": "Vorlage löschen",
+      "apply": "Anwenden",
+      "edit": "Bearbeiten",
+      "emptyHeadline": "Noch keine Vorlagen",
+      "export": "Exportieren",
+      "import": "Importieren",
+      "namePrompt": "Name der Vorlage",
+      "none": "Keine Vorlagen verfügbar",
+      "save": "Speichern",
+      "title": "Vorlagen",
+      "saved": "Vorlage gespeichert"
     },
     "animatedBg": {
-      "color": "Background color",
+      "color": "Hintergrundfarbe",
       "mode": {
-        "animated": "Animated",
-        "wallpaper": "Wallpaper"
+        "animated": "Animiert",
+        "wallpaper": "Hintergrundbild"
       },
-      "title": "Animated background",
-      "toggle": "Toggle animation",
-      "wallpaper": "Wallpaper image",
+      "title": "Animierter Hintergrund",
+      "toggle": "Animation umschalten",
+      "wallpaper": "Hintergrundbild",
       "css": {
-        "description": "Custom CSS for the animated background. Saving applies the current theme.",
-        "placeholder": "/* CSS here */",
-        "title": "Animated CSS"
+        "description": "Eigenes CSS für den animierten Hintergrund. Speichern übernimmt das aktuelle Design.",
+        "placeholder": "/* CSS hier */",
+        "title": "Animations-CSS"
       },
       "iconCount": "Icons",
-      "intensity": "Intensity",
-      "speed": "Speed",
+      "intensity": "Intensität",
+      "speed": "Geschwindigkeit",
       "slot": {
-        "auth": "Start / join",
-        "managerGame": "Host screen",
-        "playerGame": "Player phone"
+        "auth": "Start / Beitritt",
+        "managerGame": "Host-Ansicht",
+        "playerGame": "Spieler-Handy"
       }
     },
     "animation": {
-      "description": "Animation settings for the player display.",
-      "previewLabel": "Preview",
-      "replay": "Replay",
+      "description": "Animationseinstellungen für die Spieleranzeige.",
+      "previewLabel": "Vorschau",
+      "replay": "Erneut abspielen",
       "title": "Animation"
     },
     "toast": {
-      "imageUploaded": "Image uploaded",
-      "saved": "Theme saved"
+      "imageUploaded": "Bild hochgeladen",
+      "saved": "Design gespeichert"
     },
-    "upload": "Upload"
+    "upload": "Hochladen"
   },
   "submissions": {
     "empty": "Keine ausstehenden Vorschläge.",
@@ -618,7 +618,8 @@
   "selectQuizz": {
     "copySoloLink": "Solo-Link kopieren",
     "meta": {
-      "questions": "{{count}} Fragen"
+      "questions_one": "{{count}} Frage",
+      "questions_other": "{{count}} Fragen"
     },
     "modeSelector": {
       "scoringModeHint": "Geschwindigkeit berücksichtigen",
@@ -798,7 +799,7 @@
     "end": "Beenden",
     "endConfirm": "Soll das Spiel „{{name}}“ wirklich beendet werden?",
     "ended": "Spiel beendet.",
-    "goToPlayTab": "Zum Play-Tab"
+    "goToPlayTab": "Zum Spielen-Tab"
   },
   "auto": {
     "nextIn": "Weiter in {{seconds}}s",
