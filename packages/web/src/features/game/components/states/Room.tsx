@@ -18,7 +18,6 @@ import { Maximize2, Scale, X } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import QRCode from "@razzoozle/web/components/QRCode"
 import { useEffect, useRef, useState } from "react"
-import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 const LOBBY_SLOTS = [
@@ -33,7 +32,7 @@ interface Props {
 }
 
 const Room = ({ data: { text, inviteCode } }: Props) => {
-  const { gameId, password } = useManagerStore()
+  const { gameId } = useManagerStore()
   const { socket } = useSocket()
   // Host override aware (desktop/relay) — falls back to window.location.origin.
   const webUrl = resolveJoinBase()
@@ -41,7 +40,6 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
   const [playerList, setPlayerList] = useState<Player[]>(players)
   const [totalPlayers, setTotalPlayers] = useState(0)
   const [qrOpen, setQrOpen] = useState(false)
-  const [pairCode, setPairCode] = useState("")
   // Single shared kick dialog — the targeted player (null = closed). Mounting one
   // dialog subtree instead of one per roster card keeps a ~200-player lobby light.
   const [kickTarget, setKickTarget] = useState<Player | null>(null)
@@ -62,29 +60,6 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
   useEffect(() => {
     setPlayerList(players)
   }, [players])
-
-  const pairDisplay = () => {
-    if (!gameId || pairCode.trim().length === 0) {
-      return
-    }
-
-    // Server authorizes by manager-socket identity; password (in-memory only,
-    // may be gone after a reload) is sent for wire-compat and ignored.
-    socket.emit(EVENTS.DISPLAY.PAIR, {
-      code: pairCode.trim().toUpperCase(),
-      managerPassword: password ?? "",
-      gameId,
-    })
-  }
-
-  useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, () => {
-    toast.success(t("manager:satellite.paired"))
-    setPairCode("")
-  })
-
-  useEvent(EVENTS.DISPLAY.PAIR_ERROR, (message) => {
-    toast.error(t(message))
-  })
 
   useOnClickOutside({ ref: qrContentRef, handler: () => setQrOpen(false) })
 
@@ -258,28 +233,6 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
             {t("manager:balanceTeams")}
           </button>
         )}
-      </div>
-
-      <div className="mb-6 flex items-center gap-2 rounded-lg bg-white px-4 py-2 shadow-sm">
-        <span className="text-sm font-semibold text-[color:var(--color-field-ink)]/70">
-          {t("manager:satellite.codeLabel")}
-        </span>
-        <input
-          value={pairCode}
-          onChange={(e) => setPairCode(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && pairDisplay()}
-          placeholder="ABC123"
-          aria-label={t("manager:satellite.codeLabel")}
-          maxLength={6}
-          className="w-28 rounded-md bg-white/90 px-2 py-1 text-center font-mono text-lg font-bold tracking-widest text-black uppercase outline-none"
-        />
-        <button
-          type="button"
-          onClick={pairDisplay}
-          className="bg-primary rounded-md px-3 py-1.5 text-sm font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-        >
-          {t("manager:satellite.pair")}
-        </button>
       </div>
 
       {/* Joined players: round avatars floating around the screen, name below. */}
