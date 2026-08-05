@@ -56,9 +56,19 @@ fn evaluate_all_votes(
         };
         let force_ms = vote.deadline_ms;
         let result = vote.evaluate_at(force_ms);
+        // Terminal outcomes must not linger in `flower_battle_votes`: a
+        // resolved-but-never-removed entry makes `offer_and_open_vote`'s
+        // anti-clobber guard (`contains_key`) permanently mistake a closed
+        // vote for a still-open one, silently dropping every later offer for
+        // that team (WP-FLB-powerup-vote-regression, #1197 fallout).
+        let mut vote_closed = false;
         match result {
             VotingResult::Pending => {}
-            VotingResult::AlreadyResolved(_) => {}
+            // Defensive: an already-cached-resolved entry has no further
+            // transition either — purge it the same way.
+            VotingResult::AlreadyResolved(_) => {
+                vote_closed = true;
+            }
             VotingResult::PowerupSelected {
                 option_index,
                 option_id,
@@ -94,6 +104,8 @@ fn evaluate_all_votes(
                             .insert(team_id.clone(), target_vote);
                         opened_target = true;
                     } else {
+                        // No further transition possible without a target
+                        // window (already past it) — dead-end, close it out.
                         emit_powerup_selected(
                             io,
                             game_id,
@@ -103,9 +115,13 @@ fn evaluate_all_votes(
                             &option_id,
                             force_ms,
                         );
+                        vote_closed = true;
                     }
-                } else if let Some(offered) = option_to_offered(&option_id, None) {
-                    apply_and_emit(io, game, game_id, &team_id, offered, &option_id);
+                } else {
+                    if let Some(offered) = option_to_offered(&option_id, None) {
+                        apply_and_emit(io, game, game_id, &team_id, offered, &option_id);
+                    }
+                    vote_closed = true;
                 }
             }
             VotingResult::TargetSelected { team_id: target } => {
@@ -118,6 +134,7 @@ fn evaluate_all_votes(
                         &attacker,
                     );
                 }
+                vote_closed = true;
             }
             VotingResult::AcidRainSkippedNoTarget => {
                 let offer_id = active_offer_id(game_id, game, &team_id);
@@ -134,7 +151,12 @@ fn evaluate_all_votes(
                     "FLB acid_rain skipped (no target): gameId={} team={}",
                     game_id, team_id
                 );
+                vote_closed = true;
             }
+        }
+
+        if vote_closed {
+            game.flower_battle_votes.remove(&team_id);
         }
     }
     opened_target

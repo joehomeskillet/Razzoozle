@@ -737,4 +737,81 @@ mod tests {
             red_offer_before
         );
     }
+
+    /// WP-FLB-powerup-vote-regression pin (Season Off, default state): a team
+    /// that crosses the sun-point threshold, gets its powerup vote resolved
+    /// (mirroring what `resolve_votes_before_reveal` does before the next
+    /// reveal), and then crosses the threshold again on a later question must
+    /// receive a SECOND, distinct offer + vote. `offer_and_open_vote`'s
+    /// anti-clobber guard (`flower_battle_votes.contains_key`) must not
+    /// mistake a resolved-but-never-removed map entry for a still-open vote.
+    #[tokio::test]
+    async fn second_threshold_offer_opens_after_first_vote_resolves() {
+        let io = make_io();
+        let mut game = flb_game();
+        // Season Off (default) + no second team → offer pool is exactly
+        // {fertilizer, sunbeam, umbrella_shield} (no target required), so
+        // resolving with zero casts always picks one of those three via the
+        // deterministic zero-vote default — never blocks on a target window.
+        game.engine.current_question_index = 1;
+        game.flower_battle_sun_points.insert("blue".to_string(), 3);
+        let game_id = game.game_id.clone();
+        let game_ref = Arc::new(Mutex::new(game));
+
+        // First threshold crossing (question index 1) opens an offer + vote.
+        {
+            let mut g = game_ref.lock().unwrap();
+            generate_offers_after_growth(&io, &mut g, &game_id, &[]);
+        }
+        let first_offer_id = {
+            let g = game_ref.lock().unwrap();
+            assert!(
+                g.flower_battle_votes.contains_key("blue"),
+                "the first threshold crossing must open a vote"
+            );
+            g.flower_battle_offers
+                .get(&(game_id.clone(), "blue".to_string(), 1))
+                .expect("first offer must be created for question index 1")
+                .id
+                .clone()
+        };
+
+        // Resolve the first vote exactly as production does right before the
+        // next reveal (zero casts → deterministic default pick). This must
+        // leave `flower_battle_votes` empty again — a closed vote has no
+        // business staying in the map.
+        resolve_votes_before_reveal(&io, &game_ref, &game_id).await;
+        {
+            let g = game_ref.lock().unwrap();
+            assert!(
+                !g.flower_battle_votes.contains_key("blue"),
+                "a fully resolved vote must be removed, not left dangling"
+            );
+        }
+
+        // Second threshold crossing (question index 2, sun points re-fill
+        // exactly as they would over subsequent scored rounds) must open a
+        // SECOND, distinct offer + vote — the resolved-but-previously-not-
+        // removed entry from question 1 must not permanently block it.
+        {
+            let mut g = game_ref.lock().unwrap();
+            g.engine.current_question_index = 2;
+            g.flower_battle_sun_points.insert("blue".to_string(), 3);
+            generate_offers_after_growth(&io, &mut g, &game_id, &[]);
+        }
+
+        let g = game_ref.lock().unwrap();
+        let second_offer = g
+            .flower_battle_offers
+            .get(&(game_id.clone(), "blue".to_string(), 2))
+            .expect("a resolved first vote must not block a second threshold-crossing offer");
+        assert_ne!(
+            second_offer.id, first_offer_id,
+            "second offer must be a distinct offer for question index 2"
+        );
+        assert!(
+            g.flower_battle_votes.contains_key("blue"),
+            "the second threshold crossing must re-open a vote for the team"
+        );
+    }
 }
