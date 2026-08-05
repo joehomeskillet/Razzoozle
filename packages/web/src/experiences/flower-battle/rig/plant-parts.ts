@@ -404,25 +404,42 @@ export function buildPotPath(input: PotPathInput): PartPaths {
     { x: -rimL, y: 0 },
   ])
 
-  // Cel-shade crescent hugging the RIGHT contour only (rule 4: shadow sits
-  // "at the contour", not as an island in the fill) -- shares the exact
-  // rim/mid/base through-points `fill`'s right side uses as its OUTER edge,
-  // so it can only ever sit flush against that edge, then a scaled-in copy
-  // of the same three points as its INNER edge closes the band. Replaces a
-  // free-floating 4-point lens that touched neither the center nor any
-  // contour and read as a dark hole punched into the pot body.
-  // Owner-Politur ("der braune fleck rechts passt nicht"): 0.62 read as a
-  // massive banana eating a third of the pot — a narrow rim-hugging sliver
-  // (inner edge at 0.82 of the contour points) keeps the cel-shade cue
-  // without dominating the silhouette.
+  // Cel-shade sliver hugging the RIGHT contour only (rule 4: shadow sits
+  // "at the contour", not as an island in the fill). Owner-Politur ("der
+  // braune fleck rechts passt nicht"): the previous band reused the RAW
+  // rim/mid/base corner points as its outer edge — but `fill`'s
+  // through-point smoothing pulls the drawn silhouette well INSIDE those
+  // corners, so most of the band rendered OUTSIDE the visible pot as a
+  // detached near-black banana. The outer edge is now sampled directly ON
+  // the same quadratic segments `smoothClosedLoop(fill)` draws (control
+  // points rimR / midR / baseR), so every outer sample lies exactly on the
+  // rendered silhouette; the inner edge is the same samples pulled toward
+  // the pot's central axis. 0.82 keeps it a narrow sliver, not a third of
+  // the pot.
   const SHADE_INNER_FRAC = 0.82
+  const quadAt = (p0: Vec2, ctrl: Vec2, p1: Vec2, t: number): Vec2 => {
+    const u = 1 - t
+    return {
+      x: u * u * p0.x + 2 * u * t * ctrl.x + t * t * p1.x,
+      y: u * u * p0.y + 2 * u * t * ctrl.y + t * t * p1.y,
+    }
+  }
+  const rimCorner: Vec2 = { x: rimR, y: 0 }
+  const baseCorner: Vec2 = { x: baseR, y: -height }
+  const loopStart: Vec2 = midpoint({ x: -rimL, y: 0 }, rimCorner)
+  const seamRimMid = midpoint(rimCorner, midR)
+  const seamMidBase = midpoint(midR, baseCorner)
+  const seamBaseBase = midpoint(baseCorner, { x: -baseL, y: -height })
+  const outerEdge: Vec2[] = [
+    quadAt(loopStart, rimCorner, seamRimMid, 0.55),
+    quadAt(loopStart, rimCorner, seamRimMid, 1),
+    quadAt(seamRimMid, midR, seamMidBase, 0.5),
+    quadAt(seamRimMid, midR, seamMidBase, 1),
+    quadAt(seamMidBase, baseCorner, seamBaseBase, 0.35),
+  ]
   const shade = smoothClosedLoop([
-    { x: rimR, y: 0 },
-    midR,
-    { x: baseR, y: -height },
-    { x: baseR * SHADE_INNER_FRAC, y: -height },
-    { x: midR.x * SHADE_INNER_FRAC, y: midR.y },
-    { x: rimR * SHADE_INNER_FRAC, y: 0 },
+    ...outerEdge,
+    ...outerEdge.map((p) => ({ x: p.x * SHADE_INNER_FRAC, y: p.y })).reverse(),
   ])
 
   // rimLip accent line width, matched to the ACTUAL silhouette at y=-rimLip

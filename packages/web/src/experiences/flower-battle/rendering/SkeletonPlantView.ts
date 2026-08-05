@@ -213,12 +213,10 @@ function drawPart(
   if (fill.length > 0) {
     tracePath(g, fill)
     g.fill({ color: fillColor })
-    // Retrace before stroke so the contour is its own active path (works
-    // across PixiJS versions regardless of fill→stroke path-consumption
-    // behavior). Same shape, drawn as a stroke after the fill — rule 1.
-    tracePath(g, fill)
-    g.stroke({ color: inkColor, width: contourWidth, alpha: 1, cap: "round", join: "round" })
   }
+  // Shade/center/highlight paint BETWEEN fill and contour: the ink outline
+  // is stroked last so a shade band hugging the silhouette tucks cleanly
+  // UNDER the contour instead of shaving it thin (owner-polish, pot sickle).
   const shade = transformPath(paths.shade, t)
   if (shade.length > 0) {
     tracePath(g, shade)
@@ -233,6 +231,13 @@ function drawPart(
   if (highlight.length > 0) {
     tracePath(g, highlight)
     g.fill({ color: deriveHighlightColor(fillColor), alpha: 0.85 })
+  }
+  if (fill.length > 0) {
+    // Retrace so the contour is its own active path (works across PixiJS
+    // versions regardless of fill→stroke path-consumption behavior). Same
+    // silhouette, stroked over everything above — rule 1.
+    tracePath(g, fill)
+    g.stroke({ color: inkColor, width: contourWidth, alpha: 1, cap: "round", join: "round" })
   }
   const detailWidth = Math.max(1, contourWidth * DETAIL_CONTOUR_RATIO)
   for (const detail of paths.detail) {
