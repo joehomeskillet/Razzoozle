@@ -55,17 +55,15 @@ export function potFootOffset(maxHeight: number = DEFAULT_MAX_HEIGHT): number {
   return POT_INSERTION_PX + maxHeight * POT_WIDTH_RATIO * POT_HEIGHT_RATIO
 }
 
-// Owner-calibrated (render-checked, not guessed): the stem base should sit
-// roughly at the pot's own mid-height, deep enough that it reads as planted
-// IN the pot rather than resting on the rim, but shallow enough that a
-// young/short stem (low growth) still clears the rim with its bloom.
-const PLANT_SINK_FRAC = 0.5
-// The mature sink target above can exceed a YOUNG plant's entire height
-// (stage 2 is ~55px tall vs. a ~68px mature sink), which would push the
-// whole stem out of sight behind the pot instead of just its base -- cap
-// the sink at this fraction of the plant's OWN current skeleton height so
-// a short stem still clears the rim; render-checked across stages 0-10.
-const PLANT_SINK_HEIGHT_CAP_FRAC = 0.35
+// Owner-calibrated: mature stem sinks clearly into the pot body (~85% of
+// pot height) so it reads as planted deep IN the pot, not perched on the rim.
+// Young/short stems still rely on the height cap below so bloom/leaves clear.
+const PLANT_SINK_FRAC = 0.85
+// Cap sink at this fraction of the plant's OWN current skeleton height so a
+// short stage 0-2 stem still clears the rim (mature sink can exceed young
+// plant height). Raised to 0.5 under owner "stängel weiter runter" request;
+// still well under 1.0 so leaves/bloom stay visible. Render-checked 0-10.
+const PLANT_SINK_HEIGHT_CAP_FRAC = 0.5
 
 /** Pixi-y offset (from the shared plant/plot anchor) the stem/leaf/bloom
  *  group's own local origin sinks to -- roughly half the pot's body height

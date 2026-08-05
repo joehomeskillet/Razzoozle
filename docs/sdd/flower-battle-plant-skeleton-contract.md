@@ -146,7 +146,10 @@ beträgt — die Hauptblüte bleibt der Fokus (Spec §6).
 auf einmal. Zwei Blatt-Sockel am selben Zweig dürfen weder dieselbe Höhe noch
 dieselbe `scale` noch denselben Betrag von `angle` haben — Spec §8 verlangt
 ausdrücklich unterschiedliche Grössen, Winkel und Höhen und verbietet
-Spiegelgleichheit. Sie wechseln die Seite, aber nicht streng abwechselnd.
+Spiegelgleichheit. Sie wechseln die Seite streng abwechselnd (links/rechts), vertikal gestaffelt
+über 30–85 % der jeweiligen Zweighöhe; der Hauptstängel trägt zusätzlich 1–2
+frühe „Spross"-Blätter unterhalb dieses Bands, die schon ab Wachstum ~0.15–0.22
+sichtbar werden.
 
 **Begrenzung — nicht verhandelbar.** `height ≤ maxHeight` und
 `bounds.maxX - bounds.minX ≤ maxWidth`, unter *jeder* Kombination aus Seed,
