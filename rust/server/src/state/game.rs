@@ -1,6 +1,6 @@
 use crate::bot::BotManager;
 use rand::Rng;
-use razzoozle_engine::flower_battle::{EffectsState, OfferCacheKey, VoteState};
+use razzoozle_engine::flower_battle::{EffectsState, OfferCacheKey, SeasonState, VoteState};
 use razzoozle_engine::state::{GamePhase, GameState};
 use razzoozle_protocol::experience::PowerupOffer;
 use razzoozle_protocol::game::SelectedModes;
@@ -158,6 +158,14 @@ pub struct Game {
     /// crash-restore and every Display/Presenter/Satellite client project the
     /// identical `FlowerGardenScene` background for the life of the session.
     pub flower_battle_seed: u64,
+    /// Season/Weather cycle state (WP-SEASON-0, `docs/sdd/flower-battle-v3-seasons.md`).
+    /// Additive to the existing envelope — no new `GamePhase`, no second root
+    /// state. `Default` is `SeasonMode::Off` (inactive), which is also the
+    /// safe restore fallback for pre-v9 snapshots (Snapshotted as
+    /// `seasonState`, SNAPSHOT_VERSION ≥ 9). Contract-freeze only in this WP:
+    /// schedule computation (WP-SEASON-1), resolution docking (WP-SEASON-2)
+    /// and weather seeding (WP-SEASON-5) land separately.
+    pub season_state: SeasonState,
 }
 
 impl Game {
@@ -251,6 +259,7 @@ impl Game {
             flower_battle_winner_team_ids: None,
             finish_broadcast_done: false,
             flower_battle_seed,
+            season_state: SeasonState::default(),
         }
     }
 

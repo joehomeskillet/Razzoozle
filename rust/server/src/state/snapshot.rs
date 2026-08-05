@@ -15,7 +15,10 @@ use tracing::{info, warn};
 //     v1–v6 omit → default 0 (safe fallback, does not crash restore).
 // v8: personalized FlowerBattle status revision (WP #978).
 //     v1–v7 omit → default 0; the next status reserves revision 1.
-const SNAPSHOT_VERSION: u32 = 8;
+// v9: seasonState (Season-Zyklus V1, WP-SEASON-0..4). v1–v8 omit →
+//     SeasonMode::Off default (kein Season-System aktiv, safe fallback, kein
+//     Crash beim Restore). See docs/sdd/flower-battle-v3-seasons.md §9.
+const SNAPSHOT_VERSION: u32 = 9;
 
 /// Get the snapshot directory path. Uses CONFIG_PATH env var or falls back to relative path.
 pub fn snapshot_dir() -> PathBuf {
@@ -170,6 +173,9 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         "finishBroadcastDone": game.finish_broadcast_done,
         // WP #939A: garden-background CSPRNG seed (v7)
         "flowerBattleSeed": game.flower_battle_seed,
+        // WP-SEASON-0/4: Season-Zyklus state (v9) — SeasonState is directly
+        // Serialize/Deserialize, same additive pattern as flowerBattleSeed.
+        "seasonState": game.season_state,
     })
 }
 
@@ -701,6 +707,12 @@ pub fn game_from_snapshot(snap: &serde_json::Value) -> Option<Game> {
             .get("flowerBattleSeed")
             .and_then(|v| v.as_u64())
             .unwrap_or(0),
+        // WP-SEASON-0/4: seasonState (v9); v1–v8 snapshots omit it → safe
+        // default (SeasonMode::Off, all counters/sets empty), never a crash.
+        season_state: snap
+            .get("seasonState")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default(),
     };
 
     // Restore last manager status if present
@@ -1401,10 +1413,10 @@ mod tests {
         );
     }
 
-    /// WP #978: SNAPSHOT_VERSION is 8 (FlowerBattle player-status revision).
+    /// WP-SEASON-0/4: SNAPSHOT_VERSION is 9 (Season-Zyklus state).
     #[test]
-    fn test_snapshot_version_is_8() {
-        assert_eq!(SNAPSHOT_VERSION, 8, "SNAPSHOT_VERSION must be 8");
+    fn test_snapshot_version_is_9() {
+        assert_eq!(SNAPSHOT_VERSION, 9, "SNAPSHOT_VERSION must be 9");
     }
 
     #[test]
@@ -1493,6 +1505,73 @@ mod tests {
             restored_v6.flower_battle_seed, 0,
             "v6 snap must restore the safe static default, not a crash or fresh reroll"
         );
+    }
+
+    /// WP-SEASON-0/4: seasonState survives snapshot roundtrip (v9);
+    /// v1–v8-shaped snaps (missing `seasonState`) restore to the safe
+    /// `SeasonMode::Off` default, never a crash, never a silent re-roll.
+    #[test]
+    fn test_season_state_snapshot_roundtrip_v8_to_v9() {
+        use razzoozle_engine::flower_battle::{SeasonKind, SeasonMode, WeatherKind, WeatherState};
+        use razzoozle_protocol::quizz::Quizz;
+
+        let empty_quiz = Quizz {
+            subject: "Season".to_string(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let mut game = Game::new(
+            "game-season-rt".to_string(),
+            "INVSEASONRT".to_string(),
+            "mgr".to_string(),
+            "quiz".to_string(),
+            empty_quiz,
+        );
+        game.season_state.mode = SeasonMode::Balanced;
+        game.season_state.current = SeasonKind::Winter;
+        game.season_state.schedule.rounds_per_season = [3, 3, 2, 2];
+        game.season_state.schedule.total_scored_rounds = 10;
+        game.season_state.completed_eligible_scored_round_ordinal = 8;
+        game.season_state
+            .dormant_growth
+            .insert("red".to_string(), 1);
+        game.season_state
+            .spring_bonus_granted
+            .insert("red".to_string());
+        game.season_state
+            .autumn_offer_granted
+            .insert("blue".to_string());
+        game.season_state.active_weather = Some(WeatherState {
+            kind: WeatherKind::Snow,
+            rounds_remaining: 1,
+            seed: 987_654,
+        });
+        game.season_state.announced_weather = Some(WeatherKind::Sunbeam);
+        game.season_state.finale_dormant_applied = false;
+
+        let snap = game_to_snapshot(&game);
+        assert!(
+            snap.get("seasonState").is_some(),
+            "seasonState must be present in v9 snapshot"
+        );
+
+        let restored = game_from_snapshot(&snap).expect("restore v9");
+        assert_eq!(restored.season_state, game.season_state);
+
+        // Defensive: drop seasonState (simulates a v8 snapshot) → safe default.
+        let mut v8_like = snap;
+        v8_like
+            .as_object_mut()
+            .expect("snapshot object")
+            .remove("seasonState");
+        let restored_v8 = game_from_snapshot(&v8_like).expect("restore v8-like");
+        assert_eq!(
+            restored_v8.season_state,
+            razzoozle_engine::flower_battle::SeasonState::default(),
+            "v8 snap must restore the safe SeasonMode::Off default, not a crash"
+        );
+        assert_eq!(restored_v8.season_state.mode, SeasonMode::Off);
     }
 
     /// WP #932: activeEffects survive roundtrip; v4-shaped snaps restore empty.

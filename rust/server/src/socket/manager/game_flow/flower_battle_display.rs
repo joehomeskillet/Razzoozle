@@ -7,7 +7,8 @@ use crate::state::Game;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::{
     ExperiencePayload, FlowerBattleBackground, FlowerBattlePayload, FlowerBattlePhase,
-    FlowerBattleState, FlowerBattleTeamState, FLOWER_BATTLE_RECIPE_VERSION,
+    FlowerBattleSeasonState, FlowerBattleState, FlowerBattleTeamState,
+    FLOWER_BATTLE_RECIPE_VERSION,
 };
 use razzoozle_protocol::player::Player;
 use std::collections::BTreeMap;
@@ -31,8 +32,69 @@ pub fn build_flower_battle_payload_from_game(game: &Game) -> ExperiencePayload {
                 offers.sort_by(|a, b| a.id.cmp(&b.id));
                 offers
             },
+            // WP-SEASON-0: contract wiring only — `Game::season_state` projection
+            // lands with schedule/resolution logic in WP-SEASON-1/2/3/5. Until
+            // then this always passes through the engine default (mode `off`).
+            season: project_season(&game.season_state),
         },
     })
+}
+
+/// Client-facing projection of the engine `SeasonState` (WP-SEASON-0..7).
+/// Deliberately drops server-internal idempotency bookkeeping (SDD §8) —
+/// see `FlowerBattleSeasonState` doc comment in `razzoozle_protocol::experience`.
+fn project_season(
+    season: &razzoozle_engine::flower_battle::SeasonState,
+) -> FlowerBattleSeasonState {
+    use razzoozle_engine::flower_battle::{SeasonKind, SeasonMode, WeatherKind};
+    use razzoozle_protocol::experience::{
+        FlowerBattleSeasonKind, FlowerBattleSeasonMode, FlowerBattleWeatherKind,
+        FlowerBattleWeatherStatus,
+    };
+
+    fn project_mode(mode: SeasonMode) -> FlowerBattleSeasonMode {
+        match mode {
+            SeasonMode::Off => FlowerBattleSeasonMode::Off,
+            SeasonMode::VisualOnly => FlowerBattleSeasonMode::VisualOnly,
+            SeasonMode::Balanced => FlowerBattleSeasonMode::Balanced,
+            SeasonMode::Chaotic => FlowerBattleSeasonMode::Chaotic,
+        }
+    }
+
+    fn project_kind(kind: SeasonKind) -> FlowerBattleSeasonKind {
+        match kind {
+            SeasonKind::Spring => FlowerBattleSeasonKind::Spring,
+            SeasonKind::Summer => FlowerBattleSeasonKind::Summer,
+            SeasonKind::Autumn => FlowerBattleSeasonKind::Autumn,
+            SeasonKind::Winter => FlowerBattleSeasonKind::Winter,
+            SeasonKind::Finale => FlowerBattleSeasonKind::Finale,
+        }
+    }
+
+    fn project_weather_kind(kind: WeatherKind) -> FlowerBattleWeatherKind {
+        match kind {
+            WeatherKind::Sunbeam => FlowerBattleWeatherKind::Sunbeam,
+            WeatherKind::AcidRain => FlowerBattleWeatherKind::AcidRain,
+            WeatherKind::UmbrellaShield => FlowerBattleWeatherKind::UmbrellaShield,
+            WeatherKind::Fertilizer => FlowerBattleWeatherKind::Fertilizer,
+            WeatherKind::Rain => FlowerBattleWeatherKind::Rain,
+            WeatherKind::Thunderstorm => FlowerBattleWeatherKind::Thunderstorm,
+            WeatherKind::Snow => FlowerBattleWeatherKind::Snow,
+        }
+    }
+
+    FlowerBattleSeasonState {
+        mode: project_mode(season.mode),
+        current: project_kind(season.current),
+        rounds_per_season: season.schedule.rounds_per_season,
+        total_scored_rounds: season.schedule.total_scored_rounds,
+        completed_eligible_scored_round_ordinal: season.completed_eligible_scored_round_ordinal,
+        active_weather: season.active_weather.map(|w| FlowerBattleWeatherStatus {
+            kind: project_weather_kind(w.kind),
+            rounds_remaining: w.rounds_remaining,
+        }),
+        announced_weather: season.announced_weather.map(project_weather_kind),
+    }
 }
 
 /// Legacy entry used by tests / callers that only have id + roster.
@@ -48,6 +110,7 @@ pub fn build_flower_battle_payload(game_id: &str, players: &[Player]) -> Experie
                 recipe_version: FLOWER_BATTLE_RECIPE_VERSION,
             },
             powerups: vec![],
+            season: FlowerBattleSeasonState::default(),
         },
     })
 }
@@ -279,6 +342,92 @@ mod tests {
         }
     }
 
+    /// WP-SEASON-0: `build_flower_battle_payload_from_game` passes
+    /// `Game::season_state` through (Default-Werte, noch keine Logik) — a
+    /// default `Game` projects `mode: off` and an unpopulated schedule; a
+    /// hand-set engine state projects through field-for-field.
+    #[test]
+    fn build_flower_battle_payload_from_game_passes_through_season_defaults() {
+        use razzoozle_protocol::experience::{
+            FlowerBattleSeasonKind, FlowerBattleSeasonMode, FlowerBattleWeatherKind,
+        };
+        use razzoozle_protocol::quizz::Quizz;
+
+        let game = Game::new(
+            "game-season-default".to_string(),
+            "INVSEASON".to_string(),
+            "mgr".to_string(),
+            "quiz".to_string(),
+            Quizz {
+                subject: "Season".to_string(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            },
+        );
+
+        let payload = build_flower_battle_payload_from_game(&game);
+        match payload {
+            ExperiencePayload::FlowerBattle(p) => {
+                assert_eq!(p.state.season.mode, FlowerBattleSeasonMode::Off);
+                assert_eq!(p.state.season.current, FlowerBattleSeasonKind::Spring);
+                assert_eq!(p.state.season.rounds_per_season, [0, 0, 0, 0]);
+                assert_eq!(p.state.season.total_scored_rounds, 0);
+                assert_eq!(p.state.season.completed_eligible_scored_round_ordinal, 0);
+                assert!(p.state.season.active_weather.is_none());
+                assert!(p.state.season.announced_weather.is_none());
+            }
+            other => panic!("expected FlowerBattle payload, got {other:?}"),
+        }
+
+        let mut populated = Game::new(
+            "game-season-populated".to_string(),
+            "INVSEASON2".to_string(),
+            "mgr".to_string(),
+            "quiz".to_string(),
+            Quizz {
+                subject: "Season".to_string(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            },
+        );
+        populated.season_state.mode = razzoozle_engine::flower_battle::SeasonMode::Balanced;
+        populated.season_state.current = razzoozle_engine::flower_battle::SeasonKind::Winter;
+        populated.season_state.schedule.rounds_per_season = [3, 3, 2, 2];
+        populated.season_state.schedule.total_scored_rounds = 10;
+        populated
+            .season_state
+            .completed_eligible_scored_round_ordinal = 7;
+        populated.season_state.active_weather =
+            Some(razzoozle_engine::flower_battle::WeatherState {
+                kind: razzoozle_engine::flower_battle::WeatherKind::Snow,
+                rounds_remaining: 1,
+                seed: 42,
+            });
+        populated.season_state.announced_weather =
+            Some(razzoozle_engine::flower_battle::WeatherKind::Sunbeam);
+
+        let payload = build_flower_battle_payload_from_game(&populated);
+        match payload {
+            ExperiencePayload::FlowerBattle(p) => {
+                assert_eq!(p.state.season.mode, FlowerBattleSeasonMode::Balanced);
+                assert_eq!(p.state.season.current, FlowerBattleSeasonKind::Winter);
+                assert_eq!(p.state.season.rounds_per_season, [3, 3, 2, 2]);
+                assert_eq!(p.state.season.total_scored_rounds, 10);
+                assert_eq!(p.state.season.completed_eligible_scored_round_ordinal, 7);
+                let weather = p.state.season.active_weather.expect("active weather");
+                assert_eq!(weather.kind, FlowerBattleWeatherKind::Snow);
+                assert_eq!(weather.rounds_remaining, 1);
+                assert_eq!(
+                    p.state.season.announced_weather,
+                    Some(FlowerBattleWeatherKind::Sunbeam)
+                );
+            }
+            other => panic!("expected FlowerBattle payload, got {other:?}"),
+        }
+    }
+
     #[test]
     fn security_no_forbidden_field_names_in_source() {
         let source = include_str!("flower_battle_display.rs");
@@ -329,6 +478,16 @@ mod tests {
             "id",
             "offerType",
             "expiresAt",
+            // WP-SEASON-0: FlowerBattleSeasonState (§8 forecast block).
+            // NOTE: "mode" is reused (FlowerBattleSeasonMode) — already whitelisted above.
+            "season",
+            "current",
+            "roundsPerSeason",
+            "totalScoredRounds",
+            "completedEligibleScoredRoundOrdinal",
+            "activeWeather",
+            "announcedWeather",
+            "roundsRemaining",
         ];
 
         let payload = ExperiencePayload::FlowerBattle(FlowerBattlePayload {
@@ -356,6 +515,7 @@ mod tests {
                     offer_type: "sunbeam".into(),
                     expires_at: 1_700_000_000_000,
                 }],
+                season: FlowerBattleSeasonState::default(),
             },
         });
 

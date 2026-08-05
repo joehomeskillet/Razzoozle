@@ -1597,6 +1597,7 @@ version = "3.0.0"
 dependencies = [
  "rand 0.8.6",
  "razzoozle-protocol",
+ "serde",
  "serde_json",
  "unicode-normalization",
 ]
