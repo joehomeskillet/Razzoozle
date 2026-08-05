@@ -464,46 +464,37 @@
     },
     "reveal": {
       "correct": {
-        "title": "Correct",
         "subline": "Ta fleur grandit !",
         "headline": "Correct"
       },
       "incorrect": {
-        "title": "Dommage",
         "headline": "Dommage",
         "subline": "Retente ta chance la prochaine fois !"
       },
       "timeout": {
-        "title": "Temps écoulé",
         "headline": "Temps écoulé",
         "subline": "Aucune réponse comptabilisée."
       },
       "noAnswer": {
-        "title": "Aucune réponse",
         "headline": "Aucune réponse",
         "subline": "Rien envoyé cette fois-ci."
       },
       "partial": {
-        "title": "Partiellement correct",
         "headline": "Partiellement correct",
         "subline": "Un peu de soleil pour ton équipe."
       },
       "multipleCorrect": {
-        "title": "Plusieurs correctes",
         "headline": "Plusieurs correctes",
         "subline": "Plusieurs réponses ont compté."
       },
       "serverCorrected": {
-        "title": "Corrigé",
         "headline": "Corrigé",
         "subline": "Ta réponse a été ajustée après coup."
       },
       "reconnect": {
-        "title": "Reprise",
         "headline": "Reprise",
         "subline": "Tu es de retour dans la partie."
       },
-      "correctAnswer": "Bonne réponse",
       "stageLine": "Fleur {{stage}}/{{max}}",
       "sunLine": "☀ {{sunPoints}}/{{max}}",
       "growthDelta": "+{{count}} de croissance",

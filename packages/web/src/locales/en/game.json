@@ -464,46 +464,37 @@
     },
     "reveal": {
       "correct": {
-        "title": "Correct",
         "subline": "Your blossom grows!",
         "headline": "Correct"
       },
       "incorrect": {
-        "title": "Too bad",
         "headline": "Too bad",
         "subline": "Try again next time!"
       },
       "timeout": {
-        "title": "Time's up",
         "headline": "Time's up",
         "subline": "No answer counted."
       },
       "noAnswer": {
-        "title": "No answer",
         "headline": "No answer",
         "subline": "Nothing submitted this time."
       },
       "partial": {
-        "title": "Partly correct",
         "headline": "Partly correct",
         "subline": "A little sun for your team."
       },
       "multipleCorrect": {
-        "title": "Multiple correct",
         "headline": "Multiple correct",
         "subline": "More than one answer counted."
       },
       "serverCorrected": {
-        "title": "Corrected",
         "headline": "Corrected",
         "subline": "Your answer was adjusted afterward."
       },
       "reconnect": {
-        "title": "Continued",
         "headline": "Continued",
         "subline": "You're back in the game."
       },
-      "correctAnswer": "Correct answer",
       "stageLine": "Blossom {{stage}}/{{max}}",
       "sunLine": "☀ {{sunPoints}}/{{max}}",
       "growthDelta": "+{{count}} growth",
