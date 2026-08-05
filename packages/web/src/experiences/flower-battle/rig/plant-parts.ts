@@ -411,7 +411,11 @@ export function buildPotPath(input: PotPathInput): PartPaths {
   // of the same three points as its INNER edge closes the band. Replaces a
   // free-floating 4-point lens that touched neither the center nor any
   // contour and read as a dark hole punched into the pot body.
-  const SHADE_INNER_FRAC = 0.62
+  // Owner-Politur ("der braune fleck rechts passt nicht"): 0.62 read as a
+  // massive banana eating a third of the pot — a narrow rim-hugging sliver
+  // (inner edge at 0.82 of the contour points) keeps the cel-shade cue
+  // without dominating the silhouette.
+  const SHADE_INNER_FRAC = 0.82
   const shade = smoothClosedLoop([
     { x: rimR, y: 0 },
     midR,

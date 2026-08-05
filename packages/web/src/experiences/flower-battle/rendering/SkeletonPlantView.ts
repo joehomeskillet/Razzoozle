@@ -170,12 +170,21 @@ function hslToRgb(h: number, s: number, l: number): number {
   return ((nr & 0xff) << 16) | ((ng & 0xff) << 8) | (nb & 0xff)
 }
 
-/** RGB → HSL → RGB with rule-4 cel-shade, biased toward the bold end of the
- *  allowed band (hue+9°, sat+14%, light−24° — within the contracted
- *  +5..10° / +10..15% / −15..25%) for a graphic, high-contrast shadow edge. */
+/** RGB → HSL → RGB with rule-4 cel-shade (hue ±5..10°, sat +10..15%,
+ *  light −15..25%). Two owner-polish decisions live here:
+ *  1. Lightness drops RELATIVE (−21% of the fill's own L), not the old
+ *     absolute −0.24 — that crushed dark fills (terracotta pot, deep stem)
+ *     to a near-ink banana ("NICHT Ink-nah").
+ *  2. Hue shift is direction-aware: warm orange→yellow fills (30–90°) shift
+ *     TOWARD orange (−8°); the old blanket +9° pushed yellow toward green
+ *     and its shade read olive-dirty. All other hues keep the +9° drift
+ *     (red→orange-warm, green→cyan-cool, blue→violet-cool — all verified
+ *     on the 4 team colors). */
 function deriveShadeColor(fillColor: number): number {
   const { h, s, l } = rgbToHsl(fillColor)
-  return hslToRgb((h + 9 / 360 + 1) % 1, Math.min(1, s + 0.14), Math.max(0, l - 0.24))
+  const hueDeg = h * 360
+  const hueShift = hueDeg >= 30 && hueDeg < 90 ? -8 / 360 : 9 / 360
+  return hslToRgb((h + hueShift + 1) % 1, Math.min(1, s + 0.14), l * 0.79)
 }
 
 /** Flat, only-slightly-lighter "pollen disc" for the bloom center — same
