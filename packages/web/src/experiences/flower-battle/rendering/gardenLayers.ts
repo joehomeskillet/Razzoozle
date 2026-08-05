@@ -1375,3 +1375,28 @@ export function syncPlotSoil(
     plotsLayer.addChild(holder)
   }
 }
+
+/**
+ * Team plot marker (the `soil-tint-N` disc + its `plot-frame-N` ring — one
+ * visual unit, same position/size, drawn right at rim height) must follow
+ * the pot's own visibility (SkeletonPlantView.updatePotVisibility gates
+ * pot/shadow/soil contact on `growthStage > 0`) — before that,
+ * `syncPlotSoil`'s neutral earth mound/sprite is fine to read as the
+ * scenery's flat garden-bed plate, but the team-colored disc (or, with the
+ * disc hidden, the bare ring around where it was) reads as a stray floating
+ * marker with no pot around it. Call once per team whenever growth stage
+ * changes (cheap `.visible` flip, no redraw) — `syncPlotSoil` itself only
+ * re-runs on team-count change.
+ */
+export function setPlotTeamMarkerVisible(
+  plotsLayer: Container,
+  index: number,
+  visible: boolean,
+): void {
+  const holder = plotsLayer.children.find((child) => child.label === `soil-plot-${index}`)
+  if (!holder) return
+  for (const markerLabel of [`soil-tint-${index}`, `plot-frame-${index}`]) {
+    const marker = holder.children.find((child) => child.label === markerLabel)
+    if (marker) marker.visible = visible
+  }
+}
