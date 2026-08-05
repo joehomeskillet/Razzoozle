@@ -1,19 +1,38 @@
-<svg viewBox="0 0 560 140" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="rz-title">
+<svg viewBox="0 0 680 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="rz-title">
   <title id="rz-title">Razzoozle</title>
-  <path d="M7.5 58 L10 63 L15 66 L10 69 L7.5 74 L5 69 L0 66 L5 63 Z" fill="#FFF525"/>
-  <g fill="#3F1F0C">
-    <path d="M20 32 h34 a26 26 0 0 1 5 51 l20 21 h-27 l-17-19 h-2 v19 h-22 z M42 53 h-22 v12 h22 a6 6 0 0 0 0-12 z"/>
-    <path d="M98 80 a24 24 0 0 1 47-7 v31 h-21 v-4 a23 23 0 1 1 -3-39 a23 23 0 0 1 3 1 a24 24 0 0 0 -26 18 z M122 72 a11 11 0 1 0 0 22 a11 11 0 0 0 0-22 z"/>
-    <path d="M156 58 h44 v14 l-21 18 h21 v14 h-46 v-14 l23-18 h-21 z"/>
-    <path d="M210 58 h44 v14 l-21 18 h21 v14 h-46 v-14 l23-18 h-21 z"/>
-    <path d="M289 56 a24 24 0 1 1 0 48 a24 24 0 0 1 0-48 z M289 73 a7 7 0 1 0 0 14 a7 7 0 0 0 0-14 z"/>
-    <path d="M347 56 a24 24 0 1 1 0 48 a24 24 0 0 1 0-48 z M347 73 a7 7 0 1 0 0 14 a7 7 0 0 0 0-14 z"/>
-    <path d="M385 58 h44 v14 l-21 18 h21 v14 h-46 v-14 l23-18 h-21 z"/>
-    <path d="M439 28 h21 v76 h-21 z"/>
-    <path fill-rule="evenodd" d="M495 56 a24 24 0 1 0 17 41 l-11-12 a9 9 0 0 1 -6 3 a9 9 0 0 1 -8-12 h31 a24 24 0 0 0 -23-20 z M495 73 a9 9 0 0 0 -8 5 h16 a9 9 0 0 0 -8-5 z"/>
+
+  <g transform="rotate(-6 340 160)">
+    <path fill="#F0E5CE" d="M324.3 10.8 L366.1 71.8 L434.4 43.4 L420.9 116.1 L489.2 144.3 L428.2 186.1 L456.6 254.4 L383.9 240.9 L355.7 309.2 L313.9 248.2 L245.6 276.6 L259.1 203.9 L190.8 175.7 L251.8 133.9 L223.4 65.6 L296.1 79.1 Z"/>
+    <path fill="#3F1F0C" d="M325.7 23.8 L363.6 80.4 L426.2 53.5 L412.9 120.4 L476.2 145.7 L419.6 183.6 L446.5 246.2 L379.6 232.9 L354.3 296.2 L316.4 239.6 L253.8 266.5 L267.1 199.6 L203.8 174.3 L260.4 136.4 L233.5 73.8 L300.4 87.1 Z"/>
+    <path fill="#FFF525" d="M327.2 38.7 L360.4 91.0 L416.8 65.2 L403.3 125.6 L461.3 147.2 L409.0 180.4 L434.8 236.8 L374.4 223.3 L352.8 281.3 L319.6 229.0 L263.2 254.8 L276.7 194.4 L218.7 172.8 L271.0 139.6 L245.2 83.2 L305.6 96.7 Z"/>
   </g>
-  <g fill="#C75AE5">
-    <circle cx="289" cy="80" r="7"/>
-    <circle cx="347" cy="80" r="7"/>
+
+  <!-- accent bubbles -->
+  <circle cx="45" cy="80" r="15" fill="#FD996E"/>
+  <circle cx="625" cy="250" r="13" fill="#ED9FF5"/>
+  <circle cx="55" cy="245" r="8" fill="#4CC7F0"/>
+
+  <!-- sparkles -->
+  <path fill="#FFE40E" d="M600 50 l4 14 14 4 -14 4 -4 14 -4-14 -14-4 14-4 Z"/>
+  <path fill="#FFE40E" d="M30 165 l3 10 10 3 -10 3 -3 10 -3-10 -10-3 10-3 Z"/>
+
+  <!-- wordmark: playful per-letter tilt + baseline jitter -->
+  <g font-family="Arial, Helvetica, sans-serif" font-weight="900" fill="#FFFFFF" stroke="#3F1F0C" stroke-linejoin="round" paint-order="stroke fill" font-size="100" stroke-width="12">
+    <text x="20"  y="212" transform="rotate(-5 55 172)">R</text>
+    <text x="98"  y="204" transform="rotate(4 140 164)">A</text>
+    <text x="178" y="216" transform="rotate(-4 215 176)">Z</text>
+    <text x="250" y="206" transform="rotate(3 285 166)">Z</text>
+    <text x="480" y="216" transform="rotate(-3 510 176)">Z</text>
+    <text x="550" y="206" transform="rotate(4 580 166)">L</text>
+    <text x="616" y="214" transform="rotate(-5 650 174)">E</text>
+  </g>
+
+  <!-- candy O's -->
+  <g>
+    <circle cx="350" cy="172" r="38" fill="#C75AE5" stroke="#3F1F0C" stroke-width="12" paint-order="stroke fill"/>
+    <path d="M 322 158 A 38 38 0 0 1 372 152" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" opacity="0.6"/>
+
+    <circle cx="430" cy="172" r="38" fill="#C75AE5" stroke="#3F1F0C" stroke-width="12" paint-order="stroke fill"/>
+    <path d="M 402 158 A 38 38 0 0 1 452 152" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" opacity="0.6"/>
   </g>
 </svg>
