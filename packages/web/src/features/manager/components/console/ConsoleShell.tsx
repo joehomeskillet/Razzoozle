@@ -507,7 +507,7 @@ const ConsoleShell = ({
                 aria-label={title}
                 aria-orientation="horizontal"
                 onKeyDown={handleTopKeyDown}
-                className="flex items-center gap-1"
+                className="flex items-center gap-0.5"
               >
                 {topTabs.map((item) => (
                   <NavItem

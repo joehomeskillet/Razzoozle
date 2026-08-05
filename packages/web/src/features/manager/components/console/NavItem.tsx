@@ -53,7 +53,7 @@ const NavItem = ({
         "focus-visible:outline-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2",
         isVertical
           ? "w-full px-3 py-2.5 text-left"
-          : "shrink-0 flex-col justify-center px-3 py-2 sm:flex-row",
+          : "shrink-0 flex-col justify-center px-2.5 py-2 sm:flex-row",
         active
           ? "bg-accent-tint text-accent-contrast"
           : "text-[var(--ink-medium)] hover:bg-[var(--surface-3)] hover:text-[var(--ink)]",
