@@ -522,6 +522,64 @@ Produktionsfarben.
 
 ---
 
-**Dokumentversion:** WP #934 feat/flower-battle-asset-inventory-gate + WP-PRESENTER-1
-**Zuletzt aktualisiert:** 2026-07-31 (15 Atmosphären-SVGs + Manifest ergänzt)
+## Vendor Decor Assets — Vecteezy (WP-DECOR-1, feat/flb-vendor-decor)
+
+Erste Tranche lizenzierter Vecteezy-Vektor-Assets (Account 171370), konvertiert
+von EPS über `gs` (EPS→PDF) + `pdftocairo -svg` (PDF→SVG), Motiv-Crop +
+Pfad-Bereinigung von Hand. Liegen unter
+`packages/web/src/assets/experiences/flower-battle/optimized/fixed/`.
+
+### Cute Red Toadstool Mushroom (`vendor-mushroom-01`)
+
+**Quelle:** https://www.vecteezy.com/vector-art/82087612-cute-red-toadstool-mushroom-with-white-spots
+**Vecteezy-ID:** 82087612
+**Lizenz:** Vecteezy Pro-Lizenz (licensed via Vecteezy API, Account 171370)
+**Abrufdatum:** 2026-08-05
+**Commit-SHA:** [wird nach Commit nachgetragen]
+**Datei:** `optimized/fixed/vendor-mushroom-01.svg` (4.6 KB)
+**Verwendung:** Sparsame Boden-Deko im Garden-Grass-Layer (`buildGrassLayer`),
+3 feste Placements, klein (~44-56 logische px), kein Zufall.
+**Status:** Imported
+**Farb-Token-Review:** N/A — Asset behält Original-Vektorfarben (rot/weiss/gelb),
+kein currentColor-Bake, keine Tint-Anwendung (siehe `paletteFillForAlias`).
+
+#### Erforderliche Änderungen
+- EPS → PDF (`gs -dEPSCrop -sDEVICE=pdfwrite`) → SVG (`pdftocairo -svg`)
+- Hintergrund-Rect entfernt, viewBox auf Motiv-Bounding-Box zugeschnitten
+- `rgb(%)`-Farben zu Hex normalisiert, Pfad-Koordinaten auf 1 Dezimalstelle gerundet
+
+#### Notizen
+- Lizenz-PDF (`Vecteezy-License-Information.pdf`) liegt NICHT im Repo, nur referenziert.
+- Einzelnes Motiv pro Seite, keine Text-/Lizenzseite im Quell-EPS.
+
+### Stylized Grass Tufts, Various Colors (`vendor-grass-tuft-01/02/03`)
+
+**Quelle:** https://www.vecteezy.com/vector-art/74460057-stylized-grass-tufts-in-various-colors-simple-flat-art
+**Vecteezy-ID:** 74460057
+**Lizenz:** Vecteezy Pro-Lizenz (licensed via Vecteezy API, Account 171370)
+**Abrufdatum:** 2026-08-05
+**Commit-SHA:** [wird nach Commit nachgetragen]
+**Datei:** `optimized/fixed/vendor-grass-tuft-0{1-3}.svg` (4.0-5.3 KB je Datei)
+**Verwendung:** Erweitert die bestehende Grass-Tuft-Rotation in `buildGrassLayer`
+(`env_grass_detail_04/05/06`, zusammen mit den 3 Kenney-Tufts `01-03`).
+**Status:** Imported
+**Farb-Token-Review:** N/A — Sprites werden wie die Kenney-Tufts zur Laufzeit
+via `sprite.tint = palette.foreground` eingefärbt; Quellfarbe ist irrelevant.
+
+#### Erforderliche Änderungen
+- EPS → PDF → SVG (gleiche Pipeline wie beim Pilz)
+- Das Quell-Set enthält 30 Tufts (5 Formen × 6 Farbreihen als Sticker-Grid);
+  3 einzelne Motive (unterschiedliche Blatt-Silhouetten, Spalte 1/3/5 der
+  ersten Reihe) per Bounding-Box aus dem SVG isoliert und auf eigene viewBox
+  verschoben — kein kompletter Set-Import.
+- Pfade auf eine einzelne Flat-Fill-Farbe normalisiert (Tint überschreibt sie ohnehin)
+
+#### Notizen
+- Lizenz-PDF liegt NICHT im Repo, nur referenziert.
+- Die restlichen 27 Tuft-Varianten des Sets sind NICHT importiert (nur Referenz).
+
+---
+
+**Dokumentversion:** WP #934 feat/flower-battle-asset-inventory-gate + WP-PRESENTER-1 + WP-DECOR-1
+**Zuletzt aktualisiert:** 2026-08-05 (Vecteezy Vendor-Decor Tranche 1: Pilz + 3 Grass-Tufts ergänzt)
 **Nächste Aktion:** Bei weiteren Asset-Importer-Commits alle `[TBD]`-Felder mit echten Werten füllen

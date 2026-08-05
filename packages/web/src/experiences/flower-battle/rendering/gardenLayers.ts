@@ -120,6 +120,8 @@ export interface LayerAssets {
   foregroundLeafLeft?: Texture
   foregroundLeafRight?: Texture
   foregroundBush?: Texture
+  /** Vendor decor (WP-DECOR-1) — sparse ground mushrooms, licensed Vecteezy source. */
+  mushrooms?: Texture[]
 }
 
 function fillRect(
@@ -934,15 +936,15 @@ export function buildGrassLayer(
       [80, 0.84, 1.1, 0],
       [200, 0.88, 1.2, 1],
       [320, 0.86, 0.95, 2],
-      [440, 0.91, 1.15, 0],
+      [440, 0.91, 1.15, 3],
       [560, 0.87, 1.3, 1],
       [680, 0.9, 1.0, 2],
       [800, 0.85, 1.2, 0],
-      [920, 0.93, 0.95, 1],
+      [920, 0.93, 0.95, 4],
       [1040, 0.88, 1.25, 2],
       [1160, 0.91, 1.05, 0],
       [1280, 0.86, 1.15, 1],
-      [1400, 0.92, 1.0, 2],
+      [1400, 0.92, 1.0, 5],
       [1520, 0.89, 1.2, 0],
       [1640, 0.94, 1.1, 1],
       [1760, 0.87, 1.05, 2],
@@ -950,15 +952,15 @@ export function buildGrassLayer(
       // Near-camera band
       [100, 0.96, 1.25, 1],
       [240, 0.97, 1.15, 2],
-      [380, 0.96, 1.2, 0],
+      [380, 0.96, 1.2, 3],
       [520, 0.98, 1.35, 1],
       [660, 0.95, 1.1, 2],
       [800, 0.97, 1.3, 0],
-      [940, 0.96, 1.2, 1],
+      [940, 0.96, 1.2, 4],
       [1080, 0.98, 1.4, 2],
       [1220, 0.95, 1.15, 0],
       [1360, 0.97, 1.25, 1],
-      [1500, 0.96, 1.2, 2],
+      [1500, 0.96, 1.2, 5],
       [1640, 0.98, 1.3, 0],
       [1780, 0.95, 1.15, 1],
       [1900, 0.97, 1.1, 2],
@@ -990,6 +992,31 @@ export function buildGrassLayer(
       g.fill({ color: palette.foreground, alpha: 0.65 })
     }
     layer.addChild(g)
+  }
+
+  // Sparse mushroom decor (WP-DECOR-1, licensed Vecteezy vendor asset) — a
+  // handful of fixed ground placements, small + full-color (no tint, the
+  // cap keeps its own red/white palette). Kept off the lawn center so soil
+  // plots / flower teams still read as the primary focal band.
+  const mushroomTextures = (assets?.mushrooms ?? []).filter(
+    (t): t is Texture => t != null && t.width > 0,
+  )
+  if (mushroomTextures.length > 0) {
+    const mushroomPlacements = [
+      { x: 150, yPct: 0.85, h: 48 },
+      { x: 960, yPct: 0.88, h: 56 },
+      { x: 1770, yPct: 0.86, h: 44 },
+    ] as const
+    for (let i = 0; i < mushroomPlacements.length; i += 1) {
+      const p = mushroomPlacements[i]!
+      const tex = mushroomTextures[i % mushroomTextures.length]!
+      const mushroom = new Sprite(tex)
+      mushroom.label = `mushroom-${i}`
+      mushroom.anchor.set(0.5, 1)
+      mushroom.position.set(p.x, GARDEN_LOGICAL_HEIGHT * p.yPct)
+      mushroom.scale.set(p.h / tex.height)
+      layer.addChild(mushroom)
+    }
   }
 
   return layer

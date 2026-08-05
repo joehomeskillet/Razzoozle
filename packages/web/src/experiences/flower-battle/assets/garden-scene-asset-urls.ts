@@ -29,10 +29,14 @@ import lawnUrl from "../../../assets/experiences/flower-battle/optimized/fixed/l
 import lawnDetailUrl from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-grass-tuft-01.svg?url"
 import lawnDetail02Url from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-grass-tuft-02.svg?url"
 import lawnDetail03Url from "../../../assets/experiences/flower-battle/optimized/fixed/kenney-grass-tuft-03.svg?url"
+import lawnDetail04Url from "../../../assets/experiences/flower-battle/optimized/fixed/vendor-grass-tuft-01.svg?url"
+import lawnDetail05Url from "../../../assets/experiences/flower-battle/optimized/fixed/vendor-grass-tuft-02.svg?url"
+import lawnDetail06Url from "../../../assets/experiences/flower-battle/optimized/fixed/vendor-grass-tuft-03.svg?url"
 import soilPlotUrl from "../../../assets/experiences/flower-battle/optimized/fixed/soil-plot-team-01.svg?url"
 import foregroundLeafLeftUrl from "../../../assets/experiences/flower-battle/optimized/fixed/foreground-leaf-left.svg?url"
 import foregroundLeafRightUrl from "../../../assets/experiences/flower-battle/optimized/fixed/foreground-leaf-right.svg?url"
 import foregroundBushUrl from "../../../assets/experiences/flower-battle/optimized/fixed/foreground-bush-01.svg?url"
+import mushroom01Url from "../../../assets/experiences/flower-battle/optimized/fixed/vendor-mushroom-01.svg?url"
 import flowerHeadRoundUrl from "../../../assets/experiences/flower-battle/optimized/fixed/flower-head-round.svg?url"
 import flowerHeadBellUrl from "../../../assets/experiences/flower-battle/optimized/fixed/flower-head-bell.svg?url"
 import flowerHeadSunUrl from "../../../assets/experiences/flower-battle/optimized/fixed/flower-head-sun.svg?url"
@@ -89,10 +93,14 @@ export const GARDEN_SCENE_ASSET_URLS = {
   env_grass_detail_01: lawnDetailUrl,
   env_grass_detail_02: lawnDetail02Url,
   env_grass_detail_03: lawnDetail03Url,
+  env_grass_detail_04: lawnDetail04Url,
+  env_grass_detail_05: lawnDetail05Url,
+  env_grass_detail_06: lawnDetail06Url,
   env_soil_plot_01: soilPlotUrl,
   env_foreground_leaf_left: foregroundLeafLeftUrl,
   env_foreground_leaf_right: foregroundLeafRightUrl,
   env_foreground_bush_01: foregroundBushUrl,
+  env_mushroom_01: mushroom01Url,
   plant_head_round: flowerHeadRoundUrl,
   plant_head_bell: flowerHeadBellUrl,
   plant_head_sun: flowerHeadSunUrl,
