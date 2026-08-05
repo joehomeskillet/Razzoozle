@@ -1,11 +1,17 @@
-// Route-wiring regression test: `ThemedBackdrop` must pass `motif="brand"`
-// to CreamBackdrop for the auth slot. Before this fix __root.tsx never
-// forwarded a `motif` prop at all, so every screen (including the login
-// hero) silently fell back to CreamBackdrop's "academy" default — the
-// finished, tested motif="brand" branch in CreamBackdrop.tsx was dead code
-// in production. This test fails on the pre-fix wiring and passes once the
-// auth slot forwards motif="brand" while other slots keep the academy
-// default.
+// Route-wiring regression test for `ThemedBackdrop` motif selection.
+//
+// Star-brand rollout (star-brand.md §Brand-Backdrop: Login, Spieler-Lobby,
+// Presenter-Lobby):
+//  - auth slot ("/")             → motif="brand", full dosage (login hero)
+//  - presenter stage             → motif="brand", data-density="stage"
+//    (/party/manager/* is the projected SHOW_ROOM lobby; /display/* is the
+//    kiosk twin — both are beamer/TV surfaces where PIN/QR must dominate,
+//    so they get the calmer stage dosage instead of the login dosage)
+//  - admin console (/manager/*)  → academy default stays. Rationale: the
+//    console is a working surface, not a brand stage; star-brand.md scopes
+//    the brand backdrop to Login + lobbies only.
+//  - player phone (/party/<id>)  → academy default stays for now (own WP;
+//    dosage for small screens is not designed yet).
 //
 // renderToStaticMarkup + module mocks (vitest node env), mirrors the
 // established pattern in party/__tests__/$gameId.test.tsx. No jsdom.
@@ -31,19 +37,34 @@ vi.mock("@razzoozle/web/features/theme/store", () => ({
 const { ThemedBackdrop } = await import("../__root")
 
 describe("ThemedBackdrop route wiring", () => {
-  it("forwards motif=\"brand\" to CreamBackdrop on the auth slot", () => {
+  it("forwards motif=\"brand\" (full dosage) to CreamBackdrop on the auth slot", () => {
     mockPathname = "/"
     const html = renderToStaticMarkup(<ThemedBackdrop />)
     expect(html).toContain('data-testid="cream-backdrop-brand"')
+    expect(html).toContain('data-density="full"')
   })
 
-  it("keeps the academy default on the manager slot", () => {
+  it("renders the brand motif in stage dosage on the presenter lobby (/party/manager/*)", () => {
+    mockPathname = "/party/manager/game-a"
+    const html = renderToStaticMarkup(<ThemedBackdrop />)
+    expect(html).toContain('data-testid="cream-backdrop-brand"')
+    expect(html).toContain('data-density="stage"')
+  })
+
+  it("renders the brand motif in stage dosage on the display kiosk (/display/*)", () => {
+    mockPathname = "/display/play"
+    const html = renderToStaticMarkup(<ThemedBackdrop />)
+    expect(html).toContain('data-testid="cream-backdrop-brand"')
+    expect(html).toContain('data-density="stage"')
+  })
+
+  it("keeps the academy default on the admin console (manager slot)", () => {
     mockPathname = "/manager/config"
     const html = renderToStaticMarkup(<ThemedBackdrop />)
     expect(html).not.toContain('data-testid="cream-backdrop-brand"')
   })
 
-  it("keeps the academy default on the party (player game) slot", () => {
+  it("keeps the academy default on the player phone (party game) slot", () => {
     mockPathname = "/party/game-a"
     const html = renderToStaticMarkup(<ThemedBackdrop />)
     expect(html).not.toContain('data-testid="cream-backdrop-brand"')

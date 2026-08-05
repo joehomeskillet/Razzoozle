@@ -27,6 +27,13 @@ const slotFromPath = (pathname: string): BackdropSlot => {
   return "auth"
 }
 
+// Presenter surfaces (beamer/TV): the projected game stage at /party/manager
+// and the kiosk /display routes. These get the star-brand backdrop in its
+// calmer "stage" dosage; the admin console (/manager/*) keeps the academy
+// default — it is a working surface, not a brand stage.
+const isStagePath = (pathname: string) =>
+  pathname.startsWith("/party/manager") || pathname.startsWith("/display")
+
 export const ThemedBackdrop = () => {
   const { theme } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
@@ -43,7 +50,8 @@ export const ThemedBackdrop = () => {
   return (
     <>
       <CreamBackdrop
-        motif={slot === "auth" ? "brand" : "academy"}
+        motif={slot === "auth" || isStagePath(pathname) ? "brand" : "academy"}
+        brandDensity={isStagePath(pathname) ? "stage" : "full"}
         speed={cfg?.speed}
         intensity={cfg?.intensity}
         iconCount={cfg?.iconCount}
