@@ -144,7 +144,6 @@ const TOP_TAB_LABELS = [
   "Spielen",
   "Laufende Spiele",
   "Ergebnisse",
-  "Achievements",
   "Katalog",
   "Medien",
   "Vorschläge",
@@ -159,6 +158,7 @@ const ADMIN_MENU_LABELS = [
   "Design",
   // Reachability-Gate extras
   "Modus",
+  "Achievements",
   "KI",
   "Nutzerverwaltung",
   "Dev",
@@ -186,7 +186,7 @@ const adminTriggerHtml = (html: string): string => {
 }
 
 describe("ConsoleShell desktop top-nav", () => {
-  it("renders all 7 horizontal top tabs from the live nav prop", () => {
+  it("renders all 6 horizontal top tabs from the live nav prop", () => {
     const html = renderShell("play")
 
     expect(html).toContain('aria-orientation="horizontal"')
@@ -197,7 +197,7 @@ describe("ConsoleShell desktop top-nav", () => {
       expect(html).toContain(label)
     }
 
-    // Horizontal strip is a tablist with role=tab buttons for the 7 keys.
+    // Horizontal strip is a tablist with role=tab buttons for the 6 keys.
     const horizontalChunk =
       /aria-orientation="horizontal"[\s\S]*?<\/div>\s*<\/nav>/.exec(html)?.[0] ??
       ""
@@ -209,9 +209,11 @@ describe("ConsoleShell desktop top-nav", () => {
     // (it may still appear elsewhere if ever duplicated; the strip itself is
     // scoped by the horizontal tablist chunk above).
     expect(horizontalChunk).not.toContain(">Quiz<")
+    // achievements moved into the Verwaltung menu — no longer a top tab.
+    expect(horizontalChunk).not.toContain(">Achievements<")
   })
 
-  it("lists all 9 Verwaltung targets (5 owner-named + 4 reachability)", () => {
+  it("lists all 10 Verwaltung targets (5 owner-named + 5 reachability)", () => {
     const html = renderShell("play")
 
     expect(html).toContain('data-testid="admin-menu-content"')

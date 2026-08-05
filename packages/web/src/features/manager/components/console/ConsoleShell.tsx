@@ -124,14 +124,14 @@ const NAV_GROUPS: { labelKey: string; keys: readonly string[] }[] = [
 ]
 
 /**
- * Desktop top-nav order: full `operations` group + `content` without `quiz`
+ * Desktop top-nav order: `operations` minus `achievements` (moved into the
+ * Verwaltung menu — not a daily-driver tab) + `content` without `quiz`
  * (star-brand.md §Navigation). Icons/labels come from the live `nav` prop.
  */
 const TOP_TAB_KEYS = [
   "play",
   "running",
   "results",
-  "achievements",
   "catalog",
   "media",
   "submissions",
@@ -153,7 +153,7 @@ const MENU_SECTIONS: { labelKey: string; keys: readonly string[] }[] = [
   },
   {
     labelKey: "manager:tabs.adminMenu.sections.system",
-    keys: ["design", "gamemode", "ai", "users", "dev"],
+    keys: ["design", "gamemode", "achievements", "ai", "users", "dev"],
   },
 ]
 
