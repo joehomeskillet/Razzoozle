@@ -1155,5 +1155,11 @@
     "teamSetupIncomplete": "Este modo recomienda al menos dos equipos. La configuración actual de equipos está incompleta.",
     "confirmAnyway": "Iniciar de todos modos",
     "unscoredFiltered": "Algunas preguntas se omitirán en este modo."
+  },
+  "cap": {
+    "title": "Límite de participantes",
+    "subtitle": "Número máximo de jugadores simultáneos en la sesión",
+    "unlimited": "Ilimitado",
+    "custom": "Personalizado"
   }
 }

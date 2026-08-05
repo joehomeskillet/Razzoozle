@@ -465,30 +465,49 @@
     "reveal": {
       "correct": {
         "title": "正确",
-        "subline": "你的花朵在生长!"
+        "subline": "你的花朵在生长!",
+        "headline": "正确"
       },
       "incorrect": {
-        "title": "可惜"
+        "title": "可惜",
+        "headline": "可惜",
+        "subline": "下次再接再厉!"
       },
       "timeout": {
-        "title": "时间到"
+        "title": "时间到",
+        "headline": "时间到",
+        "subline": "本次未计入任何答案。"
       },
       "noAnswer": {
-        "title": "未作答"
+        "title": "未作答",
+        "headline": "未作答",
+        "subline": "这次没有提交答案。"
       },
       "partial": {
-        "title": "部分正确"
+        "title": "部分正确",
+        "headline": "部分正确",
+        "subline": "为你的队伍带来了一点阳光。"
       },
       "multipleCorrect": {
-        "title": "多个正确"
+        "title": "多个正确",
+        "headline": "多个正确",
+        "subline": "有不止一个答案被计分。"
       },
       "serverCorrected": {
-        "title": "已修正"
+        "title": "已修正",
+        "headline": "已修正",
+        "subline": "答案已被后续调整。"
       },
       "reconnect": {
-        "title": "继续游戏"
+        "title": "继续游戏",
+        "headline": "继续游戏",
+        "subline": "你已重新加入游戏。"
       },
-      "correctAnswer": "正确答案"
+      "correctAnswer": "正确答案",
+      "stageLine": "花朵 {{stage}}/{{max}}",
+      "sunLine": "☀ {{sunPoints}}/{{max}}",
+      "growthDelta": "+{{count}} 成长",
+      "correctAnswerLabel": "正确答案"
     },
     "teams": {
       "red": "红色",
@@ -502,6 +521,9 @@
       "singular": "获胜队伍: {{team}}",
       "plural": "获胜队伍: {{teams}} ({{count}} 支队伍)",
       "tie": "平局: {{teams}}"
+    },
+    "eventBubble": {
+      "teamAction": "{{teamName}} 队使用了 {{powerupName}}"
     }
   },
   "flowerPowerupEffects": {

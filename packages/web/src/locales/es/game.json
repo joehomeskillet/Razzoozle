@@ -465,30 +465,49 @@
     "reveal": {
       "correct": {
         "title": "Correcto",
-        "subline": "¡Tu flor crece!"
+        "subline": "¡Tu flor crece!",
+        "headline": "Correcto"
       },
       "incorrect": {
-        "title": "Lástima"
+        "title": "Lástima",
+        "headline": "Lástima",
+        "subline": "¡Inténtalo la próxima vez!"
       },
       "timeout": {
-        "title": "Tiempo agotado"
+        "title": "Tiempo agotado",
+        "headline": "Tiempo agotado",
+        "subline": "No se contó ninguna respuesta."
       },
       "noAnswer": {
-        "title": "Sin respuesta"
+        "title": "Sin respuesta",
+        "headline": "Sin respuesta",
+        "subline": "Esta vez no enviaste nada."
       },
       "partial": {
-        "title": "Parcialmente correcto"
+        "title": "Parcialmente correcto",
+        "headline": "Parcialmente correcto",
+        "subline": "Un poco de sol para tu equipo."
       },
       "multipleCorrect": {
-        "title": "Varias correctas"
+        "title": "Varias correctas",
+        "headline": "Varias correctas",
+        "subline": "Se contó más de una respuesta."
       },
       "serverCorrected": {
-        "title": "Corregido"
+        "title": "Corregido",
+        "headline": "Corregido",
+        "subline": "Tu respuesta se ajustó después."
       },
       "reconnect": {
-        "title": "Continuado"
+        "title": "Continuado",
+        "headline": "Continuado",
+        "subline": "Ya estás de vuelta en el juego."
       },
-      "correctAnswer": "Respuesta correcta"
+      "correctAnswer": "Respuesta correcta",
+      "stageLine": "Flor {{stage}}/{{max}}",
+      "sunLine": "☀ {{sunPoints}}/{{max}}",
+      "growthDelta": "+{{count}} de crecimiento",
+      "correctAnswerLabel": "Respuesta correcta"
     },
     "teams": {
       "red": "Rojo",
@@ -502,6 +521,9 @@
       "singular": "Ganador: {{team}}",
       "plural": "Ganadores: {{teams}} ({{count}} equipos)",
       "tie": "Empate: {{teams}}"
+    },
+    "eventBubble": {
+      "teamAction": "El equipo {{teamName}} usa {{powerupName}}"
     }
   },
   "flowerPowerupEffects": {

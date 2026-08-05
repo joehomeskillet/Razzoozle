@@ -289,7 +289,7 @@
     }
   },
   "theme": {
-"sounds": {
+    "sounds": {
       "slots": {
         "flowerFertilizer": "Suono Fertilizzante (Battaglia dei Fiori)",
         "flowerSunbeam": "Suono Raggio di Sole (Battaglia dei Fiori)",
@@ -1155,5 +1155,11 @@
     "teamSetupIncomplete": "Questa modalità consiglia almeno due squadre. La configurazione attuale delle squadre è incompleta.",
     "confirmAnyway": "Avvia comunque",
     "unscoredFiltered": "Alcune domande verranno saltate in questa modalità."
+  },
+  "cap": {
+    "title": "Limite di partecipanti",
+    "subtitle": "Numero massimo di giocatori simultanei nella sessione",
+    "unlimited": "Illimitato",
+    "custom": "Personalizzato"
   }
 }
