@@ -1310,6 +1310,14 @@ export function syncPlotSoil(
       sprite.label = `soil-sprite-${anchor.index}`
       sprite.anchor.set(0.5, 0.85)
       sprite.scale.set(scale)
+      // Same pot-foot re-anchor as the `rand`/`contact` siblings above/below
+      // (ecc956453 / e4a0ebf24) -- missed here originally, so the mound
+      // texture itself stayed at the old rim-height position (anchor.y),
+      // reading as a second, wider "hat-brim" bell stacked above the pot's
+      // own (correctly narrow) rim instead of the ground the pot's foot
+      // sits in. Owner-reported "topf spiegelverkehrt" (pixel hit-test:
+      // soil-sprite bounds sat at rim height, not potFootY).
+      sprite.position.set(0, potFootY)
       holder.addChild(sprite)
 
       // Kontaktschatten: narrow, low-alpha contact cue at the pot FOOT
