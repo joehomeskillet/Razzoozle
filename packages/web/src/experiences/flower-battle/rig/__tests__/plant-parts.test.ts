@@ -404,15 +404,15 @@ describe("plant-parts — well-formed paths", () => {
     }
   })
 
-  it("bloom fill is a closed area; detail lines are open strokes; no shade wedge", () => {
+  it("bloom fill/shade are closed areas; detail lines are open strokes", () => {
     for (const input of bloomSamples) {
       const paths = buildBloomPath(input)
       assertClosedArea(paths.fill, "bloom.fill")
-      // Bloom intentionally omits the shade shape (rule 4's shadow is
-      // optional) — a wedge floating between the center disc and the petal
-      // edge always read as a stray dark drop, never anchored to either
-      // boundary. Fill + center + detail veins carry the read alone.
-      expect(paths.shade.length).toBe(0)
+      // Round-2: bloom now carries rule 6's single cel-shade band, built so
+      // its outer edge always coincides with `fill`'s own outer ring (never
+      // the earlier floating wedge that touched neither boundary).
+      assertClosedArea(paths.shade, "bloom.shade")
+      expect(paths.shade.length).toBeGreaterThan(0)
       expect(paths.detail.length).toBeLessThanOrEqual(3)
       for (let i = 0; i < paths.detail.length; i += 1) {
         assertOpenStroke(paths.detail[i], `bloom.detail[${i}]`)

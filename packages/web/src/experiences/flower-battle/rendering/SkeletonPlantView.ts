@@ -151,10 +151,12 @@ function hslToRgb(h: number, s: number, l: number): number {
   return ((nr & 0xff) << 16) | ((ng & 0xff) << 8) | (nb & 0xff)
 }
 
-/** RGB → HSL → RGB with rule-4 cel-shade (hue+7.5°, sat+12.5%, light−20% — midpoints of +5..10° / +10..15% / −15..25%). */
+/** RGB → HSL → RGB with rule-4 cel-shade, biased toward the bold end of the
+ *  allowed band (hue+9°, sat+14%, light−24° — within the contracted
+ *  +5..10° / +10..15% / −15..25%) for a graphic, high-contrast shadow edge. */
 function deriveShadeColor(fillColor: number): number {
   const { h, s, l } = rgbToHsl(fillColor)
-  return hslToRgb((h + 7.5 / 360 + 1) % 1, Math.min(1, s + 0.125), Math.max(0, l - 0.20))
+  return hslToRgb((h + 9 / 360 + 1) % 1, Math.min(1, s + 0.14), Math.max(0, l - 0.24))
 }
 
 /** Flat, only-slightly-lighter "pollen disc" for the bloom center — same
@@ -164,6 +166,14 @@ function deriveShadeColor(fillColor: number): number {
 function deriveCenterColor(fillColor: number): number {
   const { h, s, l } = rgbToHsl(fillColor)
   return hslToRgb(h, s, Math.min(1, l + 0.12))
+}
+
+/** Sparse "highlight" tone (rule 6: max 1 per part, small) — lighter and a
+ *  touch less saturated than the center accent so pollen dots read as a
+ *  bright fleck of light, not a second, brighter fill color. */
+function deriveHighlightColor(fillColor: number): number {
+  const { h, s, l } = rgbToHsl(fillColor)
+  return hslToRgb(h, Math.max(0, s - 0.1), Math.min(1, l + 0.28))
 }
 
 /** Draws one `plant-parts` shape: fill, cel-shade, contour, optional detail lines. */
@@ -190,6 +200,11 @@ function drawPart(
   if (center.length > 0) {
     tracePath(g, center)
     g.fill({ color: deriveCenterColor(fillColor), alpha: 1 })
+  }
+  const highlight = paths.highlight ? transformPath(paths.highlight, t) : []
+  if (highlight.length > 0) {
+    tracePath(g, highlight)
+    g.fill({ color: deriveHighlightColor(fillColor), alpha: 0.85 })
   }
   const detailWidth = Math.max(1, contourWidth * DETAIL_CONTOUR_RATIO)
   for (const detail of paths.detail) {
@@ -286,11 +301,25 @@ function applyStemSCurve(skeleton: PlantSkeleton, seed: number, growth: number):
   }
 }
 
-/** One tapered ribbon polygon (+y up) for a whole branch. Segment widths give
- *  the width at each segment's UPPER end — the lowest vertex reuses its first
- *  segment's width; adjacent segments are short enough that this reads as a
- *  smooth taper. Multiplied by STEM_WIDTH_MULTIPLIER (rule 3). */
-function buildStemRibbon(branch: PlantBranch): Vec2[] | null {
+/** Purely cosmetic taper exaggeration layered on top of the skeleton's own
+ *  base→tip width falloff (rig contract, TABU file) — view-layer only, the
+ *  skeleton's raw widths are untouched. `t` is 0 at a branch's own base, 1
+ *  at its own tip. Makes rule 3's "Basis spürbar dicker" read more clearly
+ *  without inventing new skeleton numbers. */
+const STEM_TAPER_BOOST_BASE = 1.12
+const STEM_TAPER_BOOST_TIP = 0.88
+function stemTaperBoost(t: number): number {
+  const clamped = Math.min(1, Math.max(0, t))
+  return STEM_TAPER_BOOST_BASE + (STEM_TAPER_BOOST_TIP - STEM_TAPER_BOOST_BASE) * clamped
+}
+
+interface StemVertex { x: number; y: number; nx: number; ny: number; halfWidth: number }
+
+/** Per-vertex center + outward normal + (taper-boosted) half-width for one
+ *  branch — shared by the ribbon outline and its shade band so both stay
+ *  geometrically consistent (the shade's outer edge exactly coincides with
+ *  the ribbon's own left edge, never floating). */
+function stemVertices(branch: PlantBranch): StemVertex[] | null {
   const segments = branch.segments
   if (segments.length === 0) return null
   const verts: Vec2[] = [{ x: segments[0].x0, y: segments[0].y0 }]
@@ -299,20 +328,47 @@ function buildStemRibbon(branch: PlantBranch): Vec2[] | null {
     verts.push({ x: segment.x1, y: segment.y1 })
     widths.push(segment.width)
   }
-  const left: Vec2[] = []
-  const right: Vec2[] = []
+  const out: StemVertex[] = []
   for (let i = 0; i < verts.length; i++) {
     const prev = verts[Math.max(0, i - 1)]
     const next = verts[Math.min(verts.length - 1, i + 1)]
     const len = Math.hypot(next.x - prev.x, next.y - prev.y) || 1
     const nx = -(next.y - prev.y) / len
     const ny = (next.x - prev.x) / len
-    const halfWidth = Math.max(STEM_MIN_WIDTH_PX, widths[i] * STEM_WIDTH_MULTIPLIER) / 2
-    const v = verts[i]
-    left.push({ x: v.x + nx * halfWidth, y: v.y + ny * halfWidth })
-    right.push({ x: v.x - nx * halfWidth, y: v.y - ny * halfWidth })
+    const boost = stemTaperBoost(i / Math.max(1, verts.length - 1))
+    const halfWidth = Math.max(STEM_MIN_WIDTH_PX, widths[i] * STEM_WIDTH_MULTIPLIER * boost) / 2
+    out.push({ x: verts[i].x, y: verts[i].y, nx, ny, halfWidth })
   }
+  return out
+}
+
+/** One tapered ribbon polygon (+y up) for a whole branch. Segment widths give
+ *  the width at each segment's UPPER end — the lowest vertex reuses its first
+ *  segment's width; adjacent segments are short enough that this reads as a
+ *  smooth taper. Multiplied by STEM_WIDTH_MULTIPLIER (rule 3). */
+function buildStemRibbon(branch: PlantBranch): Vec2[] | null {
+  const vs = stemVertices(branch)
+  if (!vs) return null
+  const left = vs.map((v) => ({ x: v.x + v.nx * v.halfWidth, y: v.y + v.ny * v.halfWidth }))
+  const right = vs.map((v) => ({ x: v.x - v.nx * v.halfWidth, y: v.y - v.ny * v.halfWidth }))
   return [...left, ...right.reverse()]
+}
+
+/** Rule 6's ONE cel-shade tone for the stem — a strip hugging the LEFT
+ *  contour edge (outer boundary = same points as the ribbon's own left edge,
+ *  so it touches the true silhouette exactly, never a free-floating band).
+ *  The stem drew with zero shading before this; it also doubles as a taper
+ *  cue since the strip narrows with the ribbon itself. */
+const STEM_SHADE_INNER_FRAC = 0.32
+function buildStemShadeBand(branch: PlantBranch): Vec2[] | null {
+  const vs = stemVertices(branch)
+  if (!vs) return null
+  const inner = vs.map((v) => ({
+    x: v.x + v.nx * v.halfWidth * STEM_SHADE_INNER_FRAC,
+    y: v.y + v.ny * v.halfWidth * STEM_SHADE_INNER_FRAC,
+  }))
+  const outer = vs.map((v) => ({ x: v.x + v.nx * v.halfWidth, y: v.y + v.ny * v.halfWidth }))
+  return [...inner, ...outer.reverse()]
 }
 
 /** Fills one absolute-space (+y-up) polygon after flipping it into Pixi space,
@@ -328,6 +384,17 @@ function fillPolygon(
     if (pass === 0) g.fill({ color })
     else g.stroke({ color: inkColor, width: CONTOUR_WIDTH_PX, alpha: 1, cap: "round", join: "round" })
   }
+}
+
+/** Fills one absolute-space (+y-up) polygon, no stroke — used for the stem's
+ *  cel-shade band, which sits under the ribbon's own outline (drawn first)
+ *  and must not add a second, redundant contour. */
+function fillShadePolygon(g: Graphics, points: readonly Vec2[], color: number): void {
+  if (points.length < 3) return
+  g.moveTo(points[0].x, -points[0].y)
+  for (let i = 1; i < points.length; i++) g.lineTo(points[i].x, -points[i].y)
+  g.closePath()
+  g.fill({ color })
 }
 
 function makeGraphics(label: string): Graphics {
@@ -449,9 +516,12 @@ export class SkeletonPlantView {
 
   private drawStem(skeleton: PlantSkeleton): void {
     this.stemGfx.clear()
+    const stemShadeColor = deriveShadeColor(this.palette.stem)
     for (const branch of skeleton.branches) {
       const ribbon = buildStemRibbon(branch)
       if (ribbon) fillPolygon(this.stemGfx, ribbon, this.palette.stem, this.palette.ink)
+      const shadeBand = buildStemShadeBand(branch)
+      if (shadeBand) fillShadePolygon(this.stemGfx, shadeBand, stemShadeColor)
     }
   }
 

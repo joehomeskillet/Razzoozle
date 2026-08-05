@@ -54,6 +54,11 @@ export interface PartPaths {
    *  (undefined), so existing consumers/tests that only look at
    *  fill/shade/detail are unaffected. */
   center?: PathCommand[]
+  /** Optional small light-catch fill patch — rule 6's "max 1 highlight per
+   *  part, small". Bloom only (the center's required pollen-dot accent,
+   *  Rule 2 §Blüte); leaf/stem/pot omit it (undefined). Concatenated closed
+   *  sub-loops in ONE array so a single `g.fill()` paints all of them. */
+  highlight?: PathCommand[]
 }
 
 interface Vec2 {
@@ -213,6 +218,14 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
       riseT: 0.30 + rng() * 0.08,
       fallT: 0.62 + rng() * 0.08,
       curl: (rng() - 0.5) * radius * 0.04,
+      // Character kick: twists ONLY the tip sample sideways within its own
+      // petal span, never the shared rise/fall/valley boundary samples — so
+      // each petal reads as a slightly rotated lobe (a graphic, hand-drawn
+      // "kink") while the ring still closes seamlessly with its neighbours.
+      // 0.33 (round-2 self-critique bump from an initial 0.22 that read too
+      // subtle at 200px) stays well clear of the ~0.5 threshold where a tip
+      // would swing far enough to cross a neighbour's valley.
+      tipKick: (rng() - 0.5) * ((Math.PI * 2) / petalCount) * 0.33,
     }
   })
 
@@ -241,7 +254,8 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
       { t: 1.0, factor: 1 },
     ]
     for (const s of samples) {
-      const angle = tipAngle + (s.t - 0.5) * petalSpan
+      const kick = s.isTip ? lobe.tipKick : 0
+      const angle = tipAngle + (s.t - 0.5) * petalSpan + kick
       const r = s.isTip ? tipR : lobeRadius(s.t, s.factor)
       const curl = s.isTip ? lobe.curl : 0
       points.push({ x: Math.sin(angle) * r + curl, y: Math.cos(angle) * r })
@@ -249,14 +263,30 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
   }
   const fill = smoothClosedLoop(points)
 
-  // No petal shade wedge: rule 4's shadow is optional, and any shape
-  // floating between the center disc and the petal edge (as this wedge did,
-  // regardless of its inner-radius fraction) reads as a stray dark drop
-  // "under" the center rather than a shadow "at" the contour — it never
-  // touches either boundary, so there is no clean way to anchor it. The
-  // bloom reads fine on fill + center + detail veins alone.
+  // Round-2 self-critique: an EARLIER bloom shade wedge floated between the
+  // center disc and the petal edge (a stray dark drop touching neither
+  // boundary) and was removed for it. This one is built differently — its
+  // OUTER edge reuses the exact same outer-ring points as `fill` itself, so
+  // it always sits flush against the true silhouette, never free-floating.
+  // Window = ~30% of the full ring, centred on local angle π (the "bottom"
+  // of the un-transformed bloom, rule 6's "Unterkante"); the inset edge
+  // lands mid-petal on both sides, invisible since it is a plain fill with
+  // no added stroke (same technique as the stem's shade band).
   const CENTER_RADIUS_FRAC = 0.28
-  const shade: PathCommand[] = []
+  const SHADE_INSET_FRAC = 0.72
+  const SHADE_WINDOW = Math.PI * 2 * 0.3
+  const shadeOuter = points.filter((p) => {
+    const angle = Math.atan2(p.x, p.y)
+    const diffFromBottom = Math.atan2(Math.sin(angle - Math.PI), Math.cos(angle - Math.PI))
+    return Math.abs(diffFromBottom) <= SHADE_WINDOW / 2
+  })
+  const shade: PathCommand[] =
+    shadeOuter.length >= 2
+      ? smoothClosedLoop([
+          ...shadeOuter,
+          ...shadeOuter.map((p) => ({ x: p.x * SHADE_INSET_FRAC, y: p.y * SHADE_INSET_FRAC })).reverse(),
+        ])
+      : []
 
   const centerR = tipBase * CENTER_RADIUS_FRAC
   const centerPts: Vec2[] = []
@@ -280,7 +310,30 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
     ])
   }
 
-  return { fill, shade, detail, center }
+  // Rule 2's "EINEM feinen Akzent" for the center: 2-3 tiny pollen dots,
+  // scattered off-centre (never a symmetric ring) and small enough to read
+  // as flecks, not a golf-ball highlight. Distances/radius scale with
+  // centerR, so they inherit the same continuity as the disc they sit on.
+  const pollenCount = 2 + Math.floor(rng() * 2)
+  const pollenR = centerR * (0.09 + rng() * 0.04)
+  const highlight: PathCommand[] = []
+  for (let i = 0; i < pollenCount; i++) {
+    // Jitter capped at ±0.25rad (~14°) so even the worst case (pollenCount=3,
+    // opposite jitter directions on adjacent dots) keeps a wide angular gap —
+    // guards against dots drifting close enough to merge into one blob.
+    const angle = (i / pollenCount) * Math.PI * 2 + (rng() - 0.5) * 0.5
+    const dist = centerR * (0.3 + rng() * 0.3)
+    const dotCx = Math.sin(angle) * dist
+    const dotCy = Math.cos(angle) * dist
+    const dotPts: Vec2[] = []
+    for (let k = 0; k < 6; k++) {
+      const dotAngle = (k / 6) * Math.PI * 2
+      dotPts.push({ x: dotCx + Math.sin(dotAngle) * pollenR, y: dotCy + Math.cos(dotAngle) * pollenR })
+    }
+    highlight.push(...smoothClosedLoop(dotPts))
+  }
+
+  return { fill, shade, detail, center, highlight }
 }
 
 /**
