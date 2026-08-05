@@ -2,6 +2,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { GameSummary } from "@razzoozle/common/types/game"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
+import StatusBadge from "@razzoozle/web/components/StatusBadge"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import {
   useEvent,
@@ -121,23 +122,34 @@ const RunningGamesSection = () => {
           {games.map((game) => (
             <ListRow
               key={game.gameId}
+              leading={<Radio className="size-5 shrink-0 text-[var(--ink-muted)]" aria-hidden />}
               title={game.subject}
               meta={
-                <>
-                  {t("manager:runningGames.pin", { pin: game.inviteCode })}
-                  {" · "}
-                  <span className="tabular-nums">
-                    {t("manager:runningGames.playerCount", {
-                      count: game.playerCount,
-                    })}
+                // Scannable state: PIN + player count stay text, the game
+                // phase and host presence become semantic status chips
+                // (shared StatusBadge, WCAG-AA token pairs) instead of
+                // blending into the gray meta line.
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span>
+                    {t("manager:runningGames.pin", { pin: game.inviteCode })}
+                    {" · "}
+                    <span className="tabular-nums">
+                      {t("manager:runningGames.playerCount", {
+                        count: game.playerCount,
+                      })}
+                    </span>
                   </span>
-                  {" · "}
-                  {game.started
-                    ? t("manager:runningGames.phase.running")
-                    : t("manager:runningGames.phase.lobby")}
-                  {!game.managerConnected &&
-                    ` · ${t("manager:runningGames.hostOffline")}`}
-                </>
+                  <StatusBadge status={game.started ? "online" : "pending"}>
+                    {game.started
+                      ? t("manager:runningGames.phase.running")
+                      : t("manager:runningGames.phase.lobby")}
+                  </StatusBadge>
+                  {!game.managerConnected && (
+                    <StatusBadge status="offline">
+                      {t("manager:runningGames.hostOffline")}
+                    </StatusBadge>
+                  )}
+                </span>
               }
               actions={[
                 {

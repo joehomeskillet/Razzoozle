@@ -3,7 +3,6 @@ import type { GameResult } from "@razzoozle/common/types/game"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import DateInput from "@razzoozle/web/components/DateInput"
-import Input from "@razzoozle/web/components/Input"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
 import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
@@ -15,6 +14,7 @@ import {
 import {
   EmptyState,
   ListRow,
+  SearchField,
 } from "@razzoozle/web/features/manager/components/console"
 import {
   listContainerMotion,
@@ -23,7 +23,7 @@ import {
 import ResultModal from "@razzoozle/web/features/manager/components/ResultModal"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
-import { BarChart3, Search, SearchX, Share2, Trash2 } from "lucide-react"
+import { BarChart3, SearchX, Share2, Trash2 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
 import { useCallback, useMemo, useState } from "react"
 import toast from "react-hot-toast"
@@ -198,22 +198,12 @@ const ConfigResults = () => {
       ) : (
         <>
           <div className="mb-4 flex shrink-0 flex-col gap-3 sm:flex-row">
-            <div className="relative flex-1">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-[var(--ink-faint)]"
-                aria-hidden
-              />
-              <label htmlFor="results-search" className="sr-only">
-                {t("manager:result.searchPlaceholder")}
-              </label>
-              <Input
-                id="results-search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t("manager:result.searchPlaceholder")}
-                className="min-h-11 w-full rounded-[var(--radius-theme)] pl-10"
-              />
-            </div>
+            <SearchField
+              id="results-search"
+              value={search}
+              onChange={setSearch}
+              placeholder={t("manager:result.searchPlaceholder")}
+            />
             <div className="sm:w-52">
               <label htmlFor="results-date" className="sr-only">
                 {t("manager:result.dateFilter")}
@@ -285,6 +275,7 @@ const ConfigResults = () => {
                           ariaLabel={`Auswahl: ${r.subject} · ${formatDate(r.date)}`}
                         />
                       }
+                      leading={<BarChart3 className="size-5 shrink-0 text-[var(--ink-muted)]" aria-hidden />}
                       title={r.subject}
                       meta={
                         <>

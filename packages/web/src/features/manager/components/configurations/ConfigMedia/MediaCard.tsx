@@ -3,7 +3,7 @@ import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import Button from "@razzoozle/web/components/Button"
 import clsx from "clsx"
-import { Check, FileAudio, Film, Info, Trash2 } from "lucide-react"
+import { Check, FileAudio, Film, ImageOff, Info, Trash2 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
 import type { MouseEvent } from "react"
 import { useMemo, useRef, useState } from "react"
@@ -30,6 +30,7 @@ const MediaCard = ({
   const reducedMotion = useReducedMotion()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [imgError, setImgError] = useState(false)
   const dialogTriggerRef = useRef<HTMLButtonElement>(null)
 
   const usageCount = item.usage?.length ?? 0
@@ -100,11 +101,14 @@ const MediaCard = ({
           <FileAudio className="size-8 text-[var(--ink-faint)]" aria-hidden />
         ) : item.type === "video" ? (
           <Film className="size-8 text-[var(--ink-faint)]" aria-hidden />
+        ) : imgError ? (
+          <ImageOff className="size-8 text-[var(--ink-faint)]" aria-hidden />
         ) : (
           <img
             src={item.url}
             alt={item.filename}
             loading="lazy"
+            onError={() => setImgError(true)}
             className={clsx(
               "size-full object-cover transition-transform duration-200 ease-out",
               !reducedMotion && "group-hover:scale-[1.03]"

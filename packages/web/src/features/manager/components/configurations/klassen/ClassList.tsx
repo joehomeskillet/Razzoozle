@@ -252,7 +252,7 @@ const ClassList = ({
             title={classObj.name}
             meta={
               <div className="flex items-center gap-2">
-                <span>{`${studentCount} ${t("manager:classes.studentCount")}`}</span>
+                <span>{t("manager:classes.studentCount", { count: studentCount })}</span>
                 {classObj.active === false && (
                   <Badge tone="warning">{t("manager:classes.statusInactive")}</Badge>
                 )}

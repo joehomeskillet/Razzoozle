@@ -1,13 +1,13 @@
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import Checkbox from "@razzoozle/web/components/Checkbox"
-import Input from "@razzoozle/web/components/Input"
 import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
+import { SearchField } from "@razzoozle/web/features/manager/components/console"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -234,15 +234,13 @@ const ConfigSchueler = () => {
       {hasStudents ? (
         <>
           <div className="flex shrink-0">
-            <label htmlFor="schueler-search" className="sr-only">
-              {t("manager:schueler.search")}
-            </label>
-            <Input
+            <SearchField
               id="schueler-search"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={setSearch}
               placeholder={t("manager:schueler.searchPlaceholder")}
-              className="min-h-11 w-full rounded-[var(--radius-theme)]"
+              label={t("manager:schueler.search")}
+              className="relative w-full"
             />
           </div>
 

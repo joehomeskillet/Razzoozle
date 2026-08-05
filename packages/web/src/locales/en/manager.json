@@ -205,7 +205,8 @@
       "title": "Observability",
       "description": "Live health and diagnostics.",
       "serverHealth": "Server health",
-      "players": "players",
+      "players_one": "{{count}} player",
+      "players_other": "{{count}} players",
       "noGames": "No active games",
       "reconnects": "Reconnects",
       "rejected": "Rejected answers",
@@ -618,7 +619,8 @@
   "selectQuizz": {
     "copySoloLink": "Copy solo link",
     "meta": {
-      "questions": "{{count}} questions"
+      "questions_one": "{{count}} question",
+      "questions_other": "{{count}} questions"
     },
     "modeSelector": {
       "scoringModeHint": "Take answer speed into account",
@@ -857,7 +859,8 @@
     "search": "Search class",
     "searchPlaceholder": "Search classes or students …",
     "classNamePlaceholder": "Class name",
-    "studentCount": "students",
+    "studentCount_one": "{{count}} student",
+    "studentCount_other": "{{count}} students",
     "addStudent": "Add student",
     "studentAdded": "Student added",
     "editStudent": "Edit student",

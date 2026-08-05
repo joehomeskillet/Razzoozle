@@ -15,7 +15,7 @@ const SubmitLinkCard = () => {
 
   if (!submitToken) {
     return (
-      <div className="mx-auto w-full max-w-sm space-y-1 rounded-[var(--radius-theme)] bg-[var(--surface-2)] p-4 text-center">
+      <div className="mx-auto w-full max-w-sm space-y-1 rounded-[var(--radius-theme)] bg-[var(--surface)] p-4 text-center shadow-sm outline-2 -outline-offset-2 outline-[var(--line)]">
         <p className="text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase">
           {t("manager:submissions.submitLinkHint")}
         </p>
@@ -38,12 +38,12 @@ const SubmitLinkCard = () => {
   }
 
   return (
-    <div className="mx-auto w-full max-w-sm space-y-2 rounded-[var(--radius-theme)] bg-[var(--surface-2)] p-4 text-center">
+    <div className="mx-auto w-full max-w-sm space-y-2 rounded-[var(--radius-theme)] bg-[var(--surface)] p-4 text-center shadow-sm outline-2 -outline-offset-2 outline-[var(--line)]">
       <p className="text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase">
         {t("manager:submissions.submitLinkHint")}
       </p>
       <div className="flex items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded-lg bg-[var(--surface)] px-3 py-2 text-left text-sm text-[var(--ink-muted)] outline-1 -outline-offset-1 outline-[var(--line)]">
+        <code className="min-w-0 flex-1 truncate rounded-lg bg-[var(--surface-2)] px-3 py-2 text-left text-sm text-[var(--ink-muted)] outline-1 -outline-offset-1 outline-[var(--line)]">
           {submitUrl}
         </code>
         <Button

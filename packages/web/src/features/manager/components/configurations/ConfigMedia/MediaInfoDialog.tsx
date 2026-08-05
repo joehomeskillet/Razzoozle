@@ -14,7 +14,7 @@ import { useConfig } from "@razzoozle/web/features/manager/contexts/config-conte
 import { useLabelManager } from "../labels/useLabelManager"
 import * as Dialog from "@radix-ui/react-dialog"
 import * as Select from "@radix-ui/react-select"
-import { Info, Plus } from "lucide-react"
+import { ImageOff, Info, Plus, X } from "lucide-react"
 import { useCallback, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -61,6 +61,7 @@ const MediaInfoDialog = ({
   const [selectedLabelId, setSelectedLabelId] = useState<string>("")
   const [localLabelIds, setLocalLabelIds] = useState<number[]>(item.labelIds ?? [])
   const [internalOpen, setInternalOpen] = useState(false)
+  const [imgError, setImgError] = useState(false)
   const internalTriggerRef = useRef<HTMLButtonElement>(null)
 
   // Support both controlled and uncontrolled modes
@@ -133,9 +134,20 @@ const MediaInfoDialog = ({
           aria-describedby={undefined}
           className="fixed top-1/2 left-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]"
         >
-          <Dialog.Title className="truncate text-lg font-semibold text-[var(--ink)]">
-            {item.filename}
-          </Dialog.Title>
+          <div className="flex items-start justify-between gap-3">
+            <Dialog.Title className="truncate text-lg font-semibold text-[var(--ink)]">
+              {item.filename}
+            </Dialog.Title>
+            <Dialog.Close asChild>
+              <button
+                data-dialog-close-button
+                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center text-[var(--ink-faint)] hover:text-[var(--ink-medium)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                aria-label={t("common:close")}
+              >
+                <X className="size-5" />
+              </button>
+            </Dialog.Close>
+          </div>
 
           {/* Media Preview Section */}
           {item.type === "audio" ? (
@@ -146,10 +158,15 @@ const MediaInfoDialog = ({
               src={item.url}
               className="mt-4 max-h-96 w-full rounded-lg bg-[var(--surface-2)]"
             />
+          ) : imgError ? (
+            <div className="mt-4 flex h-48 items-center justify-center rounded-lg bg-[var(--surface-2)]">
+              <ImageOff className="size-12 text-[var(--ink-faint)]" aria-hidden />
+            </div>
           ) : (
             <img
               src={item.url}
               alt={item.filename}
+              onError={() => setImgError(true)}
               className="mt-4 max-h-96 max-w-full rounded-lg bg-[var(--surface-2)] object-contain"
             />
           )}

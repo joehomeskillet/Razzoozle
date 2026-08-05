@@ -53,7 +53,7 @@ const NavItem = ({
         "focus-visible:outline-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2",
         isVertical
           ? "w-full px-3 py-2.5 text-left"
-          : "shrink-0 flex-col justify-center px-3 py-2 sm:flex-row",
+          : "shrink-0 flex-col justify-center px-2.5 py-2 sm:flex-row",
         active
           ? "bg-accent-tint text-accent-contrast"
           : "text-[var(--ink-medium)] hover:bg-[var(--surface-3)] hover:text-[var(--ink)]",
@@ -75,16 +75,22 @@ const NavItem = ({
         />
       )}
 
-      <Icon
-        aria-hidden
-        className={clsx(
-          "size-5 shrink-0 transition-colors",
-          active
-            ? "text-accent-contrast"
-            : "text-[var(--ink-faint)] group-hover:text-[var(--ink-medium)]",
-        )}
-        strokeWidth={active ? 2.6 : 2}
-      />
+      {/* Icons only on the vertical rail/drawer. The horizontal top strip is
+          labels-only: seven icon+label tabs overflowed the 1280px header with
+          German labels, and a text tab strip reads calmer in the header band.
+          The Drawer keeps its icons for scanability. */}
+      {isVertical && (
+        <Icon
+          aria-hidden
+          className={clsx(
+            "size-5 shrink-0 transition-colors",
+            active
+              ? "text-accent-contrast"
+              : "text-[var(--ink-faint)] group-hover:text-[var(--ink-medium)]",
+          )}
+          strokeWidth={active ? 2.6 : 2}
+        />
+      )}
 
       <span className={clsx("min-w-0 flex-1 truncate", !isVertical && "sm:flex-none")}>
         {label}

@@ -3,7 +3,6 @@ import type {
   ExperienceMode,
   SelectedModes,
 } from "@razzoozle/common/types/game/socket"
-import Input from "@razzoozle/web/components/Input"
 import Button from "@razzoozle/web/components/Button"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import {
@@ -16,6 +15,7 @@ import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import {
   EmptyState,
+  SearchField,
   SelectableRow,
 } from "@razzoozle/web/features/manager/components/console"
 import {
@@ -779,15 +779,13 @@ const ConfigSelectQuizz = () => {
             title={t("manager:tabs.play")}
             subtitle={t("manager:selectQuizz.intro")}
           />
-          <label htmlFor="play-quizz-search" className="sr-only">
-            {t("manager:quizz.search")}
-          </label>
-          <Input
+          <SearchField
             id="play-quizz-search"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={setSearch}
             placeholder={t("manager:quizz.searchPlaceholder")}
-            className="min-h-11 w-full rounded-[var(--radius-theme)]"
+            label={t("manager:quizz.search")}
+            className="relative w-full"
           />
         </div>
 

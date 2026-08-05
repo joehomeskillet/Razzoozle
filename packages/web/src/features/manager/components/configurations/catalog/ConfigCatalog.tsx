@@ -13,13 +13,13 @@ import {
   popoverContentClass,
   popoverItemClass,
 } from "@razzoozle/web/components/manager/popover"
-import Input from "@razzoozle/web/components/Input"
 import LabelChip from "@razzoozle/web/components/labels/LabelChip"
 import LabelFilterPills from "@razzoozle/web/components/labels/LabelFilterPills"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import {
   EmptyState,
   ListRow,
+  SearchField,
 } from "@razzoozle/web/features/manager/components/console"
 import { useLabelManager } from "@razzoozle/web/features/manager/components/configurations/labels/useLabelManager"
 import { Library, Pencil, Plus, SearchX, Trash2 } from "lucide-react"
@@ -77,15 +77,13 @@ const ConfigCatalog = () => {
             subtitle={t("manager:catalog.intro")}
           />
 
-          <label htmlFor="catalog-search" className="sr-only">
-            {t("manager:catalog.search")}
-          </label>
-          <Input
+          <SearchField
             id="catalog-search"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={setSearch}
             placeholder={t("manager:catalog.searchPlaceholder")}
-            className="min-h-11 w-full rounded-[var(--radius-theme)]"
+            label={t("manager:catalog.search")}
+            className="relative w-full"
           />
 
           <FilterGroup label={t("manager:catalog.scope.label")}>

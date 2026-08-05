@@ -8,6 +8,7 @@ import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
 import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
+import { SearchField } from "@razzoozle/web/features/manager/components/console"
 import { useTranslation } from "react-i18next"
 import { useMemo, useRef, useState } from "react"
 import { EVENTS } from "@razzoozle/common/constants"
@@ -208,15 +209,13 @@ const ConfigKlassen = () => {
 
       {classes.length > 0 && (
         <div className="mb-4 flex shrink-0">
-          <label htmlFor="classes-search" className="sr-only">
-            {t("manager:classes.search")}
-          </label>
-          <Input
+          <SearchField
             id="classes-search"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={setSearch}
             placeholder={t("manager:classes.searchPlaceholder")}
-            className="min-h-11 w-full"
+            label={t("manager:classes.search")}
+            className="relative w-full"
           />
         </div>
       )}

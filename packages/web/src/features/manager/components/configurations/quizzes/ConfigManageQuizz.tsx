@@ -1,5 +1,4 @@
 import Button from "@razzoozle/web/components/Button"
-import Input from "@razzoozle/web/components/Input"
 import FilterGroup from "@razzoozle/web/components/manager/FilterGroup"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
@@ -7,6 +6,7 @@ import Select from "@razzoozle/web/components/Select"
 import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
 import LabelFilterPills from "@razzoozle/web/components/labels/LabelFilterPills"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
+import { SearchField } from "@razzoozle/web/features/manager/components/console"
 import { Trash2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { useMemo, useState } from "react"
@@ -118,18 +118,14 @@ const ConfigManageQuizz = () => {
 
         {quizz.length > 0 && (
           <div className="mb-4 flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="min-w-0 flex-1">
-              <label htmlFor="quizz-search" className="sr-only">
-                {t("manager:quizz.search")}
-              </label>
-              <Input
-                id="quizz-search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t("manager:quizz.searchPlaceholder")}
-                className="min-h-11 w-full rounded-[var(--radius-theme)]"
-              />
-            </div>
+            <SearchField
+              id="quizz-search"
+              value={search}
+              onChange={setSearch}
+              placeholder={t("manager:quizz.searchPlaceholder")}
+              label={t("manager:quizz.search")}
+              className="relative min-w-0 flex-1"
+            />
             <div className="shrink-0">
               <label htmlFor="quizz-sort" className="sr-only">
                 {t("manager:quizz.sort")}

@@ -18,7 +18,7 @@ const FilterGroup = ({ label, children, ariaLabel }: FilterGroupProps) => (
     aria-label={ariaLabel ?? label}
     className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3"
   >
-    <span className="shrink-0 text-xs font-medium text-[var(--ink-subtle)] sm:w-min">
+    <span className="shrink-0 text-xs font-medium text-[var(--ink-subtle)] sm:w-auto">
       {label}
     </span>
     <div className="flex flex-wrap items-center gap-2">{children}</div>

@@ -86,7 +86,7 @@ export const ObservabilityCard = ({
                 key={game.gameId}
                 title={game.subject}
                 leading={<Gamepad2 className="size-5" />}
-                meta={`${game.playerCount} ${t("dev.observability.players")}`}
+                meta={t("dev.observability.players", { count: game.playerCount })}
               />
             ))
           )}
