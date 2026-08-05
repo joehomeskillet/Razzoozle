@@ -23,7 +23,11 @@ import {
 export interface GardenPalette {
   // Backdrop / sky
   sky: number
+  /** Finale-Nacht deep navy (WP-SEASON-1B / SDD §14). */
+  skyNight: number
   sun: number
+  /** Finale-Nacht moon disc (WP-SEASON-1B / SDD §14). */
+  moon: number
   cloud: number
   // Distant hills
   hillBack: number
@@ -55,7 +59,9 @@ export interface GardenPalette {
 /** Semantic token map for the procedural garden (WP-PRESENTER-3 extended). */
 export const GARDEN_PALETTE_TOKENS = {
   sky: "--flower-battle-sky",
+  skyNight: "--flower-battle-sky-night",
   sun: "--flower-battle-sun",
+  moon: "--flower-battle-moon",
   cloud: "--flower-battle-cloud",
   hillBack: "--flower-battle-hill-back",
   hillMid: "--flower-battle-hill-mid",

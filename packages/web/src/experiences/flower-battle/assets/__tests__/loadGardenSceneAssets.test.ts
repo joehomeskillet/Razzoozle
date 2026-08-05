@@ -22,7 +22,9 @@ import type { GardenPalette } from "../../rendering/gardenPalette"
 
 const TEST_PALETTE: GardenPalette = {
   sky: 0x112233,
+  skyNight: 0x112233,
   sun: 0x112233,
+  moon: 0x112233,
   cloud: 0x112233,
   hillBack: 0x112233,
   hillMid: 0x112233,

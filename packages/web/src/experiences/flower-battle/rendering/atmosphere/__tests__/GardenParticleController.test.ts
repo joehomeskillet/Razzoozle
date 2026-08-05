@@ -32,7 +32,9 @@ import type { GardenPalette } from "../../gardenPalette"
 /** Deterministic palette — particle tests only assert tint wiring, not colors. */
 const TEST_PALETTE: GardenPalette = {
   sky: 0,
+  skyNight: 0,
   sun: 0,
+  moon: 0,
   cloud: 0,
   hillBack: 0,
   hillMid: 0,
@@ -71,6 +73,81 @@ function leafChild(leaf: Container, prefix: string): Sprite | undefined {
 }
 
 describe("GardenParticleController", () => {
+  it("setNightMode recolors motes to palette.sun and restores foreground", () => {
+    const ambient = new Container()
+    const palette: GardenPalette = {
+      ...TEST_PALETTE,
+      foreground: 0x2f6b2f,
+      sun: 0xffd54a,
+    }
+    const c = new GardenParticleController({
+      quality: "high",
+      ambient,
+      grass: new Container(),
+      moteTexture: makeMoteTexture(),
+      palette,
+      seed: 0xcafe,
+    })
+    // Spawn motes by ticking once.
+    c.update(16, 0)
+    const motes = ambient.children.filter(
+      (ch): ch is Sprite =>
+        ch instanceof Sprite &&
+        typeof ch.label === "string" &&
+        ch.label.startsWith("atmosphere-mote-"),
+    )
+    expect(motes.length).toBeGreaterThan(0)
+    expect(motes.every((m) => m.tint === palette.foreground)).toBe(true)
+
+    c.setNightMode(true)
+    expect(c.getNightMode()).toBe(true)
+    expect(motes.every((m) => m.tint === palette.sun)).toBe(true)
+
+    c.setNightMode(false)
+    expect(c.getNightMode()).toBe(false)
+    expect(motes.every((m) => m.tint === palette.foreground)).toBe(true)
+    c.destroy()
+  })
+
+  it("setNightMode under reducedMotion applies tint but does not pulse alpha", () => {
+    const ambient = new Container()
+    const palette: GardenPalette = {
+      ...TEST_PALETTE,
+      foreground: 0x112233,
+      sun: 0xaabb00,
+    }
+    const c = new GardenParticleController({
+      quality: "high",
+      ambient,
+      grass: new Container(),
+      moteTexture: makeMoteTexture(),
+      palette,
+      reducedMotion: true,
+      seed: 0xbeef,
+    })
+    // Under reducedMotion update() is a no-op, so force-visible a mote via
+    // setNightMode alone after construction — motes start inactive, so we
+    // tint whatever is in the pool.
+    c.setNightMode(true)
+    const motes = ambient.children.filter(
+      (ch): ch is Sprite =>
+        ch instanceof Sprite &&
+        typeof ch.label === "string" &&
+        ch.label.startsWith("atmosphere-mote-"),
+    )
+    expect(motes.length).toBeGreaterThan(0)
+    expect(motes.every((m) => m.tint === palette.sun)).toBe(true)
+    const alphas = motes.map((m) => m.alpha)
+    // update is short-circuited — alphas must not change.
+    c.update(50, 0.5)
+    c.update(50, 0.5)
+    c.update(50, 0.5)
+    for (let i = 0; i < motes.length; i += 1) {
+      expect(motes[i]!.alpha).toBeCloseTo(alphas[i]!, 9)
+    }
+    c.destroy()
+  })
+
   it("scales mote pool size with quality", () => {
     const layers = {
       high: new Container(),

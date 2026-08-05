@@ -1079,7 +1079,9 @@ describe("GardenBattleCanvasHost error fallback contract", () => {
 /** Deterministic palette for node env — not a production color fallback. */
 const TEST_PALETTE: GardenPalette = {
   sky: 0x87b5e0,
+  skyNight: 0x1a2744,
   sun: 0xffd54a,
+  moon: 0xe8eef8,
   cloud: 0xf5f5f5,
   hillBack: 0x4a8f4a,
   hillMid: 0x5aad5a,

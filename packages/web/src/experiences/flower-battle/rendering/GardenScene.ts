@@ -50,6 +50,7 @@ import {
   LAYER_LABELS,
   layoutSkyForVisibleRect,
   setPlotTeamMarkerVisible,
+  setSkyFinaleNight,
   syncPlotSoil,
   type GardenLayerSet,
   type LayerAssets,
@@ -371,6 +372,8 @@ export function createGardenScene(
   })
   /** Edge-trigger guard — setWeather only on real kind transitions. */
   let lastWeatherKind: GardenWeatherKind | null = null
+  /** Edge-trigger guard — finale-night sky/moon/firefly swap. */
+  let lastFinaleNight = false
 
   // Task 2: optional atmosphere (wind / birds / motes / gust leaves).
   // When `atmosphere` is undefined the legacy code path is unchanged.
@@ -973,6 +976,15 @@ export function createGardenScene(
       if (nextWeather !== lastWeatherKind) {
         weatherController.setWeather(nextWeather)
         lastWeatherKind = nextWeather
+      }
+      // WP-SEASON-1B finale-night: hard-cut sky/moon + firefly recolor.
+      // Finale-night overrides season sky; weather keeps rendering on
+      // layer-weather above (z-order already correct — no LAYER_LABELS change).
+      const nextFinaleNight = snapshot.season?.finaleNight ?? false
+      if (nextFinaleNight !== lastFinaleNight) {
+        setSkyFinaleNight(layers.sky, nextFinaleNight)
+        atmosphere?.setNightMode(nextFinaleNight)
+        lastFinaleNight = nextFinaleNight
       }
       recordUsedSpriteAliases(layers.actors)
       // SDD §30 probe-v3: drop padded slots beyond the snapshot team

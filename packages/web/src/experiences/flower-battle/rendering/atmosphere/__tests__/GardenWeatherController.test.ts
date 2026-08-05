@@ -17,7 +17,9 @@ import type { GardenPixiApplicationHandle } from "../../../garden-pixi.types"
 
 const TEST_PALETTE: GardenPalette = {
   sky: 0x87b5e0,
+  skyNight: 0x87b5e0,
   sun: 0xffd54a,
+  moon: 0xffd54a,
   cloud: 0xf5f5f5,
   hillBack: 0x4a8f4a,
   hillMid: 0x5aad5a,

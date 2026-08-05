@@ -504,7 +504,9 @@ describe("resolveGardenPalette with productive token values", () => {
     "--color-field-ink": "#1f2937",
     // Flower-battle scene tokens (packages/web/src/index.css)
     "--flower-battle-sky": "#c9eaef",
+    "--flower-battle-sky-night": "#1a2744",
     "--flower-battle-sun": "#f9b20b",
+    "--flower-battle-moon": "#e8eef8",
     "--flower-battle-cloud": "#fefbf2",
     "--flower-battle-hill-back": "#d5d962",
     "--flower-battle-hill-mid": "#80a72d",
