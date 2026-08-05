@@ -491,13 +491,47 @@ export const WIND_LINE_COUNTS: Record<GardenRenderQuality, number> = {
 export const WIND_LINE_COLOR = 0xfff5d1
 
 /** Base alpha when `windSample === 0` (lines are subtle, not invisible). */
-export const WIND_LINE_BASE_ALPHA = 0.55
+export const WIND_LINE_BASE_ALPHA = 0.3
 
 /** Alpha gain per `|windSample|`; total alpha clamped to 1. */
 export const WIND_LINE_GUST_ALPHA_GAIN = 0.45
 
 /** Line stroke width (logical px). */
 export const WIND_LINE_HEIGHT = 36
+
+/**
+ * Sky-safe ceiling (logical px) for the wind-line corridor's lower edge.
+ *
+ * Owner-confirmed bug: the corridor used to be centred on the shared
+ * `WindField.midlineY` (`ATMOSPHERE_HEIGHT * 0.4` ≈ 432px) with no regard
+ * for the scenery below it, so lines streaked across the hills/trees in
+ * the midground instead of staying in the sky.
+ *
+ * `ATMOSPHERE_HEIGHT` is `GARDEN_LOGICAL_HEIGHT` (defined above) — the
+ * weather layer (where wind-lines mount) shares the stage's logical
+ * coordinate space 1:1 with every other garden layer, no extra
+ * scale/offset — so stage pixel measurements are directly comparable here.
+ *
+ * `gardenLayers.ts`'s `buildDistantHillsLayer` draws the (lighter, further
+ * back) far ridge as two cubic-Bezier segments. Its edges start at
+ * `GARDEN_LOGICAL_HEIGHT * 0.42` (≈454px), but the ridge is NOT flat: the
+ * second segment's control points pull it up to a peak. Solving that
+ * segment's Bezier for its Y-minimum (not just eyeballing the edges) gives
+ * the ridge's true topmost pixel at ≈279px — ~175px higher up than the
+ * edge value would suggest, and confirmed against the rendered capture
+ * (`artifacts/flower-battle/plant-baseline/*.png`, y≈280 midframe). Any
+ * wind-line at or below that Y would still visibly cross the hill
+ * silhouette wherever the line's horizontal sweep passes near that peak.
+ *
+ * A rendered line's cubic-Bezier curve (built from `WIND_LINE_HEIGHT`
+ * control points) deviates up to `6 * sqrt(3)` (~10.4px) off its anchor Y
+ * — an exact property of this curve's symmetric control-point layout, not
+ * an estimate — and the anchor itself gets a further ±4px per-line jitter
+ * (see `buildLine`). Together with a ~34px comfort margin (so the lines
+ * read as "in the sky", not hugging the hill line), the ceiling sits ~50px
+ * above the ridge peak.
+ */
+export const WIND_LINE_SKY_MAX_Y = 230
 
 /** Per-line horizontal speed band (px/s, leftward). */
 export const WIND_LINE_SPEED_RANGE: readonly [number, number] = [80, 140]

@@ -1,12 +1,13 @@
 /**
  * Garden wind-line controller tests (FU-P + FU-Q — corridor stacking).
  *
- * FU-Q: 6 lines (was 4) stack tightly around `WindField.midlineY` in
- * a `±WIND_LINE_CORRIDOR_HEIGHT / 2` band. Each line's `vx` sign
- * follows `WindField.direction`. The tests assert:
+ * FU-Q: 6 lines (was 4) stack tightly around `WindField.midlineY`, then
+ * translated up so the corridor never crosses `WIND_LINE_SKY_MAX_Y` (bug
+ * fix: lines used to streak across the hills/trees below). Each line's
+ * `vx` sign follows `WindField.direction`. The tests assert:
  *   - WIND_LINE_COUNT Graphics children are mounted
- *   - alpha at windSample = 0 equals WIND_LINE_BASE_ALPHA (0.55)
- *   - lines stack inside the corridor (≥ boundary check)
+ *   - alpha at windSample = 0 equals WIND_LINE_BASE_ALPHA (0.3)
+ *   - lines stack inside the corridor and stay clear of the hill line
  *   - default direction = 1 → lines drift rightward
  *   - explicit direction = -1 → lines drift leftward
  */
@@ -24,6 +25,7 @@ import {
   WIND_LINE_CORRIDOR_HEIGHT,
   WIND_LINE_GUST_ALPHA_GAIN,
   WIND_LINE_HEIGHT,
+  WIND_LINE_SKY_MAX_Y,
   type WindFieldState,
 } from "../garden-atmosphere.constants"
 
@@ -55,8 +57,11 @@ describe("GardenWindLineController (FU-P, FU-Q corridor)", () => {
     expect(weather.children).toHaveLength(0)
   })
 
-  it("FU-Q: all 6 lines stack within ±WIND_LINE_CORRIDOR_HEIGHT/2 of WindField.midlineY", () => {
+  it("FU-Q fix: all 6 lines stack within WIND_LINE_CORRIDOR_HEIGHT of each other, translated up under WIND_LINE_SKY_MAX_Y", () => {
     const weather = new Container()
+    // `midlineY` matches production's shared-default (0.4 * ATMOSPHERE_HEIGHT
+    // = 432), which sits below WIND_LINE_SKY_MAX_Y — this exercises the
+    // translate-up path the fix added.
     const state: WindFieldState = {
       direction: 1,
       midlineY: ATMOSPHERE_HEIGHT * 0.4,
@@ -70,10 +75,17 @@ describe("GardenWindLineController (FU-P, FU-Q corridor)", () => {
       lines: Array<{ baseY: number }>
     }
     expect(internals.lines.length).toBe(WIND_LINE_COUNT)
-    const halfCorridor = WIND_LINE_CORRIDOR_HEIGHT / 2
+    // gardenLayers.ts's buildDistantHillsLayer's far ridge peaks at
+    // ~279px (solved from its Bezier control points, not just its ~454px
+    // edge value — see WIND_LINE_SKY_MAX_Y's doc comment). Every line must
+    // stay clear of that peak with room for its own ~10px curve bulge.
+    const hillPeakY = 279
     for (const line of internals.lines) {
-      expect(line.baseY).toBeGreaterThanOrEqual(state.midlineY - halfCorridor - 5)
-      expect(line.baseY).toBeLessThanOrEqual(state.midlineY + halfCorridor + 5)
+      expect(line.baseY).toBeLessThanOrEqual(WIND_LINE_SKY_MAX_Y + 0.5)
+      expect(line.baseY).toBeGreaterThanOrEqual(
+        WIND_LINE_SKY_MAX_Y - WIND_LINE_CORRIDOR_HEIGHT - 5,
+      )
+      expect(line.baseY).toBeLessThan(hillPeakY - WIND_LINE_HEIGHT / 3)
     }
     controller.destroy()
   })
