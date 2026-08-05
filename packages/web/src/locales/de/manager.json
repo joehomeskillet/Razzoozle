@@ -1157,7 +1157,8 @@
     "title": "Wirklich starten?",
     "teamSetupIncomplete": "Für diesen Modus werden mindestens zwei Teams empfohlen. Die aktuelle Team-Aufteilung ist unvollständig.",
     "confirmAnyway": "Trotzdem starten",
-    "unscoredFiltered": "Einige Fragen werden in diesem Modus übersprungen."
+    "unscoredFiltered": "Einige Fragen werden in diesem Modus übersprungen.",
+    "seasonMinEligibleNotMet": "Season-Modus braucht mindestens 4 gewertete Fragen — dieses Quiz hat nur {{count}}."
   },
   "cap": {
     "title": "Teilnehmer-Limit",
