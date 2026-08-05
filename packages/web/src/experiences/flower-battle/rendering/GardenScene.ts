@@ -78,11 +78,32 @@ import type {
 } from "./atmosphere"
 import {
   createGardenAtmosphere,
+  DEFAULT_ATMOSPHERE_SEED,
   GardenGrowthPuffController,
   GardenLocustController,
+  GardenWeatherController,
 } from "./atmosphere"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
+
+/**
+ * Hand-mirrored from rust/protocol/bindings/FlowerBattleWeatherKind.ts.
+ * Only the 3 weather-layer-rendered kinds matter here; the other 4
+ * (sunbeam/acid_rain/umbrella_shield/fertilizer) already have their
+ * own non-weather-layer effect rendering elsewhere and are ignored.
+ */
+export type GardenWeatherKind = "rain" | "thunderstorm" | "snow"
+
+/**
+ * WP-SEASON-1B / blind-contract season fields the host will populate once
+ * the real server season/weather passthrough lands. Tests drive these
+ * directly via `scene.updateSnapshot(...)`.
+ */
+export interface GardenSceneSeasonSnapshot {
+  weather?: GardenWeatherKind | null
+  /** Client-only: host computes `current_question_index >= total - 2`. */
+  finaleNight?: boolean
+}
 
 /**
  * Plot-band safe-zone footprint (logical px). Anchors are plot *centres*
@@ -154,6 +175,11 @@ export interface GardenSceneSnapshot {
    * omitted by tests / legacy callers.
    */
   gameSeed?: string | number
+  /**
+   * WP-SEASON-1B / blind-contract season + weather passthrough. Optional —
+   * omitted by legacy callers; host populates once server wire lands.
+   */
+  season?: GardenSceneSeasonSnapshot
 }
 
 /**
@@ -332,6 +358,20 @@ export function createGardenScene(
   )
   const cloudBaseX = cloudSprites.map((c) => c.x)
 
+  // WP-SEASON-1B: single global weather controller (rain/snow/thunderstorm)
+  // mounted into `layers.weather` as a sibling of GardenWindLineController.
+  // Always constructed (unlike optional atmosphere) so snapshot-driven
+  // weather works in tests without an atmosphere bind.
+  const weatherController = new GardenWeatherController({
+    container: layers.weather,
+    palette,
+    reducedMotion: prefersReducedMotion,
+    quality: options.atmosphere?.quality ?? "high",
+    seed: options.atmosphere?.seed ?? DEFAULT_ATMOSPHERE_SEED,
+  })
+  /** Edge-trigger guard — setWeather only on real kind transitions. */
+  let lastWeatherKind: GardenWeatherKind | null = null
+
   // Task 2: optional atmosphere (wind / birds / motes / gust leaves).
   // When `atmosphere` is undefined the legacy code path is unchanged.
   // FU-C (Minor-5 wiring): plot anchors drive the bird controller's
@@ -452,6 +492,7 @@ export function createGardenScene(
     if (atmosphere) {
       atmosphere.update(deltaMs)
     }
+    weatherController.update(deltaMs)
     for (const puff of growthPuffs) {
       puff.update(deltaMs)
     }
@@ -926,6 +967,13 @@ export function createGardenScene(
           plant.root.position.set(anchor.x, anchor.y)
         }
       }
+      // WP-SEASON-1B weather: edge-trigger setWeather only on real kind
+      // transitions (same guard shape as locustActive above).
+      const nextWeather = snapshot.season?.weather ?? null
+      if (nextWeather !== lastWeatherKind) {
+        weatherController.setWeather(nextWeather)
+        lastWeatherKind = nextWeather
+      }
       recordUsedSpriteAliases(layers.actors)
       // SDD §30 probe-v3: drop padded slots beyond the snapshot team
       // count so teamNames.length === teams.length even when layout pads
@@ -946,6 +994,9 @@ export function createGardenScene(
       // any in-flight `update()` cannot race a half-destroyed controller.
       atmosphere?.destroy()
       atmosphere = null
+      // Weather owns baked textures — free before the shared weather
+      // layer is swept by `root.destroy({ children: true })` below.
+      weatherController.destroy()
       if (typeof stageHost.ticker?.remove === "function") {
         stageHost.ticker.remove(onTick)
       }

@@ -47,6 +47,12 @@ export {
 } from "./GardenLocustController"
 
 export {
+  GardenWeatherController,
+  type GardenWeatherControllerKind,
+  type GardenWeatherControllerOptions,
+} from "./GardenWeatherController"
+
+export {
   GardenParticleController,
   type GardenParticleControllerOptions,
 } from "./GardenParticleController"

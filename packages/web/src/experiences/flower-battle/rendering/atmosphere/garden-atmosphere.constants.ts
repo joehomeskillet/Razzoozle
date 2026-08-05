@@ -675,3 +675,65 @@ export const LOCUST_ENTRY_EDGE_INSET = 60
 export const LOCUST_WING_FLAP_FREQ_RANGE: readonly [number, number] = [10, 16]
 export const LOCUST_RELEASE_ANCHOR_EPS = 1
 export const LOCUST_DEFAULT_SEED = 0x10c057
+
+/**
+ * WP-SEASON-1B weather layer (rain / snow / thunderstorm).
+ * Quality maps follow the BIRD_COUNTS / MOTE_MID_COUNT convention:
+ * decorative particle emitters drop first on low/static; the lightning
+ * bolt is O(1) and may still render on every tier (see controller).
+ */
+export const RAIN_DROP_COUNTS: Record<GardenRenderQuality, number> = {
+  high: 14,
+  medium: 8,
+  low: 0,
+  static: 0,
+}
+/** Canonical mid-pool size (tests + non-randomised lookups). */
+export const RAIN_POOL_SIZE = RAIN_DROP_COUNTS.high
+/** Fall speed (logical px/s) — modest atmospheric dressing, not a downpour. */
+export const RAIN_DROP_SPEED_RANGE: readonly [number, number] = [220, 340]
+export const RAIN_DROP_ALPHA_RANGE: readonly [number, number] = [0.12, 0.28]
+export const RAIN_DROP_SCALE_RANGE: readonly [number, number] = [0.7, 1.15]
+/** Baked streak texture size (px, elongated ellipse). */
+export const RAIN_DROP_TEXTURE_W = 4
+export const RAIN_DROP_TEXTURE_H = 14
+
+export const SNOW_FLAKE_COUNTS: Record<GardenRenderQuality, number> = {
+  high: 12,
+  medium: 6,
+  low: 0,
+  static: 0,
+}
+export const SNOW_POOL_SIZE = SNOW_FLAKE_COUNTS.high
+/** Slow fall (logical px/s). */
+export const SNOW_FLAKE_SPEED_RANGE: readonly [number, number] = [28, 55]
+export const SNOW_FLAKE_ALPHA_RANGE: readonly [number, number] = [0.35, 0.7]
+export const SNOW_FLAKE_SCALE_RANGE: readonly [number, number] = [0.55, 1.1]
+/** Horizontal sine sway amplitude (px) while falling. */
+export const SNOW_SWAY_AMP_RANGE: readonly [number, number] = [8, 22]
+/** Sway frequency (Hz). */
+export const SNOW_SWAY_FREQ_RANGE: readonly [number, number] = [0.35, 0.85]
+/** Baked soft-dot texture size (px). */
+export const SNOW_FLAKE_TEXTURE_SIZE = 8
+
+/** Hard cap per thunderstorm activation (WCAG 2.3.1 far below 3 flashes/s). */
+export const THUNDERSTORM_MAX_LIGHTNING_EVENTS = 2
+/** Delay to first bolt after activation (s). */
+export const THUNDERSTORM_FIRST_STRIKE_RANGE: readonly [number, number] = [
+  1.2, 2.5,
+]
+/** Gap between bolt 1 and bolt 2 (s) — several seconds, never rapid flash. */
+export const THUNDERSTORM_STRIKE_GAP_RANGE: readonly [number, number] = [
+  3.5, 5.5,
+]
+/** How long the bolt stays visible after a strike (s). */
+export const THUNDERSTORM_BOLT_VISIBLE_SEC = 0.18
+/** Sky-pulse peak alpha — subtle Himmel-Puls, not a full-screen flash. */
+export const THUNDERSTORM_SKY_PULSE_ALPHA_MAX = 0.22
+/** Pulse fade duration after strike peak (s). */
+export const THUNDERSTORM_SKY_PULSE_FADE_SEC = 0.45
+/** Fraction of canvas height covered by the sky pulse (upper band only). */
+export const THUNDERSTORM_SKY_PULSE_HEIGHT_FRAC = 0.42
+/** Bolt stroke width (logical px). */
+export const THUNDERSTORM_BOLT_STROKE_WIDTH = 3
+export const WEATHER_DEFAULT_SEED = 0x5ea50
