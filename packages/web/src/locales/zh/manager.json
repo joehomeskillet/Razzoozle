@@ -179,6 +179,14 @@
       "content": "内容",
       "school": "学校",
       "system": "系统"
+    },
+    "adminMenu": {
+      "label": "管理",
+      "sections": {
+        "content": "内容",
+        "school": "学校",
+        "system": "系统"
+      }
     }
   },
   "dev": {

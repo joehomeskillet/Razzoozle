@@ -160,6 +160,14 @@
       "content": "Contenuti",
       "school": "Scuola",
       "system": "Sistema"
+    },
+    "adminMenu": {
+      "label": "Amministrazione",
+      "sections": {
+        "content": "Contenuti",
+        "school": "Scuola",
+        "system": "Sistema"
+      }
     }
   },
   "dev": {

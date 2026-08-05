@@ -434,7 +434,18 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
 
   return (
     <ConsoleShell
-      brand={<ConsoleBrand />}
+      brand={
+        // Brand mark jumps to the Spielen tab (star-brand.md §Navigation).
+        // Plain button — no react-router Link import in this file.
+        <button
+          type="button"
+          onClick={() => onSelect("play")}
+          aria-label={t("manager:tabs.play")}
+          className="flex min-w-0 items-center rounded-[var(--radius-theme)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        >
+          <ConsoleBrand />
+        </button>
+      }
       title={t("manager:configurationsTitle")}
       nav={nav}
       activeKey={active.key}
