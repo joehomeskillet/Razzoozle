@@ -1,7 +1,7 @@
 /**
  * Garden atmosphere aggregator.
  *
- * Single facade that owns the wind, bird, particle, and wind-line
+ * Single facade that owns the wind, bird, rabbit, particle, and wind-line
  * sub-controllers. The scene drives this through
  * `update(deltaMs)` after each Pixi ticker frame. Idempotent
  * `destroy()` tears down every owned child.
@@ -27,6 +27,7 @@ import {
   type GardenBirdTextures,
 } from "./GardenBirdController"
 import { GardenEggController } from "./GardenEggController"
+import { GardenRabbitController } from "./GardenRabbitController"
 import {
   GardenParticleController,
 } from "./GardenParticleController"
@@ -120,6 +121,8 @@ export interface BoundGardenAtmosphere {
   forceNextGustAt(msFromNow: number): void
   getBirdCount(): number
   getActiveBirdCount(): number
+  getRabbitCount(): number
+  getActiveRabbitCount(): number
   getMoteCount(): number
   getGustLeafCount(): number
   getGustLeafCapacity(): number
@@ -243,6 +246,16 @@ export function createGardenAtmosphere(
     // relative to the specific bird that dropped it.
     eggDropper: (x, y, birdWidthPx) => eggs.spawn(x, y, birdWidthPx),
   })
+  // Ground hoppers — mount on the existing `grass` layer so fence /
+  // soil-plots / flower-teams (higher in LAYER_LABELS) occlude them.
+  const rabbits = new GardenRabbitController({
+    seed,
+    quality: options.quality,
+    reducedMotion: options.prefersReducedMotion,
+    groundLayer: options.grass,
+    palette: options.palette,
+    safeZones: options.safeZones ?? [],
+  })
   const particles = new GardenParticleController({
     seed,
     quality: options.quality,
@@ -275,6 +288,7 @@ export function createGardenAtmosphere(
     const sample = wind.update(clamped)
     windField.update(clamped)
     birds.update(clamped)
+    rabbits.update(clamped)
     eggs.update(clamped)
     particles.update(clamped, sample)
     if (windLines) windLines.update(clamped, sample)
@@ -284,6 +298,7 @@ export function createGardenAtmosphere(
     if (destroyed) return
     destroyed = true
     birds.destroy()
+    rabbits.destroy()
     eggs.destroy()
     particles.destroy()
     if (windLines) windLines.destroy()
@@ -296,6 +311,8 @@ export function createGardenAtmosphere(
     forceNextGustAt: (msFromNow) => wind.forceNextGustAt(msFromNow),
     getBirdCount: () => birds.getBirdCount(),
     getActiveBirdCount: () => birds.getActiveBirdCount(),
+    getRabbitCount: () => rabbits.getRabbitCount(),
+    getActiveRabbitCount: () => rabbits.getActiveRabbitCount(),
     getMoteCount: () => particles.getMoteCount(),
     getGustLeafCount: () => particles.getGustLeafCount(),
     getGustLeafCapacity: () => particles.getGustLeafCapacity(),
@@ -316,6 +333,8 @@ function createNoopAtmosphere(): BoundGardenAtmosphere {
     forceNextGustAt: () => {},
     getBirdCount: () => 0,
     getActiveBirdCount: () => 0,
+    getRabbitCount: () => 0,
+    getActiveRabbitCount: () => 0,
     getMoteCount: () => 0,
     getGustLeafCount: () => 0,
     getGustLeafCapacity: () => 0,
