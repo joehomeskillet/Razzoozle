@@ -21,6 +21,17 @@ export const ACTION_FOOTER_GRADIENT_CLASS =
   "bg-gradient-to-r from-[var(--accent-tint)] to-[var(--surface)]"
 
 /**
+ * Reserved footer band height (border-box), sized to match the tallest
+ * populated row so the band never grows on tabs with actions vs tabs
+ * without (CLS fix — footer used to visibly jump between tabs).
+ * Derived from the SAME tokens the row content itself uses:
+ * border-t (1px) + pt-3 (0.75rem) + button/icon row min-h-11 (2.75rem) +
+ * pb-3 (0.75rem) = 4.3125rem. Keep in sync with `Button`'s `md` size and
+ * `IconBarButton`'s 44×44 (`h-11 w-11`) — both are the 2.75rem row height.
+ */
+const ACTION_FOOTER_MIN_HEIGHT_CLASS = "min-h-[4.3125rem]"
+
+/**
  * AF-15 mode only (reason strings live on TabDef). AF03 host contract issue 1009.
  */
 export type ActionFooterPolicyMode = "required" | "optional" | "none"
@@ -262,13 +273,18 @@ export function ActionFooterHostProvider({
  * Visible shell footer band. Mount as last child of `.console-shell`
  * (sibling of BodyGrid — NOT inside the tabpanel). AF-02 / AF-03.
  *
- * Lead-Decision 2026-08-02 (AF-Mandatory / PR #1055): the action footer slot
+ * Lead-Decision 2026-08-02 (AF-Mandatory / PR 1055): the action footer slot
  * ALWAYS renders, even when no action footer instance has registered for the
  * active tab. Type-level `actionFooter: "required"` policy guarantees every
  * BUILTIN_TABS entry opts in, so an empty slot is a real UX state — e.g. the
  * AI tab has no actions today — and the layout must stay consistent across
  * tabs. Previously this slot collapsed to `h-0` on `:empty` (AF-14); that
  * collapse is gone so the chrome band stays reserved below the tabpanel.
+ *
+ * `ACTION_FOOTER_MIN_HEIGHT_CLASS` reserves the FULL populated-row height
+ * (border + padding + 44px button/icon row), not just the chrome padding —
+ * otherwise tabs without a registered action rendered ~13px shorter than
+ * tabs with one, causing a visible footer height jump on tab switch.
  *
  * No sticky / fixed / negative margins (AF-17).
  */
@@ -285,7 +301,8 @@ export function ActionFooterHostSlot({ className }: { className?: string }) {
         defaultValue: "Page actions",
       })}
       className={clsx(
-        "shrink-0 min-h-[3.5rem]",
+        "shrink-0",
+        ACTION_FOOTER_MIN_HEIGHT_CLASS,
         ACTION_FOOTER_GRADIENT_CLASS,
         // Always-visible chrome — Lead-Decision 2026-08-02: footer slot must
         // keep its reserved band even when no actions are portaled in, so the
