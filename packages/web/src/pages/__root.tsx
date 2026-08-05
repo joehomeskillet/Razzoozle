@@ -47,11 +47,22 @@ export const ThemedBackdrop = () => {
 
   const safeCss = sanitizeAnimatedCss(theme.backgrounds?.animatedCss)
 
+  const stage = isStagePath(pathname)
+  // The admin console (/manager/* outside the presenter stage) is a working
+  // surface, not a brand stage — it keeps the academy default. Every other
+  // slot (auth, both party slots, the display kiosk) gets the star-brand
+  // motif.
+  const consoleWorkingSurface = slot === "managerGame" && !stage
+  const motif = consoleWorkingSurface ? "academy" : "brand"
+  // Player phone slot (/party/$gameId, not the presenter stage) gets its own
+  // sparse "phone" dosage — small screen, game content must dominate.
+  const brandDensity = stage ? "stage" : slot === "playerGame" ? "phone" : "full"
+
   return (
     <>
       <CreamBackdrop
-        motif={slot === "auth" || isStagePath(pathname) ? "brand" : "academy"}
-        brandDensity={isStagePath(pathname) ? "stage" : "full"}
+        motif={motif}
+        brandDensity={brandDensity}
         speed={cfg?.speed}
         intensity={cfg?.intensity}
         iconCount={cfg?.iconCount}

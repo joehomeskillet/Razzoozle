@@ -10,8 +10,10 @@
 //  - admin console (/manager/*)  → academy default stays. Rationale: the
 //    console is a working surface, not a brand stage; star-brand.md scopes
 //    the brand backdrop to Login + lobbies only.
-//  - player phone (/party/<id>)  → academy default stays for now (own WP;
-//    dosage for small screens is not designed yet).
+//  - player phone (/party/<id>)  → motif="brand", data-density="phone" (the
+//    handset join/answer screen; a sparse edge-only dosage — see
+//    CreamBackdrop's BRAND_ELS_PHONE — keeps the center clear for game
+//    content on 375-430px screens).
 //
 // renderToStaticMarkup + module mocks (vitest node env), mirrors the
 // established pattern in party/__tests__/$gameId.test.tsx. No jsdom.
@@ -64,9 +66,10 @@ describe("ThemedBackdrop route wiring", () => {
     expect(html).not.toContain('data-testid="cream-backdrop-brand"')
   })
 
-  it("keeps the academy default on the player phone (party game) slot", () => {
+  it("renders the brand motif in phone dosage on the player phone (party game) slot", () => {
     mockPathname = "/party/game-a"
     const html = renderToStaticMarkup(<ThemedBackdrop />)
-    expect(html).not.toContain('data-testid="cream-backdrop-brand"')
+    expect(html).toContain('data-testid="cream-backdrop-brand"')
+    expect(html).toContain('data-density="phone"')
   })
 })
