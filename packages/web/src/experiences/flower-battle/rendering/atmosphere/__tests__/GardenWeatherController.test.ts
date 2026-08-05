@@ -276,4 +276,28 @@ describe("GardenScene weather snapshot wiring", () => {
     scene.destroy()
     setSpy.mockRestore()
   })
+
+  it("production-like atmosphere.prefersReducedMotion wires static thunderstorm bolt", () => {
+    // attachGardenPixiApplication historically only set atmosphere.prefersReducedMotion
+    // (not the top-level CreateGardenSceneOptions flag). Scene must honour that path
+    // so GardenWeatherController gets reducedMotion:true and draws a persistent bolt.
+    const app = fakeApp()
+    const scene = createGardenScene(app, {
+      palette: TEST_PALETTE,
+      atmosphere: { prefersReducedMotion: true },
+    })
+    scene.updateSnapshot({
+      teams: [
+        { name: "A", growthStage: 4 },
+        { name: "B", growthStage: 5 },
+      ],
+      season: { weather: "thunderstorm" },
+    })
+    const weather = scene.layers.weather
+    const bolt = weather.children.find((ch) => ch.label === "weather-lightning-bolt")
+    const pulse = weather.children.find((ch) => ch.label === "weather-sky-pulse")
+    expect(bolt?.visible).toBe(true)
+    expect(pulse?.visible).toBe(false)
+    scene.destroy()
+  })
 })

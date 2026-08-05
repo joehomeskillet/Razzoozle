@@ -307,7 +307,14 @@ export function createGardenScene(
   const plantHeads = options.plantHeads
   const plantBody = options.plantBody
   const plantVariants = options.plantVariants ?? null
-  const prefersReducedMotion = options.prefersReducedMotion ?? false
+  // Production attach (attachGardenPixiApplication) historically only threaded
+  // matchMedia into `atmosphere.prefersReducedMotion`. Weather / plants / FX
+  // all read this scene-level flag — fall back so the production path and the
+  // atmosphere path stay in sync (WP-SEASON-1B thunderstorm reduced-motion bolt).
+  const prefersReducedMotion =
+    options.prefersReducedMotion ??
+    options.atmosphere?.prefersReducedMotion ??
+    false
   const assetDiagnostics = options.assetDiagnostics ?? null
   const usedAliasSet = new Set<string>()
   if (assetDiagnostics) {

@@ -341,6 +341,9 @@ export async function attachGardenPixiApplication(
         plantHeads,
         plantBody,
         plantVariants,
+        // Scene-level flag drives weather bolt / plant transitions / FX.
+        // Also mirrored into atmosphere for wind/birds/motes.
+        prefersReducedMotion,
         // Task 3 + FU-D: production wiring feeds the loaded bird / wind-leaf /
         // mote textures into the atmosphere controllers, and the host's
         // `quality` knob is forwarded verbatim. The scene already falls back
