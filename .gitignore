@@ -40,6 +40,7 @@ playwright-report/
 !/artifacts/flower-battle/plant-baseline/
 !/artifacts/flower-battle/plant-after/
 !/artifacts/flower-battle/plant-art/
+!/artifacts/flower-battle/plant-art-v-grok/
 /live-*.png
 /smoke-*.png
 /mockup-*.png
