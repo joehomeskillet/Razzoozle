@@ -13,7 +13,11 @@ import {
 } from "../../assets/loadGardenSceneAssets"
 import type { GardenPixiApplicationHandle } from "../../garden-pixi.types"
 import { GardenGrowthPuffController, GardenLocustController } from "../atmosphere"
-import { createGardenScene, LAYER_LABELS } from "../GardenScene"
+import {
+  computeSeasonalLeavesEnabled,
+  createGardenScene,
+  LAYER_LABELS,
+} from "../GardenScene"
 import type { GardenPalette } from "../gardenPalette"
 import {
   computeVisibleLogicalRect,
@@ -726,6 +730,46 @@ describe("WP-SEASON-1B finale-night sky/moon swap", () => {
     })
     expect(moonGroup.visible).toBe(false)
     scene.destroy()
+  })
+})
+
+describe("fix/flb-leaves-autumn-only: computeSeasonalLeavesEnabled", () => {
+  it("season omitted (season-less games) keeps today's wind-only behavior", () => {
+    expect(computeSeasonalLeavesEnabled(undefined)).toBe(true)
+  })
+
+  it("mode omitted defaults to \"off\" -- unrestricted regardless of kind", () => {
+    expect(computeSeasonalLeavesEnabled({})).toBe(true)
+    expect(computeSeasonalLeavesEnabled({ kind: "summer" })).toBe(true)
+  })
+
+  it("mode: \"off\" is unrestricted regardless of kind", () => {
+    expect(computeSeasonalLeavesEnabled({ mode: "off", kind: "autumn" })).toBe(
+      true,
+    )
+    expect(computeSeasonalLeavesEnabled({ mode: "off", kind: "summer" })).toBe(
+      true,
+    )
+  })
+
+  it("active season modes (visual_only/balanced/chaotic) gate to kind === autumn", () => {
+    for (const mode of ["visual_only", "balanced", "chaotic"] as const) {
+      expect(computeSeasonalLeavesEnabled({ mode, kind: "autumn" })).toBe(true)
+      expect(computeSeasonalLeavesEnabled({ mode, kind: "summer" })).toBe(
+        false,
+      )
+      expect(computeSeasonalLeavesEnabled({ mode, kind: "spring" })).toBe(
+        false,
+      )
+      expect(computeSeasonalLeavesEnabled({ mode, kind: "winter" })).toBe(
+        false,
+      )
+      expect(computeSeasonalLeavesEnabled({ mode, kind: "finale" })).toBe(
+        false,
+      )
+      // kind omitted while a season mode is active -- no autumn, no leaves.
+      expect(computeSeasonalLeavesEnabled({ mode })).toBe(false)
+    }
   })
 })
 

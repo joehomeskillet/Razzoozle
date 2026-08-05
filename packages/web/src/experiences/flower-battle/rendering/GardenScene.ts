@@ -97,6 +97,22 @@ import { createSeededRandom } from "../../shared/random/createSeededRandom"
 export type GardenWeatherKind = "rain" | "thunderstorm" | "snow"
 
 /**
+ * Hand-mirrored from rust/protocol/bindings/FlowerBattleSeasonKind.ts
+ * (fix/flb-leaves-autumn-only -- threaded through the same blind-contract
+ * pattern as `GardenWeatherKind` above; only `"autumn"` is currently
+ * consulted here).
+ */
+export type GardenSeasonKind =
+  | "spring"
+  | "summer"
+  | "autumn"
+  | "winter"
+  | "finale"
+
+/** Hand-mirrored from rust/protocol/bindings/FlowerBattleSeasonMode.ts. */
+export type GardenSeasonMode = "off" | "visual_only" | "balanced" | "chaotic"
+
+/**
  * WP-SEASON-1B / blind-contract season fields the host will populate once
  * the real server season/weather passthrough lands. Tests drive these
  * directly via `scene.updateSnapshot(...)`.
@@ -105,6 +121,36 @@ export interface GardenSceneSeasonSnapshot {
   weather?: GardenWeatherKind | null
   /** Client-only: host computes `current_question_index >= total - 2`. */
   finaleNight?: boolean
+  /**
+   * fix/flb-leaves-autumn-only: season toggle mode (SDD Sec4/Sec8, mirrors
+   * `FlowerBattleSeasonState.mode`). `"off"` (or omitted -- season-less
+   * games) means the gust-leaf FX stays wind-only, today's behavior,
+   * regardless of `kind`.
+   */
+  mode?: GardenSeasonMode
+  /**
+   * fix/flb-leaves-autumn-only: current season (mirrors
+   * `FlowerBattleSeasonState.current`). Only consulted when `mode` is
+   * an active season mode (not `"off"`) -- gust leaves fly only while
+   * `kind === "autumn"`.
+   */
+  kind?: GardenSeasonKind
+}
+
+/**
+ * Owner directive "blaetter im wind nur im herbst" (fix/flb-leaves-autumn-
+ * only): decides whether the atmosphere's gust-leaf FX may spawn. Season-
+ * less games (`mode` omitted or `"off"`) keep today's unrestricted
+ * wind-only behavior; once a season mode is active, leaves are gated to
+ * `kind === "autumn"`. Pure function -- exported so the rule table is
+ * unit-testable without forcing a real wind gust through the seeded RNG.
+ */
+export function computeSeasonalLeavesEnabled(
+  season: GardenSceneSeasonSnapshot | undefined,
+): boolean {
+  const mode = season?.mode ?? "off"
+  if (mode === "off") return true
+  return season?.kind === "autumn"
 }
 
 /**
@@ -390,6 +436,13 @@ export function createGardenScene(
   let lastWeatherKind: GardenWeatherKind | null = null
   /** Edge-trigger guard — finale-night sky/moon/firefly swap. */
   let lastFinaleNight = false
+  /**
+   * fix/flb-leaves-autumn-only edge-trigger guard — initialized to `true`
+   * to match `GardenParticleController`'s own default, so a first
+   * snapshot with no season data (or `mode: "off"`) never fires an
+   * unnecessary setter call.
+   */
+  let lastLeavesEnabled = true
   /**
    * Ground-dim blend fraction (0 = day, 1 = night) + its ramp target.
    * `onTick` below advances `groundNightT` toward `groundNightTarget` over
@@ -1027,6 +1080,16 @@ export function createGardenScene(
           groundNightT = groundNightTarget
           setGroundNightTintAmount(layers, groundNightT)
         }
+      }
+      // fix/flb-leaves-autumn-only: edge-trigger the gust-leaf gate only
+      // on real on/off transitions (same guard shape as weather/finale-
+      // night above). Soft stop: disabling never clears leaves already
+      // in flight (GardenParticleController.setSeasonalLeavesEnabled),
+      // they retire through their existing ballistic lifetime.
+      const nextLeavesEnabled = computeSeasonalLeavesEnabled(snapshot.season)
+      if (nextLeavesEnabled !== lastLeavesEnabled) {
+        atmosphere?.setSeasonalLeavesEnabled(nextLeavesEnabled)
+        lastLeavesEnabled = nextLeavesEnabled
       }
       recordUsedSpriteAliases(layers.actors)
       // SDD §30 probe-v3: drop padded slots beyond the snapshot team
