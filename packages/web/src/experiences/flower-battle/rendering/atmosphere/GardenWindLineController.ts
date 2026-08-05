@@ -9,10 +9,13 @@
  * makes them visibly streak across the canvas.
  *
  * FU-Q (corridor cohesion):
- *   - All 6 lines stack tightly around `windField.midlineY` within
- *     `±WIND_LINE_CORRIDOR_HEIGHT / 2`, with a small per-line spread
- *     (`rng.signed`). They read as a single stream rather than 4
- *     spread-out hair-lines.
+ *   - All 6 lines stack tightly within `WIND_LINE_CORRIDOR_HEIGHT` of
+ *     each other, anchored to `windField.midlineY` but translated up so
+ *     the corridor's lower edge never exceeds `WIND_LINE_SKY_MAX_Y` — the
+ *     lines must stay in the sky, clear of the hills/trees below (bug fix,
+ *     see `WIND_LINE_SKY_MAX_Y`'s doc comment). A small per-line spread
+ *     (`rng.signed`) keeps them from overlapping exactly. They read as a
+ *     single stream rather than spread-out hair-lines.
  *   - Each line's `vx` sign follows `windField.direction`: 1 →
  *     left-to-right (lines enter from the left), -1 → right-to-left
  *     (lines enter from the right). The wind field flips direction
@@ -28,7 +31,6 @@
 import { Container, Graphics } from "pixi.js"
 
 import {
-  ATMOSPHERE_HEIGHT,
   ATMOSPHERE_WIDTH,
   WIND_LINE_BASE_ALPHA,
   WIND_LINE_COLOR,
@@ -36,6 +38,7 @@ import {
   WIND_LINE_COUNTS,
   WIND_LINE_GUST_ALPHA_GAIN,
   WIND_LINE_HEIGHT,
+  WIND_LINE_SKY_MAX_Y,
   WIND_LINE_SPEED_RANGE,
 } from "./garden-atmosphere.constants"
 import { createSeededRandom, type SeededRandom } from "./seededRandom"
@@ -172,12 +175,19 @@ export class GardenWindLineController {
     // `WIND_LINE_COUNT` — otherwise a reduced-quality pool (e.g. medium
     // = 4 lines) would only fill part of the corridor.
     const halfCorridor = WIND_LINE_CORRIDOR_HEIGHT / 2
-    const minY = state.midlineY - halfCorridor
-    const maxY = state.midlineY + halfCorridor
+    let minY = state.midlineY - halfCorridor
+    let maxY = state.midlineY + halfCorridor
+    // Keep the whole corridor in the sky: translate it upward (preserving
+    // its height/spread) instead of clamping per-line, which would
+    // otherwise bunch every line past the ceiling into one flat row. See
+    // `WIND_LINE_SKY_MAX_Y` for the hill-line derivation.
+    const overshoot = Math.max(0, maxY - WIND_LINE_SKY_MAX_Y)
+    minY -= overshoot
+    maxY -= overshoot
     const stackT = count > 1 ? index / (count - 1) : 0.5
     const baseY = minY + stackT * (maxY - minY)
     const jitter = this.rng.signed() * 4
-    const y = Math.max(8, Math.min(ATMOSPHERE_HEIGHT - 8, baseY + jitter))
+    const y = Math.max(8, Math.min(WIND_LINE_SKY_MAX_Y, baseY + jitter))
     const speedMag = this.rng.range(
       WIND_LINE_SPEED_RANGE[0],
       WIND_LINE_SPEED_RANGE[1],
