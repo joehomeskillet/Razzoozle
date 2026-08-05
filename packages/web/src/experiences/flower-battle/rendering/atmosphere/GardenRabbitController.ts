@@ -42,12 +42,18 @@ export const RABBIT_COUNTS: Record<GardenRenderQuality, number> = {
 
 /**
  * Ground Y band as a fraction of ATMOSPHERE_HEIGHT.
- * Below distant-hill ridges (~0.26–0.42), above the soil-plot ground
- * line (0.80). Roughly matches the fence line so rabbits pass
- * behind/in-front-of fence pickets naturally via grass-layer z-order
- * (fence sits ABOVE grass in LAYER_LABELS).
+ * Deliberately just below the near-tree trunk floor (~0.748 —
+ * `buildNearTreesLayer` procedural trunks start at 0.6×H and extend
+ * 160px, and near-trees are a full-opacity occlusion layer ABOVE
+ * grass in LAYER_LABELS). Sitting in [0.75, 0.79] keeps rabbits in
+ * the open grass strip between that trunk floor and the soil-plot
+ * ground line (0.80), while still hugging the fence's bottom edge
+ * (fenceBottomY ≈ 0.76) so occasional picket-edge occlusion remains.
+ * Critical for reducedMotion: that branch places ONE fixed sit rabbit
+ * for the whole game — a spawn inside the tree-occlusion zone would
+ * stay fully invisible for the entire sighting.
  */
-export const RABBIT_Y_BAND: readonly [number, number] = [0.6, 0.74]
+export const RABBIT_Y_BAND: readonly [number, number] = [0.75, 0.79]
 
 /** First-sighting delay (ms). Longer than birds' 2.5–6 s band. */
 export const RABBIT_FIRST_SPAWN_RANGE_MS: readonly [number, number] = [
