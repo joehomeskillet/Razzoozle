@@ -4,8 +4,8 @@ Snapshot of the team plant rendering **after** the plant-render-contract
 redesign (docs/sdd/flower-battle-plant-render-contract.md), so it can be
 judged against the "before" baseline in `artifacts/flower-battle/plant-baseline/`.
 
-- Captured: 2026-08-05T10:17:24.297Z
-- Commit: `be6345b8b37fad2352855ed615efe14733838be6`
+- Captured: 2026-08-05T11:48:20.993Z
+- Commit: `35ac61e508719718f33b593da65b182757dc1701`
 - Playwright: 1.61.1 (chromium, headless)
 - Viewport: 1920x1080
 - Renderer: **PixiJS `SkeletonPlantView`** (procedural Graphics, plant-
@@ -22,21 +22,24 @@ judged against the "before" baseline in `artifacts/flower-battle/plant-baseline/
 
 | File | Teams | Stage | URL (captured against) | Renderer |
 |---|---|---|---|---|
-| teams-2-stage-00.png | 2 | 0 | http://127.0.0.1:39845/garden-preview.html?teams=2&stage=0 | SkeletonPlantView (confirmed) |
-| teams-4-stage-00.png | 4 | 0 | http://127.0.0.1:39845/garden-preview.html?teams=4&stage=0 | SkeletonPlantView (confirmed) |
-| teams-2-stage-02.png | 2 | 2 | http://127.0.0.1:39845/garden-preview.html?teams=2&stage=2 | SkeletonPlantView (confirmed) |
-| teams-4-stage-02.png | 4 | 2 | http://127.0.0.1:39845/garden-preview.html?teams=4&stage=2 | SkeletonPlantView (confirmed) |
-| teams-2-stage-05.png | 2 | 5 | http://127.0.0.1:39845/garden-preview.html?teams=2&stage=5 | SkeletonPlantView (confirmed) |
-| teams-4-stage-05.png | 4 | 5 | http://127.0.0.1:39845/garden-preview.html?teams=4&stage=5 | SkeletonPlantView (confirmed) |
-| teams-2-stage-07.png | 2 | 7 | http://127.0.0.1:39845/garden-preview.html?teams=2&stage=7 | SkeletonPlantView (confirmed) |
-| teams-4-stage-07.png | 4 | 7 | http://127.0.0.1:39845/garden-preview.html?teams=4&stage=7 | SkeletonPlantView (confirmed) |
-| teams-2-stage-10.png | 2 | 10 | http://127.0.0.1:39845/garden-preview.html?teams=2&stage=10 | SkeletonPlantView (confirmed) |
-| teams-4-stage-10.png | 4 | 10 | http://127.0.0.1:39845/garden-preview.html?teams=4&stage=10 | SkeletonPlantView (confirmed) |
+| teams-2-stage-00.png | 2 | 0 | http://127.0.0.1:40829/garden-preview.html?teams=2&stage=0 | SkeletonPlantView (confirmed) |
+| teams-4-stage-00.png | 4 | 0 | http://127.0.0.1:40829/garden-preview.html?teams=4&stage=0 | SkeletonPlantView (confirmed) |
+| teams-2-stage-02.png | 2 | 2 | http://127.0.0.1:40829/garden-preview.html?teams=2&stage=2 | SkeletonPlantView (confirmed) |
+| teams-4-stage-02.png | 4 | 2 | http://127.0.0.1:40829/garden-preview.html?teams=4&stage=2 | SkeletonPlantView (confirmed) |
+| teams-2-stage-05.png | 2 | 5 | http://127.0.0.1:40829/garden-preview.html?teams=2&stage=5 | SkeletonPlantView (confirmed) |
+| teams-4-stage-05.png | 4 | 5 | http://127.0.0.1:40829/garden-preview.html?teams=4&stage=5 | SkeletonPlantView (confirmed) |
+| teams-2-stage-07.png | 2 | 7 | http://127.0.0.1:40829/garden-preview.html?teams=2&stage=7 | SkeletonPlantView (confirmed) |
+| teams-4-stage-07.png | 4 | 7 | http://127.0.0.1:40829/garden-preview.html?teams=4&stage=7 | SkeletonPlantView (confirmed) |
+| teams-2-stage-10.png | 2 | 10 | http://127.0.0.1:40829/garden-preview.html?teams=2&stage=10 | SkeletonPlantView (confirmed) |
+| teams-4-stage-10.png | 4 | 10 | http://127.0.0.1:40829/garden-preview.html?teams=4&stage=10 | SkeletonPlantView (confirmed) |
 
 ## Contact sheet
 
 `contact-sheet.png` — rows = growth stage (0/2/5/7/10), columns =
 team count (2/4).
+
+`bird-frame.png` — extra capture (teams=4 stage=8) taken after a bird sprite
+is visible in `skyLifeForeground`, so atmosphere birds appear in the set.
 
 ## Regenerate
 

@@ -1346,10 +1346,18 @@ export function syncPlotSoil(
       contact.fill({ color: darkenColor(edgeColor, 0.4), alpha: 0.14 })
       holder.addChild(contact)
 
-      // Soft team-tint lip above the mound
+      // Team-tint ring — pot-foot re-anchor, same pattern as rand/sprite/
+      // contact above. Historic y (-8, "rim height" under the old rim=0
+      // assumption) put almost the whole ellipse ABOVE the pot's actual
+      // visible top edge (rim sits at holder-local y=POT_INSERTION_PX with
+      // only ~1px of overlap at this size), so it read as a disconnected
+      // team-tinted arc poking out above/behind the rim (owner-reported,
+      // pixel hit-test: soil-tint bottom edge sat 1px above plant-pot's
+      // topmost bound). Moved to the shared pot-foot anchor so it reads as
+      // part of the ground-contact cluster instead of a floating collar.
       const lip = new Graphics()
       lip.label = `soil-tint-${anchor.index}`
-      lip.ellipse(0, -8, 48, 12)
+      lip.ellipse(0, potFootY, 48, 12)
       lip.fill({ color: tint, alpha: 0.45 })
       holder.addChild(lip)
     } else {
@@ -1362,6 +1370,14 @@ export function syncPlotSoil(
       // Same softening as the soilTexture `rand` path: soft light mound
       // (alpha ≤ 0.15), never a hard dark disc doubling the pot shadow.
       mound.fill({ color: lightenColor(edgeColor, 0.5), alpha: 0.15 })
+      // Team-tint ring — same pot-foot re-anchor as the soilTexture `lip`
+      // path (see comment there). Historic y (-6, "rim height") put almost
+      // the whole ellipse ABOVE the pot's actual visible top edge, reading
+      // as a disconnected team-tinted arc poking out above/behind the rim.
+      // Drawn right after the Beet-Rand so it sits under the near-rim soil
+      // discs below and the Kontaktschatten stays the topmost foot accent.
+      mound.ellipse(0, potFootY, 44, 11)
+      mound.fill({ color: tint, alpha: 0.5 })
       // Fusion-Finding follow-up: this visible-soil disc used to fill
       // fully opaque (no alpha) -- the one hard-edged shape the Beet-Rand
       // softening pass above missed. Same light/transparent treatment now.
@@ -1369,8 +1385,6 @@ export function syncPlotSoil(
       mound.fill({ color: lightenColor(edgeColor, 0.5), alpha: 0.15 })
       mound.ellipse(0, 0, 68, 24)
       mound.fill({ color: soilColor })
-      mound.ellipse(0, -6, 44, 11)
-      mound.fill({ color: tint, alpha: 0.5 })
       // Kontaktschatten: narrow, low-alpha contact cue at the pot FOOT
       // (holder-local y = potFootY), not the plant-root/rim anchor.
       // Softened (was alpha 0.22) -- same dedupe as the soilTexture branch.
@@ -1380,9 +1394,13 @@ export function syncPlotSoil(
     }
 
     if (frameColor !== undefined) {
+      // Same pot-foot re-anchor as the team-tint fill above -- this ring
+      // and the tint are documented as one visual unit (see
+      // setPlotTeamMarkerVisible below) and must move together or the
+      // fill's fix leaves a bare ring floating at the old rim-height spot.
       const circle = new Graphics()
       circle.label = `plot-frame-${anchor.index}`
-      circle.ellipse(0, -6, 48, 12)
+      circle.ellipse(0, potFootY, 48, 12)
       circle.stroke({ color: frameColor, width: 1.5, alpha: 0.55 })
       holder.addChild(circle)
     }
