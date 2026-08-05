@@ -410,7 +410,27 @@
     },
     "srSummary": "Team {{teamName}}. Blossom growth {{growthStage}} of {{maxGrowthStage}}. Suns {{sunPoints}} of {{maxSunPoints}}.",
     "srSummaryNeutral": "Blossom growth {{growthStage}} of {{maxGrowthStage}}. Suns {{sunPoints}} of {{maxSunPoints}}.",
-    "growthLabel": "Blossom"
+    "growthLabel": "Blossom",
+    "season": {
+      "name": {
+        "spring": "Spring",
+        "summer": "Summer",
+        "autumn": "Autumn",
+        "winter": "Winter",
+        "finale": "Spring Awakening"
+      },
+      "weather": {
+        "sunbeam": "Sunbeam",
+        "acidRain": "Acid Rain",
+        "umbrellaShield": "Umbrella",
+        "fertilizer": "Fertilizer",
+        "rain": "Rain",
+        "thunderstorm": "Thunderstorm",
+        "snow": "Snow"
+      },
+      "ariaLabel": "Season {{season}}, current weather: {{weather}}.",
+      "ariaLabelNoWeather": "Season {{season}}, no active weather."
+    }
   },
   "flowerBattle": {
     "powerupVote": {

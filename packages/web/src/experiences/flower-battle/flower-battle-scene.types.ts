@@ -36,3 +36,47 @@ export interface PowerUpData {
 }
 
 export type FlowerBattleSunPointsByTeam = Partial<Record<Team, number>>
+
+/** Mirrors rust/protocol/bindings/FlowerBattleSeasonKind.ts. */
+export type FlowerBattleSeasonKind =
+  | "spring"
+  | "summer"
+  | "autumn"
+  | "winter"
+  | "finale"
+
+/** Mirrors rust/protocol/bindings/FlowerBattleSeasonMode.ts. */
+export type FlowerBattleSeasonMode =
+  | "off"
+  | "visual_only"
+  | "balanced"
+  | "chaotic"
+
+/** Mirrors rust/protocol/bindings/FlowerBattleWeatherKind.ts. */
+export type FlowerBattleWeatherKind =
+  | "sunbeam"
+  | "acid_rain"
+  | "umbrella_shield"
+  | "fertilizer"
+  | "rain"
+  | "thunderstorm"
+  | "snow"
+
+/** Mirrors rust/protocol/bindings/FlowerBattleWeatherStatus.ts. */
+export interface FlowerBattleWeatherStatus {
+  kind: FlowerBattleWeatherKind
+  roundsRemaining: number
+}
+
+/**
+ * Compact HUD-side Season/Weather projection (WP-SEASON-1C). Intentionally
+ * omits roundsPerSeason / totalScoredRounds / completedEligibleScoredRoundOrdinal
+ * from the full FlowerBattleSeasonState wire type — this WP renders the
+ * compact "season · weather" line only; a later WP adds the progress bar
+ * when it needs those counters (YAGNI).
+ */
+export interface FlowerBattleSeasonHudState {
+  mode: FlowerBattleSeasonMode
+  current: FlowerBattleSeasonKind
+  activeWeather?: FlowerBattleWeatherStatus
+}

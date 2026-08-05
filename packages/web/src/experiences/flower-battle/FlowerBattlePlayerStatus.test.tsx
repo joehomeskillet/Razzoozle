@@ -401,4 +401,111 @@ describe("FlowerBattlePlayerStatus", () => {
       expect(html).toContain("truncate")
     })
   })
+
+  // WP-SEASON-1C: season/weather pill on the typed/status arm only, gated by
+  // owner-decision D3 visibility (mode !== "off" AND (chaotic OR weather)).
+  describe("season/weather pill (WP-SEASON-1C, owner-decision D3)", () => {
+    it("chaotic + no activeWeather → pill renders with season name only", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePlayerStatus
+          status={baseStatus()}
+          season={{ mode: "chaotic", current: "summer" }}
+        />,
+      )
+      expect(html).toContain(
+        'data-testid="flower-battle-player-status-season-pill"',
+      )
+      expect(html).toContain('data-season-mode="chaotic"')
+      expect(html).toContain('data-season-kind="summer"')
+      // React omits attributes with undefined values, so data-weather-kind
+      // is absent (not rendered as empty string) when activeWeather is unset.
+      expect(html).not.toContain('data-weather-kind="snow"')
+      expect(html).not.toContain('data-weather-kind="thunderstorm"')
+      // Season name only — no middle-dot separator visible text.
+      expect(html).toContain("Sommer")
+      // Sr-only aria sentence for no-weather variant.
+      expect(html).toContain("Season Sommer, kein aktives Wetter.")
+    })
+
+    it("balanced + no activeWeather → pill absent (D3 visual-only path hides)", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePlayerStatus
+          status={baseStatus()}
+          season={{ mode: "balanced", current: "autumn" }}
+        />,
+      )
+      expect(html).not.toContain(
+        'data-testid="flower-battle-player-status-season-pill"',
+      )
+      expect(html).not.toContain("Herbst")
+    })
+
+    it("balanced + activeWeather set → pill renders with both season and weather", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePlayerStatus
+          status={baseStatus()}
+          season={{
+            mode: "balanced",
+            current: "winter",
+            activeWeather: { kind: "snow", roundsRemaining: 2 },
+          }}
+        />,
+      )
+      expect(html).toContain(
+        'data-testid="flower-battle-player-status-season-pill"',
+      )
+      expect(html).toContain('data-season-mode="balanced"')
+      expect(html).toContain('data-season-kind="winter"')
+      expect(html).toContain('data-weather-kind="snow"')
+      expect(html).toContain("Winter")
+      expect(html).toContain("Schnee")
+      expect(html).toContain(
+        "Season Winter, aktuelles Wetter: Schnee.",
+      )
+    })
+
+    it("mode off → pill absent regardless of weather payload", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePlayerStatus
+          status={baseStatus()}
+          season={{
+            mode: "off",
+            current: "finale",
+            activeWeather: { kind: "thunderstorm", roundsRemaining: 1 },
+          }}
+        />,
+      )
+      expect(html).not.toContain(
+        'data-testid="flower-battle-player-status-season-pill"',
+      )
+      expect(html).not.toContain("Frühlingserwachen")
+      expect(html).not.toContain("Gewitter")
+    })
+
+    it("season prop omitted → pill absent (no baseline regressions)", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePlayerStatus status={baseStatus()} />,
+      )
+      expect(html).not.toContain(
+        'data-testid="flower-battle-player-status-season-pill"',
+      )
+      // Existing pills still render — no regressions on the typed baseline.
+      expect(html).toContain('data-testid="flower-battle-player-status"')
+      // baseStatus() defaults to teamId "red" → human team label "Rot".
+      expect(html).toContain(">Rot<")
+      expect(html).toContain("Blüte 4/10")
+    })
+
+    it("legacy arm (deprecated flat props) → pill never renders even if seasonal payload were spread", () => {
+      // Belt-and-braces: the season prop is only on the typed interface, so
+      // passing it to a legacy-shape call cannot even compile. Verify the
+      // legacy arm itself never produces the pill.
+      const html = renderToStaticMarkup(
+        <FlowerBattlePlayerStatus {...baseLegacy} />,
+      )
+      expect(html).not.toContain(
+        'data-testid="flower-battle-player-status-season-pill"',
+      )
+    })
+  })
 })
