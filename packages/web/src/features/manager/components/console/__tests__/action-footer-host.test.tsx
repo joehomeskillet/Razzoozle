@@ -1,4 +1,4 @@
-// AF03 #1009 — ActionFooter shell host registry + slot contract.
+// AF03 issue 1009 — ActionFooter shell host registry + slot contract.
 // Vitest env is node (no jsdom): pure registry tests + renderToStaticMarkup for slot.
 
 import { describe, expect, it, vi } from "vitest"
@@ -139,8 +139,11 @@ describe("ActionFooterHostSlot (SSR markup)", () => {
     expect(footerHtml).not.toContain("empty:border-0")
     expect(footerHtml).not.toContain("empty:p-0")
     expect(footerHtml).not.toContain("empty:shadow-none")
-    // min-h guarantees the empty band keeps a stable footprint
-    expect(footerHtml).toContain("min-h-[3.5rem]")
+    // Footer-height-jump fix: min-h reserves the FULL populated-row height
+    // (border + padding + 44px button/icon row) — not just chrome padding —
+    // so tabs without a registered action render at the same height as tabs
+    // with one (measured: both 69px in a real browser, see WP report).
+    expect(footerHtml).toContain("min-h-[4.3125rem]")
   })
 
   it("host is a footer landmark with accessible name", () => {
