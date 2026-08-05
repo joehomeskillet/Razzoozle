@@ -68,14 +68,28 @@ const BRAND_ELS_STAGE: BrandEl[] = [
   { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "7%", right: "30%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-sparkle)", opacity: 0.35, animationDelay: "2s" } },
 ]
 
+// Player-phone dosage ("phone"): the join/answer screen on a 375-430px
+// handset. Game content (PIN entry, question, answers) must own the whole
+// viewport, so this tier drops the two large corner backdrop bubbles
+// entirely and keeps only a sparse edge-band scatter — three small sparkles
+// plus one small bubble, all pinned to the outer ~12% band so the center
+// stays completely clear.
+const BRAND_ELS_PHONE: BrandEl[] = [
+  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "6%", left: "7%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-sparkle)", opacity: 0.4, animationDelay: "0s" } },
+  { kind: "star", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { top: "7%", right: "8%", width: "1.25rem", height: "1.25rem", color: "var(--brand-star-iris)", opacity: 0.35, animationDelay: ".5s" } },
+  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { bottom: "6%", right: "9%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-sparkle)", opacity: 0.4, animationDelay: "1.2s" } },
+  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--slow", style: { bottom: "7%", left: "8%", width: "1.5rem", height: "1.5rem", opacity: 0.35, animationDelay: "1.8s" }, tint: "var(--brand-star-bubble-cyan)" },
+]
+
 interface Props {
   speed?: number
   intensity?: number
   iconCount?: number
   color?: string
   motif?: "academy" | "brand"
-  /** Brand dosage: "full" (login hero) or "stage" (presenter lobby). */
-  brandDensity?: "full" | "stage"
+  /** Brand dosage: "full" (login hero), "stage" (presenter lobby), or "phone"
+   *  (player handset — sparse edge dressing, center stays clear). */
+  brandDensity?: "full" | "stage" | "phone"
 }
 
 const CreamBackdrop = ({
@@ -88,7 +102,8 @@ const CreamBackdrop = ({
 }: Props) => {
   if (motif === "brand") {
     const stage = brandDensity === "stage"
-    const els = stage ? BRAND_ELS_STAGE : BRAND_ELS
+    const phone = brandDensity === "phone"
+    const els = stage ? BRAND_ELS_STAGE : phone ? BRAND_ELS_PHONE : BRAND_ELS
     return (
       <div
         aria-hidden
@@ -102,16 +117,20 @@ const CreamBackdrop = ({
           } as CSSProperties
         }
       >
-        <span
-          className="cb-brand-bubble cb-brand-bubble--slow"
-          style={{ top: "-10%", left: "-8%", width: stage ? "22rem" : "18rem", height: stage ? "22rem" : "18rem", background: "var(--brand-star-backdrop-cyan)" }}
-          aria-hidden
-        />
-        <span
-          className="cb-brand-bubble cb-brand-bubble--fast"
-          style={{ bottom: "-12%", right: "-6%", width: stage ? "18rem" : "16rem", height: stage ? "18rem" : "16rem", background: "var(--brand-star-backdrop-coral)" }}
-          aria-hidden
-        />
+        {!phone && (
+          <>
+            <span
+              className="cb-brand-bubble cb-brand-bubble--slow"
+              style={{ top: "-10%", left: "-8%", width: stage ? "22rem" : "18rem", height: stage ? "22rem" : "18rem", background: "var(--brand-star-backdrop-cyan)" }}
+              aria-hidden
+            />
+            <span
+              className="cb-brand-bubble cb-brand-bubble--fast"
+              style={{ bottom: "-12%", right: "-6%", width: stage ? "18rem" : "16rem", height: stage ? "18rem" : "16rem", background: "var(--brand-star-backdrop-coral)" }}
+              aria-hidden
+            />
+          </>
+        )}
         {els.map((el, i) => {
           if (el.kind === "sparkle4") return <Sparkle4 key={i} className={el.cls} style={el.style} />
           if (el.kind === "star") return <MiniStar key={i} className={el.cls} style={el.style} />
