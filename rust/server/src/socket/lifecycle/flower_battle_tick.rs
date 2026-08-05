@@ -24,9 +24,9 @@ use razzoozle_engine::eval;
 use razzoozle_engine::flower_battle::{
     apply_growth_pipeline, apply_question_growth, base_growth_to_sunpoints, check_mode_outcome,
     consume_and_excess, existing_offer_or_create, generate_powerup_offer, mark_victory_resolved,
-    offer_seed, parse_offer_options, ratio_to_base_growth, select_offer_options,
-    should_trigger_offer, team_round_ratio, time_factor, PlayerRoundContribution, VoteState,
-    POWERUP_VOTE_TIMEOUT_MS,
+    offer_seed, parse_offer_options, ratio_to_base_growth, season_for_index, select_offer_options,
+    should_trigger_offer, team_round_ratio, time_factor, PlayerRoundContribution, SeasonMode,
+    VoteState, POWERUP_VOTE_TIMEOUT_MS,
 };
 use razzoozle_engine::state::{GamePhase, ModeOutcome};
 use razzoozle_engine::team_vote::compute_team_standings;
@@ -119,6 +119,18 @@ pub async fn after_reveal_tick(
 fn apply_growth_from_answers(game: &mut Game) {
     if game.flower_battle_effects.victory_resolved {
         return;
+    }
+
+    if game.season_state.mode != SeasonMode::Off {
+        let idx = game.engine.current_question_index as u32;
+        let total = game.engine.quiz.questions.len() as u32;
+        game.season_state.current = season_for_index(idx, &game.season_state.schedule);
+        let next_ordinal = idx + 1;
+        game.season_state.completed_eligible_scored_round_ordinal = if total > 0 {
+            next_ordinal.min(total)
+        } else {
+            next_ordinal
+        };
     }
 
     let q_idx = game.engine.current_question_index as i32;
@@ -551,5 +563,48 @@ mod tests {
                 .any(|e| e.is_locust_swarm()),
             "locust swarm is consumed after the question it blocked"
         );
+    }
+
+    #[test]
+    fn apply_growth_from_answers_advances_season_state() {
+        let mut game = flb_game();
+        game.season_state.mode = SeasonMode::Balanced;
+        game.season_state.schedule = razzoozle_engine::flower_battle::compute_season_schedule(8);
+        game.engine.players = vec![mk_player("s-blue", "c-blue", "blue", 0)];
+        game.engine.quiz.questions = (0..8).map(|_| choice_question()).collect();
+
+        let cases = [
+            (
+                0u32,
+                razzoozle_engine::flower_battle::SeasonKind::Spring,
+                1u32,
+            ),
+            (
+                2u32,
+                razzoozle_engine::flower_battle::SeasonKind::Summer,
+                3u32,
+            ),
+            (
+                4u32,
+                razzoozle_engine::flower_battle::SeasonKind::Autumn,
+                5u32,
+            ),
+            (
+                6u32,
+                razzoozle_engine::flower_battle::SeasonKind::Winter,
+                7u32,
+            ),
+        ];
+
+        for (idx, expected_season, expected_ordinal) in cases {
+            game.engine.current_question_index = idx as usize;
+            apply_growth_from_answers(&mut game);
+
+            assert_eq!(game.season_state.current, expected_season);
+            assert_eq!(
+                game.season_state.completed_eligible_scored_round_ordinal,
+                expected_ordinal
+            );
+        }
     }
 }

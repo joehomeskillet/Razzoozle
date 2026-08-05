@@ -114,3 +114,52 @@ pub struct SeasonState {
     /// (SDD §5 Schritt 11) — prevents a double-apply on a repeated tick.
     pub finale_dormant_applied: bool,
 }
+
+/// SDD §4 schedule algorithm. Ceil-div across 4 seasons, overshoot returned
+/// to the earliest seasons so the sum is always exactly `eligible_count`.
+pub fn compute_season_schedule(eligible_count: u32) -> SeasonSchedule {
+    let per_season = eligible_count.div_ceil(4);
+    let mut rounds = [per_season; 4];
+    let overshoot = (per_season * 4).saturating_sub(eligible_count);
+    for round in rounds
+        .iter_mut()
+        .skip(4usize.saturating_sub(overshoot as usize))
+    {
+        *round = round.saturating_sub(1);
+    }
+    SeasonSchedule {
+        rounds_per_season: rounds,
+        total_scored_rounds: eligible_count,
+    }
+}
+
+/// Which season a given 0-based scored-round index falls into, given a
+/// computed `SeasonSchedule`. Cumulative-bucket lookup over
+/// `rounds_per_season = [spring, summer, autumn, winter]`. `index` beyond
+/// schedule returns Winter.
+pub fn season_for_index(index: u32, schedule: &SeasonSchedule) -> SeasonKind {
+    let [spring, summer, autumn, _winter] = schedule.rounds_per_season;
+    if index < spring {
+        SeasonKind::Spring
+    } else if index < spring + summer {
+        SeasonKind::Summer
+    } else if index < spring + summer + autumn {
+        SeasonKind::Autumn
+    } else {
+        SeasonKind::Winter
+    }
+}
+
+/// D1 (owner decision, 2026-08-04): season mode may only activate when there
+/// are at least 4 eligible (scored, non-practice) questions — one per season
+/// at minimum.
+pub fn evaluate_season_start_gate(eligible_count: u32) -> Result<SeasonSchedule, &'static str> {
+    if eligible_count < 4 {
+        return Err("seasonInsufficientQuestions");
+    }
+    Ok(compute_season_schedule(eligible_count))
+}
+
+#[cfg(test)]
+#[path = "season_tests.rs"]
+mod season_tests;

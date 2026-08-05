@@ -175,6 +175,39 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                     )
                                     .ok();
                             }
+
+                            if experience_mode == Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle)
+                            {
+                                let eligible_count = game.engine.quiz.questions.len() as u32;
+                                match razzoozle_engine::flower_battle::evaluate_season_start_gate(
+                                    eligible_count,
+                                ) {
+                                    Ok(schedule) => {
+                                        game.season_state.mode = razzoozle_engine::flower_battle::SeasonMode::Balanced;
+                                        game.season_state.schedule = schedule;
+                                        game.season_state.current = razzoozle_engine::flower_battle::season_for_index(
+                                            0,
+                                            &game.season_state.schedule,
+                                        );
+                                    }
+                                    Err(reason) => {
+                                        warn!(
+                                            "manager:startGame season disabled gameId={} reason={} eligibleCount={}",
+                                            game_id, reason, eligible_count
+                                        );
+                                        socket
+                                            .emit(
+                                                constants::manager::START_WARNING,
+                                                &serde_json::json!({
+                                                    "gameId": game_id,
+                                                    "reason": reason,
+                                                    "eligibleCount": eligible_count,
+                                                }),
+                                            )
+                                            .ok();
+                                    }
+                                }
+                            }
                         }
 
                         let start_result = {
