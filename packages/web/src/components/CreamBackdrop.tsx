@@ -21,7 +21,7 @@ const ICONS: { I: typeof GraduationCap; cls: string; style: CSSProperties }[] = 
 
 type SvgStyleProps = Pick<SVGProps<SVGSVGElement>, "className" | "style">
 
-const Sparkle4 = ({ className, style }: SvgStyleProps) => (
+export const Sparkle4 = ({ className, style }: SvgStyleProps) => (
   <svg viewBox="0 0 24 24" className={className} style={style} aria-hidden focusable="false">
     <path d="M12 2 L14.5 9.5 L22 12 L14.5 14.5 L12 22 L9.5 14.5 L2 12 L9.5 9.5 Z" fill="currentColor" />
   </svg>
@@ -55,12 +55,27 @@ const BRAND_ELS: BrandEl[] = [
   { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--fast", style: { bottom: "30%", left: "16%", width: "1.5rem", height: "1.5rem", opacity: 0.4, animationDelay: "1.8s" }, tint: "var(--brand-star-bubble-pink)" },
 ]
 
+// Presenter-stage dosage ("stage"): the lobby is a projected beamer/TV screen
+// where PIN + QR must dominate, so the decoration gets larger but calmer —
+// six elements instead of eight, all pushed into the outer edge band so the
+// central content zone (spec: ~44rem) stays clean.
+const BRAND_ELS_STAGE: BrandEl[] = [
+  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "9%", left: "4%", width: "2.75rem", height: "2.75rem", color: "var(--brand-star-sparkle)", opacity: 0.5, animationDelay: "0s" } },
+  { kind: "star", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { top: "16%", right: "5%", width: "2rem", height: "2rem", color: "var(--brand-star-iris)", opacity: 0.4, animationDelay: ".8s" } },
+  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--slow", style: { top: "52%", left: "3%", width: "3rem", height: "3rem", opacity: 0.45, animationDelay: "1.2s" }, tint: "var(--brand-star-bubble-cyan)" },
+  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { bottom: "12%", right: "4%", width: "3rem", height: "3rem", color: "var(--brand-star-sparkle)", opacity: 0.45, animationDelay: "1.6s" } },
+  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--fast", style: { bottom: "24%", left: "6%", width: "2.25rem", height: "2.25rem", opacity: 0.4, animationDelay: "2.4s" }, tint: "var(--brand-star-bubble-coral)" },
+  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "7%", right: "30%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-sparkle)", opacity: 0.35, animationDelay: "2s" } },
+]
+
 interface Props {
   speed?: number
   intensity?: number
   iconCount?: number
   color?: string
   motif?: "academy" | "brand"
+  /** Brand dosage: "full" (login hero) or "stage" (presenter lobby). */
+  brandDensity?: "full" | "stage"
 }
 
 const CreamBackdrop = ({
@@ -69,12 +84,16 @@ const CreamBackdrop = ({
   iconCount = 12,
   color = "",
   motif = "academy",
+  brandDensity = "full",
 }: Props) => {
   if (motif === "brand") {
+    const stage = brandDensity === "stage"
+    const els = stage ? BRAND_ELS_STAGE : BRAND_ELS
     return (
       <div
         aria-hidden
         data-testid="cream-backdrop-brand"
+        data-density={brandDensity}
         className="cream-backdrop pointer-events-none fixed inset-0 -z-10 overflow-hidden"
         style={
           {
@@ -85,15 +104,15 @@ const CreamBackdrop = ({
       >
         <span
           className="cb-brand-bubble cb-brand-bubble--slow"
-          style={{ top: "-10%", left: "-8%", width: "18rem", height: "18rem", background: "var(--brand-star-backdrop-cyan)" }}
+          style={{ top: "-10%", left: "-8%", width: stage ? "22rem" : "18rem", height: stage ? "22rem" : "18rem", background: "var(--brand-star-backdrop-cyan)" }}
           aria-hidden
         />
         <span
           className="cb-brand-bubble cb-brand-bubble--fast"
-          style={{ bottom: "-12%", right: "-6%", width: "16rem", height: "16rem", background: "var(--brand-star-backdrop-coral)" }}
+          style={{ bottom: "-12%", right: "-6%", width: stage ? "18rem" : "16rem", height: stage ? "18rem" : "16rem", background: "var(--brand-star-backdrop-coral)" }}
           aria-hidden
         />
-        {BRAND_ELS.map((el, i) => {
+        {els.map((el, i) => {
           if (el.kind === "sparkle4") return <Sparkle4 key={i} className={el.cls} style={el.style} />
           if (el.kind === "star") return <MiniStar key={i} className={el.cls} style={el.style} />
           if (el.kind === "bubble") return <MiniBubble key={i} className={el.cls} style={el.style} tint={el.tint} />

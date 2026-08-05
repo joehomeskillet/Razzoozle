@@ -2,7 +2,9 @@ import * as AlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { Player } from "@razzoozle/common/types/game"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
+import defaultLogo from "@razzoozle/web/assets/logo.svg"
 import Avatar from "@razzoozle/web/components/Avatar"
+import { Sparkle4 } from "@razzoozle/web/components/CreamBackdrop"
 import {
   useEvent,
   useSocket,
@@ -115,25 +117,28 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
 
   return (
     <section className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center px-2">
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <span className="cb-brand-bubble cb-brand-bubble--slow" style={{ top: "-8%", left: "-6%", width: "20rem", height: "20rem", background: "var(--brand-star-backdrop-cyan)" }} />
-        <span className="cb-brand-bubble cb-brand-bubble--fast" style={{ bottom: "-10%", right: "-8%", width: "18rem", height: "18rem", background: "var(--brand-star-backdrop-coral)" }} />
-      </div>
+      {/* Stage brand mark — no halo ring (owner directive): the starburst
+          wordmark alone, ~3x the previous render size, marks the stage while
+          PIN + QR below stay the dominant content. The floating backdrop
+          decoration comes from ThemedBackdrop (motif="brand", stage dosage). */}
       {theme.logo ? (
-        <div className="relative mb-6 flex items-center justify-center">
-          <span aria-hidden className="brand-halo h-20 w-20 md:h-28 md:w-28" />
-          <img
-            src={theme.logo}
-            alt={theme.appTitle ?? "Razzoozle"}
-            className="relative z-10 h-12 w-auto select-none md:h-16"
-          />
-        </div>
+        <img
+          src={theme.logo}
+          alt={theme.appTitle ?? "Razzoozle"}
+          className="mb-6 h-36 w-auto select-none md:h-48"
+        />
+      ) : theme.appTitle ? (
+        <h1 className="mb-6 text-4xl font-extrabold text-[color:var(--color-field-ink)]">{theme.appTitle}</h1>
       ) : (
-        <h1 className="mb-6 text-4xl font-extrabold text-[color:var(--game-fg)]">{theme.appTitle ?? "Razzoozle"}</h1>
+        <img
+          src={defaultLogo}
+          alt="Razzoozle"
+          className="mb-6 h-36 w-auto select-none md:h-48"
+        />
       )}
       <div className="mb-10 flex flex-col items-center gap-5">
         <div className="flex flex-col gap-3 md:flex-row">
-          <div className="flex flex-col items-center justify-center rounded-xl bg-white px-6 py-4 md:flex-row">
+          <div className="flex flex-col items-center justify-center rounded-xl bg-white px-6 py-4 shadow-sm md:flex-row">
             <div>
               <p className="text-2xl font-bold">{t("game:joinInstruction")}</p>
               <p className="max-w-64 text-lg font-extrabold break-words">
@@ -141,7 +146,7 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
               </p>
             </div>
 
-            <div className="my-4 h-0.5 w-full bg-gray-300 md:mx-4 md:h-full md:w-0.5" />
+            <div className="my-4 h-0.5 w-full bg-[var(--border-hairline)] md:mx-4 md:h-full md:w-0.5" />
 
             <div>
               <p className="text-2xl font-bold">{t("game:gamePinLabel")}</p>
@@ -159,7 +164,7 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
 
         <AlertDialog.Root open={qrOpen} onOpenChange={setQrOpen}>
           <AlertDialog.Trigger asChild>
-            <div className="group relative flex shrink-0 cursor-pointer rounded-xl bg-white p-4">
+            <div className="group relative flex shrink-0 cursor-pointer rounded-xl bg-white p-4 shadow-sm">
               <QRCode
                 className="h-auto w-auto"
                 size={240}
@@ -198,12 +203,18 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
         </AlertDialog.Root>
       </div>
 
-      <h2 className="mb-4 text-4xl font-bold text-[color:var(--game-fg)] drop-shadow-lg">
+      {/* The presenter lobby always sits on the cream body backdrop, so the
+          waiting headline reads in field ink — the previous --game-fg white
+          was near-invisible on cream. */}
+      <h2 className="mb-4 text-4xl font-bold text-[color:var(--color-field-ink)]">
         {t(text)}
       </h2>
 
       <div className="mb-4 flex flex-col items-center gap-2">
-        <div className="flex items-center justify-center rounded-lg bg-white px-6 py-3 shadow-sm">
+        <div className="flex items-center justify-center gap-2.5 rounded-lg bg-white px-6 py-3 shadow-sm">
+          {/* Single sparkle accent (star-brand.md: max one per main page
+              outside the backdrop) — decorative brand tie-in only. */}
+          <Sparkle4 className="size-5 shrink-0 text-[color:var(--brand-star-sparkle)]" />
           <span className="text-2xl font-bold text-[color:var(--color-field-ink)]">
             {t("game:playersJoined")}
             {totalPlayers}
