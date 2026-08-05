@@ -370,6 +370,39 @@ describe("plant-parts — no exact axis symmetry", () => {
   })
 })
 
+describe("buildBloomPath star guard", () => {
+  it("worst ratio above threshold", () => {
+    let worstRatio = 1
+    for (let s = 1; s < 64; s += 1) {
+      const paths = buildBloomPath({ radius: 40, petalCount: 5, openness: 1, seed: s })
+      const radii = pointsFromCommands(paths.fill).map((p) => Math.hypot(p.x, p.y))
+      const maxR = Math.max(...radii)
+      const minR = Math.min(...radii.filter((r) => r > 0))
+      const ratio = minR / maxR
+      if (ratio < worstRatio) worstRatio = ratio
+    }
+    expect(worstRatio).toBeGreaterThan(0.60)
+  })
+})
+
+describe("buildBloomPath star guard sweep", () => {
+  it("holds across petal range and radius sweep", () => {
+    const seeds = [1, 7, 42, 99, 303, 4242, 51966]
+    const radii = [30, 50, 80]
+    for (const petalCount of [5, 6, 7]) {
+      for (const seed of seeds) {
+        for (const radius of radii) {
+          const paths = buildBloomPath({ radius, petalCount, openness: 1, seed })
+          const ring = pointsFromCommands(paths.fill).map((p) => Math.hypot(p.x, p.y))
+          const maxR = Math.max(...ring)
+          const minR = Math.min(...ring.filter((r) => r > 0))
+          expect(minR / maxR).toBeGreaterThan(0.60)
+        }
+      }
+    }
+  })
+})
+
 // ---------------------------------------------------------------------------
 // Path well-formedness + shade/detail cardinality
 // ---------------------------------------------------------------------------
@@ -404,7 +437,7 @@ describe("plant-parts — well-formed paths", () => {
     }
   })
 
-  it("bloom fill/shade are closed areas; detail lines are open strokes", () => {
+  it("bloom fill/shade are closed areas; ONE valley separator line per petal (Auftrag 1: not 3 fixed spokes)", () => {
     for (const input of bloomSamples) {
       const paths = buildBloomPath(input)
       assertClosedArea(paths.fill, "bloom.fill")
@@ -413,7 +446,10 @@ describe("plant-parts — well-formed paths", () => {
       // the earlier floating wedge that touched neither boundary).
       assertClosedArea(paths.shade, "bloom.shade")
       expect(paths.shade.length).toBeGreaterThan(0)
-      expect(paths.detail.length).toBeLessThanOrEqual(3)
+      // Contract exception for bloom (see plant-parts.ts PartPaths.detail
+      // doc): one valley separator line PER petal/valley, not the generic
+      // leaf/pot cap of 3.
+      expect(paths.detail.length, "bloom valley line count == petalCount").toBe(input.petalCount)
       for (let i = 0; i < paths.detail.length; i += 1) {
         assertOpenStroke(paths.detail[i], `bloom.detail[${i}]`)
       }

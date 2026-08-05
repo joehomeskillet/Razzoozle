@@ -48,7 +48,9 @@ export interface PartPaths {
   fill: PathCommand[]
   /** Eine einzige Schattenfläche (Spec §7/§9: maximal eine). */
   shade: PathCommand[]
-  /** Optionale Akzentlinien (Blattadern) — höchstens drei. */
+  /** Optionale Akzentlinien (Blattadern) — höchstens drei fuer Blatt/Topf.
+   *  Ausnahme Bluete: eine Trennlinie pro Tal zwischen den Lappen, also
+   *  petalCount (5-7) Linien -- Anzahl Linien == Anzahl sichtbarer Taeler. */
   detail: PathCommand[][]
   /** Optional flat lighter disc — bloom center only. Leaf/pot omit it
    *  (undefined), so existing consumers/tests that only look at
@@ -184,11 +186,22 @@ export function buildLeafPath(input: LeafPathInput): PartPaths {
 
 /**
  * Flower disc, origin at its own centre. `openness = 0` is a rounded bud
- * (tip/valley radii equal → soft blob, never zero). Each petal is a cosine
- * lobe sampled as FOUR ring points (rise-shoulder → tip → fall-shoulder →
- * valley) so `smoothClosedLoop` yields soft cloud bumps, not star spikes.
- * Valley/tip ≈ 0.82–0.88 at full open (±12–18% radius). Left/right half of
- * each lobe scales by a guaranteed 15–30% asym factor (rule 2).
+ * (tip/valley radii equal -> soft blob, never zero). Owner-decided "Mix:
+ * bauchig + Tip-Kick" (2026-08-05): each of the 5-7 petals is a genuinely
+ * BELLIED lobe -- two near-tip "shoulder" samples hold close to the full
+ * tip radius (bellyFactor) before the profile tapers into the valley, so
+ * the lobe reads as a round, plump belly rather than a thin cosine peak --
+ * plus ONE subtle graphic kick that nudges only the true tip sample
+ * sideways (never the shared valley boundary), reading as a small
+ * hand-drawn asymmetric twist on top of the bauchig silhouette. Six ring
+ * points per petal (rise-shoulder -> near-tip -> tip -> near-tip ->
+ * fall-shoulder -> valley) so `smoothClosedLoop` still yields soft, closed
+ * cloud bumps -- never star spikes. A star-verbots-clamp (grafted from
+ * art/flb-plant-v-minimax@daf78e790, tests included) additionally floors
+ * every valley at ~65% of its neighbouring tip (tip:valley <= 1.55) so no
+ * seed/jitter combination can ever read as a literal 5-point star. Left/
+ * right half of each lobe still scales by a guaranteed 15-30% asym factor
+ * (rule 2).
  */
 export function buildBloomPath(input: BloomPathInput): PartPaths {
   const radius = sanitizeNumber(input.radius, 30, 1, Number.MAX_SAFE_INTEGER)
@@ -199,64 +212,67 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
   const BUD_FRAC = 0.38
   const openT = openness * openness * (3 - 2 * openness)
   const tipBase = radius * (BUD_FRAC + (1 - BUD_FRAC) * openT)
-  // Full open: valley ≈ 0.78 tip (was 0.42 → star). Deep enough to read as
+  // Full open: valley ~ 0.78 tip (was 0.42 -> star). Deep enough to read as
   // petals, shallow enough that cosine samples stay soft-lobed.
   const valleyBase = tipBase * (1 - openness * 0.22)
+  // Star-Verbots-Clamp -- grafted from art/flb-plant-v-minimax@daf78e790
+  // (see plant-parts.test.ts "star guard" describe block, grafted 1:1).
+  // No matter how tip-/valley-jitter combine, the valley is floored so the
+  // ratio never exceeds this -- otherwise a deep valley under a tall tip
+  // reads as a literal 5-point star instead of a lobed bloom. The floor is
+  // applied to the valley (raised), never the tip (lowered), so it can't
+  // undo the intentional per-petal asymmetry.
+  const MAX_TIP_VALLEY_RATIO = 1.55
 
   const lobes = Array.from({ length: petalCount }, () => {
-    // Guaranteed 15–30% left/right half divergence (rule 2).
     const asym = 0.15 + rng() * 0.15
     const flip = rng() < 0.5
     return {
       angleJitter: (rng() - 0.5) * ((Math.PI / petalCount) * 0.28),
       tipJitter: 0.96 + rng() * 0.08,
       valleyJitter: 0.96 + rng() * 0.08,
-      // Multipliers on the rising / falling half of the cosine lobe.
       riseFactor: flip ? 1 + asym / 2 : 1 - asym / 2,
       fallFactor: flip ? 1 - asym / 2 : 1 + asym / 2,
-      // Shoulder samples closer to tip → short soft peak arc (cloud bump).
       riseT: 0.30 + rng() * 0.08,
       fallT: 0.62 + rng() * 0.08,
       curl: (rng() - 0.5) * radius * 0.04,
-      // Character kick: twists ONLY the tip sample sideways within its own
-      // petal span, never the shared rise/fall/valley boundary samples — so
-      // each petal reads as a slightly rotated lobe (a graphic, hand-drawn
-      // "kink") while the ring still closes seamlessly with its neighbours.
-      // 0.33 (round-2 self-critique bump from an initial 0.22 that read too
-      // subtle at 200px) stays well clear of the ~0.5 threshold where a tip
-      // would swing far enough to cross a neighbour's valley.
-      tipKick: (rng() - 0.5) * ((Math.PI * 2) / petalCount) * 0.33,
+      bellyFactor: 0.85 + rng() * 0.09,
+      tipKick: (rng() - 0.5) * ((Math.PI * 2) / petalCount) * 0.22,
     }
   })
 
   const petalSpan = (Math.PI * 2) / petalCount
   const points: Vec2[] = []
+  const lobeValleyR: number[] = []
   for (let i = 0; i < petalCount; i++) {
     const lobe = lobes[i]
     const next = lobes[(i + 1) % petalCount]
     const tipAngle = (i / petalCount) * Math.PI * 2 + lobe.angleJitter
-    const tipR = tipBase * lobe.tipJitter
-    const valleyR = valleyBase * ((lobe.valleyJitter + next.valleyJitter) / 2)
+    const rawTipR = tipBase * lobe.tipJitter
+    const rawValleyR = valleyBase * ((lobe.valleyJitter + next.valleyJitter) / 2)
+    const valleyR = Math.max(rawValleyR, rawTipR / MAX_TIP_VALLEY_RATIO)
+    const tipR = rawTipR
+    lobeValleyR.push(valleyR)
 
-    // Cosine lobe: r(t) = valley + (tip-valley) * 0.5*(1-cos(2πt)), t∈[0,1]
-    // across one petal (prev-valley → tip → next-valley). Soft peak, soft valley.
     const lobeRadius = (t: number, sideFactor: number): number => {
       const wave = 0.5 - 0.5 * Math.cos(Math.PI * 2 * Math.min(1, Math.max(0, t)))
-      // wave is 0 at t=0/1, 1 at t=0.5. Scale half-lobes for asym; clamp under tip.
       const r = valleyR + (tipR - valleyR) * wave * sideFactor
       return Math.min(tipR * 1.01, Math.max(valleyR, r))
     }
+    const nearTipR = Math.max(valleyR, Math.min(tipR * 1.01, tipR * lobe.bellyFactor))
 
-    const samples: Array<{ t: number; factor: number; isTip?: boolean }> = [
+    const samples: Array<{ t: number; factor: number; isTip?: boolean; nearTip?: boolean }> = [
       { t: lobe.riseT, factor: lobe.riseFactor },
+      { t: 0.40, factor: lobe.riseFactor, nearTip: true },
       { t: 0.5, factor: 1, isTip: true },
+      { t: 0.60, factor: lobe.fallFactor, nearTip: true },
       { t: lobe.fallT, factor: lobe.fallFactor },
       { t: 1.0, factor: 1 },
     ]
     for (const s of samples) {
       const kick = s.isTip ? lobe.tipKick : 0
       const angle = tipAngle + (s.t - 0.5) * petalSpan + kick
-      const r = s.isTip ? tipR : lobeRadius(s.t, s.factor)
+      const r = s.isTip ? tipR : s.nearTip ? nearTipR : lobeRadius(s.t, s.factor)
       const curl = s.isTip ? lobe.curl : 0
       points.push({ x: Math.sin(angle) * r + curl, y: Math.cos(angle) * r })
     }
@@ -296,14 +312,20 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
   }
   const center = smoothClosedLoop(centerPts)
 
+  // Auftrag 1: eine Trennlinie PRO Tal, nicht 3 fixe Speichen -- Anzahl
+  // Linien == Anzahl sichtbarer Taeler == petalCount (jedes Tal liegt
+  // zwischen Lappen i und Lappen i+1). Radius nutzt den ECHTEN, nach dem
+  // Star-Verbots-Clamp geklemmten Talradius (lobeValleyR), damit die Linie
+  // immer sichtbar im Tal liegt statt der ungeklemmten Naeherung.
   const detail: PathCommand[][] = []
-  for (let i = 0; i < Math.min(3, petalCount); i++) {
+  for (let i = 0; i < petalCount; i++) {
     const lobe = lobes[i]
     const next = lobes[(i + 1) % petalCount]
     const valleyAngle =
       ((i + 0.5) / petalCount) * Math.PI * 2 + (lobe.angleJitter + next.angleJitter) / 2
-    const innerR = valleyBase * 0.3
-    const outerR = valleyBase * 0.9
+    const valleyR = lobeValleyR[i]
+    const innerR = valleyR * 0.3
+    const outerR = valleyR * 0.9
     detail.push([
       { c: "M", x: Math.sin(valleyAngle) * innerR, y: Math.cos(valleyAngle) * innerR },
       { c: "L", x: Math.sin(valleyAngle) * outerR, y: Math.cos(valleyAngle) * outerR },
