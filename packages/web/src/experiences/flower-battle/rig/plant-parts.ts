@@ -359,10 +359,14 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
 }
 
 /**
- * Pot, origin at the rim/soil line where the stem meets it; body hangs
- * below (-y) down to -height. Rim/base half-widths get independent L/R
- * jitter (never a symmetric cone); small outward belly + through-point
- * smoothing keep the silhouette soft.
+ * Klassischer Blumentopf (AAA-Kriterium 8): Rand oben ist immer der
+ * breiteste Punkt, der Koerper verjuengt sich zur Basis, mit leicht
+ * konkaver Wandung statt Fass-Bauch. Der Mittelpunkt jeder Seite wird aus
+ * der geraden Rand-Boden-Linie zur Basis hin nach INNEN gezogen (nie nach
+ * aussen), so bleibt baseR/L <= midR/L < rimR/L fuer jede Jitter-Kombo
+ * garantiert -- kein Mittelbauch kann je breiter als der Rand werden.
+ * Rim/base half-widths get independent L/R jitter (never a symmetric
+ * cone); through-point smoothing keeps the silhouette soft.
  */
 export function buildPotPath(input: PotPathInput): PartPaths {
   const width = sanitizeNumber(input.width, 60, 1, Number.MAX_SAFE_INTEGER)
@@ -370,20 +374,26 @@ export function buildPotPath(input: PotPathInput): PartPaths {
   const rng = createSeededRandom(Number.isFinite(input.seed) ? Math.trunc(input.seed) : 0)
 
   const rimHalf = width / 2
-  const baseHalf = rimHalf * (0.62 + rng() * 0.1)
+  const baseHalf = rimHalf * (0.55 + rng() * 0.13)
   const rimJitterL = 0.94 + rng() * 0.1
   const rimJitterR = 0.94 + rng() * 0.1
   const baseJitterL = 0.9 + rng() * 0.14
   const baseJitterR = 0.9 + rng() * 0.14
-  const bulge = width * (0.02 + rng() * 0.03)
+  // Fraction of the rim-to-base gap pulled inward at the midpoint -- always
+  // in (0, 1), so midHalf stays strictly between baseHalf and the linear
+  // rim/base average, never at or beyond rimHalf.
+  const taperInsetFracL = 0.10 + rng() * 0.08
+  const taperInsetFracR = 0.10 + rng() * 0.08
   const rimLip = height * (0.08 + rng() * 0.03)
 
   const rimR = rimHalf * rimJitterR
   const rimL = rimHalf * rimJitterL
   const baseR = baseHalf * baseJitterR
   const baseL = baseHalf * baseJitterL
-  const midR = { x: (rimR + baseR) / 2 + bulge, y: -height * 0.5 }
-  const midL = { x: -(rimL + baseL) / 2 - bulge, y: -height * 0.5 }
+  const midHalfR = (rimR + baseR) / 2 - (rimR - baseR) * taperInsetFracR
+  const midHalfL = (rimL + baseL) / 2 - (rimL - baseL) * taperInsetFracL
+  const midR = { x: midHalfR, y: -height * 0.5 }
+  const midL = { x: -midHalfL, y: -height * 0.5 }
 
   const fill = smoothClosedLoop([
     { x: rimR, y: 0 },

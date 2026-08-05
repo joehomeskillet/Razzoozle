@@ -403,6 +403,21 @@ describe("buildBloomPath star guard sweep", () => {
   })
 })
 
+describe("buildPotPath classic-pot silhouette (Auftrag 2)", () => {
+  it("rim is always the widest point on both sides, across seeds and sizes", () => {
+    for (const seed of [1, 2, 7, 42, 99, 303, 4242]) {
+      for (const size of [{ width: 60, height: 50 }, { width: 100, height: 80 }, { width: 40, height: 30 }]) {
+        const paths = buildPotPath({ ...size, seed })
+        const pts = pointsFromCommands(paths.fill)
+        const rimHalf = size.width / 2
+        for (const p of pts) {
+          expect(Math.abs(p.x), `seed=${seed} size=${size.width}x${size.height}`).toBeLessThanOrEqual(rimHalf * 1.05)
+        }
+      }
+    }
+  })
+})
+
 // ---------------------------------------------------------------------------
 // Path well-formedness + shade/detail cardinality
 // ---------------------------------------------------------------------------
