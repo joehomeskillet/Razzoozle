@@ -40,6 +40,19 @@ pub fn non_empty_team_count(players: &[Player]) -> usize {
     seen.len()
 }
 
+/// Guard (#952): no connected player may remain teamless once an Experience
+/// team-mode round has started — `game_flow::mod::register_start_game` must
+/// run `balance_teams::plan_fill_teamless` first. Checked via `debug_assert!`
+/// right after auto-assign so a regression fails tests immediately.
+pub fn no_teamless_connected(players: &[Player]) -> bool {
+    players.iter().filter(|p| p.connected).all(|p| {
+        p.team_id
+            .as_deref()
+            .map(|t| !t.trim().is_empty())
+            .unwrap_or(false)
+    })
+}
+
 /// E-11rev: soft/hard start gate for experience modes.
 ///
 /// - 0 connected players → always hard block
@@ -407,5 +420,89 @@ mod tests {
         assert_eq!(modes_none.experience_mode, None);
         assert_eq!(modes_none.scoring_mode, Some("accuracy".to_string()));
         assert_eq!(modes_none.team_assignment, TeamAssignment::SelfAssign);
+    }
+
+    // ── no_teamless_connected guard (#952) ──────────────────────────────────
+
+    #[test]
+    fn no_teamless_connected_true_when_all_assigned_or_disconnected() {
+        let players = vec![
+            player(true, Some("red"), false),
+            player(false, None, false), // disconnected — teamless is fine
+            player(true, Some("blue"), true),
+        ];
+        assert!(no_teamless_connected(&players));
+    }
+
+    #[test]
+    fn no_teamless_connected_false_when_a_connected_player_lacks_team() {
+        let players = vec![player(true, Some("red"), false), player(true, None, false)];
+        assert!(!no_teamless_connected(&players));
+    }
+
+    /// End-to-end guard (#952): confirmed-bypass start with 0/some/all
+    /// teamless connected players across 2-4 pre-existing teams must leave
+    /// zero teamless connected players once `plan_fill_teamless` is applied —
+    /// mirrors the `register_start_game` wiring in `game_flow::mod`.
+    #[test]
+    fn auto_assign_at_start_guarantees_no_teamless_across_fairness_matrix() {
+        let scenarios: Vec<Vec<(&str, Option<&str>)>> = vec![
+            // all teamless, no pre-existing teams
+            vec![
+                ("1", None),
+                ("2", None),
+                ("3", None),
+                ("4", None),
+                ("5", None),
+            ],
+            // 2 pre-existing teams + some teamless
+            vec![
+                ("1", Some("red")),
+                ("2", Some("blue")),
+                ("3", None),
+                ("4", None),
+            ],
+            // 3 pre-existing teams + one teamless
+            vec![
+                ("1", Some("red")),
+                ("2", Some("blue")),
+                ("3", Some("green")),
+                ("4", None),
+            ],
+            // 4 pre-existing teams, none teamless (already OK, must stay no-op)
+            vec![
+                ("1", Some("red")),
+                ("2", Some("blue")),
+                ("3", Some("green")),
+                ("4", Some("yellow")),
+            ],
+        ];
+
+        for rows in scenarios {
+            let snapshot: Vec<(String, bool, Option<String>)> = rows
+                .iter()
+                .map(|(id, t)| (id.to_string(), true, t.map(|s| s.to_string())))
+                .collect();
+            let changes = crate::socket::manager::balance_teams::plan_fill_teamless(&snapshot);
+
+            let mut players: Vec<Player> = rows
+                .iter()
+                .map(|(id, t)| {
+                    let mut p = player(true, *t, false);
+                    p.id = id.to_string();
+                    p
+                })
+                .collect();
+            for (id, team) in &changes {
+                if let Some(p) = players.iter_mut().find(|p| &p.id == id) {
+                    p.team_id = Some(team.clone());
+                }
+            }
+            assert!(
+                no_teamless_connected(&players),
+                "scenario {:?} left a teamless connected player after auto-assign",
+                rows
+            );
+        }
     }
 }

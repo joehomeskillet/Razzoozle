@@ -90,6 +90,14 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                 .and_then(|v| v.as_bool())
                                 .unwrap_or(false);
 
+                        // #952: teamless players auto-assigned right before start (below) —
+                        // captured here so the NEW_PLAYER/UPDATE_LEADERBOARD broadcast can
+                        // fire after the game lock is released (mirrors balance_teams.rs).
+                        let mut auto_team_changes: Vec<(String, String)> = Vec::new();
+                        let mut auto_team_manager_socket_id = String::new();
+                        let mut auto_team_leaderboard: Vec<razzoozle_protocol::player::Player> =
+                            Vec::new();
+
                         {
                             let mut game = game_ref.lock().unwrap();
                             let experience_mode = game.selected_modes.experience_mode;
@@ -132,6 +140,58 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                     return;
                                 }
                                 experience::StartGateResult::Ok => {}
+                            }
+
+                            // #952: any player who is STILL teamless at this point (host
+                            // started with incomplete/no team setup, confirmed=true above)
+                            // gets auto-assigned into the currently-smallest team. Scope
+                            // matches the gate above (PyramidClimb/FlowerBattle) — these two
+                            // modes score/vote per-team in the engine, so they need every
+                            // connected player on a team regardless of the `team_mode`
+                            // toggle's value (the gate above already soft-warns on
+                            // team_mode=false for these modes too). Preserves manually-picked
+                            // teams (fills gaps only).
+                            if matches!(
+                                experience_mode,
+                                Some(razzoozle_protocol::game::ExperienceMode::PyramidClimb)
+                                    | Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle)
+                            ) {
+                                let snapshot: Vec<(String, bool, Option<String>)> = game
+                                    .players
+                                    .iter()
+                                    .map(|p| (p.id.clone(), p.connected, p.team_id.clone()))
+                                    .collect();
+                                let changes = crate::socket::manager::balance_teams::plan_fill_teamless(
+                                    &snapshot,
+                                );
+                                for (player_id, new_team) in &changes {
+                                    if let Some(pos) =
+                                        game.players.iter().position(|p| p.id == *player_id)
+                                    {
+                                        game.players[pos].team_id = Some(new_team.clone());
+                                        if pos < game.engine.players.len()
+                                            && game.engine.players[pos].id == *player_id
+                                        {
+                                            game.engine.players[pos].team_id =
+                                                Some(new_team.clone());
+                                        }
+                                    }
+                                }
+                                if !changes.is_empty() {
+                                    info!(
+                                        "manager:startGame auto-assigned {} teamless player(s) gameId={}",
+                                        changes.len(),
+                                        game_id
+                                    );
+                                    auto_team_manager_socket_id = game.manager_socket_id.clone();
+                                    auto_team_leaderboard = game.players.clone();
+                                }
+                                auto_team_changes = changes;
+                                debug_assert!(
+                                    experience::no_teamless_connected(&game.players),
+                                    "Experience team-mode start left a connected player teamless (gameId={})",
+                                    game_id
+                                );
                             }
 
                             // E-12rev: filter unscored/practice for non-classic experience modes
@@ -208,6 +268,32 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                     }
                                 }
                             }
+                        }
+
+                        // #952: propagate auto-assigned teams via the SAME broadcast
+                        // pattern manual team selection already uses (manager::balance_teams
+                        // register()) — NEW_PLAYER upsert per changed player + one full
+                        // UPDATE_LEADERBOARD to the room. No new event added.
+                        if !auto_team_changes.is_empty() {
+                            if let Ok(sid) = auto_team_manager_socket_id.parse() {
+                                if let Some(mgr) = ctx.io.get_socket(sid) {
+                                    for player in &auto_team_leaderboard {
+                                        if auto_team_changes.iter().any(|(id, _)| id == &player.id)
+                                        {
+                                            mgr.emit(constants::manager::NEW_PLAYER, player).ok();
+                                        }
+                                    }
+                                }
+                            }
+                            ctx.io
+                                .to(game_id.to_string())
+                                .emit(
+                                    constants::player::UPDATE_LEADERBOARD,
+                                    &razzoozle_protocol::player::PlayerUpdateLeaderboard {
+                                        leaderboard: auto_team_leaderboard.clone(),
+                                    },
+                                )
+                                .ok();
                         }
 
                         let start_result = {

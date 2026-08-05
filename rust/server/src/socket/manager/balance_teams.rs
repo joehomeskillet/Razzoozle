@@ -90,6 +90,49 @@ pub(crate) fn plan_balance(players: &[(String, bool, Option<String>)]) -> Vec<(S
     changes
 }
 
+/// Fill ONLY currently-unassigned connected players into the smallest team,
+/// one at a time (index tie-break = TEAMS order), leaving already-assigned
+/// players' teams untouched (#952 experience-mode auto-team-assign).
+///
+/// Unlike `plan_balance` (full lobby rebalance, may move already-picked
+/// players), this never reassigns a player who already has a team — it only
+/// fills gaps, so it is safe to run right before an Experience-mode game
+/// starts (and for a late joiner into an already-running one) without
+/// disturbing teams players chose themselves. Fully deterministic: processing
+/// order is the same numeric-aware player-id order as `plan_balance` — never
+/// wall-clock/random.
+pub(crate) fn plan_fill_teamless(
+    players: &[(String, bool, Option<String>)],
+) -> Vec<(String, String)> {
+    let view: Vec<(bool, Option<&str>)> = players
+        .iter()
+        .map(|(_, connected, team)| (*connected, team.as_deref()))
+        .collect();
+    let mut counts = team_counts(&view);
+
+    let mut teamless: Vec<&str> = players
+        .iter()
+        .filter(|(_, connected, team)| {
+            *connected && team.as_deref().map(str::trim).unwrap_or("").is_empty()
+        })
+        .map(|(id, _, _)| id.as_str())
+        .collect();
+    teamless.sort_by(|a, b| cmp_player_id(a, b));
+
+    let mut changes = Vec::with_capacity(teamless.len());
+    for id in teamless {
+        let mut best = 0usize;
+        for i in 1..TEAMS.len() {
+            if counts[i] < counts[best] {
+                best = i;
+            }
+        }
+        counts[best] += 1;
+        changes.push((id.to_string(), TEAMS[best].to_string()));
+    }
+    changes
+}
+
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::BALANCE_TEAMS, {
         let ctx = ctx.clone();
@@ -370,6 +413,123 @@ mod tests {
             changes,
             vec![("2".into(), "red".into()), ("10".into(), "blue".into()),]
         );
+    }
+
+    // ── plan_fill_teamless (Experience-mode auto-assign, #952) ─────────────
+
+    fn fill_rows(rows: &[(&str, bool, Option<&str>)]) -> Vec<(String, String)> {
+        let owned: Vec<(String, bool, Option<String>)> = rows
+            .iter()
+            .map(|(id, c, t)| (id.to_string(), *c, t.map(|s| s.to_string())))
+            .collect();
+        plan_fill_teamless(&owned)
+    }
+
+    #[test]
+    fn fill_teamless_noop_when_none_teamless() {
+        let changes = fill_rows(&[("1", true, Some("red")), ("2", true, Some("blue"))]);
+        assert!(changes.is_empty());
+    }
+
+    #[test]
+    fn fill_teamless_leaves_existing_assignments_untouched() {
+        // 1 on red already; 2 teamless newcomers must fill blue/green, not
+        // touch player 1's red pick (unlike plan_balance's full rebalance).
+        let changes = fill_rows(&[
+            ("1", true, Some("red")),
+            ("2", true, None),
+            ("3", true, None),
+        ]);
+        assert_eq!(
+            changes,
+            vec![("2".into(), "blue".into()), ("3".into(), "green".into())]
+        );
+    }
+
+    #[test]
+    fn fill_teamless_all_players_teamless_spreads_evenly_across_four() {
+        // 6 teamless players, 4 teams → sizes 2,2,1,1 (diff <= 1), tie-break
+        // by TEAMS order (red, blue first to reach 2).
+        let changes = fill_rows(&[
+            ("1", true, None),
+            ("2", true, None),
+            ("3", true, None),
+            ("4", true, None),
+            ("5", true, None),
+            ("6", true, None),
+        ]);
+        assert_eq!(changes.len(), 6);
+        let mut counts = std::collections::HashMap::new();
+        for (_, team) in &changes {
+            *counts.entry(team.clone()).or_insert(0) += 1;
+        }
+        let sizes: Vec<i32> = counts.values().copied().collect();
+        assert!(
+            *sizes.iter().max().unwrap() - *sizes.iter().min().unwrap() <= 1,
+            "team size spread must be <= 1, got {:?}",
+            counts
+        );
+    }
+
+    #[test]
+    fn fill_teamless_fairness_across_two_to_four_existing_teams() {
+        // 2 existing non-empty teams (red=1, blue=1) + 3 teamless → fill the
+        // currently-smallest (green, yellow, then whichever is still min).
+        let changes = fill_rows(&[
+            ("1", true, Some("red")),
+            ("2", true, Some("blue")),
+            ("3", true, None),
+            ("4", true, None),
+            ("5", true, None),
+        ]);
+        assert_eq!(
+            changes,
+            vec![
+                ("3".into(), "green".into()),
+                ("4".into(), "yellow".into()),
+                ("5".into(), "red".into()),
+            ]
+        );
+
+        // 3 existing non-empty teams + 1 teamless → fills the one empty team.
+        let changes3 = fill_rows(&[
+            ("1", true, Some("red")),
+            ("2", true, Some("blue")),
+            ("3", true, Some("green")),
+            ("4", true, None),
+        ]);
+        assert_eq!(changes3, vec![("4".into(), "yellow".into())]);
+
+        // 4 existing non-empty teams (already balanced) + 0 teamless → no-op.
+        let changes4 = fill_rows(&[
+            ("1", true, Some("red")),
+            ("2", true, Some("blue")),
+            ("3", true, Some("green")),
+            ("4", true, Some("yellow")),
+        ]);
+        assert!(changes4.is_empty());
+    }
+
+    #[test]
+    fn fill_teamless_disconnected_ignored() {
+        let changes = fill_rows(&[
+            ("1", true, None),
+            ("2", false, None), // disconnected — must not be assigned
+        ]);
+        assert_eq!(changes, vec![("1".into(), "red".into())]);
+    }
+
+    #[test]
+    fn fill_teamless_deterministic_repeat_run() {
+        let rows: Vec<(&str, bool, Option<&str>)> = vec![
+            ("5", true, None),
+            ("1", true, Some("red")),
+            ("3", true, None),
+            ("2", true, None),
+        ];
+        let first = fill_rows(&rows);
+        let second = fill_rows(&rows);
+        assert_eq!(first, second, "same input must always plan the same output");
     }
 
     #[test]
