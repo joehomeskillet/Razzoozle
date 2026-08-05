@@ -14,6 +14,8 @@ export type {
 } from "@razzoozle/web/features/manager/components/console/ListRow"
 export { default as EmptyState } from "@razzoozle/web/features/manager/components/console/EmptyState"
 export type { EmptyStateProps } from "@razzoozle/web/features/manager/components/console/EmptyState"
+export { default as SearchField } from "@razzoozle/web/features/manager/components/console/SearchField"
+export type { SearchFieldProps } from "@razzoozle/web/features/manager/components/console/SearchField"
 export { default as SectionCard } from "@razzoozle/web/features/manager/components/console/SectionCard"
 export type { SectionCardProps } from "@razzoozle/web/features/manager/components/console/SectionCard"
 export { default as SubGroup } from "@razzoozle/web/features/manager/components/console/SubGroup"
