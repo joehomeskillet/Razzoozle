@@ -108,11 +108,14 @@ export async function setExperienceModeFlowerBattle(host: Page) {
 
 /** Set team mode to auto. The flowerBattle option forces teamMode on
     server-side, so the "off" option is normally not rendered — but the
-    UI Select is still visible (it just shows "self"/"auto"). */
+    RadioGroup is still visible (it just shows "self"/"auto"). Same
+    RadioGroup pattern as setExperienceModeFlowerBattle above. */
 export async function setTeamModeAuto(host: Page) {
-  const select = host.getByTestId("play-team-mode")
-  await expect(select).toBeVisible({ timeout: 10_000 })
-  await select.selectOption("auto")
+  const group = host.getByTestId("play-team-mode")
+  await expect(group).toBeVisible({ timeout: 10_000 })
+  await host
+    .locator("#play-team-mode input[type='radio'][value='auto']")
+    .check()
 }
 
 /** Start the quiz, read the PIN. Returns the PIN string. */
