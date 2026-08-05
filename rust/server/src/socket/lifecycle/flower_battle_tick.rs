@@ -22,11 +22,12 @@
 use crate::state::{get_now_ms, Game};
 use razzoozle_engine::eval;
 use razzoozle_engine::flower_battle::{
-    advance_season_weather, apply_growth_pipeline, apply_question_growth, base_growth_to_sunpoints,
-    check_mode_outcome, consume_and_excess, existing_offer_or_create, is_finale_night,
+    accumulate_dormant_growth, advance_season_weather, apply_finale_dormant_growth,
+    apply_growth_pipeline, apply_question_growth, base_growth_to_sunpoints, check_mode_outcome,
+    consume_and_excess, existing_offer_or_create, is_eligible_for_team, is_finale_night,
     mark_victory_resolved, offer_seed, parse_offer_options, ratio_to_base_growth, season_for_index,
-    should_trigger_offer, team_round_ratio, time_factor, PlayerRoundContribution, SeasonMode,
-    VoteState, POWERUP_VOTE_TIMEOUT_MS,
+    should_trigger_offer, team_round_ratio, time_factor, PlayerRoundContribution, SeasonKind,
+    SeasonMode, VoteState, POWERUP_VOTE_TIMEOUT_MS,
 };
 use razzoozle_engine::state::{GamePhase, ModeOutcome};
 use razzoozle_engine::team_vote::compute_team_standings;
@@ -204,10 +205,53 @@ fn apply_growth_from_answers(game: &mut Game) -> Vec<String> {
                 .insert(team_id.clone());
             autumn_reward_teams.push(team_id.clone());
         }
+        if _round.spring_bonus_applied {
+            game.season_state
+                .spring_bonus_granted
+                .insert(team_id.clone());
+        }
+        if _round.winter_dormant_suppressed {
+            accumulate_dormant_growth(&mut game.season_state, &team_id);
+        }
+
+        // SDD §5 Schritt 9 — Summer sun-point bonus: team's round is "perfect"
+        // when every eligible (non-bot, connected) contribution for this team
+        // reached full correctness (`base_factor >= 1.0`, same signal
+        // `team_round_ratio` already reads — no new perfect definition). Fires
+        // at most once per team per round because this loop body itself runs
+        // exactly once per question (idempotent by construction, no extra set).
+        let season_mechanically_active = matches!(
+            game.season_state.mode,
+            SeasonMode::Balanced | SeasonMode::Chaotic
+        );
+        if season_mechanically_active && game.season_state.current == SeasonKind::Summer {
+            let mut eligible_count = 0usize;
+            let mut all_perfect = true;
+            for c in &contributions {
+                if !is_eligible_for_team(c, &team_id) {
+                    continue;
+                }
+                eligible_count += 1;
+                if c.base_factor < 1.0 {
+                    all_perfect = false;
+                }
+            }
+            if eligible_count > 0 && all_perfect {
+                let entry = game
+                    .flower_battle_sun_points
+                    .entry(team_id.clone())
+                    .or_insert(0);
+                *entry = entry.saturating_add(1);
+            }
+        }
+
         let sun = base_growth_to_sunpoints(base_growth);
         let entry = game.flower_battle_sun_points.entry(team_id).or_insert(0);
         *entry = entry.saturating_add(sun);
     }
+
+    apply_finale_dormant_growth(&mut game.flower_battle_effects, &mut game.season_state);
+
     autumn_reward_teams
 }
 
@@ -689,9 +733,13 @@ mod tests {
             autumn_offer_count,
         ) = {
             let game = game_ref.lock().unwrap();
+            // This is the last scored round (idx 2 of 3 total) — Finale fires
+            // after growth, transitioning away from Autumn. The Autumn reward
+            // grant is checked inside apply_question_growth BEFORE the Finale
+            // transition, so autumn_offer_granted is still populated correctly.
             assert_eq!(
                 game.season_state.current,
-                razzoozle_engine::flower_battle::SeasonKind::Autumn
+                razzoozle_engine::flower_battle::SeasonKind::Finale
             );
             assert!(game.season_state.autumn_offer_granted.contains("blue"));
             assert!(game.season_state.autumn_offer_granted.contains("red"));
@@ -813,5 +861,109 @@ mod tests {
             g.flower_battle_votes.contains_key("blue"),
             "the second threshold crossing must re-open a vote for the team"
         );
+    }
+
+    #[tokio::test]
+    async fn summer_perfect_team_round_grants_bonus_sun_point() {
+        let io = make_io();
+        let mut game = flb_game();
+        game.season_state.mode = SeasonMode::Balanced;
+        game.season_state.schedule = razzoozle_engine::flower_battle::SeasonSchedule {
+            rounds_per_season: [0, 1, 0, 0],
+            total_scored_rounds: 1,
+        };
+        game.engine.quiz.questions = vec![choice_question()];
+        game.engine.players = vec![
+            mk_player("s-blue", "c-blue", "blue", 0),
+            mk_player("s-red", "c-red", "red", 0),
+        ];
+        game.players = game.engine.players.clone();
+
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        // Blue answers correctly (perfect team round); red never answers at all.
+        game.engine
+            .record_answer("c-blue", Some(0), None, None)
+            .unwrap();
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+
+        let game_id = game.game_id.clone();
+        let game_ref = Arc::new(Mutex::new(game));
+
+        after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+
+        let game = game_ref.lock().unwrap();
+        // The only scored round was Summer — but it is also the LAST round,
+        // so apply_finale_dormant_growth fires after the Summer bonus and
+        // transitions to Finale. The Summer bonus check inside
+        // apply_question_growth already ran before the finale transition.
+        assert_eq!(
+            game.season_state.current,
+            razzoozle_engine::flower_battle::SeasonKind::Finale
+        );
+        let blue_points = *game.flower_battle_sun_points.get("blue").unwrap_or(&0);
+        let base_growth = razzoozle_engine::flower_battle::ratio_to_base_growth(1.0);
+        let expected_base_sun =
+            razzoozle_engine::flower_battle::base_growth_to_sunpoints(base_growth);
+        // Base sun points from base_growth PLUS the +1 Summer perfect-round bonus
+        // lands exactly on the pre-existing offer threshold (2 base + 1 bonus ==
+        // 3). `generate_offers_after_growth` runs later in this SAME
+        // `after_reveal_tick` call and immediately consumes a threshold crossing
+        // into an offer + vote, so the post-tick counter reads 0, not 3 — assert
+        // the crossing via the triggered vote instead of the raw (already
+        // consumed) counter.
+        let bonus_total = expected_base_sun + 1;
+        assert!(
+            should_trigger_offer(bonus_total),
+            "test assumption: base growth + Summer bonus must reach the offer threshold"
+        );
+        assert!(
+            game.flower_battle_votes.contains_key("blue"),
+            "reaching the threshold must have opened a powerup vote"
+        );
+        assert_eq!(
+            blue_points, 0,
+            "threshold crossing consumes sun points to 0"
+        );
+        // Red never answered -> eligible but not perfect -> no bonus, no base sun.
+        assert_eq!(*game.flower_battle_sun_points.get("red").unwrap_or(&0), 0);
+    }
+
+    #[tokio::test]
+    async fn finale_applies_dormant_growth_from_full_winter_cycle() {
+        let io = make_io();
+        let mut game = flb_game();
+        game.season_state.mode = SeasonMode::Balanced;
+        game.season_state.schedule = razzoozle_engine::flower_battle::SeasonSchedule {
+            rounds_per_season: [0, 0, 0, 1],
+            total_scored_rounds: 1,
+        };
+        game.engine.quiz.questions = vec![choice_question()];
+        game.engine.players = vec![mk_player("s-blue", "c-blue", "blue", 0)];
+        game.players = game.engine.players.clone();
+
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("c-blue", Some(0), None, None)
+            .unwrap();
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+
+        let game_id = game.game_id.clone();
+        let game_ref = Arc::new(Mutex::new(game));
+
+        after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+
+        let game = game_ref.lock().unwrap();
+        // Single Winter round, correct fast answer, no sunbeam -> suppressed once.
+        assert_eq!(*game.season_state.dormant_growth.get("blue").unwrap(), 1);
+        // Last (and only) scored round -> Finale fires in the same tick.
+        assert_eq!(
+            game.season_state.current,
+            razzoozle_engine::flower_battle::SeasonKind::Finale
+        );
+        assert!(game.season_state.finale_dormant_applied);
     }
 }

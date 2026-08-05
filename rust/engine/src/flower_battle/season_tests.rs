@@ -198,3 +198,12 @@ fn is_finale_night_tests() {
     assert!(!is_finale_night(0, 1));
     assert!(!is_finale_night(0, 0));
 }
+
+#[test]
+fn accumulate_dormant_growth_caps_at_two() {
+    let mut season = SeasonState::default();
+    accumulate_dormant_growth(&mut season, "t");
+    accumulate_dormant_growth(&mut season, "t");
+    accumulate_dormant_growth(&mut season, "t");
+    assert_eq!(season.dormant_growth.get("t"), Some(&2));
+}

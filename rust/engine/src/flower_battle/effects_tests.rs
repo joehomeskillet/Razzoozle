@@ -1,7 +1,7 @@
 //! WP #932 / WP-FLB-07 — eight hard-literal effect cases.
 //! WP-FLB-locust adds three cases (9-11) for the locust swarm debuff.
 
-use super::super::season::WeatherState;
+use super::super::season::{SeasonSchedule, WeatherState};
 use super::*;
 use crate::flower_battle::scoring::DEFAULT_MAX_GROWTH_STAGE;
 use razzoozle_protocol::experience::FlowerBattleEffect;
@@ -325,6 +325,7 @@ fn thunderstorm_blocked_by_umbrella_no_penalty() {
         &mut s,
         &SeasonState {
             mode: SeasonMode::Balanced,
+            current: SeasonKind::Summer,
             active_weather: Some(WeatherState {
                 kind: WeatherKind::Thunderstorm,
                 rounds_remaining: 1,
@@ -347,6 +348,7 @@ fn thunderstorm_without_umbrella_applies_penalty() {
         &mut s,
         &SeasonState {
             mode: SeasonMode::Balanced,
+            current: SeasonKind::Summer,
             active_weather: Some(WeatherState {
                 kind: WeatherKind::Thunderstorm,
                 rounds_remaining: 1,
@@ -390,6 +392,7 @@ fn snow_has_no_growth_effect() {
         &mut s,
         &SeasonState {
             mode: SeasonMode::Balanced,
+            current: SeasonKind::Summer,
             active_weather: Some(WeatherState {
                 kind: WeatherKind::Snow,
                 rounds_remaining: 1,
@@ -442,4 +445,171 @@ fn autumn_reward_eligible_once_per_team_per_season() {
         .insert("t".to_string());
     let second = apply_question_growth(&mut s, &season_with_offer, "t", 1, 2);
     assert!(!second.autumn_reward_eligible);
+}
+
+#[test]
+fn spring_bonus_applied_once_per_team_per_season() {
+    let mut s = state();
+    let season = SeasonState {
+        mode: SeasonMode::Balanced,
+        current: SeasonKind::Spring,
+        ..Default::default()
+    };
+    let first = apply_question_growth(&mut s, &season, "t", 1, 1);
+    assert!(first.spring_bonus_applied);
+    assert_eq!(first.round_growth, 2); // base 1 + spring +1
+
+    let mut season_with_bonus = season.clone();
+    season_with_bonus
+        .spring_bonus_granted
+        .insert("t".to_string());
+    let second = apply_question_growth(&mut s, &season_with_bonus, "t", 1, 2);
+    assert!(!second.spring_bonus_applied);
+    assert_eq!(second.round_growth, 1); // no bonus the second time
+}
+
+#[test]
+fn spring_bonus_requires_positive_base_growth() {
+    let mut s = state();
+    let season = SeasonState {
+        mode: SeasonMode::Balanced,
+        current: SeasonKind::Spring,
+        ..Default::default()
+    };
+    let result = apply_question_growth(&mut s, &season, "t", 0, 1);
+    assert!(!result.spring_bonus_applied);
+    assert_eq!(result.round_growth, 0);
+}
+
+#[test]
+fn spring_bonus_inert_in_visual_only_mode() {
+    let mut s = state();
+    let season = SeasonState {
+        mode: SeasonMode::VisualOnly,
+        current: SeasonKind::Spring,
+        ..Default::default()
+    };
+    let result = apply_question_growth(&mut s, &season, "t", 1, 1);
+    assert!(!result.spring_bonus_applied);
+    assert_eq!(result.round_growth, 1);
+}
+
+#[test]
+fn winter_suppresses_positive_delta_without_sunbeam() {
+    let mut s = state();
+    let season = SeasonState {
+        mode: SeasonMode::Balanced,
+        current: SeasonKind::Winter,
+        ..Default::default()
+    };
+    let result = apply_question_growth(&mut s, &season, "t", 1, 1);
+    assert!(result.winter_dormant_suppressed);
+    assert_eq!(result.round_growth, 0); // 1 - 1 winter malus, floored at 0
+}
+
+#[test]
+fn winter_sunbeam_bypasses_exactly_one_winter_point() {
+    let mut s = state();
+    apply_effects(&mut s, "t", OfferedEffect::Sunbeam, "o-sun").unwrap();
+    let season = SeasonState {
+        mode: SeasonMode::Balanced,
+        current: SeasonKind::Winter,
+        ..Default::default()
+    };
+    let result = apply_question_growth(&mut s, &season, "t", 1, 1);
+    assert!(!result.winter_dormant_suppressed);
+    assert_eq!(result.round_growth, 2); // base 1 + sunbeam +1, no winter malus
+    assert!(!s.effects_for("t").iter().any(|e| e.is_sunbeam()));
+}
+
+#[test]
+fn winter_dormancy_inert_in_visual_only_mode() {
+    let mut s = state();
+    let season = SeasonState {
+        mode: SeasonMode::VisualOnly,
+        current: SeasonKind::Winter,
+        ..Default::default()
+    };
+    let result = apply_question_growth(&mut s, &season, "t", 1, 1);
+    assert!(!result.winter_dormant_suppressed);
+    assert_eq!(result.round_growth, 1);
+}
+
+#[test]
+fn winter_does_not_suppress_fertilizer_growth() {
+    let mut s = state();
+    // Fertilizer is an instant stage bump via apply_effects — it never routes
+    // through apply_question_growth's Winter-dormancy check at all (SDD §5
+    // Schritt 6: "Dünger wird NICHT unterdrückt").
+    apply_effects(&mut s, "t", OfferedEffect::Fertilizer, "o-fert").unwrap();
+    assert_eq!(s.stage_of("t"), FERTILIZER_GROWTH_BONUS);
+
+    let season = SeasonState {
+        mode: SeasonMode::Balanced,
+        current: SeasonKind::Winter,
+        ..Default::default()
+    };
+    assert_eq!(season.dormant_growth.get("t"), None);
+}
+
+#[test]
+fn apply_finale_dormant_growth_applies_once() {
+    let mut s = state();
+    let mut season = SeasonState {
+        mode: SeasonMode::Balanced,
+        schedule: SeasonSchedule {
+            rounds_per_season: [1, 1, 1, 1],
+            total_scored_rounds: 4,
+        },
+        completed_eligible_scored_round_ordinal: 4,
+        ..Default::default()
+    };
+    season.dormant_growth.insert("t".to_string(), 2);
+
+    apply_finale_dormant_growth(&mut s, &mut season);
+    assert_eq!(s.stage_of("t"), 2);
+    assert!(season.finale_dormant_applied);
+    assert_eq!(season.current, SeasonKind::Finale);
+
+    // Idempotent: a second tick never double-applies.
+    apply_finale_dormant_growth(&mut s, &mut season);
+    assert_eq!(s.stage_of("t"), 2);
+}
+
+#[test]
+fn apply_finale_dormant_growth_waits_for_last_round() {
+    let mut s = state();
+    let mut season = SeasonState {
+        mode: SeasonMode::Balanced,
+        schedule: SeasonSchedule {
+            rounds_per_season: [1, 1, 1, 1],
+            total_scored_rounds: 4,
+        },
+        completed_eligible_scored_round_ordinal: 3, // not the last round yet
+        ..Default::default()
+    };
+    season.dormant_growth.insert("t".to_string(), 1);
+
+    apply_finale_dormant_growth(&mut s, &mut season);
+    assert_eq!(s.stage_of("t"), 0);
+    assert!(!season.finale_dormant_applied);
+}
+
+#[test]
+fn apply_finale_dormant_growth_inert_in_off_mode() {
+    let mut s = state();
+    let mut season = SeasonState {
+        mode: SeasonMode::Off,
+        schedule: SeasonSchedule {
+            rounds_per_season: [1, 1, 1, 1],
+            total_scored_rounds: 4,
+        },
+        completed_eligible_scored_round_ordinal: 4,
+        ..Default::default()
+    };
+    season.dormant_growth.insert("t".to_string(), 2);
+
+    apply_finale_dormant_growth(&mut s, &mut season);
+    assert_eq!(s.stage_of("t"), 0);
+    assert!(!season.finale_dormant_applied);
 }

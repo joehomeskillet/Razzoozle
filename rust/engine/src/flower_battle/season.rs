@@ -277,6 +277,16 @@ pub fn is_finale_night(current_question_index: u32, total: u32) -> bool {
     total >= 2 && current_question_index >= total - 2
 }
 
+/// SDD §5 Schritt 6 — accumulate one Winter-suppressed growth point for
+/// `team_id`, capped at 2.
+pub fn accumulate_dormant_growth(season: &mut SeasonState, team_id: &str) {
+    let entry = season
+        .dormant_growth
+        .entry(team_id.to_string())
+        .or_insert(0);
+    *entry = (*entry + 1).min(2);
+}
+
 #[cfg(test)]
 #[path = "season_tests.rs"]
 mod season_tests;
