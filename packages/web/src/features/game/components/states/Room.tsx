@@ -115,8 +115,19 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
 
   return (
     <section className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center px-2">
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <span className="cb-brand-bubble cb-brand-bubble--slow" style={{ top: "-8%", left: "-6%", width: "20rem", height: "20rem", background: "var(--brand-star-backdrop-cyan)" }} />
+        <span className="cb-brand-bubble cb-brand-bubble--fast" style={{ bottom: "-10%", right: "-8%", width: "18rem", height: "18rem", background: "var(--brand-star-backdrop-coral)" }} />
+      </div>
       {theme.logo ? (
-        <img src={theme.logo} alt={theme.appTitle ?? "Razzoozle"} className="mb-6 h-12 w-auto select-none md:h-16" />
+        <div className="relative mb-6 flex items-center justify-center">
+          <span aria-hidden className="brand-halo h-20 w-20 md:h-28 md:w-28" />
+          <img
+            src={theme.logo}
+            alt={theme.appTitle ?? "Razzoozle"}
+            className="relative z-10 h-12 w-auto select-none md:h-16"
+          />
+        </div>
       ) : (
         <h1 className="mb-6 text-4xl font-extrabold text-[color:var(--game-fg)]">{theme.appTitle ?? "Razzoozle"}</h1>
       )}

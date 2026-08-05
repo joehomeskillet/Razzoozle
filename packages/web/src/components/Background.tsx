@@ -38,11 +38,14 @@ const Background = ({
           neither is set. */}
       {theme.logo ? (
         <>
-          <img
-            src={theme.logo}
-            className="z-10 mb-10 h-16"
-            alt={appTitle ?? "logo"}
-          />
+          <div className="relative z-10 mb-10 flex items-center justify-center">
+            <span aria-hidden className="brand-halo h-36 w-36 md:h-44 md:w-44" />
+            <img
+              src={theme.logo}
+              className="relative z-10 h-24 md:h-28"
+              alt={appTitle ?? "logo"}
+            />
+          </div>
           <h1 className="sr-only">{appTitle ?? "Razzoozle"}</h1>
         </>
       ) : appTitle ? (
@@ -55,7 +58,14 @@ const Background = ({
         </h1>
       ) : (
         <>
-          <img src={defaultLogo} className="z-10 mb-10 h-16" alt="logo" />
+          <div className="relative z-10 mb-10 flex items-center justify-center">
+            <span aria-hidden className="brand-halo h-36 w-36 md:h-44 md:w-44" />
+            <img
+              src={defaultLogo}
+              className="relative z-10 h-24 md:h-28"
+              alt="logo"
+            />
+          </div>
           <h1 className="sr-only">{appTitle ?? "Razzoozle"}</h1>
         </>
       )}
