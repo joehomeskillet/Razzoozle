@@ -275,6 +275,7 @@ const ConfigResults = () => {
                           ariaLabel={`Auswahl: ${r.subject} · ${formatDate(r.date)}`}
                         />
                       }
+                      leading={<BarChart3 className="size-5 shrink-0 text-[var(--ink-muted)]" aria-hidden />}
                       title={r.subject}
                       meta={
                         <>
