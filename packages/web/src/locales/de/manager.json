@@ -1155,5 +1155,11 @@
     "teamSetupIncomplete": "Für diesen Modus werden mindestens zwei Teams empfohlen. Die aktuelle Team-Aufteilung ist unvollständig.",
     "confirmAnyway": "Trotzdem starten",
     "unscoredFiltered": "Einige Fragen werden in diesem Modus übersprungen."
+  },
+  "cap": {
+    "title": "Teilnehmer-Limit",
+    "subtitle": "Maximale Anzahl gleichzeitiger Spieler in der Session",
+    "unlimited": "Unbegrenzt",
+    "custom": "Benutzerdefiniert"
   }
 }

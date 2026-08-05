@@ -1155,5 +1155,11 @@
     "teamSetupIncomplete": "This mode recommends at least two teams. The current team setup is incomplete.",
     "confirmAnyway": "Start anyway",
     "unscoredFiltered": "Some questions will be skipped in this mode."
+  },
+  "cap": {
+    "title": "Participant limit",
+    "subtitle": "Maximum number of simultaneous players in the session",
+    "unlimited": "Unlimited",
+    "custom": "Custom"
   }
 }

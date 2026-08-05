@@ -289,7 +289,7 @@
     }
   },
   "theme": {
-"sounds": {
+    "sounds": {
       "slots": {
         "flowerFertilizer": "Son Engrais (Bataille des Fleurs)",
         "flowerSunbeam": "Son Rayon de Soleil (Bataille des Fleurs)",
@@ -1155,5 +1155,11 @@
     "teamSetupIncomplete": "Ce mode recommande au moins deux équipes. La répartition actuelle des équipes est incomplète.",
     "confirmAnyway": "Démarrer quand même",
     "unscoredFiltered": "Certaines questions seront ignorées dans ce mode."
+  },
+  "cap": {
+    "title": "Limite de participants",
+    "subtitle": "Nombre maximal de joueurs simultanés dans la session",
+    "unlimited": "Illimité",
+    "custom": "Personnalisé"
   }
 }

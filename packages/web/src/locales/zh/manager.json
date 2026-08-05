@@ -1155,5 +1155,11 @@
     "teamSetupIncomplete": "此模式建议至少两个队伍。当前的队伍分配尚不完整。",
     "confirmAnyway": "仍要开始",
     "unscoredFiltered": "此模式下部分问题将被跳过。"
+  },
+  "cap": {
+    "title": "参与人数上限",
+    "subtitle": "会话中同时在线玩家的最大数量",
+    "unlimited": "无限制",
+    "custom": "自定义"
   }
 }

@@ -465,30 +465,49 @@
     "reveal": {
       "correct": {
         "title": "Corretto",
-        "subline": "Il tuo fiore cresce!"
+        "subline": "Il tuo fiore cresce!",
+        "headline": "Corretto"
       },
       "incorrect": {
-        "title": "Peccato"
+        "title": "Peccato",
+        "headline": "Peccato",
+        "subline": "Riprova la prossima volta!"
       },
       "timeout": {
-        "title": "Tempo scaduto"
+        "title": "Tempo scaduto",
+        "headline": "Tempo scaduto",
+        "subline": "Nessuna risposta conteggiata."
       },
       "noAnswer": {
-        "title": "Nessuna risposta"
+        "title": "Nessuna risposta",
+        "headline": "Nessuna risposta",
+        "subline": "Questa volta non hai inviato nulla."
       },
       "partial": {
-        "title": "Parzialmente corretto"
+        "title": "Parzialmente corretto",
+        "headline": "Parzialmente corretto",
+        "subline": "Un po' di sole per la tua squadra."
       },
       "multipleCorrect": {
-        "title": "Più corrette"
+        "title": "Più corrette",
+        "headline": "Più corrette",
+        "subline": "È stata conteggiata più di una risposta."
       },
       "serverCorrected": {
-        "title": "Corretto"
+        "title": "Corretto",
+        "headline": "Corretto",
+        "subline": "La tua risposta è stata corretta in seguito."
       },
       "reconnect": {
-        "title": "Continuato"
+        "title": "Continuato",
+        "headline": "Continuato",
+        "subline": "Sei di nuovo in partita."
       },
-      "correctAnswer": "Risposta corretta"
+      "correctAnswer": "Risposta corretta",
+      "stageLine": "Fiore {{stage}}/{{max}}",
+      "sunLine": "☀ {{sunPoints}}/{{max}}",
+      "growthDelta": "+{{count}} di crescita",
+      "correctAnswerLabel": "Risposta corretta"
     },
     "teams": {
       "red": "Rosso",
@@ -502,6 +521,9 @@
       "singular": "Vincitore: {{team}}",
       "plural": "Vincitori: {{teams}} ({{count}} squadre)",
       "tie": "Pareggio: {{teams}}"
+    },
+    "eventBubble": {
+      "teamAction": "La squadra {{teamName}} usa {{powerupName}}"
     }
   },
   "flowerPowerupEffects": {
