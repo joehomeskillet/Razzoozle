@@ -489,6 +489,7 @@ export function GardenBattleCanvasHost({
       teams: renderedTeams.map((team: FlowerBattleTeamState) => ({
         name: team.name,
         growthStage: team.growthStage,
+        effects: team.effects,
       })),
       phase,
       gameSeed: seed,

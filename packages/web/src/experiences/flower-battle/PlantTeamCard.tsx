@@ -11,7 +11,7 @@
  * reicht, damit der z-Index der Karte sich an ihrem Container orientiert.
  */
 
-import { CloudRain, Sun, Umbrella, type LucideIcon } from "lucide-react"
+import { Bug, CloudRain, Sun, Umbrella, type LucideIcon } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { TEAMS, type Team } from "@razzoozle/common/constants"
@@ -36,6 +36,7 @@ export const PLANT_TEAM_CARD_MAX_SUN = 3
 const EFFECT_ICON_ORDER: readonly FlowerBattleActiveEffect[] = [
   "umbrella_shield",
   "acid_rain",
+  "locust_swarm",
   "sunbeam",
 ]
 
@@ -50,7 +51,7 @@ interface EffectIconMeta {
  * Icon + zugaenglicher Name je Effekt — je Effekt konstant. Bewusst ohne
  * Farbcodierung: spiegelt die neutrale Statusdarstellung, die
  * FlowerPowerupStatusIcons und die Presenter-`powerupLegend` fuer dieselben
- * drei Effekte bereits verwenden (Unterscheidung per Icon + Name, nicht per
+ * Effekte bereits verwenden (Unterscheidung per Icon + Name, nicht per
  * Farbe).
  */
 const EFFECT_ICON_META: Record<FlowerBattleActiveEffect, EffectIconMeta> = {
@@ -65,6 +66,12 @@ const EFFECT_ICON_META: Record<FlowerBattleActiveEffect, EffectIconMeta> = {
     i18nKey: "flowerBattlePresenter.effect.acidRain",
     defaultValue: "Nächstes Wachstum −1",
     testId: "plant-team-card-effect-acid-rain",
+  },
+  locust_swarm: {
+    Icon: Bug,
+    i18nKey: "flowerBattlePresenter.effect.locustSwarm",
+    defaultValue: "Kein Wachstum diese Runde",
+    testId: "plant-team-card-effect-locust-swarm",
   },
   sunbeam: {
     Icon: Sun,

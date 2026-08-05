@@ -1,8 +1,8 @@
 /**
  * Garden atmosphere aggregator.
  *
- * Single facade that owns the wind, bird, particle, butterfly, and
- * wind-line sub-controllers. The scene drives this through
+ * Single facade that owns the wind, bird, particle, and wind-line
+ * sub-controllers. The scene drives this through
  * `update(deltaMs)` after each Pixi ticker frame. Idempotent
  * `destroy()` tears down every owned child.
  *
@@ -33,10 +33,6 @@ import {
 import {
   GardenWindController,
 } from "./GardenWindController"
-import {
-  GardenButterflyController,
-  type GardenButterflyRenderer,
-} from "./GardenButterflyController"
 import {
   GardenWindLineController,
 } from "./GardenWindLineController"
@@ -93,13 +89,11 @@ export interface GardenAtmosphereInput {
    *  `SUN_SAFE_RADIUS` exclusion; null disables it (back-compatible). */
   sunPosition?: { x: number; y: number } | null
   /**
-   * Color resolver for theme-token lookups. FU-L: the aggregator
-   * resolves `--color-accent` once at scene-bind time and threads
-   * the numeric value into `GardenButterflyController`. Tests stub
-   * this to skip the DOM lookup.
+   * Color resolver for theme-token lookups. Currently unused inside
+   * the aggregator (no owned sub-controller resolves a token color at
+   * bind time); kept for callers / tests that already pass it.
    */
   resolveColor?: ThemeColorResolver
-  renderer?: GardenButterflyRenderer | null
   /**
    * FU-R: dedicated container for falling egg sprites. Birds drop
    * via the `GardenEggController` mounted on this layer. Falls back
@@ -129,18 +123,6 @@ export interface BoundGardenAtmosphere {
   getMoteCount(): number
   getGustLeafCount(): number
   getGustLeafCapacity(): number
-  /**
-   * FU-Q backward-compat shim — preserved as the legacy "is there a
-   * butterfly pool?" sentinel (returns 1 when the butterfly pool is
-   * non-empty). New callers should reach for `getButterflyCapacity()`
-   * (the actual pool size, 6 at high quality per FU-Q).
-   */
-  getButterflyCount(): number
-  /** FU-Q: actual butterfly pool capacity (= `BUTTERFLY_POOL_SIZE`). */
-  getButterflyCapacity(): number
-  /** FU-Q: number of currently-spawned butterflies (≤ capacity). */
-  getActiveButterflyCount(): number
-  getButterflyActive(): boolean
   getWindSample(): number
   getElapsedSeconds(): number
   /** FU-R: stats for the egg subsystem (active eggs, shell pieces, yolk splats). */
@@ -259,18 +241,6 @@ export function createGardenAtmosphere(
     palette: options.palette,
     windField,
   })
-  // FU-L: ambient butterfly (Plan §7.2). Pool-of-6 gated on quality
-  // === "high" + !reducedMotion inside the controller. Per-type body
-  // colours live on the BUTTERFLY_TYPES config so the controller itself
-  // stays DOM-free for the unit tests (which run under `node`, not
-  // jsdom).
-  const butterfly = new GardenButterflyController({
-    seed,
-    quality: options.quality,
-    ambient: options.ambient,
-    reducedMotion: options.prefersReducedMotion,
-    renderer: options.renderer,
-  })
   // FU-P, FU-Q: cream-yellow Bezier speed-lines in the weather layer.
   // The 6 lines stack tightly around the shared `WindField.midlineY`
   // and drift in the current `windField.direction`.
@@ -294,7 +264,6 @@ export function createGardenAtmosphere(
     birds.update(clamped)
     eggs.update(clamped)
     particles.update(clamped, sample)
-    butterfly.update(clamped)
     if (windLines) windLines.update(clamped, sample)
   }
 
@@ -304,7 +273,6 @@ export function createGardenAtmosphere(
     birds.destroy()
     eggs.destroy()
     particles.destroy()
-    butterfly.destroy()
     if (windLines) windLines.destroy()
   }
 
@@ -318,14 +286,6 @@ export function createGardenAtmosphere(
     getMoteCount: () => particles.getMoteCount(),
     getGustLeafCount: () => particles.getGustLeafCount(),
     getGustLeafCapacity: () => particles.getGustLeafCapacity(),
-    // FU-Q backward-compat: legacy single-slot semantic — returns 1
-    // when the butterfly pool is non-empty (capacity > 0), else 0.
-    // The internal pool is 6 slots; use `getButterflyCapacity()` for
-    // the new contract.
-    getButterflyCount: () => (butterfly.getCapacity() > 0 ? 1 : 0),
-    getButterflyCapacity: () => butterfly.getCapacity(),
-    getActiveButterflyCount: () => butterfly.getActiveCount(),
-    getButterflyActive: () => butterfly.getIsAlive(),
     getWindSample: () => wind.getSample(),
     getElapsedSeconds: () => wind.getElapsedSeconds(),
     getEggStats: () => eggs.getStats(),
@@ -343,10 +303,6 @@ function createNoopAtmosphere(): BoundGardenAtmosphere {
     getMoteCount: () => 0,
     getGustLeafCount: () => 0,
     getGustLeafCapacity: () => 0,
-    getButterflyCount: () => 0,
-    getButterflyCapacity: () => 0,
-    getActiveButterflyCount: () => 0,
-    getButterflyActive: () => false,
     getWindSample: () => 0,
     getElapsedSeconds: () => 0,
     getEggStats: () => ({ activeEggs: 0, activeShatters: 0, activeYolks: 0 }),

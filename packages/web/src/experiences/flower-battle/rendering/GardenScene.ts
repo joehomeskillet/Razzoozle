@@ -76,9 +76,12 @@ import type {
   BoundGardenAtmosphere,
   CreateGardenAtmosphereOptions,
 } from "./atmosphere"
-import { createGardenAtmosphere, GardenGrowthPuffController } from "./atmosphere"
+import {
+  createGardenAtmosphere,
+  GardenGrowthPuffController,
+  GardenLocustController,
+} from "./atmosphere"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
-import type { GardenButterflyRenderer } from "./atmosphere/GardenButterflyController"
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
 
 /**
@@ -128,6 +131,15 @@ function derivePlantSeed(
 export interface GardenSceneTeamSnapshot {
   name: string
   growthStage: number
+  /**
+   * Active power-up effect kinds for this team this tick (server wire
+   * names, e.g. "locust_swarm"). Mirrors
+   * `FlowerBattleTeamState.effects` one level up (host-facing string
+   * union) as plain strings here so this file stays decoupled from the
+   * flower-battle feature types. Optional -- omitted by tests / legacy
+   * callers, treated as no active effects.
+   */
+  effects?: readonly string[]
 }
 
 export interface GardenSceneSnapshot {
@@ -229,14 +241,6 @@ export interface CreateGardenSceneOptions {
  * green).
  */
 atmosphere?: GardenAtmosphereInput
-  /**
-   * FU-Q: Pixi renderer adapter (typically `app.renderer`) threaded
-   * through to `GardenButterflyController` so the procedural 16-frame
-   * butterfly bake can run via `renderer.generateTexture(g)` instead of
-   * falling through to the test-only Canvas2D / Texture.WHITE path.
-   * When omitted, the controller bakes via the best available path.
-   */
-  butterflyRenderer?: GardenButterflyRenderer | null
 }
 
 /**
@@ -401,9 +405,6 @@ export function createGardenScene(
       moteTexture: tex ? tex.mote : null,
       safeZones,
       sunPosition: sunPos,
-      // FU-Q: pass the renderer through so the butterfly bake uses
-      // `renderer.generateTexture(...)` for the 16 textures.
-      renderer: options.butterflyRenderer ?? null,
       // FU-R: plumb the plot anchors + dedicated egg layers so bird
       // drops can shatter on the actual plant height. The host can
       // keep the default `new Container()` fallback by omitting them
@@ -454,6 +455,9 @@ export function createGardenScene(
     for (const puff of growthPuffs) {
       puff.update(deltaMs)
     }
+    for (const locust of locusts) {
+      locust.update(deltaMs)
+    }
     // Drive per-plant stage transitions (SkeletonPlantView only; no-op otherwise).
     for (const plant of plants) {
       if (plant instanceof SkeletonPlantView) {
@@ -482,6 +486,15 @@ export function createGardenScene(
   // `layers.actors.children === plant roots` contract other tests rely
   // on). Parallel to `plants` by index.
   const growthPuffs: GardenGrowthPuffController[] = []
+  // Locust-swarm debuff renderer (flower-battle-locust-swarm-contract):
+  // one controller per plant slot, mounted on the scene-wide
+  // `layers.ambient` layer (world/logical coordinates, NOT the plant
+  // root) so the swarm can fly in from a screen edge and wheel directly
+  // over the plot anchor. Parallel to `plants` by index. `locustActive[i]`
+  // tracks the debuff's prior on/off state so `attack`/`release` fire
+  // only on a real transition -- same guard shape as the growth puffs.
+  const locusts: GardenLocustController[] = []
+  const locustActive: boolean[] = []
   const teamNames: string[] = []
   // FB-HUD4 (Gartenmodus-Korrektur): the per-plot Pixi team HUD
   // (pill + segmented growth/sun meters) is gone. Per-team compact cards
@@ -565,6 +578,23 @@ export function createGardenScene(
     })
   }
 
+  /**
+   * One locust-swarm controller per plant slot, mounted on the shared
+   * `layers.ambient` layer. Body and wings both use the team's own tint
+   * (single locust species, colored per team per the frozen contract) --
+   * resolved from `teamTints`, which `rebuildPlotsForCount` always
+   * populates via `ensureTeamTints` before this runs.
+   */
+  function mountLocustController(index: number): GardenLocustController {
+    const tint = teamTints[index] ?? palette.plantPetal
+    return new GardenLocustController({
+      container: layers.ambient,
+      bodyTint: tint,
+      wingTint: tint,
+      reducedMotion: prefersReducedMotion,
+    })
+  }
+
   function rebuildPlotsForCount(
     teamCount: number,
     teamIdentities: readonly string[],
@@ -607,6 +637,8 @@ export function createGardenScene(
       // dangling pool reference into a container that's about to be
       // destroyed as part of `plant.destroy()`.
       growthPuffs.pop()?.destroy()
+      locusts.pop()?.destroy()
+      locustActive.pop()
       removed?.destroy()
     }
     while (teamNames.length > teamCount) {
@@ -656,6 +688,8 @@ export function createGardenScene(
       }
       plants.push(plant)
       growthPuffs.push(mountGrowthPuff(plant))
+      locusts.push(mountLocustController(index))
+      locustActive.push(false)
       // SDD §30 probe-v3: per-plant team name parallel to the actorPlants
       // array; defaults to "" until the next updateSnapshot applies a name.
       teamNames.push("")
@@ -843,6 +877,10 @@ export function createGardenScene(
       for (let i = 0; i < plants.length; i += 1) {
         const team = teams[i]
         const plant = plants[i]!
+        // Declared here (instead of at the bottom, where the legacy
+        // position-sync read it) so the locust attack/release call below
+        // can target the same anchor without re-deriving it.
+        const anchor = anchors[i]
         const nextGrowth = team?.growthStage ?? 0
         const prevGrowth = plant.getGrowthStage()
         plant.setGrowthStage(nextGrowth)
@@ -870,8 +908,20 @@ export function createGardenScene(
         // count (not the layout-padded count) so probes can rely on
         // length parity with the wire roster.
         teamNames[i] = team?.name ?? ""
+        // Locust-swarm debuff (flower-battle-locust-swarm-contract): fire
+        // attack()/release() only on a real on/off transition of the
+        // "locust_swarm" effect -- never on every snapshot, same guard
+        // shape as the growth puff above.
+        const nextLocustActive = team?.effects?.includes("locust_swarm") ?? false
+        if (anchor && nextLocustActive !== locustActive[i]) {
+          if (nextLocustActive) {
+            locusts[i]?.attack(anchor.x, anchor.y, 1)
+          } else {
+            locusts[i]?.release(anchor.x, anchor.y)
+          }
+        }
+        locustActive[i] = nextLocustActive
         // Keep plant on its ground anchor (defensive against accidental moves).
-        const anchor = anchors[i]
         if (anchor) {
           plant.root.position.set(anchor.x, anchor.y)
         }
@@ -905,6 +955,14 @@ export function createGardenScene(
         puff.destroy()
       }
       growthPuffs.length = 0
+      // Locusts own baked textures (frees them explicitly, same as the
+      // growth puffs) -- tear down before the shared `layers.ambient`
+      // container gets swept by `root.destroy({ children: true })` below.
+      for (const locust of locusts) {
+        locust.destroy()
+      }
+      locusts.length = 0
+      locustActive.length = 0
       for (const plant of plants) {
         plant.destroy()
       }

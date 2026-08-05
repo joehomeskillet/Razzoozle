@@ -60,7 +60,7 @@ function makeAtmosphereOptions(overrides: Record<string, unknown> = {}) {
 }
 
 describe("createGardenAtmosphere", () => {
-  it("binds all three sub-controllers (bird pool + mote pool + wind sample) and the butterfly (FU-L)", () => {
+  it("binds all three sub-controllers (bird pool + mote pool + wind sample)", () => {
     const opts = makeAtmosphereOptions({
       birdTextures: { up: Texture.WHITE, down: Texture.WHITE },
       windLeafTextures: [Texture.WHITE],
@@ -71,9 +71,6 @@ describe("createGardenAtmosphere", () => {
     expect(a.getMoteCount()).toBeGreaterThan(0)
     expect(a.getGustLeafCapacity()).toBeGreaterThan(0)
     expect(typeof a.getWindSample()).toBe("number")
-    // FU-L: butterfly pool size = 1 at high quality.
-    expect(a.getButterflyCount()).toBe(1)
-    expect(a.getButterflyActive()).toBe(false)
     a.destroy()
   })
 
