@@ -8,6 +8,13 @@
  *
  * Usage (from repo root):
  *   node scripts/assets/capture-rabbit-proof.mjs
+ *   RABBIT_PROOF_REDUCED_MOTION=1 node scripts/assets/capture-rabbit-proof.mjs
+ *
+ * With RABBIT_PROOF_REDUCED_MOTION=1:
+ *   - emulateMedia({ reducedMotion: 'reduce' }) BEFORE goto
+ *   - 4× deviceScaleFactor for fill-vs-stroke judgment on ~60px sprites
+ *   - crop via sprite.getBounds() + ~18px logical padding
+ *   - writes rabbit-crop-reduced.png (+ rabbit-full-reduced.png)
  *
  * Output: artifacts/flower-battle/rabbit-proof/
  */
@@ -27,6 +34,7 @@ const VIEWPORT = { width: 1920, height: 1080 }
 const READY_TIMEOUT_MS = 45_000
 const RABBIT_TIMEOUT_MS = 45_000
 const SERVER_BOOT_TIMEOUT_MS = 30_000
+const REDUCED_MOTION = process.env.RABBIT_PROOF_REDUCED_MOTION === "1"
 
 function getFreePort() {
   return new Promise((resolve, reject) => {
@@ -93,13 +101,24 @@ async function main() {
   await mkdir(OUT_DIR, { recursive: true })
   const port = await getFreePort()
   const baseUrl = `http://127.0.0.1:${port}`
-  console.log(`[capture-rabbit-proof] starting vite on ${baseUrl}`)
+  const suffix = REDUCED_MOTION ? "-reduced" : ""
+  console.log(
+    `[capture-rabbit-proof] starting vite on ${baseUrl}` +
+      (REDUCED_MOTION ? " (reducedMotion + 4x DPI)" : ""),
+  )
   const { child, getLogs } = startViteServer(port)
   let browser
   try {
     await waitForServerReady(baseUrl, child, getLogs, SERVER_BOOT_TIMEOUT_MS)
     browser = await chromium.launch({ headless: true })
-    const page = await browser.newPage({ viewport: VIEWPORT })
+    const page = await browser.newPage({
+      viewport: VIEWPORT,
+      deviceScaleFactor: REDUCED_MOTION ? 4 : 1,
+    })
+    if (REDUCED_MOTION) {
+      // Must be before goto — attachGardenPixiApplication reads matchMedia at boot.
+      await page.emulateMedia({ reducedMotion: "reduce" })
+    }
     await page.goto(`${baseUrl}/garden-preview.html?teams=4&stage=8`, {
       waitUntil: "load",
     })
@@ -107,7 +126,7 @@ async function main() {
       timeout: READY_TIMEOUT_MS,
     })
     console.log("[capture-rabbit-proof] preview ready; waiting for rabbit sprite…")
-    // Natural first-sighting delay is 4–9 s; poll generously.
+    // reducedMotion: sit rabbit is immediate; natural first-sighting is 4–9 s.
     await page.waitForFunction(
       () => {
         const scene = window.__gardenScene
@@ -137,7 +156,7 @@ async function main() {
           c.visible,
       )
       if (!rabbit) return null
-      // World/logical coords on the 1920×1080 garden canvas.
+      const bounds = typeof rabbit.getBounds === "function" ? rabbit.getBounds() : null
       return {
         label: rabbit.label,
         x: rabbit.x,
@@ -145,6 +164,9 @@ async function main() {
         width: rabbit.width,
         height: rabbit.height,
         visible: rabbit.visible,
+        bounds: bounds
+          ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
+          : null,
       }
     })
     console.log("[capture-rabbit-proof] rabbit:", rabbitInfo)
@@ -154,23 +176,90 @@ async function main() {
       if (el) el.style.display = "none"
     })
 
-    const fullPath = path.join(OUT_DIR, "rabbit-full.png")
-    await page.locator("#garden").screenshot({ path: fullPath })
-    console.log(`[capture-rabbit-proof] wrote ${fullPath}`)
+    // Isolated bake export (flat fill behind the sprite texture) — judges
+    // silhouette without fence/leaf occlusion. Do this before page screenshots
+    // so a flaky full-canvas capture can't skip the bake proof.
+    if (REDUCED_MOTION) {
+      const bakeDataUrl = await page.evaluate(() => {
+        const scene = window.__gardenScene
+        const kids = Array.from(scene.layers.grass.children)
+        const rabbit = kids.find(
+          (c) =>
+            typeof c.label === "string" &&
+            c.label.startsWith("rabbit-") &&
+            c.visible,
+        )
+        if (!rabbit?.texture?.source) return null
+        const src = rabbit.texture.source
+        const res = src.resource
+        const tw = src.width || rabbit.texture.width
+        const th = src.height || rabbit.texture.height
+        const c = document.createElement("canvas")
+        c.width = tw
+        c.height = th
+        const ctx = c.getContext("2d")
+        if (!ctx) return null
+        ctx.fillStyle = "#c8d86a"
+        ctx.fillRect(0, 0, tw, th)
+        if (res instanceof HTMLCanvasElement || res instanceof ImageBitmap) {
+          ctx.drawImage(res, 0, 0)
+        } else if (typeof ImageData !== "undefined" && res instanceof ImageData) {
+          ctx.putImageData(res, 0, 0)
+        } else {
+          return null
+        }
+        return c.toDataURL("image/png")
+      })
+      if (bakeDataUrl) {
+        const { writeFile } = await import("node:fs/promises")
+        const bakePath = path.join(OUT_DIR, "rabbit-bake-sit.png")
+        const b64 = bakeDataUrl.replace(/^data:image\/png;base64,/, "")
+        await writeFile(bakePath, Buffer.from(b64, "base64"))
+        console.log(`[capture-rabbit-proof] wrote ${bakePath}`)
+      } else {
+        console.warn("[capture-rabbit-proof] could not export isolated bake")
+      }
+    }
 
-    // Tight crop around the rabbit via Playwright clip on the canvas box.
     const box = await page.locator("#garden").boundingBox()
     if (!box || !rabbitInfo) {
       throw new Error("missing canvas box or rabbit info for crop")
     }
-    const pad = 80
+    const fullPath = path.join(OUT_DIR, `rabbit-full${suffix}.png`)
+    // page.screenshot(clip) avoids locator "wait for stable" flakes on the
+    // animated Pixi canvas.
+    await page.screenshot({
+      path: fullPath,
+      clip: { x: box.x, y: box.y, width: box.width, height: box.height },
+    })
+    console.log(`[capture-rabbit-proof] wrote ${fullPath}`)
     const scaleX = box.width / 1920
     const scaleY = box.height / 1080
-    const clipX = Math.max(0, box.x + rabbitInfo.x * scaleX - pad)
-    const clipY = Math.max(0, box.y + rabbitInfo.y * scaleY - pad)
-    const clipW = Math.min(box.width - (clipX - box.x), rabbitInfo.width * scaleX + pad * 2)
-    const clipH = Math.min(box.height - (clipY - box.y), rabbitInfo.height * scaleY + pad * 2)
-    const cropPath = path.join(OUT_DIR, "rabbit-crop.png")
+    let clipX
+    let clipY
+    let clipW
+    let clipH
+    if (REDUCED_MOTION && rabbitInfo.bounds) {
+      const pad = 18
+      const b = rabbitInfo.bounds
+      clipX = Math.max(0, box.x + b.x * scaleX - pad)
+      clipY = Math.max(0, box.y + b.y * scaleY - pad)
+      clipW = Math.min(box.width - (clipX - box.x), b.width * scaleX + pad * 2)
+      clipH = Math.min(box.height - (clipY - box.y), b.height * scaleY + pad * 2)
+    } else {
+      const pad = 80
+      clipX = Math.max(0, box.x + rabbitInfo.x * scaleX - pad)
+      clipY = Math.max(0, box.y + rabbitInfo.y * scaleY - pad)
+      clipW = Math.min(
+        box.width - (clipX - box.x),
+        rabbitInfo.width * scaleX + pad * 2,
+      )
+      clipH = Math.min(
+        box.height - (clipY - box.y),
+        rabbitInfo.height * scaleY + pad * 2,
+      )
+    }
+    const cropPath = path.join(OUT_DIR, `rabbit-crop${suffix}.png`)
     await page.screenshot({
       path: cropPath,
       clip: {

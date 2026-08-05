@@ -6,13 +6,15 @@
  * environment (no `document`). Soft ellipse/bezier blobs only — no irregular
  * polygon machinery (overkill for a bunny silhouette).
  *
- * Plant-style contour (Regel 1): fill, one flat lighter cel-shade patch
- * (belly / ear-inner / tail), dark contour stroke ~6% of shape width.
- * Colors come exclusively from `GardenPalette` fields (soil / cloud / ink).
+ * Plant-style contour (Regel 1): fill structure ellipses, stroke them, then
+ * fill shade patches (belly / ear-inner) WITHOUT stroke so thin ears keep a
+ * visible two-tone fill. Contour ~5% of bake width. Colors from
+ * `GardenPalette` (soil / cloud / ink).
  *
  * Bake at ~2× oversample of the final on-screen size so the contour stays
  * crisp after `sprite.scale` divides it back down (same reasoning as
- * `EGG_BAKE_WIDTH` / `EGG_BAKE_HEIGHT`).
+ * `EGG_BAKE_WIDTH` / `EGG_BAKE_HEIGHT`). Height is taller than width so
+ * long upright ears fit inside the canvas with margin (no y<0 clip).
  */
 
 import { Texture, TextureSource } from "pixi.js"
@@ -31,12 +33,13 @@ export const SKIP_CANVAS_BAKE =
         .__gardenRabbitSkipCanvas === true
     : typeof document === "undefined"
 
-/** Bake canvas size (px) — ~2× the ~48 logical-px on-screen rabbit. */
+/** Bake canvas size (px) — ~2× oversample; tall so ears clear the top edge. */
 export const RABBIT_BAKE_WIDTH = 96
-export const RABBIT_BAKE_HEIGHT = 96
-/** Final on-screen scale = 1 / oversample so bake 96 → ~48 logical px. */
+export const RABBIT_BAKE_HEIGHT = 120
+/** Final on-screen scale = 1 / oversample so bake width 96 → ~60 logical px. */
 export const RABBIT_DISPLAY_SCALE = 0.62
-const OUTLINE_FRACTION = 0.06
+/** ~4% of bake width — thin contour so small ear fills survive the stroke. */
+const OUTLINE_FRACTION = 0.04
 
 function hexToCssColor(n: number): string {
   return `#${n.toString(16).padStart(6, "0")}`
@@ -64,9 +67,11 @@ interface RabbitTones {
 }
 
 function tonesFromPalette(palette: GardenPalette): RabbitTones {
+  // Slightly wider lighten spread so head (furLight) vs body (fur) still
+  // separate at ~59px on-screen after RABBIT_DISPLAY_SCALE.
   return {
-    fur: lightenColor(palette.soil, 0.1),
-    furLight: lightenColor(palette.soil, 0.35),
+    fur: lightenColor(palette.soil, 0.15),
+    furLight: lightenColor(palette.soil, 0.48),
     belly: palette.cloud,
     ink: palette.ink,
   }
@@ -117,6 +122,8 @@ type EllipseSpec = {
   rx: number
   ry: number
   color: number
+  /** Shade patches are fill-only (no contour) so thin ears stay two-toned. */
+  shade?: boolean
 }
 
 function inEllipse(
@@ -156,20 +163,31 @@ function drawEllipses(
   stroke: number,
   lineWidth: number,
 ): void {
-  for (const e of ellipses) {
+  const structure = ellipses.filter((e) => !e.shade)
+  const shade = ellipses.filter((e) => e.shade)
+  // Fill structure first…
+  for (const e of structure) {
     ctx.beginPath()
     ctx.ellipse(e.cx, e.cy, e.rx, e.ry, 0, 0, Math.PI * 2)
     ctx.fillStyle = hexToCssColor(e.color)
     ctx.fill()
   }
+  // …stroke only structure (Regel 1 contour)…
   ctx.lineJoin = "round"
   ctx.lineCap = "round"
   ctx.lineWidth = lineWidth
   ctx.strokeStyle = hexToCssColor(stroke)
-  for (const e of ellipses) {
+  for (const e of structure) {
     ctx.beginPath()
     ctx.ellipse(e.cx, e.cy, e.rx, e.ry, 0, 0, Math.PI * 2)
     ctx.stroke()
+  }
+  // …then fill shade patches on top with NO stroke (ear-inner / belly).
+  for (const e of shade) {
+    ctx.beginPath()
+    ctx.ellipse(e.cx, e.cy, e.rx, e.ry, 0, 0, Math.PI * 2)
+    ctx.fillStyle = hexToCssColor(e.color)
+    ctx.fill()
   }
 }
 
@@ -179,42 +197,74 @@ function bufferFromEllipses(
   lineWidth: number,
 ): Texture {
   const half = lineWidth / 2
+  const structure = ellipses.filter((e) => !e.shade)
+  const shade = ellipses.filter((e) => e.shade)
   return bufferTexture(RABBIT_BAKE_WIDTH, RABBIT_BAKE_HEIGHT, (x, y) => {
     const px = x + 0.5
     const py = y + 0.5
     let fill = 0
     let nearestEdge = Number.POSITIVE_INFINITY
-    for (const e of ellipses) {
+    for (const e of structure) {
       if (inEllipse(px, py, e)) {
         fill = e.color
         nearestEdge = Math.min(nearestEdge, ellipseEdgeDist(px, py, e))
       }
     }
     if (fill === 0) return 0
-    if (nearestEdge <= half) return ink
-    return fill
+    let color = nearestEdge <= half ? ink : fill
+    for (const e of shade) {
+      if (inEllipse(px, py, e)) color = e.color
+    }
+    return color
   })
 }
 
+/**
+ * Ear half-width must clear the centered outline: lineWidth/2 =
+ * (W * OUTLINE_FRACTION) / 2 ≈ 1.9px. Keep rx ≳ 2× that so fur fill stays
+ * visible inside the ink stroke. Ear tops stay ≥ ~5 bake-px inside [0, H];
+ * ear bottoms must overlap the head (no floating-pod gap).
+ */
 /** Sitting posture: rounded body + long upright ears + small round tail puff. */
 function sitEllipses(t: RabbitTones): EllipseSpec[] {
   const W = RABBIT_BAKE_WIDTH
   const H = RABBIT_BAKE_HEIGHT
   return [
-    // Body blob (compact haunch)
-    { cx: W * 0.48, cy: H * 0.68, rx: W * 0.26, ry: H * 0.2, color: t.fur },
-    // Head — clearly separated above the body
-    { cx: W * 0.58, cy: H * 0.48, rx: W * 0.15, ry: H * 0.13, color: t.furLight },
-    // Long upright ears (the rabbit read depends on these)
-    { cx: W * 0.5, cy: H * 0.2, rx: W * 0.045, ry: H * 0.22, color: t.fur },
-    { cx: W * 0.66, cy: H * 0.18, rx: W * 0.045, ry: H * 0.24, color: t.fur },
-    // Ear inners (cloud) — lighter so ears stay readable
-    { cx: W * 0.5, cy: H * 0.22, rx: W * 0.022, ry: H * 0.14, color: t.belly },
-    { cx: W * 0.66, cy: H * 0.2, rx: W * 0.022, ry: H * 0.15, color: t.belly },
-    // Belly patch
-    { cx: W * 0.5, cy: H * 0.74, rx: W * 0.13, ry: H * 0.09, color: t.belly },
-    // Tail puff (rear)
-    { cx: W * 0.26, cy: H * 0.62, rx: W * 0.08, ry: H * 0.08, color: t.belly },
+    // Body blob (compact haunch) — low so ears own the upper third
+    { cx: W * 0.48, cy: H * 0.8, rx: W * 0.28, ry: H * 0.14, color: t.fur },
+    // Head — lighter, nestled on the body
+    { cx: W * 0.56, cy: H * 0.58, rx: W * 0.17, ry: H * 0.13, color: t.furLight },
+    // Long upright ears — planted into the head; tops ≈ 8 bake-px (stroke
+    // outer ≥ ~6, no flat clip); tip gap; rx≈9.6 ≈ 5× half-stroke
+    { cx: W * 0.43, cy: H * 0.29, rx: W * 0.1, ry: H * 0.22, color: t.fur },
+    { cx: W * 0.69, cy: H * 0.27, rx: W * 0.1, ry: H * 0.22, color: t.fur },
+    // Tail puff (structure — needs its own soft contour)
+    { cx: W * 0.24, cy: H * 0.74, rx: W * 0.09, ry: H * 0.07, color: t.belly },
+    // Ear inners + belly — shade only (no stroke)
+    {
+      cx: W * 0.43,
+      cy: H * 0.3,
+      rx: W * 0.045,
+      ry: H * 0.13,
+      color: t.belly,
+      shade: true,
+    },
+    {
+      cx: W * 0.69,
+      cy: H * 0.28,
+      rx: W * 0.045,
+      ry: H * 0.13,
+      color: t.belly,
+      shade: true,
+    },
+    {
+      cx: W * 0.5,
+      cy: H * 0.86,
+      rx: W * 0.14,
+      ry: H * 0.06,
+      color: t.belly,
+      shade: true,
+    },
   ]
 }
 
@@ -224,19 +274,39 @@ function hopEllipses(t: RabbitTones): EllipseSpec[] {
   const H = RABBIT_BAKE_HEIGHT
   return [
     // Stretched body leaning into the hop (rightward)
-    { cx: W * 0.5, cy: H * 0.62, rx: W * 0.3, ry: H * 0.15, color: t.fur },
+    { cx: W * 0.5, cy: H * 0.68, rx: W * 0.3, ry: H * 0.13, color: t.fur },
     // Head forward
-    { cx: W * 0.74, cy: H * 0.5, rx: W * 0.13, ry: H * 0.11, color: t.furLight },
-    // Ears trailing back / tilted (still long — readable mid-hop)
-    { cx: W * 0.42, cy: H * 0.32, rx: W * 0.16, ry: H * 0.045, color: t.fur },
-    { cx: W * 0.5, cy: H * 0.24, rx: W * 0.17, ry: H * 0.045, color: t.fur },
-    // Ear inners
-    { cx: W * 0.42, cy: H * 0.32, rx: W * 0.1, ry: H * 0.02, color: t.belly },
-    { cx: W * 0.5, cy: H * 0.24, rx: W * 0.11, ry: H * 0.02, color: t.belly },
-    // Belly
-    { cx: W * 0.52, cy: H * 0.68, rx: W * 0.14, ry: H * 0.07, color: t.belly },
+    { cx: W * 0.74, cy: H * 0.54, rx: W * 0.14, ry: H * 0.1, color: t.furLight },
+    // Ears trailing back — thin axis (ry) clears outline half-width
+    { cx: W * 0.38, cy: H * 0.4, rx: W * 0.2, ry: H * 0.075, color: t.fur },
+    { cx: W * 0.46, cy: H * 0.3, rx: W * 0.21, ry: H * 0.075, color: t.fur },
     // Tail puff
-    { cx: W * 0.22, cy: H * 0.58, rx: W * 0.08, ry: H * 0.08, color: t.belly },
+    { cx: W * 0.2, cy: H * 0.64, rx: W * 0.09, ry: H * 0.07, color: t.belly },
+    // Shade patches
+    {
+      cx: W * 0.38,
+      cy: H * 0.4,
+      rx: W * 0.12,
+      ry: H * 0.032,
+      color: t.belly,
+      shade: true,
+    },
+    {
+      cx: W * 0.46,
+      cy: H * 0.3,
+      rx: W * 0.13,
+      ry: H * 0.032,
+      color: t.belly,
+      shade: true,
+    },
+    {
+      cx: W * 0.52,
+      cy: H * 0.74,
+      rx: W * 0.14,
+      ry: H * 0.055,
+      color: t.belly,
+      shade: true,
+    },
   ]
 }
 
