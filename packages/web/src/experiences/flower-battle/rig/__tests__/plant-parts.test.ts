@@ -370,6 +370,54 @@ describe("plant-parts — no exact axis symmetry", () => {
   })
 })
 
+describe("buildBloomPath star guard", () => {
+  it("worst ratio above threshold", () => {
+    let worstRatio = 1
+    for (let s = 1; s < 64; s += 1) {
+      const paths = buildBloomPath({ radius: 40, petalCount: 5, openness: 1, seed: s })
+      const radii = pointsFromCommands(paths.fill).map((p) => Math.hypot(p.x, p.y))
+      const maxR = Math.max(...radii)
+      const minR = Math.min(...radii.filter((r) => r > 0))
+      const ratio = minR / maxR
+      if (ratio < worstRatio) worstRatio = ratio
+    }
+    expect(worstRatio).toBeGreaterThan(0.60)
+  })
+})
+
+describe("buildBloomPath star guard sweep", () => {
+  it("holds across petal range and radius sweep", () => {
+    const seeds = [1, 7, 42, 99, 303, 4242, 51966]
+    const radii = [30, 50, 80]
+    for (const petalCount of [5, 6, 7]) {
+      for (const seed of seeds) {
+        for (const radius of radii) {
+          const paths = buildBloomPath({ radius, petalCount, openness: 1, seed })
+          const ring = pointsFromCommands(paths.fill).map((p) => Math.hypot(p.x, p.y))
+          const maxR = Math.max(...ring)
+          const minR = Math.min(...ring.filter((r) => r > 0))
+          expect(minR / maxR).toBeGreaterThan(0.60)
+        }
+      }
+    }
+  })
+})
+
+describe("buildPotPath classic-pot silhouette (Auftrag 2)", () => {
+  it("rim is always the widest point on both sides, across seeds and sizes", () => {
+    for (const seed of [1, 2, 7, 42, 99, 303, 4242]) {
+      for (const size of [{ width: 60, height: 50 }, { width: 100, height: 80 }, { width: 40, height: 30 }]) {
+        const paths = buildPotPath({ ...size, seed })
+        const pts = pointsFromCommands(paths.fill)
+        const rimHalf = size.width / 2
+        for (const p of pts) {
+          expect(Math.abs(p.x), `seed=${seed} size=${size.width}x${size.height}`).toBeLessThanOrEqual(rimHalf * 1.05)
+        }
+      }
+    }
+  })
+})
+
 // ---------------------------------------------------------------------------
 // Path well-formedness + shade/detail cardinality
 // ---------------------------------------------------------------------------
@@ -404,13 +452,19 @@ describe("plant-parts — well-formed paths", () => {
     }
   })
 
-  it("bloom fill/shade are closed areas; detail lines are open strokes", () => {
+  it("bloom fill/shade are closed areas; ONE valley separator line per petal (Auftrag 1: not 3 fixed spokes)", () => {
     for (const input of bloomSamples) {
       const paths = buildBloomPath(input)
       assertClosedArea(paths.fill, "bloom.fill")
+      // Round-2: bloom now carries rule 6's single cel-shade band, built so
+      // its outer edge always coincides with `fill`'s own outer ring (never
+      // the earlier floating wedge that touched neither boundary).
       assertClosedArea(paths.shade, "bloom.shade")
       expect(paths.shade.length).toBeGreaterThan(0)
-      expect(paths.detail.length).toBeLessThanOrEqual(3)
+      // Contract exception for bloom (see plant-parts.ts PartPaths.detail
+      // doc): one valley separator line PER petal/valley, not the generic
+      // leaf/pot cap of 3.
+      expect(paths.detail.length, "bloom valley line count == petalCount").toBe(input.petalCount)
       for (let i = 0; i < paths.detail.length; i += 1) {
         assertOpenStroke(paths.detail[i], `bloom.detail[${i}]`)
       }

@@ -39,6 +39,8 @@ playwright-report/
 /artifacts/flower-battle/*
 !/artifacts/flower-battle/plant-baseline/
 !/artifacts/flower-battle/plant-after/
+!/artifacts/flower-battle/plant-art/
+!/artifacts/flower-battle/plant-art-v-grok/
 !/artifacts/flower-battle/egg-proportion/
 !/artifacts/flower-battle/plant-baseline-skeleton/
 !/artifacts/flower-battle/scenery-at-style/

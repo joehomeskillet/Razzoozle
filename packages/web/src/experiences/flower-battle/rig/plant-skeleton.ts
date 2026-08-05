@@ -160,32 +160,48 @@ function buildBranchTree(rng: () => number, branchiness: number): BlueprintBranc
   }
   return nodes
 }
+// Leaves alternate strictly left/right along the stem (no same-side clumps)
+// and sit in this vertical band (fraction of the BRANCH's own full-grown
+// path) so they read as a staggered rhythm instead of a bunch around the
+// branch's middle.
+const LEAF_RHYTHM_MIN_FRAC = 0.3
+const LEAF_RHYTHM_MAX_FRAC = 0.85
 /**
  * Leaves for one branch: `birthGrowth` follows the "attach point already stable" rule too, keyed to
- * each leaf's own `heightFrac`. Scale/|angle| get an index offset so no two leaves ever tie; sides
- * are forced to include both a repeat and a switch once there are 3+ leaves.
+ * each leaf's own `heightFrac`. Scale/|angle| get an index offset so no two leaves ever tie. The main
+ * stem additionally gets 1-2 "sprout" leaves low on its own path, below the rhythm band — it is the
+ * only branch whose birthGrowth starts at 0, so it is the only one that can carry leaves this early
+ * (Wachstums-Arc: stage 2 already reads as a soft shoot with its first mini-leaves, not a bare stick).
  */
 function buildLeaves(node: BlueprintBranch, rng: () => number, ids: { n: number }): BlueprintLeaf[] {
-  const count = 2 + Math.floor(rng() * 4)
+  const sproutCount = node.depth === 0 ? 1 + Math.floor(rng() * 2) : 0
+  const rhythmCount = 2 + Math.floor(rng() * 3)
   const scaleBase = 0.4 + rng() * 0.15
   const angleBase = 0.3 + rng() * 0.3
-  const heightJitter = rng() * 0.1
-  const sides: (-1 | 1)[] = []
-  for (let j = 0; j < count; j++) sides.push(rng() < 0.5 ? -1 : 1)
-  if (count >= 3) {
-    if (sides.every((s) => s === sides[0])) sides[count - 1] = sides[0] === 1 ? -1 : 1
-    else if (sides.every((s, i) => i === 0 || s !== sides[i - 1])) sides[Math.floor(count / 2)] = sides[Math.floor(count / 2) - 1]
-  }
+  const spacingJitter = 0.05 + rng() * 0.06
+  const angleJitter = 0.05 + rng() * 0.08
+  let side: -1 | 1 = rng() < 0.5 ? -1 : 1
   const leaves: BlueprintLeaf[] = []
-  for (let j = 0; j < count; j++) {
-    const heightFrac = clamp01((j + 1) / (count + 1) + heightJitter)
+  const bandSpan = LEAF_RHYTHM_MAX_FRAC - LEAF_RHYTHM_MIN_FRAC
+  for (let j = 0; j < sproutCount + rhythmCount; j++) {
+    let heightFrac: number
+    if (j < sproutCount) {
+      heightFrac = clamp01(0.1 + j * 0.06 + rng() * 0.035)
+    } else {
+      const k = j - sproutCount
+      const evenFrac = rhythmCount === 1 ? 0.5 : k / (rhythmCount - 1)
+      heightFrac = clamp01(LEAF_RHYTHM_MIN_FRAC + bandSpan * evenFrac + (rng() - 0.5) * spacingJitter)
+    }
     const birthGrowth = Math.min(0.97, Math.max(0.15, node.birthGrowth + heightFrac * node.span + 0.03))
     leaves.push({
       id: `leaf-${ids.n++}`, branchIndex: node.index, heightFrac,
       scale: Math.min(0.95, scaleBase + (j % 6) * 0.055),
-      angle: sides[j] * Math.min(1.1, angleBase + (j % 6) * 0.09),
-      side: sides[j], birthGrowth,
+      // 1.3 rad is a defensive ceiling, never actually reached by base+j*step+jitter — a leaf that
+      // DID hit a shared cap would tie |angle| with another leaf and fail the no-tie rule below.
+      angle: side * Math.min(1.3, angleBase + (j % 6) * 0.09 + rng() * angleJitter),
+      side, birthGrowth,
     })
+    side = (-side) as -1 | 1
   }
   return leaves
 }

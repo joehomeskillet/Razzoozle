@@ -1267,6 +1267,15 @@ function darkenColor(color: number, factor: number): number {
   return (red << 16) | (green << 8) | blue
 }
 
+/** Lighten a Pixi 0xRRGGBB color by blending each channel toward white.
+ *  `factor` in (0, 1); higher = lighter. Mirror of darkenColor above. */
+function lightenColor(color: number, factor: number): number {
+  const red = Math.round(((color >> 16) & 0xff) + (255 - ((color >> 16) & 0xff)) * factor)
+  const green = Math.round(((color >> 8) & 0xff) + (255 - ((color >> 8) & 0xff)) * factor)
+  const blue = Math.round((color & 0xff) + (255 - (color & 0xff)) * factor)
+  return (red << 16) | (green << 8) | blue
+}
+
 export function syncPlotSoil(
   plotsLayer: Container,
   anchors: readonly PlotAnchor[],
@@ -1305,13 +1314,24 @@ export function syncPlotSoil(
       const rand = new Graphics()
       rand.label = `soil-rand-${anchor.index}`
       rand.ellipse(0, potFootY, targetW * 0.48, scaledH * 0.16)
-      rand.fill({ color: darkenColor(edgeColor, 0.55) })
+      // Soft, light earth mound (alpha ≤ 0.15) — NOT a hard dark disc, or
+      // it stacks with the view's own soft pot shadow and reads as two
+      // shadows ("saucer + straw plate"). Geometry pinned by tests.
+      rand.fill({ color: lightenColor(edgeColor, 0.5), alpha: 0.15 })
       holder.addChild(rand)
 
       const sprite = new Sprite(soilTexture)
       sprite.label = `soil-sprite-${anchor.index}`
       sprite.anchor.set(0.5, 0.85)
       sprite.scale.set(scale)
+      // Same pot-foot re-anchor as the `rand`/`contact` siblings above/below
+      // (ecc956453 / e4a0ebf24) -- missed here originally, so the mound
+      // texture itself stayed at the old rim-height position (anchor.y),
+      // reading as a second, wider "hat-brim" bell stacked above the pot's
+      // own (correctly narrow) rim instead of the ground the pot's foot
+      // sits in. Owner-reported "topf spiegelverkehrt" (pixel hit-test:
+      // soil-sprite bounds sat at rim height, not potFootY).
+      sprite.position.set(0, potFootY)
       holder.addChild(sprite)
 
       // Kontaktschatten: narrow, low-alpha contact cue at the pot FOOT
@@ -1319,7 +1339,11 @@ export function syncPlotSoil(
       const contact = new Graphics()
       contact.label = `soil-contact-${anchor.index}`
       contact.ellipse(0, potFootY, 28, 7)
-      contact.fill({ color: darkenColor(edgeColor, 0.4), alpha: 0.22 })
+      // Softened (was alpha 0.22): at full strength this dark, narrow disc
+      // reads as a second competing "hole" ring nested inside the wide
+      // light Beet-Rand above -- exactly the multi-ellipse stacking the
+      // Beet-Rand softening pass was meant to end.
+      contact.fill({ color: darkenColor(edgeColor, 0.4), alpha: 0.14 })
       holder.addChild(contact)
 
       // Soft team-tint lip above the mound
@@ -1335,17 +1359,23 @@ export function syncPlotSoil(
       // pot-foot re-anchor as the soilTexture `rand` path — y was 14 (near
       // rim) and wider than the pot, which hat-brimmed the hanging pot.
       mound.ellipse(0, potFootY, 84, 33)
-      mound.fill({ color: darkenColor(edgeColor, 0.55) })
+      // Same softening as the soilTexture `rand` path: soft light mound
+      // (alpha ≤ 0.15), never a hard dark disc doubling the pot shadow.
+      mound.fill({ color: lightenColor(edgeColor, 0.5), alpha: 0.15 })
+      // Fusion-Finding follow-up: this visible-soil disc used to fill
+      // fully opaque (no alpha) -- the one hard-edged shape the Beet-Rand
+      // softening pass above missed. Same light/transparent treatment now.
       mound.ellipse(0, 10, 78, 30)
-      mound.fill({ color: edgeColor })
+      mound.fill({ color: lightenColor(edgeColor, 0.5), alpha: 0.15 })
       mound.ellipse(0, 0, 68, 24)
       mound.fill({ color: soilColor })
       mound.ellipse(0, -6, 44, 11)
       mound.fill({ color: tint, alpha: 0.5 })
       // Kontaktschatten: narrow, low-alpha contact cue at the pot FOOT
       // (holder-local y = potFootY), not the plant-root/rim anchor.
+      // Softened (was alpha 0.22) -- same dedupe as the soilTexture branch.
       mound.ellipse(0, potFootY, 26, 7)
-      mound.fill({ color: darkenColor(soilColor, 0.45), alpha: 0.22 })
+      mound.fill({ color: darkenColor(soilColor, 0.45), alpha: 0.14 })
       holder.addChild(mound)
     }
 
@@ -1357,5 +1387,30 @@ export function syncPlotSoil(
       holder.addChild(circle)
     }
     plotsLayer.addChild(holder)
+  }
+}
+
+/**
+ * Team plot marker (the `soil-tint-N` disc + its `plot-frame-N` ring — one
+ * visual unit, same position/size, drawn right at rim height) must follow
+ * the pot's own visibility (SkeletonPlantView.updatePotVisibility gates
+ * pot/shadow/soil contact on `growthStage > 0`) — before that,
+ * `syncPlotSoil`'s neutral earth mound/sprite is fine to read as the
+ * scenery's flat garden-bed plate, but the team-colored disc (or, with the
+ * disc hidden, the bare ring around where it was) reads as a stray floating
+ * marker with no pot around it. Call once per team whenever growth stage
+ * changes (cheap `.visible` flip, no redraw) — `syncPlotSoil` itself only
+ * re-runs on team-count change.
+ */
+export function setPlotTeamMarkerVisible(
+  plotsLayer: Container,
+  index: number,
+  visible: boolean,
+): void {
+  const holder = plotsLayer.children.find((child) => child.label === `soil-plot-${index}`)
+  if (!holder) return
+  for (const markerLabel of [`soil-tint-${index}`, `plot-frame-${index}`]) {
+    const marker = holder.children.find((child) => child.label === markerLabel)
+    if (marker) marker.visible = visible
   }
 }

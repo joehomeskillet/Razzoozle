@@ -49,6 +49,7 @@ import {
   createGardenLayers,
   LAYER_LABELS,
   layoutSkyForVisibleRect,
+  setPlotTeamMarkerVisible,
   syncPlotSoil,
   type GardenLayerSet,
   type LayerAssets,
@@ -845,6 +846,10 @@ export function createGardenScene(
         const nextGrowth = team?.growthStage ?? 0
         const prevGrowth = plant.getGrowthStage()
         plant.setGrowthStage(nextGrowth)
+        // Team-tinted plot marker follows the pot's own visibility gate
+        // (SkeletonPlantView.updatePotVisibility: growthStage > 0) so it
+        // never floats alone before the pot/stem exist.
+        setPlotTeamMarkerVisible(layers.plots, i, nextGrowth > 0)
         // WP-PUFF wiring: fire the smoke+spark burst only on a REAL stage
         // change (never on every snapshot). Full intensity (1.0) on a
         // macro-stage change (plantMacroStageForGrowth flips) or on the

@@ -475,3 +475,54 @@ describe("buildPlantSkeleton — invalid numeric inputs", () => {
     }
   })
 })
+
+describe("buildPlantSkeleton — leaf rhythm (alternating)", () => {
+  it("shows 1-2 leaf sockets on the main stem by growth 0.2 (stage 2 sprout)", () => {
+    for (let seed = 1; seed <= 30; seed += 1) {
+      const skeleton = buildPlantSkeleton({ seed, growth: 0.2 })
+      const mainLeaves = skeleton.sockets.filter(
+        (s) => s.kind === "leaf" && s.branchIndex === 0,
+      )
+      expect(mainLeaves.length).toBeGreaterThanOrEqual(1)
+      expect(mainLeaves.length).toBeLessThanOrEqual(2)
+    }
+  })
+
+  it("alternates leaf sides strictly along the main stem", () => {
+    let seedsWithEnoughLeaves = 0
+    for (let seed = 0; seed < 40; seed += 1) {
+      const skeleton = buildPlantSkeleton({ seed, growth: 1, branchiness: 1 })
+      const mainLeaves = skeleton.sockets
+        .filter((s) => s.kind === "leaf" && s.branchIndex === 0)
+        .slice()
+        .sort((a, b) => a.y - b.y)
+      if (mainLeaves.length < 2) continue
+      seedsWithEnoughLeaves += 1
+      for (let i = 1; i < mainLeaves.length; i += 1) {
+        expect(mainLeaves[i].side).not.toBe(mainLeaves[i - 1].side)
+      }
+    }
+    expect(seedsWithEnoughLeaves).toBeGreaterThanOrEqual(1)
+  })
+
+  it("keeps main-stem rhythm leaves broadly within the 30-85% height band", () => {
+    let checkedLeaves = 0
+    for (let seed = 0; seed < 40; seed += 1) {
+      const skeleton = buildPlantSkeleton({ seed, growth: 1, branchiness: 1 })
+      const mainLeaves = skeleton.sockets
+        .filter((s) => s.kind === "leaf" && s.branchIndex === 0)
+        .slice()
+        .sort((a, b) => a.y - b.y)
+      // Exclude lowest up to 2 entries (sprout leaves) when more than 2 total.
+      const rhythmLeaves =
+        mainLeaves.length > 2 ? mainLeaves.slice(Math.min(2, mainLeaves.length)) : []
+      for (const leaf of rhythmLeaves) {
+        const frac = leaf.y / skeleton.height
+        expect(frac).toBeGreaterThanOrEqual(0.2)
+        expect(frac).toBeLessThanOrEqual(0.95)
+        checkedLeaves += 1
+      }
+    }
+    expect(checkedLeaves).toBeGreaterThanOrEqual(1)
+  })
+})
