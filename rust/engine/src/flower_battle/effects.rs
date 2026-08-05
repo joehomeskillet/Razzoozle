@@ -63,6 +63,13 @@ pub struct QuestionGrowthResult {
     pub round_growth: u8,
     /// `true` exactly once per team per Autumn season.
     pub autumn_reward_eligible: bool,
+    /// `true` exactly once per team per Spring season (WP-SEASON-1E, SDD §5
+    /// Schritt 4). Caller inserts `team_id` into `season.spring_bonus_granted`.
+    pub spring_bonus_applied: bool,
+    /// `true` when a positive Winter delta was suppressed this round
+    /// (WP-SEASON-1E, SDD §5 Schritt 6) — caller calls
+    /// [`super::season::accumulate_dormant_growth`] for `team_id`.
+    pub winter_dormant_suppressed: bool,
 }
 
 /// Errors from [`apply_effects`] (non-idempotent failures).
@@ -307,6 +314,8 @@ pub fn apply_question_growth(
         return QuestionGrowthResult {
             round_growth: 0,
             autumn_reward_eligible: false,
+            spring_bonus_applied: false,
+            winter_dormant_suppressed: false,
         };
     }
 
@@ -348,6 +357,32 @@ pub fn apply_question_growth(
         }
     }
 
+    let season_mechanically_active =
+        matches!(season.mode, SeasonMode::Balanced | SeasonMode::Chaotic);
+
+    // SDD §5 Schritt 4/6 — Spring bonus / Winter dormancy. Deliberately BEFORE
+    // Locust and BEFORE weather (see comment above): uses the Sunbeam+Acid-rain
+    // delta only, matching "Delta nach Schritt 2-3" literally.
+    let mut spring_bonus_applied = false;
+    let mut winter_dormant_suppressed = false;
+    if season_mechanically_active {
+        if season.current == SeasonKind::Spring
+            && base_growth >= 1
+            && !season.spring_bonus_granted.contains(team_id)
+        {
+            positive_modifiers += 1;
+            spring_bonus_applied = true;
+        }
+        let delta_after_sunbeam_and_acid = positive_growth - negative_modifiers;
+        if season.current == SeasonKind::Winter
+            && delta_after_sunbeam_and_acid > 0
+            && !consume_sunbeam
+        {
+            negative_modifiers += 1;
+            winter_dormant_suppressed = true;
+        }
+    }
+
     // Locust swarm: this question's growth contribution is zeroed outright
     // (not reduced like acid rain), then the swarm is consumed — it targets
     // exactly one question. Umbrella blocks it at the same site, same shield,
@@ -362,9 +397,6 @@ pub fn apply_question_growth(
             consume_locust = true;
         }
     }
-
-    let season_mechanically_active =
-        matches!(season.mode, SeasonMode::Balanced | SeasonMode::Chaotic);
 
     if season_mechanically_active {
         if let Some(weather) = season.active_weather {
@@ -428,6 +460,8 @@ pub fn apply_question_growth(
     QuestionGrowthResult {
         round_growth: round,
         autumn_reward_eligible,
+        spring_bonus_applied,
+        winter_dormant_suppressed,
     }
 }
 
@@ -467,6 +501,40 @@ fn tick_umbrella(state: &mut EffectsState, team_id: &str) {
 /// Mark victory resolved — further [`apply_effects`] / growth ticks are guarded.
 pub fn mark_victory_resolved(state: &mut EffectsState) {
     state.victory_resolved = true;
+}
+
+/// SDD §5 Schritt 11 — Finale ("Fruehlingserwachen") one-shot application of
+/// each team's accumulated Winter `dormant_growth`, via the same
+/// [`apply_growth_pipeline`] bracket (`positive_modifiers = dormant_growth[team]`,
+/// no special path). Idempotent via `finale_dormant_applied`; inert outside
+/// `SeasonMode::Balanced`/`Chaotic` — same gating pattern as everywhere else in
+/// this file (dormant_growth can only be non-zero under those modes anyway,
+/// this guard just makes the no-op explicit and defensive).
+pub fn apply_finale_dormant_growth(state: &mut EffectsState, season: &mut SeasonState) {
+    if season.finale_dormant_applied {
+        return;
+    }
+    if !matches!(season.mode, SeasonMode::Balanced | SeasonMode::Chaotic) {
+        return;
+    }
+    let total = season.schedule.total_scored_rounds;
+    if total == 0 || season.completed_eligible_scored_round_ordinal < total {
+        return;
+    }
+
+    let team_ids: Vec<String> = season.dormant_growth.keys().cloned().collect();
+    for team_id in team_ids {
+        let amount = i32::from(season.dormant_growth.get(&team_id).copied().unwrap_or(0));
+        if amount == 0 {
+            continue;
+        }
+        let round = apply_growth_pipeline(0, amount, 0, state.max_growth_stage);
+        let next = state.stage_of(&team_id).saturating_add(round);
+        state.set_stage(&team_id, next);
+    }
+
+    season.finale_dormant_applied = true;
+    season.current = SeasonKind::Finale;
 }
 
 #[cfg(test)]
