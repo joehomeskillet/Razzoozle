@@ -1317,7 +1317,11 @@ export function syncPlotSoil(
       const contact = new Graphics()
       contact.label = `soil-contact-${anchor.index}`
       contact.ellipse(0, potFootY, 28, 7)
-      contact.fill({ color: darkenColor(edgeColor, 0.4), alpha: 0.22 })
+      // Softened (was alpha 0.22): at full strength this dark, narrow disc
+      // reads as a second competing "hole" ring nested inside the wide
+      // light Beet-Rand above -- exactly the multi-ellipse stacking the
+      // Beet-Rand softening pass was meant to end.
+      contact.fill({ color: darkenColor(edgeColor, 0.4), alpha: 0.14 })
       holder.addChild(contact)
 
       // Soft team-tint lip above the mound
@@ -1336,16 +1340,20 @@ export function syncPlotSoil(
       // Same softening as the soilTexture `rand` path: soft light mound
       // (alpha ≤ 0.15), never a hard dark disc doubling the pot shadow.
       mound.fill({ color: lightenColor(edgeColor, 0.5), alpha: 0.15 })
+      // Fusion-Finding follow-up: this visible-soil disc used to fill
+      // fully opaque (no alpha) -- the one hard-edged shape the Beet-Rand
+      // softening pass above missed. Same light/transparent treatment now.
       mound.ellipse(0, 10, 78, 30)
-      mound.fill({ color: edgeColor })
+      mound.fill({ color: lightenColor(edgeColor, 0.5), alpha: 0.15 })
       mound.ellipse(0, 0, 68, 24)
       mound.fill({ color: soilColor })
       mound.ellipse(0, -6, 44, 11)
       mound.fill({ color: tint, alpha: 0.5 })
       // Kontaktschatten: narrow, low-alpha contact cue at the pot FOOT
       // (holder-local y = potFootY), not the plant-root/rim anchor.
+      // Softened (was alpha 0.22) -- same dedupe as the soilTexture branch.
       mound.ellipse(0, potFootY, 26, 7)
-      mound.fill({ color: darkenColor(soilColor, 0.45), alpha: 0.22 })
+      mound.fill({ color: darkenColor(soilColor, 0.45), alpha: 0.14 })
       holder.addChild(mound)
     }
 

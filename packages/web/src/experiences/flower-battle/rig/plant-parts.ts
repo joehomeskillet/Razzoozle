@@ -249,15 +249,22 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
   }
   const fill = smoothClosedLoop(points)
 
+  // Petal shade lives OUTSIDE the center disc (rule: max one shadow shape,
+  // and it must not underlap the center — an inner point closer to the
+  // origin than centerR draws a spike from behind the disc outward, the
+  // "dark drip" artifact under the bloom's middle). shadeInnerFrac (0.8)
+  // keeps a visible gap past CENTER_RADIUS_FRAC (0.28) so the wedge reads
+  // as its own accent, never touching/leaking from under the center disc.
+  const CENTER_RADIUS_FRAC = 0.28
   const shadeAngle = lobes[0].angleJitter + Math.PI
   const shadeR = tipBase * 0.55
+  const shadeInnerFrac = 0.8
   const shade = smoothClosedLoop([
-    { x: Math.sin(shadeAngle - 0.35) * shadeR * 0.3, y: Math.cos(shadeAngle - 0.35) * shadeR * 0.3 },
+    { x: Math.sin(shadeAngle - 0.35) * shadeR * shadeInnerFrac, y: Math.cos(shadeAngle - 0.35) * shadeR * shadeInnerFrac },
     { x: Math.sin(shadeAngle) * shadeR, y: Math.cos(shadeAngle) * shadeR },
-    { x: Math.sin(shadeAngle + 0.35) * shadeR * 0.3, y: Math.cos(shadeAngle + 0.35) * shadeR * 0.3 },
+    { x: Math.sin(shadeAngle + 0.35) * shadeR * shadeInnerFrac, y: Math.cos(shadeAngle + 0.35) * shadeR * shadeInnerFrac },
   ])
 
-  const CENTER_RADIUS_FRAC = 0.28
   const centerR = tipBase * CENTER_RADIUS_FRAC
   const centerPts: Vec2[] = []
   for (let i = 0; i < 8; i++) {

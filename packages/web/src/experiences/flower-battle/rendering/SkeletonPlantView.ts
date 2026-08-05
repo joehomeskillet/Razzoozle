@@ -27,14 +27,19 @@ const DEFAULT_MAX_HEIGHT = 480
 const POT_WIDTH_RATIO = 0.33
 const POT_HEIGHT_RATIO = 0.78
 const POT_INSERTION_PX = 6 // stem sinks slightly into the pot rim
-const LEAF_LENGTH_RATIO = 0.18
-// Bloom diameter = 2 * maxHeight * BLOOM_RADIUS_RATIO ≈ maxHeight / 1.56 —
-// stem:bloom lands in the 1.2–1.8:1 target band, centered near ~1.5:1.
-const BLOOM_RADIUS_RATIO = 0.32
+const LEAF_LENGTH_RATIO = 0.22
+const LEAF_ANGLE_SPLAY = 1.15 // widen leaf attach angle so bases clear the stem/bloom silhouette
+// Bloom size is derived from each bloom's OWN visible stem length (pot rim
+// -> attach point, i.e. the socket's y in drawBlooms), NOT the fixed
+// maxHeight config — a short/young stem must not carry a maxHeight-sized
+// bloom (that's how the bloom used to "eat" the plant). diameter = stemLen /
+// STEM_TO_BLOOM_DIAMETER_RATIO, landing stem:bloom in the 1.2–1.8:1 target
+// band, centered at 1.5:1 for a fully-grown main-stem bloom.
+const STEM_TO_BLOOM_DIAMETER_RATIO = 1.5
 const STEM_MIN_WIDTH_PX = 1
-// Rule 3: stem must read as 1/6–1/10 of bloom diameter. Bloom diameter
-// = 2 * maxHeight * BLOOM_RADIUS_RATIO; 1.2× preserves the skeleton sizing
-// with a light visual boost.
+// Rule 3: stem must read as 1/6–1/10 of bloom diameter. Bloom diameter is
+// now stem-length-relative (see STEM_TO_BLOOM_DIAMETER_RATIO above); 1.2×
+// preserves the skeleton sizing with a light visual boost.
 const STEM_WIDTH_MULTIPLIER = 1.2
 // Rule 1: contour 5–8% of object width, constant (NOT scaled by part
 // thickness) so thin stem and big bloom both read at the same px.
@@ -152,12 +157,13 @@ function deriveShadeColor(fillColor: number): number {
   return hslToRgb((h + 7.5 / 360 + 1) % 1, Math.min(1, s + 0.125), Math.max(0, l - 0.20))
 }
 
-/** Flat, lighter "pollen disc" for the bloom center — same hue as the
- *  petal fill (not hue-shifted like the cel-shade), desaturated and
- *  lightened so the middle reads as a highlight, not more red. */
+/** Flat, only-slightly-lighter "pollen disc" for the bloom center — same
+ *  hue AND saturation as the petal fill (not hue-shifted like the
+ *  cel-shade, not desaturated either), just a touch lighter so the middle
+ *  reads as a soft accent instead of a near-white golf ball. */
 function deriveCenterColor(fillColor: number): number {
   const { h, s, l } = rgbToHsl(fillColor)
-  return hslToRgb(h, Math.max(0, s - 0.2), Math.min(0.92, l + 0.32))
+  return hslToRgb(h, s, Math.min(1, l + 0.12))
 }
 
 /** Draws one `plant-parts` shape: fill, cel-shade, contour, optional detail lines. */
@@ -461,12 +467,19 @@ export class SkeletonPlantView {
       const heightFrac = skeleton.height > 0
         ? Math.min(1, Math.max(0, socket.y / skeleton.height))
         : 0
-      const sizeFactor = 1.3 - 0.6 * heightFrac
+      // Rule-3-ish floor: a shallower falloff (0.85..1.2 vs. the old
+      // 0.7..1.3) so leaves near the tip -- often the ONLY leaf visible at
+      // low growth stages -- stay big enough to read as a leaf instead of
+      // camouflaging into the stem/bloom silhouette.
+      const sizeFactor = 1.2 - 0.35 * heightFrac
       const length = baseLength * sizeFactor
       const target = socket.side === -1 ? this.backLeavesGfx : this.frontLeavesGfx
       const paths = buildLeafPath({ length, seed: derivePartSeed(this.seed, socket.id) })
+      // Splay leaves out from the stem centerline a bit more (x1.15) so
+      // their base doesn't sit flush against the stem/bloom contour.
       const transform: PartTransform = {
-        attachX: socket.x, attachY: socket.y, angle: socket.angle, scale: socket.scale,
+        attachX: socket.x, attachY: socket.y,
+        angle: socket.angle * LEAF_ANGLE_SPLAY, scale: socket.scale,
       }
       drawPart(target, paths, transform, this.palette.leaf, this.palette.ink)
     }
@@ -474,9 +487,15 @@ export class SkeletonPlantView {
 
   private drawBlooms(skeleton: PlantSkeleton): void {
     this.bloomsGfx.clear()
-    const radius = this.maxHeight * BLOOM_RADIUS_RATIO
     for (const socket of skeleton.sockets) {
       if (socket.kind !== "bloom") continue
+      // socket.y IS the visible stem length for this specific bloom (pot
+      // rim at y=0 -> this attach point) -- a side-branch bloom's shorter
+      // branch naturally yields a smaller radius here, on top of its own
+      // (smaller) socket.scale below, so secondary blooms stagger down
+      // without any extra bookkeeping.
+      const stemLength = Math.max(1, socket.y)
+      const radius = stemLength / (2 * STEM_TO_BLOOM_DIAMETER_RATIO)
       const petalRng = createSeededRandom(derivePartSeed(this.seed, `${socket.id}:petals`))
       const petalCount = 5 + Math.floor(petalRng() * 3)
       const paths = buildBloomPath({
