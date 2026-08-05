@@ -179,6 +179,14 @@
       "content": "Inhalte",
       "school": "Schule",
       "system": "System"
+    },
+    "adminMenu": {
+      "label": "Verwaltung",
+      "sections": {
+        "content": "Inhalte",
+        "school": "Schule",
+        "system": "System"
+      }
     }
   },
   "dev": {
@@ -622,6 +630,8 @@
     "klassenModeNeedsClass": "Bitte wähle eine Klasse aus",
     "intro": "Wähle ein Quiz und starte ein Spiel.",
     "optionsTitle": "Spieloptionen",
+    "applyOptions": "Optionen übernehmen",
+    "optionsActivateHint": "Einstellungen werden beim Klick auf „Spiel starten“ aktiv.",
     "teamAssignment": {
       "label": "Team-Zuordnung",
       "self": "Selbst wählen",
@@ -1145,5 +1155,11 @@
     "teamSetupIncomplete": "Für diesen Modus werden mindestens zwei Teams empfohlen. Die aktuelle Team-Aufteilung ist unvollständig.",
     "confirmAnyway": "Trotzdem starten",
     "unscoredFiltered": "Einige Fragen werden in diesem Modus übersprungen."
+  },
+  "cap": {
+    "title": "Teilnehmer-Limit",
+    "subtitle": "Maximale Anzahl gleichzeitiger Spieler in der Session",
+    "unlimited": "Unbegrenzt",
+    "custom": "Benutzerdefiniert"
   }
 }

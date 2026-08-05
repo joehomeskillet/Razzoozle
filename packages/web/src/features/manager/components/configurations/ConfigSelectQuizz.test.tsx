@@ -523,3 +523,96 @@ describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", 
     })
   })
 })
+
+describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.md, WP-1159)", () => {
+  it("fixes the label-shows-its-own-option-value bug: the row label is the scoring title, not the speed option text", () => {
+    const html = renderPlay()
+    const panelIndex = html.indexOf('data-testid="play-options-panel"')
+    const panelHtml = html.slice(panelIndex)
+
+    const rowStart = panelHtml.indexOf('id="play-scoring-mode-label"')
+    const controlStart = panelHtml.indexOf('data-testid="play-scoring-mode"')
+    expect(rowStart).toBeGreaterThan(-1)
+    expect(controlStart).toBeGreaterThan(rowStart)
+
+    const rowLabelHtml = panelHtml.slice(rowStart, controlStart)
+    // The row's own label text must be the scoring title, never the raw
+    // speed-option key (that was the bug: the field showed its own label
+    // as its value).
+    expect(rowLabelHtml).toContain("manager:gameMode.scoringTitle")
+    expect(rowLabelHtml).not.toContain("manager:gameMode.speedMode")
+
+    // The "speed" RADIO OPTION itself still legitimately carries the
+    // speedMode key as its option label (design.md: no new i18n key needed).
+    const controlHtml = panelHtml.slice(controlStart)
+    expect(controlHtml).toContain("manager:gameMode.speedMode")
+    expect(controlHtml).toContain("manager:gameMode.accuracyMode")
+  })
+
+  it("renders Gauge/Sparkles/Users icons on the scoring, experience and team rows", () => {
+    const html = renderPlay()
+    const panelHtml = html.slice(html.indexOf('data-testid="play-options-panel"'))
+
+    expect(panelHtml).toContain("lucide-gauge")
+    expect(panelHtml).toContain("lucide-sparkles")
+    expect(panelHtml).toContain("lucide-users")
+  })
+
+  it("converts the <=3-option scoring/team/klassen/endscreen selects into segmented radiogroups", () => {
+    const html = renderPlay()
+    const panelHtml = html.slice(html.indexOf('data-testid="play-options-panel"'))
+
+    for (const testid of [
+      "play-scoring-mode",
+      "play-team-mode",
+      "play-klassen-mode",
+      "endscreen-select",
+    ]) {
+      const tagMatch = new RegExp(
+        `<div[^>]*data-testid="${testid}"[^>]*>`,
+      ).exec(panelHtml)
+      expect(tagMatch?.[0]).toContain('role="radiogroup"')
+    }
+
+    // experienceMode has 4 catalog options — stays a native <select>.
+    expect(panelHtml).toMatch(
+      /<select[^>]*data-testid="experience-mode-select"/,
+    )
+  })
+
+  it("renders the dialog header icon and the 'settings apply on start' subtitle before the body", () => {
+    const html = renderPlay()
+    const panelStart = html.indexOf('data-testid="play-options-panel"')
+    const bodyStart = html.indexOf('class="grid grid-cols-1 gap-3"', panelStart)
+    const headerHtml = html.slice(panelStart, bodyStart)
+
+    expect(headerHtml).toContain("lucide-sliders-horizontal")
+    expect(headerHtml).toContain("manager:selectQuizz.optionsActivateHint")
+  })
+
+  it("renders a footer with a ghost Abbrechen and a primary Optionen-übernehmen action, wrapped in the ConfigKlassen footer shell", () => {
+    const html = renderPlay()
+
+    expect(html).toContain('data-testid="play-options-cancel-btn"')
+    expect(html).toContain('data-testid="play-options-apply-btn"')
+    expect(html).toContain("manager:selectQuizz.applyOptions")
+
+    const cancelIndex = html.indexOf('data-testid="play-options-cancel-btn"')
+    const applyIndex = html.indexOf('data-testid="play-options-apply-btn"')
+    expect(cancelIndex).toBeLessThan(applyIndex)
+
+    const wrapperOpen = html.lastIndexOf("<div", cancelIndex)
+    expect(html.slice(wrapperOpen, cancelIndex)).toContain(
+      "mt-6 flex justify-end gap-2",
+    )
+  })
+
+  it("keeps the options trigger addressable and collapsed before it is clicked open", () => {
+    const html = renderPlay()
+    const optionsButton =
+      /<button[^>]*data-testid="play-options-btn"[^>]*>/.exec(html)?.[0]
+
+    expect(optionsButton).toContain('aria-controls="play-options-panel"')
+    expect(optionsButton).toContain('aria-expanded="false"')
+  })
+})

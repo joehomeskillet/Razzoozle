@@ -243,8 +243,10 @@ export function createGardenAtmosphere(
     birdTextures: options.birdTextures ?? null,
     safeZones: options.safeZones ?? [],
     sunPosition: options.sunPosition ?? null,
-    // FU-R: wire bird drops into the egg controller.
-    eggDropper: (x, y) => eggs.spawn(x, y),
+    // FU-R: wire bird drops into the egg controller. FU-EGGPROP: the
+    // bird's own rendered width is threaded through so each egg is sized
+    // relative to the specific bird that dropped it.
+    eggDropper: (x, y, birdWidthPx) => eggs.spawn(x, y, birdWidthPx),
   })
   const particles = new GardenParticleController({
     seed,

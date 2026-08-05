@@ -179,6 +179,14 @@
       "content": "Contenido",
       "school": "Escuela",
       "system": "Sistema"
+    },
+    "adminMenu": {
+      "label": "Administración",
+      "sections": {
+        "content": "Contenido",
+        "school": "Escuela",
+        "system": "Sistema"
+      }
     }
   },
   "dev": {
@@ -622,6 +630,8 @@
     "klassenModeNeedsClass": "Por favor, elige una clase",
     "intro": "Elige un cuestionario y empieza una partida.",
     "optionsTitle": "Opciones del juego",
+    "applyOptions": "Aplicar opciones",
+    "optionsActivateHint": "Los ajustes se aplican al pulsar “Iniciar juego”.",
     "teamAssignment": {
       "label": "Asignación de equipo",
       "self": "Elegir uno mismo",
@@ -1145,5 +1155,11 @@
     "teamSetupIncomplete": "Este modo recomienda al menos dos equipos. La configuración actual de equipos está incompleta.",
     "confirmAnyway": "Iniciar de todos modos",
     "unscoredFiltered": "Algunas preguntas se omitirán en este modo."
+  },
+  "cap": {
+    "title": "Límite de participantes",
+    "subtitle": "Número máximo de jugadores simultáneos en la sesión",
+    "unlimited": "Ilimitado",
+    "custom": "Personalizado"
   }
 }

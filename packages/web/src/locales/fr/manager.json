@@ -179,6 +179,14 @@
       "content": "Contenu",
       "school": "École",
       "system": "Système"
+    },
+    "adminMenu": {
+      "label": "Administration",
+      "sections": {
+        "content": "Contenu",
+        "school": "École",
+        "system": "Système"
+      }
     }
   },
   "dev": {
@@ -281,7 +289,7 @@
     }
   },
   "theme": {
-"sounds": {
+    "sounds": {
       "slots": {
         "flowerFertilizer": "Son Engrais (Bataille des Fleurs)",
         "flowerSunbeam": "Son Rayon de Soleil (Bataille des Fleurs)",
@@ -622,6 +630,8 @@
     "klassenModeNeedsClass": "Choisis une classe",
     "intro": "Choisis un quiz et lance une partie.",
     "optionsTitle": "Options du jeu",
+    "applyOptions": "Appliquer les options",
+    "optionsActivateHint": "Les réglages prennent effet en cliquant sur « Démarrer la partie ».",
     "teamAssignment": {
       "label": "Attribution d'équipe",
       "self": "Choisir soi-même",
@@ -1145,5 +1155,11 @@
     "teamSetupIncomplete": "Ce mode recommande au moins deux équipes. La répartition actuelle des équipes est incomplète.",
     "confirmAnyway": "Démarrer quand même",
     "unscoredFiltered": "Certaines questions seront ignorées dans ce mode."
+  },
+  "cap": {
+    "title": "Limite de participants",
+    "subtitle": "Nombre maximal de joueurs simultanés dans la session",
+    "unlimited": "Illimité",
+    "custom": "Personnalisé"
   }
 }

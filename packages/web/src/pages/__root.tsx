@@ -27,14 +27,22 @@ const slotFromPath = (pathname: string): BackdropSlot => {
   return "auth"
 }
 
-const ThemedBackdrop = () => {
+// Presenter surfaces (beamer/TV): the projected game stage at /party/manager
+// and the kiosk /display routes. These get the star-brand backdrop in its
+// calmer "stage" dosage; the admin console (/manager/*) keeps the academy
+// default — it is a working surface, not a brand stage.
+const isStagePath = (pathname: string) =>
+  pathname.startsWith("/party/manager") || pathname.startsWith("/display")
+
+export const ThemedBackdrop = () => {
   const { theme } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
   // Theme not loaded yet → render the default backdrop so first paint matches.
   if (!theme) return <CreamBackdrop />
 
-  const cfg = theme.backgrounds?.animated?.[slotFromPath(pathname)]
+  const slot = slotFromPath(pathname)
+  const cfg = theme.backgrounds?.animated?.[slot]
   if (cfg?.type === "none") return null
 
   const safeCss = sanitizeAnimatedCss(theme.backgrounds?.animatedCss)
@@ -42,6 +50,8 @@ const ThemedBackdrop = () => {
   return (
     <>
       <CreamBackdrop
+        motif={slot === "auth" || isStagePath(pathname) ? "brand" : "academy"}
+        brandDensity={isStagePath(pathname) ? "stage" : "full"}
         speed={cfg?.speed}
         intensity={cfg?.intensity}
         iconCount={cfg?.iconCount}

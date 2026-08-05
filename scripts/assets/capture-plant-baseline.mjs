@@ -309,6 +309,9 @@ ${rows}
 \`contact-sheet.png\` — rows = growth stage (${STAGES.join("/")}), columns =
 team count (${TEAM_COUNTS.join("/")}).
 
+\`bird-frame.png\` — extra capture (teams=4 stage=8) taken after a bird sprite
+is visible in \`skyLifeForeground\`, so atmosphere birds appear in the set.
+
 ## Regenerate
 
 \`\`\`
@@ -340,6 +343,34 @@ async function main() {
         records.push(await captureCombo(page, baseUrl, teams, stage))
       }
     }
+
+    // Extra bird-visible frame (not part of the STAGES × TEAM_COUNTS grid).
+    // Atmosphere spawns its first bird 2.5–6s after bind; poll until one is
+    // visible in skyLifeForeground (label bird-N, sprite.visible === true).
+    console.log(`[capture-plant-baseline] capturing bird-frame (teams=4 stage=8)`)
+    await page.goto(`${baseUrl}/garden-preview.html?teams=4&stage=8`, { waitUntil: "load" })
+    await page.waitForFunction(() => window.__gardenPreviewReady === true, undefined, {
+      timeout: READY_TIMEOUT_MS,
+    })
+    await page.waitForFunction(
+      () => {
+        const scene = window.__gardenScene
+        const kids = scene?.layers?.skyLifeForeground?.children
+        if (!Array.isArray(kids)) return false
+        return kids.some(
+          (c) => typeof c.label === "string" && c.label.startsWith("bird-") && c.visible,
+        )
+      },
+      undefined,
+      { timeout: 20_000 },
+    )
+    await page.evaluate(() => {
+      const el = document.getElementById("status")
+      if (el) el.style.display = "none"
+    })
+    await page.locator("#garden").screenshot({ path: path.join(OUT_DIR, "bird-frame.png") })
+    console.log(`[capture-plant-baseline] bird-frame.png saved`)
+
     await page.close()
     await buildContactSheet(browser, records)
     const meta = {
@@ -351,7 +382,7 @@ async function main() {
     await writeManifest(records, meta)
     await writeReadme(records, meta)
     console.log(
-      `[capture-plant-baseline] done — ${records.length} screenshots + contact-sheet.png in ${path.relative(REPO_ROOT, OUT_DIR)}`,
+      `[capture-plant-baseline] done — ${records.length} screenshots + contact-sheet.png + bird-frame.png in ${path.relative(REPO_ROOT, OUT_DIR)}`,
     )
   } finally {
     if (browser) await browser.close()

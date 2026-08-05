@@ -31,5 +31,7 @@
   "removeLabelNamed": "Remove {{name}}",
   "copy": "Copy",
   "restartRequired": "Restart required",
-  "saving": "Saving..."
+  "saving": "Saving...",
+  "off": "Off",
+  "on": "On"
 }

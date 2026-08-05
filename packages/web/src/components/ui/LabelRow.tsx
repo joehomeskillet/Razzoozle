@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import type { LucideIcon } from "lucide-react"
 import { forwardRef, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import {
@@ -33,6 +34,8 @@ export interface LabelRowProps {
   className?: string
   /** Disable the control row. */
   disabled?: boolean
+  /** Optional 16px icon rendered before the label text (star-brand.md Dialog-Muster). */
+  icon?: LucideIcon
 }
 
 /**
@@ -59,6 +62,7 @@ const LabelRow = forwardRef<HTMLDivElement, LabelRowProps>(
       id,
       className,
       disabled,
+      icon: Icon,
     },
     ref
   ) => {
@@ -89,6 +93,12 @@ const LabelRow = forwardRef<HTMLDivElement, LabelRowProps>(
             disabled && "opacity-50"
           )}
         >
+          {Icon && (
+            <Icon
+              className="mt-0.5 size-4 shrink-0 text-[var(--ink-muted)]"
+              aria-hidden
+            />
+          )}
           {label}
           {restartBadge && (
             <SettingRowRestartBadge

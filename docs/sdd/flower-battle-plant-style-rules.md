@@ -102,3 +102,32 @@ aber **keine URLs oder wörtlichen Zitate** an. Die Regeln sind damit plausibel
 und in sich stimmig, aber nicht einzeln gegen eine Quelle nachprüfbar. Sie
 gelten hier als Arbeitsgrundlage, nicht als belegte Lehre — wenn eine Regel im
 Ergebnis schlecht aussieht, gewinnt das Auge.
+
+---
+
+## Korrekturen aus echten AT-Referenzen (Owner-Material, 2026-08-04 spät)
+
+Der Owner hat 14 echte Adventure-Time-Stills und -Hintergründe geliefert
+(`docs/attachments/2026-08-04/at-ref-*.{png,webp}`). Sie **korrigieren** die
+recherchierten Regeln in vier Punkten — bei Widerspruch gewinnen ab jetzt die
+Referenzen:
+
+1. **Konturstärke ist EBENEN-abhängig, nicht uniform.** Dicke Ink-Konturen
+   tragen nur Vordergrund-Elemente (Figuren, Requisiten, die Team-Pflanze).
+   Mittelgrund-Bäume: dünne dunkle Linie. Ferne Berge/Hügel/Wolken: dünne
+   Linie in einem **abgedunkelten Ton der eigenen Füllfarbe**, nie Schwarz.
+   Die bisherige 5–8-%-Regel gilt unverändert NUR für den Vordergrund.
+2. **Wolken:** weiß bis blass-lavendel, dünne gedämpfte Kontur
+   (grau-lavendel), bauschige Scallop-Form oder schmale Schlieren. Sparsam —
+   der Himmel ist eine große offene Fläche, Wolken sammeln sich am Horizont
+   oder treiben vereinzelt. NIE eine durchgehende Bank, nie dicke schwarze
+   Umrandung.
+3. **Sonne: In KEINER der 14 Referenzen existiert eine Sonne mit Strahlen.**
+   AT-Himmel sind sonnenlos oder zeigen höchstens eine schlichte Scheibe.
+   Unsere Sonne bleibt als Spiel-Anker (Sonnenpunkte!), aber als **einfache
+   Scheibe mit dünner Kontur — ohne Strahlenkranz.**
+4. **Palette:** Himmel satt cyan/blau (die „gedämpfte Pastell"-These der
+   Erstrecherche ist für den Himmel falsch), Hügel in gestaffelten flachen
+   Grüntönen mit je eigener Nuance und sparsamen Gras-Tick-Strichen, Berge
+   als schlichte Dreiecke in Mauve-Grau mit Schneekappe. Die Herbst-Referenz
+   (at-ref mit orangen Kronen) ist direkte Vorlage für die Season-Matrix.

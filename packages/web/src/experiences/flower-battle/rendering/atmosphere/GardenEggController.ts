@@ -9,18 +9,26 @@
  *   stageShatter  — shell fragments in flight
  *   stageYolk     — yolk splat + 1-2 mini dots
  *
- * Birds invoke `spawn(birdX, birdY)` and the controller routes the
- * rest: pick the closest plant anchor (when available) to derive the
- * `impactY` line, integrate gravity, shatter on contact, fade the
- * yolk.
+ * Birds invoke `spawn(birdX, birdY, birdWidthPx)` — the third param is
+ * the dropping bird's rendered width (logical px), so each egg's size is
+ * coupled to the specific bird that dropped it
+ * (`EGG_TO_BIRD_WIDTH_FRACTION` × bird width) instead of a fixed
+ * constant. The controller routes the rest: pick the closest plant anchor
+ * (when available) to derive the `impactY` line, integrate gravity,
+ * shatter on contact, fade the yolk.
  *
  * Determinism: all randomness flows through the injected `SeededRandom`
  * so the same seed always produces the same shatter.
  */
 
-import { Container, Sprite, Texture, TextureSource } from "pixi.js"
+import { Container, Sprite, type Texture } from "pixi.js"
 
-import { ATMOSPHERE_HEIGHT } from "./garden-atmosphere.constants"
+import {
+  EGG_TO_BIRD_WIDTH_FRACTION,
+  EGG_FALLBACK_BIRD_WIDTH_PX,
+  EGG_LEGACY_REFERENCE_WIDTH_PX,
+  ATMOSPHERE_HEIGHT,
+} from "./garden-atmosphere.constants"
 import {
   EGG_GRAVITY,
   EGG_IMPACT_Y_FRACTION,
@@ -33,6 +41,17 @@ import {
   EGG_YOLK_POOL_SIZE,
   PIECE_GRAVITY,
 } from "./garden-atmosphere.constants"
+import {
+  buildEggTexture,
+  buildMiniYolkTexture,
+  buildShardTexture,
+  buildYolkTexture,
+  EGG_BAKE_WIDTH,
+  SHARD_BAKE_OVERSAMPLE,
+  SHARD_VARIANTS,
+  YOLK_BAKE_OVERSAMPLE,
+  YOLK_TEXTURE_SEED,
+} from "./GardenEggTextures"
 import { createSeededRandom, type SeededRandom } from "./seededRandom"
 
 export interface GardenEggControllerOptions {
@@ -57,6 +76,9 @@ interface EggSlot {
   y: number
   vy: number
   impactY: number
+  /** Shard/yolk size multiplier for THIS specific egg (set per-spawn from
+   *  the dropping bird's width). */
+  scaleFactor: number
 }
 
 interface ShellSlot {
@@ -79,65 +101,6 @@ interface YolkSlot {
   isMini: boolean
 }
 
-const EGG_TEXTURE_SIZE = 18
-const EGG_TINT = 0xfff4ba
-const EGG_OUTLINE = 0x6b4423
-const YOLK_TINT = 0xf4a261
-const YOLK_OUTLINE = 0xd97a3a
-const YOLK_TEXTURE_SEED = 0xe995
-
-const YOLK_TINT_HEX = hexToCssColor(YOLK_TINT)
-const YOLK_OUTLINE_HEX = hexToCssColor(YOLK_OUTLINE)
-
-/**
- * FU-V (SHARD-V): three jagged zig-zag shell-shard variants baked once
- * per module. Each variant is a distinct 8-angle polygon with radii
- * sampled in [0.45 × maxR, 1.0 × maxR] so the outline is highly
- * irregular — NOT a square, NOT a clean diamond. Mulberry32 seeds
- * (0xa1, 0xa2, 0xa3) keep the variant outlines deterministic.
- *
- * Bake sizes match the FU-T "5× from original 4×4" target; the three
- * distinct sizes (18, 20, 22) also give the pool a small visible
- * baseline variety before any per-piece scale variance is applied.
- */
-const SHARD_VARIANT_COUNT = 3
-const SHARD_BAKE_SIZES = [18, 20, 22] as const
-const SHARD_TINTS = [0xfff4ba, 0xfff9d6, 0xffe6b3] as const
-const SHARD_OUTLINE_HEX = "#6b4423"
-const SHARD_ANGLE_COUNT = 8
-const SHARD_RADIUS_MIN_FRACTION = 0.45
-const SHARD_RADIUS_MAX_FRACTION = 1.0
-
-interface ShardVariant {
-  readonly size: number
-  readonly tint: number
-  readonly points: ReadonlyArray<readonly [number, number]>
-}
-
-const SHARD_VARIANTS: readonly ShardVariant[] = (() => {
-  const out: ShardVariant[] = []
-  for (let i = 0; i < SHARD_VARIANT_COUNT; i += 1) {
-    const rng = createSeededRandom(0xa1 + i)
-    const size = SHARD_BAKE_SIZES[i]!
-    const tint = SHARD_TINTS[i]!
-    const cx = size / 2
-    const cy = size / 2
-    const maxR = size / 2 - 1
-    const points: Array<readonly [number, number]> = []
-    for (let j = 0; j < SHARD_ANGLE_COUNT; j += 1) {
-      const baseTheta = (j / SHARD_ANGLE_COUNT) * Math.PI * 2
-      const jitter = rng.range(0, Math.PI / 8)
-      const theta = baseTheta + jitter
-      const r =
-        rng.range(SHARD_RADIUS_MIN_FRACTION, SHARD_RADIUS_MAX_FRACTION) *
-        maxR
-      points.push([cx + Math.cos(theta) * r, cy + Math.sin(theta) * r])
-    }
-    out.push({ size, tint, points })
-  }
-  return out
-})()
-
 /**
  * FU-V (SHARD-V): per-piece fade-duration jitter (±15 %) and per-piece
  * size-variance range (0.7× – 1.3×). Both sampled at shatter time so
@@ -147,22 +110,6 @@ const SHARD_VARIANTS: readonly ShardVariant[] = (() => {
  */
 const SHARD_FADE_DURATION_JITTER: readonly [number, number] = [0.85, 1.15]
 const SHARD_SCALE_RANGE: readonly [number, number] = [0.7, 1.3]
-
-/**
- * Test escape hatch from `scratchpad/followups/fu-s-brief.md`:
- * when running under the `node` vitest env (no `document` / Canvas2D),
- * the Canvas2D bake path is skipped and we synthesize the egg / shell /
- * yolk textures from a deterministic RGBA byte buffer. The byte buffer
- * path mirrors the Canvas2D output 1:1 (same fill, same stroke) so the
- * `sprite.width >= 6` / `alpha = 1` assertions in the test hold without
- * pulling a real DOM.
- */
-const SKIP_CANVAS_BAKE =
-  typeof (globalThis as { __gardenEggSkipCanvas?: boolean })
-    .__gardenEggSkipCanvas === "boolean"
-    ? (globalThis as { __gardenEggSkipCanvas?: boolean })
-        .__gardenEggSkipCanvas === true
-    : typeof document === "undefined"
 
 export class GardenEggController {
   private readonly rng: SeededRandom
@@ -202,8 +149,6 @@ export class GardenEggController {
       const sprite = new Sprite(eggTexture)
       sprite.label = `egg-${i}`
       sprite.anchor.set(0.5, 0.5)
-      // An 18×18 source at 1.5 scale renders as a visible 27×27 logical-pixel egg (FU-U: 3× original 6×6).
-      sprite.scale.set(1.5, 1.5)
       sprite.visible = false
       this.eggContainer.addChild(sprite)
       this.eggPool.push({
@@ -213,6 +158,7 @@ export class GardenEggController {
         y: 0,
         vy: 0,
         impactY: 0,
+        scaleFactor: 1,
       })
     }
     for (let i = 0; i < EGG_SHATTER_POOL_SIZE; i += 1) {
@@ -251,16 +197,23 @@ export class GardenEggController {
     }
   }
 
-  spawn(birdX: number, birdY: number): void {
+  spawn(
+    birdX: number,
+    birdY: number,
+    birdWidthPx: number = EGG_FALLBACK_BIRD_WIDTH_PX,
+  ): void {
     if (this.destroyed) return
     const slot = this.eggPool.find((s) => !s.active)
     if (!slot) return
     const impactY = this.resolveImpactY(birdX)
+    const eggWidthLogical = birdWidthPx * EGG_TO_BIRD_WIDTH_FRACTION
     slot.x = birdX
     slot.y = birdY
     slot.vy = 0
     slot.impactY = impactY
+    slot.scaleFactor = eggWidthLogical / EGG_LEGACY_REFERENCE_WIDTH_PX
     slot.sprite.position.set(birdX, birdY)
+    slot.sprite.scale.set(eggWidthLogical / EGG_BAKE_WIDTH)
     slot.sprite.alpha = 1
     slot.sprite.visible = true
     slot.active = true
@@ -280,7 +233,7 @@ export class GardenEggController {
       egg.y += egg.vy * frames
       egg.sprite.y = egg.y
       if (egg.y >= egg.impactY) {
-        this.triggerShatter(egg.x, egg.y, egg.impactY)
+        this.triggerShatter(egg.x, egg.y, egg.impactY, egg.scaleFactor)
         this.releaseEgg(egg)
       }
     }
@@ -374,7 +327,12 @@ export class GardenEggController {
     return best.y
   }
 
-  private triggerShatter(x: number, y: number, impactY: number): void {
+  private triggerShatter(
+    x: number,
+    y: number,
+    impactY: number,
+    scaleFactor: number,
+  ): void {
     const count = this.rng.rangeInt(
       EGG_SHATTER_PIECE_COUNT_RANGE[0],
       EGG_SHATTER_PIECE_COUNT_RANGE[1],
@@ -403,18 +361,25 @@ export class GardenEggController {
       // FU-V (SHARD-V): each piece draws a random shard variant so the
       // shatter looks like a mix of distinct zig-zag fragments rather
       // than 32 copies of the same polygon.
-      const variantIdx = this.rng.rangeInt(0, SHARD_VARIANT_COUNT - 1)
+      const variantIdx = this.rng.rangeInt(0, SHARD_VARIANTS.length - 1)
       slot.sprite.texture = this.shardTextures[variantIdx]!
       slot.sprite.position.set(x, y)
       slot.sprite.rotation = 0
       slot.sprite.alpha = 1
       slot.sprite.visible = true
       // FU-V (SHARD-V): widen per-piece scale to ±30 % (was [0.7, 1.0])
-      // so fragments visibly differ in size.
-      slot.sprite.scale.set(
-        this.rng.range(SHARD_SCALE_RANGE[0], SHARD_SCALE_RANGE[1]),
-        this.rng.range(SHARD_SCALE_RANGE[0], SHARD_SCALE_RANGE[1]),
-      )
+      // so fragments visibly differ in size. FU-EGGPROP: additionally
+      // coupled to the dropping bird via `scaleFactor / SHARD_BAKE_OVERSAMPLE`
+      // so a smaller (bird-coupled) egg produces proportionally smaller
+      // debris. Two independent `rng.range` draws keep the old x/y jitter
+      // behaviour (slightly non-square pieces).
+      const shardScaleX =
+        (this.rng.range(SHARD_SCALE_RANGE[0], SHARD_SCALE_RANGE[1]) * scaleFactor) /
+        SHARD_BAKE_OVERSAMPLE
+      const shardScaleY =
+        (this.rng.range(SHARD_SCALE_RANGE[0], SHARD_SCALE_RANGE[1]) * scaleFactor) /
+        SHARD_BAKE_OVERSAMPLE
+      slot.sprite.scale.set(shardScaleX, shardScaleY)
       slot.active = true
     }
     const main = this.yolkPool.find((s) => !s.active && !s.isMini)
@@ -426,7 +391,8 @@ export class GardenEggController {
       )
       main.sprite.position.set(x, y + 1)
       main.sprite.alpha = 0.9
-      main.sprite.scale.set(1, 1)
+      const yolkScale = scaleFactor / YOLK_BAKE_OVERSAMPLE
+      main.sprite.scale.set(yolkScale, yolkScale)
       main.sprite.visible = true
       main.active = true
     }
@@ -441,7 +407,10 @@ export class GardenEggController {
         y + this.rng.range(0, 2),
       )
       yolk.sprite.alpha = 0.85
-      yolk.sprite.scale.set(this.rng.range(0.6, 0.9), this.rng.range(0.6, 0.9))
+      yolk.sprite.scale.set(
+        (this.rng.range(0.6, 0.9) * scaleFactor) / YOLK_BAKE_OVERSAMPLE,
+        (this.rng.range(0.6, 0.9) * scaleFactor) / YOLK_BAKE_OVERSAMPLE,
+      )
       yolk.sprite.visible = true
       yolk.active = true
       placed += 1
@@ -462,247 +431,4 @@ export class GardenEggController {
     slot.active = false
     slot.sprite.visible = false
   }
-}
-
-function buildEggTexture(): Texture {
-  if (SKIP_CANVAS_BAKE) {
-    return bufferTexture(EGG_TEXTURE_SIZE, EGG_TEXTURE_SIZE, (x, y) =>
-      isShellPixel(x, y, EGG_TEXTURE_SIZE, EGG_TEXTURE_SIZE, 0.5) ? EGG_OUTLINE : EGG_TINT,
-    )
-  }
-  const canvas = document.createElement("canvas")
-  canvas.width = 18
-  canvas.height = 18
-  const ctx = canvas.getContext("2d")
-  if (!ctx) return bufferTexture(18, 18, () => EGG_TINT)
-  ctx.fillStyle = "#fff4ba"
-  ctx.fillRect(0, 0, 18, 18)
-  ctx.strokeStyle = "#6b4423"
-  ctx.lineWidth = 2
-  ctx.strokeRect(1, 1, 16, 16)
-  ctx.fillStyle = "rgba(255,255,255,0.35)"
-  ctx.fillRect(3, 3, 5, 5)
-  return Texture.from(canvas)
-}
-
-function buildShardTexture(variant: ShardVariant): Texture {
-  const { size, tint, points } = variant
-  if (SKIP_CANVAS_BAKE) {
-    return bufferTexture(size, size, (x, y) =>
-      isShardPixel(x, y, points) ? tint : 0,
-    )
-  }
-  const canvas = document.createElement("canvas")
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext("2d")
-  if (!ctx) {
-    return bufferTexture(size, size, (x, y) =>
-      isShardPixel(x, y, points) ? tint : 0,
-    )
-  }
-  ctx.fillStyle = hexToCssColor(tint)
-  ctx.strokeStyle = SHARD_OUTLINE_HEX
-  ctx.lineWidth = 0.5
-  ctx.beginPath()
-  ctx.moveTo(points[0]![0], points[0]![1])
-  for (let i = 1; i < points.length; i += 1) {
-    ctx.lineTo(points[i]![0], points[i]![1])
-  }
-  ctx.closePath()
-  ctx.fill()
-  ctx.stroke()
-  return textureFromCanvas(canvas)
-}
-
-function buildYolkTexture(): Texture {
-  const w = 24
-  const h = 9
-  const points = buildIrregularOvalPoints(w, h, 11, 4, 12, YOLK_TEXTURE_SEED)
-  if (SKIP_CANVAS_BAKE) {
-    return bufferTexture(w, h, (x, y) => {
-      const point = { x: x + 0.5, y: y + 0.5 }
-      if (!isPointInPolygon(point, points)) return 0
-      return distanceToPolygon(point, points) <= 0.8 ? YOLK_OUTLINE : YOLK_TINT
-    })
-  }
-  const canvas = document.createElement("canvas")
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext("2d")
-  if (!ctx) return bufferTexture(w, h, () => 0)
-  drawYolkPath(ctx, points)
-  ctx.fillStyle = YOLK_TINT_HEX
-  ctx.fill()
-  ctx.strokeStyle = YOLK_OUTLINE_HEX
-  ctx.lineWidth = 0.8
-  ctx.stroke()
-  return Texture.from(canvas)
-}
-
-function buildMiniYolkTexture(seed: number): Texture {
-  const w = 6
-  const h = 6
-  const points = buildIrregularOvalPoints(w, h, 2.4, 2.4, 6, seed)
-  if (SKIP_CANVAS_BAKE) {
-    return bufferTexture(w, h, (x, y) =>
-      isPointInPolygon({ x: x + 0.5, y: y + 0.5 }, points) ? YOLK_TINT : 0,
-    )
-  }
-  const canvas = document.createElement("canvas")
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext("2d")
-  if (!ctx) return bufferTexture(w, h, () => 0)
-  drawYolkPath(ctx, points)
-  ctx.fillStyle = YOLK_TINT_HEX
-  ctx.fill()
-  return Texture.from(canvas)
-}
-
-interface YolkPoint {
-  x: number
-  y: number
-}
-
-function buildIrregularOvalPoints(
-  w: number,
-  h: number,
-  rx: number,
-  ry: number,
-  count: number,
-  seed: number,
-): YolkPoint[] {
-  const rng = createSeededRandom(seed)
-  const cx = w / 2
-  const cy = h / 2
-  return Array.from({ length: count }, (_, i) => {
-    const theta = (i / count) * Math.PI * 2
-    const cos = Math.cos(theta)
-    const sin = Math.sin(theta)
-    const baseRadius = 1 / Math.sqrt((cos * cos) / (rx * rx) + (sin * sin) / (ry * ry))
-    const radius = baseRadius * (0.75 + 0.5 * rng.next())
-    return { x: cx + cos * radius, y: cy + sin * radius }
-  })
-}
-
-function drawYolkPath(ctx: CanvasRenderingContext2D, points: readonly YolkPoint[]): void {
-  ctx.beginPath()
-  for (const point of points) ctx.lineTo(point.x, point.y)
-  ctx.closePath()
-}
-
-function isPointInPolygon(point: YolkPoint, points: readonly YolkPoint[]): boolean {
-  let inside = false
-  for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
-    const a = points[i]!
-    const b = points[j]!
-    if (
-      a.y > point.y !== b.y > point.y &&
-      point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x
-    ) {
-      inside = !inside
-    }
-  }
-  return inside
-}
-
-function distanceToPolygon(point: YolkPoint, points: readonly YolkPoint[]): number {
-  let distance = Number.POSITIVE_INFINITY
-  for (let i = 0; i < points.length; i += 1) {
-    const a = points[i]!
-    const b = points[(i + 1) % points.length]!
-    const dx = b.x - a.x
-    const dy = b.y - a.y
-    const lengthSquared = dx * dx + dy * dy
-    const t = Math.max(
-      0,
-      Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared),
-    )
-    distance = Math.min(distance, Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy)))
-  }
-  return distance
-}
-
-function textureFromCanvas(canvas: HTMLCanvasElement): Texture {
-  try {
-    return Texture.from(canvas)
-  } catch (err) {
-    console.warn(
-      "[GardenEggController] Texture.from(canvas) failed, falling back:",
-      err,
-    )
-    return new Texture({
-      source: TextureSource.from({
-        resource: canvas,
-        width: canvas.width,
-        height: canvas.height,
-      }),
-    })
-  }
-}
-
-function bufferTexture(
-  w: number,
-  h: number,
-  pick: (x: number, y: number) => number,
-): Texture {
-  const buf = new Uint8Array(w * h * 4)
-  for (let y = 0; y < h; y += 1) {
-    for (let x = 0; x < w; x += 1) {
-      const c = pick(x, y)
-      const i = (y * w + x) * 4
-      buf[i] = (c >> 16) & 0xff
-      buf[i + 1] = (c >> 8) & 0xff
-      buf[i + 2] = c & 0xff
-      buf[i + 3] = c === 0 ? 0 : 0xff
-    }
-  }
-  return new Texture({
-    source: TextureSource.from({ resource: buf, width: w, height: h }),
-  })
-}
-
-function isShellPixel(
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  inset: number,
-): boolean {
-  const onTop = y < inset || y > h - 1 - inset
-  const onLeft = x < inset || x > w - 1 - inset
-  return onTop || onLeft
-}
-
-/**
- * FU-V (SHARD-V): ray-cast point-in-polygon for the buffer-fallback
- * path. The Canvas2D real path draws via `ctx.fill()`, but in the node
- * vitest env we synthesize the texture from a per-pixel RGBA buffer and
- * need an integer-friendly polygon test. Pixel-center is `(x + 0.5,
- * y + 0.5)`.
- */
-function isShardPixel(
-  x: number,
-  y: number,
-  points: ReadonlyArray<readonly [number, number]>,
-): boolean {
-  const px = x + 0.5
-  const py = y + 0.5
-  let inside = false
-  for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
-    const a = points[i]!
-    const b = points[j]!
-    if (
-      a[1] > py !== b[1] > py &&
-      px < ((b[0] - a[0]) * (py - a[1])) / (b[1] - a[1]) + a[0]
-    ) {
-      inside = !inside
-    }
-  }
-  return inside
-}
-
-function hexToCssColor(n: number): string {
-  return `#${n.toString(16).padStart(6, "0")}`
 }

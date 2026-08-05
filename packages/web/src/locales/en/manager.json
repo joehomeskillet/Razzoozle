@@ -179,6 +179,14 @@
       "content": "Content",
       "school": "School",
       "system": "System"
+    },
+    "adminMenu": {
+      "label": "Administration",
+      "sections": {
+        "content": "Content",
+        "school": "School",
+        "system": "System"
+      }
     }
   },
   "dev": {
@@ -622,6 +630,8 @@
     "klassenModeNeedsClass": "Please select a class",
     "intro": "Pick a quiz and start a game.",
     "optionsTitle": "Game options",
+    "applyOptions": "Apply options",
+    "optionsActivateHint": "Settings take effect once you click “Start game”.",
     "teamAssignment": {
       "label": "Team assignment",
       "self": "Self-select",
@@ -1145,5 +1155,11 @@
     "teamSetupIncomplete": "This mode recommends at least two teams. The current team setup is incomplete.",
     "confirmAnyway": "Start anyway",
     "unscoredFiltered": "Some questions will be skipped in this mode."
+  },
+  "cap": {
+    "title": "Participant limit",
+    "subtitle": "Maximum number of simultaneous players in the session",
+    "unlimited": "Unlimited",
+    "custom": "Custom"
   }
 }

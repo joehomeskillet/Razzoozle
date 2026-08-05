@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog"
 import { Portal, Overlay } from "@radix-ui/react-dialog"
 import clsx from "clsx"
-import { X } from "lucide-react"
+import { X, type LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -15,6 +15,42 @@ export interface DialogPanelProps {
   contentTestId?: string
   maxWidth?: "md" | "lg"
   scrollable?: boolean
+  /** Optional 20px context icon rendered before the title. */
+  headerIcon?: LucideIcon
+  /** Optional single-line subline rendered below the title. */
+  subtitle?: ReactNode
+  /**
+   * Optional action row rendered below the body, wrapped in the
+   * `mt-6 flex justify-end gap-2` shell (ConfigKlassen.tsx:340 precedent).
+   * DialogPanel stays presentational — callers own draft/commit/rollback
+   * logic for whatever the footer's actions do.
+   */
+  footer?: ReactNode
+}
+
+const FOCUSABLE_SELECTOR =
+  'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+
+/**
+ * Finds the first focusable descendant of `container` that isn't
+ * `closeButton`. The close button sits first in DOM order (header renders
+ * before body), so Radix's default "focus the first tabbable element"
+ * behavior would otherwise land on it instead of the first real form
+ * control. Exported for direct unit testing without a real DOM.
+ */
+export const getInitialFocusTarget = (
+  container: Element,
+  closeButton: Element | null,
+): HTMLElement | null => {
+  const candidates = container.querySelectorAll<HTMLElement>(
+    FOCUSABLE_SELECTOR,
+  )
+  for (const candidate of Array.from(candidates)) {
+    if (candidate !== closeButton) {
+      return candidate
+    }
+  }
+  return null
 }
 
 // Shared Radix Dialog chrome (overlay + centered content surface + the
@@ -32,6 +68,9 @@ const DialogPanel = ({
   children,
   maxWidth = "lg",
   scrollable = false,
+  headerIcon: HeaderIcon,
+  subtitle,
+  footer,
 }: DialogPanelProps) => {
   const { t } = useTranslation()
 
@@ -42,6 +81,20 @@ const DialogPanel = ({
         <Dialog.Content
           aria-describedby={undefined}
           aria-labelledby={titleId}
+          onOpenAutoFocus={
+            contentId
+              ? (event) => {
+                  event.preventDefault()
+                  if (typeof document === "undefined") return
+                  const container = document.getElementById(contentId)
+                  if (!container) return
+                  const closeButton = container.querySelector<HTMLElement>(
+                    "[data-dialog-close-button]",
+                  )
+                  getInitialFocusTarget(container, closeButton)?.focus()
+                }
+              : undefined
+          }
           onCloseAutoFocus={
             contentId
               ? (event) => {
@@ -61,16 +114,30 @@ const DialogPanel = ({
           id={contentId}
           data-testid={contentTestId}
         >
-          <div className="flex items-center justify-between">
-            <Dialog.Title
-              id={titleId}
-              className="text-lg font-semibold text-[var(--ink)]"
-            >
-              {title}
-            </Dialog.Title>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <Dialog.Title
+                id={titleId}
+                className="flex items-center gap-2 text-lg font-semibold text-[var(--ink)]"
+              >
+                {HeaderIcon && (
+                  <HeaderIcon
+                    className="size-5 shrink-0 text-[var(--ink-muted)]"
+                    aria-hidden
+                  />
+                )}
+                {title}
+              </Dialog.Title>
+              {subtitle && (
+                <p className="mt-1 text-sm leading-6 text-[var(--ink-subtle)]">
+                  {subtitle}
+                </p>
+              )}
+            </div>
             <Dialog.Close asChild>
               <button
-                className="flex min-h-11 min-w-11 items-center justify-center text-[var(--ink-faint)] hover:text-[var(--ink-medium)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                data-dialog-close-button
+                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center text-[var(--ink-faint)] hover:text-[var(--ink-medium)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                 aria-label={t("common:close")}
               >
                 <X className="size-5" />
@@ -79,6 +146,10 @@ const DialogPanel = ({
           </div>
 
           {children}
+
+          {footer && (
+            <div className="mt-6 flex justify-end gap-2">{footer}</div>
+          )}
         </Dialog.Content>
       </Portal>
     </Dialog.Root>

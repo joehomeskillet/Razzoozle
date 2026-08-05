@@ -560,3 +560,82 @@ Pakete.
 **Nicht-Ziele bestätigt:** kein neuer Root-State, keine neue `GamePhase`,
 keine Season-Regeln in React/Socket-Handlern, kein `Math.random`, kein 19.
 Pixi-Layer, additive Rust-Typen im bestehenden Experience/Battle-Envelope.
+
+---
+
+## 13. Addendum V1.1 — Echtes Wetter (Owner-Entscheid 2026-08-04)
+
+Der Owner hebt die YAGNI-Grenze „kein vierter+ Wetter-Typ" auf: Donner/Blitz,
+Regen und Schnee kommen als **echte, globale Wetterarten** dazu und sind mit
+den Effekten verknüpft. Empfehlung von deepseek-v4-pro gegengeprüft, vom
+Owner interaktiv entschieden.
+
+### Mechanik (global — der Gegenpol zu den gezielten Powerups)
+
+`WeatherKind` wird erweitert um `Rain`, `Thunderstorm`, `Snow`. Wetter trifft
+**alle Teams gleich**, über dieselben `positive_modifiers`/
+`negative_modifiers`-Beiträge der bestehenden Wachstums-Pipeline — keine
+zweite Pipeline:
+
+| Wetter | Wirkung | Saison-Gewichtung | Interaktion |
+|---|---|---|---|
+| Regen | +1 Wachstum für ALLE Teams in der Runde | Frühling, Herbst | keine — sanft, nicht blockbar |
+| Gewitter | −1 für alle Teams, AUSSER Schirm-geschützte | Sommer | Schirm schützt — an derselben Stelle wie gegen sauren Regen und Heuschrecken, kein zweiter Mechanismus |
+| Schnee | rein visuell | nur Winter | Winter dämpft bereits (`dormant_growth`) — bewusst KEINE Doppelstrafe |
+
+Bestehende Regeln bleiben: max. 1 Wetter aktiv, 1 Runde vorher angekündigt
+(`announced_weather`), serverseitig geseedet, D2 ist damit entschieden als
+**(b) saisonal gewichtet** — die Tabelle oben ist die Gewichtung.
+
+Prüfer-Begründung (deepseek-v4-pro): globales Wetter ändert Ränge nicht
+direkt, beschleunigt aber kollektiv den Endspurt und wertet Schirm-Timing
+auf; −1 ist spürbar aber konterbar; stärkere Kopplung (Wetter × Powerup-
+Interaktionen) wurde geprüft und verworfen — zweite Regel-Matrix, verwässert
+das schnelle Quiz-Erlebnis. Der Owner hat „stärker gekoppelt" abgelehnt.
+
+### Blitz-Visual (Owner-Entscheid, a11y-bindend)
+
+**Kein Vollbild-Blitzen.** Gezeichneter Blitz-Bolzen aus den Wolken (Kontur-
+Stilsprache aus `flower-battle-plant-style-rules.md`) plus gedimmter
+Helligkeits-Puls NUR im Himmel-Layer, höchstens 2 Ereignisse pro
+Gewitterrunde (weit unter WCAG 2.3.1's 3/s). Bei `prefers-reduced-motion`:
+Bolzen statisch sichtbar, kein Puls. Donner über das bestehende Sound-System
+(AvToggles-respektierend).
+
+### Renderer-Anbindung
+
+Regen/Schnee als parametrisierte Emitter nach dem Muster des §6-Snow-Drift
+(EIN Emitter, Parameter je Art — keine 3 Dateien); Blitz-Bolzen prozedural
+gebacken nach dem Egg-/Puff-Controller-Muster. Alles im bestehenden
+`layer-weather`, Qualitätsstufen und reduced-motion wie §7.
+
+---
+
+## 14. Addendum V1.2 — Finale-Nacht (Owner-Entscheid 2026-08-04 spät)
+
+Die letzten 2–3 Fragen des Spiels kippen in Abenddämmerung/Nacht — als
+Dramaturgie-Zustand, NICHT als Echtzeit-Uhr (bleibt ausgeschlossen) und NICHT
+ans Wetter gekoppelt (Gewitter-Verdunkelung geprüft und verworfen: koppelt
+Stimmung an ein Zufallsereignis statt an die Dramaturgie, deepseek-v4-pro-
+Prüfung). Referenzen: `docs/attachments/2026-08-04/at-ref-*-night-*` und die
+zwei Nacht-Stills im selben Ordner.
+
+**Auslöser:** `current_question_index >= total - 2` (dieselbe rundenbasierte
+Quelle wie der Season-Schedule, kein neuer Zustand im Protokoll nötig — der
+Client kennt total und index bereits).
+
+**Visuals (Paletten- + Emitter-Swap im bestehenden Layer-System):**
+- Himmel → tiefes Navy mit Sternen (statischer Sternen-Layer, kein Funkeln
+  bei reduced-motion), Mondsichel als schlichte Scheibe mit dünner Kontur —
+  ersetzt die Sonne positionsgleich.
+- Wolken → lange lila Schlieren mit hellem Rand (Nacht-Referenz), dünne
+  gedämpfte Kontur, wenige.
+- Grün-Töne → abgedunkelt Richtung Teal (Nacht-Referenz 1), Team-Farben und
+  Pflanzen-Lesbarkeit bleiben unangetastet (Token-Ebene: eigene
+  `--flower-battle-*-night`-Varianten nach dem Muster der Season-Tokens).
+- **Glühwürmchen**: der vorhandene Motes-Emitter in Warm-Gelb mit sanftem
+  Puls — KEIN neuer Controller. Podium/Sieger-Moment bekommt dadurch warme
+  Akzente statt Verdunkelung (Prüfer-Argument, vom Owner übernommen).
+
+**Prioritätsregel:** Finale-Nacht überstimmt Season-Himmel; aktives Wetter
+rendert weiter darüber (Regen in der Nacht ist erlaubt und hübsch).

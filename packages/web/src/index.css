@@ -60,6 +60,18 @@
   --flower-battle-ink: #242236;
   --flower-battle-primary: #803eb4;
 
+  /* Star Brand Palette (Epic #1155 / docs/design/star-brand.md §Neue Brand-Tokens).
+     New brand-only namespace; existing core/game/status/tier tokens are frozen. */
+  --brand-star-yellow: #FFF525;
+  --brand-star-highlight: #FFFE6A;
+  --brand-star-sparkle: #FFE40E;
+  --brand-star-ink: #3F1F0C;
+  --brand-star-halo: #F0E5CE;
+  --brand-star-iris: #C75AE5;
+  --brand-star-bubble-cyan: #4CC7F0;
+  --brand-star-bubble-coral: #FD996E;
+  --brand-star-bubble-pink: #ED9FF5;
+
   /* Tier Base Colors */
   --color-tier-bronze: var(--tier-bronze);
   --color-tier-silver: var(--tier-silver);
@@ -178,6 +190,12 @@
     #1f2937 12%
   );
 
+  /* Star Brand backdrop tints — derived from --brand-star-bubble-* (re-evaluate
+     at paint via color-mix, same precedent as --accent-tint above). */
+  --brand-star-backdrop-cyan: color-mix(in srgb, var(--brand-star-bubble-cyan) 20%, var(--color-field-cream));
+  --brand-star-backdrop-coral: color-mix(in srgb, var(--brand-star-bubble-coral) 18%, var(--color-field-cream));
+  --brand-star-backdrop-pink: color-mix(in srgb, var(--brand-star-bubble-pink) 15%, var(--color-field-cream));
+
   /* Status tokens (D3 console & player state badges). */
   --status-online-bg: #dcfce7;
   --status-online-text: #166534;
@@ -210,7 +228,29 @@ body {
 @keyframes cb-drift-c { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-4rem,5rem) scale(1.08); } }
 @keyframes cb-float-1 { 0%,100% { transform: translate(0,0) rotate(-8deg); } 50% { transform: translate(0,-1.5rem) rotate(4deg); } }
 @keyframes cb-float-2 { 0%,100% { transform: translate(0,0) rotate(6deg); } 50% { transform: translate(0,1.5rem) rotate(-6deg); } }
-@media (prefers-reduced-motion: reduce) { .cb-blob, .cb-ico { animation: none !important; } }
+/* Star Brand backdrop decoration — motif="brand" in CreamBackdrop.tsx plus the
+   local halo/bubble accents in Background.tsx and Room.tsx. Filled, crisp
+   shapes only — no blur, no icon-library glyphs (docs/design/star-brand.md
+   §Brand-Backdrop). Twinkle/drift animate transform+opacity only. */
+.brand-halo {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 9999px;
+  background: repeating-conic-gradient(
+    var(--brand-star-backdrop-cyan) 0deg 15deg,
+    var(--brand-star-backdrop-coral) 15deg 30deg
+  );
+}
+.cb-brand-bubble { position: absolute; border-radius: 50%; will-change: transform; }
+.cb-brand-bubble--slow { animation: brand-bubble-drift calc(15s / var(--cb-speed, 1)) ease-in-out infinite; }
+.cb-brand-bubble--fast { animation: brand-bubble-drift calc(12s / var(--cb-speed, 1)) ease-in-out infinite; }
+.cb-brand-sparkle { position: absolute; will-change: transform, opacity; }
+.cb-brand-sparkle--a { animation: brand-twinkle calc(3s / var(--cb-speed, 1)) ease-in-out infinite; }
+.cb-brand-sparkle--b { animation: brand-twinkle calc(3.4s / var(--cb-speed, 1)) ease-in-out infinite; }
+@keyframes brand-twinkle { 0%, 100% { transform: scale(0.85); opacity: .3; } 50% { transform: scale(1.05); opacity: .7; } }
+@keyframes brand-bubble-drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(0.6rem, -0.5rem); } }
+@media (prefers-reduced-motion: reduce) { .cb-blob, .cb-ico, .cb-brand-bubble, .cb-brand-sparkle { animation: none !important; } }
 
 button:not(:disabled),
 [role="button"]:not(:disabled) {
