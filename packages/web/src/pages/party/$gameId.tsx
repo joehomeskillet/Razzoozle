@@ -250,6 +250,12 @@ export const PlayerGamePage = () => {
           displayOrder?: number[]
         }
         setDisplayOrder(questionData?.displayOrder)
+        // Defense-in-depth: a new question is dispositive — playability must win
+        // over a possibly-hung vote overlay. Force-clear offer/selection via
+        // the same call shape the GAME_COMPLETED handler uses, independent of
+        // whether the proper close/apply event ever arrived (fixed-but-could-
+        // recur lost-server-event class of bug, owner-reported).
+        receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
       }
 
       // Detect low-latency mode from the presence of server-timing anchors and
