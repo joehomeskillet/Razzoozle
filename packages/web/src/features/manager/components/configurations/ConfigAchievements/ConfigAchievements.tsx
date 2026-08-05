@@ -6,7 +6,6 @@ import {
 import { EVENTS } from "@razzoozle/common/constants"
 import { TIER_ORDER } from "@razzoozle/web/features/game/utils/achievements"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
-import { SectionCard } from "@razzoozle/web/features/manager/components/console"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import BadgeRow from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/BadgeRow"
 import TierHeader from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/TierHeader"
@@ -17,7 +16,6 @@ import {
 } from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/types"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
-import { Award } from "lucide-react"
 import { AnimatePresence, useReducedMotion } from "motion/react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import toast from "react-hot-toast"
@@ -155,80 +153,75 @@ const ConfigAchievements = () => {
         />
       </div>
 
-      <div className="flex flex-1 flex-col gap-4 pb-20">
-      <SectionCard
-        icon={<Award className="size-5" aria-hidden />}
-        title={t("manager:achievementsConfig.title")}
-        description={t("manager:achievementsConfig.hint")}
-      >
-        {/* Extra bottom padding so last badge card isn't hidden behind ActionFooter */}
-        <div className="flex flex-col gap-6">
-          {TIER_ORDER.map((tier) => {
-            const tierEntries = ACHIEVEMENTS_REGISTRY.filter(
-              (e) => e.tier === tier,
-            )
-            const enabledCount = tierEntries.filter(
-              (e) => local[e.id as AchievementId]?.enabled,
-            ).length
+      {/* Extra bottom padding so last badge card isn't hidden behind ActionFooter.
+          No SectionCard wrapper here — this page has a single content block, so
+          following the neighbor-tab convention (Play/Results/Media/Users/…), the
+          PageHeader above is the sole title; per-tier TierHeader rows below serve
+          as the sub-section headers. */}
+      <div className="flex flex-1 flex-col gap-6 pb-20">
+        {TIER_ORDER.map((tier) => {
+          const tierEntries = ACHIEVEMENTS_REGISTRY.filter(
+            (e) => e.tier === tier,
+          )
+          const enabledCount = tierEntries.filter(
+            (e) => local[e.id as AchievementId]?.enabled,
+          ).length
 
-            return (
-              <div key={tier} className="flex flex-col gap-3">
-                {/* Tier section header */}
-                <TierHeader
-                  tier={tier}
-                  enabledCount={enabledCount}
-                  totalCount={tierEntries.length}
-                />
+          return (
+            <div key={tier} className="flex flex-col gap-3">
+              {/* Tier section header */}
+              <TierHeader
+                tier={tier}
+                enabledCount={enabledCount}
+                totalCount={tierEntries.length}
+              />
 
-                {/* Badge editor cards for this tier */}
-                <div className="flex flex-col gap-3">
-                  <AnimatePresence initial={false}>
-                    {tierEntries.map((entry) => {
-                      const thresholdDef =
-                        "threshold" in entry ? entry.threshold : undefined
-                      const defaultName = t(
-                        `game:achievements.${entry.id}.name`,
-                        { defaultValue: entry.id },
-                      )
-                      const defaultDesc = t(
-                        `game:achievements.${entry.id}.desc`,
-                        { defaultValue: "" },
-                      )
-                      const thresholdHint = thresholdDef
-                        ? t(
-                            `manager:achievementsConfig.thresholdHint.${thresholdDef.key}`,
-                          )
-                        : undefined
-                      const thresholdUnit =
-                        thresholdDef?.unit === "places" ||
-                        thresholdDef?.unit === "points"
-                          ? t(`game:achievements.${thresholdDef.unit}`)
-                          : thresholdDef?.unit
-                      return (
-                        <BadgeRow
-                          key={entry.id}
-                          id={entry.id as AchievementId}
-                          tier={tier}
-                          state={local[entry.id as AchievementId] ?? EMPTY_ROW}
-                          defaultName={defaultName}
-                          defaultDesc={defaultDesc}
-                          thresholdUnit={thresholdUnit}
-                          thresholdMin={thresholdDef?.min}
-                          thresholdMax={thresholdDef?.max}
-                          thresholdHint={thresholdHint}
-                          onChange={handleChange}
-                          reduced={reduced}
-                        />
-                      )
-                    })}
-                  </AnimatePresence>
-                </div>
+              {/* Badge editor cards for this tier */}
+              <div className="flex flex-col gap-3">
+                <AnimatePresence initial={false}>
+                  {tierEntries.map((entry) => {
+                    const thresholdDef =
+                      "threshold" in entry ? entry.threshold : undefined
+                    const defaultName = t(
+                      `game:achievements.${entry.id}.name`,
+                      { defaultValue: entry.id },
+                    )
+                    const defaultDesc = t(
+                      `game:achievements.${entry.id}.desc`,
+                      { defaultValue: "" },
+                    )
+                    const thresholdHint = thresholdDef
+                      ? t(
+                          `manager:achievementsConfig.thresholdHint.${thresholdDef.key}`,
+                        )
+                      : undefined
+                    const thresholdUnit =
+                      thresholdDef?.unit === "places" ||
+                      thresholdDef?.unit === "points"
+                        ? t(`game:achievements.${thresholdDef.unit}`)
+                        : thresholdDef?.unit
+                    return (
+                      <BadgeRow
+                        key={entry.id}
+                        id={entry.id as AchievementId}
+                        tier={tier}
+                        state={local[entry.id as AchievementId] ?? EMPTY_ROW}
+                        defaultName={defaultName}
+                        defaultDesc={defaultDesc}
+                        thresholdUnit={thresholdUnit}
+                        thresholdMin={thresholdDef?.min}
+                        thresholdMax={thresholdDef?.max}
+                        thresholdHint={thresholdHint}
+                        onChange={handleChange}
+                        reduced={reduced}
+                      />
+                    )
+                  })}
+                </AnimatePresence>
               </div>
-            )
-          })}
-        </div>
-
-      </SectionCard>
+            </div>
+          )
+        })}
       </div>
 
       <ActionFooterCompact
