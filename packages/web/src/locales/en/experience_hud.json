@@ -46,6 +46,26 @@
       "sunbeam": "Sunbeam active",
       "umbrellaShield": "Shield active",
       "acidRain": "Next growth −1"
+    },
+    "season": {
+      "name": {
+        "spring": "Spring",
+        "summer": "Summer",
+        "autumn": "Autumn",
+        "winter": "Winter",
+        "finale": "Spring Awakening"
+      },
+      "weather": {
+        "sunbeam": "Sunbeam",
+        "acidRain": "Acid Rain",
+        "umbrellaShield": "Umbrella",
+        "fertilizer": "Fertilizer",
+        "rain": "Rain",
+        "thunderstorm": "Thunderstorm",
+        "snow": "Snow"
+      },
+      "ariaLabel": "Season {{season}}, current weather: {{weather}}.",
+      "ariaLabelNoWeather": "Season {{season}}, no active weather."
     }
   },
   "flowerPlant": {

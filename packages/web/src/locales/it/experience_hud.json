@@ -44,6 +44,26 @@
     },
     "plantCard": {
       "effectsSummary": "Effetti attivi: {{effects}}"
+    },
+    "season": {
+      "name": {
+        "spring": "Primavera",
+        "summer": "Estate",
+        "autumn": "Autunno",
+        "winter": "Inverno",
+        "finale": "Risveglio di primavera"
+      },
+      "weather": {
+        "sunbeam": "Raggio di sole",
+        "acidRain": "Pioggia acida",
+        "umbrellaShield": "Ombrello",
+        "fertilizer": "Fertilizzante",
+        "rain": "Pioggia",
+        "thunderstorm": "Temporale",
+        "snow": "Neve"
+      },
+      "ariaLabel": "Stagione {{season}}, meteo attuale: {{weather}}.",
+      "ariaLabelNoWeather": "Stagione {{season}}, nessun meteo attivo."
     }
   },
   "flowerPlant": {

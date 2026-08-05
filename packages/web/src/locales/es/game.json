@@ -410,7 +410,27 @@
     },
     "srSummary": "Equipo {{teamName}}. Progreso de la flor {{growthStage}} de {{maxGrowthStage}}. Soles {{sunPoints}} de {{maxSunPoints}}.",
     "srSummaryNeutral": "Progreso de la flor {{growthStage}} de {{maxGrowthStage}}. Soles {{sunPoints}} de {{maxSunPoints}}.",
-    "growthLabel": "Flor"
+    "growthLabel": "Flor",
+    "season": {
+      "name": {
+        "spring": "Primavera",
+        "summer": "Verano",
+        "autumn": "Otoño",
+        "winter": "Invierno",
+        "finale": "Despertar de primavera"
+      },
+      "weather": {
+        "sunbeam": "Rayo de sol",
+        "acidRain": "Lluvia ácida",
+        "umbrellaShield": "Paraguas",
+        "fertilizer": "Fertilizante",
+        "rain": "Lluvia",
+        "thunderstorm": "Tormenta",
+        "snow": "Nieve"
+      },
+      "ariaLabel": "Temporada {{season}}, clima actual: {{weather}}.",
+      "ariaLabelNoWeather": "Temporada {{season}}, sin clima activo."
+    }
   },
   "flowerBattle": {
     "powerupVote": {

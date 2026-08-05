@@ -1,3 +1,17 @@
+import {
+  CloudDrizzle,
+  CloudLightning,
+  CloudRain,
+  CloudSnow,
+  Flower2,
+  Leaf,
+  Snowflake,
+  Sparkles,
+  Sprout,
+  Sun,
+  SunMedium,
+  Umbrella,
+} from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -11,6 +25,9 @@ import {
 } from "../shared/hud/CountdownDisplay"
 import { StatusBanner } from "../shared/hud/StatusBanner"
 import type {
+  FlowerBattleSeasonHudState,
+  FlowerBattleSeasonKind,
+  FlowerBattleWeatherKind,
   FlowerBattleTeamState,
   PowerUpData,
 } from "./flower-battle-scene.types"
@@ -20,6 +37,95 @@ const POWERUP_LABEL_KEYS: Record<string, string> = {
   sunbeam: "flowerBattlePresenter.powerUp.sunbeam",
   umbrella_shield: "flowerBattlePresenter.powerUp.umbrellaShield",
   acid_rain: "flowerBattlePresenter.powerUp.acidRain",
+}
+
+const SEASON_ICON: Record<FlowerBattleSeasonKind, typeof Flower2> = {
+  spring: Flower2,
+  summer: Sun,
+  autumn: Leaf,
+  winter: Snowflake,
+  finale: Sparkles,
+}
+
+const WEATHER_ICON: Record<FlowerBattleWeatherKind, typeof SunMedium> = {
+  sunbeam: SunMedium,
+  acid_rain: CloudDrizzle,
+  umbrella_shield: Umbrella,
+  fertilizer: Sprout,
+  rain: CloudRain,
+  thunderstorm: CloudLightning,
+  snow: CloudSnow,
+}
+
+const SEASON_NAME_KEY: Record<
+  FlowerBattleSeasonKind,
+  { i18nKey: string; defaultValue: string }
+> = {
+  spring: {
+    i18nKey: "flowerBattlePresenter.season.name.spring",
+    defaultValue: "Frühling",
+  },
+  summer: {
+    i18nKey: "flowerBattlePresenter.season.name.summer",
+    defaultValue: "Sommer",
+  },
+  autumn: {
+    i18nKey: "flowerBattlePresenter.season.name.autumn",
+    defaultValue: "Herbst",
+  },
+  winter: {
+    i18nKey: "flowerBattlePresenter.season.name.winter",
+    defaultValue: "Winter",
+  },
+  finale: {
+    i18nKey: "flowerBattlePresenter.season.name.finale",
+    defaultValue: "Frühlingserwachen",
+  },
+}
+
+const WEATHER_NAME_KEY: Record<
+  FlowerBattleWeatherKind,
+  { i18nKey: string; defaultValue: string }
+> = {
+  sunbeam: {
+    i18nKey: "flowerBattlePresenter.season.weather.sunbeam",
+    defaultValue: "Sonnenstrahl",
+  },
+  acid_rain: {
+    i18nKey: "flowerBattlePresenter.season.weather.acidRain",
+    defaultValue: "Saurer Regen",
+  },
+  umbrella_shield: {
+    i18nKey: "flowerBattlePresenter.season.weather.umbrellaShield",
+    defaultValue: "Regenschirm",
+  },
+  fertilizer: {
+    i18nKey: "flowerBattlePresenter.season.weather.fertilizer",
+    defaultValue: "Dünger",
+  },
+  rain: {
+    i18nKey: "flowerBattlePresenter.season.weather.rain",
+    defaultValue: "Regen",
+  },
+  thunderstorm: {
+    i18nKey: "flowerBattlePresenter.season.weather.thunderstorm",
+    defaultValue: "Gewitter",
+  },
+  snow: {
+    i18nKey: "flowerBattlePresenter.season.weather.snow",
+    defaultValue: "Schnee",
+  },
+}
+
+/**
+ * Owner-decision D3 visibility rule: render the season/weather row only when
+ * season.mode !== "off" AND (mode === "chaotic" OR activeWeather is set).
+ * Pure predicate, no side effects.
+ */
+const shouldRenderSeasonRow = (season: FlowerBattleSeasonHudState): boolean => {
+  if (season.mode === "off") return false
+  if (season.mode === "chaotic") return true
+  return Boolean(season.activeWeather)
 }
 
 type FlowerBattleCountdownProps = CountdownDisplayProps
@@ -50,6 +156,73 @@ export interface FlowerBattlePresenterHudProps extends Omit<
    */
   variant?: "overlay" | "flow"
   countdown?: FlowerBattleCountdownProps
+  /** Season/Weather forecast line (WP-SEASON-1C, owner-decision D3 visibility). */
+  season?: FlowerBattleSeasonHudState
+}
+
+/**
+ * WP-SEASON-1C — compact Season/Weather pill (presenter HUD side). Owner-
+ * decision D3 visibility: render iff season.mode !== "off" AND
+ * (mode === "chaotic" OR activeWeather is set). Sr-only aria sentence +
+ * visible icon+text pair, middle-dot separator only when activeWeather is set.
+ */
+const FlowerBattleSeasonRow = ({
+  season,
+}: {
+  season: FlowerBattleSeasonHudState
+}) => {
+  const { t } = useTranslation("experience_hud")
+  const seasonMeta = SEASON_NAME_KEY[season.current]
+  const SeasonIcon = SEASON_ICON[season.current]
+  const seasonName = t(seasonMeta.i18nKey, {
+    defaultValue: seasonMeta.defaultValue,
+  })
+  const activeWeather = season.activeWeather
+  const ariaSentence = activeWeather
+    ? t("flowerBattlePresenter.season.ariaLabel", {
+        defaultValue: "Season {{season}}, aktuelles Wetter: {{weather}}.",
+        season: seasonName,
+        weather: t(WEATHER_NAME_KEY[activeWeather.kind].i18nKey, {
+          defaultValue: WEATHER_NAME_KEY[activeWeather.kind].defaultValue,
+        }),
+      })
+    : t("flowerBattlePresenter.season.ariaLabelNoWeather", {
+        defaultValue: "Season {{season}}, kein aktives Wetter.",
+        season: seasonName,
+      })
+  return (
+    <span
+      data-testid="flower-battle-season-row"
+      data-season-mode={season.mode}
+      data-season-kind={season.current}
+      data-weather-kind={activeWeather?.kind}
+      role="status"
+      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
+    >
+      <span className="sr-only">{ariaSentence}</span>
+      <SeasonIcon aria-hidden="true" className="size-3.5" />
+      <span aria-hidden="true">{seasonName}</span>
+      {activeWeather ? (
+        <>
+          <span aria-hidden="true">·</span>
+          {(() => {
+            const WeatherIcon = WEATHER_ICON[activeWeather.kind]
+            const weatherMeta = WEATHER_NAME_KEY[activeWeather.kind]
+            return (
+              <>
+                <WeatherIcon aria-hidden="true" className="size-3.5" />
+                <span aria-hidden="true">
+                  {t(weatherMeta.i18nKey, {
+                    defaultValue: weatherMeta.defaultValue,
+                  })}
+                </span>
+              </>
+            )
+          })()}
+        </>
+      ) : null}
+    </span>
+  )
 }
 
 /**
@@ -74,6 +247,7 @@ export const FlowerBattlePresenterHud = ({
   variant = "overlay",
   answerCounter,
   countdown,
+  season,
   ...experienceHudProps
 }: FlowerBattlePresenterHudProps) => {
   const { t } = useTranslation("experience_hud")
@@ -114,6 +288,14 @@ export const FlowerBattlePresenterHud = ({
         data-hud-variant="overlay"
         className={`garden-top-hud relative h-full w-full bg-transparent ${className}`.trim()}
       >
+        {season && shouldRenderSeasonRow(season) ? (
+          <div
+            data-testid="flower-battle-season-row-slot"
+            className="pointer-events-none absolute top-[var(--experience-safe-top,4.75rem)] left-[var(--experience-safe-left,0.75rem)] z-20"
+          >
+            <FlowerBattleSeasonRow season={season} />
+          </div>
+        ) : null}
         {mergedStatusBanner ? (
           <div
             data-testid="flower-battle-event-banner"
@@ -155,6 +337,11 @@ export const FlowerBattlePresenterHud = ({
       data-hud-variant="flow"
       className={`flex w-full flex-col gap-3 bg-transparent ${className}`.trim()}
     >
+      {season && shouldRenderSeasonRow(season) ? (
+        <div className="shrink-0">
+          <FlowerBattleSeasonRow season={season} />
+        </div>
+      ) : null}
       <ExperienceHud
         {...experienceHudProps}
         answerCounter={answerCounter}

@@ -1,4 +1,17 @@
-import { Sprout, Sun } from "lucide-react"
+import {
+  CloudDrizzle,
+  CloudLightning,
+  CloudRain,
+  CloudSnow,
+  Flower2,
+  Leaf,
+  Snowflake,
+  Sparkles,
+  Sprout,
+  Sun,
+  SunMedium,
+  Umbrella,
+} from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { TEAMS } from "@razzoozle/common/constants"
@@ -8,6 +21,11 @@ import type {
 } from "@razzoozle/common/types/game/socket"
 import { teamColor, teamDot } from "@razzoozle/web/features/game/utils/teams"
 
+import type {
+  FlowerBattleSeasonHudState,
+  FlowerBattleSeasonKind,
+  FlowerBattleWeatherKind,
+} from "./flower-battle-scene.types"
 import {
   clampGrowthStage,
   GROWTH_STAGE_MAX,
@@ -65,6 +83,8 @@ export interface FlowerBattlePlayerStatusLegacyProps {
 /** Preferred props — authoritative socket payload (WP-946-C2). */
 export interface FlowerBattlePlayerStatusTypedProps {
   status: FlowerBattlePlayerStatusData
+  /** Season/Weather forecast (WP-SEASON-1C, owner-decision D3 visibility). */
+  season?: FlowerBattleSeasonHudState
 }
 
 /**
@@ -215,6 +235,98 @@ const resolveFromLegacy = (
 const CHIP_CLASS =
   "inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
 
+const SEASON_ICON_PFS: Record<FlowerBattleSeasonKind, typeof Flower2> = {
+  spring: Flower2,
+  summer: Sun,
+  autumn: Leaf,
+  winter: Snowflake,
+  finale: Sparkles,
+}
+
+const WEATHER_ICON_PFS: Record<FlowerBattleWeatherKind, typeof SunMedium> = {
+  sunbeam: SunMedium,
+  acid_rain: CloudDrizzle,
+  umbrella_shield: Umbrella,
+  fertilizer: Sprout,
+  rain: CloudRain,
+  thunderstorm: CloudLightning,
+  snow: CloudSnow,
+}
+
+const SEASON_NAME_KEY_PFS: Record<
+  FlowerBattleSeasonKind,
+  { i18nKey: string; defaultValue: string }
+> = {
+  spring: {
+    i18nKey: "flowerBattlePlayerStatus.season.name.spring",
+    defaultValue: "Frühling",
+  },
+  summer: {
+    i18nKey: "flowerBattlePlayerStatus.season.name.summer",
+    defaultValue: "Sommer",
+  },
+  autumn: {
+    i18nKey: "flowerBattlePlayerStatus.season.name.autumn",
+    defaultValue: "Herbst",
+  },
+  winter: {
+    i18nKey: "flowerBattlePlayerStatus.season.name.winter",
+    defaultValue: "Winter",
+  },
+  finale: {
+    i18nKey: "flowerBattlePlayerStatus.season.name.finale",
+    defaultValue: "Frühlingserwachen",
+  },
+}
+
+const WEATHER_NAME_KEY_PFS: Record<
+  FlowerBattleWeatherKind,
+  { i18nKey: string; defaultValue: string }
+> = {
+  sunbeam: {
+    i18nKey: "flowerBattlePlayerStatus.season.weather.sunbeam",
+    defaultValue: "Sonnenstrahl",
+  },
+  acid_rain: {
+    i18nKey: "flowerBattlePlayerStatus.season.weather.acidRain",
+    defaultValue: "Saurer Regen",
+  },
+  umbrella_shield: {
+    i18nKey: "flowerBattlePlayerStatus.season.weather.umbrellaShield",
+    defaultValue: "Regenschirm",
+  },
+  fertilizer: {
+    i18nKey: "flowerBattlePlayerStatus.season.weather.fertilizer",
+    defaultValue: "Dünger",
+  },
+  rain: {
+    i18nKey: "flowerBattlePlayerStatus.season.weather.rain",
+    defaultValue: "Regen",
+  },
+  thunderstorm: {
+    i18nKey: "flowerBattlePlayerStatus.season.weather.thunderstorm",
+    defaultValue: "Gewitter",
+  },
+  snow: {
+    i18nKey: "flowerBattlePlayerStatus.season.weather.snow",
+    defaultValue: "Schnee",
+  },
+}
+
+/**
+ * Owner-decision D3 visibility rule: render season/weather pill on the typed
+ * arm only iff season.mode !== "off" AND (mode === "chaotic" OR
+ * activeWeather is set).
+ */
+const shouldRenderSeasonPillOnTypedArm = (
+  season: FlowerBattleSeasonHudState | undefined,
+): season is FlowerBattleSeasonHudState => {
+  if (!season) return false
+  if (season.mode === "off") return false
+  if (season.mode === "chaotic") return true
+  return Boolean(season.activeWeather)
+}
+
 /**
  * FlowerBattlePlayerStatus — compact in-client HUD strip for the mobile
  * player (WP-flb-hud-integrate): team dot + name, then small non-interactive
@@ -233,6 +345,13 @@ export function FlowerBattlePlayerStatus(props: FlowerBattlePlayerStatusProps) {
   const view = isLegacyProps(props)
     ? resolveFromLegacy(props)
     : resolveFromStatus(props.status)
+
+  // WP-SEASON-1C: season pill only on the typed/status arm (legacy arm is
+  // frozen/deprecated). Owner-decision D3 visibility: mode !== "off" AND
+  // (mode === "chaotic" OR activeWeather is set).
+  const seasonForPill = !isLegacyProps(props) && shouldRenderSeasonPillOnTypedArm(props.season)
+    ? props.season
+    : null
 
   // Issue 982 / wp-b813aed8d3fc: teamColor()/teamDot() are only defined for
   // known colour keys. An unknown team id stays semantically neutral (ink
@@ -341,6 +460,63 @@ export function FlowerBattlePlayerStatus(props: FlowerBattlePlayerStatusProps) {
           </span>
         )
       })}
+
+      {seasonForPill ? (
+        (() => {
+          const season = seasonForPill
+          const seasonMeta = SEASON_NAME_KEY_PFS[season.current]
+          const SeasonIcon = SEASON_ICON_PFS[season.current]
+          const seasonName = t(seasonMeta.i18nKey, {
+            defaultValue: seasonMeta.defaultValue,
+          })
+          const activeWeather = season.activeWeather
+          const ariaSentence = activeWeather
+            ? t("flowerBattlePlayerStatus.season.ariaLabel", {
+                defaultValue: "Season {{season}}, aktuelles Wetter: {{weather}}.",
+                season: seasonName,
+                weather: t(WEATHER_NAME_KEY_PFS[activeWeather.kind].i18nKey, {
+                  defaultValue: WEATHER_NAME_KEY_PFS[activeWeather.kind].defaultValue,
+                }),
+              })
+            : t("flowerBattlePlayerStatus.season.ariaLabelNoWeather", {
+                defaultValue: "Season {{season}}, kein aktives Wetter.",
+                season: seasonName,
+              })
+          return (
+            <span
+              data-testid="flower-battle-player-status-season-pill"
+              data-season-mode={season.mode}
+              data-season-kind={season.current}
+              data-weather-kind={activeWeather?.kind}
+              role="status"
+              className={CHIP_CLASS}
+            >
+              <span className="sr-only">{ariaSentence}</span>
+              <SeasonIcon aria-hidden="true" className="size-3.5" />
+              <span aria-hidden="true">{seasonName}</span>
+              {activeWeather ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  {(() => {
+                    const WeatherIcon = WEATHER_ICON_PFS[activeWeather.kind]
+                    const weatherMeta = WEATHER_NAME_KEY_PFS[activeWeather.kind]
+                    return (
+                      <>
+                        <WeatherIcon aria-hidden="true" className="size-3.5" />
+                        <span aria-hidden="true">
+                          {t(weatherMeta.i18nKey, {
+                            defaultValue: weatherMeta.defaultValue,
+                          })}
+                        </span>
+                      </>
+                    )
+                  })()}
+                </>
+              ) : null}
+            </span>
+          )
+        })()
+      ) : null}
     </div>
   )
 }

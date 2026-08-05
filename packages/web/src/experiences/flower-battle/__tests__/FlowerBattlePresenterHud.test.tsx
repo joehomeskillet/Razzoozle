@@ -5,12 +5,20 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (
       key: string,
-      options?: { defaultValue?: string; teamName?: string; powerUp?: string },
+      options?: {
+        defaultValue?: string
+        teamName?: string
+        powerUp?: string
+        season?: string
+        weather?: string
+      },
     ) => {
       if (options?.defaultValue) {
         return options.defaultValue
           .replace("{{teamName}}", options.teamName ?? "")
           .replace("{{powerUp}}", options.powerUp ?? "")
+          .replace("{{season}}", options.season ?? "")
+          .replace("{{weather}}", options.weather ?? "")
       }
       return key
     },
@@ -198,5 +206,175 @@ describe("FlowerBattlePresenterHud", () => {
     )
 
     expect(html).not.toContain('data-testid="question-text"')
+  })
+
+  // WP-SEASON-1C: season/weather row on the presenter HUD, gated by
+  // owner-decision D3 visibility (mode !== "off" AND (chaotic OR weather)).
+  describe("season/weather row (WP-SEASON-1C, owner-decision D3)", () => {
+    it("overlay: chaotic + no activeWeather → row renders with season name only", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePresenterHud
+          teams={baseTeams}
+          sunPoints={{ red: 2, blue: 1 }}
+          season={{ mode: "chaotic", current: "summer" }}
+        />,
+      )
+      expect(html).toContain(
+        'data-testid="flower-battle-season-row-slot"',
+      )
+      expect(html).toContain('data-testid="flower-battle-season-row"')
+      expect(html).toContain('data-season-mode="chaotic"')
+      expect(html).toContain('data-season-kind="summer"')
+      // React omits attributes with undefined values → data-weather-kind
+      // absent (not rendered as empty string).
+      expect(html).not.toContain('data-weather-kind="snow"')
+      expect(html).not.toContain('data-weather-kind="thunderstorm"')
+      expect(html).toContain("Sommer")
+      expect(html).toContain(
+        "Season Sommer, kein aktives Wetter.",
+      )
+      // Overlay variant uses the absolute slot wrapper.
+      expect(html).toContain('data-hud-variant="overlay"')
+    })
+
+    it("overlay: balanced + no activeWeather → row absent (D3 visual-only path hides)", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePresenterHud
+          teams={baseTeams}
+          sunPoints={{ red: 2, blue: 1 }}
+          season={{ mode: "balanced", current: "autumn" }}
+        />,
+      )
+      expect(html).not.toContain(
+        'data-testid="flower-battle-season-row-slot"',
+      )
+      expect(html).not.toContain('data-testid="flower-battle-season-row"')
+      expect(html).not.toContain("Herbst")
+    })
+
+    it("overlay: balanced + activeWeather set → row renders with both season and weather", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePresenterHud
+          teams={baseTeams}
+          sunPoints={{ red: 2, blue: 1 }}
+          season={{
+            mode: "balanced",
+            current: "winter",
+            activeWeather: { kind: "snow", roundsRemaining: 2 },
+          }}
+        />,
+      )
+      expect(html).toContain(
+        'data-testid="flower-battle-season-row-slot"',
+      )
+      expect(html).toContain('data-testid="flower-battle-season-row"')
+      expect(html).toContain('data-season-mode="balanced"')
+      expect(html).toContain('data-season-kind="winter"')
+      expect(html).toContain('data-weather-kind="snow"')
+      expect(html).toContain("Winter")
+      expect(html).toContain("Schnee")
+      expect(html).toContain("·</span>")
+      expect(html).toContain(
+        "Season Winter, aktuelles Wetter: Schnee.",
+      )
+    })
+
+    it("overlay: mode off → row absent regardless of weather payload", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePresenterHud
+          teams={baseTeams}
+          sunPoints={{ red: 2, blue: 1 }}
+          season={{
+            mode: "off",
+            current: "finale",
+            activeWeather: { kind: "thunderstorm", roundsRemaining: 1 },
+          }}
+        />,
+      )
+      expect(html).not.toContain(
+        'data-testid="flower-battle-season-row-slot"',
+      )
+      expect(html).not.toContain(
+        'data-testid="flower-battle-season-row"',
+      )
+      expect(html).not.toContain("Frühlingserwachen")
+      expect(html).not.toContain("Gewitter")
+    })
+
+    it("overlay: season prop omitted → row absent (no baseline regressions)", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePresenterHud
+          teams={baseTeams}
+          sunPoints={{ red: 2, blue: 1 }}
+        />,
+      )
+      expect(html).not.toContain(
+        'data-testid="flower-battle-season-row-slot"',
+      )
+      expect(html).not.toContain('data-testid="flower-battle-season-row"')
+      // Existing root + variant identifier still present.
+      expect(html).toContain('data-testid="flower-battle-presenter-hud"')
+      expect(html).toContain('data-hud-variant="overlay"')
+    })
+
+    it("flow: chaotic + no activeWeather → row renders inside flex-col (before ExperienceHud)", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePresenterHud
+          variant="flow"
+          teams={baseTeams}
+          sunPoints={{ red: 2, blue: 1 }}
+          season={{ mode: "chaotic", current: "spring" }}
+        />,
+      )
+      expect(html).toContain('data-hud-variant="flow"')
+      expect(html).toContain('data-testid="flower-battle-season-row"')
+      expect(html).toContain('data-season-mode="chaotic"')
+      expect(html).toContain('data-season-kind="spring"')
+      expect(html).toContain("Frühling")
+      // Season row must come BEFORE ExperienceHud in the flow layout.
+      const rowIdx = html.indexOf('data-testid="flower-battle-season-row"')
+      const expIdx = html.indexOf('data-testid="experience-hud"')
+      expect(rowIdx).toBeGreaterThan(-1)
+      expect(expIdx).toBeGreaterThan(-1)
+      expect(rowIdx).toBeLessThan(expIdx)
+    })
+
+    it("flow: mode off → row absent (D3 hides, even with activeWeather)", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePresenterHud
+          variant="flow"
+          teams={baseTeams}
+          sunPoints={{ red: 2, blue: 1 }}
+          season={{
+            mode: "off",
+            current: "finale",
+            activeWeather: { kind: "rain", roundsRemaining: 1 },
+          }}
+        />,
+      )
+      expect(html).toContain('data-hud-variant="flow"')
+      expect(html).not.toContain('data-testid="flower-battle-season-row"')
+    })
+
+    it("flow: balanced + activeWeather → row renders with both labels and middle-dot", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattlePresenterHud
+          variant="flow"
+          teams={baseTeams}
+          sunPoints={{ red: 2, blue: 1 }}
+          season={{
+            mode: "balanced",
+            current: "autumn",
+            activeWeather: { kind: "rain", roundsRemaining: 1 },
+          }}
+        />,
+      )
+      expect(html).toContain('data-testid="flower-battle-season-row"')
+      expect(html).toContain('data-season-kind="autumn"')
+      expect(html).toContain('data-weather-kind="rain"')
+      expect(html).toContain("Herbst")
+      expect(html).toContain("Regen")
+      expect(html).toContain("·</span>")
+    })
   })
 })
