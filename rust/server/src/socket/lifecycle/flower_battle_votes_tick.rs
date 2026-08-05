@@ -3,8 +3,8 @@
 use crate::state::{get_now_ms, Game};
 use razzoozle_engine::flower_battle::{
     apply_effects, offer_seed, powerup_requires_target, record_attack, OfferedEffect, VoteState,
-    VotingResult, OPTION_ACID_RAIN, OPTION_FERTILIZER, OPTION_SUNBEAM, OPTION_UMBRELLA_SHIELD,
-    TARGET_VOTE_TIMEOUT_MS,
+    VotingResult, OPTION_ACID_RAIN, OPTION_FERTILIZER, OPTION_LOCUST_SWARM, OPTION_SUNBEAM,
+    OPTION_UMBRELLA_SHIELD, TARGET_VOTE_TIMEOUT_MS,
 };
 use socketioxide::SocketIo;
 use std::sync::{Arc, Mutex};
@@ -153,12 +153,26 @@ fn other_team_ids(game: &Game, attacker: &str) -> Vec<String> {
     teams.into_iter().collect()
 }
 
+/// Maps a resolved vote's option id (+ optional target) to the engine's
+/// `OfferedEffect`.
+///
+/// `locust_swarm` is wired here (WP-LOCUST-2) but not yet reachable end to
+/// end: `powerup_requires_target` and the `VotingResult::TargetSelected` /
+/// `AcidRainSkippedNoTarget` handling above are still acid_rain-specific
+/// (hardcode `OPTION_ACID_RAIN`) because the voting UI for locust_swarm is
+/// explicitly out of scope for the frozen contract
+/// (`docs/sdd/flower-battle-locust-swarm-contract.md`, "Nicht Teil dieses
+/// Vertrags"). Generalizing the target-vote call sites to carry the winning
+/// option id is follow-up work once that UI lands.
 fn option_to_offered(option_id: &str, target: Option<&str>) -> Option<OfferedEffect> {
     match option_id {
         OPTION_FERTILIZER => Some(OfferedEffect::Fertilizer),
         OPTION_SUNBEAM => Some(OfferedEffect::Sunbeam),
         OPTION_UMBRELLA_SHIELD => Some(OfferedEffect::UmbrellaShield),
         OPTION_ACID_RAIN => target.map(|t| OfferedEffect::AcidRain {
+            target_team_id: t.to_string(),
+        }),
+        OPTION_LOCUST_SWARM => target.map(|t| OfferedEffect::LocustSwarm {
             target_team_id: t.to_string(),
         }),
         _ => None,
