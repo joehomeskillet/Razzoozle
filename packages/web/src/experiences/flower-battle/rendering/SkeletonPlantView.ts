@@ -55,6 +55,27 @@ export function potFootOffset(maxHeight: number = DEFAULT_MAX_HEIGHT): number {
   return POT_INSERTION_PX + maxHeight * POT_WIDTH_RATIO * POT_HEIGHT_RATIO
 }
 
+// Owner-calibrated (render-checked, not guessed): the stem base should sit
+// roughly at the pot's own mid-height, deep enough that it reads as planted
+// IN the pot rather than resting on the rim, but shallow enough that a
+// young/short stem (low growth) still clears the rim with its bloom.
+const PLANT_SINK_FRAC = 0.5
+// The mature sink target above can exceed a YOUNG plant's entire height
+// (stage 2 is ~55px tall vs. a ~68px mature sink), which would push the
+// whole stem out of sight behind the pot instead of just its base -- cap
+// the sink at this fraction of the plant's OWN current skeleton height so
+// a short stem still clears the rim; render-checked across stages 0-10.
+const PLANT_SINK_HEIGHT_CAP_FRAC = 0.35
+
+/** Pixi-y offset (from the shared plant/plot anchor) the stem/leaf/bloom
+ *  group's own local origin sinks to -- roughly half the pot's body height
+ *  below the rim (see `PLANT_SINK_FRAC`), applied as a pure `.position.y` on
+ *  those Graphics so it never touches the skeleton's own y-values (leaf/
+ *  bloom sizing stays derived from the true, unshifted stem length). */
+export function plantSinkOffset(maxHeight: number = DEFAULT_MAX_HEIGHT): number {
+  return POT_INSERTION_PX + maxHeight * POT_WIDTH_RATIO * POT_HEIGHT_RATIO * PLANT_SINK_FRAC
+}
+
 // --- Motion tuning, ported from AssetPlantView (frozen contract) ---------
 const TICKER_BASELINE_FPS = 60
 const TRANSITION_DURATION_MS = 520
@@ -406,7 +427,10 @@ function makeGraphics(label: string): Graphics {
 export class SkeletonPlantView {
   readonly root = new Container()
   // Contract z-order, back to front: pot shadow, soil contact, back leaves,
-  // stem, pot, front leaves, blooms.
+  // stem, front leaves, pot, blooms. Stem + BOTH leaf groups render fully
+  // BEHIND the pot (owner: "stängel müsste hinter topf, komplett") -- only
+  // the bloom stays in front, since it sits well above the pot and never
+  // spatially overlaps it.
   private readonly potShadowGfx = makeGraphics("plant-pot-shadow")
   private readonly soilContactGfx = makeGraphics("plant-soil-contact")
   private readonly backLeavesGfx = makeGraphics("plant-leaves-back")
@@ -440,7 +464,7 @@ export class SkeletonPlantView {
     this.root.label = options.label ?? "skeleton-plant"
     this.root.addChild(
       this.potShadowGfx, this.soilContactGfx, this.backLeavesGfx, this.stemGfx,
-      this.potGfx, this.frontLeavesGfx, this.bloomsGfx,
+      this.frontLeavesGfx, this.potGfx, this.bloomsGfx,
     )
     this.drawPot()
     this.rebuildFoliage()
@@ -511,6 +535,20 @@ export class SkeletonPlantView {
       this.seed,
       this.currentGrowth,
     )
+    // Sink the whole foliage group (stem/leaves/bloom) so its base visibly
+    // disappears INTO the pot instead of resting on the rim (owner: "blume
+    // weiter nach unten") -- a pure render-position shift, so it doesn't
+    // touch the skeleton's own y-values (leaf heightFrac, bloom stemLength
+    // radius etc. all still derive from the true, unshifted skeleton). Capped
+    // at a fraction of the plant's OWN current height (not just the mature
+    // target) so a young/short stem's bloom/leaves always clear the rim
+    // instead of sinking entirely out of sight (checked stages 0-10; blooms
+    // don't exist below stage 5, so the cap matters most for stem+leaves).
+    const sinkY = Math.min(plantSinkOffset(this.maxHeight), skeleton.height * PLANT_SINK_HEIGHT_CAP_FRAC)
+    this.backLeavesGfx.position.set(0, sinkY)
+    this.stemGfx.position.set(0, sinkY)
+    this.frontLeavesGfx.position.set(0, sinkY)
+    this.bloomsGfx.position.set(0, sinkY)
     this.drawStem(skeleton); this.drawLeaves(skeleton); this.drawBlooms(skeleton)
   }
 

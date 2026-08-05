@@ -25,8 +25,8 @@ const Z_ORDER_LABELS = [
   "plant-soil-contact",
   "plant-leaves-back",
   "plant-stem",
-  "plant-pot",
   "plant-leaves-front",
+  "plant-pot",
   "plant-blooms",
 ] as const
 
