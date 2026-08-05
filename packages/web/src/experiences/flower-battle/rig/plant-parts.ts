@@ -324,8 +324,13 @@ export function buildBloomPath(input: BloomPathInput): PartPaths {
     const valleyAngle =
       ((i + 0.5) / petalCount) * Math.PI * 2 + (lobe.angleJitter + next.angleJitter) / 2
     const valleyR = lobeValleyR[i]
-    const innerR = valleyR * 0.3
-    const outerR = valleyR * 0.9
+    // Owner-Politur (Wagenrad-Effekt): the old 0.3..0.9 span ran the lines
+    // almost into the disc center — spokes, not petal separations. Style
+    // rule: separator lines live in the OUTER zone only, starting at
+    // ~55-65% of the bloom radius (0.72 of the valley radius ≈ 0.56 of the
+    // tip radius at full open) and ending clearly before the contour.
+    const innerR = valleyR * 0.72
+    const outerR = valleyR * 0.93
     detail.push([
       { c: "M", x: Math.sin(valleyAngle) * innerR, y: Math.cos(valleyAngle) * innerR },
       { c: "L", x: Math.sin(valleyAngle) * outerR, y: Math.cos(valleyAngle) * outerR },
