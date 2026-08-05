@@ -734,6 +734,27 @@ export const THUNDERSTORM_SKY_PULSE_ALPHA_MAX = 0.22
 export const THUNDERSTORM_SKY_PULSE_FADE_SEC = 0.45
 /** Fraction of canvas height covered by the sky pulse (upper band only). */
 export const THUNDERSTORM_SKY_PULSE_HEIGHT_FRAC = 0.42
-/** Bolt stroke width (logical px). */
-export const THUNDERSTORM_BOLT_STROKE_WIDTH = 3
+/**
+ * Bolt main-path stroke width (logical px) — SDD V1.1 AT-style redesign:
+ * a thick jagged ink contour, not a thin hairline (owner report: the
+ * previous 3px stroke rendered as "a thin dark squiggle", not a bolt).
+ */
+export const THUNDERSTORM_BOLT_STROKE_WIDTH = 12
+/**
+ * Number of hard zigzag joints in the bolt path (SDD: "3-4 harte Zacken").
+ * Segments alternate left/right by a fixed sign so the silhouette reads as
+ * a deliberate jagged zigzag, not a random-walk wobble.
+ */
+export const THUNDERSTORM_BOLT_SEGMENTS = 4
+/** Horizontal jog magnitude per zigzag joint (logical px). */
+export const THUNDERSTORM_BOLT_JOG_RANGE: readonly [number, number] = [
+  55, 95,
+]
+/**
+ * Bright warm core stroke drawn over the ink path (SDD: "optional heller
+ * warmer Kern") — narrower than the main ink body so the bolt reads as a
+ * hot flash inside a dark contour, not a flat single-tone silhouette.
+ */
+export const THUNDERSTORM_BOLT_CORE_STROKE_WIDTH = 5
+export const THUNDERSTORM_BOLT_CORE_ALPHA = 0.85
 export const WEATHER_DEFAULT_SEED = 0x5ea50

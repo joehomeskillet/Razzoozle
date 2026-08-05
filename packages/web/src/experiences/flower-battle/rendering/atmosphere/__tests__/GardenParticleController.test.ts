@@ -46,6 +46,7 @@ const TEST_PALETTE: GardenPalette = {
   soil: 0,
   soilEdge: 0,
   foreground: 0x2f6b2f,
+  ink: 0x242236,
   plantStem: 0,
   plantLeaf: 0,
   plantPetal: 0,

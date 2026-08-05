@@ -537,6 +537,49 @@ export function setSkyFinaleNight(skyLayer: Container, active: boolean): void {
   }
 }
 
+/**
+ * Ground-level layer keys dimmed during Finale-Nacht (WP-SEASON-1B / SDD §14
+ * addendum). `setSkyFinaleNight` above only swaps the sky/moon/stars --
+ * without a matching ground dim the meadow/trees/bushes/hills/fence/soil
+ * stayed full daylight-bright at night (owner report). Weather / powerup /
+ * ambient / HUD / event-banner / flower-teams are intentionally excluded --
+ * FX and readable UI layers must stay at full brightness.
+ */
+const GROUND_NIGHT_TINT_LAYER_KEYS = [
+  "distantHills",
+  "distantBushes",
+  "grass",
+  "farTrees",
+  "midTrees",
+  "nearTrees",
+  "fence",
+  "soilPlots",
+] as const satisfies ReadonlyArray<keyof GardenLayerSet>
+
+/**
+ * Full-night brightness factor for the ground dim -- moderate, not a
+ * black-out (the meadow must stay readable). `1 - GROUND_NIGHT_DIM_FACTOR`
+ * is how far the tint travels toward black at full night (`t = 1`).
+ */
+const GROUND_NIGHT_DIM_FACTOR = 0.62
+
+/**
+ * Apply the Finale-Nacht ground dim at blend fraction `t` (0 = full
+ * daylight / no tint, 1 = full night dim). `Container.tint` (PixiJS v8)
+ * cascades to every descendant sprite/graphics, so this dims the EXISTING
+ * baked layer content in place -- no re-bake. Pure per-frame apply, safe to
+ * call every tick during a transition; the caller (GardenScene) owns the
+ * `t` ramp (soft fade in normal motion, instant snap under reducedMotion).
+ */
+export function setGroundNightTintAmount(layers: GardenLayerSet, t: number): void {
+  const clamped = Math.min(1, Math.max(0, t))
+  const brightness = 1 - (1 - GROUND_NIGHT_DIM_FACTOR) * clamped
+  const tint = darkenColor(0xffffff, brightness)
+  for (const key of GROUND_NIGHT_TINT_LAYER_KEYS) {
+    layers[key].tint = tint
+  }
+}
+
 /* ─────────────────────────────────────────────────────────────────────────
  * Distant hills — gentle, lightest greens; depth 1
  * ────────────────────────────────────────────────────────────────────── */

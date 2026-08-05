@@ -49,6 +49,7 @@ import {
   createGardenLayers,
   LAYER_LABELS,
   layoutSkyForVisibleRect,
+  setGroundNightTintAmount,
   setPlotTeamMarkerVisible,
   setSkyFinaleNight,
   syncPlotSoil,
@@ -115,6 +116,14 @@ export interface GardenSceneSeasonSnapshot {
  */
 const SAFE_ZONE_HALF_WIDTH = 200
 const SAFE_ZONE_HALF_HEIGHT = 220
+
+/**
+ * Finale-Nacht ground-dim fade duration (seconds). SDD addendum: the
+ * ground tint (meadow/trees/hills/fence/soil) fades in sync with the sky's
+ * hard-cut swap in normal motion; reducedMotion snaps instantly instead
+ * (see `nextFinaleNight` handling below).
+ */
+const GROUND_NIGHT_TINT_FADE_SEC = 0.6
 
 function anchorsToSafeZones(
   anchors: readonly { x: number; y: number }[],
@@ -381,6 +390,14 @@ export function createGardenScene(
   let lastWeatherKind: GardenWeatherKind | null = null
   /** Edge-trigger guard — finale-night sky/moon/firefly swap. */
   let lastFinaleNight = false
+  /**
+   * Ground-dim blend fraction (0 = day, 1 = night) + its ramp target.
+   * `onTick` below advances `groundNightT` toward `groundNightTarget` over
+   * `GROUND_NIGHT_TINT_FADE_SEC` in normal motion; reducedMotion snaps both
+   * to the same value immediately (no tick-driven ramp).
+   */
+  let groundNightT = 0
+  let groundNightTarget = 0
 
   // Task 2: optional atmosphere (wind / birds / motes / gust leaves).
   // When `atmosphere` is undefined the legacy code path is unchanged.
@@ -499,6 +516,16 @@ export function createGardenScene(
     // Atmosphere + growth-puff pools drive off the SAME ticker delta,
     // clamped to [0, 50] ms per the atmosphere brief.
     const deltaMs = Math.min(50, Math.max(0, ticker.deltaTime * (1000 / 60)))
+    // Finale-Nacht ground-dim soft fade (reducedMotion already snapped both
+    // values equal above, so this is a no-op under reducedMotion).
+    if (groundNightT !== groundNightTarget) {
+      const step = (deltaMs / 1000) / GROUND_NIGHT_TINT_FADE_SEC
+      groundNightT =
+        groundNightT < groundNightTarget
+          ? Math.min(groundNightTarget, groundNightT + step)
+          : Math.max(groundNightTarget, groundNightT - step)
+      setGroundNightTintAmount(layers, groundNightT)
+    }
     if (atmosphere) {
       atmosphere.update(deltaMs)
     }
@@ -992,6 +1019,14 @@ export function createGardenScene(
         setSkyFinaleNight(layers.sky, nextFinaleNight)
         atmosphere?.setNightMode(nextFinaleNight)
         lastFinaleNight = nextFinaleNight
+        // Ground dim (meadow/trees/hills/fence/soil): reducedMotion snaps
+        // instantly; normal motion ramps via onTick below, synced with the
+        // sky's hard-cut swap above.
+        groundNightTarget = nextFinaleNight ? 1 : 0
+        if (prefersReducedMotion) {
+          groundNightT = groundNightTarget
+          setGroundNightTintAmount(layers, groundNightT)
+        }
       }
       recordUsedSpriteAliases(layers.actors)
       // SDD §30 probe-v3: drop padded slots beyond the snapshot team

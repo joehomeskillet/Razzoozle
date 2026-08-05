@@ -26,6 +26,10 @@ import {
   SNOW_FLAKE_TEXTURE_SIZE,
   SNOW_SWAY_AMP_RANGE,
   SNOW_SWAY_FREQ_RANGE,
+  THUNDERSTORM_BOLT_CORE_ALPHA,
+  THUNDERSTORM_BOLT_CORE_STROKE_WIDTH,
+  THUNDERSTORM_BOLT_JOG_RANGE,
+  THUNDERSTORM_BOLT_SEGMENTS,
   THUNDERSTORM_BOLT_STROKE_WIDTH,
   THUNDERSTORM_BOLT_VISIBLE_SEC,
   THUNDERSTORM_FIRST_STRIKE_RANGE,
@@ -378,26 +382,55 @@ export class GardenWeatherController {
     this.lightningEventCount += 1
   }
 
+  /**
+   * AT-style (Adventure Time) jagged ink bolt (SDD V1.1 §13 addendum):
+   * a thick `palette.ink` contour with `THUNDERSTORM_BOLT_SEGMENTS` hard
+   * zigzag joints from sky toward ground, plus a narrower bright
+   * `palette.sun`-derived core so the bolt reads as a hot flash inside a
+   * dark outline. Never `palette.foreground` — that token resolves to the
+   * SAME green as the bush/stem tokens (see GardenPalette.ink doc), which
+   * previously made the bolt read as a thin plant-colored squiggle.
+   */
   private drawBolt(startX: number): void {
     const g = this.lightningBolt
     g.clear()
-    const ink = this.palette.foreground
-    let x = startX
-    let y = 0
-    g.moveTo(x, y)
-    const segments = 8
     const endY = ATMOSPHERE_HEIGHT * THUNDERSTORM_SKY_PULSE_HEIGHT_FRAC + 40
-    for (let i = 1; i <= segments; i += 1) {
-      const t = i / segments
-      y = endY * t
-      // Jagged ink contour — small horizontal jogs, deterministic per draw call.
-      x += this.rng.signed() * 28
-      g.lineTo(x, y)
+    const points: Array<{ x: number; y: number }> = [{ x: startX, y: 0 }]
+    let x = startX
+    for (let i = 1; i <= THUNDERSTORM_BOLT_SEGMENTS; i += 1) {
+      const y = endY * (i / THUNDERSTORM_BOLT_SEGMENTS)
+      // Hard alternating zigzag — deterministic sign per joint so the path
+      // reads as jagged zacken, not a random-walk wobble that can cancel
+      // itself out into a near-straight thin line.
+      const sign = i % 2 === 0 ? 1 : -1
+      x += sign * this.rng.range(THUNDERSTORM_BOLT_JOG_RANGE[0], THUNDERSTORM_BOLT_JOG_RANGE[1])
+      points.push({ x, y })
     }
+
+    const tracePath = (): void => {
+      g.moveTo(points[0]!.x, points[0]!.y)
+      for (let i = 1; i < points.length; i += 1) {
+        g.lineTo(points[i]!.x, points[i]!.y)
+      }
+    }
+
+    // Thick dark-ink contour.
+    tracePath()
     g.stroke({
-      color: ink,
+      color: this.palette.ink,
       width: THUNDERSTORM_BOLT_STROKE_WIDTH,
       alpha: 0.95,
+      cap: "round",
+      join: "round",
+    })
+    // Narrower warm core — same path, redrawn (stroke() consumes the path).
+    tracePath()
+    g.stroke({
+      color: this.palette.sun,
+      width: THUNDERSTORM_BOLT_CORE_STROKE_WIDTH,
+      alpha: THUNDERSTORM_BOLT_CORE_ALPHA,
+      cap: "round",
+      join: "round",
     })
   }
 }

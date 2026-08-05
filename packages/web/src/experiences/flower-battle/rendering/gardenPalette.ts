@@ -44,6 +44,15 @@ export interface GardenPalette {
   soilEdge: number
   // Foreground frame
   foreground: number
+  /**
+   * Dedicated dark-ink contour color (WP-SEASON-1B lightning-bolt fix).
+   * `foreground` resolves to the SAME green as the bush/stem tokens
+   * (`--flower-battle-foreground` === `--flower-battle-bush`), so anything
+   * drawn with `foreground` reads as plant-colored, not ink-colored. `ink`
+   * is the dedicated `--flower-battle-ink` token -- use it for outlines/
+   * strokes that must read as dark contour ink (e.g. the thunderstorm bolt).
+   */
+  ink: number
   // Plant visuals
   plantStem: number
   plantLeaf: number
@@ -73,6 +82,7 @@ export const GARDEN_PALETTE_TOKENS = {
   soil: "--flower-battle-soil",
   soilEdge: "--flower-battle-soil",
   foreground: "--flower-battle-foreground",
+  ink: "--flower-battle-ink",
   plantStem: "--flower-battle-bush",
   plantLeaf: "--flower-battle-bush",
   plantPetal: "--flower-battle-primary",
