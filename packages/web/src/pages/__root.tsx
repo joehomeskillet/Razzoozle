@@ -27,14 +27,15 @@ const slotFromPath = (pathname: string): BackdropSlot => {
   return "auth"
 }
 
-const ThemedBackdrop = () => {
+export const ThemedBackdrop = () => {
   const { theme } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
   // Theme not loaded yet → render the default backdrop so first paint matches.
   if (!theme) return <CreamBackdrop />
 
-  const cfg = theme.backgrounds?.animated?.[slotFromPath(pathname)]
+  const slot = slotFromPath(pathname)
+  const cfg = theme.backgrounds?.animated?.[slot]
   if (cfg?.type === "none") return null
 
   const safeCss = sanitizeAnimatedCss(theme.backgrounds?.animatedCss)
@@ -42,6 +43,7 @@ const ThemedBackdrop = () => {
   return (
     <>
       <CreamBackdrop
+        motif={slot === "auth" ? "brand" : "academy"}
         speed={cfg?.speed}
         intensity={cfg?.intensity}
         iconCount={cfg?.iconCount}
