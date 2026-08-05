@@ -384,11 +384,41 @@ export function targetRasterSize(
     }
   }
 
+  // Vendor grass tufts (vector, WP-DECOR-1 fix-round): same display formula
+  // as the Kenney tufts below (h = 52 * sc, max ~73 logical px), but a
+  // doubled 6x DPR budget — owner feedback (2026-08-05) flagged these as
+  // "pixelig" at the standard 3x tuft budget, so give them extra headroom.
+  // Checked BEFORE the generic env_grass_detail_ prefix match below.
+  if (
+    alias === "env_grass_detail_04" ||
+    alias === "env_grass_detail_05" ||
+    alias === "env_grass_detail_06"
+  ) {
+    const maxSide = Math.min(73 * 6, 2048)
+    const scale = maxSide / Math.max(vb.width, vb.height)
+    return {
+      width: Math.round(vb.width * scale),
+      height: Math.round(vb.height * scale),
+    }
+  }
+
   // Grass tufts (vector, WP-SHARP): gardenLayers.ts draws h = 52 * sc with sc
   // up to 1.4, so known max display height ~73 logical px at up to 3x DPR
   // budget, capped at 2048. Preserve viewBox aspect ratio (scale-to-fit-longest-side).
   if (alias.startsWith("env_grass_detail_")) {
     const maxSide = Math.min(73 * 3, 2048)
+    const scale = maxSide / Math.max(vb.width, vb.height)
+    return {
+      width: Math.round(vb.width * scale),
+      height: Math.round(vb.height * scale),
+    }
+  }
+
+  // Vendor mushroom decor (vector, WP-DECOR-1): gardenLayers.ts draws a fixed
+  // ~40-60 logical px display height, so known max display height ~60 at up
+  // to 3x DPR budget, capped at 2048. Preserve viewBox aspect ratio.
+  if (alias.startsWith("env_mushroom_")) {
+    const maxSide = Math.min(60 * 3, 2048)
     const scale = maxSide / Math.max(vb.width, vb.height)
     return {
       width: Math.round(vb.width * scale),
@@ -759,10 +789,17 @@ function paletteFillForAlias(
     env_grass_detail_01: palette.foreground,
     env_grass_detail_02: palette.foreground,
     env_grass_detail_03: palette.foreground,
+    env_grass_detail_04: palette.foreground,
+    env_grass_detail_05: palette.foreground,
+    env_grass_detail_06: palette.foreground,
     env_soil_plot_01: palette.soil,
     env_foreground_leaf_left: palette.foreground,
     env_foreground_leaf_right: palette.foreground,
     env_foreground_bush_01: palette.bushMid,
+    // Vendor mushroom decor (WP-DECOR-1): hardcoded hex fills, no
+    // currentColor tokens to bake — value here is unreachable/unused,
+    // mirrors the full-color-asset placeholder pattern below.
+    env_mushroom_01: 0xffffff,
     // Unreachable for plant/face aliases (early return above) — kept for exhaustiveness.
     plant_head_round: 0xffffff,
     plant_head_bell: 0xffffff,
@@ -884,7 +921,14 @@ export async function loadGardenSceneAssets(
     texturesByAlias.env_grass_detail_01,
     texturesByAlias.env_grass_detail_02,
     texturesByAlias.env_grass_detail_03,
+    texturesByAlias.env_grass_detail_04,
+    texturesByAlias.env_grass_detail_05,
+    texturesByAlias.env_grass_detail_06,
   ].filter((t): t is Texture => t != null)
+
+  const mushrooms = [texturesByAlias.env_mushroom_01].filter(
+    (t): t is Texture => t != null,
+  )
 
   const layers: LayerAssets = {
     sky: texturesByAlias.bg_sky_day,
@@ -905,6 +949,7 @@ export async function loadGardenSceneAssets(
     foregroundLeafLeft: texturesByAlias.env_foreground_leaf_left,
     foregroundLeafRight: texturesByAlias.env_foreground_leaf_right,
     foregroundBush: texturesByAlias.env_foreground_bush_01,
+    mushrooms,
   }
 
   const plantHeads: Partial<PlantHeadTextures> = {
