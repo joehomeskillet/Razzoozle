@@ -630,6 +630,8 @@
     "klassenModeNeedsClass": "Bitte wähle eine Klasse aus",
     "intro": "Wähle ein Quiz und starte ein Spiel.",
     "optionsTitle": "Spieloptionen",
+    "applyOptions": "Optionen übernehmen",
+    "optionsActivateHint": "Einstellungen werden beim Klick auf „Spiel starten“ aktiv.",
     "teamAssignment": {
       "label": "Team-Zuordnung",
       "self": "Selbst wählen",

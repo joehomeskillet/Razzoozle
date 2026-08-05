@@ -630,6 +630,8 @@
     "klassenModeNeedsClass": "Por favor, elige una clase",
     "intro": "Elige un cuestionario y empieza una partida.",
     "optionsTitle": "Opciones del juego",
+    "applyOptions": "Aplicar opciones",
+    "optionsActivateHint": "Los ajustes se aplican al pulsar “Iniciar juego”.",
     "teamAssignment": {
       "label": "Asignación de equipo",
       "self": "Elegir uno mismo",

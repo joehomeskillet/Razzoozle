@@ -630,6 +630,8 @@
     "klassenModeNeedsClass": "Choisis une classe",
     "intro": "Choisis un quiz et lance une partie.",
     "optionsTitle": "Options du jeu",
+    "applyOptions": "Appliquer les options",
+    "optionsActivateHint": "Les réglages prennent effet en cliquant sur « Démarrer la partie ».",
     "teamAssignment": {
       "label": "Attribution d'équipe",
       "self": "Choisir soi-même",
