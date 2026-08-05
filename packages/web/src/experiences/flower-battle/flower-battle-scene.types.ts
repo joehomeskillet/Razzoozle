@@ -3,7 +3,11 @@ import type { Team } from "@razzoozle/common/constants"
 import type { PowerupType } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 
 /** Mirrors rust/protocol FlowerBattleEffect (snake_case wire values). */
-export type FlowerBattleActiveEffect = "umbrella_shield" | "acid_rain" | "sunbeam"
+export type FlowerBattleActiveEffect =
+  | "umbrella_shield"
+  | "acid_rain"
+  | "sunbeam"
+  | "locust_swarm"
 
 /**
  * Per-team public battle state for presenter/scene components (no Q&A content).

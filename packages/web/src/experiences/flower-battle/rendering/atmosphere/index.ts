@@ -1,12 +1,10 @@
 /**
  * Garden atmosphere — public surface.
  *
- * The atmosphere is a single aggregator that owns four sub-controllers:
+ * The atmosphere is a single aggregator that owns three sub-controllers:
  *   - wind: deterministic sine signal + gust scheduler
  *   - birds: Pixi sprite pool in the sky-life layer
  *   - particles: motes + gust leaves + grass-wind sweeps
- *   - butterfly (FU-L): a single ambient butterfly on a Bezier-like
- *     route through the mid-ground (Plan §7.2)
  *
  * All randomness routes through the seeded Mulberry32 PRNG; same seed →
  * same sequence. Quality tiering (high / medium / low / static) gates
@@ -52,29 +50,6 @@ export {
   GardenParticleController,
   type GardenParticleControllerOptions,
 } from "./GardenParticleController"
-
-export {
-  GardenButterflyController,
-  type ButterflySlot,
-  type GardenButterflyControllerOptions,
-} from "./GardenButterflyController"
-
-export {
-  type ButterflyFrame,
-  type ButterflyTypeConfig,
-  type ButterflyTypeId,
-  BUTTERFLY_TYPES,
-  BUTTERFLY_TEXTURE_HEIGHT,
-  BUTTERFLY_TEXTURE_WIDTH,
-} from "./ButterflyTypeGenerator"
-
-export {
-  bakeButterflyTextures,
-  clearButterflyTextureCache,
-  getButterflyTextureCacheSource,
-  type BakeFramePair,
-  type ButterflyTextureBaker,
-} from "./ButterflyTypeBake"
 
 export {
   GardenWindController,

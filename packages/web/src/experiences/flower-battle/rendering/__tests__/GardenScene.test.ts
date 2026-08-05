@@ -12,7 +12,7 @@ import {
   type PlantVariantTextures,
 } from "../../assets/loadGardenSceneAssets"
 import type { GardenPixiApplicationHandle } from "../../garden-pixi.types"
-import { GardenGrowthPuffController } from "../atmosphere"
+import { GardenGrowthPuffController, GardenLocustController } from "../atmosphere"
 import { createGardenScene, LAYER_LABELS } from "../GardenScene"
 import type { GardenPalette } from "../gardenPalette"
 import {
@@ -70,8 +70,8 @@ function fakeApp(
   }
 }
 
-function team(name: string, growthStage: number) {
-  return { name, growthStage }
+function team(name: string, growthStage: number, effects?: readonly string[]) {
+  return { name, growthStage, effects }
 }
 
 /** Walk the entire Pixi scene graph and collect every node label as a string. */
@@ -547,6 +547,96 @@ describe("WP-PUFF: growth-stage puff wiring", () => {
     })
 
     expect(() => scene.destroy()).not.toThrow()
+    expect(() => scene.destroy()).not.toThrow()
+  })
+})
+
+describe("WP-LOCUST-1: locust-swarm debuff wiring", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("fires attack() only when locust_swarm newly appears in a team's effects", () => {
+    const attackSpy = vi.spyOn(GardenLocustController.prototype, "attack")
+    const app = fakeApp()
+    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
+    expect(attackSpy).not.toHaveBeenCalled()
+
+    // Same (inactive) effects again -- no attack, even though updateSnapshot runs.
+    scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
+    expect(attackSpy).not.toHaveBeenCalled()
+
+    // Team A's debuff turns on.
+    scene.updateSnapshot({
+      teams: [team("A", 0, ["locust_swarm"]), team("B", 0)],
+    })
+    expect(attackSpy).toHaveBeenCalledTimes(1)
+    expect(attackSpy).toHaveBeenCalledWith(
+      expect.any(Number),
+      expect.any(Number),
+      1,
+    )
+
+    // Debuff still active next snapshot -- no repeat attack.
+    scene.updateSnapshot({
+      teams: [team("A", 0, ["locust_swarm"]), team("B", 0)],
+    })
+    expect(attackSpy).toHaveBeenCalledTimes(1)
+
+    scene.destroy()
+  })
+
+  it("fires release() when locust_swarm drops out of a team's effects", () => {
+    const releaseSpy = vi.spyOn(GardenLocustController.prototype, "release")
+    const app = fakeApp()
+    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({
+      teams: [team("A", 0, ["locust_swarm"]), team("B", 0)],
+    })
+    expect(releaseSpy).not.toHaveBeenCalled()
+
+    scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
+    expect(releaseSpy).toHaveBeenCalledTimes(1)
+
+    scene.destroy()
+  })
+
+  it("normal (no-effect) snapshots never spawn a visible locust", () => {
+    const attackSpy = vi.spyOn(GardenLocustController.prototype, "attack")
+    const app = fakeApp()
+    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({ teams: [team("A", 3), team("B", 5)] })
+    scene.updateSnapshot({ teams: [team("A", 4), team("B", 6)] })
+    expect(attackSpy).not.toHaveBeenCalled()
+
+    scene.destroy()
+  })
+
+  it("survives grow/shrink cycles with an active debuff without throwing", () => {
+    const app = fakeApp()
+    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({
+      teams: [
+        team("A", 1, ["locust_swarm"]),
+        team("B", 2),
+        team("C", 3),
+      ],
+    })
+    scene.updateSnapshot({ teams: [team("A", 4)] })
+    scene.updateSnapshot({
+      teams: [
+        team("A", 5, ["locust_swarm"]),
+        team("B", 6),
+        team("C", 7),
+        team("D", 8),
+      ],
+    })
+
     expect(() => scene.destroy()).not.toThrow()
   })
 })
