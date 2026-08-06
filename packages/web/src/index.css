@@ -60,6 +60,23 @@
   --flower-battle-foreground: #59832c;
   --flower-battle-cream: #fefbf2;
   --flower-battle-ink: #242236;
+
+  /* Maya pyramid scene (design: pyramid-maya-design.md §3) */
+  --pyramid-sky: #7fd4c5;
+  --pyramid-sky-horizon: #cfe8b5;
+  --pyramid-sun: #ffd166;
+  --pyramid-stone: #d9a15b;
+  --pyramid-stone-shade: #b0763a;
+  --pyramid-stone-deep: #8a5527;
+  --pyramid-jungle-far: #2e6f4e;
+  --pyramid-jungle-mid: #3f8a5a;
+  --pyramid-jungle-near: #256242;
+  --pyramid-gold: #e9b949;
+  --pyramid-jade: #57c4a3;
+  --pyramid-torch: #ff7b3d;
+  --pyramid-glyph: #7a4a2b;
+  --pyramid-ink: #2b1a12;
+
   --flower-battle-primary: #803eb4;
 
   /* Deep-sea trench scene (design: tiefsee-fischrennen-design.md §3) */
