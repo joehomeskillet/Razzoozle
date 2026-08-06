@@ -111,14 +111,45 @@ export interface FlowerBattleState {
   season?: FlowerBattleSeasonState
 }
 
+/** Hand-mirrored from rust/protocol/bindings/PyramidTeamState.ts. */
+export interface PyramidTeamState {
+  teamId: string
+  name: string
+  rank: number
+  score: number
+  step: number
+  delta: number
+  answeredCount: number
+  memberCount: number
+  lastRatio?: number
+}
+
+/** Hand-mirrored from rust/protocol/bindings/PyramidBackground.ts. */
+export interface PyramidBackground {
+  seed: string
+  recipeVersion: number
+}
+
+/** Client-side view of the Pyramid payload body. */
+export interface PyramidState {
+  teamSteps: PyramidTeamState[]
+  stepCount: number
+  background: PyramidBackground
+}
+
 /**
- * Mode-tagged payload body inside `ExperienceTransition.payload`. Only the
- * FlowerBattle shape (`data.state`) is modeled here — Pyramid/DeepSea payload
- * internals aren't consumed by any display component yet.
+ * Mode-tagged payload body inside `ExperienceTransition.payload`. Supports
+ * FlowerBattle shape (`data.state`), Pyramid shape (`pyramidState`), and
+ * DeepSea shape (`deepSeaState`). Only the FlowerBattle shape is consumed by
+ * display components today — Pyramid/DeepSea payloads are reserved for future use.
  */
 export interface ExperiencePayload {
   mode: string
   data?: {
     state?: FlowerBattleState
+  }
+  pyramidState?: PyramidState
+  deepSeaState?: {
+    [key: string]: unknown
   }
 }
