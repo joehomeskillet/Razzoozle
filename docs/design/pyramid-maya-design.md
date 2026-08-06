@@ -45,9 +45,12 @@ Emit über die fertige Emit-Generik (`ExperienceTransition`-Envelope,
 `status_emit.rs:225`, `EXPERIENCE_REVISION`, Post-Reveal-Gates — Audit §1).
 
 - **Stub-Ersatz:** heutiger Body `PyramidPayload { team_steps: Vec<TeamStep> }`
-  (`protocol/src/experience.rs:595-601`, `TeamStep{team_id,step,delta}`
-  Zeilen 77-85) wird nur in `default_payload_for_mode()` mit `vec![]` gebaut
-  (`status_emit.rs:293-295`) — toter Wire-Stub analog `ChaseState`.
+  (`protocol/src/experience.rs:630-632`, `TeamStep{team_id,step,delta}`
+  Zeilen 81-85, Enum-Variante :618 — Anker nach Welle-2-Merge) wird nur in
+  `default_payload_for_mode()` mit `vec![]` gebaut
+  (`status_emit.rs:291-292`) — toter Wire-Stub analog dem inzwischen
+  ersetzten `ChaseState` (DeepSea-Race-Form ist GEMERGED:
+  `game_flow/deep_sea_display.rs` = 1:1-Vorbild für den Pyramid-Builder).
   Im Payload-WP verifizieren, dass `TeamStep` client- und snapshot-seitig
   consumer-frei ist (Tiefsee-Präzedenz: nur Enum-Literal + Fixtures), dann
   Body ersetzen. Feldname `team_steps` bleibt (Owner-Vorgabe: `team_steps`
