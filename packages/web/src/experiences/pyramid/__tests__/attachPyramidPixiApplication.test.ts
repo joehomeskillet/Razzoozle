@@ -1,6 +1,49 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { attachPyramidPixiApplication } from "../attachPyramidPixiApplication"
+import type { PyramidSceneLoadedAssets } from "../assets/loadPyramidSceneAssets"
+
+// pyw-1: production default loads the vendor bundle via loadPyramidSceneAssets
+// (garden loader precedent) — mocked here to keep the run synchronous/hermetic
+// and to assert the attach path never blocks/throws on load outcome.
+const mocks = vi.hoisted(() => ({
+  loadAssets: vi.fn<() => Promise<PyramidSceneLoadedAssets>>(),
+}))
+
+vi.mock("../assets/loadPyramidSceneAssets", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("../assets/loadPyramidSceneAssets")>()
+  return { ...original, loadPyramidSceneAssets: mocks.loadAssets }
+})
+
+function makeLoadedAssets(
+  release: () => void = vi.fn(),
+): PyramidSceneLoadedAssets {
+  return {
+    layers: {},
+    figures: {},
+    texturesByAlias: {},
+    diagnostics: {
+      requiredAliases: [],
+      loadedAliases: [],
+      missingAliases: [],
+      failedUrls: [],
+    },
+    complete: true,
+    release,
+  }
+}
+
+/** Fake app satisfying both the attach-layer and PyramidScene.ts's narrower handle. */
+function makeFakePixiApp(canvas: HTMLCanvasElement) {
+  return {
+    canvas,
+    renderer: { resize: vi.fn(), width: 800, height: 600 },
+    stage: { addChild: vi.fn() },
+    ticker: { start: vi.fn(), stop: vi.fn(), add: vi.fn(), remove: vi.fn() },
+    destroy: vi.fn(),
+  }
+}
 
 function makeFakeCanvas(): HTMLCanvasElement {
   return {
@@ -74,5 +117,130 @@ describe("attachPyramidPixiApplication", () => {
     result.dispose()
     expect(mockScene.destroy).toHaveBeenCalled()
     expect(mockApp.destroy).toHaveBeenCalled()
+  })
+})
+
+describe("attachPyramidPixiApplication asset wiring (pyw-1)", () => {
+  beforeEach(() => {
+    mocks.loadAssets.mockReset()
+    mocks.loadAssets.mockResolvedValue(makeLoadedAssets())
+    // resolvePyramidPalette() (default scene path) reads theme tokens via
+    // resolveThemeTokenColor — stub the DOM surface it needs (garden
+    // precedent, flower-battle/__tests__/attachGardenPixiApplication.quality.test.ts).
+    vi.stubGlobal("document", { documentElement: {} })
+    vi.stubGlobal("getComputedStyle", () => ({
+      getPropertyValue: () => "#223344",
+    }))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("loads the vendor bundle by default and releases it on dispose", async () => {
+    const canvas = makeFakeCanvas()
+    const env = makeFakeEnvironment()
+    const release = vi.fn()
+    mocks.loadAssets.mockResolvedValue(makeLoadedAssets(release))
+
+    const result = await attachPyramidPixiApplication(
+      canvas,
+      {
+        background: 0x7fd4c5,
+        createApplication: async () => makeFakePixiApp(canvas) as any,
+      },
+      env as any,
+    )
+
+    expect(mocks.loadAssets).toHaveBeenCalledTimes(1)
+    expect(release).not.toHaveBeenCalled()
+    result.dispose()
+    expect(release).toHaveBeenCalledTimes(1)
+    // release stays idempotent under repeat dispose calls.
+    result.dispose()
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it("prefers injected assets over the loader", async () => {
+    const canvas = makeFakeCanvas()
+    const env = makeFakeEnvironment()
+    const release = vi.fn()
+
+    const result = await attachPyramidPixiApplication(
+      canvas,
+      {
+        background: 0x7fd4c5,
+        createApplication: async () => makeFakePixiApp(canvas) as any,
+        assets: makeLoadedAssets(release),
+      },
+      env as any,
+    )
+
+    expect(mocks.loadAssets).not.toHaveBeenCalled()
+    result.dispose()
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it("skips loading when loadAssets is false", async () => {
+    const canvas = makeFakeCanvas()
+    const env = makeFakeEnvironment()
+
+    const result = await attachPyramidPixiApplication(
+      canvas,
+      {
+        background: 0x7fd4c5,
+        createApplication: async () => makeFakePixiApp(canvas) as any,
+        loadAssets: false,
+      },
+      env as any,
+    )
+
+    expect(mocks.loadAssets).not.toHaveBeenCalled()
+    expect(result.scene).toBeDefined()
+    result.dispose()
+  })
+
+  it("never throws when the loader rejects — falls back to the procedural scene", async () => {
+    const canvas = makeFakeCanvas()
+    const env = makeFakeEnvironment()
+    mocks.loadAssets.mockRejectedValueOnce(new Error("network down"))
+
+    const result = await attachPyramidPixiApplication(
+      canvas,
+      {
+        background: 0x7fd4c5,
+        createApplication: async () => makeFakePixiApp(canvas) as any,
+      },
+      env as any,
+    )
+
+    expect(result.scene).toBeDefined()
+    result.dispose()
+  })
+
+  it("does not call the loader when a custom createScene is injected", async () => {
+    const canvas = makeFakeCanvas()
+    const env = makeFakeEnvironment()
+    const mockScene = {
+      root: { scale: { set: vi.fn() }, position: { set: vi.fn() } } as any,
+      updateSnapshot: vi.fn(),
+      getE2EIdentity: vi.fn(),
+      areClimbersSettled: vi.fn().mockReturnValue(true),
+      destroy: vi.fn(),
+      updateLayout: vi.fn(),
+    }
+
+    const result = await attachPyramidPixiApplication(
+      canvas,
+      {
+        background: 0x7fd4c5,
+        createApplication: async () => makeFakePixiApp(canvas) as any,
+        createScene: () => mockScene as any,
+      },
+      env as any,
+    )
+
+    expect(mocks.loadAssets).not.toHaveBeenCalled()
+    result.dispose()
   })
 })

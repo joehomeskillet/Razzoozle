@@ -2,14 +2,17 @@
  * Imperative PixiJS application lifecycle for the Pyramid canvas
  * (PyramidScene Wave, Task pyr-p3-e). Mirrors attachTrenchPixiApplication's attach/
  * cleanup pattern (mount → ResizeObserver → visibility pause/resume →
- * dispose) — Pyramid's rendering is fully procedural (createPyramidScene).
+ * dispose) — Pyramid's rendering is procedural by default and hydrates with
+ * the vendor Vecteezy sprite bundle when available (pyw-1 wiring).
  *
  * Lifecycle:
  *   init Application
  *   → resolvePyramidPalette()
- *   → createPyramidScene(app, {palette, reducedMotion})
+ *   → loadPyramidSceneAssets() (production default; never throws — falls
+ *     back to `undefined` so the scene stays fully procedural)
+ *   → createPyramidScene(app, {palette, reducedMotion, assets})
  *   → ResizeObserver + visibility pause/resume
- *   → dispose (listeners → scene → Application; keep canvas)
+ *   → dispose (listeners → scene → loaded assets → Application; keep canvas)
  */
 
 import type { Container } from "pixi.js"
@@ -19,6 +22,7 @@ import { resolveThemeTokenColor } from "../_core/color/resolveThemeColor"
 import { fitLogicalViewport } from "../_core/viewport"
 import {
   createPyramidScene,
+  type CreatePyramidSceneOptions,
   type PyramidScene,
 } from "./rendering/PyramidScene"
 import {
@@ -26,6 +30,10 @@ import {
   PYRAMID_LOGICAL_WIDTH,
 } from "./rendering/pyramidLayers"
 import type { ExperienceRenderQuality } from "../_core/pixi-host"
+import {
+  loadPyramidSceneAssets,
+  type PyramidSceneLoadedAssets,
+} from "./assets/loadPyramidSceneAssets"
 
 /**
  * Semantic canvas clear color — pyramid background token so any uncovered pixel
@@ -46,8 +54,16 @@ export type HostedPyramidScene = PyramidScene & {
 
 function createHostedPyramidScene(
   app: PyramidPixiApplicationHandle,
+  assets?: PyramidSceneLoadedAssets,
 ): HostedPyramidScene {
-  const scene = createPyramidScene(app)
+  // `assets` is additive-frozen on `CreatePyramidSceneOptions` (Pyramid-Assets
+  // wiring contract, docs/design/pyramid-wiring-contract.md) by the parallel
+  // scene-side WP; widen the local option type so this call already compiles
+  // and forwards correctly regardless of merge order.
+  const sceneOptions: CreatePyramidSceneOptions & {
+    assets?: PyramidSceneLoadedAssets
+  } = assets ? { assets } : {}
+  const scene = createPyramidScene(app, sceneOptions)
   return Object.assign(scene, {
     updateLayout(width: number, height: number): void {
       const letterbox = fitLogicalViewport(
@@ -153,6 +169,10 @@ export interface AttachPyramidPixiOptions {
   quality?: ExperienceRenderQuality
   /** Upper bound for the resolution passed to Pixi's Application init. */
   maxDpr?: number
+  /** Test-Injektion; ohne Angabe lädt der Attach-Pfad selbst. */
+  assets?: PyramidSceneLoadedAssets
+  /** Default true; false = rein prozedural (Preview/Tests). */
+  loadAssets?: boolean
 }
 
 export interface AttachPyramidPixiResult {
@@ -187,6 +207,25 @@ async function createDefaultApplication(
     autoStart: true,
   })
   return app
+}
+
+/**
+ * Resolve the vendor asset bundle for the default scene path. Injected
+ * `options.assets` (tests) wins outright; otherwise loads the production
+ * bundle unless `loadAssets` is explicitly `false`. Never throws — a failed
+ * or partial load falls back to the fully procedural scene (garden loader
+ * precedent, flower-battle/attachGardenPixiApplication.ts).
+ */
+async function resolvePyramidSceneAssets(
+  options: AttachPyramidPixiOptions,
+): Promise<PyramidSceneLoadedAssets | undefined> {
+  if (options.assets) return options.assets
+  if (options.loadAssets === false) return undefined
+  try {
+    return await loadPyramidSceneAssets()
+  } catch {
+    return undefined
+  }
 }
 
 /** Read the canvas's CSS pixel size for the renderer init/resize path. */
@@ -237,6 +276,7 @@ export async function attachPyramidPixiApplication(
   })
 
   let scene: HostedPyramidScene | undefined
+  let releaseAssets: (() => void) | undefined
   let resizeObserver: PyramidPixiResizeObserver | undefined
   let observingCanvas = false
   let visibilityListenerRegistered = false
@@ -279,6 +319,7 @@ export async function attachPyramidPixiApplication(
       if (scene) {
         runCleanupStep(() => scene?.destroy())
       }
+      runCleanupStep(() => releaseAssets?.())
       runCleanupStep(() =>
         app.destroy(
           { removeView: false },
@@ -295,7 +336,9 @@ export async function attachPyramidPixiApplication(
     if (options.createScene) {
       scene = options.createScene(app)
     } else {
-      scene = createHostedPyramidScene(app)
+      const assets = await resolvePyramidSceneAssets(options)
+      releaseAssets = assets?.release
+      scene = createHostedPyramidScene(app, assets)
     }
     scene.updateLayout(width, height)
 
