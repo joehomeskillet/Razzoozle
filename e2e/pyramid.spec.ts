@@ -39,8 +39,29 @@ async function setExperienceModePyramid(host: Page) {
   await select.selectOption("pyramid_climb")
 }
 
+/** Map question type to answer control testid (mirrors flower-battle mapping). */
+function getAnswerControlId(qType: string): string {
+  switch (qType) {
+    case "slider":
+      return "slider-input"
+    case "type-answer":
+      return "type-answer-input"
+    case "sentence-builder":
+      return "sentence-chunk-0"
+    case "mathematik":
+      return "mathematik-input"
+    case "wortarten":
+      return "wortarten-token-0"
+    case "sequencing":
+      return "sequencing-item-0"
+    default:
+      return "answer-btn-0"
+  }
+}
+
 /** Host advance under pyramid paint-over (classic recap/responses or next-btn). */
 async function advanceToNext(host: Page, player1: Page, nextQType: string) {
+  const controlId = getAnswerControlId(nextQType)
   for (let s = 0; s < 15; s++) {
     if (await host.getByTestId("round-recap").isVisible().catch(() => false)) {
       await host.getByTestId("recap-final-advance").click({ timeout: 2_000 }).catch(() => {})
@@ -52,9 +73,13 @@ async function advanceToNext(host: Page, player1: Page, nextQType: string) {
     ) {
       await host.getByTestId("next-btn").click().catch(() => {})
     }
+    // Early exit: if control is visible, no need to wait 45s in waitForAnswerControl
+    if (await player1.getByTestId(controlId).isVisible().catch(() => false)) {
+      return
+    }
     await host.waitForTimeout(3_000)
   }
-  // Use full type-to-controlId mapping via flower-battle helper (handles all question types)
+  // Final assertion: control must be visible + enabled (handles all 18 question types)
   await waitForAnswerControl(player1, nextQType)
 }
 
