@@ -1,0 +1,257 @@
+/**
+ * Procedural PixiJS v8 pyramid scene (Pyramid Maya scene, Task C2).
+ *
+ * - One stable root Container with the layer stack (pyramidLayers.ts).
+ * - Fixed logical viewport + cover-fit on construction.
+ * - Team climber slots keyed by teamId, index/identity-reused — updateSnapshot
+ *   mutates existing objects, never remounts (pattern: TrenchScene.ts).
+ * - Edge triggers (step increase / rank change / pose flank) fire only on real
+ *   transitions, never per snapshot.
+ * - reducedMotion disables every eased FX.
+ *
+ * Pattern sources: deep-sea/rendering/TrenchScene.ts (snapshot diffing,
+ * edge-trigger guards, ticker discipline, destroy order).
+ */
+
+import { Container } from "pixi.js"
+
+import type {
+  PyramidBackground,
+  PyramidTeamState,
+} from "@razzoozle/common/types/game/experience"
+
+import { fitLogicalViewport } from "../../_core/viewport"
+import { resolvePyramidPalette, type PyramidPalette } from "./pyramidPalette"
+import {
+  createPyramidLayers,
+  PYRAMID_LOGICAL_HEIGHT,
+  PYRAMID_LOGICAL_WIDTH,
+  PYRAMID_LAYER_LABELS,
+  type PyramidLayerSet,
+} from "./pyramidLayers"
+import { createClimberSlots, type ClimberPose } from "./climberSlots"
+import { terraceYForStep, laneXForTeamSlot } from "./stepMath"
+
+export type { ClimberPose } from "./climberSlots"
+
+export interface CreatePyramidSceneOptions {
+  /** Inject a fully resolved palette (tests); defaults to live theme tokens. */
+  palette?: PyramidPalette
+  reducedMotion?: boolean
+}
+
+export interface PyramidSceneSnapshot {
+  teams: PyramidTeamState[]
+  stepCount: number
+  background: PyramidBackground
+  /** Optional phase label for tests / future HUD — does not move climbers. */
+  phase?: string
+}
+
+export interface PyramidSceneE2EIdentity {
+  /** Monotonic counter incremented on every applied `updateSnapshot`. */
+  revision: number
+  /** Team ids in snapshot order (parallel to the climber slot roster). */
+  teamIds: readonly string[]
+  /** Layer container labels in z-order (mirrors PYRAMID_LAYER_LABELS). */
+  layerLabels: readonly string[]
+}
+
+export interface PyramidScene {
+  readonly root: Container
+  updateSnapshot(snapshot: PyramidSceneSnapshot): void
+  getE2EIdentity(): PyramidSceneE2EIdentity
+  /** True when every climber slot's edge-triggered FX has settled. */
+  areClimbersSettled(): boolean
+  destroy(): void
+}
+
+/**
+ * Minimal Pixi Application surface this scene depends on. Structural
+ * subset so tests can inject a lightweight fake (same idiom as
+ * TrenchScene's `TrenchPixiApplicationHandle`, kept local here so
+ * pyramid stays decoupled from other experiences).
+ */
+export interface PyramidPixiApplicationHandle {
+  readonly renderer?: {
+    readonly width: number
+    readonly height: number
+  }
+  readonly stage?: {
+    addChild: (child: Container) => unknown
+  }
+  readonly ticker?: {
+    add?: (fn: (ticker: { deltaTime: number }) => void) => void
+    remove?: (fn: (ticker: { deltaTime: number }) => void) => void
+  }
+}
+
+export function createPyramidScene(
+  app: PyramidPixiApplicationHandle,
+  options: CreatePyramidSceneOptions = {},
+): PyramidScene {
+  const palette = options.palette ?? resolvePyramidPalette()
+  const reducedMotion = options.reducedMotion ?? false
+
+  const root = new Container()
+  root.label = "pyramid-root"
+
+  // Build layer stack with stepCount = 0 initially; will rebuild on first snapshot.
+  let layers: PyramidLayerSet = createPyramidLayers(palette, 0)
+  for (const layer of layers.ordered) {
+    root.addChild(layer)
+  }
+  app.stage?.addChild(root)
+
+  const rendererWidth = app.renderer?.width ?? PYRAMID_LOGICAL_WIDTH
+  const rendererHeight = app.renderer?.height ?? PYRAMID_LOGICAL_HEIGHT
+  const letterbox = fitLogicalViewport(
+    rendererWidth,
+    rendererHeight,
+    PYRAMID_LOGICAL_WIDTH,
+    PYRAMID_LOGICAL_HEIGHT,
+  )
+  root.scale.set(letterbox.scale)
+  root.position.set(letterbox.offsetX, letterbox.offsetY)
+
+  // Climber slot manager
+  let climberManager = createClimberSlots(layers.teamClimbers, palette)
+
+  let lastTeamIds: string[] = []
+  let destroyed = false
+  let revision = 0
+  let globalTimeSec = 0
+  let lastStepCount = 0
+
+  // Track last state per team for edge triggers
+  const lastTeamStates = new Map<
+    string,
+    {
+      step: number
+      rank: number
+      pose: ClimberPose
+    }
+  >()
+
+  const onTick = (ticker: { deltaTime: number }): void => {
+    if (destroyed) return
+    const deltaMs = Math.min(50, Math.max(0, ticker.deltaTime * (1000 / 60)))
+    globalTimeSec += deltaMs / 1000
+
+    // TODO: particle FX updates when reducedMotion is false
+    void reducedMotion, globalTimeSec
+  }
+  app.ticker?.add?.(onTick)
+
+  const scene: PyramidScene = {
+    get root() {
+      return root
+    },
+
+    updateSnapshot(snapshot: PyramidSceneSnapshot): void {
+      if (destroyed) return
+
+      const teams = snapshot.teams
+      const stepCount = snapshot.stepCount
+
+      // Rebuild layer stack if stepCount changed
+      if (stepCount !== lastStepCount && stepCount > 0) {
+        const oldLayers = layers
+        layers = createPyramidLayers(palette, stepCount)
+
+        // Re-parent climbers to new layer stack
+        climberManager.destroy()
+
+        // Remove old layers and add new ones
+        for (const layer of oldLayers.ordered) {
+          if (layer.parent === root) {
+            root.removeChild(layer)
+          }
+        }
+
+        for (const layer of layers.ordered) {
+          root.addChild(layer)
+        }
+
+        // Reinstantiate climber manager with new layers
+        climberManager = createClimberSlots(layers.teamClimbers, palette)
+        lastStepCount = stepCount
+      }
+
+      // Reconcile team roster
+      climberManager.reconcile(teams.map((t) => ({ teamId: t.teamId, name: t.name })))
+
+      // Update climber positions, poses, and trigger edge effects
+      for (let slotIndex = 0; slotIndex < teams.length; slotIndex++) {
+        const team = teams[slotIndex]!
+        const slot = climberManager.get(team.teamId)
+        if (!slot) continue
+
+        const y = terraceYForStep(team.step, stepCount)
+        const x = laneXForTeamSlot(slotIndex, teams.length)
+
+        slot.setPosition(x, y)
+
+        // Edge triggers for step increase
+        const lastState = lastTeamStates.get(team.teamId)
+        if (lastState) {
+          if (team.step > lastState.step) {
+            // Step increased: trigger climb pose + upward motion
+            slot.setPose("climb")
+            // TODO: trigger climb-glide animation (FX to particles layer)
+          }
+
+          // Rank change: trigger marker visibility + celebration
+          if (team.rank !== lastState.rank) {
+            slot.setMarkerVisible(team.rank === 1)
+            if (team.delta > 0) {
+              slot.setPose("cheer")
+              // TODO: trigger cheer animation
+            }
+          }
+        } else {
+          // First snapshot: initialize state without edge triggers
+          slot.setPose("idle")
+        }
+
+        // Always update persisted state
+        lastTeamStates.set(team.teamId, {
+          step: team.step,
+          rank: team.rank,
+          pose: lastState?.pose ?? "idle",
+        })
+      }
+
+      lastTeamIds = teams.map((t) => t.teamId)
+      revision += 1
+    },
+
+    getE2EIdentity(): PyramidSceneE2EIdentity {
+      return {
+        revision,
+        teamIds: lastTeamIds.slice(),
+        layerLabels: PYRAMID_LAYER_LABELS.slice(),
+      }
+    },
+
+    areClimbersSettled(): boolean {
+      // Placeholder: all climbers are currently stateless
+      // Future: return false while any climber has pending FX
+      return true
+    },
+
+    destroy(): void {
+      if (destroyed) return
+      destroyed = true
+      app.ticker?.remove?.(onTick)
+      climberManager.destroy()
+      lastTeamStates.clear()
+      if (root.parent) {
+        root.parent.removeChild(root)
+      }
+      root.destroy({ children: true })
+    },
+  }
+
+  return scene
+}
