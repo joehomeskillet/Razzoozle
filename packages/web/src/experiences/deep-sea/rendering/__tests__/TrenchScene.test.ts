@@ -119,6 +119,13 @@ describe("createTrenchScene", () => {
     })
     const after = fishLayer(scene).children.slice()
     expect(after).toEqual(before)
+    // toEqual above is structural — pin actual object identity per index too,
+    // otherwise a remount that happens to rebuild byte-identical Graphics
+    // would pass toEqual and hide the regression.
+    expect(after).toHaveLength(before.length)
+    for (let i = 0; i < before.length; i += 1) {
+      expect(after[i]).toBe(before[i])
+    }
 
     scene.destroy()
   })
@@ -171,6 +178,46 @@ describe("createTrenchScene", () => {
     expect(shakeSpy).toHaveBeenCalledTimes(1)
 
     scene.destroy()
+    shakeSpy.mockRestore()
+  })
+
+  it("a mid-game joiner seeds its last* baseline silently (no boost/shake/aura-toggle on first mount)", () => {
+    const boostSpy = vi.spyOn(FishReactionController.prototype, "boost")
+    const shakeSpy = vi.spyOn(FishReactionController.prototype, "shake")
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({
+      players: [player({ playerId: "a", progress: 0 })],
+      background: BACKGROUND,
+    })
+    expect(boostSpy).not.toHaveBeenCalled()
+    expect(shakeSpy).not.toHaveBeenCalled()
+
+    // "b" joins mid-game already at progress 0.5, a failed last answer, and a
+    // hot streak — none of that is a *transition* for a brand-new slot, so no
+    // edge-triggered FX may fire; the baseline is just seeded from the roster.
+    scene.updateSnapshot({
+      players: [
+        player({ playerId: "a", progress: 0 }),
+        player({ playerId: "b", progress: 0.5, lastCorrect: false, streak: 3 }),
+      ],
+      background: BACKGROUND,
+    })
+    expect(boostSpy).not.toHaveBeenCalled()
+    expect(shakeSpy).not.toHaveBeenCalled()
+
+    const joinerRoot = fishLayer(scene).children[1] as Container
+    expect(joinerRoot.position.x).toBeCloseTo(raceXForProgress(0.5), 6)
+    // Aura has no dedicated controller method (plain visibility flag, not a
+    // routed edge-trigger call), so pin its seeded *state* directly instead
+    // of a spy: streak>=3 must still be reflected even though it was set on
+    // mount, not toggled by a flank.
+    const aura = joinerRoot.getChildByLabel("bioGlow")
+    expect(aura?.visible).toBe(true)
+
+    scene.destroy()
+    boostSpy.mockRestore()
     shakeSpy.mockRestore()
   })
 
