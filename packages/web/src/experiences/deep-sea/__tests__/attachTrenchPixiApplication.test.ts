@@ -1,0 +1,249 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { attachTrenchPixiApplication } from "../attachTrenchPixiApplication"
+import type { DeepSeaSceneLoadedAssets } from "../assets/loadDeepSeaSceneAssets"
+
+// dsw-3: production default loads the vendor bundle via loadDeepSeaSceneAssets
+// (pyramid loader precedent) — mocked here to keep the run synchronous/hermetic
+// and to assert the attach path never blocks/throws on load outcome.
+const mocks = vi.hoisted(() => ({
+  loadAssets: vi.fn<() => Promise<DeepSeaSceneLoadedAssets>>(),
+}))
+
+vi.mock("../assets/loadDeepSeaSceneAssets", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("../assets/loadDeepSeaSceneAssets")>()
+  return { ...original, loadDeepSeaSceneAssets: mocks.loadAssets }
+})
+
+function makeLoadedAssets(
+  release: () => void = vi.fn(),
+): DeepSeaSceneLoadedAssets {
+  return {
+    fish: {},
+    sharks: {},
+    flora: {},
+    terrain: {},
+    decor: {},
+    texturesByAlias: {},
+    diagnostics: {
+      requiredAliases: [],
+      loadedAliases: [],
+      missingAliases: [],
+      failedUrls: [],
+    },
+    complete: true,
+    release,
+  }
+}
+
+/** Fake app satisfying both the attach-layer and TrenchScene.ts's narrower handle. */
+function makeFakePixiApp(canvas: HTMLCanvasElement) {
+  return {
+    canvas,
+    renderer: { resize: vi.fn(), width: 800, height: 600 },
+    stage: { addChild: vi.fn() },
+    ticker: { start: vi.fn(), stop: vi.fn(), add: vi.fn(), remove: vi.fn() },
+    destroy: vi.fn(),
+  }
+}
+
+function makeFakeCanvas(): HTMLCanvasElement {
+  return {
+    clientWidth: 800,
+    clientHeight: 600,
+  } as unknown as HTMLCanvasElement
+}
+
+function makeFakeEnvironment() {
+  const listeners: Record<string, EventListenerOrEventListenerObject[]> = {}
+  return {
+    devicePixelRatio: 1,
+    matchMedia: vi.fn().mockReturnValue({ matches: false }),
+    ResizeObserver: class {
+      observe = vi.fn()
+      unobserve = vi.fn()
+      disconnect = vi.fn()
+    },
+    document: {
+      visibilityState: "visible" as DocumentVisibilityState,
+      addEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
+        listeners[type] = listeners[type] || []
+        listeners[type].push(listener)
+      },
+      removeEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
+        if (listeners[type]) {
+          listeners[type] = listeners[type].filter((l) => l !== listener)
+        }
+      },
+    },
+  }
+}
+
+describe("attachTrenchPixiApplication", () => {
+  it("attaches and disposes cleanly", async () => {
+    const canvas = makeFakeCanvas()
+    const env = makeFakeEnvironment()
+
+    const mockApp = {
+      canvas,
+      renderer: { resize: vi.fn(), width: 800, height: 600 },
+      stage: { addChild: vi.fn() },
+      ticker: { start: vi.fn(), stop: vi.fn(), add: vi.fn(), remove: vi.fn() },
+      destroy: vi.fn(),
+    }
+
+    const mockScene = {
+      root: { scale: { set: vi.fn() }, position: { set: vi.fn() } } as any,
+      updateSnapshot: vi.fn(),
+      getE2EIdentity: vi.fn(),
+      arePlayersSettled: vi.fn().mockReturnValue(true),
+      destroy: vi.fn(),
+      updateLayout: vi.fn(),
+    }
+
+    const result = await attachTrenchPixiApplication(
+      canvas,
+      {
+        background: 0x0d1a2a,
+        createApplication: async () => mockApp as any,
+        createScene: () => mockScene as any,
+      },
+      env as any,
+    )
+
+    expect(result.app).toBe(mockApp)
+    expect(result.scene).toBe(mockScene)
+    expect(result.prefersReducedMotion).toBe(false)
+    expect(typeof result.dispose).toBe("function")
+
+    result.dispose()
+    expect(mockScene.destroy).toHaveBeenCalled()
+    expect(mockApp.destroy).toHaveBeenCalled()
+  })
+})
+
+describe("attachTrenchPixiApplication asset wiring (dsw-3)", () => {
+  beforeEach(() => {
+    mocks.loadAssets.mockReset()
+    mocks.loadAssets.mockResolvedValue(makeLoadedAssets())
+    // resolveDeepSeaPalette() (default scene path) reads theme tokens via
+    // resolveThemeTokenColor — stub the DOM surface it needs (pyramid
+    // precedent, attachPyramidPixiApplication.test.ts).
+    vi.stubGlobal("document", { documentElement: {} })
+    vi.stubGlobal("getComputedStyle", () => ({
+      getPropertyValue: () => "#0d1a2a",
+    }))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("loads the vendor bundle by default and releases it on dispose", async () => {
+    const canvas = makeFakeCanvas()
+    const env = makeFakeEnvironment()
+    const release = vi.fn()
+    mocks.loadAssets.mockResolvedValue(makeLoadedAssets(release))
+
+    const result = await attachTrenchPixiApplication(
+      canvas,
+      {
+        background: 0x0d1a2a,
+        createApplication: async () => makeFakePixiApp(canvas) as any,
+      },
+      env as any,
+    )
+
+    expect(mocks.loadAssets).toHaveBeenCalledTimes(1)
+    expect(release).not.toHaveBeenCalled()
+    result.dispose()
+    expect(release).toHaveBeenCalledTimes(1)
+    // release stays idempotent under repeat dispose calls.
+    result.dispose()
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it("prefers injected assets over the loader", async () => {
+    const canvas = makeFakeCanvas()
+    const env = makeFakeEnvironment()
+    const release = vi.fn()
+
+    const result = await attachTrenchPixiApplication(
+      canvas,
+      {
+        background: 0x0d1a2a,
+        createApplication: async () => makeFakePixiApp(canvas) as any,
+        assets: makeLoadedAssets(release),
+      },
+      env as any,
+    )
+
+    expect(mocks.loadAssets).not.toHaveBeenCalled()
+    result.dispose()
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it("skips loading when loadAssets is false", async () => {
+    const canvas = makeFakeCanvas()
+    const env = makeFakeEnvironment()
+
+    const result = await attachTrenchPixiApplication(
+      canvas,
+      {
+        background: 0x0d1a2a,
+        createApplication: async () => makeFakePixiApp(canvas) as any,
+        loadAssets: false,
+      },
+      env as any,
+    )
+
+    expect(mocks.loadAssets).not.toHaveBeenCalled()
+    expect(result.scene).toBeDefined()
+    result.dispose()
+  })
+
+  it("never throws when the loader rejects — falls back to the procedural scene", async () => {
+    const canvas = makeFakeCanvas()
+    const env = makeFakeEnvironment()
+    mocks.loadAssets.mockRejectedValueOnce(new Error("network down"))
+
+    const result = await attachTrenchPixiApplication(
+      canvas,
+      {
+        background: 0x0d1a2a,
+        createApplication: async () => makeFakePixiApp(canvas) as any,
+      },
+      env as any,
+    )
+
+    expect(result.scene).toBeDefined()
+    result.dispose()
+  })
+
+  it("does not call the loader when a custom createScene is injected", async () => {
+    const canvas = makeFakeCanvas()
+    const env = makeFakeEnvironment()
+    const mockScene = {
+      root: { scale: { set: vi.fn() }, position: { set: vi.fn() } } as any,
+      updateSnapshot: vi.fn(),
+      getE2EIdentity: vi.fn(),
+      arePlayersSettled: vi.fn().mockReturnValue(true),
+      destroy: vi.fn(),
+      updateLayout: vi.fn(),
+    }
+
+    const result = await attachTrenchPixiApplication(
+      canvas,
+      {
+        background: 0x0d1a2a,
+        createApplication: async () => makeFakePixiApp(canvas) as any,
+        createScene: () => mockScene as any,
+      },
+      env as any,
+    )
+
+    expect(mocks.loadAssets).not.toHaveBeenCalled()
+    result.dispose()
+  })
+})
