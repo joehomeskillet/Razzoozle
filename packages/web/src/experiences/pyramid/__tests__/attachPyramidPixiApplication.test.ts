@@ -22,6 +22,10 @@ function makeLoadedAssets(
   return {
     layers: {},
     figures: {},
+    jungle: {},
+    stone: {},
+    clouds: {},
+    fauna: {},
     texturesByAlias: {},
     diagnostics: {
       requiredAliases: [],

@@ -40,10 +40,20 @@ export interface PyramidFigureTextures {
   rainDancer?: Texture
 }
 
+type PyramidAliasGroup = Partial<Record<PyramidSceneAssetAlias, Texture>>
+
 export interface PyramidSceneLoadedAssets {
   /** Sprite-hydration map for `pyramidLayers.ts` (glyph-decor emblem). */
   layers: PyramidLayerAssets
   figures: PyramidFigureTextures
+  /** Jungle vegetation and foliage (`jungle_*`). */
+  jungle: PyramidAliasGroup
+  /** Stone elements and architectural ornaments (`stone_*`). */
+  stone: PyramidAliasGroup
+  /** Cloud and sky elements (`clouds_*`). */
+  clouds: PyramidAliasGroup
+  /** Fauna and animal sprites (`fauna_*`). */
+  fauna: PyramidAliasGroup
   texturesByAlias: Partial<Record<PyramidSceneAssetAlias, Texture>>
   diagnostics: PyramidAssetDiagnostics
   /** True when every required alias loaded a usable Texture. */
@@ -160,6 +170,20 @@ function createPyramidAssetRelease(
   }
 }
 
+/** Filter a loaded texture map down to the aliases matching `predicate`. */
+function pickAliasGroup(
+  texturesByAlias: PyramidAliasGroup,
+  predicate: (alias: PyramidSceneAssetAlias) => boolean,
+): PyramidAliasGroup {
+  const group: PyramidAliasGroup = {}
+  for (const [alias, texture] of Object.entries(texturesByAlias) as Array<
+    [PyramidSceneAssetAlias, Texture]
+  >) {
+    if (predicate(alias)) group[alias] = texture
+  }
+  return group
+}
+
 /**
  * Load every licensed Pyramid vendor PNG. Safe to call once per attach;
  * concurrent callers should share externally (garden loader precedent).
@@ -206,6 +230,18 @@ export async function loadPyramidSceneAssets(): Promise<PyramidSceneLoadedAssets
       chiefDancer: texturesByAlias.figure_chief_dancer_01,
       rainDancer: texturesByAlias.figure_rain_dancer_01,
     },
+    jungle: pickAliasGroup(texturesByAlias, (alias) =>
+      alias.startsWith("jungle_"),
+    ),
+    stone: pickAliasGroup(texturesByAlias, (alias) =>
+      alias.startsWith("stone_"),
+    ),
+    clouds: pickAliasGroup(texturesByAlias, (alias) =>
+      alias.startsWith("clouds_"),
+    ),
+    fauna: pickAliasGroup(texturesByAlias, (alias) =>
+      alias.startsWith("fauna_"),
+    ),
     texturesByAlias,
     diagnostics: {
       requiredAliases: [...PYRAMID_SCENE_REQUIRED_ALIASES],
