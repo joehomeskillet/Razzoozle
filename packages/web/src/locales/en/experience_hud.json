@@ -72,5 +72,11 @@
     "ariaStage": "Flower plant stage {{stage}}",
     "ariaGrowth": "Growth stage {{stage}}",
     "growthDelta": "+{{count}} growth"
+  },
+  "pyramidPresenter": {
+    "teamCard": {
+      "ariaLabel": "Team {{name}} — Step {{step}} out of {{maxStep}}, rank {{rank}}",
+      "progressAria": "Climb progress {{step}} out of {{maxStep}}"
+    }
   }
 }

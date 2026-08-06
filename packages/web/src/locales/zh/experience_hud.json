@@ -70,5 +70,11 @@
     "ariaStage": "花朵植物阶段 {{stage}}",
     "ariaGrowth": "成长阶段 {{stage}}",
     "growthDelta": "+{{count}} 成长"
+  },
+  "pyramidPresenter": {
+    "teamCard": {
+      "ariaLabel": "队伍 {{name}} — 第 {{step}} 层，共 {{maxStep}} 层，排名 {{rank}}",
+      "progressAria": "攀登进度 {{step}} / {{maxStep}}"
+    }
   }
 }
