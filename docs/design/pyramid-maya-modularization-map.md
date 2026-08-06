@@ -135,3 +135,48 @@ P0 (Audit/Freeze) ──► P1 (Rust) ─┐
 Nicht-Ziele der Karte: kein spekulatives Plugin-System, keine
 Rust-Extraktionen über die zwei benannten S-Kandidaten hinaus, kein
 DeepSea-Atmosphäre-Retrofit als Pflicht, keine Parametrisierung „auf Vorrat".
+
+## 5. WP-Index (Gitea-Trail, angelegt 2026-08-06, Label `backlog`)
+
+Alle Issues in `agent-claude/Razzoozle`, Titel-Präfix `backlog(pyramid)`,
+Body mit BACKLOG-Sperrvermerk (Ausführung erst nach Owner-Freigabe).
+Lane-Vorschläge nach Dispatch-Direktive 2026-07-07 (Subscription-first;
+kleine mechanische WPs → Free-Pool).
+
+| WP-ID | Issue | Welle | Lane | Effort | Abhängigkeiten |
+|---|---|---|---|---|---|
+| pyr-p0-a | #1223 | P0 | codex-gpt5 | medium | DeepSea-Welle 2 gemerged |
+| pyr-p0-b | #1224 | P0 | groq-reasoner | low | — |
+| pyr-p0-c | #1225 | P0 | codex-gpt5 | medium | pyr-p0-a |
+| pyr-p1-a | #1226 | P1 | codex-gpt5 | medium | pyr-p0-a (GO), pyr-p0-c |
+| pyr-p1-b | #1227 | P1 | cursor-gpt5 | medium | pyr-p1-a, pyr-p0-a/c |
+| pyr-p1-c | #1228 | P1 | grok-build | medium | pyr-p1-b, pyr-p0-c |
+| pyr-p1-d | #1229 | P1 | or-coder-free | low | pyr-p1-a, pyr-p0-c |
+| pyr-p2-a | #1230 | P2 | or-coder-free | low | — |
+| pyr-p2-b | #1231 | P2 | nim-coder | low | pyr-p2-a |
+| pyr-p2-c | #1232 | P2 | cline-coder | medium | pyr-p0-c, pyr-p2-a/b (ideal p1-d) |
+| pyr-p2-d | #1233 | P2 | locale-sync | low | pyr-p0-b |
+| pyr-p3-a | #1234 | P3 | codex-gpt5 | medium | pyr-p2-a/b, pyr-p0-c |
+| pyr-p3-b | #1235 | P3 | or-qwen3-next | low | pyr-p0-c |
+| pyr-p3-c | #1236 | P3 | cursor-gpt5 | high | pyr-p3-a/b, pyr-p0-c |
+| pyr-p3-d | #1237 | P3 | grok-build | medium | pyr-p3-c |
+| pyr-p3-e | #1238 | P3 | cline-coder | medium | CORE-4, pyr-p3-c, pyr-p2-c |
+| pyr-p3-f | #1239 | P3 | antigravity-agy | medium | pyr-p3-c/e (Gerüst früher) |
+| pyr-p4-a | #1240 | P4 | codex-gpt5 | medium | — (nach P3-Gate) |
+| pyr-p4-b | #1241 | P4 | cursor-gpt5 | medium | pyr-p4-a |
+| pyr-p4-c | #1242 | P4 | grok-build | medium | pyr-p4-a/b |
+| pyr-p4-d | #1243 | P4 | cline-coder | medium | pyr-p4-a/b, pyr-p3-c |
+| pyr-p4-e | #1244 | P4 | nim-coder | low | pyr-p4-b/d |
+| pyr-p5-a | #1245 | P5 | grok-build | medium | — (jederzeit) |
+| pyr-p5-b | #1246 | P5 | codex-gpt5 | medium | — (vor P5-C/D/E) |
+| pyr-p5-c | #1247 | P5 | cline-coder | medium | pyr-p5-a/b, pyr-p3-a |
+| pyr-p5-d | #1248 | P5 | cursor-gpt5 | medium | pyr-p5-a/b, pyr-p3-c |
+| pyr-p5-e | #1249 | P5 | or-coder-free | low | pyr-p5-a/b, pyr-p3-a |
+| pyr-p6-a | #1250 | P6 | cline-coder | low | pyr-p2-c/d, pyr-p3-e |
+| pyr-p6-b | #1251 | P6 | cursor-gpt5 | medium | Presenter-Gate, pyr-p1-d, pyr-p2-d |
+| pyr-p6-c | #1252 | P6 | codex-gpt5 | low | pyr-p3-e, pyr-p2-c |
+| pyr-p6-d | #1253 | P6 | grok-build | medium | pyr-p6-a/b/c, P3 komplett |
+
+Schnitt-Ausnahmen (begründet in den Issues): pyr-p2-b und pyr-p3-b tragen
+ihre Tests im selben WP (reine Muster-Kopie bzw. pure Funktionen mit
+vollständiger Contract-Spec — ein Split erzeugte nur Leerlauf).
