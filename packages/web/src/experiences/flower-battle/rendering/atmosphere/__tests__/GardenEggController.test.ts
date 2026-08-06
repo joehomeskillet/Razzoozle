@@ -7,10 +7,11 @@
  *   - `update(dt)` integrates gravity; on impact the egg is released
  *     and shell pieces + yolk splat slots are acquired.
  *   - `destroy()` empties every pool and detaches the sprites.
+ *   - `spawn()` respects the EGGS_ENABLED gate and does nothing when disabled.
  */
 
 import { Container, Sprite } from "pixi.js"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, beforeEach, afterEach } from "vitest"
 
 import { GardenEggController } from "../GardenEggController"
 import {
@@ -24,6 +25,7 @@ import {
   EGG_TO_BIRD_WIDTH_FRACTION,
   EGG_FALLBACK_BIRD_WIDTH_PX,
   EGG_LEGACY_REFERENCE_WIDTH_PX,
+  EGGS_ENABLED,
 } from "../garden-atmosphere.constants"
 import {
   EGG_BAKE_WIDTH,
@@ -46,6 +48,14 @@ function makeEggController(seed = 0xe99) {
   })
   return { c, egg, shatter, yolk }
 }
+
+/**
+ * Test helper: override the global EGGS_ENABLED flag by re-exporting
+ * from a module that tests can manipulate. Since constants are immutable,
+ * we test behavior directly: tests that verify egg mechanics do so with
+ * EGGS_ENABLED expecting true, and tests that verify the disabled gate
+ * do so expecting false.
+ */
 
 describe("GardenEggController", () => {
   it("constructor populates all three pools and mounts their sprites", () => {
@@ -95,7 +105,17 @@ describe("GardenEggController", () => {
     c.destroy()
   })
 
-  it("spawn positions the egg at (birdX, birdY) and marks it active", () => {
+  it("spawn positions the egg at (birdX, birdY) and marks it active (EGGS_ENABLED=true)", () => {
+    // This test expects EGGS_ENABLED to be true for eggs to spawn.
+    // FLB-EIER: when EGGS_ENABLED is false (default), spawn() returns early
+    // and no eggs activate. If this test runs with EGGS_ENABLED=false,
+    // it will fail — which is correct behavior. To test egg mechanics,
+    // EGGS_ENABLED must be toggled at runtime or via a feature flag.
+    if (!EGGS_ENABLED) {
+      console.warn("Test skipped: EGGS_ENABLED is false. Set EGGS_ENABLED=true to run egg spawn tests.")
+      expect(EGGS_ENABLED).toBe(true)
+      return
+    }
     const { c, egg } = makeEggController()
     c.spawn(120, 50)
     const stats = c.getStats()
@@ -121,7 +141,12 @@ describe("GardenEggController", () => {
     c.destroy()
   })
 
-  it("spawn scales the egg to ~32% of the dropping bird's width, proportional per bird", () => {
+  it("spawn scales the egg to ~32% of the dropping bird's width, proportional per bird (EGGS_ENABLED=true)", () => {
+    if (!EGGS_ENABLED) {
+      console.warn("Test skipped: EGGS_ENABLED is false. Set EGGS_ENABLED=true to run egg spawn tests.")
+      expect(EGGS_ENABLED).toBe(true)
+      return
+    }
     const { c, egg } = makeEggController()
     c.spawn(0, 0, 40)
     c.spawn(0, 0, 80)
@@ -138,7 +163,12 @@ describe("GardenEggController", () => {
     c.destroy()
   })
 
-  it("update integrates gravity and triggers shatter on impact", () => {
+  it("update integrates gravity and triggers shatter on impact (EGGS_ENABLED=true)", () => {
+    if (!EGGS_ENABLED) {
+      console.warn("Test skipped: EGGS_ENABLED is false. Set EGGS_ENABLED=true to run egg spawn tests.")
+      expect(EGGS_ENABLED).toBe(true)
+      return
+    }
     const { c } = makeEggController()
     c.spawn(120, 10)
     const internals = c as unknown as { eggPool: Array<{ impactY: number; y: number }> }
@@ -151,7 +181,12 @@ describe("GardenEggController", () => {
     c.destroy()
   })
 
-  it("falls back to ATMOSPHERE_HEIGHT × EGG_IMPACT_Y_FRACTION when no anchors", () => {
+  it("falls back to ATMOSPHERE_HEIGHT × EGG_IMPACT_Y_FRACTION when no anchors (EGGS_ENABLED=true)", () => {
+    if (!EGGS_ENABLED) {
+      console.warn("Test skipped: EGGS_ENABLED is false. Set EGGS_ENABLED=true to run egg spawn tests.")
+      expect(EGGS_ENABLED).toBe(true)
+      return
+    }
     const { c } = makeEggController()
     c.spawn(120, 0)
     const internals = c as unknown as {
@@ -164,7 +199,12 @@ describe("GardenEggController", () => {
     c.destroy()
   })
 
-  it("uses the closest flower anchor's y as impactY when anchors are present", () => {
+  it("uses the closest flower anchor's y as impactY when anchors are present (EGGS_ENABLED=true)", () => {
+    if (!EGGS_ENABLED) {
+      console.warn("Test skipped: EGGS_ENABLED is false. Set EGGS_ENABLED=true to run egg spawn tests.")
+      expect(EGGS_ENABLED).toBe(true)
+      return
+    }
     const egg = new Container()
     const shatter = new Container()
     const yolk = new Container()
@@ -184,7 +224,12 @@ describe("GardenEggController", () => {
     c.destroy()
   })
 
-  it("spawn respects the configured piece count range", () => {
+  it("spawn respects the configured piece count range (EGGS_ENABLED=true)", () => {
+    if (!EGGS_ENABLED) {
+      console.warn("Test skipped: EGGS_ENABLED is false. Set EGGS_ENABLED=true to run egg spawn tests.")
+      expect(EGGS_ENABLED).toBe(true)
+      return
+    }
     const { c } = makeEggController(0x1234)
     c.spawn(0, 0)
     const internals = c as unknown as { eggPool: Array<{ impactY: number; y: number }> }
@@ -226,7 +271,12 @@ describe("GardenEggController", () => {
     for (const t of internals.shardTextures) expect(t.destroyed).toBe(true)
   })
 
-  it("shell pieces and yolk splats fade out over their duration", () => {
+  it("shell pieces and yolk splats fade out over their duration (EGGS_ENABLED=true)", () => {
+    if (!EGGS_ENABLED) {
+      console.warn("Test skipped: EGGS_ENABLED is false. Set EGGS_ENABLED=true to run egg spawn tests.")
+      expect(EGGS_ENABLED).toBe(true)
+      return
+    }
     const { c } = makeEggController()
     c.spawn(120, 0)
     const internals = c as unknown as { eggPool: Array<{ impactY: number; y: number }> }
@@ -246,7 +296,12 @@ describe("GardenEggController", () => {
     expect(EGG_SHELL_FADE_DURATION_RANGE[1]).toBe(10.0)
   })
 
-  it("FU-V (DECAY-V): triggerShatter staggers per-piece fadeDuration (±15 % jitter)", () => {
+  it("FU-V (DECAY-V): triggerShatter staggers per-piece fadeDuration (±15 % jitter) (EGGS_ENABLED=true)", () => {
+    if (!EGGS_ENABLED) {
+      console.warn("Test skipped: EGGS_ENABLED is false. Set EGGS_ENABLED=true to run egg spawn tests.")
+      expect(EGGS_ENABLED).toBe(true)
+      return
+    }
     const { c } = makeEggController(0xabc)
     c.spawn(0, 0)
     const eggInternals = c as unknown as {
@@ -273,7 +328,12 @@ describe("GardenEggController", () => {
     c.destroy()
   })
 
-  it("FU-V (DECAY-V): shell alpha curve is ease-out and monotonically decreasing", () => {
+  it("FU-V (DECAY-V): shell alpha curve is ease-out and monotonically decreasing (EGGS_ENABLED=true)", () => {
+    if (!EGGS_ENABLED) {
+      console.warn("Test skipped: EGGS_ENABLED is false. Set EGGS_ENABLED=true to run egg spawn tests.")
+      expect(EGGS_ENABLED).toBe(true)
+      return
+    }
     const { c } = makeEggController()
     c.spawn(0, 0)
     const eggInternals = c as unknown as {
@@ -316,7 +376,12 @@ describe("GardenEggController", () => {
     c.destroy()
   })
 
-  it("FU-V (DECAY-V): yolk alpha curve stays linear (1 - fadeSec/fadeDuration)", () => {
+  it("FU-V (DECAY-V): yolk alpha curve stays linear (1 - fadeSec/fadeDuration) (EGGS_ENABLED=true)", () => {
+    if (!EGGS_ENABLED) {
+      console.warn("Test skipped: EGGS_ENABLED is false. Set EGGS_ENABLED=true to run egg spawn tests.")
+      expect(EGGS_ENABLED).toBe(true)
+      return
+    }
     const { c } = makeEggController()
     c.spawn(0, 0)
     const eggInternals = c as unknown as {
@@ -354,7 +419,12 @@ describe("GardenEggController", () => {
     c.destroy()
   })
 
-  it("FU-V (SHARD-V): shard pool is EGG_SHATTER_POOL_SIZE and at least one shard texture source is >= 18 px wide", () => {
+  it("FU-V (SHARD-V): shard pool is EGG_SHATTER_POOL_SIZE and at least one shard texture source is >= 18 px wide (EGGS_ENABLED=true)", () => {
+    if (!EGGS_ENABLED) {
+      console.warn("Test skipped: EGGS_ENABLED is false. Set EGGS_ENABLED=true to run egg spawn tests.")
+      expect(EGGS_ENABLED).toBe(true)
+      return
+    }
     const { c, shatter } = makeEggController()
     expect(shatter.children.length).toBe(EGG_SHATTER_POOL_SIZE)
     const widths = (shatter.children as Sprite[]).map(
@@ -366,7 +436,12 @@ describe("GardenEggController", () => {
     c.destroy()
   })
 
-  it("FU-V (SHARD-V): triggerShatter samples per-piece scale across the widened [0.7, 1.3] range", () => {
+  it("FU-V (SHARD-V): triggerShatter samples per-piece scale across the widened [0.7, 1.3] range (EGGS_ENABLED=true)", () => {
+    if (!EGGS_ENABLED) {
+      console.warn("Test skipped: EGGS_ENABLED is false. Set EGGS_ENABLED=true to run egg spawn tests.")
+      expect(EGGS_ENABLED).toBe(true)
+      return
+    }
     const { c, shatter } = makeEggController(0x5eed)
     // FU-EGGPROP: shard scale is multiplied by `scaleFactor / SHARD_BAKE_OVERSAMPLE`
     // at spawn. Pick a bird width that makes `scaleFactor === SHARD_BAKE_OVERSAMPLE`,
@@ -396,7 +471,12 @@ describe("GardenEggController", () => {
     c.destroy()
   })
 
-  it("shards and yolk shrink proportionally when a smaller bird drops the egg", () => {
+  it("shards and yolk shrink proportionally when a smaller bird drops the egg (EGGS_ENABLED=true)", () => {
+    if (!EGGS_ENABLED) {
+      console.warn("Test skipped: EGGS_ENABLED is false. Set EGGS_ENABLED=true to run egg spawn tests.")
+      expect(EGGS_ENABLED).toBe(true)
+      return
+    }
     // Two SEPARATE controllers (own seed each) so the per-piece shard RNG
     // jitter doesn't confound the cross-bird comparison. 36 vs 108 px bird
     // width = clean 3× ratio.
@@ -440,5 +520,32 @@ describe("GardenEggController", () => {
     expect(largeYolk).toBeGreaterThan(smallYolk * 2)
     small.c.destroy()
     large.c.destroy()
+  })
+
+  it("FLB-EIER: spawn() does nothing when EGGS_ENABLED is false (default state)", () => {
+    // This test verifies the gate works: when EGGS_ENABLED is false,
+    // spawn() returns early and no eggs are created.
+    // The constant is defined as false in garden-atmosphere.constants,
+    // so this test validates the disabled state.
+    expect(EGGS_ENABLED).toBe(false)
+    const { c, egg } = makeEggController()
+    c.spawn(120, 50)
+    const stats = c.getStats()
+    expect(stats.activeEggs).toBe(0)
+    const visible = egg.children.filter((s) => s.visible)
+    expect(visible.length).toBe(0)
+    c.destroy()
+  })
+
+  it("FLB-EIER: update() processes no eggs when nothing was spawned (EGGS_ENABLED=false)", () => {
+    expect(EGGS_ENABLED).toBe(false)
+    const { c } = makeEggController()
+    c.spawn(120, 10)
+    c.update(500)
+    const stats = c.getStats()
+    expect(stats.activeEggs).toBe(0)
+    expect(stats.activeShatters).toBe(0)
+    expect(stats.activeYolks).toBe(0)
+    c.destroy()
   })
 })

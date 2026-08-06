@@ -594,6 +594,15 @@ export const EGG_FALLBACK_BIRD_WIDTH_PX =
 export const EGG_LEGACY_REFERENCE_WIDTH_PX = 27
 
 /**
+ * FLB-EIER: egg-spawning master switch (owner decision 2026-08).
+ * Set to `true` to enable bird egg drops, or `false` to disable completely.
+ * When false, birds still fly but do NOT drop eggs — the entire egg subsystem
+ * remains intact and functional, just gated at spawn(). To re-enable eggs,
+ * flip this back to `true` and restart the application.
+ */
+export const EGGS_ENABLED = false
+
+/**
  * WP-PUFF: growth-stage "puff" — soft smoke wisps + a radial spark burst
  * fired when a team's plant jumps a growth stage. Two independent pools
  * (smoke / spark), each baked once per controller instance and reused —
