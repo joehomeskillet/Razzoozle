@@ -1,11 +1,13 @@
-import { Container, Graphics, Text } from "pixi.js"
-import type { TextStyleOptions } from "pixi.js"
+import { Container } from "pixi.js"
+import type { Texture } from "pixi.js"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 
 import {
   resolveThemeTokenColor,
   type ThemeColorResolver,
 } from "../../_core/color/resolveThemeColor"
+import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
+import { ClimberView } from "./ClimberView"
 import type { PyramidPalette } from "./pyramidPalette"
 
 const TEAM_TINT_TOKENS = [
@@ -15,28 +17,12 @@ const TEAM_TINT_TOKENS = [
   "--team-yellow",
 ] as const satisfies readonly CssTokenName[]
 
-const BODY_RX = 18
-const BODY_RY = 28
-const HEAD_RX = 14
-const HEAD_RY = 16
-const LABEL_Y = -(BODY_RY + HEAD_RY + 12)
-const MARKER_OFFSET_Y = -(BODY_RY + HEAD_RY + 22)
-const MARKER_R = 11
-
-type PoseConfig = {
-  rotation: number
-  scaleX: number
-  scaleY: number
-  offsetY: number
-}
-const POSE_CONFIG: Record<ClimberPose, PoseConfig> = {
-  idle: { rotation: 0, scaleX: 1, scaleY: 1, offsetY: 0 },
-  ready: { rotation: -0.08, scaleX: 1, scaleY: 1, offsetY: 1 },
-  climb: { rotation: -0.2, scaleX: 1.02, scaleY: 1.02, offsetY: 2 },
-  rest: { rotation: 0.14, scaleX: 0.96, scaleY: 0.96, offsetY: 2 },
-  cheer: { rotation: 0, scaleX: 1.08, scaleY: 1.04, offsetY: -2 },
-  final: { rotation: 0, scaleX: 1.06, scaleY: 1.02, offsetY: -1 },
-}
+/**
+ * Non-color a11y marker per team index (Design §3 — shape beyond tint),
+ * same triangle/diamond/circle/square idiom as AnswerButton's `ShapeIcon`
+ * (`colorIndex % 4`), paired 1:1 with `TEAM_TINT_TOKENS`.
+ */
+const TEAM_SYMBOL_GLYPHS = ["▲", "◆", "●", "■"] as const
 
 export type ClimberPose = "idle" | "ready" | "climb" | "rest" | "cheer" | "final"
 
@@ -51,21 +37,15 @@ export interface ClimberSlot {
 
 interface ClimberSlotInternal extends ClimberSlot {
   teamId: string
-  pose: ClimberPose
   container: Container
-  figure: Container
-  body: Graphics
-  head: Graphics
-  marker: Graphics
-  label: Text
-  setTint(teamTint: number): void
-  setLabel(name: string): void
+  view: ClimberView
 }
 
 export function createClimberSlots(
   parent: Container,
   palette: PyramidPalette,
   resolveColor: ThemeColorResolver = resolveThemeTokenColor,
+  sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>,
 ): {
   reconcile(teamIds: ReadonlyArray<{ teamId: string; name: string }>): void
   get(teamId: string): ClimberSlot | undefined
@@ -79,94 +59,43 @@ export function createClimberSlots(
     return resolveColor(TEAM_TINT_TOKENS[index % TEAM_TINT_TOKENS.length]!)
   }
 
-  function applyPose(slot: ClimberSlotInternal): void {
-    const cfg = POSE_CONFIG[slot.pose]
-    slot.figure.rotation = cfg.rotation
-    slot.figure.scale.set(cfg.scaleX, cfg.scaleY)
-    slot.figure.position.set(0, cfg.offsetY)
+  function resolveTeamSymbol(index: number): string {
+    return TEAM_SYMBOL_GLYPHS[index % TEAM_SYMBOL_GLYPHS.length]!
   }
 
-  function buildSlot(teamId: string, name: string): ClimberSlotInternal {
-    const root = new Container()
-    root.label = `climber-${teamId}`
-
-    const figure = new Container()
-    figure.label = "climber-figure"
-
-    const body = new Graphics()
-    body.label = "climber-body"
-
-    const head = new Graphics()
-    head.label = "climber-head"
-
-    const label = new Text({
-      text: "",
-      style: {
-        fontFamily: "inherit",
-        fontSize: 18,
-        fontWeight: "700",
-        fill: palette.ink,
-        stroke: { color: palette.ink, width: 2.5 },
-        align: "center",
-      } satisfies TextStyleOptions,
+  function buildSlot(
+    teamId: string,
+    name: string,
+    tint: number,
+    symbol: string,
+  ): ClimberSlotInternal {
+    const view = new ClimberView({
+      teamTint: tint,
+      teamName: name,
+      teamSymbol: symbol,
+      ink: palette.ink,
+      sheets,
     })
-    label.label = "climber-label"
-    label.anchor.set(0.5, 1)
-    label.position.set(0, LABEL_Y)
+    view.root.label = `climber-${teamId}`
 
-    const marker = new Graphics()
-    marker.label = "climber-marker"
-    marker.visible = false
-
-    root.addChild(figure, label, marker)
-    figure.addChild(body, head)
-
-    const slot: ClimberSlotInternal = {
+    return {
       teamId,
-      pose: "idle",
-      container: root,
-      figure,
-      body,
-      head,
-      marker,
-      label,
-      setTint(nextTint: number): void {
-        body.clear()
-        body.ellipse(0, 0, BODY_RX, BODY_RY)
-        body.fill({ color: nextTint })
-        body.stroke({ color: palette.ink, width: 2 })
-        head.clear()
-        head.ellipse(0, -(BODY_RY + HEAD_RY / 2), HEAD_RX, HEAD_RY)
-        head.fill({ color: nextTint })
-        head.stroke({ color: palette.ink, width: 2 })
-        marker.clear()
-        marker.circle(0, MARKER_OFFSET_Y, MARKER_R)
-        marker.fill({ color: palette.ink, alpha: 0.2 })
-        marker.stroke({ color: nextTint, width: 2.5 })
-      },
-      setLabel(nextName: string): void {
-        slot.label.text = nextName
-      },
+      container: view.root,
+      view,
       setPose(nextPose: ClimberPose): void {
-        slot.pose = nextPose
-        applyPose(slot)
+        view.setPose(nextPose)
       },
       setPosition(x: number, y: number): void {
-        root.position.set(x, y)
+        view.root.position.set(x, y)
       },
       setMarkerVisible(on: boolean): void {
-        marker.visible = on
+        view.setMarkerVisible(on)
       },
       destroy(): void {
-        if (root.parent) root.removeFromParent()
-        root.destroy({ children: true })
+        if (view.root.parent) view.root.removeFromParent()
+        view.destroy()
       },
     }
-
-    slot.setTint(resolveTeamTint(0))
-    slot.setLabel(name)
-    applyPose(slot)
-    return slot
   }
 
   function reconcile(nextEntries: ReadonlyArray<{ teamId: string; name: string }>): void {
@@ -179,9 +108,11 @@ export function createClimberSlots(
       nextTeamIds.add(teamId)
 
       const tint = resolveTeamTint(i)
-      const slot = slotsByTeam.get(teamId) ?? buildSlot(teamId, name)
-      slot.setLabel(name)
-      slot.setTint(tint)
+      const symbol = resolveTeamSymbol(i)
+      const slot = slotsByTeam.get(teamId) ?? buildSlot(teamId, name, tint, symbol)
+      slot.view.setLabel(name)
+      slot.view.setTeamTint(tint)
+      slot.view.setTeamSymbol(symbol)
       slot.container.label = `climber-${teamId}`
       slotsByTeam.set(teamId, slot)
       if (slot.container.parent !== parent) {
