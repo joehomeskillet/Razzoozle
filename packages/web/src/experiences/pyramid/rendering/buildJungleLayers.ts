@@ -88,30 +88,25 @@ function drawTree(
 }
 
 /** Far tree row — smallest, edge-inclusive so the margins beside the
- *  pyramid stay populated instead of reading empty. */
+ *  pyramid stay populated instead of reading empty. Center reserved for pyramid. */
 const FAR_TREES: readonly TreeSpec[] = [
   { xFrac: 0.03, kind: "round", height: 100, radius: 34 },
-  { xFrac: 0.13, kind: "cone", height: 120, radius: 30 },
-  { xFrac: 0.23, kind: "round", height: 90, radius: 32 },
-  { xFrac: 0.34, kind: "cone", height: 130, radius: 34 },
-  { xFrac: 0.45, kind: "round", height: 105, radius: 36 },
-  { xFrac: 0.56, kind: "cone", height: 115, radius: 30 },
-  { xFrac: 0.67, kind: "round", height: 95, radius: 32 },
-  { xFrac: 0.78, kind: "cone", height: 125, radius: 34 },
-  { xFrac: 0.88, kind: "round", height: 100, radius: 34 },
+  { xFrac: 0.08, kind: "cone", height: 120, radius: 30 },
+  { xFrac: 0.18, kind: "round", height: 90, radius: 32 },
+  { xFrac: 0.23, kind: "cone", height: 130, radius: 34 },
+  { xFrac: 0.78, kind: "round", height: 95, radius: 32 },
+  { xFrac: 0.88, kind: "cone", height: 125, radius: 34 },
   { xFrac: 0.96, kind: "cone", height: 110, radius: 28 },
 ]
 
-/** Mid tree row — taller & closer than the far row, sparser placement. */
+/** Mid tree row — taller & closer than the far row. Dense on edges only, center clear for pyramid. */
 const MID_TREES: readonly TreeSpec[] = [
   { xFrac: 0.05, kind: "cone", height: 170, radius: 50 },
   { xFrac: 0.19, kind: "round", height: 155, radius: 54 },
-  { xFrac: 0.35, kind: "cone", height: 180, radius: 48 },
-  { xFrac: 0.5, kind: "round", height: 160, radius: 52 },
-  { xFrac: 0.65, kind: "cone", height: 175, radius: 50 },
   { xFrac: 0.81, kind: "round", height: 150, radius: 54 },
   { xFrac: 0.95, kind: "cone", height: 165, radius: 46 },
 ]
+
 
 /**
  * Far jungle — hazy horizon: a soft bezier ridge silhouette plus a row of
