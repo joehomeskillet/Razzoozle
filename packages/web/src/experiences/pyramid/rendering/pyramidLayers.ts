@@ -298,11 +298,16 @@ export interface PyramidLayerAssets {
    * jungle layers. Missing/empty textures trigger fallback: procedural
    * silhouette stays byte-identical to the no-assets render.
    *
+   * Frame coords live in native PNG pixels (frame-map.md). Hydration scales
+   * them to the live texture size (loader may downscale via jungle_ budget)
+   * so UV clips stay in-bounds — see `clipSpriteFrame` + `SHEET_NATIVE_SIZE`.
+   * Liana is edge-framed only (left/right); pyramid apex stays clear.
+   *
    * - `palmTrees`: palm-trees-01.png (2375×952, 3 palms)
    * - `bushes`: bushes-01.png (2276×1215, 5×3 grid)
    * - `treesGrass`: trees-grass-01.png (2176×1152, 3×2 grid)
    * - `monsteraLeaves`: monstera-leaves-01.png (2431×406, 5 leaves)
-   * - `lianaCurtain`: liana-curtain-01.png (1024×547, full-width vine)
+   * - `lianaCurtain`: liana-curtain-01.png (1024×547, edge vine framing)
    */
   palmTrees?: Texture
   bushes?: Texture
