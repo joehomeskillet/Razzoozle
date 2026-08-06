@@ -27,6 +27,7 @@ export interface FlowerBattleDisplayProps {
 export function FlowerBattleDisplay({ data }: FlowerBattleDisplayProps) {
   const state =
     data.payload?.mode === "flowerBattle" ? data.payload.data?.state : undefined
+  const season = state?.season
   const teams = state?.teams ?? []
   const seed = state?.background.seed ?? 0
   const recipeVersion =
@@ -58,6 +59,7 @@ export function FlowerBattleDisplay({ data }: FlowerBattleDisplayProps) {
         seed={seed}
         recipeVersion={recipeVersion}
         phase={data.phase}
+        season={season}
         className="absolute inset-0 z-0 h-full w-full"
       />
 
@@ -77,6 +79,15 @@ export function FlowerBattleDisplay({ data }: FlowerBattleDisplayProps) {
           variant="overlay"
           teams={teams}
           sunPoints={{}}
+          season={
+            season
+              ? {
+                  mode: season.mode,
+                  current: season.current,
+                  activeWeather: season.activeWeather,
+                }
+              : undefined
+          }
         />
       </div>
     </div>

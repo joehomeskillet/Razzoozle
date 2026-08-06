@@ -52,6 +52,7 @@ import type {
   GardenRenderQuality,
   GardenScene,
 } from "./garden-pixi.types"
+import type { GardenSceneSeasonSnapshot } from "./rendering/GardenScene"
 
 /** URLSearchParams flag that enables the canvas-local E2E identity probe. */
 const GARDEN_E2E_PROBE_PARAM = "gardenE2EProbe"
@@ -302,6 +303,7 @@ export function GardenBattleCanvasHost({
   seed,
   recipeVersion,
   phase,
+  season,
   fallback,
   attachOptions,
   environment,
@@ -485,6 +487,19 @@ export function GardenBattleCanvasHost({
   // Push live roster + phase into the same scene instance (no remount).
   useEffect(() => {
     if (!scene || typeof scene.updateSnapshot !== "function") return
+    const seasonSnapshot: GardenSceneSeasonSnapshot | undefined = season
+      ? {
+          mode: season.mode,
+          kind: season.current,
+          weather:
+            season.activeWeather?.kind === "rain" ||
+            season.activeWeather?.kind === "thunderstorm" ||
+            season.activeWeather?.kind === "snow"
+              ? season.activeWeather.kind
+              : undefined,
+          finaleNight: season.mode !== "off" && season.current === "finale",
+        }
+      : undefined
     scene.updateSnapshot({
       teams: renderedTeams.map((team: FlowerBattleTeamState) => ({
         name: team.name,
@@ -493,8 +508,9 @@ export function GardenBattleCanvasHost({
       })),
       phase,
       gameSeed: seed,
+      season: seasonSnapshot,
     })
-  }, [scene, renderedTeams, phase, seed])
+  }, [scene, renderedTeams, phase, seed, season])
 
   // Guarded canvas-local E2E identity probe (no window global).
   // Only when `?gardenE2EProbe=1` and a real scene exposes getE2EIdentity.

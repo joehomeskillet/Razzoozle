@@ -4,12 +4,14 @@
  * Empty placeholder remains for tests that inject lifecycle-only fakes.
  */
 
+import type { FlowerBattleSeasonState } from "@razzoozle/common/types/game/experience"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 import type { ReactNode } from "react"
 import type { Application } from "pixi.js"
 
 import type { FlowerBattleTeamState } from "./flower-battle-scene.types"
 import type { GardenExperienceLayoutDiagnostics } from "./experienceLayoutDiagnostics"
+import type { GardenSceneSeasonSnapshot } from "./rendering/GardenScene"
 
 /** Render quality tiers. `static` skips WebGL and uses the DOM garden scene. */
 export type GardenRenderQuality = "high" | "medium" | "low" | "static"
@@ -30,6 +32,12 @@ export interface GardenSceneLiveSnapshot {
    * omitted by tests / legacy callers.
    */
   gameSeed?: string | number
+  /**
+   * WP-SEASON-WIRE season/weather passthrough — mapped from
+   * FlowerBattleSeasonState by GardenBattleCanvasHost before reaching the
+   * scene. Optional — omitted by legacy callers / tests.
+   */
+  season?: GardenSceneSeasonSnapshot
 }
 
 /**
@@ -159,6 +167,8 @@ export interface GardenBattleCanvasHostProps {
    * Does not remount the Pixi Application or scene root.
    */
   phase?: string
+  /** Season/Weather forecast state from the server envelope (WP-SEASON-WIRE). */
+  season?: FlowerBattleSeasonState
   /** Override static fallback markup (defaults to FlowerGardenScene). */
   fallback?: ReactNode
 }
