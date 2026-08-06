@@ -1,3 +1,4 @@
+import { MapPin, Star, Trophy } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { TEAMS } from "@razzoozle/common/constants"
@@ -180,7 +181,7 @@ export function PyramidPlayerStatus({
         data-testid="pyramid-player-status-step-pill"
         className={CHIP_CLASS}
       >
-        <span className="text-ink-subtle">📍</span>
+        <MapPin aria-hidden="true" className="size-3.5 text-ink-subtle" />
         {stufenLabel} {view.step}/{view.maxStep}
       </span>
 
@@ -189,7 +190,7 @@ export function PyramidPlayerStatus({
         data-testid="pyramid-player-status-rank-pill"
         className={CHIP_CLASS}
       >
-        <span className="text-accent">🏆</span>
+        <Trophy aria-hidden="true" className="size-3.5 text-accent" />
         {rankLabel}
       </span>
 
@@ -198,7 +199,7 @@ export function PyramidPlayerStatus({
         data-testid="pyramid-player-status-score-pill"
         className={CHIP_CLASS}
       >
-        <span className="text-ink-subtle">⭐</span>
+        <Star aria-hidden="true" className="size-3.5 text-ink-subtle" />
         {view.score}
       </span>
 
