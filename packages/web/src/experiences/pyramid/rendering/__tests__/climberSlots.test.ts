@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest"
-import { Container } from "pixi.js"
+import { Container, Sprite, Text, Texture } from "pixi.js"
 import type { ThemeColorResolver } from "../../../_core/color/resolveThemeColor"
 import { createClimberSlots } from "../climberSlots"
 import type { PyramidPalette } from "../pyramidPalette"
@@ -120,13 +120,17 @@ describe("climberSlots", () => {
     expect(slot1).toBeDefined()
     expect(slot2).toBeDefined()
 
-    const fig1 = slot1!.container.getChildAt(0) as any
-    const body1 = fig1.getChildAt(0) as any
-    const head1 = fig1.getChildAt(1) as any
+    const figure1 = slot1!.container.children.find(
+      (c) => c.label === "climber-figure",
+    ) as any
+    const body1 = figure1.children.find((c: any) => c.label === "climber-body")
+    const head1 = figure1.children.find((c: any) => c.label === "climber-head")
 
-    const fig2 = slot2!.container.getChildAt(0) as any
-    const body2 = fig2.getChildAt(0) as any
-    const head2 = fig2.getChildAt(1) as any
+    const figure2 = slot2!.container.children.find(
+      (c) => c.label === "climber-figure",
+    ) as any
+    const body2 = figure2.children.find((c: any) => c.label === "climber-body")
+    const head2 = figure2.children.find((c: any) => c.label === "climber-head")
 
     expect(body1).toBeDefined()
     expect(head1).toBeDefined()
@@ -173,7 +177,9 @@ describe("climberSlots", () => {
     manager.reconcile([{ teamId: "team-1", name: "Team A" }])
     const slot = manager.get("team-1")!
 
-    const marker = slot.container.getChildAt(2) as any
+    const marker = slot.container.children.find(
+      (c) => c.label === "climber-marker",
+    ) as any
     expect(marker.visible).toBe(false)
 
     slot.setMarkerVisible(true)
@@ -181,6 +187,56 @@ describe("climberSlots", () => {
 
     slot.setMarkerVisible(false)
     expect(marker.visible).toBe(false)
+  })
+
+  it("renders climber-label and climber-symbol via ClimberView (not raw circles)", () => {
+    const manager = createClimberSlots(parent, mockPalette, fakeResolver)
+
+    manager.reconcile([{ teamId: "team-1", name: "Team A" }])
+    const slot = manager.get("team-1")!
+
+    const label = slot.container.children.find(
+      (c) => c.label === "climber-label",
+    ) as Text
+    const symbol = slot.container.children.find(
+      (c) => c.label === "climber-symbol",
+    ) as Text
+
+    expect(label.text).toBe("Team A")
+    expect(symbol.text.length).toBeGreaterThan(0)
+  })
+
+  it("passes the fourth optional sheets parameter through to ClimberView (sprite over placeholder)", () => {
+    const sheet = new Texture({ source: Texture.WHITE.source })
+    const manager = createClimberSlots(parent, mockPalette, fakeResolver, {
+      figur_climber_pose: sheet,
+      figur_chief_dancer: sheet,
+      figur_rain_dancer: sheet,
+    })
+
+    manager.reconcile([{ teamId: "team-1", name: "Team A" }])
+    const slot = manager.get("team-1")!
+    const figure = slot.container.children.find(
+      (c) => c.label === "climber-figure",
+    ) as any
+
+    const sprite = figure.children.find((c: any) => c.label === "climber-sprite")
+    expect(sprite).toBeInstanceOf(Sprite)
+  })
+
+  it("without sheets keeps ClimberView's own Graphics placeholder (no bespoke ellipse painting)", () => {
+    const manager = createClimberSlots(parent, mockPalette, fakeResolver)
+
+    manager.reconcile([{ teamId: "team-1", name: "Team A" }])
+    const slot = manager.get("team-1")!
+    const figure = slot.container.children.find(
+      (c) => c.label === "climber-figure",
+    ) as any
+
+    const sprite = figure.children.find((c: any) => c.label === "climber-sprite")
+    const body = figure.children.find((c: any) => c.label === "climber-body")
+    expect(sprite).toBeUndefined()
+    expect(body.visible).toBe(true)
   })
 
   it("destroy cleans up slots", () => {
