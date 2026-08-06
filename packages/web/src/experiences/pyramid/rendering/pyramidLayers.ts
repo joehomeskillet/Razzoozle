@@ -65,16 +65,30 @@ export interface PyramidLayerSet {
   ordered: Container[]
 }
 
+/** Lighten a Pixi 0xRRGGBB color by blending each channel toward white.
+ *  `factor` in (0, 1); higher = lighter. Mirrors flower-battle's
+ *  `gardenLayers.ts` `lightenColor` helper (no shared cross-experience
+ *  color util exists yet, so this is a local, byte-identical copy). */
+function lightenColor(color: number, factor: number): number {
+  const red = Math.round(((color >> 16) & 0xff) + (255 - ((color >> 16) & 0xff)) * factor)
+  const green = Math.round(((color >> 8) & 0xff) + (255 - ((color >> 8) & 0xff)) * factor)
+  const blue = Math.round((color & 0xff) + (255 - (color & 0xff)) * factor)
+  return (red << 16) | (green << 8) | blue
+}
+
 /* ─────────────────────────────────────────────────────────────────────────
  * Sky — vertical gradient (zenith → horizon) with cloud banks and haze.
  *
  * Builds:
  * - Enhanced vertical gradient: zenith (deep) → horizon (light & warm)
- * - 2 cloud bank layers per FLB idiom: overlapping ellipses merged into
- *   unified cloud silhouettes, white-blue tone, larger & denser
+ * - 2 cloud bank layers per FLB idiom: ALL puffs of a bank pathed into one
+ *   Graphics, ONE fill() call per bank/stratum → merged silhouette instead
+ *   of overlapping alpha-blended discs. Cloud tone: `lightenColor` off
+ *   `skyHorizon` (clouds must read lighter than the sky, not just more
+ *   transparent).
  * - Horizon haze (bright alpha zone above jungle)
  *
- * (WP-PY-V3: visual polish per FLB gardenLayers idiom, fix-runde-1)
+ * (WP-PY-V3: visual polish per FLB gardenLayers idiom, fix-runde-2)
  * ────────────────────────────────────────────────────────────────────── */
 export function buildSkyLayer(palette: PyramidPalette): Container {
   const layer = new Container()
@@ -112,60 +126,59 @@ export function buildSkyLayer(palette: PyramidPalette): Container {
   layer.addChild(skyGradient)
 
   // --- Cloud banks (2 dense strata: far & near) ---
-  // FLB pattern: per bank, multiple overlapping ellipses in ONE Graphics
-  // with ONE fill color → optical merge into unified cloud silhouette.
-  // Cloud color: white-ish blue derived from sky token (lighter than zenith).
+  // FLB pattern (gardenLayers.ts): every puff-ellipse of a bank is pathed
+  // into the SAME Graphics without an intermediate fill() — only ONE fill()
+  // call closes out the whole bank. That is what merges the overlapping
+  // ellipses into a single flat-shaded silhouette instead of visibly
+  // double-blended, bubble-like discs. Cloud tone is `lightenColor` off
+  // `skyHorizon` so clouds read distinctly brighter than the sky behind
+  // them (matching sky must never be used as the cloud fill — that was
+  // the bug: alpha-only softening of the dark sky token still reads dark).
+  const cloudColor = lightenColor(palette.skyHorizon, 0.62)
+
+  // Each bank's puffs share one bottom baseline (center.y = baseline - ry)
+  // so the bank silhouette gets a flat underside with a bumpy, domed top —
+  // the FLB cumulus read. 2 dense, large banks per stratum beat 3 thin ones.
+  const cloudPuffs = [
+    [-0.82, 1.0, 0.42],
+    [-0.35, 1.14, 0.53],
+    [0.22, 1.3, 0.6],
+    [0.78, 1.05, 0.46],
+    [1.2, 0.82, 0.36],
+  ] as const
 
   // Far clouds: smaller, higher, subtler
   const cloudsFar = new Graphics()
   cloudsFar.label = "clouds-far"
-  // Cloud tone: lighter version of sky (opacity-based lightening via alpha)
-  const cloudFarAlpha = 0.72
-  const cloudFarY = h * 0.18
-
-  // 5 overlapping ellipses per cloud bank to create merged puff
-  const farCloudCenters = [380, 920, 1520] as const
-  for (const cx of farCloudCenters) {
-    // Main body (larger ellipse)
-    cloudsFar.ellipse(cx, cloudFarY, 140, 50)
-    cloudsFar.fill({ color: palette.sky, alpha: cloudFarAlpha })
-    // Overlapping right puff (merges visually)
-    cloudsFar.ellipse(cx + 85, cloudFarY - 8, 110, 42)
-    cloudsFar.fill({ color: palette.sky, alpha: cloudFarAlpha })
-    // Overlapping left puff
-    cloudsFar.ellipse(cx - 75, cloudFarY - 10, 100, 38)
-    cloudsFar.fill({ color: palette.sky, alpha: cloudFarAlpha })
-    // Top-center bubble (rounds top edge)
-    cloudsFar.ellipse(cx + 20, cloudFarY - 30, 90, 45)
-    cloudsFar.fill({ color: palette.sky, alpha: cloudFarAlpha * 0.9 })
+  const cloudFarAlpha = 0.78
+  const cloudFarBaselineY = h * 0.21
+  const cloudFarScale = 130
+  const farBankCenters = [460, 1420] as const
+  for (const cx of farBankCenters) {
+    for (const [dxRatio, rxRatio, ryRatio] of cloudPuffs) {
+      const rx = cloudFarScale * rxRatio
+      const ry = cloudFarScale * ryRatio
+      cloudsFar.ellipse(cx + dxRatio * cloudFarScale, cloudFarBaselineY - ry, rx, ry)
+    }
   }
+  cloudsFar.fill({ color: cloudColor, alpha: cloudFarAlpha })
   layer.addChild(cloudsFar)
 
   // Near clouds: larger, lower, more prominent
   const cloudsNear = new Graphics()
   cloudsNear.label = "clouds-near"
-  const cloudNearAlpha = 0.8
-  const cloudNearY = h * 0.38
-
-  // 5–6 overlapping ellipses per bank for fuller, denser clouds
-  const nearCloudCenters = [360, 1100, 1820] as const
-  for (const cx of nearCloudCenters) {
-    // Main body (larger)
-    cloudsNear.ellipse(cx, cloudNearY, 180, 62)
-    cloudsNear.fill({ color: palette.sky, alpha: cloudNearAlpha })
-    // Right puff
-    cloudsNear.ellipse(cx + 110, cloudNearY - 12, 140, 52)
-    cloudsNear.fill({ color: palette.sky, alpha: cloudNearAlpha })
-    // Left puff
-    cloudsNear.ellipse(cx - 100, cloudNearY - 14, 130, 50)
-    cloudsNear.fill({ color: palette.sky, alpha: cloudNearAlpha })
-    // Top-center rounded cap
-    cloudsNear.ellipse(cx + 30, cloudNearY - 40, 120, 55)
-    cloudsNear.fill({ color: palette.sky, alpha: cloudNearAlpha * 0.85 })
-    // Extra right-top for fullness
-    cloudsNear.ellipse(cx + 140, cloudNearY - 35, 100, 48)
-    cloudsNear.fill({ color: palette.sky, alpha: cloudNearAlpha * 0.8 })
+  const cloudNearAlpha = 0.88
+  const cloudNearBaselineY = h * 0.42
+  const cloudNearScale = 190
+  const nearBankCenters = [360, 1580] as const
+  for (const cx of nearBankCenters) {
+    for (const [dxRatio, rxRatio, ryRatio] of cloudPuffs) {
+      const rx = cloudNearScale * rxRatio
+      const ry = cloudNearScale * ryRatio
+      cloudsNear.ellipse(cx + dxRatio * cloudNearScale, cloudNearBaselineY - ry, rx, ry)
+    }
   }
+  cloudsNear.fill({ color: cloudColor, alpha: cloudNearAlpha })
   layer.addChild(cloudsNear)
 
   // --- Horizon haze (bright alpha zone above jungle) ---
