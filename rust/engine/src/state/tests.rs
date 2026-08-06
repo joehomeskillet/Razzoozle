@@ -128,6 +128,25 @@ mod tests {
     }
 
     #[test]
+    fn sorted_leaderboard_tie_breaks_by_username_asc() {
+        let quiz = fixture_quizz();
+        let mut state = GameState::new(
+            quiz,
+            vec![
+                make_player("c1", "zoe"),
+                make_player("c2", "ada"),
+                make_player("c3", "mid"),
+            ],
+        );
+        state.players[0].points = 100; // zoe
+        state.players[1].points = 100; // ada — tie with zoe
+        state.players[2].points = 50; // mid
+        let ranked = state.sorted_leaderboard();
+        let names: Vec<&str> = ranked.iter().map(|p| p.username.as_str()).collect();
+        assert_eq!(names, vec!["ada", "zoe", "mid"]);
+    }
+
+    #[test]
     fn duplicate_answer_is_rejected() {
         let quiz = fixture_quizz();
         let mut state = GameState::new(quiz, vec![make_player("player1", "Alice")]);
