@@ -125,6 +125,25 @@ export interface DeepSeaPlayerState {
   progress: number
 }
 
+/** Hand-mirrored from rust/protocol/bindings/PyramidTeamState.ts. */
+export interface PyramidTeamState {
+  teamId: string
+  name: string
+  rank: number
+  score: number
+  step: number
+  delta: number
+  answeredCount: number
+  memberCount: number
+  lastRatio?: number
+}
+
+/** Hand-mirrored from rust/protocol/bindings/PyramidBackground.ts. */
+export interface PyramidBackground {
+  seed: string
+  recipeVersion: number
+}
+
 /** Hand-mirrored from rust/protocol/bindings/DeepSeaBackground.ts. */
 export interface DeepSeaBackground {
   seed: string
@@ -137,17 +156,26 @@ export interface DeepSeaState {
   background: DeepSeaBackground
 }
 
+/** Client-side view of the Pyramid payload body. */
+export interface PyramidState {
+  teamSteps: PyramidTeamState[]
+  stepCount: number
+  background: PyramidBackground
+}
+
 /**
  * Mode-tagged payload body inside `ExperienceTransition.payload`. FlowerBattle
- * (`data.state`) and DeepSea (`data.players` / `data.background`) are modeled
- * here — Pyramid payload internals aren't consumed by any display component
- * yet.
+ * (`data.state`), DeepSea (`data.players` / `data.background`) and Pyramid
+ * (`data.teamSteps` / `data.stepCount`, not yet consumed by any display
+ * component) are modeled here.
  */
 export interface ExperiencePayload {
   mode: string
   data?: {
     state?: FlowerBattleState
     players?: DeepSeaPlayerState[]
-    background?: DeepSeaBackground
+    background?: DeepSeaBackground | PyramidBackground
+    teamSteps?: PyramidTeamState[]
+    stepCount?: number
   }
 }
