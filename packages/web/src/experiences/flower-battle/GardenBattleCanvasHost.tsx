@@ -17,7 +17,14 @@
  * replacement.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import type { Application } from "pixi.js"
 
 import { EVENTS } from "@razzoozle/common/constants"
@@ -77,7 +84,7 @@ interface StaticFallbackProps {
   teams: GardenBattleCanvasHostProps["teams"]
   seed?: number | string
   recipeVersion?: number | string
-  fallback?: React.ReactNode
+  fallback?: ReactNode
   reason: "static" | "error"
 }
 
@@ -108,17 +115,18 @@ function GardenStaticFallback({
 }
 
 /**
- * Wraps GardenStaticFallback with the live `error` state read from the host
- * context. Rendered by ExperienceCanvasHost as a descendant of its own
- * context provider (both on the top-level static path and inside the error
- * boundary), so `reason` always reflects the host's current error state —
- * including clearing back to "static" if quality changes away from an error.
+ * Builds the reason-aware GardenStaticFallback as a function fallback: the
+ * host calls it synchronously with its own current `error` (top-level
+ * static/attach-failure path) or the error boundary calls it synchronously
+ * with the error it just caught (render-crash path) — both resolve
+ * `reason` on the very first paint, no context round-trip / extra render.
  */
-function GardenStaticFallbackFromHost(
+function makeGardenFallback(
   props: Omit<StaticFallbackProps, "reason">,
-) {
-  const { error } = useGardenPixiApplication()
-  return <GardenStaticFallback {...props} reason={error ? "error" : "static"} />
+): (error: Error | null) => ReactNode {
+  return (error) => (
+    <GardenStaticFallback {...props} reason={error ? "error" : "static"} />
+  )
 }
 
 export interface GardenBattleCanvasHostInternalProps extends GardenBattleCanvasHostProps {
@@ -286,14 +294,12 @@ export function GardenBattleCanvasHost({
     }
   }, [renderedTeams, phase, seed, season])
 
-  const fallbackNode = (
-    <GardenStaticFallbackFromHost
-      teams={renderedTeams}
-      seed={seed}
-      recipeVersion={recipeVersion}
-      fallback={fallback}
-    />
-  )
+  const resolveFallback = makeGardenFallback({
+    teams: renderedTeams,
+    seed,
+    recipeVersion,
+    fallback,
+  })
 
   return (
     <ExperienceCanvasHost<
@@ -313,7 +319,7 @@ export function GardenBattleCanvasHost({
       phase={phase}
       onReady={(pixiApp) => onReady?.(pixiApp as Application)}
       onError={onError}
-      fallback={fallbackNode}
+      fallback={resolveFallback}
       overlays={
         <>
           {/* FB-HUD4: DOM overlay of PlantTeamCards anchored over the

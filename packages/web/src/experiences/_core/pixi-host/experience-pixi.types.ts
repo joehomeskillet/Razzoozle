@@ -105,10 +105,14 @@ export interface ExperienceCanvasHostProps<
   /**
    * Rendered whenever the host is showing the static path (quality="static",
    * attach failure, or a caught render error in the live subtree). Rendered
-   * as a descendant of the host's context provider, so it may read live
-   * state (e.g. `error`) via the experience's own context hook wrapper.
+   * as a descendant of the host's context provider, so a plain node may read
+   * live state (e.g. `error`) via the experience's own context hook wrapper.
+   * A function form is called synchronously with the current error (the
+   * host's own state on the top-level static path, the error boundary's own
+   * caught error on the render-crash path) — use it when the fallback needs
+   * the error on the very first paint, with no context-propagation lag.
    */
-  fallback: ReactNode
+  fallback: ReactNode | ((error: Error | null) => ReactNode)
   /** Rendered alongside the canvas on the live (non-static) path only. */
   overlays?: ReactNode
   backgroundToken: CssTokenName

@@ -9,7 +9,14 @@ import { Component, type ErrorInfo, type ReactNode } from "react"
 interface ExperienceCanvasErrorBoundaryProps {
   children: ReactNode
   onError?: (error: Error) => void
-  fallback: ReactNode
+  /**
+   * A plain node renders unchanged. A function is called synchronously with
+   * the caught error as part of the SAME render pass that shows the
+   * fallback (no waiting on `componentDidCatch` → parent `setState` →
+   * re-render), so error-dependent markup (e.g. a "reason" attribute) is
+   * correct on the very first paint.
+   */
+  fallback: ReactNode | ((error: Error | null) => ReactNode)
 }
 
 interface ExperienceCanvasErrorBoundaryState {
@@ -34,7 +41,9 @@ export class ExperienceCanvasErrorBoundary extends Component<
 
   render(): ReactNode {
     if (this.state.error) {
-      return this.props.fallback
+      return typeof this.props.fallback === "function"
+        ? this.props.fallback(this.state.error)
+        : this.props.fallback
     }
     return this.props.children
   }

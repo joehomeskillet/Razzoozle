@@ -299,6 +299,13 @@ export function ExperienceCanvasHost<
     [app, isReady, error, scene],
   )
 
+  // Resolve synchronously against the host's OWN current `error` state (no
+  // context round-trip) — a function fallback sees the correct reason on
+  // this exact render, including quality flipping back to "static" once
+  // `error` resets to null.
+  const staticFallbackNode =
+    typeof fallback === "function" ? fallback(error) : fallback
+
   return (
     <ExperienceCanvasHostContext.Provider value={contextValue}>
       <ExperienceCanvasErrorBoundary
@@ -324,7 +331,7 @@ export function ExperienceCanvasHost<
           className={`relative h-full min-h-0 w-full overflow-hidden ${className}`.trim()}
         >
           {useStatic ? (
-            fallback
+            staticFallbackNode
           ) : (
             <>
               {/*
