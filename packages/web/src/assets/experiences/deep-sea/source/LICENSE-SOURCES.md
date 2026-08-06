@@ -30,32 +30,69 @@ Dieses Dokument katalogisiert alle Drittquellen-Assets für die Deep-Sea-Fischre
 
 ---
 
-## Vecteezy Hai-Set: AUSSTEHEND
+## Vecteezy Hai-Sets (2026-08-06, PNG-Route)
 
-### Shark Illustration Set (vecteezy-18977601) — BLOCKADE
+### Shark in Different Positions (vecteezy-446104) — PNG-Rendering
 
-**Quelle:** https://www.vecteezy.com/vector-art/18977601-set-of-shark-fish-cartoon-vector-illustration-on-white-background  
-**Vecteezy Resource ID:** 18977601  
-**Lizenz:** Vecteezy License (vorgesehen)  
-**Status:** API-Download fehlgeschlagen (Resource temporär unavailable)  
-**Aktion erforderlich:** Owner-Entscheidung für Alternativen
+**Quelle:** https://www.vecteezy.com/vector-art/446104-shark-in-different-positions  
+**Vecteezy Resource ID:** 446104  
+**Lizenz:** Vecteezy License (Kostenlose Download-Version)  
+**Abrufdatum:** 2026-08-06  
+**Account:** Vecteezy Account 171370  
+**Status:** Imported, rendered to PNG (2026-08-06, Kenney-Präzedenz)  
+**Verwendung:** 8 Pose-Varianten für Deep-Sea-Rennstrecken-Animation (freigestellt PNGs)  
+**Runtime:** `vendor/shark/shark-pose-01.png` … `shark-pose-08.png` (56–128 KB pro Pose)
+**Manifest:** `source/deep-sea-vendor-sha256.txt` (SHA256-Integritätsprüfung)
 
-#### Alternativen (zur Owner-Auswahl)
+#### Konvertierung
+- Ursprung: EPS via Adobe Illustrator → SVG (pdftocairo)
+- Rendering: librsvg/rsvg-convert → PNG @ ~512px height, transparent
+- Trimming: ImageMagick `-trim` (Whitespace entfernt)
+- Silhouette-Kriterium: Klare Kontur, keine Abschnitte (Flat-Cartoon-Lesbarkeit)
 
-1. **Freepik — Shark Illustrations Collection** (kostenpflichtig/Attribution)
-   - URL: https://www.freepik.com/free-vector/shark-illustrations-collection_XXXXXX
-   - Lizenz: Freepik License (Free mit Attribution oder Premium)
-   - Format: SVG/EPS
+#### Erforderliche Änderungen
+- Keine (PNG-Form ist Production-Ready)
 
-2. **Pixabay — Shark Vector Art** (kostenlos, CC0)
-   - URL: https://pixabay.com/vectors/shark-cartoon-illustration-marine-1/
-   - Lizenz: Pixabay License (100% frei, keine Attribution erforderlich)
-   - Format: SVG
+#### Notizen
+- Posen geeignet für Reaktions-Staging (Schwimmen, Attacke, Ruhe, etc.)
+- Asset enthält Commercial-Lizenz (Vecteezy)
+- PNG-Form eliminiert Struktur-Komplexität der PDF-konvertierten SVGs
+- SHA256-Prüfsummen in `deep-sea-vendor-sha256.txt` dokumentiert
 
-3. **OpenClipart — Shark Designs** (kostenlos, CC0)
-   - URL: https://www.openclipart.org/search/?query=shark+cartoon
-   - Lizenz: CC0 (Public Domain)
-   - Format: SVG
+### Shark Series (vecteezy-417458) — PNG-Rendering
+
+**Quelle:** https://www.vecteezy.com/vector-art/417458-shark-series  
+**Vecteezy Resource ID:** 417458  
+**Lizenz:** Vecteezy License (Kostenlose Download-Version)  
+**Abrufdatum:** 2026-08-06  
+**Account:** Vecteezy Account 171370  
+**Status:** Imported, rendered to PNG (2026-08-06, Kenney-Präzedenz)  
+**Verwendung:** 4 Varianten-Designs für visuelle Diversität (freigestellt PNGs)  
+**Runtime:** `vendor/shark/shark-variant-01.png` … `shark-variant-04.png` (83–202 KB pro Variante)
+**Manifest:** `source/deep-sea-vendor-sha256.txt` (SHA256-Integritätsprüfung)
+
+#### Konvertierung
+- Ursprung: EPS via Adobe Illustrator → SVG (pdftocairo)
+- Rendering: librsvg/rsvg-convert → PNG @ ~512px height, transparent
+- Trimming: ImageMagick `-trim`
+- Silhouette-Kriterium: Klare Kontur, keine Abschnitte
+
+#### Erforderliche Änderungen
+- Keine (PNG-Form ist Production-Ready)
+
+#### Notizen
+- Varianten zeigen unterschiedliche Hai-Arten und Färbung
+- Asset enthält Commercial-Lizenz (Vecteezy)
+- PNG-Form optimiert für game-engine integration
+- SHA256-Prüfsummen dokumentiert
+
+---
+
+## Design-System-Alignment
+
+**Flat-Cartoon-Kriterium:** Haie sind Mittelgrund-Elemente; PNG-Silhouetten müssen klar lesbar sein (keine abgeschnittenen Details, Cartoon-Proportionen erhalten).
+
+**Farb-Token-Audit:** Nach Integration durchführen (`pnpm tokens:neural`, `pnpm tokens:ai-audit`).
 
 ---
 
@@ -65,28 +102,31 @@ Dieses Dokument katalogisiert alle Drittquellen-Assets für die Deep-Sea-Fischre
 packages/web/src/assets/experiences/deep-sea/
 ├── source/
 │   ├── LICENSE-SOURCES.md (dieses Dokument)
+│   ├── deep-sea-vendor-sha256.txt (SHA256-Manifest für PNGs)
 │   ├── vecteezy-224207.zip (Rohdownload, archiviert)
 │   ├── vecteezy-224207-extracted/ (Extrahierte Dateien zur Referenz)
 │   ├── vecteezy-224207-LICENSE.pdf (Vecteezy-Lizenz-PDF)
-│   └── vecteezy-18977601/ (ausstehend)
+│   └── [SVGs in Scratchpad archiviert, nicht gepusht]
 └── vendor/
     ├── fish/
     │   └── fish-01.svg (importiertes Cartoon-Fisch-Set)
-    ├── shark/ (ausstehend)
-    └── _source/ (Rohdownloads, für Referenz)
+    └── shark/
+        ├── shark-pose-01.png … shark-pose-08.png (Posen, Vecteezy 446104, PNG 2026-08-06)
+        ├── shark-pose-sheet.png (Composite)
+        ├── shark-variant-01.png … shark-variant-04.png (Varianten, Vecteezy 417458, PNG 2026-08-06)
+        └── shark-variant-sheet.png (Composite)
 ```
 
 ---
 
 ## Nächste Schritte
 
-1. **Hai-Set:** Owner wählt aus den 3 Alternativen oder genehmigt erneuten Vecteezy-API-Versuch
-2. **Konvertierung:** Falls Hai-Set EPS-Format, `gs` + `pdftocairo -svg` zur Konvertierung nutzen
-3. **Motiv-Aufsplittung:** Bei Multi-Fisch-/Multi-Hai-Sets einzelne Designs aufteilen (separate Task bei Bedarf)
-4. **Farb-Token-Audit:** Design-System-Compliance-Prüfung durchführen (`pnpm tokens:neural`, `pnpm tokens:ai-audit`)
-5. **Merge:** Nach Freigabe Branch `feat/ds-assets` nach main mergen
+1. **Integration Test:** Haie in Deep-Sea-Szene rendern, visuell reviewen (Animation, Hintergrund-Harmonie)
+2. **Farb-Token-Audit:** Design-System-Compliance-Prüfung durchführen
+3. **Animation-Integration:** Posen in Swim/Attack/Rest-Szenen einweben (zukünftige Task)
+4. **Merge:** Nach Freigabe Branch `feat/ds-shark` nach main mergen
 
 ---
 
 **Zuletzt aktualisiert:** 2026-08-06  
-**Verwalter:** Razzoozle Asset-Beschaffung (WP ds-assets-1)
+**Verwalter:** Razzoozle Asset-Beschaffung (WP ds-shark-1)
