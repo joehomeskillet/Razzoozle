@@ -105,13 +105,15 @@ describe("loadPyramidRasterTexture", () => {
     expect(texture.source.pixelHeight).toBe(768)
   })
 
-  it("downscales a figure PNG to the generic 512 max-side fallback rule", async () => {
+  it("preserves figure PNG sheets at native 768×768 to match frame-map coordinates", async () => {
     stubHappyPathDom()
     const texture = await loadPyramidRasterTexture(
       "fake://figure.png",
       "figure_climber_pose_01",
     )
-    expect(Math.max(texture.source.pixelWidth, texture.source.pixelHeight)).toBe(512)
+    // figure_ budget entry: fixedSize 768×768 to keep frame-map regions valid (pyr-p5-d).
+    expect(texture.source.pixelWidth).toBe(768)
+    expect(texture.source.pixelHeight).toBe(768)
   })
 })
 

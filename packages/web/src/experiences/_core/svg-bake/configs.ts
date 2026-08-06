@@ -110,12 +110,16 @@ export const FLOWER_BATTLE_RASTER_BUDGET: readonly RasterBudgetEntry[] = [
 ]
 
 /**
- * Pyramid raster budget (to be refined once asset specs finalize).
- * Placeholder with conservative defaults pending P3–P5 asset wave.
+ * Pyramid raster budget (scale-based on asset role and frame-map coordinates).
+ * Figure assets (figure_*) are preserved at native 768×768 to match frame-map
+ * bounding boxes defined in climber-figure-aliases.ts. Other assets scaled per role.
  */
 export const PYRAMID_RASTER_BUDGET: readonly RasterBudgetEntry[] = [
-  // Placeholder: pyramid layers + decorations
-  // Once P3 (layers) + P4 (assets) finalize, replace with real aliases
+  // Vendor figure sheets (768×768 native, frame-mapped regions).
+  // Preserve native size so frame coordinates in climber-figure-aliases.ts remain valid.
+  { aliasPattern: "figure_", fixedSize: { width: 768, height: 768 } },
+
+  // Pyramid layers + decorations
   { aliasPattern: "pyramid_", maxSide: Math.min(512 * 3, 2048) },
   { aliasPattern: "glyph_", maxSide: Math.min(256 * 3, 2048) },
   { aliasPattern: "jungle_", maxSide: Math.min(300 * 3, 2048) },
