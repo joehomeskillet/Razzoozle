@@ -1,0 +1,9 @@
+# Vecteezy PNG Vendor Assets — SHA-256 Manifest
+# Rendert from EPS via pdftocairo, optimiert für 768px (figures) und 384px (glyphs)
+# Format: <sha256> <filepath>
+
+5b74018c2432604c65e50665c5ceb5c6e02ae680c369390e01b8620c3adf3290  vendor/glyphs/quetzalcoatl-symbol-01.png
+5c89906d5d1a5acddebeea4cd1a8fe781eedba8f84ef32f9e4f2d07fe3f02ac8  vendor/glyphs/quetzalcoatl-symbols-01.png
+5ccfb371952cfdd366828ddbc6457d8ba03329b8691f2e585ccb5581588305ec  vendor/figures/chief-dancer-01.png
+c1e517d1ec12450ac6e781921767ed33f48cd20c4e59c60064999263bd402fdf  vendor/figures/climber-pose-01.png
+c38f2cd2d095809ede47e060422ea2e58d4a41217faaad2e426a48d330079ee3  vendor/figures/rain-dancer-01.png
