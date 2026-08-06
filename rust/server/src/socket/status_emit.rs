@@ -26,6 +26,7 @@ use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::experience::{
     ExperiencePayload, ExperiencePhase, ExperienceTransition, PyramidPayload,
+    PyramidBackground, PYRAMID_RECIPE_VERSION, PYRAMID_STEP_COUNT,
 };
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::status::GameStatus;
@@ -289,7 +290,14 @@ fn default_payload_for_mode(mode: ExperienceMode, game: &Game) -> ExperiencePayl
     match mode {
         ExperienceMode::Classic => ExperiencePayload::Classic,
         ExperienceMode::PyramidClimb => {
-            ExperiencePayload::Pyramid(PyramidPayload { team_steps: vec![] })
+            ExperiencePayload::Pyramid(PyramidPayload {
+                team_steps: vec![],
+                step_count: PYRAMID_STEP_COUNT,
+                background: PyramidBackground {
+                    seed: game.flower_battle_seed.to_string(),
+                    recipe_version: PYRAMID_RECIPE_VERSION,
+                },
+            })
         }
         ExperienceMode::DeepSeaEscape => deep_sea_display::build_deep_sea_payload_from_game(game),
         ExperienceMode::FlowerBattle => {
