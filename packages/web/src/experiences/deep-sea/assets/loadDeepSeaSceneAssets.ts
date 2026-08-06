@@ -2,8 +2,8 @@
  * Production deep-sea-scene vendor PNG loader (dsw-2).
  *
  * Happy path:
- *   1. Load each Vite-hashed vendor PNG (licensed art, texture atlas for
- *      deep-sea creatures, bio-decor overlays, and foreground assets)
+ *   1. Load each Vite-hashed vendor PNG (licensed art — shark poses/variants,
+ *      fish, coral/kelp flora, rock terrain, shell/starfish decor)
  *   2. Measure the decoded raster and size the canvas via the shared CORE-5
  *      ×3-DPR raster budget (`DEEP_SEA_RASTER_BUDGET`) — measured per alias,
  *      never a guessed constant
@@ -34,19 +34,16 @@ import {
  * Defined locally until dsw-1 integrates DEEP_SEA_RASTER_BUDGET into svg-bake/configs.ts.
  */
 const DEEP_SEA_RASTER_BUDGET: readonly RasterBudgetEntry[] = [
-  { aliasPattern: (alias) => alias.startsWith("creature_"), maxSide: 768 },
-  { aliasPattern: (alias) => alias.startsWith("bio_decor_"), maxSide: 512 },
-  { aliasPattern: (alias) => alias.startsWith("foreground_"), maxSide: 1024 },
+  { aliasPattern: (alias) => alias.startsWith("shark_"), maxSide: 1024 },
+  { aliasPattern: (alias) => alias.startsWith("fish_"), maxSide: 512 },
+  {
+    aliasPattern: (alias) =>
+      alias.startsWith("coral_") || alias.startsWith("kelp_"),
+    maxSide: 512,
+  },
+  { aliasPattern: (alias) => alias.startsWith("rock_"), maxSide: 768 },
+  { aliasPattern: (alias) => alias.startsWith("decor_"), maxSide: 384 },
 ]
-
-/**
- * Hydration map for trench layer sprite overlays.
- * Skeleton for future sprite-based layer enhancements (currently procedural-only).
- * TODO: Export from trenchLayers.ts once sprite integration is added.
- */
-export interface TrenchLayerAssets {
-  // Reserved for future sprite texture overlays
-}
 
 export interface DeepSeaAssetDiagnostics {
   requiredAliases: readonly string[]
@@ -55,21 +52,20 @@ export interface DeepSeaAssetDiagnostics {
   failedUrls: string[]
 }
 
-/** Vendor creature + decor textures — loaded here, consumed by rendering pipeline. */
-export interface DeepSeaCreatureTextures {
-  creatureMantle?: Texture
-  creatureArm?: Texture
-  creaturePalp?: Texture
-  bioDecorCoral?: Texture
-  bioDecorKelp?: Texture
-  foregroundRock?: Texture
-}
+type DeepSeaAliasGroup = Partial<Record<DeepSeaSceneAssetAlias, Texture>>
 
 export interface DeepSeaSceneLoadedAssets {
-  /** Sprite-hydration map for `trenchLayers.ts` procedural layers. */
-  layers: TrenchLayerAssets
-  creatures: DeepSeaCreatureTextures
-  texturesByAlias: Partial<Record<DeepSeaSceneAssetAlias, Texture>>
+  /** Fish textures (`fish_*`). */
+  fish: DeepSeaAliasGroup
+  /** Shark poses, variants and reference sheets (`shark_*`). */
+  sharks: DeepSeaAliasGroup
+  /** Kelp + coral flora (`kelp_*`, `coral_*`). */
+  flora: DeepSeaAliasGroup
+  /** Rock/floor terrain (`rock_*`). */
+  terrain: DeepSeaAliasGroup
+  /** Shells, starfish and bubble-cluster decor (`decor_*`). */
+  decor: DeepSeaAliasGroup
+  texturesByAlias: DeepSeaAliasGroup
   diagnostics: DeepSeaAssetDiagnostics
   /** True when every required alias loaded a usable Texture. */
   complete: boolean
@@ -185,6 +181,20 @@ function createDeepSeaAssetRelease(
   }
 }
 
+/** Filter a loaded texture map down to the aliases matching `predicate`. */
+function pickAliasGroup(
+  texturesByAlias: DeepSeaAliasGroup,
+  predicate: (alias: DeepSeaSceneAssetAlias) => boolean,
+): DeepSeaAliasGroup {
+  const group: DeepSeaAliasGroup = {}
+  for (const [alias, texture] of Object.entries(texturesByAlias) as Array<
+    [DeepSeaSceneAssetAlias, Texture]
+  >) {
+    if (predicate(alias)) group[alias] = texture
+  }
+  return group
+}
+
 /**
  * Load every licensed deep-sea vendor PNG. Safe to call once per attach;
  * concurrent callers should share externally (garden loader precedent).
@@ -223,15 +233,20 @@ export async function loadDeepSeaSceneAssets(): Promise<DeepSeaSceneLoadedAssets
   )
 
   return {
-    layers: {},
-    creatures: {
-      creatureMantle: texturesByAlias.creature_mantle_01,
-      creatureArm: texturesByAlias.creature_arm_01,
-      creaturePalp: texturesByAlias.creature_palp_01,
-      bioDecorCoral: texturesByAlias.bio_decor_coral_01,
-      bioDecorKelp: texturesByAlias.bio_decor_kelp_01,
-      foregroundRock: texturesByAlias.foreground_rock_01,
-    },
+    fish: pickAliasGroup(texturesByAlias, (alias) => alias.startsWith("fish_")),
+    sharks: pickAliasGroup(texturesByAlias, (alias) =>
+      alias.startsWith("shark_"),
+    ),
+    flora: pickAliasGroup(
+      texturesByAlias,
+      (alias) => alias.startsWith("coral_") || alias.startsWith("kelp_"),
+    ),
+    terrain: pickAliasGroup(texturesByAlias, (alias) =>
+      alias.startsWith("rock_"),
+    ),
+    decor: pickAliasGroup(texturesByAlias, (alias) =>
+      alias.startsWith("decor_"),
+    ),
     texturesByAlias,
     diagnostics: {
       requiredAliases: [...DEEP_SEA_SCENE_REQUIRED_ALIASES],
