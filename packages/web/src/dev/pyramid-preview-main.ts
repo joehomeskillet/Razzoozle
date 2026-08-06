@@ -99,7 +99,7 @@ async function main(): Promise<void> {
 
   const teams = demoTeams(teamCount, stepCount)
   scene.updateSnapshot({
-    teams,
+    teamSteps: teams,
     stepCount,
     background: { seed: "preview", recipeVersion: 1 },
     phase: "preview",

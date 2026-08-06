@@ -1,6 +1,6 @@
 /**
  * Imperative PixiJS application lifecycle for the Pyramid canvas
- * (PyramidScene Wave, Task F1). Mirrors attachTrenchPixiApplication's attach/
+ * (PyramidScene Wave, Task pyr-p3-e). Mirrors attachTrenchPixiApplication's attach/
  * cleanup pattern (mount → ResizeObserver → visibility pause/resume →
  * dispose) — Pyramid's rendering is fully procedural (createPyramidScene).
  *
@@ -25,13 +25,14 @@ import {
   PYRAMID_LOGICAL_HEIGHT,
   PYRAMID_LOGICAL_WIDTH,
 } from "./rendering/pyramidLayers"
+import type { ExperienceRenderQuality } from "../_core/pixi-host"
 
 /**
  * Semantic canvas clear color — pyramid background token so any uncovered pixel
  * matches the pyramid environment (mirrors DEEP_SEA_CANVAS_BACKGROUND).
  */
 export const PYRAMID_CANVAS_BACKGROUND =
-  "--pyramid-background-base" satisfies CssTokenName
+  "--pyramid-sky" satisfies CssTokenName
 
 /**
  * PyramidScene has no `updateLayout` — logical viewport is fitted once
@@ -148,6 +149,8 @@ export interface AttachPyramidPixiOptions {
     app: PyramidPixiApplicationHandle,
     scene: HostedPyramidScene,
   ) => void
+  /** Render quality tier forwarded to createPyramidScene. Omitted defaults to 'high'. */
+  quality?: ExperienceRenderQuality
   /** Upper bound for the resolution passed to Pixi's Application init. */
   maxDpr?: number
 }

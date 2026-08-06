@@ -46,7 +46,7 @@ export interface CreatePyramidSceneOptions {
 }
 
 export interface PyramidSceneSnapshot {
-  teams: PyramidTeamState[]
+  teamSteps: PyramidTeamState[]
   stepCount: number
   background: PyramidBackground
   /** Optional phase label for tests / future HUD — does not move climbers. */
@@ -157,7 +157,7 @@ export function createPyramidScene(
     updateSnapshot(snapshot: PyramidSceneSnapshot): void {
       if (destroyed) return
 
-      const teams = snapshot.teams
+      const teamSteps = snapshot.teamSteps
       const stepCount = snapshot.stepCount
 
       // Rebuild layer stack if stepCount changed
@@ -189,16 +189,16 @@ export function createPyramidScene(
       }
 
       // Reconcile team roster
-      climberManager.reconcile(teams.map((t) => ({ teamId: t.teamId, name: t.name })))
+      climberManager.reconcile(teamSteps.map((t) => ({ teamId: t.teamId, name: t.name })))
 
       // Update climber positions, poses, and trigger edge effects
-      for (let slotIndex = 0; slotIndex < teams.length; slotIndex++) {
-        const team = teams[slotIndex]!
+      for (let slotIndex = 0; slotIndex < teamSteps.length; slotIndex++) {
+        const team = teamSteps[slotIndex]!
         const slot = climberManager.get(team.teamId)
         if (!slot) continue
 
         const y = terraceYForStep(team.step, stepCount)
-        const x = laneXForTeamSlot(slotIndex, teams.length)
+        const x = laneXForTeamSlot(slotIndex, teamSteps.length)
 
         slot.setPosition(x, y)
 
@@ -232,7 +232,7 @@ export function createPyramidScene(
         })
       }
 
-      lastTeamIds = teams.map((t) => t.teamId)
+      lastTeamIds = teamSteps.map((t) => t.teamId)
       revision += 1
     },
 

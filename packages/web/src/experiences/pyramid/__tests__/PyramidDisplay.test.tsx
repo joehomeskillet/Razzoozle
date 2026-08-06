@@ -1,30 +1,25 @@
 // Unit tests for PyramidDisplay component.
-// pyr-p2-c minimal sanity suite — SSR markup shape only (structure, no
-// mounted/Pixi behavior; the real attach lives in pyr-p3-e). Mirrors the
-// static-markup-only slice of DeepSeaDisplay.test.tsx without dragging in
-// its DOM-shim harness — pyr-p3-e adds the mounted tests when the real
-// attach lands.
+// pyr-p3-e: mount sanity suite — validates that PyramidDisplay correctly
+// wires the ExperienceCanvasHost with attachPyramidPixiApplication.
+// The real Pixi/mount behavior is tested in attachPyramidPixiApplication.test.ts.
 
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+// Mock the attach function to prevent Pixi initialization
+vi.mock("../attachPyramidPixiApplication", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../attachPyramidPixiApplication")>()
+  return {
+    ...actual,
+    attachPyramidPixiApplication: vi.fn(),
+  }
+})
 
 import { PyramidDisplay } from "../PyramidDisplay"
 
-describe("PyramidDisplay — Content-Free Display (static fallback)", () => {
-  it("renders standings + canvas-slot both visible with empty data on the static path", () => {
-    const markup = renderToStaticMarkup(
-      <PyramidDisplay
-        quality="static"
-        data={{ mode: "pyramid", phase: "climbing" }}
-      />,
-    )
-
-    expect(markup).toContain('data-testid="pyramid-standings"')
-    expect(markup).toContain('data-testid="pyramid-canvas-slot"')
-    expect(markup).not.toContain('data-testid="pyramid-pixi-canvas"')
-  })
-
-  it("renders teamStandings li with data-step and data-rank, team names only (no score)", () => {
+describe("PyramidDisplay — Content-Free Display (static fallback, SSR)", () => {
+  it("renders teams sorted by rank with data-step in the static fallback", () => {
     const markup = renderToStaticMarkup(
       <PyramidDisplay
         quality="static"
@@ -64,6 +59,7 @@ describe("PyramidDisplay — Content-Free Display (static fallback)", () => {
       />,
     )
 
+    expect(markup).toContain('data-testid="pyramid-display"')
     expect(markup).toContain('data-testid="pyramid-standings"')
     expect(markup).toContain('data-step="4"')
     expect(markup).toContain('data-rank="1"')
@@ -75,7 +71,31 @@ describe("PyramidDisplay — Content-Free Display (static fallback)", () => {
     expect(markup).not.toContain("4200")
   })
 
-  it("renders empty standings without crashing when teamSteps is empty", () => {
+  it("renders empty-teams envelope without crashing", () => {
+    const markup = renderToStaticMarkup(
+      <PyramidDisplay
+        quality="static"
+        data={{
+          mode: "pyramid",
+          phase: "climbing",
+          payload: { mode: "pyramid", data: {} },
+        }}
+      />,
+    )
+
+    expect(markup).toContain('data-testid="pyramid-display"')
+    expect(markup).toContain('data-testid="pyramid-standings"')
+  })
+
+  it("renders envelope without payload without crashing", () => {
+    const markup = renderToStaticMarkup(
+      <PyramidDisplay data={{ mode: "pyramid", phase: "climbing" }} />,
+    )
+
+    expect(markup).toContain('data-testid="pyramid-display"')
+  })
+
+  it("never renders question-like content — only team names appear", () => {
     const markup = renderToStaticMarkup(
       <PyramidDisplay
         quality="static"
@@ -85,7 +105,18 @@ describe("PyramidDisplay — Content-Free Display (static fallback)", () => {
           payload: {
             mode: "pyramid",
             data: {
-              teamSteps: [],
+              teamSteps: [
+                {
+                  teamId: "t1",
+                  name: "Jaguar",
+                  rank: 1,
+                  score: 9000,
+                  step: 4,
+                  delta: 1,
+                  answeredCount: 5,
+                  memberCount: 3,
+                },
+              ],
               stepCount: 9,
               background: { seed: "abc", recipeVersion: 1 },
             },
@@ -94,9 +125,42 @@ describe("PyramidDisplay — Content-Free Display (static fallback)", () => {
       />,
     )
 
-    expect(markup).toContain('data-testid="pyramid-standings"')
+    expect(markup).toContain("Jaguar")
+    expect(markup).not.toContain("9000")
+    expect(markup).not.toContain("score")
+  })
+
+  it("renders with correct canvas background token", () => {
+    const markup = renderToStaticMarkup(
+      <PyramidDisplay
+        quality="high"
+        data={{
+          mode: "pyramid",
+          phase: "climbing",
+          payload: {
+            mode: "pyramid",
+            data: {
+              teamSteps: [
+                {
+                  teamId: "t1",
+                  name: "Jaguar",
+                  rank: 1,
+                  score: 9000,
+                  step: 4,
+                  delta: 1,
+                  answeredCount: 5,
+                  memberCount: 3,
+                },
+              ],
+              stepCount: 9,
+              background: { seed: "xyz", recipeVersion: 1 },
+            },
+          },
+        }}
+      />,
+    )
+
     expect(markup).toContain('data-testid="pyramid-canvas-slot"')
-    expect(markup).not.toContain("Jaguar")
-    expect(markup).not.toContain("Quetzal")
+    expect(markup).toContain("var(--pyramid-sky)")
   })
 })

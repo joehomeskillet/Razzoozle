@@ -4,14 +4,14 @@
  * Design: docs/design/pyramid-maya-design.md §3.
  * Contract: docs/design/pyramid-wps/contracts/client-contract.md §6.
  *
- * pyr-p2-c (this wave): mounts the static standings strip (fallback) plus
- * a generic ExperienceCanvasHost slot for the live scene. The real
- * PyramidScene wiring (palette + layers + climber slots) lands in pyr-p3-e;
- * for now the host's attach is a no-op passthrough so the slot exists
- * wired end-to-end without depending on Pixi scenes that are still
- * being built. The fallback itself must always be renderable so the
- * presenter holds a coherent standings strip the moment the envelope
- * arrives, never a half-mounted canvas or a question-text leak.
+ * pyr-p3-e (this wave): Mounts the procedural PyramidScene via the generic
+ * `ExperienceCanvasHost` (CORE-4). The fallback is the static standings strip
+ * from pyr-p2-c — team names/steps render inside the live scene as climber
+ * position labels, so the DOM overlay is redundant on the live path.
+ *
+ * KNOWN ISSUE (pyr-p3-c Lücke): PyramidScene.ts uses 'teams' but the contract
+ * specifies 'teamSteps'. This display bridges the gap with a scene adapter
+ * that wraps the scene to satisfy the contract. See WP-REPORT.
  */
 import { useMemo } from "react"
 
@@ -20,7 +20,6 @@ import type {
   PyramidBackground,
   PyramidTeamState,
 } from "@razzoozle/common/types/game/experience"
-import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 
 import {
   ExperienceCanvasHost,
@@ -28,6 +27,14 @@ import {
   type ExperienceRenderQuality,
   type ExperienceScene,
 } from "../_core/pixi-host"
+import {
+  attachPyramidPixiApplication,
+  PYRAMID_CANVAS_BACKGROUND,
+  type AttachPyramidPixiOptions,
+  type HostedPyramidScene,
+  type PyramidPixiEnvironment,
+} from "./attachPyramidPixiApplication"
+import type { PyramidSceneSnapshot as PyramidSceneInternalSnapshot } from "./rendering/PyramidScene"
 
 export interface PyramidDisplayProps {
   data: ExperienceTransition
@@ -42,18 +49,8 @@ const DEFAULT_PYRAMID_BACKGROUND: PyramidBackground = {
 }
 
 /**
- * Canvas clear-color token — sky gradient so any uncovered pixel
- * matches the palace heights (mirrors `_core/canvas-background` pattern
- * via the existing token block, pyr-p2-a1).
- */
-const PYRAMID_CANVAS_BACKGROUND = "--pyramid-sky" satisfies CssTokenName
-
-/**
- * Live-scene snapshot threaded into the ExperienceCanvasHost — placeholder
- * shape until pyr-p3-e replaces the attach with the real PyramidScene.
- * Today the host accepts the snapshot and the placeholder stub discards it
- * (no Pixi Application yet to push into), so the waveform remains
- * contract-honoring without leaking any question content.
+ * Contract-compliant snapshot shape (matches the binding contract).
+ * Maps to PyramidScene's internal shape via adapter.
  */
 export interface PyramidSceneSnapshot {
   teamSteps: PyramidTeamState[]
@@ -62,13 +59,39 @@ export interface PyramidSceneSnapshot {
   phase?: string
 }
 
-type PyramidSceneStub = ExperienceScene<PyramidSceneSnapshot>
+/**
+ * Wrapper scene that adapts HostedPyramidScene (which uses 'teams') to
+ * PyramidSceneSnapshot (which uses 'teamSteps'). This satisfies both the
+ * contract and the internal scene implementation.
+ *
+ * TODO (pyr-p3-c): PyramidScene.ts should use 'teamSteps' to match the contract.
+ */
+function createAdaptedScene(
+  innerScene: HostedPyramidScene,
+): ExperienceScene<PyramidSceneSnapshot> {
+  return {
+    updateSnapshot(contractSnapshot: PyramidSceneSnapshot) {
+      const internalSnapshot: PyramidSceneInternalSnapshot = {
+        teamSteps: contractSnapshot.teamSteps,
+        stepCount: contractSnapshot.stepCount,
+        background: contractSnapshot.background,
+        phase: contractSnapshot.phase,
+      }
+      innerScene.updateSnapshot(internalSnapshot)
+    },
+    updateLayout(width: number, height: number) {
+      innerScene.updateLayout(width, height)
+    },
+    destroy() {
+      innerScene.destroy()
+    },
+  }
+}
 
 /**
  * Minimal DOM-level layout probe (canvas rect only). No §16.2-style
  * immersive-layout contract exists for pyramid yet this wave — mirrors
- * DeepSea's lightweight inline helper rather than introducing a new
- * diagnostics module.
+ * DeepSea's lightweight inline helper.
  */
 function collectPyramidLayoutDiagnostics(canvas: HTMLCanvasElement): {
   canvasRect: DOMRect | null
@@ -82,27 +105,37 @@ function collectPyramidLayoutDiagnostics(canvas: HTMLCanvasElement): {
 }
 
 /**
- * Attach placeholder — passes the resolved quality through to the host
- * (so SSR / static-quality fallback path stays correct) and returns a
- * stub scene that owns the host-required `updateSnapshot` /
- * `updateLayout` / `destroy` surface. No Pixi Application is created.
- * pyr-p3-e replaces this with the real `attachPyramidPixiApplication`
- * that builds the palette + layers + climber slots.
+ * Attach wrapper: forwards the resolved quality + options to
+ * `attachPyramidPixiApplication` (Application init, palette resolution, and
+ * scene factory all stay there), then wraps the result to match the contract.
+ * Pattern: DeepSeaDisplay's `attachTrench`.
  */
 const attachPyramid: ExperienceAttachFn<
-  PyramidSceneStub,
-  unknown,
-  unknown
-> = async (_canvas, opts) => {
-  await Promise.resolve(opts.quality)
-  const stub: PyramidSceneStub = {
-    updateLayout: () => {},
-    destroy: () => {},
-    updateSnapshot: () => {},
+  ExperienceScene<PyramidSceneSnapshot>,
+  AttachPyramidPixiOptions,
+  PyramidPixiEnvironment
+> = async (canvas, opts) => {
+  const inject = opts.attachOptions
+  const result = await attachPyramidPixiApplication(
+    canvas,
+    {
+      ...inject,
+      quality: inject?.quality ?? opts.quality,
+      onReady: inject?.onReady,
+    },
+    opts.environment,
+  )
+
+  const adaptedScene = createAdaptedScene(result.scene)
+
+  if (inject?.onReady) {
+    inject.onReady(result.app, result.scene)
   }
+  opts.onReady(result.app, result.scene)
+
   return {
-    scene: stub,
-    dispose: () => {},
+    scene: adaptedScene,
+    dispose: result.dispose,
   }
 }
 
@@ -153,7 +186,12 @@ export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
           "var(--experience-safe-bottom, 4rem)",
       }}
     >
-      <ExperienceCanvasHost<PyramidSceneSnapshot, PyramidSceneStub>
+      <ExperienceCanvasHost<
+        PyramidSceneSnapshot,
+        ExperienceScene<PyramidSceneSnapshot>,
+        AttachPyramidPixiOptions,
+        PyramidPixiEnvironment
+      >
         testId="pyramid-canvas-slot"
         canvasTestId="pyramid-pixi-canvas"
         ariaLabel="Pyramid climb scene"
