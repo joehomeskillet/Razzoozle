@@ -7,14 +7,21 @@
 //     only; no score / answeredCount / memberCount leakage)
 //   - live-region attribute (Design §3 a11y) + per-card aria-label
 //   - reduced-motion data attribute honoured
-//   - safe-zone positioning (slot uses --experience-safe-* CSS vars)
+//   - safe-zone positioning (inline style referencing
+//     --experience-safe-* CSS vars; Design Governance §2 forbids
+//     arbitrary Tailwind [var(--...)] classes, so we assert against
+//     the inline style attribute instead)
 //   - bottom HUD slots for timer + answer counter
 //   - status banner slot for transient messages
 //   - flow variant composes shared/hud primitives
 //   - empty teams hides the rank row but keeps the root
 //   - content-guard: TypeScript forbids question/answer/player props
-//     (asserted via @ts-expect-error directives; runtime asserts the
-//     surface never renders those fields either)
+//     (asserted via @ts-expect-error directives; runtime sentinel
+//     assertions prove the surface never renders those fields either)
+//   - i18n key pinning: real de/experience_hud.json exports the
+//     pyramidPresenter.teamCard.{ariaLabel,progressAria} keys the
+//     component reads (defaultValue fallbacks in the component stay
+//     in place — the test only pins the locale contract).
 
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -198,15 +205,20 @@ describe("PyramidPresenterHud — overlay variant (default)", () => {
       <PyramidPresenterHud teams={baseTeams} stepCount={9} />,
     )
     const slotMatch =
-      /data-testid="pyramid-rank-row-slot"[^>]*class="([^"]+)"/.exec(html)
+      /<div data-testid="pyramid-rank-row-slot"([^>]*)>/.exec(html)
     expect(slotMatch).not.toBeNull()
-    const cls = slotMatch![1]
+    const attrs = slotMatch![1]
+    const cls = /class="([^"]+)"/.exec(attrs)?.[1] ?? ""
     // Climbers climb in the centre column; safe-zones keep the rank row out
     // of their path (Design §3 — Kletterer verdecken nie Frage/Timer/Controls).
     expect(cls).toContain("pointer-events-none")
     expect(cls).toContain("absolute")
-    expect(cls).toContain("top-[var(--experience-safe-top")
-    expect(cls).toContain("left-[var(--experience-safe-left")
+    // Positioning is delivered via inline style (no arbitrary Tailwind
+    // [var(--...)] classes) — Design Governance §2 forbids unmapped
+    // arbitrary classes. The CSS variable references stay intact so the
+    // runtime safe-zone contract (set on PyramidDisplay) is preserved.
+    expect(attrs).toContain('top:var(--experience-safe-top, 4.75rem)')
+    expect(attrs).toContain('left:var(--experience-safe-left, 0.75rem)')
     expect(cls).toContain("z-20")
   })
 
@@ -224,11 +236,15 @@ describe("PyramidPresenterHud — overlay variant (default)", () => {
     // Banner slot is centred-top, pointer-events enabled so it stays clickable
     // even though the root is transparent + pointer-events-none.
     const match =
-      /data-testid="pyramid-event-banner"[^>]*class="([^"]+)"/.exec(html)
+      /<div data-testid="pyramid-event-banner"([^>]*)>/.exec(html)
     expect(match).not.toBeNull()
-    expect(match![1]).toContain("pointer-events-auto")
-    expect(match![1]).toContain("left-1/2")
-    expect(match![1]).toContain("z-[25]")
+    const attrs = match![1]
+    const cls = /class="([^"]+)"/.exec(attrs)?.[1] ?? ""
+    expect(cls).toContain("pointer-events-auto")
+    expect(cls).toContain("left-1/2")
+    // z-25 is an arbitrary value (Tailwind v4 only ships 0,10,20,30,40,50),
+    // so it lives in the inline style now (Design Governance §2).
+    expect(attrs).toContain("z-index:25")
   })
 
   it("status banner omitted when prop omitted", () => {
@@ -256,11 +272,20 @@ describe("PyramidPresenterHud — overlay variant (default)", () => {
     expect(html).toContain("3/9")
 
     const bottomMatch =
-      /data-testid="pyramid-bottom-hud"[^>]*class="([^"]+)"/.exec(html)
+      /<div data-testid="pyramid-bottom-hud"([^>]*)>/.exec(html)
     expect(bottomMatch).not.toBeNull()
-    expect(bottomMatch![1]).toContain("right-[var(--experience-safe-right")
-    expect(bottomMatch![1]).toContain("bottom-[var(--experience-safe-bottom-pad")
-    expect(bottomMatch![1]).toContain("z-20")
+    const bottomAttrs = bottomMatch![1]
+    const bottomCls = /class="([^"]+)"/.exec(bottomAttrs)?.[1] ?? ""
+    // Safe-zone insets delivered via inline style (no arbitrary
+    // [var(--...)] classes per Design Governance §2).
+    expect(bottomAttrs).toContain(
+      'right:var(--experience-safe-right, 0.75rem)',
+    )
+    expect(bottomAttrs).toContain(
+      'bottom:var(--experience-safe-bottom-pad, 0.75rem)',
+    )
+    expect(bottomAttrs).toContain('left:var(--experience-safe-left, 0.75rem)')
+    expect(bottomCls).toContain("z-20")
   })
 
   it("bottom HUD absent when neither countdown nor answerCounter provided", () => {
@@ -338,33 +363,86 @@ describe("PyramidPresenterHud — flow variant", () => {
 })
 
 describe("PyramidPresenterHud — content-guard (no question / no player)", () => {
+  const QUESTION_SENTINEL = "SENTINEL_QUESTION_CONTENT"
+  const ANSWER_SENTINEL = "SENTINEL_ANSWER_VALUE"
+  const PLAYER_SENTINEL = "SENTINEL_PLAYER_ID"
+
   it("rejects question content structurally", () => {
     const jsx = (
       <PyramidPresenterHud
         teams={baseTeams}
         stepCount={9}
         // @ts-expect-error — Frageinhalte sind auf dem Presenter-HUD strukturell verboten
-        question="Welche Stufe hat Team Jaguar?"
+        question={QUESTION_SENTINEL}
       />
     )
-    expect(renderToStaticMarkup(jsx)).toContain(
-      'data-testid="pyramid-presenter-hud"',
-    )
+    const html = renderToStaticMarkup(jsx)
+    expect(html).toContain('data-testid="pyramid-presenter-hud"')
+    // Negative case at runtime: the forbidden question content must NEVER
+    // leak through the HUD markup. TS-only rejection (via Omit in the prop
+    // type) is not enough — a runtime assertion pins the contract.
+    expect(html).not.toContain(QUESTION_SENTINEL)
+    expect(html).not.toContain("question")
   })
 
   it("rejects answer payloads structurally", () => {
     const jsx = (
-      // @ts-expect-error — Antworttexte sind auf dem Presenter-HUD strukturell verboten
-      <PyramidPresenterHud teams={baseTeams} stepCount={9} answers={["4"]} />
+      <PyramidPresenterHud
+        teams={baseTeams}
+        stepCount={9}
+        // @ts-expect-error — Antworttexte sind auf dem Presenter-HUD strukturell verboten
+        answers={[ANSWER_SENTINEL]}
+      />
     )
-    expect(renderToStaticMarkup(jsx)).toContain('data-testid="pyramid-rank-row"')
+    const html = renderToStaticMarkup(jsx)
+    expect(html).toContain('data-testid="pyramid-rank-row"')
+    // Negative case at runtime: forbidden answer payload must NEVER leak.
+    expect(html).not.toContain(ANSWER_SENTINEL)
   })
 
   it("rejects player payloads structurally", () => {
     const jsx = (
-      // @ts-expect-error — Player-Daten sind auf dem Presenter-HUD strukturell verboten
-      <PyramidPresenterHud teams={baseTeams} stepCount={9} playerData={{ id: "p1" }} />
+      <PyramidPresenterHud
+        teams={baseTeams}
+        stepCount={9}
+        // @ts-expect-error — Player-Daten sind auf dem Presenter-HUD strukturell verboten
+        playerData={{ id: PLAYER_SENTINEL }}
+      />
     )
-    expect(renderToStaticMarkup(jsx)).toContain('data-testid="pyramid-presenter-hud"')
+    const html = renderToStaticMarkup(jsx)
+    expect(html).toContain('data-testid="pyramid-presenter-hud"')
+    // Negative case at runtime: forbidden player data must NEVER leak.
+    expect(html).not.toContain(PLAYER_SENTINEL)
+  })
+})
+
+describe("PyramidPresenterHud — i18n key pinning (de locale)", () => {
+  it("ships every pyramidPresenter.* key the component consumes", async () => {
+    // Pin the i18n contract: the component reads
+    //   pyramidPresenter.teamCard.ariaLabel
+    //   pyramidPresenter.teamCard.progressAria
+    // and supplies `defaultValue` fallbacks. Mocking react-i18next (as the
+    // suite above does) means a missing/renamed key would NOT break the
+    // component — it would silently fall back to the German default and
+    // hide the regression. This test imports the real de locale and
+    // asserts the keys actually exist; if any of them disappears from
+    // the locale file, this test fails before the regression ships.
+    const deLocale = (await import("../../../locales/de/experience_hud.json"))
+      .default as {
+      pyramidPresenter?: {
+        teamCard?: {
+          ariaLabel?: string
+          progressAria?: string
+        }
+      }
+    }
+    expect(deLocale.pyramidPresenter).toBeDefined()
+    expect(deLocale.pyramidPresenter?.teamCard).toBeDefined()
+    expect(
+      deLocale.pyramidPresenter?.teamCard?.ariaLabel,
+    ).toBeDefined()
+    expect(
+      deLocale.pyramidPresenter?.teamCard?.progressAria,
+    ).toBeDefined()
   })
 })

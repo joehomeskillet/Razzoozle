@@ -11,8 +11,10 @@
  * - "kein Sonder-HUD": primitives from experiences/shared/hud only;
  *   no new bespoke HUD chip module is introduced.
  * - Safe-Zones: rank row + status banner + bottom HUD pin to
- *   `--experience-safe-*` so climbers (centre of the canvas) never
- *   cover question/timer/controls (Design §3 / §3·A11y).
+ *   `--experience-safe-*` via inline `style={{}}` (Design Governance §2
+ *   forbids arbitrary Tailwind `[var(--...)]` classes; the CSS variable
+ *   references stay intact so climbers — centre of the canvas — never
+ *   cover question/timer/controls).
  * - a11y: the rank list is an `aria-live="polite"` region so screen
  *   readers announce Rang-/Stufen-Flanken; each pill carries the full
  *   `pyramidPresenter.teamCard.ariaLabel` so the announcement is
@@ -27,7 +29,8 @@
  * inherits from `ExperienceHudProps` with the forbidden question /
  * answer / player keys removed via `Omit`, so TypeScript rejects them
  * at compile time. The companion content-guard test asserts the
- * negative case at runtime too.
+ * negative case at runtime too (with sentinel strings per forbidden
+ * prop; pyr-p6-a fix-runde-1).
  */
 import { useReducedMotion } from "motion/react"
 import { useTranslation } from "react-i18next"
@@ -184,7 +187,13 @@ export const PyramidPresenterHud = ({
         {showRankRow ? (
           <div
             data-testid="pyramid-rank-row-slot"
-            className="pointer-events-none absolute top-[var(--experience-safe-top,4.75rem)] left-[var(--experience-safe-left,0.75rem)] z-20 max-w-[calc(100%-var(--experience-safe-left,0.75rem)-var(--experience-safe-right,0.75rem))]"
+            className="pointer-events-none absolute z-20"
+            style={{
+              top: "var(--experience-safe-top, 4.75rem)",
+              left: "var(--experience-safe-left, 0.75rem)",
+              maxWidth:
+                "calc(100% - var(--experience-safe-left, 0.75rem) - var(--experience-safe-right, 0.75rem))",
+            }}
           >
             <PyramidTeamRankRow teams={teams} stepCount={stepCount} />
           </div>
@@ -193,7 +202,12 @@ export const PyramidPresenterHud = ({
         {statusBanner ? (
           <div
             data-testid="pyramid-event-banner"
-            className="pointer-events-auto absolute top-[var(--experience-safe-top,4.75rem)] left-1/2 z-[25] w-[min(36rem,90%)] -translate-x-1/2"
+            className="pointer-events-auto absolute left-1/2 -translate-x-1/2"
+            style={{
+              top: "var(--experience-safe-top, 4.75rem)",
+              zIndex: 25,
+              width: "min(36rem, 90%)",
+            }}
           >
             <StatusBanner {...statusBanner} />
           </div>
@@ -202,7 +216,12 @@ export const PyramidPresenterHud = ({
         {showBottomHud ? (
           <div
             data-testid="pyramid-bottom-hud"
-            className="pointer-events-none absolute right-[var(--experience-safe-right,0.75rem)] bottom-[var(--experience-safe-bottom-pad,0.75rem)] left-[var(--experience-safe-left,0.75rem)] z-20 flex items-end justify-between gap-2 sm:gap-3"
+            className="pointer-events-none absolute z-20 flex items-end justify-between gap-2 sm:gap-3"
+            style={{
+              right: "var(--experience-safe-right, 0.75rem)",
+              bottom: "var(--experience-safe-bottom-pad, 0.75rem)",
+              left: "var(--experience-safe-left, 0.75rem)",
+            }}
           >
             <div
               data-testid="pyramid-timer-slot"
