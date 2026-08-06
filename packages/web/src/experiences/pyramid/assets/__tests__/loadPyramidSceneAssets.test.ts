@@ -132,6 +132,18 @@ describe("loadPyramidSceneAssets", () => {
     loaded.release?.()
   })
 
+  it("wires jungle textures to named layer fields for renderer hydration", async () => {
+    stubHappyPathDom()
+    const loaded = await loadPyramidSceneAssets()
+
+    // Jungle layer fields must be populated from the loaded textures
+    expect(loaded.layers.palmTrees).toBeDefined()
+    expect(loaded.layers.bushes).toBeDefined()
+    expect(loaded.layers.treesGrass).toBeDefined()
+    expect(loaded.layers.monsteraLeaves).toBeDefined()
+    expect(loaded.layers.lianaCurtain).toBeDefined()
+  })
+
   it("returns grouped asset maps for jungle, stone, clouds, and fauna", async () => {
     stubHappyPathDom()
     const loaded = await loadPyramidSceneAssets()
