@@ -211,10 +211,18 @@ vi.mock("@razzoozle/web/features/game/components/player/TargetTeamVote", () => (
 }))
 
 vi.mock("@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus", () => ({
-  FlowerBattlePlayerStatus: ({ status }: { status?: { teamId?: string | null } | null }) => (
+  FlowerBattlePlayerStatus: ({
+    status,
+    season,
+  }: {
+    status?: { teamId?: string | null } | null
+    season?: { mode?: string; current?: string }
+  }) => (
     <div
       data-testid="flower-battle-player-status-mount"
       data-team-id={status?.teamId ?? ""}
+      data-season-mode={season?.mode ?? ""}
+      data-season-current={season?.current ?? ""}
     />
   ),
 }))
@@ -391,6 +399,102 @@ describe("PlayerGamePage FlowerBattlePlayerStatus HUD mount (v3-hudmount)", () =
 
     expect(html).toContain('data-testid="state-SHOW_QUESTION"')
     expect(html).not.toContain('data-testid="flower-battle-player-status-mount"')
+  })
+
+  /**
+   * renderToStaticMarkup has no live fiber after return, so post-render
+   * handlerFor(...)-then-re-render cannot retain useState. Instead fire the
+   * SNAPSHOT handler once during registration (setState-during-render); React
+   * restarts the render with the updated season and the final markup reflects
+   * the mapped prop.
+   */
+  it("SNAPSHOT with season maps through to the FlowerBattlePlayerStatus season prop", () => {
+    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    let snapshotFired = false
+    vi.mocked(useEvent).mockImplementation((event, handler) => {
+      if (event === EVENTS.FLOWER_BATTLE.SNAPSHOT && !snapshotFired) {
+        snapshotFired = true
+        ;(handler as (payload: unknown) => void)({
+          teams: [
+            {
+              name: "blue",
+              effects: [],
+              previousAttackerTeamId: undefined,
+            },
+          ],
+          season: { mode: "chaotic", current: "summer" },
+        })
+      }
+    })
+
+    try {
+      const html = renderToStaticMarkup(<PlayerGamePage />)
+
+      expect(html).toContain('data-testid="flower-battle-player-status-mount"')
+      expect(html).toContain('data-season-mode="chaotic"')
+      expect(html).toContain('data-season-current="summer"')
+    } finally {
+      vi.mocked(useEvent).mockReset()
+    }
+  })
+
+  it("GAME_COMPLETED clears the mapped season", () => {
+    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    const snapshotPayload = {
+      teams: [
+        {
+          name: "blue",
+          effects: [] as { kind: string }[],
+          previousAttackerTeamId: undefined as string | undefined,
+        },
+      ],
+      season: { mode: "chaotic", current: "summer" },
+    }
+
+    try {
+      // Confirm season maps through first (SNAPSHOT only, once during render).
+      let snapshotOnly = false
+      vi.mocked(useEvent).mockImplementation((event, handler) => {
+        if (event === EVENTS.FLOWER_BATTLE.SNAPSHOT && !snapshotOnly) {
+          snapshotOnly = true
+          ;(handler as (payload: unknown) => void)(snapshotPayload)
+        }
+      })
+      const withSeason = renderToStaticMarkup(<PlayerGamePage />)
+      expect(withSeason).toContain('data-season-mode="chaotic"')
+      expect(withSeason).toContain('data-season-current="summer"')
+
+      // Pass 1: SNAPSHOT sets season (setState aborts the rest of the pass).
+      // Pass 2: GAME_COMPLETED clears season.
+      // Pass 3: final markup with empty season attributes.
+      let snapshotFired = false
+      let completedFired = false
+      vi.mocked(useEvent).mockImplementation((event, handler) => {
+        if (event === EVENTS.FLOWER_BATTLE.SNAPSHOT && !snapshotFired) {
+          snapshotFired = true
+          ;(handler as (payload: unknown) => void)(snapshotPayload)
+        }
+        if (
+          event === EVENTS.FLOWER_BATTLE.GAME_COMPLETED &&
+          snapshotFired &&
+          !completedFired
+        ) {
+          completedFired = true
+          ;(handler as (payload: unknown) => void)({ gameId: "game-a" })
+        }
+      })
+
+      const cleared = renderToStaticMarkup(<PlayerGamePage />)
+      expect(cleared).toContain('data-testid="flower-battle-player-status-mount"')
+      expect(cleared).toContain('data-season-mode=""')
+      expect(cleared).toContain('data-season-current=""')
+    } finally {
+      vi.mocked(useEvent).mockReset()
+    }
   })
 })
 

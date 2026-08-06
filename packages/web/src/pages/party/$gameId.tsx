@@ -7,6 +7,7 @@ import PluginRenderSlot from "@razzoozle/web/features/game/components/PluginRend
 import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/FlowerPowerupVote"
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import { FlowerBattlePlayerStatus } from "@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus"
+import type { FlowerBattleSeasonHudState } from "@razzoozle/web/experiences/flower-battle/flower-battle-scene.types"
 import {
   isPowerupType,
   type FlowerTeamView,
@@ -113,6 +114,9 @@ export const PlayerGamePage = () => {
   // Ended can adapt its copy; null => game still live.
   const [endedMessage, setEndedMessage] = useState<string | null>(null)
   const [flowerBattleTeams, setFlowerBattleTeams] = useState(FLOWER_TEAM_VIEWS)
+  const [flowerBattleSeason, setFlowerBattleSeason] = useState<
+    FlowerBattleSeasonHudState | undefined
+  >(undefined)
 
   useEvent("connect", () => {
     if (gameIdParam) {
@@ -230,6 +234,15 @@ export const PlayerGamePage = () => {
         previousAttackerTeamId: team.previousAttackerTeamId,
       })),
     )
+    setFlowerBattleSeason(
+      payload.season
+        ? {
+            mode: payload.season.mode,
+            current: payload.season.current,
+            activeWeather: payload.season.activeWeather,
+          }
+        : undefined,
+    )
   })
 
   // Victory ends every vote window server-side without a further APPLIED —
@@ -239,6 +252,7 @@ export const PlayerGamePage = () => {
       return
     }
     clearFlowerBattlePlayerStatus()
+    setFlowerBattleSeason(undefined)
     receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
   })
 
@@ -363,7 +377,10 @@ export const PlayerGamePage = () => {
       hidePlayerTopbar={flowerBattleGameplay}
     >
       {flowerBattleGameplay && flowerBattlePlayerStatus && (
-        <FlowerBattlePlayerStatus status={flowerBattlePlayerStatus} />
+        <FlowerBattlePlayerStatus
+          status={flowerBattlePlayerStatus}
+          season={flowerBattleSeason}
+        />
       )}
       {CurrentComponent && (
         <CurrentComponent
