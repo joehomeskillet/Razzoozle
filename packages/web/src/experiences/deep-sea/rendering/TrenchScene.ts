@@ -1,5 +1,6 @@
 /**
  * Procedural PixiJS v8 trench scene (Deep-Sea scene wave 3, Task 4).
+ * Asset-hydration support (Task dsw-3).
  *
  * - One stable root Container with the Task-2 layer stack (trenchLayers.ts).
  * - Fixed logical viewport + cover-fit on construction.
@@ -37,6 +38,7 @@ import {
   updateBubbles,
   type TrenchRenderQuality,
 } from "./trenchBubbles"
+import type { DeepSeaSceneLoadedAssets } from "../assets/loadDeepSeaSceneAssets"
 
 export type { TrenchRenderQuality } from "./trenchBubbles"
 export { FishReactionController } from "./fishSlot"
@@ -46,6 +48,8 @@ export interface CreateTrenchSceneOptions {
   palette?: DeepSeaPalette
   reducedMotion?: boolean
   quality?: TrenchRenderQuality
+  /** Inject preloaded vendor assets; without it, scene renders procedurally. */
+  assets?: DeepSeaSceneLoadedAssets
 }
 
 export interface TrenchSceneSnapshot {
@@ -103,6 +107,10 @@ export function createTrenchScene(
 
   const root = new Container()
   root.label = "trench-root"
+
+  // Assets are stored for future sprite-hydration (separate WP).
+  // Currently passed through as-is; layer builders don't yet accept asset parameters.
+  const assets = options.assets
 
   const layers: TrenchLayerSet = createTrenchLayers(palette)
   for (const layer of layers.ordered) {
@@ -237,6 +245,9 @@ export function createTrenchScene(
       root.destroy({ children: true })
     },
   }
+
+  // Suppress unused variable warning for assets (will be used in sprite-hydration WP)
+  void assets
 
   return scene
 }

@@ -1,16 +1,17 @@
 /**
  * Imperative PixiJS application lifecycle for the Deep-Sea trench canvas
- * (Scene Wave 3, Task 5). Mirrors attachGardenPixiApplication's attach/
+ * (Scene Wave 3, Task 5). Mirrors attachPyramidPixiApplication's attach/
  * cleanup pattern (mount → ResizeObserver → visibility pause/resume →
- * dispose) minus the asset-loading branch — this wave's TrenchScene is
- * fully procedural Graphics, no sprites/textures to preload.
+ * dispose) with asset-loading support (Task dsw-3).
  *
  * Lifecycle:
  *   init Application
  *   → resolveDeepSeaPalette()
- *   → createTrenchScene(app, {palette, reducedMotion, quality})
+ *   → loadDeepSeaSceneAssets() (production default; never throws — falls
+ *     back to `undefined` so the scene stays fully procedural)
+ *   → createTrenchScene(app, {palette, reducedMotion, assets, quality})
  *   → ResizeObserver + visibility pause/resume
- *   → dispose (listeners → scene → Application; keep canvas)
+ *   → dispose (listeners → scene → loaded assets → Application; keep canvas)
  */
 
 import type { Container } from "pixi.js"
@@ -25,6 +26,10 @@ import {
   type TrenchScene,
 } from "./rendering/TrenchScene"
 import { TRENCH_LOGICAL_HEIGHT, TRENCH_LOGICAL_WIDTH } from "./rendering/trenchLayers"
+import {
+  loadDeepSeaSceneAssets,
+  type DeepSeaSceneLoadedAssets,
+} from "./assets/loadDeepSeaSceneAssets"
 
 /**
  * Semantic canvas clear color — deep-water token so any uncovered pixel
@@ -157,6 +162,10 @@ export interface AttachTrenchPixiOptions {
   quality?: TrenchRenderQuality
   /** Upper bound for the resolution passed to Pixi's Application init. */
   maxDpr?: number
+  /** Test-Injektion; ohne Angabe lädt der Attach-Pfad selbst. */
+  assets?: DeepSeaSceneLoadedAssets
+  /** Default true; false = rein prozedural (Preview/Tests). */
+  loadAssets?: boolean
 }
 
 export interface AttachTrenchPixiResult {
@@ -191,6 +200,25 @@ async function createDefaultApplication(
     autoStart: true,
   })
   return app
+}
+
+/**
+ * Resolve the vendor asset bundle for the default scene path. Injected
+ * `options.assets` (tests) wins outright; otherwise loads the production
+ * bundle unless `loadAssets` is explicitly `false`. Never throws — a failed
+ * or partial load falls back to the fully procedural scene (pyramid loader
+ * precedent, attachPyramidPixiApplication.ts).
+ */
+async function resolveDeepSeaSceneAssets(
+  options: AttachTrenchPixiOptions,
+): Promise<DeepSeaSceneLoadedAssets | undefined> {
+  if (options.assets) return options.assets
+  if (options.loadAssets === false) return undefined
+  try {
+    return await loadDeepSeaSceneAssets()
+  } catch {
+    return undefined
+  }
 }
 
 /** Read the canvas's CSS pixel size for the renderer init/resize path (see attachGardenPixiApplication's readCanvasSize for the fractional-size rationale). */
@@ -241,6 +269,7 @@ export async function attachTrenchPixiApplication(
   })
 
   let scene: HostedTrenchScene | undefined
+  let releaseAssets: (() => void) | undefined
   let resizeObserver: TrenchPixiResizeObserver | undefined
   let observingCanvas = false
   let visibilityListenerRegistered = false
@@ -283,6 +312,7 @@ export async function attachTrenchPixiApplication(
       if (scene) {
         runCleanupStep(() => scene?.destroy())
       }
+      runCleanupStep(() => releaseAssets?.())
       runCleanupStep(() =>
         app.destroy(
           { removeView: false },
@@ -299,9 +329,12 @@ export async function attachTrenchPixiApplication(
     if (options.createScene) {
       scene = options.createScene(app)
     } else {
+      const assets = await resolveDeepSeaSceneAssets(options)
+      releaseAssets = assets?.release
       scene = createHostedTrenchScene(app, {
         reducedMotion: prefersReducedMotion,
         quality: options.quality,
+        assets,
       })
     }
     scene.updateLayout(width, height)
