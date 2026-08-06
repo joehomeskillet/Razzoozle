@@ -20,14 +20,11 @@
 //! Display emit does **not** require a connected manager socket.
 
 use crate::socket::lifecycle::flower_battle_emit::{self, is_flower_battle};
-use crate::socket::manager::game_flow::{deep_sea_display, flower_battle_display};
+use crate::socket::manager::game_flow::{deep_sea_display, flower_battle_display, pyramid_display};
 use crate::state::{get_now_ms, Game};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
-use razzoozle_protocol::experience::{
-    ExperiencePayload, ExperiencePhase, ExperienceTransition, PyramidPayload,
-    PyramidBackground, PYRAMID_RECIPE_VERSION, PYRAMID_STEP_COUNT,
-};
+use razzoozle_protocol::experience::{ExperiencePayload, ExperiencePhase, ExperienceTransition};
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::status::GameStatus;
 use socketioxide::{extract::SocketRef, SocketIo};
@@ -280,25 +277,14 @@ fn result_window_experience_phases(game: &Game) -> Vec<ExperiencePhase> {
     Vec::new()
 }
 
-/// Payload body for a mode's current display-safe state. PyramidClimb team
-/// steps (WP #904) still have no gameplay state to read yet, so it stays an
-/// empty/zeroed placeholder that only keeps `payload.mode` consistent with
-/// `envelope.mode`. FlowerBattle (WP #928) and DeepSeaEscape (WP #905/#939B)
-/// delegate to a real projection of the current game state — see
-/// `flower_battle_display` / `deep_sea_display` for what's genuinely wired.
+/// Payload body for a mode's current display-safe state. PyramidClimb,
+/// FlowerBattle, and DeepSeaEscape each delegate to a real projection of the
+/// current game state — see `pyramid_display` / `flower_battle_display` /
+/// `deep_sea_display`.
 fn default_payload_for_mode(mode: ExperienceMode, game: &Game) -> ExperiencePayload {
     match mode {
         ExperienceMode::Classic => ExperiencePayload::Classic,
-        ExperienceMode::PyramidClimb => {
-            ExperiencePayload::Pyramid(PyramidPayload {
-                team_steps: vec![],
-                step_count: PYRAMID_STEP_COUNT,
-                background: PyramidBackground {
-                    seed: game.flower_battle_seed.to_string(),
-                    recipe_version: PYRAMID_RECIPE_VERSION,
-                },
-            })
-        }
+        ExperienceMode::PyramidClimb => pyramid_display::build_pyramid_payload_from_game(game),
         ExperienceMode::DeepSeaEscape => deep_sea_display::build_deep_sea_payload_from_game(game),
         ExperienceMode::FlowerBattle => {
             flower_battle_display::build_flower_battle_payload_from_game(game)
