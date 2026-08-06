@@ -71,11 +71,25 @@ describe("createGardenAtmosphere", () => {
     })
     const a = createGardenAtmosphere(opts)
     expect(a.getBirdCount()).toBe(5)
-    expect(a.getRabbitCount()).toBe(2)
+    expect(a.getRabbitCount()).toBe(3)
     expect(a.getMoteCount()).toBeGreaterThan(0)
     expect(a.getGustLeafCapacity()).toBeGreaterThan(0)
     expect(typeof a.getWindSample()).toBe("number")
     a.destroy()
+  })
+
+  // Owner: "hasen immer vor dem zaun" — rabbits mount on the weather
+  // layer (which renders AFTER layer-fence in LAYER_LABELS), never on
+  // the grass layer that sits behind fence and trees.
+  it("mounts rabbits on the weather (in-front-of-fence) layer", () => {
+    const opts = makeAtmosphereOptions()
+    const a = createGardenAtmosphere(opts)
+    const isRabbit = (c: { label?: unknown }): boolean =>
+      typeof c.label === "string" && c.label.startsWith("rabbit-")
+    expect(opts.weather.children.filter(isRabbit).length).toBe(3)
+    expect(opts.grass.children.filter(isRabbit).length).toBe(0)
+    a.destroy()
+    expect(opts.weather.children.filter(isRabbit).length).toBe(0)
   })
 
   it("update(0) is a no-op (no exceptions, no allocation)", () => {

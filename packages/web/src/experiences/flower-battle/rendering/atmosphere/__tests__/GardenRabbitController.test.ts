@@ -1,19 +1,24 @@
 /**
  * Garden rabbit controller tests.
  *
- * Mirrors GardenBirdController.test.ts coverage shape:
- *   - Quality-gated pool size (sparse: high=2, medium=1, low=1, static=0).
- *   - reducedMotion = "statisch-sichtbar" (ONE visible sit rabbit; update
- *     is a no-op) — deliberate DIFFERENCE from birds, which empty the pool.
+ * Permanent-resident contract (owner: "es sollen 3 hasen ständig
+ * rumhüpfen"):
+ *   - Quality-gated pool size (high=3, medium=3, low=3, static=0).
+ *   - All rabbits are visible immediately at bind — no sighting delay.
+ *   - No rabbit ever despawns/hides over long simulated runs.
+ *   - Rabbits keep hopping (positions change over time) and stay inside
+ *     the canvas and outside safe zones (HUD strip, team plots).
+ *   - reducedMotion = "statisch-sichtbar": the same three rabbits, but
+ *     update() is a no-op — deliberate DIFFERENCE from birds, which
+ *     empty their pool.
  *   - Determinism: same seed → same position/state sequence.
- *   - Never exceeds the pool's active cap under hammered updates.
- *   - Active rabbit Y stays inside the configured Y-band.
  */
 
 import { Container, Sprite } from "pixi.js"
 import { describe, expect, it } from "vitest"
 
-import { ATMOSPHERE_HEIGHT } from "../garden-atmosphere.constants"
+import { ATMOSPHERE_HEIGHT, ATMOSPHERE_WIDTH } from "../garden-atmosphere.constants"
+import { FENCE_BOTTOM_Y_RATIO } from "../../gardenLayers"
 import {
   GardenRabbitController,
   RABBIT_Y_BAND,
@@ -58,18 +63,27 @@ function makeOpts(
   }
 }
 
+function rabbitSprites(ground: Container): Sprite[] {
+  return ground.children.filter(
+    (c): c is Sprite =>
+      c instanceof Sprite &&
+      typeof c.label === "string" &&
+      c.label.startsWith("rabbit-"),
+  )
+}
+
 describe("GardenRabbitController", () => {
-  it("matches pool size to quality (high=2, medium=1, low=1, static=0)", () => {
+  it("matches pool size to quality (high=3, medium=3, low=3, static=0)", () => {
     const high = new GardenRabbitController(makeOpts({ quality: "high" }))
-    expect(high.getRabbitCount()).toBe(2)
+    expect(high.getRabbitCount()).toBe(3)
     high.destroy()
 
     const medium = new GardenRabbitController(makeOpts({ quality: "medium" }))
-    expect(medium.getRabbitCount()).toBe(1)
+    expect(medium.getRabbitCount()).toBe(3)
     medium.destroy()
 
     const low = new GardenRabbitController(makeOpts({ quality: "low" }))
-    expect(low.getRabbitCount()).toBe(1)
+    expect(low.getRabbitCount()).toBe(3)
     low.destroy()
 
     const stat = new GardenRabbitController(makeOpts({ quality: "static" }))
@@ -89,82 +103,158 @@ describe("GardenRabbitController", () => {
     ).toThrow(/groundLayer/)
   })
 
-  // Deliberate behavioral DIFFERENCE from birds: reducedMotion keeps
-  // exactly one rabbit statically visible ("statisch-sichtbar"), rather
-  // than emptying the pool. update() must never move it.
-  it("reducedMotion=true → exactly 1 visible/active rabbit; update is a no-op", () => {
+  it("places all three rabbits visibly at bind — no sighting delay", () => {
     const ground = new Container()
-    const rabbits = new GardenRabbitController(
-      makeOpts({ groundLayer: ground, reducedMotion: true, quality: "high" }),
-    )
-    expect(rabbits.getRabbitCount()).toBe(1)
-    expect(rabbits.getActiveRabbitCount()).toBe(1)
-    const sprite = ground.children.find(
-      (c) =>
-        c instanceof Sprite &&
-        typeof c.label === "string" &&
-        c.label.startsWith("rabbit-"),
-    ) as Sprite | undefined
-    expect(sprite).toBeDefined()
-    expect(sprite!.visible).toBe(true)
-    const x0 = sprite!.x
-    const y0 = sprite!.y
-    for (let i = 0; i < 100; i += 1) rabbits.update(50)
-    expect(sprite!.x).toBe(x0)
-    expect(sprite!.y).toBe(y0)
-    expect(rabbits.getActiveRabbitCount()).toBe(1)
-    rabbits.destroy()
-  })
-
-  it("never activates more rabbits than the pool size under hammered updates", () => {
-    const rabbits = new GardenRabbitController(
-      makeOpts({
-        quality: "high",
-        spawnIntervalRangeMs: [10, 20],
-        firstSpawnRangeMs: [1, 2],
-      }),
-    )
-    const cap = rabbits.getRabbitCount()
-    expect(cap).toBe(2)
-    for (let i = 0; i < 400; i += 1) {
-      rabbits.update(20)
-      expect(rabbits.getActiveRabbitCount()).toBeLessThanOrEqual(cap)
+    const rabbits = new GardenRabbitController(makeOpts({ groundLayer: ground }))
+    expect(rabbits.getActiveRabbitCount()).toBe(3)
+    const sprites = rabbitSprites(ground)
+    expect(sprites.length).toBe(3)
+    for (const sprite of sprites) {
+      expect(sprite.visible).toBe(true)
     }
     rabbits.destroy()
   })
 
-  it("keeps an active rabbit's Y within the configured Y-band", () => {
+  it("never hides a rabbit over a long simulated run (no despawn)", () => {
+    const ground = new Container()
+    const rabbits = new GardenRabbitController(
+      makeOpts({ groundLayer: ground, seed: 7 }),
+    )
+    const sprites = rabbitSprites(ground)
+    expect(sprites.length).toBe(3)
+    // ~2 minutes of simulated time at 40 ms steps.
+    for (let i = 0; i < 3_000; i += 1) {
+      rabbits.update(40)
+      for (const sprite of sprites) {
+        expect(sprite.visible).toBe(true)
+      }
+      expect(rabbits.getActiveRabbitCount()).toBe(3)
+    }
+    rabbits.destroy()
+  })
+
+  it("rabbits actually hop — positions change over time", () => {
+    const ground = new Container()
+    const rabbits = new GardenRabbitController(
+      makeOpts({ groundLayer: ground, seed: 42 }),
+    )
+    const sprites = rabbitSprites(ground)
+    const initialX = sprites.map((s) => s.x)
+    // Sit pauses cap at 1.2 s; 5 s of updates guarantees hops happened.
+    for (let i = 0; i < 125; i += 1) rabbits.update(40)
+    const moved = sprites.some((s, k) => s.x !== initialX[k])
+    expect(moved).toBe(true)
+    rabbits.destroy()
+  })
+
+  it("keeps every rabbit inside the canvas over a long run", () => {
+    const ground = new Container()
+    const rabbits = new GardenRabbitController(
+      makeOpts({ groundLayer: ground, seed: 1234 }),
+    )
+    const sprites = rabbitSprites(ground)
+    for (let i = 0; i < 3_000; i += 1) {
+      rabbits.update(40)
+      for (const sprite of sprites) {
+        expect(sprite.x).toBeGreaterThanOrEqual(0)
+        expect(sprite.x).toBeLessThanOrEqual(ATMOSPHERE_WIDTH)
+      }
+    }
+    rabbits.destroy()
+  })
+
+  it("never places or lands a rabbit inside a safe zone", () => {
+    // Wider than the max hop distance (90 px) so a hop cannot clear it.
+    const zone = {
+      x: ATMOSPHERE_WIDTH * 0.4,
+      y: 0,
+      width: ATMOSPHERE_WIDTH * 0.2,
+      height: ATMOSPHERE_HEIGHT,
+    }
+    const ground = new Container()
+    const rabbits = new GardenRabbitController(
+      makeOpts({ groundLayer: ground, seed: 99, safeZones: [zone] }),
+    )
+    const sprites = rabbitSprites(ground)
+    const inZone = (x: number): boolean =>
+      x >= zone.x && x <= zone.x + zone.width
+    for (const sprite of sprites) {
+      expect(inZone(sprite.x)).toBe(false)
+    }
+    for (let i = 0; i < 3_000; i += 1) {
+      rabbits.update(40)
+      for (const sprite of sprites) {
+        expect(inZone(sprite.x)).toBe(false)
+      }
+    }
+    rabbits.destroy()
+  })
+
+  // Deliberate behavioral DIFFERENCE from birds: reducedMotion keeps the
+  // same three rabbits statically visible ("statisch-sichtbar") rather
+  // than emptying the pool. update() must never move them.
+  it("reducedMotion=true → 3 static visible rabbits; update is a no-op", () => {
+    const ground = new Container()
+    const rabbits = new GardenRabbitController(
+      makeOpts({ groundLayer: ground, reducedMotion: true, quality: "high" }),
+    )
+    expect(rabbits.getRabbitCount()).toBe(3)
+    expect(rabbits.getActiveRabbitCount()).toBe(3)
+    const sprites = rabbitSprites(ground)
+    expect(sprites.length).toBe(3)
+    const positions = sprites.map((s) => ({ x: s.x, y: s.y }))
+    for (const sprite of sprites) {
+      expect(sprite.visible).toBe(true)
+    }
+    for (let i = 0; i < 100; i += 1) rabbits.update(50)
+    for (let k = 0; k < sprites.length; k += 1) {
+      expect(sprites[k]!.x).toBe(positions[k]!.x)
+      expect(sprites[k]!.y).toBe(positions[k]!.y)
+      expect(sprites[k]!.visible).toBe(true)
+    }
+    expect(rabbits.getActiveRabbitCount()).toBe(3)
+    rabbits.destroy()
+  })
+
+  // Owner: "hasen immer vor dem zaun" — the ground band must lie
+  // entirely BELOW the fence baseline (front meadow), derived from the
+  // actual fence position rather than a guessed number.
+  it("Y-band lies entirely below the fence baseline", () => {
+    expect(RABBIT_Y_BAND[0]).toBeGreaterThan(FENCE_BOTTOM_Y_RATIO)
+    expect(RABBIT_Y_BAND[1]).toBeGreaterThan(RABBIT_Y_BAND[0])
+    const rabbits = new GardenRabbitController(makeOpts({ seed: 5 }))
+    const internals = rabbits as unknown as {
+      pool: Array<{ baseY: number }>
+    }
+    const fenceLineY = ATMOSPHERE_HEIGHT * FENCE_BOTTOM_Y_RATIO
+    for (const slot of internals.pool) {
+      expect(slot.baseY).toBeGreaterThan(fenceLineY)
+    }
+    rabbits.destroy()
+  })
+
+  it("keeps every rabbit's Y within the configured Y-band", () => {
     const yMin = ATMOSPHERE_HEIGHT * RABBIT_Y_BAND[0]
     const yMax = ATMOSPHERE_HEIGHT * RABBIT_Y_BAND[1]
     // Hop arc bumps Y upward by up to ~30 logical px — allow that headroom
-    // above the band floor while still requiring base/spot Y in-band.
-    const hopCeil = yMax + 1 // spot itself must be in-band; hop goes below yMin
+    // above the band floor while still requiring the base Y in-band.
+    const hopCeil = yMax + 1
     const hopFloor = yMin - 35
 
-    const rabbits = new GardenRabbitController(
-      makeOpts({
-        quality: "high",
-        seed: 42,
-        spawnIntervalRangeMs: [1, 2],
-        firstSpawnRangeMs: [1, 2],
-      }),
-    )
-    let sawActive = false
+    const rabbits = new GardenRabbitController(makeOpts({ seed: 42 }))
+    const internals = rabbits as unknown as {
+      pool: Array<{ sprite: Sprite; baseY: number }>
+    }
+    expect(internals.pool.length).toBe(3)
     for (let i = 0; i < 600; i += 1) {
       rabbits.update(20)
-      const internals = rabbits as unknown as {
-        pool: Array<{ active: boolean; sprite: Sprite; baseY: number }>
-      }
       for (const slot of internals.pool) {
-        if (!slot.active) continue
-        sawActive = true
         expect(slot.baseY).toBeGreaterThanOrEqual(yMin)
         expect(slot.baseY).toBeLessThanOrEqual(yMax)
         expect(slot.sprite.y).toBeGreaterThanOrEqual(hopFloor)
         expect(slot.sprite.y).toBeLessThanOrEqual(hopCeil)
       }
     }
-    expect(sawActive).toBe(true)
     rabbits.destroy()
   })
 
@@ -173,8 +263,6 @@ describe("GardenRabbitController", () => {
       quality: "high" as const,
       seed: 0xc0ffee,
       palette: TEST_PALETTE,
-      spawnIntervalRangeMs: [1, 2] as const,
-      firstSpawnRangeMs: [1, 2] as const,
     }
     const a = new GardenRabbitController({
       ...opts,
@@ -188,24 +276,13 @@ describe("GardenRabbitController", () => {
       a.update(20)
       b.update(20)
       const aPool = (a as unknown as {
-        pool: Array<{
-          active: boolean
-          state: string
-          sprite: Sprite
-          baseY: number
-        }>
+        pool: Array<{ state: string; sprite: Sprite; baseY: number }>
       }).pool
       const bPool = (b as unknown as {
-        pool: Array<{
-          active: boolean
-          state: string
-          sprite: Sprite
-          baseY: number
-        }>
+        pool: Array<{ state: string; sprite: Sprite; baseY: number }>
       }).pool
       expect(aPool.length).toBe(bPool.length)
       for (let k = 0; k < aPool.length; k += 1) {
-        expect(aPool[k]!.active).toBe(bPool[k]!.active)
         expect(aPool[k]!.state).toBe(bPool[k]!.state)
         expect(aPool[k]!.sprite.x).toBeCloseTo(bPool[k]!.sprite.x, 6)
         expect(aPool[k]!.sprite.y).toBeCloseTo(bPool[k]!.sprite.y, 6)
@@ -222,24 +299,17 @@ describe("GardenRabbitController", () => {
     rabbits.destroy()
     expect(() => rabbits.destroy()).not.toThrow()
     expect(ground.children.length).toBe(0)
+    expect(rabbits.getRabbitCount()).toBe(0)
+    expect(rabbits.getActiveRabbitCount()).toBe(0)
   })
 
-  it("returns retired rabbits to the pool without allocating new sprites", () => {
+  it("never allocates new sprites over a long run (stable pool)", () => {
     const ground = new Container()
-    const rabbits = new GardenRabbitController(
-      makeOpts({
-        groundLayer: ground,
-        spawnIntervalRangeMs: [1, 2],
-        firstSpawnRangeMs: [1, 2],
-      }),
-    )
+    const rabbits = new GardenRabbitController(makeOpts({ groundLayer: ground }))
     const poolSize = rabbits.getRabbitCount()
     for (let i = 0; i < 2_000; i += 1) rabbits.update(40)
     expect(rabbits.getRabbitCount()).toBe(poolSize)
-    const kids = ground.children.filter(
-      (c) => typeof c.label === "string" && c.label.startsWith("rabbit-"),
-    )
-    expect(kids.length).toBe(poolSize)
+    expect(rabbitSprites(ground).length).toBe(poolSize)
     rabbits.destroy()
   })
 })
