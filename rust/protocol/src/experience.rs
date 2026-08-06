@@ -159,7 +159,6 @@ pub struct DeepSeaBackground {
 /// Bump when the client-side trench recipe changes incompatibly.
 pub const DEEP_SEA_RECIPE_VERSION: i32 = 1;
 
-
 // ============================================================================
 // FlowerBattle domain contract (WP #927)
 // ============================================================================
@@ -668,7 +667,6 @@ pub struct PyramidPayload {
     pub background: PyramidBackground,
 }
 
-
 /// DeepSeaEscape payload body — fish race projection (stateless per emit).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -908,7 +906,7 @@ mod tests {
                 seed: "test".into(),
                 recipe_version: PYRAMID_RECIPE_VERSION,
             },
-            });
+        });
         let v = serde_json::to_value(&pyramid).unwrap();
         assert_eq!(v["mode"], "pyramid");
         assert!(v.get("data").is_some());
