@@ -23,7 +23,7 @@ import {
   type EventBannerInput,
   type EventBannerPalette,
 } from "../eventBanner"
-import { resolveThemeTokenColor } from "../resolveThemeColor"
+import { resolveThemeTokenColor } from "../../../_core/color/resolveThemeColor"
 
 const TEST_PALETTE: EventBannerPalette = {
   bubbleFill: 0xfaf6e8,

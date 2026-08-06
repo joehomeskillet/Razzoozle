@@ -16,12 +16,12 @@
 
 import { Container, Graphics } from "pixi.js"
 
-import type { ThemeColorResolver } from "./resolveThemeColor"
+import type { ThemeColorResolver } from "../../_core/color/resolveThemeColor"
 import {
   resolveThemeTokenColor,
   THEME_TOKEN_COLOR_ERROR,
   ThemeTokenColorError,
-} from "./resolveThemeColor"
+} from "../../_core/color/resolveThemeColor"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 import {
   FLOWER_HEAD_BASE_DIAMETER_PX,

@@ -18,7 +18,7 @@ import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 import {
   resolveThemeTokenColor,
   type ThemeColorResolver,
-} from "./resolveThemeColor"
+} from "../../_core/color/resolveThemeColor"
 
 export interface GardenPalette {
   // Backdrop / sky

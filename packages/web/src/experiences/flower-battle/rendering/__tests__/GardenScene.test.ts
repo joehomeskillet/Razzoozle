@@ -29,7 +29,7 @@ import { computePlotAnchors } from "../plotAnchors"
 import {
   ThemeTokenColorError,
   THEME_TOKEN_COLOR_ERROR,
-} from "../resolveThemeColor"
+} from "../../../_core/color/resolveThemeColor"
 
 /** Deterministic palette — test-only injection, not production fallback. */
 const TEST_PALETTE: GardenPalette = {
