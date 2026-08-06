@@ -21,13 +21,15 @@ import {
   GUST_PERIOD_RANGE,
   GUST_RAMP_RANGE,
   GUST_DECAY_RANGE,
-  WIND_FREQ_PRIMARY,
-  WIND_FREQ_SECONDARY,
-  WIND_PRIMARY_AMP,
-  WIND_SECONDARY_AMP,
-  WIND_GUST_AMP,
 } from "./garden-atmosphere.constants"
 import { createSeededRandom, type SeededRandom } from "./seededRandom"
+import {
+  computeGustEnvelope,
+  computeWindSample,
+} from "../../../_core/atmosphere/wind"
+
+/** Re-export pure wind math from _core (byte-identical; backward-compatible API). */
+export { computeGustEnvelope, computeWindSample }
 
 export interface WindControllerOptions {
   seed?: number
@@ -49,52 +51,6 @@ export interface GustSample {
   rampMs: number
   peakMs: number
   decayMs: number
-}
-
-/**
- * Pure envelope: returns the gust amplitude in [0, 1] given the elapsed
- * time (ms) since the gust started. Test seam — exposed for direct
- * verification without instantiating the controller.
- */
-export function computeGustEnvelope(
-  elapsedSinceGustMs: number,
-  rampMs: number,
-  peakMs: number,
-  decayMs: number,
-): number {
-  if (elapsedSinceGustMs < 0) return 0
-  if (elapsedSinceGustMs < rampMs) {
-    return elapsedSinceGustMs / rampMs
-  }
-  if (elapsedSinceGustMs < rampMs + peakMs) {
-    return 1
-  }
-  const decayStart = rampMs + peakMs
-  if (elapsedSinceGustMs < decayStart + decayMs) {
-    return 1 - (elapsedSinceGustMs - decayStart) / decayMs
-  }
-  return 0
-}
-
-/**
- * Pure wind sample: combines the two sine waves with the current gust
- * amplitude. Exposed so the suite can verify determinism (same t, phases,
- * gust → identical sample) without instantiating a controller.
- */
-export function computeWindSample(
-  tSeconds: number,
-  phase1: number,
-  phase2: number,
-  currentGust: number,
-): number {
-  const a =
-    Math.sin(tSeconds * WIND_FREQ_PRIMARY + phase1) * WIND_PRIMARY_AMP
-  const b =
-    Math.sin(tSeconds * WIND_FREQ_SECONDARY + phase2) * WIND_SECONDARY_AMP
-  const combined = a + b + currentGust * WIND_GUST_AMP
-  if (combined > 1) return 1
-  if (combined < -1) return -1
-  return combined
 }
 
 export class GardenWindController {
