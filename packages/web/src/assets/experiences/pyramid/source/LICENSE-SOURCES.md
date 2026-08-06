@@ -223,3 +223,30 @@ Rohmaterial (EPS/ZIP/SVG-Originale) liegt NICHT im Repo (siehe Rohmaterial-Regel
 oben) — nur die gerenderten, transparenten PNGs sind committed. Frame-Maps mit
 Motiv-Koordinaten je Sheet: `vendor/jungle/frame-map.md`, `vendor/stone/frame-map.md`,
 `vendor/clouds/frame-map.md`, `vendor/fauna/frame-map.md`.
+
+---
+
+## Pyramid-Scene-Background — 16:9 Ableitung aus 211685 (WP pyasset-2, 2026-08-06)
+
+`vendor/structure/pyramid-scene-bg.png` (1920×1080) ist eine direkte
+**Ableitung von `211685_maya-pyramids.svg`** (siehe Eintrag oben, Vecteezy ID
+211685, Vecteezy Standard License — Modification is permitted). Die komplette
+Szene (Himmel, Wolken, Dschungel-Silhouette, Chichén-Itzá-Pyramide, Wiese)
+bleibt erhalten; laut Owner-Direktive wurde NICHTS freigestellt, nur auf
+16:9 verbreitert:
+
+1. `rsvg-convert -w 1500 -h 1500 211685_maya-pyramids.svg` (natives 1:1
+   Rendering, keine Skalierung).
+2. Vertikaler Crop auf die unteren 1080px (Y 420..1500) — entfernt
+   überschüssigen leeren Himmel oberhalb der Wolken, Pyramide bleibt
+   vollständig im Bild.
+3. Canvas mittig auf 1920px Breite erweitert (Original-Content bei
+   x=210..1710, unverändert/unskaliert, siehe Pixel-Diff-Verifikation im
+   WP-Report). Die neuen Ränder links/rechts (je 210px) wurden mit
+   Himmel-/Wiesenfarbe der Originalgrafik gefüllt und mit zwei Dschungel-
+   Büschel- sowie zwei Wolken-Ausschnitten AUS DERSELBEN Grafik (gespiegelt/
+   skaliert) ergänzt — keine neuen/fremden Bildquellen.
+
+Lizenz identisch zur Quelle: Vecteezy Standard License (Modification for fit
+and optimization permitted). Koordinaten-Referenz für Folge-WPs:
+`vendor/structure/frame-map.md`.

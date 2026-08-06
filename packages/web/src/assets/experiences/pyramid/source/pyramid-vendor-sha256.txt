@@ -20,3 +20,4 @@ fc6f306b221df8410d21e7c2a701d6a86b55f6335cf60799841059d0d2765a44  vendor/stone/o
 dba19ea9b306a692bc03989d311223276288b376f1e8702c7f43318b358011b7  vendor/fauna/parrot-perched-01.png
 377869f7d3eb5c2cbddfd0e53ee1724b46de734a53b406364fcaa46911f05727  vendor/fauna/toucan-flat-01.png
 bfec97248f1cc547df11ffbc5be0ba8bf4db8337331ce8a153557c55f99c60e6  vendor/fauna/monkey-leap-01.png
+ac814f0904aeb91dea39b319c89623f02d09bee88fe737a4ae1e21f80b0a8cdb  vendor/structure/pyramid-scene-bg.png
