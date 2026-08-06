@@ -86,8 +86,10 @@ describe("ExperienceDisplay — Content-Free Display", () => {
   })
 
   it("does not render question-text testid (content-free, generic fallback)", () => {
+    // generic fallback test mode changed from pyramid to unknownFutureMode
+    // (pyramid now has own Display component)
     const markup = renderToStaticMarkup(
-      <ExperienceDisplay data={{ mode: "pyramid", phase: "answers_locked", answered: 3, total: 10 }} />,
+      <ExperienceDisplay data={{ mode: "unknownFutureMode", phase: "answers_locked", answered: 3, total: 10 }} />,
     )
     expect(markup).not.toContain('data-testid="question-text"')
   })

@@ -10,8 +10,9 @@
  * that fans out to a mode-specific scene, so all three inherit it for free
  * (WP-939C). mode=flowerBattle renders FlowerBattleDisplay (real garden scene +
  * presenter HUD); mode=deepSea renders DeepSeaDisplay (fish-standings shell,
- * canvas lands in a later wave); every other mode keeps the original
- * content-free placeholder.
+ * canvas lands in a later wave); mode=pyramid renders PyramidDisplay (climb
+ * standings strip + canvas slot, content-frei per pyr-p2-c contract §6); every
+ * other mode keeps the original content-free placeholder.
  *
  * Scaffolded via `pnpm g:display ExperienceDisplay` with WP 877.
  */
@@ -19,6 +20,7 @@
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 import { DeepSeaDisplay } from "@razzoozle/web/experiences/deep-sea/DeepSeaDisplay"
 import { FlowerBattleDisplay } from "@razzoozle/web/experiences/flower-battle/FlowerBattleDisplay"
+import { PyramidDisplay } from "@razzoozle/web/experiences/pyramid/PyramidDisplay"
 
 export interface ExperienceDisplayProps {
   data: ExperienceTransition
@@ -31,6 +33,10 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
 
   if (data.mode === "deepSea") {
     return <DeepSeaDisplay data={data} />
+  }
+
+  if (data.mode === "pyramid") {
+    return <PyramidDisplay data={data} />
   }
 
   const phase = data.phase?.replace(/_/g, " ").toLowerCase() || "loading"
