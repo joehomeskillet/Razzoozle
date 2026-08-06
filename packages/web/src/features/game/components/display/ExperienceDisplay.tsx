@@ -9,12 +9,15 @@
  * pages/party/manager/$gameId.tsx) — the mode branch below is the single place
  * that fans out to a mode-specific scene, so all three inherit it for free
  * (WP-939C). mode=flowerBattle renders FlowerBattleDisplay (real garden scene +
- * presenter HUD); every other mode keeps the original content-free placeholder.
+ * presenter HUD); mode=deepSea renders DeepSeaDisplay (fish-standings shell,
+ * canvas lands in a later wave); every other mode keeps the original
+ * content-free placeholder.
  *
  * Scaffolded via `pnpm g:display ExperienceDisplay` with WP 877.
  */
 
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
+import { DeepSeaDisplay } from "@razzoozle/web/experiences/deep-sea/DeepSeaDisplay"
 import { FlowerBattleDisplay } from "@razzoozle/web/experiences/flower-battle/FlowerBattleDisplay"
 
 export interface ExperienceDisplayProps {
@@ -24,6 +27,10 @@ export interface ExperienceDisplayProps {
 export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   if (data.mode === "flowerBattle") {
     return <FlowerBattleDisplay data={data} />
+  }
+
+  if (data.mode === "deepSea") {
+    return <DeepSeaDisplay data={data} />
   }
 
   const phase = data.phase?.replace(/_/g, " ").toLowerCase() || "loading"

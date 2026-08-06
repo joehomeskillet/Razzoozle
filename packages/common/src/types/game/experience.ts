@@ -111,14 +111,43 @@ export interface FlowerBattleState {
   season?: FlowerBattleSeasonState
 }
 
+/** Hand-mirrored from rust/protocol/bindings/DeepSeaPlayerState.ts. */
+export interface DeepSeaPlayerState {
+  playerId: string
+  name: string
+  avatar?: string
+  teamId?: string
+  rank: number
+  score: number
+  streak: number
+  answered: boolean
+  lastCorrect?: boolean
+  progress: number
+}
+
+/** Hand-mirrored from rust/protocol/bindings/DeepSeaBackground.ts. */
+export interface DeepSeaBackground {
+  seed: string
+  recipeVersion: number
+}
+
+/** Client-side view of the DeepSea payload body (players + background). */
+export interface DeepSeaState {
+  players: DeepSeaPlayerState[]
+  background: DeepSeaBackground
+}
+
 /**
- * Mode-tagged payload body inside `ExperienceTransition.payload`. Only the
- * FlowerBattle shape (`data.state`) is modeled here — Pyramid/DeepSea payload
- * internals aren't consumed by any display component yet.
+ * Mode-tagged payload body inside `ExperienceTransition.payload`. FlowerBattle
+ * (`data.state`) and DeepSea (`data.players` / `data.background`) are modeled
+ * here — Pyramid payload internals aren't consumed by any display component
+ * yet.
  */
 export interface ExperiencePayload {
   mode: string
   data?: {
     state?: FlowerBattleState
+    players?: DeepSeaPlayerState[]
+    background?: DeepSeaBackground
   }
 }
