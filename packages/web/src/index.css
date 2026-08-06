@@ -62,6 +62,22 @@
   --flower-battle-ink: #242236;
   --flower-battle-primary: #803eb4;
 
+  /* Deep-sea trench scene (design: tiefsee-fischrennen-design.md §3) */
+  --deep-sea-water-top: #0f4c5c;
+  --deep-sea-water-mid: #16324f;
+  --deep-sea-water-deep: #0a1931;
+  --deep-sea-rock: #14213d;
+  --deep-sea-rock-far: #1d2d50;
+  --deep-sea-bio-glow: #7ef9c2;
+  --deep-sea-accent-cyan: #3ddad7;
+  --deep-sea-accent-violet: #9b5de5;
+  --deep-sea-fish-body: #ff9f1c;
+  --deep-sea-fish-belly: #ffd166;
+  --deep-sea-predator: #4a6fa5;
+  --deep-sea-bubble: #bfe9ff;
+  --deep-sea-light-ray: #2e6f8e;
+  --deep-sea-ink: #050d1a;
+
   /* Star Brand Palette (Epic #1155 / docs/design/star-brand.md §Neue Brand-Tokens).
      New brand-only namespace; existing core/game/status/tier tokens are frozen. */
   --brand-star-yellow: #FFF525;
