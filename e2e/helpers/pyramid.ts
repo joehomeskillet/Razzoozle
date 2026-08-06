@@ -22,24 +22,26 @@ const EXPECTED_PYRAMID_LAYER_LABELS = [
 ] as const
 
 /**
- * Verify the PyramidDisplay is mounted and the fallback standings are visible
- * (when canvas is unavailable). Checks for both the canvas slot and the
- * fallback DOM structure (pyramid-standings list with data-step/data-rank).
+ * Verify the PyramidDisplay is mounted: canvas slot always, standings when
+ * static fallback is active. Live Pixi path still exposes pyramid-display.
  */
 export async function verifyPyramidDisplay(page: Page) {
   // Canvas slot exists (whether live scene or fallback renders inside it)
   const canvasSlot = page.getByTestId("pyramid-canvas-slot")
   await expect(canvasSlot).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId("pyramid-display")).toBeVisible({ timeout: 15_000 })
 
-  // Fallback standings list (renders when scene is not ready)
+  // Fallback standings only when static/error path — optional on live canvas.
   const standings = page.getByTestId("pyramid-standings")
-  await expect(standings).toBeVisible({ timeout: 15_000 })
+  if (await standings.count()) {
+    await expect(standings).toBeVisible({ timeout: 5_000 })
+  }
 }
 
 /**
- * Extract the E2E identity from the attached pyramid scene via the probe window.
- * Returns { revision, teamIds, layerLabels } if available; throws if not yet mounted.
- * Pattern: DeepSeaDisplay uses __razzoozleE2EE probe for scene identity.
+ * Extract the E2E identity from the attached pyramid scene via the canvas probe.
+ * Requires `?pyramidE2EProbe=1` (ExperienceCanvasHost publishes handle on canvas).
+ * Returns { revision, teamIds, layerLabels }; throws if not yet mounted.
  */
 export async function getPyramidE2EIdentity(page: Page): Promise<{
   revision: number
@@ -47,14 +49,25 @@ export async function getPyramidE2EIdentity(page: Page): Promise<{
   layerLabels: string[]
 }> {
   const probe = await page.evaluate(() => {
-    const w = window as any
-    return w.__razzoozleE2EE ? { ...w.__razzoozleE2EE } : null
+    const canvas = document.querySelector(
+      '[data-testid="pyramid-pixi-canvas"]',
+    ) as (HTMLCanvasElement & { __razzoozleE2EE?: { getE2EIdentity?: () => unknown } }) | null
+    const handle = canvas?.__razzoozleE2EE
+    if (!handle) return null
+    if (typeof handle.getE2EIdentity === "function") {
+      return handle.getE2EIdentity() as {
+        revision: number
+        teamIds: string[]
+        layerLabels: string[]
+      }
+    }
+    return null
   })
 
   if (!probe) {
     throw new Error(
-      "Pyramid E2E probe (__razzoozleE2EE) not mounted on window; " +
-        "scene may not be ready or pyramid-canvas-slot is missing.",
+      "Pyramid E2E probe (__razzoozleE2EE) not on pyramid-pixi-canvas; " +
+        "open with ?pyramidE2EProbe=1 and wait for scene ready.",
     )
   }
 
@@ -71,7 +84,8 @@ export async function getPyramidE2EIdentity(page: Page): Promise<{
 /**
  * Verify that the pyramid scene's layer structure matches the contract.
  * Checks that all expected layer labels are present in the returned identity.
- * Throws if expected layers are missing or if climber slots don't match teamIds count.
+ * When the static standings fallback is mounted, also assert row count == teamIds.
+ * (Live canvas path has no pyramid-standings DOM — probe teamIds is enough.)
  */
 export async function verifyLayerStructure(page: Page) {
   const identity = await getPyramidE2EIdentity(page)
@@ -81,17 +95,14 @@ export async function verifyLayerStructure(page: Page) {
     expect(identity.layerLabels).toContain(expectedLabel)
   }
 
-  // Verify climber slots match: DOM should have li elements with data-step and
-  // data-rank, one per team (from the standings fallback).
-  const standingsRows = page
-    .getByTestId("pyramid-standings")
-    .locator("li[data-step][data-rank]")
-  const rowCount = await standingsRows.count()
-
-  expect(rowCount).toBe(
-    identity.teamIds.length,
-    `Climber count mismatch: ${rowCount} DOM rows vs ${identity.teamIds.length} teams.`,
-  )
+  const standings = page.getByTestId("pyramid-standings")
+  if (await standings.isVisible().catch(() => false)) {
+    const rowCount = await standings.locator("li[data-step][data-rank]").count()
+    expect(rowCount).toBe(
+      identity.teamIds.length,
+      `Climber count mismatch: ${rowCount} DOM rows vs ${identity.teamIds.length} teams.`,
+    )
+  }
 }
 
 /**
