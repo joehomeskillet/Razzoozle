@@ -49,7 +49,7 @@ const POSE_CONFIG: Record<ClimberPose, PoseConfig> = {
 }
 
 function isUsableTexture(texture: Texture | undefined): texture is Texture {
-  return texture != null && texture.width > 0
+  return texture != null && texture.width > 0 && texture.height > 0
 }
 
 export interface ClimberViewOptions {
