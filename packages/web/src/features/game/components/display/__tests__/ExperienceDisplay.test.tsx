@@ -85,9 +85,9 @@ describe("ExperienceDisplay — Content-Free Display", () => {
     expect(markup).toContain("50%")
   })
 
-  it("does not render question-text testid (content-free)", () => {
+  it("does not render question-text testid (content-free, generic fallback)", () => {
     const markup = renderToStaticMarkup(
-      <ExperienceDisplay data={{ mode: "deepSeaEscape", phase: "answers_locked", answered: 3, total: 10 }} />,
+      <ExperienceDisplay data={{ mode: "pyramid", phase: "answers_locked", answered: 3, total: 10 }} />,
     )
     expect(markup).not.toContain('data-testid="question-text"')
   })
@@ -125,6 +125,29 @@ describe("ExperienceDisplay — Content-Free Display", () => {
 
     expect(markup).toContain('data-testid="flower-battle-display"')
     expect(markup).toContain('data-testid="garden-battle-canvas-host"')
+    expect(markup).not.toContain('data-testid="question-text"')
+  })
+
+  it("mode=deepSea delegates to DeepSeaDisplay instead of the generic placeholder", () => {
+    const markup = renderToStaticMarkup(
+      <ExperienceDisplay
+        data={{
+          mode: "deepSea",
+          phase: "racing",
+          answered: 3,
+          total: 10,
+          payload: {
+            mode: "deepSea",
+            data: {
+              players: [],
+              background: { seed: "1", recipeVersion: 1 },
+            },
+          },
+        }}
+      />,
+    )
+
+    expect(markup).toContain('data-testid="deep-sea-display"')
     expect(markup).not.toContain('data-testid="question-text"')
   })
 })

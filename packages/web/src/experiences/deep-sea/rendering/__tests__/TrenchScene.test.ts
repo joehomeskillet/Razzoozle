@@ -1,0 +1,342 @@
+/**
+ * TrenchScene contract tests (Deep-Sea scene wave 3, Task 4).
+ * Node env + real Pixi Containers/Graphics (no WebGL Application required).
+ * Pattern: flower-battle/rendering/__tests__/GardenScene.test.ts.
+ */
+import { Container } from "pixi.js"
+import { describe, expect, it, vi } from "vitest"
+
+import type {
+  DeepSeaBackground,
+  DeepSeaPlayerState,
+} from "@razzoozle/common/types/game/experience"
+
+import {
+  createTrenchScene,
+  FishReactionController,
+  type TrenchPixiApplicationHandle,
+} from "../TrenchScene"
+import type { DeepSeaPalette } from "../deepSeaPalette"
+import { laneYForPlayer, raceXForProgress } from "../fishLane"
+import { TRENCH_LAYER_LABELS } from "../trenchLayers"
+
+const TEST_PALETTE: DeepSeaPalette = {
+  waterTop: 0x123456,
+  waterMid: 0x234567,
+  waterDeep: 0x102030,
+  rock: 0x333333,
+  rockFar: 0x444444,
+  bioGlow: 0x22ffcc,
+  accentCyan: 0x00ccff,
+  accentViolet: 0x8844ff,
+  fishBody: 0xff8844,
+  fishBelly: 0xffe0c0,
+  predator: 0x882222,
+  bubble: 0xaaddff,
+  lightRay: 0xffffcc,
+  ink: 0x101018,
+}
+
+const BACKGROUND: DeepSeaBackground = { seed: "seed-1", recipeVersion: 1 }
+
+function player(overrides: Partial<DeepSeaPlayerState> = {}): DeepSeaPlayerState {
+  return {
+    playerId: "p1",
+    name: "Player 1",
+    rank: 1,
+    score: 0,
+    streak: 0,
+    answered: false,
+    progress: 0,
+    ...overrides,
+  }
+}
+
+function fakeApp(
+  width = 1920,
+  height = 1080,
+): { app: TrenchPixiApplicationHandle & { stage: Container }; tick: (deltaTime?: number) => void } {
+  const stage = new Container()
+  stage.label = "stage"
+  const ticks: Array<(ticker: { deltaTime: number }) => void> = []
+  const app: TrenchPixiApplicationHandle & { stage: Container } = {
+    renderer: { width, height },
+    stage,
+    ticker: {
+      add: (fn) => {
+        ticks.push(fn)
+      },
+      remove: (fn) => {
+        const idx = ticks.indexOf(fn)
+        if (idx >= 0) ticks.splice(idx, 1)
+      },
+    },
+  }
+  const tick = (deltaTime = 1): void => {
+    for (const fn of ticks.slice()) fn({ deltaTime })
+  }
+  return { app, tick }
+}
+
+function fishLayer(scene: { root: Container }): Container {
+  const index = TRENCH_LAYER_LABELS.indexOf("layer-player-fish")
+  return scene.root.children[index] as Container
+}
+
+describe("createTrenchScene", () => {
+  it("builds one root with layers in the TRENCH_LAYER_LABELS z-order", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+
+    expect(scene.root.label).toBe("trench-root")
+    expect(scene.root.children.map((c) => c.label)).toEqual([...TRENCH_LAYER_LABELS])
+    expect(app.stage.children).toContain(scene.root)
+    expect(scene.getE2EIdentity().layerLabels).toEqual([...TRENCH_LAYER_LABELS])
+
+    scene.destroy()
+  })
+
+  it("reuses the same fish objects across snapshots for stable players (no remount)", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({
+      players: [
+        player({ playerId: "a", progress: 0.1 }),
+        player({ playerId: "b", progress: 0.2 }),
+      ],
+      background: BACKGROUND,
+    })
+    const before = fishLayer(scene).children.slice()
+    expect(before).toHaveLength(2)
+
+    scene.updateSnapshot({
+      players: [
+        player({ playerId: "a", progress: 0.3 }),
+        player({ playerId: "b", progress: 0.4 }),
+      ],
+      background: BACKGROUND,
+    })
+    const after = fishLayer(scene).children.slice()
+    expect(after).toEqual(before)
+    // toEqual above is structural — pin actual object identity per index too,
+    // otherwise a remount that happens to rebuild byte-identical Graphics
+    // would pass toEqual and hide the regression.
+    expect(after).toHaveLength(before.length)
+    for (let i = 0; i < before.length; i += 1) {
+      expect(after[i]).toBe(before[i])
+    }
+
+    scene.destroy()
+  })
+
+  it("fires exactly one boost per progress increase, none on an unchanged snapshot", () => {
+    const boostSpy = vi.spyOn(FishReactionController.prototype, "boost")
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({ players: [player({ progress: 0 })], background: BACKGROUND })
+    expect(boostSpy).not.toHaveBeenCalled()
+
+    // Same progress again — no boost, even though updateSnapshot runs.
+    scene.updateSnapshot({ players: [player({ progress: 0 })], background: BACKGROUND })
+    expect(boostSpy).not.toHaveBeenCalled()
+
+    scene.updateSnapshot({ players: [player({ progress: 0.2 })], background: BACKGROUND })
+    expect(boostSpy).toHaveBeenCalledTimes(1)
+
+    // Unchanged again at the new value — no repeat boost.
+    scene.updateSnapshot({ players: [player({ progress: 0.2 })], background: BACKGROUND })
+    expect(boostSpy).toHaveBeenCalledTimes(1)
+
+    scene.destroy()
+    boostSpy.mockRestore()
+  })
+
+  it("fires shake exactly once on a lastCorrect false flank", () => {
+    const shakeSpy = vi.spyOn(FishReactionController.prototype, "shake")
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({
+      players: [player({ lastCorrect: undefined })],
+      background: BACKGROUND,
+    })
+    expect(shakeSpy).not.toHaveBeenCalled()
+
+    scene.updateSnapshot({
+      players: [player({ lastCorrect: false })],
+      background: BACKGROUND,
+    })
+    expect(shakeSpy).toHaveBeenCalledTimes(1)
+
+    // Debuff still false next snapshot — no repeat shake.
+    scene.updateSnapshot({
+      players: [player({ lastCorrect: false })],
+      background: BACKGROUND,
+    })
+    expect(shakeSpy).toHaveBeenCalledTimes(1)
+
+    scene.destroy()
+    shakeSpy.mockRestore()
+  })
+
+  it("a mid-game joiner seeds its last* baseline silently (no boost/shake/aura-toggle on first mount)", () => {
+    const boostSpy = vi.spyOn(FishReactionController.prototype, "boost")
+    const shakeSpy = vi.spyOn(FishReactionController.prototype, "shake")
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({
+      players: [player({ playerId: "a", progress: 0 })],
+      background: BACKGROUND,
+    })
+    expect(boostSpy).not.toHaveBeenCalled()
+    expect(shakeSpy).not.toHaveBeenCalled()
+
+    // "b" joins mid-game already at progress 0.5, a failed last answer, and a
+    // hot streak — none of that is a *transition* for a brand-new slot, so no
+    // edge-triggered FX may fire; the baseline is just seeded from the roster.
+    scene.updateSnapshot({
+      players: [
+        player({ playerId: "a", progress: 0 }),
+        player({ playerId: "b", progress: 0.5, lastCorrect: false, streak: 3 }),
+      ],
+      background: BACKGROUND,
+    })
+    expect(boostSpy).not.toHaveBeenCalled()
+    expect(shakeSpy).not.toHaveBeenCalled()
+
+    const joinerRoot = fishLayer(scene).children[1] as Container
+    expect(joinerRoot.position.x).toBeCloseTo(raceXForProgress(0.5), 6)
+    // Aura has no dedicated controller method (plain visibility flag, not a
+    // routed edge-trigger call), so pin its seeded *state* directly instead
+    // of a spy: streak>=3 must still be reflected even though it was set on
+    // mount, not toggled by a flank.
+    const aura = joinerRoot.getChildByLabel("bioGlow")
+    expect(aura?.visible).toBe(true)
+
+    scene.destroy()
+    boostSpy.mockRestore()
+    shakeSpy.mockRestore()
+  })
+
+  it("removes the fish slot when a player drops out of the roster", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({
+      players: [player({ playerId: "a" }), player({ playerId: "b" })],
+      background: BACKGROUND,
+    })
+    expect(fishLayer(scene).children).toHaveLength(2)
+
+    scene.updateSnapshot({
+      players: [player({ playerId: "a" })],
+      background: BACKGROUND,
+    })
+    expect(fishLayer(scene).children).toHaveLength(1)
+    expect(scene.getE2EIdentity().playerIds).toEqual(["a"])
+
+    scene.destroy()
+  })
+
+  it("snaps position to the target immediately under reducedMotion (no eased glide)", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, {
+      palette: TEST_PALETTE,
+      reducedMotion: true,
+    })
+
+    scene.updateSnapshot({
+      players: [player({ playerId: "a", progress: 0 })],
+      background: BACKGROUND,
+    })
+    scene.updateSnapshot({
+      players: [player({ playerId: "a", progress: 0.6 })],
+      background: BACKGROUND,
+    })
+
+    const fishRoot = fishLayer(scene).children[0] as Container
+    expect(fishRoot.position.x).toBeCloseTo(raceXForProgress(0.6), 6)
+    expect(scene.arePlayersSettled()).toBe(true)
+
+    scene.destroy()
+  })
+
+  it("derives byte-identical lane Y through the scene for the same playerId (delegates to fishLane)", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({
+      players: [player({ playerId: "solo", progress: 0.5 })],
+      background: BACKGROUND,
+    })
+    const fishRoot = fishLayer(scene).children[0] as Container
+    expect(fishRoot.position.y).toBe(laneYForPlayer("solo") * 1080)
+
+    scene.destroy()
+  })
+
+  it("arePlayersSettled reflects reaction FX state and clears after the boost settles", () => {
+    const { app, tick } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({
+      players: [player({ playerId: "a", progress: 0 })],
+      background: BACKGROUND,
+    })
+    expect(scene.arePlayersSettled()).toBe(true)
+
+    scene.updateSnapshot({
+      players: [player({ playerId: "a", progress: 0.4 })],
+      background: BACKGROUND,
+    })
+    expect(scene.arePlayersSettled()).toBe(false)
+
+    for (let i = 0; i < 40; i += 1) tick(16)
+    expect(scene.arePlayersSettled()).toBe(true)
+
+    scene.destroy()
+  })
+
+  it("builds a fixed pool of 24 bubbles at default quality, none at quality: \"static\"", () => {
+    const { app: appDefault } = fakeApp()
+    const sceneDefault = createTrenchScene(appDefault, { palette: TEST_PALETTE })
+    const bubblesLayerIndex = TRENCH_LAYER_LABELS.indexOf("layer-bubbles")
+    expect(sceneDefault.root.children[bubblesLayerIndex]!.children).toHaveLength(24)
+    sceneDefault.destroy()
+
+    const { app: appStatic } = fakeApp()
+    const sceneStatic = createTrenchScene(appStatic, {
+      palette: TEST_PALETTE,
+      quality: "static",
+    })
+    expect(sceneStatic.root.children[bubblesLayerIndex]!.children).toHaveLength(0)
+    sceneStatic.destroy()
+  })
+
+  it("bumps revision exactly once per applied updateSnapshot", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    scene.updateSnapshot({ players: [player()], background: BACKGROUND })
+    expect(scene.getE2EIdentity().revision).toBe(1)
+    scene.updateSnapshot({ players: [player()], background: BACKGROUND })
+    expect(scene.getE2EIdentity().revision).toBe(2)
+    scene.destroy()
+  })
+
+  it("destroy is idempotent and detaches the root", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    scene.updateSnapshot({ players: [player()], background: BACKGROUND })
+
+    scene.destroy()
+    expect(app.stage.children).not.toContain(scene.root)
+    expect(() => scene.destroy()).not.toThrow()
+    expect(() => scene.destroy()).not.toThrow()
+    expect(() =>
+      scene.updateSnapshot({ players: [player()], background: BACKGROUND }),
+    ).not.toThrow()
+  })
+})

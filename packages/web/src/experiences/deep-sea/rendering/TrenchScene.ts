@@ -1,0 +1,242 @@
+/**
+ * Procedural PixiJS v8 trench scene (Deep-Sea scene wave 3, Task 4).
+ *
+ * - One stable root Container with the Task-2 layer stack (trenchLayers.ts).
+ * - Fixed logical viewport + cover-fit on construction.
+ * - Fish slots keyed by playerId, index/identity-reused — updateSnapshot
+ *   mutates existing objects, never remounts (pattern: GardenScene.ts).
+ * - Edge triggers (progress increase / lastCorrect flank / streak flank /
+ *   rank change) fire only on real transitions, never per snapshot.
+ * - reducedMotion disables every eased FX (fishSlot.ts / trenchBubbles.ts).
+ *
+ * Pattern sources: flower-battle/rendering/gardenLayers.ts (layer builders),
+ * flower-battle/rendering/GardenScene.ts (snapshot diffing, edge-trigger
+ * guards, ticker discipline, destroy order).
+ */
+
+import { Container } from "pixi.js"
+
+import type {
+  DeepSeaBackground,
+  DeepSeaPlayerState,
+} from "@razzoozle/common/types/game/experience"
+
+import { fitLogicalViewport } from "../../_core/viewport"
+import { resolveDeepSeaPalette, type DeepSeaPalette } from "./deepSeaPalette"
+import {
+  createTrenchLayers,
+  TRENCH_LOGICAL_HEIGHT,
+  TRENCH_LOGICAL_WIDTH,
+  type TrenchLayerSet,
+} from "./trenchLayers"
+import { raceXForProgress } from "./fishLane"
+import { createFishSlot, syncFishTransform, applyIdleSway, type FishSlot } from "./fishSlot"
+import {
+  buildBubblePool,
+  createBubbleBurster,
+  updateBubbles,
+  type TrenchRenderQuality,
+} from "./trenchBubbles"
+
+export type { TrenchRenderQuality } from "./trenchBubbles"
+export { FishReactionController } from "./fishSlot"
+
+export interface CreateTrenchSceneOptions {
+  /** Inject a fully resolved palette (tests); defaults to live theme tokens. */
+  palette?: DeepSeaPalette
+  reducedMotion?: boolean
+  quality?: TrenchRenderQuality
+}
+
+export interface TrenchSceneSnapshot {
+  players: DeepSeaPlayerState[]
+  background: DeepSeaBackground
+  /** Optional phase label for tests / future HUD — does not move lanes. */
+  phase?: string
+}
+
+export interface TrenchSceneE2EIdentity {
+  /** Monotonic counter incremented on every applied `updateSnapshot`. */
+  revision: number
+  /** Player ids in snapshot order (parallel to the fish slot roster). */
+  playerIds: readonly string[]
+  /** Layer container labels in z-order (mirrors TRENCH_LAYER_LABELS). */
+  layerLabels: readonly string[]
+}
+
+export interface TrenchScene {
+  readonly root: Container
+  updateSnapshot(snapshot: TrenchSceneSnapshot): void
+  getE2EIdentity(): TrenchSceneE2EIdentity
+  /** True when every fish slot's edge-triggered FX has settled. */
+  arePlayersSettled(): boolean
+  destroy(): void
+}
+
+/**
+ * Minimal Pixi Application surface this scene depends on. Structural
+ * subset so tests can inject a lightweight fake (same idiom as
+ * GardenScene's `GardenPixiApplicationHandle`, kept local here so
+ * deep-sea stays decoupled from flower-battle).
+ */
+export interface TrenchPixiApplicationHandle {
+  readonly renderer?: {
+    readonly width: number
+    readonly height: number
+  }
+  readonly stage?: {
+    addChild: (child: Container) => unknown
+  }
+  readonly ticker?: {
+    add?: (fn: (ticker: { deltaTime: number }) => void) => void
+    remove?: (fn: (ticker: { deltaTime: number }) => void) => void
+  }
+}
+
+export function createTrenchScene(
+  app: TrenchPixiApplicationHandle,
+  options: CreateTrenchSceneOptions = {},
+): TrenchScene {
+  const palette = options.palette ?? resolveDeepSeaPalette()
+  const reducedMotion = options.reducedMotion ?? false
+  const quality = options.quality ?? "high"
+
+  const root = new Container()
+  root.label = "trench-root"
+
+  const layers: TrenchLayerSet = createTrenchLayers(palette)
+  for (const layer of layers.ordered) {
+    root.addChild(layer)
+  }
+  app.stage?.addChild(root)
+
+  const rendererWidth = app.renderer?.width ?? TRENCH_LOGICAL_WIDTH
+  const rendererHeight = app.renderer?.height ?? TRENCH_LOGICAL_HEIGHT
+  const letterbox = fitLogicalViewport(
+    rendererWidth,
+    rendererHeight,
+    TRENCH_LOGICAL_WIDTH,
+    TRENCH_LOGICAL_HEIGHT,
+  )
+  root.scale.set(letterbox.scale)
+  root.position.set(letterbox.offsetX, letterbox.offsetY)
+
+  const bubbles = buildBubblePool(palette, quality)
+  for (const b of bubbles) layers.bubbles.addChild(b.gfx)
+  const burstBubblesNear = createBubbleBurster(bubbles)
+
+  const slots = new Map<string, FishSlot>()
+  let lastPlayerIds: string[] = []
+  let destroyed = false
+  let revision = 0
+  let globalTimeSec = 0
+
+  const onTick = (ticker: { deltaTime: number }): void => {
+    if (destroyed) return
+    const deltaMs = Math.min(50, Math.max(0, ticker.deltaTime * (1000 / 60)))
+    globalTimeSec += deltaMs / 1000
+
+    if (!reducedMotion) updateBubbles(bubbles, deltaMs, globalTimeSec)
+
+    for (const slot of slots.values()) {
+      slot.reaction.update(deltaMs)
+      syncFishTransform(slot)
+      applyIdleSway(slot, globalTimeSec, reducedMotion)
+    }
+  }
+  app.ticker?.add?.(onTick)
+
+  const scene: TrenchScene = {
+    get root() {
+      return root
+    },
+
+    updateSnapshot(snapshot: TrenchSceneSnapshot): void {
+      if (destroyed) return
+      const players = snapshot.players
+
+      const nextIds = new Set(players.map((p) => p.playerId))
+      for (const [id, slot] of slots) {
+        if (!nextIds.has(id)) {
+          layers.playerFish.removeChild(slot.root)
+          slot.root.destroy({ children: true })
+          slots.delete(id)
+        }
+      }
+
+      for (const player of players) {
+        const targetX = raceXForProgress(player.progress)
+        let slot = slots.get(player.playerId)
+        if (!slot) {
+          slot = createFishSlot(palette, reducedMotion, player.playerId, targetX)
+          slots.set(player.playerId, slot)
+          layers.playerFish.addChild(slot.root)
+          slot.nameLabel.text = player.name
+          slot.lastProgress = player.progress
+          slot.lastCorrect = player.lastCorrect
+          slot.lastStreakActive = player.streak >= 3
+          slot.aura.visible = slot.lastStreakActive
+          slot.lastRank = player.rank
+        } else {
+          slot.nameLabel.text = player.name
+
+          if (player.progress > slot.lastProgress) {
+            slot.reaction.boost(raceXForProgress(slot.lastProgress), targetX)
+            if (!reducedMotion) burstBubblesNear(targetX, slot.laneY)
+          } else if (player.progress !== slot.lastProgress) {
+            slot.reaction.snapTo(targetX)
+          }
+          slot.lastProgress = player.progress
+
+          if (player.lastCorrect === false && slot.lastCorrect !== false) {
+            slot.reaction.shake()
+          }
+          slot.lastCorrect = player.lastCorrect
+
+          const streakActive = player.streak >= 3
+          if (streakActive !== slot.lastStreakActive) {
+            slot.aura.visible = streakActive
+            slot.lastStreakActive = streakActive
+          }
+
+          if (player.rank !== slot.lastRank) {
+            slot.reaction.bumpLabel()
+            slot.lastRank = player.rank
+          }
+        }
+        syncFishTransform(slot)
+      }
+
+      lastPlayerIds = players.map((p) => p.playerId)
+      revision += 1
+    },
+
+    getE2EIdentity(): TrenchSceneE2EIdentity {
+      return {
+        revision,
+        playerIds: lastPlayerIds.slice(),
+        layerLabels: layers.ordered.map((l) => String(l.label)),
+      }
+    },
+
+    arePlayersSettled(): boolean {
+      for (const slot of slots.values()) {
+        if (!slot.reaction.isSettled()) return false
+      }
+      return true
+    },
+
+    destroy(): void {
+      if (destroyed) return
+      destroyed = true
+      app.ticker?.remove?.(onTick)
+      slots.clear()
+      if (root.parent) {
+        root.parent.removeChild(root)
+      }
+      root.destroy({ children: true })
+    },
+  }
+
+  return scene
+}
