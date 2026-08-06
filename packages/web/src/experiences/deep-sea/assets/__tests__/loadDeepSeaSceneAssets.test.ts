@@ -8,12 +8,17 @@ import {
 import {
   DEEP_SEA_SCENE_ASSET_URLS,
   DEEP_SEA_SCENE_REQUIRED_ALIASES,
+  type DeepSeaSceneAssetAlias,
 } from "../deep-sea-scene-asset-urls"
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
+
+const ALL_ALIASES = Object.keys(
+  DEEP_SEA_SCENE_ASSET_URLS,
+) as DeepSeaSceneAssetAlias[]
 
 class ImageFake {
   decoding = "auto"
@@ -25,6 +30,17 @@ class ImageFake {
 
   set src(_value: string) {
     queueMicrotask(() => this.onload?.())
+  }
+}
+
+const FailingImageFake = class {
+  decoding = "auto"
+  crossOrigin: string | null = null
+  onload: (() => void) | null = null
+  onerror: (() => void) | null = null
+
+  set src(_value: string) {
+    queueMicrotask(() => this.onerror?.())
   }
 }
 
@@ -60,21 +76,44 @@ function stubHappyPathDom(): void {
   })
 }
 
+function stubFailingDecodeDom(): void {
+  vi.stubGlobal("Image", FailingImageFake)
+  vi.stubGlobal("document", {
+    createElement: () => createCanvasFake(),
+  })
+}
+
 describe("DEEP_SEA_SCENE_ASSET_URLS", () => {
+  it("exposes a Vite URL string for every catalog alias", () => {
+    for (const alias of ALL_ALIASES) {
+      expect(typeof DEEP_SEA_SCENE_ASSET_URLS[alias]).toBe("string")
+      expect(DEEP_SEA_SCENE_ASSET_URLS[alias].length).toBeGreaterThan(0)
+    }
+  })
+
   it("exposes a Vite URL for every required alias", () => {
     for (const alias of DEEP_SEA_SCENE_REQUIRED_ALIASES) {
       expect(DEEP_SEA_SCENE_ASSET_URLS[alias]).toBeTruthy()
       expect(typeof DEEP_SEA_SCENE_ASSET_URLS[alias]).toBe("string")
     }
   })
+
+  it("declares no required aliases — trenchLayers.ts renders fully procedurally", () => {
+    expect(DEEP_SEA_SCENE_REQUIRED_ALIASES).toEqual([])
+  })
 })
 
 describe("loadDeepSeaRasterTexture", () => {
   it("sizes the canvas from the shared CORE-5 ×3-DPR raster budget (measured, not guessed)", async () => {
     stubHappyPathDom()
-    // Use the first alias in the URLs to test sizing behavior
-    const [firstAlias] = Object.keys(DEEP_SEA_SCENE_ASSET_URLS) as [string, ...string[]]
-    const texture = await loadDeepSeaRasterTexture("fake://asset.png", firstAlias as never)
+    const [firstAlias] = ALL_ALIASES as [
+      DeepSeaSceneAssetAlias,
+      ...DeepSeaSceneAssetAlias[],
+    ]
+    const texture = await loadDeepSeaRasterTexture(
+      "fake://asset.png",
+      firstAlias,
+    )
     // Should create a canvas with dimensions from targetRasterSize calculation
     expect(texture.source.pixelWidth).toBeGreaterThan(0)
     expect(texture.source.pixelHeight).toBeGreaterThan(0)
@@ -82,55 +121,75 @@ describe("loadDeepSeaRasterTexture", () => {
 
   it("downscales large PNGs to the raster budget max-side rule", async () => {
     stubHappyPathDom()
-    const [firstAlias] = Object.keys(DEEP_SEA_SCENE_ASSET_URLS) as [string, ...string[]]
-    const texture = await loadDeepSeaRasterTexture("fake://creature.png", firstAlias as never)
-    expect(Math.max(texture.source.pixelWidth, texture.source.pixelHeight)).toBeLessThanOrEqual(
-      2048,
+    const [firstAlias] = ALL_ALIASES as [
+      DeepSeaSceneAssetAlias,
+      ...DeepSeaSceneAssetAlias[],
+    ]
+    const texture = await loadDeepSeaRasterTexture(
+      "fake://creature.png",
+      firstAlias,
     )
+    expect(
+      Math.max(texture.source.pixelWidth, texture.source.pixelHeight),
+    ).toBeLessThanOrEqual(2048)
   })
 })
 
 describe("loadDeepSeaSceneAssets", () => {
-  it("loads every vendor PNG, marks complete when all required aliases succeed, and hydrates creatures", async () => {
+  it("loads every vendor PNG, marks complete, and hydrates the fish/shark/flora/terrain/decor groups", async () => {
     stubHappyPathDom()
     const loaded = await loadDeepSeaSceneAssets()
 
     expect(loaded.diagnostics.missingAliases).toEqual([])
     expect(loaded.diagnostics.failedUrls).toEqual([])
     expect(loaded.complete).toBe(true)
-    expect(loaded.layers).toBeDefined()
-    expect(loaded.creatures).toBeDefined()
     expect(loaded.release).toBeTypeOf("function")
+
+    expect(loaded.fish.fish_01).toBeDefined()
+    expect(loaded.fish.fish_flat_01).toBeDefined()
+    expect(loaded.sharks.shark_pose_01).toBeDefined()
+    expect(loaded.sharks.shark_variant_sheet).toBeDefined()
+    expect(loaded.flora.coral_branch_crimson).toBeDefined()
+    expect(loaded.flora.kelp_blade_01).toBeDefined()
+    expect(loaded.terrain.rock_cluster).toBeDefined()
+    expect(loaded.decor.decor_starfish_orange).toBeDefined()
+
+    loaded.release?.()
+  })
+
+  it("assigns every loaded alias to exactly one group", async () => {
+    stubHappyPathDom()
+    const loaded = await loadDeepSeaSceneAssets()
+
+    const groups = [
+      loaded.fish,
+      loaded.sharks,
+      loaded.flora,
+      loaded.terrain,
+      loaded.decor,
+    ]
+    const groupedAliasCount = groups.reduce(
+      (sum, group) => sum + Object.keys(group).length,
+      0,
+    )
+    expect(groupedAliasCount).toBe(loaded.diagnostics.loadedAliases.length)
 
     loaded.release?.()
   })
 
   it("never throws on decode failure; reports missing/failed diagnostics instead", async () => {
-    vi.stubGlobal(
-      "Image",
-      class {
-        decoding = "auto"
-        crossOrigin: string | null = null
-        onload: (() => void) | null = null
-        onerror: (() => void) | null = null
-        set src(_value: string) {
-          queueMicrotask(() => this.onerror?.())
-        }
-      },
-    )
-    vi.stubGlobal("document", {
-      createElement: () => createCanvasFake(),
-    })
+    stubFailingDecodeDom()
 
     const loaded = await loadDeepSeaSceneAssets()
 
-    // If all assets fail to load, complete should be false
-    if (DEEP_SEA_SCENE_REQUIRED_ALIASES.length > 0) {
-      expect(loaded.complete).toBe(false)
-    }
-    expect(loaded.diagnostics.missingAliases).toContain(
-      DEEP_SEA_SCENE_REQUIRED_ALIASES[0],
-    )
+    expect(loaded.diagnostics.missingAliases).toEqual(ALL_ALIASES)
+    expect(loaded.diagnostics.failedUrls).toHaveLength(ALL_ALIASES.length)
+    // No required aliases today (see DEEP_SEA_SCENE_REQUIRED_ALIASES doc
+    // comment) — the procedural scene stays "complete" even when every
+    // optional vendor texture fails to load.
+    expect(loaded.complete).toBe(true)
+    expect(loaded.fish).toEqual({})
+    expect(loaded.sharks).toEqual({})
   })
 
   it("releases only its own uncached textures once (idempotent)", async () => {
@@ -150,29 +209,5 @@ describe("loadDeepSeaSceneAssets", () => {
 
     // Should only destroy once, never twice
     expect(destroySharedSource).toHaveBeenCalledTimes(1)
-  })
-
-  it("marks complete: false when any required alias fails to load", async () => {
-    vi.stubGlobal(
-      "Image",
-      class {
-        decoding = "auto"
-        crossOrigin: string | null = null
-        onload: (() => void) | null = null
-        onerror: (() => void) | null = null
-        set src(_value: string) {
-          queueMicrotask(() => this.onerror?.())
-        }
-      },
-    )
-    vi.stubGlobal("document", {
-      createElement: () => createCanvasFake(),
-    })
-
-    const loaded = await loadDeepSeaSceneAssets()
-
-    if (DEEP_SEA_SCENE_REQUIRED_ALIASES.length > 0) {
-      expect(loaded.complete).toBe(false)
-    }
   })
 })
