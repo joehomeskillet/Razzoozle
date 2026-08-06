@@ -8,6 +8,7 @@ import {
 import {
   PYRAMID_SCENE_ASSET_URLS,
   PYRAMID_SCENE_REQUIRED_ALIASES,
+  type PyramidSceneAssetAlias,
 } from "../pyramid-scene-asset-urls"
 
 afterEach(() => {
@@ -67,6 +68,29 @@ describe("PYRAMID_SCENE_ASSET_URLS", () => {
       expect(typeof PYRAMID_SCENE_ASSET_URLS[alias]).toBe("string")
     }
   })
+
+  it("exposes Vite URLs for all new optional asset groups", () => {
+    const allAliases = Object.keys(PYRAMID_SCENE_ASSET_URLS) as PyramidSceneAssetAlias[]
+    const jungleAliases = allAliases.filter((k) => k.startsWith("jungle_"))
+    const stoneAliases = allAliases.filter((k) => k.startsWith("stone_"))
+    const cloudAliases = allAliases.filter((k) => k.startsWith("clouds_"))
+    const faunaAliases = allAliases.filter((k) => k.startsWith("fauna_"))
+
+    expect(jungleAliases.length).toBeGreaterThan(0)
+    expect(stoneAliases.length).toBeGreaterThan(0)
+    expect(cloudAliases.length).toBeGreaterThan(0)
+    expect(faunaAliases.length).toBeGreaterThan(0)
+
+    for (const alias of [
+      ...jungleAliases,
+      ...stoneAliases,
+      ...cloudAliases,
+      ...faunaAliases,
+    ]) {
+      expect(PYRAMID_SCENE_ASSET_URLS[alias]).toBeTruthy()
+      expect(typeof PYRAMID_SCENE_ASSET_URLS[alias]).toBe("string")
+    }
+  })
 })
 
 describe("loadPyramidRasterTexture", () => {
@@ -106,6 +130,41 @@ describe("loadPyramidSceneAssets", () => {
     expect(loaded.release).toBeTypeOf("function")
 
     loaded.release?.()
+  })
+
+  it("returns grouped asset maps for jungle, stone, clouds, and fauna", async () => {
+    stubHappyPathDom()
+    const loaded = await loadPyramidSceneAssets()
+
+    expect(loaded.jungle).toBeDefined()
+    expect(loaded.stone).toBeDefined()
+    expect(loaded.clouds).toBeDefined()
+    expect(loaded.fauna).toBeDefined()
+
+    // Verify that groups contain the expected aliases
+    const jungleKeys = Object.keys(loaded.jungle)
+    const stoneKeys = Object.keys(loaded.stone)
+    const cloudKeys = Object.keys(loaded.clouds)
+    const faunaKeys = Object.keys(loaded.fauna)
+
+    expect(jungleKeys.length).toBeGreaterThan(0)
+    expect(stoneKeys.length).toBeGreaterThan(0)
+    expect(cloudKeys.length).toBeGreaterThan(0)
+    expect(faunaKeys.length).toBeGreaterThan(0)
+
+    // Verify all jungle aliases start with jungle_
+    for (const key of jungleKeys) {
+      expect(key).toMatch(/^jungle_/)
+    }
+    for (const key of stoneKeys) {
+      expect(key).toMatch(/^stone_/)
+    }
+    for (const key of cloudKeys) {
+      expect(key).toMatch(/^clouds_/)
+    }
+    for (const key of faunaKeys) {
+      expect(key).toMatch(/^fauna_/)
+    }
   })
 
   it("never throws on decode failure; reports missing/failed diagnostics instead", async () => {

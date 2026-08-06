@@ -1,6 +1,6 @@
 /**
  * Vite-resolved URLs for licensed Pyramid vendor PNG assets (Vecteezy
- * figures + glyphs — see
+ * figures + glyphs + jungle/stone/clouds/fauna — see
  * packages/web/src/assets/experiences/pyramid/source/LICENSE-SOURCES.md).
  *
  * Paths are hashed by the bundler; never hard-code public absolute URLs.
@@ -11,6 +11,19 @@ import glyphQuetzalcoatlSymbols01Url from "../../../assets/experiences/pyramid/s
 import figureClimberPose01Url from "../../../assets/experiences/pyramid/source/vendor/figures/climber-pose-01.png?url"
 import figureChiefDancer01Url from "../../../assets/experiences/pyramid/source/vendor/figures/chief-dancer-01.png?url"
 import figureRainDancer01Url from "../../../assets/experiences/pyramid/source/vendor/figures/rain-dancer-01.png?url"
+import junglePalmTrees01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/palm-trees-01.png?url"
+import jungleBushes01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/bushes-01.png?url"
+import jungleTreesGrass01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/trees-grass-01.png?url"
+import jungleMonstereLeaves01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/monstera-leaves-01.png?url"
+import jungleLianaCurtain01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/liana-curtain-01.png?url"
+import stoneBoulders01Url from "../../../assets/experiences/pyramid/source/vendor/stone/boulders-01.png?url"
+import stonesGrey01Url from "../../../assets/experiences/pyramid/source/vendor/stone/stones-grey-01.png?url"
+import stoneOrnamentBandFrieze01Url from "../../../assets/experiences/pyramid/source/vendor/stone/ornament-band-frieze-01.png?url"
+import stoneOrnamentBandStep01Url from "../../../assets/experiences/pyramid/source/vendor/stone/ornament-band-step-01.png?url"
+import cloudsCloud01Url from "../../../assets/experiences/pyramid/source/vendor/clouds/clouds-01.png?url"
+import faunaParrotPerched01Url from "../../../assets/experiences/pyramid/source/vendor/fauna/parrot-perched-01.png?url"
+import faunaToucanFlat01Url from "../../../assets/experiences/pyramid/source/vendor/fauna/toucan-flat-01.png?url"
+import faunaMonkeyLeap01Url from "../../../assets/experiences/pyramid/source/vendor/fauna/monkey-leap-01.png?url"
 
 /** Stable Pixi / diagnostics alias -> Vite-hashed asset URL. */
 export const PYRAMID_SCENE_ASSET_URLS = {
@@ -19,6 +32,19 @@ export const PYRAMID_SCENE_ASSET_URLS = {
   figure_climber_pose_01: figureClimberPose01Url,
   figure_chief_dancer_01: figureChiefDancer01Url,
   figure_rain_dancer_01: figureRainDancer01Url,
+  jungle_palm_trees_01: junglePalmTrees01Url,
+  jungle_bushes_01: jungleBushes01Url,
+  jungle_trees_grass_01: jungleTreesGrass01Url,
+  jungle_monstera_leaves_01: jungleMonstereLeaves01Url,
+  jungle_liana_curtain_01: jungleLianaCurtain01Url,
+  stone_boulders_01: stoneBoulders01Url,
+  stone_stones_grey_01: stonesGrey01Url,
+  stone_ornament_band_frieze_01: stoneOrnamentBandFrieze01Url,
+  stone_ornament_band_step_01: stoneOrnamentBandStep01Url,
+  clouds_clouds_01: cloudsCloud01Url,
+  fauna_parrot_perched_01: faunaParrotPerched01Url,
+  fauna_toucan_flat_01: faunaToucanFlat01Url,
+  fauna_monkey_leap_01: faunaMonkeyLeap01Url,
 } as const
 
 export type PyramidSceneAssetAlias = keyof typeof PYRAMID_SCENE_ASSET_URLS
