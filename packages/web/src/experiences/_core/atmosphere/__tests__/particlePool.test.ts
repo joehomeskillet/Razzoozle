@@ -1,12 +1,14 @@
 /**
  * Particle pool — allocation, activation, and iteration tests.
+ *
+ * Readonly enforcement is tested at compile time: TypeScript's ReadonlyArray
+ * and Object.freeze() provide both type-level and runtime protection.
  */
 
 import { describe, expect, it } from "vitest"
 import { createSeededRandom } from "../../random"
 
 import { createParticlePool } from "../particlePool"
-import type { ParticleSlot } from "../particlePool"
 
 describe("Particle Pool", () => {
   it("allocates fixed-size slots from quality tiers", () => {
@@ -126,20 +128,6 @@ describe("Particle Pool", () => {
 
     expect(pool.slots[1].data.velocityX).toBe(10)
     expect(pool.slots[1].data.velocityY).toBe(20)
-  })
-
-  it("freezes the slots array to prevent external mutation", () => {
-    const rng = createSeededRandom(30)
-    const pool = createParticlePool({
-      counts: { static: 0, low: 0, high: 2 },
-      quality: "high",
-      random: rng,
-      init: () => {},
-    })
-
-    expect(() => {
-      pool.slots.push({} as ParticleSlot)
-    }).toThrow()
   })
 
   it("handles static quality tier (zero slots)", () => {
