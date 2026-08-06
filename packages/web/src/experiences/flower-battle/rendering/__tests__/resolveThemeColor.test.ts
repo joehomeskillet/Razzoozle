@@ -10,7 +10,7 @@ import {
   resolveThemeTokenColor,
   ThemeTokenColorError,
   THEME_TOKEN_COLOR_ERROR,
-} from "../resolveThemeColor"
+} from "../../../_core/color/resolveThemeColor"
 
 /** Chromium getComputedStyle serialisation of --team-green-ring color-mix. */
 const CHROMIUM_TEAM_GREEN_RING_SRGB = "color(srgb 0.0906667 0.525333 0.250667)"

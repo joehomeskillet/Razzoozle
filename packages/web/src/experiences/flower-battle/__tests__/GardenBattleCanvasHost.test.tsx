@@ -105,7 +105,7 @@ import type { GardenPalette } from "../rendering/gardenPalette"
 import {
   ThemeTokenColorError,
   THEME_TOKEN_COLOR_ERROR,
-} from "../rendering/resolveThemeColor"
+} from "../../_core/color/resolveThemeColor"
 
 /** Lifecycle-only numeric clear color — not a production hex fallback. */
 const TEST_CANVAS_BACKGROUND = 0x112233

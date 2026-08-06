@@ -34,7 +34,7 @@ import {
 import { createGardenScene } from "./rendering/GardenScene"
 import type { LayerAssets } from "./rendering/gardenLayers"
 import { resolveGardenPalette } from "./rendering/gardenPalette"
-import { resolveThemeTokenColor } from "./rendering/resolveThemeColor"
+import { resolveThemeTokenColor } from "../_core/color/resolveThemeColor"
 
 /**
  * Production default scene factory (WP-PIX-05B).

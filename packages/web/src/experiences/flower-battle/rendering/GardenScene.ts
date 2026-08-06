@@ -72,7 +72,7 @@ import {
 import {
   resolveThemeTokenColor,
   type ThemeColorResolver,
-} from "./resolveThemeColor"
+} from "../../_core/color/resolveThemeColor"
 import type {
   BirdSafeZone,
   BoundGardenAtmosphere,

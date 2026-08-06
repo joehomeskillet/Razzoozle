@@ -41,7 +41,7 @@ export {
   THEME_TOKEN_COLOR_ERROR,
   ThemeTokenColorError,
   type ThemeColorResolver,
-} from "./resolveThemeColor"
+} from "../../_core/color/resolveThemeColor"
 
 export { DummyPlantView } from "./DummyPlantView"
 

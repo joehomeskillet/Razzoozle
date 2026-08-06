@@ -14,7 +14,7 @@ import type { TextStyleOptions } from "pixi.js"
 
 import { getThemeTokenCssVar } from "@razzoozle/common/theme-tokens"
 
-import { resolveThemeTokenColor, type ThemeColorResolver } from "./resolveThemeColor"
+import { resolveThemeTokenColor, type ThemeColorResolver } from "../../_core/color/resolveThemeColor"
 import { GARDEN_LOGICAL_HEIGHT, GARDEN_LOGICAL_WIDTH } from "./gardenViewport"
 
 const LEGEND_CHIP_WIDTH = 168

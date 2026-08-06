@@ -39,7 +39,7 @@ import {
 } from "./GardenWindLineController"
 import {
   type ThemeColorResolver,
-} from "../resolveThemeColor"
+} from "../../../_core/color/resolveThemeColor"
 import {
   ATMOSPHERE_HEIGHT,
   WIND_FIELD_FLIP_INTERVAL_RANGE,
