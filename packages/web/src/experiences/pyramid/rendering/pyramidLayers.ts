@@ -69,11 +69,12 @@ export interface PyramidLayerSet {
  * Sky — vertical gradient (zenith → horizon) with cloud banks and haze.
  *
  * Builds:
- * - Stacked alpha-shapes for soft zenith→horizon gradient
- * - 2 cloud bank layers (far & near) with overlapping ellipses
+ * - Enhanced vertical gradient: zenith (deep) → horizon (light & warm)
+ * - 2 cloud bank layers per FLB idiom: overlapping ellipses merged into
+ *   unified cloud silhouettes, white-blue tone, larger & denser
  * - Horizon haze (bright alpha zone above jungle)
  *
- * (WP-PY-V3: visual polish per FLB gardenLayers idiom)
+ * (WP-PY-V3: visual polish per FLB gardenLayers idiom, fix-runde-1)
  * ────────────────────────────────────────────────────────────────────── */
 export function buildSkyLayer(palette: PyramidPalette): Container {
   const layer = new Container()
@@ -82,107 +83,110 @@ export function buildSkyLayer(palette: PyramidPalette): Container {
   const h = PYRAMID_LOGICAL_HEIGHT
   const horizonY = h * 0.6
 
-  // --- Soft vertical sky gradient (zenith → horizon) ---
-  // Stacked alpha-shapes for weiche Übergänge (no hard band edges)
+  // --- Enhanced vertical sky gradient (zenith → horizon) ---
+  // More intermediate steps & greater color distance for visible contrast.
+  // Zenith: deeper sky tone. Horizon: lighter, warmer tone.
   const skyGradient = new Graphics()
   skyGradient.label = "sky-gradient"
 
-  // Zenith band (pale sky, full opacity)
-  skyGradient.rect(0, 0, w, h * 0.35)
+  // Zenith band (deep, saturated)
+  skyGradient.rect(0, 0, w, h * 0.2)
   skyGradient.fill({ color: palette.sky, alpha: 1.0 })
 
-  // Mid-sky transition (gradient via overlapped zone)
-  skyGradient.rect(0, h * 0.3, w, h * 0.2)
-  skyGradient.fill({ color: palette.sky, alpha: 0.85 })
+  // Upper-mid transition (medium depth)
+  skyGradient.rect(0, h * 0.2, w, h * 0.15)
+  skyGradient.fill({ color: palette.sky, alpha: 0.9 })
 
-  // Lower-sky warm transition
+  // Mid-sky transition (blending toward horizon)
+  skyGradient.rect(0, h * 0.35, w, h * 0.15)
+  skyGradient.fill({ color: palette.skyHorizon, alpha: 0.6 })
+
+  // Lower-sky warm transition (lighter)
   skyGradient.rect(0, h * 0.5, w, h * 0.1)
-  skyGradient.fill({ color: palette.skyHorizon, alpha: 0.7 })
+  skyGradient.fill({ color: palette.skyHorizon, alpha: 0.75 })
 
-  // Horizon glow (warm, fading)
+  // Horizon band (warmest, lightest)
   skyGradient.rect(0, horizonY, w, h - horizonY)
-  skyGradient.fill({ color: palette.skyHorizon, alpha: 0.95 })
+  skyGradient.fill({ color: palette.skyHorizon, alpha: 1.0 })
 
   layer.addChild(skyGradient)
 
-  // --- Cloud banks (2 strata: far & near) ---
-  // Far clouds: lighter, higher, smaller scale
+  // --- Cloud banks (2 dense strata: far & near) ---
+  // FLB pattern: per bank, multiple overlapping ellipses in ONE Graphics
+  // with ONE fill color → optical merge into unified cloud silhouette.
+  // Cloud color: white-ish blue derived from sky token (lighter than zenith).
+
+  // Far clouds: smaller, higher, subtler
   const cloudsFar = new Graphics()
   cloudsFar.label = "clouds-far"
-  const cloudFarStrata = [
-    { y: h * 0.15, scale: 0.8, alpha: 0.65 },
-    { y: h * 0.25, scale: 0.7, alpha: 0.55 },
-  ]
-  for (const stratum of cloudFarStrata) {
-    for (const [cx, dx] of [
-      [320, 0],
-      [780, 60],
-      [1280, -40],
-      [1700, 80],
-    ] as const) {
-      // Overlapping ellipses for cloud puff effect
-      cloudsFar.ellipse(cx + dx, stratum.y, 100 * stratum.scale, 36 * stratum.scale)
-      cloudsFar.fill({ color: palette.sky, alpha: stratum.alpha })
-      // Brighter rim on right side (light effect)
-      cloudsFar.ellipse(
-        cx + dx + 55 * stratum.scale,
-        stratum.y - 4,
-        75 * stratum.scale,
-        30 * stratum.scale,
-      )
-      cloudsFar.fill({ color: palette.skyHorizon, alpha: stratum.alpha * 0.72 })
-    }
+  // Cloud tone: lighter version of sky (opacity-based lightening via alpha)
+  const cloudFarAlpha = 0.72
+  const cloudFarY = h * 0.18
+
+  // 5 overlapping ellipses per cloud bank to create merged puff
+  const farCloudCenters = [380, 920, 1520] as const
+  for (const cx of farCloudCenters) {
+    // Main body (larger ellipse)
+    cloudsFar.ellipse(cx, cloudFarY, 140, 50)
+    cloudsFar.fill({ color: palette.sky, alpha: cloudFarAlpha })
+    // Overlapping right puff (merges visually)
+    cloudsFar.ellipse(cx + 85, cloudFarY - 8, 110, 42)
+    cloudsFar.fill({ color: palette.sky, alpha: cloudFarAlpha })
+    // Overlapping left puff
+    cloudsFar.ellipse(cx - 75, cloudFarY - 10, 100, 38)
+    cloudsFar.fill({ color: palette.sky, alpha: cloudFarAlpha })
+    // Top-center bubble (rounds top edge)
+    cloudsFar.ellipse(cx + 20, cloudFarY - 30, 90, 45)
+    cloudsFar.fill({ color: palette.sky, alpha: cloudFarAlpha * 0.9 })
   }
   layer.addChild(cloudsFar)
 
-  // Near clouds: darker, lower, larger scale
+  // Near clouds: larger, lower, more prominent
   const cloudsNear = new Graphics()
   cloudsNear.label = "clouds-near"
-  const cloudNearStrata = [
-    { y: h * 0.38, scale: 1.0, alpha: 0.85 },
-    { y: h * 0.48, scale: 0.9, alpha: 0.75 },
-  ]
-  for (const stratum of cloudNearStrata) {
-    for (const [cx, dx] of [
-      [280, 20],
-      [740, -50],
-      [1200, 70],
-      [1680, -30],
-    ] as const) {
-      // Main cloud body
-      cloudsNear.ellipse(cx + dx, stratum.y, 120 * stratum.scale, 40 * stratum.scale)
-      cloudsNear.fill({ color: palette.skyHorizon, alpha: stratum.alpha })
-      // Bright rim
-      cloudsNear.ellipse(
-        cx + dx + 65 * stratum.scale,
-        stratum.y - 6,
-        85 * stratum.scale,
-        34 * stratum.scale,
-      )
-      cloudsNear.fill({ color: palette.sky, alpha: stratum.alpha * 0.68 })
-    }
+  const cloudNearAlpha = 0.8
+  const cloudNearY = h * 0.38
+
+  // 5–6 overlapping ellipses per bank for fuller, denser clouds
+  const nearCloudCenters = [360, 1100, 1820] as const
+  for (const cx of nearCloudCenters) {
+    // Main body (larger)
+    cloudsNear.ellipse(cx, cloudNearY, 180, 62)
+    cloudsNear.fill({ color: palette.sky, alpha: cloudNearAlpha })
+    // Right puff
+    cloudsNear.ellipse(cx + 110, cloudNearY - 12, 140, 52)
+    cloudsNear.fill({ color: palette.sky, alpha: cloudNearAlpha })
+    // Left puff
+    cloudsNear.ellipse(cx - 100, cloudNearY - 14, 130, 50)
+    cloudsNear.fill({ color: palette.sky, alpha: cloudNearAlpha })
+    // Top-center rounded cap
+    cloudsNear.ellipse(cx + 30, cloudNearY - 40, 120, 55)
+    cloudsNear.fill({ color: palette.sky, alpha: cloudNearAlpha * 0.85 })
+    // Extra right-top for fullness
+    cloudsNear.ellipse(cx + 140, cloudNearY - 35, 100, 48)
+    cloudsNear.fill({ color: palette.sky, alpha: cloudNearAlpha * 0.8 })
   }
   layer.addChild(cloudsNear)
 
   // --- Horizon haze (bright alpha zone above jungle) ---
   const horizonHaze = new Graphics()
   horizonHaze.label = "horizon-haze"
-  // Soft glow band above horizon line
-  horizonHaze.rect(0, horizonY - 60, w, 100)
-  horizonHaze.fill({ color: palette.skyHorizon, alpha: 0.32 })
+  horizonHaze.rect(0, horizonY - 80, w, 120)
+  horizonHaze.fill({ color: palette.skyHorizon, alpha: 0.4 })
   layer.addChild(horizonHaze)
 
   return layer
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * Sun — core + 2 halo rings with alpha-falloff + subtle rays.
+ * Sun — core + 3 halo rings with alpha-falloff, no rays (per FLB soft glow).
  *
- * (WP-PY-V3: enhanced glow after gardenLayers.ts sun pattern)
+ * (WP-PY-V3: soft halos instead of hard rays, fix-runde-1)
  * ────────────────────────────────────────────────────────────────────── */
 const SUN_RADIUS = 80
 const SUN_INNER_HALO_RADIUS = 130
-const SUN_OUTER_HALO_RADIUS = 200
+const SUN_MIDDLE_HALO_RADIUS = 170
+const SUN_OUTER_HALO_RADIUS = 220
 
 export function buildSunLayer(palette: PyramidPalette): Container {
   const layer = new Container()
@@ -197,34 +201,26 @@ export function buildSunLayer(palette: PyramidPalette): Container {
   sunHolder.label = "sun-holder"
   sunHolder.position.set(sunX, sunY)
 
-  // --- Outer halo (soft falloff) ---
+  // --- Outer halo (very soft falloff) ---
   const outerHalo = new Graphics()
   outerHalo.label = "sun-outer-halo"
   outerHalo.circle(0, 0, SUN_OUTER_HALO_RADIUS)
-  outerHalo.fill({ color: palette.torch, alpha: 0.08 })
+  outerHalo.fill({ color: palette.torch, alpha: 0.04 })
   sunHolder.addChild(outerHalo)
+
+  // --- Middle halo (gentle) ---
+  const middleHalo = new Graphics()
+  middleHalo.label = "sun-middle-halo"
+  middleHalo.circle(0, 0, SUN_MIDDLE_HALO_RADIUS)
+  middleHalo.fill({ color: palette.torch, alpha: 0.1 })
+  sunHolder.addChild(middleHalo)
 
   // --- Inner halo (brighter) ---
   const innerHalo = new Graphics()
   innerHalo.label = "sun-inner-halo"
   innerHalo.circle(0, 0, SUN_INNER_HALO_RADIUS)
-  innerHalo.fill({ color: palette.torch, alpha: 0.18 })
+  innerHalo.fill({ color: palette.torch, alpha: 0.22 })
   sunHolder.addChild(innerHalo)
-
-  // --- Subtle rays (12 directions, soft strokes) ---
-  const rays = new Graphics()
-  rays.label = "sun-rays"
-  for (let i = 0; i < 12; i += 1) {
-    const a = (i / 12) * Math.PI * 2
-    const x0 = Math.cos(a) * 60
-    const y0 = Math.sin(a) * 60
-    const x1 = Math.cos(a) * 140
-    const y1 = Math.sin(a) * 140
-    rays.moveTo(x0, y0)
-    rays.lineTo(x1, y1)
-    rays.stroke({ color: palette.torch, width: 3, alpha: 0.28 })
-  }
-  sunHolder.addChild(rays)
 
   // --- Sun core ---
   const sunDisc = new Graphics()
