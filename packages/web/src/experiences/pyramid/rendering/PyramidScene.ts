@@ -35,6 +35,7 @@ import {
 } from "./pyramidLayers"
 import { createClimberSlots, type ClimberPose } from "./climberSlots"
 import { terraceYForStep, laneXForTeamSlot } from "./stepMath"
+import type { PyramidSceneLoadedAssets } from "../assets/loadPyramidSceneAssets"
 
 export type { ClimberPose } from "./climberSlots"
 
@@ -43,6 +44,8 @@ export interface CreatePyramidSceneOptions {
   palette?: PyramidPalette
   resolveColor?: ThemeColorResolver
   reducedMotion?: boolean
+  /** Inject preloaded vendor assets; without it, scene renders procedurally. */
+  assets?: PyramidSceneLoadedAssets
 }
 
 export interface PyramidSceneSnapshot {
@@ -103,7 +106,7 @@ export function createPyramidScene(
   root.label = "pyramid-root"
 
   // Build layer stack with stepCount = 0 initially; will rebuild on first snapshot.
-  let layers: PyramidLayerSet = createPyramidLayers(palette, 0)
+  let layers: PyramidLayerSet = createPyramidLayers(palette, 0, options.assets?.layers)
   for (const layer of layers.ordered) {
     root.addChild(layer)
   }
@@ -121,7 +124,12 @@ export function createPyramidScene(
   root.position.set(letterbox.offsetX, letterbox.offsetY)
 
   // Climber slot manager
-  let climberManager = createClimberSlots(layers.teamClimbers, palette, resolveColor)
+  let climberManager = createClimberSlots(
+    layers.teamClimbers,
+    palette,
+    resolveColor,
+    options.assets?.figures,
+  )
 
   let lastTeamIds: string[] = []
   let destroyed = false
@@ -163,7 +171,7 @@ export function createPyramidScene(
       // Rebuild layer stack if stepCount changed
       if (stepCount !== lastStepCount && stepCount > 0) {
         const oldLayers = layers
-        layers = createPyramidLayers(palette, stepCount)
+        layers = createPyramidLayers(palette, stepCount, options.assets?.layers)
 
         // Re-parent climbers to new layer stack
         climberManager.destroy()
@@ -184,6 +192,7 @@ export function createPyramidScene(
           layers.teamClimbers,
           palette,
           resolveColor,
+          options.assets?.figures,
         )
         lastStepCount = stepCount
       }
