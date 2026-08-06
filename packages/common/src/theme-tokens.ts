@@ -175,6 +175,20 @@ export type CssTokenName =
   | "--flower-battle-foreground"
   | "--flower-battle-cream"
   | "--flower-battle-ink"
+  | "--pyramid-sky"
+  | "--pyramid-sky-horizon"
+  | "--pyramid-sun"
+  | "--pyramid-stone"
+  | "--pyramid-stone-shade"
+  | "--pyramid-stone-deep"
+  | "--pyramid-jungle-far"
+  | "--pyramid-jungle-mid"
+  | "--pyramid-jungle-near"
+  | "--pyramid-gold"
+  | "--pyramid-jade"
+  | "--pyramid-torch"
+  | "--pyramid-glyph"
+  | "--pyramid-ink"
   | "--flower-battle-primary"
   | "--deep-sea-water-top"
   | "--deep-sea-water-mid"
@@ -242,4 +256,3 @@ export type CssTokenName =
 export function getThemeTokenCssVar(token: CssTokenName): string {
   return `var(${token})`
 }
-
