@@ -31,8 +31,11 @@ Seasons-Mechanik, keine eigene Punkte-/Sieglogik.**
 | kumulierter Score | Strecke/Tiefe (Fortschritt im Rennen) |
 | Spielende | Zieleinlauf exakt in Server-Rangfolge, Tie-Break wie Bestand |
 
-Raubfische/Hindernisse sind **Inszenierung** (Silhouetten, Deko-Gefahr) —
-sie verursachen nie eigenen Schaden.
+Raubfische/Hindernisse sind **Inszenierung** — sie verursachen nie eigenen
+Schaden. **Owner-Entscheid 2026-08-06 (V1-Scope): Reaktions-Inszenierung,
+nicht nur Ambient** — Raubfische reagieren auf Reveal-Ereignisse (falsche
+Antwort → Hai-Silhouette zieht vorbei / Erschreck-Moment, Drift → Strömung),
+strikt post-Reveal (Reveal-Disziplin), rein visuell, ohne Zufalls-Schaden.
 
 ## 2. Server-Design (Rust) — minimal, Projektion statt Engine
 
@@ -90,6 +93,15 @@ Struktur = FLB-Idiome (Client-Referenz), keine neuen Muster erfinden:
   mutiert bestehende Objekte, nie Remount; Reihenfolge-stabile Fisch-Slots
   per `player_id` (Index-Reuse-Muster wie `rebuildPlotsForCount`).
   Viewport: `_core/viewport/` (1920×1080 logisch, cover-fit).
+  **Positionsmodell (fremd-geprüft Groq: AGREE, 2026-08-06) — Hybrid:**
+  stabile horizontale Bahn pro Fisch (Y seeded aus `player_id`,
+  reconnect-stabil), X = normalisierter `progress` (score-relativ zum
+  Führenden); Überholen = X-Bewegung ohne Y-Chaos. Ab ~12 Fischen
+  Staffelung (Führende detailliert, Rest vereinfacht/gruppiert) —
+  **Moduswechsel detailliert↔vereinfacht animiert**, nie als Sprung.
+  Benannter Caveat: Fisch-Identität hängt an stabiler `player_id` über
+  Reconnects — im Payload-WP verifizieren, dass Reconnect dieselbe
+  `player_id` behält (kein Bahn-Sprung).
 - **Fisch-Layer** — pro Spieler ein Fisch-Sprite-Ensemble mit
   Mimik-Zustands-Mapping (ChatGPT-Tabelle übernommen): idle / abgegeben /
   richtig / falsch / keine Antwort / Streak / Sieg / Niederlage (nicht
@@ -120,8 +132,9 @@ Struktur = FLB-Idiome (Client-Referenz), keine neuen Muster erfinden:
   verdecken nie Frage/Timer/Controls (Guardrail §4).
 - **Player-Handy** — eigener Fisch + Zustand + kurze Reveal-Reaktion,
   Antwort-Controls haben immer Vorrang; KEIN Geschicklichkeits-Input.
-  Minimal-Scope V1: Presenter zuerst; Player-Fisch-Ansicht als eigener WP
-  nach dem Presenter-Gate.
+  **Owner 2026-08-06: Player-Mini ist V1-Scope** — Reihenfolge bleibt
+  Presenter zuerst, Player-Fisch-Ansicht als eigener WP nach dem
+  Presenter-Gate, aber vor dem V1-Abschluss.
 - **a11y/Motion** — Deko `aria-hidden`, Live-Regions für Statuswechsel,
   reduced-motion vollständig (statisch-sichtbar-Muster, Transitions snappen),
   keine schnellen Blinkeffekte, Kontraste im Designsystem.
@@ -159,8 +172,9 @@ Gates + bestehende Tests sind das Netz), nicht kopiert.
 1. **Beamer-Clutter ab ~12+ Spielern** — Staffelung/Bahnen-Cluster, Führende
    detailliert, Rest vereinfacht, kein Y-Stapeln; Strategie im ersten
    Szenen-WP anlegen, nicht nachrüsten.
-2. **20-Spieler-Performance-Gate** — früher Prototyp-Test (Preview-Harness
-   mit 20 simulierten Fischen, Reveal-Burst) BEVOR Fisch-Layer-Politur.
+2. **30-Spieler-Performance-Gate** (Owner 2026-08-06: Zielgröße ~30,
+   Schulklasse) — früher Prototyp-Test (Preview-Harness mit 30 simulierten
+   Fischen, Reveal-Burst) BEVOR Fisch-Layer-Politur.
 3. **Reveal-Disziplin** — serverseitig erzwungen (`last_correct` nur
    post-Reveal); E2E-Schritt prüft Presenter VOR Auflösung.
 4. **Payload-Stub-Ersatz** — verifizieren, dass `ChaseState` wirklich
@@ -176,10 +190,11 @@ Gates + bestehende Tests sind das Netz), nicht kopiert.
    (Serde-Shape, Reconnect, Reveal-Disziplin) + Bindings-Regeneration.
 3. **Szenen-Gerüst**: TrenchScene + Layer-Stack + Palette/Tokens +
    Preview-Harness ⇒ erstes Beweisbild.
-4. **Fisch-Layer**: Slots, Mimik-Mapping, Edge-Trigger, Overtake ⇒
-   20-Spieler-Gate.
+4. **Fisch-Layer**: Slots, Mimik-Mapping, Edge-Trigger, Overtake,
+   Raubfisch-Reaktions-Inszenierung (Reveal-Flanken) ⇒ 30-Spieler-Gate.
 5. **Assets**: Vecteezy-Zug + Bake + Lizenz-Doku (Platzhalter bis dahin).
-6. **HUD/Manager/i18n**: Display-Branch, Manager-Texte, Locales.
+6. **HUD/Manager/i18n + Player-Mini**: Display-Branch, Manager-Texte,
+   Locales; Player-Mini-Fisch (eigener WP, nach Presenter-Gate, V1-Scope).
 7. **E2E + Politur**: Vollflow, Content-Freiheit, reduced-motion, Team-Modus.
 
 ## 7. Nicht-Ziele (explizit)
