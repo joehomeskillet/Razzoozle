@@ -1397,4 +1397,133 @@ mod tests {
         let value = serde_json::to_value(&state).unwrap();
         assert!(value.get("lastCorrect").is_none());
     }
+
+    #[test]
+    fn pyramid_payload_pre_reveal_omits_delta_and_last_ratio() {
+        let payload = ExperiencePayload::Pyramid(PyramidPayload {
+            team_steps: vec![
+                PyramidTeamState {
+                    team_id: "team-red".into(),
+                    name: "Rot".into(),
+                    rank: 1,
+                    score: 300,
+                    step: 3,
+                    delta: 0,
+                    answered_count: 1,
+                    member_count: 2,
+                    last_ratio: None,
+                },
+                PyramidTeamState {
+                    team_id: "team-blue".into(),
+                    name: "Blau".into(),
+                    rank: 2,
+                    score: 150,
+                    step: 2,
+                    delta: 0,
+                    answered_count: 0,
+                    member_count: 2,
+                    last_ratio: None,
+                },
+            ],
+            step_count: 9,
+            background: PyramidBackground {
+                seed: "1234567890123456789".into(),
+                recipe_version: PYRAMID_RECIPE_VERSION,
+            },
+        });
+
+        let value = serde_json::to_value(&payload).unwrap();
+        assert_eq!(value["mode"], "pyramid");
+
+        let team_steps = &value["data"]["teamSteps"];
+        assert_eq!(team_steps.as_array().unwrap().len(), 2);
+
+        let red = &team_steps[0];
+        assert_eq!(red["teamId"], "team-red");
+        assert_eq!(red["name"], "Rot");
+        assert_eq!(red["rank"], 1);
+        assert_eq!(red["score"], 300);
+        assert_eq!(red["step"], 3);
+        assert_eq!(red["delta"], 0);
+        assert_eq!(red["answeredCount"], 1);
+        assert_eq!(red["memberCount"], 2);
+        assert!(
+            red.get("lastRatio").is_none(),
+            "pre-reveal must omit lastRatio"
+        );
+
+        let blue = &team_steps[1];
+        assert_eq!(blue["teamId"], "team-blue");
+        assert_eq!(blue["name"], "Blau");
+        assert_eq!(blue["rank"], 2);
+        assert_eq!(blue["score"], 150);
+        assert_eq!(blue["step"], 2);
+        assert_eq!(blue["delta"], 0);
+        assert!(blue.get("lastRatio").is_none());
+
+        assert_eq!(value["data"]["stepCount"], 9);
+        assert_eq!(value["data"]["background"]["seed"], "1234567890123456789");
+        assert_eq!(value["data"]["background"]["recipeVersion"], 1);
+
+        let back: ExperiencePayload = serde_json::from_value(value).unwrap();
+        assert_eq!(back, payload);
+    }
+
+    #[test]
+    fn pyramid_payload_post_reveal_includes_delta_and_last_ratio() {
+        let payload = ExperiencePayload::Pyramid(PyramidPayload {
+            team_steps: vec![
+                PyramidTeamState {
+                    team_id: "team-red".into(),
+                    name: "Rot".into(),
+                    rank: 1,
+                    score: 300,
+                    step: 3,
+                    delta: 1,
+                    answered_count: 1,
+                    member_count: 2,
+                    last_ratio: Some(1.0),
+                },
+                PyramidTeamState {
+                    team_id: "team-blue".into(),
+                    name: "Blau".into(),
+                    rank: 2,
+                    score: 150,
+                    step: 2,
+                    delta: 0,
+                    answered_count: 0,
+                    member_count: 2,
+                    last_ratio: Some(0.5),
+                },
+            ],
+            step_count: 9,
+            background: PyramidBackground {
+                seed: "1234567890123456789".into(),
+                recipe_version: PYRAMID_RECIPE_VERSION,
+            },
+        });
+
+        let value = serde_json::to_value(&payload).unwrap();
+        assert_eq!(value["mode"], "pyramid");
+
+        let red = &value["data"]["teamSteps"][0];
+        assert_eq!(red["delta"], 1, "post-reveal red must have delta=1");
+        assert_eq!(
+            red["lastRatio"], 1.0,
+            "post-reveal red must have lastRatio=1.0 for all correct"
+        );
+
+        let blue = &value["data"]["teamSteps"][1];
+        assert_eq!(blue["delta"], 0, "post-reveal blue must have delta=0");
+        assert_eq!(
+            blue["lastRatio"], 0.5,
+            "post-reveal blue must have lastRatio=0.5 for half correct"
+        );
+
+        assert_eq!(value["data"]["stepCount"], 9);
+        assert_eq!(value["data"]["background"]["recipeVersion"], 1);
+
+        let back: ExperiencePayload = serde_json::from_value(value).unwrap();
+        assert_eq!(back, payload);
+    }
 }
