@@ -108,9 +108,11 @@ Extraktions-Ziele (Vorschlag, per Karte verfeinern):
   Erfolgskriterium für Lane-Läufe; Worktree-Aufräumen NUR in agentenfreien
   Fenstern; `CI=true` ist kein install-guard-Override; pkill/killall verboten
   (nur eigene PID).
-- Lanes: Kimi K3 über orca (nach Daemon-Neustart verlässlich), DeepSeek Pro
-  über orca (Owner-Lane), minimax bevorzugt, grok/cursor/codex/spark aktiv,
-  cline bis ~19.08. leer, agy ausdrücklich auch für Code.
+- Lanes (Owner-Direktive 2026-08-06, aktuellste Fassung): **vor allem grok,
+  minimax und agy**; über orca die FREE-DeepSeek-Lanes
+  `deepseek/deepseek-v4-flash-free` und `deepseek/deepseek-v4-pro-free`;
+  dazu OpenRouter-Free-Pool + NIM. Weiter verfügbar: Kimi K3 über orca
+  (nach Daemon-Neustart verlässlich), cursor/codex/spark; cline bis ~19.08. leer.
 
 ## 8. Erste Schritte der neuen Session (Reihenfolge)
 
