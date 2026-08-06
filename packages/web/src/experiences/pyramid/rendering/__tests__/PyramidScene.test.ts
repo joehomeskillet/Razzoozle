@@ -104,7 +104,7 @@ describe("PyramidScene", () => {
       const revisionBefore = scene.getE2EIdentity().revision
 
       const snapshot: PyramidSceneSnapshot = {
-        teams: [mockTeams[0]!],
+        teamSteps: [mockTeams[0]!],
         stepCount: 3,
         background: mockBackground,
       }
@@ -117,7 +117,7 @@ describe("PyramidScene", () => {
 
     it("populates teamIds from snapshot", () => {
       const snapshot: PyramidSceneSnapshot = {
-        teams: [mockTeams[0]!, mockTeams[1]!],
+        teamSteps: [mockTeams[0]!, mockTeams[1]!],
         stepCount: 3,
         background: mockBackground,
       }
@@ -129,7 +129,7 @@ describe("PyramidScene", () => {
 
     it("handles team join (new team added)", () => {
       let snapshot: PyramidSceneSnapshot = {
-        teams: [mockTeams[0]!],
+        teamSteps: [mockTeams[0]!],
         stepCount: 3,
         background: mockBackground,
       }
@@ -138,7 +138,7 @@ describe("PyramidScene", () => {
       expect(scene.getE2EIdentity().teamIds).toEqual(["team-1"])
 
       snapshot = {
-        teams: [mockTeams[0]!, mockTeams[1]!],
+        teamSteps: [mockTeams[0]!, mockTeams[1]!],
         stepCount: 3,
         background: mockBackground,
       }
@@ -149,7 +149,7 @@ describe("PyramidScene", () => {
 
     it("handles team leave (team removed)", () => {
       let snapshot: PyramidSceneSnapshot = {
-        teams: [mockTeams[0]!, mockTeams[1]!],
+        teamSteps: [mockTeams[0]!, mockTeams[1]!],
         stepCount: 3,
         background: mockBackground,
       }
@@ -158,7 +158,7 @@ describe("PyramidScene", () => {
       expect(scene.getE2EIdentity().teamIds).toEqual(["team-1", "team-2"])
 
       snapshot = {
-        teams: [mockTeams[0]!],
+        teamSteps: [mockTeams[0]!],
         stepCount: 3,
         background: mockBackground,
       }
