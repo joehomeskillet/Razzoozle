@@ -24,6 +24,7 @@ use tracing::{info, warn};
 /// Result-screen auto-advance countdown (mirrors Node AUTO_RESULT_MS).
 const AUTO_RESULT_MS: i32 = 6000;
 
+pub mod deep_sea_display;
 pub mod experience;
 pub mod flower_battle_display;
 mod pacing;

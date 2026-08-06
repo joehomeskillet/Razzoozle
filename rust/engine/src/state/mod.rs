@@ -789,7 +789,11 @@ impl GameState {
             .find(|result| result.client_id == client_id)
     }
 
-    fn sorted_leaderboard(&self) -> Vec<Player> {
+    /// Canonical standings order: points desc, tie-break username asc.
+    /// This is THE ranking every wire consumer must use (leaderboard view,
+    /// DeepSea race projection) — do not add parallel sorts with different
+    /// tie-breaks (see docs/design/tiefsee-phase0-audit.md §1).
+    pub fn sorted_leaderboard(&self) -> Vec<Player> {
         let mut ranked = self.players.clone();
         ranked.sort_by(|a, b| {
             b.points

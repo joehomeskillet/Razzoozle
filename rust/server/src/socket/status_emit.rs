@@ -20,13 +20,12 @@
 //! Display emit does **not** require a connected manager socket.
 
 use crate::socket::lifecycle::flower_battle_emit::{self, is_flower_battle};
-use crate::socket::manager::game_flow::flower_battle_display;
+use crate::socket::manager::game_flow::{deep_sea_display, flower_battle_display};
 use crate::state::{get_now_ms, Game};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::experience::{
-    ChaseState, DeepSeaPayload, ExperiencePayload, ExperiencePhase, ExperienceTransition,
-    PyramidPayload,
+    ExperiencePayload, ExperiencePhase, ExperienceTransition, PyramidPayload,
 };
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::status::GameStatus;
@@ -281,26 +280,18 @@ fn result_window_experience_phases(game: &Game) -> Vec<ExperiencePhase> {
 }
 
 /// Payload body for a mode's current display-safe state. PyramidClimb team
-/// steps (WP #904) and DeepSeaEscape chase (WP #905) still have no gameplay
-/// state to read yet, so they stay empty/zeroed placeholders that only keep
-/// `payload.mode` consistent with `envelope.mode`. FlowerBattle (WP #928)
-/// delegates to a real projection of the current game state — see
-/// `flower_battle_display` for what's genuinely wired vs. still a docking
-/// point for #929/#930.
+/// steps (WP #904) still have no gameplay state to read yet, so it stays an
+/// empty/zeroed placeholder that only keeps `payload.mode` consistent with
+/// `envelope.mode`. FlowerBattle (WP #928) and DeepSeaEscape (WP #905/#939B)
+/// delegate to a real projection of the current game state — see
+/// `flower_battle_display` / `deep_sea_display` for what's genuinely wired.
 fn default_payload_for_mode(mode: ExperienceMode, game: &Game) -> ExperiencePayload {
     match mode {
         ExperienceMode::Classic => ExperiencePayload::Classic,
         ExperienceMode::PyramidClimb => {
             ExperiencePayload::Pyramid(PyramidPayload { team_steps: vec![] })
         }
-        ExperienceMode::DeepSeaEscape => ExperiencePayload::DeepSea(DeepSeaPayload {
-            chase: ChaseState {
-                distance: 0.0,
-                level: 0,
-                level_count: 0,
-                correct_ratio: 0.0,
-            },
-        }),
+        ExperienceMode::DeepSeaEscape => deep_sea_display::build_deep_sea_payload_from_game(game),
         ExperienceMode::FlowerBattle => {
             flower_battle_display::build_flower_battle_payload_from_game(game)
         }
