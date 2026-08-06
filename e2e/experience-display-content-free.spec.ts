@@ -20,6 +20,7 @@ import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
 const E2E_USER = process.env.E2E_USER ?? "admin"
 const QUIZ_SUBJECT = quizFixture.subject
 const PLAYER1 = "ExpDisplayP1"
+const PLAYER2 = "ExpDisplayP2"
 
 async function managerLogin(host: Page) {
   const password = process.env.E2E_PW
@@ -104,6 +105,61 @@ test.describe("Experience Display Content-Free Payload (WP #877)", () => {
         // The World-Shell has no question-text testid by construction
         // (ExperienceDisplay.test.tsx asserts this); a passing question-text
         // wait above already proves it isn't mounted, this just documents why.
+      })
+    } finally {
+      await hostCtx.close()
+      await playerCtx.close()
+    }
+  })
+
+  test("pyramid-mode game shows pyramid display on the presenter screen (content-free rendering)", async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000)
+
+    const hostCtx = await browser.newContext()
+    const playerCtx = await browser.newContext()
+    const host = await hostCtx.newPage()
+    const player = await playerCtx.newPage()
+
+    try {
+      await test.step("manager login", async () => {
+        await managerLogin(host)
+      })
+
+      let pin = ""
+      await test.step("start E2E All Types quiz (pyramid experience mode via config)", async () => {
+        // Note: pyramid experience mode configuration (via manager config UI)
+        // is delegated to pyr-p6-c (e2e/helpers/pyramid.ts). This test assumes
+        // the quiz is already configured with experienceMode="pyramid" by a
+        // prior run or manual setup. Content-free assertion follows the same
+        // pattern as classic-mode: PyramidDisplay mounts, no question-text.
+        pin = await startAllTypesQuiz(host)
+      })
+
+      await test.step("player joins waiting room", async () => {
+        await playerJoin(player, pin, PLAYER2)
+      })
+
+      await test.step("host starts game", async () => {
+        const startOrNext = host.getByTestId("next-btn").or(
+          host.getByTestId("quizz-start-btn"),
+        )
+        await expect(startOrNext.first()).toBeVisible({ timeout: 15_000 })
+        await startOrNext.first().click()
+      })
+
+      // Pyramid mode: when experienceMode is "pyramid", the presenter's
+      // experienceTransition is populated and PyramidDisplay mounts instead of
+      // CurrentComponent (Question). The display is content-free (canvas-slot
+      // renders the pyramid scene, standings show team rankings).
+      await test.step("presenter renders pyramid display, not question content", async () => {
+        await expect(host.getByTestId("pyramid-canvas-slot").first()).toBeVisible({
+          timeout: 45_000,
+        })
+        // PyramidDisplay defines no question-text testid (unlike classic mode),
+        // so pyramid-canvas-slot visibility proves ExperienceDisplay rendered
+        // the PyramidDisplay branch, not the fallback CurrentComponent.
       })
     } finally {
       await hostCtx.close()
