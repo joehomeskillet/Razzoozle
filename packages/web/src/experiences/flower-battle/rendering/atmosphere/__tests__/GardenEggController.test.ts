@@ -34,7 +34,7 @@ import {
   SHARD_BAKE_OVERSAMPLE,
 } from "../GardenEggTextures"
 
-function makeEggController(seed = 0xe99) {
+function makeEggController(seed = 0xe99, enableEggs = false) {
   const egg = new Container()
   const shatter = new Container()
   const yolk = new Container()
@@ -43,13 +43,14 @@ function makeEggController(seed = 0xe99) {
     shatterContainer: shatter,
     yolkContainer: yolk,
     seed,
+    enableEggs,
   })
   return { c, egg, shatter, yolk }
 }
 
 describe("GardenEggController", () => {
   it("constructor populates all three pools and mounts their sprites", () => {
-    const { c, egg, shatter, yolk } = makeEggController()
+    const { c, egg, shatter, yolk } = makeEggController(0xe99, true)
     expect(egg.children.length).toBeGreaterThan(0)
     expect(egg.children.length).toBe(EGG_POOL_SIZE)
     expect(shatter.children.length).toBe(EGG_SHATTER_POOL_SIZE)
@@ -58,7 +59,7 @@ describe("GardenEggController", () => {
   })
 
   it("bakes the main yolk at 48×18 with a darker amber rim", () => {
-    const { c, yolk } = makeEggController()
+    const { c, yolk } = makeEggController(0xe99, true)
     const main = yolk.children[0] as Sprite
     expect(main.texture.source.width).toBe(YOLK_MAIN_BAKE_WIDTH)
     expect(main.texture.source.height).toBe(YOLK_MAIN_BAKE_HEIGHT)
@@ -74,7 +75,7 @@ describe("GardenEggController", () => {
   })
 
   it("bakes the mini-yolk as a 12×12 irregular amber dot", () => {
-    const { c, yolk } = makeEggController()
+    const { c, yolk } = makeEggController(0xe99, true)
     const mini = yolk.children[1] as Sprite
     expect(mini.texture.source.width).toBe(YOLK_MINI_BAKE_SIZE)
     expect(mini.texture.source.height).toBe(YOLK_MINI_BAKE_SIZE)
@@ -96,7 +97,7 @@ describe("GardenEggController", () => {
   })
 
   it("spawn positions the egg at (birdX, birdY) and marks it active", () => {
-    const { c, egg } = makeEggController()
+    const { c, egg } = makeEggController(0xe99, true)
     c.spawn(120, 50)
     const stats = c.getStats()
     expect(stats.activeEggs).toBe(1)
@@ -122,7 +123,7 @@ describe("GardenEggController", () => {
   })
 
   it("spawn scales the egg to ~32% of the dropping bird's width, proportional per bird", () => {
-    const { c, egg } = makeEggController()
+    const { c, egg } = makeEggController(0xe99, true)
     c.spawn(0, 0, 40)
     c.spawn(0, 0, 80)
     const visible = egg.children.filter((s) => s.visible) as Sprite[]
@@ -139,7 +140,7 @@ describe("GardenEggController", () => {
   })
 
   it("update integrates gravity and triggers shatter on impact", () => {
-    const { c } = makeEggController()
+    const { c } = makeEggController(0xe99, true)
     c.spawn(120, 10)
     const internals = c as unknown as { eggPool: Array<{ impactY: number; y: number }> }
     internals.eggPool[0]!.impactY = 12
@@ -152,7 +153,7 @@ describe("GardenEggController", () => {
   })
 
   it("falls back to ATMOSPHERE_HEIGHT × EGG_IMPACT_Y_FRACTION when no anchors", () => {
-    const { c } = makeEggController()
+    const { c } = makeEggController(0xe99, true)
     c.spawn(120, 0)
     const internals = c as unknown as {
       eggPool: Array<{ impactY: number }>
@@ -177,6 +178,7 @@ describe("GardenEggController", () => {
         { x: 500, y: 260 },
         { x: 900, y: 200 },
       ],
+      enableEggs: true,
     })
     c.spawn(495, 10)
     const internals = c as unknown as { eggPool: Array<{ impactY: number }> }
@@ -185,7 +187,7 @@ describe("GardenEggController", () => {
   })
 
   it("spawn respects the configured piece count range", () => {
-    const { c } = makeEggController(0x1234)
+    const { c } = makeEggController(0x1234, true)
     c.spawn(0, 0)
     const internals = c as unknown as { eggPool: Array<{ impactY: number; y: number }> }
     internals.eggPool[0]!.impactY = 0
@@ -198,7 +200,7 @@ describe("GardenEggController", () => {
   })
 
   it("destroy() empties pools and detaches sprites", () => {
-    const { c, egg, shatter, yolk } = makeEggController()
+    const { c, egg, shatter, yolk } = makeEggController(0xe99, true)
     c.destroy()
     expect(egg.children.length).toBe(0)
     expect(shatter.children.length).toBe(0)
@@ -206,7 +208,7 @@ describe("GardenEggController", () => {
   })
 
   it("C2: destroy() releases the baked egg / shard / yolk textures (no GPU leak)", () => {
-    const { c } = makeEggController()
+    const { c } = makeEggController(0xe99, true)
     const internals = c as unknown as {
       eggTexture: { destroyed: boolean }
       yolkTexture: { destroyed: boolean }
@@ -227,7 +229,7 @@ describe("GardenEggController", () => {
   })
 
   it("shell pieces and yolk splats fade out over their duration", () => {
-    const { c } = makeEggController()
+    const { c } = makeEggController(0xe99, true)
     c.spawn(120, 0)
     const internals = c as unknown as { eggPool: Array<{ impactY: number; y: number }> }
     internals.eggPool[0]!.impactY = 0
@@ -247,7 +249,7 @@ describe("GardenEggController", () => {
   })
 
   it("FU-V (DECAY-V): triggerShatter staggers per-piece fadeDuration (±15 % jitter)", () => {
-    const { c } = makeEggController(0xabc)
+    const { c } = makeEggController(0xabc, true)
     c.spawn(0, 0)
     const eggInternals = c as unknown as {
       eggPool: Array<{ impactY: number; y: number }>
@@ -274,7 +276,7 @@ describe("GardenEggController", () => {
   })
 
   it("FU-V (DECAY-V): shell alpha curve is ease-out and monotonically decreasing", () => {
-    const { c } = makeEggController()
+    const { c } = makeEggController(0xe99, true)
     c.spawn(0, 0)
     const eggInternals = c as unknown as {
       eggPool: Array<{ impactY: number; y: number }>
@@ -317,7 +319,7 @@ describe("GardenEggController", () => {
   })
 
   it("FU-V (DECAY-V): yolk alpha curve stays linear (1 - fadeSec/fadeDuration)", () => {
-    const { c } = makeEggController()
+    const { c } = makeEggController(0xe99, true)
     c.spawn(0, 0)
     const eggInternals = c as unknown as {
       eggPool: Array<{ impactY: number; y: number }>
@@ -355,7 +357,7 @@ describe("GardenEggController", () => {
   })
 
   it("FU-V (SHARD-V): shard pool is EGG_SHATTER_POOL_SIZE and at least one shard texture source is >= 18 px wide", () => {
-    const { c, shatter } = makeEggController()
+    const { c, shatter } = makeEggController(0xe99, true)
     expect(shatter.children.length).toBe(EGG_SHATTER_POOL_SIZE)
     const widths = (shatter.children as Sprite[]).map(
       (s) => s.texture.source.width,
@@ -367,7 +369,7 @@ describe("GardenEggController", () => {
   })
 
   it("FU-V (SHARD-V): triggerShatter samples per-piece scale across the widened [0.7, 1.3] range", () => {
-    const { c, shatter } = makeEggController(0x5eed)
+    const { c, shatter } = makeEggController(0x5eed, true)
     // FU-EGGPROP: shard scale is multiplied by `scaleFactor / SHARD_BAKE_OVERSAMPLE`
     // at spawn. Pick a bird width that makes `scaleFactor === SHARD_BAKE_OVERSAMPLE`,
     // so the final multiplier is exactly 1 and the ORIGINAL [0.7, 1.3] bounds
@@ -400,8 +402,8 @@ describe("GardenEggController", () => {
     // Two SEPARATE controllers (own seed each) so the per-piece shard RNG
     // jitter doesn't confound the cross-bird comparison. 36 vs 108 px bird
     // width = clean 3× ratio.
-    const small = makeEggController(0x5a11)
-    const large = makeEggController(0x1a9e)
+    const small = makeEggController(0x5a11, true)
+    const large = makeEggController(0x1a9e, true)
     small.c.spawn(0, 0, 36)
     large.c.spawn(0, 0, 108)
     for (const c of [small.c, large.c]) {
