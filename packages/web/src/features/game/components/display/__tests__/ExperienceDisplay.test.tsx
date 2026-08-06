@@ -152,4 +152,28 @@ describe("ExperienceDisplay — Content-Free Display", () => {
     expect(markup).toContain('data-testid="deep-sea-display"')
     expect(markup).not.toContain('data-testid="question-text"')
   })
+
+  it("mode=pyramid delegates to PyramidDisplay instead of the generic placeholder", () => {
+    const markup = renderToStaticMarkup(
+      <ExperienceDisplay
+        data={{
+          mode: "pyramid",
+          phase: "climbing",
+          answered: 2,
+          total: 8,
+          payload: {
+            mode: "pyramid",
+            data: {
+              teamSteps: [],
+              stepCount: 9,
+              background: { seed: "1", recipeVersion: 1 },
+            },
+          },
+        }}
+      />,
+    )
+
+    expect(markup).toContain('data-testid="pyramid-display"')
+    expect(markup).not.toContain('data-testid="question-text"')
+  })
 })
