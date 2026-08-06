@@ -93,8 +93,29 @@ last_ratio = korrekte_mitglieder / max(1, eligible_mitglieder)  // NUR post-reve
 1:1-Muster: `deep_sea_display.rs` (gemerged) — Kopf-Kommentar, pure Core,
 Fenster-Gate, Einhängung:
 
-- **Pure Core** `project_teams(standings_by_team, answered, round_points, phase_ist_post_reveal) -> Vec<PyramidTeamState>` — unit-testbar ohne `Game` (Muster `project_players`, `deep_sea_display.rs:21-47`).
-- **Post-Reveal-Fenster:** `in_post_reveal_window(&GamePhase)` existiert privat in `deep_sea_display.rs:51-60` (ShowResult | ShowRoundRecap | ShowLeaderboard | Finished). **TEILEN, nicht kopieren:** Funktion in ein kleines gemeinsames Modul heben (z. B. `game_flow/projection.rs`) und aus beiden Buildern importieren — DeepSea-Verhalten unverändert (zweiter Konsument, Karte §1).
+- **Pure Core (Signatur-Freeze für den Mikro-Split, pyr-p1-b2):**
+
+  ```rust
+  /// One aggregated input row per team, already in canonical rank order.
+  pub(crate) struct TeamAggregate {
+      pub team_id: String,
+      pub name: String,
+      pub score: i32,
+      pub member_count: i32,
+      pub answered_count: i32,
+      pub round_points: i32,          // 0 outside the post-reveal window
+      pub correct_members: i32,       // only meaningful post-reveal
+      pub eligible_members: i32,
+  }
+  fn project_teams(
+      aggregates: &[TeamAggregate],
+      scored_questions_total: i32,
+      post_reveal: bool,
+  ) -> Vec<PyramidTeamState>
+  ```
+
+  — unit-testbar ohne `Game` (Muster `project_players`, `deep_sea_display.rs:21-47`).
+- **Post-Reveal-Fenster (eigenes Split-WP pyr-p1-b1):** `in_post_reveal_window(&GamePhase)` existiert privat in `deep_sea_display.rs:51-60` (ShowResult | ShowRoundRecap | ShowLeaderboard | Finished). **TEILEN, nicht kopieren:** heben nach neuem Modul `rust/server/src/socket/manager/game_flow/projection.rs` als `pub(crate) fn in_post_reveal_window(phase: &GamePhase) -> bool` (+ `mod projection;`-Registrierung), `deep_sea_display.rs` importiert es — DeepSea-Verhalten byte-gleich (zweiter Konsument, Karte §1). Konsumenten-WPs bauen gegen diese Signatur.
 - **Korrektheit je Spieler:** `game.engine.result_for(&client_id)` (Muster `deep_sea_display.rs:68-75`).
 - **Team-Aggregation:** Gruppierung über `Player.team_id`; `score` = Summe `points`, `member_count` = Mitglieder mit diesem `team_id`; kanonischen Team-Ranking-Helfer nutzen falls pyr-p0-a einen benennt, sonst lokal `sort_by(score desc, team_id asc)` — NICHT das Player-Leaderboard-Duplikat-Muster.
 - **Seed:** `game.flower_battle_seed.to_string()` — WP-#939A-Präzedenz, persistierter Session-CSPRNG-Seed, NICHT `game_id` (exakt wie `deep_sea_display.rs:78-85` inkl. Kommentar).

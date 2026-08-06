@@ -159,6 +159,15 @@ Commit-Prefix) und einen copy-paste-fertigen „DISPATCH-PROMPT"-Block
 | **CORE-5** — `_core/svg-bake/` (`bakeSvgForPixi` + `targetRasterSize` mit Token-Map/Budget als Parameter) | offen; kommt aus der Tiefsee-Asset-Phase ODER pyr-p5-b baut es (bedingtes WP) | pyr-p5-c, pyr-p5-d, pyr-p5-e (über pyr-p5-b) |
 | **CORE-6** — Capture-Harness-Generalisierung (`scripts/assets/capture-plant-baseline.mjs` → `EXPERIENCE_CAPTURE_*`-Envs, Preview-Muster `garden-preview.html`/`deep-sea-preview.html`) | offen; aus Tiefsee ODER pyr-p3-f generalisiert ihn (bedingt) | pyr-p3-f (nur der CORE-6-Anteil; Preview selbst ist unblockiert) |
 
+> **MIKRO-SPLIT 2026-08-06 (Owner-Direktive „Riesen-Flut"):** Der maßgebliche
+> Index ist jetzt **`docs/design/pyramid-wps/flood-manifest.md`** — 53 WPs
+> (Issues #1223–#1275), LOC-Ziel ≤~150 (meist ≤120), 16 sofort startbare WPs
+> über 14 Lanes (Sektion „FLUT-START"). 17 der untenstehenden Zeilen wurden
+> gesplittet; das Original-Issue trägt den verengten Scope als Kommentar
+> (z. B. #1223 = nur noch pyr-p0-a1). Umzuweisungen: #1240 → sonnet-worker,
+> #1246 → codex-gpt5-spark, #1231 → ali-coder. Die folgende Tabelle bleibt
+> als Wellen-Übersicht (Stand vor dem Split) erhalten.
+
 | WP-ID | Issue | Welle | Agent (fest) | Fallback | Effort | Abhängigkeiten |
 |---|---|---|---|---|---|---|
 | pyr-p0-a | #1223 | P0 | codex-gpt5 | codex-gpt5-spark | medium | DeepSea-Welle 2 gemerged (✓ ist gemerged) |
@@ -198,6 +207,11 @@ ihre Tests im selben WP (reine Muster-Kopie bzw. pure Funktionen mit
 vollständiger Contract-Spec — ein Split erzeugte nur Leerlauf).
 
 ### 5.1 Launch-Reihenfolge (jeder Batch = EINE Dispatch-Nachricht)
+
+> **Nach dem Mikro-Split:** L1/L2 sind durch die **FLUT-START-Liste im
+> flood-manifest.md ersetzt** (16 WPs gleichzeitig) + Nachrück-Logik
+> (Blocker-Merge schaltet Folge-WPs frei). Die Batch-Tabelle unten bleibt
+> als grobe Wellen-/Gate-Struktur (G1–G3) gültig.
 
 | Batch | WPs (parallel) | blockiert-durch (intern) | extern blockiert-durch (§5.0) | Gate danach |
 |---|---|---|---|---|

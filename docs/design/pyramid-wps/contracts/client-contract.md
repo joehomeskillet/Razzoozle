@@ -84,6 +84,26 @@ Rechtecke (`stone`/`stoneShade` alternierend, `ink`-Kontur) + Tempel-Quader
 Vertikal-Verlauf `sky`→`skyHorizon`; Sonne = Kreis `sun`. `stepCount` kommt
 zur Laufzeit aus dem Snapshot (kein Magic-9 im Layer-Code).
 
+**Datei-Split (Mikro-WPs, Signatur-Freeze — drei datei-disjunkte Module):**
+
+```ts
+// buildPyramidStructure.ts (pyr-p3-a2): Pyramide + Tempel + Glyph-Decor
+export function buildPyramidLayer(palette: PyramidPalette, stepCount: number): Container   // label "layer-pyramid"
+export function buildGlyphDecorLayer(palette: PyramidPalette): Container                    // label "layer-glyph-decor"
+
+// buildJungleLayers.ts (pyr-p3-a3): drei Dschungel-Silhouetten-Ebenen
+export function buildJungleFarLayer(palette: PyramidPalette): Container        // "layer-jungle-far"
+export function buildJungleMidLayer(palette: PyramidPalette): Container        // "layer-jungle-mid"
+export function buildJungleForegroundLayer(palette: PyramidPalette): Container // "layer-jungle-foreground"
+
+// pyramidLayers.ts (pyr-p3-a1): Label-Array + Gerüst (Himmel/Sonne/Particles/HUD
+// inline) + Verdrahtung der beiden Builder-Module in Kontrakt-Reihenfolge.
+```
+
+Hinweis Laufzeit-`stepCount`: das Gerüst baut den Pyramid-Layer initial mit
+`PYRAMID_STEP_COUNT`-Default; die Szene (§5) rebuildet ihn bei abweichendem
+Snapshot-`stepCount` (einmalig, kein Hot-Path).
+
 ## 4. stepMath (pyr-p3-b; `stepMath.ts` — pur, deterministisch)
 
 ```ts
@@ -158,10 +178,33 @@ Destroy-Ordnung kommentiert (GardenScene.ts:1107-Muster).
   mit frischer delta-Flanke. Beweis-Prädikat: Labels `layer-pyramid` +
   `climber-<teamId>` via `getE2EIdentity()` — zwei unabhängige Signale.
 
-## 7. Climber-Slots (Label-Konvention, pyr-p3-c/p5-d)
+## 7. Climber-Slots (Label-Konvention + API-Freeze, pyr-p3-c1/p5-d)
 
 Slot-Container-Label: `climber-<teamId>`; Kinder: `climber-figure`
 (Platzhalter: Ellipse+Kopf in Team-Tint aus `--team-*`), `climber-label`
 (Text, `ink`-Stroke, Team-Name), `climber-marker` (Überhol-Feder, initial
 unsichtbar). Posen-Zustände (pyr-p5-d ersetzt Platzhalter durch
 Alpha-Masken-Sprites): idle | ready | climb | rest | cheer | final.
+
+**API-Freeze `climberSlots.ts` (eigenes Split-WP pyr-p3-c1; die Szene
+pyr-p3-c2 konsumiert NUR diese API):**
+
+```ts
+export type ClimberPose = "idle" | "ready" | "climb" | "rest" | "cheer" | "final"
+export interface ClimberSlot {
+  readonly teamId: string
+  readonly container: Container            // label `climber-<teamId>`
+  setPose(pose: ClimberPose): void
+  setPosition(x: number, y: number): void  // Szene rechnet via stepMath
+  setMarkerVisible(on: boolean): void
+  destroy(): void
+}
+/** Index-Reuse per teamId (rebuildPlotsForCount-Muster): reconcile() legt
+ *  fehlende Slots an, entfernt verwaiste, erhält Objekt-Identität. */
+export function createClimberSlots(parent: Container, palette: PyramidPalette): {
+  reconcile(teamIds: ReadonlyArray<{ teamId: string; name: string }>): void
+  get(teamId: string): ClimberSlot | undefined
+  all(): ReadonlyArray<ClimberSlot>
+  destroy(): void
+}
+```
