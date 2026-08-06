@@ -3,7 +3,7 @@
  *
  * Extracted from the FLB atmosphere framework (`experience-client-framework-
  * reference.md` §2.1) once a third game (Pyramid) needed the same shape.
- * Every atmosphere controller — FLB or Pyramid — follows this vertrag:
+ * Every atmosphere controller — FLB or Pyramid — follows this contract:
  *
  * 1. Fixed pool, no runtime allocation: sprites/slots are built at
  *    construction and reused, never allocated mid-animation.
