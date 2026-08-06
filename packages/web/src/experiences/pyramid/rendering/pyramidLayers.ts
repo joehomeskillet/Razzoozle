@@ -65,8 +65,30 @@ export interface PyramidLayerSet {
   ordered: Container[]
 }
 
+/** Lighten a Pixi 0xRRGGBB color by blending each channel toward white.
+ *  `factor` in (0, 1); higher = lighter. Mirrors flower-battle's
+ *  `gardenLayers.ts` `lightenColor` helper (no shared cross-experience
+ *  color util exists yet, so this is a local, byte-identical copy). */
+function lightenColor(color: number, factor: number): number {
+  const red = Math.round(((color >> 16) & 0xff) + (255 - ((color >> 16) & 0xff)) * factor)
+  const green = Math.round(((color >> 8) & 0xff) + (255 - ((color >> 8) & 0xff)) * factor)
+  const blue = Math.round((color & 0xff) + (255 - (color & 0xff)) * factor)
+  return (red << 16) | (green << 8) | blue
+}
+
 /* ─────────────────────────────────────────────────────────────────────────
- * Sky — two-band horizon gradient (pale sky → warm horizon glow).
+ * Sky — vertical gradient (zenith → horizon) with cloud banks and haze.
+ *
+ * Builds:
+ * - Enhanced vertical gradient: zenith (deep) → horizon (light & warm)
+ * - 2 cloud bank layers per FLB idiom: ALL puffs of a bank pathed into one
+ *   Graphics, ONE fill() call per bank/stratum → merged silhouette instead
+ *   of overlapping alpha-blended discs. Cloud tone: `lightenColor` off
+ *   `skyHorizon` (clouds must read lighter than the sky, not just more
+ *   transparent).
+ * - Horizon haze (bright alpha zone above jungle)
+ *
+ * (WP-PY-V3: visual polish per FLB gardenLayers idiom, fix-runde-2)
  * ────────────────────────────────────────────────────────────────────── */
 export function buildSkyLayer(palette: PyramidPalette): Container {
   const layer = new Container()
@@ -75,26 +97,109 @@ export function buildSkyLayer(palette: PyramidPalette): Container {
   const h = PYRAMID_LOGICAL_HEIGHT
   const horizonY = h * 0.6
 
-  const topSky = new Graphics()
-  topSky.label = "skyTop"
-  topSky.rect(0, 0, w, horizonY)
-  topSky.fill({ color: palette.sky })
-  layer.addChild(topSky)
+  // --- Enhanced vertical sky gradient (zenith → horizon) ---
+  // More intermediate steps & greater color distance for visible contrast.
+  // Zenith: deeper sky tone. Horizon: lighter, warmer tone.
+  const skyGradient = new Graphics()
+  skyGradient.label = "sky-gradient"
 
-  const horizonGlow = new Graphics()
-  horizonGlow.label = "skyHorizon"
-  horizonGlow.rect(0, horizonY, w, h - horizonY)
-  horizonGlow.fill({ color: palette.skyHorizon })
-  layer.addChild(horizonGlow)
+  // Zenith band (deep, saturated)
+  skyGradient.rect(0, 0, w, h * 0.2)
+  skyGradient.fill({ color: palette.sky, alpha: 1.0 })
+
+  // Upper-mid transition (medium depth)
+  skyGradient.rect(0, h * 0.2, w, h * 0.15)
+  skyGradient.fill({ color: palette.sky, alpha: 0.9 })
+
+  // Mid-sky transition (blending toward horizon)
+  skyGradient.rect(0, h * 0.35, w, h * 0.15)
+  skyGradient.fill({ color: palette.skyHorizon, alpha: 0.6 })
+
+  // Lower-sky warm transition (lighter)
+  skyGradient.rect(0, h * 0.5, w, h * 0.1)
+  skyGradient.fill({ color: palette.skyHorizon, alpha: 0.75 })
+
+  // Horizon band (warmest, lightest)
+  skyGradient.rect(0, horizonY, w, h - horizonY)
+  skyGradient.fill({ color: palette.skyHorizon, alpha: 1.0 })
+
+  layer.addChild(skyGradient)
+
+  // --- Cloud banks (2 dense strata: far & near) ---
+  // FLB pattern (gardenLayers.ts): every puff-ellipse of a bank is pathed
+  // into the SAME Graphics without an intermediate fill() — only ONE fill()
+  // call closes out the whole bank. That is what merges the overlapping
+  // ellipses into a single flat-shaded silhouette instead of visibly
+  // double-blended, bubble-like discs. Cloud tone is `lightenColor` off
+  // `skyHorizon` so clouds read distinctly brighter than the sky behind
+  // them (matching sky must never be used as the cloud fill — that was
+  // the bug: alpha-only softening of the dark sky token still reads dark).
+  const cloudColor = lightenColor(palette.skyHorizon, 0.62)
+
+  // Each bank's puffs share one bottom baseline (center.y = baseline - ry)
+  // so the bank silhouette gets a flat underside with a bumpy, domed top —
+  // the FLB cumulus read. 2 dense, large banks per stratum beat 3 thin ones.
+  const cloudPuffs = [
+    [-0.82, 1.0, 0.42],
+    [-0.35, 1.14, 0.53],
+    [0.22, 1.3, 0.6],
+    [0.78, 1.05, 0.46],
+    [1.2, 0.82, 0.36],
+  ] as const
+
+  // Far clouds: smaller, higher, subtler
+  const cloudsFar = new Graphics()
+  cloudsFar.label = "clouds-far"
+  const cloudFarAlpha = 0.78
+  const cloudFarBaselineY = h * 0.21
+  const cloudFarScale = 130
+  const farBankCenters = [460, 1420] as const
+  for (const cx of farBankCenters) {
+    for (const [dxRatio, rxRatio, ryRatio] of cloudPuffs) {
+      const rx = cloudFarScale * rxRatio
+      const ry = cloudFarScale * ryRatio
+      cloudsFar.ellipse(cx + dxRatio * cloudFarScale, cloudFarBaselineY - ry, rx, ry)
+    }
+  }
+  cloudsFar.fill({ color: cloudColor, alpha: cloudFarAlpha })
+  layer.addChild(cloudsFar)
+
+  // Near clouds: larger, lower, more prominent
+  const cloudsNear = new Graphics()
+  cloudsNear.label = "clouds-near"
+  const cloudNearAlpha = 0.88
+  const cloudNearBaselineY = h * 0.42
+  const cloudNearScale = 190
+  const nearBankCenters = [360, 1580] as const
+  for (const cx of nearBankCenters) {
+    for (const [dxRatio, rxRatio, ryRatio] of cloudPuffs) {
+      const rx = cloudNearScale * rxRatio
+      const ry = cloudNearScale * ryRatio
+      cloudsNear.ellipse(cx + dxRatio * cloudNearScale, cloudNearBaselineY - ry, rx, ry)
+    }
+  }
+  cloudsNear.fill({ color: cloudColor, alpha: cloudNearAlpha })
+  layer.addChild(cloudsNear)
+
+  // --- Horizon haze (bright alpha zone above jungle) ---
+  const horizonHaze = new Graphics()
+  horizonHaze.label = "horizon-haze"
+  horizonHaze.rect(0, horizonY - 80, w, 120)
+  horizonHaze.fill({ color: palette.skyHorizon, alpha: 0.4 })
+  layer.addChild(horizonHaze)
 
   return layer
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * Sun — circular orb with subtle glow falloff at horizon.
+ * Sun — core + 3 halo rings with alpha-falloff, no rays (per FLB soft glow).
+ *
+ * (WP-PY-V3: soft halos instead of hard rays, fix-runde-1)
  * ────────────────────────────────────────────────────────────────────── */
 const SUN_RADIUS = 80
-const SUN_GLOW_RADIUS = 150
+const SUN_INNER_HALO_RADIUS = 130
+const SUN_MIDDLE_HALO_RADIUS = 170
+const SUN_OUTER_HALO_RADIUS = 220
 
 export function buildSunLayer(palette: PyramidPalette): Container {
   const layer = new Container()
@@ -104,18 +209,40 @@ export function buildSunLayer(palette: PyramidPalette): Container {
   const sunX = w * 0.75
   const sunY = h * 0.55
 
-  const glow = new Graphics()
-  glow.label = "sunGlow"
-  glow.circle(sunX, sunY, SUN_GLOW_RADIUS)
-  glow.fill({ color: palette.torch, alpha: 0.15 })
-  layer.addChild(glow)
+  // --- Sun holder container for repositionability ---
+  const sunHolder = new Container()
+  sunHolder.label = "sun-holder"
+  sunHolder.position.set(sunX, sunY)
 
-  const sun = new Graphics()
-  sun.label = "sun"
-  sun.circle(sunX, sunY, SUN_RADIUS)
-  sun.fill({ color: palette.sun })
-  layer.addChild(sun)
+  // --- Outer halo (very soft falloff) ---
+  const outerHalo = new Graphics()
+  outerHalo.label = "sun-outer-halo"
+  outerHalo.circle(0, 0, SUN_OUTER_HALO_RADIUS)
+  outerHalo.fill({ color: palette.torch, alpha: 0.04 })
+  sunHolder.addChild(outerHalo)
 
+  // --- Middle halo (gentle) ---
+  const middleHalo = new Graphics()
+  middleHalo.label = "sun-middle-halo"
+  middleHalo.circle(0, 0, SUN_MIDDLE_HALO_RADIUS)
+  middleHalo.fill({ color: palette.torch, alpha: 0.1 })
+  sunHolder.addChild(middleHalo)
+
+  // --- Inner halo (brighter) ---
+  const innerHalo = new Graphics()
+  innerHalo.label = "sun-inner-halo"
+  innerHalo.circle(0, 0, SUN_INNER_HALO_RADIUS)
+  innerHalo.fill({ color: palette.torch, alpha: 0.22 })
+  sunHolder.addChild(innerHalo)
+
+  // --- Sun core ---
+  const sunDisc = new Graphics()
+  sunDisc.label = "sun-disc"
+  sunDisc.circle(0, 0, SUN_RADIUS)
+  sunDisc.fill({ color: palette.sun })
+  sunHolder.addChild(sunDisc)
+
+  layer.addChild(sunHolder)
   return layer
 }
 
