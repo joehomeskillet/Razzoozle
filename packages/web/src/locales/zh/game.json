@@ -544,5 +544,10 @@
       "sunbeam": "☀ 下次生长 +1",
       "fertilizer": "🌱 肥料"
     }
+  },
+  "pyramidPlayerStatus": {
+    "srSummary": "队伍 {{teamName}}。第 {{step}} 层，共 {{maxStep}} 层，排名 {{rank}}。",
+    "srSummaryNeutral": "第 {{step}} 层，共 {{maxStep}} 层，排名 {{rank}}。",
+    "stufenLabel": "层数"
   }
 }

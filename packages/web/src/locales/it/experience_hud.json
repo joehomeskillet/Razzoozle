@@ -70,5 +70,11 @@
     "ariaStage": "Pianta fiore stadio {{stage}}",
     "ariaGrowth": "Stadio di crescita {{stage}}",
     "growthDelta": "+{{count}} crescita"
+  },
+  "pyramidPresenter": {
+    "teamCard": {
+      "ariaLabel": "Team {{name}} — Scalino {{step}} di {{maxStep}}, rango {{rank}}",
+      "progressAria": "Progresso di scalata {{step}} di {{maxStep}}"
+    }
   }
 }

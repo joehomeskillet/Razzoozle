@@ -544,5 +544,10 @@
       "sunbeam": "☀ Next growth +1",
       "fertilizer": "🌱 Fertilizer"
     }
+  },
+  "pyramidPlayerStatus": {
+    "srSummary": "Team {{teamName}}. Step {{step}} out of {{maxStep}}, rank {{rank}}.",
+    "srSummaryNeutral": "Step {{step}} out of {{maxStep}}, rank {{rank}}.",
+    "stufenLabel": "Step"
   }
 }

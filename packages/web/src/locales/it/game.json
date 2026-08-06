@@ -544,5 +544,10 @@
       "sunbeam": "☀ Prossima crescita +1",
       "fertilizer": "🌱 Fertilizzante"
     }
+  },
+  "pyramidPlayerStatus": {
+    "srSummary": "Team {{teamName}}. Scalino {{step}} di {{maxStep}}, rango {{rank}}.",
+    "srSummaryNeutral": "Scalino {{step}} di {{maxStep}}, rango {{rank}}.",
+    "stufenLabel": "Scalino"
   }
 }
