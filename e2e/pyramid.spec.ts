@@ -13,6 +13,7 @@ import {
   selectQuizRow,
   setTeamModeAuto,
   startQuizAndReadPin,
+  waitForAnswerControl,
 } from "./helpers/flower-battle"
 import {
   getPyramidE2EIdentity,
@@ -40,7 +41,6 @@ async function setExperienceModePyramid(host: Page) {
 
 /** Host advance under pyramid paint-over (classic recap/responses or next-btn). */
 async function advanceToNext(host: Page, player1: Page, nextQType: string) {
-  const controlId = nextQType === "slider" ? "slider-input" : "answer-btn-0"
   for (let s = 0; s < 15; s++) {
     if (await host.getByTestId("round-recap").isVisible().catch(() => false)) {
       await host.getByTestId("recap-final-advance").click({ timeout: 2_000 }).catch(() => {})
@@ -53,9 +53,9 @@ async function advanceToNext(host: Page, player1: Page, nextQType: string) {
       await host.getByTestId("next-btn").click().catch(() => {})
     }
     await host.waitForTimeout(3_000)
-    if (await player1.getByTestId(controlId).isVisible().catch(() => false)) return
   }
-  await expect(player1.getByTestId(controlId)).toBeVisible({ timeout: 90_000 })
+  // Use full type-to-controlId mapping via flower-battle helper (handles all question types)
+  await waitForAnswerControl(player1, nextQType)
 }
 
 test.describe("Pyramid climb main flow (pyr-p6-d2)", () => {
