@@ -8,9 +8,19 @@
  *
  * Pattern source: deep-sea/rendering/trenchLayers.ts (builder-per-layer +
  * stable ordered-list idiom). Contract: docs/design/pyramid-wps/contracts/client-contract.md §3.
+ *
+ * Sprite hydration (pyr-p5-c): `createPyramidLayers` takes an optional
+ * `PyramidLayerAssets` map (loaded by `assets/loadPyramidSceneAssets.ts`).
+ * When a texture is supplied, an extra Sprite is mounted on top of the
+ * already-procedural layer; without it the layer is byte-for-byte what the
+ * builder module drew (Sprite-mit-prozeduralem-Fallback-Idiom, same
+ * contract as flower-battle's `gardenLayers.ts` LayerAssets). The frozen
+ * `buildPyramidLayer` / `buildGlyphDecorLayer` / `buildJungle*Layer`
+ * signatures (§3 Signatur-Freeze) are never touched — hydration only adds
+ * children to the Container each builder already returned.
  */
 
-import { Container, Graphics } from "pixi.js"
+import { Container, Graphics, Sprite, Texture } from "pixi.js"
 
 import type { PyramidPalette } from "./pyramidPalette"
 import { buildGlyphDecorLayer, buildPyramidLayer } from "./buildPyramidStructure"
@@ -136,9 +146,53 @@ export function buildPresenterHudLayer(): Container {
   return layer
 }
 
+/**
+ * Optional Sprite-hydration map for the structure/deco layers (pyr-p5-c).
+ * Every entry is optional; a missing entry leaves the builder's procedural
+ * `Graphics` output untouched (existing tests + the no-assets scene render
+ * stay exactly as before this WP).
+ */
+export interface PyramidLayerAssets {
+  /**
+   * Licensed glyph emblem (vendor/glyphs/quetzalcoatl-symbol-01.png) mounted
+   * as an extra centred Sprite on top of `buildGlyphDecorLayer`'s procedural
+   * triangle frieze — never replaces it.
+   */
+  glyphMotif?: Texture
+}
+
+/** Emblem sprite fit (longest side, logical px) and vertical anchor ratio. */
+const GLYPH_MOTIF_MAX_SIDE = 96
+const GLYPH_MOTIF_Y_RATIO = 0.14
+
+/**
+ * Mount the licensed glyph emblem on top of the procedural glyph-decor
+ * layer when a texture is supplied. No-op (layer stays exactly as
+ * `buildGlyphDecorLayer` drew it) when `texture` is undefined or empty —
+ * the Sprite-mit-prozeduralem-Fallback-Idiom.
+ */
+function hydrateGlyphDecorSprite(
+  layer: Container,
+  texture: Texture | undefined,
+): void {
+  if (!texture || texture.width <= 0 || texture.height <= 0) return
+  const sprite = new Sprite(texture)
+  sprite.label = "glyph-motif-sprite"
+  sprite.anchor.set(0.5, 0.5)
+  const scale = GLYPH_MOTIF_MAX_SIDE / Math.max(texture.width, texture.height)
+  sprite.scale.set(scale)
+  sprite.position.set(
+    PYRAMID_LOGICAL_WIDTH / 2,
+    PYRAMID_LOGICAL_HEIGHT * GLYPH_MOTIF_Y_RATIO,
+  )
+  sprite.alpha = 0.92
+  layer.addChild(sprite)
+}
+
 export function createPyramidLayers(
   palette: PyramidPalette,
   stepCount: number,
+  assets?: PyramidLayerAssets,
 ): PyramidLayerSet {
   const sky = buildSkyLayer(palette)
   const sun = buildSunLayer(palette)
@@ -146,6 +200,7 @@ export function createPyramidLayers(
   const jungleMid = buildJungleMidLayer(palette)
   const pyramid = buildPyramidLayer(palette, stepCount)
   const glyphDecor = buildGlyphDecorLayer(palette)
+  hydrateGlyphDecorSprite(glyphDecor, assets?.glyphMotif)
   const teamClimbers = buildTeamClimbersLayer()
   const jungleForeground = buildJungleForegroundLayer(palette)
   const particles = buildParticlesLayer()
