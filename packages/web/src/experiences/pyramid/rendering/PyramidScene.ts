@@ -21,6 +21,10 @@ import type {
 } from "@razzoozle/common/types/game/experience"
 
 import { fitLogicalViewport } from "../../_core/viewport"
+import {
+  resolveThemeTokenColor,
+  type ThemeColorResolver,
+} from "../../_core/color/resolveThemeColor"
 import { resolvePyramidPalette, type PyramidPalette } from "./pyramidPalette"
 import {
   createPyramidLayers,
@@ -37,6 +41,7 @@ export type { ClimberPose } from "./climberSlots"
 export interface CreatePyramidSceneOptions {
   /** Inject a fully resolved palette (tests); defaults to live theme tokens. */
   palette?: PyramidPalette
+  resolveColor?: ThemeColorResolver
   reducedMotion?: boolean
 }
 
@@ -91,6 +96,7 @@ export function createPyramidScene(
   options: CreatePyramidSceneOptions = {},
 ): PyramidScene {
   const palette = options.palette ?? resolvePyramidPalette()
+  const resolveColor = options.resolveColor ?? resolveThemeTokenColor
   const reducedMotion = options.reducedMotion ?? false
 
   const root = new Container()
@@ -115,7 +121,7 @@ export function createPyramidScene(
   root.position.set(letterbox.offsetX, letterbox.offsetY)
 
   // Climber slot manager
-  let climberManager = createClimberSlots(layers.teamClimbers, palette)
+  let climberManager = createClimberSlots(layers.teamClimbers, palette, resolveColor)
 
   let lastTeamIds: string[] = []
   let destroyed = false
@@ -174,7 +180,11 @@ export function createPyramidScene(
         }
 
         // Reinstantiate climber manager with new layers
-        climberManager = createClimberSlots(layers.teamClimbers, palette)
+        climberManager = createClimberSlots(
+          layers.teamClimbers,
+          palette,
+          resolveColor,
+        )
         lastStepCount = stepCount
       }
 
