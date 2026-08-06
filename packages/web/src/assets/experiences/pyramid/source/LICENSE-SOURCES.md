@@ -191,3 +191,35 @@ Integration into experience components pending design finalization and owner map
 
 
 > **13834267 (Aztec pyramids and statues): VERWORFEN** — pdftocairo-Bitmap-Wrapper, kein echtes Vektor (Owner-delegierter Entscheid 2026-08-06); Lizenz bleibt dokumentiert, Asset nicht importiert.
+
+---
+
+## Vendor PNG Assets — Jungle/Stone/Clouds/Fauna (WP vp-assets-py, 2026-08-06)
+
+Zusätzlich zu den Figuren/Glyphen (`vendor/figures/`, `vendor/glyphs/`) wurden
+folgende Vecteezy-Sets für die fehlenden Dschungel-/Ruinen-/Wetter-Motive der
+Pyramid-Szene beschafft. Alle Assets: EPS/SVG → Ghostscript+pdftocairo/rsvg-convert
+→ PNG, weißer/blauer Canvas-Hintergrund per Chroma-Key transparent gemacht
+(Ausnahme: die beiden Ornament-Bänder — die sind als gefüllte Streifen gedacht
+und bleiben absichtlich opak). Lizenz jeweils Vecteezy Standard/Pro License.
+
+| Vecteezy-ID | Titel | Datei(en) | URL |
+|---|---|---|---|
+| 39864205 | Set of palm trees in flat style. Tropical plant. | `vendor/jungle/palm-trees-01.png` | https://www.vecteezy.com/vector-art/39864205 |
+| 69962548 | Set of various green bushes and shrubs in flat style | `vendor/jungle/bushes-01.png` | https://www.vecteezy.com/vector-art/69962548 |
+| 69962550 | Flat style illustration of trees, bushes, and grass elements | `vendor/jungle/trees-grass-01.png` | https://www.vecteezy.com/vector-art/69962550 |
+| 73901099 | Colorful tropical monstera leaf icons set on clean background | `vendor/jungle/monstera-leaves-01.png` | https://www.vecteezy.com/vector-art/73901099 |
+| 60605998 | Green hanging ivy vines cartoon illustration | `vendor/jungle/liana-curtain-01.png` | https://www.vecteezy.com/vector-art/60605998 |
+| 77201049 | Stone and rock illustrations of pebbles, boulders, architectural landscape and game assets set element | `vendor/stone/boulders-01.png` | https://www.vecteezy.com/vector-art/77201049 |
+| 69259002 | Various stone shapes in cartoon style | `vendor/stone/stones-grey-01.png` | https://www.vecteezy.com/vector-art/69259002 |
+| 60808092 | Seamless native-inspired geometric border pattern in terracotta with diamond motifs | `vendor/stone/ornament-band-frieze-01.png` | https://www.vecteezy.com/vector-art/60808092 |
+| 94046 | Red And Orange Aztec Pattern | `vendor/stone/ornament-band-step-01.png` | https://www.vecteezy.com/vector-art/94046 |
+| 80926826 | cloudy cloud cartoon bundle set | `vendor/clouds/clouds-01.png` | https://www.vecteezy.com/vector-art/80926826 |
+| 78988564 | A green parrot with red beak and red tail | `vendor/fauna/parrot-perched-01.png` | https://www.vecteezy.com/vector-art/78988564 |
+| 58316480 | bird flat illustration for logo | `vendor/fauna/toucan-flat-01.png` | https://www.vecteezy.com/vector-art/58316480 |
+| 82187661 | A minimalist black silhouette of a monkey jumping through the air | `vendor/fauna/monkey-leap-01.png` | https://www.vecteezy.com/vector-art/82187661 |
+
+Rohmaterial (EPS/ZIP/SVG-Originale) liegt NICHT im Repo (siehe Rohmaterial-Regel
+oben) — nur die gerenderten, transparenten PNGs sind committed. Frame-Maps mit
+Motiv-Koordinaten je Sheet: `vendor/jungle/frame-map.md`, `vendor/stone/frame-map.md`,
+`vendor/clouds/frame-map.md`, `vendor/fauna/frame-map.md`.
