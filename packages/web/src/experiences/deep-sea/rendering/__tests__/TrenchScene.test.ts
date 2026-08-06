@@ -379,3 +379,45 @@ describe("createTrenchScene asset wiring (dsw-3)", () => {
     scene.destroy()
   })
 })
+
+describe("createTrenchScene asset wiring (dsw-3)", () => {
+  it("accepts optional assets and stores them (procedural fallback)", () => {
+    const { app } = fakeApp()
+    const mockAssets = {
+      fish: {},
+      sharks: {},
+      flora: {},
+      terrain: {},
+      decor: {},
+      texturesByAlias: {},
+      diagnostics: {
+        requiredAliases: [],
+        loadedAliases: [],
+        missingAliases: [],
+        failedUrls: [],
+      },
+      complete: true,
+    }
+
+    const scene = createTrenchScene(app, {
+      palette: TEST_PALETTE,
+      assets: mockAssets,
+    })
+
+    scene.updateSnapshot({ players: [player()], background: BACKGROUND })
+    expect(scene.getE2EIdentity().layerLabels).toEqual([...TRENCH_LAYER_LABELS])
+    scene.destroy()
+  })
+
+  it("renders procedurally when assets is undefined", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, {
+      palette: TEST_PALETTE,
+      assets: undefined,
+    })
+
+    scene.updateSnapshot({ players: [player()], background: BACKGROUND })
+    expect(fishLayer(scene).children).toHaveLength(1)
+    scene.destroy()
+  })
+})

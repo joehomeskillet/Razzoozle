@@ -20,8 +20,11 @@ function makeLoadedAssets(
   release: () => void = vi.fn(),
 ): DeepSeaSceneLoadedAssets {
   return {
-    layers: {},
-    creatures: {},
+    fish: {},
+    sharks: {},
+    flora: {},
+    terrain: {},
+    decor: {},
     texturesByAlias: {},
     diagnostics: {
       requiredAliases: [],
