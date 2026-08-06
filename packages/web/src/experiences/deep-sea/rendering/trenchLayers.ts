@@ -1,16 +1,24 @@
 /**
- * Ordered trench layers (Deep-Sea scene wave 3, Task 4).
+ * Ordered trench layers (Deep-Sea scene wave 3, Task 4; visual polish
+ * wave DS-V1, docs/design/visual-polish-wps.md).
  *
  * - Child order is the z-order contract tested by TrenchScene tests.
- * - Procedural Graphics placeholders only — no sprites/assets this wave.
- * - All colors are pulled from the resolved `DeepSeaPalette` (no hex literals).
+ * - Procedural Graphics only — no sprites/assets/textures/filters.
+ * - All colors are pulled from the resolved `DeepSeaPalette` (no hex
+ *   literals); tints/shades are derived locally via darken/lighten helpers.
+ * - Any positional irregularity (kelp sway, coral blade length, stone
+ *   scatter) is driven by `SeededRandom` with a fixed literal seed per
+ *   feature — deterministic across renders, never `Math.random`.
  *
  * Pattern source: flower-battle/rendering/gardenLayers.ts (builder-per-layer
- * + stable ordered-list idiom).
+ * + stable ordered-list idiom; bezier silhouette staffelung; alpha-falloff
+ * glow via stacked circles) and pyramid/rendering/buildPyramidStructure.ts
+ * (fixed-seed `createSeededRandom` for deterministic scatter).
  */
 
 import { Container, Graphics } from "pixi.js"
 
+import { createSeededRandom, type SeededRandom } from "../../_core/random"
 import type { DeepSeaPalette } from "./deepSeaPalette"
 
 /** Fixed logical trench viewport (design §3: 16:9 presenter canvas). */
@@ -46,70 +54,245 @@ export interface TrenchLayerSet {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * Water gradient — three stacked bands (top → mid → deep). A true Pixi
- * gradient fill is unnecessary for this wave's procedural placeholder.
+ * Color helpers — derive tints/shades from palette tokens only. Kept local
+ * (no shared export) to match the established per-file pattern used by
+ * gardenLayers.ts / GardenParticleController.
+ * ────────────────────────────────────────────────────────────────────── */
+function darkenColor(color: number, factor: number): number {
+  const red = Math.round(((color >> 16) & 0xff) * factor)
+  const green = Math.round(((color >> 8) & 0xff) * factor)
+  const blue = Math.round((color & 0xff) * factor)
+  return (red << 16) | (green << 8) | blue
+}
+
+function lightenColor(color: number, factor: number): number {
+  const red = Math.round(((color >> 16) & 0xff) + (255 - ((color >> 16) & 0xff)) * factor)
+  const green = Math.round(((color >> 8) & 0xff) + (255 - ((color >> 8) & 0xff)) * factor)
+  const blue = Math.round((color & 0xff) + (255 - (color & 0xff)) * factor)
+  return (red << 16) | (green << 8) | blue
+}
+
+/**
+ * Paint a soft vertical fade of `color` from `yTop` down to `yBottom`,
+ * anchored at the top and thinning out toward the bottom. Uses `steps`
+ * stacked translucent rects (no Pixi gradient fill, no filters) so the
+ * accumulated alpha reads as a smooth falloff instead of a hard edge.
+ * Callers paint zones back-to-front over a solid base fill so overlapping
+ * zones blend into one continuous multi-tone gradient.
+ */
+function paintSoftVerticalFade(
+  g: Graphics,
+  yTop: number,
+  yBottom: number,
+  width: number,
+  color: number,
+  steps: number,
+): void {
+  const totalH = yBottom - yTop
+  if (totalH <= 0 || steps <= 0) return
+  const alphaPerStep = 1 / steps
+  for (let i = 0; i < steps; i += 1) {
+    const h = totalH * (1 - i / steps)
+    g.rect(0, yTop, width, h)
+    g.fill({ color, alpha: alphaPerStep })
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * Water gradient — multi-stage vertical fade (top → mid → deep) built from
+ * overlapping stacked-alpha zones instead of three hard-edged bands.
  * ────────────────────────────────────────────────────────────────────── */
 export function buildWaterGradientLayer(palette: DeepSeaPalette): Container {
   const layer = new Container()
   layer.label = "layer-water-gradient"
   const w = TRENCH_LOGICAL_WIDTH
-  const bandH = TRENCH_LOGICAL_HEIGHT / 3
+  const h = TRENCH_LOGICAL_HEIGHT
 
-  const top = new Graphics()
-  top.label = "waterTop"
-  top.rect(0, 0, w, bandH)
-  top.fill({ color: palette.waterTop })
-  layer.addChild(top)
+  const g = new Graphics()
+  g.label = "waterGradient"
 
-  const mid = new Graphics()
-  mid.label = "waterMid"
-  mid.rect(0, bandH, w, bandH)
-  mid.fill({ color: palette.waterMid })
-  layer.addChild(mid)
+  // Solid deep base — every fade above resolves cleanly to the darkest
+  // tone at the trench floor no matter how many translucent zones stack.
+  g.rect(0, 0, w, h)
+  g.fill({ color: palette.waterDeep })
 
-  const deep = new Graphics()
-  deep.label = "waterDeep"
-  deep.rect(0, bandH * 2, w, bandH)
-  deep.fill({ color: palette.waterDeep })
-  layer.addChild(deep)
+  // Mid tone rises from the base and thins out by ~72% depth.
+  paintSoftVerticalFade(g, 0, h * 0.72, w, palette.waterMid, 7)
+  // Sunlit surface tone fades out earlier (~38% depth), overlapping the mid
+  // zone so the seam between the two never reads as a hard band edge.
+  paintSoftVerticalFade(g, 0, h * 0.38, w, palette.waterTop, 6)
 
+  layer.addChild(g)
   return layer
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * Light rays — four slanted translucent shafts falling from the surface.
+ * Light rays — slanted trapezoid shafts, each with a wide dim outer halo
+ * and a narrower brighter inner core (two brightness tiers = alpha
+ * falloff without a blur filter). Seeded jitter keeps the row organic.
  * ────────────────────────────────────────────────────────────────────── */
 const LIGHT_RAY_COUNT = 4
 const LIGHT_RAY_WIDTH = 90
 const LIGHT_RAY_SLANT = 140
 const LIGHT_RAY_DEPTH_RATIO = 0.7
-const LIGHT_RAY_ALPHA = 0.12
+const LIGHT_RAY_ALPHA_OUTER = 0.08
+const LIGHT_RAY_ALPHA_INNER = 0.2
+const LIGHT_RAY_SEED = 0x71ba5
+
+function drawRayTrapezoid(
+  layer: Container,
+  topX: number,
+  topWidth: number,
+  slant: number,
+  bottomY: number,
+  color: number,
+  alpha: number,
+  label: string,
+): void {
+  const ray = new Graphics()
+  ray.label = label
+  ray.moveTo(topX, 0)
+  ray.lineTo(topX + topWidth, 0)
+  ray.lineTo(topX + topWidth - slant, bottomY)
+  ray.lineTo(topX - slant, bottomY)
+  ray.closePath()
+  ray.fill({ color, alpha })
+  layer.addChild(ray)
+}
 
 export function buildLightRaysLayer(palette: DeepSeaPalette): Container {
   const layer = new Container()
   layer.label = "layer-light-rays"
   const w = TRENCH_LOGICAL_WIDTH
   const rayBottom = TRENCH_LOGICAL_HEIGHT * LIGHT_RAY_DEPTH_RATIO
+  const rng = createSeededRandom(LIGHT_RAY_SEED)
 
   for (let i = 0; i < LIGHT_RAY_COUNT; i += 1) {
-    const topX = w * (0.15 + i * 0.22)
-    const ray = new Graphics()
-    ray.label = `lightRay-${i}`
-    ray.moveTo(topX, 0)
-    ray.lineTo(topX + LIGHT_RAY_WIDTH, 0)
-    ray.lineTo(topX + LIGHT_RAY_WIDTH - LIGHT_RAY_SLANT, rayBottom)
-    ray.lineTo(topX - LIGHT_RAY_SLANT, rayBottom)
-    ray.closePath()
-    ray.fill({ color: palette.lightRay, alpha: LIGHT_RAY_ALPHA })
-    layer.addChild(ray)
+    const jitter = rng.range(-24, 24)
+    const scale = rng.range(0.85, 1.15)
+    const topX = w * (0.15 + i * 0.22) + jitter
+    const outerWidth = LIGHT_RAY_WIDTH * scale
+    const innerWidth = outerWidth * 0.5
+    const slant = LIGHT_RAY_SLANT * scale
+
+    drawRayTrapezoid(
+      layer,
+      topX,
+      outerWidth,
+      slant,
+      rayBottom,
+      palette.lightRay,
+      LIGHT_RAY_ALPHA_OUTER,
+      `lightRay-outer-${i}`,
+    )
+    drawRayTrapezoid(
+      layer,
+      topX + (outerWidth - innerWidth) / 2,
+      innerWidth,
+      slant * 0.6,
+      rayBottom * 0.8,
+      palette.lightRay,
+      LIGHT_RAY_ALPHA_INNER,
+      `lightRay-inner-${i}`,
+    )
   }
 
   return layer
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * Far rock — two silhouette ridges (far, lighter/behind; near, darker/front).
+ * Far rock — two silhouette ridges with organic bezier edges (far, lighter/
+ * behind; near, darker/front), plus seafloor decor (sand wave, stone
+ * scatter, starfish/shell landmarks) riding the near ridge's bottom edge.
  * ────────────────────────────────────────────────────────────────────── */
+const SEAFLOOR_SEED = 0x5ea1f0
+
+function drawStarfish(layer: Container, cx: number, cy: number, color: number): void {
+  const g = new Graphics()
+  g.label = `seafloor-starfish-${Math.round(cx)}`
+  const outerR = 11
+  const innerR = 4.5
+  const points = 5
+  for (let i = 0; i <= points * 2; i += 1) {
+    const r = i % 2 === 0 ? outerR : innerR
+    const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2
+    const x = cx + Math.cos(a) * r
+    const y = cy + Math.sin(a) * r
+    if (i === 0) g.moveTo(x, y)
+    else g.lineTo(x, y)
+  }
+  g.closePath()
+  g.fill({ color, alpha: 0.55 })
+  layer.addChild(g)
+}
+
+function drawShell(layer: Container, cx: number, cy: number, color: number): void {
+  const g = new Graphics()
+  g.label = `seafloor-shell-${Math.round(cx)}`
+  const shellW = 16
+  const shellH = 10
+  g.moveTo(cx - shellW / 2, cy)
+  g.bezierCurveTo(cx - shellW / 2, cy - shellH, cx + shellW / 2, cy - shellH, cx + shellW / 2, cy)
+  g.bezierCurveTo(cx + shellW / 4, cy + shellH * 0.3, cx - shellW / 4, cy + shellH * 0.3, cx - shellW / 2, cy)
+  g.closePath()
+  g.fill({ color, alpha: 0.5 })
+  // Fluting ribs — darker tone of the same fill, low alpha (rule: contours
+  // are a tint of the fill, never a black outline).
+  for (let i = -1; i <= 1; i += 1) {
+    g.moveTo(cx, cy - shellH * 0.85)
+    g.lineTo(cx + i * (shellW * 0.28), cy - shellH * 0.1)
+  }
+  g.stroke({ color: darkenColor(color, 0.55), width: 1, alpha: 0.4 })
+  layer.addChild(g)
+}
+
+function paintSeafloorDecor(layer: Container, palette: DeepSeaPalette): void {
+  const w = TRENCH_LOGICAL_WIDTH
+  const h = TRENCH_LOGICAL_HEIGHT
+  const rng = createSeededRandom(SEAFLOOR_SEED)
+  const sandColor = lightenColor(palette.rockFar, 0.4)
+  const stoneColor = darkenColor(palette.rock, 0.25)
+
+  // Sand wave line — a shallow bezier ribbon riding just above the rock
+  // silhouette's bottom edge.
+  const sand = new Graphics()
+  sand.label = "seafloor-sand"
+  const sandTop = h * 0.955
+  sand.moveTo(0, h)
+  sand.lineTo(0, sandTop)
+  sand.bezierCurveTo(w * 0.15, sandTop - 10, w * 0.3, sandTop + 12, w * 0.5, sandTop - 6)
+  sand.bezierCurveTo(w * 0.7, sandTop - 18, w * 0.85, sandTop + 8, w, sandTop - 4)
+  sand.lineTo(w, h)
+  sand.closePath()
+  sand.fill({ color: sandColor, alpha: 0.9 })
+  layer.addChild(sand)
+
+  // Stone scatter resting on the sand line.
+  const stones = new Graphics()
+  stones.label = "seafloor-stones"
+  const stoneCount = 14
+  for (let i = 0; i < stoneCount; i += 1) {
+    const x = (w / stoneCount) * i + rng.range(-24, 24)
+    const y = h * rng.range(0.965, 0.99)
+    const r = rng.range(3, 7)
+    stones.ellipse(x, y, r * 1.4, r)
+    stones.fill({ color: stoneColor, alpha: 0.7 })
+  }
+  layer.addChild(stones)
+
+  // Vereinzelte Seestern-/Muschel-Formen — sparse fixed landmarks.
+  const shellSpots: ReadonlyArray<readonly [number, number, "star" | "shell"]> = [
+    [0.12, 0.975, "star"],
+    [0.4, 0.98, "shell"],
+    [0.68, 0.972, "star"],
+    [0.88, 0.982, "shell"],
+  ]
+  for (const [fx, fy, kind] of shellSpots) {
+    if (kind === "star") drawStarfish(layer, w * fx, h * fy, palette.bioGlow)
+    else drawShell(layer, w * fx, h * fy, palette.accentCyan)
+  }
+}
+
 export function buildFarRockLayer(palette: DeepSeaPalette): Container {
   const layer = new Container()
   layer.label = "layer-far-rock"
@@ -119,12 +302,10 @@ export function buildFarRockLayer(palette: DeepSeaPalette): Container {
   const rockFar = new Graphics()
   rockFar.label = "rockFar"
   rockFar.moveTo(0, h)
-  rockFar.lineTo(0, h * 0.82)
-  rockFar.lineTo(w * 0.18, h * 0.74)
-  rockFar.lineTo(w * 0.4, h * 0.86)
-  rockFar.lineTo(w * 0.62, h * 0.72)
-  rockFar.lineTo(w * 0.84, h * 0.82)
-  rockFar.lineTo(w, h * 0.76)
+  rockFar.lineTo(0, h * 0.84)
+  rockFar.bezierCurveTo(w * 0.14, h * 0.7, w * 0.28, h * 0.88, w * 0.42, h * 0.76)
+  rockFar.bezierCurveTo(w * 0.56, h * 0.64, w * 0.7, h * 0.86, w * 0.86, h * 0.74)
+  rockFar.lineTo(w, h * 0.8)
   rockFar.lineTo(w, h)
   rockFar.closePath()
   rockFar.fill({ color: palette.rockFar, alpha: 0.85 })
@@ -133,22 +314,25 @@ export function buildFarRockLayer(palette: DeepSeaPalette): Container {
   const rock = new Graphics()
   rock.label = "rock"
   rock.moveTo(0, h)
-  rock.lineTo(0, h * 0.92)
-  rock.lineTo(w * 0.22, h * 0.86)
-  rock.lineTo(w * 0.46, h * 0.95)
-  rock.lineTo(w * 0.68, h * 0.84)
-  rock.lineTo(w * 0.88, h * 0.93)
-  rock.lineTo(w, h * 0.88)
+  rock.lineTo(0, h * 0.93)
+  rock.bezierCurveTo(w * 0.16, h * 0.82, w * 0.3, h * 0.97, w * 0.46, h * 0.88)
+  rock.bezierCurveTo(w * 0.62, h * 0.78, w * 0.76, h * 0.96, w * 0.9, h * 0.86)
+  rock.lineTo(w, h * 0.9)
   rock.lineTo(w, h)
   rock.closePath()
   rock.fill({ color: palette.rock })
   layer.addChild(rock)
 
+  // Boden decor lives inside this layer (frozen layer contract: no new
+  // labels) so it reads as trench-floor detail well below the fish lanes.
+  paintSeafloorDecor(layer, palette)
+
   return layer
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * Bio decor — six bioluminescent glow dots along the rock line.
+ * Bio decor — bioluminescent glow dots (alpha-falloff halo), kelp stalk
+ * groups (bezier, seeded sway) and coral fans (seeded blade length).
  * ────────────────────────────────────────────────────────────────────── */
 const BIO_DECOR_SPOTS: ReadonlyArray<readonly [number, number, number]> = [
   [0.08, 0.9, 5],
@@ -159,19 +343,135 @@ const BIO_DECOR_SPOTS: ReadonlyArray<readonly [number, number, number]> = [
   [0.9, 0.87, 4],
 ]
 
+function drawBioGlow(layer: Container, x: number, y: number, r: number, color: number, label: string): void {
+  const g = new Graphics()
+  g.label = label
+  // Alpha-falloff halo — three concentric circles, no blur filter.
+  g.circle(x, y, r * 2.4)
+  g.fill({ color, alpha: 0.12 })
+  g.circle(x, y, r * 1.5)
+  g.fill({ color, alpha: 0.28 })
+  g.circle(x, y, r)
+  g.fill({ color, alpha: 0.85 })
+  layer.addChild(g)
+}
+
+const KELP_SEED = 0xbe1900
+interface KelpGroupSpot {
+  readonly x: number
+  readonly baseY: number
+  readonly count: number
+}
+const KELP_GROUPS: readonly KelpGroupSpot[] = [
+  { x: 0.06, baseY: 0.94, count: 3 },
+  { x: 0.32, baseY: 0.95, count: 2 },
+  { x: 0.78, baseY: 0.93, count: 3 },
+]
+
+function drawKelpStalk(
+  layer: Container,
+  x: number,
+  baseY: number,
+  height: number,
+  segments: number,
+  stemColor: number,
+  tipGlowColor: number,
+  rng: SeededRandom,
+): void {
+  const g = new Graphics()
+  g.label = `kelp-${Math.round(x)}-${Math.round(baseY)}`
+  const segLen = height / segments
+  let cx = x
+  let cy = baseY
+  g.moveTo(cx, cy)
+  for (let s = 0; s < segments; s += 1) {
+    const sway = rng.range(-18, 18)
+    const nx = x + sway * (s + 1) * 0.4
+    const ny = baseY - segLen * (s + 1)
+    const c1x = cx + rng.range(-10, 10)
+    const c1y = cy - segLen * 0.5
+    g.bezierCurveTo(c1x, c1y, nx, ny + segLen * 0.3, nx, ny)
+    cx = nx
+    cy = ny
+  }
+  g.stroke({ color: stemColor, width: 4, alpha: 0.8 })
+  // Faint bioluminescent frond-tip glow.
+  g.circle(cx, cy, 5)
+  g.fill({ color: tipGlowColor, alpha: 0.5 })
+  layer.addChild(g)
+}
+
+function paintKelpGroups(layer: Container, palette: DeepSeaPalette): void {
+  const w = TRENCH_LOGICAL_WIDTH
+  const h = TRENCH_LOGICAL_HEIGHT
+  const rng = createSeededRandom(KELP_SEED)
+  const stemColor = darkenColor(palette.bioGlow, 0.35)
+  for (const group of KELP_GROUPS) {
+    const baseX = w * group.x
+    const baseY = h * group.baseY
+    for (let i = 0; i < group.count; i += 1) {
+      const stalkHeight = rng.range(110, 190)
+      const segments = rng.rangeInt(3, 5)
+      const x = baseX + rng.range(-26, 26) + i * rng.range(14, 26)
+      drawKelpStalk(layer, x, baseY, stalkHeight, segments, stemColor, palette.bioGlow, rng)
+    }
+  }
+}
+
+const CORAL_SEED = 0xc0a1f0
+const CORAL_SPOTS: ReadonlyArray<readonly [number, number, 0 | 1]> = [
+  [0.2, 0.965, 0],
+  [0.5, 0.97, 1],
+  [0.85, 0.96, 0],
+]
+
+function drawCoralFan(layer: Container, x: number, y: number, color: number, rng: SeededRandom): void {
+  const g = new Graphics()
+  g.label = `coral-fan-${Math.round(x)}`
+  const bladeCount = 5
+  const spread = Math.PI * 0.55
+  const startAngle = -Math.PI / 2 - spread / 2
+  const bladeHalfWidth = 0.11
+  for (let i = 0; i < bladeCount; i += 1) {
+    const a = startAngle + (spread / (bladeCount - 1)) * i
+    const len = rng.range(26, 40)
+    const tipX = x + Math.cos(a) * len * 1.08
+    const tipY = y + Math.sin(a) * len * 1.08
+    g.moveTo(x, y)
+    g.lineTo(x + Math.cos(a - bladeHalfWidth) * len, y + Math.sin(a - bladeHalfWidth) * len)
+    g.lineTo(tipX, tipY)
+    g.lineTo(x + Math.cos(a + bladeHalfWidth) * len, y + Math.sin(a + bladeHalfWidth) * len)
+    g.closePath()
+    g.fill({ color, alpha: 0.5 })
+  }
+  // Holdfast nub — darker tint of the same fill, no black outline.
+  g.circle(x, y, 6)
+  g.fill({ color: darkenColor(color, 0.5), alpha: 0.7 })
+  layer.addChild(g)
+}
+
+function paintCoralFans(layer: Container, palette: DeepSeaPalette): void {
+  const w = TRENCH_LOGICAL_WIDTH
+  const h = TRENCH_LOGICAL_HEIGHT
+  const rng = createSeededRandom(CORAL_SEED)
+  const colors: readonly [number, number] = [palette.accentViolet, palette.accentCyan]
+  for (const [fx, fy, colorIdx] of CORAL_SPOTS) {
+    drawCoralFan(layer, w * fx, h * fy, colors[colorIdx], rng)
+  }
+}
+
 export function buildBioDecorLayer(palette: DeepSeaPalette): Container {
   const layer = new Container()
   layer.label = "layer-bio-decor"
   const w = TRENCH_LOGICAL_WIDTH
   const h = TRENCH_LOGICAL_HEIGHT
 
+  paintKelpGroups(layer, palette)
+  paintCoralFans(layer, palette)
+
   for (let i = 0; i < BIO_DECOR_SPOTS.length; i += 1) {
     const [fx, fy, r] = BIO_DECOR_SPOTS[i]!
-    const glow = new Graphics()
-    glow.label = `bioGlow-${i}`
-    glow.circle(w * fx, h * fy, r)
-    glow.fill({ color: palette.bioGlow, alpha: 0.8 })
-    layer.addChild(glow)
+    drawBioGlow(layer, w * fx, h * fy, r, palette.bioGlow, `bioGlow-${i}`)
   }
 
   return layer
