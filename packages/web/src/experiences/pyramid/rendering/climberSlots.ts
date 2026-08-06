@@ -1,4 +1,4 @@
-import { Container, Graphics, Text } from "pixi.js"
+import { Container, Graphics, Text, Texture } from "pixi.js"
 import type { TextStyleOptions } from "pixi.js"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 
@@ -7,6 +7,7 @@ import {
   type ThemeColorResolver,
 } from "../../_core/color/resolveThemeColor"
 import type { PyramidPalette } from "./pyramidPalette"
+import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
 
 const TEAM_TINT_TOKENS = [
   "--team-red",
@@ -66,12 +67,16 @@ export function createClimberSlots(
   parent: Container,
   palette: PyramidPalette,
   resolveColor: ThemeColorResolver = resolveThemeTokenColor,
+  sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>,
 ): {
   reconcile(teamIds: ReadonlyArray<{ teamId: string; name: string }>): void
   get(teamId: string): ClimberSlot | undefined
   all(): ReadonlyArray<ClimberSlot>
   destroy(): void
 } {
+  // Suppress unused parameter — future W-3 will use sheets for ClimberView rendering
+  void sheets
+
   const slotsByTeam = new Map<string, ClimberSlotInternal>()
   let orderedSlots: ClimberSlotInternal[] = []
 
