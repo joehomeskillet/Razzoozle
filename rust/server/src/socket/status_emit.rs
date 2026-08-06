@@ -291,9 +291,7 @@ fn default_payload_for_mode(mode: ExperienceMode, game: &Game) -> ExperiencePayl
         ExperienceMode::PyramidClimb => {
             ExperiencePayload::Pyramid(PyramidPayload { team_steps: vec![] })
         }
-        ExperienceMode::DeepSeaEscape => {
-            deep_sea_display::build_deep_sea_payload_from_game(game)
-        }
+        ExperienceMode::DeepSeaEscape => deep_sea_display::build_deep_sea_payload_from_game(game),
         ExperienceMode::FlowerBattle => {
             flower_battle_display::build_flower_battle_payload_from_game(game)
         }
