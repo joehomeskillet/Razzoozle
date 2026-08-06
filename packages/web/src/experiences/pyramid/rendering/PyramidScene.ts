@@ -14,6 +14,7 @@
  */
 
 import { Container } from "pixi.js"
+import type { Texture } from "pixi.js"
 
 import type {
   PyramidBackground,
@@ -35,9 +36,28 @@ import {
 } from "./pyramidLayers"
 import { createClimberSlots, type ClimberPose } from "./climberSlots"
 import { terraceYForStep, laneXForTeamSlot } from "./stepMath"
-import type { PyramidSceneLoadedAssets } from "../assets/loadPyramidSceneAssets"
+import type { PyramidSceneLoadedAssets, PyramidFigureTextures } from "../assets/loadPyramidSceneAssets"
+import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
 
 export type { ClimberPose } from "./climberSlots"
+
+/**
+ * Translate PyramidFigureTextures (loader output) to PyramidFigureAssetAlias map
+ * for ClimberView consumption. Maps loader field names to asset alias keys.
+ */
+function translateFigureTextures(
+  figures: PyramidFigureTextures | undefined,
+): Partial<Record<PyramidFigureAssetAlias, Texture>> | undefined {
+  if (!figures) return undefined
+
+  const result: Partial<Record<PyramidFigureAssetAlias, Texture>> = {}
+
+  if (figures.climberPose) result.figur_climber_pose = figures.climberPose
+  if (figures.chiefDancer) result.figur_chief_dancer = figures.chiefDancer
+  if (figures.rainDancer) result.figur_rain_dancer = figures.rainDancer
+
+  return Object.keys(result).length > 0 ? result : undefined
+}
 
 export interface CreatePyramidSceneOptions {
   /** Inject a fully resolved palette (tests); defaults to live theme tokens. */
@@ -128,7 +148,7 @@ export function createPyramidScene(
     layers.teamClimbers,
     palette,
     resolveColor,
-    options.assets?.figures,
+    translateFigureTextures(options.assets?.figures),
   )
 
   let lastTeamIds: string[] = []
@@ -192,7 +212,7 @@ export function createPyramidScene(
           layers.teamClimbers,
           palette,
           resolveColor,
-          options.assets?.figures,
+          translateFigureTextures(options.assets?.figures),
         )
         lastStepCount = stepCount
       }
