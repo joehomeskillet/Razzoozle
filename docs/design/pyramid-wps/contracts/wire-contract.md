@@ -8,7 +8,8 @@ Design: `docs/design/pyramid-maya-design.md` §2.
 ## 1. Rust-Typen (pyr-p1-a; Datei `rust/protocol/src/experience.rs`)
 
 Ersetzt den `TeamStep`-Stub (heute `experience.rs:81-85`, konsumiert nur vom
-Stub-Arm `status_emit.rs:291-292` — Consumer-Freiheit bestätigt pyr-p0-a).
+Stub-Arm `rust/server/src/socket/status_emit.rs:291-293` — Consumer-Freiheit
+bestätigt pyr-p0-a).
 `PyramidPayload` heute: `experience.rs:630-632`; Enum-Variante `:618`.
 Muster-Nachbar (Race-Form, gemerged): `DeepSeaPlayerState` `:94-115`,
 `DeepSeaBackground` `:121-127`, `DEEP_SEA_RECIPE_VERSION` `:129-130`.
@@ -97,7 +98,7 @@ Fenster-Gate, Einhängung:
 - **Korrektheit je Spieler:** `game.engine.result_for(&client_id)` (Muster `deep_sea_display.rs:68-75`).
 - **Team-Aggregation:** Gruppierung über `Player.team_id`; `score` = Summe `points`, `member_count` = Mitglieder mit diesem `team_id`; kanonischen Team-Ranking-Helfer nutzen falls pyr-p0-a einen benennt, sonst lokal `sort_by(score desc, team_id asc)` — NICHT das Player-Leaderboard-Duplikat-Muster.
 - **Seed:** `game.flower_battle_seed.to_string()` — WP-#939A-Präzedenz, persistierter Session-CSPRNG-Seed, NICHT `game_id` (exakt wie `deep_sea_display.rs:78-85` inkl. Kommentar).
-- **Einhängung:** Pyramid-Arm `status_emit.rs:291-292` ersetzt durch `pyramid_display::build_pyramid_payload_from_game(game)` (DeepSea-Vorbild: `status_emit.rs:294`). Envelope/Transport unberührt.
+- **Einhängung:** Pyramid-Arm `rust/server/src/socket/status_emit.rs:291-293` ersetzt durch `pyramid_display::build_pyramid_payload_from_game(game)` (DeepSea-Vorbild: `:294`). Envelope/Transport unberührt.
 - **Regressions-Anker:** Test `pyramid_and_deep_sea_preserve_post_reveal_resolution` (`status_emit.rs:1400`) muss weiter grün sein bzw. wird auf die Race-Form angepasst (Erwartung: Pyramid-Arm liefert jetzt echte Daten).
 
 ## 4. JSON-Beispiele (Serde-Shape-Tests, pyr-p1-c)

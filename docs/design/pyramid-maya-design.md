@@ -48,7 +48,7 @@ Emit über die fertige Emit-Generik (`ExperienceTransition`-Envelope,
   (`protocol/src/experience.rs:630-632`, `TeamStep{team_id,step,delta}`
   Zeilen 81-85, Enum-Variante :618 — Anker nach Welle-2-Merge) wird nur in
   `default_payload_for_mode()` mit `vec![]` gebaut
-  (`status_emit.rs:291-292`) — toter Wire-Stub analog dem inzwischen
+  (`rust/server/src/socket/status_emit.rs:291-293`) — toter Wire-Stub analog dem inzwischen
   ersetzten `ChaseState` (DeepSea-Race-Form ist GEMERGED:
   `game_flow/deep_sea_display.rs` = 1:1-Vorbild für den Pyramid-Builder).
   Im Payload-WP verifizieren, dass `TeamStep` client- und snapshot-seitig

@@ -5,10 +5,12 @@ Extraktions-Karten (Client-Referenz §5, Engine-Referenz §3) unter der neuen
 Bedingung: **drei Konsumenten** (Flower Battle, Tiefsee-Fischrennen,
 Maya-Pyramide). Design: `docs/design/pyramid-maya-design.md`.
 
-Stand der Abhängigkeiten bei Planung (2026-08-06): CORE-1..3
-(`_core/{viewport,random,color}`) gemerged (verifiziert: Verzeichnisse
-existieren); CORE-4 (`_core/pixi-host/`) in Arbeit (Tiefsee-Szenen-Welle 3);
-DeepSea-Payload-Welle 2 (Rust Race-Form) in Arbeit; CORE-5/6 offen.
+Stand der Abhängigkeiten (aktualisiert 2026-08-06, agy-Review): CORE-1..3
+(`_core/{viewport,random,color}`) auf main gemerged (verifiziert);
+**DeepSea-Payload-Welle 2 GEMERGED** (`game_flow/deep_sea_display.rs` live
+auf main — Builder-Vorbild für pyr-p1-b, Voraussetzung von pyr-p0-a erfüllt);
+CORE-4 `ExperienceCanvasHost` auf `feat/deep-sea-scene` integriert (noch
+nicht auf main); CORE-5/6 offen. Details: §5.0.
 
 ## 1. Rust — Neubewertung bei drei Spielen
 
@@ -148,6 +150,15 @@ Commit-Prefix) und einen copy-paste-fertigen „DISPATCH-PROMPT"-Block
 **Wave-0-Contracts fertig ausformuliert** (Implementer entwerfen nichts):
 `docs/design/pyramid-wps/contracts/{wire,client,core7-atmosphere}-contract.md`.
 
+### 5.0 Externe Artefakte aus der Tiefsee-Welle (agy-Finding 1)
+
+| Artefakt (konkret) | Quelle/Status 2026-08-06 | blockierte Pyramid-WPs |
+|---|---|---|
+| **DeepSea-Payload-Welle 2** — `rust/server/src/socket/manager/game_flow/deep_sea_display.rs` (Builder, pure Core `project_players` :21-47, `in_post_reveal_window` :51-60, Seed-Verfahren :78-85) | **GEMERGED auf main ✓** | pyr-p0-a + pyr-p1-b: Voraussetzung ERFÜLLT — Audit/Builder prüfen gegen Live-Code |
+| **CORE-4** — `packages/web/src/experiences/_core/pixi-host/ExperienceCanvasHost.tsx` (+ `experience-pixi.types.ts`, `index.ts`) | integriert auf Branch `feat/deep-sea-scene` (verifiziert im ds-tokens-Worktree), **noch nicht auf main** | pyr-p3-e (Canvas-Mount) und damit Batch L5/Gate G1 — erst nach main-Merge der Tiefsee-Szenen-Welle 3 |
+| **CORE-5** — `_core/svg-bake/` (`bakeSvgForPixi` + `targetRasterSize` mit Token-Map/Budget als Parameter) | offen; kommt aus der Tiefsee-Asset-Phase ODER pyr-p5-b baut es (bedingtes WP) | pyr-p5-c, pyr-p5-d, pyr-p5-e (über pyr-p5-b) |
+| **CORE-6** — Capture-Harness-Generalisierung (`scripts/assets/capture-plant-baseline.mjs` → `EXPERIENCE_CAPTURE_*`-Envs, Preview-Muster `garden-preview.html`/`deep-sea-preview.html`) | offen; aus Tiefsee ODER pyr-p3-f generalisiert ihn (bedingt) | pyr-p3-f (nur der CORE-6-Anteil; Preview selbst ist unblockiert) |
+
 | WP-ID | Issue | Welle | Agent (fest) | Fallback | Effort | Abhängigkeiten |
 |---|---|---|---|---|---|---|
 | pyr-p0-a | #1223 | P0 | codex-gpt5 | codex-gpt5-spark | medium | DeepSea-Welle 2 gemerged (✓ ist gemerged) |
@@ -165,18 +176,18 @@ Commit-Prefix) und einen copy-paste-fertigen „DISPATCH-PROMPT"-Block
 | pyr-p3-b | #1235 | P3 | or-qwen3-next | zen-coder | low | pyr-p0-c |
 | pyr-p3-c | #1236 | P3 | cursor-gpt5 | grok-build | high | pyr-p3-a/b, pyr-p0-c |
 | pyr-p3-d | #1237 | P3 | grok-build | cline-coder | medium | pyr-p3-c |
-| pyr-p3-e | #1238 | P3 | cline-coder | minimax-code | medium | CORE-4, pyr-p3-c, pyr-p2-c |
-| pyr-p3-f | #1239 | P3 | antigravity-agy | codex-gpt5 | medium | pyr-p3-c/e (Gerüst früher) |
+| pyr-p3-e | #1238 | P3 | cline-coder | minimax-code | medium | **extern: CORE-4 auf main (§5.0)**, pyr-p3-c, pyr-p2-c |
+| pyr-p3-f | #1239 | P3 | antigravity-agy | codex-gpt5 | medium | pyr-p3-c/e (Gerüst früher); extern bedingt: CORE-6 (§5.0) |
 | pyr-p4-a | #1240 | P4 | codex-gpt5 | codex-gpt5-spark | medium | — (nach Gate G1) |
 | pyr-p4-b | #1241 | P4 | cursor-gpt5 | grok-build | medium | pyr-p4-a |
 | pyr-p4-c | #1242 | P4 | grok-build | cline-coder | medium | pyr-p4-a/b |
 | pyr-p4-d | #1243 | P4 | cline-coder | minimax-code | medium | pyr-p4-a/b, pyr-p3-c |
 | pyr-p4-e | #1244 | P4 | nim-coder | ali-coder | low | pyr-p4-b/d |
 | pyr-p5-a | #1245 | P5 | grok-build | codex-gpt5 | medium | — (jederzeit) |
-| pyr-p5-b | #1246 | P5 | codex-gpt5 | codex-gpt5-spark | medium | — (vor P5-C/D/E) |
-| pyr-p5-c | #1247 | P5 | cline-coder | minimax-code | medium | pyr-p5-a/b, pyr-p3-a |
-| pyr-p5-d | #1248 | P5 | cursor-gpt5 | grok-build | medium | pyr-p5-a/b, pyr-p3-c |
-| pyr-p5-e | #1249 | P5 | or-coder-free | zen-coder | low | pyr-p5-a/b, pyr-p3-a |
+| pyr-p5-b | #1246 | P5 | codex-gpt5 | codex-gpt5-spark | medium | — (vor P5-C/D/E); **entfällt, falls Tiefsee CORE-5 liefert (§5.0)** |
+| pyr-p5-c | #1247 | P5 | cline-coder | minimax-code | medium | extern: CORE-5 (via pyr-p5-b, §5.0); pyr-p5-a, pyr-p3-a |
+| pyr-p5-d | #1248 | P5 | cursor-gpt5 | grok-build | medium | extern: CORE-5 (via pyr-p5-b, §5.0); pyr-p5-a, pyr-p3-c |
+| pyr-p5-e | #1249 | P5 | or-coder-free | zen-coder | low | extern: CORE-5 (via pyr-p5-b, §5.0); pyr-p5-a, pyr-p3-a |
 | pyr-p6-a | #1250 | P6 | cline-coder | minimax-code | low | pyr-p2-c/d, pyr-p3-e |
 | pyr-p6-b | #1251 | P6 | cursor-gpt5 | grok-build | medium | Gate G1, pyr-p1-d, pyr-p2-d |
 | pyr-p6-c | #1252 | P6 | codex-gpt5 | codex-gpt5-spark | low | pyr-p3-e, pyr-p2-c |
@@ -188,17 +199,17 @@ vollständiger Contract-Spec — ein Split erzeugte nur Leerlauf).
 
 ### 5.1 Launch-Reihenfolge (jeder Batch = EINE Dispatch-Nachricht)
 
-| Batch | WPs (parallel) | blockiert-durch | Gate danach |
-|---|---|---|---|
-| L1 | pyr-p0-a, pyr-p0-b, pyr-p2-a, pyr-p5-a, pyr-p5-b (5) | — | p0-a-GO für Stub-Ersatz |
-| L2 | pyr-p0-c, pyr-p1-a, pyr-p2-b, pyr-p2-d, pyr-p3-b (5) | L1 (p0-a-GO; p2-b←p2-a; p2-d←p0-b) | Contract-Freeze bestätigt |
-| L3 | pyr-p1-b, pyr-p1-d, pyr-p2-c, pyr-p3-a (4) | L2 (p1-a gemerged) | — |
-| L4 | pyr-p1-c, pyr-p3-c, pyr-p3-f-Gerüst (3) | L3 | — |
-| L5 | pyr-p3-d, pyr-p3-e, pyr-p3-f-Finish (3) | pyr-p3-c; CORE-4 gemerged | **G1: Owner-Beweisbild** — 4 Teams auf unterschiedlichen Stufen, 1920×1080, Crop |
-| L6 | pyr-p4-a, pyr-p4-b, pyr-p5-c, pyr-p5-e (4) | G1; p5-c/e ← p5-a/b + p3-a | — |
-| L7 | pyr-p4-c, pyr-p4-d, pyr-p5-d, pyr-p6-c (4) | pyr-p4-a/b; p5-d ← p3-c | **G2: Owner-Crop** — echte Sprites + getintete Kletterer |
-| L8 | pyr-p4-e, pyr-p6-a, pyr-p6-b (3) | pyr-p4-d; G1 (Presenter-Gate für p6-b) | — |
-| L9 | pyr-p6-d (1 — Abschluss-Gate, begründete Ausnahme: strikt sequenziell nach allem) | L8 komplett | **G3: E2E grün** (2 Läufe flaky-frei) |
+| Batch | WPs (parallel) | blockiert-durch (intern) | extern blockiert-durch (§5.0) | Gate danach |
+|---|---|---|---|---|
+| L1 | pyr-p0-a, pyr-p0-b, pyr-p2-a, pyr-p5-a, pyr-p5-b (5) | — | Welle 2 ✓ erfüllt (p0-a prüft Live-Code); p5-b entfällt, falls Tiefsee CORE-5 vorher liefert | p0-a-GO für Stub-Ersatz |
+| L2 | pyr-p0-c, pyr-p1-a, pyr-p2-b, pyr-p2-d, pyr-p3-b (5) | L1 (p0-a-GO; p2-b←p2-a; p2-d←p0-b) | — | Contract-Freeze bestätigt |
+| L3 | pyr-p1-b, pyr-p1-d, pyr-p2-c, pyr-p3-a (4) | L2 (p1-a gemerged) | — | — |
+| L4 | pyr-p1-c, pyr-p3-c, pyr-p3-f-Gerüst (3) | L3 | p3-f-CORE-6-Anteil: nur falls Tiefsee ihn nicht liefert | — |
+| L5 | pyr-p3-d, pyr-p3-e, pyr-p3-f-Finish (3) | pyr-p3-c | **CORE-4 `ExperienceCanvasHost` auf main** (heute `feat/deep-sea-scene` — Tiefsee-Szenen-Welle 3 muss vorher mergen) | **G1: Owner-Beweisbild** — 4 Teams auf unterschiedlichen Stufen, 1920×1080, Crop |
+| L6 | pyr-p4-a, pyr-p4-b, pyr-p5-c, pyr-p5-e (4) | G1; p5-c/e ← p5-a + p3-a | CORE-5 `_core/svg-bake` (aus Tiefsee-Asset-Welle ODER pyr-p5-b) | — |
+| L7 | pyr-p4-c, pyr-p4-d, pyr-p5-d, pyr-p6-c (4) | pyr-p4-a/b; p5-d ← p3-c | CORE-5 (wie L6) | **G2: Owner-Crop** — echte Sprites + getintete Kletterer |
+| L8 | pyr-p4-e, pyr-p6-a, pyr-p6-b (3) | pyr-p4-d; G1 (Presenter-Gate für p6-b) | — | — |
+| L9 | pyr-p6-d (1 — Abschluss-Gate, begründete Ausnahme: strikt sequenziell nach allem) | L8 komplett | — | **G3: E2E grün** (2 Läufe flaky-frei) |
 
 ### 5.2 Review-/Judge-Matrix (cross-vendor zum Worker-Mix, Judge-Regel 2026-07-05)
 
