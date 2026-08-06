@@ -84,16 +84,47 @@ pub struct TeamStep {
     pub delta: i32,
 }
 
-/// Chase meter for DeepSeaEscape. No extra fields.
+/// Per-player race state for the DeepSea fish race
+/// (docs/design/tiefsee-fischrennen-design.md §2). Content-free: no
+/// question/answer/solution data. `last_correct` is only ever set in
+/// post-reveal broadcasts — reveal discipline is enforced server-side.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
-pub struct ChaseState {
-    pub distance: f64,
-    pub level: i32,
-    pub level_count: i32,
-    pub correct_ratio: f64,
+pub struct DeepSeaPlayerState {
+    /// Reconnect-stable identity (`Player.client_id`), never the socket id.
+    pub player_id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub avatar: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub team_id: Option<String>,
+    /// 1-based rank in canonical standings order (points desc, username asc).
+    pub rank: i32,
+    pub score: i32,
+    pub streak: i32,
+    /// Whether this player has an answer in for the current question (pre-reveal safe).
+    pub answered: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub last_correct: Option<bool>,
+    /// 0..=1, score normalized to the current leader (leader = 1.0).
+    pub progress: f64,
 }
+
+/// Deterministic trench-decor recipe input (FLB background pattern).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct DeepSeaBackground {
+    pub seed: String,
+    pub recipe_version: i32,
+}
+
+/// Bump when the client-side trench recipe changes incompatibly.
+pub const DEEP_SEA_RECIPE_VERSION: i32 = 1;
 
 // ============================================================================
 // FlowerBattle domain contract (WP #927)
@@ -600,12 +631,13 @@ pub struct PyramidPayload {
     pub team_steps: Vec<TeamStep>,
 }
 
-/// DeepSeaEscape payload body.
+/// DeepSeaEscape payload body — fish race projection (stateless per emit).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct DeepSeaPayload {
-    pub chase: ChaseState,
+    pub players: Vec<DeepSeaPlayerState>,
+    pub background: DeepSeaBackground,
 }
 
 #[cfg(test)]
@@ -939,24 +971,6 @@ mod tests {
         assert!(serde_json::from_value::<TargetVotePayload>(missing).is_err());
     }
 
-    #[test]
-    fn deep_sea_payload_shape() {
-        let p = ExperiencePayload::DeepSea(DeepSeaPayload {
-            chase: ChaseState {
-                distance: 0.42,
-                level: 1,
-                level_count: 5,
-                correct_ratio: 0.8,
-            },
-        });
-        let v = serde_json::to_value(&p).unwrap();
-        assert_eq!(v["mode"], "deepSea");
-        assert_eq!(v["data"]["chase"]["distance"], 0.42);
-        assert_eq!(v["data"]["chase"]["level"], 1);
-        assert_eq!(v["data"]["chase"]["levelCount"], 5);
-        assert_eq!(v["data"]["chase"]["correctRatio"], 0.8);
-    }
-
     // -------------------------------------------------------------------------
     // WP-FLB-21A / #999 — S2C power-up event envelopes (golden serde)
     // -------------------------------------------------------------------------
@@ -1279,5 +1293,54 @@ mod tests {
         assert!(v.get("voteId").is_none());
         let back: PowerupVoteAck = serde_json::from_value(v).unwrap();
         assert_eq!(back, ack);
+    }
+
+    #[test]
+    fn deep_sea_payload_wire_shape() {
+        let payload = ExperiencePayload::DeepSea(DeepSeaPayload {
+            players: vec![DeepSeaPlayerState {
+                player_id: "c1".into(),
+                name: "Ada".into(),
+                avatar: None,
+                team_id: Some("red".into()),
+                rank: 1,
+                score: 300,
+                streak: 2,
+                answered: true,
+                last_correct: Some(true),
+                progress: 1.0,
+            }],
+            background: DeepSeaBackground {
+                seed: "12345".into(),
+                recipe_version: DEEP_SEA_RECIPE_VERSION,
+            },
+        });
+        let value = serde_json::to_value(&payload).unwrap();
+        assert_eq!(value["mode"], "deepSea");
+        let p = &value["data"]["players"][0];
+        assert_eq!(p["playerId"], "c1");
+        assert_eq!(p["teamId"], "red");
+        assert_eq!(p["lastCorrect"], true);
+        assert_eq!(p["progress"], 1.0);
+        assert!(p.get("avatar").is_none(), "None options must be omitted");
+        assert_eq!(value["data"]["background"]["recipeVersion"], 1);
+    }
+
+    #[test]
+    fn deep_sea_pre_reveal_omits_last_correct() {
+        let state = DeepSeaPlayerState {
+            player_id: "c1".into(),
+            name: "Ada".into(),
+            avatar: None,
+            team_id: None,
+            rank: 1,
+            score: 0,
+            streak: 0,
+            answered: false,
+            last_correct: None,
+            progress: 0.0,
+        };
+        let value = serde_json::to_value(&state).unwrap();
+        assert!(value.get("lastCorrect").is_none());
     }
 }

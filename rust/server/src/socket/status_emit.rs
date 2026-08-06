@@ -25,8 +25,8 @@ use crate::state::{get_now_ms, Game};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::experience::{
-    ChaseState, DeepSeaPayload, ExperiencePayload, ExperiencePhase, ExperienceTransition,
-    PyramidPayload,
+    DeepSeaBackground, DeepSeaPayload, DEEP_SEA_RECIPE_VERSION, ExperiencePayload,
+    ExperiencePhase, ExperienceTransition, PyramidPayload,
 };
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::status::GameStatus;
@@ -294,11 +294,10 @@ fn default_payload_for_mode(mode: ExperienceMode, game: &Game) -> ExperiencePayl
             ExperiencePayload::Pyramid(PyramidPayload { team_steps: vec![] })
         }
         ExperienceMode::DeepSeaEscape => ExperiencePayload::DeepSea(DeepSeaPayload {
-            chase: ChaseState {
-                distance: 0.0,
-                level: 0,
-                level_count: 0,
-                correct_ratio: 0.0,
+            players: vec![],
+            background: DeepSeaBackground {
+                seed: game.flower_battle_seed.to_string(),
+                recipe_version: DEEP_SEA_RECIPE_VERSION,
             },
         }),
         ExperienceMode::FlowerBattle => {
