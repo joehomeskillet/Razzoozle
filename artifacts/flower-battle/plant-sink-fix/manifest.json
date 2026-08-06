@@ -1,0 +1,801 @@
+{
+  "capturedAt": "2026-08-06T07:12:55.350Z",
+  "commitSha": "3b0b46b7e2c98da946dcc912d9224e8592697fc7",
+  "playwrightVersion": "1.61.1",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "records": [
+    {
+      "teams": 2,
+      "stage": 0,
+      "url": "http://127.0.0.1:41203/garden-preview.html?teams=2&stage=0",
+      "fileName": "teams-2-stage-00.png",
+      "diag": {
+        "teams": 2,
+        "stage": 0,
+        "reducedMotion": false,
+        "loaded": 57,
+        "sprites": 26,
+        "missing": 0,
+        "failed": 0,
+        "hudMounted": 0,
+        "anchorsInside": true,
+        "plantsInside": true,
+        "diagnosticStages": [
+          1,
+          2,
+          5,
+          8,
+          10
+        ],
+        "usedSpriteAliases": [
+          "bg_sky_day",
+          "bg_sun_glow",
+          "bg_cloud_01",
+          "bg_cloud_02",
+          "bg_cloud_03",
+          "bg_cloud_04",
+          "bg_hill_back_01",
+          "bg_bush_back_01",
+          "env_grass_base",
+          "env_grass_detail_01",
+          "env_grass_detail_02",
+          "env_grass_detail_03",
+          "env_grass_detail_04",
+          "env_grass_detail_05",
+          "env_grass_detail_06",
+          "env_mushroom_01",
+          "bg_tree_02",
+          "bg_tree_03",
+          "bg_tree_04",
+          "bg_tree_05",
+          "bg_tree_06",
+          "bg_tree_mid_01",
+          "env_fence_white",
+          "env_foreground_bush_01",
+          "env_foreground_leaf_left",
+          "env_foreground_leaf_right"
+        ]
+      },
+      "renderer": {
+        "rendererConfirmed": true,
+        "perPlant": [
+          {
+            "teamName": "Violett",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Blau",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          }
+        ]
+      }
+    },
+    {
+      "teams": 4,
+      "stage": 0,
+      "url": "http://127.0.0.1:41203/garden-preview.html?teams=4&stage=0",
+      "fileName": "teams-4-stage-00.png",
+      "diag": {
+        "teams": 4,
+        "stage": 0,
+        "reducedMotion": false,
+        "loaded": 57,
+        "sprites": 26,
+        "missing": 0,
+        "failed": 0,
+        "hudMounted": 0,
+        "anchorsInside": true,
+        "plantsInside": true,
+        "diagnosticStages": [
+          1,
+          2,
+          5,
+          8,
+          10
+        ],
+        "usedSpriteAliases": [
+          "bg_sky_day",
+          "bg_sun_glow",
+          "bg_cloud_01",
+          "bg_cloud_02",
+          "bg_cloud_03",
+          "bg_cloud_04",
+          "bg_hill_back_01",
+          "bg_bush_back_01",
+          "env_grass_base",
+          "env_grass_detail_01",
+          "env_grass_detail_02",
+          "env_grass_detail_03",
+          "env_grass_detail_04",
+          "env_grass_detail_05",
+          "env_grass_detail_06",
+          "env_mushroom_01",
+          "bg_tree_02",
+          "bg_tree_03",
+          "bg_tree_04",
+          "bg_tree_05",
+          "bg_tree_06",
+          "bg_tree_mid_01",
+          "env_fence_white",
+          "env_foreground_bush_01",
+          "env_foreground_leaf_left",
+          "env_foreground_leaf_right"
+        ]
+      },
+      "renderer": {
+        "rendererConfirmed": true,
+        "perPlant": [
+          {
+            "teamName": "Violett",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Blau",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Orange",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Grün",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          }
+        ]
+      }
+    },
+    {
+      "teams": 2,
+      "stage": 2,
+      "url": "http://127.0.0.1:41203/garden-preview.html?teams=2&stage=2",
+      "fileName": "teams-2-stage-02.png",
+      "diag": {
+        "teams": 2,
+        "stage": 2,
+        "reducedMotion": false,
+        "loaded": 57,
+        "sprites": 26,
+        "missing": 0,
+        "failed": 0,
+        "hudMounted": 0,
+        "anchorsInside": true,
+        "plantsInside": true,
+        "diagnosticStages": [
+          1,
+          2,
+          5,
+          8,
+          10
+        ],
+        "usedSpriteAliases": [
+          "bg_sky_day",
+          "bg_sun_glow",
+          "bg_cloud_01",
+          "bg_cloud_02",
+          "bg_cloud_03",
+          "bg_cloud_04",
+          "bg_hill_back_01",
+          "bg_bush_back_01",
+          "env_grass_base",
+          "env_grass_detail_01",
+          "env_grass_detail_02",
+          "env_grass_detail_03",
+          "env_grass_detail_04",
+          "env_grass_detail_05",
+          "env_grass_detail_06",
+          "env_mushroom_01",
+          "bg_tree_02",
+          "bg_tree_03",
+          "bg_tree_04",
+          "bg_tree_05",
+          "bg_tree_06",
+          "bg_tree_mid_01",
+          "env_fence_white",
+          "env_foreground_bush_01",
+          "env_foreground_leaf_left",
+          "env_foreground_leaf_right"
+        ]
+      },
+      "renderer": {
+        "rendererConfirmed": true,
+        "perPlant": [
+          {
+            "teamName": "Violett",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Blau",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          }
+        ]
+      }
+    },
+    {
+      "teams": 4,
+      "stage": 2,
+      "url": "http://127.0.0.1:41203/garden-preview.html?teams=4&stage=2",
+      "fileName": "teams-4-stage-02.png",
+      "diag": {
+        "teams": 4,
+        "stage": 2,
+        "reducedMotion": false,
+        "loaded": 57,
+        "sprites": 26,
+        "missing": 0,
+        "failed": 0,
+        "hudMounted": 0,
+        "anchorsInside": true,
+        "plantsInside": true,
+        "diagnosticStages": [
+          1,
+          2,
+          5,
+          8,
+          10
+        ],
+        "usedSpriteAliases": [
+          "bg_sky_day",
+          "bg_sun_glow",
+          "bg_cloud_01",
+          "bg_cloud_02",
+          "bg_cloud_03",
+          "bg_cloud_04",
+          "bg_hill_back_01",
+          "bg_bush_back_01",
+          "env_grass_base",
+          "env_grass_detail_01",
+          "env_grass_detail_02",
+          "env_grass_detail_03",
+          "env_grass_detail_04",
+          "env_grass_detail_05",
+          "env_grass_detail_06",
+          "env_mushroom_01",
+          "bg_tree_02",
+          "bg_tree_03",
+          "bg_tree_04",
+          "bg_tree_05",
+          "bg_tree_06",
+          "bg_tree_mid_01",
+          "env_fence_white",
+          "env_foreground_bush_01",
+          "env_foreground_leaf_left",
+          "env_foreground_leaf_right"
+        ]
+      },
+      "renderer": {
+        "rendererConfirmed": true,
+        "perPlant": [
+          {
+            "teamName": "Violett",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Blau",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Orange",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Grün",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          }
+        ]
+      }
+    },
+    {
+      "teams": 2,
+      "stage": 5,
+      "url": "http://127.0.0.1:41203/garden-preview.html?teams=2&stage=5",
+      "fileName": "teams-2-stage-05.png",
+      "diag": {
+        "teams": 2,
+        "stage": 5,
+        "reducedMotion": false,
+        "loaded": 57,
+        "sprites": 26,
+        "missing": 0,
+        "failed": 0,
+        "hudMounted": 0,
+        "anchorsInside": true,
+        "plantsInside": true,
+        "diagnosticStages": [
+          1,
+          2,
+          5,
+          8,
+          10
+        ],
+        "usedSpriteAliases": [
+          "bg_sky_day",
+          "bg_sun_glow",
+          "bg_cloud_01",
+          "bg_cloud_02",
+          "bg_cloud_03",
+          "bg_cloud_04",
+          "bg_hill_back_01",
+          "bg_bush_back_01",
+          "env_grass_base",
+          "env_grass_detail_01",
+          "env_grass_detail_02",
+          "env_grass_detail_03",
+          "env_grass_detail_04",
+          "env_grass_detail_05",
+          "env_grass_detail_06",
+          "env_mushroom_01",
+          "bg_tree_02",
+          "bg_tree_03",
+          "bg_tree_04",
+          "bg_tree_05",
+          "bg_tree_06",
+          "bg_tree_mid_01",
+          "env_fence_white",
+          "env_foreground_bush_01",
+          "env_foreground_leaf_left",
+          "env_foreground_leaf_right"
+        ]
+      },
+      "renderer": {
+        "rendererConfirmed": true,
+        "perPlant": [
+          {
+            "teamName": "Violett",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Blau",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          }
+        ]
+      }
+    },
+    {
+      "teams": 4,
+      "stage": 5,
+      "url": "http://127.0.0.1:41203/garden-preview.html?teams=4&stage=5",
+      "fileName": "teams-4-stage-05.png",
+      "diag": {
+        "teams": 4,
+        "stage": 5,
+        "reducedMotion": false,
+        "loaded": 57,
+        "sprites": 26,
+        "missing": 0,
+        "failed": 0,
+        "hudMounted": 0,
+        "anchorsInside": true,
+        "plantsInside": true,
+        "diagnosticStages": [
+          1,
+          2,
+          5,
+          8,
+          10
+        ],
+        "usedSpriteAliases": [
+          "bg_sky_day",
+          "bg_sun_glow",
+          "bg_cloud_01",
+          "bg_cloud_02",
+          "bg_cloud_03",
+          "bg_cloud_04",
+          "bg_hill_back_01",
+          "bg_bush_back_01",
+          "env_grass_base",
+          "env_grass_detail_01",
+          "env_grass_detail_02",
+          "env_grass_detail_03",
+          "env_grass_detail_04",
+          "env_grass_detail_05",
+          "env_grass_detail_06",
+          "env_mushroom_01",
+          "bg_tree_02",
+          "bg_tree_03",
+          "bg_tree_04",
+          "bg_tree_05",
+          "bg_tree_06",
+          "bg_tree_mid_01",
+          "env_fence_white",
+          "env_foreground_bush_01",
+          "env_foreground_leaf_left",
+          "env_foreground_leaf_right"
+        ]
+      },
+      "renderer": {
+        "rendererConfirmed": true,
+        "perPlant": [
+          {
+            "teamName": "Violett",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Blau",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Orange",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Grün",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          }
+        ]
+      }
+    },
+    {
+      "teams": 2,
+      "stage": 7,
+      "url": "http://127.0.0.1:41203/garden-preview.html?teams=2&stage=7",
+      "fileName": "teams-2-stage-07.png",
+      "diag": {
+        "teams": 2,
+        "stage": 7,
+        "reducedMotion": false,
+        "loaded": 57,
+        "sprites": 26,
+        "missing": 0,
+        "failed": 0,
+        "hudMounted": 0,
+        "anchorsInside": true,
+        "plantsInside": true,
+        "diagnosticStages": [
+          1,
+          2,
+          5,
+          8,
+          10
+        ],
+        "usedSpriteAliases": [
+          "bg_sky_day",
+          "bg_sun_glow",
+          "bg_cloud_01",
+          "bg_cloud_02",
+          "bg_cloud_03",
+          "bg_cloud_04",
+          "bg_hill_back_01",
+          "bg_bush_back_01",
+          "env_grass_base",
+          "env_grass_detail_01",
+          "env_grass_detail_02",
+          "env_grass_detail_03",
+          "env_grass_detail_04",
+          "env_grass_detail_05",
+          "env_grass_detail_06",
+          "env_mushroom_01",
+          "bg_tree_02",
+          "bg_tree_03",
+          "bg_tree_04",
+          "bg_tree_05",
+          "bg_tree_06",
+          "bg_tree_mid_01",
+          "env_fence_white",
+          "env_foreground_bush_01",
+          "env_foreground_leaf_left",
+          "env_foreground_leaf_right"
+        ]
+      },
+      "renderer": {
+        "rendererConfirmed": true,
+        "perPlant": [
+          {
+            "teamName": "Violett",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Blau",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          }
+        ]
+      }
+    },
+    {
+      "teams": 4,
+      "stage": 7,
+      "url": "http://127.0.0.1:41203/garden-preview.html?teams=4&stage=7",
+      "fileName": "teams-4-stage-07.png",
+      "diag": {
+        "teams": 4,
+        "stage": 7,
+        "reducedMotion": false,
+        "loaded": 57,
+        "sprites": 26,
+        "missing": 0,
+        "failed": 0,
+        "hudMounted": 0,
+        "anchorsInside": true,
+        "plantsInside": true,
+        "diagnosticStages": [
+          1,
+          2,
+          5,
+          8,
+          10
+        ],
+        "usedSpriteAliases": [
+          "bg_sky_day",
+          "bg_sun_glow",
+          "bg_cloud_01",
+          "bg_cloud_02",
+          "bg_cloud_03",
+          "bg_cloud_04",
+          "bg_hill_back_01",
+          "bg_bush_back_01",
+          "env_grass_base",
+          "env_grass_detail_01",
+          "env_grass_detail_02",
+          "env_grass_detail_03",
+          "env_grass_detail_04",
+          "env_grass_detail_05",
+          "env_grass_detail_06",
+          "env_mushroom_01",
+          "bg_tree_02",
+          "bg_tree_03",
+          "bg_tree_04",
+          "bg_tree_05",
+          "bg_tree_06",
+          "bg_tree_mid_01",
+          "env_fence_white",
+          "env_foreground_bush_01",
+          "env_foreground_leaf_left",
+          "env_foreground_leaf_right"
+        ]
+      },
+      "renderer": {
+        "rendererConfirmed": true,
+        "perPlant": [
+          {
+            "teamName": "Violett",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Blau",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Orange",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Grün",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          }
+        ]
+      }
+    },
+    {
+      "teams": 2,
+      "stage": 10,
+      "url": "http://127.0.0.1:41203/garden-preview.html?teams=2&stage=10",
+      "fileName": "teams-2-stage-10.png",
+      "diag": {
+        "teams": 2,
+        "stage": 10,
+        "reducedMotion": false,
+        "loaded": 57,
+        "sprites": 26,
+        "missing": 0,
+        "failed": 0,
+        "hudMounted": 0,
+        "anchorsInside": true,
+        "plantsInside": true,
+        "diagnosticStages": [
+          1,
+          2,
+          5,
+          8,
+          10
+        ],
+        "usedSpriteAliases": [
+          "bg_sky_day",
+          "bg_sun_glow",
+          "bg_cloud_01",
+          "bg_cloud_02",
+          "bg_cloud_03",
+          "bg_cloud_04",
+          "bg_hill_back_01",
+          "bg_bush_back_01",
+          "env_grass_base",
+          "env_grass_detail_01",
+          "env_grass_detail_02",
+          "env_grass_detail_03",
+          "env_grass_detail_04",
+          "env_grass_detail_05",
+          "env_grass_detail_06",
+          "env_mushroom_01",
+          "bg_tree_02",
+          "bg_tree_03",
+          "bg_tree_04",
+          "bg_tree_05",
+          "bg_tree_06",
+          "bg_tree_mid_01",
+          "env_fence_white",
+          "env_foreground_bush_01",
+          "env_foreground_leaf_left",
+          "env_foreground_leaf_right"
+        ]
+      },
+      "renderer": {
+        "rendererConfirmed": true,
+        "perPlant": [
+          {
+            "teamName": "Violett",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Blau",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          }
+        ]
+      }
+    },
+    {
+      "teams": 4,
+      "stage": 10,
+      "url": "http://127.0.0.1:41203/garden-preview.html?teams=4&stage=10",
+      "fileName": "teams-4-stage-10.png",
+      "diag": {
+        "teams": 4,
+        "stage": 10,
+        "reducedMotion": false,
+        "loaded": 57,
+        "sprites": 26,
+        "missing": 0,
+        "failed": 0,
+        "hudMounted": 0,
+        "anchorsInside": true,
+        "plantsInside": true,
+        "diagnosticStages": [
+          1,
+          2,
+          5,
+          8,
+          10
+        ],
+        "usedSpriteAliases": [
+          "bg_sky_day",
+          "bg_sun_glow",
+          "bg_cloud_01",
+          "bg_cloud_02",
+          "bg_cloud_03",
+          "bg_cloud_04",
+          "bg_hill_back_01",
+          "bg_bush_back_01",
+          "env_grass_base",
+          "env_grass_detail_01",
+          "env_grass_detail_02",
+          "env_grass_detail_03",
+          "env_grass_detail_04",
+          "env_grass_detail_05",
+          "env_grass_detail_06",
+          "env_mushroom_01",
+          "bg_tree_02",
+          "bg_tree_03",
+          "bg_tree_04",
+          "bg_tree_05",
+          "bg_tree_06",
+          "bg_tree_mid_01",
+          "env_fence_white",
+          "env_foreground_bush_01",
+          "env_foreground_leaf_left",
+          "env_foreground_leaf_right"
+        ]
+      },
+      "renderer": {
+        "rendererConfirmed": true,
+        "perPlant": [
+          {
+            "teamName": "Violett",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Blau",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Orange",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          },
+          {
+            "teamName": "Grün",
+            "hasAssetPlantSprite": false,
+            "hasDummyStemGraphics": false,
+            "hasSkeletonStem": true,
+            "hasSkeletonBlooms": true
+          }
+        ]
+      }
+    }
+  ]
+}

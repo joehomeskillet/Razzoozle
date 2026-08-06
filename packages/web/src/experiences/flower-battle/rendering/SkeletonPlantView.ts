@@ -55,21 +55,24 @@ export function potFootOffset(maxHeight: number = DEFAULT_MAX_HEIGHT): number {
   return POT_INSERTION_PX + maxHeight * POT_WIDTH_RATIO * POT_HEIGHT_RATIO
 }
 
-// Owner-calibrated: mature stem sinks clearly into the pot body (~85% of
-// pot height) so it reads as planted deep IN the pot, not perched on the rim.
-// Young/short stems still rely on the height cap below so bloom/leaves clear.
-const PLANT_SINK_FRAC = 0.85
+// Owner-calibrated: mature stem sinks moderately into the pot (~35% of pot
+// height) so a visible stem segment stays above the rim. The stem's lower end
+// remains hidden behind the pot (z-order contract) while the upper part reads
+// as rooted IN the pot, not floating on the rim (owner report 2026-08-06).
+// Young/short stems rely on the height cap below so they don't sink out of sight.
+const PLANT_SINK_FRAC = 0.35
 // Cap sink at this fraction of the plant's OWN current skeleton height so a
-// short stage 0-2 stem still clears the rim (mature sink can exceed young
-// plant height). Raised to 0.5 under owner "stängel weiter runter" request;
-// still well under 1.0 so leaves/bloom stay visible. Render-checked 0-10.
-const PLANT_SINK_HEIGHT_CAP_FRAC = 0.5
+// short stage 0-2 stem keeps a visible stem segment above the pot rim. Reduced
+// from 0.5 under owner report to ensure the stem always shows above the rim
+// while the base remains occluded. Render-checked 0-10.
+const PLANT_SINK_HEIGHT_CAP_FRAC = 0.20
 
 /** Pixi-y offset (from the shared plant/plot anchor) the stem/leaf/bloom
- *  group's own local origin sinks to -- roughly half the pot's body height
- *  below the rim (see `PLANT_SINK_FRAC`), applied as a pure `.position.y` on
- *  those Graphics so it never touches the skeleton's own y-values (leaf/
- *  bloom sizing stays derived from the true, unshifted stem length). */
+ *  group's own local origin sinks to -- a conservative fraction of the pot's
+ *  body height below the rim (see `PLANT_SINK_FRAC`), applied as a pure
+ *  `.position.y` on those Graphics so it never touches the skeleton's own
+ *  y-values (leaf/bloom sizing stays derived from the true, unshifted stem
+ *  length). */
 export function plantSinkOffset(maxHeight: number = DEFAULT_MAX_HEIGHT): number {
   return POT_INSERTION_PX + maxHeight * POT_WIDTH_RATIO * POT_HEIGHT_RATIO * PLANT_SINK_FRAC
 }
@@ -548,14 +551,13 @@ export class SkeletonPlantView {
       this.currentGrowth,
     )
     // Sink the whole foliage group (stem/leaves/bloom) so its base visibly
-    // disappears INTO the pot instead of resting on the rim (owner: "blume
-    // weiter nach unten") -- a pure render-position shift, so it doesn't
-    // touch the skeleton's own y-values (leaf heightFrac, bloom stemLength
-    // radius etc. all still derive from the true, unshifted skeleton). Capped
-    // at a fraction of the plant's OWN current height (not just the mature
-    // target) so a young/short stem's bloom/leaves always clear the rim
-    // instead of sinking entirely out of sight (checked stages 0-10; blooms
-    // don't exist below stage 5, so the cap matters most for stem+leaves).
+    // disappears INTO the pot while keeping a visible stem segment above the rim.
+    // This is a pure render-position shift, so it doesn't touch the skeleton's
+    // own y-values (leaf heightFrac, bloom stemLength radius etc. all still
+    // derive from the true, unshifted skeleton). Capped at a fraction of the
+    // plant's OWN current height so young/short stems keep visible stem above
+    // the rim (checked stages 0-10; blooms don't exist below stage 5, so the
+    // cap matters most for stem+leaves). Invariant: stem bottom > pot rim top.
     const sinkY = Math.min(plantSinkOffset(this.maxHeight), skeleton.height * PLANT_SINK_HEIGHT_CAP_FRAC)
     this.backLeavesGfx.position.set(0, sinkY)
     this.stemGfx.position.set(0, sinkY)
