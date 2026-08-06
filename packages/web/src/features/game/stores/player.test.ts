@@ -1,6 +1,11 @@
-// Focused unit tests for Flower Battle player-status store wiring (WP-946-C1).
+// Focused unit tests for Flower Battle player-status store wiring (WP-946-C1)
+// and PyramidClimb teamSteps LWW wiring (WP-pyr-p6-b2).
 import { afterEach, describe, expect, it } from "vitest"
 import type { FlowerBattlePlayerStatus } from "@razzoozle/common/types/game/socket"
+import type {
+  ExperienceTransition,
+  PyramidTeamState,
+} from "@razzoozle/common/types/game/experience"
 import { usePlayerStore } from "./player"
 
 const GAME_A = "game-a"
@@ -21,6 +26,40 @@ function makeStatus(
     victoryResolved: false,
     winnerTeamIds: [],
     isWinner: false,
+    ...overrides,
+  }
+}
+
+function makeTeamState(overrides: Partial<PyramidTeamState> = {}): PyramidTeamState {
+  return {
+    teamId: "team-red",
+    name: "Rot",
+    rank: 1,
+    score: 300,
+    step: 3,
+    delta: 0,
+    answeredCount: 1,
+    memberCount: 2,
+    ...overrides,
+  }
+}
+
+function makeTransition(
+  overrides: Partial<ExperienceTransition> = {},
+): ExperienceTransition {
+  return {
+    mode: "pyramidClimb",
+    phase: "question",
+    phaseStartedAtServerMs: 0,
+    revision: 1,
+    payload: {
+      mode: "pyramidClimb",
+      data: {
+        teamSteps: [makeTeamState()],
+        stepCount: 9,
+        background: { seed: "1", recipeVersion: 1 },
+      },
+    },
     ...overrides,
   }
 }
@@ -361,5 +400,133 @@ describe("usePlayerStore flowerBattlePlayerStatus (WP-946-C1)", () => {
     store.reset()
     expect(usePlayerStore.getState().flowerBattlePlayerStatus).toBeNull()
     expect(usePlayerStore.getState().gameId).toBeNull()
+  })
+})
+
+describe("usePlayerStore pyramidTeamSteps (WP-pyr-p6-b2)", () => {
+  it("accepts a pyramidClimb transition and stores teamSteps + stepCount", () => {
+    const store = usePlayerStore.getState()
+    const transition = makeTransition()
+
+    store.receivePyramidExperienceTransition(transition)
+
+    const state = usePlayerStore.getState()
+    expect(state.pyramidTeamSteps).toEqual(transition.payload?.data?.teamSteps)
+    expect(state.pyramidStepCount).toBe(9)
+    expect(state.pyramidRevision).toBe(1)
+  })
+
+  it("ignores a transition for a different mode", () => {
+    const store = usePlayerStore.getState()
+    store.receivePyramidExperienceTransition(
+      makeTransition({ mode: "flowerBattle" }),
+    )
+
+    expect(usePlayerStore.getState().pyramidTeamSteps).toBeNull()
+  })
+
+  it("ignores older and equal revisions (LWW, revision-reordering)", () => {
+    const store = usePlayerStore.getState()
+    store.receivePyramidExperienceTransition(
+      makeTransition({
+        revision: 5,
+        payload: {
+          mode: "pyramidClimb",
+          data: {
+            teamSteps: [makeTeamState({ step: 5 })],
+            stepCount: 9,
+            background: { seed: "1", recipeVersion: 1 },
+          },
+        },
+      }),
+    )
+
+    // A delayed/reordered older revision must not overwrite the newer state.
+    store.receivePyramidExperienceTransition(
+      makeTransition({
+        revision: 3,
+        payload: {
+          mode: "pyramidClimb",
+          data: {
+            teamSteps: [makeTeamState({ step: 1 })],
+            stepCount: 9,
+            background: { seed: "1", recipeVersion: 1 },
+          },
+        },
+      }),
+    )
+    // An equal (duplicate) revision must also be ignored.
+    store.receivePyramidExperienceTransition(
+      makeTransition({
+        revision: 5,
+        payload: {
+          mode: "pyramidClimb",
+          data: {
+            teamSteps: [makeTeamState({ step: 1 })],
+            stepCount: 9,
+            background: { seed: "1", recipeVersion: 1 },
+          },
+        },
+      }),
+    )
+
+    const state = usePlayerStore.getState()
+    expect(state.pyramidRevision).toBe(5)
+    expect(state.pyramidTeamSteps?.[0]?.step).toBe(5)
+  })
+
+  it("accepts a strictly higher revision", () => {
+    const store = usePlayerStore.getState()
+    store.receivePyramidExperienceTransition(makeTransition({ revision: 5 }))
+    store.receivePyramidExperienceTransition(
+      makeTransition({
+        revision: 6,
+        payload: {
+          mode: "pyramidClimb",
+          data: {
+            teamSteps: [makeTeamState({ step: 4 })],
+            stepCount: 9,
+            background: { seed: "1", recipeVersion: 1 },
+          },
+        },
+      }),
+    )
+
+    const state = usePlayerStore.getState()
+    expect(state.pyramidRevision).toBe(6)
+    expect(state.pyramidTeamSteps?.[0]?.step).toBe(4)
+  })
+
+  it("ignores a transition without teamSteps/stepCount", () => {
+    const store = usePlayerStore.getState()
+    store.receivePyramidExperienceTransition(
+      makeTransition({ payload: { mode: "pyramidClimb", data: {} } }),
+    )
+
+    expect(usePlayerStore.getState().pyramidTeamSteps).toBeNull()
+  })
+
+  it("clears pyramidTeamSteps on setGameId change, join, and reset", () => {
+    const store = usePlayerStore.getState()
+    store.setGameId(GAME_A)
+    store.receivePyramidExperienceTransition(makeTransition())
+    expect(usePlayerStore.getState().pyramidTeamSteps).not.toBeNull()
+
+    store.setGameId(GAME_B)
+    expect(usePlayerStore.getState().pyramidTeamSteps).toBeNull()
+
+    store.receivePyramidExperienceTransition(makeTransition())
+    expect(usePlayerStore.getState().pyramidTeamSteps).not.toBeNull()
+    store.join(GAME_A)
+    expect(usePlayerStore.getState().pyramidTeamSteps).toBeNull()
+
+    store.receivePyramidExperienceTransition(makeTransition())
+    store.clearPyramidTeamSteps()
+    expect(usePlayerStore.getState().pyramidTeamSteps).toBeNull()
+
+    store.receivePyramidExperienceTransition(makeTransition())
+    store.reset()
+    expect(usePlayerStore.getState().pyramidTeamSteps).toBeNull()
+    expect(usePlayerStore.getState().pyramidRevision).toBeNull()
   })
 })

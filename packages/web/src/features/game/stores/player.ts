@@ -7,6 +7,10 @@ import type {
   FlowerBattlePlayerStatus,
   RosterEntry,
 } from "@razzoozle/common/types/game/socket"
+import type {
+  ExperienceTransition,
+  PyramidTeamState,
+} from "@razzoozle/common/types/game/experience"
 import {
   createStatus,
   type Status,
@@ -70,6 +74,20 @@ interface PlayerStore<T> {
    * Null outside Flower Battle or after clear/reset/join/route leave.
    */
   flowerBattlePlayerStatus: FlowerBattlePlayerStatus | null
+
+  /**
+   * Broadcast PyramidClimb team-climb projection (WP-pyr-p6-b2). Unlike
+   * FlowerBattle there is no personalized per-player envelope in the frozen
+   * wire contract (docs/design/pyramid-wps/contracts/wire-contract.md) — this
+   * is the same `teamSteps` array every client in the room receives via
+   * `game:experience` (mode "pyramidClimb"), LWW-guarded by the envelope's
+   * own `revision`. Resolving "which entry is my team" needs a Rust
+   * follow-up (a teamId on SUCCESS_RECONNECT.player or a dedicated
+   * envelope) — deliberately out of scope here.
+   */
+  pyramidTeamSteps: PyramidTeamState[] | null
+  pyramidStepCount: number | null
+  pyramidRevision: number | null
 
   /**
    * Changing the game id drops Flower status unless the stored Flower payload
@@ -144,6 +162,17 @@ interface PlayerStore<T> {
     _routeGameId: string,
   ) => void
 
+  /**
+   * Live `game:experience` path (WP-pyr-p6-b2). Ignores transitions for any
+   * other mode and same-game non-increasing revisions (LWW, mirrors
+   * `shouldIgnoreRevision`).
+   */
+  receivePyramidExperienceTransition: (
+    _transition: ExperienceTransition,
+  ) => void
+  /** Drop Pyramid status so Classic/next game cannot retain it. */
+  clearPyramidTeamSteps: () => void
+
   reset: () => void
 }
 
@@ -160,6 +189,9 @@ const initialState = {
   pendingRoom: null as PendingRoom | null,
   flowerBattlePlayerStatus: null as FlowerBattlePlayerStatus | null,
   flowerBattlePowerup: NO_FLOWER_POWERUP,
+  pyramidTeamSteps: null as PyramidTeamState[] | null,
+  pyramidStepCount: null as number | null,
+  pyramidRevision: null as number | null,
 }
 
 const CANONICAL_REVISION = /^(0|[1-9]\d*)$/
@@ -210,6 +242,22 @@ function isOwnFlowerBattleEnvelope(
   return ownTeam != null && ownTeam === payloadTeamId
 }
 
+/**
+ * LWW guard for `game:experience` (mirrors `shouldIgnoreRevision`). The
+ * envelope's `revision` is a plain non-decreasing `number` (protocol:
+ * `rust/protocol/src/experience.rs::ExperienceTransition.revision`, always
+ * sent), unlike FlowerBattle's canonical-decimal-string ticket.
+ */
+function shouldIgnorePyramidRevision(
+  currentRevision: number | null,
+  incomingRevision: number | undefined,
+): boolean {
+  if (typeof incomingRevision !== "number" || !Number.isFinite(incomingRevision)) {
+    return true
+  }
+  return currentRevision !== null && incomingRevision <= currentRevision
+}
+
 export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
   ...initialState,
 
@@ -224,11 +272,16 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
       if (flower && flower.gameId === gameId) {
         return { gameId }
       }
-      // A different game must not inherit Flower status from the prior one.
+      // A different game must not inherit Flower or Pyramid status from the
+      // prior one (Pyramid's broadcast payload carries no gameId of its own
+      // to compare against, so it always clears here — no "keep" case).
       return {
         gameId,
         flowerBattlePlayerStatus: null,
         flowerBattlePowerup: NO_FLOWER_POWERUP,
+        pyramidTeamSteps: null,
+        pyramidStepCount: null,
+        pyramidRevision: null,
       }
     }),
 
@@ -251,9 +304,12 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
       gameId,
       player: { ...state.player, points: 0 },
       pendingRoom,
-      // New game must not inherit Flower status from a prior session.
+      // New game must not inherit Flower or Pyramid status from a prior session.
       flowerBattlePlayerStatus: null,
       flowerBattlePowerup: NO_FLOWER_POWERUP,
+      pyramidTeamSteps: null,
+      pyramidStepCount: null,
+      pyramidRevision: null,
     }))
   },
 
@@ -378,6 +434,33 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
       }
 
       return { flowerBattlePlayerStatus: status }
+    }),
+
+  receivePyramidExperienceTransition: (transition) =>
+    set((state) => {
+      if (transition.mode !== "pyramidClimb") {
+        return state
+      }
+      const data = transition.payload?.data
+      if (!data?.teamSteps || typeof data.stepCount !== "number") {
+        return state
+      }
+      if (shouldIgnorePyramidRevision(state.pyramidRevision, transition.revision)) {
+        return state
+      }
+
+      return {
+        pyramidTeamSteps: data.teamSteps,
+        pyramidStepCount: data.stepCount,
+        pyramidRevision: transition.revision ?? state.pyramidRevision,
+      }
+    }),
+
+  clearPyramidTeamSteps: () =>
+    set({
+      pyramidTeamSteps: null,
+      pyramidStepCount: null,
+      pyramidRevision: null,
     }),
 
   reset: () => set(initialState),
