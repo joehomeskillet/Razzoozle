@@ -32,7 +32,6 @@ import {
 
 const DELTA_CLAMP = 50
 const STAGE = { width: 1920, height: 1080 } as const
-// WCAG 2.3.1: pulse / flicker frequencies stay below 3 Hz.
 const LEAF_SPEED = 55
 const LEAF_VBOB_AMP = 35
 const LEAF_VBOB_HZ = 0.7
@@ -70,7 +69,6 @@ export interface PyramidAtmosphereOptions {
 }
 
 /* ---------- Leaves ---------- */
-
 function createLeavesController(opts: {
   container: Container
   palette: PyramidPalette
@@ -120,9 +118,8 @@ function createLeavesController(opts: {
         sprite.x = newX > STAGE.width + 20 ? -20 : newX < -20 ? STAGE.width + 20 : newX
         sprite.y =
           baseYs[i]! +
-          Math.sin(
-            elapsedMs * 0.001 * LEAF_VBOB_HZ * Math.PI * 2 + (slot.data.vBobPhase ?? 0),
-          ) * (slot.data.vBobAmp ?? LEAF_VBOB_AMP)
+          Math.sin(elapsedMs * 0.001 * LEAF_VBOB_HZ * Math.PI * 2 + (slot.data.vBobPhase ?? 0)) *
+            (slot.data.vBobAmp ?? LEAF_VBOB_AMP)
       }
     },
     destroy() {
@@ -203,21 +200,13 @@ function createTorchController(opts: {
         const slot = pool.slots[i]!
         const glow = glows[i]!
         const spark = sparks[i]!
-        const pulse =
-          0.5 +
-          0.5 *
-            Math.sin(
-              elapsedMs * 0.001 * TORCH_PULSE_HZ * Math.PI * 2 + (slot.data.phase ?? 0),
-            )
+        const pulse = 0.5 + 0.5 * Math.sin(elapsedMs * 0.001 * TORCH_PULSE_HZ * Math.PI * 2 + (slot.data.phase ?? 0))
         glow.alpha = TORCH_PULSE_MIN + (1 - TORCH_PULSE_MIN) * pulse
         const lifeT = (slot.data.lifeT ?? 0) + dt
         const reset = lifeT >= TORCH_SPARK_LIFE
         slot.data.lifeT = reset ? 0 : lifeT
         const tNorm = reset ? 0 : lifeT / TORCH_SPARK_LIFE
-        spark.position.set(
-          glow.position.x,
-          glow.position.y - 8 - TORCH_SPARK_RISE * tNorm * TORCH_SPARK_LIFE,
-        )
+        spark.position.set(glow.position.x, glow.position.y - 8 - TORCH_SPARK_RISE * tNorm * TORCH_SPARK_LIFE)
         spark.alpha = TORCH_SPARK_PEAK * (1 - tNorm)
         spark.visible = !reset && lifeT > 0
       }
@@ -263,9 +252,7 @@ function createCloudController(opts: {
     const h = slot.data.height ?? 50
     const cloud = new Graphics()
     cloud.label = `pyramid-cloud-${i}`
-    cloud
-      .ellipse(0, 0, w / 2, h / 2)
-      .fill({ color: opts.palette.skyHorizon, alpha: CLOUD_ALPHA })
+    cloud.ellipse(0, 0, w / 2, h / 2).fill({ color: opts.palette.skyHorizon, alpha: CLOUD_ALPHA })
     cloud.stroke({ color: opts.palette.ink, width: 1, alpha: 0.3 })
     cloud.position.set(slot.x, slot.y)
     opts.container.addChild(cloud)
@@ -285,9 +272,7 @@ function createCloudController(opts: {
         cloud.x = newX > STAGE.width + 200 ? -200 : newX
         cloud.y =
           (slot.y ?? 0) +
-          Math.sin(
-            elapsedMs * 0.001 * CLOUD_BOB_HZ * Math.PI * 2 + (slot.data.phase ?? 0),
-          ) * 6
+          Math.sin(elapsedMs * 0.001 * CLOUD_BOB_HZ * Math.PI * 2 + (slot.data.phase ?? 0)) * 6
       }
     },
     destroy() {
@@ -325,10 +310,7 @@ function createGlyphPulseController(opts: {
       const children = opts.container.children
       const n = Math.min(baseAlphas.length, children.length)
       for (let i = 0; i < n; i += 1) {
-        const mod =
-          0.5 +
-          0.5 *
-            Math.sin(elapsedMs * 0.001 * GLYPH_PULSE_HZ * Math.PI * 2 + phases[i]!)
+        const mod = 0.5 + 0.5 * Math.sin(elapsedMs * 0.001 * GLYPH_PULSE_HZ * Math.PI * 2 + phases[i]!)
         children[i]!.alpha =
           baseAlphas[i]! * (GLYPH_PULSE_MIN + (GLYPH_PULSE_MAX - GLYPH_PULSE_MIN) * mod)
       }
@@ -373,12 +355,7 @@ export function createPyramidAtmosphere(
   if (options.quality === "static") return noopFacade()
 
   const random = createSeededRandom(options.seed ?? DEFAULT_SEED)
-  const shared = {
-    palette: options.palette,
-    quality: options.quality,
-    reducedMotion: options.reducedMotion,
-    random,
-  }
+  const shared = { palette: options.palette, quality: options.quality, reducedMotion: options.reducedMotion, random }
   const stepCount = options.stepCount ?? 9
 
   const leaves = createLeavesController({ ...shared, container: options.jungleForeground })
