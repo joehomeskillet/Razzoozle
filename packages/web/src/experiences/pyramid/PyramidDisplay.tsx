@@ -28,6 +28,7 @@ import {
   type ExperienceRenderQuality,
   type ExperienceScene,
 } from "../_core/pixi-host"
+import { PyramidPresenterHud } from "./PyramidPresenterHud"
 
 export interface PyramidDisplayProps {
   data: ExperienceTransition
@@ -144,15 +145,24 @@ export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
 
   return (
     <div
-      className="relative h-full w-full overflow-hidden"
+      className="display-stage relative h-full w-full overflow-hidden"
       data-testid="pyramid-display"
+      data-presenter-layout="experience-immersive"
       style={{
         background: "var(--pyramid-sky)",
-        ["--experience-safe-top" as string]: "var(--experience-safe-top, 4rem)",
+        ["--experience-safe-top" as string]:
+          "var(--experience-safe-top, 4.75rem)",
         ["--experience-safe-bottom" as string]:
-          "var(--experience-safe-bottom, 4rem)",
+          "var(--experience-safe-bottom, 7.5rem)",
+        ["--experience-safe-bottom-pad" as string]:
+          "var(--experience-safe-bottom, 0.75rem)",
+        ["--experience-safe-left" as string]:
+          "var(--experience-safe-left, 0.75rem)",
+        ["--experience-safe-right" as string]:
+          "var(--experience-safe-right, 0.75rem)",
       }}
     >
+      {/* z=0 full-bleed game canvas — never a flow sibling under HUD */}
       <ExperienceCanvasHost<PyramidSceneSnapshot, PyramidSceneStub>
         testId="pyramid-canvas-slot"
         canvasTestId="pyramid-pixi-canvas"
@@ -171,6 +181,27 @@ export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
         e2eProbePropertyName="__razzoozleE2EE"
         collectLayoutDiagnostics={collectPyramidLayoutDiagnostics}
       />
+
+      {/* z=5 decorative atmosphere padding — no pointer capture */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 z-[5]"
+        data-testid="pyramid-atmosphere-overlay"
+      />
+
+      {/* z=20 React HUD overlay (pyr-p6-a): transparent root, slots
+          pinned to safe-zones so climbers (centre of the canvas) never
+          cover question/timer/controls (Design §3). */}
+      <div
+        data-testid="pyramid-display-hud"
+        className="pointer-events-none absolute inset-0 z-20"
+      >
+        <PyramidPresenterHud
+          variant="overlay"
+          teams={teamSteps}
+          stepCount={stepCount}
+        />
+      </div>
     </div>
   )
 }
