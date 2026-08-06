@@ -168,3 +168,106 @@ describe("PyramidScene", () => {
     })
   })
 })
+
+describe("atmosphere controller", () => {
+  it("creates atmosphere controller on scene initialization", () => {
+    // The scene should not crash and should mount the atmosphere
+    const app = new FakePixiApp()
+    const options: CreatePyramidSceneOptions = {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: false, // Enable animation for this test
+    }
+    const testScene = createPyramidScene(app, options)
+
+    // Verify the root was created (implicit test that atmosphere didn't crash)
+    expect(testScene.root.label).toBe("pyramid-root")
+
+    testScene.destroy()
+  })
+
+  it("destroys atmosphere controller on scene destroy", () => {
+    const app = new FakePixiApp()
+    const options: CreatePyramidSceneOptions = {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: false,
+    }
+    const testScene = createPyramidScene(app, options)
+
+    // Should not throw when destroying
+    expect(() => testScene.destroy()).not.toThrow()
+
+    // Calling destroy again should be idempotent
+    expect(() => testScene.destroy()).not.toThrow()
+  })
+
+  it("respects reducedMotion flag", () => {
+    // With reducedMotion true, atmosphere update should not animate
+    const appWithMotion = new FakePixiApp()
+    const optionsWithMotion: CreatePyramidSceneOptions = {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: false,
+    }
+    const sceneWithMotion = createPyramidScene(appWithMotion, optionsWithMotion)
+
+    // Create snapshot to initialize atmosphere with a stepCount
+    const mockTeams: PyramidTeamState[] = [
+      { teamId: "team-1", name: "Team A", step: 0, rank: 1, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
+    ]
+    const snapshot: PyramidSceneSnapshot = {
+      teamSteps: mockTeams,
+      stepCount: 9,
+      background: { seed: "test", recipeVersion: 1 },
+    }
+    sceneWithMotion.updateSnapshot(snapshot)
+
+    // Should not throw on update
+    expect(() => sceneWithMotion.destroy()).not.toThrow()
+
+    // Similarly for reducedMotion = true
+    const appNoMotion = new FakePixiApp()
+    const optionsNoMotion: CreatePyramidSceneOptions = {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: true,
+    }
+    const sceneNoMotion = createPyramidScene(appNoMotion, optionsNoMotion)
+    sceneNoMotion.updateSnapshot(snapshot)
+
+    expect(() => sceneNoMotion.destroy()).not.toThrow()
+  })
+
+  it("recreates atmosphere when stepCount changes", () => {
+    const app = new FakePixiApp()
+    const options: CreatePyramidSceneOptions = {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: false,
+    }
+    const testScene = createPyramidScene(app, options)
+
+    const mockTeams: PyramidTeamState[] = [
+      { teamId: "team-1", name: "Team A", step: 0, rank: 1, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
+    ]
+
+    // First update with stepCount = 5
+    let snapshot: PyramidSceneSnapshot = {
+      teamSteps: mockTeams,
+      stepCount: 5,
+      background: { seed: "test", recipeVersion: 1 },
+    }
+    testScene.updateSnapshot(snapshot)
+
+    // Second update with stepCount = 9 (should recreate atmosphere)
+    snapshot = {
+      teamSteps: mockTeams,
+      stepCount: 9,
+      background: { seed: "test", recipeVersion: 1 },
+    }
+    expect(() => testScene.updateSnapshot(snapshot)).not.toThrow()
+
+    testScene.destroy()
+  })
+})

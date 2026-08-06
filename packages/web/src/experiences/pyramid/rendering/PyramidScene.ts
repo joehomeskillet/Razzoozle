@@ -38,6 +38,10 @@ import { createClimberSlots, type ClimberPose } from "./climberSlots"
 import { terraceYForStep, laneXForTeamSlot } from "./stepMath"
 import type { PyramidSceneLoadedAssets, PyramidFigureTextures } from "../assets/loadPyramidSceneAssets"
 import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
+import {
+  createPyramidAtmosphere,
+  type BoundPyramidAtmosphere,
+} from "./atmosphere/PyramidAtmosphereController"
 
 export type { ClimberPose } from "./climberSlots"
 
@@ -151,6 +155,18 @@ export function createPyramidScene(
     translateFigureTextures(options.assets?.figures),
   )
 
+  // Atmosphere controller
+  let atmosphere: BoundPyramidAtmosphere = createPyramidAtmosphere({
+    sky: layers.sky,
+    pyramid: layers.pyramid,
+    glyphDecor: layers.glyphDecor,
+    jungleForeground: layers.jungleForeground,
+    palette,
+    quality: "high", // default quality; could be made configurable
+    reducedMotion,
+    stepCount: 0, // will be updated on first snapshot
+  })
+
   let lastTeamIds: string[] = []
   let destroyed = false
   let revision = 0
@@ -172,8 +188,7 @@ export function createPyramidScene(
     const deltaMs = Math.min(50, Math.max(0, ticker.deltaTime * (1000 / 60)))
     globalTimeSec += deltaMs / 1000
 
-    // TODO: particle FX updates when reducedMotion is false
-    void reducedMotion, globalTimeSec
+    atmosphere.update(deltaMs)
   }
   app.ticker?.add?.(onTick)
 
@@ -196,6 +211,9 @@ export function createPyramidScene(
         // Re-parent climbers to new layer stack
         climberManager.destroy()
 
+        // Destroy old atmosphere (it holds graphics in old layers)
+        atmosphere.destroy()
+
         // Remove old layers and add new ones
         for (const layer of oldLayers.ordered) {
           if (layer.parent === root) {
@@ -214,6 +232,19 @@ export function createPyramidScene(
           resolveColor,
           translateFigureTextures(options.assets?.figures),
         )
+
+        // Reinstantiate atmosphere with new layers
+        atmosphere = createPyramidAtmosphere({
+          sky: layers.sky,
+          pyramid: layers.pyramid,
+          glyphDecor: layers.glyphDecor,
+          jungleForeground: layers.jungleForeground,
+          palette,
+          quality: "high",
+          reducedMotion,
+          stepCount,
+        })
+
         lastStepCount = stepCount
       }
 
@@ -283,6 +314,7 @@ export function createPyramidScene(
       if (destroyed) return
       destroyed = true
       app.ticker?.remove?.(onTick)
+      atmosphere.destroy()
       climberManager.destroy()
       lastTeamStates.clear()
       if (root.parent) {
