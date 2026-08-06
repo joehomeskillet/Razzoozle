@@ -1,7 +1,11 @@
 import { Container, Graphics, Text } from "pixi.js"
 import type { TextStyleOptions } from "pixi.js"
-import { getThemeTokenCssVar, type CssTokenName } from "@razzoozle/common/theme-tokens"
+import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 
+import {
+  resolveThemeTokenColor,
+  type ThemeColorResolver,
+} from "../../_core/color/resolveThemeColor"
 import type { PyramidPalette } from "./pyramidPalette"
 
 const TEAM_TINT_TOKENS = [
@@ -54,13 +58,14 @@ interface ClimberSlotInternal extends ClimberSlot {
   head: Graphics
   marker: Graphics
   label: Text
-  setTint(teamTint: string): void
+  setTint(teamTint: number): void
   setLabel(name: string): void
 }
 
 export function createClimberSlots(
   parent: Container,
   palette: PyramidPalette,
+  resolveColor: ThemeColorResolver = resolveThemeTokenColor,
 ): {
   reconcile(teamIds: ReadonlyArray<{ teamId: string; name: string }>): void
   get(teamId: string): ClimberSlot | undefined
@@ -70,8 +75,8 @@ export function createClimberSlots(
   const slotsByTeam = new Map<string, ClimberSlotInternal>()
   let orderedSlots: ClimberSlotInternal[] = []
 
-  function resolveTeamTint(index: number): string {
-    return getThemeTokenCssVar(TEAM_TINT_TOKENS[index % TEAM_TINT_TOKENS.length]!)
+  function resolveTeamTint(index: number): number {
+    return resolveColor(TEAM_TINT_TOKENS[index % TEAM_TINT_TOKENS.length]!)
   }
 
   function applyPose(slot: ClimberSlotInternal): void {
@@ -125,7 +130,7 @@ export function createClimberSlots(
       head,
       marker,
       label,
-      setTint(nextTint: string): void {
+      setTint(nextTint: number): void {
         body.clear()
         body.ellipse(0, 0, BODY_RX, BODY_RY)
         body.fill({ color: nextTint })
