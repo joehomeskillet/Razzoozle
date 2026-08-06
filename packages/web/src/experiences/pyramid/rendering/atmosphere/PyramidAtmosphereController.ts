@@ -1,0 +1,420 @@
+/**
+ * PyramidAtmosphereController — Maya-pyramid atmosphere aggregator (pyr-p4-d).
+ * Four sub-controllers share a seeded RNG + wind sampler, mount into Pixi
+ * layers passed by the scene, and are driven by the SCENE's ticker via
+ * `atmosphere.update(deltaMs)`. The controller never owns a ticker.
+ *
+ * Static quality ⇒ strict no-op facade. reducedMotion ⇒ pools mount + render
+ * but `update()` is a no-op (nothing hidden — contract §4 Schlusszeile).
+ * Colors come exclusively from `PyramidPalette`; contour work always routes
+ * through `palette.ink` (Grün-Token-Falle, gardenPalette.ts:77-87).
+ * Contract: docs/design/pyramid-wps/contracts/core7-atmosphere-contract.md §4.
+ */
+
+import { Container, Graphics } from "pixi.js"
+
+import {
+  createNoopAtmosphere,
+  createParticlePool,
+  createWindSampler,
+  type AtmosphereController,
+  type AtmosphereQuality,
+  type ExperienceAtmosphere,
+} from "../../../_core/atmosphere"
+import { type SeededRandom, createSeededRandom } from "../../../_core/random"
+import type { PyramidPalette } from "../pyramidPalette"
+import {
+  CLOUD_COUNTS,
+  FALLING_LEAF_COUNTS,
+  GLYPH_PULSE_COUNTS,
+  TORCH_GLOW_COUNTS,
+} from "./pyramid-atmosphere.constants"
+
+const DELTA_CLAMP = 50
+const STAGE = { width: 1920, height: 1080 } as const
+// WCAG 2.3.1: pulse / flicker frequencies stay below 3 Hz.
+const LEAF_SPEED = 55
+const LEAF_VBOB_AMP = 35
+const LEAF_VBOB_HZ = 0.7
+const TORCH_PULSE_HZ = 0.5
+const TORCH_PULSE_MIN = 0.55
+const TORCH_SPARK_RISE = 45
+const TORCH_SPARK_LIFE = 1.6
+const TORCH_SPARK_PEAK = 0.85
+const CLOUD_DRIFT = 14
+const CLOUD_ALPHA = 0.6
+const CLOUD_BOB_HZ = 0.08
+const GLYPH_PULSE_HZ = 0.4
+const GLYPH_PULSE_MIN = 0.55
+const GLYPH_PULSE_MAX = 1.0
+const DEFAULT_SEED = 0x7a5d3c
+
+const clampDelta = (ms: number): number => Math.min(DELTA_CLAMP, Math.max(0, ms))
+const destroyGraphics = (nodes: ReadonlyArray<Graphics>): void => {
+  for (const n of nodes) {
+    if (n.parent) n.parent.removeChild(n)
+    n.destroy()
+  }
+}
+
+export interface PyramidAtmosphereOptions {
+  sky: Container
+  pyramid: Container
+  glyphDecor: Container
+  jungleForeground: Container
+  palette: PyramidPalette
+  quality: AtmosphereQuality
+  reducedMotion: boolean
+  seed?: number
+  stepCount?: number // pyramid step count — anchors torches to terrace levels
+}
+
+/* ---------- Leaves ---------- */
+
+function createLeavesController(opts: {
+  container: Container
+  palette: PyramidPalette
+  quality: AtmosphereQuality
+  reducedMotion: boolean
+  random: SeededRandom
+}): AtmosphereController {
+  const wind = createWindSampler({ random: opts.random })
+  const pool = createParticlePool({
+    counts: FALLING_LEAF_COUNTS,
+    quality: opts.quality,
+    random: opts.random,
+    init: (slot) => {
+      slot.active = true
+      slot.x = opts.random.range(0, STAGE.width)
+      slot.y = opts.random.range(0, STAGE.height)
+      slot.data.speedX = opts.random.next() < 0.5 ? -LEAF_SPEED : LEAF_SPEED
+      slot.data.vBobAmp = LEAF_VBOB_AMP * opts.random.range(0.6, 1.2)
+      slot.data.vBobPhase = opts.random.range(0, Math.PI * 2)
+    },
+  })
+  const sprites: Graphics[] = []
+  const baseYs: number[] = []
+  for (let i = 0; i < pool.slots.length; i += 1) {
+    const slot = pool.slots[i]!
+    const sprite = new Graphics()
+    sprite.label = `pyramid-leaf-${i}`
+    sprite.ellipse(0, 0, 10, 4).fill({ color: opts.palette.jungleMid })
+    sprite.stroke({ color: opts.palette.ink, width: 1 })
+    sprite.position.set(slot.x, slot.y)
+    opts.container.addChild(sprite)
+    sprites.push(sprite)
+    baseYs.push(slot.y)
+  }
+  let elapsedMs = 0
+  let destroyed = false
+  return {
+    update(deltaMs) {
+      if (destroyed || opts.reducedMotion) return
+      const dt = clampDelta(deltaMs) / 1000
+      elapsedMs += dt * 1000
+      const sample = wind.sample(elapsedMs)
+      for (let i = 0; i < pool.slots.length; i += 1) {
+        const slot = pool.slots[i]!
+        const sprite = sprites[i]!
+        const newX = sprite.x + ((slot.data.speedX ?? 0) + sample.dirX * 18) * dt
+        sprite.x = newX > STAGE.width + 20 ? -20 : newX < -20 ? STAGE.width + 20 : newX
+        sprite.y =
+          baseYs[i]! +
+          Math.sin(
+            elapsedMs * 0.001 * LEAF_VBOB_HZ * Math.PI * 2 + (slot.data.vBobPhase ?? 0),
+          ) * (slot.data.vBobAmp ?? LEAF_VBOB_AMP)
+      }
+    },
+    destroy() {
+      if (destroyed) return
+      destroyed = true
+      destroyGraphics(sprites)
+      sprites.length = 0
+      baseYs.length = 0
+      pool.destroy()
+    },
+  }
+}
+
+/* ---------- Torch (terrace pulse + sparks, WCAG 2.3.1) ---------- */
+
+function terraceAnchors(
+  stepCount: number,
+  rng: SeededRandom,
+): ReadonlyArray<{ x: number; y: number }> {
+  const count = Math.max(1, stepCount - 1)
+  const out: Array<{ x: number; y: number }> = []
+  for (let i = 0; i < count; i += 1) {
+    const t = count === 1 ? 0.5 : i / (count - 1)
+    out.push({
+      x: 960 + (rng.next() < 0.5 ? -1 : 1) * rng.range(180, 360),
+      y: 950 + (190 - 950) * (t * 0.85 + 0.05),
+    })
+  }
+  return out
+}
+
+function createTorchController(opts: {
+  container: Container
+  palette: PyramidPalette
+  quality: AtmosphereQuality
+  reducedMotion: boolean
+  random: SeededRandom
+  stepCount: number
+}): AtmosphereController {
+  const anchors = terraceAnchors(opts.stepCount, opts.random)
+  const pool = createParticlePool({
+    counts: TORCH_GLOW_COUNTS,
+    quality: opts.quality,
+    random: opts.random,
+    init: (slot) => {
+      slot.active = true
+      slot.data.lifeT = opts.random.range(0, TORCH_SPARK_LIFE)
+      slot.data.phase = opts.random.range(0, Math.PI * 2)
+    },
+  })
+  const glows: Graphics[] = []
+  const sparks: Graphics[] = []
+  for (let i = 0; i < pool.slots.length; i += 1) {
+    const anchor = anchors[i % anchors.length]!
+    const glow = new Graphics()
+    glow.label = `pyramid-torch-glow-${i}`
+    glow.circle(0, 0, 8).fill({ color: opts.palette.torch })
+    glow.stroke({ color: opts.palette.gold, width: 1.5 })
+    glow.position.set(anchor.x, anchor.y)
+    opts.container.addChild(glow)
+    glows.push(glow)
+    const spark = new Graphics()
+    spark.label = `pyramid-torch-spark-${i}`
+    spark.circle(0, 0, 2).fill({ color: opts.palette.gold })
+    spark.position.set(anchor.x, anchor.y - 8)
+    spark.visible = false
+    opts.container.addChild(spark)
+    sparks.push(spark)
+  }
+  let elapsedMs = 0
+  let destroyed = false
+  return {
+    update(deltaMs) {
+      if (destroyed || opts.reducedMotion) return
+      const dt = clampDelta(deltaMs) / 1000
+      elapsedMs += dt * 1000
+      for (let i = 0; i < pool.slots.length; i += 1) {
+        const slot = pool.slots[i]!
+        const glow = glows[i]!
+        const spark = sparks[i]!
+        const pulse =
+          0.5 +
+          0.5 *
+            Math.sin(
+              elapsedMs * 0.001 * TORCH_PULSE_HZ * Math.PI * 2 + (slot.data.phase ?? 0),
+            )
+        glow.alpha = TORCH_PULSE_MIN + (1 - TORCH_PULSE_MIN) * pulse
+        const lifeT = (slot.data.lifeT ?? 0) + dt
+        const reset = lifeT >= TORCH_SPARK_LIFE
+        slot.data.lifeT = reset ? 0 : lifeT
+        const tNorm = reset ? 0 : lifeT / TORCH_SPARK_LIFE
+        spark.position.set(
+          glow.position.x,
+          glow.position.y - 8 - TORCH_SPARK_RISE * tNorm * TORCH_SPARK_LIFE,
+        )
+        spark.alpha = TORCH_SPARK_PEAK * (1 - tNorm)
+        spark.visible = !reset && lifeT > 0
+      }
+    },
+    destroy() {
+      if (destroyed) return
+      destroyed = true
+      destroyGraphics(glows)
+      destroyGraphics(sparks)
+      glows.length = 0
+      sparks.length = 0
+      pool.destroy()
+    },
+  }
+}
+
+/* ---------- Cloud (slow parallax) ---------- */
+
+function createCloudController(opts: {
+  container: Container
+  palette: PyramidPalette
+  quality: AtmosphereQuality
+  reducedMotion: boolean
+  random: SeededRandom
+}): AtmosphereController {
+  const pool = createParticlePool({
+    counts: CLOUD_COUNTS,
+    quality: opts.quality,
+    random: opts.random,
+    init: (slot) => {
+      slot.active = true
+      slot.x = opts.random.range(0, STAGE.width)
+      slot.y = opts.random.range(STAGE.height * 0.05, STAGE.height * 0.45)
+      slot.data.width = opts.random.range(180, 320)
+      slot.data.height = opts.random.range(40, 70)
+      slot.data.phase = opts.random.range(0, Math.PI * 2)
+    },
+  })
+  const clouds: Graphics[] = []
+  for (let i = 0; i < pool.slots.length; i += 1) {
+    const slot = pool.slots[i]!
+    const w = slot.data.width ?? 240
+    const h = slot.data.height ?? 50
+    const cloud = new Graphics()
+    cloud.label = `pyramid-cloud-${i}`
+    cloud
+      .ellipse(0, 0, w / 2, h / 2)
+      .fill({ color: opts.palette.skyHorizon, alpha: CLOUD_ALPHA })
+    cloud.stroke({ color: opts.palette.ink, width: 1, alpha: 0.3 })
+    cloud.position.set(slot.x, slot.y)
+    opts.container.addChild(cloud)
+    clouds.push(cloud)
+  }
+  let elapsedMs = 0
+  let destroyed = false
+  return {
+    update(deltaMs) {
+      if (destroyed || opts.reducedMotion) return
+      const dt = clampDelta(deltaMs) / 1000
+      elapsedMs += dt * 1000
+      for (let i = 0; i < clouds.length; i += 1) {
+        const slot = pool.slots[i]!
+        const cloud = clouds[i]!
+        const newX = cloud.x + CLOUD_DRIFT * dt
+        cloud.x = newX > STAGE.width + 200 ? -200 : newX
+        cloud.y =
+          (slot.y ?? 0) +
+          Math.sin(
+            elapsedMs * 0.001 * CLOUD_BOB_HZ * Math.PI * 2 + (slot.data.phase ?? 0),
+          ) * 6
+      }
+    },
+    destroy() {
+      if (destroyed) return
+      destroyed = true
+      destroyGraphics(clouds)
+      clouds.length = 0
+      pool.destroy()
+    },
+  }
+}
+
+/* ---------- GlyphPulse (alpha on existing glyph-decor children) ---------- */
+
+function createGlyphPulseController(opts: {
+  container: Container
+  quality: AtmosphereQuality
+  reducedMotion: boolean
+  random: SeededRandom
+}): AtmosphereController {
+  const baseAlphas: number[] = []
+  const phases: number[] = []
+  const targets = Math.min(opts.container.children.length, GLYPH_PULSE_COUNTS[opts.quality])
+  for (let i = 0; i < targets; i += 1) {
+    baseAlphas.push(opts.container.children[i]!.alpha)
+    phases.push(opts.random.range(0, Math.PI * 2))
+  }
+  let elapsedMs = 0
+  let destroyed = false
+  return {
+    update(deltaMs) {
+      if (destroyed || opts.reducedMotion) return
+      const dt = clampDelta(deltaMs) / 1000
+      elapsedMs += dt * 1000
+      const children = opts.container.children
+      const n = Math.min(baseAlphas.length, children.length)
+      for (let i = 0; i < n; i += 1) {
+        const mod =
+          0.5 +
+          0.5 *
+            Math.sin(elapsedMs * 0.001 * GLYPH_PULSE_HZ * Math.PI * 2 + phases[i]!)
+        children[i]!.alpha =
+          baseAlphas[i]! * (GLYPH_PULSE_MIN + (GLYPH_PULSE_MAX - GLYPH_PULSE_MIN) * mod)
+      }
+    },
+    destroy() {
+      if (destroyed) return
+      destroyed = true
+      const children = opts.container.children
+      for (let i = 0; i < baseAlphas.length && i < children.length; i += 1) {
+        children[i]!.alpha = baseAlphas[i]!
+      }
+      baseAlphas.length = 0
+      phases.length = 0
+    },
+  }
+}
+
+/* ---------- Aggregator ---------- */
+
+export interface BoundPyramidAtmosphere extends ExperienceAtmosphere {
+  getLeafCount(): number
+  getTorchCount(): number
+  getCloudCount(): number
+  getGlyphPulseCount(): number
+}
+
+function noopFacade(): BoundPyramidAtmosphere {
+  const noop = createNoopAtmosphere()
+  return {
+    update: noop.update,
+    destroy: noop.destroy,
+    getLeafCount: () => 0,
+    getTorchCount: () => 0,
+    getCloudCount: () => 0,
+    getGlyphPulseCount: () => 0,
+  }
+}
+
+export function createPyramidAtmosphere(
+  options: PyramidAtmosphereOptions,
+): BoundPyramidAtmosphere {
+  if (options.quality === "static") return noopFacade()
+
+  const random = createSeededRandom(options.seed ?? DEFAULT_SEED)
+  const shared = {
+    palette: options.palette,
+    quality: options.quality,
+    reducedMotion: options.reducedMotion,
+    random,
+  }
+  const stepCount = options.stepCount ?? 9
+
+  const leaves = createLeavesController({ ...shared, container: options.jungleForeground })
+  const torch = createTorchController({ ...shared, container: options.pyramid, stepCount })
+  const clouds = createCloudController({ ...shared, container: options.sky })
+  const glyphs = createGlyphPulseController({
+    container: options.glyphDecor,
+    quality: options.quality,
+    reducedMotion: options.reducedMotion,
+    random,
+  })
+
+  let destroyed = false
+  function update(deltaMs: number): void {
+    if (destroyed) return
+    const dt = clampDelta(deltaMs)
+    leaves.update(dt)
+    torch.update(dt)
+    clouds.update(dt)
+    glyphs.update(dt)
+  }
+  function destroy(): void {
+    if (destroyed) return
+    destroyed = true
+    leaves.destroy()
+    torch.destroy()
+    clouds.destroy()
+    glyphs.destroy()
+  }
+
+  return {
+    update,
+    destroy,
+    getLeafCount: () => FALLING_LEAF_COUNTS[options.quality],
+    getTorchCount: () => TORCH_GLOW_COUNTS[options.quality],
+    getCloudCount: () => CLOUD_COUNTS[options.quality],
+    getGlyphPulseCount: () => GLYPH_PULSE_COUNTS[options.quality],
+  }
+}
