@@ -1,12 +1,20 @@
 /**
  * Fish slot — per-player Graphics ensemble + edge-triggered reaction FX
- * (Deep-Sea scene wave 3, Task 4). Procedural placeholder: ellipse body,
- * belly, tail triangle, ink outline, plain-Text name label with an ink
- * stroke (no BitmapText, no sprites/assets this wave).
+ * (Deep-Sea scene, visual-polish WP DS-V2). Procedural fish: teardrop body
+ * (bezier, not `drawEllipse`), separate wedel-swaying tail fin, dorsal/
+ * ventral fins, an eye with pupil + glint, a gill line, and a rank-tone
+ * flank streak — all Graphics/Alpha, no sprites/textures/filters
+ * (docs/design/visual-polish-wps.md, WP DS-V2).
  *
  * `FishReactionController` is exported so tests can spy on its trigger
  * methods (pattern: `GardenGrowthPuffController.prototype.spawn` spy in
  * GardenScene.test.ts).
+ *
+ * Ensemble internals (tail/back/belly/stripe/pill Graphics) are kept out of
+ * the exported `FishSlot` shape — they live in a private `ensembleParts`
+ * WeakMap keyed by the slot itself, so the public interface stays exactly
+ * as it was (TrenchScene.ts only ever touches `.root` / `.aura` /
+ * `.nameLabel` / `.reaction` / `.laneY` / the `last*` snapshot fields).
  */
 
 import { Container, Graphics, Text } from "pixi.js"
@@ -15,9 +23,10 @@ import type { TextStyleOptions } from "pixi.js"
 import type { DeepSeaPalette } from "./deepSeaPalette"
 import { laneSeed, laneYForPlayer } from "./fishLane"
 import { TRENCH_LOGICAL_HEIGHT } from "./trenchLayers"
+import { createSeededRandom } from "../../_core/random"
 
 /* ─────────────────────────────────────────────────────────────────────────
- * Reaction FX — boost glide / shake / label bump.
+ * Reaction FX — boost glide/hop, shake/sink, label bump.
  * ────────────────────────────────────────────────────────────────────── */
 const BOOST_DURATION_MS = 300
 const SHAKE_DURATION_MS = 260
@@ -25,13 +34,19 @@ const SHAKE_AMPLITUDE = 6
 const SHAKE_FREQUENCY = 0.045
 const BUMP_DURATION_MS = 250
 const BUMP_AMPLITUDE = 10
+/** "Happy" mimic on a correct-progress boost: a brief upward hop. */
+const HOP_DURATION_MS = 300
+const HOP_AMPLITUDE = 9
+/** "Sad" mimic on a wrong-answer flank: a brief downward sink. */
+const SINK_DURATION_MS = 260
+const SINK_AMPLITUDE = 7
 
 /**
- * Per-slot edge-triggered boost glide / shake / label bump. One instance
- * per player slot (index-reuse, pattern: GardenScene's per-plant
- * growth-puff controllers). reducedMotion disables every animation —
- * triggers still fire (state updates), but the eased getters snap
- * straight to their target ("reducedMotion ⇒ snap + static-visible").
+ * Per-slot edge-triggered boost glide / shake / label bump / hop / sink.
+ * One instance per player slot (index-reuse, pattern: GardenScene's
+ * per-plant growth-puff controllers). reducedMotion disables every
+ * animation — triggers still fire (state updates), but the eased getters
+ * snap straight to their target ("reducedMotion ⇒ snap + static-visible").
  */
 export class FishReactionController {
   private readonly reducedMotion: boolean
@@ -43,6 +58,10 @@ export class FishReactionController {
   private shakeActive = false
   private bumpT = 0
   private bumpActive = false
+  private hopT = 0
+  private hopActive = false
+  private sinkT = 0
+  private sinkActive = false
 
   constructor(reducedMotion: boolean, initialX: number) {
     this.reducedMotion = reducedMotion
@@ -50,12 +69,17 @@ export class FishReactionController {
     this.glideToX = initialX
   }
 
-  /** Edge trigger: progress increased. 300ms ease-out glide toward `toX`. */
+  /**
+   * Edge trigger: progress increased (correct answer). 300ms ease-out
+   * glide toward `toX`, plus a brief "happy" upward hop.
+   */
   boost(fromX: number, toX: number): void {
     this.glideFromX = fromX
     this.glideToX = toX
     this.glideT = 0
     this.glideActive = !this.reducedMotion
+    this.hopT = 0
+    this.hopActive = !this.reducedMotion
   }
 
   /** Non-increase progress change (defensive) — reposition without FX. */
@@ -66,10 +90,15 @@ export class FishReactionController {
     this.glideActive = false
   }
 
-  /** Edge trigger: lastCorrect flank to false. Brief horizontal shake. */
+  /**
+   * Edge trigger: lastCorrect flank to false. Brief horizontal shake plus
+   * a "sad" downward sink.
+   */
   shake(): void {
     this.shakeT = 0
     this.shakeActive = !this.reducedMotion
+    this.sinkT = 0
+    this.sinkActive = !this.reducedMotion
   }
 
   /** Edge trigger: rank changed. Brief upward pop of the name label. */
@@ -90,6 +119,14 @@ export class FishReactionController {
     if (this.bumpActive) {
       this.bumpT = Math.min(BUMP_DURATION_MS, this.bumpT + deltaMs)
       if (this.bumpT >= BUMP_DURATION_MS) this.bumpActive = false
+    }
+    if (this.hopActive) {
+      this.hopT = Math.min(HOP_DURATION_MS, this.hopT + deltaMs)
+      if (this.hopT >= HOP_DURATION_MS) this.hopActive = false
+    }
+    if (this.sinkActive) {
+      this.sinkT = Math.min(SINK_DURATION_MS, this.sinkT + deltaMs)
+      if (this.sinkT >= SINK_DURATION_MS) this.sinkActive = false
     }
   }
 
@@ -116,27 +153,214 @@ export class FishReactionController {
     return Math.sin(lin * Math.PI) * BUMP_AMPLITUDE
   }
 
+  /** "Happy" hop offset (px, negative = up) — 0 when idle/reducedMotion/settled. */
+  hopOffsetY(): number {
+    if (!this.hopActive) return 0
+    const lin = this.hopT / HOP_DURATION_MS
+    return -Math.sin(lin * Math.PI) * HOP_AMPLITUDE
+  }
+
+  /** "Sad" sink offset (px, positive = down) — 0 when idle/reducedMotion/settled. */
+  sinkOffsetY(): number {
+    if (!this.sinkActive) return 0
+    const lin = this.sinkT / SINK_DURATION_MS
+    return Math.sin(lin * Math.PI) * SINK_AMPLITUDE
+  }
+
   isSettled(): boolean {
-    return !this.glideActive && !this.shakeActive && !this.bumpActive
+    return (
+      !this.glideActive &&
+      !this.shakeActive &&
+      !this.bumpActive &&
+      !this.hopActive &&
+      !this.sinkActive
+    )
   }
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * Fish ensemble — procedural Graphics placeholder.
+ * Local color helpers — same tiny per-file idiom as
+ * flower-battle/rendering/gardenLayers.ts darkenColor/lightenColor (no
+ * shared export; every painter keeps its own copy by established pattern).
+ * ────────────────────────────────────────────────────────────────────── */
+function darkenColor(color: number, factor: number): number {
+  const red = Math.round(((color >> 16) & 0xff) * factor)
+  const green = Math.round(((color >> 8) & 0xff) * factor)
+  const blue = Math.round((color & 0xff) * factor)
+  return (red << 16) | (green << 8) | blue
+}
+
+function lightenColor(color: number, factor: number): number {
+  const red = Math.round(((color >> 16) & 0xff) + (255 - ((color >> 16) & 0xff)) * factor)
+  const green = Math.round(((color >> 8) & 0xff) + (255 - ((color >> 8) & 0xff)) * factor)
+  const blue = Math.round((color & 0xff) + (255 - (color & 0xff)) * factor)
+  return (red << 16) | (green << 8) | blue
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * Fish ensemble — procedural Graphics, teardrop body + fins + face.
  * ────────────────────────────────────────────────────────────────────── */
 const FISH_BODY_WIDTH = 64
 const FISH_BODY_HEIGHT = 34
 const FISH_TAIL_LENGTH = 26
-const FISH_OUTLINE_WIDTH = 4
+/** Contour tone: a darkened shade of the fill it outlines, not flat ink —
+ * "keine schwarzen 100%-Konturen" (visual-polish checklist #5). */
+const FISH_OUTLINE_ALPHA = 0.45
+const FISH_OUTLINE_WIDTH = 2.5
 const FISH_AURA_RADIUS = 46
-const FISH_LABEL_BASE_Y = -(FISH_BODY_HEIGHT / 2) - 8
+const FISH_LABEL_BASE_Y = -(FISH_BODY_HEIGHT / 2) - 20
 const FISH_SWAY_SPEED = 1.6
 const FISH_SWAY_AMPLITUDE = 0.06
+/** Tail wedel-sway — faster flick than the idle body sway, phase-offset per fish. */
+const FISH_TAIL_WAG_SPEED = 3.4
+const FISH_TAIL_WAG_AMPLITUDE = 0.4
+const FISH_LABEL_PILL_PAD_X = 8
+const FISH_LABEL_PILL_PAD_Y = 4
+/** Rough glyph-width estimate for the pill (avoids depending on canvas text
+ * metrics, which are not reliably available under the Node test env). */
+const FISH_LABEL_CHAR_WIDTH = 10.5
+const FISH_LABEL_PILL_MIN_WIDTH = 32
+
+const half = { w: FISH_BODY_WIDTH / 2, h: FISH_BODY_HEIGHT / 2 }
+
+/** Internal-only Graphics/state a slot needs beyond the public FishSlot shape. */
+interface FishEnsembleParts {
+  flankStripe: Graphics
+  tail: Graphics
+  namePill: Graphics
+  tailPhase: number
+  lastStripeRank: number
+  bodyColor: number
+  inkColor: number
+}
+
+/** Private bookkeeping keyed by the slot itself — never exposed on FishSlot. */
+const ensembleParts = new WeakMap<FishSlot, FishEnsembleParts>()
+
+/** Draws the tail fin (two wedel lobes with a concave notch) at the origin. */
+function drawTailFin(tail: Graphics, palette: DeepSeaPalette): void {
+  const outline = darkenColor(palette.fishBody, 0.55)
+  tail.moveTo(0, -half.h * 0.55)
+  tail.quadraticCurveTo(-FISH_TAIL_LENGTH * 0.55, -FISH_TAIL_LENGTH * 0.75, -FISH_TAIL_LENGTH, -half.h * 0.85)
+  tail.quadraticCurveTo(-FISH_TAIL_LENGTH * 0.55, 0, 0, 0)
+  tail.quadraticCurveTo(-FISH_TAIL_LENGTH * 0.55, 0, -FISH_TAIL_LENGTH, half.h * 0.85)
+  tail.quadraticCurveTo(-FISH_TAIL_LENGTH * 0.55, FISH_TAIL_LENGTH * 0.75, 0, half.h * 0.55)
+  tail.closePath()
+  tail.fill({ color: palette.fishBody })
+  tail.stroke({ color: outline, width: FISH_OUTLINE_WIDTH, alpha: FISH_OUTLINE_ALPHA })
+}
+
+/** Draws the teardrop body outline (bezier, not an ellipse). */
+function drawBody(body: Graphics, palette: DeepSeaPalette): void {
+  const outline = darkenColor(palette.fishBody, 0.55)
+  const tailX = -half.w
+  const noseX = half.w * 1.05
+  body.moveTo(tailX, 0)
+  body.bezierCurveTo(
+    tailX + half.w * 0.55, -half.h * 1.05,
+    noseX - half.w * 0.6, -half.h * 1.1,
+    noseX, -half.h * 0.12,
+  )
+  body.bezierCurveTo(
+    noseX + half.w * 0.18, -half.h * 0.05,
+    noseX + half.w * 0.18, half.h * 0.05,
+    noseX, half.h * 0.12,
+  )
+  body.bezierCurveTo(
+    noseX - half.w * 0.6, half.h * 1.05,
+    tailX + half.w * 0.55, half.h * 0.95,
+    tailX, 0,
+  )
+  body.closePath()
+  body.fill({ color: palette.fishBody })
+  body.stroke({ color: outline, width: FISH_OUTLINE_WIDTH, alpha: FISH_OUTLINE_ALPHA })
+}
+
+/** Dorsal back-shading — a darker patch tracing the top edge of the body. */
+function drawBackShade(backShade: Graphics, palette: DeepSeaPalette): void {
+  const back = darkenColor(palette.fishBody, 0.62)
+  backShade.moveTo(-half.w * 0.55, -half.h * 0.3)
+  backShade.bezierCurveTo(
+    -half.w * 0.15, -half.h * 1.0,
+    half.w * 0.45, -half.h * 1.0,
+    half.w * 0.75, -half.h * 0.25,
+  )
+  backShade.bezierCurveTo(
+    half.w * 0.35, -half.h * 0.55,
+    -half.w * 0.15, -half.h * 0.55,
+    -half.w * 0.55, -half.h * 0.3,
+  )
+  backShade.closePath()
+  backShade.fill({ color: back, alpha: 0.55 })
+}
+
+/** Rounded belly patch — lighter token, sits low/front on the body. */
+function drawBelly(belly: Graphics, palette: DeepSeaPalette): void {
+  belly.ellipse(half.w * 0.15, half.h * 0.42, half.w * 0.42, half.h * 0.4)
+  belly.fill({ color: palette.fishBelly, alpha: 0.9 })
+}
+
+/** Flank streak/stripe — tone derived from the fish's own body color. */
+function drawFlankStripe(stripe: Graphics, bodyColor: number, rank: number): void {
+  const tone =
+    rank === 1
+      ? lightenColor(bodyColor, 0.4)
+      : rank === 2
+        ? lightenColor(bodyColor, 0.18)
+        : darkenColor(bodyColor, 0.82)
+  stripe.moveTo(-half.w * 0.7, -half.h * 0.05)
+  stripe.quadraticCurveTo(-half.w * 0.1, -half.h * 0.35, half.w * 0.55, -half.h * 0.05)
+  stripe.quadraticCurveTo(-half.w * 0.1, half.h * 0.05, -half.w * 0.7, -half.h * 0.05)
+  stripe.closePath()
+  stripe.fill({ color: tone, alpha: 0.4 })
+}
+
+/** Dorsal fin (top) + ventral fin (bottom) — small curved wedges. */
+function drawFins(fins: Graphics, palette: DeepSeaPalette): void {
+  const outline = darkenColor(palette.fishBody, 0.55)
+  const shade = darkenColor(palette.fishBody, 0.85)
+  // Dorsal fin — apex above the back, near mid-body.
+  fins.moveTo(-half.w * 0.1, -half.h * 0.85)
+  fins.quadraticCurveTo(half.w * 0.05, -half.h * 1.7, half.w * 0.3, -half.h * 0.8)
+  fins.quadraticCurveTo(half.w * 0.1, -half.h * 0.75, -half.w * 0.1, -half.h * 0.85)
+  fins.closePath()
+  fins.fill({ color: shade, alpha: 0.92 })
+  fins.stroke({ color: outline, width: FISH_OUTLINE_WIDTH * 0.7, alpha: FISH_OUTLINE_ALPHA })
+  // Ventral fin — small wedge under the belly, near the front.
+  fins.moveTo(half.w * 0.1, half.h * 0.85)
+  fins.quadraticCurveTo(half.w * 0.2, half.h * 1.45, half.w * 0.42, half.h * 0.75)
+  fins.quadraticCurveTo(half.w * 0.24, half.h * 0.7, half.w * 0.1, half.h * 0.85)
+  fins.closePath()
+  fins.fill({ color: shade, alpha: 0.92 })
+  fins.stroke({ color: outline, width: FISH_OUTLINE_WIDTH * 0.7, alpha: FISH_OUTLINE_ALPHA })
+}
+
+/** Eye (white + pupil + glint) and gill line, near the nose. */
+function drawFace(face: Graphics, palette: DeepSeaPalette): void {
+  const eyeX = half.w * 0.62
+  const eyeY = -half.h * 0.12
+  const eyeWhite = lightenColor(palette.bubble, 0.5)
+  face.circle(eyeX, eyeY, half.h * 0.34)
+  face.fill({ color: eyeWhite, alpha: 0.95 })
+  face.circle(eyeX + half.h * 0.08, eyeY, half.h * 0.19)
+  face.fill({ color: palette.ink })
+  face.circle(eyeX + half.h * 0.02, eyeY - half.h * 0.08, half.h * 0.07)
+  face.fill({ color: lightenColor(palette.bubble, 0.85) })
+
+  // Gill line — a soft curved contour just behind the eye/nose.
+  const gillTone = darkenColor(palette.fishBody, 0.5)
+  face.moveTo(half.w * 0.22, -half.h * 0.6)
+  face.quadraticCurveTo(half.w * 0.3, 0, half.w * 0.2, half.h * 0.62)
+  face.stroke({ color: gillTone, width: FISH_OUTLINE_WIDTH * 0.8, alpha: 0.4 })
+}
 
 function buildFishEnsemble(palette: DeepSeaPalette): {
   root: Container
   aura: Graphics
   nameLabel: Text
+  flankStripe: Graphics
+  tail: Graphics
+  namePill: Graphics
 } {
   const root = new Container()
 
@@ -149,26 +373,42 @@ function buildFishEnsemble(palette: DeepSeaPalette): {
 
   const tail = new Graphics()
   tail.label = "fishTail"
-  tail.moveTo(-FISH_BODY_WIDTH / 2, 0)
-  tail.lineTo(-FISH_BODY_WIDTH / 2 - FISH_TAIL_LENGTH, -14)
-  tail.lineTo(-FISH_BODY_WIDTH / 2 - FISH_TAIL_LENGTH, 14)
-  tail.closePath()
-  tail.fill({ color: palette.fishBody })
-  tail.stroke({ color: palette.ink, width: FISH_OUTLINE_WIDTH })
+  tail.position.set(-half.w, 0)
+  drawTailFin(tail, palette)
   root.addChild(tail)
 
   const body = new Graphics()
   body.label = "fishBody"
-  body.ellipse(0, 0, FISH_BODY_WIDTH / 2, FISH_BODY_HEIGHT / 2)
-  body.fill({ color: palette.fishBody })
-  body.stroke({ color: palette.ink, width: FISH_OUTLINE_WIDTH })
+  drawBody(body, palette)
   root.addChild(body)
+
+  const backShade = new Graphics()
+  backShade.label = "fishBackShade"
+  drawBackShade(backShade, palette)
+  root.addChild(backShade)
+
+  const flankStripe = new Graphics()
+  flankStripe.label = "fishFlankStripe"
+  root.addChild(flankStripe)
 
   const belly = new Graphics()
   belly.label = "fishBelly"
-  belly.ellipse(2, FISH_BODY_HEIGHT * 0.18, FISH_BODY_WIDTH * 0.3, FISH_BODY_HEIGHT * 0.28)
-  belly.fill({ color: palette.fishBelly })
+  drawBelly(belly, palette)
   root.addChild(belly)
+
+  const fins = new Graphics()
+  fins.label = "fishFins"
+  drawFins(fins, palette)
+  root.addChild(fins)
+
+  const face = new Graphics()
+  face.label = "fishFace"
+  drawFace(face, palette)
+  root.addChild(face)
+
+  const namePill = new Graphics()
+  namePill.label = "fishNameLabelPill"
+  root.addChild(namePill)
 
   const nameLabel = new Text({
     text: "",
@@ -177,7 +417,6 @@ function buildFishEnsemble(palette: DeepSeaPalette): {
       fontSize: 18,
       fontWeight: "600",
       fill: palette.accentCyan,
-      stroke: { color: palette.ink, width: 3 },
       align: "center",
     } satisfies TextStyleOptions,
   })
@@ -186,7 +425,7 @@ function buildFishEnsemble(palette: DeepSeaPalette): {
   nameLabel.position.set(0, FISH_LABEL_BASE_Y)
   root.addChild(nameLabel)
 
-  return { root, aura, nameLabel }
+  return { root, aura, nameLabel, flankStripe, tail, namePill }
 }
 
 export interface FishSlot {
@@ -215,7 +454,8 @@ export function createFishSlot(
   const swayPhase = ((laneSeed(playerId) % 1000) / 1000) * Math.PI * 2
   const ensemble = buildFishEnsemble(palette)
   ensemble.root.label = `fish-${playerId}`
-  return {
+
+  const slot: FishSlot = {
     playerId,
     root: ensemble.root,
     aura: ensemble.aura,
@@ -228,18 +468,61 @@ export function createFishSlot(
     lastStreakActive: false,
     lastRank: 0,
   }
+
+  // Per-fish tail wag phase — a dedicated SeededRandom stream reseeded from
+  // the same deterministic playerId hash as the lane (never Math.random).
+  const tailPhase = createSeededRandom(laneSeed(playerId)).range(0, Math.PI * 2)
+  ensembleParts.set(slot, {
+    flankStripe: ensemble.flankStripe,
+    tail: ensemble.tail,
+    namePill: ensemble.namePill,
+    tailPhase,
+    lastStripeRank: -1,
+    bodyColor: palette.fishBody,
+    inkColor: palette.ink,
+  })
+
+  return slot
 }
 
 /** Applies the reaction controller's current eased state to the ensemble. */
 export function syncFishTransform(slot: FishSlot): void {
   slot.root.position.set(
     slot.reaction.glideX() + slot.reaction.shakeOffsetX(),
-    slot.laneY,
+    slot.laneY + slot.reaction.hopOffsetY() + slot.reaction.sinkOffsetY(),
   )
-  slot.nameLabel.position.y = FISH_LABEL_BASE_Y - slot.reaction.bumpOffset()
+  const bumpOffset = slot.reaction.bumpOffset()
+  slot.nameLabel.position.y = FISH_LABEL_BASE_Y - bumpOffset
+
+  const parts = ensembleParts.get(slot)
+  if (!parts) return
+
+  if (parts.lastStripeRank !== slot.lastRank) {
+    parts.flankStripe.clear()
+    drawFlankStripe(parts.flankStripe, parts.bodyColor, slot.lastRank)
+    parts.lastStripeRank = slot.lastRank
+  }
+
+  const pillWidth = Math.max(
+    FISH_LABEL_PILL_MIN_WIDTH,
+    slot.nameLabel.text.length * FISH_LABEL_CHAR_WIDTH + FISH_LABEL_PILL_PAD_X * 2,
+  )
+  const pillHeight = 18 + FISH_LABEL_PILL_PAD_Y * 2
+  parts.namePill.clear()
+  parts.namePill.roundRect(
+    -pillWidth / 2,
+    FISH_LABEL_BASE_Y - bumpOffset - pillHeight + 4,
+    pillWidth,
+    pillHeight,
+    pillHeight / 2,
+  )
+  parts.namePill.fill({ color: parts.inkColor, alpha: 0.42 })
 }
 
-/** Subtle idle sway (rotation only — never touches lane/glide position). */
+/**
+ * Subtle idle sway (body rotation) + tail wedel-sway. Never touches the
+ * lane/glide position — only local rotation on the body root + tail pivot.
+ */
 export function applyIdleSway(
   slot: FishSlot,
   globalTimeSec: number,
@@ -249,4 +532,11 @@ export function applyIdleSway(
     ? 0
     : Math.sin((globalTimeSec + slot.swayPhase) * FISH_SWAY_SPEED) *
       FISH_SWAY_AMPLITUDE
+
+  const parts = ensembleParts.get(slot)
+  if (!parts) return
+  parts.tail.rotation = reducedMotion
+    ? 0
+    : Math.sin((globalTimeSec + parts.tailPhase) * FISH_TAIL_WAG_SPEED) *
+      FISH_TAIL_WAG_AMPLITUDE
 }
