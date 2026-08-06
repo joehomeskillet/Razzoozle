@@ -1,0 +1,232 @@
+import { useTranslation } from "react-i18next"
+
+import { TEAMS } from "@razzoozle/common/constants"
+import type { PyramidTeamState } from "@razzoozle/common/types/game/experience"
+import { teamColor, teamDot } from "@razzoozle/web/features/game/utils/teams"
+
+// WP-pyr-p6-b1 — compact accessible mobile Pyramid player status.
+// Displays per-team: dot + name, step progress, rank, and optional score delta.
+// Preferred prop: wire `teamState` from PyramidTeamState.
+
+/**
+ * Props for displaying a single Pyramid team's status on the mobile player.
+ */
+export interface PyramidPlayerStatusProps {
+  /**
+   * Single team state to display. If not provided, component renders null
+   * (e.g., when tournament mode is not active).
+   */
+  teamState?: PyramidTeamState
+  /**
+   * Maximum step count (stage cap). Defaults to 10 for Pyramid classic.
+   * Used to clamp display and compute progress.
+   */
+  maxStep?: number
+}
+
+/** Clamp step into [0, maxStep]. */
+const clampStep = (step: number, maxStep: number): number => {
+  if (!Number.isFinite(step)) return 0
+  return Math.min(maxStep, Math.max(0, Math.floor(step)))
+}
+
+/** Clamp rank into [1, ∞). */
+const clampRank = (rank: number): number => {
+  if (!Number.isFinite(rank)) return 1
+  return Math.max(1, Math.floor(rank))
+}
+
+/** Clamp score into [0, ∞). */
+const clampScore = (score: number): number => {
+  if (!Number.isFinite(score)) return 0
+  return Math.max(0, Math.floor(score))
+}
+
+/** Clamp delta (can be negative for point reductions). */
+const clampDelta = (delta: number): number => {
+  if (!Number.isFinite(delta)) return 0
+  return Math.floor(delta)
+}
+
+type ResolvedView = {
+  teamId: string | null
+  teamName: string | null
+  step: number
+  maxStep: number
+  rank: number
+  score: number
+  delta: number
+  answeredCount: number
+  memberCount: number
+}
+
+const resolveView = (
+  teamState: PyramidTeamState | undefined,
+  maxStep: number,
+): ResolvedView | null => {
+  if (!teamState) return null
+
+  return {
+    teamId: teamState.teamId || null,
+    teamName: teamState.name || null,
+    step: clampStep(teamState.step, maxStep),
+    maxStep,
+    rank: clampRank(teamState.rank),
+    score: clampScore(teamState.score),
+    delta: clampDelta(teamState.delta),
+    answeredCount: clampScore(teamState.answeredCount),
+    memberCount: clampScore(teamState.memberCount),
+  }
+}
+
+const isTeamColorKey = (
+  value: string | null | undefined,
+): value is typeof TEAMS[number] =>
+  typeof value === "string" && (TEAMS as readonly string[]).includes(value)
+
+/** Shared non-interactive pill chip — icon + short text. */
+const CHIP_CLASS =
+  "inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
+
+/**
+ * PyramidPlayerStatus — compact in-client HUD strip for the mobile player
+ * during Pyramid tournament. Displays team dot + name, step progress (Stufe),
+ * rank, score and optional delta.
+ *
+ * role="status" + aria-live="polite" for accessible live updates.
+ * A single sr-only sentence carries the full accessible summary.
+ *
+ * Follows FlowerBattlePlayerStatus a11y/i18n patterns (WP-pyr-p6-b1).
+ */
+export function PyramidPlayerStatus({
+  teamState,
+  maxStep = 10,
+}: PyramidPlayerStatusProps) {
+  const { t } = useTranslation("game")
+
+  const view = resolveView(teamState, maxStep)
+  if (!view) {
+    return null
+  }
+
+  // Only show dot + color for known team colour keys.
+  // Unknown team id stays semantically neutral (ink text, no dot).
+  const teamKey = isTeamColorKey(view.teamId) ? view.teamId : null
+  const dotClass = teamKey ? teamDot(teamKey) : undefined
+  const colors = teamKey ? teamColor(teamKey) : { text: "text-ink" }
+
+  // Human team label: never surface raw wire teamId.
+  const displayTeamName = (() => {
+    if (view.teamName) return view.teamName
+    if (!teamKey) return null
+    return t(`teams.${teamKey}`, { defaultValue: teamKey })
+  })()
+
+  // Single clean sentence for aria-live announcement.
+  const srSummary = displayTeamName
+    ? t("pyramidPlayerStatus.srSummary", {
+        defaultValue: "Team {{teamName}}. Stufe {{step}} von {{maxStep}}, Rang {{rank}}.",
+        teamName: displayTeamName,
+        step: view.step,
+        maxStep: view.maxStep,
+        rank: view.rank,
+      })
+    : t("pyramidPlayerStatus.srSummaryNeutral", {
+        defaultValue: "Stufe {{step}} von {{maxStep}}, Rang {{rank}}.",
+        step: view.step,
+        maxStep: view.maxStep,
+        rank: view.rank,
+      })
+
+  const stufenLabel = t("pyramidPlayerStatus.stufenLabel", {
+    defaultValue: "Stufe",
+  })
+
+  // Rank label format: "1. Platz", "2. Platz", etc.
+  const rankLabel = t("rank.{{rank}}", {
+    defaultValue: "{{rank}}. Platz",
+    rank: view.rank,
+  })
+
+  return (
+    <div
+      data-testid="pyramid-player-status"
+      role="status"
+      aria-live="polite"
+      className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1"
+    >
+      <span className="sr-only">{srSummary}</span>
+
+      {displayTeamName && (
+        <span className="flex min-w-0 shrink items-center gap-1.5">
+          {dotClass && (
+            <span
+              aria-hidden="true"
+              data-testid="pyramid-player-status-dot"
+              className={`size-2.5 shrink-0 rounded-full ${dotClass}`}
+            />
+          )}
+          <span
+            className={`min-w-0 max-w-[8rem] truncate text-sm font-semibold ${colors.text}`}
+            title={displayTeamName}
+          >
+            {displayTeamName}
+          </span>
+        </span>
+      )}
+
+      {/* Step/Stufe Progress Pill */}
+      <span
+        data-testid="pyramid-player-status-step-pill"
+        className={CHIP_CLASS}
+      >
+        <span className="text-ink-subtle">📍</span>
+        {stufenLabel} {view.step}/{view.maxStep}
+      </span>
+
+      {/* Rank Pill */}
+      <span
+        data-testid="pyramid-player-status-rank-pill"
+        className={CHIP_CLASS}
+      >
+        <span className="text-accent">🏆</span>
+        {rankLabel}
+      </span>
+
+      {/* Score Pill (always show, even if 0) */}
+      <span
+        data-testid="pyramid-player-status-score-pill"
+        className={CHIP_CLASS}
+      >
+        <span className="text-ink-subtle">⭐</span>
+        {view.score}
+      </span>
+
+      {/* Delta indicator (only show if non-zero) */}
+      {view.delta !== 0 && (
+        <span
+          data-testid="pyramid-player-status-delta-pill"
+          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
+            view.delta > 0
+              ? "bg-status-online-bg text-status-online"
+              : "bg-status-offline-bg text-status-offline"
+          }`}
+        >
+          {view.delta > 0 ? "+" : ""}
+          {view.delta}
+        </span>
+      )}
+
+      {/* Answered count ratio (for accessibility context) */}
+      <span
+        data-testid="pyramid-player-status-answered-count"
+        className="text-xs text-ink-subtle"
+        aria-label={`${view.answeredCount} von ${view.memberCount} Fragen beantwortet`}
+      >
+        {view.answeredCount}/{view.memberCount}
+      </span>
+    </div>
+  )
+}
+
+export default PyramidPlayerStatus
