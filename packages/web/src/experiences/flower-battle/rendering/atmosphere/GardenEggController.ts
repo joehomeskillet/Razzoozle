@@ -30,6 +30,7 @@ import {
   ATMOSPHERE_HEIGHT,
 } from "./garden-atmosphere.constants"
 import {
+  EGGS_ENABLED,
   EGG_GRAVITY,
   EGG_IMPACT_Y_FRACTION,
   EGG_POOL_SIZE,
@@ -203,6 +204,7 @@ export class GardenEggController {
     birdWidthPx: number = EGG_FALLBACK_BIRD_WIDTH_PX,
   ): void {
     if (this.destroyed) return
+    if (!EGGS_ENABLED) return
     const slot = this.eggPool.find((s) => !s.active)
     if (!slot) return
     const impactY = this.resolveImpactY(birdX)
