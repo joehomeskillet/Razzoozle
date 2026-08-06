@@ -7,12 +7,13 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::state::Game;
-use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::{
     DeepSeaBackground, DeepSeaPayload, DeepSeaPlayerState, ExperiencePayload,
     DEEP_SEA_RECIPE_VERSION,
 };
 use razzoozle_protocol::player::Player;
+
+use super::projection::in_post_reveal_window;
 
 /// Pure projection core — unit-testable without a `Game`.
 /// `standings` must already be in canonical order (`sorted_leaderboard()`).
@@ -44,18 +45,6 @@ fn project_players(
             },
         })
         .collect()
-}
-
-/// Post-reveal window: the only phases in which `last_correct` may be filled
-/// (reveal discipline, design §2 + §5.3).
-fn in_post_reveal_window(phase: &GamePhase) -> bool {
-    matches!(
-        phase,
-        GamePhase::ShowResult
-            | GamePhase::ShowRoundRecap
-            | GamePhase::ShowLeaderboard
-            | GamePhase::Finished
-    )
 }
 
 /// Build the race payload from live game state (pattern: flower_battle_display).
@@ -150,6 +139,7 @@ mod tests {
 
     #[test]
     fn post_reveal_window_matches_design() {
+        use razzoozle_engine::state::GamePhase;
         assert!(!in_post_reveal_window(&GamePhase::ShowQuestion));
         assert!(!in_post_reveal_window(&GamePhase::SelectAnswer));
         assert!(in_post_reveal_window(&GamePhase::ShowResult));

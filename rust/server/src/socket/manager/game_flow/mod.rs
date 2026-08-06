@@ -28,6 +28,7 @@ pub mod deep_sea_display;
 pub mod experience;
 pub mod flower_battle_display;
 mod pacing;
+pub mod projection;
 pub use pacing::{register_adjust_timer, register_pause_game, register_resume_game};
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
