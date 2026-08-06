@@ -74,15 +74,48 @@ pub struct ExperienceTransition {
 // Shared payload fragments
 // ============================================================================
 
-/// Per-team step progress (PyramidClimb). No extra fields.
+// Shared payload fragments
+// ============================================================================
+
+/// Per-team climb state (PyramidClimb race form). Replaces the TeamStep stub.
+/// `delta`/`last_ratio` are ONLY set in post-reveal broadcasts — reveal
+/// discipline is enforced server-side (pattern: DeepSeaPlayerState).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
-pub struct TeamStep {
+pub struct PyramidTeamState {
     pub team_id: String,
+    pub name: String,
+    /// 1-based rank: score desc, tie-break team_id asc (deterministic).
+    pub rank: i32,
+    /// Sum of member `Player.points` (projection, no second economy).
+    pub score: i32,
+    /// 0..=step_count, monotonic (cumulative score can never drop).
     pub step: i32,
+    /// Steps gained in the current post-reveal window; ALWAYS 0 pre-reveal.
     pub delta: i32,
+    /// Members with an answer in for the current question (pre-reveal safe).
+    pub answered_count: i32,
+    pub member_count: i32,
+    /// Correct-member ratio 0..=1 for the revealed question — ONLY post-reveal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub last_ratio: Option<f64>,
 }
+
+/// Deterministic pyramid-decor recipe input (FLB background pattern).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PyramidBackground {
+    pub seed: String,
+    pub recipe_version: i32,
+}
+
+/// Bump when the client-side pyramid recipe changes incompatibly.
+pub const PYRAMID_RECIPE_VERSION: i32 = 1;
+/// 9 terraces + temple platform at step 9 (El-Castillo motif, design §1).
+pub const PYRAMID_STEP_COUNT: i32 = 9;
 
 /// Per-player race state for the DeepSea fish race
 /// (docs/design/tiefsee-fischrennen-design.md §2). Content-free: no
@@ -125,6 +158,7 @@ pub struct DeepSeaBackground {
 
 /// Bump when the client-side trench recipe changes incompatibly.
 pub const DEEP_SEA_RECIPE_VERSION: i32 = 1;
+
 
 // ============================================================================
 // FlowerBattle domain contract (WP #927)
@@ -623,13 +657,17 @@ pub enum ExperiencePayload {
     FlowerBattle(FlowerBattlePayload),
 }
 
-/// PyramidClimb payload body.
+/// PyramidClimb payload body — team climb projection (stateless per emit).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct PyramidPayload {
-    pub team_steps: Vec<TeamStep>,
+    pub team_steps: Vec<PyramidTeamState>,
+    /// Mirrors PYRAMID_STEP_COUNT so the client renders terraces from data.
+    pub step_count: i32,
+    pub background: PyramidBackground,
 }
+
 
 /// DeepSeaEscape payload body — fish race projection (stateless per emit).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -854,12 +892,23 @@ mod tests {
     #[test]
     fn experience_payload_tagged_union_no_value_field() {
         let pyramid = ExperiencePayload::Pyramid(PyramidPayload {
-            team_steps: vec![TeamStep {
+            team_steps: vec![PyramidTeamState {
                 team_id: "red".into(),
+                name: "Red".into(),
+                rank: 1,
+                score: 100,
                 step: 2,
                 delta: 1,
+                answered_count: 1,
+                member_count: 1,
+                last_ratio: None,
             }],
-        });
+            step_count: 9,
+            background: PyramidBackground {
+                seed: "test".into(),
+                recipe_version: PYRAMID_RECIPE_VERSION,
+            },
+            });
         let v = serde_json::to_value(&pyramid).unwrap();
         assert_eq!(v["mode"], "pyramid");
         assert!(v.get("data").is_some());
@@ -897,7 +946,14 @@ mod tests {
             revision: 3,
             answered: Some(7),
             total: Some(12),
-            payload: ExperiencePayload::Pyramid(PyramidPayload { team_steps: vec![] }),
+            payload: ExperiencePayload::Pyramid(PyramidPayload {
+                team_steps: vec![],
+                step_count: PYRAMID_STEP_COUNT,
+                background: PyramidBackground {
+                    seed: "test".into(),
+                    recipe_version: PYRAMID_RECIPE_VERSION,
+                },
+            }),
         };
         let v = serde_json::to_value(&t).unwrap();
         assert_eq!(v["mode"], "pyramidClimb");
