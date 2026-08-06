@@ -63,11 +63,52 @@ export interface FlowerBattlePowerupOffer {
   expiresAt: number
 }
 
+/** Hand-mirrored from rust/protocol/bindings/FlowerBattleSeasonMode.ts. */
+export type FlowerBattleSeasonMode = "off" | "visual_only" | "balanced" | "chaotic"
+
+/** Hand-mirrored from rust/protocol/bindings/FlowerBattleSeasonKind.ts. */
+export type FlowerBattleSeasonKind = "spring" | "summer" | "autumn" | "winter" | "finale"
+
+/** Hand-mirrored from rust/protocol/bindings/FlowerBattleWeatherKind.ts. */
+export type FlowerBattleWeatherKind =
+  | "sunbeam"
+  | "acid_rain"
+  | "umbrella_shield"
+  | "fertilizer"
+  | "rain"
+  | "thunderstorm"
+  | "snow"
+
+/** Hand-mirrored from rust/protocol/bindings/FlowerBattleWeatherStatus.ts. */
+export interface FlowerBattleWeatherStatus {
+  kind: FlowerBattleWeatherKind
+  roundsRemaining: number
+}
+
+/**
+ * Hand-mirrored from rust/protocol/bindings/FlowerBattleSeasonState.ts
+ * (WP-SEASON-WIRE). Optional on FlowerBattleState so existing minimal
+ * envelope literals (e.g. ExperienceDisplay's tests) stay valid.
+ */
+export interface FlowerBattleSeasonState {
+  mode: FlowerBattleSeasonMode
+  current: FlowerBattleSeasonKind
+  /** `[spring, summer, autumn, winter]` round counts (SDD §4). */
+  roundsPerSeason: [number, number, number, number]
+  totalScoredRounds: number
+  /** Rundenbasierter Fortschritt — NIE Wall-Clock (SDD §4). */
+  completedEligibleScoredRoundOrdinal: number
+  activeWeather?: FlowerBattleWeatherStatus
+  /** Set exactly one round before `activeWeather` (SDD §Weather). */
+  announcedWeather?: FlowerBattleWeatherKind
+}
+
 export interface FlowerBattleState {
   phase: FlowerBattlePhase
   teams: FlowerBattleTeamState[]
   background: FlowerBattleBackground
   powerups: FlowerBattlePowerupOffer[]
+  season?: FlowerBattleSeasonState
 }
 
 /**

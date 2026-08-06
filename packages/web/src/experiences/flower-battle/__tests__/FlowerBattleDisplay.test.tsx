@@ -56,7 +56,10 @@ vi.mock("motion/react", () => ({
 
 import { FlowerBattleDisplay } from "../FlowerBattleDisplay"
 import { GardenBattleCanvasHost } from "../GardenBattleCanvasHost"
-import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
+import type {
+  ExperienceTransition,
+  FlowerBattleSeasonState,
+} from "@razzoozle/common/types/game/experience"
 
 const flowerBattleEnvelope = (
   overrides: Partial<ExperienceTransition> = {},
@@ -96,6 +99,18 @@ const flowerBattleEnvelope = (
       },
     },
   },
+  ...overrides,
+})
+
+/** WP-SEASON-WIRE: full season block for envelope fixtures. */
+const seasonState = (
+  overrides: Partial<FlowerBattleSeasonState> = {},
+): FlowerBattleSeasonState => ({
+  mode: "chaotic",
+  current: "summer",
+  roundsPerSeason: [3, 3, 3, 3],
+  totalScoredRounds: 12,
+  completedEligibleScoredRoundOrdinal: 4,
   ...overrides,
 })
 
@@ -358,5 +373,34 @@ describe("FlowerBattleDisplay", () => {
     // FB-HUD4: no global team-meters / team-hud testids in the presenter HUD.
     expect(html).not.toContain('data-testid="flower-battle-team-meters"')
     expect(html).not.toContain('data-testid="flower-battle-team-hud-0"')
+  })
+
+  // WP-SEASON-WIRE: envelope season → presenter HUD season row + canvas host.
+  describe("season envelope passthrough (WP-SEASON-WIRE)", () => {
+    it("threads season from envelope into presenter HUD season row (chaotic ⇒ visible)", () => {
+      const envelope = flowerBattleEnvelope()
+      envelope.payload!.data!.state!.season = seasonState({
+        mode: "chaotic",
+        current: "summer",
+      })
+
+      const html = renderToStaticMarkup(
+        <FlowerBattleDisplay data={envelope} />,
+      )
+
+      expect(html).toContain('data-testid="flower-battle-season-row-slot"')
+      expect(html).toContain('data-testid="flower-battle-season-row"')
+      expect(html).toContain('data-season-mode="chaotic"')
+      expect(html).toContain('data-season-kind="summer"')
+    })
+
+    it("omits season row when envelope has no season field", () => {
+      const html = renderToStaticMarkup(
+        <FlowerBattleDisplay data={flowerBattleEnvelope()} />,
+      )
+
+      expect(html).not.toContain('data-testid="flower-battle-season-row-slot"')
+      expect(html).not.toContain('data-testid="flower-battle-season-row"')
+    })
   })
 })

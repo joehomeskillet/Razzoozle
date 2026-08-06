@@ -1370,6 +1370,100 @@ describe("WP-PIX-05B production scene factory + live snapshot", () => {
       expect(sceneDestroy).toHaveBeenCalledTimes(1)
     })
 
+    // WP-SEASON-WIRE: host maps FlowerBattleSeasonState → GardenSceneSeasonSnapshot.
+    it("maps season prop into updateSnapshot (weather filter + finaleNight)", async () => {
+      const browser = createBrowserFake()
+      const updateSnapshot = vi.fn()
+      const scene: GardenScene = {
+        updateLayout: vi.fn(),
+        destroy: vi.fn(),
+        updateSnapshot,
+      }
+      const createScene = vi.fn(() => scene)
+      const createApplication = vi.fn(async () =>
+        Object.assign(createAppFake().app, { stage: new Container() }),
+      )
+
+      const container = domDocument.createElement("div")
+      domDocument.body.appendChild(container)
+      const root = createRoot(container as unknown as HTMLElement)
+
+      const baseSeason = {
+        mode: "balanced" as const,
+        current: "autumn" as const,
+        roundsPerSeason: [3, 3, 3, 3] as [number, number, number, number],
+        totalScoredRounds: 12,
+        completedEligibleScoredRoundOrdinal: 5,
+      }
+
+      // Non-atmosphere weather kinds (sunbeam) must drop weather from the scene snapshot.
+      await flushAct(() => {
+        root.render(
+          createElement(GardenBattleCanvasHost, {
+            teams: TEAMS,
+            quality: "high",
+            phase: "question",
+            season: {
+              ...baseSeason,
+              activeWeather: { kind: "sunbeam", roundsRemaining: 1 },
+            },
+            attachOptions: {
+              createApplication,
+              createScene,
+              background: TEST_CANVAS_BACKGROUND,
+            },
+            environment: browser.environment,
+          }),
+        )
+      })
+
+      expect(updateSnapshot).toHaveBeenCalled()
+      expect(updateSnapshot.mock.calls.at(-1)?.[0]).toMatchObject({
+        season: {
+          mode: "balanced",
+          kind: "autumn",
+          weather: undefined,
+          finaleNight: false,
+        },
+      })
+
+      // Atmosphere weather (thunderstorm) passes through as scene weather.
+      await flushAct(() => {
+        root.render(
+          createElement(GardenBattleCanvasHost, {
+            teams: TEAMS,
+            quality: "high",
+            phase: "question",
+            season: {
+              ...baseSeason,
+              mode: "chaotic",
+              current: "finale",
+              activeWeather: { kind: "thunderstorm", roundsRemaining: 2 },
+            },
+            attachOptions: {
+              createApplication,
+              createScene,
+              background: TEST_CANVAS_BACKGROUND,
+            },
+            environment: browser.environment,
+          }),
+        )
+      })
+
+      expect(updateSnapshot.mock.calls.at(-1)?.[0]).toMatchObject({
+        season: {
+          mode: "chaotic",
+          kind: "finale",
+          weather: "thunderstorm",
+          finaleNight: true,
+        },
+      })
+
+      await flushAct(() => {
+        root.unmount()
+      })
+    })
+
     it("forwards the resolved quality into attachGardenPixiApplication options (V3 QUALITY)", async () => {
       vi.mocked(attachGardenPixiApplication).mockClear()
       const browser = createBrowserFake()

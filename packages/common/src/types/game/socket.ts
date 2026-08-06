@@ -21,7 +21,10 @@ import type {
   QuizzWithId,
   SharedResult,
 } from "@razzoozle/common/types/game"
-import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
+import type {
+  ExperienceTransition,
+  FlowerBattleSeasonState,
+} from "@razzoozle/common/types/game/experience"
 import type { Status, StatusDataMap } from "@razzoozle/common/types/game/status"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import type { Submission } from "@razzoozle/common/types/submission"
@@ -360,6 +363,7 @@ export interface FlowerBattleState {
   teams: FlowerBattleTeamState[]
   background: FlowerBattleBackground
   powerups: PowerupOffer[]
+  season?: FlowerBattleSeasonState
 }
 
 /** Personalized authoritative FlowerBattle state for one player socket. */
