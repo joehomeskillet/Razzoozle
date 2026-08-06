@@ -7,20 +7,30 @@
  * sampling, idempotent destroy), but as a ground hopper instead of a
  * sky flier.
  *
- * Sighting cadence (owner: sparse, occasional — "1–2 Hasen"):
- *   first sighting 4–9 s after bind, then every 18–35 s. Much rarer
- *   than birds' 2.5–6 s / 6–12 s bands so rabbits read as rare meadow
- *   guests rather than a constant flock.
+ * Permanent residents (owner: "es sollen 3 hasen ständig rumhüpfen"):
+ *   three rabbits are placed once at bind and stay visible for the whole
+ *   game — no sighting cadence, no despawn timers, no retiring. They
+ *   loop forever between short sit pauses and hops, occasionally
+ *   reversing direction; at the field edge or a safe zone they turn
+ *   around instead of leaving the canvas.
+ *
+ * Always in FRONT of the fence (owner: "hasen immer vor dem zaun"):
+ *   the aggregator mounts this controller on the `weather` layer, which
+ *   sits AFTER `layer-fence` (and the tree layers) in LAYER_LABELS — so
+ *   rabbits are never occluded by pickets or trunks. Their ground band
+ *   is derived from the actual fence baseline (`FENCE_BOTTOM_Y_RATIO`)
+ *   so they hop on the front meadow strip below the fence line.
  *
  * Reduced-motion (deliberate DIFFERENCE from birds):
- *   birds empty their pool; rabbits spawn exactly ONE statically
- *   visible sit rabbit ("statisch-sichtbar") and never animate it.
+ *   birds empty their pool; rabbits keep the same three residents
+ *   statically visible ("statisch-sichtbar") and never animate them.
  */
 
 import { Container, Sprite, Texture } from "pixi.js"
 
 import type { GardenPalette } from "../gardenPalette"
 import type { GardenRenderQuality } from "../../garden-pixi.types"
+import { FENCE_BOTTOM_Y_RATIO } from "../gardenLayers"
 import { ATMOSPHERE_HEIGHT, ATMOSPHERE_WIDTH } from "./garden-atmosphere.constants"
 import {
   type BirdSafeZone,
@@ -32,59 +42,51 @@ import {
 } from "./GardenRabbitTextures"
 import { createSeededRandom, type SeededRandom } from "./seededRandom"
 
-/** Sparse pool — "1–2 Hasen", never a crowd. */
+/**
+ * Permanent-resident pool — three rabbits on every animated tier so the
+ * garden reads the same on weaker devices. `static` quality never binds
+ * the atmosphere (the DOM fallback renders instead), so it stays 0.
+ */
 export const RABBIT_COUNTS: Record<GardenRenderQuality, number> = {
-  high: 2,
-  medium: 1,
-  low: 1,
+  high: 3,
+  medium: 3,
+  low: 3,
   static: 0,
 }
 
 /**
- * Ground Y band as a fraction of ATMOSPHERE_HEIGHT.
- * Deliberately just below the near-tree trunk floor (~0.748 —
- * `buildNearTreesLayer` procedural trunks start at 0.6×H and extend
- * 160px, and near-trees are a full-opacity occlusion layer ABOVE
- * grass in LAYER_LABELS). Sitting in [0.75, 0.79] keeps rabbits in
- * the open grass strip between that trunk floor and the soil-plot
- * ground line (0.80), while still hugging the fence's bottom edge
- * (fenceBottomY ≈ 0.76) so occasional picket-edge occlusion remains.
- * Critical for reducedMotion: that branch places ONE fixed sit rabbit
- * for the whole game — a spawn inside the tree-occlusion zone would
- * stay fully invisible for the entire sighting.
+ * Ground Y band as a fraction of ATMOSPHERE_HEIGHT — the front meadow
+ * strip BELOW the fence baseline (owner: "hasen immer vor dem zaun").
+ * Derived from the actual fence position (`FENCE_BOTTOM_Y_RATIO`, the
+ * bottom of the picket band in `buildFenceLayer`) instead of a guessed
+ * number: the band starts just under the fence line and ends at the
+ * soil-plot ground line (PLOT_GROUND_Y_RATIO = 0.80), so rabbits read
+ * as sitting on the open lawn in front of the fence, never inside the
+ * forest band behind it. Team plots / HUD stay excluded via safeZones.
  */
-export const RABBIT_Y_BAND: readonly [number, number] = [0.75, 0.79]
-
-/** First-sighting delay (ms). Longer than birds' 2.5–6 s band. */
-export const RABBIT_FIRST_SPAWN_RANGE_MS: readonly [number, number] = [
-  4_000, 9_000,
+export const RABBIT_Y_BAND: readonly [number, number] = [
+  FENCE_BOTTOM_Y_RATIO + 0.01,
+  FENCE_BOTTOM_Y_RATIO + 0.04,
 ]
 
-/** Repeat sighting cadence (ms). Longer than birds' 6–12 s band. */
-export const RABBIT_SPAWN_INTERVAL_RANGE_MS: readonly [number, number] = [
-  18_000, 35_000,
-]
-
-const RABBIT_HOP_COUNT_RANGE: readonly [number, number] = [3, 7]
 const RABBIT_HOP_DURATION_RANGE_MS: readonly [number, number] = [250, 450]
 const RABBIT_HOP_HEIGHT_RANGE: readonly [number, number] = [15, 30]
 const RABBIT_HOP_DISTANCE_RANGE: readonly [number, number] = [40, 90]
 const RABBIT_SIT_PAUSE_RANGE_MS: readonly [number, number] = [400, 1_200]
 const RABBIT_SPAWN_RETRY_LIMIT = 8
 const RABBIT_DIRECTION_REVERSE_CHANCE = 0.3
+/** Horizontal keep-in margin (logical px) — hops never target beyond it. */
+const RABBIT_FIELD_MARGIN = 40
 
 type RabbitPhase = "sitting" | "hopping"
 
 interface RabbitSlot {
   sprite: Sprite
-  active: boolean
   state: RabbitPhase
   /** Travelling direction (-1 = left, +1 = right). */
   direction: 1 | -1
   /** Ground Y (logical px) — hop arcs bump sprite.y above this. */
   baseY: number
-  /** Hops remaining in this sighting before retire. */
-  hopsRemaining: number
   /** ms spent in the current sitting pause / hop. */
   phaseElapsedMs: number
   /** Target duration of the current phase (ms). */
@@ -101,7 +103,11 @@ export interface GardenRabbitControllerOptions {
   seed?: number
   quality: GardenRenderQuality
   reducedMotion?: boolean
-  /** Mount point — aggregator passes `grass`. */
+  /**
+   * Mount point — aggregator passes `weather` (`layer-weather`), which
+   * renders AFTER `layer-fence` so rabbits always sit in front of the
+   * fence ("hasen immer vor dem zaun").
+   */
   groundLayer: Container
   palette: GardenPalette
   /**
@@ -109,10 +115,6 @@ export interface GardenRabbitControllerOptions {
    * rectangles (team plots etc.). Do not invent a RabbitSafeZone alias.
    */
   safeZones?: readonly BirdSafeZone[]
-  /** Test override hook — tighten to make assertions deterministic. */
-  spawnIntervalRangeMs?: readonly [number, number]
-  /** Test override hook — first-sighting delay band. */
-  firstSpawnRangeMs?: readonly [number, number]
 }
 
 export class GardenRabbitController {
@@ -121,13 +123,9 @@ export class GardenRabbitController {
   private readonly reducedMotion: boolean
   private readonly groundLayer: Container
   private readonly pool: RabbitSlot[] = []
-  private readonly spawnIntervalRangeMs: readonly [number, number]
-  private readonly firstSpawnRangeMs: readonly [number, number]
   private readonly safeZones: readonly BirdSafeZone[]
   private readonly sitTexture: Texture
   private readonly hopTexture: Texture
-  private nextSpawnAtMs = 0
-  private elapsedMs = 0
   private destroyed = false
 
   constructor(options: GardenRabbitControllerOptions) {
@@ -138,10 +136,6 @@ export class GardenRabbitController {
     this.reducedMotion = options.reducedMotion ?? false
     this.groundLayer = options.groundLayer
     this.safeZones = options.safeZones ?? []
-    this.spawnIntervalRangeMs =
-      options.spawnIntervalRangeMs ?? RABBIT_SPAWN_INTERVAL_RANGE_MS
-    this.firstSpawnRangeMs =
-      options.firstSpawnRangeMs ?? RABBIT_FIRST_SPAWN_RANGE_MS
     this.rng = createSeededRandom(options.seed ?? 0xc0ffee)
 
     // Bake once per controller instance (no cross-controller cache —
@@ -149,41 +143,16 @@ export class GardenRabbitController {
     this.sitTexture = buildRabbitSitTexture(options.palette)
     this.hopTexture = buildRabbitHopTexture(options.palette)
 
-    // reducedMotion: "statisch-sichtbar" — exactly ONE sit rabbit, no
-    // animation. Quality-gated pool sizes are ignored in this branch.
-    if (this.reducedMotion) {
-      this.nextSpawnAtMs = Number.POSITIVE_INFINITY
-      const slot = this.makeSlot(0, this.sitTexture)
-      const spot = this.pickSafeDestination() ?? {
-        x: ATMOSPHERE_WIDTH * 0.5,
-        y: ATMOSPHERE_HEIGHT * ((RABBIT_Y_BAND[0] + RABBIT_Y_BAND[1]) / 2),
-      }
-      slot.sprite.position.set(spot.x, spot.y)
-      slot.sprite.visible = true
-      slot.active = true
-      slot.state = "sitting"
-      slot.baseY = spot.y
-      this.pool.push(slot)
-      return
-    }
-
+    // Permanent residents: place every rabbit once at bind — visible
+    // immediately, never despawned. reducedMotion shares this placement
+    // ("statisch-sichtbar", drei statt einem) and simply never animates
+    // because update() no-ops in that branch.
     const poolSize = RABBIT_COUNTS[this.quality]
-    if (poolSize === 0) {
-      this.nextSpawnAtMs = Number.POSITIVE_INFINITY
-      return
-    }
-
     for (let i = 0; i < poolSize; i += 1) {
-      this.pool.push(this.makeSlot(i, this.sitTexture))
+      const slot = this.makeSlot(i, this.sitTexture)
+      this.placeResident(slot, i)
+      this.pool.push(slot)
     }
-
-    // Stagger the first sighting so we don't dump a rabbit at t=0.
-    // Uses the dedicated first-spawn band (4–9 s) — longer than birds'
-    // 2.5–6 s so rabbits read as rare meadow guests.
-    this.nextSpawnAtMs = this.rng.rangeInt(
-      this.firstSpawnRangeMs[0],
-      this.firstSpawnRangeMs[1],
-    )
   }
 
   private makeSlot(index: number, texture: Texture): RabbitSlot {
@@ -195,11 +164,9 @@ export class GardenRabbitController {
     this.groundLayer.addChild(sprite)
     return {
       sprite,
-      active: false,
       state: "sitting",
       direction: 1,
       baseY: 0,
-      hopsRemaining: 0,
       phaseElapsedMs: 0,
       phaseDurationMs: 0,
       hopFromX: 0,
@@ -208,37 +175,40 @@ export class GardenRabbitController {
     }
   }
 
+  /** One-time bind placement — the rabbit stays in the scene forever. */
+  private placeResident(slot: RabbitSlot, index: number): void {
+    const spot = this.pickSafeDestination() ?? {
+      // Rejection sampling exhausted — deterministic spread along the
+      // band midline so the resident is still visible no matter what.
+      x: ATMOSPHERE_WIDTH * (0.2 + 0.3 * index),
+      y: ATMOSPHERE_HEIGHT * ((RABBIT_Y_BAND[0] + RABBIT_Y_BAND[1]) / 2),
+    }
+    slot.baseY = spot.y
+    slot.sprite.position.set(spot.x, spot.y)
+    slot.direction = this.rng.next() < 0.5 ? 1 : -1
+    const scale = RABBIT_DISPLAY_SCALE
+    slot.sprite.scale.set(slot.direction === -1 ? -scale : scale, scale)
+    slot.sprite.visible = true
+    this.beginSit(slot)
+  }
+
   /** Current pool size (== configured maximum rabbits). */
   getRabbitCount(): number {
     return this.pool.length
   }
 
-  /** Active (currently sighted) rabbit count. */
+  /**
+   * Active rabbit count. Residents are permanent, so this equals the
+   * pool size for the controller's whole life (0 after destroy).
+   */
   getActiveRabbitCount(): number {
-    let count = 0
-    for (const slot of this.pool) {
-      if (slot.active) count += 1
-    }
-    return count
+    return this.pool.length
   }
 
   update(deltaMs: number): void {
     if (this.destroyed || this.reducedMotion) return
     const clamped = Math.min(50, Math.max(0, deltaMs))
-    this.elapsedMs += clamped
-
-    if (this.elapsedMs >= this.nextSpawnAtMs) {
-      this.trySpawn()
-      this.nextSpawnAtMs =
-        this.elapsedMs +
-        this.rng.rangeInt(
-          this.spawnIntervalRangeMs[0],
-          this.spawnIntervalRangeMs[1],
-        )
-    }
-
     for (const slot of this.pool) {
-      if (!slot.active) continue
       this.advanceSlot(slot, clamped)
     }
   }
@@ -247,10 +217,6 @@ export class GardenRabbitController {
     slot.phaseElapsedMs += deltaMs
     if (slot.state === "sitting") {
       if (slot.phaseElapsedMs >= slot.phaseDurationMs) {
-        if (slot.hopsRemaining <= 0) {
-          this.retire(slot)
-          return
-        }
         this.beginHop(slot)
       }
       return
@@ -262,13 +228,8 @@ export class GardenRabbitController {
     // Sine-arc Y bump: peaks at t=0.5, returns to baseY at t=0/1.
     slot.sprite.y = slot.baseY - Math.sin(t * Math.PI) * slot.hopHeight
     if (t >= 1) {
-      slot.hopsRemaining -= 1
       slot.sprite.x = slot.hopToX
       slot.sprite.y = slot.baseY
-      if (slot.hopsRemaining <= 0) {
-        this.retire(slot)
-        return
-      }
       // Occasional (~30%) direction reversal between hops.
       if (this.rng.next() < RABBIT_DIRECTION_REVERSE_CHANCE) {
         slot.direction = slot.direction === 1 ? -1 : 1
@@ -304,17 +265,7 @@ export class GardenRabbitController {
       RABBIT_HOP_DISTANCE_RANGE[1],
     )
     slot.hopFromX = slot.sprite.x
-    let toX = slot.hopFromX + slot.direction * dist
-    // Soft clamp so a long hop chain doesn't leave the canvas.
-    const margin = 40
-    if (toX < margin) {
-      toX = margin
-      slot.direction = 1
-    } else if (toX > ATMOSPHERE_WIDTH - margin) {
-      toX = ATMOSPHERE_WIDTH - margin
-      slot.direction = -1
-    }
-    slot.hopToX = toX
+    slot.hopToX = this.resolveHopTarget(slot, dist)
     const scale = RABBIT_DISPLAY_SCALE
     slot.sprite.scale.set(
       slot.direction === -1 ? -scale : scale,
@@ -322,57 +273,53 @@ export class GardenRabbitController {
     )
   }
 
-  private retire(slot: RabbitSlot): void {
-    slot.active = false
-    slot.sprite.visible = false
-    slot.hopsRemaining = 0
-    slot.state = "sitting"
-    slot.sprite.texture = this.sitTexture
+  /**
+   * Pick the landing X for the next hop. Residents never leave the
+   * canvas and never land inside a safe zone (HUD strip, team plots):
+   * blocked forward → turn around; blocked both ways → hop in place.
+   */
+  private resolveHopTarget(slot: RabbitSlot, dist: number): number {
+    const clamp = (x: number): number =>
+      Math.min(ATMOSPHERE_WIDTH - RABBIT_FIELD_MARGIN, Math.max(RABBIT_FIELD_MARGIN, x))
+    const forward = clamp(slot.hopFromX + slot.direction * dist)
+    const hitEdge = forward !== slot.hopFromX + slot.direction * dist
+    if (!hitEdge && !this.isInSafeZone(forward, slot.baseY)) {
+      return forward
+    }
+    const reversed: 1 | -1 = slot.direction === 1 ? -1 : 1
+    const back = clamp(slot.hopFromX + reversed * dist)
+    if (!this.isInSafeZone(back, slot.baseY)) {
+      slot.direction = reversed
+      return back
+    }
+    return slot.hopFromX
   }
 
-  private trySpawn(): void {
-    const free = this.pool.find((s) => !s.active)
-    if (!free) return
-    const spot = this.pickSafeDestination()
-    if (!spot) return
-    const dir: 1 | -1 = this.rng.next() < 0.5 ? 1 : -1
-    free.baseY = spot.y
-    free.sprite.position.set(spot.x, spot.y)
-    free.direction = dir
-    free.hopsRemaining = this.rng.rangeInt(
-      RABBIT_HOP_COUNT_RANGE[0],
-      RABBIT_HOP_COUNT_RANGE[1],
-    )
-    const scale = RABBIT_DISPLAY_SCALE
-    free.sprite.scale.set(dir === -1 ? -scale : scale, scale)
-    free.sprite.texture = this.sitTexture
-    free.sprite.visible = true
-    free.active = true
-    this.beginSit(free)
+  private isInSafeZone(x: number, y: number): boolean {
+    for (const zone of this.safeZones) {
+      if (
+        x >= zone.x &&
+        x <= zone.x + zone.width &&
+        y >= zone.y &&
+        y <= zone.y + zone.height
+      ) {
+        return true
+      }
+    }
+    return false
   }
 
   private pickSafeDestination(): { x: number; y: number } | null {
     const yMin = ATMOSPHERE_HEIGHT * RABBIT_Y_BAND[0]
     const yMax = ATMOSPHERE_HEIGHT * RABBIT_Y_BAND[1]
 
-    const isInSafeZone = (x: number, y: number): boolean => {
-      for (const zone of this.safeZones) {
-        if (
-          x >= zone.x &&
-          x <= zone.x + zone.width &&
-          y >= zone.y &&
-          y <= zone.y + zone.height
-        ) {
-          return true
-        }
-      }
-      return false
-    }
-
     for (let attempt = 0; attempt < RABBIT_SPAWN_RETRY_LIMIT; attempt += 1) {
-      const x = this.rng.range(40, ATMOSPHERE_WIDTH - 40)
+      const x = this.rng.range(
+        RABBIT_FIELD_MARGIN,
+        ATMOSPHERE_WIDTH - RABBIT_FIELD_MARGIN,
+      )
       const y = this.rng.range(yMin, yMax)
-      if (!isInSafeZone(x, y)) return { x, y }
+      if (!this.isInSafeZone(x, y)) return { x, y }
     }
     return null
   }

@@ -246,13 +246,15 @@ export function createGardenAtmosphere(
     // relative to the specific bird that dropped it.
     eggDropper: (x, y, birdWidthPx) => eggs.spawn(x, y, birdWidthPx),
   })
-  // Ground hoppers — mount on the existing `grass` layer so fence /
-  // soil-plots / flower-teams (higher in LAYER_LABELS) occlude them.
+  // Ground hoppers — mount on the existing `weather` layer, which sits
+  // AFTER `layer-fence` (and the tree layers) in LAYER_LABELS, so the
+  // rabbits always render in front of the fence (owner: "hasen immer
+  // vor dem zaun") and are never occluded by pickets or trunks.
   const rabbits = new GardenRabbitController({
     seed,
     quality: options.quality,
     reducedMotion: options.prefersReducedMotion,
-    groundLayer: options.grass,
+    groundLayer: options.weather,
     palette: options.palette,
     safeZones: options.safeZones ?? [],
   })

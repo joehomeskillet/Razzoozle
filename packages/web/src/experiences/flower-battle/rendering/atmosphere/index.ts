@@ -4,7 +4,7 @@
  * The atmosphere is a single aggregator that owns four sub-controllers:
  *   - wind: deterministic sine signal + gust scheduler
  *   - birds: Pixi sprite pool in the sky-life layer
- *   - rabbits: Pixi sprite pool on the grass/ground layer
+ *   - rabbits: Pixi sprite pool on the weather layer (in front of the fence)
  *   - particles: motes + gust leaves + grass-wind sweeps
  *
  * All randomness routes through the seeded Mulberry32 PRNG; same seed →
@@ -35,8 +35,6 @@ export {
   GardenRabbitController,
   RABBIT_COUNTS,
   RABBIT_Y_BAND,
-  RABBIT_FIRST_SPAWN_RANGE_MS,
-  RABBIT_SPAWN_INTERVAL_RANGE_MS,
   type GardenRabbitControllerOptions,
 } from "./GardenRabbitController"
 

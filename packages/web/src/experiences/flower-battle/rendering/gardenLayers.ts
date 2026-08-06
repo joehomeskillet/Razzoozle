@@ -964,6 +964,13 @@ export function buildNearTreesLayer(
 /** Max fence band height as a fraction of logical scene height. */
 export const FENCE_MAX_HEIGHT_RATIO = 0.095
 
+/**
+ * Fence baseline (bottom of the picket band) as a fraction of scene
+ * height. Exported so front-meadow actors (garden rabbits) can derive
+ * their ground band from the ACTUAL fence position instead of guessing.
+ */
+export const FENCE_BOTTOM_Y_RATIO = 0.76
+
 export function buildFenceLayer(
   palette: GardenPalette,
   assets?: LayerAssets,
@@ -972,7 +979,7 @@ export function buildFenceLayer(
   layer.label = "layer-fence"
 
   // Sit fence just behind plant feet (PLOT_GROUND_Y_RATIO = 0.80).
-  const fenceBottomY = GARDEN_LOGICAL_HEIGHT * 0.76
+  const fenceBottomY = GARDEN_LOGICAL_HEIGHT * FENCE_BOTTOM_Y_RATIO
   const maxFenceH = GARDEN_LOGICAL_HEIGHT * FENCE_MAX_HEIGHT_RATIO
 
   // Soft contact-shadow ground line beneath the fence band — a faint
