@@ -29,6 +29,11 @@ import {
   buildJungleForegroundLayer,
   buildJungleMidLayer,
 } from "./buildJungleLayers"
+import {
+  hydrateJungleFarSpriteLayer,
+  hydrateJungleMidSpriteLayer,
+  hydrateJungleForegroundSpriteLayer,
+} from "./jungleSpriteAssets"
 
 /** Fixed logical pyramid viewport (design §3: 16:9 presenter canvas). */
 export const PYRAMID_LOGICAL_WIDTH = 1920
@@ -286,6 +291,24 @@ export interface PyramidLayerAssets {
    * triangle frieze — never replaces it.
    */
   glyphMotif?: Texture
+
+  /**
+   * Jungle vendor sprite sheets (pyr-p5-pysprite-1). Each optional; when
+   * supplied, sprites are mounted as overlays on top of the procedural
+   * jungle layers. Missing/empty textures trigger fallback: procedural
+   * silhouette stays byte-identical to the no-assets render.
+   *
+   * - `palmTrees`: palm-trees-01.png (2375×952, 3 palms)
+   * - `bushes`: bushes-01.png (2276×1215, 5×3 grid)
+   * - `treesGrass`: trees-grass-01.png (2176×1152, 3×2 grid)
+   * - `monsteraLeaves`: monstera-leaves-01.png (2431×406, 5 leaves)
+   * - `lianaCurtain`: liana-curtain-01.png (1024×547, full-width vine)
+   */
+  palmTrees?: Texture
+  bushes?: Texture
+  treesGrass?: Texture
+  monsteraLeaves?: Texture
+  lianaCurtain?: Texture
 }
 
 /** Emblem sprite fit (longest side, logical px) and vertical anchor ratio. */
@@ -332,6 +355,17 @@ export function createPyramidLayers(
   const jungleForeground = buildJungleForegroundLayer(palette)
   const particles = buildParticlesLayer()
   const presenterHud = buildPresenterHudLayer()
+
+  // Mount jungle sprite overlays when assets are provided (pyr-p5-pysprite-1).
+  // Procedural silhouettes stay byte-identical when assets are missing.
+  hydrateJungleFarSpriteLayer(jungleFar, assets?.palmTrees, assets?.treesGrass)
+  hydrateJungleMidSpriteLayer(jungleMid, assets?.palmTrees, assets?.treesGrass, assets?.bushes)
+  hydrateJungleForegroundSpriteLayer(
+    jungleForeground,
+    assets?.bushes,
+    assets?.monsteraLeaves,
+    assets?.lianaCurtain,
+  )
 
   return {
     sky,
