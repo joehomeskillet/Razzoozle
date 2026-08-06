@@ -537,6 +537,15 @@ export const WIND_LINE_SKY_MAX_Y = 230
 export const WIND_LINE_SPEED_RANGE: readonly [number, number] = [80, 140]
 
 /** FU-R: bird egg drop constants. */
+
+/**
+ * FLB-EIER: egg-spawning master switch (owner decision 2026-08).
+ * Set to `true` to enable bird egg drops, or `false` to disable completely.
+ * When false, birds still fly but do NOT drop eggs — the entire egg subsystem
+ * remains intact and functional, just gated at spawn(). To re-enable eggs,
+ * flip this back to `true` and restart the application.
+ */
+export const EGGS_ENABLED = false
 export const EGG_GRAVITY = 0.38
 export const EGG_TERMINAL_VEL = 10.0
 export const PIECE_GRAVITY = 0.40

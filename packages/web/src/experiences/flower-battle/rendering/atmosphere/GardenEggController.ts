@@ -62,6 +62,10 @@ export interface GardenEggControllerOptions {
   /** Plant anchor positions (logical px). Empty → fall-line default. */
   flowerAnchors?: readonly { x: number; y: number }[]
   seed?: number
+  /** Enable egg spawning for this instance. Defaults to EGGS_ENABLED constant.
+   *  Tests can pass `true` here to enable egg mechanics; production uses the
+   *  global constant. */
+  enableEggs?: boolean
 }
 
 export interface GardenEggStats {
@@ -118,6 +122,7 @@ export class GardenEggController {
   private readonly shatterContainer: Container
   private readonly yolkContainer: Container
   private readonly flowerAnchors: readonly { x: number; y: number }[]
+  private readonly enableEggs: boolean
   private readonly eggPool: EggSlot[] = []
   private readonly shatterPool: ShellSlot[] = []
   private readonly yolkPool: YolkSlot[] = []
@@ -132,6 +137,7 @@ export class GardenEggController {
     this.shatterContainer = options.shatterContainer
     this.yolkContainer = options.yolkContainer
     this.flowerAnchors = options.flowerAnchors ?? []
+    this.enableEggs = options.enableEggs ?? EGGS_ENABLED
     this.rng = createSeededRandom(options.seed ?? 0xe995)
 
     const eggTexture = buildEggTexture()
@@ -204,7 +210,7 @@ export class GardenEggController {
     birdWidthPx: number = EGG_FALLBACK_BIRD_WIDTH_PX,
   ): void {
     if (this.destroyed) return
-    if (!EGGS_ENABLED) return
+    if (!this.enableEggs) return
     const slot = this.eggPool.find((s) => !s.active)
     if (!slot) return
     const impactY = this.resolveImpactY(birdX)
