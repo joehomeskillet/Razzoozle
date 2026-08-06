@@ -189,6 +189,7 @@ export type CssTokenName =
   | "--pyramid-torch"
   | "--pyramid-glyph"
   | "--pyramid-ink"
+  | "--pyramid-background-base"
   | "--flower-battle-primary"
   | "--deep-sea-water-top"
   | "--deep-sea-water-mid"
