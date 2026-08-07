@@ -9,6 +9,7 @@
  * - Edge triggers (progress increase / lastCorrect flank / streak flank /
  *   rank change) fire only on real transitions, never per snapshot.
  * - reducedMotion disables every eased FX (fishSlot.ts / trenchBubbles.ts).
+ * - Game-end flank (game_complete) triggers winner celebration sparkles (WP dsfin-1).
  *
  * Pattern sources: flower-battle/rendering/gardenLayers.ts (layer builders),
  * flower-battle/rendering/GardenScene.ts (snapshot diffing, edge-trigger
@@ -39,9 +40,18 @@ import {
 } from "./atmosphere"
 import type { DeepSeaSceneLoadedAssets } from "../assets/loadDeepSeaSceneAssets"
 import { createSharkView, type SharkView } from "./sharkView"
+import { createCelebrationSparklePool, type CelebrationPool } from "./deepsea-celebration-effect"
 
 export type { TrenchRenderQuality } from "./atmosphere"
 export { FishReactionController } from "./fishSlot"
+
+/**
+ * Wire value of the terminal experience phase — hand-mirrored from
+ * `rust/protocol/src/experience.rs`'s `ExperiencePhase::GameComplete`
+ * (`#[serde(rename_all = "snake_case")]`, so the JSON value is snake_case,
+ * not the enum's PascalCase spelling).
+ */
+const GAME_COMPLETE_PHASE = "game_complete"
 
 export interface CreateTrenchSceneOptions {
   /** Inject a fully resolved palette (tests); defaults to live theme tokens. */
@@ -55,7 +65,7 @@ export interface CreateTrenchSceneOptions {
 export interface TrenchSceneSnapshot {
   players: DeepSeaPlayerState[]
   background: DeepSeaBackground
-  /** Optional phase label for tests / future HUD — does not move lanes. */
+  /** Optional phase label for tests / future HUD — does not move lanes. Drives the game-end celebration (WP dsfin-1) — never moves fish itself. */
   phase?: string
 }
 
@@ -170,12 +180,23 @@ export function createTrenchScene(
     reducedMotion,
   })
 
+  // Winner sparkle burst pool — the finale accent (WP dsfin-1),
+  // same lifecycle/parent layer as atmosphere.
+  let celebrationPool: CelebrationPool = createCelebrationSparklePool(
+    layers.particles,
+    palette,
+    quality,
+  )
+
   const slots = new Map<string, FishSlot>()
   const sharks = new Map<string, SharkView>()
   let lastPlayerIds: string[] = []
   let destroyed = false
   let revision = 0
   let globalTimeSec = 0
+  // Edge-triggered game-end detection (WP dsfin-1 — flanked, never per-frame).
+  // `undefined` until the first snapshot lands.
+  let lastPhase: string | undefined
 
   // Pre-compute fish texture list for deterministic selection.
   const fishTextures = assets ? toTextureList(assets.fish) : []
@@ -186,6 +207,7 @@ export function createTrenchScene(
     globalTimeSec += deltaMs / 1000
 
     atmosphere.update(deltaMs)
+    celebrationPool.update(deltaMs)
 
     for (const slot of slots.values()) {
       slot.reaction.update(deltaMs)
@@ -207,6 +229,12 @@ export function createTrenchScene(
     updateSnapshot(snapshot: TrenchSceneSnapshot): void {
       if (destroyed) return
       const players = snapshot.players
+
+      // Game-end flank (WP dsfin-1) — fires exactly once, the
+      // update the phase first reads `game_complete`. The leading fish (rank 1)
+      // gets the celebration burst.
+      const isGameCompleteEdge =
+        snapshot.phase === GAME_COMPLETE_PHASE && lastPhase !== GAME_COMPLETE_PHASE
 
       const nextIds = new Set(players.map((p) => p.playerId))
       for (const [id, slot] of slots) {
@@ -293,10 +321,19 @@ export function createTrenchScene(
             slot.lastRank = player.rank
           }
         }
+
+        // Winner celebration (WP dsfin-1) — sparkle burst at the leading fish.
+        if (isGameCompleteEdge && player.rank === 1) {
+          if (!reducedMotion) {
+            celebrationPool.burst(targetX, slot.laneY)
+          }
+        }
+
         syncFishTransform(slot)
       }
 
       lastPlayerIds = players.map((p) => p.playerId)
+      lastPhase = snapshot.phase
       revision += 1
     },
 
@@ -319,6 +356,7 @@ export function createTrenchScene(
       if (destroyed) return
       destroyed = true
       atmosphere.destroy()
+      celebrationPool.destroy()
       app.ticker?.remove?.(onTick)
       for (const shark of sharks.values()) {
         shark.destroy()

@@ -33,6 +33,7 @@ export const TRENCH_LAYER_LABELS = [
   "layer-predators",
   "layer-player-fish",
   "layer-bubbles",
+  "layer-particles",
   "layer-foreground",
   "layer-presenter-hud",
 ] as const
@@ -54,6 +55,7 @@ export interface TrenchLayerSet {
   predators: Container
   playerFish: Container
   bubbles: Container
+  particles: Container
   foreground: Container
   presenterHud: Container
   /** Stable ordered list matching TRENCH_LAYER_LABELS. */
@@ -596,6 +598,15 @@ export function buildBubblesLayer(): Container {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
+ * Particles — empty anchor container; TrenchScene mounts effects here.
+ * ────────────────────────────────────────────────────────────────────── */
+export function buildParticlesLayer(): Container {
+  const layer = new Container()
+  layer.label = "layer-particles"
+  return layer
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
  * Foreground — bottom vignette so the frame edge reads as trench floor haze.
  * ────────────────────────────────────────────────────────────────────── */
 export function buildForegroundLayer(palette: DeepSeaPalette): Container {
@@ -627,6 +638,7 @@ export function createTrenchLayers(palette: DeepSeaPalette, textures?: TrenchLay
   const predators = buildPredatorsLayer()
   const playerFish = buildPlayerFishLayer()
   const bubbles = buildBubblesLayer()
+  const particles = buildParticlesLayer()
   const foreground = buildForegroundLayer(palette)
   const presenterHud = buildPresenterHudLayer()
 
@@ -638,6 +650,7 @@ export function createTrenchLayers(palette: DeepSeaPalette, textures?: TrenchLay
     predators,
     playerFish,
     bubbles,
+    particles,
     foreground,
     presenterHud,
     ordered: [
@@ -648,6 +661,7 @@ export function createTrenchLayers(palette: DeepSeaPalette, textures?: TrenchLay
       predators,
       playerFish,
       bubbles,
+      particles,
       foreground,
       presenterHud,
     ],
