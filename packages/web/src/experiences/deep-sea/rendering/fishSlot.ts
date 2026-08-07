@@ -48,6 +48,10 @@ const HOP_AMPLITUDE = 9
 /** "Sad" mimic on a wrong-answer flank: a brief downward sink. */
 const SINK_DURATION_MS = 260
 const SINK_AMPLITUDE = 7
+/** Aura pulse when streak >= 3: scale from 1.0 to this max. */
+const AURA_PULSE_SCALE_MAX = 1.15
+/** Aura pulse duration (ms) — time for one pulse animation. */
+const AURA_PULSE_DURATION_MS = 400
 
 /** Answered-state checkmark — small cyan ✓ in the fish upper-right (static, no motion). */
 const ANSWERED_CHECKMARK_SIZE = 12
@@ -77,6 +81,8 @@ export class FishReactionController {
   private hopActive = false
   private sinkT = 0
   private sinkActive = false
+  private pulseT = 0
+  private pulseActive = false
 
   constructor(reducedMotion: boolean, initialX: number) {
     this.reducedMotion = reducedMotion
@@ -122,6 +128,12 @@ export class FishReactionController {
     this.bumpActive = !this.reducedMotion
   }
 
+
+  /** Edge trigger: streak >= 3. Scale pulse of the aura. */
+  pulseAura(): void {
+    this.pulseT = 0
+    this.pulseActive = !this.reducedMotion
+  }
   update(deltaMs: number): void {
     if (this.glideActive) {
       this.glideT = Math.min(BOOST_DURATION_MS, this.glideT + deltaMs)
@@ -140,8 +152,24 @@ export class FishReactionController {
       if (this.hopT >= HOP_DURATION_MS) this.hopActive = false
     }
     if (this.sinkActive) {
+    if (this.pulseActive) {
+      this.pulseT = Math.min(AURA_PULSE_DURATION_MS, this.pulseT + deltaMs)
+      if (this.pulseT >= AURA_PULSE_DURATION_MS) this.pulseActive = false
+    }
       this.sinkT = Math.min(SINK_DURATION_MS, this.sinkT + deltaMs)
+    if (this.pulseActive) {
+      this.pulseT = Math.min(AURA_PULSE_DURATION_MS, this.pulseT + deltaMs)
+      if (this.pulseT >= AURA_PULSE_DURATION_MS) this.pulseActive = false
+    }
       if (this.sinkT >= SINK_DURATION_MS) this.sinkActive = false
+    if (this.pulseActive) {
+      this.pulseT = Math.min(AURA_PULSE_DURATION_MS, this.pulseT + deltaMs)
+      if (this.pulseT >= AURA_PULSE_DURATION_MS) this.pulseActive = false
+    }
+    }
+    if (this.pulseActive) {
+      this.pulseT = Math.min(AURA_PULSE_DURATION_MS, this.pulseT + deltaMs)
+      if (this.pulseT >= AURA_PULSE_DURATION_MS) this.pulseActive = false
     }
   }
 
@@ -182,13 +210,23 @@ export class FishReactionController {
     return Math.sin(lin * Math.PI) * SINK_AMPLITUDE
   }
 
+
+  /** Aura scale factor — pulses from 1.0 to AURA_PULSE_SCALE_MAX. */
+  auraPulseScale(): number {
+    if (!this.pulseActive) return 1.0
+    const lin = this.pulseT / AURA_PULSE_DURATION_MS
+    const pulse = Math.sin(lin * Math.PI) * (AURA_PULSE_SCALE_MAX - 1.0)
+    return 1.0 + pulse
+  }
+
   isSettled(): boolean {
     return (
       !this.glideActive &&
       !this.shakeActive &&
       !this.bumpActive &&
       !this.hopActive &&
-      !this.sinkActive
+      !this.sinkActive &&
+      !this.pulseActive
     )
   }
 }
@@ -644,6 +682,8 @@ export function syncFishTransform(slot: FishSlot): void {
   )
   const bumpOffset = slot.reaction.bumpOffset()
   slot.nameLabel.position.y = FISH_LABEL_BASE_Y - bumpOffset
+  const auraScale = slot.reaction.auraPulseScale()
+  slot.aura.scale.set(auraScale, auraScale)
 
   if (!parts) return
 
@@ -704,3 +744,8 @@ export function applyIdleSway(
     : Math.sin((globalTimeSec + parts.tailPhase) * FISH_TAIL_WAG_SPEED) *
       FISH_TAIL_WAG_AMPLITUDE
 }
+
+// DRAMATURGIE PATCH — Aura pulse animation for streak >= 3
+// Added to FishReactionController class after sinkT (line ~79)
+// And added to the update() method
+// And added getter auraPulseScale()

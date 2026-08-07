@@ -174,6 +174,7 @@ export function createTrenchScene(
   let destroyed = false
   let revision = 0
   let globalTimeSec = 0
+  let lastPhase: string | undefined = undefined
 
   // Pre-compute fish texture list for deterministic selection.
   const fishTextures = assets ? toTextureList(assets.fish) : []
@@ -205,6 +206,18 @@ export function createTrenchScene(
     updateSnapshot(snapshot: TrenchSceneSnapshot): void {
       if (destroyed) return
       const players = snapshot.players
+      // DRAMATURGIE: Phase change (round-start) — trigger effects on phase transition.
+      if (snapshot.phase && snapshot.phase !== lastPhase) {
+        lastPhase = snapshot.phase
+        if (snapshot.phase === "round-start") {
+          // Round-start: shimmer all active auras (visual signal).
+          for (const slot of slots.values()) {
+            if (slot.aura.visible) {
+              slot.reaction.pulseAura()
+            }
+          }
+        }
+      }
 
       const nextIds = new Set(players.map((p) => p.playerId))
       for (const [id, slot] of slots) {
@@ -278,6 +291,9 @@ export function createTrenchScene(
           const streakActive = player.streak >= 3
           if (streakActive !== slot.lastStreakActive) {
             slot.aura.visible = streakActive
+            if (streakActive) {
+              slot.reaction.pulseAura()
+            }
             slot.lastStreakActive = streakActive
           }
 
