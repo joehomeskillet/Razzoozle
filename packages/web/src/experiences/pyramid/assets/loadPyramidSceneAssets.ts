@@ -43,7 +43,7 @@ export interface PyramidFigureTextures {
 type PyramidAliasGroup = Partial<Record<PyramidSceneAssetAlias, Texture>>
 
 export interface PyramidSceneLoadedAssets {
-  /** Sprite-hydration map for `pyramidLayers.ts` (glyph-decor emblem + jungle overlays). */
+  /** Sprite-hydration map for `pyramidLayers.ts` (glyph-decor emblem + full-bleed scene backdrop + jungle overlays). */
   layers: PyramidLayerAssets
   figures: PyramidFigureTextures
   /** Jungle vegetation and foliage (`jungle_*`). */
@@ -224,6 +224,7 @@ export async function loadPyramidSceneAssets(): Promise<PyramidSceneLoadedAssets
   return {
     layers: {
       glyphMotif: texturesByAlias.glyph_quetzalcoatl_symbol_01,
+      sceneBackdrop: texturesByAlias.structure_scene_bg_01,
       palmTrees: texturesByAlias.jungle_palm_trees_01,
       bushes: texturesByAlias.jungle_bushes_01,
       treesGrass: texturesByAlias.jungle_trees_grass_01,

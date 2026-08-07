@@ -35,7 +35,12 @@ import {
   type PyramidLayerSet,
 } from "./pyramidLayers"
 import { createClimberSlots, type ClimberPose } from "./climberSlots"
-import { terraceYForStep, laneXForTeamSlot } from "./stepMath"
+import {
+  terraceYForStep,
+  laneXForTeamSlot,
+  backdropTerraceYForStep,
+  backdropLaneXForStep,
+} from "./stepMath"
 import type { PyramidSceneLoadedAssets, PyramidFigureTextures } from "../assets/loadPyramidSceneAssets"
 import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
 import {
@@ -118,6 +123,11 @@ export interface PyramidPixiApplicationHandle {
   }
 }
 
+/** Mirrors `pyramidLayers.ts`'s `hasUsableTexture` — kept local, no shared export exists yet. */
+function isUsableTexture(texture: Texture | undefined): boolean {
+  return texture != null && texture.width > 0 && texture.height > 0
+}
+
 export function createPyramidScene(
   app: PyramidPixiApplicationHandle,
   options: CreatePyramidSceneOptions = {},
@@ -125,6 +135,11 @@ export function createPyramidScene(
   const palette = options.palette ?? resolvePyramidPalette()
   const resolveColor = options.resolveColor ?? resolveThemeTokenColor
   const reducedMotion = options.reducedMotion ?? false
+  // Fixed for the scene's lifetime (assets never change after construction,
+  // pyr-p5-c precedent) — when the scene backdrop is active, climbers snap
+  // to its painted stair edges (stepMath.ts backdrop* pair) instead of the
+  // procedural pyramid's own terrace positions (WP pybg-2).
+  const useBackdropStepMath = isUsableTexture(options.assets?.layers.sceneBackdrop)
 
   const root = new Container()
   root.label = "pyramid-root"
@@ -257,8 +272,12 @@ export function createPyramidScene(
         const slot = climberManager.get(team.teamId)
         if (!slot) continue
 
-        const y = terraceYForStep(team.step, stepCount)
-        const x = laneXForTeamSlot(slotIndex, teamSteps.length)
+        const y = useBackdropStepMath
+          ? backdropTerraceYForStep(team.step, stepCount)
+          : terraceYForStep(team.step, stepCount)
+        const x = useBackdropStepMath
+          ? backdropLaneXForStep(team.step, stepCount, slotIndex, teamSteps.length)
+          : laneXForTeamSlot(slotIndex, teamSteps.length)
 
         slot.setPosition(x, y)
 

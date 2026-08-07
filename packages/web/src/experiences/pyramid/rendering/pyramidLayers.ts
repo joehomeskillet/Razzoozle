@@ -18,6 +18,14 @@
  * `buildPyramidLayer` / `buildGlyphDecorLayer` / `buildJungle*Layer`
  * signatures (§3 Signatur-Freeze) are never touched — hydration only adds
  * children to the Container each builder already returned.
+ *
+ * Scene backdrop (pybg-2): `assets.sceneBackdrop` (the licensed
+ * `pyramid-scene-bg.png`) is the one exception to "hydration only adds
+ * children" — when present it REPLACES the sky/sun/jungle-hill/pyramid-body
+ * painters' output (see `createPyramidLayers`) instead of layering on top,
+ * because those painters draw the same subject matter (sky, pyramid) the
+ * backdrop already renders. Glyph decor and jungle sprite overlays keep the
+ * additive hydration idiom unchanged.
  */
 
 import { Container, Graphics, Sprite, Texture } from "pixi.js"
@@ -309,6 +317,21 @@ export interface PyramidLayerAssets {
   treesGrass?: Texture
   monsteraLeaves?: Texture
   lianaCurtain?: Texture
+
+  /**
+   * Full-bleed vendor scene backdrop (`structure_scene_bg_01`,
+   * `pyramid-scene-bg.png`, 1920×1080 — sky, clouds, jungle horizon, the
+   * Chichén-Itzá pyramid, and the foreground meadow baked into one licensed
+   * PNG, see WP pybg-2 / frame-map.md). When supplied, this Sprite is
+   * mounted as the backmost child of the sky layer and the procedural sky,
+   * sun, jungle-hill (far/mid), and pyramid-body painters are skipped
+   * entirely by `createPyramidLayers` so the two never overlap. Missing or
+   * zero-sized texture keeps the fully procedural scene exactly as before —
+   * Sprite-mit-prozeduralem-Fallback-Idiom, same contract as `glyphMotif`.
+   * Glyph decor, jungle sprite overlays, and jungle foreground stay
+   * procedural either way (not part of the baked backdrop).
+   */
+  sceneBackdrop?: Texture
 }
 
 /** Emblem sprite fit (longest side, logical px) and vertical anchor ratio. */
@@ -339,16 +362,59 @@ function hydrateGlyphDecorSprite(
   layer.addChild(sprite)
 }
 
+function hasUsableTexture(texture: Texture | undefined): texture is Texture {
+  return texture != null && texture.width > 0 && texture.height > 0
+}
+
+/** Bare labeled container — used in place of a procedural builder's output
+ *  when the scene backdrop takes over that layer's content (pybg-2). */
+function createEmptyLayer(label: PyramidLayerLabel): Container {
+  const layer = new Container()
+  layer.label = label
+  return layer
+}
+
+/**
+ * Mount the full-bleed scene backdrop as the backmost child of the sky
+ * layer, scaled to cover the whole logical canvas. No-op (defensive,
+ * mirrors `hydrateGlyphDecorSprite`) when `texture` is missing/zero-sized.
+ */
+function mountSceneBackdropSprite(sky: Container, texture: Texture | undefined): void {
+  if (!hasUsableTexture(texture)) return
+  const sprite = new Sprite(texture)
+  sprite.label = "scene-backdrop-sprite"
+  sprite.position.set(0, 0)
+  sprite.width = PYRAMID_LOGICAL_WIDTH
+  sprite.height = PYRAMID_LOGICAL_HEIGHT
+  sky.addChild(sprite)
+}
+
 export function createPyramidLayers(
   palette: PyramidPalette,
   stepCount: number,
   assets?: PyramidLayerAssets,
 ): PyramidLayerSet {
-  const sky = buildSkyLayer(palette)
-  const sun = buildSunLayer(palette)
-  const jungleFar = buildJungleFarLayer(palette)
-  const jungleMid = buildJungleMidLayer(palette)
-  const pyramid = buildPyramidLayer(palette, stepCount)
+  // Sprite-mit-prozeduralem-Fallback-Idiom, scene-wide: when the licensed
+  // scene backdrop is loaded, it replaces the procedural sky/sun/jungle-hill
+  // (far+mid)/pyramid-body painters outright (instead of layering an extra
+  // Sprite on top of them, unlike glyphMotif/jungle overlays below) so the
+  // photographic backdrop and the hand-drawn silhouettes never double up.
+  // Without a usable texture this branch never triggers — byte-identical to
+  // the pre-pybg-2 procedural scene.
+  const backdropActive = hasUsableTexture(assets?.sceneBackdrop)
+
+  const sky = backdropActive ? createEmptyLayer("layer-sky") : buildSkyLayer(palette)
+  mountSceneBackdropSprite(sky, assets?.sceneBackdrop)
+  const sun = backdropActive ? createEmptyLayer("layer-sun") : buildSunLayer(palette)
+  const jungleFar = backdropActive
+    ? createEmptyLayer("layer-jungle-far")
+    : buildJungleFarLayer(palette)
+  const jungleMid = backdropActive
+    ? createEmptyLayer("layer-jungle-mid")
+    : buildJungleMidLayer(palette)
+  const pyramid = backdropActive
+    ? createEmptyLayer("layer-pyramid")
+    : buildPyramidLayer(palette, stepCount)
   const glyphDecor = buildGlyphDecorLayer(palette)
   hydrateGlyphDecorSprite(glyphDecor, assets?.glyphMotif)
   const teamClimbers = buildTeamClimbersLayer()
