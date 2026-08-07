@@ -27,6 +27,20 @@ export interface SpriteFrame {
   height: number
 }
 
+/**
+ * Native PNG dimensions from frame-map.md. Loader may downscale sheets via
+ * PYRAMID_RASTER_BUDGET (jungle_ maxSide 900); frame coords are always in
+ * these native pixels and must be scaled to the live texture size in
+ * `clipSpriteFrame` — otherwise UVs sample past the texture → ghost rects.
+ */
+export const SHEET_NATIVE_SIZE = {
+  palm: { width: 2375, height: 952 },
+  bush: { width: 2276, height: 1215 },
+  treeGrass: { width: 2176, height: 1152 },
+  monstera: { width: 2431, height: 406 },
+  liana: { width: 1024, height: 547 },
+} as const
+
 /** Frame definitions for palm-trees-01.png (2375×952): 3 palms, ascending size. */
 export const PALM_FRAMES = {
   small: { x: 0, y: 0, width: 792, height: 952 },
@@ -78,13 +92,54 @@ export const LIANA_FRAMES = {
 } as const
 
 /**
+ * Map a native-sheet frame (frame-map.md pixels) onto a possibly downscaled
+ * live texture, then clamp so the Rectangle stays inside the source.
+ */
+function scaleFrameToTexture(
+  frame: SpriteFrame,
+  sheetTexture: Texture,
+  nativeSize: { readonly width: number; readonly height: number },
+): SpriteFrame {
+  const texW = Math.max(1, sheetTexture.width)
+  const texH = Math.max(1, sheetTexture.height)
+  const sx = texW / nativeSize.width
+  const sy = texH / nativeSize.height
+
+  let x = frame.x * sx
+  let y = frame.y * sy
+  let width = frame.width * sx
+  let height = frame.height * sy
+
+  // Clamp into [0, texW] × [0, texH] — out-of-bounds frames read as ghost
+  // translucent rectangles (the pyfix-4 failure mode).
+  x = Math.max(0, Math.min(x, texW - 1))
+  y = Math.max(0, Math.min(y, texH - 1))
+  width = Math.max(1, Math.min(width, texW - x))
+  height = Math.max(1, Math.min(height, texH - y))
+
+  return { x, y, width, height }
+}
+
+/**
  * Extract a single frame from a sprite sheet, returning a new Texture
  * that aliases the clipped region. Uses Pixi Rectangle framing (no PNG re-crop).
+ *
+ * `nativeSheetSize` is the PNG size from frame-map.md. When omitted, the
+ * frame is applied in texture pixels as-is (legacy / test helpers). Production
+ * jungle hydration always passes the matching `SHEET_NATIVE_SIZE` entry so
+ * raster-budget downscales stay UV-correct.
  */
-export function clipSpriteFrame(sheetTexture: Texture, frame: SpriteFrame): Texture {
+export function clipSpriteFrame(
+  sheetTexture: Texture,
+  frame: SpriteFrame,
+  nativeSheetSize?: { readonly width: number; readonly height: number },
+): Texture {
+  const mapped = nativeSheetSize
+    ? scaleFrameToTexture(frame, sheetTexture, nativeSheetSize)
+    : frame
   return new Texture({
     source: sheetTexture.source,
-    frame: new Rectangle(frame.x, frame.y, frame.width, frame.height),
+    frame: new Rectangle(mapped.x, mapped.y, mapped.width, mapped.height),
   })
 }
 
@@ -171,7 +226,11 @@ export function hydrateJungleFarSpriteLayer(
   const farAlpha = 0.6
 
   if (palmTexture && palmTexture.width > 0) {
-    const palmSmall = clipSpriteFrame(palmTexture, PALM_FRAMES.small)
+    const palmSmall = clipSpriteFrame(
+      palmTexture,
+      PALM_FRAMES.small,
+      SHEET_NATIVE_SIZE.palm,
+    )
     placeEdgeSpriteRow(
       layer,
       palmSmall,
@@ -187,7 +246,11 @@ export function hydrateJungleFarSpriteLayer(
   }
 
   if (treeTexture && treeTexture.width > 0) {
-    const treeLight = clipSpriteFrame(treeTexture, TREE_GRASS_FRAMES.r0c0)
+    const treeLight = clipSpriteFrame(
+      treeTexture,
+      TREE_GRASS_FRAMES.r0c0,
+      SHEET_NATIVE_SIZE.treeGrass,
+    )
     placeEdgeSpriteRow(
       layer,
       treeLight,
@@ -225,12 +288,20 @@ export function hydrateJungleMidSpriteLayer(
   const midAlpha = 0.75
 
   if (palmTexture && palmTexture.width > 0) {
-    const palmMedium = clipSpriteFrame(palmTexture, PALM_FRAMES.medium)
+    const palmMedium = clipSpriteFrame(
+      palmTexture,
+      PALM_FRAMES.medium,
+      SHEET_NATIVE_SIZE.palm,
+    )
     placeEdgeSpriteRow(layer, palmMedium, 2, 0.55, 0.55, midTint, midAlpha, 0x6d1f, w, h)
   }
 
   if (treeTexture && treeTexture.width > 0) {
-    const treeDark = clipSpriteFrame(treeTexture, TREE_GRASS_FRAMES.r0c1)
+    const treeDark = clipSpriteFrame(
+      treeTexture,
+      TREE_GRASS_FRAMES.r0c1,
+      SHEET_NATIVE_SIZE.treeGrass,
+    )
     placeEdgeSpriteRow(
       layer,
       treeDark,
@@ -246,7 +317,11 @@ export function hydrateJungleMidSpriteLayer(
   }
 
   if (bushTexture && bushTexture.width > 0) {
-    const bush = clipSpriteFrame(bushTexture, BUSH_FRAMES.r0c2)
+    const bush = clipSpriteFrame(
+      bushTexture,
+      BUSH_FRAMES.r0c2,
+      SHEET_NATIVE_SIZE.bush,
+    )
     placeEdgeSpriteRow(layer, bush, 2, 0.68, 0.5, midTint, 0.6, 0x6d21, w, h)
   }
 }
@@ -278,7 +353,11 @@ export function hydrateJungleForegroundSpriteLayer(
     const bushVariants = [BUSH_FRAMES.r0c0, BUSH_FRAMES.r1c2, BUSH_FRAMES.r2c0] as const
     for (let i = 0; i < 4; i += 1) {
       const bushFrame = bushVariants[i % bushVariants.length]!
-      const bushTex = clipSpriteFrame(bushTexture, bushFrame)
+      const bushTex = clipSpriteFrame(
+        bushTexture,
+        bushFrame,
+        SHEET_NATIVE_SIZE.bush,
+      )
       placeEdgeSpriteRow(
         layer,
         bushTex,
@@ -303,7 +382,11 @@ export function hydrateJungleForegroundSpriteLayer(
     ] as const
     for (let i = 0; i < 3; i += 1) {
       const leafFrame = leafVariants[i % leafVariants.length]!
-      const leafTex = clipSpriteFrame(monsteraTexture, leafFrame)
+      const leafTex = clipSpriteFrame(
+        monsteraTexture,
+        leafFrame,
+        SHEET_NATIVE_SIZE.monstera,
+      )
       placeEdgeSpriteRow(
         layer,
         leafTex,
@@ -320,13 +403,30 @@ export function hydrateJungleForegroundSpriteLayer(
   }
 
   if (lianaTexture && lianaTexture.width > 0) {
-    // Liana as sparse framing element (top/side edges)
-    const lianaTex = clipSpriteFrame(lianaTexture, LIANA_FRAMES.main)
-    const liana = new Sprite(lianaTex)
-    liana.anchor.set(0.5, 0)
-    liana.scale.set(0.45)
-    liana.alpha = 0.55
-    liana.position.set(w / 2, h * 0.05)
-    layer.addChild(liana)
+    // Liana framing at left/right edges only — never across pyramid apex.
+    // frame-map: "Rahmen-Deko oben/seitlich"; centered curtain was pyfix-4 bug 1.
+    const lianaTex = clipSpriteFrame(
+      lianaTexture,
+      LIANA_FRAMES.main,
+      SHEET_NATIVE_SIZE.liana,
+    )
+    const edgeInset = w * 0.02
+    const lianaScale = 0.32
+    const lianaAlpha = 0.5
+    const lianaY = h * 0.0
+
+    const left = new Sprite(lianaTex)
+    left.anchor.set(0, 0)
+    left.scale.set(lianaScale)
+    left.alpha = lianaAlpha
+    left.position.set(edgeInset, lianaY)
+    layer.addChild(left)
+
+    const right = new Sprite(lianaTex)
+    right.anchor.set(1, 0)
+    right.scale.set(lianaScale)
+    right.alpha = lianaAlpha
+    right.position.set(w - edgeInset, lianaY)
+    layer.addChild(right)
   }
 }
