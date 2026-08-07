@@ -239,6 +239,7 @@ export function createTrenchScene(
           slot.nameLabel.text = player.name
           slot.lastProgress = player.progress
           slot.lastCorrect = player.lastCorrect
+          slot.lastAnswered = player.answered
           slot.lastStreakActive = player.streak >= 3
           slot.aura.visible = slot.lastStreakActive
           slot.lastRank = player.rank
@@ -272,6 +273,7 @@ export function createTrenchScene(
             shark.dash(slot.laneY)
           }
           slot.lastCorrect = player.lastCorrect
+          slot.lastAnswered = player.answered
 
           const streakActive = player.streak >= 3
           if (streakActive !== slot.lastStreakActive) {
