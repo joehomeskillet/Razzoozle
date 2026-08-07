@@ -1,5 +1,5 @@
 /**
- * TrenchSeaPresenterHud — Deep-Sea Fischrennen presenter HUD overlay.
+ * DeepSeaPresenterHud — Deep-Sea Fischrennen presenter HUD overlay.
  *
  * DOM overlay above the Pixi canvas showing race standings, timer, and
  * status updates. Pattern mirrors PyramidPresenterHud (overlay/flow
@@ -101,7 +101,7 @@ const TrenchSeaFishRankRow = ({
   )
 }
 
-export interface TrenchSeaPresenterHudProps extends Omit<
+export interface DeepSeaPresenterHudProps extends Omit<
   ExperienceHudProps,
   | "question"
   | "questions"
@@ -117,7 +117,7 @@ export interface TrenchSeaPresenterHudProps extends Omit<
 }
 
 /**
- * TrenchSeaPresenterHud — additive presenter HUD for Deep-Sea Fischrennen.
+ * DeepSeaPresenterHud — additive presenter HUD for Deep-Sea Fischrennen.
  *
  * Variant contract (matches PyramidPresenterHud):
  * - `overlay` (default) — full-bleed transparent root, slots pinned to
@@ -132,7 +132,7 @@ export interface TrenchSeaPresenterHudProps extends Omit<
  * display; computation lives upstream (race projection in the game:experience
  * envelope).
  */
-export const TrenchSeaPresenterHud = ({
+export const DeepSeaPresenterHud = ({
   players,
   countdown,
   answerCounter,
@@ -140,7 +140,7 @@ export const TrenchSeaPresenterHud = ({
   variant = "overlay",
   className = "",
   ...experienceHudProps
-}: TrenchSeaPresenterHudProps) => {
+}: DeepSeaPresenterHudProps) => {
   const { t } = useTranslation("experience_hud")
   const showBottomHud = Boolean(countdown || answerCounter)
   const showRankRow = players.length > 0
@@ -236,4 +236,4 @@ export const TrenchSeaPresenterHud = ({
   )
 }
 
-export default TrenchSeaPresenterHud
+export default DeepSeaPresenterHud

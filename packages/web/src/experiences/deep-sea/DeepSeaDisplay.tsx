@@ -9,7 +9,7 @@
  * the live scene as fish name labels (rendering/fishSlot.ts), so showing
  * them a second time as a DOM overlay would be redundant on the live path.
  *
- * HUD overlay: TrenchSeaPresenterHud mounts as an absolute overlay above the
+ * HUD overlay: DeepSeaPresenterHud mounts as an absolute overlay above the
  * canvas, rendering live fish rankings, status messages, countdown timer, and
  * answer counters (dshud-1).
  */
@@ -34,7 +34,7 @@ import {
   type TrenchPixiEnvironment,
 } from "./attachTrenchPixiApplication"
 import type { TrenchSceneSnapshot } from "./rendering/TrenchScene"
-import { TrenchSeaPresenterHud } from "./TrenchSeaPresenterHud"
+import { DeepSeaPresenterHud } from "./DeepSeaPresenterHud"
 
 export interface DeepSeaDisplayProps {
   data: ExperienceTransition
@@ -167,7 +167,7 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
         data-testid="deep-sea-hud-overlay"
         className="pointer-events-none absolute inset-0 z-10"
       >
-        <TrenchSeaPresenterHud
+        <DeepSeaPresenterHud
           players={players}
           variant="overlay"
         />

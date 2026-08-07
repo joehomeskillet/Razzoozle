@@ -1,4 +1,4 @@
-// Unit tests for TrenchSeaPresenterHud (Deep-Sea Fischrennen presenter HUD, dshud-1).
+// Unit tests for DeepSeaPresenterHud (Deep-Sea Fischrennen presenter HUD, dshud-1).
 //
 // Pure TSX — no jsdom (vitest `node` env), renderToStaticMarkup only.
 
@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import type { DeepSeaPlayerState } from "@razzoozle/common/types/game/experience"
-import { TrenchSeaPresenterHud } from "../TrenchSeaPresenterHud"
+import { DeepSeaPresenterHud } from "../DeepSeaPresenterHud"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -25,7 +25,7 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-describe("TrenchSeaPresenterHud", () => {
+describe("DeepSeaPresenterHud", () => {
   const mockPlayers: DeepSeaPlayerState[] = [
     {
       playerId: "fish-1",
@@ -49,7 +49,7 @@ describe("TrenchSeaPresenterHud", () => {
 
   it("renders overlay variant by default", () => {
     const html = renderToStaticMarkup(
-      <TrenchSeaPresenterHud players={mockPlayers} />
+      <DeepSeaPresenterHud players={mockPlayers} />
     )
     expect(html).toContain('data-hud-variant="overlay"')
     expect(html).toContain("deep-sea-presenter-hud")
@@ -57,7 +57,7 @@ describe("TrenchSeaPresenterHud", () => {
 
   it("renders fish rank row with sorted players", () => {
     const html = renderToStaticMarkup(
-      <TrenchSeaPresenterHud players={mockPlayers} />
+      <DeepSeaPresenterHud players={mockPlayers} />
     )
     expect(html).toContain("deep-sea-rank-row-slot")
     expect(html).toContain("Nemo")
@@ -66,7 +66,7 @@ describe("TrenchSeaPresenterHud", () => {
 
   it("renders countdown display when provided", () => {
     const html = renderToStaticMarkup(
-      <TrenchSeaPresenterHud
+      <DeepSeaPresenterHud
         players={mockPlayers}
         countdown={{ secondsLeft: 30 }}
       />
@@ -76,7 +76,7 @@ describe("TrenchSeaPresenterHud", () => {
 
   it("renders answer counter when provided", () => {
     const html = renderToStaticMarkup(
-      <TrenchSeaPresenterHud
+      <DeepSeaPresenterHud
         players={mockPlayers}
         answerCounter={{ answered: 1, total: 2 }}
       />
@@ -86,7 +86,7 @@ describe("TrenchSeaPresenterHud", () => {
 
   it("renders status banner when provided", () => {
     const html = renderToStaticMarkup(
-      <TrenchSeaPresenterHud
+      <DeepSeaPresenterHud
         players={mockPlayers}
         statusBanner={{ type: "info", message: "Rennen lädt..." }}
       />
@@ -96,21 +96,21 @@ describe("TrenchSeaPresenterHud", () => {
 
   it("renders flow variant when specified", () => {
     const html = renderToStaticMarkup(
-      <TrenchSeaPresenterHud players={mockPlayers} variant="flow" />
+      <DeepSeaPresenterHud players={mockPlayers} variant="flow" />
     )
     expect(html).toContain('data-hud-variant="flow"')
   })
 
   it("hides rank row when no players provided", () => {
     const html = renderToStaticMarkup(
-      <TrenchSeaPresenterHud players={[]} />
+      <DeepSeaPresenterHud players={[]} />
     )
     expect(html).not.toContain("deep-sea-rank-row-slot")
   })
 
   it("renders fish cards with progress percentage", () => {
     const html = renderToStaticMarkup(
-      <TrenchSeaPresenterHud players={mockPlayers} />
+      <DeepSeaPresenterHud players={mockPlayers} />
     )
     expect(html).toContain("75%")
     expect(html).toContain("50%")
