@@ -8,6 +8,10 @@
  * the static/error fallback — player names/progress already render inside
  * the live scene as fish name labels (rendering/fishSlot.ts), so showing
  * them a second time as a DOM overlay would be redundant on the live path.
+ *
+ * HUD overlay: TrenchSeaPresenterHud mounts as an absolute overlay above the
+ * canvas, rendering live fish rankings, status messages, countdown timer, and
+ * answer counters (dshud-1).
  */
 import { useMemo } from "react"
 
@@ -30,6 +34,7 @@ import {
   type TrenchPixiEnvironment,
 } from "./attachTrenchPixiApplication"
 import type { TrenchSceneSnapshot } from "./rendering/TrenchScene"
+import { TrenchSeaPresenterHud } from "./TrenchSeaPresenterHud"
 
 export interface DeepSeaDisplayProps {
   data: ExperienceTransition
@@ -156,6 +161,17 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
         e2eProbePropertyName="__razzoozleDeepSeaE2E"
         collectLayoutDiagnostics={collectDeepSeaLayoutDiagnostics}
       />
+
+      {/* Presenter HUD overlay — renders live fish rankings, status, timer above canvas */}
+      <div
+        data-testid="deep-sea-hud-overlay"
+        className="pointer-events-none absolute inset-0 z-10"
+      >
+        <TrenchSeaPresenterHud
+          players={players}
+          variant="overlay"
+        />
+      </div>
     </div>
   )
 }
