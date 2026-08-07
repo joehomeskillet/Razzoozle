@@ -269,6 +269,10 @@ const FISH_TAIL_WAG_SPEED = 3.4
 const FISH_TAIL_WAG_AMPLITUDE = 0.4
 const FISH_LABEL_PILL_PAD_X = 8
 const FISH_LABEL_PILL_PAD_Y = 4
+/** Offset nach unten für gestaffelte Labels (ungerade Player-Indizes, Prinzip 3/4 scene-quality-direction.md). */
+const FISH_LABEL_STAGGER_OFFSET_Y = 30
+/** Maximale Pill-Breite — Prinzip 4 (safe-zones: nichts überdeckt den Fisch). */
+const FISH_LABEL_MAX_PILL_WIDTH = 120
 /** Rough glyph-width estimate for the pill (avoids depending on canvas text
  * metrics, which are not reliably available under the Node test env). */
 const FISH_LABEL_CHAR_WIDTH = 10.5
@@ -623,6 +627,20 @@ export interface FishSlot {
   lastRank: number
 }
 
+
+/**
+ * Berechnet die Basis-Y-Position für das Label basierend auf der Player-ID.
+ * Ungerade Player-IDs erhalten gestaffelte Labels nach unten (Prinzip 4: Kollisionsvermeidung).
+ * Prinzip 3: Alle magischen Zahlen als Konstanten.
+ */
+function computeLabelBaseY(playerId: string): number {
+  // Nutze den laneSeed deterministische Hashing aus playerId
+  const seedValue = laneSeed(playerId)
+  // Ungerade Seeds: Label nach unten staffeln
+  const staggered = (Math.floor(seedValue * 1000) % 2) === 1
+  return staggered ? FISH_LABEL_BASE_Y + FISH_LABEL_STAGGER_OFFSET_Y : FISH_LABEL_BASE_Y
+}
+
 /** Builds a new fish slot at its deterministic lane, seeded from playerId. */
 export function createFishSlot(
   palette: DeepSeaPalette,
@@ -681,7 +699,8 @@ export function syncFishTransform(slot: FishSlot): void {
     slot.laneY + slot.reaction.hopOffsetY() + slot.reaction.sinkOffsetY(),
   )
   const bumpOffset = slot.reaction.bumpOffset()
-  slot.nameLabel.position.y = FISH_LABEL_BASE_Y - bumpOffset
+  const labelBaseY = computeLabelBaseY(slot.playerId)
+  slot.nameLabel.position.y = labelBaseY - bumpOffset
   const auraScale = slot.reaction.auraPulseScale()
   slot.aura.scale.set(auraScale, auraScale)
 
@@ -693,15 +712,34 @@ export function syncFishTransform(slot: FishSlot): void {
     parts.lastStripeRank = slot.lastRank
   }
 
-  const pillWidth = Math.max(
-    FISH_LABEL_PILL_MIN_WIDTH,
-    slot.nameLabel.text.length * FISH_LABEL_CHAR_WIDTH + FISH_LABEL_PILL_PAD_X * 2,
-  )
+  // Dynamische Pill-Breite aus Textmetriken, begrenzt durch Prinzip 4 (safe-zones)
+  let pillWidth = FISH_LABEL_PILL_MIN_WIDTH
+  if (slot.nameLabel.text && slot.nameLabel.text.length > 0) {
+    // Nutze Textmetriken wenn verfügbar (Canvas/Browser), sonst Fallback auf glyph estimate
+    try {
+      const textWidth = slot.nameLabel.width
+      if (textWidth > 0) {
+        pillWidth = Math.min(
+          FISH_LABEL_MAX_PILL_WIDTH,
+          Math.round(textWidth) + FISH_LABEL_PILL_PAD_X * 2,
+        )
+      } else {
+        // Fallback wenn width = 0
+        throw new Error("width is 0, use estimate")
+      }
+    } catch {
+      // Node/Test-Fallback: glyph estimate mit CHAR_WIDTH (wenn Canvas nicht verfügbar)
+      pillWidth = Math.min(
+        FISH_LABEL_MAX_PILL_WIDTH,
+        slot.nameLabel.text.length * FISH_LABEL_CHAR_WIDTH + FISH_LABEL_PILL_PAD_X * 2,
+      )
+    }
+  }
   const pillHeight = 18 + FISH_LABEL_PILL_PAD_Y * 2
   parts.namePill.clear()
   parts.namePill.roundRect(
     -pillWidth / 2,
-    FISH_LABEL_BASE_Y - bumpOffset - pillHeight + 4,
+    labelBaseY - bumpOffset - pillHeight + 4,
     pillWidth,
     pillHeight,
     pillHeight / 2,
