@@ -9,9 +9,11 @@ use crate::state::Game;
 use razzoozle_engine::scoring::MAX_POINTS;
 use razzoozle_engine::team_vote::compute_team_standings;
 use razzoozle_protocol::experience::{
-    ExperiencePayload, PyramidBackground, PyramidPayload, PyramidTeamState, PYRAMID_RECIPE_VERSION,
-    PYRAMID_STEP_COUNT,
+    ExperiencePayload, PyramidBackground, PyramidPayload, PyramidPlayerStatus, PyramidTeamState,
+    PYRAMID_RECIPE_VERSION, PYRAMID_STEP_COUNT,
 };
+use razzoozle_protocol::game::ExperienceMode;
+use razzoozle_protocol::player::Player;
 
 use super::experience::is_experience_scored_question;
 use super::projection::in_post_reveal_window;
@@ -162,8 +164,11 @@ fn aggregate_teams(game: &Game, post_reveal: bool) -> Vec<TeamAggregate> {
     aggregates
 }
 
-/// Build the climb payload from live game state (pattern: deep_sea_display).
-pub fn build_pyramid_payload_from_game(game: &Game) -> ExperiencePayload {
+/// Team-step rows for the current live state — the shared core behind both
+/// the room broadcast (`build_pyramid_payload_from_game`) and the
+/// personalized reconnect status (`player_status_for_reconnect`). One
+/// projection, so both callers can never disagree.
+fn build_team_steps(game: &Game) -> Vec<PyramidTeamState> {
     let post_reveal = in_post_reveal_window(&game.engine.phase);
     let scored_questions_total = game
         .engine
@@ -173,8 +178,13 @@ pub fn build_pyramid_payload_from_game(game: &Game) -> ExperiencePayload {
         .filter(|q| is_experience_scored_question(q))
         .count() as i32;
     let aggregates = aggregate_teams(game, post_reveal);
+    project_teams(&aggregates, scored_questions_total, post_reveal)
+}
+
+/// Build the climb payload from live game state (pattern: deep_sea_display).
+pub fn build_pyramid_payload_from_game(game: &Game) -> ExperiencePayload {
     ExperiencePayload::Pyramid(PyramidPayload {
-        team_steps: project_teams(&aggregates, scored_questions_total, post_reveal),
+        team_steps: build_team_steps(game),
         step_count: PYRAMID_STEP_COUNT,
         background: PyramidBackground {
             // WP #939A precedent: the persisted per-session CSPRNG seed —
@@ -182,6 +192,55 @@ pub fn build_pyramid_payload_from_game(game: &Game) -> ExperiencePayload {
             seed: game.flower_battle_seed.to_string(),
             recipe_version: PYRAMID_RECIPE_VERSION,
         },
+    })
+}
+
+/// True when this game is PyramidClimb experience mode.
+#[inline]
+fn is_pyramid_climb(game: &Game) -> bool {
+    game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb)
+}
+
+/// Optional PyramidClimb status for `player:successReconnect` (WP-1306/pyws-1).
+///
+/// - Non-PyramidClimb experience modes → `None` (field omitted on the wire).
+/// - PyramidClimb → `Some`, built from the SAME stateless team-step
+///   projection the room broadcast uses, keyed by the reconnecting player's
+///   own `team_id` — never the first aggregate row / a guessed team
+///   (pattern: `flower_battle_emit::player_status_for_reconnect`). Missing
+///   team_id, or a team_id with no matching aggregate row, yields
+///   `team_id: None` and zeroed climb values — never a guess.
+pub fn player_status_for_reconnect(
+    game_id: &str,
+    game: &Game,
+    player: &Player,
+) -> Option<PyramidPlayerStatus> {
+    if !is_pyramid_climb(game) {
+        return None;
+    }
+
+    let team_id = player
+        .team_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|team| !team.is_empty())
+        .map(str::to_owned);
+
+    let team_steps = build_team_steps(game);
+    let own_team = team_id
+        .as_deref()
+        .and_then(|tid| team_steps.iter().find(|t| t.team_id == tid));
+
+    Some(PyramidPlayerStatus {
+        game_id: game_id.to_string(),
+        team_id,
+        step_count: PYRAMID_STEP_COUNT,
+        rank: own_team.map_or(0, |t| t.rank),
+        score: own_team.map_or(0, |t| t.score),
+        step: own_team.map_or(0, |t| t.step),
+        delta: own_team.map_or(0, |t| t.delta),
+        answered_count: own_team.map_or(0, |t| t.answered_count),
+        member_count: own_team.map_or(0, |t| t.member_count),
     })
 }
 
@@ -257,5 +316,99 @@ mod tests {
         let teams = vec![agg("rot", 0, 2, 0, 0, 0, 0)];
         let out = project_teams(&teams, 5, true);
         assert_eq!(out[0].last_ratio, Some(0.0));
+    }
+
+    // ------------------------------------------------------------------
+    // player_status_for_reconnect (WP-1306/pyws-1)
+    // ------------------------------------------------------------------
+
+    fn game_with_teams() -> Game {
+        use razzoozle_protocol::quizz::Quizz;
+
+        // Empty questions (pattern: flower_battle_emit.rs's `game()` fixture)
+        // — these tests assert team resolution/zeroing, not the step formula
+        // (already covered by `project_teams` tests above).
+        let mut game = Game::new(
+            "game-1".into(),
+            "ABCD".into(),
+            "manager".into(),
+            "quiz".into(),
+            Quizz {
+                subject: "Pyramid".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            },
+        );
+        game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+        game.engine.players = vec![
+            player_fixture("blue", "p-first", 400),
+            player_fixture("green", "p-second", 100),
+        ];
+        game
+    }
+
+    fn player_fixture(team_id: &str, client_id: &str, points: i32) -> Player {
+        Player {
+            id: format!("socket-{client_id}"),
+            client_id: client_id.into(),
+            connected: true,
+            username: client_id.into(),
+            points,
+            streak: 0,
+            player_token: None,
+            is_bot: None,
+            avatar: None,
+            achievements: None,
+            team_id: Some(team_id.into()),
+            identifier_hash: None,
+        }
+    }
+
+    #[test]
+    fn reconnect_resolves_own_team_not_first_aggregate() {
+        let game = game_with_teams();
+        // "blue" outranks "green" (400 > 100), so a naive "first row" read
+        // would wrongly hand green's reconnecting player blue's team.
+        let reconnecting = player_fixture("green", "p-second", 100);
+
+        let status = player_status_for_reconnect("game-1", &game, &reconnecting)
+            .expect("PyramidClimb reconnect status");
+
+        assert_eq!(status.team_id.as_deref(), Some("green"));
+        assert_ne!(status.team_id.as_deref(), Some("blue"));
+        assert_eq!(status.score, 100);
+        assert_eq!(status.rank, 2);
+        assert_eq!(status.step_count, PYRAMID_STEP_COUNT);
+    }
+
+    #[test]
+    fn reconnect_missing_team_zeroes_without_guessing() {
+        let game = game_with_teams();
+        let mut reconnecting = player_fixture("blue", "p-third", 0);
+        reconnecting.team_id = None;
+
+        let status = player_status_for_reconnect("game-1", &game, &reconnecting)
+            .expect("PyramidClimb reconnect status");
+
+        assert_eq!(status.team_id, None);
+        assert_eq!(status.rank, 0);
+        assert_eq!(status.score, 0);
+        assert_eq!(status.step, 0);
+        assert_eq!(status.delta, 0);
+        assert_eq!(status.answered_count, 0);
+        assert_eq!(status.member_count, 0);
+    }
+
+    #[test]
+    fn reconnect_non_pyramid_mode_returns_none() {
+        let mut game = game_with_teams();
+        game.selected_modes.experience_mode = Some(ExperienceMode::Classic);
+        let reconnecting = player_fixture("green", "p-second", 100);
+
+        assert!(player_status_for_reconnect("game-1", &game, &reconnecting).is_none());
+
+        game.selected_modes.experience_mode = None;
+        assert!(player_status_for_reconnect("game-1", &game, &reconnecting).is_none());
     }
 }

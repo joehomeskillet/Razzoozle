@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::experience::FlowerBattlePlayerStatus;
+use crate::experience::{FlowerBattlePlayerStatus, PyramidPlayerStatus};
 
 // ============================================================================
 // Core Player Type
@@ -108,6 +108,13 @@ pub struct PlayerSuccessReconnect {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub flower_battle_player_status: Option<FlowerBattlePlayerStatus>,
+    /// `pyramid_player_status` mirrors `flower_battle_player_status`: present
+    /// only for PyramidClimb games, built from live game state + the
+    /// reconnecting player's own team (never guessed). Absent otherwise
+    /// (WP-1306/pyws-1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pyramid_player_status: Option<PyramidPlayerStatus>,
 }
 
 /// Minimal player info in reconnect.
@@ -324,6 +331,7 @@ mod tests {
             },
             already_answered: Some(true),
             flower_battle_player_status: None,
+            pyramid_player_status: None,
         };
 
         let json_str = serde_json::to_string(&payload).unwrap();

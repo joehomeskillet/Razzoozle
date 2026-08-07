@@ -195,3 +195,63 @@ schreiben).
    unabhängig von member_count.
 6. Rang: score desc, tie-break team_id asc; stabil über Emits.
 7. `stepCount` im Payload === `PYRAMID_STEP_COUNT`.
+
+## 7. Personalisierter Reconnect-Status (pyws-1, schließt #1277/#1306)
+
+Befund p6-b2: der Broadcast trägt nur `teamSteps[]` — ein Client kann daraus
+nicht ableiten, WELCHER Eintrag sein eigenes Team ist.
+`SUCCESS_RECONNECT.player` (`PlayerReconnectInfo`) bleibt bewusst
+modus-agnostisch (`username`, `points`, geteilt von allen Modi) — kein
+`teamId` dort.
+
+**Entscheidung:** das im Repo etablierte Muster übernehmen —
+`PlayerSuccessReconnect` (`rust/protocol/src/player.rs`) bekommt additiv ein
+zweites optionales, personalisiertes Feld neben
+`flower_battle_player_status`:
+
+```rust
+#[serde(skip_serializing_if = "Option::is_none")]
+#[ts(optional)]
+pub pyramid_player_status: Option<PyramidPlayerStatus>,
+```
+
+`PyramidPlayerStatus` (`rust/protocol/src/experience.rs`, Nachbar von
+`PyramidTeamState`/`PyramidPayload`) trägt nur, was
+`PyramidPlayerStatus.tsx` tatsächlich rendert — kein `name` (Pyramid-Teams
+haben keinen eigenen Anzeigenamen; `PyramidTeamState.name` ist bereits
+`=== team_id`, siehe `pyramid_display::aggregate_teams`), kein `revision`
+(keine live personalisierte Push-Route existiert — Client-Wiring bleibt
+Folge-WP, siehe §8):
+
+```rust
+pub struct PyramidPlayerStatus {
+    pub game_id: String,
+    pub team_id: Option<String>,
+    /// Mirrors PyramidPayload.step_count (= PYRAMID_STEP_COUNT).
+    pub step_count: i32,
+    /// Rest: dieselben Feld-Semantiken wie PyramidTeamState (rank/score/
+    /// step/delta/answered_count/member_count) für das EIGENE Team.
+    /// 0, wenn team_id fehlt oder kein Aggregat-Eintrag existiert — nie
+    /// geraten (Muster: FlowerBattlePlayerStatus.growth_stage/sun_points).
+    pub rank: i32,
+    pub score: i32,
+    pub step: i32,
+    pub delta: i32,
+    pub answered_count: i32,
+    pub member_count: i32,
+}
+```
+
+**Befüllung** (`pyramid_display::player_status_for_reconnect`, Nachbar von
+`build_pyramid_payload_from_game` — teilt sich dessen Projektion über einen
+gemeinsamen `build_team_steps`-Kern, keine zweite Formel-Implementierung):
+`None` außerhalb PyramidClimb; sonst dieselbe stateless Team-Step-Projektion
+wie der Broadcast, gefiltert auf `Player.team_id` (getrimmt, leer ⇒ `None`
+— nie das erste Aggregat / geraten, Muster:
+`flower_battle_emit::player_status_for_reconnect`).
+
+## 8. Client-Wiring — bewusst NICHT in pyws-1
+
+`$gameId.tsx`-Gate-Render + `usePyramidPlayerStatusSync` +
+`PyramidPlayerStatus`-Komponente bleiben ein Folge-WP. pyws-1 endet, wenn
+der Server das Feld korrekt liefert (Rust-Gate grün).
