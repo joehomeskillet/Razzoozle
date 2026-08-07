@@ -14,6 +14,10 @@
  *   `FishReactionController`), but the pose-hold-then-revert timer keeps
  *   running — a pose swap is an instant transform, not a tween, so it stays
  *   the readable-without-motion quittance (Design Prinzip 9).
+ * - `celebrate()` (WP pyrfin-1, Design §5 "Ein Schlussmoment") is the one
+ *   exception to "a pose is a moment, not a state": the game is over, no
+ *   later climb/cheer/miss can ever supersede it, so it holds `final`
+ *   permanently instead of on a timer.
  */
 
 import type { ClimberPose, ClimberSlot } from "./climberSlots"
@@ -30,6 +34,12 @@ export const MISS_WOBBLE_AMPLITUDE = 5
 export const MISS_WOBBLE_FREQUENCY = 0.05
 export const MISS_DIP_AMPLITUDE = 4
 export const MISS_POSE_HOLD_MS = 400
+/**
+ * Winner celebration hold — never expires (Design §5). Every other moment on
+ * this controller reverts because a later moment might need the pose back;
+ * `game_complete` is terminal, so nothing ever will.
+ */
+export const CELEBRATION_POSE_HOLD_MS = Number.POSITIVE_INFINITY
 
 export class ClimberReactionController {
   private readonly reducedMotion: boolean
@@ -82,6 +92,16 @@ export class ClimberReactionController {
     this.wobbleT = 0
     this.wobbleActive = !this.reducedMotion
     this.holdPose("rest", MISS_POSE_HOLD_MS)
+  }
+
+  /**
+   * Edge trigger: this team won the game (Design §5, WP pyrfin-1). Holds
+   * `final` permanently — unlike every other moment here, `reducedMotion`
+   * does not skip it: the pose swap itself is not a tween (only the
+   * caller's sparkle burst is motion, and that's gated separately).
+   */
+  celebrate(): void {
+    this.holdPose("final", CELEBRATION_POSE_HOLD_MS)
   }
 
   private holdPose(pose: ClimberPose, durationMs: number): void {
@@ -155,6 +175,14 @@ export class ClimberReactionController {
     return this.heldPose ?? "idle"
   }
 
+  /**
+   * True once every eased/held effect has finished. `celebrate()` is a
+   * deliberate exception — `heldPose` never clears afterwards, so this stays
+   * `false` for the rest of the controller's life. No current caller polls
+   * settlement post-game-end (the E2E helper watches snapshot revision
+   * stability instead, `e2e/helpers/pyramid.ts`), so that's an accepted
+   * trade-off, not an oversight.
+   */
   isSettled(): boolean {
     return !this.glideActive && !this.wobbleActive && this.heldPose === undefined
   }

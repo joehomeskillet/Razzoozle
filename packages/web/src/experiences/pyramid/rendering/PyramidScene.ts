@@ -20,6 +20,7 @@ import type {
   PyramidBackground,
   PyramidTeamState,
 } from "@razzoozle/common/types/game/experience"
+import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 
 import { fitLogicalViewport } from "../../_core/viewport"
 import {
@@ -37,6 +38,7 @@ import {
 import { createClimberSlots, type ClimberPose } from "./climberSlots"
 import { ClimberReactionController, syncClimberTransform } from "./climberReaction"
 import { createClimbDustPool, type DustPool } from "./climberDustEffect"
+import { createCelebrationSparklePool, type CelebrationPool } from "./climberCelebrationEffect"
 import {
   terraceYForStep,
   laneXForTeamSlot,
@@ -52,6 +54,15 @@ import {
 } from "./atmosphere/PyramidAtmosphereController"
 
 export type { ClimberPose } from "./climberSlots"
+
+/**
+ * Wire value of the terminal experience phase — hand-mirrored from
+ * `rust/protocol/src/experience.rs`'s `ExperiencePhase::GameComplete`
+ * (`#[serde(rename_all = "snake_case")]`, so the JSON value is snake_case,
+ * not the enum's PascalCase spelling). The pyramid's one game-end moment
+ * (Design §5, WP pyrfin-1) — `phase` was never read here before.
+ */
+const GAME_COMPLETE_PHASE = "game_complete"
 
 /**
  * Translate PyramidFigureTextures (loader output) to PyramidFigureAssetAlias map
@@ -86,7 +97,7 @@ export interface PyramidSceneSnapshot {
   teamSteps: PyramidTeamState[]
   stepCount: number
   background: PyramidBackground
-  /** Optional phase label for tests / future HUD — does not move climbers. */
+  /** Experience phase (wire values: `rust/protocol/src/experience.rs`'s `ExperiencePhase`, snake_case). Drives the game-end celebration (Design §5, WP pyrfin-1) — never moves climbers itself. */
   phase?: string
 }
 
@@ -193,11 +204,22 @@ export function createPyramidScene(
   // mounted but never fed a child).
   let dustPool: DustPool = createClimbDustPool(layers.particles, palette, quality)
 
+  // Winner sparkle burst pool — the finale accent (Design §5, WP pyrfin-1),
+  // same lifecycle/parent layer as dustPool.
+  let celebrationPool: CelebrationPool = createCelebrationSparklePool(
+    layers.particles,
+    palette,
+    quality,
+  )
+
   let lastTeamIds: string[] = []
   let destroyed = false
   let revision = 0
   let globalTimeSec = 0
   let lastStepCount = 0
+  // Edge-triggered game-end detection (Design §5 Prinzip 2 — flanked, never
+  // per-frame). `undefined` until the first snapshot lands.
+  let lastPhase: string | undefined
 
   // Track last state per team for edge triggers
   const lastTeamStates = new Map<
@@ -230,6 +252,7 @@ export function createPyramidScene(
       }
     }
     dustPool.update(deltaMs)
+    celebrationPool.update(deltaMs)
   }
   app.ticker?.add?.(onTick)
 
@@ -244,6 +267,15 @@ export function createPyramidScene(
       const teamSteps = snapshot.teamSteps
       const stepCount = snapshot.stepCount
 
+      // Game-end flank (Design §5, WP pyrfin-1) — fires exactly once, the
+      // update the phase first reads `game_complete`. Ranks are dense
+      // (pyramid_display.rs `rank: idx + 1`), so exactly one team has rank 1.
+      const isGameCompleteEdge =
+        snapshot.phase === GAME_COMPLETE_PHASE && lastPhase !== GAME_COMPLETE_PHASE
+      if (isGameCompleteEdge) {
+        fireFeedback("game-win")
+      }
+
       // Rebuild layer stack if stepCount changed
       if (stepCount !== lastStepCount && stepCount > 0) {
         const oldLayers = layers
@@ -257,6 +289,9 @@ export function createPyramidScene(
 
         // Destroy old dust pool (its Graphics live in the old particles layer)
         dustPool.destroy()
+
+        // Destroy old celebration pool (same reason — old particles layer)
+        celebrationPool.destroy()
 
         // Remove old layers and add new ones
         for (const layer of oldLayers.ordered) {
@@ -292,6 +327,9 @@ export function createPyramidScene(
 
         // Reinstantiate dust pool against the new particles layer
         dustPool = createClimbDustPool(layers.particles, palette, quality)
+
+        // Reinstantiate celebration pool against the new particles layer
+        celebrationPool = createCelebrationSparklePool(layers.particles, palette, quality)
 
         lastStepCount = stepCount
       }
@@ -354,6 +392,16 @@ export function createPyramidScene(
           slot.setMarkerVisible(team.rank === 1)
         }
 
+        // Winner celebration (Design §5) — the pose swap always applies
+        // (Prinzip 9: reduced-motion degrades, it doesn't silence); the
+        // sparkle burst is the moving part, so only that is gated.
+        if (isGameCompleteEdge && team.rank === 1) {
+          reaction.celebrate()
+          if (!reducedMotion) {
+            celebrationPool.burst(x, y)
+          }
+        }
+
         syncClimberTransform(slot, reaction)
 
         // Always update persisted state
@@ -372,6 +420,7 @@ export function createPyramidScene(
       }
 
       lastTeamIds = teamSteps.map((t) => t.teamId)
+      lastPhase = snapshot.phase
       revision += 1
     },
 
@@ -406,6 +455,7 @@ export function createPyramidScene(
       app.ticker?.remove?.(onTick)
       atmosphere.destroy()
       dustPool.destroy()
+      celebrationPool.destroy()
       climberManager.destroy()
       lastTeamStates.clear()
       teamReactions.clear()
