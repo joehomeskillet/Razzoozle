@@ -163,7 +163,6 @@ export const PlayerGamePage = () => {
       // PyramidClimb only (WP-1306/pyws-1). Classic/other modes omit the field —
       // clear explicitly so a prior Pyramid session cannot leak into Classic.
       pyramidPlayerStatus,
-    pyramidStepCount,
     }) => {
       // #978: gameIdParam is authoritative. Reject a delayed foreign envelope
       // before clearing the timeout and before ANY store writes — otherwise
