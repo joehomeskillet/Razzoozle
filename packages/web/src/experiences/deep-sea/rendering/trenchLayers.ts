@@ -370,8 +370,8 @@ function paintSeafloorDecor(
   // Use decor sprites if available; otherwise draw procedurally. Sprite wins; procedural code
   // doesn't run additionally. Safe zones: avoid bottom-left HUD area (0-300px x, h-150px y).
   const shellSpots: ReadonlyArray<readonly [number, number, "star" | "shell"]> = [
-    [0.08, 0.972, "star"],   // Far left
-    [0.15, 0.978, "shell"],
+    [0.17, 0.972, "star"],   // Far left — stays right of the 300px HUD safe zone
+    [0.195, 0.978, "shell"],
     [0.22, 0.975, "star"],
     [0.30, 0.980, "shell"],
     [0.38, 0.973, "star"],
@@ -388,7 +388,7 @@ function paintSeafloorDecor(
   if (decorTextures && decorTextures.length > 0) {
     // Sprites only; distribute across slots with size variation
     let decorIdx = 0
-    for (const [fx, fy, kind] of shellSpots) {
+    for (const [fx, fy] of shellSpots) {
       if (decorIdx < decorTextures.length && decorIdx < SEAFLOOR_DECOR_COUNT) {
         const sizeIdx = decorIdx % SEAFLOOR_DECOR_SIZES.length
         const scale = SEAFLOOR_DECOR_SIZES[sizeIdx]
