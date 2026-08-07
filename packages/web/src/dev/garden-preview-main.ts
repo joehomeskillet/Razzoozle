@@ -32,6 +32,34 @@ function readGrowthStage(): number | null {
   }
 }
 
+/**
+ * `&phase=game_complete` drives the scene's phase, so moments that only fire on
+ * a phase flank (the winner scaling) can be seen in the preview at all. The
+ * wire enum is snake_case-serialized; pass the value exactly as it comes off
+ * the wire.
+ */
+function readPhase(): string {
+  try {
+    return new URLSearchParams(location.search).get("phase") ?? "preview"
+  } catch {
+    return "preview"
+  }
+}
+
+/**
+ * `&winners=0,2` specifies which teams (by 0-based index) are winners.
+ * For game_complete phase testing. Defaults to first team if phase=game_complete.
+ */
+function readWinnerIndices(): number[] {
+  try {
+    const raw = new URLSearchParams(location.search).get("winners")
+    if (!raw) return []
+    return raw.split(",").map(Number).filter(n => Number.isFinite(n))
+  } catch {
+    return []
+  }
+}
+
 function teamSnapshots(count: number, stage: number | null) {
   const names = ["Violett", "Blau", "Orange", "Grün"]
   // Growth spread across 0..MAX_GROWTH(=10) — matches live experience range.
@@ -122,7 +150,39 @@ async function main(): Promise<void> {
   }
 
   const teams = teamSnapshots(teamCount, stageOverride)
+  const wantedPhase = readPhase()
+  const winnerIndices = readWinnerIndices()
+
+  // Derive winner team names from indices (stable team identity matching snapshots).
+  const winnerNames = winnerIndices
+    .filter(i => i >= 0 && i < teams.length)
+    .map(i => teams[i]!.name)
+
+  // For game_complete phase, default to first team as winner if not specified.
+  const winnerTeamIds =
+    wantedPhase === "game_complete" && winnerNames.length === 0
+      ? [teams[0]!.name]
+      : winnerNames.length > 0
+        ? winnerNames
+        : undefined
+
+  // Moments that fire on a phase FLANK (the winner scaling on game_complete)
+  // need an actual transition — starting straight in the target phase produces
+  // no edge and nothing would be visible. So always settle on "preview" first,
+  // then step to the requested phase.
   procedural.updateSnapshot({ teams, phase: "preview" })
+  if (wantedPhase !== "preview") {
+    setTimeout(
+      () =>
+        procedural.updateSnapshot({
+          teams,
+          phase: wantedPhase,
+          winnerTeamIds,
+        }),
+      400,
+    )
+  }
+
   await waitForPlantTransitions(procedural)
   await nextFrame()
 
@@ -174,6 +234,8 @@ async function main(): Promise<void> {
       `failed=${failed.length}`,
       `anchorsInside=${layout.allAnchorsInsideVisibleRect}`,
       `plantsInside=${layout.allPlantsInsideVisibleRect}`,
+      `phase=${readPhase()}`,
+      ...(winnerTeamIds ? [`winners=${winnerTeamIds.join(",")}`] : []),
     ].join("\n")
   }
 
