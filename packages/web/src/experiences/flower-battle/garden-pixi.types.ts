@@ -38,6 +38,8 @@ export interface GardenSceneLiveSnapshot {
    * scene. Optional — omitted by legacy callers / tests.
    */
   season?: GardenSceneSeasonSnapshot
+  /** Team IDs that won the game. Optional — empty until game completes. */
+  winnerTeamIds?: readonly string[]
 }
 
 /**
@@ -171,6 +173,8 @@ export interface GardenBattleCanvasHostProps {
   season?: FlowerBattleSeasonState
   /** Override static fallback markup (defaults to FlowerGardenScene). */
   fallback?: ReactNode
+  /** Team IDs that won the game. Updated via GAME_COMPLETED event. */
+  winnerTeamIds?: readonly string[]
 }
 
 /**
