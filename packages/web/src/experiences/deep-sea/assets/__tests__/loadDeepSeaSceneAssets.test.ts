@@ -150,8 +150,11 @@ describe("loadDeepSeaSceneAssets", () => {
     expect(loaded.complete).toBe(true)
     expect(loaded.release).toBeTypeOf("function")
 
-    expect(loaded.fish.fish_01).toBeDefined()
+    // fish_01 is gone: its source SVG turned out to be a 3×3 sheet of nine
+    // clownfish expressions on a solid background, unusable as a single
+    // sprite. Splitting it into clipped frames is issue #1276.
     expect(loaded.fish.fish_flat_01).toBeDefined()
+    expect(loaded.fish.fish_flat_14).toBeDefined()
     expect(loaded.sharks.shark_pose_01).toBeDefined()
     expect(loaded.sharks.shark_variant_sheet).toBeDefined()
     expect(loaded.flora.coral_branch_crimson).toBeDefined()
