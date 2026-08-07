@@ -126,7 +126,8 @@ const DisplayPlayPage = () => {
         managerKioskFullBleed
         controls={false}
       >
-        {experienceTransition ? (
+        {experienceTransition &&
+        experienceTransition.phase !== "game_complete" ? (
           <ExperienceDisplay data={experienceTransition} />
         ) : (
           CurrentComponent && <CurrentComponent data={status.data as never} />
