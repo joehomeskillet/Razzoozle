@@ -176,7 +176,7 @@ Sie sind Score-Visualisierungen.
 | `DeepSeaPlayerState.answered` | `experience.rs:142` | wer hat schon geantwortet | **null Treffer** im Client — kostenlose Spannung |
 | `DeepSeaPlayerState.score` | `:139` | Punktestand | ungenutzt |
 | `PyramidTeamState.lastRatio` | `experience.rs:103` | Trefferquote der letzten Runde | nur im Dev-Harness |
-| `streak` (Pyramide) | generisch | wirkt mechanisch auf die Punkte (Cap 5, ×1.5) | im Client **nirgends dargestellt** |
+| ~~`streak` (Pyramide)~~ | — | **Korrektur 2026-08-07:** `PyramidTeamState` trägt **kein** `streak`-Feld. Es ist ein generischer Pro-Spieler-Wert, der bereits in `score` eingerechnet ist, bevor die Pyramide aggregiert. Eine ehrliche Team-Serie bräuchte eine Protokoll-Änderung. | erledigt über eine als Näherung gekennzeichnete Client-Ableitung (drei volle Runden in Folge) |
 | `winnerTeamIds` | `flower_battle_emit.rs:243` | der Sieger | emittiert, aber **nie angezeigt** — der einzige Consumer heisst `_payload` |
 
 ### 7.2 Die halb gebaute Mechanik
