@@ -7,8 +7,8 @@
 
 use crate::state::Game;
 use razzoozle_engine::team_vote::{
-    confidence_stake_delta, resolve_team_confidence, tally_confidence_votes,
-    team_majority_correct, ConfidenceLevel,
+    confidence_stake_delta, resolve_team_confidence, tally_confidence_votes, team_majority_correct,
+    ConfidenceLevel,
 };
 use razzoozle_protocol::experience::PyramidConfidenceOutcome;
 use razzoozle_protocol::game::ExperienceMode;
@@ -172,17 +172,10 @@ mod tests {
             },
         );
         game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
-        game.engine.players = vec![
-            player("a", "rot"),
-            player("b", "rot"),
-            player("c", "blau"),
-        ];
+        game.engine.players = vec![player("a", "rot"), player("b", "rot"), player("c", "blau")];
         game.engine.phase = razzoozle_engine::state::GamePhase::ShowResult;
-        game.engine.last_round_results = vec![
-            result("a", true),
-            result("b", true),
-            result("c", false),
-        ];
+        game.engine.last_round_results =
+            vec![result("a", true), result("b", true), result("c", false)];
         game
     }
 

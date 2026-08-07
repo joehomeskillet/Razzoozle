@@ -15,9 +15,7 @@ fn now_ms() -> u64 {
 }
 
 fn emit_denied(socket: &SocketRef, reason_key: &str) {
-    socket
-        .emit(constants::game::ERROR_MESSAGE, reason_key)
-        .ok();
+    socket.emit(constants::game::ERROR_MESSAGE, reason_key).ok();
 }
 
 /// Registers `player:selectConfidence` — pyramid confidence wager after the

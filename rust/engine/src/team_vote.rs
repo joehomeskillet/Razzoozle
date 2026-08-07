@@ -472,11 +472,15 @@ mod tests {
         let tallies = tally_confidence_votes(&players, &votes);
 
         assert_eq!(
-            tallies.get("rot").and_then(|m| m.get(&ConfidenceLevel::High)),
+            tallies
+                .get("rot")
+                .and_then(|m| m.get(&ConfidenceLevel::High)),
             Some(&2)
         );
         assert_eq!(
-            tallies.get("blau").and_then(|m| m.get(&ConfidenceLevel::Low)),
+            tallies
+                .get("blau")
+                .and_then(|m| m.get(&ConfidenceLevel::Low)),
             Some(&1)
         );
         assert!(!tallies.contains_key("gelb"));
@@ -494,7 +498,10 @@ mod tests {
         correctness.insert("b".to_string(), true);
         correctness.insert("c".to_string(), false);
 
-        assert_eq!(team_majority_correct(&players, "rot", &correctness), Some(true));
+        assert_eq!(
+            team_majority_correct(&players, "rot", &correctness),
+            Some(true)
+        );
     }
 
     #[test]
@@ -504,7 +511,10 @@ mod tests {
         correctness.insert("a".to_string(), true);
         correctness.insert("b".to_string(), false);
 
-        assert_eq!(team_majority_correct(&players, "rot", &correctness), Some(false));
+        assert_eq!(
+            team_majority_correct(&players, "rot", &correctness),
+            Some(false)
+        );
     }
 
     #[test]
@@ -527,7 +537,10 @@ mod tests {
         correctness.insert("human1".to_string(), false);
         correctness.insert("bot1".to_string(), true);
 
-        assert_eq!(team_majority_correct(&players, "rot", &correctness), Some(false));
+        assert_eq!(
+            team_majority_correct(&players, "rot", &correctness),
+            Some(false)
+        );
     }
 
     #[test]
@@ -563,9 +576,14 @@ mod tests {
         // The core balance requirement (owner directive): the loss on a wrong
         // High bet must "hurt" more than a right one pays, otherwise "always
         // pick High" would be a dominant, decision-free strategy.
-        assert!(CONFIDENCE_HIGH_WRONG_PENALTY > CONFIDENCE_HIGH_CORRECT_BONUS);
+        // const { assert! } — clippy::assertions_on_constants (compile-time).
+        const {
+            assert!(CONFIDENCE_HIGH_WRONG_PENALTY > CONFIDENCE_HIGH_CORRECT_BONUS);
+        }
         // Low stays the "safe" option: even a wrong Low bet costs less than
         // a correct one pays, so unsure teams still have a low-friction option.
-        assert!(CONFIDENCE_LOW_WRONG_PENALTY < CONFIDENCE_LOW_CORRECT_BONUS);
+        const {
+            assert!(CONFIDENCE_LOW_WRONG_PENALTY < CONFIDENCE_LOW_CORRECT_BONUS);
+        }
     }
 }

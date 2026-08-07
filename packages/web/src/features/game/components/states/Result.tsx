@@ -2,7 +2,6 @@ import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import CricleCheck from "@razzoozle/web/features/game/components/icons/CricleCheck"
 import CricleXmark from "@razzoozle/web/features/game/components/icons/CricleXmark"
-import PyramidConfidenceSelector from "@razzoozle/web/features/game/components/player/PyramidConfidenceSelector"
 import RewardStack from "@razzoozle/web/features/game/components/RewardStack"
 import { WordCloudDisplay } from "@razzoozle/web/features/game/components/answers/WordCloudDisplay"
 import RoundRecapStrip from "@razzoozle/web/features/game/recap/RoundRecapStrip"
@@ -73,11 +72,8 @@ const Result = ({
   },
 }: Props) => {
   const player = usePlayerStore()
-  // PyramidClimb only: personal status and/or broadcast teamSteps mark mode.
-  const isPyramidClimb =
-    player.pyramidPlayerStatus != null ||
-    (player.pyramidTeamSteps != null && player.pyramidTeamSteps.length > 0)
-  const showConfidenceSelector = audience === "player" && isPyramidClimb && !poll
+  // Confidence wager lives on Answers (SELECT_ANSWER) — WP conf-1.
+  // Do not remount PyramidConfidenceSelector here (SHOW_RESULT is post-reveal).
   const submittedText = useAnswerStore((s) => s.submittedText)
   const submittedNumber = useAnswerStore((s) => s.submittedNumber)
   const submittedSlotIndices = useAnswerStore((s) => s.submittedSlotIndices)
@@ -498,8 +494,6 @@ const Result = ({
         visible={true}
         bonusPoints={bonusPoints}
       />
-      {/* WP conf-1: stake during SHOW_RESULT; resolve on phase exit. */}
-      {showConfidenceSelector && <PyramidConfidenceSelector />}
       {textResponses && Object.keys(textResponses).length > 0 && (
         <div className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4">
           <WordCloudDisplay
