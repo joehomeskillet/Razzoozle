@@ -230,6 +230,10 @@ welche Controller. Erst dann bauen.
 
 ## 5. Start-Prompt für grok-build (copy-paste)
 
+> **ÜBERHOLT (2026-08-07 abends):** Die aktuellen Start-Prompts stehen in
+> `grok-campaign.md` §5 — sie schliessen die Kampagnen-Wellen und die
+> LESSONS-Pflicht ein. Die Prompts unten bleiben als Referenz stehen.
+
 ```
 Repo: /nvmetank1/projects/Razzoozle/source
 
