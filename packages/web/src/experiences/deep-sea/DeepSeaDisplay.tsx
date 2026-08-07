@@ -97,6 +97,17 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
   const background: DeepSeaBackground =
     data.payload?.data?.background ?? DEFAULT_DEEP_SEA_BACKGROUND
 
+  const countdown =
+    data.phaseDurationMs != null && Number.isFinite(data.phaseDurationMs) && data.phaseDurationMs > 0
+      ? { seconds: Math.max(0, Math.round(data.phaseDurationMs / 1000)) }
+      : undefined
+
+  const answerCounter =
+    data.answered != null && data.total != null &&
+    Number.isFinite(data.answered) && Number.isFinite(data.total)
+      ? { answered: Math.max(0, data.answered), total: Math.max(0, data.total) }
+      : undefined
+
   const snapshot = useMemo<TrenchSceneSnapshot>(
     () => ({ players, background, phase: data.phase }),
     [players, background, data.phase],
@@ -169,6 +180,8 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
       >
         <DeepSeaPresenterHud
           players={players}
+          countdown={countdown}
+          answerCounter={answerCounter}
           variant="overlay"
         />
       </div>
