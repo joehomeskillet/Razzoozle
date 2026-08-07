@@ -33,6 +33,24 @@ export const buildOptionsDraft = (committed: OptionsDraft): OptionsDraft => ({
 })
 
 /**
+ * True when the in-dialog draft differs from the last committed options.
+ * Used to gate the "Änderungen verwerfen?" warning (mgr-1) so a plain open/
+ * close without edits never prompts.
+ */
+export const hasOptionsDraftChanges = (
+  draft: OptionsDraft,
+  committed: OptionsDraft,
+): boolean =>
+  draft.scoringMode !== committed.scoringMode ||
+  draft.teamMode !== committed.teamMode ||
+  draft.teamAssignment !== committed.teamAssignment ||
+  draft.klassenMode !== committed.klassenMode ||
+  draft.classId !== committed.classId ||
+  draft.endScreen !== committed.endScreen ||
+  draft.participantCap !== committed.participantCap ||
+  draft.experienceMode !== committed.experienceMode
+
+/**
  * Applies the "Klassen-Modus" segmented choice to a draft. Turning it off
  * also clears the selected class — mirrors the reset effect that used to
  * run against the live `klassenMode` state before the draft existed.
@@ -73,9 +91,9 @@ export interface OptionsDraftSetters {
 
 /**
  * Commits every draft field to its committed-state setter. This is the ONLY
- * path that writes draft edits into the live config used by `handleSubmit` —
- * the cancel/×/Esc/overlay paths never call it, so unbestätigte edits are
- * discarded by simply closing the dialog.
+ * path that writes draft edits into the live config used by `handleSubmit`.
+ * Cancel/×/Esc/overlay only call this after the manager confirms "Übernehmen"
+ * on the discard-changes warning; plain "Verwerfen" closes without calling it.
  */
 export const applyOptionsDraft = (
   draft: OptionsDraft,
