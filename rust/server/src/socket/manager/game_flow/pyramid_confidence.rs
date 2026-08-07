@@ -1,6 +1,6 @@
 //! PyramidClimb confidence-wager resolve (WP conf-1).
 //!
-//! Votes are collected during `GamePhase::ShowResult` via
+//! Votes are collected during `GamePhase::SelectAnswer` via
 //! `player:selectConfidence`. Resolution runs once when leaving that window
 //! (result dwell end → recap/leaderboard/finish) so the stake is in before
 //! the climb re-projects (scene-quality-direction §7.2).

@@ -424,9 +424,8 @@ async fn run_lifecycle_from(
         // above, so no showLeaderboard signal can be lost in the reveal window.
         dwell_auto_or_manual(&game_ref, 3600, RESULT_DWELL_SECS, abort_result).await;
 
-        // WP conf-1: resolve PyramidClimb confidence wagers after the result
-        // dwell (votes collected during ShowResult). Stake must land before
-        // the next climb projection (scene-quality §7.2).
+        // Resolve confidence wagers (WP conf-1). Votes collected during SELECT_ANSWER phase.
+        // Confidence delta applied to pyramid_confidence_points; step recalc includes it.
         {
             let mut game = game_ref.lock().unwrap();
             crate::socket::manager::game_flow::pyramid_confidence::resolve_pyramid_confidence(
