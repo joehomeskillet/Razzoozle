@@ -10,7 +10,7 @@
  *   → resolvePyramidPalette()
  *   → loadPyramidSceneAssets() (production default; never throws — falls
  *     back to `undefined` so the scene stays fully procedural)
- *   → createPyramidScene(app, {palette, reducedMotion, assets})
+ *   → createPyramidScene(app, {palette, reducedMotion, quality, assets})
  *   → ResizeObserver + visibility pause/resume
  *   → dispose (listeners → scene → loaded assets → Application; keep canvas)
  */
@@ -30,10 +30,27 @@ import {
   PYRAMID_LOGICAL_WIDTH,
 } from "./rendering/pyramidLayers"
 import type { ExperienceRenderQuality } from "../_core/pixi-host"
+import type { AtmosphereQuality } from "../_core/atmosphere"
 import {
   loadPyramidSceneAssets,
   type PyramidSceneLoadedAssets,
 } from "./assets/loadPyramidSceneAssets"
+
+/**
+ * Pyramid's atmosphere contract (core7-atmosphere-contract.md §4) only
+ * distinguishes 'static' | 'low' | 'high' pool tiers — there is no 'medium'
+ * tier the way the host-facing `ExperienceRenderQuality` has one. The host's
+ * 'medium' collapses to the atmosphere's 'low' (nearest reduced tier);
+ * 'static' and 'high' pass through verbatim; omitted defaults to 'high'
+ * (createPyramidScene's own default, mirrored here for an explicit result).
+ */
+function toAtmosphereQuality(
+  quality: ExperienceRenderQuality | undefined,
+): AtmosphereQuality {
+  if (quality === "static" || quality === "high") return quality
+  if (quality === undefined) return "high"
+  return "low" // "medium" | "low" both collapse to the atmosphere's 'low' tier
+}
 
 /**
  * Semantic canvas clear color — pyramid background token so any uncovered pixel
@@ -54,16 +71,9 @@ export type HostedPyramidScene = PyramidScene & {
 
 function createHostedPyramidScene(
   app: PyramidPixiApplicationHandle,
-  assets?: PyramidSceneLoadedAssets,
+  options: CreatePyramidSceneOptions = {},
 ): HostedPyramidScene {
-  // `assets` is additive-frozen on `CreatePyramidSceneOptions` (Pyramid-Assets
-  // wiring contract, docs/design/pyramid-wiring-contract.md) by the parallel
-  // scene-side WP; widen the local option type so this call already compiles
-  // and forwards correctly regardless of merge order.
-  const sceneOptions: CreatePyramidSceneOptions & {
-    assets?: PyramidSceneLoadedAssets
-  } = assets ? { assets } : {}
-  const scene = createPyramidScene(app, sceneOptions)
+  const scene = createPyramidScene(app, options)
   return Object.assign(scene, {
     updateLayout(width: number, height: number): void {
       const letterbox = fitLogicalViewport(
@@ -338,7 +348,11 @@ export async function attachPyramidPixiApplication(
     } else {
       const assets = await resolvePyramidSceneAssets(options)
       releaseAssets = assets?.release
-      scene = createHostedPyramidScene(app, assets)
+      scene = createHostedPyramidScene(app, {
+        assets,
+        reducedMotion: prefersReducedMotion,
+        quality: toAtmosphereQuality(options.quality),
+      })
     }
     scene.updateLayout(width, height)
 

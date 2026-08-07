@@ -43,6 +43,7 @@ import {
 } from "./stepMath"
 import type { PyramidSceneLoadedAssets, PyramidFigureTextures } from "../assets/loadPyramidSceneAssets"
 import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
+import type { AtmosphereQuality } from "../../_core/atmosphere"
 import {
   createPyramidAtmosphere,
   type BoundPyramidAtmosphere,
@@ -73,6 +74,8 @@ export interface CreatePyramidSceneOptions {
   palette?: PyramidPalette
   resolveColor?: ThemeColorResolver
   reducedMotion?: boolean
+  /** Atmosphere pool tier forwarded to createPyramidAtmosphere. Omitted defaults to 'high'. */
+  quality?: AtmosphereQuality
   /** Inject preloaded vendor assets; without it, scene renders procedurally. */
   assets?: PyramidSceneLoadedAssets
 }
@@ -135,6 +138,7 @@ export function createPyramidScene(
   const palette = options.palette ?? resolvePyramidPalette()
   const resolveColor = options.resolveColor ?? resolveThemeTokenColor
   const reducedMotion = options.reducedMotion ?? false
+  const quality: AtmosphereQuality = options.quality ?? "high"
   // Fixed for the scene's lifetime (assets never change after construction,
   // pyr-p5-c precedent) — when the scene backdrop is active, climbers snap
   // to its painted stair edges (stepMath.ts backdrop* pair) instead of the
@@ -177,7 +181,7 @@ export function createPyramidScene(
     glyphDecor: layers.glyphDecor,
     jungleForeground: layers.jungleForeground,
     palette,
-    quality: "high", // default quality; could be made configurable
+    quality,
     reducedMotion,
     stepCount: 0, // will be updated on first snapshot
     useBackdropStepMath,
@@ -256,7 +260,7 @@ export function createPyramidScene(
           glyphDecor: layers.glyphDecor,
           jungleForeground: layers.jungleForeground,
           palette,
-          quality: "high",
+          quality,
           reducedMotion,
           stepCount,
           useBackdropStepMath,
@@ -301,8 +305,12 @@ export function createPyramidScene(
             }
           }
         } else {
-          // First snapshot: initialize state without edge triggers
+          // First snapshot: initialize pose without edge triggers, but the
+          // leader marker still needs an initial value — without this a
+          // team that opens in rank 1 stays unmarked until the next rank
+          // change flank (never fires an edge trigger of its own).
           slot.setPose("idle")
+          slot.setMarkerVisible(team.rank === 1)
         }
 
         // Always update persisted state
@@ -326,9 +334,20 @@ export function createPyramidScene(
     },
 
     areClimbersSettled(): boolean {
-      // Placeholder: all climbers are currently stateless
-      // Future: return false while any climber has pending FX
-      return true
+      // Pose switches (climberSlots.ts / ClimberView.ts) are instant
+      // transform swaps applied synchronously inside updateSnapshot — there
+      // is no eased/tweened climber FX yet (see the climb-glide/cheer-
+      // animation TODOs above), so once a snapshot lands every climber is
+      // already standing at its final position by the time this returns.
+      // The one real "not settled" window is before the FIRST snapshot has
+      // ever landed: the roster is empty and nothing is on the steps yet —
+      // an E2E gate waiting on this should not see `true` for a scene with
+      // no climbers. Once climbers exist, also guard the mid-rebuild
+      // reconcile window (stepCount change destroys+recreates the climber
+      // manager) by requiring every current team to actually resolve to a
+      // slot.
+      if (revision === 0) return false
+      return lastTeamIds.every((teamId) => climberManager.get(teamId) !== undefined)
     },
 
     destroy(): void {

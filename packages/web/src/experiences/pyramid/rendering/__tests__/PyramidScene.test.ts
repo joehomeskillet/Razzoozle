@@ -90,6 +90,25 @@ function climberPosition(scene: PyramidScene, teamId: string): { x: number; y: n
   return { x: climber.position.x, y: climber.position.y }
 }
 
+function climberMarkerVisible(scene: PyramidScene, teamId: string): boolean {
+  const teamClimbers = findLayer(scene.root, "layer-team-climbers")
+  const climber = teamClimbers && findLayer(teamClimbers, `climber-${teamId}`)
+  if (!climber) throw new Error(`climber-${teamId} not found`)
+  const marker = findLayer(climber, "climber-marker")
+  if (!marker) throw new Error(`climber-marker not found for ${teamId}`)
+  return marker.visible
+}
+
+/** Cloud pool size in `layer-sky` — cheapest observable side-effect of the
+ * atmosphere's effective quality tier (CLOUD_COUNTS high=3/low=2/static=0,
+ * pyramid-atmosphere.constants.ts), same probe idiom as flower-battle's
+ * bird-count quality regression test. */
+function cloudCount(scene: PyramidScene): number {
+  const sky = findLayer(scene.root, "layer-sky")
+  if (!sky) throw new Error("layer-sky not found")
+  return sky.children.filter((c) => c.label.startsWith("pyramid-cloud-")).length
+}
+
 describe("PyramidScene", () => {
   let app: FakePixiApp
   let scene: PyramidScene
@@ -383,6 +402,113 @@ describe("PyramidScene — backdrop-aware climber positioning", () => {
     // Procedural base Y (CLIMB_BASE_Y = 950), NOT one of the backdrop treads.
     expect(pos.y).toBe(950)
 
+    scene.destroy()
+  })
+})
+
+// pyrfix-1: `quality` was declared on CreatePyramidSceneOptions but hard-wired
+// to "high" at both atmosphere construction sites — this asserts the option
+// actually reaches createPyramidAtmosphere.
+describe("PyramidScene — quality forwarding (pyrfix-1)", () => {
+  it("defaults to quality 'high' (3 clouds) when omitted", () => {
+    const app = new FakePixiApp()
+    const scene = createPyramidScene(app, {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: false,
+    })
+    expect(cloudCount(scene)).toBe(3)
+    scene.destroy()
+  })
+
+  it("honours quality 'low' (2 clouds) on initial construction", () => {
+    const app = new FakePixiApp()
+    const scene = createPyramidScene(app, {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: false,
+      quality: "low",
+    })
+    expect(cloudCount(scene)).toBe(2)
+    scene.destroy()
+  })
+
+  it("honours quality 'low' after a stepCount-triggered atmosphere rebuild", () => {
+    const app = new FakePixiApp()
+    const scene = createPyramidScene(app, {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: false,
+      quality: "low",
+    })
+
+    scene.updateSnapshot({
+      teamSteps: [
+        { teamId: "team-1", name: "Team A", step: 0, rank: 1, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
+      ],
+      stepCount: 5,
+      background: { seed: "s", recipeVersion: 1 },
+    })
+
+    expect(cloudCount(scene)).toBe(2)
+    scene.destroy()
+  })
+})
+
+// pyrfix-1: areClimbersSettled() previously hard-returned true unconditionally,
+// so an E2E gate never actually waited for climbers to exist.
+describe("PyramidScene — areClimbersSettled (pyrfix-1)", () => {
+  it("is false before the first snapshot has ever landed", () => {
+    const app = new FakePixiApp()
+    const scene = createPyramidScene(app, {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: true,
+    })
+    expect(scene.areClimbersSettled()).toBe(false)
+    scene.destroy()
+  })
+
+  it("is true once a snapshot landed and every roster team resolved to a slot", () => {
+    const app = new FakePixiApp()
+    const scene = createPyramidScene(app, {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: true,
+    })
+    scene.updateSnapshot({
+      teamSteps: [
+        { teamId: "team-1", name: "Team A", step: 0, rank: 1, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
+      ],
+      stepCount: 5,
+      background: { seed: "s", recipeVersion: 1 },
+    })
+    expect(scene.areClimbersSettled()).toBe(true)
+    scene.destroy()
+  })
+})
+
+// pyrfix-1 nebenbefund: the leader marker was only ever set inside the
+// rank-change edge trigger, so a team opening the game in rank 1 stayed
+// unmarked until its rank next changed.
+describe("PyramidScene — leader marker on first snapshot (pyrfix-1 nebenbefund)", () => {
+  it("marks the rank-1 team's marker visible on the very first snapshot", () => {
+    const app = new FakePixiApp()
+    const scene = createPyramidScene(app, {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: true,
+    })
+    scene.updateSnapshot({
+      teamSteps: [
+        { teamId: "team-1", name: "Team A", step: 0, rank: 1, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
+        { teamId: "team-2", name: "Team B", step: 0, rank: 2, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
+      ],
+      stepCount: 5,
+      background: { seed: "s", recipeVersion: 1 },
+    })
+    expect(climberMarkerVisible(scene, "team-1")).toBe(true)
+    expect(climberMarkerVisible(scene, "team-2")).toBe(false)
     scene.destroy()
   })
 })
