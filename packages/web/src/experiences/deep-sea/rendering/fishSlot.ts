@@ -374,6 +374,15 @@ function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): 
   const sprite = new Sprite(texture)
   sprite.label = "fishSprite"
   sprite.anchor.set(0.5, 0.5)
+
+  // Normalize sprite height to FISH_BODY_HEIGHT to match procedural fish size
+  // (prevents oversized vendor sprites from dominating the scene).
+  // Scale uniformly to preserve aspect ratio.
+  if (texture.height > 0) {
+    const scale = FISH_BODY_HEIGHT / texture.height
+    sprite.scale.set(scale)
+  }
+
   root.addChild(sprite)
 
   const tail = new Graphics()

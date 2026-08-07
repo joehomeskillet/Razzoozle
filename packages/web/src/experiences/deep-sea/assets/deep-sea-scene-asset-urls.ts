@@ -35,7 +35,6 @@ import fishFlat11Url from "../../../assets/experiences/deep-sea/vendor/fish/fish
 import fishFlat12Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-12.png?url"
 import fishFlat13Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-13.png?url"
 import fishFlat14Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-14.png?url"
-import fishFlatSheetUrl from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-sheet.png?url"
 import coralAnemonePurpleUrl from "../../../assets/experiences/deep-sea/vendor/coral/anemone-purple.png?url"
 import coralAnemoneYellowUrl from "../../../assets/experiences/deep-sea/vendor/coral/anemone-yellow.png?url"
 import coralBranchCrimsonUrl from "../../../assets/experiences/deep-sea/vendor/coral/coral-branch-crimson.png?url"
@@ -59,7 +58,6 @@ import kelpTuftRockUrl from "../../../assets/experiences/deep-sea/vendor/kelp/ke
 import rockClusterUrl from "../../../assets/experiences/deep-sea/vendor/rock/rock-cluster.png?url"
 import decorBubbleCluster01Url from "../../../assets/experiences/deep-sea/vendor/decor/bubble-cluster-01.png?url"
 import decorBubbleCluster02Url from "../../../assets/experiences/deep-sea/vendor/decor/bubble-cluster-02.png?url"
-import decorOceanLifeSheetUrl from "../../../assets/experiences/deep-sea/vendor/decor/ocean-life-sheet.png?url"
 import decorShellCream01Url from "../../../assets/experiences/deep-sea/vendor/decor/shell-cream-01.png?url"
 import decorShellCream02Url from "../../../assets/experiences/deep-sea/vendor/decor/shell-cream-02.png?url"
 import decorShellCream03Url from "../../../assets/experiences/deep-sea/vendor/decor/shell-cream-03.png?url"
@@ -99,7 +97,6 @@ export const DEEP_SEA_SCENE_ASSET_URLS = {
   fish_flat_12: fishFlat12Url,
   fish_flat_13: fishFlat13Url,
   fish_flat_14: fishFlat14Url,
-  fish_flat_sheet: fishFlatSheetUrl,
   coral_anemone_purple: coralAnemonePurpleUrl,
   coral_anemone_yellow: coralAnemoneYellowUrl,
   coral_branch_crimson: coralBranchCrimsonUrl,
@@ -123,7 +120,6 @@ export const DEEP_SEA_SCENE_ASSET_URLS = {
   rock_cluster: rockClusterUrl,
   decor_bubble_cluster_01: decorBubbleCluster01Url,
   decor_bubble_cluster_02: decorBubbleCluster02Url,
-  decor_ocean_life_sheet: decorOceanLifeSheetUrl,
   decor_shell_cream_01: decorShellCream01Url,
   decor_shell_cream_02: decorShellCream02Url,
   decor_shell_cream_03: decorShellCream03Url,
