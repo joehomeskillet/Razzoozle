@@ -2,14 +2,21 @@ import { Gauge, Zap } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import type { DeepSeaPlayerState } from "@razzoozle/common/types/game/experience"
+import type { DeepSeaPlayerStatus as DeepSeaPlayerStatusData } from "@razzoozle/common/types/game/socket"
 
 export interface DeepSeaPlayerStatusProps {
   /**
-   * Player state to display. If not provided, component renders null.
+   * Broadcast player state to display (standings row).
+   * If not provided, component renders null.
    * NOTE: Wire does not identify which player is the current player —
-   * caller must handle player identification (Issue #1277 equivalent for Deep Sea).
+   * caller must handle player identification (similar issue for Deep Sea).
    */
   playerState?: DeepSeaPlayerState
+  /**
+   * Personalized player status (WP-1307/dsws-1).
+   * Preferred over playerState when available (reconnect hydration).
+   */
+  playerStatus?: DeepSeaPlayerStatusData
 }
 
 /** Clamp rank into [1, ∞). */
@@ -44,16 +51,29 @@ type ResolvedView = {
   streak: number
 }
 
-const resolveView = (playerState: DeepSeaPlayerState | undefined): ResolvedView | null => {
-  if (!playerState) return null
-
-  return {
-    name: playerState.name || null,
-    rank: clampRank(playerState.rank),
-    progress: clampProgress(playerState.progress),
-    score: clampScore(playerState.score),
-    streak: clampStreak(playerState.streak),
+const resolveView = (playerState: DeepSeaPlayerState | undefined, playerStatus: DeepSeaPlayerStatusData | undefined): ResolvedView | null => {
+  // Prefer personalized playerStatus from reconnect over broadcast playerState
+  if (playerStatus) {
+    return {
+      name: null, // playerStatus has no name field; caller context provides identity
+      rank: clampRank(playerStatus.rank),
+      progress: clampProgress(playerStatus.progress),
+      score: clampScore(playerStatus.score),
+      streak: clampStreak(playerStatus.streak),
+    }
   }
+
+  if (playerState) {
+    return {
+      name: playerState.name || null,
+      rank: clampRank(playerState.rank),
+      progress: clampProgress(playerState.progress),
+      score: clampScore(playerState.score),
+      streak: clampStreak(playerState.streak),
+    }
+  }
+
+  return null
 }
 
 /** Shared non-interactive pill chip — icon + short text. */
@@ -62,24 +82,23 @@ const CHIP_CLASS =
 
 /**
  * DeepSeaPlayerStatus — compact mobile player HUD for the Deep Sea race.
- * Displays player name, progress bar, rank, score, and streak.
+ * Displays player name (when available), progress bar, rank, score, and streak.
+ *
+ * Supports both broadcast standings (playerState) and personalized reconnect (playerStatus).
+ * Prefers playerStatus when available (WP-1307/dsws-1).
  *
  * role="status" + aria-live="polite" for accessible live updates.
  * A single sr-only sentence carries the full accessible summary.
- *
- * NOTE: The wire payload does not explicitly identify which player is the
- * current player. Caller must handle player identification (or use this for
- * broadcasting all players' status).
  */
-export function DeepSeaPlayerStatus({ playerState }: DeepSeaPlayerStatusProps) {
+export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayerStatusProps) {
   const { t } = useTranslation("game")
 
-  const view = resolveView(playerState)
+  const view = resolveView(playerState, playerStatus)
   if (!view) {
     return null
   }
 
-  // Display player name; never empty (fallback to "unknown").
+  // Display player name; fallback to unknown (broadcast only; personalized has no name)
   const displayName = view.name || t("deepsea.playerStatus.unknownPlayer", {
     defaultValue: "Unbekannter Fisch",
   })
@@ -107,16 +126,18 @@ export function DeepSeaPlayerStatus({ playerState }: DeepSeaPlayerStatusProps) {
     >
       <span className="sr-only">{srSummary}</span>
 
-      {/* Player name header */}
-      <div className="flex items-center justify-between">
-        <span
-          className="min-w-0 max-w-[12rem] truncate text-sm font-semibold text-ink"
-          title={displayName}
-          data-testid="deep-sea-player-status-name"
-        >
-          {displayName}
-        </span>
-      </div>
+      {/* Player name header (broadcast only) */}
+      {view.name && (
+        <div className="flex items-center justify-between">
+          <span
+            className="min-w-0 max-w-[12rem] truncate text-sm font-semibold text-ink"
+            title={displayName}
+            data-testid="deep-sea-player-status-name"
+          >
+            {displayName}
+          </span>
+        </div>
+      )}
 
       {/* Progress bar */}
       <div
