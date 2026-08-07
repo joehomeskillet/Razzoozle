@@ -1,16 +1,21 @@
 /**
  * ClimberView — climber figure ensemble with team marker (pyr-p5-d / Contract
- * §7, revised pyrpol-2 / `docs/design/pyramid-polish-spec.md` §5).
+ * §7, revised pyrpol-2 + pyrpol-2 follow-up).
  *
- * Vendor sheet frames are opaque white-background line art, not white-alpha
- * masks — `sprite.tint` on the full frame used to multiply the team color
- * onto that opaque white field, producing a filled color block instead of a
- * figure. The sheet's white background is keyed to transparent on load
- * (`buildWhiteKeyedFrameTexture`) so the near-black silhouette shows through
- * on its own; team affiliation is carried by a separate colored base ellipse
- * beside/under the figure (never a caller-resolved `--team-*` color, but
+ * Each pose frame is either a white-silhouette-on-black **alpha mask**
+ * (`ClimberPoseFrameRef.isMask`, see `climber-figure-aliases.ts`) or opaque
+ * black line-art on white. Masks get their black keyed to transparent and
+ * are safe to `sprite.tint` with the team color — the figure itself becomes
+ * the team-color carrier. Line-art frames get their white keyed to
+ * transparent instead and are never tinted (tinting near-black pixels barely
+ * changes them). `buildKeyedFrameTexture` picks the direction per frame.
+ *
+ * Team affiliation also gets a small, deliberately understated colored base
+ * ellipse at the figure's feet (never a caller-resolved `--team-*` color, but
  * never the palette fill channels either — Grün-Token-Falle) plus a ground
- * shadow so the figure reads as standing on the step.
+ * shadow so the figure reads as standing on the step — the figure itself is
+ * the primary team-color signal now that masks exist; label/symbol are
+ * secondary and sized/positioned to stay below it, without overlapping.
  *
  * Pose switches are caller-driven (P3-C edge triggers); this view has no
  * state machine.
@@ -31,16 +36,32 @@ import {
 } from "../assets/climber-figure-aliases"
 import type { ClimberPose } from "./climberSlots"
 
+/** Sprite tint identity — no color multiplication (line-art frames, Design §5). */
+const NO_TINT = 0xffffff
+
+/** On-screen figure height (Design §5 — sheet frames are 768px tall natively). */
+const FIGURE_DISPLAY_HEIGHT = 44
+
+/** Placeholder body/head ellipses (Graphics fallback, no sheet loaded). */
 const BODY_RX = 11
 const BODY_RY = 17
 const HEAD_RX = 9
 const HEAD_RY = 10
-const LABEL_Y = -(BODY_RY + HEAD_RY + 12)
-const SYMBOL_Y = LABEL_Y - 18
-const MARKER_OFFSET_Y = -(BODY_RY + HEAD_RY + 22)
-const MARKER_R = 11
-/** On-screen figure height (Design §5 — sheet frames are 768px tall natively). */
-const FIGURE_DISPLAY_HEIGHT = 44
+
+/**
+ * Label/symbol/marker vertical stack, anchored off the real figure height —
+ * the figure is the primary element, these are secondary and must clear its
+ * top without overlapping each other (pyrpol-2 follow-up: previously derived
+ * from the placeholder ellipses, which floated them above a figure twice
+ * their size and let symbol/label collide).
+ */
+const LABEL_Y = -(FIGURE_DISPLAY_HEIGHT + 6)
+const LABEL_BLOCK_HEIGHT = 18
+const SYMBOL_GAP = 4
+const SYMBOL_Y = LABEL_Y - LABEL_BLOCK_HEIGHT - SYMBOL_GAP
+const MARKER_R = 9
+// SYMBOL_SIZE (10, below) + MARKER_R + a few px of clearance.
+const MARKER_OFFSET_Y = SYMBOL_Y - 22
 
 /** Ground shadow ellipse — anchors the figure to the step instead of floating. */
 const SHADOW_RX = 16
@@ -48,19 +69,22 @@ const SHADOW_RY = 4
 const SHADOW_OFFSET_Y = 3
 
 /**
- * Team-color base ellipse (Design §5 — team is a marker beside the figure,
- * never a full-figure tint).
+ * Team-color base ellipse (Design §5 — team marker beside the figure).
+ * Deliberately understated (pyrpol-2 follow-up): mask frames now tint the
+ * figure itself in team color, so the base only needs to read as a ground
+ * anchor, not compete with it.
  */
-const TEAM_BASE_RX = 11
-const TEAM_BASE_RY = 3.5
+const TEAM_BASE_RX = 9
+const TEAM_BASE_RY = 2.5
 const TEAM_BASE_OFFSET_Y = 1
 
 /**
  * Team symbol drawn as a vector shape (triangle/diamond/circle/square),
  * same idiom as `AnswerButton`'s `ShapeIcon` — avoids Canvas Tofu-Kästchen
- * risk from `▲ ◆ ● ■` glyphs in an unloaded font (Design §5).
+ * risk from `▲ ◆ ● ■` glyphs in an unloaded font (Design §5). Sized as
+ * secondary decoration (pyrpol-2 follow-up), well under the figure height.
  */
-const SYMBOL_SIZE = 16
+const SYMBOL_SIZE = 10
 const SYMBOL_GLYPH_SHAPE: Record<string, number> = {
   "▲": 0,
   "◆": 1,
@@ -68,25 +92,31 @@ const SYMBOL_GLYPH_SHAPE: Record<string, number> = {
   "■": 3,
 }
 
-/**
- * Luminance band for keying the vendor sheets' white background to alpha 0
- * (measured: opaque white bg + near-black (35,31,32) silhouette, no other
- * hues — see WP pyrpol-2). Pixels at/above TRANSPARENT_MIN vanish; pixels
- * at/below OPAQUE_MAX are untouched; the band between fades linearly so
- * anti-aliased edges don't get a hard cutout.
- */
-const WHITE_KEY_OPAQUE_MAX = 210
-const WHITE_KEY_TRANSPARENT_MIN = 245
+/** Which extreme of a keyed frame's luminance range is the background. */
+type KeyBackground = "white" | "black"
 
 /**
- * Cache of white-keyed pose-frame textures so the per-pixel scan runs once
- * per (sheet, frame) pair, not per pose switch or per climber instance — all
- * climbers share the same three vendor sheets.
+ * Luminance bands for keying a frame's background to alpha 0 (measured:
+ * opaque white bg / near-black (35,31,32) silhouette on the line-art half of
+ * each sheet; opaque near-black bg / opaque white silhouette on the mask
+ * half — see WP pyrpol-2 + its follow-up). Each band's *_OPAQUE bound is
+ * untouched, its *_TRANSPARENT bound vanishes, and the range between fades
+ * linearly so anti-aliased edges don't get a hard cutout.
  */
-const transparentFrameCache = new WeakMap<Texture, Map<string, Texture>>()
+const WHITE_BG_OPAQUE_MAX = 210
+const WHITE_BG_TRANSPARENT_MIN = 245
+const BLACK_BG_TRANSPARENT_MAX = 55
+const BLACK_BG_OPAQUE_MIN = 90
 
-function frameCacheKey(frame: FrameRect): string {
-  return `${frame.x},${frame.y},${frame.w},${frame.h}`
+/**
+ * Cache of keyed pose-frame textures so the per-pixel scan runs once per
+ * (sheet, frame, direction) triple, not per pose switch or per climber
+ * instance — all climbers share the same three vendor sheets.
+ */
+const keyedFrameCache = new WeakMap<Texture, Map<string, Texture>>()
+
+function frameCacheKey(frame: FrameRect, background: KeyBackground): string {
+  return `${frame.x},${frame.y},${frame.w},${frame.h},${background}`
 }
 
 function isRasterImageResource(resource: unknown): resource is CanvasImageSource {
@@ -98,22 +128,46 @@ function isRasterImageResource(resource: unknown): resource is CanvasImageSource
 }
 
 /**
- * Crop a pose frame from the sheet and key its opaque white background to
- * transparent. Falls back to the plain (unkeyed) crop when no 2D canvas is
- * available — SSR, unit tests (`environment: "node"`, no DOM), or a source
- * type this can't rasterize (e.g. the raw-buffer `Texture.WHITE` used by
- * tests). Correctness in the browser only; the fallback exists so callers
- * without a real vendor sheet still get a usable (if untinted) texture.
+ * How close a pixel's luminance is to the background extreme for the given
+ * key direction: 0 = fully foreground (untouched), 1 = fully background
+ * (alpha 0), fractional in the fade band between (see the *_OPAQUE/
+ * *_TRANSPARENT constants above).
  */
-function buildWhiteKeyedFrameTexture(sheet: Texture, frame: FrameRect): Texture {
+function backgroundCloseness(luminance: number, background: KeyBackground): number {
+  if (background === "white") {
+    if (luminance >= WHITE_BG_TRANSPARENT_MIN) return 1
+    if (luminance <= WHITE_BG_OPAQUE_MAX) return 0
+    return (luminance - WHITE_BG_OPAQUE_MAX) / (WHITE_BG_TRANSPARENT_MIN - WHITE_BG_OPAQUE_MAX)
+  }
+  if (luminance <= BLACK_BG_TRANSPARENT_MAX) return 1
+  if (luminance >= BLACK_BG_OPAQUE_MIN) return 0
+  return (BLACK_BG_OPAQUE_MIN - luminance) / (BLACK_BG_OPAQUE_MIN - BLACK_BG_TRANSPARENT_MAX)
+}
+
+/**
+ * Crop a pose frame from the sheet and key its opaque background to
+ * transparent — `"white"` for black line-art on a white ground (leaves the
+ * dark silhouette), `"black"` for a white silhouette on a black ground
+ * (leaves the white alpha mask, safe to `sprite.tint`). Falls back to the
+ * plain (unkeyed) crop when no 2D canvas is available — SSR, unit tests
+ * (`environment: "node"`, no DOM), or a source type this can't rasterize
+ * (e.g. the raw-buffer `Texture.WHITE` used by tests). Correctness in the
+ * browser only; the fallback exists so callers without a real vendor sheet
+ * still get a usable texture.
+ */
+function buildKeyedFrameTexture(
+  sheet: Texture,
+  frame: FrameRect,
+  background: KeyBackground,
+): Texture {
   const plain = createClimberPoseTexture(sheet, frame)
   if (typeof document === "undefined") return plain
 
   const resource: unknown = sheet.source.resource
   if (!isRasterImageResource(resource)) return plain
 
-  const cacheKey = frameCacheKey(frame)
-  let bySheet = transparentFrameCache.get(sheet)
+  const cacheKey = frameCacheKey(frame, background)
+  let bySheet = keyedFrameCache.get(sheet)
   const cached = bySheet?.get(cacheKey)
   if (cached) return cached
 
@@ -126,14 +180,11 @@ function buildWhiteKeyedFrameTexture(sheet: Texture, frame: FrameRect): Texture 
   ctx.drawImage(resource, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h)
   const image = ctx.getImageData(0, 0, frame.w, frame.h)
   const data = image.data
-  const band = WHITE_KEY_TRANSPARENT_MIN - WHITE_KEY_OPAQUE_MAX
   for (let i = 0; i < data.length; i += 4) {
     const luminance = (data[i] + data[i + 1] + data[i + 2]) / 3
-    if (luminance >= WHITE_KEY_TRANSPARENT_MIN) {
-      data[i + 3] = 0
-    } else if (luminance > WHITE_KEY_OPAQUE_MAX) {
-      const fade = (luminance - WHITE_KEY_OPAQUE_MAX) / band
-      data[i + 3] = Math.round(data[i + 3] * (1 - fade))
+    const closeness = backgroundCloseness(luminance, background)
+    if (closeness > 0) {
+      data[i + 3] = Math.round(data[i + 3] * (1 - closeness))
     }
   }
   ctx.putImageData(image, 0, 0)
@@ -141,7 +192,7 @@ function buildWhiteKeyedFrameTexture(sheet: Texture, frame: FrameRect): Texture 
   const keyed = new Texture({ source: TextureSource.from(canvas) })
   if (!bySheet) {
     bySheet = new Map()
-    transparentFrameCache.set(sheet, bySheet)
+    keyedFrameCache.set(sheet, bySheet)
   }
   bySheet.set(cacheKey, keyed)
   return keyed
@@ -231,10 +282,12 @@ export class ClimberView {
       text: options.teamName,
       style: {
         fontFamily: "sans-serif",
-        fontSize: 18,
+        // Secondary to the figure (Design §5 follow-up) — was 18/2.5, which
+        // read larger than the 44px figure itself.
+        fontSize: 12,
         fontWeight: "700",
         fill: options.ink,
-        stroke: { color: options.ink, width: 2.5 },
+        stroke: { color: options.ink, width: 1.5 },
         align: "center",
       } satisfies TextStyleOptions,
     })
@@ -282,6 +335,9 @@ export class ClimberView {
     this.teamTint = tint
     this.redrawPlaceholder()
     this.redrawTeamMarkers()
+    // Re-applies sprite.tint when the current pose is a mask frame (Design §5
+    // follow-up) — cheap, the keyed texture itself is cache-hit.
+    this.syncPoseVisual()
   }
 
   setLabel(name: string): void {
@@ -337,7 +393,7 @@ export class ClimberView {
     this.teamBase.clear()
     this.teamBase.ellipse(0, TEAM_BASE_OFFSET_Y, TEAM_BASE_RX, TEAM_BASE_RY)
     this.teamBase.fill({ color: this.teamTint })
-    this.teamBase.stroke({ color: this.ink, width: 2 })
+    this.teamBase.stroke({ color: this.ink, width: 1.5 })
   }
 
   /**
@@ -361,7 +417,7 @@ export class ClimberView {
         this.symbol.rect(-half, -SYMBOL_SIZE, SYMBOL_SIZE, SYMBOL_SIZE)
     }
     this.symbol.fill({ color: this.ink })
-    this.symbol.stroke({ color: this.ink, width: 1.5 })
+    this.symbol.stroke({ color: this.ink, width: 1 })
   }
 
   private syncPoseVisual(): void {
@@ -379,7 +435,7 @@ export class ClimberView {
       return
     }
 
-    const frameTex = buildWhiteKeyedFrameTexture(sheet, ref.frame)
+    const frameTex = buildKeyedFrameTexture(sheet, ref.frame, ref.isMask ? "black" : "white")
     if (!this.sprite) {
       this.sprite = new Sprite(frameTex)
       this.sprite.label = "climber-sprite"
@@ -388,9 +444,10 @@ export class ClimberView {
     } else {
       this.sprite.texture = frameTex
     }
-    // No sprite.tint here — the vendor frame is white-keyed above and the
-    // near-black silhouette should render as-is; team color lives on
-    // `teamBase` instead (Design §5, WP pyrpol-2).
+    // Mask frames (white silhouette, black keyed out) carry the team color;
+    // line-art frames (dark silhouette, white keyed out) stay untinted —
+    // tinting near-black pixels barely changes them (Design §5 follow-up).
+    this.sprite.tint = ref.isMask ? this.teamTint : NO_TINT
     this.sprite.height = FIGURE_DISPLAY_HEIGHT
     this.sprite.scale.x = this.sprite.scale.y
     this.sprite.visible = true
