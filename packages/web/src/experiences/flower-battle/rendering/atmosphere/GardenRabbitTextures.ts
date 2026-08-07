@@ -38,8 +38,8 @@ export const RABBIT_BAKE_WIDTH = 96
 export const RABBIT_BAKE_HEIGHT = 120
 /** Final on-screen scale = 1 / oversample so bake width 96 → ~60 logical px. */
 export const RABBIT_DISPLAY_SCALE = 0.62
-/** ~4% of bake width — thin contour so small ear fills survive the stroke. */
-const OUTLINE_FRACTION = 0.04
+/** ~1.5% of bake width — razor contour for sharp silhouette. */
+const OUTLINE_FRACTION = 0.015
 
 function hexToCssColor(n: number): string {
   return `#${n.toString(16).padStart(6, "0")}`
@@ -64,16 +64,18 @@ interface RabbitTones {
   furLight: number
   belly: number
   ink: number
+  plantPetal: number
 }
 
 function tonesFromPalette(palette: GardenPalette): RabbitTones {
-  // Slightly wider lighten spread so head (furLight) vs body (fur) still
-  // separate at ~59px on-screen after RABBIT_DISPLAY_SCALE.
+  // Wide value spread — fur=dark soil, furLight=bright head, for clear
+  // body/head silhouette separation at ~59px on-screen.
   return {
-    fur: lightenColor(palette.soil, 0.15),
-    furLight: lightenColor(palette.soil, 0.48),
+    fur: lightenColor(palette.soil, 0.05),
+    furLight: lightenColor(palette.soil, 0.55),
     belly: palette.cloud,
     ink: palette.ink,
+    plantPetal: palette.plantPetal,
   }
 }
 
@@ -240,13 +242,16 @@ function sitEllipses(t: RabbitTones): EllipseSpec[] {
     { cx: W * 0.69, cy: H * 0.27, rx: W * 0.1, ry: H * 0.22, color: t.fur },
     // Tail puff (structure — needs its own soft contour)
     { cx: W * 0.24, cy: H * 0.74, rx: W * 0.09, ry: H * 0.07, color: t.belly },
-    // Ear inners + belly — shade only (no stroke)
+    // Eyes (≈10% of head width)
+    { cx: W * 0.52, cy: H * 0.565, rx: W * 0.05, ry: H * 0.04, color: t.ink },
+    { cx: W * 0.60, cy: H * 0.565, rx: W * 0.05, ry: H * 0.04, color: t.ink },
+    // Ear inners (saturated accent) + belly — shade only (no stroke)
     {
       cx: W * 0.43,
       cy: H * 0.3,
       rx: W * 0.045,
       ry: H * 0.13,
-      color: t.belly,
+      color: t.plantPetal,
       shade: true,
     },
     {
@@ -254,7 +259,7 @@ function sitEllipses(t: RabbitTones): EllipseSpec[] {
       cy: H * 0.28,
       rx: W * 0.045,
       ry: H * 0.13,
-      color: t.belly,
+      color: t.plantPetal,
       shade: true,
     },
     {
@@ -282,13 +287,16 @@ function hopEllipses(t: RabbitTones): EllipseSpec[] {
     { cx: W * 0.46, cy: H * 0.3, rx: W * 0.21, ry: H * 0.075, color: t.fur },
     // Tail puff
     { cx: W * 0.2, cy: H * 0.64, rx: W * 0.09, ry: H * 0.07, color: t.belly },
+    // Eyes (≈10% of head width)
+    { cx: W * 0.712, cy: H * 0.53, rx: W * 0.05, ry: H * 0.04, color: t.ink },
+    { cx: W * 0.768, cy: H * 0.53, rx: W * 0.05, ry: H * 0.04, color: t.ink },
     // Shade patches
     {
       cx: W * 0.38,
       cy: H * 0.4,
       rx: W * 0.12,
       ry: H * 0.032,
-      color: t.belly,
+      color: t.plantPetal,
       shade: true,
     },
     {
@@ -296,7 +304,7 @@ function hopEllipses(t: RabbitTones): EllipseSpec[] {
       cy: H * 0.3,
       rx: W * 0.13,
       ry: H * 0.032,
-      color: t.belly,
+      color: t.plantPetal,
       shade: true,
     },
     {
