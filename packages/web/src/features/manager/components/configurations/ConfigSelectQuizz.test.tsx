@@ -615,4 +615,24 @@ describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.m
     expect(optionsButton).toContain('aria-controls="play-options-panel"')
     expect(optionsButton).toContain('aria-expanded="false"')
   })
+
+  // crit-1 (c): an empty experienceModesEnabled allow-list must NOT hide the
+  // experience-mode picker outright — that reads as "the feature doesn't
+  // exist". It stays visible, disabled, with a hint pointing at the switch
+  // (Mode tab -> Experience modes) that unlocks it.
+  it("shows the experience-mode picker disabled with a hint when the allow-list toggle is off, instead of hiding it", () => {
+    const lockedConfig: ManagerConfig = {
+      ...fullConfig,
+      experienceModesEnabled: "",
+    }
+    const html = renderPlay(lockedConfig)
+    const panelHtml = html.slice(html.indexOf('data-testid="play-options-panel"'))
+
+    expect(panelHtml).toContain('data-testid="experience-mode-select"')
+    const selectTag = /<select[^>]*data-testid="experience-mode-select"[^>]*>/.exec(
+      panelHtml,
+    )?.[0]
+    expect(selectTag).toContain("disabled")
+    expect(panelHtml).toContain("manager:selectQuizz.experienceMode.lockedHint")
+  })
 })
