@@ -99,25 +99,24 @@ export function climbWaypoints(
  *
  * Coordinates are transcribed verbatim (not re-measured) from
  * `packages/web/src/assets/experiences/pyramid/source/vendor/structure/frame-map.md`
- * §"Sichtbare Stufenkanten" — 8 measured stair treads, ordered top (closest
+ * §"Sichtbare Stufenkanten" — 7 measured stair treads, ordered top (closest
  * to the temple platform) → base (grass line). A step/stepCount ratio snaps
  * to the nearest tread so climbers always stand on a painted stair edge —
  * never between treads ("in der Luft"), never inside the temple, never off
  * the tread's own width ("daneben").
  */
 const BACKDROP_STEP_Y_PERCENT = [
-  35.0, 39.4, 44.0, 48.8, 54.4, 60.8, 68.1, 74.3,
+  29.6, 35.8, 41.9, 48.1, 54.2, 62.6, 71.5,
 ] as const;
 
 const BACKDROP_STEP_X_PERCENT: ReadonlyArray<readonly [number, number]> = [
-  [37.1, 65.4],
-  [33.9, 68.1],
-  [30.9, 71.3],
-  [28.9, 74.5],
-  [24.0, 78.4],
-  [19.7, 82.6],
-  [19.4, 79.2],
-  [15.1, 89.0],
+  [33.3, 69.9],
+  [30.6, 72.7],
+  [26.6, 76.5],
+  [22.3, 80.4],
+  [16.7, 86.5],
+  [11.0, 92.2],
+  [5.1, 97.9],
 ];
 
 /**
@@ -133,11 +132,11 @@ function backdropTreadIndex(step: number, stepCount: number): number {
 
 /**
  * Y position (logical px) of the painted stair tread for `step`/`stepCount`,
- * snapped to the nearest of the 8 measured backdrop stair edges.
+ * snapped to the nearest of the 7 measured backdrop stair edges.
  *
  * @param step Current step (0 = base, stepCount = top)
  * @param stepCount Total number of steps
- * @returns Y coordinate in logical pixels, always one of the 8 measured tread edges
+ * @returns Y coordinate in logical pixels, always one of the 7 measured tread edges
  */
 export function backdropTerraceYForStep(step: number, stepCount: number): number {
   const index = backdropTreadIndex(step, stepCount);

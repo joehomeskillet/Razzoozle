@@ -22,6 +22,7 @@ import {
   type ExperienceAtmosphere,
 } from "../../../_core/atmosphere"
 import { type SeededRandom, createSeededRandom } from "../../../_core/random"
+import { backdropLaneXForStep, backdropTerraceYForStep } from "../stepMath"
 import type { PyramidPalette } from "../pyramidPalette"
 import {
   CLOUD_COUNTS,
@@ -66,6 +67,10 @@ export interface PyramidAtmosphereOptions {
   reducedMotion: boolean
   seed?: number
   stepCount?: number // pyramid step count — anchors torches to terrace levels
+  // pyrpol-3 — baked scene backdrop active: suppress procedural leaves/clouds
+  // (they would double the baked art) and anchor torches on the backdrop's
+  // painted stair treads instead of the procedural terrace anchors.
+  useBackdropStepMath?: boolean
 }
 
 /* ---------- Leaves ---------- */
@@ -75,7 +80,9 @@ function createLeavesController(opts: {
   quality: AtmosphereQuality
   reducedMotion: boolean
   random: SeededRandom
+  useBackdropStepMath?: boolean
 }): AtmosphereController {
+  if (opts.useBackdropStepMath) return createNoopAtmosphere()
   const wind = createWindSampler({ random: opts.random })
   const pool = createParticlePool({
     counts: FALLING_LEAF_COUNTS,
@@ -151,6 +158,28 @@ function terraceAnchors(
   return out
 }
 
+/**
+ * pyrpol-3 — torch anchors on the PAINTED stair treads of the baked scene
+ * backdrop (`backdropTerraceYForStep`/`backdropLaneXForStep`) instead of the
+ * procedural terrace anchors. `count` torches are fanned across steps
+ * 0..stepCount and split over 2 lanes (slot = i % 2, teamCount = 2) since no
+ * real team roster is known here.
+ */
+function backdropTorchAnchors(
+  stepCount: number,
+  count: number,
+): ReadonlyArray<{ x: number; y: number }> {
+  const out: Array<{ x: number; y: number }> = []
+  for (let i = 0; i < count; i += 1) {
+    const step = count === 1 ? Math.round(stepCount / 2) : Math.round((i / (count - 1)) * stepCount)
+    out.push({
+      x: backdropLaneXForStep(step, stepCount, i % 2, 2),
+      y: backdropTerraceYForStep(step, stepCount),
+    })
+  }
+  return out
+}
+
 function createTorchController(opts: {
   container: Container
   palette: PyramidPalette
@@ -158,8 +187,11 @@ function createTorchController(opts: {
   reducedMotion: boolean
   random: SeededRandom
   stepCount: number
+  useBackdropStepMath?: boolean
 }): AtmosphereController {
-  const anchors = terraceAnchors(opts.stepCount, opts.random)
+  const anchors = opts.useBackdropStepMath
+    ? backdropTorchAnchors(opts.stepCount, TORCH_GLOW_COUNTS[opts.quality])
+    : terraceAnchors(opts.stepCount, opts.random)
   const pool = createParticlePool({
     counts: TORCH_GLOW_COUNTS,
     quality: opts.quality,
@@ -231,7 +263,9 @@ function createCloudController(opts: {
   quality: AtmosphereQuality
   reducedMotion: boolean
   random: SeededRandom
+  useBackdropStepMath?: boolean
 }): AtmosphereController {
+  if (opts.useBackdropStepMath) return createNoopAtmosphere()
   const pool = createParticlePool({
     counts: CLOUD_COUNTS,
     quality: opts.quality,
@@ -355,7 +389,13 @@ export function createPyramidAtmosphere(
   if (options.quality === "static") return noopFacade()
 
   const random = createSeededRandom(options.seed ?? DEFAULT_SEED)
-  const shared = { palette: options.palette, quality: options.quality, reducedMotion: options.reducedMotion, random }
+  const shared = {
+    palette: options.palette,
+    quality: options.quality,
+    reducedMotion: options.reducedMotion,
+    random,
+    useBackdropStepMath: options.useBackdropStepMath,
+  }
   const stepCount = options.stepCount ?? 9
 
   const leaves = createLeavesController({ ...shared, container: options.jungleForeground })

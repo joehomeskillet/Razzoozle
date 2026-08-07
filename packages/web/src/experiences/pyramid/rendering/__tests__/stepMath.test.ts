@@ -210,25 +210,25 @@ describe('stepMath — pyramid geometry', () => {
   });
 
   // WP pybg-2: backdrop-aware terrace geometry, derived from
-  // vendor/structure/frame-map.md "Sichtbare Stufenkanten" (8 measured
+  // vendor/structure/frame-map.md "Sichtbare Stufenkanten" (7 measured
   // stair treads, verbatim percentages transcribed into stepMath.ts).
   describe('backdropTerraceYForStep', () => {
-    it('snaps to the base tread (74.3%) at step 0', () => {
-      const expected = (74.3 / 100) * PYRAMID_LOGICAL.height;
+    it('snaps to the base tread (71.5%) at step 0', () => {
+      const expected = (71.5 / 100) * PYRAMID_LOGICAL.height;
       expect(backdropTerraceYForStep(0, 10)).toBeCloseTo(expected, 5);
     });
 
-    it('snaps to the topmost tread (35.0%), below the temple platform, at step = stepCount', () => {
-      const expected = (35.0 / 100) * PYRAMID_LOGICAL.height;
+    it('snaps to the topmost tread (29.6%), below the temple platform, at step = stepCount', () => {
+      const expected = (29.6 / 100) * PYRAMID_LOGICAL.height;
       expect(backdropTerraceYForStep(10, 10)).toBeCloseTo(expected, 3);
-      // Temple platform sits at 30.1% — the topmost tread must stay below it
+      // Temple platform sits at 25.5% — the topmost tread must stay below it
       // (larger Y = lower on screen) so climbers never render inside the temple.
-      const templePlatformY = (30.1 / 100) * PYRAMID_LOGICAL.height;
+      const templePlatformY = (25.5 / 100) * PYRAMID_LOGICAL.height;
       expect(backdropTerraceYForStep(10, 10)).toBeGreaterThan(templePlatformY);
     });
 
-    it('always lands on one of the 8 measured tread Y values, never in between', () => {
-      const measured = [35.0, 39.4, 44.0, 48.8, 54.4, 60.8, 68.1, 74.3].map(
+    it('always lands on one of the 7 measured tread Y values, never in between', () => {
+      const measured = [29.6, 35.8, 41.9, 48.1, 54.2, 62.6, 71.5].map(
         (p) => (p / 100) * PYRAMID_LOGICAL.height,
       );
       for (let stepCount = 2; stepCount <= 12; stepCount += 1) {
@@ -240,7 +240,7 @@ describe('stepMath — pyramid geometry', () => {
     });
 
     it('Y decreases (climbs higher on screen) as step increases', () => {
-      const ys = Array.from({ length: 9 }, (_, step) => backdropTerraceYForStep(step, 8));
+      const ys = Array.from({ length: 8 }, (_, step) => backdropTerraceYForStep(step, 7));
       for (let i = 0; i < ys.length - 1; i += 1) {
         expect(ys[i + 1]).toBeLessThanOrEqual(ys[i]!);
       }
@@ -260,20 +260,19 @@ describe('stepMath — pyramid geometry', () => {
   describe('backdropLaneXForStep', () => {
     it('keeps every climber within the measured tread X-extent (2 and 4 teams)', () => {
       const treadRanges = [
-        [37.1, 65.4],
-        [33.9, 68.1],
-        [30.9, 71.3],
-        [28.9, 74.5],
-        [24.0, 78.4],
-        [19.7, 82.6],
-        [19.4, 79.2],
-        [15.1, 89.0],
+        [33.3, 69.9],
+        [30.6, 72.7],
+        [26.6, 76.5],
+        [22.3, 80.4],
+        [16.7, 86.5],
+        [11.0, 92.2],
+        [5.1, 97.9],
       ];
       for (const teamCount of [2, 3, 4]) {
         for (let stepCount = 2; stepCount <= 10; stepCount += 1) {
           for (let step = 0; step <= stepCount; step += 1) {
             const ratio = step / stepCount;
-            const index = Math.round((1 - ratio) * 7);
+            const index = Math.round((1 - ratio) * 6);
             const [minPercent, maxPercent] = treadRanges[index]!;
             const minX = (minPercent / 100) * PYRAMID_LOGICAL.width;
             const maxX = (maxPercent / 100) * PYRAMID_LOGICAL.width;
