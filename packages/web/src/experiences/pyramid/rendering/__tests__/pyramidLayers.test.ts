@@ -87,8 +87,8 @@ describe("createPyramidLayers", () => {
       expect(withoutBackdrop.pyramid.children.length).toBeGreaterThan(0)
 
       // Backdrop active: sun/jungle-far/jungle-mid/pyramid stay empty; sky holds
-      // the backdrop sprite + edge-cover rectangles for the pale PNG bands.
-      expect(withBackdrop.sky.children.length).toBe(2)
+      // the backdrop sprite only.
+      expect(withBackdrop.sky.children.length).toBe(1)
       expect(withBackdrop.sun.children.length).toBe(0)
       expect(withBackdrop.jungleFar.children.length).toBe(0)
       expect(withBackdrop.jungleMid.children.length).toBe(0)
