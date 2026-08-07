@@ -39,6 +39,20 @@ function readProgressPattern(): boolean {
   }
 }
 
+/**
+ * `&phase=game_complete` drives the scene's phase, so moments that only fire on
+ * a phase flank (the winner crowning) can be seen in the preview at all. The
+ * wire enum is snake_case-serialized; pass the value exactly as it comes off
+ * the wire.
+ */
+function readPhase(): string {
+  try {
+    return new URLSearchParams(location.search).get("phase") ?? "preview"
+  } catch {
+    return "preview"
+  }
+}
+
 /** Deterministic 0..1 pseudo-random value from an integer seed (no Math.random — repeatable screenshots). */
 function seededFraction(seed: number): number {
   const x = Math.sin(seed * 12.9898) * 43758.5453
@@ -98,12 +112,20 @@ async function main(): Promise<void> {
     dispose
 
   const teams = demoTeams(teamCount, stepCount)
-  scene.updateSnapshot({
+  const base = {
     teamSteps: teams,
     stepCount,
     background: { seed: "preview", recipeVersion: 1 },
-    phase: "preview",
-  })
+  }
+  const wantedPhase = readPhase()
+  // Moments that fire on a phase FLANK (the winner crowning on game_complete)
+  // need an actual transition — starting straight in the target phase produces
+  // no edge and nothing would be visible. So always settle on "preview" first,
+  // then step to the requested phase.
+  scene.updateSnapshot({ ...base, phase: "preview" })
+  if (wantedPhase !== "preview") {
+    setTimeout(() => scene.updateSnapshot({ ...base, phase: wantedPhase }), 400)
+  }
 
   if (status) {
     status.textContent = [
@@ -111,6 +133,7 @@ async function main(): Promise<void> {
       `steps=${stepCount}`,
       `progressPattern=${progressPattern}`,
       `reducedMotion=${prefersReducedMotion}`,
+      `phase=${readPhase()}`,
     ].join("\n")
   }
 
