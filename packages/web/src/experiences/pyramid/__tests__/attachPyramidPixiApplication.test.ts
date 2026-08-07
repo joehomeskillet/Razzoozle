@@ -248,3 +248,66 @@ describe("attachPyramidPixiApplication asset wiring (pyw-1)", () => {
     result.dispose()
   })
 })
+
+// pyrfix-1: `reducedMotion` was read from `environment.matchMedia` but never
+// forwarded past `createHostedPyramidScene` — the real scene's atmosphere
+// controllers always saw `reducedMotion: false` regardless of the host's
+// prefers-reduced-motion state. This exercises the real (unmocked)
+// `createHostedPyramidScene` → `createPyramidScene` path end to end.
+describe("attachPyramidPixiApplication reducedMotion wiring (pyrfix-1)", () => {
+  function findLayer(container: any, label: string): any {
+    return container.children.find((c: any) => c.label === label)
+  }
+
+  beforeEach(() => {
+    // resolvePyramidPalette() (default scene path) reads theme tokens via
+    // resolveThemeTokenColor — stub the DOM surface it needs (same stub as
+    // the "asset wiring" describe block above).
+    vi.stubGlobal("document", { documentElement: {} })
+    vi.stubGlobal("getComputedStyle", () => ({
+      getPropertyValue: () => "#223344",
+    }))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("forwards host prefers-reduced-motion into the atmosphere controllers", async () => {
+    const canvas = makeFakeCanvas()
+    const env = { ...makeFakeEnvironment(), matchMedia: vi.fn().mockReturnValue({ matches: true }) }
+    const app = makeFakePixiApp(canvas)
+
+    const result = await attachPyramidPixiApplication(
+      canvas,
+      {
+        background: 0x7fd4c5,
+        createApplication: async () => app as any,
+        // Procedural path only — the reducedMotion signal under test lives
+        // in the atmosphere controllers, not the asset loader.
+        loadAssets: false,
+      },
+      env as any,
+    )
+
+    expect(result.prefersReducedMotion).toBe(true)
+
+    const sky = findLayer(result.scene.root, "layer-sky")
+    const cloud = sky.children.find((c: any) => c.label?.startsWith("pyramid-cloud-"))
+    const xBefore = cloud.position.x
+
+    // Drive the scene's ticker directly (mockApp.ticker.add records the
+    // handler PyramidScene registered — nothing auto-ticks a fake app).
+    const onTick = app.ticker.add.mock.calls[0]![0] as (t: { deltaTime: number }) => void
+    for (let i = 0; i < 20; i += 1) onTick({ deltaTime: 3 })
+
+    // reducedMotion ⇒ pools mount + render but update() no-ops (contract
+    // §4) — the cloud must still be exactly where it was constructed at,
+    // never having drifted. Before pyrfix-1 this would fail: reducedMotion
+    // never reached the scene, so the cloud drifted regardless of the
+    // host's setting.
+    expect(cloud.position.x).toBe(xBefore)
+
+    result.dispose()
+  })
+})
