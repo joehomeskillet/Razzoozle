@@ -16,7 +16,7 @@
  * (fixed-seed `createSeededRandom` for deterministic scatter).
  */
 
-import { Container, Graphics } from "pixi.js"
+import { Container, Graphics, Sprite, Texture } from "pixi.js"
 
 import { createSeededRandom, type SeededRandom } from "../../_core/random"
 import type { DeepSeaPalette } from "./deepSeaPalette"
@@ -38,6 +38,12 @@ export const TRENCH_LAYER_LABELS = [
 ] as const
 
 export type TrenchLayerLabel = (typeof TRENCH_LAYER_LABELS)[number]
+
+export interface TrenchLayerTextures {
+  flora: Texture[]
+  terrain: Texture[]
+  decor: Texture[]
+}
 
 export interface TrenchLayerSet {
   waterGradient: Container
@@ -246,7 +252,12 @@ function drawShell(layer: Container, cx: number, cy: number, color: number): voi
   layer.addChild(g)
 }
 
-function paintSeafloorDecor(layer: Container, palette: DeepSeaPalette): void {
+function paintSeafloorDecor(
+  layer: Container,
+  palette: DeepSeaPalette,
+  terrainTextures?: Texture[],
+  decorTextures?: Texture[],
+): void {
   const w = TRENCH_LOGICAL_WIDTH
   const h = TRENCH_LOGICAL_HEIGHT
   const rng = createSeededRandom(SEAFLOOR_SEED)
@@ -254,7 +265,7 @@ function paintSeafloorDecor(layer: Container, palette: DeepSeaPalette): void {
   const stoneColor = darkenColor(palette.rock, 0.25)
 
   // Sand wave line — a shallow bezier ribbon riding just above the rock
-  // silhouette's bottom edge.
+  // silhouette's bottom edge. Always paint procedurally; no sprite alternative.
   const sand = new Graphics()
   sand.label = "seafloor-sand"
   const sandTop = h * 0.955
@@ -267,33 +278,71 @@ function paintSeafloorDecor(layer: Container, palette: DeepSeaPalette): void {
   sand.fill({ color: sandColor, alpha: 0.9 })
   layer.addChild(sand)
 
-  // Stone scatter resting on the sand line.
-  const stones = new Graphics()
-  stones.label = "seafloor-stones"
-  const stoneCount = 14
-  for (let i = 0; i < stoneCount; i += 1) {
-    const x = (w / stoneCount) * i + rng.range(-24, 24)
-    const y = h * rng.range(0.965, 0.99)
-    const r = rng.range(3, 7)
-    stones.ellipse(x, y, r * 1.4, r)
-    stones.fill({ color: stoneColor, alpha: 0.7 })
+  // Stone scatter — use terrain sprites if available, otherwise draw procedurally.
+  if (terrainTextures && terrainTextures.length > 0) {
+    const stoneCount = 14
+    for (let i = 0; i < stoneCount; i += 1) {
+      const x = (w / stoneCount) * i + rng.range(-24, 24)
+      const y = h * rng.range(0.965, 0.99)
+      const textureIdx = i % terrainTextures.length
+      const sprite = new Sprite(terrainTextures[textureIdx]!)
+      sprite.x = x
+      sprite.y = y
+      sprite.anchor.set(0.5, 0.5)
+      sprite.label = `seafloor-terrain-${i}`
+      layer.addChild(sprite)
+    }
+  } else {
+    // Procedural fallback: stone scatter on the sand line.
+    const stones = new Graphics()
+    stones.label = "seafloor-stones"
+    const stoneCount = 14
+    for (let i = 0; i < stoneCount; i += 1) {
+      const x = (w / stoneCount) * i + rng.range(-24, 24)
+      const y = h * rng.range(0.965, 0.99)
+      const r = rng.range(3, 7)
+      stones.ellipse(x, y, r * 1.4, r)
+      stones.fill({ color: stoneColor, alpha: 0.7 })
+    }
+    layer.addChild(stones)
   }
-  layer.addChild(stones)
 
-  // Vereinzelte Seestern-/Muschel-Formen — sparse fixed landmarks.
+  // Vereinzelte Seestern-/Muschel-Formen — use decor sprites if available,
+  // otherwise draw procedurally. Sprite wins; procedural code doesn't run additionally.
   const shellSpots: ReadonlyArray<readonly [number, number, "star" | "shell"]> = [
     [0.12, 0.975, "star"],
     [0.4, 0.98, "shell"],
     [0.68, 0.972, "star"],
     [0.88, 0.982, "shell"],
   ]
-  for (const [fx, fy, kind] of shellSpots) {
-    if (kind === "star") drawStarfish(layer, w * fx, h * fy, palette.bioGlow)
-    else drawShell(layer, w * fx, h * fy, palette.accentCyan)
+
+  if (decorTextures && decorTextures.length > 0) {
+    let decorIdx = 0
+    for (const [fx, fy] of shellSpots) {
+      if (decorIdx < decorTextures.length) {
+        const sprite = new Sprite(decorTextures[decorIdx]!)
+        sprite.x = w * fx
+        sprite.y = h * fy
+        sprite.anchor.set(0.5, 0.5)
+        sprite.label = `seafloor-decor-${decorIdx}`
+        layer.addChild(sprite)
+        decorIdx += 1
+      }
+    }
+  } else {
+    // Procedural fallback: draw starfish and shells procedurally.
+    for (const [fx, fy, kind] of shellSpots) {
+      if (kind === "star") drawStarfish(layer, w * fx, h * fy, palette.bioGlow)
+      else drawShell(layer, w * fx, h * fy, palette.accentCyan)
+    }
   }
 }
 
-export function buildFarRockLayer(palette: DeepSeaPalette): Container {
+export function buildFarRockLayer(
+  palette: DeepSeaPalette,
+  terrainTextures?: Texture[],
+  decorTextures?: Texture[],
+): Container {
   const layer = new Container()
   layer.label = "layer-far-rock"
   const w = TRENCH_LOGICAL_WIDTH
@@ -325,7 +374,7 @@ export function buildFarRockLayer(palette: DeepSeaPalette): Container {
 
   // Boden decor lives inside this layer (frozen layer contract: no new
   // labels) so it reads as trench-floor detail well below the fish lanes.
-  paintSeafloorDecor(layer, palette)
+  paintSeafloorDecor(layer, palette, terrainTextures, decorTextures)
 
   return layer
 }
@@ -401,19 +450,42 @@ function drawKelpStalk(
   layer.addChild(g)
 }
 
-function paintKelpGroups(layer: Container, palette: DeepSeaPalette): void {
+function paintKelpGroups(layer: Container, palette: DeepSeaPalette, floraTextures?: Texture[]): void {
   const w = TRENCH_LOGICAL_WIDTH
   const h = TRENCH_LOGICAL_HEIGHT
   const rng = createSeededRandom(KELP_SEED)
   const stemColor = darkenColor(palette.bioGlow, 0.35)
-  for (const group of KELP_GROUPS) {
-    const baseX = w * group.x
-    const baseY = h * group.baseY
-    for (let i = 0; i < group.count; i += 1) {
-      const stalkHeight = rng.range(110, 190)
-      const segments = rng.rangeInt(3, 5)
-      const x = baseX + rng.range(-26, 26) + i * rng.range(14, 26)
-      drawKelpStalk(layer, x, baseY, stalkHeight, segments, stemColor, palette.bioGlow, rng)
+
+  if (floraTextures && floraTextures.length > 0) {
+    // Use flora sprites for kelp.
+    let kelpIdx = 0
+    for (const group of KELP_GROUPS) {
+      const baseX = w * group.x
+      const baseY = h * group.baseY
+      for (let i = 0; i < group.count; i += 1) {
+        if (kelpIdx < floraTextures.length) {
+          const x = baseX + rng.range(-26, 26) + i * rng.range(14, 26)
+          const sprite = new Sprite(floraTextures[kelpIdx]!)
+          sprite.x = x
+          sprite.y = baseY
+          sprite.anchor.set(0.5, 1)
+          sprite.label = `kelp-sprite-${kelpIdx}`
+          layer.addChild(sprite)
+          kelpIdx += 1
+        }
+      }
+    }
+  } else {
+    // Procedural fallback: draw kelp stalks procedurally.
+    for (const group of KELP_GROUPS) {
+      const baseX = w * group.x
+      const baseY = h * group.baseY
+      for (let i = 0; i < group.count; i += 1) {
+        const stalkHeight = rng.range(110, 190)
+        const segments = rng.rangeInt(3, 5)
+        const x = baseX + rng.range(-26, 26) + i * rng.range(14, 26)
+        drawKelpStalk(layer, x, baseY, stalkHeight, segments, stemColor, palette.bioGlow, rng)
+      }
     }
   }
 }
@@ -450,24 +522,42 @@ function drawCoralFan(layer: Container, x: number, y: number, color: number, rng
   layer.addChild(g)
 }
 
-function paintCoralFans(layer: Container, palette: DeepSeaPalette): void {
+function paintCoralFans(layer: Container, palette: DeepSeaPalette, floraTextures?: Texture[]): void {
   const w = TRENCH_LOGICAL_WIDTH
   const h = TRENCH_LOGICAL_HEIGHT
   const rng = createSeededRandom(CORAL_SEED)
   const colors: readonly [number, number] = [palette.accentViolet, palette.accentCyan]
-  for (const [fx, fy, colorIdx] of CORAL_SPOTS) {
-    drawCoralFan(layer, w * fx, h * fy, colors[colorIdx], rng)
+
+  if (floraTextures && floraTextures.length > 0) {
+    // Use flora sprites for coral fans.
+    let coralIdx = 0
+    for (const [fx, fy] of CORAL_SPOTS) {
+      if (coralIdx < floraTextures.length) {
+        const sprite = new Sprite(floraTextures[coralIdx]!)
+        sprite.x = w * fx
+        sprite.y = h * fy
+        sprite.anchor.set(0.5, 0.5)
+        sprite.label = `coral-sprite-${coralIdx}`
+        layer.addChild(sprite)
+        coralIdx += 1
+      }
+    }
+  } else {
+    // Procedural fallback: draw coral fans procedurally.
+    for (const [fx, fy, colorIdx] of CORAL_SPOTS) {
+      drawCoralFan(layer, w * fx, h * fy, colors[colorIdx], rng)
+    }
   }
 }
 
-export function buildBioDecorLayer(palette: DeepSeaPalette): Container {
+export function buildBioDecorLayer(palette: DeepSeaPalette, floraTextures?: Texture[]): Container {
   const layer = new Container()
   layer.label = "layer-bio-decor"
   const w = TRENCH_LOGICAL_WIDTH
   const h = TRENCH_LOGICAL_HEIGHT
 
-  paintKelpGroups(layer, palette)
-  paintCoralFans(layer, palette)
+  paintKelpGroups(layer, palette, floraTextures)
+  paintCoralFans(layer, palette, floraTextures)
 
   for (let i = 0; i < BIO_DECOR_SPOTS.length; i += 1) {
     const [fx, fy, r] = BIO_DECOR_SPOTS[i]!
@@ -528,11 +618,11 @@ export function buildPresenterHudLayer(): Container {
   return layer
 }
 
-export function createTrenchLayers(palette: DeepSeaPalette): TrenchLayerSet {
+export function createTrenchLayers(palette: DeepSeaPalette, textures?: TrenchLayerTextures): TrenchLayerSet {
   const waterGradient = buildWaterGradientLayer(palette)
   const lightRays = buildLightRaysLayer(palette)
-  const farRock = buildFarRockLayer(palette)
-  const bioDecor = buildBioDecorLayer(palette)
+  const farRock = buildFarRockLayer(palette, textures?.terrain, textures?.decor)
+  const bioDecor = buildBioDecorLayer(palette, textures?.flora)
   const predators = buildPredatorsLayer()
   const playerFish = buildPlayerFishLayer()
   const bubbles = buildBubblesLayer()
