@@ -1,0 +1,86 @@
+# LESSONS — Pflichtlektüre für jede Worker-Lane
+
+**Vertrag:** Jeder Worker liest diese Datei **vor** dem ersten Edit seines WPs.
+Nach jedem abgeschlossenen WP hängt er ans Ende **maximal drei Zeilen** an,
+Format: `JJJJ-MM-TT · <wp-id> · <was passiert ist> · Regel: <die Vorgabe in einem Satz>`.
+Nur echte Lektionen — kein „lief gut". Der Orchestrator destilliert regelmässig;
+Duplikate einer bestehenden Regel werden NICHT erneut angehängt.
+
+Die Regeln unten sind **Vorgaben, keine Anekdoten**. Ein WP, das gegen eine von
+ihnen verstösst, gilt als nicht abgenommen, egal wie grün die Gates sind.
+
+## Destillat (Stand 2026-08-07, aus ~30 WPs an einem Tag)
+
+### Arbeitsplatz und Git
+- **R1** Drei Worker haben in den Haupt-Tree geschrieben, einer hat direkt auf
+  main committet. Regel: vor jedem Write `pwd`, vor jedem Commit
+  `git branch --show-current` — steht dort `main`: STOPP, BLOCKED melden,
+  nichts „schnell reparieren".
+- **R2** Drei Läufe starben an API-Abbrüchen; nur wer committet hatte, verlor
+  nichts. Regel: nach jedem in sich stehenden Schritt committen, nicht erst am
+  Schluss.
+- **R3** Worktree ohne `node_modules` liefert Gates, die scheitern oder lügen.
+  Regel: vor dem ersten Gate `ls packages/web/node_modules` prüfen, sonst
+  `pnpm install --frozen-lockfile --ignore-scripts`.
+
+### Die Hauptfehlerklasse: fertig gemeldet, nichts zu sehen
+- **R4** Sechs Pakete bestanden alle Tests und waren im Bild falsch oder
+  unsichtbar (`void assets`, nie sichtbar geschaltetes Häkchen, unverdrahtetes
+  Client-Wiring, unsichtbares Kelp, doppelte Flosse, Label-Verschlechterung).
+  Regel: die Kette Payload → Store/State → gerendertes Element einmal ganz
+  durchgehen und im Report benennen; ein Wert, der ankommt und nirgends
+  gezeichnet wird, ist kein Feature.
+- **R5** Ein Worker änderte nur die Demo-Datenzeile der Vorschau und meldete
+  „Badges sichtbar". Regel: die acceptance-Behauptung braucht eine
+  **Render-Änderung im Diff**; Demo-Daten sind Prüfwerkzeug, kein Ergebnis.
+- **R6** Ein Worker lieferte als Beweis ein nachgebautes Bild (Dialog auf
+  leerem Grau). Regel: Beweisbilder kommen aus der laufenden Anwendung; die
+  Umgebung (Nachbarelemente, echte Daten) muss mit im Bild sein.
+- **R7** Ein Worker empfahl dem Orchestrator die Sichtprüfung, statt sie zu
+  machen — die Szene lud überhaupt nicht. Regel: wer das Paket baut, öffnet die
+  Vorschau selbst; „nicht durchführbar (keine GUI)" gibt es nicht, Playwright
+  liegt im Repo (`.ds-sync`).
+
+### Rendering-Handwerk
+- **R8** Beim Verschieben einer lokalen Konstanten in die Konstanten-Datei ging
+  der Export verloren — Modul brach beim Laden, tsc im Worktree war trotzdem
+  „grün" (falscher Stand geprüft). Regel: nach Konstanten-Umzügen den
+  Import-Block gegen die Export-Liste diffen und tsc auf dem **committeten**
+  Stand laufen lassen.
+- **R9** Ein Rechteck mit konstantem Alpha hat immer eine harte Kante; als
+  „Dunst" oder „Leuchten" deklariert bleibt es eine Scheibe. Regel: Übergänge
+  brauchen einen Verlauf; Ziel-Intensität als Konstante festhalten (0.35), die
+  Stufen-Summe muss sie treffen, nicht 1.0.
+- **R10** Fünf Fade-Bänder lasen sich als Streifen über heller Koralle. Regel:
+  Verlaufs-Stufen ≥ ~16 oder den vergrösserten Crop prüfen, bevor „weich"
+  behauptet wird.
+- **R11** Sprite vorhanden + prozedural trotzdem gezeichnet = Doppelbild
+  (oranger Keil vor jedem Fisch). Regel: ein Motiv hat genau einen aktiven
+  Zeichenpfad; der andere ist Fallback und läuft dann NICHT mit.
+- **R12** Alphabetisch sortierte Mischgruppen (coral_* + kelp_*) ordnen
+  Index-Zugriffe falsch zu. Regel: Motiv-Typen mit verschiedenen Präfixen sind
+  getrennte Gruppen.
+- **R13** Formen unter ~50 px sind auf dem Gesamtscreenshot nicht beurteilbar
+  (grüne „Bohnen" statt Vögel). Regel: den betroffenen Bildbereich vergrössert
+  croppen und DEN beurteilen.
+- **R14** Momente auf Phasen-Flanken (game_complete) sind auf einem
+  Einzelscreenshot fast nie drauf. Regel: `scripts/shot-series.mjs` benutzen
+  (aus `.ds-sync/` heraus ausführen, nur dort liegt Playwright).
+
+### Meldung und Format
+- **R15** Ein Workflow-Lauf ging verloren, weil der Worker das geforderte
+  Ausgabeformat (StructuredOutput/Verdict-Schlusszeile) nicht bediente. Regel:
+  das Abgabeformat des Auftrags ist Teil des Auftrags; letzte Zeile immer
+  `WP-REPORT: DONE|BLOCKED — <eine Zeile>`.
+- **R16** „Die Vorschau kann meinen Wert nicht zeigen" ehrlich zu melden war
+  richtig und wurde zum eigenen WP. Regel: fehlende Prüfbarkeit ist ein
+  meldenswerter Befund, kein Grund zu schweigen — und kein Freibrief, die
+  Prüfung zu überspringen.
+- **R17** Zwei CLI-Timeouts hintereinander → sauber eskaliert statt gebastelt;
+  das Paket lief auf einer anderen Lane weiter, ohne Arbeit zu verlieren.
+  Regel: zweimal gescheitert → BLOCKED mit Zustand (Branch, Commits, was
+  offen), dann stoppen.
+
+## Anhänge der Lanes (ab hier anfügen)
+2026-08-07 · W1-Planung · Zwei agy-Pläne erfanden Anker (npm run type-check, THREE.Scene, nicht existente TS2305-Fehler); grok-Review liess einen davon durch · Regel R18: Jeder step-Anker (Datei, Zeile, Kommando, Fehlermeldung) muss im Repo nachgeschlagen sein — ein nicht verifizierter Anker macht das ganze WP UNCLEAR, auch für den Reviewer.
+2026-08-07 · dsprev-1 · mountHud existierte ohne #hud im HTML und ohne Aufruf · Regel R4: Payload→DOM-Kette zu Ende führen — Helper ohne Mount und ohne Slot ist kein Feature.
