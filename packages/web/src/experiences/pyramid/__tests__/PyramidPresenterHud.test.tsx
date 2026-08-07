@@ -19,37 +19,48 @@
 //     (asserted via @ts-expect-error directives; runtime sentinel
 //     assertions prove the surface never renders those fields either)
 //   - i18n key pinning: real de/experience_hud.json exports the
-//     pyramidPresenter.teamCard.{ariaLabel,progressAria} keys the
-//     component reads (defaultValue fallbacks in the component stay
-//     in place — the test only pins the locale contract).
+//     pyramidPresenter.teamCard.{ariaLabel,progressAria,ratioAria,
+//     streakAria} keys the component reads (defaultValue fallbacks in
+//     the component stay in place — the test only pins the locale
+//     contract).
+//   - lastRatio badge (WP pyrmech-1): renders only when the wire field
+//     is defined (post-reveal), formatted as a whole percent, with a
+//     matching sr-only aria sentence.
+//   - hot-streak badge (WP pyrmech-1): `deriveHotStreakTeamIds` is a
+//     pure, exported function — tested directly with a shared history
+//     Map across several calls (the flank-detection + threshold logic
+//     needs real cross-snapshot state, which renderToStaticMarkup's
+//     single-shot SSR calls cannot exercise end-to-end). Component-level
+//     assertions cover the single-snapshot cases: no badge before the
+//     threshold, ratio badge absent pre-reveal.
 
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { PyramidTeamState } from "@razzoozle/common/types/game/experience"
 
-import { PyramidPresenterHud } from "../PyramidPresenterHud"
+import {
+  PyramidPresenterHud,
+  deriveHotStreakTeamIds,
+} from "../PyramidPresenterHud"
 
 let mockReducedMotion: boolean | null = false
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
+    // Generic {{placeholder}} substitution over every option key (besides
+    // `defaultValue` itself) — covers ariaLabel/progressAria's original
+    // 4 placeholders plus ratioAria/streakAria's without re-hardcoding a
+    // fixed placeholder list per new key.
     t: (
       key: string,
-      options?: {
-        defaultValue?: string
-        name?: string
-        step?: number | string
-        maxStep?: number | string
-        rank?: number | string
-      },
+      options?: Record<string, unknown> & { defaultValue?: string },
     ) => {
       if (options?.defaultValue) {
-        return options.defaultValue
-          .replace("{{name}}", String(options.name ?? ""))
-          .replace("{{step}}", String(options.step ?? ""))
-          .replace("{{maxStep}}", String(options.maxStep ?? ""))
-          .replace("{{rank}}", String(options.rank ?? ""))
+        return Object.keys(options).reduce((str, optKey) => {
+          if (optKey === "defaultValue") return str
+          return str.replaceAll(`{{${optKey}}}`, String(options[optKey] ?? ""))
+        }, options.defaultValue)
       }
       return key
     },
@@ -321,6 +332,122 @@ describe("PyramidPresenterHud — overlay variant (default)", () => {
   })
 })
 
+describe("PyramidPresenterHud — lastRatio badge (WP pyrmech-1)", () => {
+  it("omits the ratio badge pre-reveal (lastRatio undefined)", () => {
+    const html = renderToStaticMarkup(
+      <PyramidPresenterHud teams={baseTeams} stepCount={9} />,
+    )
+    expect(html).not.toContain('data-testid="pyramid-team-ratio-t-jaguar"')
+  })
+
+  it("renders the ratio badge as a whole percent once lastRatio is defined", () => {
+    const teamsWithRatio: PyramidTeamState[] = baseTeams.map((team) =>
+      team.teamId === "t-jaguar" ? { ...team, lastRatio: 0.6667 } : team,
+    )
+    const html = renderToStaticMarkup(
+      <PyramidPresenterHud teams={teamsWithRatio} stepCount={9} />,
+    )
+    expect(html).toContain('data-testid="pyramid-team-ratio-t-jaguar"')
+    expect(html).toContain(">67%<")
+    expect(html).toContain(
+      'aria-label="Team Jaguar — Stufe 4 von 9, Rang 1"',
+    )
+  })
+
+  it("clamps out-of-range ratios instead of rendering NaN/negative percent", () => {
+    const teamsWithRatio: PyramidTeamState[] = baseTeams.map((team) =>
+      team.teamId === "t-adler" ? { ...team, lastRatio: 1 } : team,
+    )
+    const html = renderToStaticMarkup(
+      <PyramidPresenterHud teams={teamsWithRatio} stepCount={9} />,
+    )
+    expect(html).toContain('data-testid="pyramid-team-ratio-t-adler"')
+    expect(html).toContain(">100%<")
+  })
+})
+
+describe("PyramidPresenterHud — hot-streak badge (WP pyrmech-1)", () => {
+  it("a single perfect round does not light the badge (below threshold)", () => {
+    const teamsWithRatio: PyramidTeamState[] = baseTeams.map((team) =>
+      team.teamId === "t-jaguar" ? { ...team, lastRatio: 1 } : team,
+    )
+    const html = renderToStaticMarkup(
+      <PyramidPresenterHud teams={teamsWithRatio} stepCount={9} />,
+    )
+    expect(html).not.toContain('data-testid="pyramid-team-streak-t-jaguar"')
+    expect(html).toContain('data-hot-streak="false"')
+  })
+
+  it("never renders for the content-guard/empty-teams fixtures", () => {
+    const html = renderToStaticMarkup(
+      <PyramidPresenterHud teams={[]} stepCount={9} />,
+    )
+    expect(html).not.toContain("data-testid=\"pyramid-team-streak-")
+  })
+})
+
+describe("deriveHotStreakTeamIds — pure edge-triggered derivation", () => {
+  const teamAt = (
+    lastRatio: number | undefined,
+  ): ReadonlyArray<{ teamId: string; lastRatio?: number }> => [
+    { teamId: "t-jaguar", lastRatio },
+  ]
+
+  it("stays cold before 3 consecutive perfect rounds, lights up on the 3rd", () => {
+    const history = new Map()
+    expect(deriveHotStreakTeamIds(teamAt(1), history).has("t-jaguar")).toBe(
+      false,
+    )
+    // Pre-reveal flank between rounds — real broadcasts always pass
+    // through `lastRatio: undefined` before the next reveal.
+    deriveHotStreakTeamIds(teamAt(undefined), history)
+    expect(deriveHotStreakTeamIds(teamAt(1), history).has("t-jaguar")).toBe(
+      false,
+    )
+    deriveHotStreakTeamIds(teamAt(undefined), history)
+    expect(deriveHotStreakTeamIds(teamAt(1), history).has("t-jaguar")).toBe(
+      true,
+    )
+  })
+
+  it("resets the count on a non-perfect round", () => {
+    const history = new Map()
+    deriveHotStreakTeamIds(teamAt(1), history)
+    deriveHotStreakTeamIds(teamAt(undefined), history)
+    deriveHotStreakTeamIds(teamAt(1), history)
+    deriveHotStreakTeamIds(teamAt(undefined), history)
+    expect(deriveHotStreakTeamIds(teamAt(1), history).has("t-jaguar")).toBe(
+      true,
+    )
+    deriveHotStreakTeamIds(teamAt(undefined), history)
+    expect(
+      deriveHotStreakTeamIds(teamAt(0.5), history).has("t-jaguar"),
+    ).toBe(false)
+  })
+
+  it("counts a reveal only once across repeated re-renders of the same round", () => {
+    const history = new Map()
+    deriveHotStreakTeamIds(teamAt(1), history)
+    deriveHotStreakTeamIds(teamAt(undefined), history)
+    deriveHotStreakTeamIds(teamAt(1), history)
+    deriveHotStreakTeamIds(teamAt(undefined), history)
+    // Same round re-rendered 5x (e.g. countdown ticks) before the next
+    // reveal — must not double-count toward the threshold.
+    for (let i = 0; i < 5; i += 1) deriveHotStreakTeamIds(teamAt(1), history)
+    expect(
+      deriveHotStreakTeamIds(teamAt(1), history).has("t-jaguar"),
+    ).toBe(true)
+    expect(history.get("t-jaguar")?.count).toBe(3)
+  })
+
+  it("drops history for teams no longer present (roster churn)", () => {
+    const history = new Map()
+    deriveHotStreakTeamIds(teamAt(1), history)
+    deriveHotStreakTeamIds([], history)
+    expect(history.has("t-jaguar")).toBe(false)
+  })
+})
+
 describe("PyramidPresenterHud — flow variant", () => {
   it("renders flow variant identifier + composes shared/hud primitives", () => {
     const html = renderToStaticMarkup(
@@ -419,8 +546,7 @@ describe("PyramidPresenterHud — content-guard (no question / no player)", () =
 describe("PyramidPresenterHud — i18n key pinning (de locale)", () => {
   it("ships every pyramidPresenter.* key the component consumes", async () => {
     // Pin the i18n contract: the component reads
-    //   pyramidPresenter.teamCard.ariaLabel
-    //   pyramidPresenter.teamCard.progressAria
+    //   pyramidPresenter.teamCard.{ariaLabel,progressAria,ratioAria,streakAria}
     // and supplies `defaultValue` fallbacks. Mocking react-i18next (as the
     // suite above does) means a missing/renamed key would NOT break the
     // component — it would silently fall back to the German default and
@@ -433,6 +559,8 @@ describe("PyramidPresenterHud — i18n key pinning (de locale)", () => {
         teamCard?: {
           ariaLabel?: string
           progressAria?: string
+          ratioAria?: string
+          streakAria?: string
         }
       }
     }
@@ -443,6 +571,12 @@ describe("PyramidPresenterHud — i18n key pinning (de locale)", () => {
     ).toBeDefined()
     expect(
       deLocale.pyramidPresenter?.teamCard?.progressAria,
+    ).toBeDefined()
+    expect(
+      deLocale.pyramidPresenter?.teamCard?.ratioAria,
+    ).toBeDefined()
+    expect(
+      deLocale.pyramidPresenter?.teamCard?.streakAria,
     ).toBeDefined()
   })
 })
