@@ -269,8 +269,8 @@ const FISH_TAIL_WAG_SPEED = 3.4
 const FISH_TAIL_WAG_AMPLITUDE = 0.4
 const FISH_LABEL_PILL_PAD_X = 8
 const FISH_LABEL_PILL_PAD_Y = 4
-/** Vier Staffel-Höhen für Labels: 0=oben, 1-3=progressiv nach unten (px). Verhindert Cluster-Kollisionen. */
-const FISH_LABEL_STAGGER_OFFSETS = [0, 20, 40, 60]
+/** Offset nach unten für gestaffelte Labels (ungerade Player-Indizes, Prinzip 3/4 scene-quality-direction.md). */
+const FISH_LABEL_STAGGER_OFFSET_Y = 30
 /** Maximale Pill-Breite — Prinzip 4 (safe-zones: nichts überdeckt den Fisch). */
 const FISH_LABEL_MAX_PILL_WIDTH = 120
 /** Rough glyph-width estimate for the pill (avoids depending on canvas text
@@ -629,16 +629,16 @@ export interface FishSlot {
 
 
 /**
- * Berechnet die Basis-Y-Position für das Label mit vier Staffel-Höhen.
- * Wählt Höhe anhand von Bahnposition (laneY-Hash), nicht Player-ID.
- * Räumliche Nachbarn landen damit garantiert in verschiedenen Höhen.
- * Prinzip 3: Konstanten statt Magic Numbers; Prinzip 4: safe-zones.
+ * Berechnet die Basis-Y-Position für das Label basierend auf der Player-ID.
+ * Ungerade Player-IDs erhalten gestaffelte Labels nach unten (Prinzip 4: Kollisionsvermeidung).
+ * Prinzip 3: Alle magischen Zahlen als Konstanten.
  */
-function computeLabelBaseY(laneY: number): number {
-  // Hash aus laneY (die räumliche Position ist relevant, nicht die Spieler-ID)
-  const laneHash = Math.floor((laneY / TRENCH_LOGICAL_HEIGHT + 1) * 1000) % 4
-  const offsetIndex = Math.max(0, Math.min(3, laneHash))
-  return FISH_LABEL_BASE_Y + FISH_LABEL_STAGGER_OFFSETS[offsetIndex]
+function computeLabelBaseY(playerId: string): number {
+  // Nutze den laneSeed deterministische Hashing aus playerId
+  const seedValue = laneSeed(playerId)
+  // Ungerade Seeds: Label nach unten staffeln
+  const staggered = (Math.floor(seedValue * 1000) % 2) === 1
+  return staggered ? FISH_LABEL_BASE_Y + FISH_LABEL_STAGGER_OFFSET_Y : FISH_LABEL_BASE_Y
 }
 
 /** Builds a new fish slot at its deterministic lane, seeded from playerId. */
@@ -699,7 +699,7 @@ export function syncFishTransform(slot: FishSlot): void {
     slot.laneY + slot.reaction.hopOffsetY() + slot.reaction.sinkOffsetY(),
   )
   const bumpOffset = slot.reaction.bumpOffset()
-  const labelBaseY = computeLabelBaseY(slot.laneY)
+  const labelBaseY = computeLabelBaseY(slot.playerId)
   slot.nameLabel.position.y = labelBaseY - bumpOffset
   const auraScale = slot.reaction.auraPulseScale()
   slot.aura.scale.set(auraScale, auraScale)
