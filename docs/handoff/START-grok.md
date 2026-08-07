@@ -1,8 +1,55 @@
 # Start-Prompt grok-build (kanonisch, Stand 2026-08-07)
 
-Alles ab der Trennlinie unverändert in die grok-Session kopieren. Für
-minimax-code gilt derselbe Text mit zwei Änderungen: **RÜCKWÄRTS** durch die
-Paketliste jeder Welle, und GitNexus ist gesperrt.
+Zwei Prompts in dieser Datei: **§A Start** (frische Session) und **§B Update**
+(laufende Session auf den neuen Stand bringen). Für minimax-code gilt jeweils
+derselbe Text mit zwei Änderungen: **RÜCKWÄRTS** durch die Paketliste jeder
+Welle, und GitNexus ist gesperrt.
+
+## §B Update-Prompt (in eine LAUFENDE grok-Session kopieren)
+
+---
+
+STATUS-UPDATE — lies das, bevor du irgendetwas Neues anfängst.
+
+Der Plan über dir ist gewachsen. Was sich geändert hat:
+
+1. **Es gibt jetzt eine Kampagne bis zur spielbaren Version:**
+   `docs/handoff/grok-campaign.md` — Endziel §0, Wellen W0–W5 in §1. Du
+   arbeitest immer in der niedrigsten offenen Welle, VORWÄRTS durch die Liste.
+2. **Die W1-Pakete existieren:** `docs/handoff/grok-goals.md` — sechs Gebiete,
+   ~16 Pakete, jedes mit Lane, Port, dependsOn. Eines davon (`disppod-2`,
+   Finale-Fenster in play.tsx) ist ausdrücklich DEINE Lane.
+3. **Neues Lessons-Ledger, bindend:** `docs/handoff/LESSONS-lanes.md` —
+   R1–R18 sind Abnahmekriterien. Für dich besonders: R1 (nie auf main
+   committen — vor jedem Commit `git branch --show-current`; das ist heute
+   in deiner Lane passiert), R2 (früh committen), R7 (Sichtprüfung machst
+   du selbst), R14 (Flanken als Serie), R18 (jeder Anker nachgeschlagen).
+   Nach jedem Paket hängst du max drei Zeilen an.
+4. **main ist weitergelaufen** (Nahtkante, Bodendichte, e2e-Spec-Fix,
+   Preview-Sieg-Schalter, HUD-Score sind gemerged). Dein Wissen über
+   Dateistände kann veraltet sein — lies Dateien frisch, bevor du sie
+   anfasst, und zieh neue Worktrees immer von aktuellem main.
+
+Was du JETZT tust:
+
+- Bist du mitten in einem Paket: bring es fertig (committen, Gates,
+  Sichtprüfung, Report mit `WP-REPORT:`-Schlusszeile), NICHTS davon
+  überspringen. Danach — nicht vorher — die Punkte 1–3 lesen.
+- Bist du zwischen zwei Paketen: lies 1–3 sofort, dann wähle das nächste
+  Paket nach dem Algorithmus im Start-Prompt (§A): niedrigste offene Welle,
+  vorwärts, Offenheit zweifach geprüft (`claude-wp-report get` +
+  `git log main..<branch>`, fremde Commits < 15 min = überspringen),
+  dependsOn respektieren.
+- Falls dein aktuelles Paket inzwischen auf main gemerged wurde: nicht
+  wundern, nichts rückbauen — Offenheit neu prüfen und das nächste nehmen.
+
+Unverändert gilt: nie auf main committen, nie pushen, nie mergen, nie pkill,
+kein GitNexus, keine Hex-Farben, Layer-Verträge unantastbar. Melde dich nach
+jedem Paket in einer Zeile und mach direkt weiter.
+
+---
+
+## §A Start-Prompt (frische Session)
 
 ---
 
