@@ -169,3 +169,44 @@ export function backdropLaneXForStep(
   const xPercent = minPercent + ((slot + 0.5) / validTeamCount) * treadWidthPercent;
   return (xPercent / 100) * PYRAMID_LOGICAL.width;
 }
+
+/**
+ * Generate backdrop-aware waypoint path from one step to another.
+ * Like `climbWaypoints()` but with backdrop support: both X and Y are clamped
+ * to the painted stair tread boundaries, with X position distributed evenly
+ * across the tread width per team slot (never hanging off the tread edge).
+ * Waypoints are step-by-step (never diagonal).
+ *
+ * @param fromStep Starting step
+ * @param toStep Ending step
+ * @param stepCount Total number of steps
+ * @param slot Team slot index (0-based)
+ * @param teamCount Total number of teams (2–4)
+ * @returns Array of { x, y } waypoints in order, with X clamped per tread per step
+ */
+export function backdropClimbWaypoints(
+  fromStep: number,
+  toStep: number,
+  stepCount: number,
+  slot: number,
+  teamCount: number,
+): ReadonlyArray<{ x: number; y: number }> {
+  // Clamp both step values
+  const clampedFrom = Math.max(0, Math.min(fromStep, stepCount));
+  const clampedTo = Math.max(0, Math.min(toStep, stepCount));
+
+  // Generate waypoints from clampedFrom to clampedTo (inclusive)
+  const waypoints: Array<{ x: number; y: number }> = [];
+  const step = clampedFrom <= clampedTo ? 1 : -1;
+
+  let current = clampedFrom;
+  while ((step > 0 && current <= clampedTo) || (step < 0 && current >= clampedTo)) {
+    waypoints.push({
+      x: backdropLaneXForStep(current, stepCount, slot, teamCount),
+      y: backdropTerraceYForStep(current, stepCount),
+    });
+    current += step;
+  }
+
+  return waypoints;
+}
