@@ -92,7 +92,7 @@ export function PyramidConfidenceSelector({
     >
       <h3
         id={TITLE_ID}
-        className="text-center text-lg font-bold text-[color:var(--game-fg)]"
+        className="text-center text-lg font-bold text-ink"
       >
         {t("game:pyramid.confidence.title")}
       </h3>
@@ -125,11 +125,11 @@ export function PyramidConfidenceSelector({
               disabled={cardsDisabled}
               onClick={() => handleSelect(level)}
               className={clsx(
-                "rounded-[var(--radius-theme)] border px-2 py-3 text-sm font-semibold transition-colors",
+                "rounded-[var(--radius-theme)] border px-2 py-3 text-sm font-semibold text-ink transition-colors",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
                 isSelected
-                  ? "border-[var(--border-strong)] bg-[var(--surface-raised)] text-[color:var(--game-fg)]"
-                  : "border-[var(--border-hairline)] bg-[var(--surface)] text-[color:var(--game-fg)]",
+                  ? "border-[var(--border-strong)] bg-[var(--surface-raised)]"
+                  : "border-[var(--border-hairline)] bg-[var(--surface)]",
                 cardsDisabled && "cursor-not-allowed opacity-60",
               )}
             >
