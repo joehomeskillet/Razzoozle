@@ -20,7 +20,9 @@
  * buildFishSpriteFromTexture replaces the entire procedural body (no tail,
  * face, fins, or back-shade are drawn). Only aura, label, rank-stripe pill,
  * and name remain procedural. This avoids double-drawing: the vendor sprite
- * IS the body — no supplemental Graphics overlay.
+ * IS the body — no supplemental Graphics overlay. Tail movement for sprite
+ * fish comes from rotating the root around a nose pivot in applyIdleSway
+ * (the tail end of the sprite sweeps while the head region stays put).
  */
 
 import { Container, Graphics, Text, Sprite } from "pixi.js"
@@ -229,6 +231,13 @@ const FISH_LABEL_PILL_MIN_WIDTH = 32
 
 const half = { w: FISH_BODY_WIDTH / 2, h: FISH_BODY_HEIGHT / 2 }
 
+/**
+ * Sprite-fish tail-wag pivot: rotate the whole fish around a point ~66% of
+ * the half-width toward the nose so the tail end sweeps while the head
+ * region stays roughly in place (sprite fish have no drawn tail fin).
+ */
+const FISH_SPRITE_TAIL_PIVOT_X = half.w * 0.66
+
 /** Internal-only Graphics/state a slot needs beyond the public FishSlot shape. */
 interface FishEnsembleParts {
   flankStripe: Graphics
@@ -238,6 +247,22 @@ interface FishEnsembleParts {
   lastStripeRank: number
   bodyColor: number
   inkColor: number
+  /** True when the fish is sprite-hydrated (no drawn tail/body/fins/face). */
+  isSprite: boolean
+  /** The vendor sprite (only set for sprite-hydrated slots). */
+  sprite?: Sprite
+}
+
+/** Shared ensemble shape returned by both builders (procedural + sprite). */
+interface FishEnsemble {
+  root: Container
+  aura: Graphics
+  nameLabel: Text
+  flankStripe: Graphics
+  tail: Graphics
+  namePill: Graphics
+  /** Present only for sprite-hydrated slots (procedural slots leave it unset). */
+  sprite?: Sprite
 }
 
 /** Private bookkeeping keyed by the slot itself — never exposed on FishSlot. */
@@ -360,14 +385,7 @@ function drawFace(face: Graphics, palette: DeepSeaPalette): void {
   face.stroke({ color: gillTone, width: FISH_OUTLINE_WIDTH * 0.8, alpha: 0.4 })
 }
 
-function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): {
-  root: Container
-  aura: Graphics
-  nameLabel: Text
-  flankStripe: Graphics
-  tail: Graphics
-  namePill: Graphics
-} {
+function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): FishEnsemble {
   const root = new Container()
 
   const aura = new Graphics()
@@ -390,6 +408,11 @@ function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): 
   }
 
   root.addChild(sprite)
+
+  // Tail-wag pivot near the nose (right edge). With the root rotating around
+  // this point instead of the center, the sprite's tail end sweeps on
+  // applyIdleSway even though no tail fin is drawn.
+  root.pivot.x = FISH_SPRITE_TAIL_PIVOT_X
 
   // When using a sprite texture, do NOT draw procedural body parts (tail, body,
   // fins, face, backShade, belly). The sprite IS the body; no overlay. Only keep
@@ -427,17 +450,10 @@ function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): 
   nameLabel.position.set(0, FISH_LABEL_BASE_Y)
   root.addChild(nameLabel)
 
-  return { root, aura, nameLabel, flankStripe, tail, namePill }
+  return { root, aura, nameLabel, flankStripe, tail, namePill, sprite }
 }
 
-function buildFishEnsemble(palette: DeepSeaPalette): {
-  root: Container
-  aura: Graphics
-  nameLabel: Text
-  flankStripe: Graphics
-  tail: Graphics
-  namePill: Graphics
-} {
+function buildFishEnsemble(palette: DeepSeaPalette): FishEnsemble {
   const root = new Container()
 
   const aura = new Graphics()
@@ -557,6 +573,8 @@ export function createFishSlot(
     lastStripeRank: -1,
     bodyColor: palette.fishBody,
     inkColor: palette.ink,
+    isSprite: ensemble.sprite !== undefined,
+    sprite: ensemble.sprite,
   })
 
   return slot
@@ -564,14 +582,17 @@ export function createFishSlot(
 
 /** Applies the reaction controller's current eased state to the ensemble. */
 export function syncFishTransform(slot: FishSlot): void {
+  const parts = ensembleParts.get(slot)
+  // Sprite fish rotate around a nose pivot (root.pivot.x); compensate the
+  // position so the pivot rides the target x and the body stays centered.
+  const pivotX = parts?.isSprite ? FISH_SPRITE_TAIL_PIVOT_X : 0
   slot.root.position.set(
-    slot.reaction.glideX() + slot.reaction.shakeOffsetX(),
+    slot.reaction.glideX() + slot.reaction.shakeOffsetX() + pivotX,
     slot.laneY + slot.reaction.hopOffsetY() + slot.reaction.sinkOffsetY(),
   )
   const bumpOffset = slot.reaction.bumpOffset()
   slot.nameLabel.position.y = FISH_LABEL_BASE_Y - bumpOffset
 
-  const parts = ensembleParts.get(slot)
   if (!parts) return
 
   if (parts.lastStripeRank !== slot.lastRank) {
@@ -605,13 +626,24 @@ export function applyIdleSway(
   globalTimeSec: number,
   reducedMotion: boolean,
 ): void {
+  const parts = ensembleParts.get(slot)
+  if (!parts) return
+
+  if (parts.isSprite) {
+    // Sprite fish have no drawn tail fin (drawTailFin never runs), so the
+    // tail-wag rotation goes on the root around the nose pivot: the whole
+    // sprite pivots at the head, sweeping its tail end naturally.
+    slot.root.rotation = reducedMotion
+      ? 0
+      : Math.sin((globalTimeSec + parts.tailPhase) * FISH_TAIL_WAG_SPEED) *
+        FISH_TAIL_WAG_AMPLITUDE
+    return
+  }
+
   slot.root.rotation = reducedMotion
     ? 0
     : Math.sin((globalTimeSec + slot.swayPhase) * FISH_SWAY_SPEED) *
       FISH_SWAY_AMPLITUDE
-
-  const parts = ensembleParts.get(slot)
-  if (!parts) return
   parts.tail.rotation = reducedMotion
     ? 0
     : Math.sin((globalTimeSec + parts.tailPhase) * FISH_TAIL_WAG_SPEED) *
