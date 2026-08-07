@@ -2,9 +2,9 @@ use crate::bot::BotManager;
 use rand::Rng;
 use razzoozle_engine::flower_battle::{EffectsState, OfferCacheKey, SeasonState, VoteState};
 use razzoozle_engine::state::{GamePhase, GameState};
-use razzoozle_protocol::experience::PowerupOffer;
+use razzoozle_protocol::experience::{PowerupOffer, PyramidConfidenceOutcome};
 use razzoozle_protocol::game::SelectedModes;
-use razzoozle_protocol::player::Player;
+use razzoozle_protocol::player::{Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
 use razzoozle_protocol::status::{GameStatus, RoundRecapAward, ShowResultData, Status};
 use std::collections::HashMap;
@@ -166,6 +166,22 @@ pub struct Game {
     /// schedule computation (WP-SEASON-1), resolution docking (WP-SEASON-2)
     /// and weather seeding (WP-SEASON-5) land separately.
     pub season_state: SeasonState,
+    // ------------------------------------------------------------------
+    // PyramidClimb confidence wager (WP conf-1) — process-local only.
+    // Never applied to `Player.points`; folded into step projection via
+    // `pyramid_display`. Votes clear each question; cumulative points
+    // persist for the session (like flower_battle_sun_points).
+    // ------------------------------------------------------------------
+    /// Per-client confidence vote this round: `(level, cast_at_ms)`.
+    /// Keyed by `client_id`. Latest cast wins if a player re-submits.
+    pub pyramid_confidence_votes: HashMap<String, (PyramidConfidenceLevel, u64)>,
+    /// Cumulative PyramidClimb-only score delta per `team_id`.
+    pub pyramid_confidence_points: HashMap<String, i32>,
+    /// Last resolved wager outcome per team (emitted on PyramidTeamState;
+    /// cleared when the next question opens).
+    pub pyramid_confidence_results: HashMap<String, PyramidConfidenceOutcome>,
+    /// Idempotency: resolve once per ShowResult window.
+    pub pyramid_confidence_resolved: bool,
 }
 
 impl Game {
@@ -260,6 +276,10 @@ impl Game {
             finish_broadcast_done: false,
             flower_battle_seed,
             season_state: SeasonState::default(),
+            pyramid_confidence_votes: HashMap::new(),
+            pyramid_confidence_points: HashMap::new(),
+            pyramid_confidence_results: HashMap::new(),
+            pyramid_confidence_resolved: false,
         }
     }
 

@@ -21,6 +21,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { usePyramidPlayerStatusSync } from "@razzoozle/web/features/game/hooks/usePyramidPlayerStatusSync"
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
@@ -98,6 +99,8 @@ export const PlayerGamePage = () => {
   const setLowLatencyActive = useLowLatencyStore((s) => s.setActive)
   const setAlreadyAnswered = useAnswerStore((s) => s.setAlreadyAnswered)
   const { t } = useTranslation()
+  // PyramidClimb teamSteps LWW (WP-pyr-p6-b2 / conf-1 confidence follow-up).
+  usePyramidPlayerStatusSync()
 
   // Drive UI-only clock sync while low-latency mode is active (no-op otherwise).
   useClockSync()

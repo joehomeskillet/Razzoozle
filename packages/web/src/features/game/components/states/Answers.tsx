@@ -19,6 +19,8 @@ import { WordCloudDisplay } from "@razzoozle/web/features/game/components/answer
 import { BrainstormBoard } from "@razzoozle/web/features/game/components/answers/BrainstormBoard"
 import { ConfidenceSelector, type ConfidenceLevel } from "@razzoozle/web/features/game/components/answers/ConfidenceSelector"
 import { MicroLessonViewer } from "@razzoozle/web/features/game/components/answers/MicroLessonViewer"
+import PyramidConfidenceSelector from "@razzoozle/web/features/game/components/player/PyramidConfidenceSelector"
+
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
 import {
   useEvent,
@@ -95,6 +97,10 @@ const Answers = ({
   const setSubmittedSlotIndices = useAnswerStore(
     (s) => s.setSubmittedSlotIndices,
   )
+  // PyramidClimb: show confidence wager UI on the answer screen (WP conf-1).
+  const isPyramidClimb =
+    player?.pyramidPlayerStatus != null ||
+    (player?.pyramidTeamSteps != null && player.pyramidTeamSteps.length > 0)
 
   // Low-latency mode is active for THIS question when the master flag is on and
   // the payload actually carried a server deadline to count down from.
@@ -992,6 +998,15 @@ const Answers = ({
           displayOrder={displayOrder}
         />
       ) : null}
+
+      {/* PyramidClimb confidence wager — after answer form (WP conf-1).
+          Shown only when the player has submitted an answer and pyramid mode is active. */}
+      {isPyramidClimb && answerLockedIn && gameId && (
+        <div className="mt-4">
+          <PyramidConfidenceSelector gameId={gameId} />
+        </div>
+      )}
+
     </QuestionStage>
   )
 }

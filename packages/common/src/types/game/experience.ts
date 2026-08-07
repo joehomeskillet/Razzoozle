@@ -125,6 +125,16 @@ export interface DeepSeaPlayerState {
   progress: number
 }
 
+/** Hand-mirrored from rust/protocol/bindings/PyramidConfidenceLevel.ts. */
+export type PyramidConfidenceLevel = "low" | "medium" | "high"
+
+/** Hand-mirrored from rust/protocol/bindings/PyramidConfidenceOutcome.ts. */
+export interface PyramidConfidenceOutcome {
+  level: PyramidConfidenceLevel
+  correct: boolean
+  delta: number
+}
+
 /** Hand-mirrored from rust/protocol/bindings/PyramidTeamState.ts. */
 export interface PyramidTeamState {
   teamId: string
@@ -136,6 +146,8 @@ export interface PyramidTeamState {
   answeredCount: number
   memberCount: number
   lastRatio?: number
+  /** Resolved this-round confidence wager (WP conf-1); omit pre-resolve. */
+  confidenceResult?: PyramidConfidenceOutcome
 }
 
 /** Hand-mirrored from rust/protocol/bindings/PyramidBackground.ts. */

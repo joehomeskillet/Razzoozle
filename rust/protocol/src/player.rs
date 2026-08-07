@@ -259,10 +259,10 @@ pub struct PlayerSelectedAnswer {
 }
 
 /// PyramidClimb confidence-wager level (WP conf-1). The team votes on this
-/// BEFORE the answer is revealed — a Blüten-Battle-style majority vote
-/// (`player.rs:register_select_confidence` gate = `GamePhase::SelectAnswer`,
-/// same window the team is choosing/has chosen its answer). High stakes more
-/// points if the team's answer is correct, costs more if it is wrong — see
+/// during `GamePhase::ShowResult` (after the regular answer is in). Votes are
+/// collected server-side and resolved once when leaving ShowResult so the
+/// stake lands before the climb re-projects. High stakes more points if the
+/// team's majority answer is correct, costs more if it is wrong — see
 /// `razzoozle_engine::team_vote::confidence_stake_delta`.
 /// Distinct from the exclusive `confidence` question type (`ConfidenceLevel` in TS).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]

@@ -549,5 +549,22 @@
     "srSummary": "队伍 {{teamName}}。第 {{step}} 层，共 {{maxStep}} 层，排名 {{rank}}。",
     "srSummaryNeutral": "第 {{step}} 层，共 {{maxStep}} 层，排名 {{rank}}。",
     "stufenLabel": "层数"
+  },
+  "pyramid": {
+    "confidence": {
+      "title": "你们队有多大把握？",
+      "description": "在攀登结算前选择低、中或高赌注。",
+      "submit": "锁定赌注",
+      "submitted": "已锁定",
+      "levels": {
+        "high": "高",
+        "medium": "中",
+        "low": "低"
+      },
+      "status": {
+        "selected": "已选择{{level}}",
+        "submitted": "已提交赌注"
+      }
+    }
   }
 }
