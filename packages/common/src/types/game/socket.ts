@@ -382,6 +382,21 @@ export interface FlowerBattlePlayerStatus {
   isWinner: boolean
 }
 
+/** Personalized PyramidClimb status for one player (WP-1306/pyws-1). */
+export interface PyramidPlayerStatus {
+  gameId: string
+  teamId: string | null
+  /** Mirrors `PyramidPayload.step_count` — client can render step progress without waiting for broadcast. */
+  stepCount: number
+  /** Same field semantics as `PyramidTeamState` for the player's own team. */
+  rank: number
+  score: number
+  step: number
+  delta: number
+  answeredCount: number
+  memberCount: number
+}
+
 /** Legacy server payload from earlier FlowerBattle completions. */
 export interface FlowerBattleGameCompletedLegacy {
   teams: FlowerBattleTeamState[]
@@ -464,6 +479,8 @@ export interface ServerToClientEvents {
     alreadyAnswered?: boolean
     /** Optional personalized FlowerBattle state for reconnect-capable clients. */
     flowerBattlePlayerStatus?: FlowerBattlePlayerStatus
+    /** Optional personalized PyramidClimb state for reconnect-capable clients. */
+    pyramidPlayerStatus?: PyramidPlayerStatus
   }) => void
   [EVENTS.PLAYER.UPDATE_LEADERBOARD]: (_data: { leaderboard: Player[] }) => void
   // Low-latency mode: optional ack for a submitted answer.

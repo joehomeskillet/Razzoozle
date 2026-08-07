@@ -81,6 +81,8 @@ export const PlayerGamePage = () => {
     setStatus,
     reset,
     flowerBattlePlayerStatus,
+    pyramidPlayerStatus,
+    hydratePyramidPlayerStatus,
     hydrateFlowerBattlePlayerStatus,
     receiveFlowerBattlePlayerStatus,
     clearFlowerBattlePlayerStatus,
@@ -182,6 +184,7 @@ export const PlayerGamePage = () => {
       // (authoritative after the match above); clears on absent (Classic) or
       // payload mismatch so no stale/foreign Flower state can survive.
       hydrateFlowerBattlePlayerStatus(flowerBattlePlayerStatus, gameIdParam)
+      hydratePyramidPlayerStatus(pyramidPlayerStatus, gameIdParam)
     },
   )
 

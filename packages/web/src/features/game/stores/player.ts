@@ -5,6 +5,7 @@ import type {
   PowerupOffered,
   PowerupSelected,
   FlowerBattlePlayerStatus,
+  PyramidPlayerStatus,
   RosterEntry,
 } from "@razzoozle/common/types/game/socket"
 import type {
@@ -74,6 +75,12 @@ interface PlayerStore<T> {
    * Null outside Flower Battle or after clear/reset/join/route leave.
    */
   flowerBattlePlayerStatus: FlowerBattlePlayerStatus | null
+
+  /**
+   * Personalized PyramidClimb status for this player (WP-1306/pyws-1).
+   * Null outside PyramidClimb or after clear/reset/join/route leave.
+   */
+  pyramidPlayerStatus: PyramidPlayerStatus | null
 
   /**
    * Broadcast PyramidClimb team-climb projection (WP-pyr-p6-b2). Unlike
@@ -163,6 +170,19 @@ interface PlayerStore<T> {
   ) => void
 
   /**
+   * Reconnect hydrate (WP-1306/pyws-1). Sets only when the payload's gameId
+   * matches both expectedGameId and the store gameId; clears on absent or
+   * mismatch so a Classic reconnect or foreign payload cannot retain/leak
+   * Pyramid state.
+   */
+  hydratePyramidPlayerStatus: (
+    _status: PyramidPlayerStatus | undefined,
+    _expectedGameId: string,
+  ) => void
+  /** Drop Pyramid status so Classic/next game cannot retain it. */
+  clearPyramidPlayerStatus: () => void
+
+  /**
    * Live `game:experience` path (WP-pyr-p6-b2). Ignores transitions for any
    * other mode and same-game non-increasing revisions (LWW, mirrors
    * `shouldIgnoreRevision`).
@@ -188,6 +208,7 @@ const initialState = {
   status: null as Status<StatusDataMap> | null,
   pendingRoom: null as PendingRoom | null,
   flowerBattlePlayerStatus: null as FlowerBattlePlayerStatus | null,
+  pyramidPlayerStatus: null as PyramidPlayerStatus | null,
   flowerBattlePowerup: NO_FLOWER_POWERUP,
   pyramidTeamSteps: null as PyramidTeamState[] | null,
   pyramidStepCount: null as number | null,
@@ -279,6 +300,7 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
         gameId,
         flowerBattlePlayerStatus: null,
         flowerBattlePowerup: NO_FLOWER_POWERUP,
+        pyramidPlayerStatus: null,
         pyramidTeamSteps: null,
         pyramidStepCount: null,
         pyramidRevision: null,
@@ -307,6 +329,7 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
       // New game must not inherit Flower or Pyramid status from a prior session.
       flowerBattlePlayerStatus: null,
       flowerBattlePowerup: NO_FLOWER_POWERUP,
+      pyramidPlayerStatus: null,
       pyramidTeamSteps: null,
       pyramidStepCount: null,
       pyramidRevision: null,
@@ -357,6 +380,24 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
 
       return { flowerBattlePlayerStatus: status }
     }),
+
+  hydratePyramidPlayerStatus: (status, expectedGameId) =>
+    set((state) => {
+      // Set only on a full match (payload ↔ expected ↔ store); otherwise
+      // clear so absent (Classic) or mismatched state cannot survive.
+      if (
+        !status ||
+        status.gameId !== expectedGameId ||
+        status.gameId !== state.gameId
+      ) {
+        return { pyramidPlayerStatus: null }
+      }
+
+      return { pyramidPlayerStatus: status }
+    }),
+
+  clearPyramidPlayerStatus: () =>
+    set({ pyramidPlayerStatus: null }),
 
   receiveFlowerBattlePowerupOffered: (payload, routeGameId) =>
     set((state) => {
