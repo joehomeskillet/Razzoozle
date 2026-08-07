@@ -137,12 +137,13 @@ export type DeepSeaSceneAssetAlias = keyof typeof DEEP_SEA_SCENE_ASSET_URLS
 
 /**
  * Aliases the happy-path scene must hydrate for `complete` to be `true`.
- * Empty today: `trenchLayers.ts` renders the trench fully procedurally
- * (Graphics only, no sprites) and the loader treats every vendor texture
- * here as an optional enhancement — see the loader's happy-path doc
- * comment. Populate this once a rendering wave actually wires a vendor
- * sprite into the scene (pyramid/assets/pyramid-scene-asset-urls.ts is the
- * precedent for that step).
+ * Minimum viable set: one representative per category (fish, shark, flora, terrain).
+ * Ensures no entire asset group is missing; individual variants (e.g., fish_flat_02)
+ * are optional and will not block scene completion.
  */
-export const DEEP_SEA_SCENE_REQUIRED_ALIASES =
-  [] as const satisfies readonly DeepSeaSceneAssetAlias[]
+export const DEEP_SEA_SCENE_REQUIRED_ALIASES = [
+  "fish_flat_01",
+  "shark_pose_01",
+  "coral_branch_orange",
+  "rock_cluster",
+] as const satisfies readonly DeepSeaSceneAssetAlias[]
