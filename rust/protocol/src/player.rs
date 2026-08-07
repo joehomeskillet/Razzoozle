@@ -258,9 +258,14 @@ pub struct PlayerSelectedAnswer {
     pub data: PlayerSelectedAnswerData,
 }
 
-/// Optional pyramid confidence vote after the regular answer (ShowResult window).
+/// PyramidClimb confidence-wager level (WP conf-1). The team votes on this
+/// BEFORE the answer is revealed — a Blüten-Battle-style majority vote
+/// (`player.rs:register_select_confidence` gate = `GamePhase::SelectAnswer`,
+/// same window the team is choosing/has chosen its answer). High stakes more
+/// points if the team's answer is correct, costs more if it is wrong — see
+/// `razzoozle_engine::team_vote::confidence_stake_delta`.
 /// Distinct from the exclusive `confidence` question type (`ConfidenceLevel` in TS).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "lowercase")]
 pub enum PyramidConfidenceLevel {
@@ -270,12 +275,16 @@ pub enum PyramidConfidenceLevel {
 }
 
 /// C2S payload for `player:selectConfidence`.
+///
+/// SEC-01: `player_token` is **required**, same gate as the FlowerBattle
+/// power-up votes (`PowerupVotePayload`) — clientId alone is not auth.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerSelectConfidence {
     pub game_id: String,
     pub confidence: PyramidConfidenceLevel,
+    pub player_token: String,
 }
 
 // ============================================================================
@@ -454,6 +463,7 @@ mod tests {
         let payload = PlayerSelectConfidence {
             game_id: "g-pyramid".to_string(),
             confidence: PyramidConfidenceLevel::High,
+            player_token: "tok-abc".to_string(),
         };
 
         let json_str = serde_json::to_string(&payload).unwrap();
@@ -461,6 +471,7 @@ mod tests {
 
         assert_eq!(json["gameId"], "g-pyramid");
         assert_eq!(json["confidence"], "high");
+        assert_eq!(json["playerToken"], "tok-abc");
 
         let restored: PlayerSelectConfidence = serde_json::from_str(&json_str).unwrap();
         assert_eq!(payload, restored);
@@ -470,10 +481,22 @@ mod tests {
     fn test_pyramid_confidence_level_lowercase_wire() {
         let json = json!({
             "gameId": "g1",
-            "confidence": "medium"
+            "confidence": "medium",
+            "playerToken": "tok-1"
         });
 
         let payload: PlayerSelectConfidence = serde_json::from_value(json).unwrap();
         assert_eq!(payload.confidence, PyramidConfidenceLevel::Medium);
+    }
+
+    #[test]
+    fn test_player_select_confidence_missing_token_rejected() {
+        // SEC-01: player_token is required — a legacy/malformed payload
+        // without it must fail to deserialize, not silently default.
+        let json = json!({
+            "gameId": "g1",
+            "confidence": "low"
+        });
+        assert!(serde_json::from_value::<PlayerSelectConfidence>(json).is_err());
     }
 }
