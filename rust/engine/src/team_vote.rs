@@ -150,6 +150,100 @@ pub fn resolve_team_confidence(
         .collect()
 }
 
+/// Group submitted PyramidClimb confidence-wager votes by team → level →
+/// vote count. Mirrors `tally_team_votes` exactly (same team_by_client
+/// lookup), for the confidence vote instead of the answer vote.
+pub fn tally_confidence_votes(
+    players: &[Player],
+    votes: &HashMap<String, ConfidenceLevel>,
+) -> HashMap<String, HashMap<ConfidenceLevel, usize>> {
+    let team_by_client: HashMap<&str, &str> = players
+        .iter()
+        .filter_map(|p| p.team_id.as_deref().map(|tid| (p.client_id.as_str(), tid)))
+        .collect();
+
+    let mut tallies: HashMap<String, HashMap<ConfidenceLevel, usize>> = HashMap::new();
+    for (client_id, level) in votes {
+        let Some(team_id) = team_by_client.get(client_id.as_str()).copied() else {
+            continue;
+        };
+        tallies
+            .entry(team_id.to_string())
+            .or_default()
+            .entry(*level)
+            .and_modify(|c| *c += 1)
+            .or_insert(1);
+    }
+    tallies
+}
+
+/// Whether a team's collective answer counts as "correct" for the
+/// confidence wager: strict majority of the team's answered (non-bot)
+/// members individually answered correctly. `None` when nobody on the team
+/// answered this round — there is nothing to resolve the wager against.
+/// Ties (e.g. 1 right / 1 wrong) favor `false` (conservative: an ambiguous
+/// split does not pay out).
+pub fn team_majority_correct(
+    players: &[Player],
+    team_id: &str,
+    correctness_by_client: &HashMap<String, bool>,
+) -> Option<bool> {
+    let team_by_client: HashMap<&str, &str> = players
+        .iter()
+        .filter(|p| p.is_bot != Some(true))
+        .filter_map(|p| p.team_id.as_deref().map(|tid| (p.client_id.as_str(), tid)))
+        .collect();
+
+    let votes: Vec<bool> = correctness_by_client
+        .iter()
+        .filter(|(client_id, _)| team_by_client.get(client_id.as_str()) == Some(&team_id))
+        .map(|(_, &correct)| correct)
+        .collect();
+
+    resolve_majority(votes, vec![false, true])
+}
+
+// ---------------------------------------------------------------------------
+// PyramidClimb confidence-wager stakes (WP conf-1)
+// ---------------------------------------------------------------------------
+//
+// Pyramid-only score deltas — NEVER applied to `Player.points`/the real
+// leaderboard (`pyramid_display::aggregate_teams` folds these into the step
+// projection through a second, clearly-separate channel, matching how
+// FlowerBattle's sun points/growth stages never touch `Player.points`
+// either). Expressed as raw points-equivalent so the existing
+// `calculate_step` formula (score / (questions * MAX_POINTS)) can blend
+// them in without inventing a second unit system.
+//
+// Balance: reward:risk narrows as the stake grows, so "always bet High" is
+// not free EV. Breakeven correctness rate (p where p*reward == (1-p)*penalty):
+//   Low:    150 / (150+50)  ≈ 25% — safe, almost always +EV even for a
+//           team that is genuinely unsure.
+//   Medium: 300 / (300+300) = 50% — a fair coin-flip bet.
+//   High:   500 / (500+900) ≈ 64% — only rational for a team that is
+//           actually confident; a wrong High bet costs MORE than a correct
+//           one pays (900 > 500), close to a full question's worth of
+//           climb, so "always pick High" is a losing strategy for any team
+//           whose real accuracy sits below ~2/3.
+pub const CONFIDENCE_LOW_CORRECT_BONUS: i32 = 150;
+pub const CONFIDENCE_LOW_WRONG_PENALTY: i32 = 50;
+pub const CONFIDENCE_MEDIUM_CORRECT_BONUS: i32 = 300;
+pub const CONFIDENCE_MEDIUM_WRONG_PENALTY: i32 = 300;
+pub const CONFIDENCE_HIGH_CORRECT_BONUS: i32 = 500;
+pub const CONFIDENCE_HIGH_WRONG_PENALTY: i32 = 900;
+
+/// Signed PyramidClimb-only score delta for a resolved confidence wager.
+pub fn confidence_stake_delta(level: ConfidenceLevel, correct: bool) -> i32 {
+    match (level, correct) {
+        (ConfidenceLevel::Low, true) => CONFIDENCE_LOW_CORRECT_BONUS,
+        (ConfidenceLevel::Low, false) => -CONFIDENCE_LOW_WRONG_PENALTY,
+        (ConfidenceLevel::Medium, true) => CONFIDENCE_MEDIUM_CORRECT_BONUS,
+        (ConfidenceLevel::Medium, false) => -CONFIDENCE_MEDIUM_WRONG_PENALTY,
+        (ConfidenceLevel::High, true) => CONFIDENCE_HIGH_CORRECT_BONUS,
+        (ConfidenceLevel::High, false) => -CONFIDENCE_HIGH_WRONG_PENALTY,
+    }
+}
+
 /// Aggregate points and player count per team from the current player list.
 pub fn compute_team_standings(players: &[Player]) -> Vec<TeamStanding> {
     let mut points: HashMap<String, i32> = HashMap::new();
@@ -354,5 +448,124 @@ mod tests {
         assert_eq!(TEAM_IDS.len(), 4);
         assert!(TEAM_IDS.contains(&"rot"));
         assert!(TEAM_IDS.contains(&"gelb"));
+    }
+
+    // ------------------------------------------------------------------
+    // tally_confidence_votes / team_majority_correct / confidence_stake_delta
+    // (WP conf-1)
+    // ------------------------------------------------------------------
+
+    #[test]
+    fn tally_confidence_votes_groups_by_team_and_level() {
+        let players = vec![
+            player("a", Some("rot"), 0),
+            player("b", Some("rot"), 0),
+            player("c", Some("blau"), 0),
+            player("d", None, 0),
+        ];
+        let mut votes = HashMap::new();
+        votes.insert("a".to_string(), ConfidenceLevel::High);
+        votes.insert("b".to_string(), ConfidenceLevel::High);
+        votes.insert("c".to_string(), ConfidenceLevel::Low);
+        votes.insert("d".to_string(), ConfidenceLevel::Medium); // no team -> dropped
+
+        let tallies = tally_confidence_votes(&players, &votes);
+
+        assert_eq!(
+            tallies.get("rot").and_then(|m| m.get(&ConfidenceLevel::High)),
+            Some(&2)
+        );
+        assert_eq!(
+            tallies.get("blau").and_then(|m| m.get(&ConfidenceLevel::Low)),
+            Some(&1)
+        );
+        assert!(!tallies.contains_key("gelb"));
+    }
+
+    #[test]
+    fn team_majority_correct_strict_majority_wins() {
+        let players = vec![
+            player("a", Some("rot"), 0),
+            player("b", Some("rot"), 0),
+            player("c", Some("rot"), 0),
+        ];
+        let mut correctness = HashMap::new();
+        correctness.insert("a".to_string(), true);
+        correctness.insert("b".to_string(), true);
+        correctness.insert("c".to_string(), false);
+
+        assert_eq!(team_majority_correct(&players, "rot", &correctness), Some(true));
+    }
+
+    #[test]
+    fn team_majority_correct_tie_favors_false() {
+        let players = vec![player("a", Some("rot"), 0), player("b", Some("rot"), 0)];
+        let mut correctness = HashMap::new();
+        correctness.insert("a".to_string(), true);
+        correctness.insert("b".to_string(), false);
+
+        assert_eq!(team_majority_correct(&players, "rot", &correctness), Some(false));
+    }
+
+    #[test]
+    fn team_majority_correct_nobody_answered_is_none() {
+        let players = vec![player("a", Some("rot"), 0)];
+        let correctness = HashMap::new();
+
+        assert_eq!(team_majority_correct(&players, "rot", &correctness), None);
+    }
+
+    #[test]
+    fn team_majority_correct_excludes_bots() {
+        let mut bot = player("bot1", Some("rot"), 0);
+        bot.is_bot = Some(true);
+        let players = vec![player("human1", Some("rot"), 0), bot];
+
+        // Bot answered correctly, human answered wrong. If the bot counted,
+        // this would tie (or even favor true) — it must not.
+        let mut correctness = HashMap::new();
+        correctness.insert("human1".to_string(), false);
+        correctness.insert("bot1".to_string(), true);
+
+        assert_eq!(team_majority_correct(&players, "rot", &correctness), Some(false));
+    }
+
+    #[test]
+    fn confidence_stake_delta_rewards_correct_penalizes_wrong() {
+        assert_eq!(
+            confidence_stake_delta(ConfidenceLevel::Low, true),
+            CONFIDENCE_LOW_CORRECT_BONUS
+        );
+        assert_eq!(
+            confidence_stake_delta(ConfidenceLevel::Low, false),
+            -CONFIDENCE_LOW_WRONG_PENALTY
+        );
+        assert_eq!(
+            confidence_stake_delta(ConfidenceLevel::Medium, true),
+            CONFIDENCE_MEDIUM_CORRECT_BONUS
+        );
+        assert_eq!(
+            confidence_stake_delta(ConfidenceLevel::Medium, false),
+            -CONFIDENCE_MEDIUM_WRONG_PENALTY
+        );
+        assert_eq!(
+            confidence_stake_delta(ConfidenceLevel::High, true),
+            CONFIDENCE_HIGH_CORRECT_BONUS
+        );
+        assert_eq!(
+            confidence_stake_delta(ConfidenceLevel::High, false),
+            -CONFIDENCE_HIGH_WRONG_PENALTY
+        );
+    }
+
+    #[test]
+    fn confidence_stake_delta_high_penalty_exceeds_high_reward() {
+        // The core balance requirement (owner directive): the loss on a wrong
+        // High bet must "hurt" more than a right one pays, otherwise "always
+        // pick High" would be a dominant, decision-free strategy.
+        assert!(CONFIDENCE_HIGH_WRONG_PENALTY > CONFIDENCE_HIGH_CORRECT_BONUS);
+        // Low stays the "safe" option: even a wrong Low bet costs less than
+        // a correct one pays, so unsure teams still have a low-friction option.
+        assert!(CONFIDENCE_LOW_WRONG_PENALTY < CONFIDENCE_LOW_CORRECT_BONUS);
     }
 }
