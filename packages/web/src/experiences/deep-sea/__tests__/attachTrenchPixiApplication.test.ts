@@ -22,7 +22,8 @@ function makeLoadedAssets(
   return {
     fish: {},
     sharks: {},
-    flora: {},
+    coral: {},
+    kelp: {},
     terrain: {},
     decor: {},
     texturesByAlias: {},

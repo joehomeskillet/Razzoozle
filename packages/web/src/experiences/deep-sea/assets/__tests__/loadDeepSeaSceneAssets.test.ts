@@ -157,8 +157,8 @@ describe("loadDeepSeaSceneAssets", () => {
     expect(loaded.fish.fish_flat_14).toBeDefined()
     expect(loaded.sharks.shark_pose_01).toBeDefined()
     expect(loaded.sharks.shark_variant_sheet).toBeDefined()
-    expect(loaded.flora.coral_branch_crimson).toBeDefined()
-    expect(loaded.flora.kelp_blade_01).toBeDefined()
+    expect(loaded.coral.coral_branch_crimson).toBeDefined()
+    expect(loaded.kelp.kelp_blade_01).toBeDefined()
     expect(loaded.terrain.rock_cluster).toBeDefined()
     expect(loaded.decor.decor_starfish_orange).toBeDefined()
 
@@ -172,7 +172,8 @@ describe("loadDeepSeaSceneAssets", () => {
     const groups = [
       loaded.fish,
       loaded.sharks,
-      loaded.flora,
+      loaded.coral,
+      loaded.kelp,
       loaded.terrain,
       loaded.decor,
     ]

@@ -2,6 +2,7 @@
 
 **Status:** bindend für die Arbeitspakete `dshyd-*`. Autor: Fable (Orchestrator).
 **Datum:** 2026-08-07
+**Revisions:** 2026-08-07 (dsbug-1) Flora-Gruppe in Korallen und Kelp getrennt, da alphabetische Sortierung Mismatches verursachte.
 
 ## Ausgangslage
 
@@ -35,12 +36,18 @@ Alias-Sortierung ist Pflicht — `Object.values` allein garantiert keine stabile
 Reihenfolge über Ladepfade hinweg, und die Fisch-Zuordnung muss reproduzierbar
 sein.
 
+**Wichtig für Flora:** Da die Loader-Gruppen deterministisch sortiert werden,
+müssen Motiv-Typen mit verschiedenen Präfixen (z.B. `coral_*` vs. `kelp_*`)
+**getrennte Gruppen** sein. Sind sie gemischt, sortieren alle `coral_` vor
+`kelp_` alphabetisch, und Index-basierte Zugriffe greifen den falschen Typ.
+
 ## 2. Eingefrorene Signaturen
 
 ```ts
 // trenchLayers.ts
 export interface TrenchLayerTextures {
-  flora: Texture[]     // coral_* + kelp_*
+  coral: Texture[]     // coral_*
+  kelp: Texture[]      // kelp_*
   terrain: Texture[]   // rock_*
   decor: Texture[]     // decor_*
 }
@@ -70,7 +77,7 @@ erhalten — er ist zugleich der `reducedMotion`-Pfad.
 
 | WP | Datei | Aufgabe |
 |----|-------|---------|
-| `dshyd-1` | `rendering/trenchLayers.ts` | `TrenchLayerTextures` annehmen, flora/terrain/decor als Sprites hydrieren statt prozedural malen. Die 9 Labels in `TRENCH_LAYER_LABELS:28-38` sind eingefrorener e2e-Contract und bleiben unverändert. |
+| `dshyd-1` | `rendering/trenchLayers.ts` | `TrenchLayerTextures` mit coral/kelp (getrennt!) + terrain/decor als Sprites hydrieren statt prozedural malen. Die 9 Labels in `TRENCH_LAYER_LABELS:28-38` sind eingefrorener e2e-Contract und bleiben unverändert. |
 | `dshyd-2` | `rendering/fishSlot.ts` | `fishTexture` annehmen und statt `buildFishEnsemble` verwenden. Label-Pill, Rang-Streifen und Bewegung bleiben. |
 | `dshyd-3` | `rendering/TrenchScene.ts` | `toTextureList`-Adapter, `void assets` entfernen, Texturen an Layer und Slots verteilen (Fisch pro `playerId` deterministisch), `sharkView` einhängen. |
 | `dshyd-4` | `assets/deep-sea-scene-asset-urls.ts` | `DEEP_SEA_SCENE_REQUIRED_ALIASES` ist `[]` (`:147-148`), dadurch ist `complete` **immer** true, auch wenn alle 59 Texturen fehlschlagen. Mit den tatsächlich benötigten Aliasen füllen. |

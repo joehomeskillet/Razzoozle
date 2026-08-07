@@ -40,7 +40,8 @@ export const TRENCH_LAYER_LABELS = [
 export type TrenchLayerLabel = (typeof TRENCH_LAYER_LABELS)[number]
 
 export interface TrenchLayerTextures {
-  flora: Texture[]
+  coral: Texture[]
+  kelp: Texture[]
   terrain: Texture[]
   decor: Texture[]
 }
@@ -450,22 +451,22 @@ function drawKelpStalk(
   layer.addChild(g)
 }
 
-function paintKelpGroups(layer: Container, palette: DeepSeaPalette, floraTextures?: Texture[]): void {
+function paintKelpGroups(layer: Container, palette: DeepSeaPalette, kelpTextures?: Texture[]): void {
   const w = TRENCH_LOGICAL_WIDTH
   const h = TRENCH_LOGICAL_HEIGHT
   const rng = createSeededRandom(KELP_SEED)
   const stemColor = darkenColor(palette.bioGlow, 0.35)
 
-  if (floraTextures && floraTextures.length > 0) {
-    // Use flora sprites for kelp.
+  if (kelpTextures && kelpTextures.length > 0) {
+    // Use kelp sprites from the dedicated texture array.
     let kelpIdx = 0
     for (const group of KELP_GROUPS) {
       const baseX = w * group.x
       const baseY = h * group.baseY
       for (let i = 0; i < group.count; i += 1) {
-        if (kelpIdx < floraTextures.length) {
+        if (kelpIdx < kelpTextures.length) {
           const x = baseX + rng.range(-26, 26) + i * rng.range(14, 26)
-          const sprite = new Sprite(floraTextures[kelpIdx]!)
+          const sprite = new Sprite(kelpTextures[kelpIdx]!)
           sprite.x = x
           sprite.y = baseY
           sprite.anchor.set(0.5, 1)
@@ -522,18 +523,18 @@ function drawCoralFan(layer: Container, x: number, y: number, color: number, rng
   layer.addChild(g)
 }
 
-function paintCoralFans(layer: Container, palette: DeepSeaPalette, floraTextures?: Texture[]): void {
+function paintCoralFans(layer: Container, palette: DeepSeaPalette, coralTextures?: Texture[]): void {
   const w = TRENCH_LOGICAL_WIDTH
   const h = TRENCH_LOGICAL_HEIGHT
   const rng = createSeededRandom(CORAL_SEED)
   const colors: readonly [number, number] = [palette.accentViolet, palette.accentCyan]
 
-  if (floraTextures && floraTextures.length > 0) {
-    // Use flora sprites for coral fans.
+  if (coralTextures && coralTextures.length > 0) {
+    // Use coral sprites from the dedicated texture array.
     let coralIdx = 0
     for (const [fx, fy] of CORAL_SPOTS) {
-      if (coralIdx < floraTextures.length) {
-        const sprite = new Sprite(floraTextures[coralIdx]!)
+      if (coralIdx < coralTextures.length) {
+        const sprite = new Sprite(coralTextures[coralIdx]!)
         sprite.x = w * fx
         sprite.y = h * fy
         sprite.anchor.set(0.5, 0.5)
@@ -550,14 +551,14 @@ function paintCoralFans(layer: Container, palette: DeepSeaPalette, floraTextures
   }
 }
 
-export function buildBioDecorLayer(palette: DeepSeaPalette, floraTextures?: Texture[]): Container {
+export function buildBioDecorLayer(palette: DeepSeaPalette, coralTextures?: Texture[], kelpTextures?: Texture[]): Container {
   const layer = new Container()
   layer.label = "layer-bio-decor"
   const w = TRENCH_LOGICAL_WIDTH
   const h = TRENCH_LOGICAL_HEIGHT
 
-  paintKelpGroups(layer, palette, floraTextures)
-  paintCoralFans(layer, palette, floraTextures)
+  paintKelpGroups(layer, palette, kelpTextures)
+  paintCoralFans(layer, palette, coralTextures)
 
   for (let i = 0; i < BIO_DECOR_SPOTS.length; i += 1) {
     const [fx, fy, r] = BIO_DECOR_SPOTS[i]!
@@ -622,7 +623,7 @@ export function createTrenchLayers(palette: DeepSeaPalette, textures?: TrenchLay
   const waterGradient = buildWaterGradientLayer(palette)
   const lightRays = buildLightRaysLayer(palette)
   const farRock = buildFarRockLayer(palette, textures?.terrain, textures?.decor)
-  const bioDecor = buildBioDecorLayer(palette, textures?.flora)
+  const bioDecor = buildBioDecorLayer(palette, textures?.coral, textures?.kelp)
   const predators = buildPredatorsLayer()
   const playerFish = buildPlayerFishLayer()
   const bubbles = buildBubblesLayer()

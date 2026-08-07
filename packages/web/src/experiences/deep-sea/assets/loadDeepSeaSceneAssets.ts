@@ -59,8 +59,10 @@ export interface DeepSeaSceneLoadedAssets {
   fish: DeepSeaAliasGroup
   /** Shark poses, variants and reference sheets (`shark_*`). */
   sharks: DeepSeaAliasGroup
-  /** Kelp + coral flora (`kelp_*`, `coral_*`). */
-  flora: DeepSeaAliasGroup
+  /** Coral flora (`coral_*`). */
+  coral: DeepSeaAliasGroup
+  /** Kelp flora (`kelp_*`). */
+  kelp: DeepSeaAliasGroup
   /** Rock/floor terrain (`rock_*`). */
   terrain: DeepSeaAliasGroup
   /** Shells, starfish and bubble-cluster decor (`decor_*`). */
@@ -237,9 +239,11 @@ export async function loadDeepSeaSceneAssets(): Promise<DeepSeaSceneLoadedAssets
     sharks: pickAliasGroup(texturesByAlias, (alias) =>
       alias.startsWith("shark_"),
     ),
-    flora: pickAliasGroup(
-      texturesByAlias,
-      (alias) => alias.startsWith("coral_") || alias.startsWith("kelp_"),
+    coral: pickAliasGroup(texturesByAlias, (alias) =>
+      alias.startsWith("coral_"),
+    ),
+    kelp: pickAliasGroup(texturesByAlias, (alias) =>
+      alias.startsWith("kelp_"),
     ),
     terrain: pickAliasGroup(texturesByAlias, (alias) =>
       alias.startsWith("rock_"),
