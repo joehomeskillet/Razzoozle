@@ -632,6 +632,12 @@
     "optionsTitle": "Options du jeu",
     "applyOptions": "Appliquer les options",
     "optionsActivateHint": "Les réglages prennent effet en cliquant sur « Démarrer la partie ».",
+    "discardChangesDialog": {
+      "title": "Ignorer les modifications ?",
+      "description": "Tu as modifié des options qui n'ont pas encore été appliquées. Veux-tu les enregistrer ?",
+      "discard": "Ignorer",
+      "apply": "Appliquer"
+    },
     "teamAssignment": {
       "label": "Attribution d'équipe",
       "self": "Choisir soi-même",

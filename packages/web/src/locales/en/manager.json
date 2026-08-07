@@ -634,6 +634,12 @@
     "optionsTitle": "Game options",
     "applyOptions": "Apply options",
     "optionsActivateHint": "Settings take effect once you click “Start game”.",
+    "discardChangesDialog": {
+      "title": "Discard changes?",
+      "description": "You changed options that have not been applied yet. Do you want to save them?",
+      "discard": "Discard",
+      "apply": "Apply"
+    },
     "teamAssignment": {
       "label": "Team assignment",
       "self": "Self-select",

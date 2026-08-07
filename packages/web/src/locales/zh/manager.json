@@ -632,6 +632,12 @@
     "optionsTitle": "游戏选项",
     "applyOptions": "应用选项",
     "optionsActivateHint": "设置将在点击“开始游戏”时生效。",
+    "discardChangesDialog": {
+      "title": "放弃更改？",
+      "description": "你修改了尚未应用的选项。要保存它们吗？",
+      "discard": "放弃",
+      "apply": "应用"
+    },
     "teamAssignment": {
       "label": "队伍分配",
       "self": "自行选择",

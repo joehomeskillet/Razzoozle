@@ -632,6 +632,12 @@
     "optionsTitle": "Opzioni del gioco",
     "applyOptions": "Applica opzioni",
     "optionsActivateHint": "Le impostazioni si attivano cliccando su “Inizia il gioco”.",
+    "discardChangesDialog": {
+      "title": "Scartare le modifiche?",
+      "description": "Hai modificato delle opzioni che non sono ancora state applicate. Vuoi salvarle?",
+      "discard": "Scarta",
+      "apply": "Applica"
+    },
     "teamAssignment": {
       "label": "Assegnazione squadra",
       "self": "Scegli da solo",
