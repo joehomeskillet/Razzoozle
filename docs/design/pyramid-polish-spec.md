@@ -86,22 +86,37 @@ aus `stepMath.ts` gehen, nicht auf die prozeduralen Terrassenanker.
 
 ## 4. Randflächen (ersetzt „Nahtkanten" und „blasse Ränder")
 
-Das PNG ist 1920 breit, der echte Bildinhalt sitzt aber nur bei x=210…1710
-(10,94 % / 89,06 %); links und rechts stehen flach gefüllte, ausgewaschene
+Das alte PNG war 1920 breit, der echte Bildinhalt sass aber nur bei x=210…1710
+(10,94 % / 89,06 %); links und rechts standen flach gefüllte, ausgewaschene
 Bänder (Luminanz 182–194 gegen 160–176 in der Bildmitte). Daher die sichtbaren
 senkrechten Kanten.
 
-**Lösung:** zwei deckende Flächen über die Bänder legen, in den Farben, die das
-Bild dort ohnehin hat — Himmel oberhalb, Wiese unterhalb, Trennung bei 75,7 %
-Höhe (Horizontlinie laut `structure/frame-map.md`). Beide Farben als
-Palette-Kanäle, nicht als Hex.
+**Verworfener Zwischenstand (2026-08-07):** Der erste Versuch legte zwei
+deckende Flächen über die Bänder. Das Ergebnis war schlechter als das Problem —
+eine flache Fläche kann einen Himmel mit Wolken nicht fortsetzen, und die
+gewählten Palette-Kanäle (`sky`, `jungleNear`) treffen die Bildfarben nicht.
+Owner-Urteil: „die erweiterung sieht nicht sauber aus".
 
-Das ist bewusst nicht die im Handoff angedachte SVG-Neurenderung: die würde alle
-acht Stufenkanten-Koordinaten in `frame-map.md` entwerten und `stepMath.ts`
-nachziehen müssen. Zwei Rechtecke kosten nichts und lassen die Vermessung
-gültig. Falls das Ergebnis am Rand zu leer wirkt, ist Neurendern der
-dokumentierte Plan B — dann aber mit Generator-Skript im Repo, das es bisher
-nicht gibt (die Erzeugung steht nur als Prosa in `LICENSE-SOURCES.md:229-252`).
+**Verbindliche Lösung:** Das Backdrop wird aus der Quell-SVG neu gerendert, in
+voller Zielbreite, sodass gar keine Erweiterung nötig ist:
+
+```
+rsvg-convert -w 1920 -h 1920 211685_maya-pyramids.svg   # randlos, quadratisch
+Crop (0, 700, 1920, 1780)                               # 16:9-Streifen
+```
+
+Ergebnis: randlos, nahtfrei, Pyramide unverzerrt, Dschungel bis an beide Ränder.
+Nahttest über alle Spalten bestanden — die grössten Sprünge liegen bei
+Bildinhalten (x≈792, 1187, 1576) statt bei x=210/1710.
+
+Folgen, die dazugehören:
+- Ein **Generator-Skript** `scripts/build-pyramid-backdrop.sh` kommt ins Repo.
+  Bisher existierte keines; die Erzeugung stand nur als Prosa in
+  `LICENSE-SOURCES.md:229-252` und war dadurch nicht reproduzierbar.
+- **Alle Koordinaten in `frame-map.md` werden neu erhoben** — die alten gelten
+  für das alte Bild. `stepMath.ts` (`BACKDROP_STEP_Y_PERCENT`,
+  `backdropLaneXForStep`) zieht nach.
+- Die Randflächen-Deckung wird ersatzlos entfernt.
 
 ## 5. Kletterer
 
