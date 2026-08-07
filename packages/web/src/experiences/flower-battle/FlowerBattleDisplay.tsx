@@ -1,4 +1,8 @@
 import type { CSSProperties } from "react"
+import { useState } from "react"
+import { EVENTS } from "@razzoozle/common/constants"
+import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import type { FlowerBattleGameCompletedEvent } from "@razzoozle/common/types/game/socket"
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 
 import { CURRENT_GARDEN_RECIPE_VERSION } from "./background"
@@ -25,6 +29,9 @@ export interface FlowerBattleDisplayProps {
  * shows a stale mid-animation snapshot.
  */
 export function FlowerBattleDisplay({ data }: FlowerBattleDisplayProps) {
+  const [winnerTeamIds, setWinnerTeamIds] = useState<readonly string[] | undefined>(
+    undefined,
+  )
   const state =
     data.payload?.mode === "flowerBattle" ? data.payload.data?.state : undefined
   const season = state?.season
@@ -32,6 +39,13 @@ export function FlowerBattleDisplay({ data }: FlowerBattleDisplayProps) {
   const seed = state?.background.seed ?? 0
   const recipeVersion =
     state?.background.recipeVersion ?? CURRENT_GARDEN_RECIPE_VERSION
+
+  // Listen for game completion to update winner display
+  useEvent(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, (payload: FlowerBattleGameCompletedEvent) => {
+    if ("winnerTeamIds" in payload) {
+      setWinnerTeamIds(payload.winnerTeamIds)
+    }
+  })
 
   return (
     <div
@@ -60,6 +74,7 @@ export function FlowerBattleDisplay({ data }: FlowerBattleDisplayProps) {
         recipeVersion={recipeVersion}
         phase={data.phase}
         season={season}
+        winnerTeamIds={winnerTeamIds}
         className="absolute inset-0 z-0 h-full w-full"
       />
 

@@ -198,6 +198,7 @@ export function GardenBattleCanvasHost({
   fallback,
   attachOptions,
   environment,
+  winnerTeamIds,
 }: GardenBattleCanvasHostInternalProps) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const teamSnapshotRef = useRef<GardenBattleCanvasHostProps["teams"]>([])
@@ -291,8 +292,9 @@ export function GardenBattleCanvasHost({
       phase,
       gameSeed: seed,
       season: seasonSnapshot,
+      winnerTeamIds,
     }
-  }, [renderedTeams, phase, seed, season])
+  }, [renderedTeams, phase, seed, season, winnerTeamIds])
 
   const resolveFallback = makeGardenFallback({
     teams: renderedTeams,
