@@ -156,7 +156,7 @@ describe("loadDeepSeaSceneAssets", () => {
     expect(loaded.fish.fish_flat_01).toBeDefined()
     expect(loaded.fish.fish_flat_14).toBeDefined()
     expect(loaded.sharks.shark_pose_01).toBeDefined()
-    expect(loaded.sharks.shark_variant_sheet).toBeDefined()
+    expect(loaded.sharks.shark_variant_01).toBeDefined()
     expect(loaded.flora.coral_branch_crimson).toBeDefined()
     expect(loaded.flora.kelp_blade_01).toBeDefined()
     expect(loaded.terrain.rock_cluster).toBeDefined()
