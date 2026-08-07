@@ -753,7 +753,7 @@ export function syncFishTransform(slot: FishSlot): void {
   }
 
   // Answered checkmark — static visibility only (no motion / reducedMotion path).
-  parts.answeredCheckmark.visible = slot.lastAnswered === true && shouldShowLabel
+  parts.answeredCheckmark.visible = slot.lastAnswered === true
 }
 
 /**
