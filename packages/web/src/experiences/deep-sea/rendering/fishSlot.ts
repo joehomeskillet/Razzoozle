@@ -17,8 +17,8 @@
  * `.nameLabel` / `.reaction` / `.laneY` / the `last*` snapshot fields).
  */
 
-import { Container, Graphics, Text } from "pixi.js"
-import type { TextStyleOptions } from "pixi.js"
+import { Container, Graphics, Text, Sprite } from "pixi.js"
+import type { TextStyleOptions, Texture } from "pixi.js"
 
 import type { DeepSeaPalette } from "./deepSeaPalette"
 import { laneSeed, laneYForPlayer } from "./fishLane"
@@ -354,6 +354,60 @@ function drawFace(face: Graphics, palette: DeepSeaPalette): void {
   face.stroke({ color: gillTone, width: FISH_OUTLINE_WIDTH * 0.8, alpha: 0.4 })
 }
 
+function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): {
+  root: Container
+  aura: Graphics
+  nameLabel: Text
+  flankStripe: Graphics
+  tail: Graphics
+  namePill: Graphics
+} {
+  const root = new Container()
+
+  const aura = new Graphics()
+  aura.label = "bioGlow"
+  aura.circle(0, 0, FISH_AURA_RADIUS)
+  aura.fill({ color: palette.bioGlow, alpha: 0.35 })
+  aura.visible = false
+  root.addChild(aura)
+
+  const sprite = new Sprite(texture)
+  sprite.label = "fishSprite"
+  sprite.anchor.set(0.5, 0.5)
+  root.addChild(sprite)
+
+  const tail = new Graphics()
+  tail.label = "fishTail"
+  tail.position.set(-half.w, 0)
+  drawTailFin(tail, palette)
+  root.addChild(tail)
+
+  const flankStripe = new Graphics()
+  flankStripe.label = "fishFlankStripe"
+  root.addChild(flankStripe)
+
+  const namePill = new Graphics()
+  namePill.label = "fishNameLabelPill"
+  root.addChild(namePill)
+
+  const nameLabel = new Text({
+    text: "",
+    style: {
+      fontFamily: "inherit",
+      fontSize: 18,
+      fontWeight: "600",
+      fill: palette.accentCyan,
+      align: "center",
+    } satisfies TextStyleOptions,
+  })
+  nameLabel.label = "fishNameLabel"
+  nameLabel.anchor.set(0.5, 1)
+  nameLabel.position.set(0, FISH_LABEL_BASE_Y)
+  root.addChild(nameLabel)
+
+  return { root, aura, nameLabel, flankStripe, tail, namePill }
+}
+
 function buildFishEnsemble(palette: DeepSeaPalette): {
   root: Container
   aura: Graphics
@@ -449,10 +503,11 @@ export function createFishSlot(
   reducedMotion: boolean,
   playerId: string,
   initialTargetX: number,
+  fishTexture?: Texture,
 ): FishSlot {
   const laneY = laneYForPlayer(playerId) * TRENCH_LOGICAL_HEIGHT
   const swayPhase = ((laneSeed(playerId) % 1000) / 1000) * Math.PI * 2
-  const ensemble = buildFishEnsemble(palette)
+  const ensemble = fishTexture && !reducedMotion ? buildFishSpriteFromTexture(fishTexture, palette) : buildFishEnsemble(palette)
   ensemble.root.label = `fish-${playerId}`
 
   const slot: FishSlot = {
