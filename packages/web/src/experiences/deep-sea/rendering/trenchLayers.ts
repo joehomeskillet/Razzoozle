@@ -615,8 +615,19 @@ export function buildForegroundLayer(palette: DeepSeaPalette): Container {
   const h = TRENCH_LOGICAL_HEIGHT
   const vignette = new Graphics()
   vignette.label = "foreground-vignette"
-  vignette.rect(0, h * 0.88, TRENCH_LOGICAL_WIDTH, h * 0.12)
-  vignette.fill({ color: palette.ink, alpha: 0.35 })
+  
+  // Use stacked soft alpha fade instead of hard-edge fill.
+  // This creates a smooth 'haze' transition without a visible seam,
+  // matching the pattern established in buildWaterGradientLayer().
+  paintSoftVerticalFade(
+    vignette,
+    h * 0.88,
+    h,
+    TRENCH_LOGICAL_WIDTH,
+    palette.ink,
+    8 // steps for smooth gradient
+  )
+  
   layer.addChild(vignette)
   return layer
 }
