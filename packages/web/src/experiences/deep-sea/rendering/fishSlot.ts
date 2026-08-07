@@ -734,6 +734,11 @@ export function syncFishTransform(slot: FishSlot): void {
       )
     }
   }
+  // Der Text muss mit der Pill verschwinden. Nur die Fläche zu unterdrücken
+  // liess die Namen weiterhin stehen — bloss ohne Hintergrund, also schlechter
+  // lesbar als vorher statt ruhiger.
+  slot.nameLabel.visible = shouldShowLabel
+
   const pillHeight = 18 + FISH_LABEL_PILL_PAD_Y * 2
   parts.namePill.clear()
   if (shouldShowLabel) {
