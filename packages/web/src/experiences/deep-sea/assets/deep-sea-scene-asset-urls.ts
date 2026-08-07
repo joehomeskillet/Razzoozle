@@ -18,8 +18,6 @@ import sharkVariant01Url from "../../../assets/experiences/deep-sea/vendor/shark
 import sharkVariant02Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-variant-02.png?url"
 import sharkVariant03Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-variant-03.png?url"
 import sharkVariant04Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-variant-04.png?url"
-import sharkPoseSheetUrl from "../../../assets/experiences/deep-sea/vendor/shark/shark-pose-sheet.png?url"
-import sharkVariantSheetUrl from "../../../assets/experiences/deep-sea/vendor/shark/shark-variant-sheet.png?url"
 import fishFlat01Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-01.png?url"
 import fishFlat02Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-02.png?url"
 import fishFlat03Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-03.png?url"
@@ -79,8 +77,6 @@ export const DEEP_SEA_SCENE_ASSET_URLS = {
   shark_variant_02: sharkVariant02Url,
   shark_variant_03: sharkVariant03Url,
   shark_variant_04: sharkVariant04Url,
-  shark_pose_sheet: sharkPoseSheetUrl,
-  shark_variant_sheet: sharkVariantSheetUrl,
   fish_flat_01: fishFlat01Url,
   fish_flat_02: fishFlat02Url,
   fish_flat_03: fishFlat03Url,
