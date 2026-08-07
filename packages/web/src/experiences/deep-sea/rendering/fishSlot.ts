@@ -15,6 +15,12 @@
  * WeakMap keyed by the slot itself, so the public interface stays exactly
  * as it was (TrenchScene.ts only ever touches `.root` / `.aura` /
  * `.nameLabel` / `.reaction` / `.laneY` / the `last*` snapshot fields).
+ *
+ * Sprite-hydration vs. procedural: when a vendor sprite texture is provided,
+ * buildFishSpriteFromTexture replaces the entire procedural body (no tail,
+ * face, fins, or back-shade are drawn). Only aura, label, rank-stripe pill,
+ * and name remain procedural. This avoids double-drawing: the vendor sprite
+ * IS the body — no supplemental Graphics overlay.
  */
 
 import { Container, Graphics, Text, Sprite } from "pixi.js"
@@ -385,14 +391,21 @@ function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): 
 
   root.addChild(sprite)
 
+  // When using a sprite texture, do NOT draw procedural body parts (tail, body,
+  // fins, face, backShade, belly). The sprite IS the body; no overlay. Only keep
+  // procedural elements that sit above: aura (already done), rank stripe (empty
+  // until rank changes), name pill, name label. Tail/flank remain in the ensemble
+  // shape for type compatibility with buildFishEnsemble, but empty (never drawn).
+
   const tail = new Graphics()
   tail.label = "fishTail"
-  tail.position.set(-half.w, 0)
-  drawTailFin(tail, palette)
+  // NOTE: drawTailFin NOT called — sprite replaces entire procedural body.
   root.addChild(tail)
 
   const flankStripe = new Graphics()
   flankStripe.label = "fishFlankStripe"
+  // NOTE: flankStripe left empty until syncFishTransform draws rank-dependent
+  // fill (same logic as buildFishEnsemble, but sprite has replaced the body).
   root.addChild(flankStripe)
 
   const namePill = new Graphics()
