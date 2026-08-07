@@ -1,130 +1,106 @@
 ---
 project: source
 written: 2026-08-07
-reason: "Übergabe nach Session 4415e778 (Tiefsee-Fischrennen fertiggestellt, Maya-Flut abgeschlossen, visuelle Politur-Welle + Asset-Integration beider Szenen, Blüten-Battle-Fauna-Polish). Offen: Kulissen-Verdrahtung der Asset-Pyramide, Hasen-Optik, Design-Direktoren-Synthese."
+reason: "Übergabe nach Session f34706b0 (Design-Direktoren-Synthese, Pyramiden-Restfehler behoben, Backdrop nahtfrei neu gerendert, Hasen als Pixel-Sprites, Kletterer gezeichnet). Offen: Tiefsee-Sprite-Politur, Issues #1276/#1277."
 ---
 
-# Handoff — Razzoozle (Stand 2026-08-07, main = 2ee238d14)
+# Handoff — Razzoozle (Stand 2026-08-07 mittags, main = 7d54b9aed, gepusht)
 
 ## Rolle und Arbeitsweise (Owner-Direktiven, bindend)
 
-- **Fable orchestriert, codet nicht selbst.** Workflows + Mikro-WPs + Code-Vorabklärung.
-  Ausnahme: Merge-Konflikte, Contract-Autorschaft, Architektur.
-- **Lanes:** grok-build und minimax-code sind ab 2026-08-06 **feste Worker-Lanes in jeder
-  Welle** (Owner-Direktive „brauche bitte grok und minimax als worker … zukünftig",
-  Memory `feedback_lane_preference_grok_minimax`). Daneben: agy, codex, cursor,
-  orca (kimi-k3 / deepseek-v4-flash+pro), sonnet-worker.
-- **Orca-Free-Quota läuft am 28.08.2026 ab** — Owner will sie aufgebraucht sehen
-  (deepseek-v4-flash-free, deepseek-v4-pro-free). Restkontingent regelmäßig prüfen.
-- **Worker-Lanes planen nie** (Memory `feedback_no_planning_by_worker_lanes`) — Planung
-  durch GPT-/Opus-/Fable-Subagenten.
+- **Fable orchestriert, codet nicht selbst.** Ausnahmen: Merge-Konflikte, Contract-Autorschaft,
+  Architektur — und was der Owner ausdrücklich Fable zuweist (in dieser Session: die Hasen).
+- **Lanes:** grok-build und minimax-code sind feste Worker-Lanes in jeder Welle. Daneben:
+  agy, codex, cursor, orca (Free-Quota **läuft 28.08. ab**, soll aufgebraucht werden),
+  sonnet-worker. Worker-Lanes planen nie.
 - Beweisbild-Pflicht mit Nach-Crop · `claude-wp-verify` vor Merge · `git status` ist das
-  einzige Erfolgskriterium für Lane-Läufe · nie `pkill` · `CI=true` ist kein
-  Guard-Override · Worktree-Cleanup nur in agentenfreien Fenstern.
-- **Dev-Server nach jedem Beweisbild beenden** — in dieser Session liefen sechs
-  Vite-Instanzen stundenlang verwaist (Owner-Rüge). Ports mit
-  `ss -lptn "sport = :<port>"` ermitteln und gezielt beenden.
+  einzige Erfolgskriterium · nie `pkill` · `CI=true` ist kein Guard-Override ·
+  **Dev-Server nach jedem Beweisbild beenden** (Port via `ss -lptn "sport = :<port>"`).
 
-## Was auf main fertig ist
+## Was in dieser Session auf main kam
 
-**Tiefsee-Fischrennen (Modell B pur):** komplett — `experience_core`/`_core`-Modularisierung,
-Rust-Payload (`deep_sea_display.rs`, Emit über `status_emit.rs:288`, Wire-Tag `deepSea`),
-TrenchScene mit 9-Label-Contract, Fisch-Slots, Lanes, e2e-Helper. Politur: weicher
-Wasserverlauf, Licht-Shafts, Fels-Bezier, Meeresboden-Deko, Kelp/Korallen; Fische als
-Tropfenkörper mit Flossen/Auge/Kiemen/Rang-Streifen/Label-Pill.
-Asset-Pipeline: Registry + Loader (`fish`/`sharks`/`flora`/`terrain`/`decor`), Attach-
-Verdrahtung mit `assets`/`loadAssets`, `sharkView.ts` (Patrouille + Angriffszug).
+**Design-Direktoren-Synthese** (`docs/design/pyramid-polish-spec.md`, bindend). Cross-Review
+der drei Entwürfe durch grok, minimax und Qwen. Der entscheidende Befund kam aus der eigenen
+Bildanalyse: seit `af212113c` liefert der Backdrop Himmel, Wolken, Dschungel, Wiese und die
+komplette Pyramide. Die Streitfrage der drei Entwürfe („25 oder 17 oder 42 Vegetationsmotive")
+war damit gegenstandslos — **das richtige Budget ist 0**, die Layer werden abgeschaltet statt
+umsortiert. Alle Hex-Vorschläge verworfen; `pyramidPalette.ts` hat 14 semantische Kanäle.
 
-**Maya-Pyramide:** Flut von 53 WPs abgeschlossen (Issues #1223–#1275 geschlossen).
-Politur: Steinfugen, Verwitterung, Moos, Mitteltreppe, Gold-Glanz, Jungle-Baumreihen,
-Boden-Streuung, Himmel-Verlauf, Wolkenbänke, Sonnen-Halos. Verdrahtung: Attach lädt
-Assets fehler-tolerant, Scene reicht durch, `climberSlots` rendert über `ClimberView`,
-Atmosphären-Controller gemountet, Figuren-Mapping, Jungle-Sprite-Hydration, Registry um
-13 Vendor-Motive erweitert.
+**Pyramide vollständig.** Alle fünf gemeldeten Restfehler plus ein sechster (drei blassgrüne
+Geister-Ovale) sind weg: ungeschnittenes Glyph-Sheet, doppelte Wiese, blasse Ränder,
+Nahtkanten, Streuvegetation. Backdrop nahtfrei aus der Quell-SVG neu gerendert
+(`rsvg-convert -w 1920 -h 1920`, Crop y=700..1780) mit **Generator-Skript**
+`scripts/build-pyramid-backdrop.sh` — vorher existierte keines, die Erzeugung stand nur als
+Prosa in `LICENSE-SOURCES.md`. `frame-map.md` neu vermessen: Symmetrieachse 51,2 %, Basis
+82,2 %, Tempelplattform 25,5 %, Dach 11,0 %, **sieben** Stufenkanten statt acht.
+`stepMath.ts` nachgezogen.
 
-**Blüten-Battle-Fauna-Polish:** drei Hasen dauerhaft sichtbar, hüpfend, vor dem Zaun
-(Wetter-Layer, Y-Band aus `FENCE_BOTTOM_Y_RATIO`); Eier-Spawnen per
-`EGGS_ENABLED = false` + Instanz-Flag `enableEggs` abgeschaltet, Mechanik vollständig
-erhalten. Schmetterlinge: **gestrichen** — es gab nie eine Implementierung, nur tote
-Konstanten (Owner: „ignorieren").
+**Kletterer gezeichnet statt Vendor-Sprite.** Drei Anläufe: erst Weiss-Keying, dann die echte
+Maskenhälfte des Sheets (`figur_climber_pose.right` bzw. `figur_chief_dancer.dark` — die
+Prosa in der frame-map, die von „zwei Tänzerposen" spricht, ist falsch). Beides scheiterte am
+Motiv selbst: eine Maya-Zeremonienfigur mit Ornamentlinien, gezeichnet für 768 px, ist bei
+44 px nicht darstellbar. Jetzt sechs geschlossene Vektorformen mit Ink-Kontur, 313 Zeilen
+Sprite-Pipeline entfernt. Sockel sitzt unter den Füssen.
 
-**Assets:** 56 Vecteezy-Motive auf main. Pyramide 13 PNGs (jungle/stone/clouds/fauna,
-1,7 MB), Tiefsee 43 Motive (fish/coral/kelp/rock/decor, 6,5 MB), je mit `frame-map.md`,
-LICENSE-SOURCES und sha256-Manifest. Dazu `vendor/structure/pyramid-scene-bg.png`
-(1920×1080, aus der lizenzierten Chichén-Itzá-SVG abgeleitet) mit ausgemessenen
-Koordinaten in `vendor/structure/frame-map.md`.
+**Hasen als Pixel-Sprites** (`GardenRabbitTextures.ts`, von Fable gezeichnet, zwei Anläufe).
+Der erste Versuch war eine Polygon-Silhouette — zu weich und zu detailliert. Der Owner will
+Klötzchen im Stil der Vögel. Jetzt ein 30×24-Zellenraster aus ganzzahligen Rechtecken,
+nearest-neighbour hochskaliert. Aus dem Vogel-PNG gemessen und übernommen: zwei flache
+Körperblöcke mit harter Naht, **keine Kontur**, reinschwarze Augen, ein gesättigter Akzent
+unter 2 % der Fläche, 13 Formen. Körper 46 logische px (Vögel: 36–54).
+**Mount auf `layer-fence`** — der einzige Layer, der beide Owner-Regeln erfüllt: vor dem Zaun,
+hinter den Pflanzen. `layer-weather` erfüllte nur die erste.
 
-Gates zuletzt grün: vitest 2338 passed, types Done, tokens:validate 0 Issues. Gepusht.
+## Was offen ist
 
-## Was offen ist (Priorität von oben)
-
-1. **Kulisse verdrahten (WP pybg-2, läuft bei sonnet-worker).** Die Asset-Pyramide ist
-   erzeugt, wird aber von der Szene nicht benutzt — die Szene malt weiter ihre eigene.
-   Owner-Frage dazu wörtlich: „wo ist die pyramide aus den assets?". Auftrag: Alias +
-   Loader-Feld (`sceneBackdrop`), Sprite formatfüllend im hintersten Layer, prozedurale
-   Painter für Himmel/Sonne/Jungle/Pyramide dann NICHT zusätzlich zeichnen, Kletterer über
-   `stepMath` auf die 8 gemessenen Stufenkanten setzen (35.0 / 39.4 / 44.0 / 48.8 / 54.4 /
-   60.8 / 68.1 / 74.3 % Höhe; X-Mitte 51.2 %; Basis 75.7 %). **Achtung Raster-Budget:**
-   `_core/svg-bake/configs.ts` skaliert unbekannte Aliase auf 512 px — genau daran sind die
-   Kletterer-Sprites zerbrochen; für den Hintergrund einen eigenen Eintrag setzen.
-2. **Hasen-Optik (WP flb-hase2, Neustart nötig).** Owner: „hasen sehen scheisse aus. bitte
-   mehr an den vögel orientieren, diese sind perfekt." Verhalten stimmt bereits; nur
-   `GardenRabbitTextures.ts` überarbeiten: kompakte lesbare Silhouette, kräftige Farbe mit
-   hellem Bauch, sichtbares Auge, sauberer Umriss, zwei klare Zustände wie der
-   Vogel-Flügelschlag, größer als bisher. Referenzbild:
-   `docs/handoff/` bzw. Crop der Vögel aus der Garden-Preview.
-3. **Design-Direktoren-Synthese.** Owner: „alle designdirektoren, sie sollen sich
-   gegenseitig hochpushen." Drei Spezifikationen liegen unter `docs/handoff/`
-   (agy, grok, minimax). Fable und Kimi K3 starben am Watchdog — neu ansetzen oder mit
-   dreien weitermachen. Danach Cross-Review-Runde (jeder kritisiert die anderen), daraus
-   eine verbindliche Spec bauen und umsetzen lassen.
-   **Konsens der drei:** Vegetation von ~35 auf 20–25 Motive reduzieren, Größen
-   vereinheitlichen (springen aktuell 30–200 px), Bildmitte der Pyramide vorbehalten,
-   Kletterer mit erkennbaren Gliedmaßen + Sockel/Schatten, Himmel-Artefakte weg.
-   **Achtung:** Alle drei schlagen harte Hex-Farben vor (#E63946, #457B9D, #FF6B6B) —
-   das verstößt gegen die Token-Regel und würde `tokens:validate` brechen. In der Synthese
-   auf Palette-Token umschreiben.
-4. **Nahtkanten im Hintergrundbild.** Bei ~11 % und ~89 % der Breite laufen sichtbare
-   senkrechte Kanten durchs Bild (Verbreiterung durch Ansetzen von Randstreifen).
-   Besserer Weg: SVG mit Breite 1920 rendern (ergibt 1920×1920) und den passenden
-   1080-Streifen herausschneiden — keine Nähte, Pyramide unverzerrt. Danach die
-   frame-map-Werte neu erheben.
-5. **Deep-Sea-Restarbeiten:** Sprite-Hydration in `trenchLayers.ts` und `fishSlot.ts`
-   (Loader liefert bereits alle Gruppen), `sharkView` in `TrenchScene` einhängen
-   (Andockpunkt: `TrenchScene.ts` Reaktions-Edge bei `lastCorrect === false`),
-   Presenter-HUD, Player-Mini fürs Handy, e2e-Helper + Spec.
-6. **Backlog-Issues:** #1276 (Politur-Sammlung: laneX-Clamp, Label-Überlappungen bei 30
-   Fischen, Fisch-Sheet-Split, sqrt-Konstante, e2e-Helper-Extraktion, Pill-Breite aus
-   Textmetriken), #1277 (Eigenteam-Auflösung für PyramidPlayerStatus, Rust-seitig).
+1. **Tiefsee-Sprite-Politur** (Branch `integ/deep-sea`, NICHT auf main). Die Kette ist
+   verdrahtet und geprüft — `void assets` weg, Adapter alias-sortiert, Fisch pro `playerId`
+   deterministisch, sharkView eingehängt, beide Empfänger erzeugen echte Sprites. Drei
+   Restfehler aus dem Beweisbild, bei `wk-fish` in Arbeit:
+   - Die **prozedurale Schwanzflosse** wird zusätzlich zum Sprite gezeichnet (oranger
+     Doppelkeil vor jedem Fisch) — dasselbe Doppelungsmuster wie der Pyramiden-Vordergrund.
+   - `fish_*`-Alias mit **eigenem Hintergrund** (türkises Kreis-Badge statt freigestelltem Fisch).
+   - Noch ein **ungeschnittenes Sheet** (neun Clownfische im Raster).
+   Auftrag: alle 18 verbleibenden `fish_*`-Aliase einzeln auf beide Fehlerbilder prüfen.
+2. **Deep-Sea-Rest:** Presenter-HUD, Player-Mini fürs Handy, e2e-Helper + Spec. Vorbilder
+   stehen in `docs/design/deep-sea-sprite-hydration-contract.md` §C/§D.
+3. **Issues #1276** (Politur-Sammlung: laneX-Clamp, Label-Überlappungen bei 30 Fischen,
+   Fisch-Sheet-Split, e2e-Helper-Extraktion) und **#1277** (Eigenteam-Auflösung für
+   PyramidPlayerStatus, Rust-seitig). Für #1277 ist Option (a) die kleinere: `teamId` additiv
+   auf `SUCCESS_RECONNECT.player`, dem FLB-Präzedenzfall folgend (`experience.rs:545`).
+4. **Zwei gerettete Commits** liegen als `refs/rescued/*` im Repo, beide nicht auf main:
+   `wt-2081520` löscht 45 Zeilen tote `flowerBattle.reveal.*`-i18n-Keys (die es im main noch
+   gibt — sieht brauchbar aus), `wt-2185375` ist ein Merge von `feat/flb-skeleton-swap`
+   (27 Dateien Rust + Protokoll). Owner nach beiden fragen.
 
 ## Fallstricke aus dieser Session
 
-- **Session-API-Fehler reißen alle Subagenten gleichzeitig mit.** Zweimal passiert: vier
-  bzw. vier Agenten starben zeitgleich am Watchdog, ohne Commit. In-harness-Lanes
-  (`sonnet-worker` mit `isolation: worktree`) überleben zuverlässiger als externe
-  CLI-Lanes. Nach solchen Ausfällen immer erst `git log main..<branch>` prüfen — meist
-  ist nichts zu retten, aber auch nichts kaputt.
-- **Worker leaken in den Haupt-Tree.** Ein WP schrieb Änderungen uncommitted nach
-  `/nvmetank1/projects/Razzoozle/source` statt in seinen Worktree. `git status` im
-  Haupt-Tree nach jedem Report prüfen.
-- **Parallel gebaute Pakete passen nicht zusammen.** Registry, Loader und Renderer waren
-  einzeln grün getestet — aber der Loader legte Texturen in eine Gruppe, während der
-  Renderer benannte Felder erwartete. Sprites wären nie erschienen. Nach jeder
-  Asset-Welle die ganze Kette per grep durchgehen: Registry → Loader → Layer → Sprite.
-- **Frame-Koordinaten und Raster-Budget müssen zusammenpassen.** Die Figuren-Frames sind
-  für 768 px definiert, das Budget skalierte auf 512 — Ergebnis waren unkenntliche
-  Farbklötze.
-- **Merge-Konflikte durch veraltete Basis.** Mehrere Fix-Worker bauten gegen
-  `origin/main` statt gegen den lokalen `main` und lieferten Änderungen, die bereits
-  gemergt waren. Im Dispatch-Prompt immer explizit sagen, gegen welche Basis zu arbeiten
-  ist.
-- **rtk kürzt auch Redirect-Ausgaben.** Review-Diffs immer mit
-  `rtk proxy bash -c '{ … } > datei'` bauen und mit `grep -c truncated` prüfen.
+- **Der GitNexus-Block in AGENTS.md sabotiert die Worktree-Pflicht.** Er schreibt
+  `gitnexus_impact` vor jedem Symbol-Edit vor, aber der MCP-Server kann Repos unter
+  Worktree-Pfaden nicht auflösen. MiniMax ist zweimal daran gescheitert. Seither steht in
+  jedem Dispatch-Prompt ein ausdrückliches GitNexus-Verbot. Wenn der Block bleiben soll,
+  gehören die MUST-Regeln auf „im Haupt-Checkout" eingeschränkt.
+- **`claude-wp-verify` meldet durchgehend `rogue-merge-detected`** — Fehlalarm. Die gemeldete
+  Commit-Liste ist bei allen Branches identisch und entspricht dem Vorsprung des lokalen
+  `main` gegenüber `origin/main`. Die drei Kernpunkte (echte Commits, erwartete Dateien, kein
+  Leak) deshalb manuell prüfen.
+- **Push geht nach `origin` (Gitea), nicht nach `github`.** GitHub ist ein Mirror mit eigenem
+  Commit und liegt 656 Commits zurück; ein Push dorthin wird abgelehnt.
+- **Worker leaken weiter in den Haupt-Tree.** Ein gescheiterter Lauf liess `ClimberView.ts`
+  uncommitted plus eine `.backup`-Datei liegen. Nach jedem Report `git status` prüfen.
+- **Stille Doppelbedeutungen fallen erst auf, wenn eine Liste gefüllt wird.**
+  `missingAliases` im Deep-Sea-Loader hiess mal „alle fehlenden", mal „die fehlenden
+  Pflichtaliase" — unsichtbar, solange `DEEP_SEA_SCENE_REQUIRED_ALIASES` leer war.
+- **Vendor-Sheets enthalten oft zwei Varianten** (Positiv und Negativ/Maske) oder mehrere
+  Motive. Ungeschnitten gemountet ergeben sie weisse Kästchen, türkise Blöcke oder
+  Strichgerippe. Vor dem Einsatz jedes Sheet-PNG **ansehen**, nicht der frame-map-Prosa
+  vertrauen — sie war an zwei Stellen nachweislich falsch.
+- **rtk kürzt auch Redirect-Ausgaben.** Diffs via `rtk proxy bash -c '{ … } > datei'` bauen
+  und mit `grep -c truncated` prüfen.
 
 ## Referenzen
 
-- Design (bindend): `docs/design/tiefsee-fischrennen-design.md`, `docs/design/pyramid-maya-design.md`
-- Politur-Vorgaben: `docs/design/visual-polish-wps.md` (enthält die Asset-Direktive)
-- Verdrahtungs-Contract: `docs/design/pyramid-wiring-contract.md`
-- Design-Direktoren-Specs: `docs/handoff/pyramid-polish-spec-{agy,grok,minimax}.md`
-- WP-Manifest der Maya-Flut: `docs/design/pyramid-wps/flood-manifest.md`
+- Bindende Spec: `docs/design/pyramid-polish-spec.md`
+- Contract: `docs/design/deep-sea-sprite-hydration-contract.md`
+- Design: `docs/design/pyramid-maya-design.md`, `docs/design/tiefsee-fischrennen-design.md`
+- Quellenmaterial (überholt): `docs/handoff/pyramid-polish-spec-{agy,grok,minimax}.md`
