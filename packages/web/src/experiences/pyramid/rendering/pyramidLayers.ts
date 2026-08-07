@@ -24,8 +24,9 @@
  * children" — when present it REPLACES the sky/sun/jungle-hill/pyramid-body
  * painters' output (see `createPyramidLayers`) instead of layering on top,
  * because those painters draw the same subject matter (sky, pyramid) the
- * backdrop already renders. Glyph decor and jungle sprite overlays keep the
- * additive hydration idiom unchanged.
+ * backdrop already renders. When active, procedural layers that would double
+ * the baked backdrop content (glyph-decor, jungle-foreground) are also
+ * disabled, and their sprite hydration is skipped (pyrpol-1).
  */
 
 import { Container, Graphics, Sprite, Texture } from "pixi.js"
@@ -333,8 +334,7 @@ export interface PyramidLayerAssets {
    * entirely by `createPyramidLayers` so the two never overlap. Missing or
    * zero-sized texture keeps the fully procedural scene exactly as before —
    * Sprite-mit-prozeduralem-Fallback-Idiom, same contract as `glyphMotif`.
-   * Glyph decor, jungle sprite overlays, and jungle foreground stay
-   * procedural either way (not part of the baked backdrop).
+   * Glyph decor and jungle foreground are also disabled when active (pyrpol-1).
    */
   sceneBackdrop?: Texture
 }
@@ -420,23 +420,32 @@ export function createPyramidLayers(
   const pyramid = backdropActive
     ? createEmptyLayer("layer-pyramid")
     : buildPyramidLayer(palette, stepCount)
-  const glyphDecor = buildGlyphDecorLayer(palette)
-  hydrateGlyphDecorSprite(glyphDecor, assets?.glyphMotif)
+  const glyphDecor = backdropActive
+    ? createEmptyLayer("layer-glyph-decor")
+    : buildGlyphDecorLayer(palette)
+  if (!backdropActive) {
+    hydrateGlyphDecorSprite(glyphDecor, assets?.glyphMotif)
+  }
   const teamClimbers = buildTeamClimbersLayer()
-  const jungleForeground = buildJungleForegroundLayer(palette)
+  const jungleForeground = backdropActive
+    ? createEmptyLayer("layer-jungle-foreground")
+    : buildJungleForegroundLayer(palette)
   const particles = buildParticlesLayer()
   const presenterHud = buildPresenterHudLayer()
 
   // Mount jungle sprite overlays when assets are provided (pyr-p5-pysprite-1).
   // Procedural silhouettes stay byte-identical when assets are missing.
-  hydrateJungleFarSpriteLayer(jungleFar, assets?.palmTrees, assets?.treesGrass)
-  hydrateJungleMidSpriteLayer(jungleMid, assets?.palmTrees, assets?.treesGrass, assets?.bushes)
-  hydrateJungleForegroundSpriteLayer(
-    jungleForeground,
-    assets?.bushes,
-    assets?.monsteraLeaves,
-    assets?.lianaCurtain,
-  )
+  // Skip hydration when backdrop is active to avoid doubling vegetation (pyrpol-1).
+  if (!backdropActive) {
+    hydrateJungleFarSpriteLayer(jungleFar, assets?.palmTrees, assets?.treesGrass)
+    hydrateJungleMidSpriteLayer(jungleMid, assets?.palmTrees, assets?.treesGrass, assets?.bushes)
+    hydrateJungleForegroundSpriteLayer(
+      jungleForeground,
+      assets?.bushes,
+      assets?.monsteraLeaves,
+      assets?.lianaCurtain,
+    )
+  }
 
   return {
     sky,

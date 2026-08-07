@@ -48,12 +48,14 @@ function makeAtmosphereOptions(overrides: Record<string, unknown> = {}) {
   const skyLife = new Container()
   const skyLifeForeground = new Container()
   const weather = new Container()
+  const fence = new Container()
   const grass = new Container()
   return {
     skyLife,
     skyLifeForeground,
     ambient,
     weather,
+    fence,
     grass,
     palette: TEST_PALETTE,
     quality: "high" as const,
@@ -78,18 +80,21 @@ describe("createGardenAtmosphere", () => {
     a.destroy()
   })
 
-  // Owner: "hasen immer vor dem zaun" — rabbits mount on the weather
-  // layer (which renders AFTER layer-fence in LAYER_LABELS), never on
-  // the grass layer that sits behind fence and trees.
-  it("mounts rabbits on the weather (in-front-of-fence) layer", () => {
+  // Two owner rules apply at once: "hasen immer vor dem zaun" and "hasen
+  // müssen hinter den pflanzen sein". Only `layer-fence` satisfies both —
+  // added after the pickets, but an earlier layer than soil-plots and
+  // flower-teams. `grass` would put them behind the fence, `weather` in
+  // front of the plants.
+  it("mounts rabbits on the fence layer (in front of pickets, behind plants)", () => {
     const opts = makeAtmosphereOptions()
     const a = createGardenAtmosphere(opts)
     const isRabbit = (c: { label?: unknown }): boolean =>
       typeof c.label === "string" && c.label.startsWith("rabbit-")
-    expect(opts.weather.children.filter(isRabbit).length).toBe(3)
+    expect(opts.fence.children.filter(isRabbit).length).toBe(3)
     expect(opts.grass.children.filter(isRabbit).length).toBe(0)
-    a.destroy()
     expect(opts.weather.children.filter(isRabbit).length).toBe(0)
+    a.destroy()
+    expect(opts.fence.children.filter(isRabbit).length).toBe(0)
   })
 
   it("update(0) is a no-op (no exceptions, no allocation)", () => {

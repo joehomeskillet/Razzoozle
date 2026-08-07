@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest"
-import { Container, Sprite, Text, Texture } from "pixi.js"
+import { Container, Graphics, Text, Texture } from "pixi.js"
 import type { ThemeColorResolver } from "../../../_core/color/resolveThemeColor"
 import { createClimberSlots } from "../climberSlots"
 import type { PyramidPalette } from "../pyramidPalette"
@@ -200,13 +200,15 @@ describe("climberSlots", () => {
     ) as Text
     const symbol = slot.container.children.find(
       (c) => c.label === "climber-symbol",
-    ) as Text
+    ) as Graphics
 
     expect(label.text).toBe("Team A")
-    expect(symbol.text.length).toBeGreaterThan(0)
+    // Symbol is a vector shape (triangle/diamond/circle/square), not a Text
+    // glyph — avoids Canvas Tofu-Kästchen risk (Design §5, WP pyrpol-2).
+    expect(symbol).toBeInstanceOf(Graphics)
   })
 
-  it("passes the fourth optional sheets parameter through to ClimberView (sprite over placeholder)", () => {
+  it("passes the fourth optional sheets parameter through to ClimberView (accepted, no vendor sprite rendered)", () => {
     const sheet = new Texture({ source: Texture.WHITE.source })
     const manager = createClimberSlots(parent, mockPalette, fakeResolver, {
       figur_climber_pose: sheet,
@@ -220,11 +222,15 @@ describe("climberSlots", () => {
       (c) => c.label === "climber-figure",
     ) as any
 
+    // pyrpol-6: the figure is drawn as vector shapes regardless of sheets —
+    // the 768px vendor motif can't survive a 44px figure.
     const sprite = figure.children.find((c: any) => c.label === "climber-sprite")
-    expect(sprite).toBeInstanceOf(Sprite)
+    const body = figure.children.find((c: any) => c.label === "climber-body")
+    expect(sprite).toBeUndefined()
+    expect(body.visible).toBe(true)
   })
 
-  it("without sheets keeps ClimberView's own Graphics placeholder (no bespoke ellipse painting)", () => {
+  it("without sheets keeps ClimberView's own vector-drawn figure (no bespoke ellipse painting)", () => {
     const manager = createClimberSlots(parent, mockPalette, fakeResolver)
 
     manager.reconcile([{ teamId: "team-1", name: "Team A" }])

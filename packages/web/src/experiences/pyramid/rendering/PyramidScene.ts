@@ -180,6 +180,7 @@ export function createPyramidScene(
     quality: "high", // default quality; could be made configurable
     reducedMotion,
     stepCount: 0, // will be updated on first snapshot
+    useBackdropStepMath,
   })
 
   let lastTeamIds: string[] = []
@@ -258,6 +259,7 @@ export function createPyramidScene(
           quality: "high",
           reducedMotion,
           stepCount,
+          useBackdropStepMath,
         })
 
         lastStepCount = stepCount

@@ -1,10 +1,13 @@
 /**
- * ClimberView — sprite-with-fallback + team-tint + pose frame switch (pyr-p5-d).
- * Without sheet textures the Graphics placeholder stays (tests green sans assets).
+ * ClimberView — vector-drawn figure ensemble + team base marker + pose
+ * transform (pyr-p5-d, redrawn pyrpol-6 — `docs/design/pyramid-polish-spec.md`
+ * §5). The figure is closed team-tinted shapes (head/torso/arms/legs), not a
+ * vendor sprite — `sheets` is accepted on the options type for source
+ * compatibility with `climberSlots.ts` but no longer consulted.
  */
 
 import { describe, it, expect } from "vitest"
-import { Container, Graphics, Sprite, Text, Texture } from "pixi.js"
+import { Container, Graphics, Text, Texture } from "pixi.js"
 
 import { ClimberView } from "../ClimberView"
 import {
@@ -22,7 +25,7 @@ function findByLabel(root: Container, label: string): Container | undefined {
 }
 
 describe("ClimberView", () => {
-  it("builds contract children: climber-figure, climber-label, climber-symbol, climber-marker", () => {
+  it("builds contract children: shadow, team-base, figure, label, symbol, marker", () => {
     const view = new ClimberView({
       teamTint: TEAM_RED,
       teamName: "Team A",
@@ -30,15 +33,18 @@ describe("ClimberView", () => {
       ink: INK,
     })
 
+    expect(findByLabel(view.root, "climber-shadow")).toBeInstanceOf(Graphics)
+    expect(findByLabel(view.root, "climber-team-base")).toBeInstanceOf(Graphics)
     expect(findByLabel(view.root, "climber-figure")).toBeDefined()
     expect(findByLabel(view.root, "climber-label")).toBeDefined()
-    expect(findByLabel(view.root, "climber-symbol")).toBeDefined()
+    expect(findByLabel(view.root, "climber-symbol")).toBeInstanceOf(Graphics)
     expect(findByLabel(view.root, "climber-marker")).toBeDefined()
 
     const label = findByLabel(view.root, "climber-label") as Text
     expect(label.text).toBe("Team A")
-    const symbol = findByLabel(view.root, "climber-symbol") as Text
-    expect(symbol.text).toBe("▲")
+
+    const teamBase = findByLabel(view.root, "climber-team-base") as Graphics
+    expect(teamBase.fillStyle.color).toBe(TEAM_RED)
 
     const marker = findByLabel(view.root, "climber-marker")!
     expect(marker.visible).toBe(false)
@@ -46,31 +52,9 @@ describe("ClimberView", () => {
     view.destroy()
   })
 
-  it("keeps Graphics placeholder when no sheet textures are loaded", () => {
-    const view = new ClimberView({
-      teamTint: TEAM_RED,
-      teamName: "Team A",
-      teamSymbol: "▲",
-      ink: INK,
-    })
-
-    const figure = findByLabel(view.root, "climber-figure")!
-    const body = figure.children.find((c) => c.label === "climber-body")
-    const head = figure.children.find((c) => c.label === "climber-head")
-    const sprite = figure.children.find((c) => c.label === "climber-sprite")
-
-    expect(body).toBeInstanceOf(Graphics)
-    expect(head).toBeInstanceOf(Graphics)
-    expect(body!.visible).toBe(true)
-    expect(head!.visible).toBe(true)
-    expect(sprite).toBeUndefined()
-
-    view.destroy()
-  })
-
-  it("shows tinted sprite and hides placeholder when sheets are provided", () => {
+  it("draws the figure as team-tinted head + body shapes, sheets or not (pyrpol-6)", () => {
     const sheet = new Texture({ source: Texture.WHITE.source })
-    const view = new ClimberView({
+    const withSheets = new ClimberView({
       teamTint: TEAM_BLUE,
       teamName: "Team B",
       teamSymbol: "●",
@@ -81,19 +65,29 @@ describe("ClimberView", () => {
         figur_rain_dancer: sheet,
       },
     })
+    const withoutSheets = new ClimberView({
+      teamTint: TEAM_BLUE,
+      teamName: "Team B",
+      teamSymbol: "●",
+      ink: INK,
+    })
 
-    const figure = findByLabel(view.root, "climber-figure")!
-    const body = figure.children.find((c) => c.label === "climber-body")!
-    const head = figure.children.find((c) => c.label === "climber-head")!
-    const sprite = figure.children.find((c) => c.label === "climber-sprite") as Sprite
+    for (const view of [withSheets, withoutSheets]) {
+      const figure = findByLabel(view.root, "climber-figure")!
+      const body = figure.children.find((c) => c.label === "climber-body") as Graphics
+      const head = figure.children.find((c) => c.label === "climber-head") as Graphics
+      const sprite = figure.children.find((c) => c.label === "climber-sprite")
 
-    expect(sprite).toBeInstanceOf(Sprite)
-    expect(sprite.tint).toBe(TEAM_BLUE)
-    expect(sprite.visible).toBe(true)
-    expect(body.visible).toBe(false)
-    expect(head.visible).toBe(false)
-
-    view.destroy()
+      expect(body).toBeInstanceOf(Graphics)
+      expect(head).toBeInstanceOf(Graphics)
+      expect(body.visible).toBe(true)
+      expect(head.visible).toBe(true)
+      expect(body.fillStyle.color).toBe(TEAM_BLUE)
+      // No vendor sprite — the 768px vendor motif can't survive a 44px
+      // figure (pyrpol-6); the figure is drawn directly instead.
+      expect(sprite).toBeUndefined()
+      view.destroy()
+    }
   })
 
   it("setPose switches pose without owning a state machine (caller-driven)", () => {
@@ -121,24 +115,35 @@ describe("ClimberView", () => {
     view.destroy()
   })
 
-  it("setTeamTint updates sprite tint (team-* channel, never palette)", () => {
-    const sheet = new Texture({ source: Texture.WHITE.source })
+  it("setTeamTint updates both the figure fill and the team base fill (team-* channel, never palette)", () => {
     const view = new ClimberView({
       teamTint: TEAM_RED,
       teamName: "Team A",
       teamSymbol: "▲",
       ink: INK,
-      sheets: {
-        figur_climber_pose: sheet,
-        figur_chief_dancer: sheet,
-        figur_rain_dancer: sheet,
-      },
     })
 
     view.setTeamTint(TEAM_BLUE)
     const figure = findByLabel(view.root, "climber-figure")!
-    const sprite = figure.children.find((c) => c.label === "climber-sprite") as Sprite
-    expect(sprite.tint).toBe(TEAM_BLUE)
+    const body = figure.children.find((c) => c.label === "climber-body") as Graphics
+    const teamBase = findByLabel(view.root, "climber-team-base") as Graphics
+    expect(body.fillStyle.color).toBe(TEAM_BLUE)
+    expect(teamBase.fillStyle.color).toBe(TEAM_BLUE)
+
+    view.destroy()
+  })
+
+  it("setTeamSymbol redraws the vector shape without throwing", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+    })
+
+    const symbol = findByLabel(view.root, "climber-symbol") as Graphics
+    expect(() => view.setTeamSymbol("■")).not.toThrow()
+    expect(symbol.fillStyle.color).toBe(INK)
 
     view.destroy()
   })
@@ -172,7 +177,7 @@ describe("ClimberView", () => {
   })
 })
 
-describe("climber-figure-aliases (frame-map.md verbatim)", () => {
+describe("climber-figure-aliases (frame-map.md regions + mask flags)", () => {
   it("maps every ClimberPose to a frame-map region (no PNG re-crop)", () => {
     const poses = ["idle", "ready", "climb", "rest", "cheer", "final"] as const
     for (const pose of poses) {
@@ -181,8 +186,13 @@ describe("climber-figure-aliases (frame-map.md verbatim)", () => {
       expect(ref.frame.w).toBeGreaterThan(0)
       expect(ref.frame.h).toBeGreaterThan(0)
     }
+    // idle/ready/climb share the one climber_pose mask half (Design §5
+    // follow-up) — the left (line-art) half is unused.
     expect(CLIMBER_POSE_FRAME_MAP.idle.frame).toEqual(
-      FIGURE_SHEET_FRAMES.figur_climber_pose.left,
+      FIGURE_SHEET_FRAMES.figur_climber_pose.right,
+    )
+    expect(CLIMBER_POSE_FRAME_MAP.ready.frame).toEqual(
+      FIGURE_SHEET_FRAMES.figur_climber_pose.right,
     )
     expect(CLIMBER_POSE_FRAME_MAP.climb.frame).toEqual(
       FIGURE_SHEET_FRAMES.figur_climber_pose.right,
@@ -190,9 +200,22 @@ describe("climber-figure-aliases (frame-map.md verbatim)", () => {
     expect(CLIMBER_POSE_FRAME_MAP.rest.frame).toEqual(
       FIGURE_SHEET_FRAMES.figur_rain_dancer.main,
     )
+    // cheer/final use the chief-dancer mask half (`dark`), not `light`.
     expect(CLIMBER_POSE_FRAME_MAP.cheer.frame).toEqual(
-      FIGURE_SHEET_FRAMES.figur_chief_dancer.light,
+      FIGURE_SHEET_FRAMES.figur_chief_dancer.dark,
     )
+    expect(CLIMBER_POSE_FRAME_MAP.final.frame).toEqual(
+      FIGURE_SHEET_FRAMES.figur_chief_dancer.dark,
+    )
+  })
+
+  it("flags mask frames correctly — only rest has no usable mask", () => {
+    expect(CLIMBER_POSE_FRAME_MAP.idle.isMask).toBe(true)
+    expect(CLIMBER_POSE_FRAME_MAP.ready.isMask).toBe(true)
+    expect(CLIMBER_POSE_FRAME_MAP.climb.isMask).toBe(true)
+    expect(CLIMBER_POSE_FRAME_MAP.cheer.isMask).toBe(true)
+    expect(CLIMBER_POSE_FRAME_MAP.final.isMask).toBe(true)
+    expect(CLIMBER_POSE_FRAME_MAP.rest.isMask).toBe(false)
   })
 
   it("createClimberPoseTexture builds a Pixi Rectangle frame on the sheet source", () => {

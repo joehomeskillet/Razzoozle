@@ -1,35 +1,113 @@
 /**
- * ClimberView — team-tinted climber figure ensemble (pyr-p5-d / Contract §7).
+ * ClimberView — climber figure ensemble with team marker (pyr-p5-d / Contract
+ * §7; redrawn pyrpol-6 as a vector cartoon figure).
  *
- * White-alpha sheet frames + `sprite.tint` from a caller-resolved `--team-*`
- * color (never palette fill channels — Grün-Token-Falle). Pose switches are
- * caller-driven (P3-C edge triggers); this view has no state machine.
+ * The vendor sheets (`figur_*` sprites) draw a Maya ceremonial figure with
+ * fine garment ornament, feathers and jewelry — detail that was authored for
+ * a 768px frame and cannot survive a 44px on-screen height, no matter which
+ * half of the sheet is keyed or tinted (pyrpol-2 + its follow-up tried both
+ * directions). The figure is instead drawn directly as a handful of closed,
+ * team-tinted shapes — head, torso, two arms, two legs — with a dark ink
+ * contour, matching the flat-cartoon idiom of the backdrop (Design §1: flat
+ * fills, dark edge contour, no gradients, no pixel art). `sheets` stays on
+ * `ClimberViewOptions` for source compatibility with `climberSlots.ts`'s
+ * asset-loader plumbing but is no longer consulted for rendering.
  *
- * Sprite-with-fallback: without loaded sheet textures the Graphics
- * placeholder (ellipse body+head) stays visible — tests green without assets.
- * Pattern: DummyPlantView / GardenLocustController tint idiom.
+ * Team affiliation also gets a small, deliberately understated colored base
+ * ellipse at the figure's feet (never a caller-resolved `--team-*` color, but
+ * never the palette fill channels either — Grün-Token-Falle) plus a ground
+ * shadow so the figure reads as standing on the step. Stack order, top to
+ * bottom: team symbol, name label, figure, team base, shadow — the figure's
+ * feet sit exactly at the shared y = 0 baseline the base and shadow anchor
+ * below (pyrpol-6: previously derived from sprite crop metadata, which left
+ * the base floating mid-figure instead of under the feet).
+ *
+ * Pose switches are caller-driven (P3-C edge triggers); this view has no
+ * state machine — `POSE_CONFIG` only supplies a rotation/scale/offset
+ * transform applied to the whole figure container.
  */
 
-import { Container, Graphics, Sprite, Text, Texture } from "pixi.js"
-import type { TextStyleOptions } from "pixi.js"
+import { Container, Graphics, Text } from "pixi.js"
+import type { TextStyleOptions, Texture } from "pixi.js"
 
-import {
-  CLIMBER_POSE_FRAME_MAP,
-  createClimberPoseTexture,
-  type PyramidFigureAssetAlias,
-} from "../assets/climber-figure-aliases"
+import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
 import type { ClimberPose } from "./climberSlots"
 
-const BODY_RX = 18
-const BODY_RY = 28
-const HEAD_RX = 14
-const HEAD_RY = 16
-const LABEL_Y = -(BODY_RY + HEAD_RY + 12)
-const SYMBOL_Y = LABEL_Y - 18
-const MARKER_OFFSET_Y = -(BODY_RY + HEAD_RY + 22)
-const MARKER_R = 11
-/** On-screen figure height (sheet frames are ~768px tall). */
-const FIGURE_DISPLAY_HEIGHT = 72
+/** On-screen figure height, head top to feet baseline (Design §5). */
+const FIGURE_DISPLAY_HEIGHT = 44
+
+/** Dark contour width on every figure shape (Design §1 — flat cartoon, dark edge kontur). */
+const FIGURE_STROKE_WIDTH = 2
+
+/** Head — a single circle at the top of the figure box. */
+const HEAD_R = 6
+const HEAD_TOP_Y = -FIGURE_DISPLAY_HEIGHT
+const HEAD_CENTER_Y = HEAD_TOP_Y + HEAD_R
+
+/** Torso — a rounded rect, overlapping the head by 1px so there's no seam. */
+const TORSO_WIDTH = 16
+const TORSO_HEIGHT = 17
+const TORSO_RADIUS = 4
+const TORSO_TOP_Y = HEAD_CENTER_Y + HEAD_R - 1
+const TORSO_BOTTOM_Y = TORSO_TOP_Y + TORSO_HEIGHT
+
+/**
+ * Legs — two rounded rects reaching exactly to the feet baseline (y = 0),
+ * the shared anchor the team base and shadow sit below.
+ */
+const LEG_WIDTH = 5.5
+const LEG_HEIGHT = 17
+const LEG_GAP = 3
+const LEG_RADIUS = 2
+const LEG_TOP_Y = TORSO_BOTTOM_Y - 1
+
+/** Arms — two rounded rects flush against the torso's sides. */
+const ARM_WIDTH = 4.5
+const ARM_HEIGHT = 15
+const ARM_RADIUS = 2
+const ARM_TOP_Y = TORSO_TOP_Y + 2
+
+/**
+ * Label/symbol/marker vertical stack, anchored off the figure height — the
+ * figure is the primary element, these are secondary and must clear its top
+ * without overlapping each other (pyrpol-2 follow-up).
+ */
+const LABEL_Y = -(FIGURE_DISPLAY_HEIGHT + 6)
+const LABEL_BLOCK_HEIGHT = 18
+const SYMBOL_GAP = 4
+const SYMBOL_Y = LABEL_Y - LABEL_BLOCK_HEIGHT - SYMBOL_GAP
+const MARKER_R = 9
+// SYMBOL_SIZE (10, below) + MARKER_R + a few px of clearance.
+const MARKER_OFFSET_Y = SYMBOL_Y - 22
+
+/** Ground shadow ellipse — anchors the figure to the step instead of floating. */
+const SHADOW_RX = 16
+const SHADOW_RY = 4
+const SHADOW_OFFSET_Y = 3
+
+/**
+ * Team-color base ellipse (Design §5 — team marker at the figure's feet).
+ * Deliberately understated: the figure itself now carries the team tint, so
+ * the base only needs to read as a ground anchor, not compete with it. Sits
+ * just below the feet baseline (y = 0), above the shadow.
+ */
+const TEAM_BASE_RX = 9
+const TEAM_BASE_RY = 2.5
+const TEAM_BASE_OFFSET_Y = 1
+
+/**
+ * Team symbol drawn as a vector shape (triangle/diamond/circle/square),
+ * same idiom as `AnswerButton`'s `ShapeIcon` — avoids Canvas Tofu-Kästchen
+ * risk from `▲ ◆ ● ■` glyphs in an unloaded font (Design §5). Sized as
+ * secondary decoration, well under the figure height.
+ */
+const SYMBOL_SIZE = 10
+const SYMBOL_GLYPH_SHAPE: Record<string, number> = {
+  "▲": 0,
+  "◆": 1,
+  "●": 2,
+  "■": 3,
+}
 
 type PoseConfig = {
   rotation: number
@@ -48,14 +126,11 @@ const POSE_CONFIG: Record<ClimberPose, PoseConfig> = {
   final: { rotation: 0, scaleX: 1.06, scaleY: 1.02, offsetY: -1 },
 }
 
-function isUsableTexture(texture: Texture | undefined): texture is Texture {
-  return texture != null && texture.width > 0 && texture.height > 0
-}
-
 export interface ClimberViewOptions {
   /**
-   * Pre-resolved `--team-*` tint (via `resolveThemeTokenColor`).
-   * Never pass palette stone/jungle/jade channels.
+   * Pre-resolved `--team-*` tint (via `resolveThemeTokenColor`). Drawn on
+   * the figure's shapes and the team base ellipse (Design §5) — never a
+   * palette fill channel.
    */
   teamTint: number
   teamName: string
@@ -64,33 +139,40 @@ export interface ClimberViewOptions {
   /** `--pyramid-ink` / palette.ink for strokes + label. */
   ink: number
   /**
-   * Loaded sheet textures by figure alias. Omit or partial → Graphics
-   * placeholder for any pose whose sheet is missing.
+   * Retained for source compatibility with `climberSlots.ts`'s asset-loader
+   * plumbing. The figure is drawn as vector shapes (pyrpol-6), so this is
+   * accepted but no longer consulted for rendering.
    */
   sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>
 }
 
 export class ClimberView {
   readonly root: Container
+  private readonly shadow: Graphics
+  private readonly teamBase: Graphics
   private readonly figure: Container
   private readonly body: Graphics
   private readonly head: Graphics
   private readonly label: Text
-  private readonly symbol: Text
+  private readonly symbol: Graphics
   private readonly marker: Graphics
-  private sprite: Sprite | null = null
   private pose: ClimberPose = "idle"
   private teamTint: number
   private readonly ink: number
-  private sheets: Partial<Record<PyramidFigureAssetAlias, Texture>>
+  private symbolGlyph: string
 
   constructor(options: ClimberViewOptions) {
     this.teamTint = options.teamTint
     this.ink = options.ink
-    this.sheets = options.sheets ?? {}
+    this.symbolGlyph = options.teamSymbol
 
     this.root = new Container()
     this.root.label = "climber-view"
+
+    this.shadow = new Graphics()
+    this.shadow.label = "climber-shadow"
+    this.teamBase = new Graphics()
+    this.teamBase.label = "climber-team-base"
 
     this.figure = new Container()
     this.figure.label = "climber-figure"
@@ -104,11 +186,13 @@ export class ClimberView {
     this.label = new Text({
       text: options.teamName,
       style: {
-        fontFamily: "inherit",
-        fontSize: 18,
+        fontFamily: "sans-serif",
+        // Secondary to the figure (Design §5 follow-up) — was 18/2.5, which
+        // read larger than the 44px figure itself.
+        fontSize: 12,
         fontWeight: "700",
         fill: options.ink,
-        stroke: { color: options.ink, width: 2.5 },
+        stroke: { color: options.ink, width: 1.5 },
         align: "center",
       } satisfies TextStyleOptions,
     })
@@ -116,27 +200,25 @@ export class ClimberView {
     this.label.anchor.set(0.5, 1)
     this.label.position.set(0, LABEL_Y)
 
-    this.symbol = new Text({
-      text: options.teamSymbol,
-      style: {
-        fontFamily: "inherit",
-        fontSize: 16,
-        fontWeight: "700",
-        fill: options.ink,
-        stroke: { color: options.ink, width: 2 },
-        align: "center",
-      } satisfies TextStyleOptions,
-    })
+    this.symbol = new Graphics()
     this.symbol.label = "climber-symbol"
-    this.symbol.anchor.set(0.5, 1)
     this.symbol.position.set(0, SYMBOL_Y)
 
     this.marker = new Graphics()
     this.marker.label = "climber-marker"
     this.marker.visible = false
 
-    this.root.addChild(this.figure, this.label, this.symbol, this.marker)
-    this.redrawPlaceholder()
+    this.root.addChild(
+      this.shadow,
+      this.teamBase,
+      this.figure,
+      this.label,
+      this.symbol,
+      this.marker,
+    )
+    this.redrawFigure()
+    this.redrawTeamMarkers()
+    this.redrawSymbolShape()
     this.syncPoseVisual()
   }
 
@@ -156,8 +238,8 @@ export class ClimberView {
 
   setTeamTint(tint: number): void {
     this.teamTint = tint
-    this.redrawPlaceholder()
-    if (this.sprite) this.sprite.tint = tint
+    this.redrawFigure()
+    this.redrawTeamMarkers()
   }
 
   setLabel(name: string): void {
@@ -165,39 +247,97 @@ export class ClimberView {
   }
 
   setTeamSymbol(symbol: string): void {
-    this.symbol.text = symbol
+    this.symbolGlyph = symbol
+    this.redrawSymbolShape()
   }
 
   setMarkerVisible(on: boolean): void {
     this.marker.visible = on
   }
 
-  /** Hot-swap sheets after async load (keeps view identity stable). */
-  setSheets(
-    sheets: Partial<Record<PyramidFigureAssetAlias, Texture>>,
-  ): void {
-    this.sheets = sheets
-    this.syncPoseVisual()
-  }
-
   destroy(): void {
-    this.disposeSprite()
     this.root.destroy({ children: true })
   }
 
-  private redrawPlaceholder(): void {
+  /**
+   * The figure — head, torso, two arms, two legs — as closed, team-tinted
+   * shapes with a dark ink contour (Design §1). Feet sit exactly at y = 0,
+   * the shared baseline the team base and shadow anchor below (pyrpol-6).
+   */
+  private redrawFigure(): void {
     this.body.clear()
-    this.body.ellipse(0, 0, BODY_RX, BODY_RY)
+    this.body.roundRect(-TORSO_WIDTH / 2, TORSO_TOP_Y, TORSO_WIDTH, TORSO_HEIGHT, TORSO_RADIUS)
     this.body.fill({ color: this.teamTint })
-    this.body.stroke({ color: this.ink, width: 2 })
+    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+
+    this.body.roundRect(-(LEG_GAP / 2 + LEG_WIDTH), LEG_TOP_Y, LEG_WIDTH, LEG_HEIGHT, LEG_RADIUS)
+    this.body.fill({ color: this.teamTint })
+    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+    this.body.roundRect(LEG_GAP / 2, LEG_TOP_Y, LEG_WIDTH, LEG_HEIGHT, LEG_RADIUS)
+    this.body.fill({ color: this.teamTint })
+    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+
+    this.body.roundRect(
+      -(TORSO_WIDTH / 2 + ARM_WIDTH),
+      ARM_TOP_Y,
+      ARM_WIDTH,
+      ARM_HEIGHT,
+      ARM_RADIUS,
+    )
+    this.body.fill({ color: this.teamTint })
+    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+    this.body.roundRect(TORSO_WIDTH / 2, ARM_TOP_Y, ARM_WIDTH, ARM_HEIGHT, ARM_RADIUS)
+    this.body.fill({ color: this.teamTint })
+    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+
     this.head.clear()
-    this.head.ellipse(0, -(BODY_RY + HEAD_RY / 2), HEAD_RX, HEAD_RY)
+    this.head.circle(0, HEAD_CENTER_Y, HEAD_R)
     this.head.fill({ color: this.teamTint })
-    this.head.stroke({ color: this.ink, width: 2 })
+    this.head.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+
     this.marker.clear()
     this.marker.circle(0, MARKER_OFFSET_Y, MARKER_R)
     this.marker.fill({ color: this.ink, alpha: 0.2 })
     this.marker.stroke({ color: this.teamTint, width: 2.5 })
+  }
+
+  /**
+   * Ground shadow + team-color base ellipse (Design §5) — drawn on `root`,
+   * not `figure`, so they stay grounded through the figure's pose rotation.
+   */
+  private redrawTeamMarkers(): void {
+    this.shadow.clear()
+    this.shadow.ellipse(0, SHADOW_OFFSET_Y, SHADOW_RX, SHADOW_RY)
+    this.shadow.fill({ color: this.ink, alpha: 0.24 })
+
+    this.teamBase.clear()
+    this.teamBase.ellipse(0, TEAM_BASE_OFFSET_Y, TEAM_BASE_RX, TEAM_BASE_RY)
+    this.teamBase.fill({ color: this.teamTint })
+    this.teamBase.stroke({ color: this.ink, width: 1.5 })
+  }
+
+  /**
+   * Vector team-symbol shape (triangle/diamond/circle/square) instead of a
+   * Text glyph — see Design §5 / SYMBOL_GLYPH_SHAPE.
+   */
+  private redrawSymbolShape(): void {
+    this.symbol.clear()
+    const half = SYMBOL_SIZE / 2
+    switch (SYMBOL_GLYPH_SHAPE[this.symbolGlyph] ?? 0) {
+      case 0: // triangle, point up
+        this.symbol.poly([0, -SYMBOL_SIZE, half, 0, -half, 0])
+        break
+      case 1: // diamond
+        this.symbol.poly([0, -SYMBOL_SIZE, half, -half, 0, 0, -half, -half])
+        break
+      case 2: // circle
+        this.symbol.circle(0, -half, half)
+        break
+      default: // square
+        this.symbol.rect(-half, -SYMBOL_SIZE, SYMBOL_SIZE, SYMBOL_SIZE)
+    }
+    this.symbol.fill({ color: this.ink })
+    this.symbol.stroke({ color: this.ink, width: 1 })
   }
 
   private syncPoseVisual(): void {
@@ -205,37 +345,5 @@ export class ClimberView {
     this.figure.rotation = cfg.rotation
     this.figure.scale.set(cfg.scaleX, cfg.scaleY)
     this.figure.position.set(0, cfg.offsetY)
-
-    const ref = CLIMBER_POSE_FRAME_MAP[this.pose]
-    const sheet = this.sheets[ref.alias]
-    if (!isUsableTexture(sheet)) {
-      this.disposeSprite()
-      this.body.visible = true
-      this.head.visible = true
-      return
-    }
-
-    const frameTex = createClimberPoseTexture(sheet, ref.frame)
-    if (!this.sprite) {
-      this.sprite = new Sprite(frameTex)
-      this.sprite.label = "climber-sprite"
-      this.sprite.anchor.set(0.5, 1)
-      this.figure.addChild(this.sprite)
-    } else {
-      this.sprite.texture = frameTex
-    }
-    this.sprite.tint = this.teamTint
-    this.sprite.height = FIGURE_DISPLAY_HEIGHT
-    this.sprite.scale.x = this.sprite.scale.y
-    this.sprite.visible = true
-    this.body.visible = false
-    this.head.visible = false
-  }
-
-  private disposeSprite(): void {
-    if (!this.sprite) return
-    if (this.sprite.parent) this.sprite.parent.removeChild(this.sprite)
-    this.sprite.destroy()
-    this.sprite = null
   }
 }

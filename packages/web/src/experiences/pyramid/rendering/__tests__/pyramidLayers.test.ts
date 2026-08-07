@@ -64,7 +64,8 @@ describe("createPyramidLayers", () => {
     expect(findChild(layers.glyphDecor, "glyph-motif-sprite")).toBeUndefined()
   })
 
-  // WP pybg-2: scene backdrop replaces sky/sun/jungle-hill/pyramid-body painters.
+  // WP pybg-2 + pyrpol-1: scene backdrop replaces sky/sun/jungle-hill/pyramid-body
+  // painters and disables glyph-decor + jungle-foreground to avoid doubling content.
   describe("sceneBackdrop", () => {
     it("mounts the backdrop sprite as the backmost child of the sky layer and keeps the z-order contract", () => {
       const layers = createPyramidLayers(TEST_PALETTE, 5, { sceneBackdrop: Texture.WHITE })
@@ -85,9 +86,8 @@ describe("createPyramidLayers", () => {
       expect(withoutBackdrop.jungleMid.children.length).toBeGreaterThan(0)
       expect(withoutBackdrop.pyramid.children.length).toBeGreaterThan(0)
 
-      // Backdrop active: sun/jungle-far/jungle-mid/pyramid stay empty (no
-      // sprite overlays supplied for jungle in this test); sky holds only
-      // the backdrop sprite itself.
+      // Backdrop active: sun/jungle-far/jungle-mid/pyramid stay empty; sky holds
+      // the backdrop sprite only.
       expect(withBackdrop.sky.children.length).toBe(1)
       expect(withBackdrop.sun.children.length).toBe(0)
       expect(withBackdrop.jungleFar.children.length).toBe(0)
@@ -95,24 +95,29 @@ describe("createPyramidLayers", () => {
       expect(withBackdrop.pyramid.children.length).toBe(0)
     })
 
-    it("leaves glyph-decor and jungle-foreground procedural painters untouched when active", () => {
+    it("disables glyph-decor and jungle-foreground procedural painters when active", () => {
       const withoutBackdrop = createPyramidLayers(TEST_PALETTE, 5)
       const withBackdrop = createPyramidLayers(TEST_PALETTE, 5, { sceneBackdrop: Texture.WHITE })
 
-      expect(withBackdrop.glyphDecor.children.length).toBe(withoutBackdrop.glyphDecor.children.length)
-      expect(withBackdrop.jungleForeground.children.length).toBe(
-        withoutBackdrop.jungleForeground.children.length,
-      )
+      // Without backdrop: glyph-decor and jungle-foreground render procedurally.
+      expect(withoutBackdrop.glyphDecor.children.length).toBeGreaterThan(0)
+      expect(withoutBackdrop.jungleForeground.children.length).toBeGreaterThan(0)
+
+      // With backdrop: both layers empty to avoid doubling baked backdrop content.
+      expect(withBackdrop.glyphDecor.children.length).toBe(0)
+      expect(withBackdrop.jungleForeground.children.length).toBe(0)
     })
 
-    it("still hydrates jungle sprite overlays on top of the (now empty) far/mid layers", () => {
+    it("skips sprite hydration when backdrop is active to avoid doubling vegetation", () => {
       const layers = createPyramidLayers(TEST_PALETTE, 5, {
         sceneBackdrop: Texture.WHITE,
         palmTrees: Texture.WHITE,
       })
 
-      expect(layers.jungleFar.children.length).toBeGreaterThan(0)
-      expect(layers.jungleMid.children.length).toBeGreaterThan(0)
+      // Sprite overlays are skipped when backdrop is active (pyrpol-1).
+      expect(layers.jungleFar.children.length).toBe(0)
+      expect(layers.jungleMid.children.length).toBe(0)
+      expect(layers.jungleForeground.children.length).toBe(0)
     })
 
     it("ignores a zero-sized backdrop texture (defensive no-op, same as no assets)", () => {
