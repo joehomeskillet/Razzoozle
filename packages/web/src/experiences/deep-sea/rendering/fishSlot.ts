@@ -284,7 +284,7 @@ const FISH_SPRITE_TAIL_PIVOT_X = half.w * 0.66
 /** Internal-only Graphics/state a slot needs beyond the public FishSlot shape. */
 interface FishEnsembleParts {
   flankStripe: Graphics
-  tail: Graphics
+  tail?: Graphics
   namePill: Graphics
   answeredCheckmark: Graphics
   tailPhase: number
@@ -303,7 +303,7 @@ interface FishEnsemble {
   aura: Graphics
   nameLabel: Text
   flankStripe: Graphics
-  tail: Graphics
+  tail?: Graphics
   namePill: Graphics
   answeredCheckmark: Graphics
   /** Present only for sprite-hydrated slots (procedural slots leave it unset). */
@@ -484,17 +484,6 @@ function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): 
   // applyIdleSway even though no tail fin is drawn.
   root.pivot.x = FISH_SPRITE_TAIL_PIVOT_X
 
-  // When using a sprite texture, do NOT draw procedural body parts (tail, body,
-  // fins, face, backShade, belly). The sprite IS the body; no overlay. Only keep
-  // procedural elements that sit above: aura (already done), rank stripe (empty
-  // until rank changes), name pill, name label. Tail/flank remain in the ensemble
-  // shape for type compatibility with buildFishEnsemble, but empty (never drawn).
-
-  const tail = new Graphics()
-  tail.label = "fishTail"
-  // NOTE: drawTailFin NOT called — sprite replaces entire procedural body.
-  root.addChild(tail)
-
   const flankStripe = new Graphics()
   flankStripe.label = "fishFlankStripe"
   // NOTE: flankStripe left empty until syncFishTransform draws rank-dependent
@@ -527,7 +516,7 @@ function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): 
   nameLabel.position.set(0, FISH_LABEL_BASE_Y)
   root.addChild(nameLabel)
 
-  return { root, aura, nameLabel, flankStripe, tail, namePill, answeredCheckmark, sprite }
+  return { root, aura, nameLabel, flankStripe, namePill, answeredCheckmark, sprite }
 }
 
 function buildFishEnsemble(palette: DeepSeaPalette): FishEnsemble {
@@ -783,8 +772,10 @@ export function applyIdleSway(
     ? 0
     : Math.sin((globalTimeSec + slot.swayPhase) * FISH_SWAY_SPEED) *
       FISH_SWAY_AMPLITUDE
-  parts.tail.rotation = reducedMotion
-    ? 0
-    : Math.sin((globalTimeSec + parts.tailPhase) * FISH_TAIL_WAG_SPEED) *
-      FISH_TAIL_WAG_AMPLITUDE
+  if (parts.tail) {
+    parts.tail.rotation = reducedMotion
+      ? 0
+      : Math.sin((globalTimeSec + parts.tailPhase) * FISH_TAIL_WAG_SPEED) *
+        FISH_TAIL_WAG_AMPLITUDE
+  }
 }
