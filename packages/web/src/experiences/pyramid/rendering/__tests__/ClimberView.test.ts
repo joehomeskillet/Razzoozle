@@ -1,11 +1,13 @@
 /**
- * ClimberView — sprite-with-fallback + team base marker + pose frame switch
- * (pyr-p5-d, revised pyrpol-2 — `docs/design/pyramid-polish-spec.md` §5).
- * Without sheet textures the Graphics placeholder stays (tests green sans assets).
+ * ClimberView — vector-drawn figure ensemble + team base marker + pose
+ * transform (pyr-p5-d, redrawn pyrpol-6 — `docs/design/pyramid-polish-spec.md`
+ * §5). The figure is closed team-tinted shapes (head/torso/arms/legs), not a
+ * vendor sprite — `sheets` is accepted on the options type for source
+ * compatibility with `climberSlots.ts` but no longer consulted.
  */
 
 import { describe, it, expect } from "vitest"
-import { Container, Graphics, Sprite, Text, Texture } from "pixi.js"
+import { Container, Graphics, Text, Texture } from "pixi.js"
 
 import { ClimberView } from "../ClimberView"
 import {
@@ -17,7 +19,6 @@ import {
 const TEAM_RED = 0xdc2626
 const TEAM_BLUE = 0x2563eb
 const INK = 0x2b1a12
-const NO_TINT = 0xffffff
 
 function findByLabel(root: Container, label: string): Container | undefined {
   return root.children.find((c) => c.label === label) as Container | undefined
@@ -51,31 +52,9 @@ describe("ClimberView", () => {
     view.destroy()
   })
 
-  it("keeps Graphics placeholder when no sheet textures are loaded", () => {
-    const view = new ClimberView({
-      teamTint: TEAM_RED,
-      teamName: "Team A",
-      teamSymbol: "▲",
-      ink: INK,
-    })
-
-    const figure = findByLabel(view.root, "climber-figure")!
-    const body = figure.children.find((c) => c.label === "climber-body")
-    const head = figure.children.find((c) => c.label === "climber-head")
-    const sprite = figure.children.find((c) => c.label === "climber-sprite")
-
-    expect(body).toBeInstanceOf(Graphics)
-    expect(head).toBeInstanceOf(Graphics)
-    expect(body!.visible).toBe(true)
-    expect(head!.visible).toBe(true)
-    expect(sprite).toBeUndefined()
-
-    view.destroy()
-  })
-
-  it("tints the sprite for mask poses (idle) and hides the placeholder", () => {
+  it("draws the figure as team-tinted head + body shapes, sheets or not (pyrpol-6)", () => {
     const sheet = new Texture({ source: Texture.WHITE.source })
-    const view = new ClimberView({
+    const withSheets = new ClimberView({
       teamTint: TEAM_BLUE,
       teamName: "Team B",
       teamSymbol: "●",
@@ -86,49 +65,29 @@ describe("ClimberView", () => {
         figur_rain_dancer: sheet,
       },
     })
-
-    const figure = findByLabel(view.root, "climber-figure")!
-    const body = figure.children.find((c) => c.label === "climber-body")!
-    const head = figure.children.find((c) => c.label === "climber-head")!
-    const sprite = figure.children.find((c) => c.label === "climber-sprite") as Sprite
-    const teamBase = findByLabel(view.root, "climber-team-base") as Graphics
-
-    expect(sprite).toBeInstanceOf(Sprite)
-    // idle is a mask frame (Design §5 follow-up) — the figure itself carries
-    // the team color, on top of the (deliberately understated) base.
-    expect(sprite.tint).toBe(TEAM_BLUE)
-    expect(sprite.visible).toBe(true)
-    expect(sprite.height).toBe(44)
-    expect(body.visible).toBe(false)
-    expect(head.visible).toBe(false)
-    expect(teamBase.fillStyle.color).toBe(TEAM_BLUE)
-
-    view.destroy()
-  })
-
-  it("leaves the sprite untinted for non-mask poses (rest)", () => {
-    const sheet = new Texture({ source: Texture.WHITE.source })
-    const view = new ClimberView({
+    const withoutSheets = new ClimberView({
       teamTint: TEAM_BLUE,
       teamName: "Team B",
       teamSymbol: "●",
       ink: INK,
-      sheets: {
-        figur_climber_pose: sheet,
-        figur_chief_dancer: sheet,
-        figur_rain_dancer: sheet,
-      },
     })
 
-    view.setPose("rest")
-    const figure = findByLabel(view.root, "climber-figure")!
-    const sprite = figure.children.find((c) => c.label === "climber-sprite") as Sprite
+    for (const view of [withSheets, withoutSheets]) {
+      const figure = findByLabel(view.root, "climber-figure")!
+      const body = figure.children.find((c) => c.label === "climber-body") as Graphics
+      const head = figure.children.find((c) => c.label === "climber-head") as Graphics
+      const sprite = figure.children.find((c) => c.label === "climber-sprite")
 
-    // rest has no mask half in its sheet (Design §5 follow-up) — tinting
-    // its near-black line art would barely change it, so it stays untinted.
-    expect(sprite.tint).toBe(NO_TINT)
-
-    view.destroy()
+      expect(body).toBeInstanceOf(Graphics)
+      expect(head).toBeInstanceOf(Graphics)
+      expect(body.visible).toBe(true)
+      expect(head.visible).toBe(true)
+      expect(body.fillStyle.color).toBe(TEAM_BLUE)
+      // No vendor sprite — the 768px vendor motif can't survive a 44px
+      // figure (pyrpol-6); the figure is drawn directly instead.
+      expect(sprite).toBeUndefined()
+      view.destroy()
+    }
   })
 
   it("setPose switches pose without owning a state machine (caller-driven)", () => {
@@ -156,26 +115,19 @@ describe("ClimberView", () => {
     view.destroy()
   })
 
-  it("setTeamTint updates both the mask sprite and the team base fill (team-* channel, never palette)", () => {
-    const sheet = new Texture({ source: Texture.WHITE.source })
+  it("setTeamTint updates both the figure fill and the team base fill (team-* channel, never palette)", () => {
     const view = new ClimberView({
       teamTint: TEAM_RED,
       teamName: "Team A",
       teamSymbol: "▲",
       ink: INK,
-      sheets: {
-        figur_climber_pose: sheet,
-        figur_chief_dancer: sheet,
-        figur_rain_dancer: sheet,
-      },
     })
 
     view.setTeamTint(TEAM_BLUE)
     const figure = findByLabel(view.root, "climber-figure")!
-    const sprite = figure.children.find((c) => c.label === "climber-sprite") as Sprite
+    const body = figure.children.find((c) => c.label === "climber-body") as Graphics
     const teamBase = findByLabel(view.root, "climber-team-base") as Graphics
-    // idle (default pose) is a mask frame — its sprite tint tracks the team.
-    expect(sprite.tint).toBe(TEAM_BLUE)
+    expect(body.fillStyle.color).toBe(TEAM_BLUE)
     expect(teamBase.fillStyle.color).toBe(TEAM_BLUE)
 
     view.destroy()
