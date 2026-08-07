@@ -61,6 +61,13 @@ const ANSWERED_CHECKMARK_OFFSET_X = 28
 const ANSWERED_CHECKMARK_OFFSET_Y = -22
 
 /**
+ * Schwelle für Label-Dichte: Spieler mit Ranking > dieser Schwelle zeigen
+ * ihre Namen nicht an. Pragmatischer Ansatz: Top-N behalten Namen, dahinter
+ * ist Ruhe. Keine Flackerei, weil Ranking stabil ist (Prinzip 3: Konstante).
+ */
+const LABEL_VISIBILITY_RANK_THRESHOLD = 12
+
+/**
  * Per-slot edge-triggered boost glide / shake / label bump / hop / sink.
  * One instance per player slot (index-reuse, pattern: GardenScene's
  * per-plant growth-puff controllers). reducedMotion disables every
@@ -128,12 +135,12 @@ export class FishReactionController {
     this.bumpActive = !this.reducedMotion
   }
 
-
   /** Edge trigger: streak >= 3. Scale pulse of the aura. */
   pulseAura(): void {
     this.pulseT = 0
     this.pulseActive = !this.reducedMotion
   }
+
   update(deltaMs: number): void {
     if (this.glideActive) {
       this.glideT = Math.min(BOOST_DURATION_MS, this.glideT + deltaMs)
@@ -152,20 +159,8 @@ export class FishReactionController {
       if (this.hopT >= HOP_DURATION_MS) this.hopActive = false
     }
     if (this.sinkActive) {
-    if (this.pulseActive) {
-      this.pulseT = Math.min(AURA_PULSE_DURATION_MS, this.pulseT + deltaMs)
-      if (this.pulseT >= AURA_PULSE_DURATION_MS) this.pulseActive = false
-    }
       this.sinkT = Math.min(SINK_DURATION_MS, this.sinkT + deltaMs)
-    if (this.pulseActive) {
-      this.pulseT = Math.min(AURA_PULSE_DURATION_MS, this.pulseT + deltaMs)
-      if (this.pulseT >= AURA_PULSE_DURATION_MS) this.pulseActive = false
-    }
       if (this.sinkT >= SINK_DURATION_MS) this.sinkActive = false
-    if (this.pulseActive) {
-      this.pulseT = Math.min(AURA_PULSE_DURATION_MS, this.pulseT + deltaMs)
-      if (this.pulseT >= AURA_PULSE_DURATION_MS) this.pulseActive = false
-    }
     }
     if (this.pulseActive) {
       this.pulseT = Math.min(AURA_PULSE_DURATION_MS, this.pulseT + deltaMs)
@@ -209,7 +204,6 @@ export class FishReactionController {
     const lin = this.sinkT / SINK_DURATION_MS
     return Math.sin(lin * Math.PI) * SINK_AMPLITUDE
   }
-
 
   /** Aura scale factor — pulses from 1.0 to AURA_PULSE_SCALE_MAX. */
   auraPulseScale(): number {
@@ -712,9 +706,14 @@ export function syncFishTransform(slot: FishSlot): void {
     parts.lastStripeRank = slot.lastRank
   }
 
+  // Label-Sichtbarkeit nach Ranking: Top-N zeigen Namen, dahinter Ruhe.
+  // Verhindert Überlappungen bei hoher Dichte und keine Flackerei (Ranking stabil).
+  // Prinzip 3: Schwelle ist Konstante.
+  const shouldShowLabel = slot.lastRank > 0 && slot.lastRank <= LABEL_VISIBILITY_RANK_THRESHOLD
+
   // Dynamische Pill-Breite aus Textmetriken, begrenzt durch Prinzip 4 (safe-zones)
   let pillWidth = FISH_LABEL_PILL_MIN_WIDTH
-  if (slot.nameLabel.text && slot.nameLabel.text.length > 0) {
+  if (shouldShowLabel && slot.nameLabel.text && slot.nameLabel.text.length > 0) {
     // Nutze Textmetriken wenn verfügbar (Canvas/Browser), sonst Fallback auf glyph estimate
     try {
       const textWidth = slot.nameLabel.width
@@ -737,17 +736,19 @@ export function syncFishTransform(slot: FishSlot): void {
   }
   const pillHeight = 18 + FISH_LABEL_PILL_PAD_Y * 2
   parts.namePill.clear()
-  parts.namePill.roundRect(
-    -pillWidth / 2,
-    labelBaseY - bumpOffset - pillHeight + 4,
-    pillWidth,
-    pillHeight,
-    pillHeight / 2,
-  )
-  parts.namePill.fill({ color: parts.inkColor, alpha: 0.42 })
+  if (shouldShowLabel) {
+    parts.namePill.roundRect(
+      -pillWidth / 2,
+      labelBaseY - bumpOffset - pillHeight + 4,
+      pillWidth,
+      pillHeight,
+      pillHeight / 2,
+    )
+    parts.namePill.fill({ color: parts.inkColor, alpha: 0.42 })
+  }
 
   // Answered checkmark — static visibility only (no motion / reducedMotion path).
-  parts.answeredCheckmark.visible = slot.lastAnswered === true
+  parts.answeredCheckmark.visible = slot.lastAnswered === true && shouldShowLabel
 }
 
 /**
@@ -782,8 +783,3 @@ export function applyIdleSway(
     : Math.sin((globalTimeSec + parts.tailPhase) * FISH_TAIL_WAG_SPEED) *
       FISH_TAIL_WAG_AMPLITUDE
 }
-
-// DRAMATURGIE PATCH — Aura pulse animation for streak >= 3
-// Added to FishReactionController class after sinkT (line ~79)
-// And added to the update() method
-// And added getter auraPulseScale()
