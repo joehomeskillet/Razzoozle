@@ -15,7 +15,7 @@
  * guards, ticker discipline, destroy order).
  */
 
-import { Container } from "pixi.js"
+import { Container, type Texture } from "pixi.js"
 
 import type {
   DeepSeaBackground,
@@ -29,6 +29,7 @@ import {
   TRENCH_LOGICAL_HEIGHT,
   TRENCH_LOGICAL_WIDTH,
   type TrenchLayerSet,
+  type TrenchLayerTextures,
 } from "./trenchLayers"
 import { raceXForProgress } from "./fishLane"
 import { createFishSlot, syncFishTransform, applyIdleSway, type FishSlot } from "./fishSlot"
@@ -39,6 +40,7 @@ import {
   type TrenchRenderQuality,
 } from "./trenchBubbles"
 import type { DeepSeaSceneLoadedAssets } from "../assets/loadDeepSeaSceneAssets"
+import { createSharkView, type SharkView } from "./sharkView"
 
 export type { TrenchRenderQuality } from "./trenchBubbles"
 export { FishReactionController } from "./fishSlot"
@@ -97,6 +99,31 @@ export interface TrenchPixiApplicationHandle {
   }
 }
 
+/**
+ * Convert a Partial<Record<Alias, Texture>> (from loader) into a stable
+ * Texture[] (expected by renderer). Alias-sorting is deterministic so
+ * texture assignments remain reproducible across renders.
+ */
+function toTextureList(group: Partial<Record<string, Texture>>): Texture[] {
+  const aliases = Object.keys(group).sort()
+  return aliases.map((alias) => group[alias]).filter((t) => t !== undefined) as Texture[]
+}
+
+/**
+ * Select a fish texture deterministically from the available pool,
+ * seeded by playerId so the same player always gets the same variant.
+ */
+function selectFishTextureForPlayer(
+  fishTextures: Texture[],
+  playerId: string,
+): Texture | undefined {
+  if (fishTextures.length === 0) return undefined
+  const hash = playerId
+    .split("")
+    .reduce((acc, char) => acc + char.charCodeAt(0), 0)
+  return fishTextures[hash % fishTextures.length]
+}
+
 export function createTrenchScene(
   app: TrenchPixiApplicationHandle,
   options: CreateTrenchSceneOptions = {},
@@ -108,11 +135,18 @@ export function createTrenchScene(
   const root = new Container()
   root.label = "trench-root"
 
-  // Assets are stored for future sprite-hydration (separate WP).
-  // Currently passed through as-is; layer builders don't yet accept asset parameters.
   const assets = options.assets
 
-  const layers: TrenchLayerSet = createTrenchLayers(palette)
+  // Hydrate layer textures if assets are available.
+  const layerTextures: TrenchLayerTextures | undefined = assets
+    ? {
+        flora: toTextureList(assets.flora),
+        terrain: toTextureList(assets.terrain),
+        decor: toTextureList(assets.decor),
+      }
+    : undefined
+
+  const layers: TrenchLayerSet = createTrenchLayers(palette, layerTextures)
   for (const layer of layers.ordered) {
     root.addChild(layer)
   }
@@ -134,10 +168,14 @@ export function createTrenchScene(
   const burstBubblesNear = createBubbleBurster(bubbles)
 
   const slots = new Map<string, FishSlot>()
+  const sharks = new Map<string, SharkView>()
   let lastPlayerIds: string[] = []
   let destroyed = false
   let revision = 0
   let globalTimeSec = 0
+
+  // Pre-compute fish texture list for deterministic selection.
+  const fishTextures = assets ? toTextureList(assets.fish) : []
 
   const onTick = (ticker: { deltaTime: number }): void => {
     if (destroyed) return
@@ -150,6 +188,10 @@ export function createTrenchScene(
       slot.reaction.update(deltaMs)
       syncFishTransform(slot)
       applyIdleSway(slot, globalTimeSec, reducedMotion)
+    }
+
+    for (const shark of sharks.values()) {
+      shark.update(deltaMs)
     }
   }
   app.ticker?.add?.(onTick)
@@ -171,12 +213,26 @@ export function createTrenchScene(
           slots.delete(id)
         }
       }
+      for (const [id, shark] of sharks) {
+        if (!nextIds.has(id)) {
+          shark.destroy()
+          sharks.delete(id)
+        }
+      }
 
       for (const player of players) {
         const targetX = raceXForProgress(player.progress)
         let slot = slots.get(player.playerId)
         if (!slot) {
-          slot = createFishSlot(palette, reducedMotion, player.playerId, targetX)
+          // Deterministically select fish texture for this player.
+          const fishTexture = selectFishTextureForPlayer(fishTextures, player.playerId)
+          slot = createFishSlot(
+            palette,
+            reducedMotion,
+            player.playerId,
+            targetX,
+            fishTexture,
+          )
           slots.set(player.playerId, slot)
           layers.playerFish.addChild(slot.root)
           slot.nameLabel.text = player.name
@@ -198,6 +254,21 @@ export function createTrenchScene(
 
           if (player.lastCorrect === false && slot.lastCorrect !== false) {
             slot.reaction.shake()
+
+            // Trigger shark dash at incorrect-answer edge.
+            let shark = sharks.get(player.playerId)
+            if (!shark) {
+              const sharkTextures = assets ? toTextureList(assets.sharks) : []
+              shark = createSharkView({
+                container: layers.predators,
+                paletteColor: palette.predator,
+                seed: player.playerId,
+                textures: sharkTextures.length > 0 ? sharkTextures : undefined,
+                reducedMotion,
+              })
+              sharks.set(player.playerId, shark)
+            }
+            shark.dash(slot.laneY)
           }
           slot.lastCorrect = player.lastCorrect
 
@@ -238,6 +309,10 @@ export function createTrenchScene(
       if (destroyed) return
       destroyed = true
       app.ticker?.remove?.(onTick)
+      for (const shark of sharks.values()) {
+        shark.destroy()
+      }
+      sharks.clear()
       slots.clear()
       if (root.parent) {
         root.parent.removeChild(root)
@@ -245,9 +320,6 @@ export function createTrenchScene(
       root.destroy({ children: true })
     },
   }
-
-  // Suppress unused variable warning for assets (will be used in sprite-hydration WP)
-  void assets
 
   return scene
 }
