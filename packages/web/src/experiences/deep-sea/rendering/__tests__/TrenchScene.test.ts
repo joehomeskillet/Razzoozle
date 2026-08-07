@@ -347,7 +347,8 @@ describe("createTrenchScene asset wiring (dsw-3)", () => {
     const mockAssets = {
       fish: {},
       sharks: {},
-      flora: {},
+      coral: {},
+      kelp: {},
       terrain: {},
       decor: {},
       texturesByAlias: {},

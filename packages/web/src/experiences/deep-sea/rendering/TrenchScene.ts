@@ -140,7 +140,8 @@ export function createTrenchScene(
   // Hydrate layer textures if assets are available.
   const layerTextures: TrenchLayerTextures | undefined = assets
     ? {
-        flora: toTextureList(assets.flora),
+        coral: toTextureList(assets.coral),
+        kelp: toTextureList(assets.kelp),
         terrain: toTextureList(assets.terrain),
         decor: toTextureList(assets.decor),
       }
