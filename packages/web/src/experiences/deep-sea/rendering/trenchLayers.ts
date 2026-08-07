@@ -706,7 +706,9 @@ export function buildForegroundLayer(palette: DeepSeaPalette): Container {
   const yStart = h * 0.88
   const yEnd = h
   const totalH = yEnd - yStart
-  const steps = 5
+  // 24 bands: at 5 the band boundaries still read as stripes across bright
+  // coral; 24 puts each step below the visible contrast threshold.
+  const steps = 24
   const alphaPerStep = 0.35 / steps
 
   for (let i = 0; i < steps; i += 1) {
