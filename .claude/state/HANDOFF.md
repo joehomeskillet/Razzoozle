@@ -73,10 +73,12 @@ sichtbar ab `streak >= 3`).
    auf `SUCCESS_RECONNECT.player`, dem FLB-Präzedenzfall folgend (`experience.rs:545`).
    Der Fisch-Sheet-Split aus #1276 hat jetzt einen konkreten Kandidaten: `vendor/fish/fish-01.svg`
    ist regelmässig 3×3 à 500 px aufgeteilt und liesse sich sauber clippen.
-3. **Zwei gerettete Commits** liegen als `refs/rescued/*` im Repo, beide nicht auf main:
-   `wt-2081520` löscht 45 Zeilen tote `flowerBattle.reveal.*`-i18n-Keys (die es im main noch
-   gibt — sieht brauchbar aus), `wt-2185375` ist ein Merge von `feat/flb-skeleton-swap`
-   (27 Dateien Rust + Protokoll). Owner nach beiden fragen.
+3. ~~Zwei gerettete Commits~~ — **erledigt, beide obsolet.** Sie liegen weiterhin als
+   `refs/rescued/*` im Repo, sind aber nachgeprüft gegenstandslos: die
+   `flowerBattle.reveal.*.title`-Keys, die `wt-2081520` löschen wollte, existieren im main
+   nicht mehr (alle sechs Locales sind bereits deckungsgleich ohne sie), und
+   `feat/flb-skeleton-swap` ist längst gemergt (`f12d34ac2`) — der gerettete Branch liegt
+   542 Dateien hinter main. Die Refs können gelöscht werden, kosten aber nichts.
 
 ## Fallstricke aus dieser Session
 
