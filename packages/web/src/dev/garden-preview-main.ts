@@ -32,6 +32,20 @@ function readGrowthStage(): number | null {
   }
 }
 
+/**
+ * `&phase=game_complete` drives the scene's phase, so moments that only fire on
+ * a phase flank (the winner scaling) can be seen in the preview at all. The
+ * wire enum is snake_case-serialized; pass the value exactly as it comes off
+ * the wire.
+ */
+function readPhase(): string {
+  try {
+    return new URLSearchParams(location.search).get("phase") ?? "preview"
+  } catch {
+    return "preview"
+  }
+}
+
 function teamSnapshots(count: number, stage: number | null) {
   const names = ["Violett", "Blau", "Orange", "Grün"]
   // Growth spread across 0..MAX_GROWTH(=10) — matches live experience range.
@@ -122,7 +136,16 @@ async function main(): Promise<void> {
   }
 
   const teams = teamSnapshots(teamCount, stageOverride)
+  const wantedPhase = readPhase()
+  // Moments that fire on a phase FLANK (the winner scaling on game_complete)
+  // need an actual transition — starting straight in the target phase produces
+  // no edge and nothing would be visible. So always settle on "preview" first,
+  // then step to the requested phase.
   procedural.updateSnapshot({ teams, phase: "preview" })
+  if (wantedPhase !== "preview") {
+    setTimeout(() => procedural.updateSnapshot({ teams, phase: wantedPhase }), 400)
+  }
+
   await waitForPlantTransitions(procedural)
   await nextFrame()
 
@@ -174,6 +197,7 @@ async function main(): Promise<void> {
       `failed=${failed.length}`,
       `anchorsInside=${layout.allAnchorsInsideVisibleRect}`,
       `plantsInside=${layout.allPlantsInsideVisibleRect}`,
+      `phase=${readPhase()}`,
     ].join("\n")
   }
 
