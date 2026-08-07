@@ -168,6 +168,10 @@ Startprompt „ein Spiel pro Modus live durchspielen", echte Geräte-Simulation
 
 ## 5. Start-Prompts (ersetzen die aus dem Handoff §5)
 
+> **Kanonische Fassung:** `docs/handoff/START-grok.md` — dort liegt der
+> copy-paste-fertige Prompt inkl. minimax-Abweichung. Die Blöcke unten sind
+> die Kurzfassung.
+
 ### grok-build
 ```
 Repo: /nvmetank1/projects/Razzoozle/source
