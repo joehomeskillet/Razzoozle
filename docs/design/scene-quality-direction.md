@@ -205,6 +205,41 @@ gebaut wird, braucht es eine Richtungsentscheidung des Owners.
 
 ## 8. Abnahme
 
+### 8.0 Visuelle Bestätigung ist Pflicht (Owner-Direktive 2026-08-07)
+
+> „ja immer alles VISUELL bestätigen"
+
+**Kein Paket gilt als abgenommen, bevor das Ergebnis im Bild geprüft wurde.**
+Grüne Tests beweisen, dass nichts kaputtgegangen ist — nicht, dass etwas
+funktioniert. Diese Session hat dafür genug Belege gesammelt:
+
+| Fehler | Tests | Im Bild |
+|---|---|---|
+| `void assets` — 59 Texturen geladen und weggeworfen | grün | sofort sichtbar |
+| Prozedurale Fischflosse zusätzlich zum Sprite | grün | oranger Keil vor jedem Fisch |
+| `answeredCheckmark` angelegt, nie sichtbar geschaltet | grün | nichts zu sehen |
+| Client-Wiring: Wert kam nie an, Komponente nie gerendert | grün | nichts zu sehen |
+| Label-Staffelung v2 | grün | **schlechter** als vorher (6 statt 2 Überlappungen) |
+| Kein Kelp-Sprite (alphabetische Sortierung) | grün | Korallen an Kelp-Positionen |
+
+**Wie:** Die drei Szenen haben Preview-Seiten (`pyramid-preview.html`,
+`deep-sea-preview.html`, `garden-preview.html`) mit Parametern:
+- `?players=30` / `?teams=4` — **die dichte Besetzung ist der Normalfall**, nicht
+  der Ausnahmefall. Was bei acht gut aussieht, kann bei dreissig flimmern.
+- `?phase=game_complete` — treibt die Szenenphase, damit flankengetriggerte
+  Momente überhaupt auslösen (die Preview startet dafür bewusst in `preview`
+  und schaltet dann um, sonst gibt es keine Flanke).
+- `prefers-reduced-motion` lässt sich nicht per MCP emulieren; dafür liegt ein
+  kleines Playwright-Skript bereit (`scratchpad/shot-reduced.mjs`).
+
+**Dev-Server nach jedem Bild beenden** — Port via `ss -lptn "sport = :<port>"`,
+gezielt beenden, nie `pkill`.
+
+Im Report gehört ein Satz dazu, **was tatsächlich zu sehen war**. Fehlt er, ist
+das Paket nicht abgenommen.
+
+### 8.1 Weitere Kriterien
+
 - `pnpm verify` grün, `bash rust/gate.sh` GO, `tokens:validate` und
   `tokens:hex-lint` ohne Befund.
 - Beweisbild **mit Nach-Crop** je Szene, plus ein Bild bei gesetztem
