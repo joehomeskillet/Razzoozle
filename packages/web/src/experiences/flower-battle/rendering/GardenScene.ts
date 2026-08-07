@@ -515,6 +515,7 @@ export function createGardenScene(
       skyLifeForeground: layers.skyLifeForeground,
       ambient: layers.ambient,
       weather: layers.weather,
+      fence: layers.fence,
       grass: layers.grass,
       palette,
       quality: atmosInput.quality ?? "high",

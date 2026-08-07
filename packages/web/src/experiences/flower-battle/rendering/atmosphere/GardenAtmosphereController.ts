@@ -68,6 +68,13 @@ export interface GardenAtmosphereInput {
   ambient: Container
   /** Pixi weather layer — reserved for future wind-blown leaves / pollen. */
   weather: Container
+  /**
+   * Pixi fence layer — mount point for the rabbits. It sits after the tree
+   * layers but before soil-plots and flower-teams in LAYER_LABELS, which is
+   * the only band satisfying both owner rules at once: in front of the fence,
+   * behind the plants.
+   */
+  fence: Container
   /** Pixi grass layer — animated tufts. */
   grass: Container
   /** Resolved palette. */
@@ -246,15 +253,18 @@ export function createGardenAtmosphere(
     // relative to the specific bird that dropped it.
     eggDropper: (x, y, birdWidthPx) => eggs.spawn(x, y, birdWidthPx),
   })
-  // Ground hoppers — mount on the existing `weather` layer, which sits
-  // AFTER `layer-fence` (and the tree layers) in LAYER_LABELS, so the
-  // rabbits always render in front of the fence (owner: "hasen immer
-  // vor dem zaun") and are never occluded by pickets or trunks.
+  // Ground hoppers — mounted on `layer-fence`, which sits after the tree
+  // layers but before soil-plots and flower-teams in LAYER_LABELS. That band
+  // is the only one satisfying both owner rules at once: added after the
+  // pickets they render in front of the fence ("hasen immer vor dem zaun"),
+  // and being an earlier layer than the plots they pass behind the plants
+  // ("hasen müssen hinter den pflanzen sein"). `weather` would put them in
+  // front of everything.
   const rabbits = new GardenRabbitController({
     seed,
     quality: options.quality,
     reducedMotion: options.prefersReducedMotion,
-    groundLayer: options.weather,
+    groundLayer: options.fence,
     palette: options.palette,
     safeZones: options.safeZones ?? [],
   })
