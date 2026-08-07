@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest"
-import { Container } from "pixi.js"
+import { Container, Sprite, Texture } from "pixi.js"
 
 import { createSharkView } from "../sharkView"
 
@@ -262,6 +262,25 @@ describe("sharkView", () => {
 
     // Root should have at least one child (the silhouette graphics)
     expect(shark.root.children.length).toBeGreaterThan(0)
+
+    shark.destroy()
+  })
+
+  it("creates a sprite with the injected texture", () => {
+    const textures = [Texture.WHITE, Texture.EMPTY]
+    const shark = createSharkView({
+      container,
+      paletteColor: palette.predator,
+      seed: 42,
+      textures,
+    })
+
+    const sprite = shark.root.children.find(
+      (child): child is Sprite => child instanceof Sprite,
+    )
+
+    expect(sprite).toBeDefined()
+    expect(textures).toContain(sprite.texture)
 
     shark.destroy()
   })

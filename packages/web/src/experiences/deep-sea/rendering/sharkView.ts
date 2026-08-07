@@ -16,7 +16,7 @@
  * reducedMotion snap-to-target), trenchLayers.ts (seeded RNG, palette-only colors).
  */
 
-import { Container, Graphics, Sprite } from "pixi.js"
+import { Container, Graphics, Sprite, Texture } from "pixi.js"
 
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
 
@@ -41,7 +41,7 @@ export interface CreateSharkViewOptions {
   container: Container
   paletteColor: number // predator tone from DeepSeaPalette (fallback fill)
   seed: number | string // for seeded determinism (patrol direction, sway offset)
-  textures?: Array<Sprite> // injected shark sprite variants (12 total)
+  textures?: Texture[] // injected shark sprite variants (12 total)
   reducedMotion?: boolean
   bounds?: { left: number; right: number; top: number; bottom: number }
 }
@@ -86,8 +86,8 @@ export function createSharkView(options: CreateSharkViewOptions): SharkView {
 
   // Init sprite or fallback
   if (textures && textures.length > 0 && !reducedMotion) {
-    const sprite = textures[Math.floor(rng() * textures.length)]
-    spriteView = new Sprite(sprite.texture)
+    const texture = textures[Math.floor(rng() * textures.length)]
+    spriteView = new Sprite(texture)
     spriteView.anchor.set(0.5, 0.5)
     spriteView.scale.set(0.6)
     root.addChild(spriteView)
