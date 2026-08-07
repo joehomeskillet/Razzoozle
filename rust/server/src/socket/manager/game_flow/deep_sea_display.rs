@@ -8,9 +8,10 @@ use std::collections::{HashMap, HashSet};
 
 use crate::state::Game;
 use razzoozle_protocol::experience::{
-    DeepSeaBackground, DeepSeaPayload, DeepSeaPlayerState, ExperiencePayload,
+    DeepSeaBackground, DeepSeaPayload, DeepSeaPlayerState, DeepSeaPlayerStatus, ExperiencePayload,
     DEEP_SEA_RECIPE_VERSION,
 };
+use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::Player;
 
 use super::projection::in_post_reveal_window;
@@ -47,8 +48,12 @@ fn project_players(
         .collect()
 }
 
-/// Build the race payload from live game state (pattern: flower_battle_display).
-pub fn build_deep_sea_payload_from_game(game: &Game) -> ExperiencePayload {
+/// Per-player race rows for the current live state — the shared core behind
+/// both the room broadcast (`build_deep_sea_payload_from_game`) and the
+/// personalized reconnect status (`player_status_for_reconnect`). One
+/// projection, so both callers can never disagree (pattern:
+/// `pyramid_display::build_team_steps`).
+fn build_player_states(game: &Game) -> Vec<DeepSeaPlayerState> {
     let standings = game.engine.sorted_leaderboard();
     let answered: HashSet<String> = game.engine.current_answers.keys().cloned().collect();
     let last_correct: HashMap<String, bool> = if in_post_reveal_window(&game.engine.phase) {
@@ -63,14 +68,60 @@ pub fn build_deep_sea_payload_from_game(game: &Game) -> ExperiencePayload {
     } else {
         HashMap::new()
     };
+    project_players(&standings, &answered, &last_correct)
+}
+
+/// Build the race payload from live game state (pattern: flower_battle_display).
+pub fn build_deep_sea_payload_from_game(game: &Game) -> ExperiencePayload {
     ExperiencePayload::DeepSea(DeepSeaPayload {
-        players: project_players(&standings, &answered, &last_correct),
+        players: build_player_states(game),
         background: DeepSeaBackground {
             // WP #939A precedent: the persisted per-session CSPRNG seed —
             // stable across reconnect + snapshot restore, NOT game_id.
             seed: game.flower_battle_seed.to_string(),
             recipe_version: DEEP_SEA_RECIPE_VERSION,
         },
+    })
+}
+
+/// True when this game is DeepSeaEscape experience mode.
+#[inline]
+fn is_deep_sea_escape(game: &Game) -> bool {
+    game.selected_modes.experience_mode == Some(ExperienceMode::DeepSeaEscape)
+}
+
+/// Optional DeepSeaEscape status for `player:successReconnect` (WP-1307/dsws-1).
+///
+/// - Non-DeepSeaEscape experience modes → `None` (field omitted on the wire).
+/// - DeepSeaEscape → `Some`, built from the SAME stateless race projection
+///   the room broadcast uses, keyed by the reconnecting player's own
+///   `client_id` — never the first standings row (pattern:
+///   `pyramid_display::player_status_for_reconnect`). A fish belongs to
+///   exactly one player, so `player_id` is always the reconnecting player's
+///   own `client_id` (no absent-identity case like Pyramid's `team_id`); if
+///   no matching standings row exists yet, `rank`/`score`/`streak`/`progress`
+///   zero out — never a guess.
+pub fn player_status_for_reconnect(
+    game_id: &str,
+    game: &Game,
+    player: &Player,
+) -> Option<DeepSeaPlayerStatus> {
+    if !is_deep_sea_escape(game) {
+        return None;
+    }
+
+    let player_states = build_player_states(game);
+    let own = player_states
+        .iter()
+        .find(|p| p.player_id == player.client_id);
+
+    Some(DeepSeaPlayerStatus {
+        game_id: game_id.to_string(),
+        player_id: player.client_id.clone(),
+        rank: own.map_or(0, |p| p.rank),
+        score: own.map_or(0, |p| p.score),
+        streak: own.map_or(0, |p| p.streak),
+        progress: own.map_or(0.0, |p| p.progress),
     })
 }
 
@@ -146,5 +197,81 @@ mod tests {
         assert!(in_post_reveal_window(&GamePhase::ShowRoundRecap));
         assert!(in_post_reveal_window(&GamePhase::ShowLeaderboard));
         assert!(in_post_reveal_window(&GamePhase::Finished));
+    }
+
+    // ------------------------------------------------------------------
+    // player_status_for_reconnect (WP-1307/dsws-1)
+    // ------------------------------------------------------------------
+
+    fn game_with_players() -> Game {
+        use razzoozle_protocol::quizz::Quizz;
+
+        // Empty questions (pattern: pyramid_display.rs's `game_with_teams`
+        // fixture) — DeepSea's rank/progress formula only needs points, not
+        // question counts, so this doesn't affect what's under test.
+        let mut game = Game::new(
+            "game-1".into(),
+            "ABCD".into(),
+            "manager".into(),
+            "quiz".into(),
+            Quizz {
+                subject: "DeepSea".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            },
+        );
+        game.selected_modes.experience_mode = Some(ExperienceMode::DeepSeaEscape);
+        game.engine.players = vec![
+            player("c-leader", "zoe", 300, 0),
+            player("c-second", "ada", 100, 0),
+        ];
+        game
+    }
+
+    #[test]
+    fn reconnect_resolves_own_row_not_first_standings() {
+        let game = game_with_players();
+        // "zoe" leads (300 > 100), so a naive "first row" read would wrongly
+        // hand the reconnecting second-place player the leader's stats.
+        let reconnecting = player("c-second", "ada", 100, 0);
+
+        let status = player_status_for_reconnect("game-1", &game, &reconnecting)
+            .expect("DeepSeaEscape reconnect status");
+
+        assert_eq!(status.player_id, "c-second");
+        assert_ne!(status.player_id, "c-leader");
+        assert_eq!(status.rank, 2);
+        assert_eq!(status.score, 100);
+        assert!((status.progress - (100.0 / 300.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn reconnect_missing_row_zeroes_without_guessing() {
+        let game = game_with_players();
+        // Player known to the caller (has its own client_id) but not yet
+        // present in engine.players — must not fall back to any other row.
+        let reconnecting = player("c-unlisted", "newcomer", 0, 0);
+
+        let status = player_status_for_reconnect("game-1", &game, &reconnecting)
+            .expect("DeepSeaEscape reconnect status");
+
+        assert_eq!(status.player_id, "c-unlisted");
+        assert_eq!(status.rank, 0);
+        assert_eq!(status.score, 0);
+        assert_eq!(status.streak, 0);
+        assert_eq!(status.progress, 0.0);
+    }
+
+    #[test]
+    fn reconnect_non_deep_sea_mode_returns_none() {
+        let mut game = game_with_players();
+        game.selected_modes.experience_mode = Some(ExperienceMode::Classic);
+        let reconnecting = player("c-second", "ada", 100, 0);
+
+        assert!(player_status_for_reconnect("game-1", &game, &reconnecting).is_none());
+
+        game.selected_modes.experience_mode = None;
+        assert!(player_status_for_reconnect("game-1", &game, &reconnecting).is_none());
     }
 }

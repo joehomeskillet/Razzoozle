@@ -3,6 +3,7 @@ use super::HandlerCtx;
 use crate::socket::lifecycle::flower_battle_emit::{
     migrate_socket_keyed_cache, player_status_for_reconnect as flower_battle_status_for_reconnect,
 };
+use crate::socket::manager::game_flow::deep_sea_display::player_status_for_reconnect as deep_sea_status_for_reconnect;
 use crate::socket::manager::game_flow::pyramid_display::player_status_for_reconnect as pyramid_status_for_reconnect;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::player::{GameUpdateQuestion, PlayerReconnectInfo, PlayerSuccessReconnect};
@@ -376,6 +377,14 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                     &reconnecting_player,
                                 );
 
+                                // Same pattern for DeepSeaEscape (WP-1307/dsws-1): also
+                                // stateless, keyed by client_id instead of team_id.
+                                let deep_sea_player_status = deep_sea_status_for_reconnect(
+                                    &game_id_ret,
+                                    &game,
+                                    &reconnecting_player,
+                                );
+
                                 let total_players = game.players.len() as i32;
 
                                 (
@@ -391,6 +400,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                     total_players,
                                     flower_battle_player_status,
                                     pyramid_player_status,
+                                    deep_sea_player_status,
                                 )
                             })
                         };
@@ -408,6 +418,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                             total_players,
                             flower_battle_player_status,
                             pyramid_player_status,
+                            deep_sea_player_status,
                         )) = update_result
                         {
                             // Keep the O(1) socket_id -> game_id index (state.rs)
@@ -434,6 +445,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                 already_answered,
                                 flower_battle_player_status,
                                 pyramid_player_status,
+                                deep_sea_player_status,
                             };
                             socket
                                 .emit(constants::player::SUCCESS_RECONNECT, &reconnect_payload)

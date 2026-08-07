@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::experience::{FlowerBattlePlayerStatus, PyramidPlayerStatus};
+use crate::experience::{DeepSeaPlayerStatus, FlowerBattlePlayerStatus, PyramidPlayerStatus};
 
 // ============================================================================
 // Core Player Type
@@ -115,6 +115,13 @@ pub struct PlayerSuccessReconnect {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub pyramid_player_status: Option<PyramidPlayerStatus>,
+    /// `deep_sea_player_status` mirrors `pyramid_player_status`/
+    /// `flower_battle_player_status`: present only for DeepSeaEscape games,
+    /// built from live game state + the reconnecting player's own
+    /// `client_id` (never guessed). Absent otherwise (WP-1307/dsws-1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub deep_sea_player_status: Option<DeepSeaPlayerStatus>,
 }
 
 /// Minimal player info in reconnect.
@@ -332,6 +339,7 @@ mod tests {
             already_answered: Some(true),
             flower_battle_player_status: None,
             pyramid_player_status: None,
+            deep_sea_player_status: None,
         };
 
         let json_str = serde_json::to_string(&payload).unwrap();

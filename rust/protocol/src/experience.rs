@@ -711,6 +711,37 @@ pub struct DeepSeaPayload {
     pub background: DeepSeaBackground,
 }
 
+/// Personalized DeepSeaEscape status for one player (WP-1307/dsws-1).
+///
+/// Same gap as `PyramidPlayerStatus` (see there), one experience mode over:
+/// the room broadcast (`DeepSeaPayload.players`) carries every player's fish
+/// but a reconnecting client can't tell which entry is its own, and
+/// `PlayerReconnectInfo` stays mode-agnostic on purpose. Unlike Pyramid, a
+/// fish belongs to exactly one player (not a team) — `DeepSeaPlayerState`
+/// already carries a stable `player_id` (`Player.client_id`), so identity is
+/// never ambiguous/absent the way `team_id` can be.
+///
+/// Emitted only on `player:successReconnect`, built from the SAME stateless
+/// race projection the broadcast uses (`deep_sea_display::build_player_states`),
+/// keyed by the reconnecting player's own `client_id` — never the first
+/// standings row. No `name`: `PlayerReconnectInfo.username` in the SAME
+/// envelope already carries it. No `avatar`/`teamId`/`answered`/`lastCorrect`:
+/// not rendered by `DeepSeaPlayerStatus.tsx`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct DeepSeaPlayerStatus {
+    pub game_id: String,
+    pub player_id: String,
+    /// Same field semantics as `DeepSeaPlayerState` for this player's own
+    /// row. `0`/`0.0` when no matching standings row exists (should not
+    /// normally happen once the player has reconnected) — never guessed.
+    pub rank: i32,
+    pub score: i32,
+    pub streak: i32,
+    pub progress: f64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
