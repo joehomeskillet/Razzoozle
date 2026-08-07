@@ -343,12 +343,6 @@ export interface PyramidLayerAssets {
 const GLYPH_MOTIF_MAX_SIDE = 96
 const GLYPH_MOTIF_Y_RATIO = 0.14
 
-/** Edge band horizontal extent as percentage of canvas width (10.94%). */
-const EDGE_BAND_WIDTH_PERCENT = 0.1094
-
-/** Horizon line horizontal split as percentage of canvas height (75.7%). */
-const HORIZON_SPLIT_HEIGHT_PERCENT = 0.757
-
 /**
  * Mount the licensed glyph emblem on top of the procedural glyph-decor
  * layer when a texture is supplied. No-op (layer stays exactly as
@@ -400,40 +394,6 @@ function mountSceneBackdropSprite(sky: Container, texture: Texture | undefined):
   sky.addChild(sprite)
 }
 
-/**
- * Cover the pale edge bands of the backdrop PNG with opaque rectangles to hide
- * luminance mismatches at the frame edges (pyrpol-1).
- * Backdrop PNG is 1920px wide but real content is only x=210…1710 (10.94%).
- * Left and right bands get sky color above horizon (75.7%), meadow color below.
- */
-function coverBackdropEdgeBands(sky: Container, palette: PyramidPalette): void {
-  const w = PYRAMID_LOGICAL_WIDTH
-  const h = PYRAMID_LOGICAL_HEIGHT
-  const horizonY = h * HORIZON_SPLIT_HEIGHT_PERCENT
-  const bandWidth = w * EDGE_BAND_WIDTH_PERCENT
-
-  const edges = new Graphics()
-  edges.label = "backdrop-edge-covers"
-
-  // Top-left band: sky color
-  edges.rect(0, 0, bandWidth, horizonY)
-  edges.fill({ color: palette.sky, alpha: 1.0 })
-
-  // Bottom-left band: jungle near/meadow color
-  edges.rect(0, horizonY, bandWidth, h - horizonY)
-  edges.fill({ color: palette.jungleNear, alpha: 1.0 })
-
-  // Top-right band: sky color
-  edges.rect(w - bandWidth, 0, bandWidth, horizonY)
-  edges.fill({ color: palette.sky, alpha: 1.0 })
-
-  // Bottom-right band: jungle near/meadow color
-  edges.rect(w - bandWidth, horizonY, bandWidth, h - horizonY)
-  edges.fill({ color: palette.jungleNear, alpha: 1.0 })
-
-  sky.addChild(edges)
-}
-
 export function createPyramidLayers(
   palette: PyramidPalette,
   stepCount: number,
@@ -450,9 +410,6 @@ export function createPyramidLayers(
 
   const sky = backdropActive ? createEmptyLayer("layer-sky") : buildSkyLayer(palette)
   mountSceneBackdropSprite(sky, assets?.sceneBackdrop)
-  if (backdropActive) {
-    coverBackdropEdgeBands(sky, palette)
-  }
   const sun = backdropActive ? createEmptyLayer("layer-sun") : buildSunLayer(palette)
   const jungleFar = backdropActive
     ? createEmptyLayer("layer-jungle-far")
