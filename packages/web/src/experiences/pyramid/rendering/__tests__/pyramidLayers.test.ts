@@ -63,4 +63,65 @@ describe("createPyramidLayers", () => {
     const layers = createPyramidLayers(TEST_PALETTE, 5, { glyphMotif: zeroTexture })
     expect(findChild(layers.glyphDecor, "glyph-motif-sprite")).toBeUndefined()
   })
+
+  // WP pybg-2: scene backdrop replaces sky/sun/jungle-hill/pyramid-body painters.
+  describe("sceneBackdrop", () => {
+    it("mounts the backdrop sprite as the backmost child of the sky layer and keeps the z-order contract", () => {
+      const layers = createPyramidLayers(TEST_PALETTE, 5, { sceneBackdrop: Texture.WHITE })
+
+      expect(layers.ordered.map((c) => c.label)).toEqual([...PYRAMID_LAYER_LABELS])
+      const backdropSprite = findChild(layers.sky, "scene-backdrop-sprite")
+      expect(backdropSprite).toBeDefined()
+    })
+
+    it("skips the procedural sky/sun/jungle-far/jungle-mid/pyramid-body painters when active", () => {
+      const withoutBackdrop = createPyramidLayers(TEST_PALETTE, 5)
+      const withBackdrop = createPyramidLayers(TEST_PALETTE, 5, { sceneBackdrop: Texture.WHITE })
+
+      // Baseline (no backdrop) draws real procedural content.
+      expect(withoutBackdrop.sky.children.length).toBeGreaterThan(0)
+      expect(withoutBackdrop.sun.children.length).toBeGreaterThan(0)
+      expect(withoutBackdrop.jungleFar.children.length).toBeGreaterThan(0)
+      expect(withoutBackdrop.jungleMid.children.length).toBeGreaterThan(0)
+      expect(withoutBackdrop.pyramid.children.length).toBeGreaterThan(0)
+
+      // Backdrop active: sun/jungle-far/jungle-mid/pyramid stay empty (no
+      // sprite overlays supplied for jungle in this test); sky holds only
+      // the backdrop sprite itself.
+      expect(withBackdrop.sky.children.length).toBe(1)
+      expect(withBackdrop.sun.children.length).toBe(0)
+      expect(withBackdrop.jungleFar.children.length).toBe(0)
+      expect(withBackdrop.jungleMid.children.length).toBe(0)
+      expect(withBackdrop.pyramid.children.length).toBe(0)
+    })
+
+    it("leaves glyph-decor and jungle-foreground procedural painters untouched when active", () => {
+      const withoutBackdrop = createPyramidLayers(TEST_PALETTE, 5)
+      const withBackdrop = createPyramidLayers(TEST_PALETTE, 5, { sceneBackdrop: Texture.WHITE })
+
+      expect(withBackdrop.glyphDecor.children.length).toBe(withoutBackdrop.glyphDecor.children.length)
+      expect(withBackdrop.jungleForeground.children.length).toBe(
+        withoutBackdrop.jungleForeground.children.length,
+      )
+    })
+
+    it("still hydrates jungle sprite overlays on top of the (now empty) far/mid layers", () => {
+      const layers = createPyramidLayers(TEST_PALETTE, 5, {
+        sceneBackdrop: Texture.WHITE,
+        palmTrees: Texture.WHITE,
+      })
+
+      expect(layers.jungleFar.children.length).toBeGreaterThan(0)
+      expect(layers.jungleMid.children.length).toBeGreaterThan(0)
+    })
+
+    it("ignores a zero-sized backdrop texture (defensive no-op, same as no assets)", () => {
+      const zeroTexture = { width: 0, height: 0 } as unknown as Texture
+      const layers = createPyramidLayers(TEST_PALETTE, 5, { sceneBackdrop: zeroTexture })
+
+      expect(findChild(layers.sky, "scene-backdrop-sprite")).toBeUndefined()
+      expect(layers.sun.children.length).toBeGreaterThan(0)
+      expect(layers.pyramid.children.length).toBeGreaterThan(0)
+    })
+  })
 })

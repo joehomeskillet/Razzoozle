@@ -119,6 +119,12 @@ export const PYRAMID_RASTER_BUDGET: readonly RasterBudgetEntry[] = [
   // Preserve native size so frame coordinates in climber-figure-aliases.ts remain valid.
   { aliasPattern: "figure_", fixedSize: { width: 768, height: 768 } },
 
+  // Full-bleed vendor scene backdrop (pyramid-scene-bg.png, 1920×1080 native).
+  // Preserve native size — the 512px fallback below would blur/downscale the
+  // whole logical canvas (same class of bug the figure_ rule above guards
+  // against, see WP pyfix-5).
+  { aliasPattern: "structure_", fixedSize: { width: 1920, height: 1080 } },
+
   // Pyramid layers + decorations
   { aliasPattern: "pyramid_", maxSide: Math.min(512 * 3, 2048) },
   { aliasPattern: "glyph_", maxSide: Math.min(256 * 3, 2048) },

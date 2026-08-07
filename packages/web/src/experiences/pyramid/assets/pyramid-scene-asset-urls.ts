@@ -7,6 +7,7 @@
  */
 
 import glyphQuetzalcoatlSymbol01Url from "../../../assets/experiences/pyramid/source/vendor/glyphs/quetzalcoatl-symbol-01.png?url"
+import structureSceneBg01Url from "../../../assets/experiences/pyramid/source/vendor/structure/pyramid-scene-bg.png?url"
 import glyphQuetzalcoatlSymbols01Url from "../../../assets/experiences/pyramid/source/vendor/glyphs/quetzalcoatl-symbols-01.png?url"
 import figureClimberPose01Url from "../../../assets/experiences/pyramid/source/vendor/figures/climber-pose-01.png?url"
 import figureChiefDancer01Url from "../../../assets/experiences/pyramid/source/vendor/figures/chief-dancer-01.png?url"
@@ -28,6 +29,7 @@ import faunaMonkeyLeap01Url from "../../../assets/experiences/pyramid/source/ven
 /** Stable Pixi / diagnostics alias -> Vite-hashed asset URL. */
 export const PYRAMID_SCENE_ASSET_URLS = {
   glyph_quetzalcoatl_symbol_01: glyphQuetzalcoatlSymbol01Url,
+  structure_scene_bg_01: structureSceneBg01Url,
   glyph_quetzalcoatl_symbols_01: glyphQuetzalcoatlSymbols01Url,
   figure_climber_pose_01: figureClimberPose01Url,
   figure_chief_dancer_01: figureChiefDancer01Url,

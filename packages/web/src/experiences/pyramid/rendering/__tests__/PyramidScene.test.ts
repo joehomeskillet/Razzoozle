@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
-import { Container } from "pixi.js"
+import { Container, Texture } from "pixi.js"
 
 import type { PyramidTeamState, PyramidBackground } from "@razzoozle/common/types/game/experience"
 import type { ThemeColorResolver } from "../../../_core/color/resolveThemeColor"
@@ -12,6 +12,8 @@ import {
   type PyramidSceneSnapshot,
 } from "../PyramidScene"
 import type { PyramidPalette } from "../pyramidPalette"
+import type { PyramidSceneLoadedAssets } from "../../assets/loadPyramidSceneAssets"
+import { backdropTerraceYForStep, backdropLaneXForStep } from "../stepMath"
 
 // Lightweight fake app handle for tests
 class FakePixiApp implements PyramidPixiApplicationHandle {
@@ -54,6 +56,38 @@ const fakeResolver: ThemeColorResolver = (token: string) => {
     throw new Error(`Fake resolver: unknown token ${token}`)
   }
   return color
+}
+
+// WP pybg-2: minimal loaded-assets shape with only the scene backdrop set,
+// enough to flip PyramidScene's useBackdropStepMath branch on.
+function fakeAssetsWithBackdrop(): PyramidSceneLoadedAssets {
+  return {
+    layers: { sceneBackdrop: Texture.WHITE },
+    figures: {},
+    jungle: {},
+    stone: {},
+    clouds: {},
+    fauna: {},
+    texturesByAlias: {},
+    diagnostics: {
+      requiredAliases: [],
+      loadedAliases: [],
+      missingAliases: [],
+      failedUrls: [],
+    },
+    complete: true,
+  }
+}
+
+function findLayer(container: Container, label: string): Container | undefined {
+  return container.children.find((c) => c.label === label) as Container | undefined
+}
+
+function climberPosition(scene: PyramidScene, teamId: string): { x: number; y: number } {
+  const teamClimbers = findLayer(scene.root, "layer-team-climbers")
+  const climber = teamClimbers && findLayer(teamClimbers, `climber-${teamId}`)
+  if (!climber) throw new Error(`climber-${teamId} not found`)
+  return { x: climber.position.x, y: climber.position.y }
 }
 
 describe("PyramidScene", () => {
@@ -269,5 +303,86 @@ describe("atmosphere controller", () => {
     expect(() => testScene.updateSnapshot(snapshot)).not.toThrow()
 
     testScene.destroy()
+  })
+})
+
+// WP pybg-2: when a usable scene-backdrop texture is injected, climbers must
+// snap to the backdrop's painted stair edges (stepMath.ts backdrop* pair)
+// instead of the procedural pyramid's own terrace positions.
+describe("PyramidScene — backdrop-aware climber positioning", () => {
+  function teamsOf(count: number): PyramidTeamState[] {
+    return Array.from({ length: count }, (_, i) => ({
+      teamId: `team-${i + 1}`,
+      name: `Team ${i + 1}`,
+      step: 0,
+      rank: i + 1,
+      score: 0,
+      delta: 0,
+      answeredCount: 0,
+      memberCount: 4,
+    }))
+  }
+
+  it.each([2, 4])("snaps all %i climbers onto the painted stair treads (base + top)", (teamCount) => {
+    const app = new FakePixiApp()
+    const scene = createPyramidScene(app, {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: true,
+      assets: fakeAssetsWithBackdrop(),
+    })
+
+    const stepCount = 6
+    const teams = teamsOf(teamCount)
+
+    // Base (step 0)
+    scene.updateSnapshot({
+      teamSteps: teams,
+      stepCount,
+      background: { seed: "s", recipeVersion: 1 },
+    })
+    teams.forEach((team, slot) => {
+      const pos = climberPosition(scene, team.teamId)
+      expect(pos.y).toBe(backdropTerraceYForStep(0, stepCount))
+      expect(pos.x).toBe(backdropLaneXForStep(0, stepCount, slot, teamCount))
+    })
+
+    // Top (step = stepCount) — every team climbs to the temple stair.
+    const atTop = teams.map((t) => ({ ...t, step: stepCount }))
+    scene.updateSnapshot({
+      teamSteps: atTop,
+      stepCount,
+      background: { seed: "s", recipeVersion: 1 },
+    })
+    atTop.forEach((team, slot) => {
+      const pos = climberPosition(scene, team.teamId)
+      expect(pos.y).toBe(backdropTerraceYForStep(stepCount, stepCount))
+      expect(pos.x).toBe(backdropLaneXForStep(stepCount, stepCount, slot, teamCount))
+    })
+
+    scene.destroy()
+  })
+
+  it("falls back to procedural terraceYForStep/laneXForTeamSlot without a backdrop asset", () => {
+    const app = new FakePixiApp()
+    const scene = createPyramidScene(app, {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: true,
+    })
+
+    const stepCount = 5
+    const teams = teamsOf(3)
+    scene.updateSnapshot({
+      teamSteps: teams,
+      stepCount,
+      background: { seed: "s", recipeVersion: 1 },
+    })
+
+    const pos = climberPosition(scene, "team-1")
+    // Procedural base Y (CLIMB_BASE_Y = 950), NOT one of the backdrop treads.
+    expect(pos.y).toBe(950)
+
+    scene.destroy()
   })
 })

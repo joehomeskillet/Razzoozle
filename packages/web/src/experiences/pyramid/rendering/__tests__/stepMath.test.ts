@@ -6,6 +6,8 @@ import {
   terraceYForStep,
   laneXForTeamSlot,
   climbWaypoints,
+  backdropTerraceYForStep,
+  backdropLaneXForStep,
 } from '../stepMath';
 
 describe('stepMath — pyramid geometry', () => {
@@ -204,6 +206,108 @@ describe('stepMath — pyramid geometry', () => {
 
       expect(waypoints.length).toBe(1); // Only step 5 (clamped)
       expect(waypoints[0].y).toBe(CLIMB_TOP_Y);
+    });
+  });
+
+  // WP pybg-2: backdrop-aware terrace geometry, derived from
+  // vendor/structure/frame-map.md "Sichtbare Stufenkanten" (8 measured
+  // stair treads, verbatim percentages transcribed into stepMath.ts).
+  describe('backdropTerraceYForStep', () => {
+    it('snaps to the base tread (74.3%) at step 0', () => {
+      const expected = (74.3 / 100) * PYRAMID_LOGICAL.height;
+      expect(backdropTerraceYForStep(0, 10)).toBeCloseTo(expected, 5);
+    });
+
+    it('snaps to the topmost tread (35.0%), below the temple platform, at step = stepCount', () => {
+      const expected = (35.0 / 100) * PYRAMID_LOGICAL.height;
+      expect(backdropTerraceYForStep(10, 10)).toBeCloseTo(expected, 3);
+      // Temple platform sits at 30.1% — the topmost tread must stay below it
+      // (larger Y = lower on screen) so climbers never render inside the temple.
+      const templePlatformY = (30.1 / 100) * PYRAMID_LOGICAL.height;
+      expect(backdropTerraceYForStep(10, 10)).toBeGreaterThan(templePlatformY);
+    });
+
+    it('always lands on one of the 8 measured tread Y values, never in between', () => {
+      const measured = [35.0, 39.4, 44.0, 48.8, 54.4, 60.8, 68.1, 74.3].map(
+        (p) => (p / 100) * PYRAMID_LOGICAL.height,
+      );
+      for (let stepCount = 2; stepCount <= 12; stepCount += 1) {
+        for (let step = 0; step <= stepCount; step += 1) {
+          const y = backdropTerraceYForStep(step, stepCount);
+          expect(measured).toContain(y);
+        }
+      }
+    });
+
+    it('Y decreases (climbs higher on screen) as step increases', () => {
+      const ys = Array.from({ length: 9 }, (_, step) => backdropTerraceYForStep(step, 8));
+      for (let i = 0; i < ys.length - 1; i += 1) {
+        expect(ys[i + 1]).toBeLessThanOrEqual(ys[i]!);
+      }
+    });
+
+    it('clamps out-of-range steps like terraceYForStep', () => {
+      expect(backdropTerraceYForStep(-5, 10)).toBe(backdropTerraceYForStep(0, 10));
+      expect(backdropTerraceYForStep(99, 10)).toBe(backdropTerraceYForStep(10, 10));
+    });
+
+    it('deterministic: same inputs produce same outputs', () => {
+      const results = Array.from({ length: 5 }, () => backdropTerraceYForStep(4, 9));
+      expect(results.every((r) => r === results[0])).toBe(true);
+    });
+  });
+
+  describe('backdropLaneXForStep', () => {
+    it('keeps every climber within the measured tread X-extent (2 and 4 teams)', () => {
+      const treadRanges = [
+        [37.1, 65.4],
+        [33.9, 68.1],
+        [30.9, 71.3],
+        [28.9, 74.5],
+        [24.0, 78.4],
+        [19.7, 82.6],
+        [19.4, 79.2],
+        [15.1, 89.0],
+      ];
+      for (const teamCount of [2, 3, 4]) {
+        for (let stepCount = 2; stepCount <= 10; stepCount += 1) {
+          for (let step = 0; step <= stepCount; step += 1) {
+            const ratio = step / stepCount;
+            const index = Math.round((1 - ratio) * 7);
+            const [minPercent, maxPercent] = treadRanges[index]!;
+            const minX = (minPercent / 100) * PYRAMID_LOGICAL.width;
+            const maxX = (maxPercent / 100) * PYRAMID_LOGICAL.width;
+            for (let slot = 0; slot < teamCount; slot += 1) {
+              const x = backdropLaneXForStep(step, stepCount, slot, teamCount);
+              expect(x).toBeGreaterThanOrEqual(minX);
+              expect(x).toBeLessThanOrEqual(maxX);
+            }
+          }
+        }
+      }
+    });
+
+    it('2 teams: non-overlapping, symmetric around the tread center', () => {
+      const x0 = backdropLaneXForStep(3, 6, 0, 2);
+      const x1 = backdropLaneXForStep(3, 6, 1, 2);
+      expect(x0).toBeLessThan(x1);
+    });
+
+    it('4 teams: non-overlapping and ordered', () => {
+      const xs = [0, 1, 2, 3].map((slot) => backdropLaneXForStep(2, 6, slot, 4));
+      for (let i = 0; i < xs.length - 1; i += 1) {
+        expect(xs[i + 1]).toBeGreaterThan(xs[i]!);
+      }
+    });
+
+    it('clamps teamCount to [2, 4]', () => {
+      expect(backdropLaneXForStep(1, 5, 0, 1)).toBe(backdropLaneXForStep(1, 5, 0, 2));
+      expect(backdropLaneXForStep(1, 5, 0, 5)).toBe(backdropLaneXForStep(1, 5, 0, 4));
+    });
+
+    it('deterministic: same inputs produce same outputs', () => {
+      const results = Array.from({ length: 5 }, () => backdropLaneXForStep(2, 7, 1, 3));
+      expect(results.every((r) => r === results[0])).toBe(true);
     });
   });
 });

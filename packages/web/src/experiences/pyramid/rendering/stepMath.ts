@@ -88,3 +88,85 @@ export function climbWaypoints(
 
   return waypoints;
 }
+
+/**
+ * Backdrop-aware terrace geometry (WP pybg-2) — additive to the procedural
+ * `terraceYForStep`/`laneXForTeamSlot` pair above, which stay untouched and
+ * keep driving the no-backdrop fallback scene. Used only when
+ * `PyramidScene` has a usable `sceneBackdrop` texture (the licensed
+ * `pyramid-scene-bg.png`) so climbers stand on the PAINTED stair edges of
+ * that image instead of the procedural pyramid's own terrace positions.
+ *
+ * Coordinates are transcribed verbatim (not re-measured) from
+ * `packages/web/src/assets/experiences/pyramid/source/vendor/structure/frame-map.md`
+ * §"Sichtbare Stufenkanten" — 8 measured stair treads, ordered top (closest
+ * to the temple platform) → base (grass line). A step/stepCount ratio snaps
+ * to the nearest tread so climbers always stand on a painted stair edge —
+ * never between treads ("in der Luft"), never inside the temple, never off
+ * the tread's own width ("daneben").
+ */
+const BACKDROP_STEP_Y_PERCENT = [
+  35.0, 39.4, 44.0, 48.8, 54.4, 60.8, 68.1, 74.3,
+] as const;
+
+const BACKDROP_STEP_X_PERCENT: ReadonlyArray<readonly [number, number]> = [
+  [37.1, 65.4],
+  [33.9, 68.1],
+  [30.9, 71.3],
+  [28.9, 74.5],
+  [24.0, 78.4],
+  [19.7, 82.6],
+  [19.4, 79.2],
+  [15.1, 89.0],
+];
+
+/**
+ * Map a step ratio (0 = base, 1 = temple) to a backdrop tread index
+ * (0 = topmost measured tread, `BACKDROP_STEP_Y_PERCENT.length - 1` = base).
+ */
+function backdropTreadIndex(step: number, stepCount: number): number {
+  const clampedStep = Math.max(0, Math.min(step, stepCount));
+  const ratio = stepCount === 0 ? 0 : clampedStep / stepCount;
+  const lastIndex = BACKDROP_STEP_Y_PERCENT.length - 1;
+  return Math.round((1 - ratio) * lastIndex);
+}
+
+/**
+ * Y position (logical px) of the painted stair tread for `step`/`stepCount`,
+ * snapped to the nearest of the 8 measured backdrop stair edges.
+ *
+ * @param step Current step (0 = base, stepCount = top)
+ * @param stepCount Total number of steps
+ * @returns Y coordinate in logical pixels, always one of the 8 measured tread edges
+ */
+export function backdropTerraceYForStep(step: number, stepCount: number): number {
+  const index = backdropTreadIndex(step, stepCount);
+  return (BACKDROP_STEP_Y_PERCENT[index]! / 100) * PYRAMID_LOGICAL.height;
+}
+
+/**
+ * X position (logical px) for team `slot` (of `teamCount`, clamped to
+ * [2, 4] — same contract as `laneXForTeamSlot`) standing on the backdrop
+ * stair tread for `step`/`stepCount`. Evenly distributed within that
+ * specific tread's measured X-extent so climbers stay on the visible stone,
+ * non-overlapping, never hanging off the tread's edge.
+ *
+ * @param step Current step (0 = base, stepCount = top)
+ * @param stepCount Total number of steps
+ * @param slot Team slot index (0-based)
+ * @param teamCount Total number of teams (2–4)
+ * @returns X coordinate in logical pixels, within the tread's measured bounds
+ */
+export function backdropLaneXForStep(
+  step: number,
+  stepCount: number,
+  slot: number,
+  teamCount: number,
+): number {
+  const validTeamCount = Math.max(2, Math.min(teamCount, 4));
+  const index = backdropTreadIndex(step, stepCount);
+  const [minPercent, maxPercent] = BACKDROP_STEP_X_PERCENT[index]!;
+  const treadWidthPercent = maxPercent - minPercent;
+  const xPercent = minPercent + ((slot + 0.5) / validTeamCount) * treadWidthPercent;
+  return (xPercent / 100) * PYRAMID_LOGICAL.width;
+}
