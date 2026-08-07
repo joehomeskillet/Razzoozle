@@ -1,5 +1,6 @@
 /**
- * ClimberView — sprite-with-fallback + team-tint + pose frame switch (pyr-p5-d).
+ * ClimberView — sprite-with-fallback + team base marker + pose frame switch
+ * (pyr-p5-d, revised pyrpol-2 — `docs/design/pyramid-polish-spec.md` §5).
  * Without sheet textures the Graphics placeholder stays (tests green sans assets).
  */
 
@@ -16,13 +17,14 @@ import {
 const TEAM_RED = 0xdc2626
 const TEAM_BLUE = 0x2563eb
 const INK = 0x2b1a12
+const NO_TINT = 0xffffff
 
 function findByLabel(root: Container, label: string): Container | undefined {
   return root.children.find((c) => c.label === label) as Container | undefined
 }
 
 describe("ClimberView", () => {
-  it("builds contract children: climber-figure, climber-label, climber-symbol, climber-marker", () => {
+  it("builds contract children: shadow, team-base, figure, label, symbol, marker", () => {
     const view = new ClimberView({
       teamTint: TEAM_RED,
       teamName: "Team A",
@@ -30,15 +32,18 @@ describe("ClimberView", () => {
       ink: INK,
     })
 
+    expect(findByLabel(view.root, "climber-shadow")).toBeInstanceOf(Graphics)
+    expect(findByLabel(view.root, "climber-team-base")).toBeInstanceOf(Graphics)
     expect(findByLabel(view.root, "climber-figure")).toBeDefined()
     expect(findByLabel(view.root, "climber-label")).toBeDefined()
-    expect(findByLabel(view.root, "climber-symbol")).toBeDefined()
+    expect(findByLabel(view.root, "climber-symbol")).toBeInstanceOf(Graphics)
     expect(findByLabel(view.root, "climber-marker")).toBeDefined()
 
     const label = findByLabel(view.root, "climber-label") as Text
     expect(label.text).toBe("Team A")
-    const symbol = findByLabel(view.root, "climber-symbol") as Text
-    expect(symbol.text).toBe("▲")
+
+    const teamBase = findByLabel(view.root, "climber-team-base") as Graphics
+    expect(teamBase.fillStyle.color).toBe(TEAM_RED)
 
     const marker = findByLabel(view.root, "climber-marker")!
     expect(marker.visible).toBe(false)
@@ -68,7 +73,7 @@ describe("ClimberView", () => {
     view.destroy()
   })
 
-  it("shows tinted sprite and hides placeholder when sheets are provided", () => {
+  it("shows untinted sprite (white-keyed, team color on the base) and hides placeholder", () => {
     const sheet = new Texture({ source: Texture.WHITE.source })
     const view = new ClimberView({
       teamTint: TEAM_BLUE,
@@ -86,12 +91,16 @@ describe("ClimberView", () => {
     const body = figure.children.find((c) => c.label === "climber-body")!
     const head = figure.children.find((c) => c.label === "climber-head")!
     const sprite = figure.children.find((c) => c.label === "climber-sprite") as Sprite
+    const teamBase = findByLabel(view.root, "climber-team-base") as Graphics
 
     expect(sprite).toBeInstanceOf(Sprite)
-    expect(sprite.tint).toBe(TEAM_BLUE)
+    // Never a full-figure tint (Design §5) — team color lives on the base.
+    expect(sprite.tint).toBe(NO_TINT)
     expect(sprite.visible).toBe(true)
+    expect(sprite.height).toBe(44)
     expect(body.visible).toBe(false)
     expect(head.visible).toBe(false)
+    expect(teamBase.fillStyle.color).toBe(TEAM_BLUE)
 
     view.destroy()
   })
@@ -121,7 +130,7 @@ describe("ClimberView", () => {
     view.destroy()
   })
 
-  it("setTeamTint updates sprite tint (team-* channel, never palette)", () => {
+  it("setTeamTint updates the team base fill, never the sprite (team-* channel, never palette)", () => {
     const sheet = new Texture({ source: Texture.WHITE.source })
     const view = new ClimberView({
       teamTint: TEAM_RED,
@@ -138,7 +147,24 @@ describe("ClimberView", () => {
     view.setTeamTint(TEAM_BLUE)
     const figure = findByLabel(view.root, "climber-figure")!
     const sprite = figure.children.find((c) => c.label === "climber-sprite") as Sprite
-    expect(sprite.tint).toBe(TEAM_BLUE)
+    const teamBase = findByLabel(view.root, "climber-team-base") as Graphics
+    expect(sprite.tint).toBe(NO_TINT)
+    expect(teamBase.fillStyle.color).toBe(TEAM_BLUE)
+
+    view.destroy()
+  })
+
+  it("setTeamSymbol redraws the vector shape without throwing", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+    })
+
+    const symbol = findByLabel(view.root, "climber-symbol") as Graphics
+    expect(() => view.setTeamSymbol("■")).not.toThrow()
+    expect(symbol.fillStyle.color).toBe(INK)
 
     view.destroy()
   })
