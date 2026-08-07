@@ -243,6 +243,23 @@ function lightenColor(color: number, factor: number): number {
   const blue = Math.round((color & 0xff) + (255 - (color & 0xff)) * factor)
   return (red << 16) | (green << 8) | blue
 }
+/** Bioluminescent aura — soft concentric circles fading outward, not a hard disc.
+ * Multiple rings from inner (opaque) to outer (transparent) create a glow
+ * effect without filters or shape changes (perf-critical with 30 fish). */
+function drawBioGlowAura(aura: Graphics, palette: DeepSeaPalette): void {
+  // Inner core — visible bright center
+  aura.circle(0, 0, FISH_AURA_RADIUS * 0.25)
+  aura.fill({ color: palette.bioGlow, alpha: 0.5 })
+
+  // Mid ring — gradient transition
+  aura.circle(0, 0, FISH_AURA_RADIUS * 0.6)
+  aura.fill({ color: palette.bioGlow, alpha: 0.2 })
+
+  // Outer halo — soft fade edge
+  aura.circle(0, 0, FISH_AURA_RADIUS)
+  aura.fill({ color: palette.bioGlow, alpha: 0.06 })
+}
+
 
 /* ─────────────────────────────────────────────────────────────────────────
  * Fish ensemble — procedural Graphics, teardrop body + fins + face.
@@ -460,8 +477,7 @@ function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): 
 
   const aura = new Graphics()
   aura.label = "bioGlow"
-  aura.circle(0, 0, FISH_AURA_RADIUS)
-  aura.fill({ color: palette.bioGlow, alpha: 0.35 })
+  drawBioGlowAura(aura, palette)
   aura.visible = false
   root.addChild(aura)
 
@@ -524,8 +540,7 @@ function buildFishEnsemble(palette: DeepSeaPalette): FishEnsemble {
 
   const aura = new Graphics()
   aura.label = "bioGlow"
-  aura.circle(0, 0, FISH_AURA_RADIUS)
-  aura.fill({ color: palette.bioGlow, alpha: 0.35 })
+  drawBioGlowAura(aura, palette)
   aura.visible = false
   root.addChild(aura)
 
