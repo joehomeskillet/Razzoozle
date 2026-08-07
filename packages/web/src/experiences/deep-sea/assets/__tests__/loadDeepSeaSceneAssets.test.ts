@@ -98,8 +98,13 @@ describe("DEEP_SEA_SCENE_ASSET_URLS", () => {
     }
   })
 
-  it("declares no required aliases — trenchLayers.ts renders fully procedurally", () => {
-    expect(DEEP_SEA_SCENE_REQUIRED_ALIASES).toEqual([])
+  it("declares minimal required aliases — one per category ensures essential groups load", () => {
+    expect(DEEP_SEA_SCENE_REQUIRED_ALIASES).toEqual([
+      "fish_flat_01",
+      "shark_pose_01",
+      "coral_branch_orange",
+      "rock_cluster",
+    ])
   })
 })
 
@@ -184,10 +189,8 @@ describe("loadDeepSeaSceneAssets", () => {
 
     expect(loaded.diagnostics.missingAliases).toEqual(ALL_ALIASES)
     expect(loaded.diagnostics.failedUrls).toHaveLength(ALL_ALIASES.length)
-    // No required aliases today (see DEEP_SEA_SCENE_REQUIRED_ALIASES doc
-    // comment) — the procedural scene stays "complete" even when every
-    // optional vendor texture fails to load.
-    expect(loaded.complete).toBe(true)
+    // Required aliases failed to load, so complete is false
+    expect(loaded.complete).toBe(false)
     expect(loaded.fish).toEqual({})
     expect(loaded.sharks).toEqual({})
   })
