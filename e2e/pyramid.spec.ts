@@ -151,7 +151,7 @@ test.describe("Pyramid climb main flow (pyr-p6-d2)", () => {
           }
         })
         await display.waitForTimeout(2_000)
-        expect(consoleErrors.length).toBe(0, `Console errors detected: ${consoleErrors.join(", ")}`)
+        expect(consoleErrors.length).toBe(0)
       })
 
       await test.step("05 layer structure: exactly 10 layers in expected order", async () => {

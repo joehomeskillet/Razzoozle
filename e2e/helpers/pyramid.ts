@@ -91,26 +91,17 @@ export async function verifyLayerStructure(page: Page) {
   const identity = await getPyramidE2EIdentity(page)
 
   // Check exact count and order of layers (contract §3: exactly 10 layers)
-  expect(identity.layerLabels).toHaveLength(
-    EXPECTED_PYRAMID_LAYER_LABELS.length,
-    `Expected ${EXPECTED_PYRAMID_LAYER_LABELS.length} layers, got ${identity.layerLabels.length}`,
-  )
+  expect(identity.layerLabels).toHaveLength(EXPECTED_PYRAMID_LAYER_LABELS.length)
 
   for (let i = 0; i < EXPECTED_PYRAMID_LAYER_LABELS.length; i++) {
     const expectedLabel = EXPECTED_PYRAMID_LAYER_LABELS[i]
-    expect(identity.layerLabels[i]).toBe(
-      expectedLabel,
-      `Layer ${i}: expected "${expectedLabel}", got "${identity.layerLabels[i]}"`,
-    )
+    expect(identity.layerLabels[i]).toBe(expectedLabel)
   }
 
   const standings = page.getByTestId("pyramid-standings")
   if (await standings.isVisible().catch(() => false)) {
     const rowCount = await standings.locator("li[data-step][data-rank]").count()
-    expect(rowCount).toBe(
-      identity.teamIds.length,
-      `Climber count mismatch: ${rowCount} DOM rows vs ${identity.teamIds.length} teams.`,
-    )
+    expect(rowCount).toBe(identity.teamIds.length)
   }
 }
 
@@ -123,16 +114,13 @@ export async function verifyClimbersAppear(page: Page, expectedTeamCount: number
   const identity = await getPyramidE2EIdentity(page)
 
   // Verify team count matches
-  expect(identity.teamIds.length).toBe(
-    expectedTeamCount,
-    `Expected ${expectedTeamCount} teams, got ${identity.teamIds.length}`,
-  )
+  expect(identity.teamIds.length).toBe(expectedTeamCount)
 
   // If standings are visible, verify they match teams
   const standings = page.getByTestId("pyramid-standings")
   if (await standings.isVisible().catch(() => false)) {
     const rowCount = await standings.locator("li[data-step][data-rank]").count()
-    expect(rowCount).toBe(expectedTeamCount, "Climber standings row count mismatch")
+    expect(rowCount).toBe(expectedTeamCount)
   }
 }
 
@@ -146,7 +134,7 @@ export async function verifyClimbersAppear(page: Page, expectedTeamCount: number
  * PyramidScene.areClimbersSettled() is internal; not exposed via E2E probe.
  * This helper monitors revision stability instead (contract §5 + experienceE2EProbe.ts).
  */
-export async function waitForClimbersSettled(page: Page, timeoutMs = 10_000) {
+export async function waitForClimbersSettled(page: Page) {
   let lastRevision: number | null = null
 
   // Counted loop pattern (flower-battle.ts:395–423); loop up to 50 iterations
