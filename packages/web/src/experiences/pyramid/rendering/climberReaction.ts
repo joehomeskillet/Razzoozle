@@ -1,0 +1,170 @@
+/**
+ * Climber reaction controller — edge-triggered glide + pose-as-moment
+ * (Design §5 finding #1 + #2, WP pyrdrama-1).
+ *
+ * - Position is interpolated, never set: a step climb glides 300ms
+ *   ease-out-cubic, the same duration/easing as deep-sea's
+ *   `FishReactionController.glideX()` (fishSlot.ts) — the pattern this
+ *   borrows, per the design direction's "erst anschliessen" rule.
+ * - A pose is a moment, not a state: `climb`/`cheer`/`rest` hold for a
+ *   fixed duration, then the caller reads `currentPose()` back to `idle`.
+ *   `ClimberView` itself stays state-machine-free (caller-driven, per its
+ *   own docstring) — the moment/timer lives here, one layer up.
+ * - `reducedMotion` disables the eased glide and the miss-wobble (mirrors
+ *   `FishReactionController`), but the pose-hold-then-revert timer keeps
+ *   running — a pose swap is an instant transform, not a tween, so it stays
+ *   the readable-without-motion quittance (Design Prinzip 9).
+ */
+
+import type { ClimberPose, ClimberSlot } from "./climberSlots"
+
+/** Climb glide — same duration/easing idiom as deep-sea's boost glide. */
+export const CLIMB_GLIDE_DURATION_MS = 300
+/** Climb pose is a moment: it holds for exactly the glide, then reverts. */
+export const CLIMB_POSE_HOLD_MS = CLIMB_GLIDE_DURATION_MS
+/** Cheer marks taking the lead — a beat longer than a plain step climb. */
+export const CHEER_POSE_HOLD_MS = 500
+/** Miss wobble — Tiefsee's "Zittern, Absinken" equivalent for a scoreless round. */
+export const MISS_WOBBLE_DURATION_MS = 260
+export const MISS_WOBBLE_AMPLITUDE = 5
+export const MISS_WOBBLE_FREQUENCY = 0.05
+export const MISS_DIP_AMPLITUDE = 4
+export const MISS_POSE_HOLD_MS = 400
+
+export class ClimberReactionController {
+  private readonly reducedMotion: boolean
+  private glideFromX: number
+  private glideFromY: number
+  private glideToX: number
+  private glideToY: number
+  private glideT = 0
+  private glideActive = false
+  private glideJustLanded = false
+
+  private wobbleT = 0
+  private wobbleActive = false
+
+  private heldPose: ClimberPose | undefined
+  private poseHoldMs = 0
+
+  constructor(reducedMotion: boolean, initialX: number, initialY: number) {
+    this.reducedMotion = reducedMotion
+    this.glideFromX = this.glideToX = initialX
+    this.glideFromY = this.glideToY = initialY
+  }
+
+  /** Edge trigger: the team's step increased. Glides to the new terrace and holds the `climb` pose for the glide's duration. */
+  climbTo(toX: number, toY: number): void {
+    this.glideFromX = this.glideX()
+    this.glideFromY = this.glideY()
+    this.glideToX = toX
+    this.glideToY = toY
+    this.glideT = 0
+    this.glideActive = !this.reducedMotion
+    this.holdPose("climb", CLIMB_POSE_HOLD_MS)
+  }
+
+  /** Defensive reposition (roster/backdrop change without a step climb) — snaps, no FX. */
+  snapTo(toX: number, toY: number): void {
+    this.glideFromX = this.glideToX = toX
+    this.glideFromY = this.glideToY = toY
+    this.glideT = 0
+    this.glideActive = false
+  }
+
+  /** Edge trigger: the team took the lead this update. */
+  cheer(): void {
+    this.holdPose("cheer", CHEER_POSE_HOLD_MS)
+  }
+
+  /** Edge trigger: a round landed with zero step progress (Design finding #3). */
+  miss(): void {
+    this.wobbleT = 0
+    this.wobbleActive = !this.reducedMotion
+    this.holdPose("rest", MISS_POSE_HOLD_MS)
+  }
+
+  private holdPose(pose: ClimberPose, durationMs: number): void {
+    this.heldPose = pose
+    this.poseHoldMs = durationMs
+  }
+
+  update(deltaMs: number): void {
+    if (this.glideActive) {
+      this.glideT = Math.min(CLIMB_GLIDE_DURATION_MS, this.glideT + deltaMs)
+      if (this.glideT >= CLIMB_GLIDE_DURATION_MS) {
+        this.glideActive = false
+        this.glideJustLanded = true
+      }
+    }
+    if (this.wobbleActive) {
+      this.wobbleT = Math.min(MISS_WOBBLE_DURATION_MS, this.wobbleT + deltaMs)
+      if (this.wobbleT >= MISS_WOBBLE_DURATION_MS) this.wobbleActive = false
+    }
+    if (this.heldPose !== undefined) {
+      this.poseHoldMs = Math.max(0, this.poseHoldMs - deltaMs)
+      if (this.poseHoldMs <= 0) this.heldPose = undefined
+    }
+  }
+
+  /** True exactly once, the tick the climb glide reaches its target — "a foot lands". Consumes the flag. */
+  consumeLanded(): boolean {
+    if (this.glideJustLanded) {
+      this.glideJustLanded = false
+      return true
+    }
+    return false
+  }
+
+  glideX(): number {
+    if (!this.glideActive) return this.glideToX
+    const eased = 1 - (1 - this.glideT / CLIMB_GLIDE_DURATION_MS) ** 3
+    return this.glideFromX + (this.glideToX - this.glideFromX) * eased
+  }
+
+  glideY(): number {
+    if (!this.glideActive) return this.glideToY
+    const eased = 1 - (1 - this.glideT / CLIMB_GLIDE_DURATION_MS) ** 3
+    return this.glideFromY + (this.glideToY - this.glideFromY) * eased
+  }
+
+  private wobbleOffsetX(): number {
+    if (!this.wobbleActive) return 0
+    const decay = 1 - this.wobbleT / MISS_WOBBLE_DURATION_MS
+    return Math.sin(this.wobbleT * MISS_WOBBLE_FREQUENCY) * MISS_WOBBLE_AMPLITUDE * decay
+  }
+
+  private dipOffsetY(): number {
+    if (!this.wobbleActive) return 0
+    const lin = this.wobbleT / MISS_WOBBLE_DURATION_MS
+    return Math.sin(lin * Math.PI) * MISS_DIP_AMPLITUDE
+  }
+
+  /** Final on-screen X — the glide target plus the miss-wobble jitter. */
+  positionX(): number {
+    return this.glideX() + this.wobbleOffsetX()
+  }
+
+  /** Final on-screen Y — the glide target plus the miss-dip flinch. */
+  positionY(): number {
+    return this.glideY() + this.dipOffsetY()
+  }
+
+  /** The pose the caller should apply this frame — the held moment, or `idle` once it elapses. */
+  currentPose(): ClimberPose {
+    return this.heldPose ?? "idle"
+  }
+
+  isSettled(): boolean {
+    return !this.glideActive && !this.wobbleActive && this.heldPose === undefined
+  }
+}
+
+/** Applies the reaction controller's current eased position + held pose to the slot — same idiom as deep-sea's `syncFishTransform` (fishSlot.ts). */
+export function syncClimberTransform(
+  slot: ClimberSlot,
+  reaction: ClimberReactionController,
+): void {
+  slot.setPosition(reaction.positionX(), reaction.positionY())
+  slot.setPose(reaction.currentPose())
+}
