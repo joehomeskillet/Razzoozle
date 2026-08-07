@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest"
-import { Container, Sprite, Text, Texture } from "pixi.js"
+import { Container, Graphics, Sprite, Text, Texture } from "pixi.js"
 import type { ThemeColorResolver } from "../../../_core/color/resolveThemeColor"
 import { createClimberSlots } from "../climberSlots"
 import type { PyramidPalette } from "../pyramidPalette"
@@ -200,10 +200,12 @@ describe("climberSlots", () => {
     ) as Text
     const symbol = slot.container.children.find(
       (c) => c.label === "climber-symbol",
-    ) as Text
+    ) as Graphics
 
     expect(label.text).toBe("Team A")
-    expect(symbol.text.length).toBeGreaterThan(0)
+    // Symbol is a vector shape (triangle/diamond/circle/square), not a Text
+    // glyph — avoids Canvas Tofu-Kästchen risk (Design §5, WP pyrpol-2).
+    expect(symbol).toBeInstanceOf(Graphics)
   })
 
   it("passes the fourth optional sheets parameter through to ClimberView (sprite over placeholder)", () => {
