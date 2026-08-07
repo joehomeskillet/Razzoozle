@@ -63,6 +63,50 @@ SVG mit neun Clownfisch-Mimiken auf Vollfläche). Der türkise Kreis hinter einz
 ist **kein** Asset-Fehler, sondern die Streak-Aura (`bioGlow`, `fishSlot.ts:373-375`,
 sichtbar ab `streak >= 3`).
 
+## Qualitäts-Offensive (Owner: „bis Triple-AAA-Indie-Niveau, visuell wie Spielmechanik")
+
+**Referenz ist Blüten-Battle** (Owner-Direktive). Verbindliche Direktion:
+`docs/design/scene-quality-direction.md` — dort stehen die Zahlen, die elf
+Prinzipien der Referenz, die Dramaturgie-Anforderungen und sieben belegte Fehler.
+
+**Der Abstand in Zahlen:** Atmosphärensystem 5 635 Zeilen (Blüten-Battle) gegen
+470 (Pyramide, Faktor 1:12) und 101 (Tiefsee, 1:56). Bewegte Bildfläche der
+Tiefsee bei sechs Spielern: 0,7 %.
+
+**Der zentrale Befund: die Maschinerie liegt bereits im Repo und wird nicht
+benutzt.** Partikel-Engine mit elf Presets (`shared/effects/`),
+Celebration-Service, Ton-/Haptik-Service — alle nur an Blüten-Battle
+angeschlossen. Die Pyramide hat sogar einen leeren `layer-particles` mit dem
+Kommentar „PyramidScene mounts effects here". **Regel: erst anschliessen, dann
+bauen.**
+
+Die Pyramide braucht keine neue Architektur (Aggregator-Muster ist richtig,
+nutzt sogar `_core/atmosphere`), sondern Dichte: Bewohner, Streudetails, 4 statt
+~140 Konstanten. Die Tiefsee hat gar kein System.
+
+**Keine Dramaturgie:** Rundenstart, Zieleinlauf und Spielende lösen in beiden
+Szenen nichts aus; `phase` wird bis zur Szene durchgereicht und dort ignoriert.
+Die Pyramide teleportiert die Figur auf die neue Stufe (die Tiefsee gleitet seit
+Langem korrekt). Kein Modus hat eine Siegesfeier — die Szene friert ein, und das
+generische Podium wird auf dem Display gar nicht gezeigt.
+
+**Mechanik:** Blüten-Battle hat echte Entscheidungen (Power-up- und
+Zielteam-Wahl). Pyramide und Tiefsee haben keine. Ungenutzt auf der Leitung:
+`DeepSeaPlayerState.answered`/`score`, `PyramidTeamState.lastRatio`, `streak`
+(wirkt bei der Pyramide bis Faktor 1,5 auf die Punkte, wird nie angezeigt),
+`winnerTeamIds` (emittiert, nie dargestellt). **Halb gebaut:**
+`player:selectConfidence` existiert im Protokoll, Server ist ein Logging-Stub,
+Client sendet nie — ein Risiko-Ertrag-Einsatz war geplant.
+**Offene Owner-Entscheidung:** kein Modus hat eine Aufholmechanik; ein Vorsprung
+ist uneinholbar (Direktion §7.3).
+
+### Erledigt (auf main)
+Kelp erscheint (Contract-Fehler: alphabetische Sortierung traf gemischte
+`flora`-Gruppe) · zwei Hai-Kontaktbögen raus, zwölf Motive behalten · HUD zeigt
+Timer und Antwortzähler · Sprite-Fische haben Schwanzbewegung · `reducedMotion`
+und `quality` erreichen die Pyramiden-Szene, abgestuft statt eingefroren ·
+`areClimbersSettled` prüft wirklich · Führungsmarker ab dem ersten Snapshot.
+
 ## Was offen ist
 
 1. **Deep-Sea-Rest:** Presenter-HUD, Player-Mini fürs Handy, e2e-Helper + Spec. Vorbilder
