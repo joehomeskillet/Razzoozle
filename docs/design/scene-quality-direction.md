@@ -158,7 +158,52 @@ nicht abgeschaltet.
    (`attachPyramidPixiApplication.ts:63-66`) — Barrierefreiheitsfehler.
    *(in Arbeit, WP `pyrfix-1`)*
 
-## 7. Abnahme
+## 7. Spielmechanik — dasselbe Bild
+
+Der Owner nennt Mechanik ausdrücklich neben der Optik. Der Befund ist derselbe:
+das Meiste liegt bereits auf der Leitung und wird nicht benutzt.
+
+**Blüten-Battle hat echte Mechanik.** Der Spieler wählt ein Power-up aus drei
+Optionen (8 s) und danach ein Zielteam (5 s), beides per Team-Mehrheit; dazu
+Effekte gegen fremde Teams, Jahreszeiten mit Boni, Sonnenpunkte.
+**Pyramide und Tiefsee haben keine einzige Entscheidung ausser der Antwort.**
+Sie sind Score-Visualisierungen.
+
+### 7.1 Was ungenutzt anliegt (grösster Hebel, reine Client-Arbeit)
+
+| Feld | Wo | Bedeutung | Status |
+|---|---|---|---|
+| `DeepSeaPlayerState.answered` | `experience.rs:142` | wer hat schon geantwortet | **null Treffer** im Client — kostenlose Spannung |
+| `DeepSeaPlayerState.score` | `:139` | Punktestand | ungenutzt |
+| `PyramidTeamState.lastRatio` | `experience.rs:103` | Trefferquote der letzten Runde | nur im Dev-Harness |
+| `streak` (Pyramide) | generisch | wirkt mechanisch auf die Punkte (Cap 5, ×1.5) | im Client **nirgends dargestellt** |
+| `winnerTeamIds` | `flower_battle_emit.rs:243` | der Sieger | emittiert, aber **nie angezeigt** — der einzige Consumer heisst `_payload` |
+
+### 7.2 Die halb gebaute Mechanik
+
+`player:selectConfidence` mit den Stufen High/Medium/Low existiert im Protokoll
+(`player.rs:261-278`). Serverseitig ist es ein Stub, der nur loggt
+(`select_confidence.rs:58-64`); `resolve_team_confidence` (`team_vote.rs:130`)
+wird ausschliesslich von Tests aufgerufen; der Client sendet das Ereignis
+nirgends. **Ein Risiko-Ertrag-Einsatz war für die Pyramide geplant und ist
+vollständig unverdrahtet.** Das ist der naheliegendste Weg zu echter
+Entscheidungstiefe — die Hälfte steht schon.
+
+### 7.3 Kein Modus hat eine Aufholmechanik
+
+Ein Vorsprung ist uneinholbar. Bei der Tiefsee steht der Führende per
+Definition bei `progress = 1.0` und bewegt sich nie; alle anderen bewegen sich
+relativ zu ihm, was das Feld optisch staucht, an der Rangfolge aber nichts
+ändert. Bei der Pyramide ist `delta` auf ≥ 0 geklemmt
+(`pyramid_display.rs:76`) — ein Absturz ist unmöglich. Selbst Blüten-Battle
+richtet seine Angriffe nicht bevorzugt gegen den Führenden.
+
+Das ist eine Design-Entscheidung, keine Bugliste: ein Quiz ist kein
+Rennspiel, und Gummiband-Mechanik kann sich unfair anfühlen. Aber ohne
+irgendeinen Spannungserhalt ist die zweite Spielhälfte entschieden. Bevor hier
+gebaut wird, braucht es eine Richtungsentscheidung des Owners.
+
+## 8. Abnahme
 
 - `pnpm verify` grün, `bash rust/gate.sh` GO, `tokens:validate` und
   `tokens:hex-lint` ohne Befund.
