@@ -608,15 +608,33 @@ export function buildParticlesLayer(): Container {
 
 /* ─────────────────────────────────────────────────────────────────────────
  * Foreground — bottom vignette so the frame edge reads as trench floor haze.
+ * Uses stacked translucent rects (same pattern as water gradient) to create
+ * a soft fade instead of a hard edge.
  * ────────────────────────────────────────────────────────────────────── */
 export function buildForegroundLayer(palette: DeepSeaPalette): Container {
   const layer = new Container()
   layer.label = "layer-foreground"
   const h = TRENCH_LOGICAL_HEIGHT
+  const w = TRENCH_LOGICAL_WIDTH
   const vignette = new Graphics()
   vignette.label = "foreground-vignette"
-  vignette.rect(0, h * 0.88, TRENCH_LOGICAL_WIDTH, h * 0.12)
-  vignette.fill({ color: palette.ink, alpha: 0.35 })
+
+  // Soft fade from transparent to dark — stacked rects with progressive alpha
+  // so the seam reads as haze rather than a hard edge.
+  const yStart = h * 0.88
+  const yEnd = h
+  const totalH = yEnd - yStart
+  const steps = 5
+  const alphaPerStep = 0.35 / steps
+
+  for (let i = 0; i < steps; i += 1) {
+    const yPos = yStart + (totalH * i) / steps
+    const rectH = totalH / steps
+    const alpha = alphaPerStep * (i + 1)
+    vignette.rect(0, yPos, w, rectH)
+    vignette.fill({ color: palette.ink, alpha })
+  }
+
   layer.addChild(vignette)
   return layer
 }
