@@ -156,9 +156,9 @@ export interface DeepSeaBackground {
  * finale window (last two questions), `2.0`
  * (`razzoozle_engine::scoring::FINALE_SCORE_MULTIPLIER`) inside it —
  * server-computed so the client never hardcodes the value; it only needs
- * `> 1.0` to show a finale badge. Optional so existing minimal envelope
- * literals (e.g. ExperienceDisplay's tests) stay valid — not yet read by any
- * display component (see WP tens-1 report for what's still missing).
+ * `> 1.0` to show a finale badge (HUD badge = separate WP hud-finale-1).
+ * Optional on the client view so minimal envelope literals in tests stay valid;
+ * the live wire always sends a number on PyramidPayload / DeepSeaPayload.
  */
 export type FinaleScoreMultiplier = number
 
