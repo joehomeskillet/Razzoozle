@@ -1,0 +1,170 @@
+# Szenen-Qualität — verbindliche Direktion
+
+**Status:** bindend für alle Pakete, die Pyramide oder Tiefsee visuell oder
+spielmechanisch anfassen.
+**Auftrag (Owner):** „bis Triple-AAA-Indie-Niveau, visuell wie Spielmechanik",
+**Referenz: Blüten-Battle.**
+**Autor:** Fable (Orchestrator), aus vier Code-Erkundungen. Datum: 2026-08-07
+
+---
+
+## 0. Der Abstand in Zahlen
+
+| | Dateien | Zeilen | Atmosphären-/Effektsystem |
+|---|---|---|---|
+| Blüten-Battle (Referenz) | 131 | 40 229 | **15 Dateien, 5 635 Z.** |
+| Pyramide | 31 | 7 718 | 2 Dateien, 470 Z. — Faktor **1:12** |
+| Tiefsee | 20 | 5 069 | 1 Datei, 101 Z. — Faktor **1:56** |
+
+Bewegte Bildfläche der Tiefsee bei sechs Spielern: **0,7 %**. Der Rest ist
+Standbild. Bei der Pyramide bewegen sich acht Fackeln und vier Glyphen.
+
+**Das ist keine Grafik-, sondern eine Dramaturgie-Lücke.** Alle drei Szenen sind
+sauber gezeichnet. Blüten-Battle ist eine bewohnte Welt, in der ein Spiel
+stattfindet; die anderen zwei sind Kulissen mit Spielsteinen darin.
+
+## 1. Die gesamte Maschinerie liegt bereits im Repo — ungenutzt
+
+Bevor irgendetwas Neues gebaut wird: das hier existiert und wird von Pyramide
+und Tiefsee **nicht** benutzt.
+
+| Vorhanden | Wo | Genutzt von |
+|---|---|---|
+| Partikel-Engine + **11 Presets** (`dustBurst`, `sparkleBurst`, `speedLines`, `bubbleBurst` …) | `experiences/shared/effects/presets.ts:73-480` | nur Blüten-Battle |
+| Konfetti / Siegesfeier | `experiences/shared/celebration/` | nur Podium + SharePage |
+| Ton + Haptik | `features/experience-kit/feedback/experienceFeedbackService.ts` | nur RecapSequence + Podium |
+| Partikel-Pool, geteiltes Windfeld | `experiences/_core/atmosphere/` (356 Z.) | Pyramide, Blüten-Battle |
+| **Leerer Partikel-Layer** mit Kommentar „PyramidScene mounts effects here" | `pyramidLayers.ts:61,275-279` | **niemand** |
+| **Leerer HUD-Layer** | `trenchLayers.ts:615-619` | **niemand** |
+
+**Regel: erst anschliessen, dann bauen.** Jedes Paket, das ein eigenes
+Effekt-, Partikel- oder Tween-System einführt, statt das vorhandene zu nutzen,
+wird zurückgewiesen.
+
+## 2. Die elf Prinzipien der Referenz (bindend)
+
+Aus dem Blüten-Battle-System abgeleitet. Wer Pyramide oder Tiefsee anfasst,
+hält sich daran:
+
+1. **Signal von Darstellung trennen.** Ein geteiltes Windfeld speist Wolken,
+   Gras, Blätter und Speed-Lines. Nicht jedes System würfelt für sich.
+2. **Ereignisse flankenbasiert auslösen**, nie pro Frame prüfen: Delta gegen den
+   letzten Snapshot (`growthStage`-Delta, `effects`-Array).
+3. **Alle Zahlen in eine Konstantendatei.** Blüten-Battle: 770 Zeilen, ~140
+   Konstanten. Pyramide hat **4**. Keine Magic Numbers in Controller-Körpern.
+4. **Safe-Zones.** Nichts überdeckt HUD, Sonne oder Spielinhalt. Vögel würfeln
+   bis zu achtmal neu, bevor sie aufgeben.
+5. **Zwei-Frame-Animation mit eigener Kadenz pro Instanz** (180–280 ms,
+   individuell) — nicht ein globaler Takt.
+6. **Gestaffelte Startphasen.** Nichts startet synchron; Wetter spawnt mit
+   `initialScatter`, damit beim Einschalten nichts auf einer Linie steht.
+7. **Seeded Zufall durchgehend.** Kein `Math.random()`, kein `Date.now()` in
+   einem Controller. Jedes Subsystem hat einen eigenen Default-Seed, damit die
+   Ströme sich nicht gegenseitig verschieben.
+8. **Qualitätsstufen als `Record` pro Pool** (`high | medium | low | static`),
+   nicht als verstreute `if`s.
+9. **Reduced-Motion pro Controller entscheiden**, nicht global abschalten:
+   Vögel leeren den Pool, Hasen bleiben statisch sichtbar, Wetter rendert ohne
+   Bewegung. Alles-oder-nichts ist falsch.
+10. **Farbe nie einbacken.** Formen als weisse Alpha-Masken backen, Farbe
+    ausschliesslich über `sprite.tint` aus der Palette. Ein Palettenwechsel
+    kostet dann nichts.
+11. **Ebenen-Reihenfolge ist ein Vertrag.** Blüten-Battle hat 18 benannte
+    Ebenen, und jede Einordnung ist im Code begründet.
+
+## 3. Pyramide — Dichte, nicht Architektur
+
+Die Pyramide hat das Aggregator-Muster bereits **richtig** (vier
+Unter-Controller) und nutzt sogar `_core/atmosphere`, das Blüten-Battle selbst
+nicht verwendet. Ihr fehlt nichts Strukturelles, sondern:
+
+- **Bewohner.** Es lebt nichts. Blüten-Battle hat Vögel und Hasen.
+- **Streudetails.** Die Wiese ist leer.
+- **Tiefe.** Ein flaches Backdrop, keine gestaffelten Ebenen davor.
+- **Konstanten.** 4 statt ~140.
+- **Reaktion auf Spielereignisse** (§5).
+
+Nicht anfassen: das Backdrop selbst und die Layer-Politik aus
+`pyramid-polish-spec.md` §3 — Bewohner und Streudetails gehören **vor** den
+Backdrop in eigene Ebenen, nicht in die abgeschalteten Jungle-Layer.
+
+## 4. Tiefsee — es gibt kein System
+
+101 Zeilen Blasen sind kein Atmosphärensystem. Hier wird nach dem
+Blüten-Battle-Muster eines aufgebaut: Aggregator plus Unter-Controller, eigene
+Konstantendatei, Anbindung an `_core/atmosphere`.
+
+Der Ozean ist der undankbarste Fall, weil 99 % der Fläche stillsteht. Was ihn
+belebt, ohne vom Rennen abzulenken: Strömung als geteiltes Signal (das Wind-
+Äquivalent), driftendes Plankton, wiegender Kelp, ziehende Schwärme in der
+Ferne, wandernde Lichtstrahlen, gelegentliche Silhouetten in der Tiefe.
+
+Bewohner gehören **hinter** die Rennbahnen, nie zwischen Fisch und Betrachter.
+
+## 5. Dramaturgie — was an Schlüsselmomenten passieren muss
+
+Heute passiert Folgendes: **nichts.**
+
+| Moment | Pyramide heute | Tiefsee heute |
+|---|---|---|
+| Rundenstart | nichts (`phase` wird nie gelesen) | nichts (`phase` wird nie gelesen) |
+| Richtige Antwort | **Teleport** auf die neue Stufe | Glide 300 ms + Hüpfer + 3 Blasen |
+| Falsche Antwort | **nichts** | Zittern, Absinken, Hai-Angriff |
+| Führungswechsel | Ring schaltet hart um | Namensschild hüpft 250 ms |
+| Serie | — | statischer Kreis, **kein Puls** |
+| Zieleinlauf | **nichts** | **nichts** |
+| Spielende | **nichts** | **nichts** |
+
+Verbindlich für beide Szenen:
+
+- **Bewegung wird interpoliert, nie gesetzt.** Die Tiefsee macht es vor
+  (`fishSlot.ts:140-145`, 300 ms ease-out-cubic). Die Pyramide teleportiert
+  (`PyramidScene.ts:284`) — direkt daneben steht seit Langem
+  `// TODO: trigger climb-glide animation`.
+- **Jede Antwort bekommt eine sichtbare Quittung**, richtig wie falsch. Aus den
+  vorhandenen Presets, nicht neu gebaut.
+- **Ein Aufbau zum Ende.** Blüten-Battle schaltet in den letzten zwei Fragen auf
+  Finale-Nacht. Beide Szenen brauchen ein Äquivalent — nicht dieselbe Nacht,
+  aber denselben Gedanken: das Ende kündigt sich an.
+- **Ein Schlussmoment.** Heute friert die Szene ein und bleibt stehen; das
+  generische Podium wird auf dem Display gar nicht gezeigt. Der Sieger muss
+  gefeiert werden — der Celebration-Service liegt bereit.
+- **Ton und Haptik** über den vorhandenen Feedback-Service, nicht per Neubau.
+
+**Alles davon respektiert `prefers-reduced-motion` nach Prinzip 9** — abgestuft,
+nicht abgeschaltet.
+
+## 6. Gefundene Fehler, die vorher weg müssen
+
+1. **Kein einziges Kelp-Sprite erscheint.** `toTextureList` sortiert Aliase
+   alphabetisch (`TrenchScene.ts:107-110`), die `flora`-Gruppe enthält aber
+   `coral_*` **und** `kelp_*` (`loadDeepSeaSceneAssets.ts:240-243`). Die acht
+   Kelp-Slots greifen Index 0–7 und erwischen damit ausschliesslich Korallen.
+   *Das geht auf den Hydrations-Contract zurück, der alphabetische Sortierung
+   für Determinismus vorschrieb, ohne die gemischte Gruppe zu bedenken.*
+2. **HUD rendert Timer, Antwortzähler und Banner nie**, weil
+   `DeepSeaDisplay.tsx:170-173` nur `players` übergibt.
+3. **Sprite-Fische haben keine Schwanzbewegung**: `tail` wird angelegt, aber nie
+   gezeichnet (`fishSlot.ts:400-403`) — `applyIdleSway` rotiert ein leeres
+   Graphics.
+4. **Zwei der 14 Hai-Texturen sind Kontaktbögen** (Sheets statt Einzelmotiv,
+   `deep-sea-scene-asset-urls.ts:82-83`) — dasselbe Muster wie das weisse
+   Glyph-Kästchen und der türkise Fisch-Block.
+5. **Die Kletterpose wird nie zurückgesetzt** (`ClimberView.ts:123`) — die Figur
+   bleibt dauerhaft schräg stehen.
+6. **Der Führungs-Marker wird beim ersten Snapshot nie gesetzt**
+   (`PyramidScene.ts:305`).
+7. **`reducedMotion` und `quality` erreichen die Pyramiden-Szene nie**
+   (`attachPyramidPixiApplication.ts:63-66`) — Barrierefreiheitsfehler.
+   *(in Arbeit, WP `pyrfix-1`)*
+
+## 7. Abnahme
+
+- `pnpm verify` grün, `bash rust/gate.sh` GO, `tokens:validate` und
+  `tokens:hex-lint` ohne Befund.
+- Beweisbild **mit Nach-Crop** je Szene, plus ein Bild bei gesetztem
+  `prefers-reduced-motion`, das zeigt: reduziert, nicht tot.
+- Bewegte Bildfläche der Tiefsee messbar über 0,7 %.
+- Konstantenzahl je Szene messbar gestiegen; keine Magic Numbers in neuen
+  Controller-Körpern.
+- Kein neues Effekt-/Partikel-/Tween-System.
