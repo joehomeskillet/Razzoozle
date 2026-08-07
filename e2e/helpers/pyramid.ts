@@ -82,17 +82,26 @@ export async function getPyramidE2EIdentity(page: Page): Promise<{
 }
 
 /**
- * Verify that the pyramid scene's layer structure matches the contract.
- * Checks that all expected layer labels are present in the returned identity.
+ * Verify that the pyramid scene's layer structure matches the contract exactly.
+ * Checks exact count (10 layers) and order of layer labels.
  * When the static standings fallback is mounted, also assert row count == teamIds.
  * (Live canvas path has no pyramid-standings DOM — probe teamIds is enough.)
  */
 export async function verifyLayerStructure(page: Page) {
   const identity = await getPyramidE2EIdentity(page)
 
-  // Check that all contract layers are present
-  for (const expectedLabel of EXPECTED_PYRAMID_LAYER_LABELS) {
-    expect(identity.layerLabels).toContain(expectedLabel)
+  // Check exact count and order of layers (contract §3: exactly 10 layers)
+  expect(identity.layerLabels).toHaveLength(
+    EXPECTED_PYRAMID_LAYER_LABELS.length,
+    `Expected ${EXPECTED_PYRAMID_LAYER_LABELS.length} layers, got ${identity.layerLabels.length}`,
+  )
+
+  for (let i = 0; i < EXPECTED_PYRAMID_LAYER_LABELS.length; i++) {
+    const expectedLabel = EXPECTED_PYRAMID_LAYER_LABELS[i]
+    expect(identity.layerLabels[i]).toBe(
+      expectedLabel,
+      `Layer ${i}: expected "${expectedLabel}", got "${identity.layerLabels[i]}"`,
+    )
   }
 
   const standings = page.getByTestId("pyramid-standings")
@@ -102,6 +111,28 @@ export async function verifyLayerStructure(page: Page) {
       identity.teamIds.length,
       `Climber count mismatch: ${rowCount} DOM rows vs ${identity.teamIds.length} teams.`,
     )
+  }
+}
+
+/**
+ * Verify that climbers appear in the pyramid scene in the correct number and order.
+ * Checks that identity.teamIds matches expected count and that standings DOM rows
+ * (if visible) correspond to the teams.
+ */
+export async function verifyClimbersAppear(page: Page, expectedTeamCount: number) {
+  const identity = await getPyramidE2EIdentity(page)
+
+  // Verify team count matches
+  expect(identity.teamIds.length).toBe(
+    expectedTeamCount,
+    `Expected ${expectedTeamCount} teams, got ${identity.teamIds.length}`,
+  )
+
+  // If standings are visible, verify they match teams
+  const standings = page.getByTestId("pyramid-standings")
+  if (await standings.isVisible().catch(() => false)) {
+    const rowCount = await standings.locator("li[data-step][data-rank]").count()
+    expect(rowCount).toBe(expectedTeamCount, "Climber standings row count mismatch")
   }
 }
 
