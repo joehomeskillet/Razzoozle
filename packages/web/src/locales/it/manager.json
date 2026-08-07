@@ -662,7 +662,8 @@
       "devicesOnlyHint": "Le domande appaiono solo sui dispositivi dei giocatori",
       "previewPlaceholder": "Anteprima in arrivo",
       "teamsRequiredHint": "Questa modalità funziona meglio con almeno due squadre.",
-      "skippedQuestions": "{{count}} domande non possono essere usate in questa modalità e verranno saltate"
+      "skippedQuestions": "{{count}} domande non possono essere usate in questa modalità e verranno saltate",
+      "lockedHint": "Bloccato — attivalo nella scheda Modalità sotto Modalità esperienza."
     }
   },
   "gameMode": {

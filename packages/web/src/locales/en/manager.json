@@ -664,7 +664,8 @@
       "devicesOnlyHint": "Questions appear on player devices only",
       "previewPlaceholder": "Preview coming soon",
       "teamsRequiredHint": "This mode works best with at least two teams.",
-      "skippedQuestions": "{{count}} questions can't be used in this mode and will be skipped"
+      "skippedQuestions": "{{count}} questions can't be used in this mode and will be skipped",
+      "lockedHint": "Locked — enable it in the Mode tab under Experience modes."
     }
   },
   "gameMode": {

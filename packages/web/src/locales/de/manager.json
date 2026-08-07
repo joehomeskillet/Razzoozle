@@ -664,7 +664,8 @@
       "devicesOnlyHint": "Fragen erscheinen nur auf den Spieler-Geräten",
       "previewPlaceholder": "Vorschau folgt",
       "teamsRequiredHint": "Dieser Modus funktioniert am besten mit mindestens zwei Teams.",
-      "skippedQuestions": "{{count}} Fragen können in diesem Modus nicht verwendet werden und werden übersprungen"
+      "skippedQuestions": "{{count}} Fragen können in diesem Modus nicht verwendet werden und werden übersprungen",
+      "lockedHint": "Gesperrt — im Tab „Modus“ unter „Experience-Modi“ freischalten."
     }
   },
   "achievementsConfig": {

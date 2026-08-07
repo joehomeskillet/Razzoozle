@@ -662,7 +662,8 @@
       "devicesOnlyHint": "Les questions n'apparaissent que sur les appareils des joueurs",
       "previewPlaceholder": "Aperçu à venir",
       "teamsRequiredHint": "Ce mode fonctionne mieux avec au moins deux équipes.",
-      "skippedQuestions": "{{count}} questions ne peuvent pas être utilisées dans ce mode et seront ignorées"
+      "skippedQuestions": "{{count}} questions ne peuvent pas être utilisées dans ce mode et seront ignorées",
+      "lockedHint": "Verrouillé — activez-le dans l'onglet Mode, sous Modes d'expérience."
     }
   },
   "gameMode": {

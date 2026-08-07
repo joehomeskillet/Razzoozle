@@ -577,39 +577,47 @@ const ConfigSelectQuizz = () => {
         </LabelRow>
       )}
 
-      {experienceModesActive && (
-        <LabelRow
-          label={t("manager:selectQuizz.experienceMode.label")}
-          htmlFor="play-experience-mode"
-          icon={Sparkles}
+      {/* Visible-but-locked when the allow-list toggle (Mode tab) is off
+          (crit-1 c) — an option that disappears without explanation reads as
+          "not built yet"; a disabled control with a pointer to the switch
+          that unlocks it reads as "not turned on yet". */}
+      <LabelRow
+        label={t("manager:selectQuizz.experienceMode.label")}
+        htmlFor="play-experience-mode"
+        icon={Sparkles}
+        disabled={!experienceModesActive}
+        description={
+          experienceModesActive
+            ? undefined
+            : t("manager:selectQuizz.experienceMode.lockedHint")
+        }
+      >
+        <Select
+          id="play-experience-mode"
+          value={draft.experienceMode}
+          disabled={footerControlsDisabled || !experienceModesActive}
+          onChange={(e) =>
+            setDraft((prev) => ({
+              ...prev,
+              experienceMode: e.target.value as ExperienceModeKey,
+            }))
+          }
+          data-testid="experience-mode-select"
+          className="min-h-11 min-w-[10rem]"
         >
-          <Select
-            id="play-experience-mode"
-            value={draft.experienceMode}
-            disabled={footerControlsDisabled}
-            onChange={(e) =>
-              setDraft((prev) => ({
-                ...prev,
-                experienceMode: e.target.value as ExperienceModeKey,
-              }))
-            }
-            data-testid="experience-mode-select"
-            className="min-h-11 min-w-[10rem]"
-          >
-            {EXPERIENCE_MODE_OPTIONS.map((opt) => (
-              <option
-                key={opt.key}
-                value={opt.key}
-                disabled={!unlockedExperienceModes.has(opt.csvToken)}
-              >
-                {t(
-                  `manager:selectQuizz.experienceMode.options.${opt.key}.name`,
-                )}
-              </option>
-            ))}
-          </Select>
-        </LabelRow>
-      )}
+          {EXPERIENCE_MODE_OPTIONS.map((opt) => (
+            <option
+              key={opt.key}
+              value={opt.key}
+              disabled={!unlockedExperienceModes.has(opt.csvToken)}
+            >
+              {t(
+                `manager:selectQuizz.experienceMode.options.${opt.key}.name`,
+              )}
+            </option>
+          ))}
+        </Select>
+      </LabelRow>
 
       {config.teamMode === true && (
         <LabelRow

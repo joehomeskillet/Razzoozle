@@ -662,7 +662,8 @@
       "devicesOnlyHint": "问题仅显示在玩家设备上",
       "previewPlaceholder": "预览即将推出",
       "teamsRequiredHint": "此模式在至少两个队伍时效果最佳。",
-      "skippedQuestions": "此模式无法使用 {{count}} 个问题，将被跳过"
+      "skippedQuestions": "此模式无法使用 {{count}} 个问题，将被跳过",
+      "lockedHint": "已锁定 — 请在“模式”标签页的“体验模式”中启用。"
     }
   },
   "gameMode": {

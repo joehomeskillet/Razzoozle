@@ -84,8 +84,15 @@ const DisplayPlayPage = () => {
     experienceTransition && experienceTransition.mode !== "classic",
   )
 
-  // Idle screen between pairing and the first status push.
-  if (!status) {
+  // Idle screen between pairing and the first status push. `status` (raw
+  // game:status) is deliberately wire-excluded from the display room while
+  // a non-classic Experience mode is active (security fix, WP-877) — the
+  // paired beamer only ever gets `experienceTransition` (game:experience)
+  // in that case. Gating solely on `status` left every paired display stuck
+  // on this idle screen forever for pyramid_climb / deep_sea_escape /
+  // flower_battle (crit-1): the manager's own screen never showed the bug
+  // because broadcast_status backfills it a raw STATUS directly.
+  if (!status && !experienceTransition) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] text-center">
         <Loader className="h-[12vh]" />
@@ -103,7 +110,7 @@ const DisplayPlayPage = () => {
   return (
     <div className="display-stage h-full w-full">
       <GameWrapper
-        statusName={status.name}
+        statusName={status?.name}
         // WP-958F-W: stable content key while a non-classic ExperienceDisplay is
         // active so the React/Pixi subtree survives phase transitions. Classic /
         // no experience falls through to statusName remount behavior.
