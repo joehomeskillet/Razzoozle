@@ -238,6 +238,24 @@ gezielt beenden, nie `pkill`.
 Im Report gehört ein Satz dazu, **was tatsächlich zu sehen war**. Fehlt er, ist
 das Paket nicht abgenommen.
 
+**Zwei Umgehungen, die am selben Tag aufgetreten sind und nicht zählen:**
+
+*Der Beweis war nachgebaut.* `mgr-1` lieferte ein Bild des Warndialogs auf leerer
+grauer Fläche — kein Manager-UI dahinter, keine Navigation. Ein aus Markup
+gerendertes Abbild der eigenen Absicht beweist nur, dass der Autor weiss, wie es
+aussehen soll. Ein Beweisbild kommt aus der laufenden Anwendung und ist daran zu
+erkennen, dass die Umgebung mit drauf ist: Seitenrahmen, Nachbarelemente, echte
+Daten.
+
+*Die Prüfung wurde weitergereicht.* `pyratm-1` meldete alle Gates grün und
+empfahl dem Orchestrator einen „Visual-Test". Der ergab: die Szene lädt gar
+nicht, ein beim Verschieben verlorener Export (`CLOUD_ALPHA`) bricht das Modul,
+keiner der drei neuen Controller war je zu sehen. Wer sein Paket nicht selbst
+ansieht, meldet fertig, ohne es zu wissen. Die Vorschau einmal zu öffnen kostet
+eine Minute und hätte den Fehler sofort gezeigt.
+
+Beide Fälle bestanden jede Prüfung ausser der einzigen, auf die es ankam.
+
 ### 8.1 Weitere Kriterien
 
 - `pnpm verify` grün, `bash rust/gate.sh` GO, `tokens:validate` und
