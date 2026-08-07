@@ -25,6 +25,22 @@
  *   of its own; the data attribute documents the intent and lets future
  *   decorative pieces branch on it).
  *
+ * Mechanics visibility (WP pyrmech-1, scene-quality-direction.md §7.1):
+ * two server-computed values reached no display before this change —
+ * `PyramidTeamState.lastRatio` (last round's correct-member ratio, only
+ * ever shown in the dev harness) and the streak scoring multiplier
+ * (`scoring.rs` STREAK_STEP/STREAK_CAP, cap 5 → ×1.5), which the wire
+ * protocol never surfaces per-team at all — it lives on the generic
+ * per-player `Player.streak`, already folded into `score` before
+ * Pyramid ever aggregates it (see `deriveHotStreakTeamIds` below for the
+ * client-side proxy this HUD uses instead). Both land here, in the
+ * rank-row pill, rather than on the climbers (`rendering/climberSlots.ts`):
+ * the climber slot manager is a pure factory driven exclusively by
+ * `PyramidScene.ts`'s `updateSnapshot` loop (parallel WP `pyrfix-1`, out
+ * of bounds for this package), so a new per-team visual there would have
+ * no caller and never actually render — dead capability, not a shipped
+ * feature.
+ *
  * Content-guard (shared/hud contract, WP-KIT-05): the prop interface
  * inherits from `ExperienceHudProps` with the forbidden question /
  * answer / player keys removed via `Omit`, so TypeScript rejects them
@@ -32,6 +48,7 @@
  * negative case at runtime too (with sentinel strings per forbidden
  * prop; pyr-p6-a fix-runde-1).
  */
+import { useRef } from "react"
 import { useReducedMotion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
@@ -48,6 +65,81 @@ import { StatusBanner } from "../shared/hud/StatusBanner"
 const safeInt = (value: number, fallback = 0): number => {
   if (!Number.isFinite(value)) return fallback
   return Math.max(0, Math.floor(value))
+}
+
+/** `lastRatio` clamped + rendered as a whole percent (0-100). */
+const safeRatioPercent = (ratio: number): number => {
+  if (!Number.isFinite(ratio)) return 0
+  return Math.round(Math.min(1, Math.max(0, ratio)) * 100)
+}
+
+/**
+ * Consecutive fully-correct post-reveal rounds before a team's "hot
+ * streak" badge lights up. Mirrors DeepSea's `player.streak >= 3` aura
+ * threshold (`TrenchScene.ts:275-278`) — same visual-language cue across
+ * experiences, even though the underlying signal differs (see module doc).
+ */
+const TEAM_STREAK_ROUND_THRESHOLD = 3
+/** `lastRatio` value for a fully-correct round (every eligible member right). */
+const PERFECT_ROUND_RATIO = 1
+
+interface TeamRoundStreakEntry {
+  /** Consecutive fully-correct post-reveal rounds seen so far. */
+  count: number
+  /** Whether `lastRatio` was defined (post-reveal) on the previous call —
+   * detects the undefined -> defined flank so a round is only ever
+   * counted once, no matter how many re-renders land during the same
+   * post-reveal window (countdown ticks, other prop churn). */
+  hadRatioLastCall: boolean
+}
+
+/**
+ * Pure, edge-triggered "team is on a streak" derivation (Design
+ * Principle 2 — flanks against the last snapshot, never per-frame).
+ *
+ * There is no per-team streak counter on the wire (`Player.streak` is
+ * per-player and already folded into `score` before Pyramid aggregates
+ * it — scoring.rs). `lastRatio === 1` for several rounds running is the
+ * closest real, already-transmitted signal that a team's members are
+ * mid-streak (each of them individually needs a run of correct answers
+ * to hold a perfect team ratio), so this counts consecutive perfect
+ * rounds rather than inventing a number that would never match the
+ * backend's own counter.
+ *
+ * `history` is mutated in place — the caller owns its lifetime (a ref in
+ * the component, a plain Map in tests).
+ */
+export function deriveHotStreakTeamIds(
+  teams: ReadonlyArray<Pick<PyramidTeamState, "teamId" | "lastRatio">>,
+  history: Map<string, TeamRoundStreakEntry>,
+): Set<string> {
+  const hot = new Set<string>()
+  const seen = new Set<string>()
+
+  for (const team of teams) {
+    seen.add(team.teamId)
+    const entry = history.get(team.teamId) ?? {
+      count: 0,
+      hadRatioLastCall: false,
+    }
+    const ratioDefined = team.lastRatio !== undefined
+
+    if (ratioDefined && !entry.hadRatioLastCall) {
+      entry.count =
+        team.lastRatio === PERFECT_ROUND_RATIO ? entry.count + 1 : 0
+    }
+    entry.hadRatioLastCall = ratioDefined
+    history.set(team.teamId, entry)
+
+    if (entry.count >= TEAM_STREAK_ROUND_THRESHOLD) hot.add(team.teamId)
+  }
+
+  // Roster churn: drop teams no longer present so a rejoin starts fresh.
+  for (const teamId of history.keys()) {
+    if (!seen.has(teamId)) history.delete(teamId)
+  }
+
+  return hot
 }
 
 interface PyramidTeamRankRowProps {
@@ -75,6 +167,26 @@ const PyramidTeamRankRow = ({
     if (rankDelta !== 0) return rankDelta
     return a.teamId.localeCompare(b.teamId)
   })
+
+  // Cross-snapshot streak history lives in a ref (this component persists
+  // across re-renders in the real app; only the identity guard below
+  // prevents recomputation on incidental re-renders with the same `teams`
+  // reference — a documented React pattern for memoizing derived state
+  // during render, not an effect/animation system).
+  const streakHistoryRef = useRef<Map<string, TeamRoundStreakEntry>>(
+    new Map(),
+  )
+  const lastTeamsRef = useRef<ReadonlyArray<PyramidTeamState> | null>(null)
+  const hotStreakTeamIdsRef = useRef<Set<string>>(new Set())
+  if (lastTeamsRef.current !== teams) {
+    hotStreakTeamIdsRef.current = deriveHotStreakTeamIds(
+      teams,
+      streakHistoryRef.current,
+    )
+    lastTeamsRef.current = teams
+  }
+  const hotStreakTeamIds = hotStreakTeamIdsRef.current
+
   return (
     <ol
       data-testid={testId}
@@ -87,6 +199,11 @@ const PyramidTeamRankRow = ({
     >
       {sorted.map((team) => {
         const safeStep = safeInt(team.step)
+        const hasRatio = team.lastRatio !== undefined
+        const ratioPercent = hasRatio
+          ? safeRatioPercent(team.lastRatio as number)
+          : null
+        const isHotStreak = hotStreakTeamIds.has(team.teamId)
         const cardAria = t("pyramidPresenter.teamCard.ariaLabel", {
           defaultValue:
             "Team {{name}} — Stufe {{step}} von {{maxStep}}, Rang {{rank}}",
@@ -100,6 +217,18 @@ const PyramidTeamRankRow = ({
           step: safeStep,
           maxStep: safeStepCount,
         })
+        const ratioAria =
+          ratioPercent !== null
+            ? t("pyramidPresenter.teamCard.ratioAria", {
+                defaultValue: "Trefferquote letzte Runde {{ratioPercent}} Prozent",
+                ratioPercent,
+              })
+            : null
+        const streakAria = isHotStreak
+          ? t("pyramidPresenter.teamCard.streakAria", {
+              defaultValue: "Serie aktiv — Punktebonus auf die nächste Antwort",
+            })
+          : null
         return (
           <li
             key={team.teamId}
@@ -108,17 +237,40 @@ const PyramidTeamRankRow = ({
             data-rank={team.rank}
             data-step={safeStep}
             data-step-count={safeStepCount}
+            data-hot-streak={isHotStreak ? "true" : "false"}
             aria-label={cardAria}
             className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
           >
             <span className="sr-only">{progressAria}</span>
+            {ratioAria ? <span className="sr-only">{ratioAria}</span> : null}
+            {streakAria ? (
+              <span className="sr-only">{streakAria}</span>
+            ) : null}
             <span aria-hidden="true" className="font-bold tabular-nums">
               {`#${team.rank}`}
             </span>
             <span aria-hidden="true">{team.name}</span>
+            {isHotStreak ? (
+              <span
+                aria-hidden="true"
+                data-testid={`pyramid-team-streak-${team.teamId}`}
+                style={{ color: "var(--streak-color)" }}
+              >
+                {"\u{1F525}"}
+              </span>
+            ) : null}
             <span aria-hidden="true" className="opacity-70 tabular-nums">
               {`${safeStep}/${safeStepCount}`}
             </span>
+            {ratioPercent !== null ? (
+              <span
+                aria-hidden="true"
+                data-testid={`pyramid-team-ratio-${team.teamId}`}
+                className="opacity-70 tabular-nums"
+              >
+                {`${ratioPercent}%`}
+              </span>
+            ) : null}
           </li>
         )
       })}

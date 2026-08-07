@@ -74,7 +74,9 @@
   "pyramidPresenter": {
     "teamCard": {
       "ariaLabel": "队伍 {{name}} — 第 {{step}} 层，共 {{maxStep}} 层，排名 {{rank}}",
-      "progressAria": "攀登进度 {{step}} / {{maxStep}}"
+      "progressAria": "攀登进度 {{step}} / {{maxStep}}",
+      "ratioAria": "上一轮正确率 {{ratioPercent}} 百分比",
+      "streakAria": "连胜进行中 — 下次答题有加成"
     }
   }
 }

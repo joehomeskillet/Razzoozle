@@ -76,7 +76,9 @@
   "pyramidPresenter": {
     "teamCard": {
       "ariaLabel": "Team {{name}} — Stufe {{step}} von {{maxStep}}, Rang {{rank}}",
-      "progressAria": "Kletter-Fortschritt {{step}} von {{maxStep}}"
+      "progressAria": "Kletter-Fortschritt {{step}} von {{maxStep}}",
+      "ratioAria": "Trefferquote letzte Runde {{ratioPercent}} Prozent",
+      "streakAria": "Serie aktiv — Punktebonus auf die nächste Antwort"
     }
   }
 }
