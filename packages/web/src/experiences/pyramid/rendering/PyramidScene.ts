@@ -35,6 +35,8 @@ import {
   type PyramidLayerSet,
 } from "./pyramidLayers"
 import { createClimberSlots, type ClimberPose } from "./climberSlots"
+import { ClimberReactionController, syncClimberTransform } from "./climberReaction"
+import { createClimbDustPool, type DustPool } from "./climberDustEffect"
 import {
   terraceYForStep,
   laneXForTeamSlot,
@@ -187,6 +189,10 @@ export function createPyramidScene(
     useBackdropStepMath,
   })
 
+  // Foot-landing dust puff pool (Design finding #4 — layer-particles was
+  // mounted but never fed a child).
+  let dustPool: DustPool = createClimbDustPool(layers.particles, palette, quality)
+
   let lastTeamIds: string[] = []
   let destroyed = false
   let revision = 0
@@ -200,8 +206,13 @@ export function createPyramidScene(
       step: number
       rank: number
       pose: ClimberPose
+      lastRatio: number | undefined
     }
   >()
+  // Glide + pose-moment + miss-wobble per team (Design §5 finding #1/#2/#3).
+  // Pure numeric state (no Pixi refs) — survives a stepCount-triggered
+  // climberManager rebuild untouched, unlike the Pixi-backed pools above.
+  const teamReactions = new Map<string, ClimberReactionController>()
 
   const onTick = (ticker: { deltaTime: number }): void => {
     if (destroyed) return
@@ -209,6 +220,16 @@ export function createPyramidScene(
     globalTimeSec += deltaMs / 1000
 
     atmosphere.update(deltaMs)
+
+    for (const [teamId, reaction] of teamReactions) {
+      reaction.update(deltaMs)
+      const slot = climberManager.get(teamId)
+      if (slot) syncClimberTransform(slot, reaction)
+      if (reaction.consumeLanded() && !reducedMotion) {
+        dustPool.burst(reaction.positionX(), reaction.positionY())
+      }
+    }
+    dustPool.update(deltaMs)
   }
   app.ticker?.add?.(onTick)
 
@@ -233,6 +254,9 @@ export function createPyramidScene(
 
         // Destroy old atmosphere (it holds graphics in old layers)
         atmosphere.destroy()
+
+        // Destroy old dust pool (its Graphics live in the old particles layer)
+        dustPool.destroy()
 
         // Remove old layers and add new ones
         for (const layer of oldLayers.ordered) {
@@ -266,6 +290,9 @@ export function createPyramidScene(
           useBackdropStepMath,
         })
 
+        // Reinstantiate dust pool against the new particles layer
+        dustPool = createClimbDustPool(layers.particles, palette, quality)
+
         lastStepCount = stepCount
       }
 
@@ -285,40 +312,63 @@ export function createPyramidScene(
           ? backdropLaneXForStep(team.step, stepCount, slotIndex, teamSteps.length)
           : laneXForTeamSlot(slotIndex, teamSteps.length)
 
-        slot.setPosition(x, y)
-
-        // Edge triggers for step increase
         const lastState = lastTeamStates.get(team.teamId)
+        let reaction = teamReactions.get(team.teamId)
+
         if (lastState) {
+          // Existing team — reaction was created below on its first snapshot.
+          reaction ??= new ClimberReactionController(reducedMotion, x, y)
+          teamReactions.set(team.teamId, reaction)
+
           if (team.step > lastState.step) {
-            // Step increased: trigger climb pose + upward motion
-            slot.setPose("climb")
-            // TODO: trigger climb-glide animation (FX to particles layer)
+            // Step increased: glide to the new terrace, "climb" is a moment
+            // (Design finding #1 + #2) — the dust puff fires on landing (onTick).
+            reaction.climbTo(x, y)
+          } else {
+            // No climb this update — still track roster/backdrop repositioning.
+            reaction.snapTo(x, y)
+
+            // A round landed (lastRatio flanked) with zero step progress:
+            // the Tiefsee-equivalent "wrong answer" quittance (Design finding
+            // #3) — a brief wobble + slump, no teleport-to-nothing silence.
+            if (team.lastRatio !== undefined && team.lastRatio !== lastState.lastRatio) {
+              reaction.miss()
+            }
           }
 
           // Rank change: trigger marker visibility + celebration
           if (team.rank !== lastState.rank) {
             slot.setMarkerVisible(team.rank === 1)
             if (team.delta > 0) {
-              slot.setPose("cheer")
-              // TODO: trigger cheer animation
+              reaction.cheer()
             }
           }
         } else {
-          // First snapshot: initialize pose without edge triggers, but the
-          // leader marker still needs an initial value — without this a
+          // First snapshot: place directly, no eased FX (pattern: deep-sea's
+          // createFishSlot seeding its reaction controller already-at-target).
+          // The leader marker still needs an initial value — without this a
           // team that opens in rank 1 stays unmarked until the next rank
           // change flank (never fires an edge trigger of its own).
-          slot.setPose("idle")
+          reaction = new ClimberReactionController(reducedMotion, x, y)
+          teamReactions.set(team.teamId, reaction)
           slot.setMarkerVisible(team.rank === 1)
         }
+
+        syncClimberTransform(slot, reaction)
 
         // Always update persisted state
         lastTeamStates.set(team.teamId, {
           step: team.step,
           rank: team.rank,
           pose: lastState?.pose ?? "idle",
+          lastRatio: team.lastRatio,
         })
+      }
+
+      // Drop reactions for teams no longer on the roster (mirrors climberManager.reconcile).
+      const rosterIds = new Set(teamSteps.map((t) => t.teamId))
+      for (const teamId of teamReactions.keys()) {
+        if (!rosterIds.has(teamId)) teamReactions.delete(teamId)
       }
 
       lastTeamIds = teamSteps.map((t) => t.teamId)
@@ -334,20 +384,20 @@ export function createPyramidScene(
     },
 
     areClimbersSettled(): boolean {
-      // Pose switches (climberSlots.ts / ClimberView.ts) are instant
-      // transform swaps applied synchronously inside updateSnapshot — there
-      // is no eased/tweened climber FX yet (see the climb-glide/cheer-
-      // animation TODOs above), so once a snapshot lands every climber is
-      // already standing at its final position by the time this returns.
-      // The one real "not settled" window is before the FIRST snapshot has
-      // ever landed: the roster is empty and nothing is on the steps yet —
-      // an E2E gate waiting on this should not see `true` for a scene with
-      // no climbers. Once climbers exist, also guard the mid-rebuild
-      // reconcile window (stepCount change destroys+recreates the climber
-      // manager) by requiring every current team to actually resolve to a
-      // slot.
+      // The one real "not settled" window before any FX existed was before
+      // the FIRST snapshot ever landed: the roster is empty and nothing is
+      // on the steps yet — an E2E gate waiting on this should not see `true`
+      // for a scene with no climbers. Once climbers exist, also guard the
+      // mid-rebuild reconcile window (stepCount change destroys+recreates
+      // the climber manager) by requiring every current team to actually
+      // resolve to a slot — and now (Design finding #1/#2/#3) that every
+      // team's glide/pose-moment/miss-wobble reaction has settled too.
       if (revision === 0) return false
-      return lastTeamIds.every((teamId) => climberManager.get(teamId) !== undefined)
+      return lastTeamIds.every((teamId) => {
+        if (climberManager.get(teamId) === undefined) return false
+        const reaction = teamReactions.get(teamId)
+        return reaction === undefined || reaction.isSettled()
+      })
     },
 
     destroy(): void {
@@ -355,8 +405,10 @@ export function createPyramidScene(
       destroyed = true
       app.ticker?.remove?.(onTick)
       atmosphere.destroy()
+      dustPool.destroy()
       climberManager.destroy()
       lastTeamStates.clear()
+      teamReactions.clear()
       if (root.parent) {
         root.parent.removeChild(root)
       }
