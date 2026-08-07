@@ -20,13 +20,20 @@ import sharkVariant03Url from "../../../assets/experiences/deep-sea/vendor/shark
 import sharkVariant04Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-variant-04.png?url"
 import sharkPoseSheetUrl from "../../../assets/experiences/deep-sea/vendor/shark/shark-pose-sheet.png?url"
 import sharkVariantSheetUrl from "../../../assets/experiences/deep-sea/vendor/shark/shark-variant-sheet.png?url"
-import fish01Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-01.svg?url"
 import fishFlat01Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-01.png?url"
 import fishFlat02Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-02.png?url"
 import fishFlat03Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-03.png?url"
 import fishFlat04Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-04.png?url"
 import fishFlat05Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-05.png?url"
 import fishFlat06Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-06.png?url"
+import fishFlat07Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-07.png?url"
+import fishFlat08Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-08.png?url"
+import fishFlat09Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-09.png?url"
+import fishFlat10Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-10.png?url"
+import fishFlat11Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-11.png?url"
+import fishFlat12Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-12.png?url"
+import fishFlat13Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-13.png?url"
+import fishFlat14Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-14.png?url"
 import coralAnemonePurpleUrl from "../../../assets/experiences/deep-sea/vendor/coral/anemone-purple.png?url"
 import coralAnemoneYellowUrl from "../../../assets/experiences/deep-sea/vendor/coral/anemone-yellow.png?url"
 import coralBranchCrimsonUrl from "../../../assets/experiences/deep-sea/vendor/coral/coral-branch-crimson.png?url"
@@ -74,13 +81,20 @@ export const DEEP_SEA_SCENE_ASSET_URLS = {
   shark_variant_04: sharkVariant04Url,
   shark_pose_sheet: sharkPoseSheetUrl,
   shark_variant_sheet: sharkVariantSheetUrl,
-  fish_01: fish01Url,
   fish_flat_01: fishFlat01Url,
   fish_flat_02: fishFlat02Url,
   fish_flat_03: fishFlat03Url,
   fish_flat_04: fishFlat04Url,
   fish_flat_05: fishFlat05Url,
   fish_flat_06: fishFlat06Url,
+  fish_flat_07: fishFlat07Url,
+  fish_flat_08: fishFlat08Url,
+  fish_flat_09: fishFlat09Url,
+  fish_flat_10: fishFlat10Url,
+  fish_flat_11: fishFlat11Url,
+  fish_flat_12: fishFlat12Url,
+  fish_flat_13: fishFlat13Url,
+  fish_flat_14: fishFlat14Url,
   coral_anemone_purple: coralAnemonePurpleUrl,
   coral_anemone_yellow: coralAnemoneYellowUrl,
   coral_branch_crimson: coralBranchCrimsonUrl,
