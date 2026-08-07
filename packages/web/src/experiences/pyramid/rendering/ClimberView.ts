@@ -25,6 +25,11 @@
  * Pose switches are caller-driven (P3-C edge triggers); this view has no
  * state machine — `POSE_CONFIG` only supplies a rotation/scale/offset
  * transform applied to the whole figure container.
+ *
+ * Aura ring (WP pyrmech-1) — a subtle glow rendered when lastRatio is defined
+ * (post-reveal), with intensity based on the ratio value (high ratio = brighter
+ * aura, indicating team is answering correctly). Provides non-intrusive visual
+ * feedback at the climber level without disturbing the primary composition.
  */
 
 import { Container, Graphics, Text } from "pixi.js"
@@ -79,6 +84,10 @@ const SYMBOL_Y = LABEL_Y - LABEL_BLOCK_HEIGHT - SYMBOL_GAP
 const MARKER_R = 9
 // SYMBOL_SIZE (10, below) + MARKER_R + a few px of clearance.
 const MARKER_OFFSET_Y = SYMBOL_Y - 22
+
+/** Aura ring — rendered when lastRatio is defined, intensity based on ratio value. */
+const AURA_RADIUS = 30
+const AURA_WIDTH = 1.5
 
 /** Ground shadow ellipse — anchors the figure to the step instead of floating. */
 const SHADOW_RX = 16
@@ -156,10 +165,12 @@ export class ClimberView {
   private readonly label: Text
   private readonly symbol: Graphics
   private readonly marker: Graphics
+  private readonly aura: Graphics
   private pose: ClimberPose = "idle"
   private teamTint: number
   private readonly ink: number
   private symbolGlyph: string
+  private lastRatio: number | undefined
 
   constructor(options: ClimberViewOptions) {
     this.teamTint = options.teamTint
@@ -208,6 +219,10 @@ export class ClimberView {
     this.marker.label = "climber-marker"
     this.marker.visible = false
 
+    this.aura = new Graphics()
+    this.aura.label = "climber-aura"
+    this.aura.visible = false
+
     this.root.addChild(
       this.shadow,
       this.teamBase,
@@ -215,11 +230,13 @@ export class ClimberView {
       this.label,
       this.symbol,
       this.marker,
+      this.aura,
     )
     this.redrawFigure()
     this.redrawTeamMarkers()
     this.redrawSymbolShape()
     this.syncPoseVisual()
+    this.redrawAura()
   }
 
   getPose(): ClimberPose {
@@ -240,6 +257,7 @@ export class ClimberView {
     this.teamTint = tint
     this.redrawFigure()
     this.redrawTeamMarkers()
+    this.redrawAura()
   }
 
   setLabel(name: string): void {
@@ -253,6 +271,12 @@ export class ClimberView {
 
   setMarkerVisible(on: boolean): void {
     this.marker.visible = on
+  }
+
+  setLastRatio(ratio: number | undefined): void {
+    if (ratio === this.lastRatio) return
+    this.lastRatio = ratio
+    this.redrawAura()
   }
 
   destroy(): void {
@@ -345,5 +369,33 @@ export class ClimberView {
     this.figure.rotation = cfg.rotation
     this.figure.scale.set(cfg.scaleX, cfg.scaleY)
     this.figure.position.set(0, cfg.offsetY)
+  }
+
+  /**
+   * Aura ring — visible when lastRatio is defined (post-reveal), with intensity
+   * based on the ratio value (high ratio = brighter, more visible). Provides a
+   * subtle signal that a team's members are answering correctly (ratio > 0.5)
+   * or struggling (ratio < 0.5) in the latest round. Uses team tint for color
+   * consistency with the climber itself.
+   */
+  private redrawAura(): void {
+    this.aura.clear()
+    if (this.lastRatio === undefined) {
+      this.aura.visible = false
+      return
+    }
+    this.aura.visible = true
+
+    // Clamp ratio to [0, 1]
+    const clampedRatio = Math.max(0, Math.min(1, this.lastRatio))
+
+    // Intensity: higher ratio = brighter alpha, more visible
+    // 0.0 → alpha 0.1 (very faint), 1.0 → alpha 0.4 (subtle glow)
+    const alpha = 0.1 + clampedRatio * 0.3
+
+    // Draw aura as a thin ring around the climber
+    // Uses the team tint color for color consistency
+    this.aura.circle(0, -FIGURE_DISPLAY_HEIGHT / 2, AURA_RADIUS)
+    this.aura.stroke({ color: this.teamTint, width: AURA_WIDTH, alpha })
   }
 }
