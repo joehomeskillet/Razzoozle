@@ -1,20 +1,23 @@
 /**
  * Garden rabbit texture bake — sit + hop silhouettes.
  *
- * Architecture mirrors `GardenEggTextures.ts`: Canvas2D primary path with a
- * `SKIP_CANVAS_BAKE` / buffer-fallback escape hatch for the vitest `node`
- * environment (no `document`). Soft ellipse/bezier blobs only — no irregular
- * polygon machinery (overkill for a bunny silhouette).
+ * Drawn as closed POLYGONS, not stacked ellipses. The bird sprite
+ * (`bird-distant-wings-up.png`) is the style reference the owner named, and it
+ * works for three reasons a pile of ovals cannot reproduce: a closed silhouette
+ * with hard edges, one large value jump between two flat fills, and details
+ * that break out past the outline (wing tip, beak). A rabbit needs the same:
+ * pointed ears breaking the contour, a compact body, one black eye, one warm
+ * accent. Ovals only ever read as a heap of ovals at ~60 logical px.
  *
- * Plant-style contour (Regel 1): fill structure ellipses, stroke them, then
- * fill shade patches (belly / ear-inner) WITHOUT stroke so thin ears keep a
- * visible two-tone fill. Contour ~5% of bake width. Colors from
- * `GardenPalette` (soil / cloud / ink).
+ * Both render paths consume the SAME polygon data: Canvas2D fills it directly,
+ * and the `SKIP_CANVAS_BAKE` buffer path (vitest `node` env, no `document`)
+ * rasterises it by ray-casting. No beziers — keeping the two paths on identical
+ * geometry matters more than perfectly round curves at this size.
  *
- * Bake at ~2× oversample of the final on-screen size so the contour stays
- * crisp after `sprite.scale` divides it back down (same reasoning as
- * `EGG_BAKE_WIDTH` / `EGG_BAKE_HEIGHT`). Height is taller than width so
- * long upright ears fit inside the canvas with margin (no y<0 clip).
+ * Colors derive from `GardenPalette` (soil / cloud / ink). The ear accent is
+ * mixed from soil+cloud rather than taking `plantPetal`: that token maps to
+ * `--flower-battle-primary`, so a themed garden would hand the rabbit red or
+ * blue ears. Anatomy must not ride on the brand color.
  */
 
 import { Texture, TextureSource } from "pixi.js"
@@ -36,46 +39,69 @@ export const SKIP_CANVAS_BAKE =
 /** Bake canvas size (px) — ~2× oversample; tall so ears clear the top edge. */
 export const RABBIT_BAKE_WIDTH = 96
 export const RABBIT_BAKE_HEIGHT = 120
-/** Final on-screen scale = 1 / oversample so bake width 96 → ~60 logical px. */
-export const RABBIT_DISPLAY_SCALE = 0.62
-/** ~1.5% of bake width — razor contour for sharp silhouette. */
-const OUTLINE_FRACTION = 0.015
+/** Final on-screen scale — bake width 96 → ~69 logical px. */
+export const RABBIT_DISPLAY_SCALE = 0.72
+/** Outline width as a fraction of bake width. */
+const OUTLINE_FRACTION = 0.022
 
 function hexToCssColor(n: number): string {
   return `#${n.toString(16).padStart(6, "0")}`
 }
 
-/** Lighten a Pixi 0xRRGGBB color by blending each channel toward white. */
+const channels = (c: number): [number, number, number] => [
+  (c >> 16) & 0xff,
+  (c >> 8) & 0xff,
+  c & 0xff,
+]
+
+const pack = (r: number, g: number, b: number): number =>
+  (Math.max(0, Math.min(255, Math.round(r))) << 16) |
+  (Math.max(0, Math.min(255, Math.round(g))) << 8) |
+  Math.max(0, Math.min(255, Math.round(b)))
+
+/** Blend each channel toward white. */
 function lightenColor(color: number, factor: number): number {
-  const red = Math.round(
-    ((color >> 16) & 0xff) + (255 - ((color >> 16) & 0xff)) * factor,
+  const [r, g, b] = channels(color)
+  return pack(
+    r + (255 - r) * factor,
+    g + (255 - g) * factor,
+    b + (255 - b) * factor,
   )
-  const green = Math.round(
-    ((color >> 8) & 0xff) + (255 - ((color >> 8) & 0xff)) * factor,
-  )
-  const blue = Math.round(
-    (color & 0xff) + (255 - (color & 0xff)) * factor,
-  )
-  return (red << 16) | (green << 8) | blue
+}
+
+/** Linear blend from `a` to `b`. */
+function mixColor(a: number, b: number, t: number): number {
+  const [ar, ag, ab] = channels(a)
+  const [br, bg, bb] = channels(b)
+  return pack(ar + (br - ar) * t, ag + (bg - ag) * t, ab + (bb - ab) * t)
+}
+
+/** Push a color toward warm pink by lifting red and trimming blue. */
+function warmer(color: number, amount: number): number {
+  const [r, g, b] = channels(color)
+  return pack(r + (255 - r) * amount, g - g * amount * 0.12, b - b * amount * 0.3)
 }
 
 interface RabbitTones {
+  /** Body fill — the dark half of the value pair. */
   fur: number
+  /** Head and haunch highlight — the light half. */
   furLight: number
+  /** Chest, tail puff, ear rim. */
   belly: number
+  /** Ear inner: the single saturated accent, the bird's orange beak. */
+  earInner: number
   ink: number
-  plantPetal: number
 }
 
 function tonesFromPalette(palette: GardenPalette): RabbitTones {
-  // Wide value spread — fur=dark soil, furLight=bright head, for clear
-  // body/head silhouette separation at ~59px on-screen.
   return {
-    fur: lightenColor(palette.soil, 0.05),
-    furLight: lightenColor(palette.soil, 0.55),
+    fur: lightenColor(palette.soil, 0.06),
+    furLight: lightenColor(palette.soil, 0.5),
     belly: palette.cloud,
+    // Warm pink from soil+cream, NOT plantPetal (see file header).
+    earInner: warmer(mixColor(palette.soil, palette.cloud, 0.62), 0.28),
     ink: palette.ink,
-    plantPetal: palette.plantPetal,
   }
 }
 
@@ -118,227 +144,297 @@ function bufferTexture(
   })
 }
 
-type EllipseSpec = {
-  cx: number
-  cy: number
-  rx: number
-  ry: number
+/** Point in bake-canvas pixels. */
+type Point = readonly [number, number]
+
+type Shape = {
+  /** Closed polygon in bake px. Detail shapes carry no outline. */
+  points: readonly Point[]
   color: number
-  /** Shade patches are fill-only (no contour) so thin ears stay two-toned. */
-  shade?: boolean
+  /** Outlined silhouette part (body, ears) vs. flat detail (eye, tail). */
+  outlined?: boolean
 }
 
-function inEllipse(
-  x: number,
-  y: number,
-  e: EllipseSpec,
-): boolean {
-  const dx = (x - e.cx) / e.rx
-  const dy = (y - e.cy) / e.ry
-  return dx * dx + dy * dy <= 1
+/** Regular polygon — used for eye, nose and tail so both paths share code. */
+function circlePoly(cx: number, cy: number, r: number, steps = 14): Point[] {
+  const pts: Point[] = []
+  for (let i = 0; i < steps; i += 1) {
+    const a = (i / steps) * Math.PI * 2
+    pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r])
+  }
+  return pts
 }
 
-/**
- * Soft distance-to-ellipse-edge in bake px — used by the buffer path to
- * fake the Canvas2D contour stroke.
- */
-function ellipseEdgeDist(
-  x: number,
-  y: number,
-  e: EllipseSpec,
-): number {
-  const dx = (x - e.cx) / e.rx
-  const dy = (y - e.cy) / e.ry
-  const r = Math.sqrt(dx * dx + dy * dy)
-  if (r > 1) return Number.POSITIVE_INFINITY
-  // Approximate outward-normal distance in bake px.
-  const nx = dx / (r || 1)
-  const ny = dy / (r || 1)
-  const edgeX = e.cx + nx * e.rx
-  const edgeY = e.cy + ny * e.ry
-  return Math.hypot(edgeX - x, edgeY - y)
+function pointInPoly(x: number, y: number, pts: readonly Point[]): boolean {
+  let inside = false
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i, i += 1) {
+    const [xi, yi] = pts[i]!
+    const [xj, yj] = pts[j]!
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+      inside = !inside
+    }
+  }
+  return inside
 }
 
-function drawEllipses(
+/** Shortest distance from a point to a polygon's edges, in bake px. */
+function distToPolyEdge(x: number, y: number, pts: readonly Point[]): number {
+  let best = Number.POSITIVE_INFINITY
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i, i += 1) {
+    const [xi, yi] = pts[i]!
+    const [xj, yj] = pts[j]!
+    const dx = xj - xi
+    const dy = yj - yi
+    const len2 = dx * dx + dy * dy
+    const t =
+      len2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - xi) * dx + (y - yi) * dy) / len2))
+    best = Math.min(best, Math.hypot(x - (xi + t * dx), y - (yi + t * dy)))
+  }
+  return best
+}
+
+function tracePoly(ctx: CanvasRenderingContext2D, pts: readonly Point[]): void {
+  ctx.beginPath()
+  ctx.moveTo(pts[0]![0], pts[0]![1])
+  for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i]![0], pts[i]![1])
+  ctx.closePath()
+}
+
+function drawShapes(
   ctx: CanvasRenderingContext2D,
-  ellipses: readonly EllipseSpec[],
-  stroke: number,
+  shapes: readonly Shape[],
+  ink: number,
   lineWidth: number,
 ): void {
-  const structure = ellipses.filter((e) => !e.shade)
-  const shade = ellipses.filter((e) => e.shade)
-  // Fill structure first…
-  for (const e of structure) {
-    ctx.beginPath()
-    ctx.ellipse(e.cx, e.cy, e.rx, e.ry, 0, 0, Math.PI * 2)
-    ctx.fillStyle = hexToCssColor(e.color)
-    ctx.fill()
-  }
-  // …stroke only structure (Regel 1 contour)…
+  const silhouette = shapes.filter((s) => s.outlined)
   ctx.lineJoin = "round"
   ctx.lineCap = "round"
   ctx.lineWidth = lineWidth
-  ctx.strokeStyle = hexToCssColor(stroke)
-  for (const e of structure) {
-    ctx.beginPath()
-    ctx.ellipse(e.cx, e.cy, e.rx, e.ry, 0, 0, Math.PI * 2)
+  ctx.strokeStyle = hexToCssColor(ink)
+  // Outline first, under the fills: the stroke straddles the edge, so drawing
+  // fills on top keeps it a clean outer rim instead of eating the interior.
+  for (const s of silhouette) {
+    tracePoly(ctx, s.points)
     ctx.stroke()
   }
-  // …then fill shade patches on top with NO stroke (ear-inner / belly).
-  for (const e of shade) {
-    ctx.beginPath()
-    ctx.ellipse(e.cx, e.cy, e.rx, e.ry, 0, 0, Math.PI * 2)
-    ctx.fillStyle = hexToCssColor(e.color)
+  for (const s of shapes) {
+    tracePoly(ctx, s.points)
+    ctx.fillStyle = hexToCssColor(s.color)
     ctx.fill()
   }
 }
 
-function bufferFromEllipses(
-  ellipses: readonly EllipseSpec[],
+function bufferFromShapes(
+  shapes: readonly Shape[],
   ink: number,
   lineWidth: number,
 ): Texture {
   const half = lineWidth / 2
-  const structure = ellipses.filter((e) => !e.shade)
-  const shade = ellipses.filter((e) => e.shade)
+  const silhouette = shapes.filter((s) => s.outlined)
   return bufferTexture(RABBIT_BAKE_WIDTH, RABBIT_BAKE_HEIGHT, (x, y) => {
     const px = x + 0.5
     const py = y + 0.5
-    let fill = 0
-    let nearestEdge = Number.POSITIVE_INFINITY
-    for (const e of structure) {
-      if (inEllipse(px, py, e)) {
-        fill = e.color
-        nearestEdge = Math.min(nearestEdge, ellipseEdgeDist(px, py, e))
-      }
+    let color = 0
+    // Painter's order, last shape wins — mirrors the Canvas2D fill order.
+    for (const s of shapes) {
+      if (pointInPoly(px, py, s.points)) color = s.color
     }
-    if (fill === 0) return 0
-    let color = nearestEdge <= half ? ink : fill
-    for (const e of shade) {
-      if (inEllipse(px, py, e)) color = e.color
+    if (color !== 0) return color
+    // Outside every fill: the outline ring still belongs to the sprite.
+    for (const s of silhouette) {
+      if (distToPolyEdge(px, py, s.points) <= half) return ink
     }
-    return color
+    return 0
   })
 }
 
 /**
- * Ear half-width must clear the centered outline: lineWidth/2 =
- * (W * OUTLINE_FRACTION) / 2 ≈ 1.9px. Keep rx ≳ 2× that so fur fill stays
- * visible inside the ink stroke. Ear tops stay ≥ ~5 bake-px inside [0, H];
- * ear bottoms must overlap the head (no floating-pod gap).
+ * Sitting rabbit, facing right. Compact haunch, small head, two upright ears
+ * whose tips break past the body contour — the silhouette cue that reads as
+ * "rabbit" before any detail is legible.
  */
-/** Sitting posture: rounded body + long upright ears + small round tail puff. */
-function sitEllipses(t: RabbitTones): EllipseSpec[] {
+function sitShapes(t: RabbitTones): Shape[] {
   const W = RABBIT_BAKE_WIDTH
   const H = RABBIT_BAKE_HEIGHT
+  const p = (fx: number, fy: number): Point => [W * fx, H * fy]
   return [
-    // Body blob (compact haunch) — low so ears own the upper third
-    { cx: W * 0.48, cy: H * 0.8, rx: W * 0.28, ry: H * 0.14, color: t.fur },
-    // Head — lighter, nestled on the body
-    { cx: W * 0.56, cy: H * 0.58, rx: W * 0.17, ry: H * 0.13, color: t.furLight },
-    // Long upright ears — planted into the head; tops ≈ 8 bake-px (stroke
-    // outer ≥ ~6, no flat clip); tip gap; rx≈9.6 ≈ 5× half-stroke
-    { cx: W * 0.43, cy: H * 0.29, rx: W * 0.1, ry: H * 0.22, color: t.fur },
-    { cx: W * 0.69, cy: H * 0.27, rx: W * 0.1, ry: H * 0.22, color: t.fur },
-    // Tail puff (structure — needs its own soft contour)
-    { cx: W * 0.24, cy: H * 0.74, rx: W * 0.09, ry: H * 0.07, color: t.belly },
-    // Eyes (≈10% of head width)
-    { cx: W * 0.52, cy: H * 0.565, rx: W * 0.05, ry: H * 0.04, color: t.ink },
-    { cx: W * 0.60, cy: H * 0.565, rx: W * 0.05, ry: H * 0.04, color: t.ink },
-    // Ear inners (saturated accent) + belly — shade only (no stroke)
+    // Haunch + back + chest as one closed body.
     {
-      cx: W * 0.43,
-      cy: H * 0.3,
-      rx: W * 0.045,
-      ry: H * 0.13,
-      color: t.plantPetal,
-      shade: true,
+      outlined: true,
+      color: t.fur,
+      points: [
+        p(0.76, 0.52), // muzzle
+        p(0.81, 0.58),
+        p(0.82, 0.7), // chest front
+        p(0.79, 0.84),
+        p(0.7, 0.92), // front paw
+        p(0.44, 0.94),
+        p(0.24, 0.91), // rump bottom
+        p(0.12, 0.8),
+        p(0.13, 0.66), // rump back
+        p(0.22, 0.56),
+        p(0.38, 0.51), // back line
+        p(0.52, 0.49),
+        p(0.62, 0.46), // nape
+        p(0.71, 0.46), // forehead
+      ],
+    },
+    // Ears — separate polygons so their tips overhang the body outline.
+    {
+      outlined: true,
+      color: t.fur,
+      points: [p(0.6, 0.49), p(0.55, 0.28), p(0.55, 0.13), p(0.635, 0.1), p(0.685, 0.25), p(0.7, 0.46)],
     },
     {
-      cx: W * 0.69,
-      cy: H * 0.28,
-      rx: W * 0.045,
-      ry: H * 0.13,
-      color: t.plantPetal,
-      shade: true,
+      outlined: true,
+      color: t.fur,
+      points: [p(0.73, 0.47), p(0.745, 0.26), p(0.81, 0.12), p(0.875, 0.145), p(0.855, 0.3), p(0.805, 0.49)],
     },
+    // Head + chest highlight. The straight back edge is the point: one hard
+    // value break across a large area, exactly how the bird separates its two
+    // body blocks. A small patch would read as a stain instead.
     {
-      cx: W * 0.5,
-      cy: H * 0.86,
-      rx: W * 0.14,
-      ry: H * 0.06,
+      color: t.furLight,
+      points: [
+        p(0.76, 0.52),
+        p(0.81, 0.58),
+        p(0.82, 0.7),
+        p(0.79, 0.84),
+        p(0.7, 0.92),
+        p(0.55, 0.93),
+        p(0.52, 0.6),
+        p(0.55, 0.49),
+        p(0.62, 0.46),
+        p(0.71, 0.46),
+      ],
+    },
+    // Hind leg — lifts the rump out of the flat body mass.
+    {
+      color: t.furLight,
+      points: [
+        p(0.3, 0.92),
+        p(0.2, 0.87),
+        p(0.16, 0.77),
+        p(0.22, 0.68),
+        p(0.33, 0.66),
+        p(0.42, 0.74),
+        p(0.44, 0.86),
+        p(0.4, 0.93),
+      ],
+    },
+    // Chest patch.
+    {
       color: t.belly,
-      shade: true,
+      points: [p(0.78, 0.78), p(0.79, 0.86), p(0.7, 0.92), p(0.6, 0.91), p(0.63, 0.79)],
     },
+    // Ear inners — the one saturated accent.
+    {
+      color: t.earInner,
+      points: [p(0.605, 0.46), p(0.585, 0.28), p(0.595, 0.17), p(0.638, 0.16), p(0.662, 0.27), p(0.668, 0.44)],
+    },
+    {
+      color: t.earInner,
+      points: [p(0.755, 0.45), p(0.765, 0.27), p(0.81, 0.18), p(0.845, 0.2), p(0.828, 0.31), p(0.795, 0.46)],
+    },
+    // Tail puff.
+    { color: t.belly, points: circlePoly(W * 0.14, H * 0.71, W * 0.088) },
+    // Eye — pure ink, no pupil or highlight (bird idiom).
+    { color: t.ink, points: circlePoly(W * 0.695, H * 0.585, W * 0.058) },
+    // Nose.
+    { color: t.ink, points: circlePoly(W * 0.795, H * 0.615, W * 0.028) },
   ]
 }
 
-/** Hop posture: body stretched/leaning, ears trailing back, same tail puff. */
-function hopEllipses(t: RabbitTones): EllipseSpec[] {
+/**
+ * Hop posture: body stretched forward and lifted, ears swept back, legs
+ * extended. Like the bird's two frames, the whole body shifts — not just one
+ * limb — so the change reads at small size.
+ */
+function hopShapes(t: RabbitTones): Shape[] {
   const W = RABBIT_BAKE_WIDTH
   const H = RABBIT_BAKE_HEIGHT
+  const p = (fx: number, fy: number): Point => [W * fx, H * fy]
   return [
-    // Stretched body leaning into the hop (rightward)
-    { cx: W * 0.5, cy: H * 0.68, rx: W * 0.3, ry: H * 0.13, color: t.fur },
-    // Head forward
-    { cx: W * 0.74, cy: H * 0.54, rx: W * 0.14, ry: H * 0.1, color: t.furLight },
-    // Ears trailing back — thin axis (ry) clears outline half-width
-    { cx: W * 0.38, cy: H * 0.4, rx: W * 0.2, ry: H * 0.075, color: t.fur },
-    { cx: W * 0.46, cy: H * 0.3, rx: W * 0.21, ry: H * 0.075, color: t.fur },
-    // Tail puff
-    { cx: W * 0.2, cy: H * 0.64, rx: W * 0.09, ry: H * 0.07, color: t.belly },
-    // Eyes (≈10% of head width)
-    { cx: W * 0.712, cy: H * 0.53, rx: W * 0.05, ry: H * 0.04, color: t.ink },
-    { cx: W * 0.768, cy: H * 0.53, rx: W * 0.05, ry: H * 0.04, color: t.ink },
-    // Shade patches
     {
-      cx: W * 0.38,
-      cy: H * 0.4,
-      rx: W * 0.12,
-      ry: H * 0.032,
-      color: t.plantPetal,
-      shade: true,
+      outlined: true,
+      color: t.fur,
+      points: [
+        p(0.82, 0.42), // muzzle, lifted and forward
+        p(0.87, 0.48),
+        p(0.87, 0.58),
+        p(0.8, 0.66), // front leg reaching
+        p(0.66, 0.7),
+        p(0.46, 0.73),
+        p(0.28, 0.78), // rear leg trailing
+        p(0.12, 0.75),
+        p(0.1, 0.62),
+        p(0.2, 0.53),
+        p(0.4, 0.45), // stretched back
+        p(0.6, 0.38),
+        p(0.74, 0.35),
+      ],
+    },
+    // Ears swept back over the body.
+    {
+      outlined: true,
+      color: t.fur,
+      points: [p(0.68, 0.38), p(0.5, 0.28), p(0.34, 0.22), p(0.31, 0.29), p(0.47, 0.36), p(0.65, 0.43)],
     },
     {
-      cx: W * 0.46,
-      cy: H * 0.3,
-      rx: W * 0.13,
-      ry: H * 0.032,
-      color: t.plantPetal,
-      shade: true,
+      outlined: true,
+      color: t.fur,
+      points: [p(0.75, 0.36), p(0.6, 0.22), p(0.47, 0.13), p(0.43, 0.19), p(0.55, 0.31), p(0.71, 0.41)],
     },
+    // Head highlight — same large-area value break as the sitting frame.
     {
-      cx: W * 0.52,
-      cy: H * 0.74,
-      rx: W * 0.14,
-      ry: H * 0.055,
+      color: t.furLight,
+      points: [p(0.82, 0.42), p(0.87, 0.48), p(0.87, 0.58), p(0.8, 0.66), p(0.66, 0.7), p(0.62, 0.52), p(0.68, 0.4), p(0.74, 0.35)],
+    },
+    // Hind leg, extended.
+    {
+      color: t.furLight,
+      points: [p(0.3, 0.77), p(0.18, 0.73), p(0.14, 0.65), p(0.22, 0.58), p(0.34, 0.58), p(0.42, 0.66), p(0.4, 0.75)],
+    },
+    // Chest patch.
+    {
       color: t.belly,
-      shade: true,
+      points: [p(0.83, 0.58), p(0.79, 0.66), p(0.68, 0.69), p(0.66, 0.6), p(0.75, 0.57)],
     },
+    // Ear inners.
+    {
+      color: t.earInner,
+      points: [p(0.66, 0.39), p(0.5, 0.3), p(0.37, 0.25), p(0.355, 0.29), p(0.49, 0.35), p(0.635, 0.42)],
+    },
+    {
+      color: t.earInner,
+      points: [p(0.73, 0.37), p(0.6, 0.25), p(0.49, 0.17), p(0.47, 0.205), p(0.57, 0.31), p(0.7, 0.4)],
+    },
+    // Tail puff.
+    { color: t.belly, points: circlePoly(W * 0.12, H * 0.67, W * 0.088) },
+    // Eye + nose.
+    { color: t.ink, points: circlePoly(W * 0.785, H * 0.465, W * 0.058) },
+    { color: t.ink, points: circlePoly(W * 0.855, H * 0.5, W * 0.028) },
   ]
 }
 
-function bakeFrame(
-  ellipses: readonly EllipseSpec[],
-  ink: number,
-): Texture {
+function bakeFrame(shapes: readonly Shape[], ink: number): Texture {
   const lineWidth = RABBIT_BAKE_WIDTH * OUTLINE_FRACTION
-  if (SKIP_CANVAS_BAKE) return bufferFromEllipses(ellipses, ink, lineWidth)
+  if (SKIP_CANVAS_BAKE) return bufferFromShapes(shapes, ink, lineWidth)
   const canvas = document.createElement("canvas")
   canvas.width = RABBIT_BAKE_WIDTH
   canvas.height = RABBIT_BAKE_HEIGHT
   const ctx = canvas.getContext("2d")
-  if (!ctx) return bufferFromEllipses(ellipses, ink, lineWidth)
-  drawEllipses(ctx, ellipses, ink, lineWidth)
+  if (!ctx) return bufferFromShapes(shapes, ink, lineWidth)
+  drawShapes(ctx, shapes, ink, lineWidth)
   return textureFromCanvas(canvas)
 }
 
 export function buildRabbitSitTexture(palette: GardenPalette): Texture {
   const tones = tonesFromPalette(palette)
-  return bakeFrame(sitEllipses(tones), tones.ink)
+  return bakeFrame(sitShapes(tones), tones.ink)
 }
 
 export function buildRabbitHopTexture(palette: GardenPalette): Texture {
   const tones = tonesFromPalette(palette)
-  return bakeFrame(hopEllipses(tones), tones.ink)
+  return bakeFrame(hopShapes(tones), tones.ink)
 }
