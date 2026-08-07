@@ -1,12 +1,14 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
+import type { PyramidPlayerStatus as PyramidPlayerStatusData } from "@razzoozle/common/types/game/socket"
 import Ended from "@razzoozle/web/features/game/components/states/Ended"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import PluginRenderSlot from "@razzoozle/web/features/game/components/PluginRenderSlot"
 import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/FlowerPowerupVote"
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import { FlowerBattlePlayerStatus } from "@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus"
+import { PyramidPlayerStatus } from "@razzoozle/web/experiences/pyramid/PyramidPlayerStatus"
 import type { FlowerBattleSeasonHudState } from "@razzoozle/web/experiences/flower-battle/flower-battle-scene.types"
 import {
   isPowerupType,
@@ -81,6 +83,9 @@ export const PlayerGamePage = () => {
     setStatus,
     reset,
     flowerBattlePlayerStatus,
+    pyramidPlayerStatus,
+    pyramidStepCount,
+    hydratePyramidPlayerStatus,
     hydrateFlowerBattlePlayerStatus,
     receiveFlowerBattlePlayerStatus,
     clearFlowerBattlePlayerStatus,
@@ -155,6 +160,10 @@ export const PlayerGamePage = () => {
       // Flower Battle only (WP-946 R2). Classic/other modes omit the field —
       // clear explicitly so a prior Flower session cannot leak into Classic.
       flowerBattlePlayerStatus,
+      // PyramidClimb only (WP-1306/pyws-1). Classic/other modes omit the field —
+      // clear explicitly so a prior Pyramid session cannot leak into Classic.
+      pyramidPlayerStatus,
+    pyramidStepCount,
     }) => {
       // #978: gameIdParam is authoritative. Reject a delayed foreign envelope
       // before clearing the timeout and before ANY store writes — otherwise
@@ -182,6 +191,7 @@ export const PlayerGamePage = () => {
       // (authoritative after the match above); clears on absent (Classic) or
       // payload mismatch so no stale/foreign Flower state can survive.
       hydrateFlowerBattlePlayerStatus(flowerBattlePlayerStatus, gameIdParam)
+      hydratePyramidPlayerStatus(pyramidPlayerStatus, gameIdParam)
     },
   )
 
@@ -380,6 +390,12 @@ export const PlayerGamePage = () => {
         <FlowerBattlePlayerStatus
           status={flowerBattlePlayerStatus}
           season={flowerBattleSeason}
+        />
+      )}
+      {pyramidPlayerStatus && (
+        <PyramidPlayerStatus
+          playerStatus={pyramidPlayerStatus}
+          maxStep={pyramidStepCount ?? 10}
         />
       )}
       {CurrentComponent && (

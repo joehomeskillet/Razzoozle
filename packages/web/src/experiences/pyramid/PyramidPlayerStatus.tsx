@@ -3,24 +3,30 @@ import { useTranslation } from "react-i18next"
 
 import { TEAMS } from "@razzoozle/common/constants"
 import type { PyramidTeamState } from "@razzoozle/common/types/game/experience"
+import type { PyramidPlayerStatus as PyramidPlayerStatusData } from "@razzoozle/common/types/game/socket"
 import { teamColor, teamDot } from "@razzoozle/web/features/game/utils/teams"
 
 // WP-pyr-p6-b1 — compact accessible mobile Pyramid player status.
 // Displays per-team: dot + name, step progress, rank, and optional score delta.
-// Preferred prop: wire `teamState` from PyramidTeamState.
+// Preferred prop: wire `teamState` from PyramidTeamState OR `playerStatus` from PyramidPlayerStatus (WP-1306/pyws-1).
 
 /**
  * Props for displaying a single Pyramid team's status on the mobile player.
  */
 export interface PyramidPlayerStatusProps {
   /**
-   * Single team state to display. If not provided, component renders null
-   * (e.g., when tournament mode is not active).
+   * Single team state to display (WP-pyr-p6-b1).
+   * If not provided, component renders null (e.g., when tournament mode is not active).
    */
   teamState?: PyramidTeamState
   /**
+   * Personalized player status (WP-1306/pyws-1).
+   * Preferred over teamState when available (reconnect hydration).
+   */
+  playerStatus?: PyramidPlayerStatusData
+  /**
    * Maximum step count (stage cap). Defaults to 10 for Pyramid classic.
-   * Used to clamp display and compute progress.
+   * Used to clamp display and compute progress. Ignored if playerStatus provided.
    */
   maxStep?: number
 }
@@ -62,21 +68,21 @@ type ResolvedView = {
 }
 
 const resolveView = (
-  teamState: PyramidTeamState | undefined,
+  team: { teamId?: string | null; name?: string | null; step: number; rank: number; score: number; delta: number; answeredCount: number; memberCount: number } | undefined,
   maxStep: number,
 ): ResolvedView | null => {
-  if (!teamState) return null
+  if (!team) return null
 
   return {
-    teamId: teamState.teamId || null,
-    teamName: teamState.name || null,
-    step: clampStep(teamState.step, maxStep),
+    teamId: team.teamId || null,
+    teamName: team.name || null,
+    step: clampStep(team.step, maxStep),
     maxStep,
-    rank: clampRank(teamState.rank),
-    score: clampScore(teamState.score),
-    delta: clampDelta(teamState.delta),
-    answeredCount: clampScore(teamState.answeredCount),
-    memberCount: clampScore(teamState.memberCount),
+    rank: clampRank(team.rank),
+    score: clampScore(team.score),
+    delta: clampDelta(team.delta),
+    answeredCount: clampScore(team.answeredCount),
+    memberCount: clampScore(team.memberCount),
   }
 }
 
@@ -97,15 +103,32 @@ const CHIP_CLASS =
  * role="status" + aria-live="polite" for accessible live updates.
  * A single sr-only sentence carries the full accessible summary.
  *
- * Follows FlowerBattlePlayerStatus a11y/i18n patterns (WP-pyr-p6-b1).
+ * Follows FlowerBattlePlayerStatus a11y/i18n patterns (WP-pyr-p6-b1, WP-1306/pyws-1).
  */
 export function PyramidPlayerStatus({
   teamState,
+  playerStatus,
   maxStep = 10,
 }: PyramidPlayerStatusProps) {
   const { t } = useTranslation("game")
 
-  const view = resolveView(teamState, maxStep)
+  // Prefer personalized playerStatus over broadcast teamState (WP-1306/pyws-1).
+  const team = playerStatus
+    ? {
+        teamId: playerStatus.teamId,
+        name: undefined, // PyramidPlayerStatus has no separate name field
+        step: playerStatus.step,
+        rank: playerStatus.rank,
+        score: playerStatus.score,
+        delta: playerStatus.delta,
+        answeredCount: playerStatus.answeredCount,
+        memberCount: playerStatus.memberCount,
+      }
+    : teamState
+
+  const maxStepValue = playerStatus?.stepCount ?? maxStep
+
+  const view = resolveView(team, maxStepValue)
   if (!view) {
     return null
   }
