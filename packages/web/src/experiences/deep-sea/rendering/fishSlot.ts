@@ -49,6 +49,13 @@ const HOP_AMPLITUDE = 9
 const SINK_DURATION_MS = 260
 const SINK_AMPLITUDE = 7
 
+/** Answered-state checkmark — small cyan ✓ in the fish upper-right (static, no motion). */
+const ANSWERED_CHECKMARK_SIZE = 12
+const ANSWERED_CHECKMARK_STROKE_WIDTH = 2
+/** Upper-right of the fish body, clear of the name label above. */
+const ANSWERED_CHECKMARK_OFFSET_X = 28
+const ANSWERED_CHECKMARK_OFFSET_Y = -22
+
 /**
  * Per-slot edge-triggered boost glide / shake / label bump / hop / sink.
  * One instance per player slot (index-reuse, pattern: GardenScene's
@@ -243,6 +250,7 @@ interface FishEnsembleParts {
   flankStripe: Graphics
   tail: Graphics
   namePill: Graphics
+  answeredCheckmark: Graphics
   tailPhase: number
   lastStripeRank: number
   bodyColor: number
@@ -261,6 +269,7 @@ interface FishEnsemble {
   flankStripe: Graphics
   tail: Graphics
   namePill: Graphics
+  answeredCheckmark: Graphics
   /** Present only for sprite-hydrated slots (procedural slots leave it unset). */
   sprite?: Sprite
 }
@@ -385,6 +394,31 @@ function drawFace(face: Graphics, palette: DeepSeaPalette): void {
   face.stroke({ color: gillTone, width: FISH_OUTLINE_WIDTH * 0.8, alpha: 0.4 })
 }
 
+/**
+ * Small dual-stroke ✓ for the answered indicator (static visibility toggle only —
+ * no animation; prefers-reduced-motion still shows it).
+ */
+function drawAnsweredCheckmark(checkmark: Graphics, palette: DeepSeaPalette): void {
+  const s = ANSWERED_CHECKMARK_SIZE
+  // Soft outer stroke, then crisp inner stroke (same path rebuilt each time).
+  checkmark.moveTo(-s * 0.45, 0)
+  checkmark.lineTo(-s * 0.1, s * 0.35)
+  checkmark.lineTo(s * 0.45, -s * 0.4)
+  checkmark.stroke({
+    color: palette.accentCyan,
+    width: ANSWERED_CHECKMARK_STROKE_WIDTH * 2.2,
+    alpha: 0.3,
+  })
+  checkmark.moveTo(-s * 0.45, 0)
+  checkmark.lineTo(-s * 0.1, s * 0.35)
+  checkmark.lineTo(s * 0.45, -s * 0.4)
+  checkmark.stroke({
+    color: palette.accentCyan,
+    width: ANSWERED_CHECKMARK_STROKE_WIDTH,
+    alpha: 0.9,
+  })
+}
+
 function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): FishEnsemble {
   const root = new Container()
 
@@ -435,6 +469,13 @@ function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): 
   namePill.label = "fishNameLabelPill"
   root.addChild(namePill)
 
+  const answeredCheckmark = new Graphics()
+  answeredCheckmark.label = "fishAnsweredCheckmark"
+  answeredCheckmark.position.set(ANSWERED_CHECKMARK_OFFSET_X, ANSWERED_CHECKMARK_OFFSET_Y)
+  drawAnsweredCheckmark(answeredCheckmark, palette)
+  answeredCheckmark.visible = false
+  root.addChild(answeredCheckmark)
+
   const nameLabel = new Text({
     text: "",
     style: {
@@ -450,7 +491,7 @@ function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): 
   nameLabel.position.set(0, FISH_LABEL_BASE_Y)
   root.addChild(nameLabel)
 
-  return { root, aura, nameLabel, flankStripe, tail, namePill, sprite }
+  return { root, aura, nameLabel, flankStripe, tail, namePill, answeredCheckmark, sprite }
 }
 
 function buildFishEnsemble(palette: DeepSeaPalette): FishEnsemble {
@@ -502,6 +543,13 @@ function buildFishEnsemble(palette: DeepSeaPalette): FishEnsemble {
   namePill.label = "fishNameLabelPill"
   root.addChild(namePill)
 
+  const answeredCheckmark = new Graphics()
+  answeredCheckmark.label = "fishAnsweredCheckmark"
+  answeredCheckmark.position.set(ANSWERED_CHECKMARK_OFFSET_X, ANSWERED_CHECKMARK_OFFSET_Y)
+  drawAnsweredCheckmark(answeredCheckmark, palette)
+  answeredCheckmark.visible = false
+  root.addChild(answeredCheckmark)
+
   const nameLabel = new Text({
     text: "",
     style: {
@@ -517,7 +565,7 @@ function buildFishEnsemble(palette: DeepSeaPalette): FishEnsemble {
   nameLabel.position.set(0, FISH_LABEL_BASE_Y)
   root.addChild(nameLabel)
 
-  return { root, aura, nameLabel, flankStripe, tail, namePill }
+  return { root, aura, nameLabel, flankStripe, tail, namePill, answeredCheckmark }
 }
 
 export interface FishSlot {
@@ -531,6 +579,8 @@ export interface FishSlot {
   reaction: FishReactionController
   lastProgress: number
   lastCorrect: boolean | undefined
+  /** Snapshot: player has answered the current question (checkmark visibility). */
+  lastAnswered: boolean | undefined
   lastStreakActive: boolean
   lastRank: number
 }
@@ -558,6 +608,7 @@ export function createFishSlot(
     reaction: new FishReactionController(reducedMotion, initialTargetX),
     lastProgress: 0,
     lastCorrect: undefined,
+    lastAnswered: undefined,
     lastStreakActive: false,
     lastRank: 0,
   }
@@ -569,6 +620,7 @@ export function createFishSlot(
     flankStripe: ensemble.flankStripe,
     tail: ensemble.tail,
     namePill: ensemble.namePill,
+    answeredCheckmark: ensemble.answeredCheckmark,
     tailPhase,
     lastStripeRank: -1,
     bodyColor: palette.fishBody,
@@ -615,6 +667,9 @@ export function syncFishTransform(slot: FishSlot): void {
     pillHeight / 2,
   )
   parts.namePill.fill({ color: parts.inkColor, alpha: 0.42 })
+
+  // Answered checkmark — static visibility only (no motion / reducedMotion path).
+  parts.answeredCheckmark.visible = slot.lastAnswered === true
 }
 
 /**
