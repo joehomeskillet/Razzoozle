@@ -1,8 +1,9 @@
 use super::broadcast_player_update;
 use super::HandlerCtx;
 use crate::socket::lifecycle::flower_battle_emit::{
-    migrate_socket_keyed_cache, player_status_for_reconnect,
+    migrate_socket_keyed_cache, player_status_for_reconnect as flower_battle_status_for_reconnect,
 };
+use crate::socket::manager::game_flow::pyramid_display::player_status_for_reconnect as pyramid_status_for_reconnect;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::player::{GameUpdateQuestion, PlayerReconnectInfo, PlayerSuccessReconnect};
 use serde_json;
@@ -360,9 +361,18 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                 // Authoritative FlowerBattle status for this player only
                                 // (team from player record — never first map key / guess).
                                 let reconnecting_player = game.players[pos].clone();
-                                let flower_battle_player_status = player_status_for_reconnect(
+                                let flower_battle_player_status =
+                                    flower_battle_status_for_reconnect(
+                                        &game_id_ret,
+                                        &mut game,
+                                        &reconnecting_player,
+                                    );
+
+                                // Same pattern for PyramidClimb (WP-1306/pyws-1): stateless,
+                                // so no `&mut` needed — no revision counter to reserve.
+                                let pyramid_player_status = pyramid_status_for_reconnect(
                                     &game_id_ret,
-                                    &mut game,
+                                    &game,
                                     &reconnecting_player,
                                 );
 
@@ -380,6 +390,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                     already_answered,
                                     total_players,
                                     flower_battle_player_status,
+                                    pyramid_player_status,
                                 )
                             })
                         };
@@ -396,6 +407,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                             already_answered,
                             total_players,
                             flower_battle_player_status,
+                            pyramid_player_status,
                         )) = update_result
                         {
                             // Keep the O(1) socket_id -> game_id index (state.rs)
@@ -421,6 +433,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                 },
                                 already_answered,
                                 flower_battle_player_status,
+                                pyramid_player_status,
                             };
                             socket
                                 .emit(constants::player::SUCCESS_RECONNECT, &reconnect_payload)

@@ -2,6 +2,7 @@
 import type { FlowerBattlePlayerStatus } from "./FlowerBattlePlayerStatus";
 import type { GameUpdateQuestion } from "./GameUpdateQuestion";
 import type { PlayerReconnectInfo } from "./PlayerReconnectInfo";
+import type { PyramidPlayerStatus } from "./PyramidPlayerStatus";
 
 /**
  * Player reconnect payload emitted on `player:successReconnect`.
@@ -10,4 +11,11 @@ import type { PlayerReconnectInfo } from "./PlayerReconnectInfo";
  * built from live game state + the reconnecting player's own team (never a
  * guessed/first-map team). Absent for other experience modes.
  */
-export type PlayerSuccessReconnect = { gameId: string, status: any, player: PlayerReconnectInfo, currentQuestion: GameUpdateQuestion, alreadyAnswered?: boolean, flowerBattlePlayerStatus?: FlowerBattlePlayerStatus, };
+export type PlayerSuccessReconnect = { gameId: string, status: any, player: PlayerReconnectInfo, currentQuestion: GameUpdateQuestion, alreadyAnswered?: boolean, flowerBattlePlayerStatus?: FlowerBattlePlayerStatus, 
+/**
+ * `pyramid_player_status` mirrors `flower_battle_player_status`: present
+ * only for PyramidClimb games, built from live game state + the
+ * reconnecting player's own team (never guessed). Absent otherwise
+ * (WP-1306/pyws-1).
+ */
+pyramidPlayerStatus?: PyramidPlayerStatus, };
