@@ -51,24 +51,29 @@ unter 2 % der Fläche, 13 Formen. Körper 46 logische px (Vögel: 36–54).
 **Mount auf `layer-fence`** — der einzige Layer, der beide Owner-Regeln erfüllt: vor dem Zaun,
 hinter den Pflanzen. `layer-weather` erfüllte nur die erste.
 
+**Tiefsee-Sprites ebenfalls auf main.** Die Kette ist verdrahtet und im Bild belegt:
+`void assets` weg, Adapter alias-sortiert, Fisch pro `playerId` deterministisch, sharkView
+eingehängt, beide Empfänger erzeugen echte Sprites. Drei Durchgänge waren nötig — Fischgrösse
+auf Bahnhöhe normiert, prozedurale Schwanzflosse entfernt (sie wurde zusätzlich zum Sprite
+gezeichnet, dasselbe Doppelungsmuster wie der Pyramiden-Vordergrund), Sheet-Aliase
+ausgemustert. **Wichtig für die nächste Runde:** der Worker hatte dabei acht saubere Fische
+zu Unrecht mitgelöscht; eine eigene Alpha-Messung aller vierzehn Vendor-PNGs plus
+Kontaktbogen zeigte, dass alle freigestellt sind. Defekt war genau ein Alias (`fish_01`, eine
+SVG mit neun Clownfisch-Mimiken auf Vollfläche). Der türkise Kreis hinter einzelnen Fischen
+ist **kein** Asset-Fehler, sondern die Streak-Aura (`bioGlow`, `fishSlot.ts:373-375`,
+sichtbar ab `streak >= 3`).
+
 ## Was offen ist
 
-1. **Tiefsee-Sprite-Politur** (Branch `integ/deep-sea`, NICHT auf main). Die Kette ist
-   verdrahtet und geprüft — `void assets` weg, Adapter alias-sortiert, Fisch pro `playerId`
-   deterministisch, sharkView eingehängt, beide Empfänger erzeugen echte Sprites. Drei
-   Restfehler aus dem Beweisbild, bei `wk-fish` in Arbeit:
-   - Die **prozedurale Schwanzflosse** wird zusätzlich zum Sprite gezeichnet (oranger
-     Doppelkeil vor jedem Fisch) — dasselbe Doppelungsmuster wie der Pyramiden-Vordergrund.
-   - `fish_*`-Alias mit **eigenem Hintergrund** (türkises Kreis-Badge statt freigestelltem Fisch).
-   - Noch ein **ungeschnittenes Sheet** (neun Clownfische im Raster).
-   Auftrag: alle 18 verbleibenden `fish_*`-Aliase einzeln auf beide Fehlerbilder prüfen.
-2. **Deep-Sea-Rest:** Presenter-HUD, Player-Mini fürs Handy, e2e-Helper + Spec. Vorbilder
+1. **Deep-Sea-Rest:** Presenter-HUD, Player-Mini fürs Handy, e2e-Helper + Spec. Vorbilder
    stehen in `docs/design/deep-sea-sprite-hydration-contract.md` §C/§D.
-3. **Issues #1276** (Politur-Sammlung: laneX-Clamp, Label-Überlappungen bei 30 Fischen,
+2. **Issues #1276** (Politur-Sammlung: laneX-Clamp, Label-Überlappungen bei 30 Fischen,
    Fisch-Sheet-Split, e2e-Helper-Extraktion) und **#1277** (Eigenteam-Auflösung für
    PyramidPlayerStatus, Rust-seitig). Für #1277 ist Option (a) die kleinere: `teamId` additiv
    auf `SUCCESS_RECONNECT.player`, dem FLB-Präzedenzfall folgend (`experience.rs:545`).
-4. **Zwei gerettete Commits** liegen als `refs/rescued/*` im Repo, beide nicht auf main:
+   Der Fisch-Sheet-Split aus #1276 hat jetzt einen konkreten Kandidaten: `vendor/fish/fish-01.svg`
+   ist regelmässig 3×3 à 500 px aufgeteilt und liesse sich sauber clippen.
+3. **Zwei gerettete Commits** liegen als `refs/rescued/*` im Repo, beide nicht auf main:
    `wt-2081520` löscht 45 Zeilen tote `flowerBattle.reveal.*`-i18n-Keys (die es im main noch
    gibt — sieht brauchbar aus), `wt-2185375` ist ein Merge von `feat/flb-skeleton-swap`
    (27 Dateien Rust + Protokoll). Owner nach beiden fragen.
