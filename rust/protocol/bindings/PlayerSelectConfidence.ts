@@ -3,5 +3,8 @@ import type { PyramidConfidenceLevel } from "./PyramidConfidenceLevel";
 
 /**
  * C2S payload for `player:selectConfidence`.
+ *
+ * SEC-01: `player_token` is **required**, same gate as the FlowerBattle
+ * power-up votes (`PowerupVotePayload`) — clientId alone is not auth.
  */
-export type PlayerSelectConfidence = { gameId: string, confidence: PyramidConfidenceLevel, };
+export type PlayerSelectConfidence = { gameId: string, confidence: PyramidConfidenceLevel, playerToken: string, };
