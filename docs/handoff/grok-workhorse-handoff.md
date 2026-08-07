@@ -115,8 +115,10 @@ Schritte:
    anzeigen. Form frei, aber klein (≤ 10 px), **unter oder neben dem Namenslabel**, nie über dem
    Kletterer. Farbe aus `resolvePyramidPalette()` — KEIN Ampel-Hex.
 3. Update in derselben Team-Schleife, in der auch `setMarkerVisible` gesetzt wird.
-4. Vorschau: `pyramid-preview.html?teams=4&steps=9` setzt `lastRatio` für die Hälfte der Teams
-   (gerade n). Prüf beide Fälle: mit Wert, ohne Wert.
+4. **Vorschau-Falle:** auf main setzt `pyramid-preview-main.ts:78` `lastRatio` nur bei
+   `n % 5 === 0` — bei vier Teams also **nie**. Schritt 0 dieses WPs: die Bedingung auf
+   `n % 2 === 0` ändern (eine Zeile, gehört mit ins WP), sonst ist das Ergebnis nicht prüfbar.
+   Dann beide Fälle prüfen: Team mit Wert, Team ohne.
 
 Fallen: `rendering/atmosphere/` NICHT anfassen (fremdes WP `pyratm-2` arbeitet dort).
 Ein Vorgänger hat hier nur die Demo-Datenzeile geändert und „Badges sichtbar" gemeldet —
