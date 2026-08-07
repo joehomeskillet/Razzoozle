@@ -16,7 +16,7 @@ use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::Player;
 
 use super::experience::is_experience_scored_question;
-use super::projection::in_post_reveal_window;
+use super::projection::{finale_score_multiplier, in_post_reveal_window};
 
 /// One aggregated input row per team, already in canonical rank order.
 pub(crate) struct TeamAggregate {
@@ -192,6 +192,7 @@ pub fn build_pyramid_payload_from_game(game: &Game) -> ExperiencePayload {
             seed: game.flower_battle_seed.to_string(),
             recipe_version: PYRAMID_RECIPE_VERSION,
         },
+        finale_score_multiplier: finale_score_multiplier(game),
     })
 }
 

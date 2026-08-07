@@ -326,6 +326,23 @@ impl GameState {
     }
 
     pub fn reveal(&mut self, scoring_mode: ScoringMode) -> Result<Vec<RoundResult>, GameError> {
+        self.reveal_with_finale_bonus(scoring_mode, false)
+    }
+
+    /// Same as [`Self::reveal`] but multiplies every player's points earned
+    /// THIS round by [`crate::scoring::FINALE_SCORE_MULTIPLIER`] when
+    /// `finale_bonus_active` is `true` (owner decision 2026-08-07, "Schlussrunden
+    /// zählen doppelt", WP tens-1). The engine stays mode-agnostic — it never
+    /// derives eligibility itself, it only applies what the caller decided.
+    /// Mode + finale-window gating lives at the server layer, same split as
+    /// `set_team_mode`/`set_klassen_mode` above (`Game.selected_modes`, not
+    /// here); the sole production caller is
+    /// `socket::reveal_helpers::perform_reveal_and_broadcast`.
+    pub fn reveal_with_finale_bonus(
+        &mut self,
+        scoring_mode: ScoringMode,
+        finale_bonus_active: bool,
+    ) -> Result<Vec<RoundResult>, GameError> {
         if self.phase != GamePhase::SelectAnswer {
             return Err(GameError::InvalidTransition {
                 from: self.phase,
@@ -399,6 +416,7 @@ impl GameState {
                     streak_before,
                     &question,
                     scoring_mode,
+                    finale_bonus_active,
                 )
             } else {
                 0

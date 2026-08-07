@@ -150,10 +150,23 @@ export interface DeepSeaBackground {
   recipeVersion: number
 }
 
+/**
+ * Points multiplier active for the CURRENT question (owner decision
+ * 2026-08-07, "Schlussrunden zählen doppelt" — WP tens-1). `1.0` outside the
+ * finale window (last two questions), `2.0`
+ * (`razzoozle_engine::scoring::FINALE_SCORE_MULTIPLIER`) inside it —
+ * server-computed so the client never hardcodes the value; it only needs
+ * `> 1.0` to show a finale badge. Optional so existing minimal envelope
+ * literals (e.g. ExperienceDisplay's tests) stay valid — not yet read by any
+ * display component (see WP tens-1 report for what's still missing).
+ */
+export type FinaleScoreMultiplier = number
+
 /** Client-side view of the DeepSea payload body (players + background). */
 export interface DeepSeaState {
   players: DeepSeaPlayerState[]
   background: DeepSeaBackground
+  finaleScoreMultiplier?: FinaleScoreMultiplier
 }
 
 /** Client-side view of the Pyramid payload body. */
@@ -161,6 +174,7 @@ export interface PyramidState {
   teamSteps: PyramidTeamState[]
   stepCount: number
   background: PyramidBackground
+  finaleScoreMultiplier?: FinaleScoreMultiplier
 }
 
 /**
@@ -177,5 +191,6 @@ export interface ExperiencePayload {
     background?: DeepSeaBackground | PyramidBackground
     teamSteps?: PyramidTeamState[]
     stepCount?: number
+    finaleScoreMultiplier?: FinaleScoreMultiplier
   }
 }

@@ -14,7 +14,7 @@ use razzoozle_protocol::experience::{
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::Player;
 
-use super::projection::in_post_reveal_window;
+use super::projection::{finale_score_multiplier, in_post_reveal_window};
 
 /// Pure projection core — unit-testable without a `Game`.
 /// `standings` must already be in canonical order (`sorted_leaderboard()`).
@@ -81,6 +81,7 @@ pub fn build_deep_sea_payload_from_game(game: &Game) -> ExperiencePayload {
             seed: game.flower_battle_seed.to_string(),
             recipe_version: DEEP_SEA_RECIPE_VERSION,
         },
+        finale_score_multiplier: finale_score_multiplier(game),
     })
 }
 

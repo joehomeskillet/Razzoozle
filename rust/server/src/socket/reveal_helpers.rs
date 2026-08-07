@@ -1,6 +1,7 @@
 //! Helper functions for the reveal/auto-advance flow — factored to eliminate duplication
 //! between manager:REVEAL_ANSWER handler and player auto-advance on all-answered
 
+use crate::socket::manager::game_flow::projection::finale_score_multiplier;
 use crate::socket::status_emit::emit_plugin_lifecycle;
 use crate::socket::status_emit::send_status_to_manager;
 use crate::state::Game;
@@ -8,6 +9,7 @@ use crate::{match_mode_from_str, question_type_wire};
 use razzoozle_engine::eval::normalize_text;
 use razzoozle_engine::round_recap::{compute_round_recap, RoundRecapRow};
 use razzoozle_protocol::constants;
+use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::quizz::{Question, QuestionType, SequencingItem};
 use razzoozle_protocol::status::{GameStatus, ShowResponsesData, TokenPos};
 use socketioxide::SocketIo;
@@ -389,6 +391,34 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
     })
 }
 
+/// Whether THIS reveal should apply [`razzoozle_engine::scoring::FINALE_SCORE_MULTIPLIER`]
+/// (owner decision 2026-08-07, "Schlussrunden zählen doppelt", WP tens-1).
+///
+/// Two gates, both required:
+/// - mode: PyramidClimb/DeepSeaEscape only — their race visualisations
+///   (`pyramid_display`/`deep_sea_display`) have no catch-up mechanic
+///   otherwise (leader pinned at `progress = 1.0`, `delta` floored at 0),
+///   so the finale window is the owner-chosen fix. Classic has no such
+///   race UI; FlowerBattle's growth pipeline is deliberately decoupled
+///   from `player.points`/streak/bonus multipliers already (see
+///   `flower_battle::scoring` doc comment) — a points-only bonus there
+///   would touch a secondary stat, not the actual race, on top of FLB's
+///   own season/weather escalation. Both excluded (see WP tens-1 report).
+/// - window: the SAME detection FlowerBattle's `finale_night` cosmetic
+///   flag uses (`is_finale_night`, itself delegating to
+///   `scoring::is_finale_round`) — one shared arithmetic, reused
+///   cross-mode instead of reimplemented per mode.
+fn finale_bonus_active_for(game: &Game) -> bool {
+    let race_mode = matches!(
+        game.selected_modes.experience_mode,
+        Some(ExperienceMode::PyramidClimb) | Some(ExperienceMode::DeepSeaEscape)
+    );
+    // Reuse the SAME window+multiplier computation the wire payload badge
+    // reads (`game_flow::projection::finale_score_multiplier`) — one
+    // detection, so the badge and the actual scoring can never disagree.
+    race_mode && finale_score_multiplier(game) > 1.0
+}
+
 /// Perform the reveal-only flow: call engine.reveal, broadcast SHOW_RESULT to
 /// each player, and SHOW_RESPONSES to the manager. Phase-guarded via
 /// `engine.reveal()` — safe to call from multiple racing triggers (cooldown
@@ -408,7 +438,10 @@ pub async fn perform_reveal_and_broadcast(
     let reveal_result = {
         let mut game = game_ref.lock().unwrap();
         let scoring_mode = game.engine.scoring_mode;
-        game.engine.reveal(scoring_mode).ok()
+        let finale_bonus_active = finale_bonus_active_for(&game);
+        game.engine
+            .reveal_with_finale_bonus(scoring_mode, finale_bonus_active)
+            .ok()
     };
 
     if let Some(_results) = reveal_result {

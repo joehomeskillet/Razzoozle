@@ -522,6 +522,143 @@ mod tests {
             "recap should include MostAchievements superlative when achievements are unlocked"
         );
     }
+    // ------------------------------------------------------------------
+    // reveal_with_finale_bonus (owner decision 2026-08-07, WP tens-1)
+    // ------------------------------------------------------------------
+
+    #[test]
+    fn reveal_defaults_to_no_finale_bonus() {
+        // `reveal()` must keep behaving exactly like before this WP —
+        // zero blast radius for every other caller (Classic, FlowerBattle
+        // tests, the many other `reveal()` call sites in this file).
+        let quiz = fixture_quizz();
+        let mut normal = GameState::new(quiz.clone(), vec![make_player("player1", "Alice")]);
+        normal.start().unwrap();
+        normal.show_question(0).unwrap();
+        normal.open_answers().unwrap();
+        normal.set_clock_ms(0);
+        normal
+            .record_answer("player1", Some(1), None, None)
+            .unwrap();
+        let via_reveal = normal.reveal(ScoringMode::Speed).unwrap()[0].points;
+
+        let mut explicit_false = GameState::new(quiz, vec![make_player("player1", "Alice")]);
+        explicit_false.start().unwrap();
+        explicit_false.show_question(0).unwrap();
+        explicit_false.open_answers().unwrap();
+        explicit_false.set_clock_ms(0);
+        explicit_false
+            .record_answer("player1", Some(1), None, None)
+            .unwrap();
+        let via_explicit_false = explicit_false
+            .reveal_with_finale_bonus(ScoringMode::Speed, false)
+            .unwrap()[0]
+            .points;
+
+        assert_eq!(via_reveal, via_explicit_false);
+    }
+
+    #[test]
+    fn finale_bonus_active_doubles_points_earned_this_round() {
+        // player1 answers correctly FIRST (earns the flat FIRST_CORRECT_BONUS
+        // on top — that flat bonus is deliberately NOT doubled, symmetric
+        // with how the existing bonus-question ×2 only ever multiplies
+        // `calculate_points`, never the flat bonus). player2 answers
+        // correctly SECOND — no flat bonus — isolating the pure finale
+        // multiplier on `calculate_points`. player3 answers wrong.
+        let players = || {
+            vec![
+                make_player("player1", "Alice"),
+                make_player("player2", "Bob"),
+                make_player("player3", "Cleo"),
+            ]
+        };
+
+        let mut base = GameState::new(fixture_quizz(), players());
+        base.start().unwrap();
+        base.show_question(0).unwrap();
+        base.open_answers().unwrap();
+        base.set_clock_ms(0);
+        base.record_answer("player1", Some(1), None, None).unwrap();
+        base.set_clock_ms(500);
+        base.record_answer("player2", Some(1), None, None).unwrap();
+        base.set_clock_ms(100);
+        base.record_answer("player3", Some(0), None, None).unwrap();
+        let base_results = base.reveal(ScoringMode::Speed).unwrap();
+        let base_first = base_results
+            .iter()
+            .find(|r| r.client_id == "player1")
+            .unwrap()
+            .points;
+        let base_second = base_results
+            .iter()
+            .find(|r| r.client_id == "player2")
+            .unwrap()
+            .points;
+        let base_wrong = base_results
+            .iter()
+            .find(|r| r.client_id == "player3")
+            .unwrap()
+            .points;
+
+        let mut finale = GameState::new(fixture_quizz(), players());
+        finale.start().unwrap();
+        finale.show_question(0).unwrap();
+        finale.open_answers().unwrap();
+        finale.set_clock_ms(0);
+        finale
+            .record_answer("player1", Some(1), None, None)
+            .unwrap();
+        finale.set_clock_ms(500);
+        finale
+            .record_answer("player2", Some(1), None, None)
+            .unwrap();
+        finale.set_clock_ms(100);
+        finale
+            .record_answer("player3", Some(0), None, None)
+            .unwrap();
+        let finale_results = finale
+            .reveal_with_finale_bonus(ScoringMode::Speed, true)
+            .unwrap();
+        let finale_first = finale_results
+            .iter()
+            .find(|r| r.client_id == "player1")
+            .unwrap()
+            .points;
+        let finale_second = finale_results
+            .iter()
+            .find(|r| r.client_id == "player2")
+            .unwrap()
+            .points;
+        let finale_wrong = finale_results
+            .iter()
+            .find(|r| r.client_id == "player3")
+            .unwrap()
+            .points;
+
+        assert!(base_second > 0, "fixture question 0 must award points");
+        assert_eq!(
+            finale_second,
+            base_second * 2,
+            "no first-correct bonus in play here — clean 2x check"
+        );
+        assert!(
+            finale_first > base_first,
+            "the first-correct player also benefits from the finale window"
+        );
+        assert_eq!(base_wrong, 0);
+        assert_eq!(finale_wrong, 0, "a wrong answer never earns points");
+
+        // player.points (leaderboard/score) must reflect the same doubling —
+        // this is the value Pyramid/DeepSea derive step/progress from.
+        let finale_player2 = finale
+            .players
+            .iter()
+            .find(|p| p.client_id == "player2")
+            .unwrap();
+        assert_eq!(finale_player2.points, finale_second);
+    }
+
     #[test]
     fn display_order_permutation_and_reconnect_stability() {
         // Test that randomize_answers generates a Fisher-Yates permutation

@@ -5,4 +5,13 @@ import type { DeepSeaPlayerState } from "./DeepSeaPlayerState";
 /**
  * DeepSeaEscape payload body — fish race projection (stateless per emit).
  */
-export type DeepSeaPayload = { players: Array<DeepSeaPlayerState>, background: DeepSeaBackground, };
+export type DeepSeaPayload = { players: Array<DeepSeaPlayerState>, background: DeepSeaBackground, 
+/**
+ * Points multiplier active for the CURRENT question (owner decision
+ * 2026-08-07, "Schlussrunden zählen doppelt" — WP tens-1). `1.0`
+ * outside the finale window (last two questions), `2.0`
+ * (`razzoozle_engine::scoring::FINALE_SCORE_MULTIPLIER`) inside it —
+ * server-computed so the client never hardcodes the value; it only
+ * needs `> 1.0` to show a finale badge.
+ */
+finaleScoreMultiplier: number, };

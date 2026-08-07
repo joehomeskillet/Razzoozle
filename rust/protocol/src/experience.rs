@@ -665,6 +665,13 @@ pub struct PyramidPayload {
     /// Mirrors PYRAMID_STEP_COUNT so the client renders terraces from data.
     pub step_count: i32,
     pub background: PyramidBackground,
+    /// Points multiplier active for the CURRENT question (owner decision
+    /// 2026-08-07, "Schlussrunden zählen doppelt" — WP tens-1). `1.0`
+    /// outside the finale window (last two questions), `2.0`
+    /// (`razzoozle_engine::scoring::FINALE_SCORE_MULTIPLIER`) inside it —
+    /// server-computed so the client never hardcodes the value; it only
+    /// needs `> 1.0` to show a finale badge.
+    pub finale_score_multiplier: f64,
 }
 
 /// Personalized PyramidClimb status for one player (WP-1306/pyws-1).
@@ -709,6 +716,13 @@ pub struct PyramidPlayerStatus {
 pub struct DeepSeaPayload {
     pub players: Vec<DeepSeaPlayerState>,
     pub background: DeepSeaBackground,
+    /// Points multiplier active for the CURRENT question (owner decision
+    /// 2026-08-07, "Schlussrunden zählen doppelt" — WP tens-1). `1.0`
+    /// outside the finale window (last two questions), `2.0`
+    /// (`razzoozle_engine::scoring::FINALE_SCORE_MULTIPLIER`) inside it —
+    /// server-computed so the client never hardcodes the value; it only
+    /// needs `> 1.0` to show a finale badge.
+    pub finale_score_multiplier: f64,
 }
 
 /// Personalized DeepSeaEscape status for one player (WP-1307/dsws-1).
@@ -972,6 +986,7 @@ mod tests {
                 seed: "test".into(),
                 recipe_version: PYRAMID_RECIPE_VERSION,
             },
+            finale_score_multiplier: 1.0,
         });
         let v = serde_json::to_value(&pyramid).unwrap();
         assert_eq!(v["mode"], "pyramid");
@@ -1017,6 +1032,7 @@ mod tests {
                     seed: "test".into(),
                     recipe_version: PYRAMID_RECIPE_VERSION,
                 },
+                finale_score_multiplier: 1.0,
             }),
         };
         let v = serde_json::to_value(&t).unwrap();
@@ -1434,9 +1450,11 @@ mod tests {
                 seed: "12345".into(),
                 recipe_version: DEEP_SEA_RECIPE_VERSION,
             },
+            finale_score_multiplier: 2.0,
         });
         let value = serde_json::to_value(&payload).unwrap();
         assert_eq!(value["mode"], "deepSea");
+        assert_eq!(value["data"]["finaleScoreMultiplier"], 2.0);
         let p = &value["data"]["players"][0];
         assert_eq!(p["playerId"], "c1");
         assert_eq!(p["teamId"], "red");
@@ -1496,6 +1514,7 @@ mod tests {
                 seed: "1234567890123456789".into(),
                 recipe_version: PYRAMID_RECIPE_VERSION,
             },
+            finale_score_multiplier: 1.0,
         });
 
         let value = serde_json::to_value(&payload).unwrap();
@@ -1567,10 +1586,12 @@ mod tests {
                 seed: "1234567890123456789".into(),
                 recipe_version: PYRAMID_RECIPE_VERSION,
             },
+            finale_score_multiplier: 2.0,
         });
 
         let value = serde_json::to_value(&payload).unwrap();
         assert_eq!(value["mode"], "pyramid");
+        assert_eq!(value["data"]["finaleScoreMultiplier"], 2.0);
 
         let red = &value["data"]["teamSteps"][0];
         assert_eq!(red["delta"], 1, "post-reveal red must have delta=1");

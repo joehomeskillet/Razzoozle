@@ -273,8 +273,14 @@ pub fn advance_season_weather(season: &mut SeasonState, game_seed: u64, round_or
 }
 
 /// Finale-Nacht flag. `total < 2` never triggers.
+///
+/// Delegates to [`crate::scoring::is_finale_round`] — same "last two
+/// questions" window the Pyramid/DeepSea finale score multiplier uses
+/// (owner decision 2026-08-07, "Schlussrunden zählen doppelt", WP tens-1).
+/// One detection, two consumers (this cosmetic flag + the scoring gate) —
+/// never two copies of the arithmetic to keep in sync.
 pub fn is_finale_night(current_question_index: u32, total: u32) -> bool {
-    total >= 2 && current_question_index >= total - 2
+    crate::scoring::is_finale_round(current_question_index, total)
 }
 
 /// SDD §5 Schritt 6 — accumulate one Winter-suppressed growth point for
