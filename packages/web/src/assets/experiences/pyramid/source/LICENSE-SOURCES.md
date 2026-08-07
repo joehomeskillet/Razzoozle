@@ -226,26 +226,31 @@ Motiv-Koordinaten je Sheet: `vendor/jungle/frame-map.md`, `vendor/stone/frame-ma
 
 ---
 
-## Pyramid-Scene-Background — 16:9 Ableitung aus 211685 (WP pyasset-2, 2026-08-06)
+## Pyramid-Scene-Background — 16:9 Ableitung aus 211685 (WP pyasset-2, 2026-08-06; neu erzeugt in WP pyrbg-1, 2026-08-07)
 
 `vendor/structure/pyramid-scene-bg.png` (1920×1080) ist eine direkte
 **Ableitung von `211685_maya-pyramids.svg`** (siehe Eintrag oben, Vecteezy ID
 211685, Vecteezy Standard License — Modification is permitted). Die komplette
 Szene (Himmel, Wolken, Dschungel-Silhouette, Chichén-Itzá-Pyramide, Wiese)
-bleibt erhalten; laut Owner-Direktive wurde NICHTS freigestellt, nur auf
-16:9 verbreitert:
+bleibt erhalten, unverändert/unskaliert, ohne Freistellung.
 
-1. `rsvg-convert -w 1500 -h 1500 211685_maya-pyramids.svg` (natives 1:1
-   Rendering, keine Skalierung).
-2. Vertikaler Crop auf die unteren 1080px (Y 420..1500) — entfernt
-   überschüssigen leeren Himmel oberhalb der Wolken, Pyramide bleibt
-   vollständig im Bild.
-3. Canvas mittig auf 1920px Breite erweitert (Original-Content bei
-   x=210..1710, unverändert/unskaliert, siehe Pixel-Diff-Verifikation im
-   WP-Report). Die neuen Ränder links/rechts (je 210px) wurden mit
-   Himmel-/Wiesenfarbe der Originalgrafik gefüllt und mit zwei Dschungel-
-   Büschel- sowie zwei Wolken-Ausschnitten AUS DERSELBEN Grafik (gespiegelt/
-   skaliert) ergänzt — keine neuen/fremden Bildquellen.
+Erzeugung deterministisch über `scripts/build-pyramid-backdrop.sh`:
+
+1. `rsvg-convert -w 1920 -h 1920 211685_maya-pyramids.svg` (natives 1:1
+   Rendering direkt auf die finale 16:9-Zielbreite, keine nachträgliche
+   Canvas-Verbreiterung).
+2. Crop auf `(0, 700, 1920, 1780)` → 1920×1080.
+
+**Vorversion verworfen (Owner-Entscheid 2026-08-07):** Die ursprüngliche
+Erzeugung (1500×1500-Rendering, vertikaler Crop, anschließende Verbreiterung
+des Canvas auf 1920px durch Ansetzen gespiegelter Rand-Ausschnitte) erzeugte
+sichtbare Nahtkanten bei x=210/1710 und ausgewaschene Randbänder — „die
+erweiterung sieht nicht sauber aus". Das direkte 1920px-Rendering vermeidet
+das Problem strukturell: kein Rand-Ansetzen mehr nötig, da der native Render
+bereits auf voller Zielbreite erfolgt. Nahttest (Luminanz-Sprung pro Spalte)
+bestätigt: an x=210/1710 kein Sprung mehr messbar; die größten Sprünge im
+gesamten Bild liegen jetzt an tatsächlichen Bildkanten (Stufenkanten,
+Dachlinie) statt an der ehemaligen Naht.
 
 Lizenz identisch zur Quelle: Vecteezy Standard License (Modification for fit
 and optimization permitted). Koordinaten-Referenz für Folge-WPs:
