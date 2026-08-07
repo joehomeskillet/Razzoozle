@@ -251,8 +251,11 @@ export async function loadDeepSeaSceneAssets(): Promise<DeepSeaSceneLoadedAssets
     diagnostics: {
       requiredAliases: [...DEEP_SEA_SCENE_REQUIRED_ALIASES],
       loadedAliases,
-      missingAliases:
-        requiredMissing.length > 0 ? requiredMissing : missingAliases,
+      // Every alias that did not load, required or not. `complete` below is
+      // what narrows this down to the required ones — conflating the two here
+      // meant a total load failure reported only the required subset and hid
+      // the rest.
+      missingAliases,
       failedUrls,
     },
     complete: requiredMissing.length === 0,
