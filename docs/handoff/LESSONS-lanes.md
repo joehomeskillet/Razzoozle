@@ -82,3 +82,4 @@ ihnen verstösst, gilt als nicht abgenommen, egal wie grün die Gates sind.
   offen), dann stoppen.
 
 ## Anhänge der Lanes (ab hier anfügen)
+2026-08-07 · W1-Planung · Zwei agy-Pläne erfanden Anker (npm run type-check, THREE.Scene, nicht existente TS2305-Fehler); grok-Review liess einen davon durch · Regel R18: Jeder step-Anker (Datei, Zeile, Kommando, Fehlermeldung) muss im Repo nachgeschlagen sein — ein nicht verifizierter Anker macht das ganze WP UNCLEAR, auch für den Reviewer.
