@@ -30,7 +30,7 @@ und Tiefsee **nicht** benutzt.
 
 | Vorhanden | Wo | Genutzt von |
 |---|---|---|
-| Partikel-Engine + **11 Presets** (`dustBurst`, `sparkleBurst`, `speedLines`, `bubbleBurst` …) | `experiences/shared/effects/presets.ts:73-480` | nur Blüten-Battle |
+| ~~Partikel-Engine + 11 Presets~~ | `experiences/shared/effects/` | **Korrektur 2026-08-07: für Pixi-Szenen unbrauchbar.** Die Engine rendert in einen DOM-`<canvas>`-2D-Kontext und enthält **keinen einzigen Pixi-Import**; ein Preset kann kein Kind eines Pixi-`Container` werden. Produktions-Konsumenten: praktisch keine. Für Szenen-Effekte gilt daher: **Tuning-Werte der Presets übernehmen** (Geschwindigkeit, Lebensdauer, Alpha-Kurve) und auf Pixi-Primitive umsetzen — nicht zwei Renderer-Laufzeiten überbrücken und auch kein eigenes System erfinden. |
 | Konfetti / Siegesfeier | `experiences/shared/celebration/` | nur Podium + SharePage |
 | Ton + Haptik | `features/experience-kit/feedback/experienceFeedbackService.ts` | nur RecapSequence + Podium |
 | Partikel-Pool, geteiltes Windfeld | `experiences/_core/atmosphere/` (356 Z.) | Pyramide, Blüten-Battle |
