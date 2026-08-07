@@ -34,15 +34,13 @@ import {
 import { raceXForProgress } from "./fishLane"
 import { createFishSlot, syncFishTransform, applyIdleSway, type FishSlot } from "./fishSlot"
 import {
-  buildBubblePool,
-  createBubbleBurster,
-  updateBubbles,
+  createTrenchAtmosphere,
   type TrenchRenderQuality,
-} from "./trenchBubbles"
+} from "./atmosphere"
 import type { DeepSeaSceneLoadedAssets } from "../assets/loadDeepSeaSceneAssets"
 import { createSharkView, type SharkView } from "./sharkView"
 
-export type { TrenchRenderQuality } from "./trenchBubbles"
+export type { TrenchRenderQuality } from "./atmosphere"
 export { FishReactionController } from "./fishSlot"
 
 export interface CreateTrenchSceneOptions {
@@ -164,9 +162,13 @@ export function createTrenchScene(
   root.scale.set(letterbox.scale)
   root.position.set(letterbox.offsetX, letterbox.offsetY)
 
-  const bubbles = buildBubblePool(palette, quality)
-  for (const b of bubbles) layers.bubbles.addChild(b.gfx)
-  const burstBubblesNear = createBubbleBurster(bubbles)
+  const atmosphere = createTrenchAtmosphere({
+    bubbles: layers.bubbles,
+    foreground: layers.foreground,
+    palette,
+    quality,
+    reducedMotion,
+  })
 
   const slots = new Map<string, FishSlot>()
   const sharks = new Map<string, SharkView>()
@@ -183,7 +185,7 @@ export function createTrenchScene(
     const deltaMs = Math.min(50, Math.max(0, ticker.deltaTime * (1000 / 60)))
     globalTimeSec += deltaMs / 1000
 
-    if (!reducedMotion) updateBubbles(bubbles, deltaMs, globalTimeSec)
+    atmosphere.update(deltaMs)
 
     for (const slot of slots.values()) {
       slot.reaction.update(deltaMs)
@@ -248,7 +250,6 @@ export function createTrenchScene(
 
           if (player.progress > slot.lastProgress) {
             slot.reaction.boost(raceXForProgress(slot.lastProgress), targetX)
-            if (!reducedMotion) burstBubblesNear(targetX, slot.laneY)
           } else if (player.progress !== slot.lastProgress) {
             slot.reaction.snapTo(targetX)
           }
@@ -288,7 +289,6 @@ export function createTrenchScene(
             slot.reaction.bumpLabel()
             // Dramaturgie: Bubble-Burst beim Rangaufstieg (Überholmanöver)
             if (!reducedMotion && player.rank < slot.lastRank) {
-              burstBubblesNear(targetX, slot.laneY)
             }
             slot.lastRank = player.rank
           }
@@ -318,6 +318,7 @@ export function createTrenchScene(
     destroy(): void {
       if (destroyed) return
       destroyed = true
+      atmosphere.destroy()
       app.ticker?.remove?.(onTick)
       for (const shark of sharks.values()) {
         shark.destroy()
