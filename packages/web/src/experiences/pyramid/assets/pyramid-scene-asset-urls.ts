@@ -1,7 +1,8 @@
 /**
  * Vite-resolved URLs for licensed Pyramid vendor PNG assets (Vecteezy
  * figures + glyphs + jungle/stone/clouds/fauna — see
- * packages/web/src/assets/experiences/pyramid/source/LICENSE-SOURCES.md).
+ * packages/web/src/assets/experiences/pyramid/source/LICENSE-SOURCES.md)
+ * plus new Maya climber sprite options (mayafig-3).
  *
  * Paths are hashed by the bundler; never hard-code public absolute URLs.
  */
@@ -12,6 +13,9 @@ import glyphQuetzalcoatlSymbols01Url from "../../../assets/experiences/pyramid/s
 import figureClimberPose01Url from "../../../assets/experiences/pyramid/source/vendor/figures/climber-pose-01.png?url"
 import figureChiefDancer01Url from "../../../assets/experiences/pyramid/source/vendor/figures/chief-dancer-01.png?url"
 import figureRainDancer01Url from "../../../assets/experiences/pyramid/source/vendor/figures/rain-dancer-01.png?url"
+import mayaClimberIdleUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle.png?url"
+import mayaClimberClimbUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb.png?url"
+import mayaClimberCelebrateUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate.png?url"
 import junglePalmTrees01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/palm-trees-01.png?url"
 import jungleBushes01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/bushes-01.png?url"
 import jungleTreesGrass01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/trees-grass-01.png?url"
@@ -34,6 +38,9 @@ export const PYRAMID_SCENE_ASSET_URLS = {
   figure_climber_pose_01: figureClimberPose01Url,
   figure_chief_dancer_01: figureChiefDancer01Url,
   figure_rain_dancer_01: figureRainDancer01Url,
+  maya_climber_idle: mayaClimberIdleUrl,
+  maya_climber_climb: mayaClimberClimbUrl,
+  maya_climber_celebrate: mayaClimberCelebrateUrl,
   jungle_palm_trees_01: junglePalmTrees01Url,
   jungle_bushes_01: jungleBushes01Url,
   jungle_trees_grass_01: jungleTreesGrass01Url,

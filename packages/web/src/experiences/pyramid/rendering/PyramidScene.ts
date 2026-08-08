@@ -78,6 +78,9 @@ function translateFigureTextures(
   if (figures.climberPose) result.figur_climber_pose = figures.climberPose
   if (figures.chiefDancer) result.figur_chief_dancer = figures.chiefDancer
   if (figures.rainDancer) result.figur_rain_dancer = figures.rainDancer
+  if (figures.mayaClimberIdle) result.maya_climber_idle = figures.mayaClimberIdle
+  if (figures.mayaClimberClimb) result.maya_climber_climb = figures.mayaClimberClimb
+  if (figures.mayaClimberCelebrate) result.maya_climber_celebrate = figures.mayaClimberCelebrate
 
   return Object.keys(result).length > 0 ? result : undefined
 }

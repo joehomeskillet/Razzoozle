@@ -36,6 +36,9 @@ export interface PyramidAssetDiagnostics {
 /** Vendor dancer-figure textures — loaded here, consumed by the climber wave (pyr-p5-d). */
 export interface PyramidFigureTextures {
   climberPose?: Texture
+  mayaClimberIdle?: Texture
+  mayaClimberClimb?: Texture
+  mayaClimberCelebrate?: Texture
   chiefDancer?: Texture
   rainDancer?: Texture
 }
@@ -235,6 +238,9 @@ export async function loadPyramidSceneAssets(): Promise<PyramidSceneLoadedAssets
       climberPose: texturesByAlias.figure_climber_pose_01,
       chiefDancer: texturesByAlias.figure_chief_dancer_01,
       rainDancer: texturesByAlias.figure_rain_dancer_01,
+      mayaClimberIdle: texturesByAlias.maya_climber_idle,
+      mayaClimberClimb: texturesByAlias.maya_climber_climb,
+      mayaClimberCelebrate: texturesByAlias.maya_climber_celebrate,
     },
     jungle: pickAliasGroup(texturesByAlias, (alias) =>
       alias.startsWith("jungle_"),

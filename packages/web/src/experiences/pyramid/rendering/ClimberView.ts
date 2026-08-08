@@ -1,6 +1,6 @@
 /**
  * ClimberView — climber figure ensemble with team marker (pyr-p5-d / Contract
- * §7; redrawn pyrpol-6 as a vector cartoon figure).
+ * §7; redrawn pyrpol-6 as a vector cartoon figure; mayafig-3 sprite option).
  *
  * The vendor sheets (`figur_*` sprites) draw a Maya ceremonial figure with
  * fine garment ornament, feathers and jewelry — detail that was authored for
@@ -12,6 +12,12 @@
  * fills, dark edge contour, no gradients, no pixel art). `sheets` stays on
  * `ClimberViewOptions` for source compatibility with `climberSlots.ts`'s
  * asset-loader plumbing but is no longer consulted for rendering.
+ *
+ * MAYAFIG-3: Optional sprite textures (maya_climber_* assets) replace vector
+ * rendering for poses where available (idle, climb, cheer, final). If sprites
+ * are provided in `sheets` and the pose maps to a sprite, the sprite is drawn
+ * with team tint applied; otherwise, the vector figure is rendered as before.
+ * The sprite and vector rendering are mutually exclusive per pose (R11).
  *
  * Team affiliation also gets a small, deliberately understated colored base
  * ellipse at the figure's feet (never a caller-resolved `--team-*` color, but
@@ -27,10 +33,11 @@
  * transform applied to the whole figure container.
  */
 
-import { Container, Graphics, Text } from "pixi.js"
+import { Container, Graphics, Sprite, Text } from "pixi.js"
 import type { TextStyleOptions, Texture } from "pixi.js"
 
 import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
+import { MAYA_CLIMBER_POSE_FRAME_MAP, createClimberPoseTexture } from "../assets/climber-figure-aliases"
 import type { ClimberPose } from "./climberSlots"
 
 /** On-screen figure height, head top to feet baseline (Design §5). */
@@ -109,6 +116,9 @@ const SYMBOL_GLYPH_SHAPE: Record<string, number> = {
   "■": 3,
 }
 
+/** Sprite display scale: input 88px, display 44px → 0.5×. */
+const SPRITE_DISPLAY_SCALE = 0.5
+
 type PoseConfig = {
   rotation: number
   scaleX: number
@@ -139,9 +149,10 @@ export interface ClimberViewOptions {
   /** `--pyramid-ink` / palette.ink for strokes + label. */
   ink: number
   /**
-   * Retained for source compatibility with `climberSlots.ts`'s asset-loader
-   * plumbing. The figure is drawn as vector shapes (pyrpol-6), so this is
-   * accepted but no longer consulted for rendering.
+   * Optional sprite textures for maya climber (idle, climb, celebrate).
+   * If provided and the current pose maps to a sprite, the sprite is rendered
+   * with team tint. Otherwise, the figure is drawn as vector shapes (pyrpol-6).
+   * Sprite rendering is mutually exclusive with vector rendering per pose (R11).
    */
   sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>
 }
@@ -160,11 +171,13 @@ export class ClimberView {
   private teamTint: number
   private readonly ink: number
   private symbolGlyph: string
+  private readonly sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>
 
   constructor(options: ClimberViewOptions) {
     this.teamTint = options.teamTint
     this.ink = options.ink
     this.symbolGlyph = options.teamSymbol
+    this.sheets = options.sheets
 
     this.root = new Container()
     this.root.label = "climber-view"
@@ -260,40 +273,93 @@ export class ClimberView {
   }
 
   /**
-   * The figure — head, torso, two arms, two legs — as closed, team-tinted
-   * shapes with a dark ink contour (Design §1). Feet sit exactly at y = 0,
-   * the shared baseline the team base and shadow anchor below (pyrpol-6).
+   * Check if the current pose has a sprite mapping in maya climber sprites.
+   * Returns the sprite texture if available, null otherwise.
+   */
+  private getMayaSpriteTexture(): Texture | null {
+    if (!this.sheets) return null
+
+    const poseMapping = MAYA_CLIMBER_POSE_FRAME_MAP[this.pose]
+    if (!poseMapping) return null
+
+    const sheetTexture = this.sheets[poseMapping.alias]
+    if (!sheetTexture) return null
+
+    return createClimberPoseTexture(sheetTexture, poseMapping.frame)
+  }
+
+  /**
+   * Render the figure — either as a sprite (if available for this pose) or as
+   * vector shapes. The two rendering paths are mutually exclusive per pose (R11).
    */
   private redrawFigure(): void {
+    // Try to get sprite texture for current pose
+    const spriteTexture = this.getMayaSpriteTexture()
+
+    // Clear vector rendering graphics
     this.body.clear()
-    this.body.roundRect(-TORSO_WIDTH / 2, TORSO_TOP_Y, TORSO_WIDTH, TORSO_HEIGHT, TORSO_RADIUS)
-    this.body.fill({ color: this.teamTint })
-    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
-
-    this.body.roundRect(-(LEG_GAP / 2 + LEG_WIDTH), LEG_TOP_Y, LEG_WIDTH, LEG_HEIGHT, LEG_RADIUS)
-    this.body.fill({ color: this.teamTint })
-    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
-    this.body.roundRect(LEG_GAP / 2, LEG_TOP_Y, LEG_WIDTH, LEG_HEIGHT, LEG_RADIUS)
-    this.body.fill({ color: this.teamTint })
-    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
-
-    this.body.roundRect(
-      -(TORSO_WIDTH / 2 + ARM_WIDTH),
-      ARM_TOP_Y,
-      ARM_WIDTH,
-      ARM_HEIGHT,
-      ARM_RADIUS,
-    )
-    this.body.fill({ color: this.teamTint })
-    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
-    this.body.roundRect(TORSO_WIDTH / 2, ARM_TOP_Y, ARM_WIDTH, ARM_HEIGHT, ARM_RADIUS)
-    this.body.fill({ color: this.teamTint })
-    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
-
     this.head.clear()
-    this.head.circle(0, HEAD_CENTER_Y, HEAD_R)
-    this.head.fill({ color: this.teamTint })
-    this.head.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+
+    if (spriteTexture) {
+      // SPRITE RENDERING PATH: only draw the sprite with team tint (R11 — mutually exclusive)
+      // Remove any existing vector children from figure (but keep body/head for reuse)
+      const existingSprite = this.figure.children.find((c) => c instanceof Sprite) as Sprite | undefined
+      if (existingSprite && existingSprite.texture === spriteTexture) {
+        // Sprite already exists with correct texture; just update tint
+        existingSprite.tint = this.teamTint
+      } else {
+        // Create new sprite
+        if (existingSprite) {
+          this.figure.removeChild(existingSprite)
+          existingSprite.destroy()
+        }
+
+        const newSprite = new Sprite(spriteTexture)
+        newSprite.label = "climber-sprite"
+        newSprite.scale.set(SPRITE_DISPLAY_SCALE)
+        newSprite.anchor.set(0.5, 0.5)
+        newSprite.position.set(0, -FIGURE_DISPLAY_HEIGHT / 2)
+        newSprite.tint = this.teamTint
+        this.figure.addChild(newSprite)
+      }
+    } else {
+      // VECTOR RENDERING PATH: draw as shapes (pyrpol-6 fallback; R11 — mutually exclusive)
+      // Ensure no sprite is in the container
+      const existingSprite = this.figure.children.find((c) => c instanceof Sprite)
+      if (existingSprite) {
+        this.figure.removeChild(existingSprite)
+        existingSprite.destroy()
+      }
+
+      // Re-draw vector shapes (original pyrpol-6 code)
+      this.body.roundRect(-TORSO_WIDTH / 2, TORSO_TOP_Y, TORSO_WIDTH, TORSO_HEIGHT, TORSO_RADIUS)
+      this.body.fill({ color: this.teamTint })
+      this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+
+      this.body.roundRect(-(LEG_GAP / 2 + LEG_WIDTH), LEG_TOP_Y, LEG_WIDTH, LEG_HEIGHT, LEG_RADIUS)
+      this.body.fill({ color: this.teamTint })
+      this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+      this.body.roundRect(LEG_GAP / 2, LEG_TOP_Y, LEG_WIDTH, LEG_HEIGHT, LEG_RADIUS)
+      this.body.fill({ color: this.teamTint })
+      this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+
+      this.body.roundRect(
+        -(TORSO_WIDTH / 2 + ARM_WIDTH),
+        ARM_TOP_Y,
+        ARM_WIDTH,
+        ARM_HEIGHT,
+        ARM_RADIUS,
+      )
+      this.body.fill({ color: this.teamTint })
+      this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+      this.body.roundRect(TORSO_WIDTH / 2, ARM_TOP_Y, ARM_WIDTH, ARM_HEIGHT, ARM_RADIUS)
+      this.body.fill({ color: this.teamTint })
+      this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+
+      this.head.circle(0, HEAD_CENTER_Y, HEAD_R)
+      this.head.fill({ color: this.teamTint })
+      this.head.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+    }
 
     this.marker.clear()
     this.marker.circle(0, MARKER_OFFSET_Y, MARKER_R)
@@ -341,6 +407,9 @@ export class ClimberView {
   }
 
   private syncPoseVisual(): void {
+    // Update sprite/vector rendering when pose changes
+    this.redrawFigure()
+
     const cfg = POSE_CONFIG[this.pose]
     this.figure.rotation = cfg.rotation
     this.figure.scale.set(cfg.scaleX, cfg.scaleY)
