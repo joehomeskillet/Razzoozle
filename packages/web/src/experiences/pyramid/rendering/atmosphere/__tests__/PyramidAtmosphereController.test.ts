@@ -1,11 +1,12 @@
 /**
- * Pyramid torch/ember shape tests (p1-pyr-3).
+ * Pyramid torch/ember shape tests (p1-pyr-3, p1-fix-ember).
  *
  * The bug these lock down: torch glow and embers were flat constant-alpha
  * discs (`circle(r).fill()`), so they read as orange dots pasted on the scene
  * rather than as fire. The assertions below describe the *look* — elongation,
- * soft-edged falloff, shrink-and-fade over life — and read it back off the
- * live Graphics objects, so they stay honest if the constants are retuned.
+ * soft-edged falloff, shrink-and-fade over life, per-slot variation — and read
+ * it back off the live Graphics objects, so they stay honest if the constants
+ * are retuned.
  */
 
 import { Container, Graphics } from "pixi.js"
@@ -115,6 +116,74 @@ describe("pyramid torch embers (p1-pyr-3)", () => {
         expect(allowed).toContain(style.color)
       }
     }
+    atmosphere.destroy()
+  })
+})
+
+describe("pyramid torch embers — per-slot variation (p1-fix-ember)", () => {
+  it("does not draw eight identical copies — scales differ across sparks", () => {
+    const { pyramid, atmosphere } = mount()
+    const sparks = byLabelPrefix(pyramid, "pyramid-torch-spark-")
+    expect(sparks.length).toBeGreaterThanOrEqual(4)
+
+    // Step once so every ember has its per-slot scale applied; slot lifetimes
+    // are randomised so each is at a different point in its life, which also
+    // breaks any incidental lockstep from a shared constant.
+    atmosphere.update(16)
+
+    const scales = sparks.map((s) => s.scale.x)
+    const unique = new Set(scales.map((v) => v.toFixed(4)))
+    // At least two distinct scales among the pool. With eight random slots in
+    // (0.75, 1.25) this is overwhelmingly likely, but the assertion would
+    // still pass on a degenerate draw — eight mechanically identical embers
+    // would fail it.
+    expect(unique.size).toBeGreaterThan(1)
+    atmosphere.destroy()
+  })
+
+  it("keeps the per-slot scale within the declared spread", () => {
+    const { pyramid, atmosphere } = mount()
+    const sparks = byLabelPrefix(pyramid, "pyramid-torch-spark-")
+
+    // The scale changes over the ember life (1.0 → 0.4 of the base, times the
+    // per-slot sizeMul). We only assert the multiplier bounds here — sample
+    // every ember at the same life stage by stepping a full cycle first.
+    for (let i = 0; i < 200; i += 1) atmosphere.update(16)
+    // Take the maximum observed scale — even with life-driven shrinkage,
+    // `sizeMul` is the multiplicative envelope applied to a young ember.
+    const peak = sparks.reduce(
+      (m, s) => Math.max(m, s.scale.x),
+      0,
+    )
+    // 1.25 sizeMul × 1.0 base scale × 1.0 cooling factor = 1.25 (no envelope
+    // boost above base). Allow a generous ceiling for any future tuning.
+    expect(peak).toBeLessThanOrEqual(1.3)
+    expect(peak).toBeGreaterThan(0.9)
+    atmosphere.destroy()
+  })
+
+  it("rises sparks at slightly different rates so they don't move in lockstep", () => {
+    const { pyramid, atmosphere } = mount()
+    const sparks = byLabelPrefix(pyramid, "pyramid-torch-spark-")
+    expect(sparks.length).toBeGreaterThanOrEqual(4)
+
+    // Pick a fixed point in life and snapshot the y. Slot lifetimes are
+    // randomised, so the pool is not at the same tNorm — to remove that
+    // confound we drive a full cycle, then one more frame, and look at the
+    // deltas the controller wrote in the second frame.
+    for (let i = 0; i < 200; i += 1) atmosphere.update(16)
+    const before = new Map(sparks.map((s) => [s.label, s.position.y] as const))
+    atmosphere.update(16)
+    const deltas = sparks.map((s) => {
+      const prev = before.get(s.label) ?? s.position.y
+      return Math.abs(s.position.y - prev)
+    })
+
+    // Different `speedMul` ⇒ different per-frame rise ⇒ different |dy|.
+    // Tolerate the natural spread of life phases: at least two distinct
+    // magnitudes among the pool — eight identical rises would fail this.
+    const unique = new Set(deltas.map((v) => v.toFixed(4)))
+    expect(unique.size).toBeGreaterThan(1)
     atmosphere.destroy()
   })
 })

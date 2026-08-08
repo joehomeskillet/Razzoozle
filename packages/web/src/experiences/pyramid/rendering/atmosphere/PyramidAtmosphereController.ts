@@ -65,6 +65,15 @@ const TORCH_SPARK_SHRINK = 0.4 // scale at burnout — embers cool and shrink
 const TORCH_SPARK_FLARE_T = 0.18 // fraction of life spent flaring in
 const TORCH_SPARK_FADE_POW = 1.6 // >1 = ease-out cooling, not a linear cut
 const TORCH_SPARK_SWAY = 5 // px of lateral drift, so the rise is not a rail
+// p1-fix-ember — per-slot variation. Eight embers drawn with identical geometry
+// and speed read as eight mechanical copies, not as fire. Real sparks have
+// spread: bigger/longer-lived ones carry more heat, smaller ones whip up and
+// burn out faster. The spread is narrow (still a single torch, not a fountain)
+// so the silhouettes stay coherent at the small render scale.
+const TORCH_SPARK_SIZE_MIN = 0.75
+const TORCH_SPARK_SIZE_MAX = 1.25
+const TORCH_SPARK_SPEED_MIN = 0.85
+const TORCH_SPARK_SPEED_MAX = 1.15
 const CLOUD_DRIFT = 14
 const CLOUD_ALPHA = 0.6
 const CLOUD_BOB_HZ = 0.08
@@ -224,6 +233,8 @@ function createTorchController(opts: {
       slot.active = true
       slot.data.lifeT = opts.random.range(0, TORCH_SPARK_LIFE)
       slot.data.phase = opts.random.range(0, Math.PI * 2)
+      slot.data.sizeMul = opts.random.range(TORCH_SPARK_SIZE_MIN, TORCH_SPARK_SIZE_MAX)
+      slot.data.speedMul = opts.random.range(TORCH_SPARK_SPEED_MIN, TORCH_SPARK_SPEED_MAX)
     },
   })
   const glows: Graphics[] = []
@@ -292,13 +303,17 @@ function createTorchController(opts: {
         const tNorm = reset ? 0 : lifeT / TORCH_SPARK_LIFE
         const sway =
           Math.sin((slot.data.phase ?? 0) + tNorm * Math.PI * 2) * TORCH_SPARK_SWAY * tNorm
+        const speedMul = slot.data.speedMul ?? 1
         spark.position.set(
           glow.position.x + sway,
-          glow.position.y - 8 - TORCH_SPARK_RISE * tNorm * TORCH_SPARK_LIFE,
+          glow.position.y - 8 - TORCH_SPARK_RISE * tNorm * TORCH_SPARK_LIFE * speedMul,
         )
         // Cooling: the ember shrinks, and its vertical stretch relaxes as the
         // climb slows — a young spark is a streak, a spent one is a speck.
-        const size = 1 - (1 - TORCH_SPARK_SHRINK) * tNorm
+        // `sizeMul` is the per-slot scale spread — keeps the eight embers from
+        // marching in lockstep (R4: render change must be visible).
+        const sizeMul = slot.data.sizeMul ?? 1
+        const size = (1 - (1 - TORCH_SPARK_SHRINK) * tNorm) * sizeMul
         spark.scale.set(size, size * (1 + (TORCH_SPARK_STRETCH - 1) * (1 - tNorm)))
         const envelope =
           tNorm < TORCH_SPARK_FLARE_T
