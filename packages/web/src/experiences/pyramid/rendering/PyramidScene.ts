@@ -235,7 +235,7 @@ export function createPyramidScene(
   const resolveColor = options.resolveColor ?? resolveThemeTokenColor
   const reducedMotion = options.reducedMotion ?? false
   const quality: AtmosphereQuality = options.quality ?? "high"
-  const figureMode: ClimberFigureMode = options.figureMode ?? "mask"
+  const figureMode: ClimberFigureMode = options.figureMode ?? "masked"
   // Fixed for the scene's lifetime (assets never change after construction,
   // pyr-p5-c precedent) — when the scene backdrop is active, climbers snap
   // to its painted stair edges (stepMath.ts backdrop* pair) instead of the

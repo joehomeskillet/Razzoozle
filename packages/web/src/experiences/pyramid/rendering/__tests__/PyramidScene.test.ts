@@ -689,3 +689,75 @@ describe("PyramidScene — P2-6 shared climb timing", () => {
     scene.destroy()
   })
 })
+
+// WP pyr-masked-default: production default must engage the masked (mayafig-2)
+// path so each pose swaps to its dedicated masked variant. We stage both the
+// pose-independent mask sheets AND the pose-dependent masked sheets — the
+// rendered sprite's texture identity (not source text) proves which path the
+// default selected.
+describe("PyramidScene — default figureMode (WP pyr-masked-default)", () => {
+  it("renders the pose+team masked Maya sprite when figureMode is omitted", () => {
+    const maskSheet = new Texture({ source: Texture.WHITE.source })
+    const maskedIdle = new Texture({ source: Texture.WHITE.source })
+    const maskedClimb = new Texture({ source: Texture.WHITE.source })
+
+    const assets: PyramidSceneLoadedAssets = {
+      layers: {},
+      figures: {
+        mayaMaskRed: maskSheet,
+        mayaClimberMaskedIdleRed: maskedIdle,
+        mayaClimberMaskedClimbRed: maskedClimb,
+      },
+      jungle: {},
+      stone: {},
+      clouds: {},
+      fauna: {},
+      texturesByAlias: {},
+      diagnostics: {
+        requiredAliases: [],
+        loadedAliases: [],
+        missingAliases: [],
+        failedUrls: [],
+      },
+      complete: true,
+    }
+
+    const app = new FakePixiApp()
+    const scene = createPyramidScene(app, {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: true,
+      assets,
+      // figureMode omitted → production default must be "masked"
+    })
+
+    scene.updateSnapshot({
+      teamSteps: [
+        {
+          teamId: "team-1",
+          name: "Team A",
+          step: 0,
+          rank: 1,
+          score: 0,
+          delta: 0,
+          answeredCount: 0,
+          memberCount: 4,
+        },
+      ],
+      stepCount: 1,
+      background: { seed: "s", recipeVersion: 1 },
+    })
+
+    const figure = climberFigure(scene, "team-1")
+    const sprite = figure.children.find(
+      (c) => c.label === "climber-sprite",
+    ) as { texture: Texture } | undefined
+
+    // Masked default: pick the pose+team masked texture, NOT the pose-independent mask.
+    expect(sprite).toBeDefined()
+    expect(sprite!.texture).toBe(maskedIdle)
+    expect(sprite!.texture).not.toBe(maskSheet)
+
+    scene.destroy()
+  })
+})

@@ -313,7 +313,7 @@ export class ClimberView {
     this.symbolGlyph = options.teamSymbol
     this.sheets = options.sheets
     this.teamIndex = options.teamIndex
-    this.figureMode = options.figureMode ?? "mask"
+    this.figureMode = options.figureMode ?? "masked"
     this.reducedMotion =
       options.reducedMotion ?? this.bindReducedMotionPreference()
 
