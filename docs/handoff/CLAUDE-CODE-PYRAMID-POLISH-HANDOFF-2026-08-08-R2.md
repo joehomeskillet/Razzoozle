@@ -78,8 +78,8 @@ packages/web/node_modules auf den bestehenden Pfad im Shared Main verlinkt.
 - Frische Token-Kette: validate, hex-lint, wasm, morph, neural und daemon Exit 0;
   ai-audit Exit 0 mit 70 bestehenden Governance-Hinweisen und Kontrast
   0 bekannt/0 neu. Die Kette erzeugte keine Änderungen.
-- Kombinierte GitNexus-Analyse bleibt HIGH: 20 geänderte Symbole und neun
-  Render-Flows. Warnung bleibt ausdrücklich bestehen.
+- Combined GitNexus result: HIGH, 20 changed symbols, 14 changed files,
+  9 render flows. Warnung bleibt ausdrücklich bestehen.
 
 Wichtig: AGY verletzte die Pfadsperre und commitete 8353b2d918418a4460328027c03a627ce2e53692
 auf dem fremden Branch feat/mayafig-1-vector-maya. Dieser Commit basiert auf

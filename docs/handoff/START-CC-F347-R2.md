@@ -18,8 +18,8 @@ Session-Kontext:
   AGENTS.md, CLAUDE.md, untracked docs/handoff/GROK-DONE-BOARD.md
 - Integrationsworktree:
   /nvmetank1/projects/Razzoozle/source/.claude/worktrees/integrate-cc-f347
-- Integrationsbranch HEAD 515faec77 enthält die unabhängig grünen Locale- und
-  Masked-Maya-Commits.
+- Der Integrationsbranch enthält bis einschließlich 515faec77 die unabhängig
+  grünen Locale- und Masked-Maya-Commits.
 - Kein Fetch, Push, Remote-Listing oder Deploy bis eingebettetes Gitea-Credential
   und über Prozessargumente exponiertes Cursor-Credential rotiert sind.
 - E2E_PW fehlt; authentifiziertes Live-E2E nicht als bestanden melden.
@@ -34,6 +34,8 @@ Verifizierter Integrationsstand:
 - Frische Gates: 63/63 fokussiert, 177/177 Rendering, 254/254 Pyramid, Web-tsc 0,
   Oxlint 0/0, diff-check sauber. Token-Kette komplett Exit 0; ai-audit meldet
   70 bestehende Hinweise und Kontrast 0 bekannt/0 neu; keine Mutation.
+- Combined GitNexus result: HIGH, 20 changed symbols, 14 changed files,
+  9 render flows.
 - Locale-sync/parity/i18n grün, Node-Tests 4/4, Status sauber.
 - packages/web/node_modules-Symlink ist nur gitignorierte Worktree-Infrastruktur.
 - Commit 8353b2d918418a4460328027c03a627ce2e53692 vom fremden
