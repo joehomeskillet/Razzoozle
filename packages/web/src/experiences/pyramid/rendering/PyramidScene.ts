@@ -48,9 +48,12 @@ import {
 } from "./climberCelebrationEffect"
 import {
   terraceYForStep,
+  terraceYForProportionalStep,
   laneXForTeamSlot,
   backdropTerraceYForStep,
+  backdropTerraceYForProportionalStep,
   backdropLaneXForStep,
+  backdropLaneXForProportionalStep,
 } from "./stepMath"
 import type {
   PyramidSceneLoadedAssets,
@@ -63,6 +66,11 @@ import {
   type BoundPyramidAtmosphere,
 } from "./atmosphere/PyramidAtmosphereController"
 
+import {
+  createPickupsController,
+  type PyramidPickupsController,
+} from "./pyramid-pickups.controller"
+import { createSeededRandom } from "../../_core/random"
 export type { ClimberPose } from "./climberSlots"
 
 /**
@@ -300,7 +308,16 @@ export function createPyramidScene(
     quality,
   )
 
+  // Item pickups on fixed terraces (WP items-render)
+  let pickups: PyramidPickupsController = createPickupsController({
+    container: layers.particles,
+    palette,
+    reducedMotion,
+    random: createSeededRandom(Date.now()),
+  })
+
   let lastTeamIds: string[] = []
+  let latestTeamSteps: PyramidTeamState[] = []
   let destroyed = false
   let revision = 0
   let animationNowMs = 0
@@ -344,6 +361,14 @@ export function createPyramidScene(
     }
     dustPool.update(deltaMs)
     celebrationPool.update(deltaMs)
+
+    // Update item pickups on fixed terraces
+    pickups.update({
+      deltaMs,
+      teamStates: latestTeamSteps,
+      stepCount: lastStepCount,
+      useBackdropStepMath,
+    })
   }
   app.ticker?.add?.(onTick)
 
@@ -384,6 +409,9 @@ export function createPyramidScene(
 
         // Destroy old celebration pool (same reason — old particles layer)
         celebrationPool.destroy()
+
+        // Destroy old pickups
+        pickups.destroy()
 
         // Remove old layers and add new ones
         for (const layer of oldLayers.ordered) {
@@ -429,6 +457,14 @@ export function createPyramidScene(
           quality,
         )
 
+        // Reinstantiate pickups against the new particles layer
+        pickups = createPickupsController({
+          container: layers.particles,
+          palette,
+          reducedMotion,
+          random: createSeededRandom(Date.now()),
+        })
+
         lastStepCount = stepCount
       }
 
@@ -444,15 +480,30 @@ export function createPyramidScene(
         if (!slot) continue
 
         const y = useBackdropStepMath
-          ? backdropTerraceYForStep(team.step, stepCount)
-          : terraceYForStep(team.step, stepCount)
+          ? team.proportionalStep !== undefined
+            ? backdropTerraceYForProportionalStep(
+                team.proportionalStep,
+                stepCount,
+              )
+            : backdropTerraceYForStep(team.step, stepCount)
+          : team.proportionalStep !== undefined
+            ? terraceYForProportionalStep(team.proportionalStep, stepCount)
+            : terraceYForStep(team.step, stepCount)
+
         const x = useBackdropStepMath
-          ? backdropLaneXForStep(
-              team.step,
-              stepCount,
-              slotIndex,
-              teamSteps.length,
-            )
+          ? team.proportionalStep !== undefined
+            ? backdropLaneXForProportionalStep(
+                team.proportionalStep,
+                stepCount,
+                slotIndex,
+                teamSteps.length,
+              )
+            : backdropLaneXForStep(
+                team.step,
+                stepCount,
+                slotIndex,
+                teamSteps.length,
+              )
           : laneXForTeamSlot(slotIndex, teamSteps.length)
 
         const lastState = lastTeamStates.get(team.teamId)
@@ -529,6 +580,7 @@ export function createPyramidScene(
       }
 
       lastTeamIds = teamSteps.map((t) => t.teamId)
+      latestTeamSteps = teamSteps.slice()
       lastPhase = snapshot.phase
       revision += 1
     },
@@ -565,6 +617,9 @@ export function createPyramidScene(
       atmosphere.destroy()
       dustPool.destroy()
       celebrationPool.destroy()
+
+      // Destroy old pickups
+      pickups.destroy()
       climberManager.destroy()
       lastTeamStates.clear()
       teamReactions.clear()

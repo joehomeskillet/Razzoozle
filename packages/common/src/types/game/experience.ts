@@ -146,6 +146,8 @@ export interface PyramidTeamState {
   answeredCount: number
   memberCount: number
   lastRatio?: number
+  /** Continuous step value for smooth climbing (WP P0-3); interpolated between terrace positions. Omit if not supported. */
+  proportionalStep?: number
   /** Resolved this-round confidence wager (WP conf-1); omit pre-resolve. */
   confidenceResult?: PyramidConfidenceOutcome
 }
@@ -168,26 +170,11 @@ export interface DeepSeaState {
   background: DeepSeaBackground
 }
 
-/** Client-side view of the Pyramid payload body. */
+export type ExperiencePayload = FlowerBattleState | DeepSeaState | PyramidState
+
 export interface PyramidState {
   teamSteps: PyramidTeamState[]
   stepCount: number
   background: PyramidBackground
-}
-
-/**
- * Mode-tagged payload body inside `ExperienceTransition.payload`. FlowerBattle
- * (`data.state`), DeepSea (`data.players` / `data.background`) and Pyramid
- * (`data.teamSteps` / `data.stepCount`, not yet consumed by any display
- * component) are modeled here.
- */
-export interface ExperiencePayload {
-  mode: string
-  data?: {
-    state?: FlowerBattleState
-    players?: DeepSeaPlayerState[]
-    background?: DeepSeaBackground | PyramidBackground
-    teamSteps?: PyramidTeamState[]
-    stepCount?: number
-  }
+  phase?: string
 }
