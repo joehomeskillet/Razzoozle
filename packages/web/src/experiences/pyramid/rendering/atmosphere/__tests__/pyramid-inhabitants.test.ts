@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest'
-import { Container } from 'pixi.js'
+import { Container, Graphics } from 'pixi.js'
 import { createSeededRandom } from '../../../../_core/random'
 import { resolvePyramidPalette } from '../../pyramidPalette'
 import { createBirdsController } from '../pyramid-birds.controller'
@@ -128,129 +128,229 @@ describe('PyramidInhabitantControllers', () => {
     })
   })
 
-  describe('Ground Controller', () => {
-    it('should instantiate with high quality', () => {
-      const ground = createGroundController({
-        container,
-        palette,
-        quality: 'high',
-        reducedMotion: false,
-        random: rng,
-      })
-      expect(ground).toBeDefined()
-      expect(typeof ground.update).toBe('function')
-      expect(typeof ground.destroy).toBe('function')
-    })
+  describe("Ground Controller", () => {
+    const byLabel = (target: Container, prefix: string): Graphics[] =>
+      target.children.filter(
+        (child): child is Graphics =>
+          child instanceof Graphics && child.label.startsWith(prefix),
+      )
 
-    it('should add grass, dust, and shadow sprites', () => {
+    const snapshotTransforms = (target: Container) =>
+      target.children.map((child) => ({
+        label: child.label,
+        x: child.position.x,
+        y: child.position.y,
+        rotation: child.rotation,
+        alpha: child.alpha,
+        visible: child.visible,
+      }))
+
+    it("renders shadows behind grass and dust in high quality", () => {
       const ground = createGroundController({
         container,
         palette,
-        quality: 'high',
+        quality: "high",
         reducedMotion: false,
         random: rng,
       })
-      // High quality: 8 grass + 6 dust + 2 shadows = 16 total
-      expect(container.children.length).toBe(16)
+
+      const labels = container.children.map((child) => child.label)
+      expect(
+        labels
+          .slice(0, 2)
+          .every((label) => label.startsWith("pyramid-shadow-")),
+      ).toBe(true)
+      expect(
+        labels
+          .slice(2, 10)
+          .every((label) => label.startsWith("pyramid-grass-")),
+      ).toBe(true)
+      expect(
+        labels.slice(10).every((label) => label.startsWith("pyramid-dust-")),
+      ).toBe(true)
       ground.destroy()
     })
 
-    it('should add fewer sprites with low quality', () => {
+    it("repeats the same placement and visual state for the same seed", () => {
+      const otherContainer = new Container()
+      const first = createGroundController({
+        container,
+        palette,
+        quality: "high",
+        reducedMotion: false,
+        random: createSeededRandom(0x7a5d3c),
+      })
+      const second = createGroundController({
+        container: otherContainer,
+        palette,
+        quality: "high",
+        reducedMotion: false,
+        random: createSeededRandom(0x7a5d3c),
+      })
+
+      expect(snapshotTransforms(otherContainer)).toEqual(
+        snapshotTransforms(container),
+      )
+      first.destroy()
+      second.destroy()
+    })
+
+    it("keeps every ground shape inside the visible foreground band and grows grass upward", () => {
       const ground = createGroundController({
         container,
         palette,
-        quality: 'low',
+        quality: "high",
         reducedMotion: false,
         random: rng,
       })
-      // Low quality: 4 grass + 3 dust + 1 shadow = 8 total
-      expect(container.children.length).toBe(8)
+
+      const bandTop = 1080 * 0.82
+      const bandBottom = 1080 * 0.96
+      for (const sprite of byLabel(container, "pyramid-")) {
+        const bounds = sprite.getLocalBounds()
+        expect(sprite.y + bounds.top).toBeGreaterThanOrEqual(bandTop)
+        expect(sprite.y + bounds.bottom).toBeLessThanOrEqual(bandBottom)
+      }
+      for (const grass of byLabel(container, "pyramid-grass-")) {
+        const bounds = grass.getLocalBounds()
+        expect(bounds.top).toBeLessThan(0)
+        expect(bounds.bottom).toBeLessThanOrEqual(1)
+      }
       ground.destroy()
     })
 
-    it('should update without error', () => {
+    it("makes the foreground motion legible over 500ms", () => {
       const ground = createGroundController({
         container,
         palette,
-        quality: 'high',
+        quality: "high",
         reducedMotion: false,
         random: rng,
       })
-      expect(() => ground.update(16)).not.toThrow()
-      expect(() => ground.update(100)).not.toThrow()
+
+      for (let i = 0; i < 40; i += 1) ground.update(50)
+      const grass = byLabel(container, "pyramid-grass-")
+      const dust = byLabel(container, "pyramid-dust-")
+      const shadows = byLabel(container, "pyramid-shadow-")
+      const grassBefore = grass.map((sprite) => sprite.rotation)
+      const dustBefore = dust.map((sprite) => ({ x: sprite.x, y: sprite.y }))
+      const shadowBefore = shadows.map((sprite) => sprite.x)
+
+      for (let i = 0; i < 10; i += 1) ground.update(50)
+
+      expect(dust.every((sprite) => sprite.getLocalBounds().width >= 5)).toBe(
+        true,
+      )
+      expect(
+        grass.filter(
+          (sprite, index) =>
+            Math.abs(sprite.rotation - grassBefore[index]!) >= 0.03,
+        ).length,
+      ).toBeGreaterThanOrEqual(4)
+      expect(
+        dust.filter((sprite, index) => {
+          const before = dustBefore[index]!
+          return Math.hypot(sprite.x - before.x, sprite.y - before.y) >= 16
+        }).length,
+      ).toBeGreaterThanOrEqual(4)
+      expect(
+        shadows.every(
+          (sprite, index) => Math.abs(sprite.x - shadowBefore[index]!) >= 8,
+        ),
+      ).toBe(true)
       ground.destroy()
     })
 
-    it('should be a no-op with reduced motion', () => {
+    it("shows every dust mote and keeps all transforms static with reduced motion", () => {
       const ground = createGroundController({
         container,
         palette,
-        quality: 'high',
+        quality: "high",
         reducedMotion: true,
         random: rng,
       })
-      const initialChildCount = container.children.length
-      // Update shouldn't change anything with reducedMotion
-      ground.update(16)
-      expect(container.children.length).toBe(initialChildCount)
+
+      const before = snapshotTransforms(container)
+      expect(
+        byLabel(container, "pyramid-dust-").every((sprite) => sprite.visible),
+      ).toBe(true)
+      for (let i = 0; i < 20; i += 1) ground.update(50)
+      expect(snapshotTransforms(container)).toEqual(before)
       ground.destroy()
     })
 
-    it('should respect dust spawn delay', () => {
+    it("applies the intended shadow alpha exactly once", () => {
       const ground = createGroundController({
         container,
         palette,
-        quality: 'high',
+        quality: "high",
         reducedMotion: false,
         random: rng,
       })
-      // 8 grass + 6 dust + 2 shadows; let's check that some dust may be hidden initially
-      // due to spawn delay
-      let hiddenCount = 0
-      for (const child of container.children as any[]) {
-        if (!child.visible) hiddenCount++
+
+      const shadow = byLabel(container, "pyramid-shadow-")[0]!
+      const fill = shadow.context.instructions.find(
+        (instruction) => instruction.action === "fill",
+      )
+      expect(fill?.action).toBe("fill")
+      if (fill?.action !== "fill")
+        throw new Error("shadow fill instruction missing")
+      expect(fill.data.style.alpha).toBe(1)
+
+      ground.update(50)
+      const effectiveAlpha = fill.data.style.alpha * shadow.alpha
+      expect(effectiveAlpha).toBeGreaterThanOrEqual(0.06)
+      expect(effectiveAlpha).toBeLessThanOrEqual(0.12)
+      ground.destroy()
+    })
+
+    it("uses a genuinely slow multi-second shadow pulse", () => {
+      const ground = createGroundController({
+        container,
+        palette,
+        quality: "high",
+        reducedMotion: false,
+        random: rng,
+      })
+
+      const shadow = byLabel(container, "pyramid-shadow-")[0]!
+      const alphas: number[] = []
+      for (let i = 0; i < 20; i += 1) {
+        ground.update(50)
+        alphas.push(shadow.alpha)
       }
-      // Some dust sprites may be hidden initially
-      expect(hiddenCount).toBeGreaterThanOrEqual(0)
+      const directions = alphas
+        .slice(1)
+        .map((alpha, index) => Math.sign(alpha - alphas[index]!))
+        .filter((direction) => direction !== 0)
+      const turningPoints = directions
+        .slice(1)
+        .filter((direction, index) => direction !== directions[index]).length
 
-      // After many updates, more should become visible
-      for (let i = 0; i < 50; i += 1) ground.update(100)
-      hiddenCount = 0
-      for (const child of container.children as any[]) {
-        if (!child.visible) hiddenCount++
-      }
-      expect(hiddenCount).toBeLessThan(6)  // Most dust should be visible by now
+      expect(Math.max(...alphas) - Math.min(...alphas)).toBeGreaterThan(0.001)
+      expect(turningPoints).toBeLessThanOrEqual(1)
       ground.destroy()
     })
 
-    it('should animate grass rotation with wind', () => {
+    it("removes and destroys every owned graphic exactly once", () => {
       const ground = createGroundController({
         container,
         palette,
-        quality: 'high',
+        quality: "high",
         reducedMotion: false,
         random: rng,
       })
-      const grassSprite = container.children[0] as any
-      const initialRotation = grassSprite.rotation
-      ground.update(200)
-      // Grass should have rotated due to wind simulation
-      // (rotation might be same by chance, but should be close to 0 initially and change)
-      expect(typeof grassSprite.rotation).toBe('number')
-      ground.destroy()
-    })
+      const sprites = [...container.children].filter(
+        (child): child is Graphics => child instanceof Graphics,
+      )
 
-    it('should cleanup resources on destroy', () => {
-      const ground = createGroundController({
-        container,
-        palette,
-        quality: 'high',
-        reducedMotion: false,
-        random: rng,
-      })
-      expect(container.children.length).toBe(16)
       ground.destroy()
-      expect(container.children.length).toBe(0)
+      ground.destroy()
+
+      expect(container.children).toHaveLength(0)
+      expect(
+        sprites.every((sprite) => sprite.destroyed && sprite.parent === null),
+      ).toBe(true)
     })
   })
 })

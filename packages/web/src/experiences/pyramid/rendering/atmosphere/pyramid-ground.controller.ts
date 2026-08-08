@@ -38,8 +38,8 @@ import {
   GROUND_SHADOW_WIDTH,
   GROUND_SPAWN_X_MAX,
   GROUND_SPAWN_X_MIN,
-  GROUND_SPAWN_Y,
-  GROUND_SPAWN_Y_VARIANCE,
+  GROUND_SPAWN_Y_MAX,
+  GROUND_SPAWN_Y_MIN,
 } from "./pyramid-atmosphere.constants"
 
 const STAGE = { width: 1920, height: 1080 } as const
@@ -72,13 +72,18 @@ function drawGrassTuft(
     const x = halfW - (width / (bundleCount + 1)) * (i + 1)
     g.moveTo(x, 0)
     // Slight curve to the blade (quadratic Bézier)
-    g.quadraticCurveTo(x + width * 0.08, height * 0.5, x - width * 0.02, height)
+    g.quadraticCurveTo(
+      x + width * 0.08,
+      -height * 0.5,
+      x - width * 0.02,
+      -height,
+    )
   }
-  g.stroke({ color: lineColor, width: 1.2, cap: "round" })
+  g.stroke({ color: lineColor, width: 1.8, cap: "round" })
   // Optional: subtle fill behind to give grass volume
-  g.ellipse(0, height * 0.3, width * 0.4, height * 0.15).fill({
+  g.ellipse(0, -height * 0.08, width * 0.4, height * 0.08).fill({
     color,
-    alpha: 0.4,
+    alpha: 0.65,
   })
 }
 
@@ -102,10 +107,10 @@ export function createGroundController(opts: {
         STAGE.width * GROUND_SPAWN_X_MIN,
         STAGE.width * GROUND_SPAWN_X_MAX,
       )
-      slot.y =
-        (GROUND_SPAWN_Y +
-          opts.random.range(-GROUND_SPAWN_Y_VARIANCE, GROUND_SPAWN_Y_VARIANCE)) *
-        STAGE.height
+      slot.y = opts.random.range(
+        STAGE.height * GROUND_SPAWN_Y_MIN,
+        STAGE.height * GROUND_SPAWN_Y_MAX,
+      )
       slot.data.swayPhase = opts.random.range(0, Math.PI * 2)
       slot.data.swaySpeed = opts.random.range(0.7, 1.3) // speed variation for wind
     },
@@ -119,10 +124,10 @@ export function createGroundController(opts: {
     init: (slot) => {
       slot.active = true
       slot.x = opts.random.range(0, STAGE.width)
-      slot.y =
-        (GROUND_SPAWN_Y +
-          opts.random.range(0, GROUND_SPAWN_Y_VARIANCE * 2)) *
-        STAGE.height
+      slot.y = opts.random.range(
+        STAGE.height * GROUND_SPAWN_Y_MIN,
+        STAGE.height * GROUND_SPAWN_Y_MAX,
+      )
       slot.data.driftDir = opts.random.next() < 0.5 ? -1 : 1
       slot.data.bobPhase = opts.random.range(0, Math.PI * 2)
       slot.data.spawnDelayMs = opts.random.range(
@@ -140,9 +145,10 @@ export function createGroundController(opts: {
     init: (slot) => {
       slot.active = true
       slot.x = opts.random.range(0, STAGE.width)
-      slot.y =
-        GROUND_SPAWN_Y * STAGE.height +
-        opts.random.range(-20, 40)
+      slot.y = opts.random.range(
+        STAGE.height * GROUND_SPAWN_Y_MIN,
+        STAGE.height * GROUND_SPAWN_Y_MAX,
+      )
       slot.data.driftDir = opts.random.next() < 0.5 ? -1 : 1
       slot.data.driftCycle = opts.random.range(
         GROUND_SHADOW_DRIFT_MIN,
@@ -157,6 +163,24 @@ export function createGroundController(opts: {
   const shadowSprites: Graphics[] = []
   const grassBaseYs: number[] = []
   const dustBaseYs: number[] = []
+
+  // Initialize shadow sprites first so they stay beneath grass and dust.
+  for (let i = 0; i < shadowPool.slots.length; i += 1) {
+    const slot = shadowPool.slots[i]!
+    const sprite = new Graphics()
+    sprite.label = `pyramid-shadow-${i}`
+    // Shadow blob: soft ellipse underneath the grass. Alpha lives on the
+    // sprite so the pulse is applied once instead of multiplying two alphas.
+    sprite
+      .ellipse(0, 0, GROUND_SHADOW_WIDTH / 2, GROUND_SHADOW_HEIGHT / 2)
+      .fill({
+        color: opts.palette.stoneDeep,
+      })
+    sprite.position.set(slot.x, slot.y)
+    sprite.alpha = GROUND_SHADOW_ALPHA
+    opts.container.addChild(sprite)
+    shadowSprites.push(sprite)
+  }
 
   // Initialize grass sprites
   for (let i = 0; i < grassPool.slots.length; i += 1) {
@@ -185,25 +209,10 @@ export function createGroundController(opts: {
       color: opts.palette.stoneShade,
     })
     sprite.position.set(slot.x, slot.y)
-    sprite.visible = false
+    sprite.visible = opts.reducedMotion
     opts.container.addChild(sprite)
     dustSprites.push(sprite)
     dustBaseYs.push(slot.y)
-  }
-
-  // Initialize shadow sprites
-  for (let i = 0; i < shadowPool.slots.length; i += 1) {
-    const slot = shadowPool.slots[i]!
-    const sprite = new Graphics()
-    sprite.label = `pyramid-shadow-${i}`
-    // Shadow blob: soft ellipse underneath the grass
-    sprite.ellipse(0, 0, GROUND_SHADOW_WIDTH / 2, GROUND_SHADOW_HEIGHT / 2).fill({
-      color: opts.palette.stoneDeep,
-      alpha: GROUND_SHADOW_ALPHA,
-    })
-    sprite.position.set(slot.x, slot.y)
-    opts.container.addChild(sprite)
-    shadowSprites.push(sprite)
   }
 
   let elapsedMs = 0
@@ -276,12 +285,12 @@ export function createGroundController(opts: {
               : newX
 
         // Slow cyclical alpha breathing for shadow
-        const driftCycle = (slot.data.driftCycle ?? 300)
+        const driftCycle = (slot.data.driftCycle ?? 4500)
         const driftPhase = (slot.data.driftPhase ?? 0)
         const alpha =
           GROUND_SHADOW_ALPHA *
-          (0.5 +
-            0.5 *
+          (0.75 +
+            0.25 *
               Math.sin(
                 elapsedMs * 0.001 * (1000 / driftCycle) * Math.PI * 2 +
                   driftPhase,
