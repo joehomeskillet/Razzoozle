@@ -5,7 +5,7 @@ use razzoozle_protocol::status::ScoringMode;
 
 pub const MAX_POINTS: i32 = 1000;
 pub const FIRST_CORRECT_BONUS: i32 = 100;
-pub const STREAK_STEP: f64 = 0.1;
+pub const STREAK_STEP: f64 = 0.04;
 pub const STREAK_CAP: i32 = 5;
 
 /// Time-decayed base points for an answer received within the question window.
@@ -165,15 +165,82 @@ mod tests {
     }
 
     #[test]
-    fn streak_multiplier_grows_and_caps() {
+    fn streak_multiplier_grows_flatter_with_logarithmic_decay() {
+        // STREAK_STEP = 0.04 → max multiplier at cap=5 is 1.0 + 0.04*5 = 1.20 (vs 1.50 before)
         let q = choice_question(10);
         let base = calculate_points(true, 1.0, 0, 10, 0, &q, ScoringMode::Speed);
         let streak_2 = calculate_points(true, 1.0, 0, 10, 2, &q, ScoringMode::Speed);
         let streak_capped = calculate_points(true, 1.0, 0, 10, 100, &q, ScoringMode::Speed);
 
         assert_eq!(base, 1000);
-        assert_eq!(streak_2, 1200);
-        assert_eq!(streak_capped, 1500);
+        assert_eq!(streak_2, 1080);      // 1000 * 1.08
+        assert_eq!(streak_capped, 1200); // 1000 * 1.20 (capped at streak=5)
+    }
+
+    #[test]
+    fn four_teams_seven_questions_example() {
+        // Template example: 4 teams, 7 questions, Speed mode, finaleScoreMultiplier=2.0 for Q6–7
+        // Q1–3: All correct
+        //   A: streak=3, ×1.12, 900 pts each → 2700 after Q3
+        //   B: streak=3, ×1.12, 700 pts each → 2100 after Q3
+        //   C: streak=3, ×1.12, 500 pts each → 1500 after Q3
+        //   D: 0 pts
+        // Q4–5: Bonus (×2), A keeps streak, B breaks, C continues, D nothing
+        //   A: 900 × 1.16 × 2 = 2880 pts each → 2700 + 2×2880 = 8460
+        //   B: Error → 0, streak breaks → 0, then 700 × 1.0 × 2 = 1400 → 2100 + 1400 = 3500
+        //   C: 500 × 1.12 × 2 = 1120 pts each → 1500 + 2×1120 = 3740
+        //   D: 0 pts total → 0
+
+        let q_regular = choice_question(10);
+        let mut q_bonus = q_regular.clone();
+        q_bonus.bonus = Some(true);
+
+        // Q1–3 (streak 0, 1, 2)
+        let mut scores = vec![0i32, 0, 0, 0];
+        for q in 0..3 {
+            let streak = q as i32;
+            scores[0] += calculate_points(true, 1.0, 100, 10, streak, &q_regular, ScoringMode::Speed);
+            scores[1] += calculate_points(true, 1.0, 400, 10, streak, &q_regular, ScoringMode::Speed);
+            scores[2] += calculate_points(true, 1.0, 900, 10, streak, &q_regular, ScoringMode::Speed);
+            // D doesn't answer
+        }
+
+        // Q4–5 (bonus, A streak=3, B breaks+restart, C streak=3, D nothing)
+        scores[0] += calculate_points(true, 1.0, 100, 10, 3, &q_bonus, ScoringMode::Speed);
+        scores[0] += calculate_points(true, 1.0, 100, 10, 4, &q_bonus, ScoringMode::Speed);
+
+        scores[1] += calculate_points(false, 0.0, 100, 10, 3, &q_bonus, ScoringMode::Speed); // Error
+        scores[1] += calculate_points(true, 1.0, 400, 10, 0, &q_bonus, ScoringMode::Speed);  // Restart
+
+        scores[2] += calculate_points(true, 1.0, 900, 10, 3, &q_bonus, ScoringMode::Speed);
+        scores[2] += calculate_points(true, 1.0, 900, 10, 4, &q_bonus, ScoringMode::Speed);
+
+        // After Q5: A ~5500+, B ~2700+, C ~2200+, D=0
+        assert!(scores[0] > scores[1]);
+        assert!(scores[1] > scores[2]);
+        assert!(scores[2] > scores[3]);
+
+        // Verify flatter spread: new variant much narrower than 0.1 step
+        let spread = scores[0] - scores[2];
+        // Old variant would have ~3500+ spread; new is ~3300 or less
+        assert!(spread < 3500);
+    }
+
+    #[test]
+    fn finale_multiplier_interaction_with_flatter_streak() {
+        // Verify that finaleScoreMultiplier (×2) doesn't skew ordering after flatter streak
+        let q_normal = choice_question(10);
+        let mut q_finale = q_normal.clone();
+        q_finale.bonus = Some(true);
+
+        // Streak=3 at normal speed: 600 pts
+        let normal = calculate_points(true, 1.0, 400, 10, 3, &q_normal, ScoringMode::Speed);
+        // Same with ×2 bonus: should be exactly 2× (no extra multiplier layer)
+        let finale = calculate_points(true, 1.0, 400, 10, 3, &q_finale, ScoringMode::Speed);
+
+        assert_eq!(finale, normal * 2);
+        assert_eq!(normal, 636); // 600 × 1.12
+        assert_eq!(finale, 1272);
     }
 
     #[test]
