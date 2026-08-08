@@ -19,6 +19,11 @@
  * (0xFFFFFF). Festfarben (Kopfschmuck) bleiben unangetastet. Falls keine
  * Sprites verfügbar, Fallback auf Vektor-Rendering.
  *
+ * MAYAMASK-1: Masken-Sprite-Variante (4 Team-Masken, pose-unabhängig).
+ * ClimberView mit figureMode==='mask' wählt die Textur nur nach teamIndex
+ * (maya-mask-{team}.png) und rendert ohne sprite.tint (0xFFFFFF).
+ * Ornaments + Label-Clearance wie beim Sprite-Pfad.
+ *
  * Team affiliation also gets a small, deliberately understated colored base
  * ellipse at the figure's feet (never a caller-resolved `--team-*` color, but
  * never the palette fill channels either — Grün-Token-Falle) plus a ground
@@ -42,7 +47,7 @@ import { Container, Graphics, Sprite, Text } from "pixi.js"
 import type { TextStyleOptions, Texture } from "pixi.js"
 
 import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
-import { getMayaSpriteAlias } from "../assets/climber-figure-aliases"
+import { getMayaMaskAlias, getMayaSpriteAlias } from "../assets/climber-figure-aliases"
 import type { ClimberPose } from "./climberSlots"
 import type { PyramidPalette } from "./pyramidPalette"
 
@@ -147,11 +152,9 @@ const SYMBOL_GLYPH_SHAPE: Record<string, number> = {
 }
 
 /**
- * Sprite display scale: input 88px (2× DPR), display 44px.
- * Note: sprites are now sized directly via sprite.height = FIGURE_DISPLAY_HEIGHT
- * instead of scale factor, for precise baseline alignment (anchor.set(0.5, 1), y=0).
+ * Sprite display scale: sprites are sized directly via sprite.height = FIGURE_DISPLAY_HEIGHT
+ * for precise baseline alignment (anchor.set(0.5, 1), y=0) — no separate scale factor.
  */
-const SPRITE_DISPLAY_SCALE = 0.5
 
 type PoseConfig = {
   rotation: number
@@ -169,6 +172,18 @@ const POSE_CONFIG: Record<ClimberPose, PoseConfig> = {
   cheer: { rotation: 0, scaleX: 1.08, scaleY: 1.04, offsetY: -2 },
   final: { rotation: 0, scaleX: 1.06, scaleY: 1.02, offsetY: -1 },
 }
+
+/**
+ * Render mode for the climber figure (pyr-p5-d + mayafig-3 + mayamask-1).
+ * - 'sprite': pre-colored whole-body Maya sprite (mayafig-3 default) — pose + team.
+ * - 'mask': pre-colored Maya mask sprite (mayamask-1) — pose-independent, team only.
+ * - 'vector': closed team-tinted vector shapes (pyrpol-6 fallback).
+ *
+ * Each mode is mutually exclusive per render: mask / sprite / vector never
+ * composite. Construction time is the only point that selects the mode —
+ * callers that want a different mode rebuild the slot.
+ */
+export type ClimberFigureMode = "vector" | "sprite" | "mask"
 
 export interface ClimberViewOptions {
   /**
@@ -201,6 +216,12 @@ export interface ClimberViewOptions {
    * If undefined, vector rendering is used as fallback.
    */
   teamIndex?: number
+  /**
+   * Render mode for the figure. Defaults to 'sprite' (mayafig-3 production).
+   * 'mask' selects the pose-independent team mask path (mayamask-1).
+   * 'vector' forces the closed-shape fallback regardless of available sheets.
+   */
+  figureMode?: ClimberFigureMode
 }
 
 export class ClimberView {
@@ -223,6 +244,7 @@ export class ClimberView {
   private symbolGlyph: string
   private readonly sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>
   private readonly teamIndex?: number
+  private readonly figureMode: ClimberFigureMode
 
   constructor(options: ClimberViewOptions) {
     this.teamTint = options.teamTint
@@ -231,6 +253,7 @@ export class ClimberView {
     this.symbolGlyph = options.teamSymbol
     this.sheets = options.sheets
     this.teamIndex = options.teamIndex
+    this.figureMode = options.figureMode ?? "sprite"
 
     this.root = new Container()
     this.root.label = "climber-view"
@@ -347,58 +370,101 @@ export class ClimberView {
   }
 
   /**
+   * Get maya mask texture for current team (pose-unabhängig, mayamask-1).
+   * Returns null when no mask sheet is available or teamIndex is unset;
+   * the caller falls back to vector rendering.
+   */
+  private getMayaMaskTexture(): Texture | null {
+    if (!this.sheets || this.teamIndex === undefined) return null
+
+    const alias = getMayaMaskAlias(this.teamIndex)
+    if (!alias) return null
+
+    const texture = this.sheets[alias]
+    return texture ?? null
+  }
+
+  /**
    * Render the figure — as a pre-colored team sprite when one exists for this
    * pose + team (no tint, 0xFFFFFF — R11: mutually exclusive with vector), or
    * as closed team-tinted vector shapes with a dark ink contour and Maya
    * ornaments (feathers, necklace, loincloth) drawn from palette channels
    * (pyrpol-6 + mayafig-1). Feet sit exactly at y = 0, the shared baseline
    * the team base and shadow anchor below.
+   *
+   * `figureMode` selects the active path (R11 — sprite and vector paths are
+   * mutually exclusive):
+   *   - 'mask'   — pose-independent team mask sprite (mayamask-1); falls
+   *                back to vector when no mask sheet is loaded.
+   *   - 'sprite' — pose+team whole-body sprite (mayafig-3); falls back to
+   *                vector when no sprite sheet is loaded for current pose.
+   *   - 'vector' — closed-shape team-tinted vector figure (pyrpol-6 fallback).
+   *
+   * Mask and sprite share the same baseline layout: height =
+   * FIGURE_DISPLAY_HEIGHT, anchor (0.5, 1), position y = 0, tint 0xffffff
+   * (pre-colored, no tint multiplication). Maya ornaments (feathers,
+   * necklace, loincloth) remain drawn regardless of mode.
    */
   private redrawFigure(): void {
-    // Try to get sprite texture for current pose + team
-    const spriteTexture = this.getMayaSpriteTexture()
+    // Decide which texture (if any) drives the sprite layer.
+    const maskTexture =
+      this.figureMode === "mask" ? this.getMayaMaskTexture() : null
+    const spriteTexture =
+      this.figureMode === "sprite" ? this.getMayaSpriteTexture() : null
+    const activeTexture = maskTexture ?? spriteTexture
 
-    // Clear vector rendering graphics
+    // Clear vector rendering graphics, then hide them when a sprite/mask
+    // path is active. Clearing alone leaves the empty Graphics on the
+    // figure — `visible = false` is what actually keeps the vector body
+    // and head out of the rendered output (R11 mutual exclusivity).
     this.body.clear()
     this.head.clear()
 
-    if (spriteTexture) {
-      // SPRITE RENDERING PATH: pre-colored team variant, no tint (R11 — mutually exclusive)
-      const existingSprite = this.figure.children.find((c) => c instanceof Sprite) as Sprite | undefined
-      if (existingSprite && existingSprite.texture === spriteTexture) {
-        // Sprite already exists with correct texture; ensure sizing + tint
+    if (activeTexture) {
+      // SPRITE/MASK RENDERING PATH: pre-colored team variant, no tint.
+      this.body.visible = false
+      this.head.visible = false
+
+      const existingSprite = this.figure.children.find(
+        (c) => c instanceof Sprite,
+      ) as Sprite | undefined
+      if (existingSprite && existingSprite.texture === activeTexture) {
+        // Sprite already exists with correct texture; ensure sizing + tint.
         existingSprite.height = FIGURE_DISPLAY_HEIGHT
         existingSprite.scale.x = existingSprite.scale.y
         existingSprite.tint = 0xffffff
       } else {
-        // Create new sprite
+        // Create new sprite.
         if (existingSprite) {
           this.figure.removeChild(existingSprite)
           existingSprite.destroy()
         }
 
-        const newSprite = new Sprite(spriteTexture)
+        const newSprite = new Sprite(activeTexture)
         newSprite.label = "climber-sprite"
-        // Scale to match vector figure height (88px → 44px display)
+        // Scale to match vector figure height (88px → 44px display).
         newSprite.height = FIGURE_DISPLAY_HEIGHT
         newSprite.scale.x = newSprite.scale.y // Maintain aspect ratio
-        // Anchor at feet (0.5 = centered x, 1 = bottom y = feet on baseline)
+        // Anchor at feet (0.5 = centered x, 1 = bottom y = feet on baseline).
         newSprite.anchor.set(0.5, 1)
-        // Feet sit at y = 0, shared baseline with team base + shadow
+        // Feet sit at y = 0, shared baseline with team base + shadow.
         newSprite.position.set(0, 0)
-        newSprite.tint = 0xffffff // No tint — pre-colored variant
+        newSprite.tint = 0xffffff // No tint — pre-colored variant.
         this.figure.addChild(newSprite)
       }
     } else {
-      // VECTOR RENDERING PATH: team-tinted shapes (pyrpol-6 fallback; R11 — mutually exclusive)
-      // Ensure no sprite is in the container
+      // VECTOR RENDERING PATH: team-tinted shapes (pyrpol-6 fallback; R11).
+      this.body.visible = true
+      this.head.visible = true
+
+      // Ensure no sprite is in the container.
       const existingSprite = this.figure.children.find((c) => c instanceof Sprite)
       if (existingSprite) {
         this.figure.removeChild(existingSprite)
         existingSprite.destroy()
       }
 
-      // Re-draw vector shapes (original pyrpol-6 code)
+      // Re-draw vector shapes (original pyrpol-6 code).
       this.body.roundRect(-TORSO_WIDTH / 2, TORSO_TOP_Y, TORSO_WIDTH, TORSO_HEIGHT, TORSO_RADIUS)
       this.body.fill({ color: this.teamTint })
       this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })

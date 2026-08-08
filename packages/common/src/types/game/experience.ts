@@ -125,6 +125,16 @@ export interface DeepSeaPlayerState {
   progress: number
 }
 
+/** Hand-mirrored from rust/protocol/bindings/PyramidConfidenceLevel.ts. */
+export type PyramidConfidenceLevel = "low" | "medium" | "high"
+
+/** Hand-mirrored from rust/protocol/bindings/PyramidConfidenceOutcome.ts. */
+export interface PyramidConfidenceOutcome {
+  level: PyramidConfidenceLevel
+  correct: boolean
+  delta: number
+}
+
 /** Hand-mirrored from rust/protocol/bindings/PyramidTeamState.ts. */
 export interface PyramidTeamState {
   teamId: string
@@ -136,6 +146,8 @@ export interface PyramidTeamState {
   answeredCount: number
   memberCount: number
   lastRatio?: number
+  /** Resolved this-round confidence wager (WP conf-1); omit pre-resolve. */
+  confidenceResult?: PyramidConfidenceOutcome
 }
 
 /** Hand-mirrored from rust/protocol/bindings/PyramidBackground.ts. */
@@ -150,23 +162,10 @@ export interface DeepSeaBackground {
   recipeVersion: number
 }
 
-/**
- * Points multiplier active for the CURRENT question (owner decision
- * 2026-08-07, "Schlussrunden zählen doppelt" — WP tens-1). `1.0` outside the
- * finale window (last two questions), `2.0`
- * (`razzoozle_engine::scoring::FINALE_SCORE_MULTIPLIER`) inside it —
- * server-computed so the client never hardcodes the value; it only needs
- * `> 1.0` to show a finale badge (HUD badge = separate WP hud-finale-1).
- * Optional on the client view so minimal envelope literals in tests stay valid;
- * the live wire always sends a number on PyramidPayload / DeepSeaPayload.
- */
-export type FinaleScoreMultiplier = number
-
 /** Client-side view of the DeepSea payload body (players + background). */
 export interface DeepSeaState {
   players: DeepSeaPlayerState[]
   background: DeepSeaBackground
-  finaleScoreMultiplier?: FinaleScoreMultiplier
 }
 
 /** Client-side view of the Pyramid payload body. */
@@ -174,7 +173,6 @@ export interface PyramidState {
   teamSteps: PyramidTeamState[]
   stepCount: number
   background: PyramidBackground
-  finaleScoreMultiplier?: FinaleScoreMultiplier
 }
 
 /**
@@ -191,6 +189,5 @@ export interface ExperiencePayload {
     background?: DeepSeaBackground | PyramidBackground
     teamSteps?: PyramidTeamState[]
     stepCount?: number
-    finaleScoreMultiplier?: FinaleScoreMultiplier
   }
 }

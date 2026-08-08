@@ -83,7 +83,6 @@ ihnen verstösst, gilt als nicht abgenommen, egal wie grün die Gates sind.
 
 ## Anhänge der Lanes (ab hier anfügen)
 2026-08-07 · W1-Planung · Zwei agy-Pläne erfanden Anker (npm run type-check, THREE.Scene, nicht existente TS2305-Fehler); grok-Review liess einen davon durch · Regel R18: Jeder step-Anker (Datei, Zeile, Kommando, Fehlermeldung) muss im Repo nachgeschlagen sein — ein nicht verifizierter Anker macht das ganze WP UNCLEAR, auch für den Reviewer.
-2026-08-07 · tens-1 · Server ×2 in letzen 2 Runden fertig (scoring+reveal+wire); HUD-Badge ist eigenes WP hud-finale-1 · Regel: tens-1 Scope = Scoring+Payload-Feld, nicht die Ansage-UI — dependsOn in W1 respektieren.
 2026-08-07 · conf-1 · Level-Buttons mit text-[color:var(--game-fg)] unsichtbar wenn --game-fg fehlt; Sibling-Votes nutzen text-ink · Regel: Player-HUD-Komponenten text-ink/text-ink-subtle, nicht --game-fg (Display-Shell-Token).
 2026-08-07 · conf-1 · Wette hing in Answers UND Result; Server-Gate ist SelectAnswer · Regel: Confidence-UI nur auf SELECT_ANSWER mounten, SHOW_RESULT ist post-reveal.
 2026-08-07 · conf-1 · rust/gate clippy zählt unique --> Lagen; assert!(const) = 2 neue Findings · Regel: Balance-asserts als const { assert!(..) }, sonst Baseline 83 gerissen.

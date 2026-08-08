@@ -713,6 +713,12 @@ pub fn game_from_snapshot(snap: &serde_json::Value) -> Option<Game> {
             .get("seasonState")
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default(),
+        // WP conf-1: confidence wager maps are process-local only — never
+        // restored from snapshot (same policy as flower_battle_votes).
+        pyramid_confidence_votes: std::collections::HashMap::new(),
+        pyramid_confidence_points: std::collections::HashMap::new(),
+        pyramid_confidence_results: std::collections::HashMap::new(),
+        pyramid_confidence_resolved: false,
     };
 
     // Restore last manager status if present

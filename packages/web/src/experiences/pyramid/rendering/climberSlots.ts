@@ -7,7 +7,7 @@ import {
   type ThemeColorResolver,
 } from "../../_core/color/resolveThemeColor"
 import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
-import { ClimberView } from "./ClimberView"
+import { ClimberView, type ClimberFigureMode } from "./ClimberView"
 import type { PyramidPalette } from "./pyramidPalette"
 
 const TEAM_TINT_TOKENS = [
@@ -46,6 +46,7 @@ export function createClimberSlots(
   palette: PyramidPalette,
   resolveColor: ThemeColorResolver = resolveThemeTokenColor,
   sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>,
+  figureMode: ClimberFigureMode = "sprite",
 ): {
   reconcile(teamIds: ReadonlyArray<{ teamId: string; name: string }>): void
   get(teamId: string): ClimberSlot | undefined
@@ -78,6 +79,7 @@ export function createClimberSlots(
       palette,
       sheets,
       teamIndex,
+      figureMode,
     })
     view.root.label = `climber-${teamId}`
 
