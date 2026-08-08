@@ -74,6 +74,7 @@ export function createClimberSlots(
       teamName: name,
       teamSymbol: symbol,
       ink: palette.ink,
+      palette,
       sheets,
     })
     view.root.label = `climber-${teamId}`
