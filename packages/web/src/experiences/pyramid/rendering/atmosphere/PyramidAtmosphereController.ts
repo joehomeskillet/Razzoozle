@@ -41,6 +41,39 @@ const TORCH_PULSE_MIN = 0.55
 const TORCH_SPARK_RISE = 45
 const TORCH_SPARK_LIFE = 1.6
 const TORCH_SPARK_PEAK = 0.85
+// Torch glow falloff (R9: one constant-alpha disc with a contour ring is a
+// sticker, not a glow). Three stages run wide-and-cool to small-and-hot so the
+// edge dissolves; the centre lands on the summed intensity, not on 1.0.
+const TORCH_GLOW_HALO_R = 9.5
+const TORCH_GLOW_HALO_ALPHA = 0.16
+const TORCH_GLOW_MID_R = 5.5
+const TORCH_GLOW_MID_ALPHA = 0.3
+const TORCH_GLOW_CORE_R = 2.6
+const TORCH_GLOW_CORE_ALPHA = 0.85
+// pyr-3 — embers read as short rising sparks, not flat dots. The streak is
+// drawn once at 1:1 (tall ellipse: soft tail, warm body, hot core) and shaped
+// per-frame by `scale`: stretched while young and fast, shrunk while cooling.
+const TORCH_SPARK_RX = 1.2 // half-width of the ember body
+const TORCH_SPARK_RY = 3 // half-height — a 2.5:1 body is a streak, not a dot
+const TORCH_SPARK_TAIL_SCALE = 1.5 // soft outer tail drawn around the body
+const TORCH_SPARK_TAIL_ALPHA = 0.3
+const TORCH_SPARK_BODY_ALPHA = 0.65
+const TORCH_SPARK_CORE_SCALE = 0.5 // hot core inside the body
+const TORCH_SPARK_CORE_ALPHA = 0.95
+const TORCH_SPARK_STRETCH = 1.7 // extra vertical stretch at birth
+const TORCH_SPARK_SHRINK = 0.4 // scale at burnout — embers cool and shrink
+const TORCH_SPARK_FLARE_T = 0.18 // fraction of life spent flaring in
+const TORCH_SPARK_FADE_POW = 1.6 // >1 = ease-out cooling, not a linear cut
+const TORCH_SPARK_SWAY = 5 // px of lateral drift, so the rise is not a rail
+// p1-fix-ember — per-slot variation. Eight embers drawn with identical geometry
+// and speed read as eight mechanical copies, not as fire. Real sparks have
+// spread: bigger/longer-lived ones carry more heat, smaller ones whip up and
+// burn out faster. The spread is narrow (still a single torch, not a fountain)
+// so the silhouettes stay coherent at the small render scale.
+const TORCH_SPARK_SIZE_MIN = 0.75
+const TORCH_SPARK_SIZE_MAX = 1.25
+const TORCH_SPARK_SPEED_MIN = 0.85
+const TORCH_SPARK_SPEED_MAX = 1.15
 const CLOUD_DRIFT = 14
 const CLOUD_ALPHA = 0.6
 const CLOUD_BOB_HZ = 0.08
@@ -200,6 +233,8 @@ function createTorchController(opts: {
       slot.active = true
       slot.data.lifeT = opts.random.range(0, TORCH_SPARK_LIFE)
       slot.data.phase = opts.random.range(0, Math.PI * 2)
+      slot.data.sizeMul = opts.random.range(TORCH_SPARK_SIZE_MIN, TORCH_SPARK_SIZE_MAX)
+      slot.data.speedMul = opts.random.range(TORCH_SPARK_SPEED_MIN, TORCH_SPARK_SPEED_MAX)
     },
   })
   const glows: Graphics[] = []
@@ -208,14 +243,42 @@ function createTorchController(opts: {
     const anchor = anchors[i % anchors.length]!
     const glow = new Graphics()
     glow.label = `pyramid-torch-glow-${i}`
-    glow.circle(0, 0, 8).fill({ color: opts.palette.torch })
-    glow.stroke({ color: opts.palette.gold, width: 1.5 })
+    // Soft falloff, no contour ring: the hard 1.5px outline was what made the
+    // torch read as a flat orange sticker (and it spent a fill token on a
+    // contour, which pyramidPalette.ts:5-11 explicitly forbids).
+    glow.circle(0, 0, TORCH_GLOW_HALO_R).fill({
+      color: opts.palette.torch,
+      alpha: TORCH_GLOW_HALO_ALPHA,
+    })
+    glow.circle(0, 0, TORCH_GLOW_MID_R).fill({
+      color: opts.palette.gold,
+      alpha: TORCH_GLOW_MID_ALPHA,
+    })
+    glow.circle(0, 0, TORCH_GLOW_CORE_R).fill({
+      color: opts.palette.sun,
+      alpha: TORCH_GLOW_CORE_ALPHA,
+    })
     glow.position.set(anchor.x, anchor.y)
     opts.container.addChild(glow)
     glows.push(glow)
     const spark = new Graphics()
     spark.label = `pyramid-torch-spark-${i}`
-    spark.circle(0, 0, 2).fill({ color: opts.palette.gold })
+    // A vertical streak, hottest at the centre: cooling `torch` tail, `gold`
+    // body, `sun` core. `update` stretches and shrinks it over its life.
+    spark
+      .ellipse(
+        0,
+        0,
+        TORCH_SPARK_RX * TORCH_SPARK_TAIL_SCALE,
+        TORCH_SPARK_RY * TORCH_SPARK_TAIL_SCALE,
+      )
+      .fill({ color: opts.palette.torch, alpha: TORCH_SPARK_TAIL_ALPHA })
+    spark
+      .ellipse(0, 0, TORCH_SPARK_RX, TORCH_SPARK_RY)
+      .fill({ color: opts.palette.gold, alpha: TORCH_SPARK_BODY_ALPHA })
+    spark
+      .ellipse(0, 0, TORCH_SPARK_RX * TORCH_SPARK_CORE_SCALE, TORCH_SPARK_RY * TORCH_SPARK_CORE_SCALE)
+      .fill({ color: opts.palette.sun, alpha: TORCH_SPARK_CORE_ALPHA })
     spark.position.set(anchor.x, anchor.y - 8)
     spark.visible = false
     opts.container.addChild(spark)
@@ -238,8 +301,26 @@ function createTorchController(opts: {
         const reset = lifeT >= TORCH_SPARK_LIFE
         slot.data.lifeT = reset ? 0 : lifeT
         const tNorm = reset ? 0 : lifeT / TORCH_SPARK_LIFE
-        spark.position.set(glow.position.x, glow.position.y - 8 - TORCH_SPARK_RISE * tNorm * TORCH_SPARK_LIFE)
-        spark.alpha = TORCH_SPARK_PEAK * (1 - tNorm)
+        const sway =
+          Math.sin((slot.data.phase ?? 0) + tNorm * Math.PI * 2) * TORCH_SPARK_SWAY * tNorm
+        const speedMul = slot.data.speedMul ?? 1
+        spark.position.set(
+          glow.position.x + sway,
+          glow.position.y - 8 - TORCH_SPARK_RISE * tNorm * TORCH_SPARK_LIFE * speedMul,
+        )
+        // Cooling: the ember shrinks, and its vertical stretch relaxes as the
+        // climb slows — a young spark is a streak, a spent one is a speck.
+        // `sizeMul` is the per-slot scale spread — keeps the eight embers from
+        // marching in lockstep (R4: render change must be visible).
+        const sizeMul = slot.data.sizeMul ?? 1
+        const size = (1 - (1 - TORCH_SPARK_SHRINK) * tNorm) * sizeMul
+        spark.scale.set(size, size * (1 + (TORCH_SPARK_STRETCH - 1) * (1 - tNorm)))
+        const envelope =
+          tNorm < TORCH_SPARK_FLARE_T
+            ? tNorm / TORCH_SPARK_FLARE_T
+            : (1 - (tNorm - TORCH_SPARK_FLARE_T) / (1 - TORCH_SPARK_FLARE_T)) **
+              TORCH_SPARK_FADE_POW
+        spark.alpha = TORCH_SPARK_PEAK * envelope
         spark.visible = !reset && lifeT > 0
       }
     },
