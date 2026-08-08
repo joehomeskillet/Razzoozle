@@ -40,7 +40,7 @@ interface TrenchSeaFishRankRowProps {
 }
 
 /**
- * TrenchSeaFishRankRow — compact fish-rank pill list (Name, Rank, Progress).
+ * TrenchSeaFishRankRow — compact fish-rank pill list (Name, Rank, Score, Progress).
  * Mirrors PyramidTeamRankRow: aria-live region, decorative bits `aria-hidden`,
  * accessible text duplicated via `sr-only` so the live announcement is
  * self-contained.
@@ -68,12 +68,14 @@ const TrenchSeaFishRankRow = ({
     >
       {sorted.map((player) => {
         const safeRank = safeInt(player.rank)
+        const safeScore = safeInt(player.score)
         const safeProgress = safeInt(player.progress * 100)
         const cardAria = t("deepSeaPresenter.fishCard.ariaLabel", {
           defaultValue:
-            "Fisch {{name}} — Rang {{rank}}, Fortschritt {{progress}}%",
+            "Fisch {{name}} — Rang {{rank}}, {{score}} Punkte, Fortschritt {{progress}}%",
           name: player.name,
           rank: safeRank,
+          score: safeScore,
           progress: safeProgress,
         })
         return (
@@ -82,6 +84,7 @@ const TrenchSeaFishRankRow = ({
             data-testid={`deep-sea-fish-card-${player.playerId}`}
             data-player-id={player.playerId}
             data-rank={safeRank}
+            data-score={safeScore}
             data-progress={safeProgress}
             aria-label={cardAria}
             className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
@@ -89,6 +92,9 @@ const TrenchSeaFishRankRow = ({
             <span className="sr-only">{cardAria}</span>
             <span aria-hidden="true" className="font-bold tabular-nums">
               {`#${safeRank}`}
+            </span>
+            <span aria-hidden="true" className="tabular-nums">
+              {safeScore}
             </span>
             <span aria-hidden="true">{player.name}</span>
             <span aria-hidden="true" className="opacity-70 tabular-nums">

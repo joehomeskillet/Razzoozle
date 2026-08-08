@@ -6,6 +6,7 @@ import type {
   PowerupSelected,
   FlowerBattlePlayerStatus,
   PyramidPlayerStatus,
+  DeepSeaPlayerStatus,
   RosterEntry,
 } from "@razzoozle/common/types/game/socket"
 import type {
@@ -81,6 +82,12 @@ interface PlayerStore<T> {
    * Null outside PyramidClimb or after clear/reset/join/route leave.
    */
   pyramidPlayerStatus: PyramidPlayerStatus | null
+
+  /**
+   * Personalized DeepSeaEscape status for this player (WP-1307/dsws-1).
+   * Null outside DeepSeaEscape or after clear/reset/join/route leave.
+   */
+  deepSeaPlayerStatus: DeepSeaPlayerStatus | null
 
   /**
    * Broadcast PyramidClimb team-climb projection (WP-pyr-p6-b2). Unlike
@@ -183,6 +190,19 @@ interface PlayerStore<T> {
   clearPyramidPlayerStatus: () => void
 
   /**
+   * Reconnect hydrate (WP-1307/dsws-1). Sets only when the payload's gameId
+   * matches both expectedGameId and the store gameId; clears on absent or
+   * mismatch so a Classic reconnect or foreign payload cannot retain/leak
+   * DeepSea state.
+   */
+  hydrateDeepSeaPlayerStatus: (
+    _status: DeepSeaPlayerStatus | undefined,
+    _expectedGameId: string,
+  ) => void
+  /** Drop DeepSea status so Classic/next game cannot retain it. */
+  clearDeepSeaPlayerStatus: () => void
+
+  /**
    * Live `game:experience` path (WP-pyr-p6-b2). Ignores transitions for any
    * other mode and same-game non-increasing revisions (LWW, mirrors
    * `shouldIgnoreRevision`).
@@ -209,6 +229,7 @@ const initialState = {
   pendingRoom: null as PendingRoom | null,
   flowerBattlePlayerStatus: null as FlowerBattlePlayerStatus | null,
   pyramidPlayerStatus: null as PyramidPlayerStatus | null,
+  deepSeaPlayerStatus: null as DeepSeaPlayerStatus | null,
   flowerBattlePowerup: NO_FLOWER_POWERUP,
   pyramidTeamSteps: null as PyramidTeamState[] | null,
   pyramidStepCount: null as number | null,
@@ -293,9 +314,9 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
       if (flower && flower.gameId === gameId) {
         return { gameId }
       }
-      // A different game must not inherit Flower or Pyramid status from the
-      // prior one (Pyramid's broadcast payload carries no gameId of its own
-      // to compare against, so it always clears here — no "keep" case).
+      // A different game must not inherit Flower, Pyramid, or DeepSea status from the
+      // prior one (Pyramid's and DeepSea's broadcast payloads carry no gameId of its own
+      // to compare against, so they always clear here — no "keep" case).
       return {
         gameId,
         flowerBattlePlayerStatus: null,
@@ -304,6 +325,7 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
         pyramidTeamSteps: null,
         pyramidStepCount: null,
         pyramidRevision: null,
+        deepSeaPlayerStatus: null,
       }
     }),
 
@@ -326,13 +348,14 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
       gameId,
       player: { ...state.player, points: 0 },
       pendingRoom,
-      // New game must not inherit Flower or Pyramid status from a prior session.
+      // New game must not inherit Flower, Pyramid, or DeepSea status from a prior session.
       flowerBattlePlayerStatus: null,
       flowerBattlePowerup: NO_FLOWER_POWERUP,
       pyramidPlayerStatus: null,
       pyramidTeamSteps: null,
       pyramidStepCount: null,
       pyramidRevision: null,
+      deepSeaPlayerStatus: null,
     }))
   },
 
@@ -396,8 +419,26 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
       return { pyramidPlayerStatus: status }
     }),
 
+  hydrateDeepSeaPlayerStatus: (status, expectedGameId) =>
+    set((state) => {
+      // Set only on a full match (payload ↔ expected ↔ store); otherwise
+      // clear so absent (Classic) or mismatched state cannot survive.
+      if (
+        !status ||
+        status.gameId !== expectedGameId ||
+        status.gameId !== state.gameId
+      ) {
+        return { deepSeaPlayerStatus: null }
+      }
+
+      return { deepSeaPlayerStatus: status }
+    }),
+
   clearPyramidPlayerStatus: () =>
     set({ pyramidPlayerStatus: null }),
+
+  clearDeepSeaPlayerStatus: () =>
+    set({ deepSeaPlayerStatus: null }),
 
   receiveFlowerBattlePowerupOffered: (payload, routeGameId) =>
     set((state) => {

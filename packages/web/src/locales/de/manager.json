@@ -634,6 +634,12 @@
     "optionsTitle": "Spieloptionen",
     "applyOptions": "Optionen übernehmen",
     "optionsActivateHint": "Einstellungen werden beim Klick auf „Spiel starten“ aktiv.",
+    "discardChangesDialog": {
+      "title": "Änderungen verwerfen?",
+      "description": "Du hast Optionen geändert, die noch nicht übernommen wurden. Möchtest du sie speichern?",
+      "discard": "Verwerfen",
+      "apply": "Übernehmen"
+    },
     "teamAssignment": {
       "label": "Team-Zuordnung",
       "self": "Selbst wählen",

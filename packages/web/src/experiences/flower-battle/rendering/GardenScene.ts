@@ -87,6 +87,7 @@ import {
 } from "./atmosphere"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
+import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 
 /**
  * Hand-mirrored from rust/protocol/bindings/FlowerBattleWeatherKind.ts.
@@ -236,6 +237,8 @@ export interface GardenSceneSnapshot {
    * omitted by legacy callers; host populates once server wire lands.
    */
   season?: GardenSceneSeasonSnapshot
+  /** Team IDs that won the game. Optional — empty until game completes. */
+  winnerTeamIds?: readonly string[]
 }
 
 /**
@@ -634,6 +637,7 @@ export function createGardenScene(
   // `teamHuds` and its helper are removed; the `presenterHud` Pixi layer
   // stays for any future overlay and remains empty.
   let teamTints: number[] = []
+  let lastWinnerTeamIds = new Set<string>()
 
   function arePlantTransitionsSettled(): boolean {
     for (const plant of plants) {
@@ -1098,6 +1102,32 @@ export function createGardenScene(
       // to a minimum of 2 anchors for visual stability.
       while (teamNames.length > teams.length) {
         teamNames.pop()
+      }
+      // Flower Battle winner display: update plant scales for winning teams
+      // (show with a slight scale increase). Edge-trigger only on real changes.
+      const nextWinnerTeamIds = new Set(snapshot.winnerTeamIds ?? [])
+      let winnersChanged = nextWinnerTeamIds.size !== lastWinnerTeamIds.size
+      if (!winnersChanged) {
+        for (const id of nextWinnerTeamIds) {
+          if (!lastWinnerTeamIds.has(id)) {
+            winnersChanged = true
+            break
+          }
+        }
+      }
+      if (winnersChanged) {
+        for (let i = 0; i < plants.length; i += 1) {
+          const plant = plants[i]!
+          const teamName = teamNames[i] ?? ""
+          const isWinner = nextWinnerTeamIds.has(teamName)
+          plant.root.scale.set(isWinner ? 1.1 : 1.0)
+        }
+        // Bloom moment audio: edge-trigger on first (or changed) winners only.
+        // Cue 'achievement' → tierGold.mp3 + hapticAchievement (owner: FLB-Bloom tierGold).
+        if (nextWinnerTeamIds.size > 0) {
+          fireFeedback("achievement")
+        }
+        lastWinnerTeamIds = nextWinnerTeamIds
       }
       // SDD §30 probe-v3: bump revision exactly once per applied snapshot,
       // even when the team count stays stable — the cross-check between

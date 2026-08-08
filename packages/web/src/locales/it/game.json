@@ -566,5 +566,11 @@
         "submitted": "Puntata inviata"
       }
     }
+  },
+  "deepsea": {
+    "playerStatus": {
+      "unknownPlayer": "Pesce Sconosciuto",
+      "srSummary": "{{name}}: {{progressPercent}}% progresso, rango {{rank}}, {{score}} punti."
+    }
   }
 }

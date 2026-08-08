@@ -566,5 +566,11 @@
         "submitted": "Mise envoyée"
       }
     }
+  },
+  "deepsea": {
+    "playerStatus": {
+      "unknownPlayer": "Poisson Inconnu",
+      "srSummary": "{{name}}: {{progressPercent}}% progrès, rang {{rank}}, {{score}} points."
+    }
   }
 }

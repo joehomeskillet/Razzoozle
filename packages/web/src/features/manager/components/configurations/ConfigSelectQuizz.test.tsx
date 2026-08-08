@@ -66,7 +66,14 @@ vi.mock("@radix-ui/react-dialog", () => {
     className?: string
     [key: string]: unknown
   }) => {
-    lastDialogContentProps = props
+    // Track the Spieloptionen panel only — the discard-changes DialogPanel
+    // (mgr-1) also mounts a Content and would otherwise steal this slot.
+    if (
+      props.id === "play-options-panel" ||
+      props["data-testid"] === "play-options-panel"
+    ) {
+      lastDialogContentProps = props
+    }
     return (
       <div className={className} {...props}>
         {children}
@@ -634,5 +641,38 @@ describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.m
     )?.[0]
     expect(selectTag).toContain("disabled")
     expect(panelHtml).toContain("manager:selectQuizz.experienceMode.lockedHint")
+  })
+})
+
+describe("ConfigSelectQuizz — discard-changes warning (mgr-1)", () => {
+  // Radix mock always mounts DialogPanel children regardless of `open`, so
+  // we assert structural contract (keys + button order + primary/ghost),
+  // not open-state. Dirty-gate logic lives in hasOptionsDraftChanges tests.
+  it("renders the discard-changes DialogPanel with Verwerfen (ghost) then Übernehmen (primary)", () => {
+    const html = renderPlay()
+
+    expect(html).toContain('data-testid="play-options-discard-panel"')
+    expect(html).toContain("id=\"play-options-discard-title\"")
+    expect(html).toContain(
+      "manager:selectQuizz.discardChangesDialog.title",
+    )
+    expect(html).toContain(
+      "manager:selectQuizz.discardChangesDialog.description",
+    )
+    expect(html).toContain('data-testid="play-options-discard-btn"')
+    expect(html).toContain('data-testid="play-options-discard-apply-btn"')
+    expect(html).toContain(
+      "manager:selectQuizz.discardChangesDialog.discard",
+    )
+    expect(html).toContain(
+      "manager:selectQuizz.discardChangesDialog.apply",
+    )
+
+    const discardIndex = html.indexOf('data-testid="play-options-discard-btn"')
+    const applyIndex = html.indexOf(
+      'data-testid="play-options-discard-apply-btn"',
+    )
+    expect(discardIndex).toBeGreaterThan(-1)
+    expect(applyIndex).toBeGreaterThan(discardIndex)
   })
 })

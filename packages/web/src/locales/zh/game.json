@@ -566,5 +566,11 @@
         "submitted": "已提交赌注"
       }
     }
+  },
+  "deepsea": {
+    "playerStatus": {
+      "unknownPlayer": "未知的鱼",
+      "srSummary": "{{name}}: {{progressPercent}}% 进度, 排名 {{rank}}, {{score}} 分。"
+    }
   }
 }

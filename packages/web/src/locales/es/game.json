@@ -566,5 +566,11 @@
         "submitted": "Apuesta enviada"
       }
     }
+  },
+  "deepsea": {
+    "playerStatus": {
+      "unknownPlayer": "Pez Desconocido",
+      "srSummary": "{{name}}: {{progressPercent}}% progreso, rango {{rank}}, {{score}} puntos."
+    }
   }
 }

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import {
   applyOptionsDraft,
   buildOptionsDraft,
+  hasOptionsDraftChanges,
   withKlassenModeSelection,
   withTeamModeSelection,
   type OptionsDraft,
@@ -71,6 +72,42 @@ describe("withTeamModeSelection", () => {
     const next = withTeamModeSelection(BASE, "auto")
     expect(next.teamMode).toBe(true)
     expect(next.teamAssignment).toBe("auto")
+  })
+})
+
+describe("hasOptionsDraftChanges — only warn when draft differs (mgr-1)", () => {
+  it("returns false when draft is an identical snapshot of committed", () => {
+    expect(hasOptionsDraftChanges(BASE, BASE)).toBe(false)
+    expect(hasOptionsDraftChanges(buildOptionsDraft(BASE), BASE)).toBe(false)
+  })
+
+  it("returns true when any single field differs", () => {
+    const cases: OptionsDraft[] = [
+      { ...BASE, scoringMode: "accuracy" },
+      { ...BASE, teamMode: true },
+      { ...BASE, teamAssignment: "auto" },
+      { ...BASE, klassenMode: false },
+      { ...BASE, classId: "99" },
+      { ...BASE, endScreen: "top3" },
+      { ...BASE, participantCap: 40 },
+      { ...BASE, experienceMode: "pyramid_climb" },
+    ]
+
+    for (const draft of cases) {
+      expect(hasOptionsDraftChanges(draft, BASE)).toBe(true)
+    }
+  })
+
+  it("treats participantCap null vs number as a change", () => {
+    expect(
+      hasOptionsDraftChanges({ ...BASE, participantCap: 10 }, BASE),
+    ).toBe(true)
+    expect(
+      hasOptionsDraftChanges(
+        { ...BASE, participantCap: null },
+        { ...BASE, participantCap: 10 },
+      ),
+    ).toBe(true)
   })
 })
 

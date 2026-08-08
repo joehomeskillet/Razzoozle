@@ -28,6 +28,7 @@ import { ParticipantCapSetting } from "@razzoozle/web/features/manager/component
 import {
   applyOptionsDraft,
   buildOptionsDraft,
+  hasOptionsDraftChanges,
   withKlassenModeSelection,
   withTeamModeSelection,
   type OptionsDraft,
@@ -350,11 +351,12 @@ const ConfigSelectQuizz = () => {
   // Draft-Semantik (star-brand.md Dialog-Muster, Owner-Entscheid 2026-08-04):
   // the options dialog edits `draft`, never the committed state above
   // directly. Only "Optionen übernehmen" (handleApplyOptions) copies the
-  // draft into the committed setters; ×/Esc/Overlay/"Abbrechen" all route
-  // through DialogPanel's onOpenChange(false), which only closes the panel —
-  // the draft is discarded and rebuilt fresh from committed state next time
-  // the dialog opens.
+  // draft into the committed setters. ×/Esc/Overlay/"Abbrechen" all route
+  // through handleOptionsOpenChange(false): if the draft differs from
+  // committed, the discard-changes warning opens instead of closing silently
+  // (mgr-1). Confirmed "Verwerfen" discards; "Übernehmen" commits then closes.
   const [draft, setDraft] = useState<OptionsDraft>(committedOptions)
+  const [showDiscardWarning, setShowDiscardWarning] = useState(false)
 
   // Same requires-teams gate as `selectedRequiresTeams`, but evaluated
   // against the in-dialog DRAFT experienceMode so the team-mode row reacts
@@ -368,6 +370,7 @@ const ConfigSelectQuizz = () => {
 
   const handleOpenOptions = useCallback(() => {
     setDraft(buildOptionsDraft(committedOptions))
+    setShowDiscardWarning(false)
     setIsOptionsPanelOpen(true)
   }, [committedOptions])
 
@@ -382,8 +385,35 @@ const ConfigSelectQuizz = () => {
       setParticipantCap,
       setExperienceMode,
     })
+    setShowDiscardWarning(false)
     setIsOptionsPanelOpen(false)
   }, [draft])
+
+  const handleOptionsOpenChange = useCallback(
+    (open: boolean) => {
+      if (open) {
+        setIsOptionsPanelOpen(true)
+        return
+      }
+      // All three close paths (Esc, overlay, Abbrechen) land here.
+      if (hasOptionsDraftChanges(draft, committedOptions)) {
+        setShowDiscardWarning(true)
+        return
+      }
+      setShowDiscardWarning(false)
+      setIsOptionsPanelOpen(false)
+    },
+    [draft, committedOptions],
+  )
+
+  const handleDiscardChanges = useCallback(() => {
+    setShowDiscardWarning(false)
+    setIsOptionsPanelOpen(false)
+  }, [])
+
+  const handleApplyFromDiscardWarning = useCallback(() => {
+    handleApplyOptions()
+  }, [handleApplyOptions])
 
   // Sicherheitsnetz: handleSubmit reads ONLY the committed scoringMode /
   // teamMode / teamAssignment / klassenMode / classId / endScreen /
@@ -828,7 +858,7 @@ const ConfigSelectQuizz = () => {
 
       <DialogPanel
         open={isOptionsPanelOpen}
-        onOpenChange={setIsOptionsPanelOpen}
+        onOpenChange={handleOptionsOpenChange}
         titleId="play-options-title"
         contentId="play-options-panel"
         contentTestId="play-options-panel"
@@ -841,7 +871,7 @@ const ConfigSelectQuizz = () => {
             <Button
               type="button"
               variant="ghost"
-              onClick={() => setIsOptionsPanelOpen(false)}
+              onClick={() => handleOptionsOpenChange(false)}
               data-testid="play-options-cancel-btn"
             >
               {t("common:cancel")}
@@ -858,6 +888,45 @@ const ConfigSelectQuizz = () => {
         }
       >
         {optionsContent}
+      </DialogPanel>
+
+      <DialogPanel
+        open={showDiscardWarning}
+        onOpenChange={(open) => {
+          // Esc / overlay on the warning only dismisses the prompt and
+          // returns to the still-open options dialog with the draft intact.
+          if (!open) {
+            setShowDiscardWarning(false)
+          }
+        }}
+        titleId="play-options-discard-title"
+        contentTestId="play-options-discard-panel"
+        maxWidth="md"
+        title={t("manager:selectQuizz.discardChangesDialog.title")}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={handleDiscardChanges}
+              data-testid="play-options-discard-btn"
+            >
+              {t("manager:selectQuizz.discardChangesDialog.discard")}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={handleApplyFromDiscardWarning}
+              data-testid="play-options-discard-apply-btn"
+            >
+              {t("manager:selectQuizz.discardChangesDialog.apply")}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-[var(--ink-subtle)]">
+          {t("manager:selectQuizz.discardChangesDialog.description")}
+        </p>
       </DialogPanel>
 
       <ActionFooterCompact

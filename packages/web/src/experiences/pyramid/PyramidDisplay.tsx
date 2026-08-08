@@ -27,6 +27,7 @@ import {
   type ExperienceRenderQuality,
   type ExperienceScene,
 } from "../_core/pixi-host"
+import { useSceneAmbient } from "@razzoozle/web/features/game/hooks/useSceneAmbient"
 import {
   attachPyramidPixiApplication,
   PYRAMID_CANVAS_BACKGROUND,
@@ -145,6 +146,9 @@ export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
   const stepCount: number = data.payload?.data?.stepCount ?? 0
   const background: PyramidBackground =
     data.payload?.data?.background ?? DEFAULT_PYRAMID_BACKGROUND
+
+  // Background ambient loop — under the cue sounds, respects global mute.
+  useSceneAmbient("/sounds/ambient/pyramid-ambient.mp3")
 
   const snapshot = useMemo<PyramidSceneSnapshot>(
     () => ({ teamSteps, stepCount, background, phase: data.phase }),

@@ -7,7 +7,12 @@
  * dev/garden-preview-main.ts, minus the asset-diagnostics reporting).
  */
 
+import { createElement } from "react"
+import { createRoot } from "react-dom/client"
+
+import "../i18n"
 import { attachTrenchPixiApplication } from "../experiences/deep-sea/attachTrenchPixiApplication"
+import { DeepSeaPresenterHud } from "../experiences/deep-sea/DeepSeaPresenterHud"
 import type { DeepSeaPlayerState } from "@razzoozle/common/types/game/experience"
 
 function readPlayerCount(): number {
@@ -26,6 +31,20 @@ function readProgressSpread(): boolean {
     return new URLSearchParams(location.search).get("progressSpread") === "1"
   } catch {
     return false
+  }
+}
+
+/**
+ * `&phase=game_complete` drives the scene's phase, so moments that only fire on
+ * a phase flank (the winner celebration) can be seen in the preview at all. The
+ * wire enum is snake_case-serialized; pass the value exactly as it comes off
+ * the wire.
+ */
+function readPhase(): string {
+  try {
+    return new URLSearchParams(location.search).get("phase") ?? "preview"
+  } catch {
+    return "preview"
   }
 }
 
@@ -62,6 +81,19 @@ function demoPlayers(count: number, spread: boolean): DeepSeaPlayerState[] {
   })
 }
 
+/**
+ * Mount the presenter HUD (React) above the canvas. The HUD renders the SAME
+ * `players` roster the scene receives, so rank/score/name/progress stay in
+ * sync between canvas and DOM (dshud-1 binding into the capture harness).
+ */
+function mountHud(players: DeepSeaPlayerState[]): void {
+  const hudEl = document.getElementById("hud")
+  if (!hudEl) return
+  createRoot(hudEl).render(
+    createElement(DeepSeaPresenterHud, { players, variant: "overlay" }),
+  )
+}
+
 async function main(): Promise<void> {
   const canvas = document.getElementById("trench") as HTMLCanvasElement | null
   const status = document.getElementById("status")
@@ -83,17 +115,28 @@ async function main(): Promise<void> {
     dispose
 
   const players = demoPlayers(playerCount, spread)
-  scene.updateSnapshot({
+  // Presenter HUD above the canvas (WP dsprev-1) — same roster as the scene.
+  mountHud(players)
+  const base = {
     players,
     background: { seed: "preview", recipeVersion: 1 },
-    phase: "preview",
-  })
+  }
+  const wantedPhase = readPhase()
+  // Moments that fire on a phase FLANK (the winner celebration on game_complete)
+  // need an actual transition — starting straight in the target phase produces
+  // no edge and nothing would be visible. So always settle on "preview" first,
+  // then step to the requested phase.
+  scene.updateSnapshot({ ...base, phase: "preview" })
+  if (wantedPhase !== "preview") {
+    setTimeout(() => scene.updateSnapshot({ ...base, phase: wantedPhase }), 400)
+  }
 
   if (status) {
     status.textContent = [
       `players=${playerCount}`,
       `spread=${spread}`,
       `reducedMotion=${prefersReducedMotion}`,
+      `phase=${readPhase()}`,
     ].join("\n")
   }
 

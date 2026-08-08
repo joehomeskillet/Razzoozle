@@ -566,5 +566,11 @@
         "submitted": "Stake submitted"
       }
     }
+  },
+  "deepsea": {
+    "playerStatus": {
+      "unknownPlayer": "Unknown Fish",
+      "srSummary": "{{name}}: {{progressPercent}}% progress, rank {{rank}}, {{score}} points."
+    }
   }
 }
