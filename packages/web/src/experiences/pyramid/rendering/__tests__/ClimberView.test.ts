@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, vi } from "vitest"
-import { Container, Graphics, Text, Texture } from "pixi.js"
+import { Container, Graphics, Sprite, Text, Texture } from "pixi.js"
 
 import { ClimberView, POSE_CONFIG } from "../ClimberView"
 import {
@@ -312,12 +312,19 @@ describe("ClimberView", () => {
   })
 
   it("vector figureMode skips the mask lookup entirely (forces closed-shape path)", () => {
+    // Even a competing masked-sprite texture must not leak into the figure —
+    // figureMode="vector" hard-skips every sprite/mask/masked lookup.
+    const maskRed = new Texture({ source: Texture.WHITE.source })
+    const maskedIdle = new Texture({ source: Texture.WHITE.source })
     const view = new ClimberView({
       teamTint: TEAM_BLUE,
       teamName: "Team B",
       teamSymbol: "●",
       ink: INK,
-      sheets: { maya_mask_red: new Texture({ source: Texture.WHITE.source }) },
+      sheets: {
+        maya_mask_red: maskRed,
+        maya_climber_masked_idle_red: maskedIdle,
+      },
       teamIndex: 0,
       figureMode: "vector",
     })
@@ -332,61 +339,81 @@ describe("ClimberView", () => {
     ) as Graphics
 
     expect(sprite).toBeUndefined()
+    expect(body.visible).toBe(true)
+    expect(head.visible).toBe(true)
     expect(body.fillStyle.color).toBe(TEAM_BLUE)
     expect(head.fillStyle.color).toBe(TEAM_BLUE)
     view.destroy()
   })
 
   it("sprite figureMode uses the whole-body team sprite, not the mask sheet", () => {
+    const regularIdle = new Texture({ source: Texture.WHITE.source })
+    const maskedIdle = new Texture({ source: Texture.WHITE.source })
     const maskRed = new Texture({ source: Texture.WHITE.source })
     const view = new ClimberView({
       teamTint: TEAM_RED,
       teamName: "Team A",
       teamSymbol: "▲",
       ink: INK,
-      // Both mask and sprite sheets present; figureMode="sprite" must
-      // pick the pose+team sprite and ignore the mask alias.
-      sheets: { maya_mask_red: maskRed },
+      // All three paths present; figureMode="sprite" must pick the
+      // pose+team regular sprite, not the masked variant or mask alias.
+      sheets: {
+        maya_climber_idle_red: regularIdle,
+        maya_climber_masked_idle_red: maskedIdle,
+        maya_mask_red: maskRed,
+      },
       teamIndex: 0,
       figureMode: "sprite",
     })
 
     const figure = findByLabel(view.root, "climber-figure")!
-    const sprite = figure.children.find((c) => c.label === "climber-sprite") as
-      { texture: Texture } | undefined
-    // No idle/climb sprite in sheets → vector fallback.
-    expect(sprite).toBeUndefined()
+    const spriteNode = figure.children.find(
+      (c) => c.label === "climber-sprite",
+    )
+    expect(spriteNode).toBeInstanceOf(Sprite)
+    const climberSprite = spriteNode as Sprite
+    expect(climberSprite.texture).toBe(regularIdle)
+    expect(climberSprite.texture).not.toBe(maskedIdle)
+    // Vector body hidden, not visible (R11 mutual exclusivity).
     const body = figure.children.find(
       (c) => c.label === "climber-body",
     ) as Graphics
-    expect(body.fillStyle.color).toBe(TEAM_RED)
-    expect(body.visible).toBe(true)
+    const head = figure.children.find(
+      (c) => c.label === "climber-head",
+    ) as Graphics
+    expect(body.visible).toBe(false)
+    expect(head.visible).toBe(false)
     view.destroy()
   })
 
   it("default figureMode (no option) renders the pose+team masked Maya sprite", () => {
-    const maskSheet = new Texture({ source: Texture.WHITE.source })
+    const regularIdle = new Texture({ source: Texture.WHITE.source })
     const maskedIdle = new Texture({ source: Texture.WHITE.source })
+    const maskSheet = new Texture({ source: Texture.WHITE.source })
 
     const view = new ClimberView({
       teamTint: TEAM_RED,
       teamName: "Team A",
       teamSymbol: "▲",
       ink: INK,
+      // All three paths present; default mode="masked" must pick the
+      // masked sprite, never the regular sprite or mask alias.
       sheets: {
-        maya_mask_red: maskSheet,
+        maya_climber_idle_red: regularIdle,
         maya_climber_masked_idle_red: maskedIdle,
+        maya_mask_red: maskSheet,
       },
       teamIndex: 0,
     })
 
     const figure = findByLabel(view.root, "climber-figure")!
-    const sprite = figure.children.find(
+    const spriteNode = figure.children.find(
       (c) => c.label === "climber-sprite",
-    ) as { texture: Texture } | undefined
-
-    expect(sprite).toBeDefined()
-    expect(sprite!.texture).toBe(maskedIdle)
+    )
+    expect(spriteNode).toBeInstanceOf(Sprite)
+    const climberSprite = spriteNode as Sprite
+    expect(climberSprite.texture).toBe(maskedIdle)
+    expect(climberSprite.texture).not.toBe(regularIdle)
 
     view.destroy()
   })
