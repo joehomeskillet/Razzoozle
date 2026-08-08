@@ -109,7 +109,7 @@ async function main(): Promise<void> {
   }
 
   const teamCount = readTeamCount()
-  const stageOverride = readGrowthStage()
+  let stageOverride = readGrowthStage()
   status && (status.textContent = `init Pixi… teams=${teamCount}`)
 
   const { scene, dispose, prefersReducedMotion } =
@@ -149,9 +149,15 @@ async function main(): Promise<void> {
     await waitForPlantTransitions(procedural)
   }
 
-  const teams = teamSnapshots(teamCount, stageOverride)
   const wantedPhase = readPhase()
   const winnerIndices = readWinnerIndices()
+
+  // For game_complete phase, use full growth stage to show winner scaling & face.
+  if (wantedPhase === "game_complete" && stageOverride === null) {
+    stageOverride = 10
+  }
+
+  const teams = teamSnapshots(teamCount, stageOverride)
 
   // Derive winner team names from indices (stable team identity matching snapshots).
   const winnerNames = winnerIndices
@@ -185,6 +191,17 @@ async function main(): Promise<void> {
 
   await waitForPlantTransitions(procedural)
   await nextFrame()
+
+  // Update status with scene parameters immediately after phase transition (pattern: pyramid-preview-main.ts).
+  if (status) {
+    status.textContent = [
+      `teams=${teamCount}`,
+      `stage=${stageOverride ?? "mixed"}`,
+      `reducedMotion=${prefersReducedMotion}`,
+      `phase=${readPhase()}`,
+      ...(winnerTeamIds ? [`winners=${winnerTeamIds.join(",")}`] : []),
+    ].join("\n")
+  }
 
   const hudMounted = countSceneTeamHuds(procedural)
 
@@ -220,23 +237,6 @@ async function main(): Promise<void> {
     plantsInside: layout.allPlantsInsideVisibleRect,
     diagnosticStages: [...PREVIEW_PLANT_DIAGNOSTIC_STAGES],
     usedSpriteAliases: [...used],
-  }
-
-  if (status) {
-    status.textContent = [
-      `teams=${teamCount}`,
-      `stage=${stageOverride ?? "mixed"}`,
-      `reducedMotion=${prefersReducedMotion}`,
-      `loaded=${loaded}`,
-      `sprites=${used.length}`,
-      `hud=${hudMounted}`,
-      `missing=${missing.length ? missing.join(",") : "none"}`,
-      `failed=${failed.length}`,
-      `anchorsInside=${layout.allAnchorsInsideVisibleRect}`,
-      `plantsInside=${layout.allPlantsInsideVisibleRect}`,
-      `phase=${readPhase()}`,
-      ...(winnerTeamIds ? [`winners=${winnerTeamIds.join(",")}`] : []),
-    ].join("\n")
   }
 
   // Ready flag for Playwright screenshot gate.
