@@ -161,7 +161,7 @@ export const CURRENT_GUST_PERIOD_MAX = 6000
 export const TRENCH_LOGICAL_WIDTH = 1920
 export const TRENCH_LOGICAL_HEIGHT = 1080
 
-export const MIDWATER_COUNTS: QualityCounts = {
+export const MIDWATER_COUNTS: Readonly<Record<TrenchRenderQuality, number>> = {
   high: 19,
   medium: 12,
   low: 6,

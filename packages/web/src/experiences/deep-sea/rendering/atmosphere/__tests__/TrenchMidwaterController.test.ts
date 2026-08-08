@@ -24,30 +24,49 @@ const palette: DeepSeaPalette = {
 
 function createFixture(reducedMotion = false, seed = 1234) {
   const midwater = new Container()
-  const foreground = new Container()
   const controller = createTrenchMidwaterController({
     container: midwater,
-    foreground,
     palette,
     quality: "high",
     reducedMotion,
     seed,
   })
-  return { controller, midwater, foreground }
+  return { controller, midwater }
 }
 
 describe("TrenchMidwaterController", () => {
-  it("uses the fixed quality pool and separates midwater from foreground", () => {
-    const { controller, midwater, foreground } = createFixture()
+  it("uses the fixed quality pool and exposes getCount / getMidwaterCount", () => {
+    const { controller, midwater } = createFixture()
 
     expect(MIDWATER_COUNTS).toEqual({ high: 19, medium: 12, low: 6, static: 0 })
+    expect(controller.getCount()).toBe(19)
     expect(controller.getMidwaterCount()).toBe(19)
     expect(midwater.children).toHaveLength(19)
-    expect(foreground.children).toHaveLength(0)
+  })
+
+  it("supports medium quality and static quality pool", () => {
+    const midwater = new Container()
+    const mediumCtrl = createTrenchMidwaterController({
+      container: midwater,
+      palette,
+      quality: "medium",
+      reducedMotion: false,
+      seed: 123,
+    })
+    expect(mediumCtrl.getCount()).toBe(12)
+
+    const staticCtrl = createTrenchMidwaterController({
+      container: midwater,
+      palette,
+      quality: "static",
+      reducedMotion: false,
+      seed: 123,
+    })
+    expect(staticCtrl.getCount()).toBe(0)
   })
 
   it("is deterministic for the same seed", () => {
-    const first = createFixture( false, 7)
+    const first = createFixture(false, 7)
     const second = createFixture(false, 7)
 
     expect(first.midwater.children.map((node) => [node.x, node.y, node.alpha])).toEqual(
@@ -93,5 +112,6 @@ describe("TrenchMidwaterController", () => {
     controller.destroy()
     controller.destroy()
     expect(controller.getMidwaterCount()).toBe(0)
+    expect(controller.getCount()).toBe(0)
   })
 })

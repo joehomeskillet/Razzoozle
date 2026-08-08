@@ -20,16 +20,16 @@ import {
 
 export interface TrenchMidwaterControllerOptions {
   container: Container
-  foreground?: Container
   palette: DeepSeaPalette
   quality: TrenchRenderQuality
   reducedMotion: boolean
-  seed?: number
+  seed: number
 }
 
 export interface TrenchMidwaterController {
   update(deltaMs: number): void
   destroy(): void
+  getCount(): number
   getMidwaterCount(): number
 }
 
@@ -53,9 +53,22 @@ function drawSilhouette(graphic: Graphics, size: number, color: number): void {
 export function createTrenchMidwaterController(
   options: TrenchMidwaterControllerOptions,
 ): TrenchMidwaterController {
+  if (options.quality === "static") {
+    return {
+      update(): void {},
+      destroy(): void {},
+      getCount(): number {
+        return 0
+      },
+      getMidwaterCount(): number {
+        return 0
+      },
+    }
+  }
+
   const count = MIDWATER_COUNTS[options.quality]
   const nodes: MidwaterNode[] = []
-  const rng = createSeededRandom((options.seed ?? 0x9a7e5c2d) + MIDWATER_SEED)
+  const rng = createSeededRandom(options.seed + MIDWATER_SEED)
   let destroyed = false
   let elapsedMs = 0
   const host = options.container
@@ -85,7 +98,7 @@ export function createTrenchMidwaterController(
       elapsedMs += dt
       const seconds = elapsedMs / 1000
       for (const node of nodes) {
-        node.x += node.speed * dt / 1000
+        node.x += (node.speed * dt) / 1000
         if (node.x > TRENCH_LOGICAL_WIDTH + MIDWATER_SIZE_MAX) {
           node.x = -MIDWATER_SIZE_MAX
         }
@@ -100,10 +113,15 @@ export function createTrenchMidwaterController(
       if (destroyed) return
       destroyed = true
       for (const node of nodes) {
-        host.removeChild(node.graphic)
+        if (node.graphic.parent) {
+          node.graphic.parent.removeChild(node.graphic)
+        }
         node.graphic.destroy()
       }
       nodes.length = 0
+    },
+    getCount(): number {
+      return nodes.length
     },
     getMidwaterCount(): number {
       return nodes.length
