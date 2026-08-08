@@ -223,7 +223,7 @@ describe("climberSlots", () => {
     ) as any
 
     // pyrpol-6: the figure is drawn as vector shapes regardless of sheets —
-    // the 768px vendor motif can't survive a 44px figure.
+    // the 768px vendor motif can't survive a 68px figure.
     const sprite = figure.children.find((c: any) => c.label === "climber-sprite")
     const body = figure.children.find((c: any) => c.label === "climber-body")
     expect(sprite).toBeUndefined()

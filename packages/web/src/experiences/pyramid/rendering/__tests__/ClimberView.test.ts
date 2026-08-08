@@ -84,7 +84,7 @@ describe("ClimberView", () => {
       expect(body.visible).toBe(true)
       expect(head.visible).toBe(true)
       expect(body.fillStyle.color).toBe(TEAM_BLUE)
-      // No vendor sprite — the 768px vendor motif can't survive a 44px
+      // No vendor sprite — the 768px vendor motif can't survive a 68px
       // figure (pyrpol-6); the figure is drawn directly instead.
       expect(sprite).toBeUndefined()
       view.destroy()
@@ -221,7 +221,7 @@ describe("ClimberView", () => {
       expect(afterFinal?.texture).toBe(baselineTexture)
 
       // Sprite layout parity: feet on y = 0, anchor (0.5, 1), no tint.
-      expect(sprite!.height).toBe(44)
+      expect(sprite!.height).toBe(68)
       expect(sprite!.anchor.x).toBeCloseTo(0.5)
       expect(sprite!.anchor.y).toBeCloseTo(1)
       expect(sprite!.position.x).toBe(0)
