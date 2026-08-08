@@ -11,13 +11,13 @@
  * contour, matching the flat-cartoon idiom of the backdrop (Design §1: flat
  * fills, dark edge contour, no gradients, no pixel art). `sheets` stays on
  * `ClimberViewOptions` for source compatibility with `climberSlots.ts`'s
- * asset-loader plumbing but is no longer consulted for rendering.
+ * asset-loader plumbing.
  *
- * MAYAFIG-3: Optional sprite textures (maya_climber_* assets) replace vector
- * rendering for poses where available (idle, climb, cheer, final). If sprites
- * are provided in `sheets` and the pose maps to a sprite, the sprite is drawn
- * with team tint applied; otherwise, the vector figure is rendered as before.
- * The sprite and vector rendering are mutually exclusive per pose (R11).
+ * MAYAFIG-3: Vorgefärbte Maya-Sprite-Varianten (12 Team-Colored Assets)
+ * ersetzen Tint-Multiplikation. ClimberView wählt die Textur nach Pose +
+ * teamIndex (0-3 = red/blue/green/yellow) und rendert ohne sprite.tint
+ * (0xFFFFFF). Festfarben (Kopfschmuck) bleiben unangetastet. Falls keine
+ * Sprites verfügbar, Fallback auf Vektor-Rendering.
  *
  * Team affiliation also gets a small, deliberately understated colored base
  * ellipse at the figure's feet (never a caller-resolved `--team-*` color, but
@@ -37,7 +37,7 @@ import { Container, Graphics, Sprite, Text } from "pixi.js"
 import type { TextStyleOptions, Texture } from "pixi.js"
 
 import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
-import { MAYA_CLIMBER_POSE_FRAME_MAP, createClimberPoseTexture } from "../assets/climber-figure-aliases"
+import { getMayaSpriteAlias } from "../assets/climber-figure-aliases"
 import type { ClimberPose } from "./climberSlots"
 
 /** On-screen figure height, head top to feet baseline (Design §5). */
@@ -149,12 +149,18 @@ export interface ClimberViewOptions {
   /** `--pyramid-ink` / palette.ink for strokes + label. */
   ink: number
   /**
-   * Optional sprite textures for maya climber (idle, climb, celebrate).
-   * If provided and the current pose maps to a sprite, the sprite is rendered
-   * with team tint. Otherwise, the figure is drawn as vector shapes (pyrpol-6).
-   * Sprite rendering is mutually exclusive with vector rendering per pose (R11).
+   * Optional sprite textures for maya climber.
+   * If provided and the current pose maps to a sprite (based on teamIndex),
+   * the sprite is rendered without tint. Otherwise, the figure is drawn as
+   * vector shapes (pyrpol-6). Sprite rendering is mutually exclusive with
+   * vector rendering per pose (R11).
    */
   sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>
+  /**
+   * Team index (0-3 = red/blue/green/yellow) for maya sprite variant selection.
+   * If undefined, vector rendering is used as fallback.
+   */
+  teamIndex?: number
 }
 
 export class ClimberView {
@@ -172,12 +178,14 @@ export class ClimberView {
   private readonly ink: number
   private symbolGlyph: string
   private readonly sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>
+  private readonly teamIndex?: number
 
   constructor(options: ClimberViewOptions) {
     this.teamTint = options.teamTint
     this.ink = options.ink
     this.symbolGlyph = options.teamSymbol
     this.sheets = options.sheets
+    this.teamIndex = options.teamIndex
 
     this.root = new Container()
     this.root.label = "climber-view"
@@ -273,27 +281,27 @@ export class ClimberView {
   }
 
   /**
-   * Check if the current pose has a sprite mapping in maya climber sprites.
-   * Returns the sprite texture if available, null otherwise.
+   * Get maya sprite texture for current pose + team (vorgefärbte Variante).
+   * Returns null if no sprite is available; fallback is vector rendering.
    */
   private getMayaSpriteTexture(): Texture | null {
-    if (!this.sheets) return null
+    if (!this.sheets || this.teamIndex === undefined) return null
 
-    const poseMapping = MAYA_CLIMBER_POSE_FRAME_MAP[this.pose]
-    if (!poseMapping) return null
+    const alias = getMayaSpriteAlias(this.pose, this.teamIndex)
+    if (!alias) return null
 
-    const sheetTexture = this.sheets[poseMapping.alias]
-    if (!sheetTexture) return null
-
-    return createClimberPoseTexture(sheetTexture, poseMapping.frame)
+    const texture = this.sheets[alias]
+    return texture ?? null
   }
 
   /**
-   * Render the figure — either as a sprite (if available for this pose) or as
-   * vector shapes. The two rendering paths are mutually exclusive per pose (R11).
+   * Render the figure — either as a pre-colored sprite (if available for this
+   * pose + team) or as vector shapes. The two rendering paths are mutually
+   * exclusive per pose (R11). Sprites are rendered without tint (0xFFFFFF) to
+   * preserve pre-colored team variants.
    */
   private redrawFigure(): void {
-    // Try to get sprite texture for current pose
+    // Try to get sprite texture for current pose + team
     const spriteTexture = this.getMayaSpriteTexture()
 
     // Clear vector rendering graphics
@@ -301,12 +309,11 @@ export class ClimberView {
     this.head.clear()
 
     if (spriteTexture) {
-      // SPRITE RENDERING PATH: only draw the sprite with team tint (R11 — mutually exclusive)
-      // Remove any existing vector children from figure (but keep body/head for reuse)
+      // SPRITE RENDERING PATH: pre-colored team variant, no tint (R11 — mutually exclusive)
       const existingSprite = this.figure.children.find((c) => c instanceof Sprite) as Sprite | undefined
       if (existingSprite && existingSprite.texture === spriteTexture) {
-        // Sprite already exists with correct texture; just update tint
-        existingSprite.tint = this.teamTint
+        // Sprite already exists with correct texture; just ensure no tint
+        existingSprite.tint = 0xffffff
       } else {
         // Create new sprite
         if (existingSprite) {
@@ -319,11 +326,11 @@ export class ClimberView {
         newSprite.scale.set(SPRITE_DISPLAY_SCALE)
         newSprite.anchor.set(0.5, 0.5)
         newSprite.position.set(0, -FIGURE_DISPLAY_HEIGHT / 2)
-        newSprite.tint = this.teamTint
+        newSprite.tint = 0xffffff // No tint — pre-colored variant
         this.figure.addChild(newSprite)
       }
     } else {
-      // VECTOR RENDERING PATH: draw as shapes (pyrpol-6 fallback; R11 — mutually exclusive)
+      // VECTOR RENDERING PATH: team-tinted shapes (pyrpol-6 fallback; R11 — mutually exclusive)
       // Ensure no sprite is in the container
       const existingSprite = this.figure.children.find((c) => c instanceof Sprite)
       if (existingSprite) {

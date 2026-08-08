@@ -1,6 +1,6 @@
 /**
  * Pyramid climber figure aliases + frame-map regions (pyr-p5-d, revised
- * pyrpol-2 follow-up, mayafig-3: new sprite-option).
+ * pyrpol-2 follow-up, mayafig-3: sprite-option mit vorgefärbten Team-Varianten).
  *
  * Texture frames verbatim from
  * `packages/web/src/assets/experiences/pyramid/source/vendor/frame-map.md`
@@ -19,10 +19,11 @@
  * records which case a given pose's frame is so `ClimberView` can key + tint
  * correctly per frame instead of guessing from the alias.
  *
- * Maya sprite option (mayafig-3): three full-frame textures (idle, climb,
- * celebrate) replicate the vendor sheet idiom but as single discrete assets.
- * ClimberView optionally consults `sheets` for maya sprites before rendering
- * vectors; unmapped poses + unavailable sprites fall back to vector rendering.
+ * Maya sprite option (mayafig-3): 12 vorgefärbte Team-Varianten
+ * (maya-climber-{pose}-{team}.png) ersetzen die Tint-Multiplikation durch
+ * vorberechnete Farbmodulation (Grau-Band auf Teamfarbe, Festfarben
+ * unangetastet). ClimberView wählt die Team-Variant nach teamIndex
+ * (0-3 = red/blue/green/yellow), kein sprite.tint (0xFFFFFF).
  */
 
 import { Rectangle, Texture } from "pixi.js"
@@ -30,20 +31,38 @@ import { Rectangle, Texture } from "pixi.js"
 import climberPoseUrl from "../../../assets/experiences/pyramid/source/vendor/figures/climber-pose-01.png?url"
 import chiefDancerUrl from "../../../assets/experiences/pyramid/source/vendor/figures/chief-dancer-01.png?url"
 import rainDancerUrl from "../../../assets/experiences/pyramid/source/vendor/figures/rain-dancer-01.png?url"
-import mayaClimberIdleUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle.png?url"
-import mayaClimberClimbUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb.png?url"
-import mayaClimberCelebrateUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate.png?url"
+import mayaClimberIdleRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle-red.png?url"
+import mayaClimberIdleBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle-blue.png?url"
+import mayaClimberIdleGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle-green.png?url"
+import mayaClimberIdleYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle-yellow.png?url"
+import mayaClimberClimbRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb-red.png?url"
+import mayaClimberClimbBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb-blue.png?url"
+import mayaClimberClimbGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb-green.png?url"
+import mayaClimberClimbYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb-yellow.png?url"
+import mayaClimberCelebrateRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-red.png?url"
+import mayaClimberCelebrateBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-blue.png?url"
+import mayaClimberCelebrateGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-green.png?url"
+import mayaClimberCelebrateYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-yellow.png?url"
 
 import type { ClimberPose } from "../rendering/climberSlots"
 
-/** Stable alias → Vite-hashed PNG URL (Vecteezy set 3296014 + new Maya sprites). */
+/** Stable alias → Vite-hashed PNG URL (Vecteezy set 3296014 + new Maya sprites, 12 team-colored variants). */
 export const PYRAMID_FIGURE_ASSET_URLS = {
   figur_climber_pose: climberPoseUrl,
   figur_chief_dancer: chiefDancerUrl,
   figur_rain_dancer: rainDancerUrl,
-  maya_climber_idle: mayaClimberIdleUrl,
-  maya_climber_climb: mayaClimberClimbUrl,
-  maya_climber_celebrate: mayaClimberCelebrateUrl,
+  maya_climber_idle_red: mayaClimberIdleRedUrl,
+  maya_climber_idle_blue: mayaClimberIdleBlueUrl,
+  maya_climber_idle_green: mayaClimberIdleGreenUrl,
+  maya_climber_idle_yellow: mayaClimberIdleYellowUrl,
+  maya_climber_climb_red: mayaClimberClimbRedUrl,
+  maya_climber_climb_blue: mayaClimberClimbBlueUrl,
+  maya_climber_climb_green: mayaClimberClimbGreenUrl,
+  maya_climber_climb_yellow: mayaClimberClimbYellowUrl,
+  maya_climber_celebrate_red: mayaClimberCelebrateRedUrl,
+  maya_climber_celebrate_blue: mayaClimberCelebrateBlueUrl,
+  maya_climber_celebrate_green: mayaClimberCelebrateGreenUrl,
+  maya_climber_celebrate_yellow: mayaClimberCelebrateYellowUrl,
 } as const
 
 export type PyramidFigureAssetAlias = keyof typeof PYRAMID_FIGURE_ASSET_URLS
@@ -61,7 +80,7 @@ export type FrameRect = Readonly<{ x: number; y: number; w: number; h: number }>
  * "dark negated" half is now wired up as `dark` — it's the usable alpha
  * mask, not scrap (see file docstring).
  *
- * Maya sprites are single full-frame assets (not sheet regions; entire frame is used).
+ * Maya sprites are single full-frame assets (entire frame is used).
  */
 export const FIGURE_SHEET_FRAMES = {
   figur_climber_pose: {
@@ -80,18 +99,6 @@ export const FIGURE_SHEET_FRAMES = {
     /** No mask half in this sheet — stays black line-art on white. */
     main: { x: 182, y: 0, w: 363, h: 768 } satisfies FrameRect,
   },
-  maya_climber_idle: {
-    /** Full-frame sprite, 88px (2× 44px display height). */
-    main: { x: 0, y: 0, w: 88, h: 88 } satisfies FrameRect,
-  },
-  maya_climber_climb: {
-    /** Full-frame sprite, 88px (2× 44px display height). */
-    main: { x: 0, y: 0, w: 88, h: 88 } satisfies FrameRect,
-  },
-  maya_climber_celebrate: {
-    /** Full-frame sprite, 88px (2× 44px display height). */
-    main: { x: 0, y: 0, w: 88, h: 88 } satisfies FrameRect,
-  },
 } as const
 
 export interface ClimberPoseFrameRef {
@@ -101,8 +108,6 @@ export interface ClimberPoseFrameRef {
    * True when `frame` is a white-silhouette-on-black alpha mask (safe to
    * `sprite.tint`); false when it's black line-art on white (key the white,
    * never tint — see file docstring).
-   *
-   * Maya sprites are tintable full frames.
    */
   isMask: boolean
 }
@@ -110,11 +115,6 @@ export interface ClimberPoseFrameRef {
 /**
  * Pose → sheet region (frame-map usage notes + Design §3, revised
  * pyrpol-2 follow-up, mayafig-3 update).
- *
- * Maya sprites are mapped 1:1 where available (idle, climb, celebrate).
- * Other poses (ready, rest, cheer, final) lack dedicated maya sprites and
- * will fall back to vector rendering even if maya sheets are provided.
- * If no maya sheets are available, all poses render as vectors.
  *
  * Deviation (inline, do not invent extra crops): only three distinct mask
  * regions exist across two sheets, so `idle`/`ready`/`climb` share the one
@@ -155,29 +155,9 @@ export const CLIMBER_POSE_FRAME_MAP: Record<ClimberPose, ClimberPoseFrameRef> = 
   },
 }
 
-/** Maya sprite pose-map: available sprites only (idle, climb, celebrate). */
-export const MAYA_CLIMBER_POSE_FRAME_MAP: Partial<Record<ClimberPose, ClimberPoseFrameRef>> = {
-  idle: {
-    alias: "maya_climber_idle",
-    frame: FIGURE_SHEET_FRAMES.maya_climber_idle.main,
-    isMask: true,
-  },
-  climb: {
-    alias: "maya_climber_climb",
-    frame: FIGURE_SHEET_FRAMES.maya_climber_climb.main,
-    isMask: true,
-  },
-  cheer: {
-    alias: "maya_climber_celebrate",
-    frame: FIGURE_SHEET_FRAMES.maya_climber_celebrate.main,
-    isMask: true,
-  },
-  final: {
-    alias: "maya_climber_celebrate",
-    frame: FIGURE_SHEET_FRAMES.maya_climber_celebrate.main,
-    isMask: true,
-  },
-}
+/** Team name → asset suffix mapping (0-3 = red/blue/green/yellow). */
+export const MAYA_CLIMBER_TEAMS = ["red", "blue", "green", "yellow"] as const
+export type MayaClimberTeam = typeof MAYA_CLIMBER_TEAMS[number]
 
 /** Build a sub-texture via Pixi Rectangle frame (no PNG re-crop). */
 export function createClimberPoseTexture(
@@ -188,4 +168,28 @@ export function createClimberPoseTexture(
     source: sheet.source,
     frame: new Rectangle(frame.x, frame.y, frame.w, frame.h),
   })
+}
+
+/**
+ * Build asset alias for maya sprite: maya_climber_${pose}_${team}.
+ * Returns undefined if pose/team combo is unmapped.
+ */
+export function getMayaSpriteAlias(
+  pose: ClimberPose,
+  teamIndex: number,
+): PyramidFigureAssetAlias | undefined {
+  const team = MAYA_CLIMBER_TEAMS[teamIndex % MAYA_CLIMBER_TEAMS.length]
+  if (!team) return undefined
+
+  // Only idle, climb, cheer, final have maya sprites
+  if (pose !== "idle" && pose !== "climb" && pose !== "cheer" && pose !== "final") {
+    return undefined
+  }
+
+  // Map cheer/final to "celebrate" asset
+  const poseKey = pose === "cheer" || pose === "final" ? "celebrate" : pose
+  const alias = `maya_climber_${poseKey}_${team}` as PyramidFigureAssetAlias
+
+  // Verify alias exists
+  return alias in PYRAMID_FIGURE_ASSET_URLS ? alias : undefined
 }

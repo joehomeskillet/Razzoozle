@@ -2,7 +2,7 @@
  * Vite-resolved URLs for licensed Pyramid vendor PNG assets (Vecteezy
  * figures + glyphs + jungle/stone/clouds/fauna — see
  * packages/web/src/assets/experiences/pyramid/source/LICENSE-SOURCES.md)
- * plus new Maya climber sprite options (mayafig-3).
+ * plus new Maya climber team-colored sprites (mayafig-3, 12 variants).
  *
  * Paths are hashed by the bundler; never hard-code public absolute URLs.
  */
@@ -13,9 +13,18 @@ import glyphQuetzalcoatlSymbols01Url from "../../../assets/experiences/pyramid/s
 import figureClimberPose01Url from "../../../assets/experiences/pyramid/source/vendor/figures/climber-pose-01.png?url"
 import figureChiefDancer01Url from "../../../assets/experiences/pyramid/source/vendor/figures/chief-dancer-01.png?url"
 import figureRainDancer01Url from "../../../assets/experiences/pyramid/source/vendor/figures/rain-dancer-01.png?url"
-import mayaClimberIdleUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle.png?url"
-import mayaClimberClimbUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb.png?url"
-import mayaClimberCelebrateUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate.png?url"
+import mayaClimberIdleRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle-red.png?url"
+import mayaClimberIdleBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle-blue.png?url"
+import mayaClimberIdleGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle-green.png?url"
+import mayaClimberIdleYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle-yellow.png?url"
+import mayaClimberClimbRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb-red.png?url"
+import mayaClimberClimbBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb-blue.png?url"
+import mayaClimberClimbGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb-green.png?url"
+import mayaClimberClimbYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb-yellow.png?url"
+import mayaClimberCelebrateRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-red.png?url"
+import mayaClimberCelebrateBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-blue.png?url"
+import mayaClimberCelebrateGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-green.png?url"
+import mayaClimberCelebrateYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-yellow.png?url"
 import junglePalmTrees01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/palm-trees-01.png?url"
 import jungleBushes01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/bushes-01.png?url"
 import jungleTreesGrass01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/trees-grass-01.png?url"
@@ -38,9 +47,18 @@ export const PYRAMID_SCENE_ASSET_URLS = {
   figure_climber_pose_01: figureClimberPose01Url,
   figure_chief_dancer_01: figureChiefDancer01Url,
   figure_rain_dancer_01: figureRainDancer01Url,
-  maya_climber_idle: mayaClimberIdleUrl,
-  maya_climber_climb: mayaClimberClimbUrl,
-  maya_climber_celebrate: mayaClimberCelebrateUrl,
+  maya_climber_idle_red: mayaClimberIdleRedUrl,
+  maya_climber_idle_blue: mayaClimberIdleBlueUrl,
+  maya_climber_idle_green: mayaClimberIdleGreenUrl,
+  maya_climber_idle_yellow: mayaClimberIdleYellowUrl,
+  maya_climber_climb_red: mayaClimberClimbRedUrl,
+  maya_climber_climb_blue: mayaClimberClimbBlueUrl,
+  maya_climber_climb_green: mayaClimberClimbGreenUrl,
+  maya_climber_climb_yellow: mayaClimberClimbYellowUrl,
+  maya_climber_celebrate_red: mayaClimberCelebrateRedUrl,
+  maya_climber_celebrate_blue: mayaClimberCelebrateBlueUrl,
+  maya_climber_celebrate_green: mayaClimberCelebrateGreenUrl,
+  maya_climber_celebrate_yellow: mayaClimberCelebrateYellowUrl,
   jungle_palm_trees_01: junglePalmTrees01Url,
   jungle_bushes_01: jungleBushes01Url,
   jungle_trees_grass_01: jungleTreesGrass01Url,
