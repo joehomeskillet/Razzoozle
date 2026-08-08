@@ -61,6 +61,10 @@ pub mod player {
     pub const SET_AVATAR: &str = "player:setAvatar";
     pub const SELECT_TEAM: &str = "player:selectTeam";
     pub const SELECT_CONFIDENCE: &str = "player:selectConfidence";
+    /// `player:item:apply` — client-emit when the player taps an item button
+    /// (Skip / Push-Down). WP p0-add-items-skeleton. Server handler is a
+    /// stub (NO-OP); see `rust/server/src/socket/items.rs`.
+    pub const ITEM_APPLY: &str = "player:item:apply";
 }
 
 pub mod clock {

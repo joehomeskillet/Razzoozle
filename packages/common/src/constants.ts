@@ -55,6 +55,10 @@ export const EVENTS = {
     SET_AVATAR: "player:setAvatar",
     SELECT_TEAM: "player:selectTeam",
     SELECT_CONFIDENCE: "player:selectConfidence",
+    /** `player:item:apply` — client-emit when the player taps an item button
+     * (Skip / Push-Down). WP p0-add-items-skeleton. Server handler is a
+     * stub (NO-OP); see `rust/server/src/socket/items.rs`. */
+    ITEM_APPLY: "player:item:apply",
   },
   // Low-latency mode: UI-only clock sync (never a scoring input).
   CLOCK: {
