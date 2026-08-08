@@ -7,6 +7,13 @@
  * soft-edged falloff, shrink-and-fade over life, per-slot variation — and read
  * it back off the live Graphics objects, so they stay honest if the constants
  * are retuned.
+ *
+ * Hex-literal note: the production controller receives a `PyramidPalette` of
+ * numeric 0xRRGGBB values, normally resolved at runtime by
+ * `resolveThemeTokenColor` from CSS tokens. Vitest has no DOM/CSS, so the test
+ * supplies an explicit palette; the literals live in a single named fixture
+ * (`PYRAMID_TEST_PALETTE` below) so the rest of the file stays hex-free and
+ * the fixture is the one place to retune.
  */
 
 import { Container, Graphics } from "pixi.js"
@@ -15,7 +22,7 @@ import { describe, it, expect } from "vitest"
 import { createPyramidAtmosphere } from "../PyramidAtmosphereController"
 import type { PyramidPalette } from "../../pyramidPalette"
 
-const palette: PyramidPalette = {
+const PYRAMID_TEST_PALETTE: PyramidPalette = {
   sky: 0x1b2a4a,
   skyHorizon: 0x3d5a80,
   sun: 0xffd166,
@@ -39,11 +46,11 @@ function mount() {
     pyramid,
     glyphDecor: new Container(),
     jungleForeground: new Container(),
-    palette,
+    palette: PYRAMID_TEST_PALETTE,
     quality: "high",
     reducedMotion: false,
   })
-  return { atmosphere, pyramid }
+  return { atmosphere, pyramid, palette: PYRAMID_TEST_PALETTE }
 }
 
 const byLabelPrefix = (c: Container, prefix: string): Graphics[] =>
@@ -105,7 +112,7 @@ describe("pyramid torch embers (p1-pyr-3)", () => {
   })
 
   it("keeps every ember colour on a palette token", () => {
-    const { pyramid, atmosphere } = mount()
+    const { atmosphere, palette, pyramid } = mount()
     const allowed = new Set<number>([palette.torch, palette.gold, palette.sun])
 
     for (const g of byLabelPrefix(pyramid, "pyramid-torch-")) {
