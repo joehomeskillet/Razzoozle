@@ -71,7 +71,7 @@ import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
 import { getMayaMaskAlias, getMayaSpriteAlias, getMayaMaskedSpriteAlias } from "../assets/climber-figure-aliases"
 import type { ClimberPose } from "./climberSlots"
 import type { PyramidPalette } from "./pyramidPalette"
-import { TweenController, EASING } from "../../features/motion/TweenController"
+import { TweenController, EASING } from "@razzoozle/web/features/motion/TweenController"
 
 /** On-screen figure height, head top to feet baseline (Design §5). */
 const FIGURE_DISPLAY_HEIGHT = 68
