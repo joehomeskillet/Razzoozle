@@ -239,8 +239,8 @@ export interface ClimberViewOptions {
    */
   teamIndex?: number
   /**
-   * Render mode for the figure. Defaults to 'sprite' (mayafig-3 production).
-   * 'mask' selects the pose-independent team mask path (mayamask-1).
+   * Render mode for the figure. Defaults to 'mask' (mayamask-1 production).
+   * 'sprite' selects the pose-dependent whole-body sprite path (mayafig-3).
    * 'masked' selects the pose-dependent masked sprite path (mayamask-2).
    * 'vector' forces the closed-shape fallback regardless of available sheets.
    */
@@ -278,7 +278,7 @@ export class ClimberView {
     this.symbolGlyph = options.teamSymbol
     this.sheets = options.sheets
     this.teamIndex = options.teamIndex
-    this.figureMode = options.figureMode ?? "sprite"
+    this.figureMode = options.figureMode ?? "mask"
 
     this.root = new Container()
     this.root.label = "climber-view"

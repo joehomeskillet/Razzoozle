@@ -55,8 +55,8 @@ function readPhase(): string {
 
 /**
  * `&figure=vector|sprite|mask|masked` selects the climber figure render mode.
- * Defaults to 'sprite' (mayafig-3 whole-body team-colored sprite). Unknown
- * values fall back to 'sprite' rather than throwing — preview is a permissive
+ * Defaults to 'mask' (mayamask-1 pose-independent team mask). Unknown
+ * values fall back to 'mask' rather than throwing — preview is a permissive
  * visual acceptance harness.
  * - 'sprite': mayafig-3 (whole-body team-colored sprites, pose+team)
  * - 'mask': mayamask-1 (pose-independent team masks, team only)
@@ -67,9 +67,9 @@ function readFigureMode(): "vector" | "sprite" | "mask" | "masked" {
   try {
     const raw = new URLSearchParams(location.search).get("figure")
     if (raw === "vector" || raw === "sprite" || raw === "mask" || raw === "masked") return raw
-    return "sprite"
+    return "mask"
   } catch {
-    return "sprite"
+    return "mask"
   }
 }
 
