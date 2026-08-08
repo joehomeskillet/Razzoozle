@@ -28,7 +28,7 @@
 import { expect, type Page } from "@playwright/test"
 import quizFixture from "../fixtures/all-types-quiz.json" with { type: "json" }
 
-const E2E_USER = process.env.E2E_USER ?? "admin"
+const E2E_USER = process.env.E2E_USER ?? "e2e-runner"
 const QUIZ_SUBJECT = "E2E All Types"
 
 export async function managerLogin(host: Page) {
@@ -127,6 +127,12 @@ export async function startQuizAndReadPin(host: Page): Promise<string> {
   const panel = host.getByTestId("play-options-panel")
   if (await panel.isVisible().catch(() => false)) {
     await host.keyboard.press("Escape")
+    // mgr-1: Escape with changed options opens a discard-warning dialog —
+    // "Übernehmen" (Apply) button must be clicked to keep the mode set.
+    const applyBtn = host.getByRole("button", { name: /Übernehmen|Apply/ })
+    if (await applyBtn.isVisible().catch(() => false)) {
+      await applyBtn.click()
+    }
     await panel.waitFor({ state: "hidden", timeout: 10_000 })
   }
   await host.getByTestId("quizz-start-btn").click()
