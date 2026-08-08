@@ -31,11 +31,11 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
     return <FlowerBattleDisplay data={data} />
   }
 
-  if (data.mode === "deepSea") {
+  if (data.mode === "deepSeaEscape") {
     return <DeepSeaDisplay data={data} />
   }
 
-  if (data.mode === "pyramid") {
+  if (data.mode === "pyramidClimb") {
     return <PyramidDisplay data={data} />
   }
 
