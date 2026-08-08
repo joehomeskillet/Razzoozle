@@ -29,9 +29,11 @@ import {
   CLOUD_COUNTS,
   FALLING_LEAF_COUNTS,
   GLYPH_PULSE_COUNTS,
+  INSECTS_COUNTS,
   TORCH_GLOW_COUNTS,
 } from "./pyramid-atmosphere.constants"
 import { createBirdsController } from "./pyramid-birds.controller"
+import { createInsectsController } from "./pyramid-insects.controller"
 
 const DELTA_CLAMP = 50
 const STAGE = { width: 1920, height: 1080 } as const
@@ -453,6 +455,7 @@ export interface BoundPyramidAtmosphere extends ExperienceAtmosphere {
   getCloudCount(): number
   getGlyphPulseCount(): number
   getBirdsCount(): number
+  getInsectsCount(): number
 }
 
 function noopFacade(): BoundPyramidAtmosphere {
@@ -465,6 +468,7 @@ function noopFacade(): BoundPyramidAtmosphere {
     getCloudCount: () => 0,
     getGlyphPulseCount: () => 0,
     getBirdsCount: () => 0,
+    getInsectsCount: () => 0,
   }
 }
 
@@ -493,6 +497,7 @@ export function createPyramidAtmosphere(
     random,
   })
   const birds = createBirdsController({ ...shared, container: options.sky })
+  const insects = createInsectsController({ ...shared, container: options.sky })
 
   let destroyed = false
   function update(deltaMs: number): void {
@@ -503,6 +508,7 @@ export function createPyramidAtmosphere(
     clouds.update(dt)
     glyphs.update(dt)
     birds.update(dt)
+    insects.update(dt)
   }
   function destroy(): void {
     if (destroyed) return
@@ -512,6 +518,7 @@ export function createPyramidAtmosphere(
     clouds.destroy()
     glyphs.destroy()
     birds.destroy()
+    insects.destroy()
   }
 
   return {
@@ -522,5 +529,6 @@ export function createPyramidAtmosphere(
     getCloudCount: () => CLOUD_COUNTS[options.quality],
     getGlyphPulseCount: () => GLYPH_PULSE_COUNTS[options.quality],
     getBirdsCount: () => BIRDS_COUNTS[options.quality],
+    getInsectsCount: () => INSECTS_COUNTS[options.quality],
   }
 }
