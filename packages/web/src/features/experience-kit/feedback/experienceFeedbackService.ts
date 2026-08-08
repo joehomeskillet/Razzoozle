@@ -81,6 +81,9 @@ const lastFiredTime = new Map<ExperienceFeedbackCue, number>()
 // Cached Audio objects keyed by slot, preloaded on first use.
 const audioCache = new Map<SoundSlot, HTMLAudioElement | null>()
 
+// Track whether audio unlock gesture has been performed (to bypass autoplay policy).
+let audioUnlocked = false
+
 export interface FireFeedbackOptions {
   // Force bypass deduplication for this cue (useful for guaranteed feedback).
   bypassDedup?: boolean
@@ -109,6 +112,24 @@ export const fireFeedback = (cue: ExperienceFeedbackCue, opts?: FireFeedbackOpti
 
   // Fire haptic (independently gated by haptics-enabled toggle).
   haptic()
+}
+
+// Perform audio unlock on first user gesture (click, keydown, etc.)
+// This bypasses the autoplay policy by preloading and playing silence.
+export const unlockAudio = () => {
+  if (audioUnlocked) {
+    return
+  }
+
+  audioUnlocked = true
+
+  // Preload all sound slots once to warm up audio context.
+  const slots: SoundSlot[] = Object.keys(CUE_MAP).map((cue) => CUE_MAP[cue as ExperienceFeedbackCue].soundSlot)
+  const uniqueSlots = Array.from(new Set(slots))
+
+  uniqueSlots.forEach((slot) => {
+    playAudio(slot)
+  })
 }
 
 // Play audio from the sound slot. Falls back to SOUND_DEFAULTS if theme override
@@ -144,10 +165,11 @@ const playAudio = (slot: SoundSlot) => {
     return
   }
 
-  // Play: reset time and fire, swallowing autoplay + 404 rejections.
+  // Play: reset time and fire, with error logging for diagnosis.
   audio.currentTime = 0
-  void audio.play().catch(() => {
-    // Ignore: asset may 404, browser may block autoplay, etc.
+  void audio.play().catch((err) => {
+    // Log error for diagnosis (autoplay policy, 404, NotAllowedError, etc.)
+    console.warn(`[audio] play rejected for slot="${slot}"`, err?.name, err?.message)
   })
 }
 
@@ -155,4 +177,5 @@ const playAudio = (slot: SoundSlot) => {
 export const __clearCache__ = () => {
   lastFiredTime.clear()
   audioCache.clear()
+  audioUnlocked = false
 }

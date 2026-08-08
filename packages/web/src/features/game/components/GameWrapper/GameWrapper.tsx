@@ -12,6 +12,7 @@ import GameControlPanel from "./GameControlPanel"
 import LowLatencyHealth from "@razzoozle/web/features/game/components/LowLatencyHealth"
 import { getLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatencyPref"
 import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
+import { useAudioUnlock } from "@razzoozle/web/features/game/hooks/useAudioUnlock"
 import {
   useEvent,
   useSocket,
@@ -110,6 +111,9 @@ const GameWrapper = ({
   const [isDisabled, setIsDisabled] = useState(false)
   const [autoOn, setAutoOn] = useState(false)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Unlock audio on first user gesture (bypass browser autoplay policy)
+  useAudioUnlock()
 
   const toggleAuto = () => {
     const nextAuto = !autoOn
