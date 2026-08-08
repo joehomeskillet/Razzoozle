@@ -3,13 +3,21 @@
 **Worktree:** `/nvmetank1/projects/Razzoozle/source/.claude/worktrees/claude-session-handoff-20260808`
 **Branch:** `docs/claude-session-handoff-20260808` (abgeleitet von `origin/main` @ `25c4f9967`)
 **Empfänger:** Folge-Session Claude Code (Orchestrator, kein Schreiber)
-**Owner:** Raz (Haupttree live, dirty Dateien siehe §3)
+**Owner:** Raz (Haupttree mit owner-geschützten Dirty-Dateien, siehe §3)
 **Schreiber:** Codex-Vorgänger-Session (MiniMax-M3 + AGY + Cursor + DashScope Kimi + freie Lanes)
 **Stand:** 2026-08-08
 
-Dieses Dokument ist die alleinige Fortsetzungs-Quelle für die nächste Claude-Code-Session. Es ist **selbstständig lauffähig** — die Bootstrap-Sequenz am Ende (§10) deckt alle Schritte ab, die der Owner sonst mündlich geben würde.
+Dieses Dokument ist das kanonische Fortsetzungs-Runbook **nur zusammen mit** der
+host-lokalen `AGENTS.md`, der Owner-freigegebenen P1-7-Spec und
+`docs/handoff/LESSONS-lanes.md`. Es ist keine alleinige Source-of-Truth. Die
+Bootstrap-Sequenz in §10 verbindet diese Pflichtquellen und benennt ihre
+Priorität.
 
-> Hinweis Owner: Ignorierte AI/Orchestration-Files (CLAUDE.md, AGENTS.md, GEMINI.md) sind am Repo-Root gegited. In frischen Worktrees fehlen sie, deshalb unten Worktree-First-Symlink-Hinweis.
+> Hinweis: AI-/Orchestration-Dateien (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) sind
+> am Repo-Root git-ignoriert. Die verbindliche host-lokale Datei
+> `/nvmetank1/projects/Razzoozle/source/AGENTS.md` kann deshalb von einer Kopie in
+> einem frischen Worktree abweichen. Immer die host-lokale Fassung lesen; keine
+> Worktree-Kopie als Ersatz autorisieren.
 
 ---
 
@@ -19,15 +27,15 @@ Dieses Dokument ist die alleinige Fortsetzungs-Quelle für die nächste Claude-C
 
 | Gegenstand | Wert |
 |---|---|
-| `main` HEAD (lokal + origin) | `25c4f99678cf1af5fe52f367fb6224cd1253cbb8` |
-| `origin/main` HEAD | `25c4f99678cf1af5fe52f367fb6224cd1253cbb8` |
+| `main` HEAD (lokal, im Audit geprüft) | `25c4f99678cf1af5fe52f367fb6224cd1253cbb8` |
+| lokaler Tracking-Stand `origin/main` | `25c4f99678cf1af5fe52f367fb6224cd1253cbb8` (kein Fetch/Remote-Check im Handoff-Audit) |
 | Session-Beginn (Baseline) | `30815a918b4f8258a5079a40925d42e29d1223a1` |
 | Handoff-Worktree-Branch | `docs/claude-session-handoff-20260808` |
 | P1-7-Design-Branch | `docs/p17-climber-glow-design` |
 | P1-7-Design-Worktree | `/nvmetank1/projects/Razzoozle/source/.claude/worktrees/p17-climber-glow-design` |
 | P1-7-Design-Commit | `940357c681cd9457d117231551d9fbdbaa2765be` |
 
-### 1.2 Commit-Sequenz `main` zwischen Baseline und HEAD (vollständig, vom Owner geliefert)
+### 1.2 Commit-Sequenz `main` zwischen Baseline und HEAD (vom Orchestrator live gegen Git geprüft)
 
 ```
 c4fa52e177ef23130699d3e8b420fe02532bb053 feat: P2-6 Climber pose tweens with animation support
@@ -46,19 +54,34 @@ ff71a178151f512b6af56762b2ad09d68740b3dc merge: sync main into feat/p26-tween
 
 ### 1.3 Tatsachen-Klassifikation
 
-Die Liste in 1.2 ist **Source-of-Truth**, vom Owner verifiziert. Andere Behauptungen in §2/§4/§5 tragen eine Markierung:
+Die Liste in §1.2 ist ein aktueller struktureller Git-Fakt. Andere Aussagen
+tragen eine Markierung:
 
-- **[F]** Session-Fakt, im Handoff-Worktree reproduzierbar (`git show`, `git log`).
-- **[S]** Snapshot zum Zeitpunkt der Session — vor Verwendung frisch prüfen (`mmx quota show`, `claude-quota-healthmap`, `git status`).
+- **[F]** Aktueller struktureller Fakt, vom Orchestrator live gegen Git geprüft.
+- **[H]** Historische Session-Evidenz aus Abschlussberichten/Gitea; im
+  Handoff-Audit nicht frisch erneut ausgeführt oder remote geprüft.
+- **[S]** Snapshot zum Zeitpunkt der Session — vor Verwendung frisch prüfen
+  (`rtk proxy mmx quota show --non-interactive --quiet --output json`,
+  `rtk proxy claude-quota-healthmap`, `rtk proxy git status --short --branch`).
+
+Aktuelle strukturelle Fakten für `30815a918..25c4f9967`:
+
+- **12 Commits**, **12 geänderte Dateien**, **1893 Insertionen**, **404 Deletionen**.
+- `rtk proxy git diff --check 30815a918..25c4f9967` → Exit `0`.
+- Die Session-Berichte nennen `25c4f9967` als gemergt und gepusht. Diese
+  Push-Aussage bleibt **[H]**; der Audit hat weder gefetcht noch den Remote-/Live-
+  Zustand geprüft.
 
 ---
 
 ## 2. Erledigte Session-Arbeit (Pyramid-Polish-Welle 1)
 
-### 2.1 Methodik [F]
+### 2.1 Historische Methodik [H]
 
 - Unterbrochene Vor-Claude-Code-Arbeit **rekonstruiert**, nicht auf stale „Done-Boards" vertraut.
-- Gitea-Workpackages #1338 und #1339 angelegt, gemeldet, zurückgelesen, geschlossen.
+- Gitea-Workpackages #1338 und #1339 wurden laut Session-Berichten angelegt,
+  gemeldet, zurückgelesen und geschlossen. Das wurde im Handoff-Audit nicht
+  frisch über Gitea geprüft.
 - **Lane-Reihenfolge vom Owner:** MiniMax → AGY → Cursor → dann Fallbacks (DashScope Kimi, freie Provider). Erste Läufe von MiniMax/AGY/Cursor blieben ohne verifizierbares Ergebnis; das ist **kein Code-Fehler**, sondern transienter/Quota-Ausfall — die späteren Fallback-Lanes lieferten die Beweise.
 - Konsequenz: **niemals** „Provider hat nicht geliefert" als Grund für fehlende Commits werten; jeder Lauf hat seinen eigenen Beweis-Pfad (Commit-SHA + Gate-Output).
 
@@ -74,8 +97,10 @@ Behobene Defekte:
 - Falsche Z-Order (Staub unter/über falschem Layer).
 - Falsch-positive Tests (Assertion gegen toten State).
 
-Nach dem Fix messen Tests **Bounds, Cycles, Alpha-Envelopes, obere Motion-Limits**.
-Visueller Beleg: `17781 / 18096` Pixel pro 500 ms ändern sich auf dem Ground-Crop, das sind `6.74 % / 6.85 %` (Vorher: `17 / 20` — fast tot).
+Die Session ergänzte Tests für **Bounds, Cycles, Alpha-Envelopes und obere
+Motion-Limits**. Historischer visueller Beleg **[H]**: `17781 / 18096` Pixel pro
+500 ms änderten sich auf dem Ground-Crop, `6.74 % / 6.85 %` (vorher:
+`17 / 20` — fast tot). Dieser Browser-Beleg wurde im Audit nicht neu erzeugt.
 
 ### 2.3 P2-6 Climber-Pose-Tweens [F]
 
@@ -94,7 +119,7 @@ Implementiert:
 
 Merge-Konflikte **proportional erhalten** (Position-Math, Pickup-Lifecycle, `reducedMotion`-Propagation, Ticker-Order).
 
-### 2.4 Endgültige Evidenz [F]
+### 2.4 Historische Session-Evidenz [H] — nicht im Handoff-Audit neu gelaufen
 
 | Metrik | Wert |
 |---|---|
@@ -107,11 +132,17 @@ Merge-Konflikte **proportional erhalten** (Position-Math, Pickup-Lifecycle, `red
 | R20 DPR2 Crop-Diff | `46206` Pixel, `3.82 %` |
 | Gitleaks (9 Commits) | keine Secrets |
 
+Diese Totals, Token-/Test-/FPS-/Gitleaks-Verdicts und die Gitea-Zustände stammen
+aus den Session-Abschlussberichten. Sie sind nützliche historische Baseline,
+aber kein frischer Gate-Nachweis für die nächste Änderung. Die Folge-Session
+muss ihre eigenen Kommandos, Roh-Ausgaben und Exit-Codes berichten.
+
 **Globales Web-`tsc`:** nur **vorher existierende**, nicht zusammenhängende Diagnostics in **DeepSea, Items, Wire** bleiben rot. **Keine** berührte Ground- oder P2-6-Datei erscheint in der Diagnose-Liste. Das ist **Baseline**, nicht „global green" — bitte nicht als „alles grün" verkaufen.
 
 ### 2.5 Scope-Tabelle: 12 exakte Pfade [F]
 
-Diff `30815a918..25c4f9967 --name-only`:
+Diff `30815a918..25c4f9967 --name-only` (Gesamtstatistik: 12 Commits,
+12 Dateien, `+1893/-404`; `git diff --check` Exit `0`):
 
 | # | Pfad |
 |---|---|
@@ -141,11 +172,15 @@ Aktueller `git status --short --branch` des **Haupt-Trees** (Owner-Pflicht, dies
 ?? docs/handoff/GROK-DONE-BOARD.md
 ```
 
-Plus vier temporäre Root-PNGs (`p17-mask-{1600x900,375x667,390x844,440x956}.png`) aus dieser Codex-Session — der **Orchestrator entfernt sie vor finaler Übergabe**, nicht diese Session.
+Der Orchestrator hat die vier Codex-eigenen `p17-mask-*.png` exakt in den
+Papierkorb verschoben; die Bereinigung ist recoverable abgeschlossen. Die
+Folge-Session führt nur `git status --short --branch` frisch aus. Owner-
+geschützt und zu erhalten sind `.claude/state/HANDOFF.md`, `AGENTS.md`,
+`CLAUDE.md` und `docs/handoff/GROK-DONE-BOARD.md`.
 
-### 3.1 Erwartete finale Dirty-Liste
+### 3.1 Owner-geschützte Dirty-Liste nach der Orchestrator-Bereinigung
 
-Nach Owner-Bereinigung (Root-PNGs weg) **muss** der Haupt-Tree exakt diese vier Einträge zeigen:
+Zum Audit-Abschluss zeigte der Haupt-Tree diese vier Einträge:
 
 ```
  M .claude/state/HANDOFF.md
@@ -156,12 +191,11 @@ Nach Owner-Bereinigung (Root-PNGs weg) **muss** der Haupt-Tree exakt diese vier 
 
 **Achtung — keine Annahmen:** die nächste Session muss `git status` neu ausführen, statt dieser Liste zu vertrauen. Wenn der Owner etwas geändert hat, ist das sein Recht.
 
-### 3.2 Handoff-Worktree (dieser Branch)
+### 3.2 Handoff-Worktree (Review-Branch)
 
-```
-## docs/claude-session-handoff-20260808...origin/main
-nothing to commit, working tree clean
-```
+`docs/claude-session-handoff-20260808` ist ein Review-Branch. Sein Ahead-/Dirty-
+Stand wird vor Review und Merge frisch geprüft; die veröffentlichte, lesbare
+Fassung liegt erst nach dem Orchestrator-Merge unter dem Main-Pfad aus §9.3.
 
 **Verboten** in diesem Worktree:
 
@@ -172,11 +206,36 @@ nothing to commit, working tree clean
 
 ---
 
-## 4. Aktuell offene visuelle Arbeit — P1-7 Glow
+## 4. Aktuell offene visuelle Arbeit — Masked-Production zuerst, dann P1-7
+
+### 4.0 Top-Priorität: voller Maya-Climber mit Maske [Owner-Direktive]
+
+Die Produktion zeigt aktuell nur die freistehenden Masken
+(`figureMode = "mask"`). Der Owner verlangt stattdessen vollständige Maya-
+Climber, die die Team-Maske tragen (`figureMode = "masked"`). Dieser Bug steht
+**vor P1-7**.
+
+Die Folge-Session muss:
+
+1. die Asset-Hydration aller **12 masked textures** live gegen Loader, Alias-
+   Übersetzung und Renderpfad prüfen;
+2. den Produktions-/Defaultpfad selektiv auf `masked` umstellen;
+3. die Preview-Modi `vector`, `sprite` und `mask` unverändert auswählbar und
+   funktionsfähig erhalten;
+4. vor jedem betroffenen Symbol frische GitNexus-Impacts ausführen und nach dem
+   Diff `gitnexus_detect_changes` prüfen;
+5. fokussierte Tests plus Mask/Masked/Vector/Sprite-Visual-Gates in allen
+   Pflicht-Viewports liefern.
+
+Datei-Ownership wird erst nach Impact-/Kontextanalyse festgelegt. Keine
+gleichzeitigen Writer in gemeinsam berührten Render-/Loader-Dateien.
 
 ### 4.1 Root Cause [F]
 
-`ClimberView.redrawAura()` nutzt `teamTint`. Das rote Team zeigt einen **roten harten Ring**. Es ist **kein Debug-HitArea**. Vor jeder Code-Änderung am Konstruktor, `updateTweens`/`updateAura`, `updateCheer`, `resetTransientFx`: **frischen `gitnexus_impact`-Lauf** machen.
+`ClimberView.redrawAura()` nutzt `teamTint`. Das rote Team zeigt bestätigt einen
+**roten harten Ring**. Es ist **kein Debug-HitArea**. Vor jeder Code-Änderung am
+Konstruktor, `updateTweens`/`updateAura`, `updateCheer`, `resetTransientFx`:
+**frischen `gitnexus_impact`-Lauf** machen.
 
 GitNexus-Stand der Spec-Phase (vor Produktion-Code veraltet, neu messen):
 
@@ -216,11 +275,16 @@ Eine andere Lane (nicht MiniMax-Autor) hat die Spec gelesen und **interne Motion
 | Punkt | Ergänzung in Spec |
 |---|---|
 | Per-Frame-Update | `updateAura(nowMs)` wird **explizit von `updateTweens` aufgerufen** (sonst steht die Aura). |
-| Normaler Glow (`lastRatio` gesetzt, kein Cheer) | Alpha atmet mit `0.5 Hz`, **Rotation = 0**, **Scale = 1**, **Glint statisch oben**. |
-| Cheer-Zustand | zusätzlich Rotation und Scale-Pulse, Glint wandert mit. |
-| Reduced Motion | `alpha = 1`, `rotation = 0`, `scale = 1`, Glint auf Winkel 0. |
-| `redrawAura` | baut **nur** Geometrie, zeichnet **nicht** jeden Frame neu. |
-| Cheer → Idle mit `lastRatio` persistent | Aura atmet weiter, Glint/Rotation/Scale werden auf neutral zurückgesetzt. |
+| `redrawAura()` | Baut die drei Strokes und den Glint **einmal**. Der Glint wird in lokalen Koordinaten fest oben auf dem Umfang gezeichnet. Geometrie wird nie pro Frame neu aufgebaut. |
+| Normaler Glow (`lastRatio` gesetzt, kein Cheer) | Container-Alpha atmet mit `0.5 Hz`; **Rotation = 0**, **Scale = 1**, Glint bleibt statisch oben. |
+| Cheer-Zustand | `updateAura()` rotiert ausschließlich hier den Aura-Parent und pulsiert dessen Scale. Weil der Glint lokal fest oben liegt, wandert er durch die Parent-Rotation genau einmal — keine doppelte Winkelanwendung in `redrawAura()`. |
+| Reduced Motion / dynamischer Toggle mitten im Cheer | Sofortiger Snap auf Alpha-Multiplikator `1`, `rotation = 0`, `scale = 1`; keine Restphase und kein veralteter Cheer-Frame. Die Stroke-Basisalphas erhalten weiterhin das Compositing-Ziel von ungefähr `0.38`. |
+| Cheer → Idle mit persistentem `lastRatio` | Rotation/Scale sofort neutralisieren; normaler `0.5 Hz`-Alpha-Breath läuft weiter. Ohne `lastRatio` wird die Aura verborgen. |
+
+Der Intensitätsfaktor `f` wird beim Geometrie-/State-Redraw in die Stroke-
+Basisalphas eingerechnet. Das per Frame animierte Parent-Alpha ist nur der
+Breath-/Cheer-Multiplikator. So bleibt das Vollkraft-Compositing-Ziel von
+ungefähr `0.38` erhalten und Pixi-Graphics wird nicht pro Frame retesselliert.
 
 **Owner-Review** der korrigierten Spec **vor** jeder Code-Zeile. **Kein** P1-7-Produktion-Code existiert aktuell.
 
@@ -230,10 +294,11 @@ Eine andere Lane (nicht MiniMax-Autor) hat die Spec gelesen und **interne Motion
 
 | # | Backlog-Eintrag | Status / Hinweis |
 |---|---|---|
-| 1 | **P1-7 Glow (leuchtender Climber-Ring)** | Owner-Wahl als Nächstes. Spec-Korrektur (siehe §4.5) zuerst, dann Owner-Approval, dann MiniMax-Implementation im frischen Worktree + Spark-Test-Review. |
-| 2 | **Proportionales Klettern — Korrektheit offen** | `calculate_proportional_step` leitet Progress aus `score / MAX_POINTS` ab, aber Scoring hat Speed-/Streak-/Bonus-Multiplikatoren. `PyramidScene.position` nutzt `proportionalStep`, einige Transitions/Persistenz-Pfade nutzen noch `team.step`. Stale Branch/Commit `c59670e7d` ist **nicht** auf main; adaptieren, nicht wholesale cherry-picken. |
-| 3 | **Deep-Sea-Finale — Streak/Spark-Geometrie** | Winziger Polish-Fix. Stale Commit `27d138c70` existiert off main, adaptieren selektiv. |
-| 4 | **P1-5 Items (Gameplay-Epic)** | **Kein** Polish-Microfix. Client konsumiert/emittiert lokal ohne Target; Rust-Items-Handler ist no-op Stub; Pickup-Texture/Grant-Pfad unvollständig. Entweder end-to-end liefern oder Fake-Controls separat-freigegeben verstecken. |
+| 1 | **Masked-Production-Bug** | Produktion zeigt `mask`; Owner verlangt vollständige `masked`-Climber. Alle 12 Texturen hydratisieren/verifizieren und Default selektiv umstellen, ohne `vector`/`sprite`/`mask`-Previews zu brechen (§4.0). |
+| 2 | **P1-7 Glow (leuchtender Climber-Ring)** | Spec-Korrektur (§4.5) → Owner-Approval → Spark/fähige Ersatzlane schreibt fokussierte RED-Tests → Orchestrator verifiziert und integriert Test-Commit → MiniMax ändert nur `ClimberView.ts` → unabhängiger Free-Reviewer → Findings durch einen weiteren Agenten. |
+| 3 | **Proportionales Klettern — Korrektheit offen** | `calculate_proportional_step` leitet Progress aus `score / MAX_POINTS` ab, aber Scoring hat Speed-/Streak-/Bonus-Multiplikatoren. `PyramidScene.position` nutzt `proportionalStep`, einige Transitions/Persistenz-Pfade nutzen noch `team.step`. Stale Branch/Commit `c59670e7d` ist **nicht** auf main; adaptieren, nicht wholesale cherry-picken. |
+| 4 | **Deep-Sea-Finale — Streak/Spark-Geometrie** | Winziger Polish-Fix. Stale Commit `27d138c70` existiert off main, adaptieren selektiv. |
+| 5 | **P1-5 Items (Gameplay-Epic)** | **Kein** Polish-Microfix. Client konsumiert/emittiert lokal ohne Target; Rust-Items-Handler ist no-op Stub; Pickup-Texture/Grant-Pfad unvollständig. Entweder end-to-end liefern oder Fake-Controls separat-freigegeben verstecken. |
 
 ### 5.1 Stale-Handling-Regel [F]
 
@@ -242,7 +307,8 @@ Stale-Branches/-Commits (`3069f5251`, `c59670e7d`, `27d138c70`) **niemals wholes
 1. Diff gegen main inspizieren.
 2. Design-Absicht identifizieren.
 3. Selektiv in den aktuellen Stand reapplizieren — pro Datei **eine** Basis-Fassung wählen (LESSONS R28).
-4. Vor jedem Push `vitest` der betroffenen Suite.
+4. Vor jedem Push die betroffene Vitest-Suite über `rtk proxy` ausführen und
+   Roh-Ausgabe plus Exit-Code sichern.
 
 ---
 
@@ -255,7 +321,7 @@ Stand Session-Ende: **99 %** aktuelles Intervall, **78 %** wöchentlich.
 Re-Check vor jedem Dispatch:
 
 ```bash
-mmx quota show
+rtk proxy mmx quota show --non-interactive --quiet --output json
 ```
 
 ### 6.2 Eingebettete Remote-Credentials — harte Verbote [F]
@@ -263,24 +329,39 @@ mmx quota show
 - **Niemals** `git remote -v` ausführen. Das Output enthält eine **eingebettete Remote-Credential** (siehe AGENTS.md §Gotchas und LESSONS-lanes §6 zur Mirror-Trennung).
 - **Niemals** Codex-Rollout/Session-Metadaten lesen — enthalten dieselbe Credential.
 - **Niemals** eine Credential ausgeben — auch nicht redigiert.
-- **Warnung an Owner:** die Credential wurde in einer früheren Sitzung versehentlich exponiert. **Owner muss sie rotieren**, bevor weitere Sessions laufen.
+- **Warnung an Owner:** die Credential wurde in einer früheren Sitzung
+  versehentlich exponiert. **Owner muss sie vor der nächsten privilegierten
+  Remote-Nutzung bzw. vor dem nächsten Push rotieren.**
 
 ### 6.3 Healthmap-Snapshots [S, frisch prüfen]
 
 | Lane | Letzter Stand | Hinweis |
 |---|---|---|
-| `claude-quota-healthmap` | `codex/Plus = false`, `AGY = false`, `Cursor = false` | **Schnell prüfen** vor jedem Fanout — Werte ändern sich täglich. |
+| `claude-quota-healthmap` | `codex/Plus = false`, `AGY = false`, `Cursor = false` | **Frisch prüfen** vor jedem Fanout — AGY/Cursor nur bei aktuellem `true`. |
 | Spark (`gpt-5.3-codex-spark`) | **separater Subscription-Bucket** | **Niemals** aus generischer Codex-Health ableiten. Vor Nutzung **eigene Mini-Probe** (siehe §7.2). |
-| MiniMax-M3 | siehe §6.1 | via `mmx quota show`. |
+| MiniMax-M3 | siehe §6.1 | via `rtk proxy mmx quota show --non-interactive --quiet --output json`. |
 
-### 6.4 Empfohlene Free-Lane-Rollen [S, vor Dispatch re-prüfen]
+### 6.4 Free-Lane-Snapshot und Rollen [S, vor Dispatch frisch proben]
 
-Aktuell gesunde Free-Lanes (jede eigene Mini-Probe, sofort Cross-Provider-Fallback):
+Zum Session-Ende waren folgende **Provider-Familien** gesund: Alibaba intl,
+Cerebras, DashScope, DeepSeek, Fireworks, Groq, HuggingFace, InternLM,
+Kilo-Free, Mistral, Nebius, NVIDIA, OpenRouter, OpenTyphoon, OVH anon,
+PublicAI, SiliconFlow, Zhipu sowie lokale/`none`-Lanes. Das ist nur ein Snapshot,
+kein Dispatch-Versprechen.
 
-- **Read-Only Code-Review / Acceptance Review:** Groq, Cerebras, NVIDIA, Qwen
-- **Gebundene Write-WPs (über `agent-dispatch` + isolierte Worktrees):** Mistral, Nebius, Zhipu, OpenRouter oder lokales OpenVINO
-- **Niemals** erschöpften Provider erneut nutzen.
-- **Niemals** proprietären Code an untrusted-markierte Lanes senden.
+- Vor Nutzung jede Provider-Familie mit ihrer aktuellen Vertrags-/Health-Probe
+  prüfen. AGY und Cursor nur einplanen, wenn die frische Healthmap `true` meldet.
+- Wenn nützlich, **6–10 disjunkte Micro-WPs/Reviews aus unterschiedlichen
+  Provider-Familien** parallelisieren. Rollen aufteilen: strukturelle Prüfung,
+  Fakten-/Source-Check, CLI-Vertrag, Security, State-Machine, Visual/a11y,
+  Performance, Tests und finaler Diff-Review.
+- Keine zwei Lanes bearbeiten oder prüfen dasselbe Paket ohne unterschiedlichen,
+  ausdrücklich benannten Review-Lens. Keine doppelte Arbeit und keine
+  gleichzeitigen Shared-File-Writer.
+- Eine Provider-Störung stoppt nie die Mission. Andere Lanes folgen ihrem
+  eigenen dokumentierten Retry-Vertrag; erschöpfte Provider nicht hämmern.
+- Proprietären Code niemals an `untrusted`-markierte Lanes senden. Für solche
+  Lanes nur öffentliche oder vollständig abstrahierte Fragestellungen verwenden.
 
 ---
 
@@ -288,16 +369,23 @@ Aktuell gesunde Free-Lanes (jede eigene Mini-Probe, sofort Cross-Provider-Fallba
 
 ### 7.1 Kernrollen [F]
 
-- **MiniMax-M3:** Core-Implementation-Lane (Schreiben, TDD, Code-Edits in eigener Worktree-Branche).
-- **ChatGPT Spark (`gpt-5.3-codex-spark`):** Test-/Fix-/Review-Lane. **Separate Subscription**, nicht Plus.
-- **Claude Code:** **nur Orchestrator**, kein Self-Writing. Decompose über `claude-workpackage`, Quota-Check vor Dispatch, Worktree pro Writer, **nur Orchestrator merged**, unabhängige Regates, Review-Fixes durch **anderen** Agent als Autor.
+- **MiniMax-M3:** eine klar begrenzte Implementation-Lane in eigenem Worktree.
+- **AGY Gemini 3.6 Flash:** zweite Programmier-Lane für ein dateidisjunktes
+  Implementierungs-WP oder einen späteren Review-Fix, nur bei frischem Health-
+  PASS. Nie parallel auf einer MiniMax-/Spark-Datei.
+- **ChatGPT Spark (`gpt-5.3-codex-spark`):** fokussierte RED-Test-Lane;
+  **separate Subscription**, nicht Plus.
+- **Claude Code:** **nur Orchestrator**, kein Self-Writing. Decompose über
+  `rtk proxy claude-workpackage`, Quota-Check vor Dispatch, Worktree pro Writer,
+  **nur Orchestrator merged**, unabhängige Regates, Review-Fixes durch
+  **anderen** Agent als Autor.
 
 ### 7.2 Exakte sichere Spark-Invocation [F]
 
 Aus `/root/.claude/agents/codex-gpt5-spark.md`:
 
 ```bash
-claude-sandbox --profile agent-handler -- \
+rtk proxy claude-sandbox --profile agent-handler -- \
   codex exec -m gpt-5.3-codex-spark \
     --dangerously-bypass-approvals-and-sandbox \
     --cd <worktree> "<prompt>"
@@ -309,22 +397,64 @@ claude-sandbox --profile agent-handler -- \
 - **Niemals** `--ask-for-approval` (existiert nur im interaktiven Modus).
 - `--dangerously-bypass-approvals-and-sandbox` **muss** gesetzt sein — das ist genau der extern-sandboxed Fall.
 
+Exakte AGY-Invocation bei frischem Health-PASS:
+
+```bash
+rtk proxy agy-run -p "<prompt>" --model gemini-3.6-flash-<low|medium|high>
+```
+
+Für AGY niemals `--effort` verwenden und den Prompt niemals über stdin/pipes
+zuführen. Der Effort ist ausschließlich der Model-Suffix `low`, `medium` oder
+`high`.
+
 ### 7.3 Mini-Probe-Pattern [F]
 
 Vor jedem Cross-Provider-Fanout:
 
-1. Eine einzige Mini-Frage an den Provider (1 Token Output, 5 Sek Budget).
-2. Bei Non-OK (Timeout / 4xx / 5xx / Quota-429) sofort nächster Provider aus der Liste, **niemals** denselben erneut probieren.
-3. Ergebnis im WP-Bericht festhalten (welche Provider liefen, welche nicht).
+1. Provider mit der Probe aus seinem eigenen Lane-Vertrag prüfen und das
+   Ergebnis im WP-Bericht festhalten.
+2. **Spark-Sondervertrag:** Nach dem ersten Non-OK dieselbe Invocation exakt
+   einmal wiederholen. Nach dem zweiten Fehlschlag Spark als down markieren und
+   einen anderen frisch gesunden Provider verwenden.
+3. Für alle anderen Lanes gilt deren eigener bounded Retry-/Quota-Vertrag.
+   Erschöpfte Provider nicht weiter anfragen.
+4. Ein einzelner Provider-Fehler ist niemals eine Mission-Stop-Bedingung;
+   unabhängige Pakete und Cross-Provider-Fallbacks laufen weiter.
 
 ### 7.4 Write-Lane-Disziplin [F]
 
 - Pro Writer **eigener Worktree**, Branch nach Schema `feat/p<n>-<slug>` oder `fix/<slug>`.
 - **Keine zwei Writer teilen eine Datei gleichzeitig** — sonst Concurrency-Konflikte und verlorene Edits.
 - **Nur der Orchestrator merged** — kein Auto-Merge in Render-/Tween-Dateien (LESSONS R24).
-- Vor jedem Merge `git status --porcelain` (LESSONS R22).
+- Vor jedem Merge `rtk proxy git status --porcelain` (LESSONS R22).
 - Konflikte per Datei (eine Basis + Feature-Diff reapplizieren), nie Zeilen-Union (LESSONS R28).
-- Gate-Exits als `cmd > out 2>&1; echo $?` messen (LESSONS R28).
+- Gate-Exits über `rtk proxy <vollständiges-kommando>` erfassen; Roh-Ausgabe und
+  Exit-Code gehören in den Bericht (LESSONS R28).
+
+### 7.5 P1-7 TDD- und Review-Sequenz [F]
+
+Nach der korrigierten Spec und expliziter Owner-Freigabe gilt diese serielle
+Ownership-Kette:
+
+1. Spark besitzt einen isolierten Test-Branch/-Worktree und ändert zuerst nur
+   `ClimberView.test.ts`. Bei Spark-down übernimmt nach §7.3 eine andere fähige,
+   frisch gesunde Test-Lane. Sie committet fokussierte Tests im **RED**-Zustand.
+2. Der Orchestrator führt den fokussierten Test selbst aus, bestätigt den
+   erwarteten RED-Grund und integriert den Test-Commit in die Implementierungs-
+   basis. Ein Test, der bereits grün ist oder aus dem falschen Grund scheitert,
+   wird nicht weitergereicht.
+3. MiniMax arbeitet in einem separaten Implementierungs-Worktree, der die
+   bestätigten RED-Tests enthält, und ändert **nur `ClimberView.ts`** bis GREEN.
+4. AGY erhält bei frischem Health-PASS ein **dateidisjunktes** Implementierungs-
+   WP, etwa den nach Impact-Analyse abgegrenzten Masked-Asset-/Defaultpfad, oder
+   später einen serialisierten Review-Fix. AGY arbeitet nie gleichzeitig auf
+   `ClimberView.ts` oder der Spark-Testdatei. Ist kein echtes disjunktes Paket
+   vorhanden, wartet AGY bis zur Review-Fix-Welle.
+5. Ein Free-Reviewer eines anderen Providers prüft Implementation, State-Machine,
+   Scope und Gates read-only. Findings behebt ein weiterer Agent, nicht der
+   MiniMax-Autor und nicht der Reviewer.
+6. Keine zwei Writer arbeiten gleichzeitig an derselben Datei; Test-Integration,
+   Implementation, Review-Fix und Merge sind strikt seriell.
 
 ---
 
@@ -332,10 +462,10 @@ Vor jedem Cross-Provider-Fanout:
 
 | Branch / Pfad | Status | Aktion |
 |---|---|---|
-| `docs/claude-session-handoff-20260808` (dieser Worktree) | clean, ahead 1 (mein neuer Commit) | Owner reviewt + merged nach Sichtung. |
+| `docs/claude-session-handoff-20260808` (dieser Worktree) | Review-Branch; Status vor Merge frisch prüfen | Orchestrator reviewt und merged; danach Main-Pfad aus §9.3 verwenden. |
 | `docs/p17-climber-glow-design` @ `940357c68` | clean, ahead 1, nicht gemergt | Spec-Korrektur (§4.5) zuerst, dann Owner-Approval, dann Implementation. |
 | `feat/p26-tween` | gemergt in `25c4f9967` | historisch, nicht mehr aktiv. |
-| `feat/items-render`, `feat/items-ui`, `feat/items-assets` | gemergt | historisch, Backlog #4 betrifft noch offene Items-Logik. |
+| `feat/items-render`, `feat/items-ui`, `feat/items-assets` | gemergt | historisch, Backlog #5 betrifft noch offene Items-Logik. |
 | Stale `3069f5251`, `c59670e7d`, `27d138c70` | off main | **Niemals** wholesale cherry-picken (§5.1). |
 
 ---
@@ -344,11 +474,23 @@ Vor jedem Cross-Provider-Fanout:
 
 ### 9.1 Stop-Bedingungen für die nächste Session
 
-- Owner hat P1-7-Spec-Korrektur noch nicht abgesegnet → **kein** Produktion-Code.
-- MiniMax-Quota < 5 % aktuelles Intervall **und** < 30 % weekly → **STOPP** (siehe §10 Schritt 3).
-- Spark-Probe fehlschlägt zweimal hintereinander → **STOPP** mit ESCALATE-Report (siehe Spark-Vertrag).
-- Zweiter `gitnexus_impact`-Lauf auf demselben Symbol zeigt **HIGH** oder **CRITICAL** → **STOPP**, Owner fragen.
-- Globaler Web-`tsc` bleibt nur auf den drei Baseline-Dateien (DeepSea, Items, Wire) rot → akzeptabel; **alles andere** neue Rot → STOPP.
+- Die erforderliche Owner-Freigabe der korrigierten P1-7-Spec fehlt → kein
+  P1-7-Produktion-Code.
+- Aktueller Dirty-State überlappt einen geplanten Writer-Pfad oder ein User-File
+  würde überschrieben → STOPP und Owner fragen.
+- Diff enthält unerwartete Pfade/Symbole oder überschreitet das genehmigte WP →
+  STOPP, nicht eigenmächtig erweitern.
+- Aura-Clock, Glint-Rotation, Cheer-Cleanup oder dynamischer Reduced-Motion-
+  Toggle sind noch semantisch ungeklärt → STOPP vor RED-Test/Implementation.
+- Touched-file-Diagnostics enthalten neue Fehler gegenüber der **frisch
+  erfassten aktuellen Baseline** → STOPP. Keine feste Liste von exakt drei
+  Dateien/Subsystemen als Freifahrtschein verwenden.
+- Frischer GitNexus-Impact ist **HIGH** oder **CRITICAL** → pausieren, Owner mit
+  Blast-Radius warnen und erst nach Approval fortsetzen.
+- Nach bounded, vertragsgemäßen Cross-Provider-Fallbacks bleibt keine fähige
+  Lane für das konkrete WP → BLOCKED/ESCALATE. Der Ausfall eines einzelnen
+  Providers, einschließlich Spark, MiniMax, AGY oder Cursor, stoppt die Mission
+  nicht.
 
 ### 9.2 Non-Goals
 
@@ -360,103 +502,190 @@ Vor jedem Cross-Provider-Fanout:
 
 ### 9.3 Handoff-Pfad
 
-**Datei dieses Dokuments:**
+**Finaler lesbarer Pfad nach dem Orchestrator-Merge:**
 
 ```
-/nvmetank1/projects/Razzoozle/source/.claude/worktrees/claude-session-handoff-20260808/docs/handoff/CLAUDE-CODE-PYRAMID-POLISH-HANDOFF-2026-08-08.md
+/nvmetank1/projects/Razzoozle/source/docs/handoff/CLAUDE-CODE-PYRAMID-POLISH-HANDOFF-2026-08-08.md
 ```
 
-Diese Datei wird committet (nicht gepusht, nicht gemergt — Owner-Entscheidung). Der nächste Orchestrator liest sie aus dem Worktree-Branch.
+Der Branch `docs/claude-session-handoff-20260808` ist nur der Review-/Merge-
+Transport. Solange der Commit noch nicht auf main gemergt ist, darf der nächste
+Orchestrator ersatzweise die gleichnamige Datei aus dem Handoff-Worktree lesen.
+Nach dem Merge gilt ausschließlich der Main-Pfad oben als Publikationspfad.
 
 ---
 
 ## 10. Startup-Prompt (copy-paste, fenced)
 
-Der folgende Block ist **die alleinige Eingabe** in die nächste Claude-Code-Session. Er ist in sich geschlossen und löst alle in §1–§9 dokumentierten Pflichten aus.
+Der folgende Block ist ein Startup-Runbook, nicht die alleinige Source-of-Truth.
+Er ist zusammen mit der host-lokalen `AGENTS.md`, der Owner-freigegebenen Spec
+und `LESSONS-lanes.md` auszuführen.
 
 ```text
 Projekt: /nvmetank1/projects/Razzoozle/source
-Rolle: Orchestrator (kein Self-Writing). MiniMax-M3 schreibt, Spark testet/fixiert/reviewd, freie Lanes lesen/reviewen.
+Rolle: Claude Code orchestriert und schreibt keinen Produktcode. Spark schreibt
+zuerst RED-Tests; MiniMax-M3 und AGY Gemini 3.6 Flash erhalten getrennte,
+dateidisjunkte Programmier-WPs; Free-Lanes prüfen mit getrennten Review-Lenses.
 
 VOR DEM ERSTEN EDIT (zwingend, in dieser Reihenfolge):
 
-1) Arbeitsverzeichnis und Kontext aufbauen
-   cd /nvmetank1/projects/Razzoozle/source
-   pwd                                  # bestaetigen, dass du im Repo-Root bist
-   git status --short --branch          # KEIN 'git remote -v' (enthaelt Credential)
-   git rev-parse HEAD                    # erwartet 25c4f99678cf1af5fe52f367fb6224cd1253cbb8
-   # Ignorierte AI-Files existieren im Haupt-Tree (CLAUDE.md, AGENTS.md, GEMINI.md);
-   # in frischen Worktrees fehlen sie. Diese Session nutzt sie aus /nvmetank1/projects/Razzoozle/source/AGENTS.md
-   # (siehe Pflichtlektuere unten).
+1) Arbeitsverzeichnis und kanonische Quellen
+   Setze das cwd über das Tool/die Session auf
+   /nvmetank1/projects/Razzoozle/source. Kein Shell-cd verwenden.
 
-   # Pflichtlektuere (alle lesen, sonst keine Edits):
-   cat /nvmetank1/projects/Razzoozle/source/AGENTS.md
-   cat /nvmetank1/projects/Razzoozle/source/.claude/worktrees/claude-session-handoff-20260808/docs/handoff/CLAUDE-CODE-PYRAMID-POLISH-HANDOFF-2026-08-08.md
-   cat /nvmetank1/projects/Razzoozle/source/.claude/worktrees/claude-session-handoff-20260808/docs/design/visual-polish-wps.md
-   cat /nvmetank1/projects/Razzoozle/source/.claude/worktrees/p17-climber-glow-design/docs/design/pyramid-climber-glow-ring.md
-   # Optional, falls vorhanden:
-   cat /nvmetank1/projects/Razzoozle/source/docs/design/pyramid-wps/LESSONS-lanes.md
+   rtk proxy pwd
+   rtk proxy git status --short --branch
+   rtk proxy git rev-parse HEAD
+
+   # Pflichtlektuere. Die host-lokale AGENTS.md ist autoritativ und kann von
+   # einer Worktree-Kopie abweichen.
+   rtk proxy cat /nvmetank1/projects/Razzoozle/source/AGENTS.md
+   rtk proxy cat /nvmetank1/projects/Razzoozle/source/docs/handoff/LESSONS-lanes.md
+
+   # Finaler Handoff-Pfad nach Merge:
+   rtk proxy test -f /nvmetank1/projects/Razzoozle/source/docs/handoff/CLAUDE-CODE-PYRAMID-POLISH-HANDOFF-2026-08-08.md
+   rtk proxy cat /nvmetank1/projects/Razzoozle/source/docs/handoff/CLAUDE-CODE-PYRAMID-POLISH-HANDOFF-2026-08-08.md
+   # Nur wenn der Test zeigt, dass der Main-Pfad noch nicht existiert, diesen
+   # Review-Worktree-Fallback lesen:
+   rtk proxy cat /nvmetank1/projects/Razzoozle/source/.claude/worktrees/claude-session-handoff-20260808/docs/handoff/CLAUDE-CODE-PYRAMID-POLISH-HANDOFF-2026-08-08.md
+
+   rtk proxy cat /nvmetank1/projects/Razzoozle/source/docs/design/visual-polish-wps.md
+   rtk proxy cat /nvmetank1/projects/Razzoozle/source/.claude/worktrees/p17-climber-glow-design/docs/design/pyramid-climber-glow-ring.md
 
 2) Schutzregeln (harte Verbote)
-   - KEINE Edits an .claude/state/HANDOFF.md, AGENTS.md, CLAUDE.md (Owner-Dateien, siehe Handoff §3).
+   - KEINE Edits an .claude/state/HANDOFF.md, AGENTS.md, CLAUDE.md oder
+     docs/handoff/GROK-DONE-BOARD.md (Owner-Dateien, siehe Handoff §3).
+   - Die vier p17-mask-*.png wurden vom Orchestrator recoverable in den
+     Papierkorb verschoben. Keine weitere Cleanup-Aktion; nur Status frisch
+     neu ausführen.
    - KEIN 'git remote -v' (Credential-Exposition).
    - KEIN Lesen von Codex-Rollout/Session-Metadaten (enthalten Credential).
    - KEINE Ausgabe einer Credential in welcher Form auch immer.
-   - WARNUNG AN OWNER: Die eingebettete Remote-Credential wurde in einer frueheren Sitzung exponiert
-     und sollte vor produktiven Push-Sequenzen rotiert werden. Dies nur melden, nicht selbst handeln.
+   - WARNUNG AN OWNER: Die eingebettete Remote-Credential wurde in einer
+     frueheren Sitzung exponiert und muss vor der naechsten privilegierten
+     Remote-Nutzung bzw. vor dem naechsten Push rotiert werden. Dies nur melden,
+     nicht selbst handeln.
    - GROK-DONE-BOARD.md und CLAUDE-CODE-NEXT.md sind stale - niemals als Work-Quelle nutzen.
    - Stale Commits 3069f5251, c59670e7d, 27d138c70 NIEMALS wholesale cherry-picken (Handoff §5.1).
 
 3) Quota und Health frisch pruefen (Snapshots sind veraltet)
-   mmx quota show                          # MiniMax-M3: aktuelles Intervall + weekly
-   claude-quota-healthmap                  # codex/Plus, AGY, Cursor - Status uebernehmen
+   rtk proxy mmx quota show --non-interactive --quiet --output json
+   rtk proxy claude-quota-healthmap
+
    # Mini-Probe Spark (separater Subscription-Bucket, nie aus generischer Codex-Health ableiten):
-   claude-sandbox --profile agent-handler -- \
+   rtk proxy claude-sandbox --profile agent-handler -- \
      codex exec -m gpt-5.3-codex-spark --dangerously-bypass-approvals-and-sandbox \
        --cd /nvmetank1/projects/Razzoozle/source \
        "Reply with only the single token: PONG"
-   # Bei Timeout/4xx/5xx/429: andere freie Lane aus Handoff §6.4, NIEMALS Spark erneut probieren.
-   # Wenn AGY/Cursor false: ueberspringen, nicht erzwingen.
 
-4) Deterministic WPs und Mini-DAG
-   Nutze `claude-workpackage` (Handoff §7.4). Disjoint Micro-WPs, file-disjunkt.
-   Erste WP-Welle (P1-7 Spec-Korrektur):
-     WP-A: ein anderer Agent als MiniMax-Autor liest docs/design/pyramid-climber-glow-ring.md,
-           applied die in Handoff §4.5 gelisteten Korrekturen, committet NUR auf docs/p17-climber-glow-design,
-           schreibt Korrektur-Diff in den Bericht. READ-ONLY fuer Produktion-Code.
-     WP-B: unabhaengiger Read-Only-Review der korrigierten Spec gegen Handoff §4.3/§4.5.
-           Acceptance: alle Punkte aus §4.5 explizit benannt, alle Verbote aus §4.3 eingehalten.
-   Vor Implementation: PR/Result an Owner, EXPLICIT APPROVAL abwarten. Kein Produktion-Code ohne Approval.
+   # Spark-Retry-Vertrag: bei erstem Fehlschlag exakt dieselbe Invocation genau
+   # einmal wiederholen. Nach dem zweiten Fehlschlag Spark als down markieren
+   # und einen anderen frisch gesunden Provider nutzen. Kein einzelner
+   # Provider-Ausfall stoppt die Mission.
 
-5) Nach Owner-Approval: Implementation in frischem Worktree
-   git fetch -q origin main
-   git worktree add .claude/worktrees/p17-climber-glow main -b feat/p17-climber-glow
-   # MiniMax-M3 schreibt (TDD, eine Datei pro WP). Spark testet/fixiert in separater, nicht-kollidierender Welle.
-   # Viele freie Lanes (Handoff §6.4) fuer unabhaengige Impact-/Visual-/Test-/Diff-Reviews.
-   # NIEMALS zwei Writer auf derselben Datei.
+   # AGY nur bei frischem Healthmap-PASS. Exakte Form; nie --effort, nie stdin:
+   rtk proxy agy-run -p "<prompt>" --model gemini-3.6-flash-<low|medium|high>
 
-6) GitNexus-Disziplin
+   # Andere Lanes folgen ihrem eigenen bounded Retry-Vertrag. Erschoepfte
+   # Provider nicht haemmern. AGY/Cursor nur bei frischem true.
+
+4) Provider-diverser Mini-DAG
+   rtk proxy claude-workpackage "<kleines dateigebundenes WP>"
+   Nutze bei echtem Nutzen 6-10 disjunkte Micro-WPs/Reviews aus verschiedenen
+   gesunden Provider-Familien: Alibaba intl, Cerebras, DashScope, DeepSeek,
+   Fireworks, Groq, HuggingFace, InternLM, Kilo-Free, Mistral, Nebius, NVIDIA,
+   OpenRouter, OpenTyphoon, OVH anon, PublicAI, SiliconFlow, Zhipu, local/none.
+   Trenne Rollen in Structural, Factual, CLI, Security, State-Machine,
+   Visual/a11y, Performance, Tests und Diff. Keine Duplikate. Proprietaeren Code
+   nie an untrusted Lanes senden. Keine parallelen Shared-File-Writer.
+
+5) Top-Prioritaet vor P1-7: Masked-Production-Bug
+   Produktion zeigt aktuell standalone `figureMode=mask`; Owner verlangt volle
+   Maya-Climber mit `figureMode=masked`.
+   - Alle 12 masked Texturen in Asset-Hydration, Alias-Uebersetzung und Renderpfad
+     verifizieren.
+   - Produktions-/Defaultpfad selektiv umstellen.
+   - Preview-Modi vector/sprite/mask unveraendert erhalten.
+   - Spark/fähige Ersatzlane schreibt fokussierte RED-Tests im isolierten
+     Test-Worktree. Orchestrator verifiziert RED und integriert den Test-Commit.
+   - MiniMax erhaelt genau ein begrenztes Implementierungs-WP.
+   - AGY erhaelt bei Health-PASS ein anderes dateidisjunktes Implementierungs-
+     oder spaeteres Review-Fix-WP. Wenn keine echte Dateidisjunktheit moeglich
+     ist, seriell arbeiten; niemals zwei Writer auf derselben Datei.
+   - Ein anderer Free-Provider reviewt; Findings fixt ein weiterer Agent.
+
+6) Danach P1-7 Spec korrigieren und freigeben lassen
+   WP-A: ein anderer Agent als der MiniMax-Autor korrigiert nur
+   docs/design/pyramid-climber-glow-ring.md auf docs/p17-climber-glow-design:
+   statischer Top-Glint, Parent-Rotation nur bei Cheer, normaler 0.5-Hz-Alpha-
+   Breath, dynamischer Reduced-Motion-Snap, Cheer-Cleanup, kein Per-Frame-
+   Geometry-Redraw. WP-B reviewt diese Spec read-only.
+   Owner muss das Resultat explizit freigeben. Ohne Approval kein P1-7-Code.
+
+7) P1-7 TDD und Implementation nach Owner-Approval
+   rtk proxy git fetch -q origin main
+   rtk proxy git worktree add .claude/worktrees/p17-climber-glow-tests origin/main -b test/p17-climber-glow
+   Spark schreibt dort zuerst nur fokussierte RED-Tests. Orchestrator fuehrt sie
+   selbst aus, bestaetigt den richtigen RED-Grund und integriert den Test-Commit.
+
+   rtk proxy git worktree add .claude/worktrees/p17-climber-glow origin/main -b feat/p17-climber-glow
+   Der Implementierungs-Worktree muss den bestaetigten RED-Test-Commit enthalten.
+   MiniMax aendert nur ClimberView.ts. AGY arbeitet nur an einem disjunkten WP
+   oder spaeter serialisiert als Review-Fixer. Ein anderer Free-Provider reviewt.
+
+8) GitNexus-Disziplin
    Vor JEDEM bearbeiteten Symbol: gitnexus_impact mit direction=upstream.
-   Risiko HIGH/CRITICAL: STOPP, Owner fragen.
+   Risiko HIGH/CRITICAL: pausieren, Owner mit Blast-Radius warnen, Approval abwarten.
    Vor JEDEM Commit: gitnexus_detect_changes.
 
-7) Completion Gates (alle Pflicht, Ausgaben verbatim in den Bericht)
-   - Fokussierte + Full Vitest auf Pyramid-Suite
-   - Prettier + Oxlint auf geaenderten Dateien
-   - tsc touched-file diagnostics (Baseline-Vergleich: nur DeepSea/Items/Wire duerfen rot bleiben)
-   - 7 Token-Gates (pnpm tokens:validate, hex-lint, wasm, morph, neural, ai-audit, daemon)
-   - R20 Visual Crops bei 1600x900 (DPR1 + DPR2) sowie 375x667, 390x844, 440x956 - mask + vector
-   - States lastRatio undefined/0/0.5/1 + Cheer
-   - pageerror-Lauf (diag-pageerror.mjs, kein neuer Eintrag ausser favicon-Warnung)
-   - Performance >= 30 FPS mit 8 aktiven Climbern
-   - Secret-Scan (gitleaks auf neuen Commits)
-   - git diff check (kein ungewollter Scope-Drift)
+9) Completion Gates (frisch; Roh-Ausgabe + Exit-Code in den Bericht)
+   rtk proxy pnpm --dir packages/web exec vitest run <fokussierte-testpfade>
+   rtk proxy pnpm --dir packages/web exec vitest run src/experiences/pyramid
+   rtk proxy pnpm --dir packages/web exec prettier --check <geaenderte-pfade>
+   rtk proxy pnpm --dir packages/web exec oxlint <geaenderte-pfade>
 
-8) Merge und Bericht
+   # Touched diagnostics vor und nach dem Diff mit demselben aktuellen Kommando
+   # vergleichen; keine feste DeepSea/Items/Wire-Dateiliste voraussetzen.
+   rtk proxy pnpm --dir packages/web run types
+
+   rtk proxy pnpm tokens:validate
+   rtk proxy pnpm tokens:hex-lint
+   rtk proxy pnpm tokens:wasm
+   rtk proxy pnpm tokens:morph
+   rtk proxy pnpm tokens:neural
+   rtk proxy pnpm tokens:ai-audit
+   rtk proxy pnpm tokens:daemon
+   rtk proxy git diff --check origin/main...HEAD
+   rtk proxy git status --short --branch
+
+   Visual/Browser-Gates:
+   - Masked-Bug: masked + mask + vector + sprite im selben Harness.
+   - P1-7: lastRatio undefined/0/0.5/1 + Cheer.
+   - 1600x900 und Mobile 375x667 DPR2, 390x844 DPR3, 440x956 DPR3.
+   - prefers-reduced-motion waehrend laufendem Cheer dynamisch an/aus schalten;
+     sofortigen Snap und sauberen Resume/Cleanup belegen.
+   - Multi-Frame-Phase-Captures fuer normalen 0.5-Hz-Breath und Cheer-Rotation/
+     Scale; R20-Crops muessen die Aura fuellen.
+   - Generischen Browser-pageerror-Listener am Harness registrieren und alle
+     Events berichten; keinen unbestaetigten Scriptnamen voraussetzen.
+   - 8 Climber im identischen Harness mehrfach messen: Median >=30 FPS UND nicht
+     mehr als 2 FPS unter der historischen 33.55-FPS-Baseline (also >=31.55).
+   - Repo-vertraglichen Secret-Scan auf neuen Commits durch rtk proxy ausfuehren.
+
+10) Stop-Bedingungen
+   Stoppe bei fehlender Owner-Spec-Freigabe, Dirty-Overlap, unerwartetem Scope,
+   ungeloester Aura-State-Machine, neuen touched-file Diagnostics, HIGH/CRITICAL
+   Impact bis zur Owner-Warnung/Approval oder wenn nach bounded Cross-Provider-
+   Fallbacks keine faehige Lane verbleibt. Ein einzelner Provider-Ausfall ist
+   kein Stop-Grund.
+
+11) Merge und Bericht
    Merge NUR nach unabhaengigem PASS, ohne User-File-Aenderungen (Handoff §3).
    Orchestrator merged (KEIN Worker-Push/Worker-Merge).
-   Bericht: exakte Gate-Outputs, R20-Crop-Beweise, FPS-Zahl, Commit-SHA(s).
-   Bei echtem DONE: `echo_speak` mit dem Verdict.
+   Bericht: exakte Gate-Kommandos, Roh-Ausgaben, Exit-Codes, RED/GREEN-Beweis,
+   R20-Crops, Browser-Events, Median-FPS und Commit-SHAs.
+   Bei echtem DONE:
+   rtk echo_speak "Pyramid polish handoff mission completed with verified gates"
 ```
 
 ---
