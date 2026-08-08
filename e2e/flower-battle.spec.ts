@@ -32,6 +32,11 @@ import {
   startQuizAndReadPin,
 } from "./helpers/flower-battle"
 
+// E-12rev filter: 17 Fragen → 12 scored. Unscored (filtered):
+// Index 3 (poll), 10 (brainstorm), 11 (confidence), 12 (micro-lesson), 16 (word-cloud)
+// Verbleibend: 0,1,2, 4,5,6,7,8,9, 13,14,15
+const SCORED_QUESTION_INDICES = [0, 1, 2, 4, 5, 6, 7, 8, 9, 13, 14, 15]
+
 const PLAYER1 = "FlbP1"
 const PLAYER2 = "FlbP2"
 
@@ -116,7 +121,7 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       })
 
       await test.step("11 Q1 choice: P1 correct, P2 wrong", async () => {
-        await answerOneQuestion(quizFixture.questions[0], player1, player2)
+        await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[0]], player1, player2)
       })
 
       await test.step("12 advance to Q2 boolean", async () => {
@@ -124,7 +129,7 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       })
 
       await test.step("13 Q2 boolean: P1 correct (Wahr), P2 wrong", async () => {
-        await answerOneQuestion(quizFixture.questions[1], player1, player2)
+        await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[1]], player1, player2)
       })
 
       await test.step("14 advance to Q3 slider", async () => {
@@ -132,7 +137,7 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       })
 
       await test.step("15 Q3 slider: P1 correct, P2 wrong; poll for powerup offer", async () => {
-        await answerOneQuestion(quizFixture.questions[2], player1, player2)
+        await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[2]], player1, player2)
         await expect(player1.getByTestId("flb-powerup-vote")).toBeVisible({
           timeout: 20_000,
         })
@@ -190,14 +195,15 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         expect(displayText).not.toContain("Mars")
       })
 
-      await test.step("21 Q4..Q10: complete remaining questions", async () => {
-        for (let i = 3; i < 10; i++) {
-          await answerOneQuestion(quizFixture.questions[i], player1, player2)
-          if (i < 9) {
+      await test.step("21 Q4..Q12: complete remaining scored questions", async () => {
+        // Continue with questions 4-12 (indices 3-11 in SCORED_QUESTION_INDICES)
+        for (let i = 3; i < 12; i++) {
+          await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[i]], player1, player2)
+          if (i < 11) {
             await advanceToLeaderboardAndNext(
               host,
               player1,
-              quizFixture.questions[i + 1].type,
+              quizFixture.questions[SCORED_QUESTION_INDICES[i + 1]].type,
             )
           }
         }
