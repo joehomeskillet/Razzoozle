@@ -95,6 +95,18 @@ function translateFigureTextures(
   if (figures.mayaMaskBlue) result.maya_mask_blue = figures.mayaMaskBlue
   if (figures.mayaMaskGreen) result.maya_mask_green = figures.mayaMaskGreen
   if (figures.mayaMaskYellow) result.maya_mask_yellow = figures.mayaMaskYellow
+  if (figures.mayaClimberMaskedIdleRed) result.maya_climber_masked_idle_red = figures.mayaClimberMaskedIdleRed
+  if (figures.mayaClimberMaskedIdleBlue) result.maya_climber_masked_idle_blue = figures.mayaClimberMaskedIdleBlue
+  if (figures.mayaClimberMaskedIdleGreen) result.maya_climber_masked_idle_green = figures.mayaClimberMaskedIdleGreen
+  if (figures.mayaClimberMaskedIdleYellow) result.maya_climber_masked_idle_yellow = figures.mayaClimberMaskedIdleYellow
+  if (figures.mayaClimberMaskedClimbRed) result.maya_climber_masked_climb_red = figures.mayaClimberMaskedClimbRed
+  if (figures.mayaClimberMaskedClimbBlue) result.maya_climber_masked_climb_blue = figures.mayaClimberMaskedClimbBlue
+  if (figures.mayaClimberMaskedClimbGreen) result.maya_climber_masked_climb_green = figures.mayaClimberMaskedClimbGreen
+  if (figures.mayaClimberMaskedClimbYellow) result.maya_climber_masked_climb_yellow = figures.mayaClimberMaskedClimbYellow
+  if (figures.mayaClimberMaskedCelebrateRed) result.maya_climber_masked_celebrate_red = figures.mayaClimberMaskedCelebrateRed
+  if (figures.mayaClimberMaskedCelebrateBlue) result.maya_climber_masked_celebrate_blue = figures.mayaClimberMaskedCelebrateBlue
+  if (figures.mayaClimberMaskedCelebrateGreen) result.maya_climber_masked_celebrate_green = figures.mayaClimberMaskedCelebrateGreen
+  if (figures.mayaClimberMaskedCelebrateYellow) result.maya_climber_masked_celebrate_yellow = figures.mayaClimberMaskedCelebrateYellow
 
   return Object.keys(result).length > 0 ? result : undefined
 }

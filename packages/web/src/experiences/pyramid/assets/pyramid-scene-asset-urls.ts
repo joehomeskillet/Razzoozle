@@ -2,8 +2,9 @@
  * Vite-resolved URLs for licensed Pyramid vendor PNG assets (Vecteezy
  * figures + glyphs + jungle/stone/clouds/fauna — see
  * packages/web/src/assets/experiences/pyramid/source/LICENSE-SOURCES.md)
- * plus new Maya climber team-colored sprites (mayafig-3, 12 variants) and
- * pose-independent Maya masks (mayamask-1, 4 variants).
+ * plus new Maya climber team-colored sprites (mayafig-3, 12 variants),
+ * pose-independent Maya masks (mayamask-1, 4 variants), and masked climber
+ * sprites (mayamask-2, 12 variants).
  *
  * Paths are hashed by the bundler; never hard-code public absolute URLs.
  */
@@ -30,6 +31,18 @@ import mayaMaskRedUrl from "../../../assets/experiences/pyramid/optimized/maya-m
 import mayaMaskBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-masks/maya-mask-blue.png?url"
 import mayaMaskGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-masks/maya-mask-green.png?url"
 import mayaMaskYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-masks/maya-mask-yellow.png?url"
+import mayaClimberMaskedIdleRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-idle-red.png?url"
+import mayaClimberMaskedIdleBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-idle-blue.png?url"
+import mayaClimberMaskedIdleGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-idle-green.png?url"
+import mayaClimberMaskedIdleYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-idle-yellow.png?url"
+import mayaClimberMaskedClimbRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-climb-red.png?url"
+import mayaClimberMaskedClimbBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-climb-blue.png?url"
+import mayaClimberMaskedClimbGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-climb-green.png?url"
+import mayaClimberMaskedClimbYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-climb-yellow.png?url"
+import mayaClimberMaskedCelebrateRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-celebrate-red.png?url"
+import mayaClimberMaskedCelebrateBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-celebrate-blue.png?url"
+import mayaClimberMaskedCelebrateGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-celebrate-green.png?url"
+import mayaClimberMaskedCelebrateYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-celebrate-yellow.png?url"
 import junglePalmTrees01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/palm-trees-01.png?url"
 import jungleBushes01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/bushes-01.png?url"
 import jungleTreesGrass01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/trees-grass-01.png?url"
@@ -68,6 +81,18 @@ export const PYRAMID_SCENE_ASSET_URLS = {
   maya_mask_blue: mayaMaskBlueUrl,
   maya_mask_green: mayaMaskGreenUrl,
   maya_mask_yellow: mayaMaskYellowUrl,
+  maya_climber_masked_idle_red: mayaClimberMaskedIdleRedUrl,
+  maya_climber_masked_idle_blue: mayaClimberMaskedIdleBlueUrl,
+  maya_climber_masked_idle_green: mayaClimberMaskedIdleGreenUrl,
+  maya_climber_masked_idle_yellow: mayaClimberMaskedIdleYellowUrl,
+  maya_climber_masked_climb_red: mayaClimberMaskedClimbRedUrl,
+  maya_climber_masked_climb_blue: mayaClimberMaskedClimbBlueUrl,
+  maya_climber_masked_climb_green: mayaClimberMaskedClimbGreenUrl,
+  maya_climber_masked_climb_yellow: mayaClimberMaskedClimbYellowUrl,
+  maya_climber_masked_celebrate_red: mayaClimberMaskedCelebrateRedUrl,
+  maya_climber_masked_celebrate_blue: mayaClimberMaskedCelebrateBlueUrl,
+  maya_climber_masked_celebrate_green: mayaClimberMaskedCelebrateGreenUrl,
+  maya_climber_masked_celebrate_yellow: mayaClimberMaskedCelebrateYellowUrl,
   jungle_palm_trees_01: junglePalmTrees01Url,
   jungle_bushes_01: jungleBushes01Url,
   jungle_trees_grass_01: jungleTreesGrass01Url,
