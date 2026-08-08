@@ -57,6 +57,8 @@ import {
   type BoundPyramidAtmosphere,
 } from "./atmosphere/PyramidAtmosphereController"
 
+import { createPickupsController, type PyramidPickupsController } from "./pyramid-pickups.controller"
+import { type SeededRandom, createSeededRandom } from "../../_core/random"
 export type { ClimberPose } from "./climberSlots"
 
 /**
@@ -254,6 +256,14 @@ export function createPyramidScene(
     quality,
   )
 
+  // Item pickups on fixed terraces (WP items-render)
+  let pickups: PyramidPickupsController = createPickupsController({
+    container: layers.particles,
+    palette,
+    reducedMotion,
+    random: createSeededRandom(Date.now()),
+  })
+
   let lastTeamIds: string[] = []
   let destroyed = false
   let revision = 0
@@ -295,6 +305,25 @@ export function createPyramidScene(
     }
     dustPool.update(deltaMs)
     celebrationPool.update(deltaMs)
+
+    // Update item pickups on fixed terraces
+    const teamStatesArray: PyramidTeamState[] = []
+    for (const teamId of lastTeamIds) {
+      const state = lastTeamStates.get(teamId)
+      if (state) {
+        teamStatesArray.push({
+          teamId,
+          step: state.step,
+          rank: state.rank,
+        })
+      }
+    }
+    pickups.update({
+      deltaMs,
+      teamStates: teamStatesArray,
+      stepCount: lastStepCount,
+      useBackdropStepMath,
+    })
   }
   app.ticker?.add?.(onTick)
 
@@ -335,6 +364,9 @@ export function createPyramidScene(
         // Destroy old celebration pool (same reason — old particles layer)
         celebrationPool.destroy()
 
+        // Destroy old pickups
+        pickups.destroy()
+
         // Remove old layers and add new ones
         for (const layer of oldLayers.ordered) {
           if (layer.parent === root) {
@@ -373,6 +405,14 @@ export function createPyramidScene(
 
         // Reinstantiate celebration pool against the new particles layer
         celebrationPool = createCelebrationSparklePool(layers.particles, palette, quality)
+
+        // Reinstantiate pickups against the new particles layer
+        pickups = createPickupsController({
+          container: layers.particles,
+          palette,
+          reducedMotion,
+          random: createSeededRandom(Date.now()),
+        })
 
         lastStepCount = stepCount
       }
@@ -510,6 +550,9 @@ export function createPyramidScene(
       atmosphere.destroy()
       dustPool.destroy()
       celebrationPool.destroy()
+
+        // Destroy old pickups
+        pickups.destroy()
       climberManager.destroy()
       lastTeamStates.clear()
       teamReactions.clear()
