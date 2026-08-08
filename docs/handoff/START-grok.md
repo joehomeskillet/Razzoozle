@@ -42,6 +42,14 @@ mergst NICHT — der Orchestrator merged.
    fünf Kritik-Dimensionen — **mayafig-1 und die P0-Fixes gehen VOR alles
    andere ausser laufenden W0-Resten**; mayafig-2 macht der Orchestrator).
    Duplikate: höchste Dateinummer gilt.
+5. `docs/handoff/POLISH-MAX-runbook.md` — das Politur-Runbook: die fünf
+   Phasen jeder Session (SHOT→KRITIK→SCHNITT→FIX→RE-CHECK) mit exakten
+   Kommandos, agy-Prompt-Vorlagen, Finding-Format und PASS-Kriterien.
+   Sobald du eine Politur-Session fährst, arbeitest du NUR nach diesem
+   Runbook.
+6. `docs/handoff/vecteezy-recipe.md` — falls eine Fix-Welle Kulissen-Assets
+   braucht: du darfst SUCHEN und Kandidaten-RIDs vorschlagen; Download +
+   Lizenz-Doku macht der Orchestrator.
 
 ## Die Aufruf-Rezepte (verifiziert, exakt so benutzen)
 
