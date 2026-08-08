@@ -43,6 +43,13 @@
  * keeping the figure silhouette readable at 68px. Feathers are filled ellipses
  * above the head; gold is a necklace band; loincloth uses earth/stone tone below torso.
  *
+ * Geometry contract: head + torso + legs + 2px of overlap total
+ * FIGURE_DISPLAY_HEIGHT (12 + 17 + 17 - 2 = 44 baseline; 18 + 26 + 26 - 2 = 68
+ * scaled). Feet land at y = 0 so the team base and shadow anchor correctly
+ * under the figure (R4: Payload→Render; the previous 44→68 constant bump
+ * only scaled the sprite/labels but left the vector path 44px tall with feet
+ * at y = -24, which made the `rest` pose float above its base).
+ *
  * Pose switches are caller-driven (P3-C edge triggers); this view has no
  * state machine — `POSE_CONFIG` only supplies a rotation/scale/offset
  * transform applied to the whole figure container.
@@ -68,13 +75,13 @@ const FIGURE_DISPLAY_HEIGHT = 68
 const FIGURE_STROKE_WIDTH = 2
 
 /** Head — a single circle at the top of the figure box. */
-const HEAD_R = 6
+const HEAD_R = 9
 const HEAD_TOP_Y = -FIGURE_DISPLAY_HEIGHT
 const HEAD_CENTER_Y = HEAD_TOP_Y + HEAD_R
 
 /** Torso — a rounded rect, overlapping the head by 1px so there's no seam. */
 const TORSO_WIDTH = 16
-const TORSO_HEIGHT = 17
+const TORSO_HEIGHT = 26
 const TORSO_RADIUS = 4
 const TORSO_TOP_Y = HEAD_CENTER_Y + HEAD_R - 1
 const TORSO_BOTTOM_Y = TORSO_TOP_Y + TORSO_HEIGHT
@@ -84,7 +91,7 @@ const TORSO_BOTTOM_Y = TORSO_TOP_Y + TORSO_HEIGHT
  * the shared anchor the team base and shadow sit below.
  */
 const LEG_WIDTH = 5.5
-const LEG_HEIGHT = 17
+const LEG_HEIGHT = 26
 const LEG_GAP = 3
 const LEG_RADIUS = 2
 const LEG_TOP_Y = TORSO_BOTTOM_Y - 1
