@@ -100,7 +100,7 @@ export function FertilizerEffect({ playKey, reduced }: { playKey: number; reduce
   )
 }
 
-/** Sonnenstrahl: 3–5 staggered rays (SunbeamTiming). */
+/** Sonnenstrahl: 3–5 staggered rays (SunbeamTiming). Audio ALWAYS plays, decoupled from reduced-motion. */
 export function SunbeamEffect({ reduced }: { reduced: boolean }) {
   const timing = getMotionTiming(reduced, "sunbeam")
   const r0 = useMotionValue(reduced ? 1 : 0)
@@ -118,8 +118,11 @@ export function SunbeamEffect({ reduced }: { reduced: boolean }) {
   })
 
   useEffect(() => {
-    if (reduced) { r0.set(1); return }
     playSunbeamSound()
+    if (reduced) {
+      r0.set(1)
+      return
+    }
     const ctrls = rays.map((mv, i) => {
       const start = "rayStartMs" in timing && typeof timing.rayStartMs === "function" ? timing.rayStartMs(i) : 0
       const dur = "rayDurationMs" in timing ? Number(timing.rayDurationMs) : 140
@@ -181,7 +184,7 @@ export function UmbrellaShieldEffect({ reduced }: { reduced: boolean }) {
   )
 }
 
-/** Saurer Regen: dropletCount drops + leaf tilt; no shrink/green. */
+/** Saurer Regen: dropletCount drops + leaf tilt; no shrink/green. Audio ALWAYS plays, decoupled from reduced-motion. */
 export function AcidRainEffect({ reduced }: { reduced: boolean }) {
   const timing = getMotionTiming(reduced, "acidCloud")
   const leafTilt = useMotionValue(0)
@@ -203,8 +206,12 @@ export function AcidRainEffect({ reduced }: { reduced: boolean }) {
   })
 
   useEffect(() => {
-    if (reduced) { leafTilt.set(0); for (const d of drops) d.set(0); return }
     playAcidRainSound()
+    if (reduced) {
+      leafTilt.set(0)
+      for (const d of drops) d.set(0)
+      return
+    }
     const tilt = animate(leafTilt, [-6, 0], { duration: timing.duration / 1000, ease: "easeOut" })
     const dcs = drops.slice(0, count).map((mv, i) => {
       const start = "dropletStartMs" in timing && typeof timing.dropletStartMs === "function"
