@@ -7,7 +7,10 @@
  *
  * Design contract: docs/design/tiefsee-fischrennen-design.md §3 (HUD).
  * - Safe-Zones: fish-rank row + status banner + bottom HUD pinned to
- *   `--experience-safe-*` via inline `style={{}}`.
+ *   `--experience-safe-*` via inline `style={{}}`. The rank row is width-
+ *   capped so the canvas stays dominant at high player counts.
+ * - Density: the rank row staffelt (detailed / compact / collapsed) instead
+ *   of drawing one pill per player — see DETAILED_RANK_COUNT.
  * - a11y: the rank list is an `aria-live="polite"` region so screen
  *   readers announce rank changes. Each fish card carries the full
  *   `ariaLabel` for self-contained announcements.
@@ -34,16 +37,50 @@ const safeInt = (value: number, fallback = 0): number => {
   return Math.max(0, Math.floor(value))
 }
 
+/**
+ * Density staffelung for the rank row (WP p1-ds-1).
+ *
+ * At 30 players the flat pill list rendered 30 detailed pills that wrapped
+ * into a full-width three-row text band across the top of the canvas
+ * (measured in the preview: slot 1576x72 px on a 1600x900 viewport) — the
+ * scene vanished behind label fog. The design contract already prescribes
+ * the remedy for the canvas side (§3: "Ab ~12 Fischen Staffelung — Führende
+ * detailliert, Rest vereinfacht/gruppiert"); the HUD now mirrors that rule:
+ *   - ranks 1..DETAILED_RANK_COUNT      -> full pill (rank, score, name, %)
+ *   - the next COMPACT_RANK_COUNT ranks -> compact chip (rank + name)
+ *   - everything beyond                 -> a single collapsed "…+N" chip
+ *
+ * a11y is deliberately NOT reduced: the collapsed players stay inside the
+ * same `aria-live` list as `sr-only` items carrying their full label, so the
+ * announcement keeps the complete roster while the visual band stays short.
+ */
+const DETAILED_RANK_COUNT = 5
+const COMPACT_RANK_COUNT = 7
+const MAX_VISIBLE_CARDS = DETAILED_RANK_COUNT + COMPACT_RANK_COUNT
+
+/**
+ * Chip skins. `bg-secondary`/`text-text` are registered theme colors
+ * (`--color-secondary`, `--color-text` in index.css `@theme`) — the previous
+ * `bg-surface`/`text-ink` pair generated NO css (no `--color-surface` /
+ * `--color-ink` is registered), so every pill was a transparent box with
+ * body-inherited near-black text sitting on near-black water. Alpha keeps the
+ * reef readable through the chip so the canvas stays the dominant surface.
+ */
+const CHIP_BASE =
+  "inline-flex shrink-0 items-center gap-1 rounded-full text-text"
+const DETAILED_CHIP = `${CHIP_BASE} gap-1 bg-secondary/85 px-2 py-0.5 text-xs font-semibold`
+const COMPACT_CHIP = `${CHIP_BASE} bg-secondary/70 px-1.5 py-px text-[0.6875rem] font-medium`
+
 interface TrenchSeaFishRankRowProps {
   players: ReadonlyArray<DeepSeaPlayerState>
   testId?: string
 }
 
 /**
- * TrenchSeaFishRankRow — compact fish-rank pill list (Name, Rank, Score, Progress).
+ * TrenchSeaFishRankRow — density-staffelte fish-rank pill list.
  * Mirrors PyramidTeamRankRow: aria-live region, decorative bits `aria-hidden`,
  * accessible text duplicated via `sr-only` so the live announcement is
- * self-contained.
+ * self-contained. See DETAILED_RANK_COUNT above for the density tiers.
  */
 const TrenchSeaFishRankRow = ({
   players,
@@ -57,6 +94,20 @@ const TrenchSeaFishRankRow = ({
     return a.playerId.localeCompare(b.playerId)
   })
 
+  const cardAriaFor = (player: DeepSeaPlayerState): string =>
+    t("deepSeaPresenter.fishCard.ariaLabel", {
+      defaultValue:
+        "Fisch {{name}} — Rang {{rank}}, {{score}} Punkte, Fortschritt {{progress}}%",
+      name: player.name,
+      rank: safeInt(player.rank),
+      score: safeInt(player.score),
+      progress: safeInt(player.progress * 100),
+    })
+
+  const detailed = sorted.slice(0, DETAILED_RANK_COUNT)
+  const compact = sorted.slice(DETAILED_RANK_COUNT, MAX_VISIBLE_CARDS)
+  const collapsed = sorted.slice(MAX_VISIBLE_CARDS)
+
   return (
     <ol
       data-testid={testId}
@@ -64,30 +115,24 @@ const TrenchSeaFishRankRow = ({
       aria-live="polite"
       aria-atomic="false"
       aria-relevant="additions text"
-      className="flex flex-wrap items-center gap-1.5"
+      className="flex flex-wrap items-center gap-1"
     >
-      {sorted.map((player) => {
+      {detailed.map((player) => {
         const safeRank = safeInt(player.rank)
         const safeScore = safeInt(player.score)
         const safeProgress = safeInt(player.progress * 100)
-        const cardAria = t("deepSeaPresenter.fishCard.ariaLabel", {
-          defaultValue:
-            "Fisch {{name}} — Rang {{rank}}, {{score}} Punkte, Fortschritt {{progress}}%",
-          name: player.name,
-          rank: safeRank,
-          score: safeScore,
-          progress: safeProgress,
-        })
+        const cardAria = cardAriaFor(player)
         return (
           <li
             key={player.playerId}
             data-testid={`deep-sea-fish-card-${player.playerId}`}
             data-player-id={player.playerId}
+            data-density="detailed"
             data-rank={safeRank}
             data-score={safeScore}
             data-progress={safeProgress}
             aria-label={cardAria}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
+            className={DETAILED_CHIP}
           >
             <span className="sr-only">{cardAria}</span>
             <span aria-hidden="true" className="font-bold tabular-nums">
@@ -103,6 +148,63 @@ const TrenchSeaFishRankRow = ({
           </li>
         )
       })}
+
+      {compact.map((player) => {
+        const safeRank = safeInt(player.rank)
+        const cardAria = cardAriaFor(player)
+        return (
+          <li
+            key={player.playerId}
+            data-testid={`deep-sea-fish-card-${player.playerId}`}
+            data-player-id={player.playerId}
+            data-density="compact"
+            data-rank={safeRank}
+            data-score={safeInt(player.score)}
+            data-progress={safeInt(player.progress * 100)}
+            aria-label={cardAria}
+            className={COMPACT_CHIP}
+          >
+            <span className="sr-only">{cardAria}</span>
+            <span aria-hidden="true" className="font-semibold tabular-nums">
+              {`#${safeRank}`}
+            </span>
+            <span aria-hidden="true" className="opacity-80">
+              {player.name}
+            </span>
+          </li>
+        )
+      })}
+
+      {collapsed.length > 0 ? (
+        <li
+          data-testid="deep-sea-rank-overflow"
+          data-collapsed-count={collapsed.length}
+          className={COMPACT_CHIP}
+          aria-hidden="true"
+        >
+          <span className="tabular-nums">
+            {t("deepSeaPresenter.rankOverflow.label", {
+              defaultValue: "…+{{count}}",
+              count: collapsed.length,
+            })}
+          </span>
+        </li>
+      ) : null}
+
+      {collapsed.map((player) => (
+        <li
+          key={player.playerId}
+          data-testid={`deep-sea-fish-card-${player.playerId}`}
+          data-player-id={player.playerId}
+          data-density="collapsed"
+          data-rank={safeInt(player.rank)}
+          data-score={safeInt(player.score)}
+          data-progress={safeInt(player.progress * 100)}
+          className="sr-only"
+        >
+          {cardAriaFor(player)}
+        </li>
+      ))}
     </ol>
   )
 }
@@ -170,8 +272,11 @@ export const DeepSeaPresenterHud = ({
             style={{
               top: "var(--experience-safe-top, 4.75rem)",
               left: "var(--experience-safe-left, 0.75rem)",
+              // HUD safe-zone: the rank row never spans the full stage. Capped
+              // at ~half the width so the trench scene stays the dominant
+              // surface even at 30 players (p1-ds-1).
               maxWidth:
-                "calc(100% - var(--experience-safe-left, 0.75rem) - var(--experience-safe-right, 0.75rem))",
+                "min(46rem, calc(100% - var(--experience-safe-left, 0.75rem) - var(--experience-safe-right, 0.75rem)))",
             }}
           >
             <TrenchSeaFishRankRow players={players} />

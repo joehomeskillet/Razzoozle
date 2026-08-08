@@ -115,4 +115,74 @@ describe("DeepSeaPresenterHud", () => {
     expect(html).toContain("75%")
     expect(html).toContain("50%")
   })
+
+  // Density staffelung (p1-ds-1). At 30 players the flat list drew 30 detailed
+  // pills that wrapped into a full-width three-row band over the canvas.
+  describe("density staffelung", () => {
+    const roster = (count: number): DeepSeaPlayerState[] =>
+      Array.from({ length: count }, (_, i) => ({
+        playerId: `fish-${i + 1}`,
+        name: `Fisch ${String(i + 1).padStart(2, "0")}`,
+        rank: i + 1,
+        score: 1000 - i * 10,
+        streak: 0,
+        answered: true,
+        progress: (i + 1) / count,
+      }))
+
+    const countOf = (html: string, density: string): number =>
+      html.split(`data-density="${density}"`).length - 1
+
+    it("keeps only the top ranks detailed at 30 players", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud players={roster(30)} />
+      )
+      expect(countOf(html, "detailed")).toBe(5)
+      expect(countOf(html, "compact")).toBe(7)
+      expect(countOf(html, "collapsed")).toBe(18)
+    })
+
+    it("collapses the tail into a single overflow chip", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud players={roster(30)} />
+      )
+      expect(html).toContain("deep-sea-rank-overflow")
+      expect(html).toContain('data-collapsed-count="18"')
+      expect(html).toContain("…+18")
+    })
+
+    it("shows no overflow chip while every player fits", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud players={roster(12)} />
+      )
+      expect(html).not.toContain("deep-sea-rank-overflow")
+      expect(countOf(html, "collapsed")).toBe(0)
+    })
+
+    it("keeps detailed pills for a small roster", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud players={roster(4)} />
+      )
+      expect(countOf(html, "detailed")).toBe(4)
+      expect(countOf(html, "compact")).toBe(0)
+    })
+
+    // a11y: collapsing is visual only — the aria-live list keeps every player.
+    it("keeps collapsed players announceable with their full label", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud players={roster(30)} />
+      )
+      expect(html).toContain("Fisch 30")
+      expect(html).toContain("Rang 30")
+      expect(html).toContain('data-testid="deep-sea-fish-card-fish-30"')
+    })
+
+    // HUD safe-zone: the band must never span the stage (scene stays dominant).
+    it("caps the rank-row slot width", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud players={roster(30)} />
+      )
+      expect(html).toContain("min(46rem")
+    })
+  })
 })
