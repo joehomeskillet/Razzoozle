@@ -23,13 +23,13 @@ import type { DeepSeaPalette } from "./deepSeaPalette"
 export const CELEBRATION_SPARKLE_COUNTS: QualityCounts = { high: 20, low: 8, static: 0 }
 
 /** Ported from `sparkleBurst`'s own `initBurstParticle` call (spread=180, lifetime=500). */
-const SPARKLE_BASE_SPEED = 100
-const SPARKLE_SPREAD = 180
-const SPARKLE_LIFETIME_MS = 500
+const SPARKLE_BASE_SPEED = 45
+const SPARKLE_SPREAD = 80
+const SPARKLE_LIFETIME_MS = 350
 /** Ported from `sparkleBurst`'s render: `alpha = (1 - progress) * 0.9`, `size = max(0.3, 0.8 * (1 - progress))`. */
 const SPARKLE_MAX_ALPHA = 0.9
-const SPARKLE_MAX_RADIUS = 0.8
-const SPARKLE_MIN_RADIUS = 0.3
+const SPARKLE_MAX_RADIUS = 0.4
+const SPARKLE_MIN_RADIUS = 0.15
 const SPARKLE_BURST_SEED = 190986
 
 /** Lighten a Pixi 0xRRGGBB color toward white — local copy, same idiom as fishSlot.ts (no shared cross-file export exists yet). */
