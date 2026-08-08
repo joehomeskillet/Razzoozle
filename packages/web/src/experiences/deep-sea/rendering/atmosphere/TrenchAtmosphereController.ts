@@ -16,7 +16,7 @@
  * sub-controller's `update()` independently, never stops rendering (Prinzip 9).
  */
 
-import { Container, type Texture } from "pixi.js"
+import { Container } from "pixi.js"
 
 import {
   createNoopAtmosphere,
@@ -35,12 +35,15 @@ import { createBubbleController } from "./TrenchBubbleController"
 import { createPlanktonController } from "./TrenchPlanktonController"
 import { createLightRayController } from "./TrenchLightRaysController"
 import { createKelpController } from "./TrenchKelpController"
+import { createTrenchMidwaterController } from "./TrenchMidwaterController"
 
 export interface TrenchAtmosphereOptions {
   /** Pixi bubbles layer (or any container for bubble sprites). */
   bubbles: Container
   /** Pixi foreground layer (for light rays, kelp, etc.). */
   foreground: Container
+  /** Dedicated midwater layer; falls back to foreground until scene wiring is approved. */
+  midwater?: Container
   /** Resolved deep-sea palette. */
   palette: DeepSeaPalette
   /** Quality tier. `static` short-circuits to noop. */
@@ -59,6 +62,7 @@ export interface BoundTrenchAtmosphere extends ExperienceAtmosphere {
   getPlanktonCount(): number
   getLightRayCount(): number
   getKelpCount(): number
+  getMidwaterCount(): number
   /** Elapsed time in seconds (for debug). */
   getElapsedSeconds(): number
 }
@@ -111,6 +115,14 @@ export function createTrenchAtmosphere(
     seed,
   })
 
+  const midwater = createTrenchMidwaterController({
+    container: options.midwater ?? options.foreground,
+    palette: options.palette,
+    quality: options.quality,
+    reducedMotion: options.reducedMotion,
+    seed,
+  })
+
   let destroyed = false
 
   return {
@@ -125,6 +137,7 @@ export function createTrenchAtmosphere(
       plankton.update(dt)
       lightRays.update(dt)
       kelp.update(dt)
+      midwater.update(dt)
     },
 
     destroy(): void {
@@ -135,6 +148,7 @@ export function createTrenchAtmosphere(
       plankton.destroy()
       lightRays.destroy()
       kelp.destroy()
+      midwater.destroy()
     },
 
     // Test hooks
@@ -158,6 +172,10 @@ export function createTrenchAtmosphere(
       return (kelp as any).getCount?.() ?? 0
     },
 
+    getMidwaterCount(): number {
+      return midwater.getMidwaterCount()
+    },
+
     getElapsedSeconds(): number {
       return elapsedMs / 1000
     },
@@ -172,6 +190,7 @@ function createNoopTrenchAtmosphere(): BoundTrenchAtmosphere {
     getPlanktonCount: () => 0,
     getLightRayCount: () => 0,
     getKelpCount: () => 0,
+    getMidwaterCount: () => 0,
     getElapsedSeconds: () => 0,
   } as BoundTrenchAtmosphere
 }

@@ -161,6 +161,23 @@ export const CURRENT_GUST_PERIOD_MAX = 6000
 export const TRENCH_LOGICAL_WIDTH = 1920
 export const TRENCH_LOGICAL_HEIGHT = 1080
 
+export const MIDWATER_COUNTS: QualityCounts = {
+  high: 19,
+  medium: 12,
+  low: 6,
+  static: 0,
+}
+
+export const MIDWATER_SEED = 444444
+export const MIDWATER_SIZE_MIN = 3
+export const MIDWATER_SIZE_MAX = 12
+export const MIDWATER_ALPHA = 0.36
+export const MIDWATER_ALPHA_CEILING = 0.72
+export const MIDWATER_DRIFT_MIN = 5
+export const MIDWATER_DRIFT_MAX = 15
+export const MIDWATER_Y_MIN = 80
+export const MIDWATER_Y_MAX = TRENCH_LOGICAL_HEIGHT * 0.58
+
 /** Delta time clamping to prevent wild jumps on frame drops. */
 export const DELTA_CLAMP_MS = 50
 
