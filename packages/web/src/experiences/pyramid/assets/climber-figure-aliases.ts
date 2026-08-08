@@ -31,6 +31,12 @@
  * teamIndex. ClimberView nutzt figureMode==='mask' und rendert ohne
  * sprite.tint (0xFFFFFF). Ornaments + Label-Clearance bleiben wie beim
  * Sprite-Pfad.
+ *
+ * Maya masked sprites (mayamask-2): 12 vorgefärbte Ganzkörper-Varianten
+ * (maya-climber-masked-{pose}-{team}.png) als vierter Render-Pfad.
+ * Funktioniert identisch wie mayafig-3 (Pose+Team, kein sprite.tint),
+ * nutzt aber die masked-Sprite-Assets statt regular Sprites.
+ * ClimberView mit figureMode==='masked' wählt die Textur nach Pose + teamIndex.
  */
 
 import { Rectangle, Texture } from "pixi.js"
@@ -54,10 +60,22 @@ import mayaMaskRedUrl from "../../../assets/experiences/pyramid/optimized/maya-m
 import mayaMaskBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-masks/maya-mask-blue.png?url"
 import mayaMaskGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-masks/maya-mask-green.png?url"
 import mayaMaskYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-masks/maya-mask-yellow.png?url"
+import mayaClimberMaskedIdleRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-idle-red.png?url"
+import mayaClimberMaskedIdleBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-idle-blue.png?url"
+import mayaClimberMaskedIdleGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-idle-green.png?url"
+import mayaClimberMaskedIdleYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-idle-yellow.png?url"
+import mayaClimberMaskedClimbRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-climb-red.png?url"
+import mayaClimberMaskedClimbBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-climb-blue.png?url"
+import mayaClimberMaskedClimbGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-climb-green.png?url"
+import mayaClimberMaskedClimbYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-climb-yellow.png?url"
+import mayaClimberMaskedCelebrateRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-celebrate-red.png?url"
+import mayaClimberMaskedCelebrateBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-celebrate-blue.png?url"
+import mayaClimberMaskedCelebrateGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-celebrate-green.png?url"
+import mayaClimberMaskedCelebrateYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber-masked/maya-climber-masked-celebrate-yellow.png?url"
 
 import type { ClimberPose } from "../rendering/climberSlots"
 
-/** Stable alias → Vite-hashed PNG URL (Vecteezy set 3296014 + new Maya sprites, 12 team-colored variants + 4 team masks). */
+/** Stable alias → Vite-hashed PNG URL (Vecteezy set 3296014 + new Maya sprites, 12 team-colored variants + 4 team masks + 12 masked variants). */
 export const PYRAMID_FIGURE_ASSET_URLS = {
   figur_climber_pose: climberPoseUrl,
   figur_chief_dancer: chiefDancerUrl,
@@ -78,6 +96,18 @@ export const PYRAMID_FIGURE_ASSET_URLS = {
   maya_mask_blue: mayaMaskBlueUrl,
   maya_mask_green: mayaMaskGreenUrl,
   maya_mask_yellow: mayaMaskYellowUrl,
+  maya_climber_masked_idle_red: mayaClimberMaskedIdleRedUrl,
+  maya_climber_masked_idle_blue: mayaClimberMaskedIdleBlueUrl,
+  maya_climber_masked_idle_green: mayaClimberMaskedIdleGreenUrl,
+  maya_climber_masked_idle_yellow: mayaClimberMaskedIdleYellowUrl,
+  maya_climber_masked_climb_red: mayaClimberMaskedClimbRedUrl,
+  maya_climber_masked_climb_blue: mayaClimberMaskedClimbBlueUrl,
+  maya_climber_masked_climb_green: mayaClimberMaskedClimbGreenUrl,
+  maya_climber_masked_climb_yellow: mayaClimberMaskedClimbYellowUrl,
+  maya_climber_masked_celebrate_red: mayaClimberMaskedCelebrateRedUrl,
+  maya_climber_masked_celebrate_blue: mayaClimberMaskedCelebrateBlueUrl,
+  maya_climber_masked_celebrate_green: mayaClimberMaskedCelebrateGreenUrl,
+  maya_climber_masked_celebrate_yellow: mayaClimberMaskedCelebrateYellowUrl,
 } as const
 
 export type PyramidFigureAssetAlias = keyof typeof PYRAMID_FIGURE_ASSET_URLS
@@ -204,6 +234,30 @@ export function getMayaSpriteAlias(
   // Map cheer/final to "celebrate" asset
   const poseKey = pose === "cheer" || pose === "final" ? "celebrate" : pose
   const alias = `maya_climber_${poseKey}_${team}` as PyramidFigureAssetAlias
+
+  // Verify alias exists
+  return alias in PYRAMID_FIGURE_ASSET_URLS ? alias : undefined
+}
+
+/**
+ * Build asset alias for maya masked sprite: maya_climber_masked_${pose}_${team}.
+ * Returns undefined if pose/team combo is unmapped (mayamask-2).
+ */
+export function getMayaMaskedSpriteAlias(
+  pose: ClimberPose,
+  teamIndex: number,
+): PyramidFigureAssetAlias | undefined {
+  const team = MAYA_CLIMBER_TEAMS[teamIndex % MAYA_CLIMBER_TEAMS.length]
+  if (!team) return undefined
+
+  // Only idle, climb, cheer, final have masked sprites
+  if (pose !== "idle" && pose !== "climb" && pose !== "cheer" && pose !== "final") {
+    return undefined
+  }
+
+  // Map cheer/final to "celebrate" asset
+  const poseKey = pose === "cheer" || pose === "final" ? "celebrate" : pose
+  const alias = `maya_climber_masked_${poseKey}_${team}` as PyramidFigureAssetAlias
 
   // Verify alias exists
   return alias in PYRAMID_FIGURE_ASSET_URLS ? alias : undefined
