@@ -31,6 +31,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import { collectGardenExperienceLayoutDiagnostics } from "./experienceLayoutDiagnostics"
 import type { PowerupApplied } from "@razzoozle/common/types/game/socket"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSceneAmbient } from "@razzoozle/web/features/game/hooks/useSceneAmbient"
 
 import {
   ExperienceCanvasHost,
@@ -212,6 +213,9 @@ export function GardenBattleCanvasHost({
   // WP-D-2: transient presenter event surfaced as a comic speech bubble
   // (SDD §20.5). Replaced on every POWERUP_APPLIED, cleared on auto-dismiss.
   const [currentEvent, setCurrentEvent] = useState<FlowerEventBubbleEvent | null>(null)
+
+  // Background ambient loop — under the cue sounds, respects global mute.
+  useSceneAmbient("/sounds/ambient/garden-ambient.mp3")
 
   const dismissBubble = useCallback(() => {
     setCurrentEvent(null)

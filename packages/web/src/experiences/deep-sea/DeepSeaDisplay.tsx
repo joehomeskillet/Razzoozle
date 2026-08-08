@@ -26,6 +26,7 @@ import {
   type ExperienceAttachFn,
   type ExperienceRenderQuality,
 } from "../_core/pixi-host"
+import { useSceneAmbient } from "@razzoozle/web/features/game/hooks/useSceneAmbient"
 import {
   attachTrenchPixiApplication,
   DEEP_SEA_CANVAS_BACKGROUND,
@@ -96,6 +97,9 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
   const players: DeepSeaPlayerState[] = data.payload?.data?.players ?? []
   const background: DeepSeaBackground =
     data.payload?.data?.background ?? DEFAULT_DEEP_SEA_BACKGROUND
+
+  // Background ambient loop — under the cue sounds, respects global mute.
+  useSceneAmbient("/sounds/ambient/deepsea-ambient.mp3")
 
   const countdown =
     data.phaseDurationMs != null && Number.isFinite(data.phaseDurationMs) && data.phaseDurationMs > 0
