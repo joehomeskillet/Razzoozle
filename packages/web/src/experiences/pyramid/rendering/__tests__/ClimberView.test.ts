@@ -6,10 +6,10 @@
  * compatibility with `climberSlots.ts` but no longer consulted.
  */
 
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 import { Container, Graphics, Text, Texture } from "pixi.js"
 
-import { ClimberView } from "../ClimberView"
+import { ClimberView, POSE_CONFIG } from "../ClimberView"
 import {
   CLIMBER_POSE_FRAME_MAP,
   FIGURE_SHEET_FRAMES,
@@ -75,8 +75,12 @@ describe("ClimberView", () => {
 
     for (const view of [withSheets, withoutSheets]) {
       const figure = findByLabel(view.root, "climber-figure")!
-      const body = figure.children.find((c) => c.label === "climber-body") as Graphics
-      const head = figure.children.find((c) => c.label === "climber-head") as Graphics
+      const body = figure.children.find(
+        (c) => c.label === "climber-body",
+      ) as Graphics
+      const head = figure.children.find(
+        (c) => c.label === "climber-head",
+      ) as Graphics
       const sprite = figure.children.find((c) => c.label === "climber-sprite")
 
       expect(body).toBeInstanceOf(Graphics)
@@ -101,8 +105,12 @@ describe("ClimberView", () => {
     })
 
     const figure = findByLabel(view.root, "climber-figure")!
-    const body = figure.children.find((c) => c.label === "climber-body") as Graphics
-    const head = figure.children.find((c) => c.label === "climber-head") as Graphics
+    const body = figure.children.find(
+      (c) => c.label === "climber-body",
+    ) as Graphics
+    const head = figure.children.find(
+      (c) => c.label === "climber-head",
+    ) as Graphics
 
     // body holds torso + arms + legs; legs' bottom edge is the feet baseline.
     const bodyBounds = body.getLocalBounds()
@@ -157,7 +165,9 @@ describe("ClimberView", () => {
 
     view.setTeamTint(TEAM_BLUE)
     const figure = findByLabel(view.root, "climber-figure")!
-    const body = figure.children.find((c) => c.label === "climber-body") as Graphics
+    const body = figure.children.find(
+      (c) => c.label === "climber-body",
+    ) as Graphics
     const teamBase = findByLabel(view.root, "climber-team-base") as Graphics
     expect(body.fillStyle.color).toBe(TEAM_BLUE)
     expect(teamBase.fillStyle.color).toBe(TEAM_BLUE)
@@ -228,7 +238,9 @@ describe("ClimberView", () => {
       })
 
       const figure = findByLabel(view.root, "climber-figure")!
-      const sprite = figure.children.find((c) => c.label === "climber-sprite") as
+      const sprite = figure.children.find(
+        (c) => c.label === "climber-sprite",
+      ) as
         | {
             texture: Texture
             height: number
@@ -241,14 +253,14 @@ describe("ClimberView", () => {
       // Pose-independence: same texture across every pose.
       const baselineTexture = sprite!.texture
       view.setPose("climb")
-      const afterClimb = figure.children.find((c) => c.label === "climber-sprite") as
-        | { texture: Texture }
-        | undefined
+      const afterClimb = figure.children.find(
+        (c) => c.label === "climber-sprite",
+      ) as { texture: Texture } | undefined
       expect(afterClimb?.texture).toBe(baselineTexture)
       view.setPose("final")
-      const afterFinal = figure.children.find((c) => c.label === "climber-sprite") as
-        | { texture: Texture }
-        | undefined
+      const afterFinal = figure.children.find(
+        (c) => c.label === "climber-sprite",
+      ) as { texture: Texture } | undefined
       expect(afterFinal?.texture).toBe(baselineTexture)
 
       // Sprite layout parity: feet on y = 0, anchor (0.5, 1), no tint.
@@ -260,8 +272,12 @@ describe("ClimberView", () => {
       expect(sprite!.tint).toBe(0xffffff)
 
       // Vector body/head hidden, not just cleared (R11 mutual exclusivity).
-      const body = figure.children.find((c) => c.label === "climber-body") as Graphics
-      const head = figure.children.find((c) => c.label === "climber-head") as Graphics
+      const body = figure.children.find(
+        (c) => c.label === "climber-body",
+      ) as Graphics
+      const head = figure.children.find(
+        (c) => c.label === "climber-head",
+      ) as Graphics
       expect(body.visible).toBe(false)
       expect(head.visible).toBe(false)
 
@@ -281,8 +297,12 @@ describe("ClimberView", () => {
 
     const figure = findByLabel(view.root, "climber-figure")!
     const sprite = figure.children.find((c) => c.label === "climber-sprite")
-    const body = figure.children.find((c) => c.label === "climber-body") as Graphics
-    const head = figure.children.find((c) => c.label === "climber-head") as Graphics
+    const body = figure.children.find(
+      (c) => c.label === "climber-body",
+    ) as Graphics
+    const head = figure.children.find(
+      (c) => c.label === "climber-head",
+    ) as Graphics
 
     expect(sprite).toBeUndefined()
     expect(body.visible).toBe(true)
@@ -304,8 +324,12 @@ describe("ClimberView", () => {
 
     const figure = findByLabel(view.root, "climber-figure")!
     const sprite = figure.children.find((c) => c.label === "climber-sprite")
-    const body = figure.children.find((c) => c.label === "climber-body") as Graphics
-    const head = figure.children.find((c) => c.label === "climber-head") as Graphics
+    const body = figure.children.find(
+      (c) => c.label === "climber-body",
+    ) as Graphics
+    const head = figure.children.find(
+      (c) => c.label === "climber-head",
+    ) as Graphics
 
     expect(sprite).toBeUndefined()
     expect(body.fillStyle.color).toBe(TEAM_BLUE)
@@ -329,11 +353,12 @@ describe("ClimberView", () => {
 
     const figure = findByLabel(view.root, "climber-figure")!
     const sprite = figure.children.find((c) => c.label === "climber-sprite") as
-      | { texture: Texture }
-      | undefined
+      { texture: Texture } | undefined
     // No idle/climb sprite in sheets → vector fallback.
     expect(sprite).toBeUndefined()
-    const body = figure.children.find((c) => c.label === "climber-body") as Graphics
+    const body = figure.children.find(
+      (c) => c.label === "climber-body",
+    ) as Graphics
     expect(body.fillStyle.color).toBe(TEAM_RED)
     expect(body.visible).toBe(true)
     view.destroy()
@@ -405,5 +430,266 @@ describe("climber-figure-aliases (frame-map.md regions + mask flags)", () => {
     expect(getMayaMaskAlias(4)).toBeUndefined()
     expect(getMayaMaskAlias(7)).toBeUndefined()
     expect(getMayaMaskAlias(-1)).toBeUndefined()
+  })
+})
+
+describe("ClimberView — P2-6 animation (TweenController-backed)", () => {
+  it("pose tween produces intermediate values and completes", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      reducedMotion: false,
+    })
+
+    view.setPose("ready")
+    view.updateTweens(0)
+    const midRotation = view.root.children.find(
+      (c) => c.label === "climber-figure",
+    )!.rotation
+    expect(midRotation).not.toBe(POSE_CONFIG.ready.rotation)
+
+    view.updateTweens(150)
+    // Halfway through the 300ms ease-out: somewhere between idle (0) and ready.
+    const figure = view.root.children.find((c) => c.label === "climber-figure")!
+    expect(Math.abs(figure.rotation)).toBeGreaterThan(0)
+    expect(Math.abs(figure.rotation)).toBeLessThan(
+      Math.abs(POSE_CONFIG.ready.rotation),
+    )
+
+    view.updateTweens(300)
+    const after = view.root.children.find((c) => c.label === "climber-figure")!
+    expect(after.rotation).toBeCloseTo(POSE_CONFIG.ready.rotation, 3)
+
+    view.destroy()
+  })
+
+  it("reduced motion snaps to end state and skips loops", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      reducedMotion: true,
+    })
+
+    view.setPose("ready")
+    // No tween should be scheduled; figure is already at target.
+    const figure = view.root.children.find((c) => c.label === "climber-figure")!
+    expect(figure.rotation).toBeCloseTo(POSE_CONFIG.ready.rotation, 3)
+
+    view.setPose("rest")
+    view.updateTweens(0)
+    view.updateTweens(2000)
+    // Reduced motion disables the rest-breathing loop.
+    expect(figure.scale.x).toBe(POSE_CONFIG.rest.scaleX)
+    expect(figure.scale.y).toBe(POSE_CONFIG.rest.scaleY)
+
+    view.destroy()
+  })
+
+  it("climb animation hits exact 1.0 -> 1.1 -> 1.0 spring boundaries", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      reducedMotion: false,
+    })
+
+    view.setPose("climb")
+    view.updateTweens(0)
+    const figure = view.root.children.find((c) => c.label === "climber-figure")!
+    expect(figure.scale.x).toBeCloseTo(1, 5)
+
+    view.updateTweens(100)
+    expect(figure.scale.x).toBeCloseTo(1.1, 5)
+    expect(figure.scale.y).toBeCloseTo(1.1, 5)
+
+    view.updateTweens(200)
+    expect(figure.scale.x).toBeCloseTo(1, 5)
+    expect(figure.scale.y).toBeCloseTo(1, 5)
+
+    view.updateTweens(400)
+    expect(figure.scale.x).toBeCloseTo(1, 5)
+    expect(figure.scale.y).toBeCloseTo(1, 5)
+
+    view.destroy()
+  })
+
+  it("cheer pose activates pulsating shadow and a visible rotating halo", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      reducedMotion: false,
+    })
+
+    view.setPose("cheer")
+    view.updateTweens(0)
+
+    const shadow = findByLabel(view.root, "climber-shadow") as Graphics
+    const aura = findByLabel(view.root, "climber-aura") as Graphics
+
+    expect(shadow.alpha).not.toBe(1)
+    expect(aura.visible).toBe(true)
+
+    const startRotation = aura.rotation
+    view.updateTweens(200)
+    expect(aura.rotation).not.toBe(startRotation)
+
+    view.destroy()
+  })
+
+  it("rest pose breathes on a local smooth 1.0 → 1.02 → 1.0 cycle", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      reducedMotion: false,
+    })
+
+    view.setPose("rest")
+    view.updateTweens(0)
+    view.updateTweens(300)
+    const figure = view.root.children.find((c) => c.label === "climber-figure")!
+    expect(figure.scale.x / POSE_CONFIG.rest.scaleX).toBeCloseTo(1, 5)
+
+    view.updateTweens(1100)
+    expect(figure.scale.x / POSE_CONFIG.rest.scaleX).toBeCloseTo(1.02, 5)
+
+    view.updateTweens(1900)
+    expect(figure.scale.x / POSE_CONFIG.rest.scaleX).toBeCloseTo(1, 5)
+
+    view.destroy()
+  })
+
+  it("destroy cleans up tween state without throwing", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      reducedMotion: false,
+    })
+    view.setPose("climb")
+    view.updateTweens(0)
+    expect(() => view.destroy()).not.toThrow()
+  })
+
+  it("replaces an active pose tween and final remains snapped on later ticks", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      reducedMotion: false,
+    })
+    const figure = findByLabel(view.root, "climber-figure")!
+
+    view.setPose("ready")
+    view.updateTweens(100)
+    view.setPose("rest")
+    view.updateTweens(200)
+    expect(figure.rotation).toBeGreaterThan(POSE_CONFIG.ready.rotation)
+    expect(figure.rotation).toBeLessThan(POSE_CONFIG.rest.rotation)
+
+    view.setPose("final")
+    expect(figure.rotation).toBeCloseTo(POSE_CONFIG.final.rotation, 5)
+    expect(figure.scale.x).toBeCloseTo(POSE_CONFIG.final.scaleX, 5)
+    view.updateTweens(10_000)
+    expect(figure.rotation).toBeCloseTo(POSE_CONFIG.final.rotation, 5)
+    expect(figure.scale.x).toBeCloseTo(POSE_CONFIG.final.scaleX, 5)
+
+    view.destroy()
+  })
+
+  it("cleans cheer FX when another pose interrupts it", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      reducedMotion: false,
+    })
+    const shadow = findByLabel(view.root, "climber-shadow")!
+    const aura = findByLabel(view.root, "climber-aura")!
+
+    view.setPose("cheer")
+    view.updateTweens(200)
+    expect(aura.rotation).not.toBe(0)
+
+    view.setPose("idle")
+    expect(shadow.alpha).toBe(1)
+    expect(aura.rotation).toBe(0)
+    expect(aura.scale.x).toBe(1)
+    expect(aura.alpha).toBe(1)
+
+    view.destroy()
+  })
+
+  it("reacts to reduced-motion changes, cancels active motion, and removes listener", () => {
+    let listener: ((event: MediaQueryListEvent) => void) | undefined
+    const addEventListener = vi.fn(
+      (_type: string, next: (event: MediaQueryListEvent) => void) => {
+        listener = next
+      },
+    )
+    const removeEventListener = vi.fn()
+    vi.stubGlobal("window", {
+      matchMedia: () => ({
+        matches: false,
+        addEventListener,
+        removeEventListener,
+      }),
+    })
+
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+    })
+    const figure = findByLabel(view.root, "climber-figure")!
+    view.setPose("ready")
+    view.updateTweens(100)
+
+    listener?.({ matches: true } as MediaQueryListEvent)
+    expect(figure.rotation).toBeCloseTo(POSE_CONFIG.ready.rotation, 5)
+    view.updateTweens(10_000)
+    expect(figure.rotation).toBeCloseTo(POSE_CONFIG.ready.rotation, 5)
+
+    view.destroy()
+    expect(removeEventListener).toHaveBeenCalledTimes(1)
+    vi.unstubAllGlobals()
+  })
+
+  it("updates eight climbers above the 30 FPS budget", () => {
+    const views = Array.from(
+      { length: 8 },
+      (_, index) =>
+        new ClimberView({
+          teamTint: TEAM_RED,
+          teamName: `Team ${index}`,
+          teamSymbol: "▲",
+          ink: INK,
+          reducedMotion: false,
+        }),
+    )
+    for (const view of views) view.setPose("cheer")
+
+    const frames = 120
+    const startedAt = performance.now()
+    for (let frame = 0; frame < frames; frame += 1) {
+      for (const view of views) view.updateTweens(frame * (1000 / 60))
+    }
+    const elapsedMs = performance.now() - startedAt
+    const achievedFps = (frames * 1000) / Math.max(elapsedMs, 0.001)
+    expect(achievedFps).toBeGreaterThanOrEqual(30)
+
+    for (const view of views) view.destroy()
   })
 })
