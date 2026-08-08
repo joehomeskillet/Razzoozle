@@ -36,6 +36,7 @@ import {
   type PyramidLayerSet,
 } from "./pyramidLayers"
 import { createClimberSlots, type ClimberPose } from "./climberSlots"
+import type { ClimberFigureMode } from "./ClimberView"
 import { ClimberReactionController, syncClimberTransform } from "./climberReaction"
 import { createClimbDustPool, type DustPool } from "./climberDustEffect"
 import { createCelebrationSparklePool, type CelebrationPool } from "./climberCelebrationEffect"
@@ -90,6 +91,10 @@ function translateFigureTextures(
   if (figures.mayaClimberCelebrateBlue) result.maya_climber_celebrate_blue = figures.mayaClimberCelebrateBlue
   if (figures.mayaClimberCelebrateGreen) result.maya_climber_celebrate_green = figures.mayaClimberCelebrateGreen
   if (figures.mayaClimberCelebrateYellow) result.maya_climber_celebrate_yellow = figures.mayaClimberCelebrateYellow
+  if (figures.mayaMaskRed) result.maya_mask_red = figures.mayaMaskRed
+  if (figures.mayaMaskBlue) result.maya_mask_blue = figures.mayaMaskBlue
+  if (figures.mayaMaskGreen) result.maya_mask_green = figures.mayaMaskGreen
+  if (figures.mayaMaskYellow) result.maya_mask_yellow = figures.mayaMaskYellow
 
   return Object.keys(result).length > 0 ? result : undefined
 }
@@ -103,6 +108,14 @@ export interface CreatePyramidSceneOptions {
   quality?: AtmosphereQuality
   /** Inject preloaded vendor assets; without it, scene renders procedurally. */
   assets?: PyramidSceneLoadedAssets
+  /**
+   * Climber figure render mode forwarded to ClimberView via climberSlots.
+   * Defaults to 'sprite' (mayafig-3 whole-body path). 'mask' uses pose-
+   * independent team masks (mayamask-1). 'vector' forces the closed-shape
+   * fallback regardless of available sprite sheets. Frozen at construction;
+   * the stepCount-triggered rebuild reuses the same value.
+   */
+  figureMode?: ClimberFigureMode
 }
 
 export interface PyramidSceneSnapshot {
@@ -164,6 +177,7 @@ export function createPyramidScene(
   const resolveColor = options.resolveColor ?? resolveThemeTokenColor
   const reducedMotion = options.reducedMotion ?? false
   const quality: AtmosphereQuality = options.quality ?? "high"
+  const figureMode: ClimberFigureMode = options.figureMode ?? "sprite"
   // Fixed for the scene's lifetime (assets never change after construction,
   // pyr-p5-c precedent) — when the scene backdrop is active, climbers snap
   // to its painted stair edges (stepMath.ts backdrop* pair) instead of the
@@ -197,6 +211,7 @@ export function createPyramidScene(
     palette,
     resolveColor,
     translateFigureTextures(options.assets?.figures),
+    figureMode,
   )
 
   // Atmosphere controller
@@ -322,6 +337,7 @@ export function createPyramidScene(
           palette,
           resolveColor,
           translateFigureTextures(options.assets?.figures),
+          figureMode,
         )
 
         // Reinstantiate atmosphere with new layers

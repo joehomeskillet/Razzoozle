@@ -24,6 +24,13 @@
  * vorberechnete Farbmodulation (Grau-Band auf Teamfarbe, Festfarben
  * unangetastet). ClimberView wählt die Team-Variant nach teamIndex
  * (0-3 = red/blue/green/yellow), kein sprite.tint (0xFFFFFF).
+ *
+ * Maya mask option (mayamask-1): 4 vorgefärbte Masken (maya-mask-{team}.png)
+ * als dritter Render-Pfad neben Vektor-Maya (Fallback) und Ganzkörper-Sprites
+ * (mayafig-3). Eine Maske pro Team, pose-unabhängig, ausgewählt nur nach
+ * teamIndex. ClimberView nutzt figureMode==='mask' und rendert ohne
+ * sprite.tint (0xFFFFFF). Ornaments + Label-Clearance bleiben wie beim
+ * Sprite-Pfad.
  */
 
 import { Rectangle, Texture } from "pixi.js"
@@ -43,10 +50,14 @@ import mayaClimberCelebrateRedUrl from "../../../assets/experiences/pyramid/opti
 import mayaClimberCelebrateBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-blue.png?url"
 import mayaClimberCelebrateGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-green.png?url"
 import mayaClimberCelebrateYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-yellow.png?url"
+import mayaMaskRedUrl from "../../../assets/experiences/pyramid/optimized/maya-masks/maya-mask-red.png?url"
+import mayaMaskBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-masks/maya-mask-blue.png?url"
+import mayaMaskGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-masks/maya-mask-green.png?url"
+import mayaMaskYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-masks/maya-mask-yellow.png?url"
 
 import type { ClimberPose } from "../rendering/climberSlots"
 
-/** Stable alias → Vite-hashed PNG URL (Vecteezy set 3296014 + new Maya sprites, 12 team-colored variants). */
+/** Stable alias → Vite-hashed PNG URL (Vecteezy set 3296014 + new Maya sprites, 12 team-colored variants + 4 team masks). */
 export const PYRAMID_FIGURE_ASSET_URLS = {
   figur_climber_pose: climberPoseUrl,
   figur_chief_dancer: chiefDancerUrl,
@@ -63,6 +74,10 @@ export const PYRAMID_FIGURE_ASSET_URLS = {
   maya_climber_celebrate_blue: mayaClimberCelebrateBlueUrl,
   maya_climber_celebrate_green: mayaClimberCelebrateGreenUrl,
   maya_climber_celebrate_yellow: mayaClimberCelebrateYellowUrl,
+  maya_mask_red: mayaMaskRedUrl,
+  maya_mask_blue: mayaMaskBlueUrl,
+  maya_mask_green: mayaMaskGreenUrl,
+  maya_mask_yellow: mayaMaskYellowUrl,
 } as const
 
 export type PyramidFigureAssetAlias = keyof typeof PYRAMID_FIGURE_ASSET_URLS
@@ -191,5 +206,24 @@ export function getMayaSpriteAlias(
   const alias = `maya_climber_${poseKey}_${team}` as PyramidFigureAssetAlias
 
   // Verify alias exists
+  return alias in PYRAMID_FIGURE_ASSET_URLS ? alias : undefined
+}
+
+/**
+ * Build asset alias for maya mask: maya_mask_${team}. Mask is pose-independent
+ * (one mask per team, all poses) — WP mayamask-1 third render path.
+ * teamIndex is the slot index from `climberSlots.ts`'s `reconcile()` (0-3).
+ * Out-of-range indices return undefined rather than wrapping — silently
+ * cycling back to red hides caller bugs in the preview/UI layer.
+ */
+export function getMayaMaskAlias(
+  teamIndex: number,
+): PyramidFigureAssetAlias | undefined {
+  if (!Number.isInteger(teamIndex) || teamIndex < 0 || teamIndex >= MAYA_CLIMBER_TEAMS.length) {
+    return undefined
+  }
+  const team = MAYA_CLIMBER_TEAMS[teamIndex]
+  if (!team) return undefined
+  const alias = `maya_mask_${team}` as PyramidFigureAssetAlias
   return alias in PYRAMID_FIGURE_ASSET_URLS ? alias : undefined
 }

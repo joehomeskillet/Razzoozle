@@ -53,6 +53,22 @@ function readPhase(): string {
   }
 }
 
+/**
+ * `&figure=vector|sprite|mask` selects the climber figure render mode
+ * (mayamask-1 third path). Defaults to 'sprite' (mayafig-3 whole-body team-colored
+ * sprite). Unknown values fall back to 'sprite' rather than throwing — preview is a
+ * permissive visual acceptance harness.
+ */
+function readFigureMode(): "vector" | "sprite" | "mask" {
+  try {
+    const raw = new URLSearchParams(location.search).get("figure")
+    if (raw === "vector" || raw === "sprite" || raw === "mask") return raw
+    return "sprite"
+  } catch {
+    return "sprite"
+  }
+}
+
 /** Deterministic 0..1 pseudo-random value from an integer seed (no Math.random — repeatable screenshots). */
 function seededFraction(seed: number): number {
   const x = Math.sin(seed * 12.9898) * 43758.5453
@@ -100,10 +116,11 @@ async function main(): Promise<void> {
   const teamCount = readTeamCount()
   const stepCount = readStepCount()
   const progressPattern = readProgressPattern()
-  status && (status.textContent = `init Pixi… teams=${teamCount} steps=${stepCount}`)
+  const figureMode = readFigureMode()
+  status && (status.textContent = `init Pixi… teams=${teamCount} steps=${stepCount} figure=${figureMode}`)
 
   const { scene, dispose, prefersReducedMotion } =
-    await attachPyramidPixiApplication(canvas)
+    await attachPyramidPixiApplication(canvas, { figureMode })
 
   // Debug handles for automated verification (read-only, dev-only) —
   // mirrors deep-sea-preview-main.ts's __deepSeaScene/__deepSeaDispose pair.
@@ -134,6 +151,7 @@ async function main(): Promise<void> {
       `progressPattern=${progressPattern}`,
       `reducedMotion=${prefersReducedMotion}`,
       `phase=${readPhase()}`,
+      `figure=${figureMode}`,
     ].join("\n")
   }
 

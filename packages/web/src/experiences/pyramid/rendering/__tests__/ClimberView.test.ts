@@ -14,6 +14,7 @@ import {
   CLIMBER_POSE_FRAME_MAP,
   FIGURE_SHEET_FRAMES,
   createClimberPoseTexture,
+  getMayaMaskAlias,
 } from "../../assets/climber-figure-aliases"
 
 const TEAM_RED = 0xdc2626
@@ -175,6 +176,137 @@ describe("ClimberView", () => {
     expect(label.text).toBe("Red Rangers")
     view.destroy()
   })
+
+  it("mask figureMode renders the team mask sprite for every teamIndex (pose-independent)", () => {
+    const sheets = {
+      maya_mask_red: new Texture({ source: Texture.WHITE.source }),
+      maya_mask_blue: new Texture({ source: Texture.WHITE.source }),
+      maya_mask_green: new Texture({ source: Texture.WHITE.source }),
+      maya_mask_yellow: new Texture({ source: Texture.WHITE.source }),
+    }
+
+    for (const teamIndex of [0, 1, 2, 3]) {
+      const view = new ClimberView({
+        teamTint: TEAM_RED,
+        teamName: `Team ${teamIndex}`,
+        teamSymbol: "▲",
+        ink: INK,
+        sheets,
+        teamIndex,
+        figureMode: "mask",
+      })
+
+      const figure = findByLabel(view.root, "climber-figure")!
+      const sprite = figure.children.find((c) => c.label === "climber-sprite") as
+        | {
+            texture: Texture
+            height: number
+            anchor: { x: number; y: number }
+            position: { x: number; y: number }
+            tint: number
+          }
+        | undefined
+      expect(sprite).toBeDefined()
+      // Pose-independence: same texture across every pose.
+      const baselineTexture = sprite!.texture
+      view.setPose("climb")
+      const afterClimb = figure.children.find((c) => c.label === "climber-sprite") as
+        | { texture: Texture }
+        | undefined
+      expect(afterClimb?.texture).toBe(baselineTexture)
+      view.setPose("final")
+      const afterFinal = figure.children.find((c) => c.label === "climber-sprite") as
+        | { texture: Texture }
+        | undefined
+      expect(afterFinal?.texture).toBe(baselineTexture)
+
+      // Sprite layout parity: feet on y = 0, anchor (0.5, 1), no tint.
+      expect(sprite!.height).toBe(44)
+      expect(sprite!.anchor.x).toBeCloseTo(0.5)
+      expect(sprite!.anchor.y).toBeCloseTo(1)
+      expect(sprite!.position.x).toBe(0)
+      expect(sprite!.position.y).toBe(0)
+      expect(sprite!.tint).toBe(0xffffff)
+
+      // Vector body/head hidden, not just cleared (R11 mutual exclusivity).
+      const body = figure.children.find((c) => c.label === "climber-body") as Graphics
+      const head = figure.children.find((c) => c.label === "climber-head") as Graphics
+      expect(body.visible).toBe(false)
+      expect(head.visible).toBe(false)
+
+      view.destroy()
+    }
+  })
+
+  it("mask figureMode falls back to vector when no mask sheet is loaded", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      teamIndex: 0,
+      figureMode: "mask",
+    })
+
+    const figure = findByLabel(view.root, "climber-figure")!
+    const sprite = figure.children.find((c) => c.label === "climber-sprite")
+    const body = figure.children.find((c) => c.label === "climber-body") as Graphics
+    const head = figure.children.find((c) => c.label === "climber-head") as Graphics
+
+    expect(sprite).toBeUndefined()
+    expect(body.visible).toBe(true)
+    expect(head.visible).toBe(true)
+    expect(body.fillStyle.color).toBe(TEAM_RED)
+    view.destroy()
+  })
+
+  it("vector figureMode skips the mask lookup entirely (forces closed-shape path)", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_BLUE,
+      teamName: "Team B",
+      teamSymbol: "●",
+      ink: INK,
+      sheets: { maya_mask_red: new Texture({ source: Texture.WHITE.source }) },
+      teamIndex: 0,
+      figureMode: "vector",
+    })
+
+    const figure = findByLabel(view.root, "climber-figure")!
+    const sprite = figure.children.find((c) => c.label === "climber-sprite")
+    const body = figure.children.find((c) => c.label === "climber-body") as Graphics
+    const head = figure.children.find((c) => c.label === "climber-head") as Graphics
+
+    expect(sprite).toBeUndefined()
+    expect(body.fillStyle.color).toBe(TEAM_BLUE)
+    expect(head.fillStyle.color).toBe(TEAM_BLUE)
+    view.destroy()
+  })
+
+  it("sprite figureMode (default) uses the whole-body team sprite, not the mask sheet", () => {
+    const maskRed = new Texture({ source: Texture.WHITE.source })
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      // Both mask and sprite sheets present; figureMode="sprite" must
+      // pick the pose+team sprite and ignore the mask alias.
+      sheets: { maya_mask_red: maskRed },
+      teamIndex: 0,
+      figureMode: "sprite",
+    })
+
+    const figure = findByLabel(view.root, "climber-figure")!
+    const sprite = figure.children.find((c) => c.label === "climber-sprite") as
+      | { texture: Texture }
+      | undefined
+    // No idle/climb sprite in sheets → vector fallback.
+    expect(sprite).toBeUndefined()
+    const body = figure.children.find((c) => c.label === "climber-body") as Graphics
+    expect(body.fillStyle.color).toBe(TEAM_RED)
+    expect(body.visible).toBe(true)
+    view.destroy()
+  })
 })
 
 describe("climber-figure-aliases (frame-map.md regions + mask flags)", () => {
@@ -227,5 +359,20 @@ describe("climber-figure-aliases (frame-map.md regions + mask flags)", () => {
     expect(tex.frame.width).toBe(frame.w)
     expect(tex.frame.height).toBe(frame.h)
     expect(tex.source).toBe(sheet.source)
+  })
+
+  it("getMayaMaskAlias maps teamIndex 0-3 to red/blue/green/yellow mask aliases", () => {
+    expect(getMayaMaskAlias(0)).toBe("maya_mask_red")
+    expect(getMayaMaskAlias(1)).toBe("maya_mask_blue")
+    expect(getMayaMaskAlias(2)).toBe("maya_mask_green")
+    expect(getMayaMaskAlias(3)).toBe("maya_mask_yellow")
+  })
+
+  it("getMayaMaskAlias returns undefined for out-of-range teamIndex (no modulo wrap-around)", () => {
+    // teamIndex is a 0-3 slot index from climberSlots; anything outside
+    // that range is a caller bug — do not silently cycle back to red.
+    expect(getMayaMaskAlias(4)).toBeUndefined()
+    expect(getMayaMaskAlias(7)).toBeUndefined()
+    expect(getMayaMaskAlias(-1)).toBeUndefined()
   })
 })

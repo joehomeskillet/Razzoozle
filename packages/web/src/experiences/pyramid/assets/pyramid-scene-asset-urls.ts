@@ -2,7 +2,8 @@
  * Vite-resolved URLs for licensed Pyramid vendor PNG assets (Vecteezy
  * figures + glyphs + jungle/stone/clouds/fauna — see
  * packages/web/src/assets/experiences/pyramid/source/LICENSE-SOURCES.md)
- * plus new Maya climber team-colored sprites (mayafig-3, 12 variants).
+ * plus new Maya climber team-colored sprites (mayafig-3, 12 variants) and
+ * pose-independent Maya masks (mayamask-1, 4 variants).
  *
  * Paths are hashed by the bundler; never hard-code public absolute URLs.
  */
@@ -25,6 +26,10 @@ import mayaClimberCelebrateRedUrl from "../../../assets/experiences/pyramid/opti
 import mayaClimberCelebrateBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-blue.png?url"
 import mayaClimberCelebrateGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-green.png?url"
 import mayaClimberCelebrateYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-yellow.png?url"
+import mayaMaskRedUrl from "../../../assets/experiences/pyramid/optimized/maya-masks/maya-mask-red.png?url"
+import mayaMaskBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-masks/maya-mask-blue.png?url"
+import mayaMaskGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-masks/maya-mask-green.png?url"
+import mayaMaskYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-masks/maya-mask-yellow.png?url"
 import junglePalmTrees01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/palm-trees-01.png?url"
 import jungleBushes01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/bushes-01.png?url"
 import jungleTreesGrass01Url from "../../../assets/experiences/pyramid/source/vendor/jungle/trees-grass-01.png?url"
@@ -59,6 +64,10 @@ export const PYRAMID_SCENE_ASSET_URLS = {
   maya_climber_celebrate_blue: mayaClimberCelebrateBlueUrl,
   maya_climber_celebrate_green: mayaClimberCelebrateGreenUrl,
   maya_climber_celebrate_yellow: mayaClimberCelebrateYellowUrl,
+  maya_mask_red: mayaMaskRedUrl,
+  maya_mask_blue: mayaMaskBlueUrl,
+  maya_mask_green: mayaMaskGreenUrl,
+  maya_mask_yellow: mayaMaskYellowUrl,
   jungle_palm_trees_01: junglePalmTrees01Url,
   jungle_bushes_01: jungleBushes01Url,
   jungle_trees_grass_01: jungleTreesGrass01Url,
