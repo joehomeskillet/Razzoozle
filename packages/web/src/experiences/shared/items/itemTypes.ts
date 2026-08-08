@@ -38,6 +38,8 @@ export type ItemDescriptor = {
   /** When TRUE, the item requires a target team (e.g. Push-Down). The
    *  UI must surface a team-picker before letting the player tap "use". */
   readonly requiresTarget: boolean
+  /** Asset URL (PNG, 64×64) for the icon displayed in the item button. */
+  readonly assetUrl: string
 }
 
 /**
@@ -51,6 +53,7 @@ export const ITEM_DESCRIPTORS: ReadonlyArray<ItemDescriptor> = [
     description: "Skip the current question for yourself.",
     initialCount: 1,
     requiresTarget: false,
+    assetUrl: "/items/bow.png",
   },
   {
     id: "push-down",
@@ -58,6 +61,7 @@ export const ITEM_DESCRIPTORS: ReadonlyArray<ItemDescriptor> = [
     description: "Pick another team and push them down one step.",
     initialCount: 1,
     requiresTarget: true,
+    assetUrl: "/items/slingshot.png",
   },
 ]
 

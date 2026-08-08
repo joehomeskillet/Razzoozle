@@ -17,7 +17,7 @@
  * player + socket + item-registry stores.
  */
 
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 
 import type { ItemTypeId } from "@razzoozle/common/types/game/socket"
 
@@ -70,6 +70,7 @@ const ItemButton = ({
   disabled: boolean
   onApply: (_id: ItemTypeId) => void
 }) => {
+  const [iconError, setIconError] = useState(false)
   const hasItem = count > 0
   const isDisabled = disabled || !hasItem
   const buttonClass = clsx(
@@ -80,6 +81,7 @@ const ItemButton = ({
     "disabled:cursor-not-allowed disabled:opacity-50",
   )
   const testId = `pyramid-item-btn-${descriptor.id}`
+
   return (
     <button
       type="button"
@@ -93,6 +95,16 @@ const ItemButton = ({
       title={descriptor.description}
       className={buttonClass}
     >
+      {!iconError && (
+        <img
+          src={descriptor.assetUrl}
+          alt={`${descriptor.label} icon`}
+          width={32}
+          height={32}
+          onError={() => setIconError(true)}
+          className="flex-shrink-0"
+        />
+      )}
       <span aria-hidden="true" className="font-bold tabular-nums">
         {`${descriptor.label} ${count}`}
       </span>
