@@ -41,6 +41,7 @@ import {
 import type { DeepSeaSceneLoadedAssets } from "../assets/loadDeepSeaSceneAssets"
 import { createSharkView, type SharkView } from "./sharkView"
 import { createCelebrationSparklePool, type CelebrationPool } from "./deepsea-celebration-effect"
+import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 
 export type { TrenchRenderQuality } from "./atmosphere"
 export { FishReactionController } from "./fishSlot"

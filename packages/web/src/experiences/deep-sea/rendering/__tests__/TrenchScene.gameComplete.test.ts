@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment node
 /**
  * Game-end audio feedback (WP dsgw-1) — the scene now reads `phase` and,
  * on the edge into `game_complete`, fires the game-win audio feedback cue
@@ -29,18 +29,20 @@ class FakeTrenchPixiApp implements TrenchPixiApplicationHandle {
 const mockBackground: DeepSeaBackground = { seed: "test-seed", recipeVersion: 1 }
 
 const MOCK_PALETTE: DeepSeaPalette = {
-  waterTop: 0x001a4d,
-  waterMid: 0x001133,
-  waterBottom: 0x000a1a,
-  sand: 0xc2b280,
-  coral: 0xff6b6b,
-  plant: 0x2d5016,
-  predator: 0xff4444,
-  fish1: 0x22dd00,
-  fish2: 0x00dddd,
-  fish3: 0xffdd00,
-  sparkle: 0xffff88,
-  ink: 0x000000,
+  waterTop: 0x123456,
+  waterMid: 0x234567,
+  waterDeep: 0x102030,
+  rock: 0x333333,
+  rockFar: 0x444444,
+  bioGlow: 0x22ffcc,
+  accentCyan: 0x00ccff,
+  accentViolet: 0x8844ff,
+  fishBody: 0xff8844,
+  fishBelly: 0xffe0c0,
+  predator: 0x882222,
+  bubble: 0xaaddff,
+  lightRay: 0xffffcc,
+  ink: 0x101018,
 }
 
 function players(): DeepSeaPlayerState[] {
