@@ -87,6 +87,7 @@ import {
 } from "./atmosphere"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
+import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 
 /**
  * Hand-mirrored from rust/protocol/bindings/FlowerBattleWeatherKind.ts.
@@ -1120,6 +1121,11 @@ export function createGardenScene(
           const teamName = teamNames[i] ?? ""
           const isWinner = nextWinnerTeamIds.has(teamName)
           plant.root.scale.set(isWinner ? 1.1 : 1.0)
+        }
+        // Bloom moment audio: edge-trigger on first (or changed) winners only.
+        // Cue 'achievement' → tierGold.mp3 + hapticAchievement (owner: FLB-Bloom tierGold).
+        if (nextWinnerTeamIds.size > 0) {
+          fireFeedback("achievement")
         }
         lastWinnerTeamIds = nextWinnerTeamIds
       }
