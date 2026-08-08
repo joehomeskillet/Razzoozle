@@ -1,6 +1,6 @@
 /**
  * Pyramid climber figure aliases + frame-map regions (pyr-p5-d, revised
- * pyrpol-2 follow-up).
+ * pyrpol-2 follow-up, mayafig-3: sprite-option mit vorgefärbten Team-Varianten).
  *
  * Texture frames verbatim from
  * `packages/web/src/assets/experiences/pyramid/source/vendor/frame-map.md`
@@ -18,6 +18,12 @@
  * either of its regions — it stays line-art. `ClimberPoseFrameRef.isMask`
  * records which case a given pose's frame is so `ClimberView` can key + tint
  * correctly per frame instead of guessing from the alias.
+ *
+ * Maya sprite option (mayafig-3): 12 vorgefärbte Team-Varianten
+ * (maya-climber-{pose}-{team}.png) ersetzen die Tint-Multiplikation durch
+ * vorberechnete Farbmodulation (Grau-Band auf Teamfarbe, Festfarben
+ * unangetastet). ClimberView wählt die Team-Variant nach teamIndex
+ * (0-3 = red/blue/green/yellow), kein sprite.tint (0xFFFFFF).
  */
 
 import { Rectangle, Texture } from "pixi.js"
@@ -25,14 +31,38 @@ import { Rectangle, Texture } from "pixi.js"
 import climberPoseUrl from "../../../assets/experiences/pyramid/source/vendor/figures/climber-pose-01.png?url"
 import chiefDancerUrl from "../../../assets/experiences/pyramid/source/vendor/figures/chief-dancer-01.png?url"
 import rainDancerUrl from "../../../assets/experiences/pyramid/source/vendor/figures/rain-dancer-01.png?url"
+import mayaClimberIdleRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle-red.png?url"
+import mayaClimberIdleBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle-blue.png?url"
+import mayaClimberIdleGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle-green.png?url"
+import mayaClimberIdleYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-idle-yellow.png?url"
+import mayaClimberClimbRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb-red.png?url"
+import mayaClimberClimbBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb-blue.png?url"
+import mayaClimberClimbGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb-green.png?url"
+import mayaClimberClimbYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-climb-yellow.png?url"
+import mayaClimberCelebrateRedUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-red.png?url"
+import mayaClimberCelebrateBlueUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-blue.png?url"
+import mayaClimberCelebrateGreenUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-green.png?url"
+import mayaClimberCelebrateYellowUrl from "../../../assets/experiences/pyramid/optimized/maya-climber/maya-climber-celebrate-yellow.png?url"
 
 import type { ClimberPose } from "../rendering/climberSlots"
 
-/** Stable alias → Vite-hashed PNG URL (Vecteezy set 3296014 substitutes). */
+/** Stable alias → Vite-hashed PNG URL (Vecteezy set 3296014 + new Maya sprites, 12 team-colored variants). */
 export const PYRAMID_FIGURE_ASSET_URLS = {
   figur_climber_pose: climberPoseUrl,
   figur_chief_dancer: chiefDancerUrl,
   figur_rain_dancer: rainDancerUrl,
+  maya_climber_idle_red: mayaClimberIdleRedUrl,
+  maya_climber_idle_blue: mayaClimberIdleBlueUrl,
+  maya_climber_idle_green: mayaClimberIdleGreenUrl,
+  maya_climber_idle_yellow: mayaClimberIdleYellowUrl,
+  maya_climber_climb_red: mayaClimberClimbRedUrl,
+  maya_climber_climb_blue: mayaClimberClimbBlueUrl,
+  maya_climber_climb_green: mayaClimberClimbGreenUrl,
+  maya_climber_climb_yellow: mayaClimberClimbYellowUrl,
+  maya_climber_celebrate_red: mayaClimberCelebrateRedUrl,
+  maya_climber_celebrate_blue: mayaClimberCelebrateBlueUrl,
+  maya_climber_celebrate_green: mayaClimberCelebrateGreenUrl,
+  maya_climber_celebrate_yellow: mayaClimberCelebrateYellowUrl,
 } as const
 
 export type PyramidFigureAssetAlias = keyof typeof PYRAMID_FIGURE_ASSET_URLS
@@ -49,6 +79,8 @@ export type FrameRect = Readonly<{ x: number; y: number; w: number; h: number }>
  * (rain-dancer's weather-scene left half) stay omitted; the chief-dancer
  * "dark negated" half is now wired up as `dark` — it's the usable alpha
  * mask, not scrap (see file docstring).
+ *
+ * Maya sprites are single full-frame assets (entire frame is used).
  */
 export const FIGURE_SHEET_FRAMES = {
   figur_climber_pose: {
@@ -82,7 +114,7 @@ export interface ClimberPoseFrameRef {
 
 /**
  * Pose → sheet region (frame-map usage notes + Design §3, revised
- * pyrpol-2 follow-up).
+ * pyrpol-2 follow-up, mayafig-3 update).
  *
  * Deviation (inline, do not invent extra crops): only three distinct mask
  * regions exist across two sheets, so `idle`/`ready`/`climb` share the one
@@ -123,6 +155,10 @@ export const CLIMBER_POSE_FRAME_MAP: Record<ClimberPose, ClimberPoseFrameRef> = 
   },
 }
 
+/** Team name → asset suffix mapping (0-3 = red/blue/green/yellow). */
+export const MAYA_CLIMBER_TEAMS = ["red", "blue", "green", "yellow"] as const
+export type MayaClimberTeam = typeof MAYA_CLIMBER_TEAMS[number]
+
 /** Build a sub-texture via Pixi Rectangle frame (no PNG re-crop). */
 export function createClimberPoseTexture(
   sheet: Texture,
@@ -132,4 +168,28 @@ export function createClimberPoseTexture(
     source: sheet.source,
     frame: new Rectangle(frame.x, frame.y, frame.w, frame.h),
   })
+}
+
+/**
+ * Build asset alias for maya sprite: maya_climber_${pose}_${team}.
+ * Returns undefined if pose/team combo is unmapped.
+ */
+export function getMayaSpriteAlias(
+  pose: ClimberPose,
+  teamIndex: number,
+): PyramidFigureAssetAlias | undefined {
+  const team = MAYA_CLIMBER_TEAMS[teamIndex % MAYA_CLIMBER_TEAMS.length]
+  if (!team) return undefined
+
+  // Only idle, climb, cheer, final have maya sprites
+  if (pose !== "idle" && pose !== "climb" && pose !== "cheer" && pose !== "final") {
+    return undefined
+  }
+
+  // Map cheer/final to "celebrate" asset
+  const poseKey = pose === "cheer" || pose === "final" ? "celebrate" : pose
+  const alias = `maya_climber_${poseKey}_${team}` as PyramidFigureAssetAlias
+
+  // Verify alias exists
+  return alias in PYRAMID_FIGURE_ASSET_URLS ? alias : undefined
 }
