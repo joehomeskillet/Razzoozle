@@ -54,15 +54,19 @@ function readPhase(): string {
 }
 
 /**
- * `&figure=vector|sprite|mask` selects the climber figure render mode
- * (mayamask-1 third path). Defaults to 'sprite' (mayafig-3 whole-body team-colored
- * sprite). Unknown values fall back to 'sprite' rather than throwing — preview is a
- * permissive visual acceptance harness.
+ * `&figure=vector|sprite|mask|masked` selects the climber figure render mode.
+ * Defaults to 'sprite' (mayafig-3 whole-body team-colored sprite). Unknown
+ * values fall back to 'sprite' rather than throwing — preview is a permissive
+ * visual acceptance harness.
+ * - 'sprite': mayafig-3 (whole-body team-colored sprites, pose+team)
+ * - 'mask': mayamask-1 (pose-independent team masks, team only)
+ * - 'masked': mayamask-2 (masked whole-body sprites, pose+team)
+ * - 'vector': pyrpol-6 (vector shapes, fallback)
  */
-function readFigureMode(): "vector" | "sprite" | "mask" {
+function readFigureMode(): "vector" | "sprite" | "mask" | "masked" {
   try {
     const raw = new URLSearchParams(location.search).get("figure")
-    if (raw === "vector" || raw === "sprite" || raw === "mask") return raw
+    if (raw === "vector" || raw === "sprite" || raw === "mask" || raw === "masked") return raw
     return "sprite"
   } catch {
     return "sprite"
