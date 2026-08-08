@@ -146,7 +146,11 @@ const SYMBOL_GLYPH_SHAPE: Record<string, number> = {
   "■": 3,
 }
 
-/** Sprite display scale: input 88px, display 44px → 0.5×. */
+/**
+ * Sprite display scale: input 88px (2× DPR), display 44px.
+ * Note: sprites are now sized directly via sprite.height = FIGURE_DISPLAY_HEIGHT
+ * instead of scale factor, for precise baseline alignment (anchor.set(0.5, 1), y=0).
+ */
 const SPRITE_DISPLAY_SCALE = 0.5
 
 type PoseConfig = {
@@ -362,7 +366,9 @@ export class ClimberView {
       // SPRITE RENDERING PATH: pre-colored team variant, no tint (R11 — mutually exclusive)
       const existingSprite = this.figure.children.find((c) => c instanceof Sprite) as Sprite | undefined
       if (existingSprite && existingSprite.texture === spriteTexture) {
-        // Sprite already exists with correct texture; just ensure no tint
+        // Sprite already exists with correct texture; ensure sizing + tint
+        existingSprite.height = FIGURE_DISPLAY_HEIGHT
+        existingSprite.scale.x = existingSprite.scale.y
         existingSprite.tint = 0xffffff
       } else {
         // Create new sprite
@@ -373,9 +379,13 @@ export class ClimberView {
 
         const newSprite = new Sprite(spriteTexture)
         newSprite.label = "climber-sprite"
-        newSprite.scale.set(SPRITE_DISPLAY_SCALE)
-        newSprite.anchor.set(0.5, 0.5)
-        newSprite.position.set(0, -FIGURE_DISPLAY_HEIGHT / 2)
+        // Scale to match vector figure height (88px → 44px display)
+        newSprite.height = FIGURE_DISPLAY_HEIGHT
+        newSprite.scale.x = newSprite.scale.y // Maintain aspect ratio
+        // Anchor at feet (0.5 = centered x, 1 = bottom y = feet on baseline)
+        newSprite.anchor.set(0.5, 1)
+        // Feet sit at y = 0, shared baseline with team base + shadow
+        newSprite.position.set(0, 0)
         newSprite.tint = 0xffffff // No tint — pre-colored variant
         this.figure.addChild(newSprite)
       }
