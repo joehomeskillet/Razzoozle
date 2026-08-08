@@ -236,6 +236,9 @@ export function createTrenchScene(
       const isGameCompleteEdge =
         snapshot.phase === GAME_COMPLETE_PHASE && lastPhase !== GAME_COMPLETE_PHASE
 
+      if (isGameCompleteEdge) {
+        fireFeedback('game-win')
+      }
       const nextIds = new Set(players.map((p) => p.playerId))
       for (const [id, slot] of slots) {
         if (!nextIds.has(id)) {
