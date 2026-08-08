@@ -60,13 +60,13 @@ fn calculate_step(
 
 /// Proportional step based on correct answers and total questions.
 /// Formula: round(correctAnswers * stepCount / totalQuestions)
-fn calculate_proportional_step(
-    score: i32,
-    scored_questions_total: i32,
-    step_count: i32,
-) -> i32 {
+fn calculate_proportional_step(score: i32, scored_questions_total: i32, step_count: i32) -> i32 {
     let correct_answers = score / MAX_POINTS;
-    let raw = if scored_questions_total > 0 { (correct_answers as f64) * (step_count as f64) / (scored_questions_total as f64) } else { 0.0 };
+    let raw = if scored_questions_total > 0 {
+        (correct_answers as f64) * (step_count as f64) / (scored_questions_total as f64)
+    } else {
+        0.0
+    };
     (raw.round() as i32).clamp(0, step_count)
 }
 
@@ -88,11 +88,8 @@ fn project_teams(
                 scored_questions_total,
                 PYRAMID_STEP_COUNT,
             );
-            let proportional_step = calculate_proportional_step(
-                agg.score,
-                scored_questions_total,
-                PYRAMID_STEP_COUNT,
-            );
+            let proportional_step =
+                calculate_proportional_step(agg.score, scored_questions_total, PYRAMID_STEP_COUNT);
             let delta = if post_reveal {
                 // Pre-round climb excludes this round's quiz points AND any
                 // just-resolved confidence delta (so delta can go negative
@@ -418,7 +415,6 @@ mod tests {
         assert_eq!(pre_out[0].delta, 0);
     }
 
-
     // ------------------------------------------------------------------
     // proportionalStep calculation (P0-3)
     // ------------------------------------------------------------------
@@ -464,9 +460,13 @@ mod tests {
         let mut prev_step = -1;
         for score in (0..=7000).step_by(1000) {
             let current_step = calculate_proportional_step(score, 7, 9);
-            assert!(current_step >= prev_step, 
-                "step decreased: prev={}, current={}, score={}", 
-                prev_step, current_step, score);
+            assert!(
+                current_step >= prev_step,
+                "step decreased: prev={}, current={}, score={}",
+                prev_step,
+                current_step,
+                score
+            );
             prev_step = current_step;
         }
     }
