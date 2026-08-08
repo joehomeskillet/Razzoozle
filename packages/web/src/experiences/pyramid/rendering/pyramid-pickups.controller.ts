@@ -7,13 +7,13 @@
  * render visually only with a TODO comment (R23 — no wire invention).
  */
 
-import { Container, Sprite } from "pixi.js"
-import type { Texture } from "pixi.js"
+import { Container, Sprite, Graphics, Texture } from "pixi.js"
 
 import type { PyramidTeamState } from "@razzoozle/common/types/game/experience"
 import type { SeededRandom } from "../../_core/random"
 import type { PyramidPalette } from "./pyramidPalette"
 import { laneXForTeamSlot, terraceYForStep, backdropLaneXForStep, backdropTerraceYForStep } from "./stepMath"
+import { findItemDescriptor } from "../../shared/items/itemTypes"
 
 /** Pickup item size in logical pixels (square sprites, 64×64 source → 32px display). */
 const PICKUP_DISPLAY_SIZE = 32
@@ -62,23 +62,108 @@ export interface PyramidPickupsController {
   destroy(): void
 }
 
+/** Global texture cache for pickup assets (loaded once, reused across instances). */
+const textureCache = new Map<string, Texture | Promise<Texture>>()
+
 /**
- * Load a texture by path; return null if unavailable (graceful fallback).
- * TODO: replace with real asset loader call when assets are available.
+ * Load HTML image from asset URL with error handling.
  */
-function loadPickupTexture(_itemId: "skip" | "push-down"): Texture | null {
-  // TODO: integrate with loadPyramidSceneAssets or similar.
-  // For now, graceful null = fallback circle rendering.
+async function loadHtmlImage(src: string): Promise<HTMLImageElement> {
+  const img = new Image()
+  img.decoding = "async"
+  img.crossOrigin = "anonymous"
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error(`Failed to load image: ${src}`))
+    img.src = src
+  })
+}
+
+/**
+ * Create an uncached Pixi texture from HTMLImageElement (pattern from loadPyramidSceneAssets).
+ */
+function createTextureFromImage(img: HTMLImageElement): Texture {
+  const canvas = document.createElement("canvas")
+  canvas.width = img.naturalWidth || 64
+  canvas.height = img.naturalHeight || 64
+  const ctx = canvas.getContext("2d")
+  if (ctx) {
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = "high"
+    ctx.drawImage(img, 0, 0)
+  }
+  return Texture.from(canvas)
+}
+
+/**
+ * Load a texture by item ID; use assetUrl from ITEM_DESCRIPTORS.
+ * Returns null initially, loads async in background, and updates sprite when ready.
+ */
+function loadPickupTexture(
+  itemId: "skip" | "push-down",
+  onTextureReady?: (texture: Texture) => void,
+): Texture | null {
+  const descriptor = findItemDescriptor(itemId)
+  if (!descriptor) return null
+
+  const url = descriptor.assetUrl
+  const cacheKey = `pickup-${itemId}`
+
+  // Check if already cached
+  const cached = textureCache.get(cacheKey)
+  if (cached) {
+    if (cached instanceof Texture) {
+      return cached
+    }
+    // Promise pending — attach callback
+    if (onTextureReady) {
+      cached.then(onTextureReady).catch(() => {
+        // Silently fail — fallback will handle it
+      })
+    }
+    return null
+  }
+
+  // Start async load
+  const loadPromise = (async () => {
+    try {
+      const img = await loadHtmlImage(url)
+      const texture = createTextureFromImage(img)
+      textureCache.set(cacheKey, texture)
+      return texture
+    } catch {
+      // Fail gracefully — fallback graphics will show instead
+      return null
+    }
+  })()
+
+  textureCache.set(cacheKey, loadPromise)
+
+  // Attach callback for when load completes
+  if (onTextureReady) {
+    loadPromise.then((texture) => {
+      if (texture) onTextureReady(texture)
+    }).catch(() => {
+      // Silently fail
+    })
+  }
+
   return null
 }
 
 /**
- * Draw a placeholder circle when texture is unavailable.
- * Uses the palette token color to remain on-brand.
+ * Draw a fallback shape when texture is unavailable.
+ * Creates a simple circle in palette jade color so pickup is visible.
  */
-function drawPickupFallback(sprite: Sprite, palette: PyramidPalette, itemId: "skip" | "push-down"): void {
-  // TODO: render a simple circle or icon using Graphics.
-  // For now, leave the sprite with no texture (invisible).
+function drawPickupFallback(sprite: Sprite, palette: PyramidPalette, _itemId: "skip" | "push-down"): void {
+  const graphics = new Graphics()
+  graphics.circle(0, 0, PICKUP_DISPLAY_SIZE / 2)
+  graphics.fill({ color: palette.jade, alpha: 0.8 })
+  graphics.stroke({ color: palette.ink, width: 2 })
+
+  // Clear any existing graphics children and add new one
+  sprite.removeChild(...sprite.children)
+  sprite.addChild(graphics)
 }
 
 export function createPickupsController(opts: {
@@ -119,19 +204,28 @@ export function createPickupsController(opts: {
       const laneX = laneXForTeamSlot(i % 4, 4)
       const terraceY = terraceYForStep(step, stepCount)
 
-      const texture = loadPickupTexture(itemId)
-      let sprite: Sprite | null = null
-      if (texture) {
-        sprite = new Sprite(texture)
-        sprite.width = PICKUP_DISPLAY_SIZE
-        sprite.height = PICKUP_DISPLAY_SIZE
-        sprite.anchor.set(0.5, 0.5)
-        sprite.position.set(laneX, terraceY)
-        opts.container.addChild(sprite)
-      } else {
-        // Placeholder: create a Graphics-based fallback when needed.
-        // For now, skip rendering entirely (visible = false on update).
-      }
+      // Always create a sprite, even if texture is not yet loaded.
+      // Use a white temporary texture as placeholder.
+      const whiteTexture = Texture.WHITE
+      const sprite = new Sprite(whiteTexture)
+      sprite.width = PICKUP_DISPLAY_SIZE
+      sprite.height = PICKUP_DISPLAY_SIZE
+      sprite.anchor.set(0.5, 0.5)
+      sprite.position.set(laneX, terraceY)
+
+      // Draw fallback graphics immediately
+      drawPickupFallback(sprite, opts.palette, itemId)
+
+      // Load texture asynchronously and update sprite when ready
+      loadPickupTexture(itemId, (texture: Texture) => {
+        if (!destroyed && sprite.parent) {
+          sprite.texture = texture
+          // Clear fallback graphics once texture is loaded
+          sprite.removeChild(...sprite.children)
+        }
+      })
+
+      opts.container.addChild(sprite)
 
       slots.push({
         active: true,
