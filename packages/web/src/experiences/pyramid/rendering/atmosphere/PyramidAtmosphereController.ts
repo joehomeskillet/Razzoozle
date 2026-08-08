@@ -1,6 +1,6 @@
 /**
  * PyramidAtmosphereController — Maya-pyramid atmosphere aggregator (pyr-p4-d).
- * Five sub-controllers share a seeded RNG + wind sampler, mount into Pixi
+ * Six sub-controllers share a seeded RNG + wind sampler, mount into Pixi
  * layers passed by the scene, and are driven by the SCENE's ticker via
  * `atmosphere.update(deltaMs)`. The controller never owns a ticker.
  *
@@ -31,9 +31,13 @@ import {
   FALLING_LEAF_COUNTS,
   GLYPH_PULSE_COUNTS,
   TORCH_GLOW_COUNTS,
+  GROUND_GRASS_COUNTS,
+  GROUND_DUST_COUNTS,
+  GROUND_SHADOW_COUNTS,
 } from "./pyramid-atmosphere.constants"
 import { createBirdsController } from "./pyramid-birds.controller"
 import { createInsectsController } from "./pyramid-insects.controller"
+import { createGroundController } from "./pyramid-ground.controller"
 
 const DELTA_CLAMP = 50
 const STAGE = { width: 1920, height: 1080 } as const
@@ -456,6 +460,7 @@ export interface BoundPyramidAtmosphere extends ExperienceAtmosphere {
   getGlyphPulseCount(): number
   getBirdsCount(): number
   getInsectsCount(): number
+  getGroundCount(): number
 }
 
 function noopFacade(): BoundPyramidAtmosphere {
@@ -469,6 +474,7 @@ function noopFacade(): BoundPyramidAtmosphere {
     getGlyphPulseCount: () => 0,
     getBirdsCount: () => 0,
     getInsectsCount: () => 0,
+    getGroundCount: () => 0,
   }
 }
 
@@ -498,6 +504,7 @@ export function createPyramidAtmosphere(
   })
   const birds = createBirdsController({ ...shared, container: options.sky })
   const insects = createInsectsController({ ...shared, container: options.sky })
+  const ground = createGroundController({ ...shared, container: options.jungleForeground })
 
   let destroyed = false
   function update(deltaMs: number): void {
@@ -509,6 +516,7 @@ export function createPyramidAtmosphere(
     glyphs.update(dt)
     birds.update(dt)
     insects.update(dt)
+    ground.update(dt)
   }
   function destroy(): void {
     if (destroyed) return
@@ -519,6 +527,7 @@ export function createPyramidAtmosphere(
     glyphs.destroy()
     birds.destroy()
     insects.destroy()
+    ground.destroy()
   }
 
   return {
@@ -530,5 +539,9 @@ export function createPyramidAtmosphere(
     getGlyphPulseCount: () => GLYPH_PULSE_COUNTS[options.quality],
     getBirdsCount: () => BIRDS_COUNTS[options.quality],
     getInsectsCount: () => INSECTS_COUNTS[options.quality],
+    getGroundCount: () =>
+      GROUND_GRASS_COUNTS[options.quality] +
+      GROUND_DUST_COUNTS[options.quality] +
+      GROUND_SHADOW_COUNTS[options.quality],
   }
 }
