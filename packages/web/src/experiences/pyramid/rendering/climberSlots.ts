@@ -75,6 +75,7 @@ export function createClimberSlots(
       teamName: name,
       teamSymbol: symbol,
       ink: palette.ink,
+      palette,
       sheets,
       teamIndex,
     })
