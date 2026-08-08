@@ -218,12 +218,16 @@ unabhängig gegen den Diff.
    Text aus §4a neu vergeben (minimax). Nach WP1: spark-Review, dann WP2–5 auf
    die restlichen 4 minimax-Lanes parallel.
 
-2. **Gold-Ring abschliessen**: `fix/aura-gold-impl` prüfen (wip-Commit?), gegen
-   die 3 roten Aura-Tests aus `test/pyr-figure-aura-red` fertigbauen lassen
-   (Spec: `.claude/worktrees/p17-climber-glow-design/docs/design/pyramid-climber-glow-ring.md`
-   §1–4). Kandidat für den luna-xhigh-fast-Test (§0). Erst wenn alle 16 Tests
-   grün sind, beide Branches zusammen mergen — die RED-Tests-Datei darf nie
-   allein auf main landen.
+2. **ERLEDIGT — Gold-Ring ist auf main.** `fix/aura-gold-impl` wurde vor dem
+   Neustart fertig (luna-max-fast), vom Orchestrator verifiziert und gemergt:
+   alle 2565 Tests grün inkl. der 16 Abnahmetests, tsc 0, Token-Kette 0,
+   Sichtprüfung per Motiv-Zoom bestätigt (Ganzkörper-Maya mit Maske, goldener
+   Führungs-Marker statt rotem Ring). Wichtig fürs Verständnis: die
+   Preview-Seite `pyramid-preview.html` hat einen EIGENEN `mask`-Fallback
+   (`packages/web/src/dev/pyramid-preview-main.ts:58`) — wer den
+   Produktions-Default sehen will, hängt `&figure=masked` an oder testet im
+   echten Spiel. Optionales Folge-WP: den Preview-Fallback auf „masked"
+   angleichen, damit Preview und Produktion dasselbe zeigen.
 
 3. **E2E: Slider-Schritt.** `e2e/flower-battle.spec.ts:55` kommt bis Schritt 14
    („advance to Q3 slider") und läuft dort in den Timeout. Auth, der
