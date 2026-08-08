@@ -549,5 +549,11 @@
     "srSummary": "队伍 {{teamName}}。第 {{step}} 层，共 {{maxStep}} 层，排名 {{rank}}。",
     "srSummaryNeutral": "第 {{step}} 层，共 {{maxStep}} 层，排名 {{rank}}。",
     "stufenLabel": "层数"
+  },
+  "deepsea": {
+    "playerStatus": {
+      "unknownPlayer": "未知的鱼",
+      "srSummary": "{{name}}: {{progressPercent}}% 进度, 排名 {{rank}}, {{score}} 分。"
+    }
   }
 }

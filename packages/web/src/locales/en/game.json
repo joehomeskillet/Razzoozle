@@ -549,5 +549,11 @@
     "srSummary": "Team {{teamName}}. Step {{step}} out of {{maxStep}}, rank {{rank}}.",
     "srSummaryNeutral": "Step {{step}} out of {{maxStep}}, rank {{rank}}.",
     "stufenLabel": "Step"
+  },
+  "deepsea": {
+    "playerStatus": {
+      "unknownPlayer": "Unknown Fish",
+      "srSummary": "{{name}}: {{progressPercent}}% progress, rank {{rank}}, {{score}} points."
+    }
   }
 }
