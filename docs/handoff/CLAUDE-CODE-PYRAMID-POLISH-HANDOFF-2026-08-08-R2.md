@@ -1,6 +1,6 @@
 # R2-Handoff: Claude-Code-Session f34706b0
 
-Stand: 2026-08-08, Neustart-Checkpoint
+Stand: 2026-08-09, Integrations-Checkpoint
 
 ## Identität
 
@@ -24,7 +24,8 @@ Pyramid-Handoffs. Alte Dateien bleiben als historische Evidenz erhalten.
   - untracked: docs/handoff/GROK-DONE-BOARD.md
 - Diese drei Pfade nicht ändern, stagen, löschen oder zurücksetzen.
 - Kein Fetch, Push oder Remote-Listing: eingebettetes Gitea-Credential wurde
-  festgestellt und muss zuerst rotiert werden. Keinen Credential-Wert protokollieren.
+  festgestellt und muss zuerst rotiert werden. Zusätzlich wurde ein Cursor-Credential
+  über Prozessargumente exponiert; beide Credentials rotieren. Keine Werte protokollieren.
 - E2E_PW ist nicht gesetzt. Authentifiziertes Live-E2E bleibt BLOCKED.
 - Am Checkpoint laufen keine Task-Worker-Prozesse mehr.
 
@@ -38,36 +39,47 @@ Der versehentliche Deep-Sea-Write im Shared Main wurde non-destruktiv gesichert:
 
 - Worktree: .claude/worktrees/integrate-cc-f347
 - Branch: integrate/cc-f347-recovery
-- HEAD vor diesem Dokument: 5af9a71fa0834a339bee654e4d60cf6969fc840d
+- HEAD vor diesem Dokument: 515faec77fcaf5604164a190ffd84354cd1b1210
 - Branch war sauber.
 
 Bereits integriert und unabhängig geprüft:
 
 1. 6282f9f59 — chore(i18n): sync manager plural keys
 2. 5af9a71fa — fix(i18n): add Chinese person classifiers
+3. fdddac1cb als 7de1d269c — fix(pyramid): default climbers to masked sprites
+4. e8cc71c21 als 3b705c506 — test(pyramid): simplify masked default coverage
+5. 96ac623e0 als 086e1a8ff — test(pyramid): harden explicit figure mode coverage
+6. c9350ef43 als 61340a058 — test(pyramid): narrow climber sprite assertions
+7. 0e20561ed als 515faec77 — test(pyramid): cover vector sprite misrouting
 
-Locale-Beweise: sechs gültige manager.json-Dateien, 931 Deep-Keys je Locale,
-Placeholder-Vertrag grün, Runtime-Proben 0/1/2 korrekt, locale-sync grün,
-4/4 Tests grün, i18n-check grün, diff-check grün. Chinesisch nutzt nun
+Frische Locale-Beweise: sechs gültige manager.json-Dateien, 931 Deep-Keys je
+Locale, Placeholder-Vertrag grün, Runtime-Proben 0/1/2 korrekt, locale-sync,
+parity und i18n grün, 4/4 Node-Tests grün, Status sauber. Chinesisch nutzt nun
 {{count}} 名玩家 und {{count}} 名学生.
+
+Für die Gates wurde ausschließlich als gitignorierte Worktree-Infrastruktur
+packages/web/node_modules auf den bestehenden Pfad im Shared Main verlinkt.
 
 ## Branch-Matrix
 
-### Masked Maya — fast fertig, noch nicht integrieren
+### Masked Maya — integriert und unabhängig grün
 
 - Branch: fix/pyr-masked-default-v2
 - Commits:
   - fdddac1cb — fix(pyramid): default climbers to masked sprites
   - e8cc71c21 — test(pyramid): simplify masked default coverage
-- Worktree sauber.
-- Root-Gates: Pyramid-Rendering 177 Tests grün; vollständige Pyramid-Suite
-  254 Tests grün; changed-file Oxlint grün.
-- Kombinierte GitNexus-Analyse meldete HIGH mit neun Render-Flows. Warnung
-  wurde dem Owner offengelegt.
-- Blocker vor Cherry-Pick: bestehende explizite vector- und sprite-Tests sind
-  nicht mutationsfest. Beide brauchen konkurrierende masked Assets; sprite
-  muss zusätzlich reguläres Asset bereitstellen und dessen Identität prüfen.
-- Sauberer Fix-Worktree fix/masked-test-review steht noch auf e8cc71c21.
+- Source-Commit-Kette: fdddac1cb, e8cc71c21, 96ac623e0, c9350ef43, 0e20561ed.
+- Lokal integriert als 7de1d269c, 3b705c506, 086e1a8ff, 61340a058, 515faec77.
+- Unabhängiges Code-Review: READY. Strikte R2-Mutation: PASS, keine überlebenden
+  A-Mutanten.
+- Frische Gates: fokussierte drei Dateien 63/63, Rendering 177/177, vollständige
+  Pyramid-Suite 254/254, Web-tsc Exit 0, Oxlint für sechs geänderte Dateien 0/0,
+  diff-check sauber.
+- Frische Token-Kette: validate, hex-lint, wasm, morph, neural und daemon Exit 0;
+  ai-audit Exit 0 mit 70 bestehenden Governance-Hinweisen und Kontrast
+  0 bekannt/0 neu. Die Kette erzeugte keine Änderungen.
+- Kombinierte GitNexus-Analyse bleibt HIGH: 20 geänderte Symbole und neun
+  Render-Flows. Warnung bleibt ausdrücklich bestehen.
 
 Wichtig: AGY verletzte die Pfadsperre und commitete 8353b2d918418a4460328027c03a627ce2e53692
 auf dem fremden Branch feat/mayafig-1-vector-maya. Dieser Commit basiert auf
@@ -143,6 +155,16 @@ drei Free-Pfade serverseitig erschöpft; Orca ist bis
 Config/Agent/Wrapper bestanden Syntax- und Gitleaks-Prüfung. Keine Secrets in
 diesem Handoff.
 
+## UI/UX Pro Max — fertig, außerhalb des Repositories
+
+- Quelle: nextlevelbuilder/ui-ux-pro-max-skill.
+- Installiert unter /root/.codex/skills/ui-ux-pro-max und für den Codex-Skillpfad
+  angepasst; nicht im Razzoozle-Repository committed.
+- Schema validiert, gebündelte Tests 36/36 grün, Smoke-Proben 2/2 grün.
+- Ab nächster Session als ui-ux-pro-max verfügbar; Suche ist read-only.
+- Persistenz-Guard: nur vertrauenswürdige, symlink-freie Projektwurzeln und
+  einfache einzeilige Projektnamen. --force niemals ohne ausdrückliche Freigabe.
+
 ## Provider-/Worker-Fallstricke dieses Checkpoints
 
 - AGY: falscher Worktree trotz expliziter Pfadsperre; Rogue-Commit siehe oben.
@@ -158,11 +180,9 @@ diesem Handoff.
 1. docs/handoff/START-CC-F347-R2.md als Startprompt verwenden.
 2. Shared-main-Status und alle oben genannten SHAs read-only prüfen.
 3. Nie fremde Dirty-Dateien oder Rogue-Branches bereinigen.
-4. Masked-Testhärtung mit neuem Autor im vorhandenen sauberen Fix-Worktree
-   fertigstellen, unabhängig reviewen und gaten.
-5. Erst dann fdddac1cb, e8cc71c21 und akzeptierten Testfix in
-   integrate/cc-f347-recovery cherry-picken.
-6. Foreground, Deep-Wiring und Aura bleiben Owner-Entscheidungsgates.
-7. Vor Integrationscommit GitNexus detect_changes, vollständige Pyramid-Gates,
-   Locale-Gates und bindende Token-Governance-Kette aus AGENTS.md ausführen.
-8. Kein Push/Deploy, bis Credential rotiert und Owner es ausdrücklich freigibt.
+4. Masked Maya ist vollständig integriert und frisch gegatet; nichts erneut
+   cherry-picken oder umarbeiten.
+5. Foreground, Deep-Wiring und Aura dem Owner als Entscheidungsgates vorlegen.
+6. Keine weiteren Integrationsschritte ohne jeweilige dokumentierte Freigabe.
+7. Kein Push/Deploy, bis beide exponierten Credentials rotiert sind und der
+   Owner es ausdrücklich freigibt.
