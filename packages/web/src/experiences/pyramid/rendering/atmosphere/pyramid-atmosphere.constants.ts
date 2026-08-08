@@ -50,3 +50,6 @@ export const INSECTS_COHESION_RADIUS = 40
 export const INSECTS_TINY_SIZE = 1.5
 export const INSECTS_SPAWN_DELAY_MIN = 600
 export const INSECTS_SPAWN_DELAY_MAX = 2400
+
+/** Safe-zone constraints (no repainting HUD/climbers/sun) */
+export const SAFE_ZONE_TOP_HUD_Y = 0.94

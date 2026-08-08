@@ -157,7 +157,7 @@ export function createInsectsController(opts: {
         let count = 0
         for (let j = 0; j < pool.slots.length; j += 1) {
           if (i === j) continue
-          const other = pool.slots[j]!
+          const _other = pool.slots[j]!
           const otherSprite = sprites[j]!
           if (!otherSprite.visible) continue
 
