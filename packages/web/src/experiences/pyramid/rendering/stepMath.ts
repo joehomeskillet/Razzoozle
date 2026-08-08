@@ -30,6 +30,25 @@ export function terraceYForStep(step: number, stepCount: number): number {
 }
 
 /**
+ * Calculate Y position for a proportional (continuous) step value.
+ * Linear interpolation from CLIMB_BASE_Y (step 0) to CLIMB_TOP_Y (step = stepCount).
+ * Supports fractional steps (e.g., 10.5 lies between terraces 10 and 11).
+ * Clamped to [0, stepCount].
+ *
+ * @param proportionalStep Continuous step value (e.g., 10.5 for between steps 10 and 11)
+ * @param stepCount Total number of steps
+ * @returns Y coordinate in logical pixels, interpolated continuously
+ */
+export function terraceYForProportionalStep(
+  proportionalStep: number,
+  stepCount: number,
+): number {
+  const clampedStep = Math.max(0, Math.min(proportionalStep, stepCount));
+  const ratio = stepCount === 0 ? 0 : clampedStep / stepCount;
+  return CLIMB_BASE_Y + (CLIMB_TOP_Y - CLIMB_BASE_Y) * ratio;
+}
+
+/**
  * Calculate X position of climbing lane for a team slot.
  * Supports 2–4 teams, centered on pyramid, non-overlapping, symmetric.
  * Uses even distribution across available width [160, 1760].
@@ -144,6 +163,23 @@ export function backdropTerraceYForStep(step: number, stepCount: number): number
 }
 
 /**
+ * Y position (logical px) for a proportional (continuous) step value on the painted stair tread.
+ * Snapped to the nearest of the 7 measured backdrop stair edges.
+ * Supports fractional steps (e.g., 10.5).
+ *
+ * @param proportionalStep Continuous step value (e.g., 10.5)
+ * @param stepCount Total number of steps
+ * @returns Y coordinate in logical pixels, always one of the 7 measured tread edges
+ */
+export function backdropTerraceYForProportionalStep(
+  proportionalStep: number,
+  stepCount: number,
+): number {
+  const index = backdropTreadIndex(proportionalStep, stepCount);
+  return (BACKDROP_STEP_Y_PERCENT[index]! / 100) * PYRAMID_LOGICAL.height;
+}
+
+/**
  * X position (logical px) for team `slot` (of `teamCount`, clamped to
  * [2, 4] — same contract as `laneXForTeamSlot`) standing on the backdrop
  * stair tread for `step`/`stepCount`. Evenly distributed within that
@@ -164,6 +200,30 @@ export function backdropLaneXForStep(
 ): number {
   const validTeamCount = Math.max(2, Math.min(teamCount, 4));
   const index = backdropTreadIndex(step, stepCount);
+  const [minPercent, maxPercent] = BACKDROP_STEP_X_PERCENT[index]!;
+  const treadWidthPercent = maxPercent - minPercent;
+  const xPercent = minPercent + ((slot + 0.5) / validTeamCount) * treadWidthPercent;
+  return (xPercent / 100) * PYRAMID_LOGICAL.width;
+}
+
+/**
+ * X position (logical px) for team `slot` on backdrop tread for proportional step.
+ * Supports fractional steps (e.g., 10.5).
+ *
+ * @param proportionalStep Continuous step value (e.g., 10.5)
+ * @param stepCount Total number of steps
+ * @param slot Team slot index (0-based)
+ * @param teamCount Total number of teams (2–4)
+ * @returns X coordinate in logical pixels, within the tread's measured bounds
+ */
+export function backdropLaneXForProportionalStep(
+  proportionalStep: number,
+  stepCount: number,
+  slot: number,
+  teamCount: number,
+): number {
+  const validTeamCount = Math.max(2, Math.min(teamCount, 4));
+  const index = backdropTreadIndex(proportionalStep, stepCount);
   const [minPercent, maxPercent] = BACKDROP_STEP_X_PERCENT[index]!;
   const treadWidthPercent = maxPercent - minPercent;
   const xPercent = minPercent + ((slot + 0.5) / validTeamCount) * treadWidthPercent;

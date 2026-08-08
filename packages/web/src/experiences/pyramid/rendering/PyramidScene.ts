@@ -42,9 +42,12 @@ import { createClimbDustPool, type DustPool } from "./climberDustEffect"
 import { createCelebrationSparklePool, type CelebrationPool } from "./climberCelebrationEffect"
 import {
   terraceYForStep,
+  terraceYForProportionalStep,
   laneXForTeamSlot,
   backdropTerraceYForStep,
+  backdropTerraceYForProportionalStep,
   backdropLaneXForStep,
+  backdropLaneXForProportionalStep,
 } from "./stepMath"
 import type { PyramidSceneLoadedAssets, PyramidFigureTextures } from "../assets/loadPyramidSceneAssets"
 import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
@@ -383,11 +386,21 @@ export function createPyramidScene(
         const slot = climberManager.get(team.teamId)
         if (!slot) continue
 
+        // Use proportionalStep if available, otherwise fall back to step
+        const effectiveStep = team.proportionalStep ?? team.step
+
         const y = useBackdropStepMath
-          ? backdropTerraceYForStep(team.step, stepCount)
-          : terraceYForStep(team.step, stepCount)
+          ? (team.proportionalStep !== undefined
+              ? backdropTerraceYForProportionalStep(team.proportionalStep, stepCount)
+              : backdropTerraceYForStep(team.step, stepCount))
+          : (team.proportionalStep !== undefined
+              ? terraceYForProportionalStep(team.proportionalStep, stepCount)
+              : terraceYForStep(team.step, stepCount))
+
         const x = useBackdropStepMath
-          ? backdropLaneXForStep(team.step, stepCount, slotIndex, teamSteps.length)
+          ? (team.proportionalStep !== undefined
+              ? backdropLaneXForProportionalStep(team.proportionalStep, stepCount, slotIndex, teamSteps.length)
+              : backdropLaneXForStep(team.step, stepCount, slotIndex, teamSteps.length))
           : laneXForTeamSlot(slotIndex, teamSteps.length)
 
         const lastState = lastTeamStates.get(team.teamId)
