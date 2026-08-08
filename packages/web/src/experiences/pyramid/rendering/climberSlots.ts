@@ -29,6 +29,7 @@ export type ClimberPose = "idle" | "ready" | "climb" | "rest" | "cheer" | "final
 export interface ClimberSlot {
   readonly teamId: string
   readonly container: Container
+  readonly view: ClimberView
   setPose(pose: ClimberPose): void
   setPosition(x: number, y: number): void
   setMarkerVisible(on: boolean): void
@@ -48,6 +49,7 @@ export function createClimberSlots(
   resolveColor: ThemeColorResolver = resolveThemeTokenColor,
   sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>,
   figureMode: ClimberFigureMode = "mask",
+  reducedMotion = false,
 ): {
   reconcile(teamIds: ReadonlyArray<{ teamId: string; name: string }>): void
   get(teamId: string): ClimberSlot | undefined
@@ -81,6 +83,7 @@ export function createClimberSlots(
       sheets,
       teamIndex,
       figureMode,
+      reducedMotion,
     })
     view.root.label = `climber-${teamId}`
 

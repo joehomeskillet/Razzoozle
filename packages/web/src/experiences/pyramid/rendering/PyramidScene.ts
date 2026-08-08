@@ -224,6 +224,7 @@ export function createPyramidScene(
     resolveColor,
     translateFigureTextures(options.assets?.figures),
     figureMode,
+    reducedMotion,
   )
 
   // Atmosphere controller
@@ -354,6 +355,7 @@ export function createPyramidScene(
           resolveColor,
           translateFigureTextures(options.assets?.figures),
           figureMode,
+          reducedMotion,
         )
 
         // Reinstantiate atmosphere with new layers

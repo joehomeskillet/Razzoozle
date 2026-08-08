@@ -183,6 +183,11 @@ const SYMBOL_GLYPH_SHAPE: Record<string, number> = {
  */
 
 const POSE_TWEEN_DURATION_MS = 300
+const CLIMB_TWEEN_DURATION_MS = 400
+const CHEER_TWEEN_DURATION_MS = 500
+const SHADOW_PULSE_PERIOD_MS = 800
+const HALO_ROTATION_PERIOD_MS = 3000
+const REST_BREATH_PERIOD_MS = 1600
 
 type PoseConfig = {
   rotation: number
@@ -192,7 +197,7 @@ type PoseConfig = {
 }
 
 /** Visual offsets only — not a pose state machine. */
-const POSE_CONFIG: Record<ClimberPose, PoseConfig> = {
+export const POSE_CONFIG: Record<ClimberPose, PoseConfig> = {
   idle: { rotation: 0, scaleX: 1, scaleY: 1, offsetY: 0 },
   ready: { rotation: -0.08, scaleX: 1, scaleY: 1, offsetY: 1 },
   climb: { rotation: -0.2, scaleX: 1.02, scaleY: 1.02, offsetY: 2 },
@@ -252,6 +257,12 @@ export interface ClimberViewOptions {
    * 'vector' forces the closed-shape fallback regardless of available sheets.
    */
   figureMode?: ClimberFigureMode
+  /**
+   * If true, all motion is disabled instantly (poses snap to their end
+   * state, no breathing/cheer loops, no climb spring). Falls back to the
+   * browser's `prefers-reduced-motion` media query when omitted.
+   */
+  reducedMotion?: boolean
 }
 
 export class ClimberView {
@@ -279,6 +290,9 @@ export class ClimberView {
   private lastRatio: number | undefined
   private tweenController = new TweenController()
   private reducedMotion = false
+  private cheerMode = false
+  private cheerStartMs: number | undefined
+  private climb: { fromPose: ClimberPose; startMs: number | undefined } | undefined
 
   constructor(options: ClimberViewOptions) {
     this.teamTint = options.teamTint
@@ -288,6 +302,7 @@ export class ClimberView {
     this.sheets = options.sheets
     this.teamIndex = options.teamIndex
     this.figureMode = options.figureMode ?? "mask"
+    this.reducedMotion = options.reducedMotion ?? this.detectReducedMotion()
 
     this.root = new Container()
     this.root.label = "climber-view"
@@ -356,7 +371,6 @@ export class ClimberView {
     this.redrawSymbolShape()
     this.syncPoseVisual()
     this.redrawAura()
-    this.checkReducedMotion()
   }
 
   getPose(): ClimberPose {
@@ -370,15 +384,46 @@ export class ClimberView {
       return
     }
 
-    const from = POSE_CONFIG[this.pose]
-    const to = POSE_CONFIG[pose]
+    const previousPose = this.pose
     this.pose = pose
     this.redrawFigure()
 
-    if (this.reducedMotion) {
+    // Leaving a moment pose: clean up its transient FX before starting new ones.
+    this.climb = undefined
+    this.cheerStartMs = undefined
+    if (this.cheerMode) {
+      this.cheerMode = false
+      this.shadow.alpha = 1
+      this.redrawAura()
+    }
+
+    if (this.reducedMotion || pose === "final") {
       this.syncPoseVisual()
       return
     }
+
+    if (pose === "climb") {
+      this.climb = { fromPose: previousPose, startMs: undefined }
+      return
+    }
+
+    const effectiveDurationMs = pose === "cheer" ? CHEER_TWEEN_DURATION_MS : durationMs
+    if (pose === "cheer") {
+      this.cheerMode = true
+      this.redrawAura()
+    }
+
+    this.startPoseTween(pose, effectiveDurationMs)
+  }
+
+  private startPoseTween(pose: ClimberPose, durationMs: number): void {
+    const from: PoseConfig = {
+      rotation: this.figure.rotation,
+      scaleX: this.figure.scale.x,
+      scaleY: this.figure.scale.y,
+      offsetY: this.figure.position.y,
+    }
+    const to = POSE_CONFIG[pose]
 
     this.tweenController.start({
       from,
@@ -423,9 +468,14 @@ export class ClimberView {
 
   updateTweens(nowMs: number): void {
     this.tweenController.update(nowMs)
+    this.updateClimb(nowMs)
+    this.updateCheer(nowMs)
+    this.updateRestBreathing(nowMs)
   }
 
   destroy(): void {
+    this.climb = undefined
+    this.cheerStartMs = undefined
     this.tweenController.destroy()
     this.root.destroy({ children: true })
   }
@@ -689,12 +739,77 @@ export class ClimberView {
     this.figure.position.set(0, cfg.offsetY)
   }
 
-  private checkReducedMotion(): void {
+  private detectReducedMotion(): boolean {
+    if (typeof window === "undefined" || !window.matchMedia) return false
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)")
-    this.reducedMotion = mq.matches
     mq.addEventListener("change", (e) => {
       this.reducedMotion = e.matches
     })
+    return mq.matches
+  }
+
+  private updateClimb(nowMs: number): void {
+    if (!this.climb) return
+    if (this.climb.startMs === undefined) this.climb.startMs = nowMs
+
+    const elapsed = nowMs - this.climb.startMs
+    if (elapsed >= CLIMB_TWEEN_DURATION_MS) {
+      this.climb = undefined
+      this.syncPoseVisual()
+      return
+    }
+
+    const t = elapsed / CLIMB_TWEEN_DURATION_MS
+    const fromCfg = POSE_CONFIG[this.climb.fromPose]
+    const toCfg = POSE_CONFIG.climb
+    const easedT = EASING.easeOutQuad(t)
+
+    // Rotation follows the pose tween from the previous pose into climb.
+    this.figure.rotation = fromCfg.rotation + (toCfg.rotation - fromCfg.rotation) * easedT
+
+    // Anticipation spring: scale 1.0 -> 1.1 -> 1.0 over the first 200ms.
+    let scaleSpring = 1
+    if (elapsed < 200) {
+      scaleSpring = 1 + 0.1 * Math.sin((Math.PI * elapsed) / 200)
+    }
+    const baseScale = toCfg.scaleX // climb pose is uniform
+    this.figure.scale.set(baseScale * scaleSpring, baseScale * scaleSpring)
+
+    // Translate/bounce: jump up with a landing wobble over 400ms.
+    const jumpY = -14 * Math.sin(Math.PI * t) + 4 * Math.sin(2 * Math.PI * t) * (1 - t)
+    const baseOffsetY = fromCfg.offsetY + (toCfg.offsetY - fromCfg.offsetY) * easedT
+    this.figure.position.set(0, baseOffsetY + jumpY)
+  }
+
+  private updateCheer(nowMs: number): void {
+    if (this.pose !== "cheer" || this.reducedMotion) {
+      if (this.shadow.alpha !== 1) this.shadow.alpha = 1
+      return
+    }
+
+    if (this.cheerStartMs === undefined) this.cheerStartMs = nowMs
+    const elapsed = nowMs - this.cheerStartMs
+
+    // Pulsating shadow.
+    const pulse = Math.sin((2 * Math.PI * elapsed) / SHADOW_PULSE_PERIOD_MS)
+    this.shadow.alpha = 0.6 + 0.3 * pulse
+
+    // Slow rotating halo.
+    this.aura.visible = true
+    this.aura.rotation = (2 * Math.PI * elapsed) / HALO_ROTATION_PERIOD_MS
+    const haloScale = 1 + 0.08 * pulse
+    this.aura.scale.set(haloScale, haloScale)
+  }
+
+  private updateRestBreathing(nowMs: number): void {
+    if (this.pose !== "rest" || this.reducedMotion) return
+    if (!this.tweenController.isIdle()) return
+
+    // 1.0 ↔ 1.02 sine loop over 1.6s, ease-in-out shaped by sin itself.
+    const phase = ((nowMs % REST_BREATH_PERIOD_MS) / REST_BREATH_PERIOD_MS) * Math.PI
+    const breath = 1 + 0.02 * Math.sin(phase)
+    const cfg = POSE_CONFIG.rest
+    this.figure.scale.set(cfg.scaleX * breath, cfg.scaleY * breath)
   }
 
   /**
@@ -706,18 +821,24 @@ export class ClimberView {
    */
   private redrawAura(): void {
     this.aura.clear()
-    if (this.lastRatio === undefined) {
+    if (this.lastRatio === undefined && !this.cheerMode) {
       this.aura.visible = false
       return
     }
     this.aura.visible = true
+    this.aura.scale.set(1, 1)
 
-    // Clamp ratio to [0, 1]
-    const clampedRatio = Math.max(0, Math.min(1, this.lastRatio))
-
-    // Intensity: higher ratio = brighter alpha, more visible
-    // 0.0 → alpha 0.1 (very faint), 1.0 → alpha 0.4 (subtle glow)
-    const alpha = 0.1 + clampedRatio * 0.3
+    // Cheer halo uses the brightest aura regardless of lastRatio.
+    let alpha: number
+    if (this.cheerMode) {
+      alpha = 0.6
+    } else {
+      // Clamp ratio to [0, 1]
+      const clampedRatio = Math.max(0, Math.min(1, this.lastRatio ?? 0))
+      // Intensity: higher ratio = brighter alpha, more visible
+      // 0.0 → alpha 0.1 (very faint), 1.0 → alpha 0.4 (subtle glow)
+      alpha = 0.1 + clampedRatio * 0.3
+    }
 
     // Draw aura as a thin ring around the climber
     // Uses the team tint color for color consistency

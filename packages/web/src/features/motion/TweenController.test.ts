@@ -4,17 +4,18 @@ import { Tween, TweenController, EASING, type TweenConfig } from './TweenControl
 describe('Tween', () => {
   it('interpolates to from-value at t=0', () => {
     const onUpdate = vi.fn();
-    const startTime = performance.now();
+    const startMs = 0;
 
     const config: TweenConfig = {
       from: { rotation: 0, scaleX: 1 },
       to: { rotation: -0.2, scaleX: 1.02 },
       durationMs: 300,
+      startMs,
       onUpdate,
     };
 
     const tween = new Tween(config);
-    tween.update(startTime);
+    tween.update(startMs);
 
     expect(onUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -26,18 +27,19 @@ describe('Tween', () => {
 
   it('interpolates halfway at t=0.5', () => {
     const onUpdate = vi.fn();
-    const startTime = performance.now();
+    const startMs = 0;
 
     const config: TweenConfig = {
       from: { rotation: 0, scaleX: 1 },
       to: { rotation: -0.2, scaleX: 1.02 },
       durationMs: 300,
+      startMs,
       easing: EASING.linear,
       onUpdate,
     };
 
     const tween = new Tween(config);
-    tween.update(startTime + 150);
+    tween.update(startMs + 150);
 
     expect(onUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -50,18 +52,19 @@ describe('Tween', () => {
   it('interpolates to to-value at t=1', () => {
     const onUpdate = vi.fn();
     const onComplete = vi.fn();
-    const startTime = performance.now();
+    const startMs = 0;
 
     const config: TweenConfig = {
       from: { rotation: 0, scaleX: 1 },
       to: { rotation: -0.2, scaleX: 1.02 },
       durationMs: 300,
+      startMs,
       onUpdate,
       onComplete,
     };
 
     const tween = new Tween(config);
-    const isRunning = tween.update(startTime + 300);
+    const isRunning = tween.update(startMs + 300);
 
     expect(onUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -76,18 +79,19 @@ describe('Tween', () => {
   it('clamps t to [0, 1]', () => {
     const onUpdate = vi.fn();
     const onComplete = vi.fn();
-    const startTime = performance.now();
+    const startMs = 0;
 
     const config: TweenConfig = {
       from: { rotation: 0 },
       to: { rotation: 1 },
       durationMs: 100,
+      startMs,
       onUpdate,
       onComplete,
     };
 
     const tween = new Tween(config);
-    tween.update(startTime + 500);
+    tween.update(startMs + 500);
 
     expect(onUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -99,18 +103,19 @@ describe('Tween', () => {
 
   it('applies easing function', () => {
     const onUpdate = vi.fn();
-    const startTime = performance.now();
+    const startMs = 0;
 
     const config: TweenConfig = {
       from: { rotation: 0 },
       to: { rotation: 1 },
       durationMs: 100,
+      startMs,
       easing: EASING.easeOutQuad,
       onUpdate,
     };
 
     const tween = new Tween(config);
-    tween.update(startTime + 50);
+    tween.update(startMs + 50);
 
     // At t=0.5, easeOutQuad = 1 - (1 - 0.5)^2 = 1 - 0.25 = 0.75
     expect(onUpdate).toHaveBeenCalledWith(
@@ -122,18 +127,19 @@ describe('Tween', () => {
 
   it('handles offsetY interpolation', () => {
     const onUpdate = vi.fn();
-    const startTime = performance.now();
+    const startMs = 0;
 
     const config: TweenConfig = {
       from: { offsetY: 0 },
       to: { offsetY: 10 },
       durationMs: 100,
+      startMs,
       easing: EASING.linear,
       onUpdate,
     };
 
     const tween = new Tween(config);
-    tween.update(startTime + 50);
+    tween.update(startMs + 50);
 
     expect(onUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -141,19 +147,36 @@ describe('Tween', () => {
       })
     );
   });
+
+  it('does not fire onComplete before duration', () => {
+    const onComplete = vi.fn();
+    const startMs = 0;
+    const tween = new Tween({
+      from: { rotation: 0 },
+      to: { rotation: 1 },
+      durationMs: 100,
+      startMs,
+      onUpdate: () => {},
+      onComplete,
+    });
+
+    tween.update(startMs + 50);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
 });
 
 describe('TweenController', () => {
   it('runs multiple tweens simultaneously', () => {
     const onUpdate1 = vi.fn();
     const onUpdate2 = vi.fn();
-    const startTime = performance.now();
+    const startMs = 0;
 
     const controller = new TweenController();
     controller.start({
       from: { rotation: 0 },
       to: { rotation: 1 },
       durationMs: 100,
+      startMs,
       easing: EASING.linear,
       onUpdate: onUpdate1,
     });
@@ -161,11 +184,12 @@ describe('TweenController', () => {
       from: { scaleX: 1 },
       to: { scaleX: 2 },
       durationMs: 100,
+      startMs,
       easing: EASING.linear,
       onUpdate: onUpdate2,
     });
 
-    controller.update(startTime + 50);
+    controller.update(startMs + 50);
 
     expect(onUpdate1).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -184,13 +208,14 @@ describe('TweenController', () => {
     const onComplete2 = vi.fn();
     const onUpdate1 = vi.fn();
     const onUpdate2 = vi.fn();
-    const startTime = performance.now();
+    const startMs = 0;
 
     const controller = new TweenController();
     controller.start({
       from: { rotation: 0 },
       to: { rotation: 1 },
       durationMs: 100,
+      startMs,
       onUpdate: onUpdate1,
       onComplete: onComplete1,
     });
@@ -198,22 +223,23 @@ describe('TweenController', () => {
       from: { scaleX: 1 },
       to: { scaleX: 2 },
       durationMs: 200,
+      startMs,
       onUpdate: onUpdate2,
       onComplete: onComplete2,
     });
 
     // First tween completes
-    controller.update(startTime + 100);
+    controller.update(startMs + 100);
     expect(onComplete1).toHaveBeenCalled();
     expect(onComplete2).not.toHaveBeenCalled();
 
     // Second tween still running
-    controller.update(startTime + 150);
+    controller.update(startMs + 150);
     expect(onUpdate2).toHaveBeenCalled();
     expect(onComplete2).not.toHaveBeenCalled();
 
     // Second tween completes
-    controller.update(startTime + 200);
+    controller.update(startMs + 200);
     expect(onComplete2).toHaveBeenCalled();
   });
 
@@ -230,9 +256,24 @@ describe('TweenController', () => {
     });
 
     controller.destroy();
-    const startTime = performance.now();
-    controller.update(startTime + 50);
+    const startMs = 0;
+    controller.update(startMs + 50);
 
     expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('reports idle when no tween is running', () => {
+    const controller = new TweenController();
+    expect(controller.isIdle()).toBe(true);
+    controller.start({
+      from: { rotation: 0 },
+      to: { rotation: 1 },
+      durationMs: 50,
+      startMs: 0,
+      onUpdate: () => {},
+    });
+    expect(controller.isIdle()).toBe(false);
+    controller.update(50);
+    expect(controller.isIdle()).toBe(true);
   });
 });

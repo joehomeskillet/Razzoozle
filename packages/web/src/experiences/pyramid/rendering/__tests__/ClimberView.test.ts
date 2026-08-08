@@ -9,7 +9,7 @@
 import { describe, it, expect } from "vitest"
 import { Container, Graphics, Text, Texture } from "pixi.js"
 
-import { ClimberView } from "../ClimberView"
+import { ClimberView, POSE_CONFIG } from "../ClimberView"
 import {
   CLIMBER_POSE_FRAME_MAP,
   FIGURE_SHEET_FRAMES,
@@ -405,5 +405,154 @@ describe("climber-figure-aliases (frame-map.md regions + mask flags)", () => {
     expect(getMayaMaskAlias(4)).toBeUndefined()
     expect(getMayaMaskAlias(7)).toBeUndefined()
     expect(getMayaMaskAlias(-1)).toBeUndefined()
+  })
+})
+
+describe("ClimberView — P2-6 animation (TweenController-backed)", () => {
+  it("pose tween produces intermediate values and completes", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      reducedMotion: false,
+    })
+
+    view.setPose("ready")
+    view.updateTweens(0)
+    const midRotation = view.root.children
+      .find((c) => c.label === "climber-figure")!.rotation
+    expect(midRotation).not.toBe(POSE_CONFIG.ready.rotation)
+
+    view.updateTweens(150)
+    // Halfway through the 300ms ease-out: somewhere between idle (0) and ready.
+    const figure = view.root.children.find((c) => c.label === "climber-figure")!
+    expect(Math.abs(figure.rotation)).toBeGreaterThan(0)
+    expect(Math.abs(figure.rotation)).toBeLessThan(Math.abs(POSE_CONFIG.ready.rotation))
+
+    view.updateTweens(300)
+    const after = view.root.children.find((c) => c.label === "climber-figure")!
+    expect(after.rotation).toBeCloseTo(POSE_CONFIG.ready.rotation, 0.001)
+
+    view.destroy()
+  })
+
+  it("reduced motion snaps to end state and skips loops", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      reducedMotion: true,
+    })
+
+    view.setPose("ready")
+    // No tween should be scheduled; figure is already at target.
+    const figure = view.root.children.find((c) => c.label === "climber-figure")!
+    expect(figure.rotation).toBeCloseTo(POSE_CONFIG.ready.rotation, 0.001)
+
+    view.setPose("rest")
+    view.updateTweens(0)
+    view.updateTweens(2000)
+    // Reduced motion disables the rest-breathing loop.
+    expect(figure.scale.x).toBe(POSE_CONFIG.rest.scaleX)
+    expect(figure.scale.y).toBe(POSE_CONFIG.rest.scaleY)
+
+    view.destroy()
+  })
+
+  it("climb animation produces anticipation spring (1.0 -> 1.1 -> 1.0) and finishes", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      reducedMotion: false,
+    })
+
+    view.setPose("climb")
+    view.updateTweens(0)
+    view.updateTweens(100)
+    const mid = view.root.children.find((c) => c.label === "climber-figure")!
+    const midScale = (mid.scale.x + mid.scale.y) / 2
+    expect(midScale).toBeGreaterThan(1.0)
+
+    view.updateTweens(150)
+    const peak = view.root.children.find((c) => c.label === "climber-figure")!
+    const peakScale = (peak.scale.x + peak.scale.y) / 2
+    expect(peakScale).toBeGreaterThan(1.05)
+
+    view.updateTweens(400)
+    const end = view.root.children.find((c) => c.label === "climber-figure")!
+    expect(end.scale.x).toBeCloseTo(POSE_CONFIG.climb.scaleX, 0.001)
+    expect(end.scale.y).toBeCloseTo(POSE_CONFIG.climb.scaleY, 0.001)
+
+    view.destroy()
+  })
+
+  it("cheer pose activates pulsating shadow and a visible rotating halo", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      reducedMotion: false,
+    })
+
+    view.setPose("cheer")
+    view.updateTweens(0)
+
+    const shadow = findByLabel(view.root, "climber-shadow") as Graphics
+    const aura = findByLabel(view.root, "climber-aura") as Graphics
+
+    expect(shadow.alpha).not.toBe(1)
+    expect(aura.visible).toBe(true)
+
+    const startRotation = aura.rotation
+    view.updateTweens(200)
+    expect(aura.rotation).not.toBe(startRotation)
+
+    view.destroy()
+  })
+
+  it("rest pose breathes 1.0 ↔ 1.02 over 1.6s ease-in-out", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      reducedMotion: false,
+    })
+
+    view.setPose("rest")
+    view.updateTweens(0)
+    view.updateTweens(300) // tween to rest completes, breathing begins
+
+    const figure1 = view.root.children.find((c) => c.label === "climber-figure")!
+    const scale1 = figure1.scale.x
+
+    view.updateTweens(300 + 800) // half a breath period -> peak
+    const figure2 = view.root.children.find((c) => c.label === "climber-figure")!
+    const scale2 = figure2.scale.x
+
+    const ratio1 = scale1 / POSE_CONFIG.rest.scaleX
+    const ratio2 = scale2 / POSE_CONFIG.rest.scaleX
+    expect(ratio2).toBeGreaterThan(ratio1)
+    expect(ratio2).toBeCloseTo(1.02, 0.01)
+
+    view.destroy()
+  })
+
+  it("destroy cleans up tween state without throwing", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      reducedMotion: false,
+    })
+    view.setPose("climb")
+    view.updateTweens(0)
+    expect(() => view.destroy()).not.toThrow()
   })
 })

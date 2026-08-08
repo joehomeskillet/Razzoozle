@@ -1,26 +1,17 @@
 /**
  * TweenController — minimal, Pixi-Ticker-compatible tween infrastructure
- * for transform animations (rotation, scale, position). Stateless per-frame
- * updates driven by performance.now(), not Frame-relative time.
+ * for transform animations (rotation, scale, position). Per-frame updates
+ * are driven by an explicit `nowMs` so the controller stays testable
+ * without owning its own clock; the scene's Pixi ticker is the canonical
+ * producer (PyramidScene.onTick computes `nowMs` and calls
+ * `controller.update(nowMs)` / `view.updateTweens(nowMs)` once per
+ * frame — never setTimeout, per R25).
  *
- * Usage:
- * ```ts
- * const controller = new TweenController();
- * controller.start({
- *   from: { rotation: 0, scaleX: 1 },
- *   to: { rotation: -0.2, scaleX: 1.02 },
- *   durationMs: 300,
- *   easing: EASING.easeOutQuad,
- *   onUpdate: (current) => {
- *     figure.rotation = current.rotation ?? 0;
- *     figure.scale.set(current.scaleX ?? 1, current.scaleY ?? 1);
- *   },
- *   onComplete: () => console.log('done'),
- * });
- *
- * // Each frame, call update with current time:
- * controller.update(performance.now());
- * ```
+ * Completion contract (P2-6): the FIRST update where
+ * `elapsed >= durationMs` fires `onComplete` exactly once and removes
+ * the tween. Prefer an explicit `startMs` (injected by the caller on the
+ * first ticker frame) so tests and production share the same clock and
+ * avoid `performance.now()` skew between construction and update.
  */
 
 export type EasingFunction = (t: number) => number;
@@ -30,6 +21,8 @@ export const EASING = {
   easeInQuad: (t: number) => t * t,
   easeOutQuad: (t: number) => 1 - (1 - t) * (1 - t),
   easeInOutQuad: (t: number) => (t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t),
+  /** Smooth ease-in-out for rest breathing (1.0 ↔ 1.02 over 1.6s). */
+  easeInOutSine: (t: number) => -(Math.cos(Math.PI * t) - 1) / 2,
 } as const;
 
 export interface TweenTarget {
@@ -44,6 +37,12 @@ export interface TweenConfig {
   to: TweenTarget;
   durationMs: number;
   easing?: EasingFunction;
+  /**
+   * Explicit tween epoch. When omitted, the first `update(nowMs)` call
+   * latches `nowMs` as the start — never rely on constructor-time
+   * `performance.now()` for the completion gate.
+   */
+  startMs?: number;
   onUpdate: (current: TweenTarget) => void;
   onComplete?: () => void;
 }
@@ -53,20 +52,31 @@ export interface TweenConfig {
  * Returns true if tween is still running; false if complete.
  */
 export class Tween {
-  private startTime: number;
+  private startTime: number | undefined;
   private config: TweenConfig;
+  private completed = false;
 
   constructor(config: TweenConfig) {
     this.config = config;
-    this.startTime = performance.now();
+    this.startTime = config.startMs;
   }
 
+  /**
+   * Advance the tween. Fires `onUpdate` every call; fires `onComplete`
+   * exactly once when `elapsed >= durationMs`, then drops the tween
+   * from the controller (P2-6 completion fix).
+   */
   update(nowMs: number): boolean {
+    if (this.completed) return false;
+    if (this.startTime === undefined) {
+      this.startTime = nowMs;
+    }
     const elapsed = nowMs - this.startTime;
-    const t = Math.min(elapsed / this.config.durationMs, 1);
+    const duration = Math.max(this.config.durationMs, 0);
+    const t =
+      duration === 0 ? 1 : Math.min(Math.max(elapsed / duration, 0), 1);
     const easedT = (this.config.easing ?? EASING.easeOutQuad)(t);
 
-    // Interpolate each property
     const current: TweenTarget = {};
     if (
       this.config.from.rotation !== undefined &&
@@ -103,7 +113,8 @@ export class Tween {
 
     this.config.onUpdate(current);
 
-    if (t >= 1) {
+    if (elapsed >= duration) {
+      this.completed = true;
       this.config.onComplete?.();
       return false;
     }
@@ -116,6 +127,8 @@ export class TweenController {
 
   /**
    * Start a new tween. Caller is responsible for calling update() every frame.
+   * If another tween is already running on this controller, both advance
+   * independently — they are popped only when their own completion gate fires.
    */
   start(config: TweenConfig): void {
     this.activeTweens.push(new Tween(config));
@@ -123,16 +136,23 @@ export class TweenController {
 
   /**
    * Update all active tweens. Call once per frame from Pixi ticker.
-   * @param nowMs current time (performance.now())
+   * @param nowMs current time (explicit / injected clock)
    */
   update(nowMs: number): void {
     this.activeTweens = this.activeTweens.filter((tween) =>
-      tween.update(nowMs)
+      tween.update(nowMs),
     );
   }
 
+  /** True when no tween is currently running on this controller. */
+  isIdle(): boolean {
+    return this.activeTweens.length === 0;
+  }
+
   /**
-   * Stop all tweens and reset.
+   * Stop all tweens and reset. `onComplete` is NOT fired for tweens
+   * cancelled this way (destroy during a still-running climb is tear-down,
+   * not a settle).
    */
   destroy(): void {
     this.activeTweens = [];
