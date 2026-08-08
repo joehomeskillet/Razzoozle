@@ -45,7 +45,8 @@ import {
 const STAGE = { width: 1920, height: 1080 } as const
 const DELTA_CLAMP = 50
 
-const clampDelta = (ms: number): number => Math.min(DELTA_CLAMP, Math.max(0, ms))
+const clampDelta = (ms: number): number =>
+  Math.min(DELTA_CLAMP, Math.max(0, ms))
 const destroyGraphics = (nodes: ReadonlyArray<Graphics>): void => {
   for (const n of nodes) {
     if (n.parent) n.parent.removeChild(n)
@@ -229,8 +230,8 @@ export function createGroundController(opts: {
       for (let i = 0; i < grassPool.slots.length; i += 1) {
         const slot = grassPool.slots[i]!
         const sprite = grassSprites[i]!
-        const swayPhase = (slot.data.swayPhase ?? 0)
-        const swaySpeed = (slot.data.swaySpeed ?? 1.0)
+        const swayPhase = slot.data.swayPhase ?? 0
+        const swaySpeed = slot.data.swaySpeed ?? 1.0
         // Rotation angle in degrees based on wind + sway oscillation
         const windInfluence = sample.dirX * 3
         const swayOsc = Math.sin(
@@ -254,7 +255,7 @@ export function createGroundController(opts: {
         }
         sprite.visible = true
 
-        const driftDir = (slot.data.driftDir ?? 1)
+        const driftDir = slot.data.driftDir ?? 1
         const newX =
           sprite.x + (driftDir * GROUND_DUST_SPEED + sample.dirX * 8) * dt
         sprite.x =
@@ -275,7 +276,7 @@ export function createGroundController(opts: {
         const slot = shadowPool.slots[i]!
         const sprite = shadowSprites[i]!
 
-        const driftDir = (slot.data.driftDir ?? 1)
+        const driftDir = slot.data.driftDir ?? 1
         const newX = sprite.x + driftDir * GROUND_SHADOW_SPEED * dt
         sprite.x =
           newX > STAGE.width + GROUND_SHADOW_WIDTH
@@ -285,8 +286,8 @@ export function createGroundController(opts: {
               : newX
 
         // Slow cyclical alpha breathing for shadow
-        const driftCycle = (slot.data.driftCycle ?? 4500)
-        const driftPhase = (slot.data.driftPhase ?? 0)
+        const driftCycle = slot.data.driftCycle ?? 4500
+        const driftPhase = slot.data.driftPhase ?? 0
         const alpha =
           GROUND_SHADOW_ALPHA *
           (0.75 +
