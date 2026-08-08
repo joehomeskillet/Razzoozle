@@ -26,9 +26,21 @@ merge selbst. Lanes laut Owner:
 
 **codex' Recovery-Arbeit ist integriert** (Merge `8bfe7f74a`): Figur-Default
 „masked" (Ganzkörper-Maya mit Maske) an allen drei Stellen, gehärtete
-Pyramiden-Tests, Plural-Schlüssel in sechs Sprachen. Ein spark-Nachreview lief
-beim Session-Ende noch; falls dessen Report Findings enthält
-(`claude-wp-report list`), zuerst sichten.
+Pyramiden-Tests, Plural-Schlüssel in sechs Sprachen.
+
+**spark-Nachreview des Merges liegt vor: WAVE-REVIEW: FINDINGS(1).**
+Default-Umstellung sauber (alle drei Stellen, explizite Modi erreichbar, kein
+`sprite.tint` auf vorgefärbten Texturen), Tests prüfen beobachtbares Verhalten,
+kein Konflikt mit Tweens/Pickups. **Blockierender i18n-Befund:** Die
+Basisschlüssel `players`, `questions` und `studentCount` in
+`packages/web/src/locales/*/manager.json` haben inkonsistente Semantik über die
+Sprachen — de/en führen sie als Singular ohne `{{count}}`, es/fr/it/zh als
+Plural (teils mit `{{count}}`); de hat bei `studentCount` zudem identische
+`_one`/`_other`-Werte. Code, der den Basisschlüssel als einheitlichen Fallback
+rendert, zeigt je Sprache anderes. → Als kleines WP vergeben: Semantik pro
+Schlüssel vereinheitlichen (Basis = Fallback OHNE `{{count}}`, Zählformen nur
+in `_one`/`_other`), NUR über `scripts/locale-sync.mjs`, nie JSON von Hand.
+Voller Report: `claude-wp-report list`, Eintrag `auto-…-spark-rev`.
 
 ---
 
