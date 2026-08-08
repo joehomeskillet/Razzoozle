@@ -47,7 +47,7 @@ export function createClimberSlots(
   palette: PyramidPalette,
   resolveColor: ThemeColorResolver = resolveThemeTokenColor,
   sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>,
-  figureMode: ClimberFigureMode = "sprite",
+  figureMode: ClimberFigureMode = "mask",
 ): {
   reconcile(teamIds: ReadonlyArray<{ teamId: string; name: string }>): void
   get(teamId: string): ClimberSlot | undefined

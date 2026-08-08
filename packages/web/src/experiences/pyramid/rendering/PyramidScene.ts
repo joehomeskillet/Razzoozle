@@ -122,8 +122,8 @@ export interface CreatePyramidSceneOptions {
   assets?: PyramidSceneLoadedAssets
   /**
    * Climber figure render mode forwarded to ClimberView via climberSlots.
-   * Defaults to 'sprite' (mayafig-3 whole-body path). 'mask' uses pose-
-   * independent team masks (mayamask-1). 'vector' forces the closed-shape
+   * Defaults to 'mask' (mayamask-1 production). 'sprite' uses pose-
+   * dependent whole-body sprites (mayafig-3). 'vector' forces the closed-shape
    * fallback regardless of available sprite sheets. Frozen at construction;
    * the stepCount-triggered rebuild reuses the same value.
    */
@@ -189,7 +189,7 @@ export function createPyramidScene(
   const resolveColor = options.resolveColor ?? resolveThemeTokenColor
   const reducedMotion = options.reducedMotion ?? false
   const quality: AtmosphereQuality = options.quality ?? "high"
-  const figureMode: ClimberFigureMode = options.figureMode ?? "sprite"
+  const figureMode: ClimberFigureMode = options.figureMode ?? "mask"
   // Fixed for the scene's lifetime (assets never change after construction,
   // pyr-p5-c precedent) — when the scene backdrop is active, climbers snap
   // to its painted stair edges (stepMath.ts backdrop* pair) instead of the
