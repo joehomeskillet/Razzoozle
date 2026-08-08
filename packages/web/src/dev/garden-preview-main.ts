@@ -152,8 +152,12 @@ async function main(): Promise<void> {
   const wantedPhase = readPhase()
   const winnerIndices = readWinnerIndices()
 
-  // For game_complete phase, use full growth stage to show winner scaling & face.
-  if (wantedPhase === "game_complete" && stageOverride === null) {
+  // For game_complete phase, ALL demo teams must be at full growth stage so
+  // the winner scaling (1.1×) and winner face read clearly on the screenshot
+  // gate — at seedling stage the scaling is invisible (Sämlinge, Sieg unsichtbar).
+  // Unconditional override: any user `?stage=` is ignored here, since the
+  // game_complete fixture's whole point is the finale bloom.
+  if (wantedPhase === "game_complete") {
     stageOverride = 10
   }
 
@@ -172,22 +176,13 @@ async function main(): Promise<void> {
         ? winnerNames
         : undefined
 
-  // Moments that fire on a phase FLANK (the winner scaling on game_complete)
-  // need an actual transition — starting straight in the target phase produces
-  // no edge and nothing would be visible. So always settle on "preview" first,
-  // then step to the requested phase.
-  procedural.updateSnapshot({ teams, phase: "preview" })
-  if (wantedPhase !== "preview") {
-    setTimeout(
-      () =>
-        procedural.updateSnapshot({
-          teams,
-          phase: wantedPhase,
-          winnerTeamIds,
-        }),
-      400,
-    )
-  }
+  // Apply the final phase snapshot directly. The winner-scaling edge still
+  // fires synchronously — `lastWinnerTeamIds` starts empty (never set in the
+  // diagnostic loop above), so `winnersChanged` becomes true on the first
+  // game_complete snapshot that carries `winnerTeamIds`. No setTimeout: the
+  // 400 ms gap in the old code made Playwright screenshots land on the
+  // pre-scaling "preview" state, hiding the victory.
+  procedural.updateSnapshot({ teams, phase: wantedPhase, winnerTeamIds })
 
   await waitForPlantTransitions(procedural)
   await nextFrame()
