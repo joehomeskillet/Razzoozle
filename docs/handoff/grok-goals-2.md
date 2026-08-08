@@ -10,26 +10,39 @@ Gilt mit: `grok-campaign.md` · `grok-workhorse-handoff.md` §2 ·
 
 ---
 
-## ⛔ ZUERST: Zwei Blocker-Funde für das Endziel (Owner-Entscheidung nötig)
+## ✅ ENTSCHIEDEN (Owner, 2026-08-08 ~00:45)
 
-Der W2-Recon hat mit Belegen gezeigt:
+Die zwei Blocker und zwei W2-Fragen sind entschieden:
 
-1. **Das Podium erreicht das Display nie — architektonisch.** Der Display-Room
-   ist vom rohen FINISHED-Status wire-ausgeschlossen (WP-877,
-   `status_emit.rs:351-390`; FINISHED geht nur an den Manager-Socket,
-   `:645-671`). Auch mit dem geplanten Finale-Fenster (disppod-2) bliebe die
-   Display-Bühne nach dem Szenen-Finale leer. **Entscheidung:** eigenes
-   Server-WP (content-sicherer Podium-Backfill an den Display-Room) ODER
-   Endziel §0.1 umformulieren zu „Podium auf Host + Szenen-Finale auf Display".
-2. **Die Referenz-Spec ist rot.** Der FLB-24-Schritte-Durchlauf schlug im
-   letzten aufgezeichneten Lauf (2026-08-04) fehl — mutmasslich E-12rev-Filter
-   (12 statt 17 Fragen, Reihenfolge divergiert ab Q4). **Vor WP-E1/E2 braucht
-   es WP-E0: FLB-T6 reparieren und grün belegen** — sonst spiegeln die neuen
-   Specs ein kaputtes Vorbild.
+1. **Podium-Backfill kommt als Server-WP** (`podfill-1`, unten skizziert):
+   content-sicherer FINISHED/Podium-Backfill an den Display-Room. Endziel
+   §0.1 bleibt wörtlich bestehen.
+2. **WP-E0 zuerst:** FLB-T6 gegen die gefilterte 12-Fragen-Sequenz reparieren
+   und grün belegen, DANN spiegeln.
+3. **Durchspiele über alle 12 gefilterten Fragen** — Antwort-Strategien für
+   fill-blank/matching/drop-pin aus `answer-flow.spec.ts` in die Helfer heben.
+4. **Audio entkoppelt von reduced-motion, Bestand nutzen** — löst die
+   dependsOn der Audio-Pakete auf: `flbrm-1` baut Variante „immer spielen"
+   (FertilizerEffect-Muster wird die Norm), `flbs-1` implementiert den
+   Bloom-Sound (achievement/tierGold), `dsgw-1` war ohnehin EXECUTABLE.
 
-Dazu zwei W2-Detailfragen: Durchspiele über alle 12 gefilterten Fragen statt
-„Q1..Q10" (sonst endet das Spiel nie)? Reconnect-Beweis per `page.reload()`
-(Token bleibt) oder harter Kontext-Wechsel mit Token-Übertrag?
+### podfill-1 · Podium-Backfill an den Display-Room (Skizze, agy detailliert)
+**Lane** grok-build (Rust) · **Branch** `feat/podfill-1-display-podium` ·
+**dependsOn:** — (parallel zu WP-E0 möglich)
+Anker aus dem Recon: Display-Room-Ausschluss `rust/server/.../status_emit.rs:351-390`,
+FINISHED-an-Manager `:645-671`. Aufgabe: beim Übergang zu FINISHED zusätzlich
+eine **content-sichere** Podium-Payload an den Display-Room emittieren (keine
+Fragen-Inhalte — der Wire-Ausschluss von WP-877 hatte einen Grund, er bleibt
+für alles andere bestehen). Client: `play.tsx` konsumiert sie im bestehenden
+Podium-Pfad. Gate: `bash rust/gate.sh` + Display-Tests. Detail-Steps schreibt
+agy nach R18-Ankerprüfung; grok reviewt vor Umsetzung.
+
+### wp-e0 · FLB-T6 grün machen (Skizze, agy detailliert)
+**Lane** grok-build · **Branch** `test/wp-e0-flb-green` · **dependsOn:** —
+`e2e/flower-battle.spec.ts` gegen die reale 12-Fragen-Sequenz reparieren
+(Fragenliste/Reihenfolge aus dem E-12rev-Filter ableiten, nicht hart raten),
+Lauf-Ausgabe verbatim in den Report. Erst wenn dieser Lauf grün ist, starten
+die Spiegel-WPs für Pyramide/Tiefsee.
 
 ---
 
@@ -70,7 +83,7 @@ Dazu zwei W2-Detailfragen: Durchspiele über alle 12 gefilterten Fragen statt
 
 ### flbrm-1 · Flower Powerup Effects Reduced-Motion Consistency · Review: EXECUTABLE
 **Branch** `fix/flbrm-1-flower-reduced-motion-consistency` · **Lane** minimax-code · Port 5362
-**dependsOn:** owner-decision:flower-reduced-motion-audio-policy
+**dependsOn:** — (Owner hat entschieden: Audio immer spielen — Variante B bauen)
 **Dateien:** `packages/web/src/experiences/flower-battle/FlowerPowerupEffects.tsx`
 
 **Schritte:**
@@ -94,7 +107,7 @@ Dazu zwei W2-Detailfragen: Durchspiele über alle 12 gefilterten Fragen statt
 
 ### flbs-1 · Flower Bloom Moment Audio · Review: EXECUTABLE
 **Branch** `feat/flbs-1-flower-bloom-audio` · **Lane** grok-build · Port 5363
-**dependsOn:** owner-decision:flower-bloom-moment-audio
+**dependsOn:** — (Owner hat entschieden: implementieren, achievement/tierGold)
 **Dateien:** `packages/web/src/experiences/flower-battle/rendering/GardenScene.ts`
 
 **Schritte:**
