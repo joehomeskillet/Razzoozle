@@ -112,7 +112,7 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
     score: view.score,
   })
 
-  const rankLabel = t("rank.{{rank}}", {
+  const rankLabel = t(`rank.${view.rank}`, {
     defaultValue: "{{rank}}. Platz",
     rank: view.rank,
   })
