@@ -316,6 +316,7 @@ describe("ClimberView", () => {
     // figureMode="vector" hard-skips every sprite/mask/masked lookup.
     const maskRed = new Texture({ source: Texture.WHITE.source })
     const maskedIdle = new Texture({ source: Texture.WHITE.source })
+    const regularIdle = new Texture({ source: Texture.WHITE.source })
     const view = new ClimberView({
       teamTint: TEAM_BLUE,
       teamName: "Team B",
@@ -324,6 +325,7 @@ describe("ClimberView", () => {
       sheets: {
         maya_mask_red: maskRed,
         maya_climber_masked_idle_red: maskedIdle,
+        maya_climber_idle_red: regularIdle,
       },
       teamIndex: 0,
       figureMode: "vector",
