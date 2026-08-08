@@ -58,6 +58,18 @@ fn calculate_step(
     step.clamp(0, step_count)
 }
 
+/// Proportional step based on correct answers and total questions.
+/// Formula: round(correctAnswers * stepCount / totalQuestions)
+fn calculate_proportional_step(
+    score: i32,
+    scored_questions_total: i32,
+    step_count: i32,
+) -> i32 {
+    let correct_answers = score / MAX_POINTS;
+    let raw = if scored_questions_total > 0 { (correct_answers as f64) * (step_count as f64) / (scored_questions_total as f64) } else { 0.0 };
+    (raw.round() as i32).clamp(0, step_count)
+}
+
 /// Pure projection core — unit-testable without a `Game`.
 /// `aggregates` must already be in canonical rank order (score desc, team_id asc).
 fn project_teams(
@@ -73,6 +85,11 @@ fn project_teams(
                 agg.score,
                 agg.confidence_points,
                 agg.member_count,
+                scored_questions_total,
+                PYRAMID_STEP_COUNT,
+            );
+            let proportional_step = calculate_proportional_step(
+                agg.score,
                 scored_questions_total,
                 PYRAMID_STEP_COUNT,
             );
@@ -109,6 +126,7 @@ fn project_teams(
                 rank: (idx as i32) + 1,
                 score: agg.score,
                 step,
+                proportional_step,
                 delta,
                 answered_count: agg.answered_count,
                 member_count: agg.member_count,
