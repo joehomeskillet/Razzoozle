@@ -24,6 +24,11 @@
  * (maya-mask-{team}.png) und rendert ohne sprite.tint (0xFFFFFF).
  * Ornaments + Label-Clearance wie beim Sprite-Pfad.
  *
+ * MAYAMASK-2: Masked-Sprite-Variante (12 Ganzkörper-Varianten, pose-abhängig).
+ * ClimberView mit figureMode==='masked' wählt die Textur nach Pose + teamIndex
+ * (maya-climber-masked-{pose}-{team}.png) — funktioniert wie mayafig-3 mit
+ * masked-Assets statt regular Sprites. Rendert ohne sprite.tint (0xFFFFFF).
+ *
  * Team affiliation also gets a small, deliberately understated colored base
  * ellipse at the figure's feet (never a caller-resolved `--team-*` color, but
  * never the palette fill channels either — Grün-Token-Falle) plus a ground
@@ -47,7 +52,7 @@ import { Container, Graphics, Sprite, Text } from "pixi.js"
 import type { TextStyleOptions, Texture } from "pixi.js"
 
 import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
-import { getMayaMaskAlias, getMayaSpriteAlias } from "../assets/climber-figure-aliases"
+import { getMayaMaskAlias, getMayaSpriteAlias, getMayaMaskedSpriteAlias } from "../assets/climber-figure-aliases"
 import type { ClimberPose } from "./climberSlots"
 import type { PyramidPalette } from "./pyramidPalette"
 
@@ -174,16 +179,17 @@ const POSE_CONFIG: Record<ClimberPose, PoseConfig> = {
 }
 
 /**
- * Render mode for the climber figure (pyr-p5-d + mayafig-3 + mayamask-1).
+ * Render mode for the climber figure (pyr-p5-d + mayafig-3 + mayamask-1 + mayamask-2).
  * - 'sprite': pre-colored whole-body Maya sprite (mayafig-3 default) — pose + team.
  * - 'mask': pre-colored Maya mask sprite (mayamask-1) — pose-independent, team only.
+ * - 'masked': pre-colored masked whole-body Maya sprite (mayamask-2) — pose + team.
  * - 'vector': closed team-tinted vector shapes (pyrpol-6 fallback).
  *
- * Each mode is mutually exclusive per render: mask / sprite / vector never
+ * Each mode is mutually exclusive per render: mask / sprite / masked / vector never
  * composite. Construction time is the only point that selects the mode —
  * callers that want a different mode rebuild the slot.
  */
-export type ClimberFigureMode = "vector" | "sprite" | "mask"
+export type ClimberFigureMode = "vector" | "sprite" | "mask" | "masked"
 
 export interface ClimberViewOptions {
   /**
@@ -219,6 +225,7 @@ export interface ClimberViewOptions {
   /**
    * Render mode for the figure. Defaults to 'sprite' (mayafig-3 production).
    * 'mask' selects the pose-independent team mask path (mayamask-1).
+   * 'masked' selects the pose-dependent masked sprite path (mayamask-2).
    * 'vector' forces the closed-shape fallback regardless of available sheets.
    */
   figureMode?: ClimberFigureMode
@@ -370,6 +377,20 @@ export class ClimberView {
   }
 
   /**
+   * Get maya masked sprite texture for current pose + team (mayamask-2).
+   * Returns null if no masked sprite is available; fallback is vector rendering.
+   */
+  private getMayaMaskedSpriteTexture(): Texture | null {
+    if (!this.sheets || this.teamIndex === undefined) return null
+
+    const alias = getMayaMaskedSpriteAlias(this.pose, this.teamIndex)
+    if (!alias) return null
+
+    const texture = this.sheets[alias]
+    return texture ?? null
+  }
+
+  /**
    * Get maya mask texture for current team (pose-unabhängig, mayamask-1).
    * Returns null when no mask sheet is available or teamIndex is unset;
    * the caller falls back to vector rendering.
@@ -398,9 +419,11 @@ export class ClimberView {
    *                back to vector when no mask sheet is loaded.
    *   - 'sprite' — pose+team whole-body sprite (mayafig-3); falls back to
    *                vector when no sprite sheet is loaded for current pose.
+   *   - 'masked' — pose+team masked whole-body sprite (mayamask-2); falls back to
+   *                vector when no masked sprite sheet is loaded for current pose.
    *   - 'vector' — closed-shape team-tinted vector figure (pyrpol-6 fallback).
    *
-   * Mask and sprite share the same baseline layout: height =
+   * Mask, sprite, and masked share the same baseline layout: height =
    * FIGURE_DISPLAY_HEIGHT, anchor (0.5, 1), position y = 0, tint 0xffffff
    * (pre-colored, no tint multiplication). Maya ornaments (feathers,
    * necklace, loincloth) remain drawn regardless of mode.
@@ -411,7 +434,9 @@ export class ClimberView {
       this.figureMode === "mask" ? this.getMayaMaskTexture() : null
     const spriteTexture =
       this.figureMode === "sprite" ? this.getMayaSpriteTexture() : null
-    const activeTexture = maskTexture ?? spriteTexture
+    const maskedSpriteTexture =
+      this.figureMode === "masked" ? this.getMayaMaskedSpriteTexture() : null
+    const activeTexture = maskTexture ?? spriteTexture ?? maskedSpriteTexture
 
     // Clear vector rendering graphics, then hide them when a sprite/mask
     // path is active. Clearing alone leaves the empty Graphics on the
@@ -421,7 +446,7 @@ export class ClimberView {
     this.head.clear()
 
     if (activeTexture) {
-      // SPRITE/MASK RENDERING PATH: pre-colored team variant, no tint.
+      // SPRITE/MASK/MASKED RENDERING PATH: pre-colored team variant, no tint.
       this.body.visible = false
       this.head.visible = false
 
