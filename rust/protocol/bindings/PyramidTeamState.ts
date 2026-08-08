@@ -25,6 +25,11 @@ score: number,
  */
 step: number, 
 /**
+ * Proportional step based on correct answers / total questions.
+ * Formula: round(correctAnswers * step_count / totalQuestions)
+ */
+proportionalStep: number, 
+/**
  * Steps gained (or LOST, WP conf-1) in the current post-reveal window;
  * ALWAYS 0 pre-reveal. Can be negative when a confidence wager goes
  * wrong badly enough to outweigh the round's own quiz-answer climb.
