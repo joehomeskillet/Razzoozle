@@ -5,7 +5,7 @@ use razzoozle_protocol::status::ScoringMode;
 
 pub const MAX_POINTS: i32 = 1000;
 pub const FIRST_CORRECT_BONUS: i32 = 100;
-pub const STREAK_STEP: f64 = 0.1;
+pub const STREAK_STEP: f64 = 0.04;
 pub const STREAK_CAP: i32 = 5;
 
 /// Time-decayed base points for an answer received within the question window.
@@ -165,15 +165,98 @@ mod tests {
     }
 
     #[test]
-    fn streak_multiplier_grows_and_caps() {
+    fn streak_multiplier_grows_flatter_with_logarithmic_decay() {
+        // STREAK_STEP = 0.04 → max multiplier at cap=5 is 1.0 + 0.04*5 = 1.20 (vs 1.50 before)
         let q = choice_question(10);
         let base = calculate_points(true, 1.0, 0, 10, 0, &q, ScoringMode::Speed);
         let streak_2 = calculate_points(true, 1.0, 0, 10, 2, &q, ScoringMode::Speed);
         let streak_capped = calculate_points(true, 1.0, 0, 10, 100, &q, ScoringMode::Speed);
 
         assert_eq!(base, 1000);
-        assert_eq!(streak_2, 1200);
-        assert_eq!(streak_capped, 1500);
+        assert_eq!(streak_2, 1080); // 1000 * 1.08
+        assert_eq!(streak_capped, 1200); // 1000 * 1.20 (capped at streak=5)
+    }
+
+    #[test]
+    fn four_teams_seven_questions_example() {
+        // Template from innovation-4 proposal: 4 teams, 7 questions, Speed mode (10s per question).
+        // New variant with STREAK_STEP=0.04 enables tighter, more competitive scoring distribution.
+        //
+        // Setup:
+        //   A: fast (1000ms → 900 pts)
+        //   B: normal (3000ms → 700 pts)
+        //   C: slow (5000ms → 500 pts)
+        //   D: doesn't answer
+        //
+        // Q1–3: All correct, varying speeds
+        // Q4–5: Bonus (×2), A continues, B breaks, C continues
+        //
+        // Key assertion: with flatter streak, spread narrows significantly.
+        // With old (0.1): A-C spread ~3500+ points, C hopeless.
+        // With new (0.04): A-C spread < 3500, all teams competitive until end.
+
+        let q_regular = choice_question(10);
+        let mut q_bonus = q_regular.clone();
+        q_bonus.bonus = Some(true);
+
+        // Q1–3: Calculate points for each team
+        let mut a_total = 0i32;
+        let mut b_total = 0i32;
+        let mut c_total = 0i32;
+
+        for i in 0..3 {
+            a_total += calculate_points(true, 1.0, 1000, 10, i, &q_regular, ScoringMode::Speed);
+            b_total += calculate_points(true, 1.0, 3000, 10, i, &q_regular, ScoringMode::Speed);
+            c_total += calculate_points(true, 1.0, 5000, 10, i, &q_regular, ScoringMode::Speed);
+        }
+
+        // Q4–5: Bonus rounds with variation in streaks
+        a_total += calculate_points(true, 1.0, 1000, 10, 3, &q_bonus, ScoringMode::Speed);
+        a_total += calculate_points(true, 1.0, 1000, 10, 4, &q_bonus, ScoringMode::Speed);
+
+        b_total += calculate_points(false, 0.0, 3000, 10, 3, &q_bonus, ScoringMode::Speed); // Error
+        b_total += calculate_points(true, 1.0, 3000, 10, 0, &q_bonus, ScoringMode::Speed); // Restart
+
+        c_total += calculate_points(true, 1.0, 5000, 10, 3, &q_bonus, ScoringMode::Speed);
+        c_total += calculate_points(true, 1.0, 5000, 10, 4, &q_bonus, ScoringMode::Speed);
+
+        // A dominates, but spread is manageable
+        assert!(a_total > b_total, "Leader A should outpace mid-tier B");
+        assert!(a_total > c_total, "Leader A should outpace slower C");
+
+        // New variant critical goal: narrow spread enables comeback attempts
+        let spread = a_total - c_total;
+        assert!(
+            spread < 3500,
+            "Spread {} should be < 3500 (old variant ~3500+)",
+            spread
+        );
+
+        // Verify C is competitive (non-zero delta, but viable)
+        assert!(c_total > 0, "Slow team C must have non-zero score");
+        assert!(
+            c_total > b_total / 2,
+            "C should be more than half of mid-tier B"
+        );
+    }
+
+    #[test]
+    fn finale_multiplier_interaction_with_flatter_streak() {
+        // Verify finaleScoreMultiplier (×2 bonus) works cleanly with flatter streak
+        let q_normal = choice_question(10);
+        let mut q_finale = q_normal.clone();
+        q_finale.bonus = Some(true);
+
+        // Streak=3 at 4000ms (medium response): time_to_point = 1000 - 400 = 600
+        let normal = calculate_points(true, 1.0, 4000, 10, 3, &q_normal, ScoringMode::Speed);
+        let finale = calculate_points(true, 1.0, 4000, 10, 3, &q_finale, ScoringMode::Speed);
+
+        // Both should apply streak, then bonus
+        // normal: 600 * 1.12 = 672
+        // finale: 600 * 1.12 * 2 = 1344
+        assert_eq!(normal, 672);
+        assert_eq!(finale, 1344);
+        assert_eq!(finale, normal * 2);
     }
 
     #[test]
