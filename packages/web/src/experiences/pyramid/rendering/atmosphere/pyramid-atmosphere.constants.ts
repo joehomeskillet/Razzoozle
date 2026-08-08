@@ -79,11 +79,41 @@ export const INSECTS_SPAWN_DELAY_MIN = 600    // ms
 export const INSECTS_SPAWN_DELAY_MAX = 2400
 
 /* ─────────────────────────────────────────────────────────────────────────
+ * GROUND (foreground animation: grass tufts, dust particles, shadow drift)
+ * ───────────────────────────────────────────────────────────────────────── */
+export const GROUND_GRASS_COUNTS: QualityCounts = { high: 8, low: 4, static: 0 }
+export const GROUND_DUST_COUNTS: QualityCounts = { high: 6, low: 3, static: 0 }
+export const GROUND_SHADOW_COUNTS: QualityCounts = { high: 2, low: 1, static: 0 }
+export const GROUND_SPAWN_Y = 0.70            // lower third of stage
+export const GROUND_SPAWN_Y_VARIANCE = 0.12   // ±6% height variance for grass
+export const GROUND_SPAWN_X_MIN = 0.05        // left margin
+export const GROUND_SPAWN_X_MAX = 0.95        // right margin
+export const GROUND_GRASS_SWAY_AMP = 8        // max rotation in degrees
+export const GROUND_GRASS_SWAY_FREQ = 0.6     // Hz (gentle wind rhythm)
+export const GROUND_GRASS_WIDTH = 12          // logical pixels
+export const GROUND_GRASS_HEIGHT = 18         // logical pixels
+export const GROUND_DUST_SPEED = 22            // pixels/sec (slow drift)
+export const GROUND_DUST_BOB_AMPLITUDE = 14   // vertical bob
+export const GROUND_DUST_BOB_FREQUENCY = 1.8  // Hz
+export const GROUND_DUST_SIZE = 1.2           // tiny dots
+export const GROUND_DUST_SPAWN_DELAY_MIN = 400
+export const GROUND_DUST_SPAWN_DELAY_MAX = 1800
+export const GROUND_SHADOW_SPEED = 12         // pixels/sec
+export const GROUND_SHADOW_DRIFT_MIN = 180    // ms cycle time
+export const GROUND_SHADOW_DRIFT_MAX = 420
+export const GROUND_SHADOW_WIDTH = 240        // shadow blob width
+export const GROUND_SHADOW_HEIGHT = 80        // shadow blob height
+export const GROUND_SHADOW_ALPHA = 0.12       // subtle overlay
+
+/* ─────────────────────────────────────────────────────────────────────────
  * Palette tint mappings (CRITICAL: prevent green-ellipse fallacy)
  * ───────────────────────────────────────────────────────────────────────── */
 export const BIRDS_TINT_PALETTE = "ink"       // dark silhouette
 export const RAPTOR_TINT_PALETTE = "jungleFar" // dark, distant
 export const INSECTS_TINT_PALETTE = "ink"     // tiny dark specks
+export const GROUND_GRASS_TINT_PALETTE = "jungleMid" // green grass
+export const GROUND_DUST_TINT_PALETTE = "stoneShade" // dust is earthy
+export const GROUND_SHADOW_TINT_PALETTE = "stoneDeep" // shadow is deep
 
 /* ─────────────────────────────────────────────────────────────────────────
  * Safe-zone constraints (no repainting HUD/climbers/sun)
@@ -100,3 +130,4 @@ export const SAFE_ZONE_CLIMBER_X_MAX = 0.75
 export const REDUCED_MOTION_BIRDS_STATIC_Y = 0.15
 export const REDUCED_MOTION_INSECTS_STATIC_Y = 0.40
 export const REDUCED_MOTION_RAPTORS_VISIBLE = true
+export const REDUCED_MOTION_GROUND_STATIC = true
