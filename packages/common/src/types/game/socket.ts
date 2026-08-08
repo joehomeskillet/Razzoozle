@@ -26,6 +26,7 @@ import type {
   FlowerBattleSeasonState,
 } from "@razzoozle/common/types/game/experience"
 import type { Status, StatusDataMap } from "@razzoozle/common/types/game/status"
+import type { DeepSeaPlayerStatus } from "../../../../../rust/protocol/bindings/DeepSeaPlayerStatus"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import type { Submission } from "@razzoozle/common/types/submission"
 import type {
@@ -481,6 +482,8 @@ export interface ServerToClientEvents {
     flowerBattlePlayerStatus?: FlowerBattlePlayerStatus
     /** Optional personalized PyramidClimb state for reconnect-capable clients. */
     pyramidPlayerStatus?: PyramidPlayerStatus
+    /** Optional personalized DeepSeaEscape state for reconnect-capable clients. */
+    deepSeaPlayerStatus?: DeepSeaPlayerStatus
   }) => void
   [EVENTS.PLAYER.UPDATE_LEADERBOARD]: (_data: { leaderboard: Player[] }) => void
   // Low-latency mode: optional ack for a submitted answer.
