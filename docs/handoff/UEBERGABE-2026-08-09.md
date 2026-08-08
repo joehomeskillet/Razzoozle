@@ -213,10 +213,19 @@ unabhängig gegen den Diff.
 
 ## 5. Warteschlange (von oben abarbeiten)
 
-1. **Finale-Welle fortsetzen** (§4 + §4a): Zuerst `feat/finale-wire` prüfen —
-   liegt dort ein brauchbarer wip-Commit, weiterführen lassen; sonst WP1 mit dem
-   Text aus §4a neu vergeben (minimax). Nach WP1: spark-Review, dann WP2–5 auf
-   die restlichen 4 minimax-Lanes parallel.
+1. **Finale-Welle: WP1 IST GEMERGT — mit spark-Review starten, dann WP2–5.**
+   Der Wire-Vertrag ist auf main (Merge von `feat/finale-wire`, Commit
+   885dfcac0): `manager:showLeaderboard` in beiden constants,
+   `TerminalViewKind`, `GameResultPlayerProjection`, `FinalResultsProjection`,
+   `ExperienceTransition.terminal_view` als additives `Option`-Feld, Bindings
+   regeneriert (Freshness-Check grün), Rust-Gate GO, 2565 Vitest grün.
+   **Ein Mangel:** die Vertragsdatei `docs/design/finale-wire-contract.md`
+   fehlt. Erster Zug der neuen Session: spark (exakt `gpt-5.3-codex-spark`)
+   reviewt den Vertrag am Diff (`git show 885dfcac0` + Merge) UND schreibt
+   dabei die Vertragsdatei (jedes Feld ein Satz, Beispiel-Envelope pro Modus).
+   Erst nach spark-Freigabe WP2–5 auf 4 minimax-Lanes parallel (Zuschnitt §4):
+   Server/Snapshot/Reconnect · Presenter-Shell+Routen · Finale aller drei
+   Modi · Player-Ende+E2E.
 
 2. **ERLEDIGT — Gold-Ring ist auf main.** `fix/aura-gold-impl` wurde vor dem
    Neustart fertig (luna-max-fast), vom Orchestrator verifiziert und gemergt:
