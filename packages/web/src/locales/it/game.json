@@ -550,6 +550,23 @@
     "srSummaryNeutral": "Scalino {{step}} di {{maxStep}}, rango {{rank}}.",
     "stufenLabel": "Scalino"
   },
+  "pyramid": {
+    "confidence": {
+      "title": "Quanto è sicuro il vostro team?",
+      "description": "Scommettete basso, medio o alto prima della risoluzione della salita.",
+      "submit": "Blocca la puntata",
+      "submitted": "Puntata bloccata",
+      "levels": {
+        "high": "Alto",
+        "medium": "Medio",
+        "low": "Basso"
+      },
+      "status": {
+        "selected": "{{level}} selezionato",
+        "submitted": "Puntata inviata"
+      }
+    }
+  },
   "deepsea": {
     "playerStatus": {
       "unknownPlayer": "Pesce Sconosciuto",

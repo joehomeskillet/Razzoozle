@@ -30,17 +30,28 @@ pub(crate) struct TeamAggregate {
     /// Only meaningful post-reveal.
     pub correct_members: i32,
     pub eligible_members: i32,
+    /// Cumulative PyramidClimb confidence-wager balance (WP conf-1).
+    /// Never folded into `score` (that stays pure Player.points).
+    pub confidence_points: i32,
+    /// This-round resolved wager, if any (post-resolve only).
+    pub confidence_result: Option<razzoozle_protocol::experience::PyramidConfidenceOutcome>,
 }
 
 /// Step height 0..=step_count from cumulative per-member average
 /// (wire-contract.md §2 — verbatim formula).
+///
+/// `score` is quiz points; `confidence_points` is the PyramidClimb-only
+/// wager balance (WP conf-1). Both contribute to step so a bad high-stakes
+/// bet can knock a team back down without touching `Player.points`.
 fn calculate_step(
     score: i32,
+    confidence_points: i32,
     member_count: i32,
     scored_questions_total: i32,
     step_count: i32,
 ) -> i32 {
-    let team_avg = score as f64 / f64::from(member_count.max(1));
+    let climb_score = score.saturating_add(confidence_points);
+    let team_avg = climb_score as f64 / f64::from(member_count.max(1));
     let target = f64::from(scored_questions_total) * f64::from(MAX_POINTS);
     let raw = if target > 0.0 { team_avg / target } else { 0.0 };
     let step = (raw * f64::from(step_count)).round() as i32;
@@ -60,20 +71,26 @@ fn project_teams(
         .map(|(idx, agg)| {
             let step = calculate_step(
                 agg.score,
+                agg.confidence_points,
                 agg.member_count,
                 scored_questions_total,
                 PYRAMID_STEP_COUNT,
             );
             let delta = if post_reveal {
+                // Pre-round climb excludes this round's quiz points AND any
+                // just-resolved confidence delta (so delta can go negative
+                // when a high-stakes wager fails — WP conf-1).
+                let confidence_delta = agg.confidence_result.map(|o| o.delta).unwrap_or(0);
                 let old_score = agg.score - agg.round_points;
+                let old_confidence = agg.confidence_points - confidence_delta;
                 let old_step = calculate_step(
                     old_score,
+                    old_confidence,
                     agg.member_count,
                     scored_questions_total,
                     PYRAMID_STEP_COUNT,
                 );
-                // Monotonic score ⇒ delta ≥ 0; clamp defensively (contract §2).
-                (step - old_step).max(0)
+                step - old_step
             } else {
                 0
             };
@@ -96,6 +113,13 @@ fn project_teams(
                 answered_count: agg.answered_count,
                 member_count: agg.member_count,
                 last_ratio,
+                // Only surface after resolve so pre-resolve ShowResult
+                // envelopes stay free of a half-applied wager.
+                confidence_result: if post_reveal {
+                    agg.confidence_result
+                } else {
+                    None
+                },
             }
         })
         .collect()
@@ -142,6 +166,13 @@ fn aggregate_teams(game: &Game, post_reveal: bool) -> Vec<TeamAggregate> {
                 (0, 0, 0)
             };
 
+            let confidence_points = game
+                .pyramid_confidence_points
+                .get(&s.team_id)
+                .copied()
+                .unwrap_or(0);
+            let confidence_result = game.pyramid_confidence_results.get(&s.team_id).copied();
+
             TeamAggregate {
                 // No separate display-name store — mirror FLB: team_id is the name.
                 name: s.team_id.clone(),
@@ -152,6 +183,8 @@ fn aggregate_teams(game: &Game, post_reveal: bool) -> Vec<TeamAggregate> {
                 round_points,
                 correct_members,
                 eligible_members,
+                confidence_points,
+                confidence_result,
             }
         })
         .collect();
@@ -266,6 +299,8 @@ mod tests {
             round_points,
             correct_members,
             eligible_members,
+            confidence_points: 0,
+            confidence_result: None,
         }
     }
 
@@ -316,6 +351,53 @@ mod tests {
         let teams = vec![agg("rot", 0, 2, 0, 0, 0, 0)];
         let out = project_teams(&teams, 5, true);
         assert_eq!(out[0].last_ratio, Some(0.0));
+    }
+
+    /// WP conf-1: failed high-stakes wager can pull step down (negative delta)
+    /// and surfaces `confidence_result` only in the post-reveal window.
+    #[test]
+    fn confidence_wager_can_drive_negative_delta_post_reveal() {
+        use razzoozle_protocol::experience::PyramidConfidenceOutcome;
+        use razzoozle_protocol::player::PyramidConfidenceLevel;
+
+        // Quiz score fixed; confidence balance just took a −750 hit.
+        // With 1 member / 1 scored Q / MAX_POINTS 1000:
+        //   climb 1000 → step 9; old climb 1750 would clamp to 9 as well
+        // so force a mid-range case: score 0, confidence −750 → step 0;
+        // old confidence 0 → still 0. Use score that moves with the stake.
+        // score 500 + conf −250 = 250 → raw 0.25 → step ~2
+        // old: score 500 + conf 0 = 500 → raw 0.5 → step ~5 → delta negative.
+        let mut team = agg("rot", 500, 1, 1, 0, 0, 1);
+        team.confidence_points = -250;
+        team.confidence_result = Some(PyramidConfidenceOutcome {
+            level: PyramidConfidenceLevel::High,
+            correct: false,
+            delta: -250,
+        });
+        let out = project_teams(&[team], 1, true);
+        assert!(
+            out[0].delta < 0,
+            "expected negative step delta from failed stake, got {}",
+            out[0].delta
+        );
+        let outcome = out[0]
+            .confidence_result
+            .expect("post-reveal surfaces outcome");
+        assert_eq!(outcome.level, PyramidConfidenceLevel::High);
+        assert!(!outcome.correct);
+        assert_eq!(outcome.delta, -250);
+
+        // Pre-reveal must not leak a half-applied wager.
+        let mut pre = agg("rot", 500, 1, 1, 0, 0, 1);
+        pre.confidence_points = -250;
+        pre.confidence_result = Some(PyramidConfidenceOutcome {
+            level: PyramidConfidenceLevel::High,
+            correct: false,
+            delta: -250,
+        });
+        let pre_out = project_teams(&[pre], 1, false);
+        assert_eq!(pre_out[0].confidence_result, None);
+        assert_eq!(pre_out[0].delta, 0);
     }
 
     // ------------------------------------------------------------------

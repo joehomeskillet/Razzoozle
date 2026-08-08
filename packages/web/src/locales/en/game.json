@@ -550,6 +550,23 @@
     "srSummaryNeutral": "Step {{step}} out of {{maxStep}}, rank {{rank}}.",
     "stufenLabel": "Step"
   },
+  "pyramid": {
+    "confidence": {
+      "title": "How sure is your team?",
+      "description": "Stake low, medium, or high before the climb resolves.",
+      "submit": "Lock stake",
+      "submitted": "Stake locked",
+      "levels": {
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low"
+      },
+      "status": {
+        "selected": "{{level}} selected",
+        "submitted": "Stake submitted"
+      }
+    }
+  },
   "deepsea": {
     "playerStatus": {
       "unknownPlayer": "Unknown Fish",

@@ -88,7 +88,7 @@ const resolveSatelliteAuth = (): SatelliteAuth => {
 
 const satelliteAuth = resolveSatelliteAuth()
 
-interface SocketContextValue {
+export interface SocketContextValue {
   socket: TypedSocket
   isConnected: boolean
   clientId: string
@@ -392,6 +392,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   )
 }
 
+export { SocketContext }
 export const useSocket = () => useContext(SocketContext)
 
 export const useEvent = <E extends keyof ServerToClientEvents>(

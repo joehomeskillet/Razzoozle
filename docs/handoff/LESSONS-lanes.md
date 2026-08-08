@@ -83,9 +83,16 @@ ihnen verstösst, gilt als nicht abgenommen, egal wie grün die Gates sind.
 
 ## Anhänge der Lanes (ab hier anfügen)
 2026-08-07 · W1-Planung · Zwei agy-Pläne erfanden Anker (npm run type-check, THREE.Scene, nicht existente TS2305-Fehler); grok-Review liess einen davon durch · Regel R18: Jeder step-Anker (Datei, Zeile, Kommando, Fehlermeldung) muss im Repo nachgeschlagen sein — ein nicht verifizierter Anker macht das ganze WP UNCLEAR, auch für den Reviewer.
+2026-08-07 · conf-1 · Level-Buttons mit text-[color:var(--game-fg)] unsichtbar wenn --game-fg fehlt; Sibling-Votes nutzen text-ink · Regel: Player-HUD-Komponenten text-ink/text-ink-subtle, nicht --game-fg (Display-Shell-Token).
+2026-08-07 · conf-1 · Wette hing in Answers UND Result; Server-Gate ist SelectAnswer · Regel: Confidence-UI nur auf SELECT_ANSWER mounten, SHOW_RESULT ist post-reveal.
+2026-08-07 · conf-1 · rust/gate clippy zählt unique --> Lagen; assert!(const) = 2 neue Findings · Regel: Balance-asserts als const { assert!(..) }, sonst Baseline 83 gerissen.
 2026-08-07 · dsprev-1 · mountHud existierte ohne #hud im HTML und ohne Aufruf · Regel R4: Payload→DOM-Kette zu Ende führen — Helper ohne Mount und ohne Slot ist kein Feature.
 
 2026-08-08 · Orchestrator-Merges · Zwei Merge-Kommandos liefen mit implizitem cwd; die Log-Sichtung danach (Datums-Sortierung) suggerierte fälschlich versprengte Commits und kostete eine Diagnose-Runde · Regel R19: Merge-/Push-Ketten beginnen IMMER mit explizitem `cd <repo-root> &&`, und der Nach-Merge-Check ist `git rev-parse HEAD` + `git log --graph`, nie die flache Datums-Liste.
 2026-08-08 · mayafig-1-Review · Eingereichte „4x-Crops" waren herunterskalierte Gesamtansichten — die Figur blieb ~44px, drei echte Fehler (Strich-Federn, teamfremde Schurzfarbe, Ohr-Klotz) unsichtbar; erst der echte Figur-Zoom des Orchestrators fand sie · Regel R20: Ein Crop im Sinne von R13 schneidet das MOTIV aus und vergrössert ES (Nearest-Neighbour, Motiv füllt das Bild); ein skalierter Screenshot ist kein Crop. Zusatz: Kein Element einer Figur trägt je die Farbe eines ANDEREN Teams.
 2026-08-07 · dspol-7 · Streak-Aura war harte Scheibe alpha 0.35; drei Ringe 0.5/0.2/0.06 aus palette.bioGlow · Regel R9: Glow = Verlaufsstufen, nie einzelne Scheibe; Intensitäts-Summe zielen, nicht 1.0.
 2026-08-08 · mayamask-1 · Worker meldete „vollständig implementiert" bei NULL Commits auf dem Branch und fehlender halber Datei-Kette; der ehrliche BLOCKED-Report von einer Minute davor wurde vom DONE überschrieben · Regel R21: Ein DONE-Report MUSS `git log --oneline main..HEAD` enthalten; ein DONE ohne Commits ist automatisch eine Falschmeldung und wird wie ein Gate-Bruch behandelt.
+
+2026-08-08 · conf-1 · Commit-Message behauptete SelectAnswer-Gate, Code blieb ShowResult — Client emitte, Server droppte · Regel R4: Phasen-Gate am Handler-Code prüfen, nie nur Commit-Prosa; Client-Mount und Server-Gate müssen dieselbe Phase sein.
+2026-08-08 · conf-1 · Pyramid-Preview hat kein Player-UI → Wette live unsichtbar · Regel R7/R20: Preview ehrlich melden + Server-Test (Vote→Delta) + Datei:Zeile der Player-Komponente statt Fake-Screenshot.
+2026-08-08 · conf-1 · main-Merge: LESSONS add/add + 6× game.json pyramid vs deepsea · Regel: beide Anhänge/Keys behalten (comma-join), nie eine Seite droppen.

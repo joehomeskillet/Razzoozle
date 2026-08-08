@@ -74,6 +74,9 @@ async fn open_question(
 ) -> bool {
     let show_data = {
         let mut game = game_ref.lock().unwrap();
+        // Fresh question → clear per-round confidence votes/outcomes (WP conf-1).
+        // Cumulative pyramid_confidence_points persist for the session.
+        crate::socket::manager::game_flow::pyramid_confidence::begin_confidence_round(&mut game);
         // `next_or_finish()` (engine/state.rs) already performs the exact
         // ShowLeaderboard -> ShowQuestion transition for `index` when advancing
         // past a question's leaderboard, BEFORE the driver loop gets back here.
@@ -421,6 +424,17 @@ async fn run_lifecycle_from(
         // above, so no showLeaderboard signal can be lost in the reveal window.
         dwell_auto_or_manual(&game_ref, 3600, RESULT_DWELL_SECS, abort_result).await;
 
+        // Resolve confidence wagers (WP conf-1). Votes collected during SELECT_ANSWER phase.
+        // Confidence delta applied to pyramid_confidence_points; step recalc includes it.
+        {
+            let mut game = game_ref.lock().unwrap();
+            crate::socket::manager::game_flow::pyramid_confidence::resolve_pyramid_confidence(
+                &mut game,
+            );
+        }
+        // Re-emit Resolution so teamSteps/delta reflect confidence_result.
+        emit_post_reveal_resolution(&io, &game_ref, &game_id);
+
         // SHOW_ROUND_RECAP: per-round awards screen (manager-only), one per round except the last.
         // Inserted between RESULT dwell and SHOW_LEADERBOARD, executed only if temp_round_recap
         // is populated (done by reveal_helpers). After recap dwell, temp_round_recap is cleared.
@@ -503,6 +517,14 @@ async fn run_lifecycle_from(
         // no next_or_finish() call (which would reject: phase is no longer
         // ShowLeaderboard).
         if phase_after_leaderboard == GamePhase::Finished {
+            // Last-round finish can skip the post-dwell re-emit path above when
+            // leaderboard_view races; resolve again is idempotent (WP conf-1).
+            {
+                let mut game = game_ref.lock().unwrap();
+                crate::socket::manager::game_flow::pyramid_confidence::resolve_pyramid_confidence(
+                    &mut game,
+                );
+            }
             flower_battle_tick::finish_once(&io, &game_ref, &game_id, &db_pool).await;
             return;
         }

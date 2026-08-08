@@ -29,6 +29,7 @@ pub mod experience;
 pub mod flower_battle_display;
 mod pacing;
 pub mod projection;
+pub mod pyramid_confidence;
 pub mod pyramid_display;
 pub use pacing::{register_adjust_timer, register_pause_game, register_resume_game};
 

@@ -550,6 +550,23 @@
     "srSummaryNeutral": "Étape {{step}} sur {{maxStep}}, rang {{rank}}.",
     "stufenLabel": "Étape"
   },
+  "pyramid": {
+    "confidence": {
+      "title": "Votre équipe est sûre ?",
+      "description": "Misez bas, moyen ou haut avant la résolution de l'ascension.",
+      "submit": "Verrouiller la mise",
+      "submitted": "Mise verrouillée",
+      "levels": {
+        "high": "Élevé",
+        "medium": "Moyen",
+        "low": "Faible"
+      },
+      "status": {
+        "selected": "{{level}} sélectionné",
+        "submitted": "Mise envoyée"
+      }
+    }
+  },
   "deepsea": {
     "playerStatus": {
       "unknownPlayer": "Poisson Inconnu",

@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::game::ExperienceMode;
+use crate::player::PyramidConfidenceLevel;
 
 /// Wire recipe version for FlowerBattle background composition (SDD §24/§38).
 /// Always `1` — not a free field; clients must not invent other values.
@@ -89,10 +90,17 @@ pub struct PyramidTeamState {
     /// 1-based rank: score desc, tie-break team_id asc (deterministic).
     pub rank: i32,
     /// Sum of member `Player.points` (projection, no second economy).
+    /// The confidence wager (WP conf-1) never touches this field.
     pub score: i32,
-    /// 0..=step_count, monotonic (cumulative score can never drop).
+    /// 0..=step_count. Derived from `score` PLUS the team's cumulative
+    /// PyramidClimb confidence-wager balance (WP conf-1) — no longer
+    /// strictly monotonic once a team starts wagering: a wrong high-stakes
+    /// bet can knock a team back down. Wager-free teams keep the old
+    /// score-only, always-climbing behavior.
     pub step: i32,
-    /// Steps gained in the current post-reveal window; ALWAYS 0 pre-reveal.
+    /// Steps gained (or LOST, WP conf-1) in the current post-reveal window;
+    /// ALWAYS 0 pre-reveal. Can be negative when a confidence wager goes
+    /// wrong badly enough to outweigh the round's own quiz-answer climb.
     pub delta: i32,
     /// Members with an answer in for the current question (pre-reveal safe).
     pub answered_count: i32,
@@ -101,6 +109,26 @@ pub struct PyramidTeamState {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub last_ratio: Option<f64>,
+    /// This question's resolved confidence wager (WP conf-1) — `None` when
+    /// the team cast no votes this round (the mechanic is optional) or
+    /// pre-reveal. Purely informational for the client UI (a follow-up
+    /// package); `step`/`delta` already reflect its effect either way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub confidence_result: Option<PyramidConfidenceOutcome>,
+}
+
+/// Resolved PyramidClimb confidence-wager outcome for one team, one question
+/// (WP conf-1). See `razzoozle_engine::team_vote::confidence_stake_delta`
+/// for the balance table this `delta` was computed from.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PyramidConfidenceOutcome {
+    pub level: PyramidConfidenceLevel,
+    pub correct: bool,
+    /// Signed PyramidClimb-only score delta actually applied.
+    pub delta: i32,
 }
 
 /// Deterministic pyramid-decor recipe input (FLB background pattern).
@@ -966,6 +994,7 @@ mod tests {
                 answered_count: 1,
                 member_count: 1,
                 last_ratio: None,
+                confidence_result: None,
             }],
             step_count: 9,
             background: PyramidBackground {
@@ -1478,6 +1507,7 @@ mod tests {
                     answered_count: 1,
                     member_count: 2,
                     last_ratio: None,
+                    confidence_result: None,
                 },
                 PyramidTeamState {
                     team_id: "team-blue".into(),
@@ -1489,6 +1519,7 @@ mod tests {
                     answered_count: 0,
                     member_count: 2,
                     last_ratio: None,
+                    confidence_result: None,
                 },
             ],
             step_count: 9,
@@ -1549,6 +1580,7 @@ mod tests {
                     answered_count: 1,
                     member_count: 2,
                     last_ratio: Some(1.0),
+                    confidence_result: None,
                 },
                 PyramidTeamState {
                     team_id: "team-blue".into(),
@@ -1560,6 +1592,7 @@ mod tests {
                     answered_count: 0,
                     member_count: 2,
                     last_ratio: Some(0.5),
+                    confidence_result: None,
                 },
             ],
             step_count: 9,

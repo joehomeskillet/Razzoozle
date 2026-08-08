@@ -72,6 +72,8 @@ const Result = ({
   },
 }: Props) => {
   const player = usePlayerStore()
+  // Confidence wager lives on Answers (SELECT_ANSWER) — WP conf-1.
+  // Do not remount PyramidConfidenceSelector here (SHOW_RESULT is post-reveal).
   const submittedText = useAnswerStore((s) => s.submittedText)
   const submittedNumber = useAnswerStore((s) => s.submittedNumber)
   const submittedSlotIndices = useAnswerStore((s) => s.submittedSlotIndices)

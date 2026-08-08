@@ -550,6 +550,23 @@
     "srSummaryNeutral": "Stufe {{step}} von {{maxStep}}, Rang {{rank}}.",
     "stufenLabel": "Stufe"
   },
+  "pyramid": {
+    "confidence": {
+      "title": "Wie sicher ist euer Team?",
+      "description": "Setzt niedrig, mittel oder hoch, bevor der Aufstieg gewertet wird.",
+      "submit": "Einsatz sperren",
+      "submitted": "Einsatz gesperrt",
+      "levels": {
+        "high": "Hoch",
+        "medium": "Mittel",
+        "low": "Niedrig"
+      },
+      "status": {
+        "selected": "{{level}} gewählt",
+        "submitted": "Einsatz abgegeben"
+      }
+    }
+  },
   "deepsea": {
     "playerStatus": {
       "unknownPlayer": "Unbekannter Fisch",
