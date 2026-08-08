@@ -54,6 +54,18 @@ export interface PyramidFigureTextures {
   mayaMaskBlue?: Texture
   mayaMaskGreen?: Texture
   mayaMaskYellow?: Texture
+  mayaClimberMaskedIdleRed?: Texture
+  mayaClimberMaskedIdleBlue?: Texture
+  mayaClimberMaskedIdleGreen?: Texture
+  mayaClimberMaskedIdleYellow?: Texture
+  mayaClimberMaskedClimbRed?: Texture
+  mayaClimberMaskedClimbBlue?: Texture
+  mayaClimberMaskedClimbGreen?: Texture
+  mayaClimberMaskedClimbYellow?: Texture
+  mayaClimberMaskedCelebrateRed?: Texture
+  mayaClimberMaskedCelebrateBlue?: Texture
+  mayaClimberMaskedCelebrateGreen?: Texture
+  mayaClimberMaskedCelebrateYellow?: Texture
 }
 
 type PyramidAliasGroup = Partial<Record<PyramidSceneAssetAlias, Texture>>
@@ -267,6 +279,18 @@ export async function loadPyramidSceneAssets(): Promise<PyramidSceneLoadedAssets
       mayaMaskBlue: texturesByAlias.maya_mask_blue,
       mayaMaskGreen: texturesByAlias.maya_mask_green,
       mayaMaskYellow: texturesByAlias.maya_mask_yellow,
+      mayaClimberMaskedIdleRed: texturesByAlias.maya_climber_masked_idle_red,
+      mayaClimberMaskedIdleBlue: texturesByAlias.maya_climber_masked_idle_blue,
+      mayaClimberMaskedIdleGreen: texturesByAlias.maya_climber_masked_idle_green,
+      mayaClimberMaskedIdleYellow: texturesByAlias.maya_climber_masked_idle_yellow,
+      mayaClimberMaskedClimbRed: texturesByAlias.maya_climber_masked_climb_red,
+      mayaClimberMaskedClimbBlue: texturesByAlias.maya_climber_masked_climb_blue,
+      mayaClimberMaskedClimbGreen: texturesByAlias.maya_climber_masked_climb_green,
+      mayaClimberMaskedClimbYellow: texturesByAlias.maya_climber_masked_climb_yellow,
+      mayaClimberMaskedCelebrateRed: texturesByAlias.maya_climber_masked_celebrate_red,
+      mayaClimberMaskedCelebrateBlue: texturesByAlias.maya_climber_masked_celebrate_blue,
+      mayaClimberMaskedCelebrateGreen: texturesByAlias.maya_climber_masked_celebrate_green,
+      mayaClimberMaskedCelebrateYellow: texturesByAlias.maya_climber_masked_celebrate_yellow,
     },
     jungle: pickAliasGroup(texturesByAlias, (alias) =>
       alias.startsWith("jungle_"),
