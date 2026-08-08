@@ -277,6 +277,7 @@ export function createPyramidScene(
 
   const onTick = (ticker: { deltaTime: number }): void => {
     if (destroyed) return
+    const nowMs = performance.now()
     const deltaMs = Math.min(50, Math.max(0, ticker.deltaTime * (1000 / 60)))
     globalTimeSec += deltaMs / 1000
 
@@ -285,7 +286,10 @@ export function createPyramidScene(
     for (const [teamId, reaction] of teamReactions) {
       reaction.update(deltaMs)
       const slot = climberManager.get(teamId)
-      if (slot) syncClimberTransform(slot, reaction)
+      if (slot) {
+        syncClimberTransform(slot, reaction)
+        slot.view.updateTweens(nowMs)
+      }
       if (reaction.consumeLanded() && !reducedMotion) {
         dustPool.burst(reaction.positionX(), reaction.positionY())
       }

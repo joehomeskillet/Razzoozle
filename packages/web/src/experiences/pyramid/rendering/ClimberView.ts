@@ -58,6 +58,10 @@
  * (post-reveal), with intensity based on the ratio value (high ratio = brighter
  * aura, indicating team is answering correctly). Provides non-intrusive visual
  * feedback at the climber level without disturbing the primary composition.
+ *
+ * P2-6: Pose transitions are animated via Tween (easeOutQuad, 300ms default).
+ * reducedMotion preference (prefers-reduced-motion) immediately applies the end
+ * state without animation.
  */
 
 import { Container, Graphics, Sprite, Text } from "pixi.js"
@@ -67,6 +71,7 @@ import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
 import { getMayaMaskAlias, getMayaSpriteAlias, getMayaMaskedSpriteAlias } from "../assets/climber-figure-aliases"
 import type { ClimberPose } from "./climberSlots"
 import type { PyramidPalette } from "./pyramidPalette"
+import { TweenController, EASING } from "../../features/motion/TweenController"
 
 /** On-screen figure height, head top to feet baseline (Design §5). */
 const FIGURE_DISPLAY_HEIGHT = 68
@@ -177,6 +182,8 @@ const SYMBOL_GLYPH_SHAPE: Record<string, number> = {
  * for precise baseline alignment (anchor.set(0.5, 1), y=0) — no separate scale factor.
  */
 
+const POSE_TWEEN_DURATION_MS = 300
+
 type PoseConfig = {
   rotation: number
   scaleX: number
@@ -270,6 +277,8 @@ export class ClimberView {
   private readonly teamIndex?: number
   private readonly figureMode: ClimberFigureMode
   private lastRatio: number | undefined
+  private tweenController = new TweenController()
+  private reducedMotion = false
 
   constructor(options: ClimberViewOptions) {
     this.teamTint = options.teamTint
@@ -347,20 +356,43 @@ export class ClimberView {
     this.redrawSymbolShape()
     this.syncPoseVisual()
     this.redrawAura()
+    this.checkReducedMotion()
   }
 
   getPose(): ClimberPose {
     return this.pose
   }
 
-  /** Caller-driven pose switch (P3-C edge trigger) — no internal FSM. */
-  setPose(pose: ClimberPose): void {
+  /** Caller-driven pose switch (P3-C edge trigger) — animates via Tween. */
+  setPose(pose: ClimberPose, durationMs: number = POSE_TWEEN_DURATION_MS): void {
     if (pose === this.pose) {
       this.syncPoseVisual()
       return
     }
+
+    const from = POSE_CONFIG[this.pose]
+    const to = POSE_CONFIG[pose]
     this.pose = pose
-    this.syncPoseVisual()
+    this.redrawFigure()
+
+    if (this.reducedMotion) {
+      this.syncPoseVisual()
+      return
+    }
+
+    this.tweenController.start({
+      from,
+      to,
+      durationMs,
+      easing: EASING.easeOutQuad,
+      onUpdate: (current) => {
+        if (current.rotation !== undefined) this.figure.rotation = current.rotation
+        if (current.scaleX !== undefined && current.scaleY !== undefined) {
+          this.figure.scale.set(current.scaleX, current.scaleY)
+        }
+        if (current.offsetY !== undefined) this.figure.position.set(0, current.offsetY)
+      },
+    })
   }
 
   setTeamTint(tint: number): void {
@@ -389,7 +421,12 @@ export class ClimberView {
     this.redrawAura()
   }
 
+  updateTweens(nowMs: number): void {
+    this.tweenController.update(nowMs)
+  }
+
   destroy(): void {
+    this.tweenController.destroy()
     this.root.destroy({ children: true })
   }
 
@@ -650,6 +687,14 @@ export class ClimberView {
     this.figure.rotation = cfg.rotation
     this.figure.scale.set(cfg.scaleX, cfg.scaleY)
     this.figure.position.set(0, cfg.offsetY)
+  }
+
+  private checkReducedMotion(): void {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)")
+    this.reducedMotion = mq.matches
+    mq.addEventListener("change", (e) => {
+      this.reducedMotion = e.matches
+    })
   }
 
   /**
