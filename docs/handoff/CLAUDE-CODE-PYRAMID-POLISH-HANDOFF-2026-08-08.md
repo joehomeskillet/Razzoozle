@@ -25,15 +25,15 @@ Priorität.
 
 ### 1.1 Repo-Zustand zum Handoff-Zeitpunkt
 
-| Gegenstand | Wert |
-|---|---|
-| `main` HEAD (lokal, im Audit geprüft) | `25c4f99678cf1af5fe52f367fb6224cd1253cbb8` |
-| lokaler Tracking-Stand `origin/main` | `25c4f99678cf1af5fe52f367fb6224cd1253cbb8` (kein Fetch/Remote-Check im Handoff-Audit) |
-| Session-Beginn (Baseline) | `30815a918b4f8258a5079a40925d42e29d1223a1` |
-| Handoff-Worktree-Branch | `docs/claude-session-handoff-20260808` |
-| P1-7-Design-Branch | `docs/p17-climber-glow-design` |
-| P1-7-Design-Worktree | `/nvmetank1/projects/Razzoozle/source/.claude/worktrees/p17-climber-glow-design` |
-| P1-7-Design-Commit | `940357c681cd9457d117231551d9fbdbaa2765be` |
+| Gegenstand                            | Wert                                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `main` HEAD (lokal, im Audit geprüft) | `25c4f99678cf1af5fe52f367fb6224cd1253cbb8`                                            |
+| lokaler Tracking-Stand `origin/main`  | `25c4f99678cf1af5fe52f367fb6224cd1253cbb8` (kein Fetch/Remote-Check im Handoff-Audit) |
+| Session-Beginn (Baseline)             | `30815a918b4f8258a5079a40925d42e29d1223a1`                                            |
+| Handoff-Worktree-Branch               | `docs/claude-session-handoff-20260808`                                                |
+| P1-7-Design-Branch                    | `docs/p17-climber-glow-design`                                                        |
+| P1-7-Design-Worktree                  | `/nvmetank1/projects/Razzoozle/source/.claude/worktrees/p17-climber-glow-design`      |
+| P1-7-Design-Commit                    | `940357c681cd9457d117231551d9fbdbaa2765be`                                            |
 
 ### 1.2 Commit-Sequenz `main` zwischen Baseline und HEAD (vom Orchestrator live gegen Git geprüft)
 
@@ -121,16 +121,16 @@ Merge-Konflikte **proportional erhalten** (Position-Math, Pickup-Lifecycle, `red
 
 ### 2.4 Historische Session-Evidenz [H] — nicht im Handoff-Audit neu gelaufen
 
-| Metrik | Wert |
-|---|---|
-| Fokussierte P2-6-Tests | 77 / 77 grün |
-| Test-Dateien gesamt | 221 grün, 2 skipped |
-| Tests gesamt | 2546 grün, 5 skipped |
-| Prettier + Oxlint (12 geänderte Dateien) | alle grün |
-| Token-Gates | 7 / 7 grün |
-| Performance (8 aktive Climber, 1600 × 900 DPR 1) | **33.55 FPS** |
-| R20 DPR2 Crop-Diff | `46206` Pixel, `3.82 %` |
-| Gitleaks (9 Commits) | keine Secrets |
+| Metrik                                           | Wert                    |
+| ------------------------------------------------ | ----------------------- |
+| Fokussierte P2-6-Tests                           | 77 / 77 grün            |
+| Test-Dateien gesamt                              | 221 grün, 2 skipped     |
+| Tests gesamt                                     | 2546 grün, 5 skipped    |
+| Prettier + Oxlint (12 geänderte Dateien)         | alle grün               |
+| Token-Gates                                      | 7 / 7 grün              |
+| Performance (8 aktive Climber, 1600 × 900 DPR 1) | **33.55 FPS**           |
+| R20 DPR2 Crop-Diff                               | `46206` Pixel, `3.82 %` |
+| Gitleaks (9 Commits)                             | keine Secrets           |
 
 Diese Totals, Token-/Test-/FPS-/Gitleaks-Verdicts und die Gitea-Zustände stammen
 aus den Session-Abschlussberichten. Sie sind nützliche historische Baseline,
@@ -144,20 +144,20 @@ muss ihre eigenen Kommandos, Roh-Ausgaben und Exit-Codes berichten.
 Diff `30815a918..25c4f9967 --name-only` (Gesamtstatistik: 12 Commits,
 12 Dateien, `+1893/-404`; `git diff --check` Exit `0`):
 
-| # | Pfad |
-|---|---|
-| 1 | `packages/web/src/experiences/pyramid/rendering/ClimberView.ts` |
-| 2 | `packages/web/src/experiences/pyramid/rendering/PyramidScene.ts` |
-| 3 | `packages/web/src/experiences/pyramid/rendering/__tests__/ClimberView.test.ts` |
-| 4 | `packages/web/src/experiences/pyramid/rendering/__tests__/PyramidScene.test.ts` |
-| 5 | `packages/web/src/experiences/pyramid/rendering/atmosphere/PyramidAtmosphereController.ts` |
-| 6 | `packages/web/src/experiences/pyramid/rendering/atmosphere/__tests__/pyramid-inhabitants.test.ts` |
-| 7 | `packages/web/src/experiences/pyramid/rendering/atmosphere/pyramid-atmosphere.constants.ts` |
-| 8 | `packages/web/src/experiences/pyramid/rendering/atmosphere/pyramid-ground.controller.ts` |
-| 9 | `packages/web/src/experiences/pyramid/rendering/climberReaction.ts` |
-| 10 | `packages/web/src/experiences/pyramid/rendering/climberSlots.ts` |
-| 11 | `packages/web/src/features/motion/TweenController.test.ts` |
-| 12 | `packages/web/src/features/motion/TweenController.ts` |
+| #   | Pfad                                                                                              |
+| --- | ------------------------------------------------------------------------------------------------- |
+| 1   | `packages/web/src/experiences/pyramid/rendering/ClimberView.ts`                                   |
+| 2   | `packages/web/src/experiences/pyramid/rendering/PyramidScene.ts`                                  |
+| 3   | `packages/web/src/experiences/pyramid/rendering/__tests__/ClimberView.test.ts`                    |
+| 4   | `packages/web/src/experiences/pyramid/rendering/__tests__/PyramidScene.test.ts`                   |
+| 5   | `packages/web/src/experiences/pyramid/rendering/atmosphere/PyramidAtmosphereController.ts`        |
+| 6   | `packages/web/src/experiences/pyramid/rendering/atmosphere/__tests__/pyramid-inhabitants.test.ts` |
+| 7   | `packages/web/src/experiences/pyramid/rendering/atmosphere/pyramid-atmosphere.constants.ts`       |
+| 8   | `packages/web/src/experiences/pyramid/rendering/atmosphere/pyramid-ground.controller.ts`          |
+| 9   | `packages/web/src/experiences/pyramid/rendering/climberReaction.ts`                               |
+| 10  | `packages/web/src/experiences/pyramid/rendering/climberSlots.ts`                                  |
+| 11  | `packages/web/src/features/motion/TweenController.test.ts`                                        |
+| 12  | `packages/web/src/features/motion/TweenController.ts`                                             |
 
 ---
 
@@ -272,14 +272,14 @@ Intensitäts-Summe ≈ `0.44` zielt auf `~0.38` nach Compositing (`AURA_INTENSIT
 
 Eine andere Lane (nicht MiniMax-Autor) hat die Spec gelesen und **interne Motion-Inkonsistenz** gefunden. Vor dem ersten P1-7-Produktion-Code muss diese Korrektur eingearbeitet werden:
 
-| Punkt | Ergänzung in Spec |
-|---|---|
-| Per-Frame-Update | `updateAura(nowMs)` wird **explizit von `updateTweens` aufgerufen** (sonst steht die Aura). |
-| `redrawAura()` | Baut die drei Strokes und den Glint **einmal**. Der Glint wird in lokalen Koordinaten fest oben auf dem Umfang gezeichnet. Geometrie wird nie pro Frame neu aufgebaut. |
-| Normaler Glow (`lastRatio` gesetzt, kein Cheer) | Container-Alpha atmet mit `0.5 Hz`; **Rotation = 0**, **Scale = 1**, Glint bleibt statisch oben. |
-| Cheer-Zustand | `updateAura()` rotiert ausschließlich hier den Aura-Parent und pulsiert dessen Scale. Weil der Glint lokal fest oben liegt, wandert er durch die Parent-Rotation genau einmal — keine doppelte Winkelanwendung in `redrawAura()`. |
-| Reduced Motion / dynamischer Toggle mitten im Cheer | Sofortiger Snap auf Alpha-Multiplikator `1`, `rotation = 0`, `scale = 1`; keine Restphase und kein veralteter Cheer-Frame. Die Stroke-Basisalphas erhalten weiterhin das Compositing-Ziel von ungefähr `0.38`. |
-| Cheer → Idle mit persistentem `lastRatio` | Rotation/Scale sofort neutralisieren; normaler `0.5 Hz`-Alpha-Breath läuft weiter. Ohne `lastRatio` wird die Aura verborgen. |
+| Punkt                                               | Ergänzung in Spec                                                                                                                                                                                                                 |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Per-Frame-Update                                    | `updateAura(nowMs)` wird **explizit von `updateTweens` aufgerufen** (sonst steht die Aura).                                                                                                                                       |
+| `redrawAura()`                                      | Baut die drei Strokes und den Glint **einmal**. Der Glint wird in lokalen Koordinaten fest oben auf dem Umfang gezeichnet. Geometrie wird nie pro Frame neu aufgebaut.                                                            |
+| Normaler Glow (`lastRatio` gesetzt, kein Cheer)     | Container-Alpha atmet mit `0.5 Hz`; **Rotation = 0**, **Scale = 1**, Glint bleibt statisch oben.                                                                                                                                  |
+| Cheer-Zustand                                       | `updateAura()` rotiert ausschließlich hier den Aura-Parent und pulsiert dessen Scale. Weil der Glint lokal fest oben liegt, wandert er durch die Parent-Rotation genau einmal — keine doppelte Winkelanwendung in `redrawAura()`. |
+| Reduced Motion / dynamischer Toggle mitten im Cheer | Sofortiger Snap auf Alpha-Multiplikator `1`, `rotation = 0`, `scale = 1`; keine Restphase und kein veralteter Cheer-Frame. Die Stroke-Basisalphas erhalten weiterhin das Compositing-Ziel von ungefähr `0.38`.                    |
+| Cheer → Idle mit persistentem `lastRatio`           | Rotation/Scale sofort neutralisieren; normaler `0.5 Hz`-Alpha-Breath läuft weiter. Ohne `lastRatio` wird die Aura verborgen.                                                                                                      |
 
 Der Intensitätsfaktor `f` wird beim Geometrie-/State-Redraw in die Stroke-
 Basisalphas eingerechnet. Das per Frame animierte Parent-Alpha ist nur der
@@ -292,13 +292,13 @@ ungefähr `0.38` erhalten und Pixi-Graphics wird nicht pro Frame retesselliert.
 
 ## 5. Verifizierter Backlog (in Owner-Priorität)
 
-| # | Backlog-Eintrag | Status / Hinweis |
-|---|---|---|
-| 1 | **Masked-Production-Bug** | Produktion zeigt `mask`; Owner verlangt vollständige `masked`-Climber. Alle 12 Texturen hydratisieren/verifizieren und Default selektiv umstellen, ohne `vector`/`sprite`/`mask`-Previews zu brechen (§4.0). |
-| 2 | **P1-7 Glow (leuchtender Climber-Ring)** | Spec-Korrektur (§4.5) → Owner-Approval → Spark/fähige Ersatzlane schreibt fokussierte RED-Tests → Orchestrator verifiziert und integriert Test-Commit → MiniMax ändert nur `ClimberView.ts` → unabhängiger Free-Reviewer → Findings durch einen weiteren Agenten. |
-| 3 | **Proportionales Klettern — Korrektheit offen** | `calculate_proportional_step` leitet Progress aus `score / MAX_POINTS` ab, aber Scoring hat Speed-/Streak-/Bonus-Multiplikatoren. `PyramidScene.position` nutzt `proportionalStep`, einige Transitions/Persistenz-Pfade nutzen noch `team.step`. Stale Branch/Commit `c59670e7d` ist **nicht** auf main; adaptieren, nicht wholesale cherry-picken. |
-| 4 | **Deep-Sea-Finale — Streak/Spark-Geometrie** | Winziger Polish-Fix. Stale Commit `27d138c70` existiert off main, adaptieren selektiv. |
-| 5 | **P1-5 Items (Gameplay-Epic)** | **Kein** Polish-Microfix. Client konsumiert/emittiert lokal ohne Target; Rust-Items-Handler ist no-op Stub; Pickup-Texture/Grant-Pfad unvollständig. Entweder end-to-end liefern oder Fake-Controls separat-freigegeben verstecken. |
+| #   | Backlog-Eintrag                                 | Status / Hinweis                                                                                                                                                                                                                                                                                                                                    |
+| --- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Masked-Production-Bug**                       | Produktion zeigt `mask`; Owner verlangt vollständige `masked`-Climber. Alle 12 Texturen hydratisieren/verifizieren und Default selektiv umstellen, ohne `vector`/`sprite`/`mask`-Previews zu brechen (§4.0).                                                                                                                                        |
+| 2   | **P1-7 Glow (leuchtender Climber-Ring)**        | Spec-Korrektur (§4.5) → Owner-Approval → Spark/fähige Ersatzlane schreibt fokussierte RED-Tests → Orchestrator verifiziert und integriert Test-Commit → MiniMax ändert nur `ClimberView.ts` → unabhängiger Free-Reviewer → Findings durch einen weiteren Agenten.                                                                                   |
+| 3   | **Proportionales Klettern — Korrektheit offen** | `calculate_proportional_step` leitet Progress aus `score / MAX_POINTS` ab, aber Scoring hat Speed-/Streak-/Bonus-Multiplikatoren. `PyramidScene.position` nutzt `proportionalStep`, einige Transitions/Persistenz-Pfade nutzen noch `team.step`. Stale Branch/Commit `c59670e7d` ist **nicht** auf main; adaptieren, nicht wholesale cherry-picken. |
+| 4   | **Deep-Sea-Finale — Streak/Spark-Geometrie**    | Winziger Polish-Fix. Stale Commit `27d138c70` existiert off main, adaptieren selektiv.                                                                                                                                                                                                                                                              |
+| 5   | **P1-5 Items (Gameplay-Epic)**                  | **Kein** Polish-Microfix. Client konsumiert/emittiert lokal ohne Target; Rust-Items-Handler ist no-op Stub; Pickup-Texture/Grant-Pfad unvollständig. Entweder end-to-end liefern oder Fake-Controls separat-freigegeben verstecken.                                                                                                                 |
 
 ### 5.1 Stale-Handling-Regel [F]
 
@@ -335,11 +335,11 @@ rtk proxy mmx quota show --non-interactive --quiet --output json
 
 ### 6.3 Healthmap-Snapshots [S, frisch prüfen]
 
-| Lane | Letzter Stand | Hinweis |
-|---|---|---|
-| `claude-quota-healthmap` | `codex/Plus = false`, `AGY = false`, `Cursor = false` | **Frisch prüfen** vor jedem Fanout — AGY/Cursor nur bei aktuellem `true`. |
-| Spark (`gpt-5.3-codex-spark`) | **separater Subscription-Bucket** | **Niemals** aus generischer Codex-Health ableiten. Vor Nutzung **eigene Mini-Probe** (siehe §7.2). |
-| MiniMax-M3 | siehe §6.1 | via `rtk proxy mmx quota show --non-interactive --quiet --output json`. |
+| Lane                          | Letzter Stand                                         | Hinweis                                                                                            |
+| ----------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `claude-quota-healthmap`      | `codex/Plus = false`, `AGY = false`, `Cursor = false` | **Frisch prüfen** vor jedem Fanout — AGY/Cursor nur bei aktuellem `true`.                          |
+| Spark (`gpt-5.3-codex-spark`) | **separater Subscription-Bucket**                     | **Niemals** aus generischer Codex-Health ableiten. Vor Nutzung **eigene Mini-Probe** (siehe §7.2). |
+| MiniMax-M3                    | siehe §6.1                                            | via `rtk proxy mmx quota show --non-interactive --quiet --output json`.                            |
 
 ### 6.4 Free-Lane-Snapshot und Rollen [S, vor Dispatch frisch proben]
 
@@ -460,13 +460,13 @@ Ownership-Kette:
 
 ## 8. Stale-Branches & Worktrees (Sicherheitsinventar)
 
-| Branch / Pfad | Status | Aktion |
-|---|---|---|
-| `docs/claude-session-handoff-20260808` (dieser Worktree) | Review-Branch; Status vor Merge frisch prüfen | Orchestrator reviewt und merged; danach Main-Pfad aus §9.3 verwenden. |
-| `docs/p17-climber-glow-design` @ `940357c68` | clean, ahead 1, nicht gemergt | Spec-Korrektur (§4.5) zuerst, dann Owner-Approval, dann Implementation. |
-| `feat/p26-tween` | gemergt in `25c4f9967` | historisch, nicht mehr aktiv. |
-| `feat/items-render`, `feat/items-ui`, `feat/items-assets` | gemergt | historisch, Backlog #5 betrifft noch offene Items-Logik. |
-| Stale `3069f5251`, `c59670e7d`, `27d138c70` | off main | **Niemals** wholesale cherry-picken (§5.1). |
+| Branch / Pfad                                             | Status                                        | Aktion                                                                  |
+| --------------------------------------------------------- | --------------------------------------------- | ----------------------------------------------------------------------- |
+| `docs/claude-session-handoff-20260808` (dieser Worktree)  | Review-Branch; Status vor Merge frisch prüfen | Orchestrator reviewt und merged; danach Main-Pfad aus §9.3 verwenden.   |
+| `docs/p17-climber-glow-design` @ `940357c68`              | clean, ahead 1, nicht gemergt                 | Spec-Korrektur (§4.5) zuerst, dann Owner-Approval, dann Implementation. |
+| `feat/p26-tween`                                          | gemergt in `25c4f9967`                        | historisch, nicht mehr aktiv.                                           |
+| `feat/items-render`, `feat/items-ui`, `feat/items-assets` | gemergt                                       | historisch, Backlog #5 betrifft noch offene Items-Logik.                |
+| Stale `3069f5251`, `c59670e7d`, `27d138c70`               | off main                                      | **Niemals** wholesale cherry-picken (§5.1).                             |
 
 ---
 
