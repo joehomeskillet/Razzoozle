@@ -66,11 +66,17 @@ Arbeitspakete exakt nach Vorgabe. Genau deshalb wird deine Arbeit gemerged.
 3. `docs/handoff/LESSONS-lanes.md` — R1–R17 sind Abnahmekriterien, keine
    Anekdoten.
 4. `docs/handoff/grok-goals.md` — die W1-Pakete (fehlt die Datei noch, gilt W0).
-5. `docs/handoff/grok-goals-2.md` — 43 weitere Pakete (Audio, Handy-UI,
-   Manager, bedingte Owner-Pakete, i18n, Politur-Programm P1–P3, Release).
-   **Achtung:** Der ⛔-Block am Anfang nennt zwei Owner-Blocker — Pakete, die
-   davon abhängen, nicht anfassen, bevor die Entscheidung fällt. Pakete mit
-   „Review: ausstehend" erst nach eigener Anker-Stichprobe (R18) bauen.
+5. `docs/handoff/grok-goals-2.md` — 43 Pakete (Handy-UI, Manager, bedingte
+   Owner-Pakete, i18n, Politur-Programm, Release). Die ⛔-Blocker dort sind
+   ENTSCHIEDEN (✅-Block am Anfang lesen).
+6. `docs/handoff/grok-goals-3.md` — 30 Pakete: finale Audio-Fassung (ersetzt
+   die Audio-Sektion aus goals-2), Assets (alle DG-Entscheidungen aufgelöst),
+   Effekte.
+7. `docs/handoff/grok-goals-4.md` — 30 Endspiel-Pakete W2–W5. **Die
+   Reihenfolge dort ist PFLICHT** (e0 → e1 → podfill-1 ∥ e2/e3 → e4/e5 →
+   P1→P2→P3 → Endabnahme → Release). Bei Duplikaten zwischen den
+   Goals-Dateien gilt die HÖCHSTE Nummer; „Review: UNCLEAR" heisst: erst die
+   Review-Hinweise beheben, dann bauen — oder BLOCKED melden.
 
 ## Paket wählen (deterministisch, keine Kreativität)
 - Welle = die niedrigste mit offenen Paketen. **VORWÄRTS** durch deren Liste
