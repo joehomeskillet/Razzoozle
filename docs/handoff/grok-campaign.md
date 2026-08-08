@@ -117,8 +117,13 @@ Startprompt „ein Spiel pro Modus live durchspielen", echte Geräte-Simulation
 
 ## 2. Wer macht was (unverändert aus dem Handoff, hier nur die Kampagnen-Sicht)
 
-- **grok-build + minimax-code** bauen die WPs der Wellen — grok vorwärts durch
-  die Liste, minimax rückwärts, nie dasselbe WP.
+- **minimax-code ist das primäre Work-Horse (Owner-Direktive 2026-08-08):**
+  aggressiv und parallel als Subagent auf alles Ausführbare — das `lane`-Feld
+  der WPs ist ab jetzt eine Empfehlung, minimax darf jedes Executor-WP nehmen.
+  grok-build bleibt zweites Work-Horse (vorwärts; minimax rückwärts bzw. nach
+  Orchestrator-Zuteilung, nie dasselbe WP).
+- **agy plant und prüft ALLES:** jeder neue Plan entsteht bei agy, jeder
+  fertige Branch geht durch agy-Review, die Politur-Kritiken fährt agy.
 - **agy** plant neue WPs (W1 läuft, W4 kommt) und fährt die Kritik-Durchgänge
   (WP-S2, Endabnahme-Review). Jeden agy-Plan reviewt grok auf Ausführbarkeit,
   BEVOR gebaut wird.
