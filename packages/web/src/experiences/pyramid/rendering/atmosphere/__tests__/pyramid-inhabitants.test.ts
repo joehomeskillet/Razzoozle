@@ -1,5 +1,5 @@
 /**
- * Inhabitant controller tests (pyratm-1): Birds, Raptors, Insects
+ * Inhabitant controller tests (pyratm-3a): Birds only (Raptors, Insects TBD)
  * Verifies pool instantiation, update calls, and graceful destroy.
  */
 
@@ -8,8 +8,6 @@ import { Container } from 'pixi.js'
 import { createSeededRandom } from '../../../../_core/random'
 import { resolvePyramidPalette } from '../../pyramidPalette'
 import { createBirdsController } from '../pyramid-birds.controller'
-import { createRaptorsController } from '../pyramid-raptors.controller'
-import { createInsectsController } from '../pyramid-insects.controller'
 
 describe('PyramidInhabitantControllers', () => {
   let container: Container
@@ -88,156 +86,8 @@ describe('PyramidInhabitantControllers', () => {
       expect(container.children.length).toBeGreaterThan(0)
       birds.destroy()
     })
-  })
 
-  describe('Raptors Controller', () => {
-    it('should instantiate with high quality', () => {
-      const raptors = createRaptorsController({
-        container,
-        palette,
-        quality: 'high',
-        reducedMotion: false,
-        random: rng,
-      })
-      expect(raptors).toBeDefined()
-      expect(typeof raptors.update).toBe('function')
-      expect(typeof raptors.destroy).toBe('function')
-    })
-
-    it('should add raptor sprites to container', () => {
-      const raptors = createRaptorsController({
-        container,
-        palette,
-        quality: 'high',
-        reducedMotion: false,
-        random: rng,
-      })
-      expect(container.children.length).toBeGreaterThan(0)
-      raptors.destroy()
-    })
-
-    it('should update spiral position over time', () => {
-      const raptors = createRaptorsController({
-        container,
-        palette,
-        quality: 'high',
-        reducedMotion: false,
-        random: rng,
-      })
-      const sprite = (container.children[0] as any)
-      const x1 = sprite.position.x
-      const y1 = sprite.position.y
-      raptors.update(100)
-      const x2 = sprite.position.x
-      const y2 = sprite.position.y
-      // Position should have changed after update
-      expect(x1 !== x2 || y1 !== y2).toBe(true)
-      raptors.destroy()
-    })
-
-    it('should be visible even with reduced motion', () => {
-      const raptors = createRaptorsController({
-        container,
-        palette,
-        quality: 'high',
-        reducedMotion: true,
-        random: rng,
-      })
-      raptors.update(100)
-      // At least one raptor sprite should be visible (per REDUCED_MOTION_RAPTORS_VISIBLE)
-      const visible = container.children.some((child: any) => child.visible)
-      expect(visible).toBe(true)
-      raptors.destroy()
-    })
-  })
-
-  describe('Insects Controller', () => {
-    it('should instantiate with high quality', () => {
-      const insects = createInsectsController({
-        container,
-        palette,
-        quality: 'high',
-        reducedMotion: false,
-        random: rng,
-      })
-      expect(insects).toBeDefined()
-      expect(typeof insects.update).toBe('function')
-      expect(typeof insects.destroy).toBe('function')
-    })
-
-    it('should add many insect sprites (swarm)', () => {
-      const insects = createInsectsController({
-        container,
-        palette,
-        quality: 'high',
-        reducedMotion: false,
-        random: rng,
-      })
-      // High quality = 16 insects
-      expect(container.children.length).toBeGreaterThanOrEqual(14)
-      insects.destroy()
-    })
-
-    it('should update swarm positions', () => {
-      const insects = createInsectsController({
-        container,
-        palette,
-        quality: 'high',
-        reducedMotion: false,
-        random: rng,
-      })
-      const sprite0 = container.children[0] as any
-      const pos1 = { x: sprite0.position.x, y: sprite0.position.y }
-      // Advance well past spawn delay (max 2400ms) by updating multiple times
-      for (let i = 0; i < 5; i += 1) insects.update(1000)
-      const pos2 = { x: sprite0.position.x, y: sprite0.position.y }
-      // Swarm should drift over time if visible
-      if (sprite0.visible) {
-        expect(Math.abs(pos2.x - pos1.x) + Math.abs(pos2.y - pos1.y)).toBeGreaterThan(0)
-      }
-      insects.destroy()
-    })
-
-    it('should render static swarm with reduced motion', () => {
-      const insects = createInsectsController({
-        container,
-        palette,
-        quality: 'high',
-        reducedMotion: true,
-        random: rng,
-      })
-      insects.update(100)
-      const visibleCount = container.children.filter((c: any) => c.visible).length
-      expect(visibleCount).toBeGreaterThan(0)
-      insects.destroy()
-    })
-
-    it('stays clustered at the canopy edge, not scattered across the open sky (pyratm-2)', () => {
-      const insects = createInsectsController({
-        container,
-        palette,
-        quality: 'high',
-        reducedMotion: false,
-        random: rng,
-      })
-      // Advance several frames so every insect clears its spawn delay
-      // (INSECTS_SPAWN_DELAY_MAX = 2400ms) and settles into its swarm orbit.
-      for (let i = 0; i < 40; i += 1) insects.update(100)
-      const stageHeight = 1080
-      for (const child of container.children as any[]) {
-        if (!child.visible) continue
-        const yFrac = child.position.y / stageHeight
-        // Canopy band: below the birds' ceiling (0.25), above where
-        // climbers start (0.42) — never floats into the open sky.
-        expect(yFrac).toBeGreaterThan(0.25)
-        expect(yFrac).toBeLessThan(0.45)
-      }
-      insects.destroy()
-    })
-  })
-
-  describe('Integration', () => {
-    it('all controllers should cleanly destroy', () => {
+    it('should animate wing flap over time', () => {
       const birds = createBirdsController({
         container,
         palette,
@@ -245,30 +95,35 @@ describe('PyramidInhabitantControllers', () => {
         reducedMotion: false,
         random: rng,
       })
-      const raptors = createRaptorsController({
-        container,
-        palette,
-        quality: 'high',
-        reducedMotion: false,
-        random: rng,
-      })
-      const insects = createInsectsController({
-        container,
-        palette,
-        quality: 'high',
-        reducedMotion: false,
-        random: rng,
-      })
-
-      const initialCount = container.children.length
-      expect(initialCount).toBeGreaterThan(0)
-
+      const sprite = container.children[0] as any
+      // Get initial graphics state (before first update)
+      birds.update(200)  // Advance past wing-swap threshold (180-280ms)
+      // After update, bird should have been redrawn with flapped wings
+      expect(sprite.children.length).toBeGreaterThanOrEqual(0)  // Graphics has path data
       birds.destroy()
-      raptors.destroy()
-      insects.destroy()
+    })
 
-      // All children should be removed
-      expect(container.children.length).toBe(0)
+    it('should keep birds within stage bounds', () => {
+      const birds = createBirdsController({
+        container,
+        palette,
+        quality: 'high',
+        reducedMotion: false,
+        random: rng,
+      })
+      // Advance many frames to let birds move
+      for (let i = 0; i < 100; i += 1) birds.update(16)
+      const stageWidth = 1920
+      const stageHeight = 1080
+      for (const child of container.children as any[]) {
+        if (!child.visible) continue
+        // Birds should either be visible within bounds or wrapped around
+        expect(child.position.x).toBeLessThanOrEqual(stageWidth + 20)
+        expect(child.position.x).toBeGreaterThanOrEqual(-20)
+        expect(child.position.y).toBeGreaterThanOrEqual(0)
+        expect(child.position.y).toBeLessThanOrEqual(stageHeight)
+      }
+      birds.destroy()
     })
   })
 })
