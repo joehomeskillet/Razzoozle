@@ -1,6 +1,6 @@
 /**
  * PyramidAtmosphereController — Maya-pyramid atmosphere aggregator (pyr-p4-d).
- * Four sub-controllers share a seeded RNG + wind sampler, mount into Pixi
+ * Five sub-controllers share a seeded RNG + wind sampler, mount into Pixi
  * layers passed by the scene, and are driven by the SCENE's ticker via
  * `atmosphere.update(deltaMs)`. The controller never owns a ticker.
  *
@@ -25,11 +25,13 @@ import { type SeededRandom, createSeededRandom } from "../../../_core/random"
 import { backdropLaneXForStep, backdropTerraceYForStep } from "../stepMath"
 import type { PyramidPalette } from "../pyramidPalette"
 import {
+  BIRDS_COUNTS,
   CLOUD_COUNTS,
   FALLING_LEAF_COUNTS,
   GLYPH_PULSE_COUNTS,
   TORCH_GLOW_COUNTS,
 } from "./pyramid-atmosphere.constants"
+import { createBirdsController } from "./pyramid-birds.controller"
 
 const DELTA_CLAMP = 50
 const STAGE = { width: 1920, height: 1080 } as const
@@ -450,6 +452,7 @@ export interface BoundPyramidAtmosphere extends ExperienceAtmosphere {
   getTorchCount(): number
   getCloudCount(): number
   getGlyphPulseCount(): number
+  getBirdsCount(): number
 }
 
 function noopFacade(): BoundPyramidAtmosphere {
@@ -461,6 +464,7 @@ function noopFacade(): BoundPyramidAtmosphere {
     getTorchCount: () => 0,
     getCloudCount: () => 0,
     getGlyphPulseCount: () => 0,
+    getBirdsCount: () => 0,
   }
 }
 
@@ -488,6 +492,7 @@ export function createPyramidAtmosphere(
     reducedMotion: options.reducedMotion,
     random,
   })
+  const birds = createBirdsController({ ...shared, container: options.sky })
 
   let destroyed = false
   function update(deltaMs: number): void {
@@ -497,6 +502,7 @@ export function createPyramidAtmosphere(
     torch.update(dt)
     clouds.update(dt)
     glyphs.update(dt)
+    birds.update(dt)
   }
   function destroy(): void {
     if (destroyed) return
@@ -505,6 +511,7 @@ export function createPyramidAtmosphere(
     torch.destroy()
     clouds.destroy()
     glyphs.destroy()
+    birds.destroy()
   }
 
   return {
@@ -514,5 +521,6 @@ export function createPyramidAtmosphere(
     getTorchCount: () => TORCH_GLOW_COUNTS[options.quality],
     getCloudCount: () => CLOUD_COUNTS[options.quality],
     getGlyphPulseCount: () => GLYPH_PULSE_COUNTS[options.quality],
+    getBirdsCount: () => BIRDS_COUNTS[options.quality],
   }
 }
