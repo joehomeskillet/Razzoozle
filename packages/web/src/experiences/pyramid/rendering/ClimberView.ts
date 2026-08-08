@@ -4,7 +4,7 @@
  *
  * The vendor sheets (`figur_*` sprites) draw a Maya ceremonial figure with
  * fine garment ornament, feathers and jewelry — detail that was authored for
- * a 768px frame and cannot survive a 44px on-screen height, no matter which
+ * a 768px frame and cannot survive a 68px on-screen height, no matter which
  * half of the sheet is keyed or tinted (pyrpol-2 + its follow-up tried both
  * directions). The figure is instead drawn directly as a handful of closed,
  * team-tinted shapes — head, torso, two arms, two legs — with a dark ink
@@ -40,8 +40,15 @@
  *
  * Maya adornments (feathered headdress, gold necklace, loincloth) enhance the
  * ceremonial look via palette channels (jade, gold, stoneDeep) — never team-tinted,
- * keeping the figure silhouette readable at 44px. Feathers are filled ellipses
+ * keeping the figure silhouette readable at 68px. Feathers are filled ellipses
  * above the head; gold is a necklace band; loincloth uses earth/stone tone below torso.
+ *
+ * Geometry contract: head + torso + legs + 2px of overlap total
+ * FIGURE_DISPLAY_HEIGHT (12 + 17 + 17 - 2 = 44 baseline; 18 + 26 + 26 - 2 = 68
+ * scaled). Feet land at y = 0 so the team base and shadow anchor correctly
+ * under the figure (R4: Payload→Render; the previous 44→68 constant bump
+ * only scaled the sprite/labels but left the vector path 44px tall with feet
+ * at y = -24, which made the `rest` pose float above its base).
  *
  * Pose switches are caller-driven (P3-C edge triggers); this view has no
  * state machine — `POSE_CONFIG` only supplies a rotation/scale/offset
@@ -62,19 +69,19 @@ import type { ClimberPose } from "./climberSlots"
 import type { PyramidPalette } from "./pyramidPalette"
 
 /** On-screen figure height, head top to feet baseline (Design §5). */
-const FIGURE_DISPLAY_HEIGHT = 44
+const FIGURE_DISPLAY_HEIGHT = 68
 
 /** Dark contour width on every figure shape (Design §1 — flat cartoon, dark edge kontur). */
 const FIGURE_STROKE_WIDTH = 2
 
 /** Head — a single circle at the top of the figure box. */
-const HEAD_R = 6
+const HEAD_R = 9
 const HEAD_TOP_Y = -FIGURE_DISPLAY_HEIGHT
 const HEAD_CENTER_Y = HEAD_TOP_Y + HEAD_R
 
 /** Torso — a rounded rect, overlapping the head by 1px so there's no seam. */
 const TORSO_WIDTH = 16
-const TORSO_HEIGHT = 17
+const TORSO_HEIGHT = 26
 const TORSO_RADIUS = 4
 const TORSO_TOP_Y = HEAD_CENTER_Y + HEAD_R - 1
 const TORSO_BOTTOM_Y = TORSO_TOP_Y + TORSO_HEIGHT
@@ -84,7 +91,7 @@ const TORSO_BOTTOM_Y = TORSO_TOP_Y + TORSO_HEIGHT
  * the shared anchor the team base and shadow sit below.
  */
 const LEG_WIDTH = 5.5
-const LEG_HEIGHT = 17
+const LEG_HEIGHT = 26
 const LEG_GAP = 3
 const LEG_RADIUS = 2
 const LEG_TOP_Y = TORSO_BOTTOM_Y - 1
@@ -302,7 +309,7 @@ export class ClimberView {
       style: {
         fontFamily: "sans-serif",
         // Secondary to the figure (Design §5 follow-up) — was 18/2.5, which
-        // read larger than the 44px figure itself.
+        // read larger than the 68px figure itself.
         fontSize: 12,
         fontWeight: "700",
         fill: options.ink,
@@ -491,7 +498,7 @@ export class ClimberView {
 
         const newSprite = new Sprite(activeTexture)
         newSprite.label = "climber-sprite"
-        // Scale to match vector figure height (88px → 44px display).
+        // Scale to match vector figure height (88px → 68px display).
         newSprite.height = FIGURE_DISPLAY_HEIGHT
         newSprite.scale.x = newSprite.scale.y // Maintain aspect ratio
         // Anchor at feet (0.5 = centered x, 1 = bottom y = feet on baseline).

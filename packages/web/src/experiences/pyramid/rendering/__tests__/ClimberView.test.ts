@@ -84,11 +84,42 @@ describe("ClimberView", () => {
       expect(body.visible).toBe(true)
       expect(head.visible).toBe(true)
       expect(body.fillStyle.color).toBe(TEAM_BLUE)
-      // No vendor sprite — the 768px vendor motif can't survive a 44px
+      // No vendor sprite — the 768px vendor motif can't survive a 68px
       // figure (pyrpol-6); the figure is drawn directly instead.
       expect(sprite).toBeUndefined()
       view.destroy()
     }
+  })
+
+  it("vector-path geometry lands feet at y=0 and spans FIGURE_DISPLAY_HEIGHT (R4 baseline)", () => {
+    const view = new ClimberView({
+      teamTint: TEAM_RED,
+      teamName: "Team A",
+      teamSymbol: "▲",
+      ink: INK,
+      figureMode: "vector",
+    })
+
+    const figure = findByLabel(view.root, "climber-figure")!
+    const body = figure.children.find((c) => c.label === "climber-body") as Graphics
+    const head = figure.children.find((c) => c.label === "climber-head") as Graphics
+
+    // body holds torso + arms + legs; legs' bottom edge is the feet baseline.
+    const bodyBounds = body.getLocalBounds()
+    const headBounds = head.getLocalBounds()
+
+    // Feet on y = 0 (the team base / shadow anchor); the FIGURE_STROKE_WIDTH
+    // of 2 inflates getLocalBounds() by 1px on each side, so we accept ±1.
+    expect(bodyBounds.y + bodyBounds.height).toBeLessThanOrEqual(1)
+    expect(bodyBounds.y + bodyBounds.height).toBeGreaterThanOrEqual(-1)
+    // Head reaches the top of the figure box (rounded-circle top edge);
+    // 1px stroke overhang above the geometry is accepted.
+    expect(headBounds.y).toBeGreaterThanOrEqual(-69)
+    expect(headBounds.y).toBeLessThanOrEqual(-68)
+    // Head sits above the torso (1px seam overlap + 1px stroke overhang).
+    expect(headBounds.y + headBounds.height).toBeLessThanOrEqual(-49)
+
+    view.destroy()
   })
 
   it("setPose switches pose without owning a state machine (caller-driven)", () => {
@@ -221,7 +252,7 @@ describe("ClimberView", () => {
       expect(afterFinal?.texture).toBe(baselineTexture)
 
       // Sprite layout parity: feet on y = 0, anchor (0.5, 1), no tint.
-      expect(sprite!.height).toBe(44)
+      expect(sprite!.height).toBe(68)
       expect(sprite!.anchor.x).toBeCloseTo(0.5)
       expect(sprite!.anchor.y).toBeCloseTo(1)
       expect(sprite!.position.x).toBe(0)
