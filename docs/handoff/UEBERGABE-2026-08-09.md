@@ -1,12 +1,34 @@
-# Übergabe — Razzoozle, Stand 2026-08-09
+# Übergabe — Razzoozle, Stand 2026-08-09 (Nacht, nach codex-Integration)
 
-Adressat: die nächste Claude-Code-Session (oder codex, wenn dessen Kontingent
-zurück ist). Diese Datei ist selbsttragend — wer sie liest, kann ohne
-Rückfragen weiterarbeiten.
+Adressat: die nächste Claude-Code-Session. Diese Datei ist selbsttragend — wer
+sie liest, kann ohne Rückfragen weiterarbeiten.
 
-`main` steht auf `08e39ee68`, lokal und auf `origin` identisch, alle Gates grün.
-Der Live-Twin https://rust.razzoozle.xyz zieht sich diesen Stand automatisch
-(`razzoozle-rust-cd.timer`, Abstand rund fünf Minuten).
+`main` steht auf `8bfe7f74a`, lokal und auf `origin` identisch, alle Gates grün
+(tsc 0, 2549 Vitest, Token-Kette 0). Der Live-Twin https://rust.razzoozle.xyz
+zieht sich diesen Stand automatisch (`razzoozle-rust-cd.timer`, ~5 Minuten).
+
+## 0. Rolle und Lane-Plan der neuen Session (Owner-Direktive)
+
+**Du orchestrierst — du schreibst keinen Produktcode.** Zerlege in Mikro-WPs
+(1 WP ≈ 1 Datei ≈ <150 geänderte Zeilen), vergib parallel, prüfe adversarisch,
+merge selbst. Lanes laut Owner:
+
+- **4–5 minimax-code-Sessions parallel** (MiniMax-M3, Token-Plan) — die
+  Arbeitspferde für Implementierung.
+- **codex-Lanes** (`codex-gpt5` mit `gpt-5.6-sol` xhigh, dazu `codex-gpt5-spark`
+  mit exakt `gpt-5.3-codex-spark` — sehr schnell, ideal als Test-Schreiber und
+  Diff-Reviewer nach jeder Integrationsstufe).
+- **cursor: `gpt-5.6-luna-xhigh-fast` AUSPROBIEREN und beurteilen** — der Owner
+  will wissen, wie gut diese Stufe arbeitet. Gib ihr 1–2 echte WPs und notiere
+  das Urteil (Qualität, Tempo, Regeltreue) im Abschlussbericht.
+- Vor jeder Welle `claude-quota-healthmap`; Anthropic-Lanes waren bis 1:20 Uhr
+  gesperrt, minimax/codex/cursor haben eigene Kontingente.
+
+**codex' Recovery-Arbeit ist integriert** (Merge `8bfe7f74a`): Figur-Default
+„masked" (Ganzkörper-Maya mit Maske) an allen drei Stellen, gehärtete
+Pyramiden-Tests, Plural-Schlüssel in sechs Sprachen. Ein spark-Nachreview lief
+beim Session-Ende noch; falls dessen Report Findings enthält
+(`claude-wp-report list`), zuerst sichten.
 
 ---
 
@@ -112,18 +134,34 @@ gesehen zu werden.
 
 ## 3. Was NICHT auf main ist (offene Branches)
 
-| Branch | Commits | Zustand |
-|---|---|---|
-| `fix/pyr-aura-gold` | 3 | codex' Arbeit an masked-Default + Gold-Ring, **ungeprüft** — Lane starb am Kontingent |
-| `test/pyr-figure-aura-red` | 2 | 16 Abnahmetests, 5 korrekt rot — die Vorlage für den Ring-Umbau |
-| `fix/pyr-figure-aura` | 3 | **defekt, nicht mergen**: `redrawAura()` nutzt weiter `AURA_WIDTH` und `teamTint`, während die Konstante schon gelöscht ist |
-| `integrate/cc-f347-recovery` | 10 | codex' eigener Stand: masked-Default, Pyramid-Tests, i18n-Plural-Keys, zwei Handoff-Dokumente |
+| Branch | Zustand |
+|---|---|
+| `integrate/cc-f347-recovery` | **INTEGRIERT** als `8bfe7f74a` — erledigt |
+| `test/pyr-figure-aura-red` | 16 Abnahmetests. Nach der codex-Integration sind die masked-Tests grün; **nur die 3 Aura-Tests sind noch rot** (drei Strokes 9.5/5.5/2.6, Glint, kein teamTint). NICHT nach main mergen, bevor der Ring implementiert ist — die Suite wäre sonst rot. |
+| `fix/aura-gold-impl` | Worktree `.claude/worktrees/aura-gold`. Eine luna-Lane hatte beim Session-Ende die RED-Tests gemergt, Implementierung evtl. als wip-Commit gesichert — Branch-Log prüfen, dann fertigbauen oder neu vergeben. |
+| `feat/finale-wire` | Worktree `.claude/worktrees/fin-wire`. WP1-Lane (Wire-Vertrag) war mitten in `rust/protocol/src/experience.rs`; wip-Commit evtl. gesichert — prüfen, weiterführen oder neu vergeben (Auftragstext in §4a). |
+| `fix/pyr-aura-gold` | nur die RED-Tests, keine Implementierung — kann zugunsten von `fix/aura-gold-impl` entfallen |
+| `fix/pyr-figure-aura` | **defekt, nicht mergen**: `redrawAura()` nutzt `AURA_WIDTH`/`teamTint`, die Konstante ist gelöscht |
 
-Alle übrigen heute erzeugten Branches (`feat/items-engine`,
+Die übrigen am 2026-08-08 erzeugten Branches (`feat/items-engine`,
 `feat/pyr-foreground`, `feat/ds-midwater`, `feat/items-ux`,
 `chore/locale-parity`, `test/flb-slider`) sind **leer** — die Lanes starben am
-Anthropic-Kontingent, bevor sie committen konnten. Die Aufträge dazu stehen in
-§5 und können unverändert neu vergeben werden.
+Kontingent. Aufträge stehen in §5, unverändert neu vergeben.
+
+### 4a. Finale-Welle: WP1-Auftragstext (bei Neuvergabe wörtlich verwendbar)
+
+WP1 = Wire-Vertrag, MUSS vor WP2–5 fertig sein: Bestehendes
+`game:experience`-Envelope ADDITIV um die Terminal-View erweitern (Finale der
+Szene vs. Gesamtrangliste) plus sichere Ergebnis-Projektion — es gibt bereits
+`GameResultPlayer` in `rust/protocol/src/results_display.rs`
+(WIEDERVERWENDEN); rohes `FinishedData` (`rust/protocol/src/status.rs`) darf
+NIE auf den Draht. Host-Aktion `manager:showLeaderboard` (Konstante +
+Rust-Typ + Payload; prüfen, ob ein Toggle-Feld die kleinere Lösung ist).
+ts-rs-Bindings regenerieren (Freshness-Check in `rust/gate.sh` muss grün
+sein). Serde-Roundtrip-Tests RED→GREEN. Abschluss: Vertragsdatei
+`docs/design/finale-wire-contract.md` (jedes Feld ein Satz, Beispiel-Envelope
+pro Modus) — WP2–5 arbeiten NUR gegen diese Datei. Danach spark-Review des
+Vertrags, erst dann WP2–5 parallel vergeben (Zuschnitt in §4).
 
 ---
 
@@ -163,16 +201,17 @@ unabhängig gegen den Diff.
 
 ## 5. Warteschlange (von oben abarbeiten)
 
-1. **`fix/pyr-aura-gold` prüfen und entscheiden.** Die Lane kam nicht mehr zum
-   Gate. Selbst fahren: voller Testlauf, `tsc`, Token-Kette, dazu ein Bild aus
-   der laufenden App mit Motiv-Zoom auf die rote Figur. Zwei Fragen: steht dort
-   eine Ganzkörperfigur mit Maske statt einer schwebenden Maske, und ist der rote
-   Ring einem goldenen gewichen? Die 16 Tests aus `test/pyr-figure-aura-red`
-   sind das Abnahmekriterium — 5 davon müssen von rot auf grün kippen. Wenn der
-   Stand nicht trägt: verwerfen und gegen die Tests neu bauen lassen, `fix/pyr-figure-aura`
-   dabei ignorieren (siehe §3).
+1. **Finale-Welle fortsetzen** (§4 + §4a): Zuerst `feat/finale-wire` prüfen —
+   liegt dort ein brauchbarer wip-Commit, weiterführen lassen; sonst WP1 mit dem
+   Text aus §4a neu vergeben (minimax). Nach WP1: spark-Review, dann WP2–5 auf
+   die restlichen 4 minimax-Lanes parallel.
 
-2. **codex' Finale-Auftrag** (§4) in fünf Paketen vergeben.
+2. **Gold-Ring abschliessen**: `fix/aura-gold-impl` prüfen (wip-Commit?), gegen
+   die 3 roten Aura-Tests aus `test/pyr-figure-aura-red` fertigbauen lassen
+   (Spec: `.claude/worktrees/p17-climber-glow-design/docs/design/pyramid-climber-glow-ring.md`
+   §1–4). Kandidat für den luna-xhigh-fast-Test (§0). Erst wenn alle 16 Tests
+   grün sind, beide Branches zusammen mergen — die RED-Tests-Datei darf nie
+   allein auf main landen.
 
 3. **E2E: Slider-Schritt.** `e2e/flower-battle.spec.ts:55` kommt bis Schritt 14
    („advance to Q3 slider") und läuft dort in den Timeout. Auth, der
