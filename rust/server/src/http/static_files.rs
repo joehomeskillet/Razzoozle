@@ -129,7 +129,7 @@ async fn serve_static_file(
 }
 
 /// Get WEB_DIST path, with fallback for development
-fn get_web_dist_path() -> String {
+pub(crate) fn get_web_dist_path() -> String {
     if let Ok(web_dist) = std::env::var("WEB_DIST") {
         return web_dist;
     }
