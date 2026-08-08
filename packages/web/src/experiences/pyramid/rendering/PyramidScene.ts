@@ -37,16 +37,25 @@ import {
 } from "./pyramidLayers"
 import { createClimberSlots, type ClimberPose } from "./climberSlots"
 import type { ClimberFigureMode } from "./ClimberView"
-import { ClimberReactionController, syncClimberTransform } from "./climberReaction"
+import {
+  ClimberReactionController,
+  syncClimberTransform,
+} from "./climberReaction"
 import { createClimbDustPool, type DustPool } from "./climberDustEffect"
-import { createCelebrationSparklePool, type CelebrationPool } from "./climberCelebrationEffect"
+import {
+  createCelebrationSparklePool,
+  type CelebrationPool,
+} from "./climberCelebrationEffect"
 import {
   terraceYForStep,
   laneXForTeamSlot,
   backdropTerraceYForStep,
   backdropLaneXForStep,
 } from "./stepMath"
-import type { PyramidSceneLoadedAssets, PyramidFigureTextures } from "../assets/loadPyramidSceneAssets"
+import type {
+  PyramidSceneLoadedAssets,
+  PyramidFigureTextures,
+} from "../assets/loadPyramidSceneAssets"
 import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
 import type { AtmosphereQuality } from "../../_core/atmosphere"
 import {
@@ -79,34 +88,63 @@ function translateFigureTextures(
   if (figures.climberPose) result.figur_climber_pose = figures.climberPose
   if (figures.chiefDancer) result.figur_chief_dancer = figures.chiefDancer
   if (figures.rainDancer) result.figur_rain_dancer = figures.rainDancer
-  if (figures.mayaClimberIdleRed) result.maya_climber_idle_red = figures.mayaClimberIdleRed
-  if (figures.mayaClimberIdleBlue) result.maya_climber_idle_blue = figures.mayaClimberIdleBlue
-  if (figures.mayaClimberIdleGreen) result.maya_climber_idle_green = figures.mayaClimberIdleGreen
-  if (figures.mayaClimberIdleYellow) result.maya_climber_idle_yellow = figures.mayaClimberIdleYellow
-  if (figures.mayaClimberClimbRed) result.maya_climber_climb_red = figures.mayaClimberClimbRed
-  if (figures.mayaClimberClimbBlue) result.maya_climber_climb_blue = figures.mayaClimberClimbBlue
-  if (figures.mayaClimberClimbGreen) result.maya_climber_climb_green = figures.mayaClimberClimbGreen
-  if (figures.mayaClimberClimbYellow) result.maya_climber_climb_yellow = figures.mayaClimberClimbYellow
-  if (figures.mayaClimberCelebrateRed) result.maya_climber_celebrate_red = figures.mayaClimberCelebrateRed
-  if (figures.mayaClimberCelebrateBlue) result.maya_climber_celebrate_blue = figures.mayaClimberCelebrateBlue
-  if (figures.mayaClimberCelebrateGreen) result.maya_climber_celebrate_green = figures.mayaClimberCelebrateGreen
-  if (figures.mayaClimberCelebrateYellow) result.maya_climber_celebrate_yellow = figures.mayaClimberCelebrateYellow
+  if (figures.mayaClimberIdleRed)
+    result.maya_climber_idle_red = figures.mayaClimberIdleRed
+  if (figures.mayaClimberIdleBlue)
+    result.maya_climber_idle_blue = figures.mayaClimberIdleBlue
+  if (figures.mayaClimberIdleGreen)
+    result.maya_climber_idle_green = figures.mayaClimberIdleGreen
+  if (figures.mayaClimberIdleYellow)
+    result.maya_climber_idle_yellow = figures.mayaClimberIdleYellow
+  if (figures.mayaClimberClimbRed)
+    result.maya_climber_climb_red = figures.mayaClimberClimbRed
+  if (figures.mayaClimberClimbBlue)
+    result.maya_climber_climb_blue = figures.mayaClimberClimbBlue
+  if (figures.mayaClimberClimbGreen)
+    result.maya_climber_climb_green = figures.mayaClimberClimbGreen
+  if (figures.mayaClimberClimbYellow)
+    result.maya_climber_climb_yellow = figures.mayaClimberClimbYellow
+  if (figures.mayaClimberCelebrateRed)
+    result.maya_climber_celebrate_red = figures.mayaClimberCelebrateRed
+  if (figures.mayaClimberCelebrateBlue)
+    result.maya_climber_celebrate_blue = figures.mayaClimberCelebrateBlue
+  if (figures.mayaClimberCelebrateGreen)
+    result.maya_climber_celebrate_green = figures.mayaClimberCelebrateGreen
+  if (figures.mayaClimberCelebrateYellow)
+    result.maya_climber_celebrate_yellow = figures.mayaClimberCelebrateYellow
   if (figures.mayaMaskRed) result.maya_mask_red = figures.mayaMaskRed
   if (figures.mayaMaskBlue) result.maya_mask_blue = figures.mayaMaskBlue
   if (figures.mayaMaskGreen) result.maya_mask_green = figures.mayaMaskGreen
   if (figures.mayaMaskYellow) result.maya_mask_yellow = figures.mayaMaskYellow
-  if (figures.mayaClimberMaskedIdleRed) result.maya_climber_masked_idle_red = figures.mayaClimberMaskedIdleRed
-  if (figures.mayaClimberMaskedIdleBlue) result.maya_climber_masked_idle_blue = figures.mayaClimberMaskedIdleBlue
-  if (figures.mayaClimberMaskedIdleGreen) result.maya_climber_masked_idle_green = figures.mayaClimberMaskedIdleGreen
-  if (figures.mayaClimberMaskedIdleYellow) result.maya_climber_masked_idle_yellow = figures.mayaClimberMaskedIdleYellow
-  if (figures.mayaClimberMaskedClimbRed) result.maya_climber_masked_climb_red = figures.mayaClimberMaskedClimbRed
-  if (figures.mayaClimberMaskedClimbBlue) result.maya_climber_masked_climb_blue = figures.mayaClimberMaskedClimbBlue
-  if (figures.mayaClimberMaskedClimbGreen) result.maya_climber_masked_climb_green = figures.mayaClimberMaskedClimbGreen
-  if (figures.mayaClimberMaskedClimbYellow) result.maya_climber_masked_climb_yellow = figures.mayaClimberMaskedClimbYellow
-  if (figures.mayaClimberMaskedCelebrateRed) result.maya_climber_masked_celebrate_red = figures.mayaClimberMaskedCelebrateRed
-  if (figures.mayaClimberMaskedCelebrateBlue) result.maya_climber_masked_celebrate_blue = figures.mayaClimberMaskedCelebrateBlue
-  if (figures.mayaClimberMaskedCelebrateGreen) result.maya_climber_masked_celebrate_green = figures.mayaClimberMaskedCelebrateGreen
-  if (figures.mayaClimberMaskedCelebrateYellow) result.maya_climber_masked_celebrate_yellow = figures.mayaClimberMaskedCelebrateYellow
+  if (figures.mayaClimberMaskedIdleRed)
+    result.maya_climber_masked_idle_red = figures.mayaClimberMaskedIdleRed
+  if (figures.mayaClimberMaskedIdleBlue)
+    result.maya_climber_masked_idle_blue = figures.mayaClimberMaskedIdleBlue
+  if (figures.mayaClimberMaskedIdleGreen)
+    result.maya_climber_masked_idle_green = figures.mayaClimberMaskedIdleGreen
+  if (figures.mayaClimberMaskedIdleYellow)
+    result.maya_climber_masked_idle_yellow = figures.mayaClimberMaskedIdleYellow
+  if (figures.mayaClimberMaskedClimbRed)
+    result.maya_climber_masked_climb_red = figures.mayaClimberMaskedClimbRed
+  if (figures.mayaClimberMaskedClimbBlue)
+    result.maya_climber_masked_climb_blue = figures.mayaClimberMaskedClimbBlue
+  if (figures.mayaClimberMaskedClimbGreen)
+    result.maya_climber_masked_climb_green = figures.mayaClimberMaskedClimbGreen
+  if (figures.mayaClimberMaskedClimbYellow)
+    result.maya_climber_masked_climb_yellow =
+      figures.mayaClimberMaskedClimbYellow
+  if (figures.mayaClimberMaskedCelebrateRed)
+    result.maya_climber_masked_celebrate_red =
+      figures.mayaClimberMaskedCelebrateRed
+  if (figures.mayaClimberMaskedCelebrateBlue)
+    result.maya_climber_masked_celebrate_blue =
+      figures.mayaClimberMaskedCelebrateBlue
+  if (figures.mayaClimberMaskedCelebrateGreen)
+    result.maya_climber_masked_celebrate_green =
+      figures.mayaClimberMaskedCelebrateGreen
+  if (figures.mayaClimberMaskedCelebrateYellow)
+    result.maya_climber_masked_celebrate_yellow =
+      figures.mayaClimberMaskedCelebrateYellow
 
   return Object.keys(result).length > 0 ? result : undefined
 }
@@ -194,13 +232,19 @@ export function createPyramidScene(
   // pyr-p5-c precedent) — when the scene backdrop is active, climbers snap
   // to its painted stair edges (stepMath.ts backdrop* pair) instead of the
   // procedural pyramid's own terrace positions (WP pybg-2).
-  const useBackdropStepMath = isUsableTexture(options.assets?.layers.sceneBackdrop)
+  const useBackdropStepMath = isUsableTexture(
+    options.assets?.layers.sceneBackdrop,
+  )
 
   const root = new Container()
   root.label = "pyramid-root"
 
   // Build layer stack with stepCount = 0 initially; will rebuild on first snapshot.
-  let layers: PyramidLayerSet = createPyramidLayers(palette, 0, options.assets?.layers)
+  let layers: PyramidLayerSet = createPyramidLayers(
+    palette,
+    0,
+    options.assets?.layers,
+  )
   for (const layer of layers.ordered) {
     root.addChild(layer)
   }
@@ -242,7 +286,11 @@ export function createPyramidScene(
 
   // Foot-landing dust puff pool (Design finding #4 — layer-particles was
   // mounted but never fed a child).
-  let dustPool: DustPool = createClimbDustPool(layers.particles, palette, quality)
+  let dustPool: DustPool = createClimbDustPool(
+    layers.particles,
+    palette,
+    quality,
+  )
 
   // Winner sparkle burst pool — the finale accent (Design §5, WP pyrfin-1),
   // same lifecycle/parent layer as dustPool.
@@ -255,7 +303,7 @@ export function createPyramidScene(
   let lastTeamIds: string[] = []
   let destroyed = false
   let revision = 0
-  let globalTimeSec = 0
+  let animationNowMs = 0
   let lastStepCount = 0
   // Edge-triggered game-end detection (Design §5 Prinzip 2 — flanked, never
   // per-frame). `undefined` until the first snapshot lands.
@@ -278,9 +326,8 @@ export function createPyramidScene(
 
   const onTick = (ticker: { deltaTime: number }): void => {
     if (destroyed) return
-    const nowMs = performance.now()
     const deltaMs = Math.min(50, Math.max(0, ticker.deltaTime * (1000 / 60)))
-    globalTimeSec += deltaMs / 1000
+    animationNowMs += deltaMs
 
     atmosphere.update(deltaMs)
 
@@ -289,7 +336,7 @@ export function createPyramidScene(
       const slot = climberManager.get(teamId)
       if (slot) {
         syncClimberTransform(slot, reaction)
-        slot.view.updateTweens(nowMs)
+        slot.view.updateTweens(animationNowMs)
       }
       if (reaction.consumeLanded() && !reducedMotion) {
         dustPool.burst(reaction.positionX(), reaction.positionY())
@@ -315,7 +362,8 @@ export function createPyramidScene(
       // update the phase first reads `game_complete`. Ranks are dense
       // (pyramid_display.rs `rank: idx + 1`), so exactly one team has rank 1.
       const isGameCompleteEdge =
-        snapshot.phase === GAME_COMPLETE_PHASE && lastPhase !== GAME_COMPLETE_PHASE
+        snapshot.phase === GAME_COMPLETE_PHASE &&
+        lastPhase !== GAME_COMPLETE_PHASE
       if (isGameCompleteEdge) {
         fireFeedback("game-win")
       }
@@ -375,13 +423,19 @@ export function createPyramidScene(
         dustPool = createClimbDustPool(layers.particles, palette, quality)
 
         // Reinstantiate celebration pool against the new particles layer
-        celebrationPool = createCelebrationSparklePool(layers.particles, palette, quality)
+        celebrationPool = createCelebrationSparklePool(
+          layers.particles,
+          palette,
+          quality,
+        )
 
         lastStepCount = stepCount
       }
 
       // Reconcile team roster
-      climberManager.reconcile(teamSteps.map((t) => ({ teamId: t.teamId, name: t.name })))
+      climberManager.reconcile(
+        teamSteps.map((t) => ({ teamId: t.teamId, name: t.name })),
+      )
 
       // Update climber positions, poses, and trigger edge effects
       for (let slotIndex = 0; slotIndex < teamSteps.length; slotIndex++) {
@@ -393,7 +447,12 @@ export function createPyramidScene(
           ? backdropTerraceYForStep(team.step, stepCount)
           : terraceYForStep(team.step, stepCount)
         const x = useBackdropStepMath
-          ? backdropLaneXForStep(team.step, stepCount, slotIndex, teamSteps.length)
+          ? backdropLaneXForStep(
+              team.step,
+              stepCount,
+              slotIndex,
+              teamSteps.length,
+            )
           : laneXForTeamSlot(slotIndex, teamSteps.length)
 
         const lastState = lastTeamStates.get(team.teamId)
@@ -415,7 +474,10 @@ export function createPyramidScene(
             // A round landed (lastRatio flanked) with zero step progress:
             // the Tiefsee-equivalent "wrong answer" quittance (Design finding
             // #3) — a brief wobble + slump, no teleport-to-nothing silence.
-            if (team.lastRatio !== undefined && team.lastRatio !== lastState.lastRatio) {
+            if (
+              team.lastRatio !== undefined &&
+              team.lastRatio !== lastState.lastRatio
+            ) {
               reaction.miss()
             }
           }

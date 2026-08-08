@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { Container, Texture } from "pixi.js"
 
-import type { PyramidTeamState, PyramidBackground } from "@razzoozle/common/types/game/experience"
+import type {
+  PyramidTeamState,
+  PyramidBackground,
+} from "@razzoozle/common/types/game/experience"
 import type { ThemeColorResolver } from "../../../_core/color/resolveThemeColor"
 
 import {
@@ -13,15 +16,37 @@ import {
 } from "../PyramidScene"
 import type { PyramidPalette } from "../pyramidPalette"
 import type { PyramidSceneLoadedAssets } from "../../assets/loadPyramidSceneAssets"
-import { backdropTerraceYForStep, backdropLaneXForStep } from "../stepMath"
+import {
+  backdropTerraceYForStep,
+  backdropLaneXForStep,
+  terraceYForStep,
+} from "../stepMath"
+import { POSE_CONFIG } from "../ClimberView"
 
 // Lightweight fake app handle for tests
 class FakePixiApp implements PyramidPixiApplicationHandle {
   readonly renderer = { width: 1920, height: 1080 }
   readonly stage = new Container()
+  private readonly tickHandlers = new Set<
+    (ticker: { deltaTime: number }) => void
+  >()
   readonly ticker = {
-    add: () => {},
-    remove: () => {},
+    add: (handler: (ticker: { deltaTime: number }) => void) => {
+      this.tickHandlers.add(handler)
+    },
+    remove: (handler: (ticker: { deltaTime: number }) => void) => {
+      this.tickHandlers.delete(handler)
+    },
+  }
+
+  tick(frames = 1): void {
+    for (let frame = 0; frame < frames; frame += 1) {
+      for (const handler of this.tickHandlers) handler({ deltaTime: 1 })
+    }
+  }
+
+  tickDelta(deltaTime: number): void {
+    for (const handler of this.tickHandlers) handler({ deltaTime })
   }
 }
 
@@ -80,10 +105,14 @@ function fakeAssetsWithBackdrop(): PyramidSceneLoadedAssets {
 }
 
 function findLayer(container: Container, label: string): Container | undefined {
-  return container.children.find((c) => c.label === label) as Container | undefined
+  return container.children.find((c) => c.label === label) as
+    Container | undefined
 }
 
-function climberPosition(scene: PyramidScene, teamId: string): { x: number; y: number } {
+function climberPosition(
+  scene: PyramidScene,
+  teamId: string,
+): { x: number; y: number } {
   const teamClimbers = findLayer(scene.root, "layer-team-climbers")
   const climber = teamClimbers && findLayer(teamClimbers, `climber-${teamId}`)
   if (!climber) throw new Error(`climber-${teamId} not found`)
@@ -99,10 +128,18 @@ function climberMarkerVisible(scene: PyramidScene, teamId: string): boolean {
   return marker.visible
 }
 
-/** Cloud pool size in `layer-sky` — cheapest observable side-effect of the
- * atmosphere's effective quality tier (CLOUD_COUNTS high=3/low=2/static=0,
- * pyramid-atmosphere.constants.ts), same probe idiom as flower-battle's
- * bird-count quality regression test. */
+function climberFigure(scene: PyramidScene, teamId: string): Container {
+  const teamClimbers = findLayer(scene.root, "layer-team-climbers")
+  const climber = teamClimbers && findLayer(teamClimbers, `climber-${teamId}`)
+  const figure = climber && findLayer(climber, "climber-figure")
+  if (!figure) throw new Error(`climber-figure not found for ${teamId}`)
+  return figure
+}
+
+// Cloud pool size in `layer-sky` — cheapest observable side-effect of the
+// atmosphere's effective quality tier (CLOUD_COUNTS high=3/low=2/static=0,
+// pyramid-atmosphere.constants.ts), same probe idiom as flower-battle's
+// bird-count quality regression test.
 function cloudCount(scene: PyramidScene): number {
   const sky = findLayer(scene.root, "layer-sky")
   if (!sky) throw new Error("layer-sky not found")
@@ -116,7 +153,11 @@ describe("PyramidScene", () => {
 
   beforeEach(() => {
     app = new FakePixiApp()
-    options = { palette: MOCK_PALETTE, resolveColor: fakeResolver, reducedMotion: true }
+    options = {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: true,
+    }
     scene = createPyramidScene(app, options)
   })
 
@@ -143,9 +184,36 @@ describe("PyramidScene", () => {
 
   describe("updateSnapshot", () => {
     const mockTeams: PyramidTeamState[] = [
-      { teamId: "team-1", name: "Team A", step: 0, rank: 1, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
-      { teamId: "team-2", name: "Team B", step: 0, rank: 2, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
-      { teamId: "team-3", name: "Team C", step: 0, rank: 3, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
+      {
+        teamId: "team-1",
+        name: "Team A",
+        step: 0,
+        rank: 1,
+        score: 0,
+        delta: 0,
+        answeredCount: 0,
+        memberCount: 4,
+      },
+      {
+        teamId: "team-2",
+        name: "Team B",
+        step: 0,
+        rank: 2,
+        score: 0,
+        delta: 0,
+        answeredCount: 0,
+        memberCount: 4,
+      },
+      {
+        teamId: "team-3",
+        name: "Team C",
+        step: 0,
+        rank: 3,
+        score: 0,
+        delta: 0,
+        answeredCount: 0,
+        memberCount: 4,
+      },
     ]
 
     const mockBackground: PyramidBackground = {
@@ -267,7 +335,16 @@ describe("atmosphere controller", () => {
 
     // Create snapshot to initialize atmosphere with a stepCount
     const mockTeams: PyramidTeamState[] = [
-      { teamId: "team-1", name: "Team A", step: 0, rank: 1, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
+      {
+        teamId: "team-1",
+        name: "Team A",
+        step: 0,
+        rank: 1,
+        score: 0,
+        delta: 0,
+        answeredCount: 0,
+        memberCount: 4,
+      },
     ]
     const snapshot: PyramidSceneSnapshot = {
       teamSteps: mockTeams,
@@ -302,7 +379,16 @@ describe("atmosphere controller", () => {
     const testScene = createPyramidScene(app, options)
 
     const mockTeams: PyramidTeamState[] = [
-      { teamId: "team-1", name: "Team A", step: 0, rank: 1, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
+      {
+        teamId: "team-1",
+        name: "Team A",
+        step: 0,
+        rank: 1,
+        score: 0,
+        delta: 0,
+        answeredCount: 0,
+        memberCount: 4,
+      },
     ]
 
     // First update with stepCount = 5
@@ -342,45 +428,50 @@ describe("PyramidScene — backdrop-aware climber positioning", () => {
     }))
   }
 
-  it.each([2, 4])("snaps all %i climbers onto the painted stair treads (base + top)", (teamCount) => {
-    const app = new FakePixiApp()
-    const scene = createPyramidScene(app, {
-      palette: MOCK_PALETTE,
-      resolveColor: fakeResolver,
-      reducedMotion: true,
-      assets: fakeAssetsWithBackdrop(),
-    })
+  it.each([2, 4])(
+    "snaps all %i climbers onto the painted stair treads (base + top)",
+    (teamCount) => {
+      const app = new FakePixiApp()
+      const scene = createPyramidScene(app, {
+        palette: MOCK_PALETTE,
+        resolveColor: fakeResolver,
+        reducedMotion: true,
+        assets: fakeAssetsWithBackdrop(),
+      })
 
-    const stepCount = 6
-    const teams = teamsOf(teamCount)
+      const stepCount = 6
+      const teams = teamsOf(teamCount)
 
-    // Base (step 0)
-    scene.updateSnapshot({
-      teamSteps: teams,
-      stepCount,
-      background: { seed: "s", recipeVersion: 1 },
-    })
-    teams.forEach((team, slot) => {
-      const pos = climberPosition(scene, team.teamId)
-      expect(pos.y).toBe(backdropTerraceYForStep(0, stepCount))
-      expect(pos.x).toBe(backdropLaneXForStep(0, stepCount, slot, teamCount))
-    })
+      // Base (step 0)
+      scene.updateSnapshot({
+        teamSteps: teams,
+        stepCount,
+        background: { seed: "s", recipeVersion: 1 },
+      })
+      teams.forEach((team, slot) => {
+        const pos = climberPosition(scene, team.teamId)
+        expect(pos.y).toBe(backdropTerraceYForStep(0, stepCount))
+        expect(pos.x).toBe(backdropLaneXForStep(0, stepCount, slot, teamCount))
+      })
 
-    // Top (step = stepCount) — every team climbs to the temple stair.
-    const atTop = teams.map((t) => ({ ...t, step: stepCount }))
-    scene.updateSnapshot({
-      teamSteps: atTop,
-      stepCount,
-      background: { seed: "s", recipeVersion: 1 },
-    })
-    atTop.forEach((team, slot) => {
-      const pos = climberPosition(scene, team.teamId)
-      expect(pos.y).toBe(backdropTerraceYForStep(stepCount, stepCount))
-      expect(pos.x).toBe(backdropLaneXForStep(stepCount, stepCount, slot, teamCount))
-    })
+      // Top (step = stepCount) — every team climbs to the temple stair.
+      const atTop = teams.map((t) => ({ ...t, step: stepCount }))
+      scene.updateSnapshot({
+        teamSteps: atTop,
+        stepCount,
+        background: { seed: "s", recipeVersion: 1 },
+      })
+      atTop.forEach((team, slot) => {
+        const pos = climberPosition(scene, team.teamId)
+        expect(pos.y).toBe(backdropTerraceYForStep(stepCount, stepCount))
+        expect(pos.x).toBe(
+          backdropLaneXForStep(stepCount, stepCount, slot, teamCount),
+        )
+      })
 
-    scene.destroy()
-  })
+      scene.destroy()
+    },
+  )
 
   it("falls back to procedural terraceYForStep/laneXForTeamSlot without a backdrop asset", () => {
     const app = new FakePixiApp()
@@ -444,7 +535,16 @@ describe("PyramidScene — quality forwarding (pyrfix-1)", () => {
 
     scene.updateSnapshot({
       teamSteps: [
-        { teamId: "team-1", name: "Team A", step: 0, rank: 1, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
+        {
+          teamId: "team-1",
+          name: "Team A",
+          step: 0,
+          rank: 1,
+          score: 0,
+          delta: 0,
+          answeredCount: 0,
+          memberCount: 4,
+        },
       ],
       stepCount: 5,
       background: { seed: "s", recipeVersion: 1 },
@@ -478,7 +578,16 @@ describe("PyramidScene — areClimbersSettled (pyrfix-1)", () => {
     })
     scene.updateSnapshot({
       teamSteps: [
-        { teamId: "team-1", name: "Team A", step: 0, rank: 1, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
+        {
+          teamId: "team-1",
+          name: "Team A",
+          step: 0,
+          rank: 1,
+          score: 0,
+          delta: 0,
+          answeredCount: 0,
+          memberCount: 4,
+        },
       ],
       stepCount: 5,
       background: { seed: "s", recipeVersion: 1 },
@@ -501,14 +610,82 @@ describe("PyramidScene — leader marker on first snapshot (pyrfix-1 nebenbefund
     })
     scene.updateSnapshot({
       teamSteps: [
-        { teamId: "team-1", name: "Team A", step: 0, rank: 1, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
-        { teamId: "team-2", name: "Team B", step: 0, rank: 2, score: 0, delta: 0, answeredCount: 0, memberCount: 4 },
+        {
+          teamId: "team-1",
+          name: "Team A",
+          step: 0,
+          rank: 1,
+          score: 0,
+          delta: 0,
+          answeredCount: 0,
+          memberCount: 4,
+        },
+        {
+          teamId: "team-2",
+          name: "Team B",
+          step: 0,
+          rank: 2,
+          score: 0,
+          delta: 0,
+          answeredCount: 0,
+          memberCount: 4,
+        },
       ],
       stepCount: 5,
       background: { seed: "s", recipeVersion: 1 },
     })
     expect(climberMarkerVisible(scene, "team-1")).toBe(true)
     expect(climberMarkerVisible(scene, "team-2")).toBe(false)
+    scene.destroy()
+  })
+})
+
+describe("PyramidScene — P2-6 shared climb timing", () => {
+  it("keeps root translation and climb pose active through the shared 400ms end frame", () => {
+    const app = new FakePixiApp()
+    const scene = createPyramidScene(app, {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: false,
+    })
+    const initial: PyramidSceneSnapshot = {
+      teamSteps: [
+        {
+          teamId: "team-1",
+          name: "Team A",
+          step: 0,
+          rank: 1,
+          score: 0,
+          delta: 0,
+          answeredCount: 0,
+          memberCount: 4,
+        },
+      ],
+      stepCount: 5,
+      background: { seed: "s", recipeVersion: 1 },
+    }
+    scene.updateSnapshot(initial)
+    const from = climberPosition(scene, "team-1")
+    const targetSnapshot = {
+      ...initial,
+      teamSteps: [{ ...initial.teamSteps[0]!, step: 1, delta: 1 }],
+    }
+    scene.updateSnapshot(targetSnapshot)
+    const targetY = terraceYForStep(1, 5)
+
+    app.tick(6)
+    expect(climberPosition(scene, "team-1").y).not.toBe(from.y)
+    expect(climberPosition(scene, "team-1").y).not.toBe(targetY)
+    expect(climberFigure(scene, "team-1").scale.x).toBeCloseTo(1.1, 5)
+
+    app.tick(18)
+    app.tickDelta(0.001)
+    expect(climberPosition(scene, "team-1").y).toBeCloseTo(targetY, 5)
+    expect(climberFigure(scene, "team-1").rotation).toBeCloseTo(
+      POSE_CONFIG.climb.rotation,
+      5,
+    )
+
     scene.destroy()
   })
 })

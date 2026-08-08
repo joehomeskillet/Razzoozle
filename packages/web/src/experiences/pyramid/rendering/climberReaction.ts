@@ -2,7 +2,7 @@
  * Climber reaction controller — edge-triggered glide + pose-as-moment
  * (Design §5 finding #1 + #2, WP pyrdrama-1).
  *
- * - Position is interpolated, never set: a step climb glides 300ms
+ * - Position is interpolated, never set: a step climb glides 400ms
  *   ease-out-cubic, the same duration/easing as deep-sea's
  *   `FishReactionController.glideX()` (fishSlot.ts) — the pattern this
  *   borrows, per the design direction's "erst anschliessen" rule.
@@ -22,8 +22,10 @@
 
 import type { ClimberPose, ClimberSlot } from "./climberSlots"
 
-/** Climb glide — same duration/easing idiom as deep-sea's boost glide. */
-export const CLIMB_GLIDE_DURATION_MS = 300
+/** Shared P2-6 contract for root glide and ClimberView's climb pose. */
+export const CLIMB_ANIMATION_DURATION_MS = 400
+/** Backward-compatible name used by existing reaction tests and callers. */
+export const CLIMB_GLIDE_DURATION_MS = CLIMB_ANIMATION_DURATION_MS
 /** Climb pose is a moment: it holds for exactly the glide, then reverts. */
 export const CLIMB_POSE_HOLD_MS = CLIMB_GLIDE_DURATION_MS
 /** Cheer marks taking the lead — a beat longer than a plain step climb. */
@@ -59,8 +61,10 @@ export class ClimberReactionController {
 
   constructor(reducedMotion: boolean, initialX: number, initialY: number) {
     this.reducedMotion = reducedMotion
-    this.glideFromX = this.glideToX = initialX
-    this.glideFromY = this.glideToY = initialY
+    this.glideFromX = initialX
+    this.glideToX = initialX
+    this.glideFromY = initialY
+    this.glideToY = initialY
   }
 
   /** Edge trigger: the team's step increased. Glides to the new terrace and holds the `climb` pose for the glide's duration. */
@@ -76,8 +80,10 @@ export class ClimberReactionController {
 
   /** Defensive reposition (roster/backdrop change without a step climb) — snaps, no FX. */
   snapTo(toX: number, toY: number): void {
-    this.glideFromX = this.glideToX = toX
-    this.glideFromY = this.glideToY = toY
+    this.glideFromX = toX
+    this.glideToX = toX
+    this.glideFromY = toY
+    this.glideToY = toY
     this.glideT = 0
     this.glideActive = false
   }
@@ -122,8 +128,10 @@ export class ClimberReactionController {
       if (this.wobbleT >= MISS_WOBBLE_DURATION_MS) this.wobbleActive = false
     }
     if (this.heldPose !== undefined) {
-      this.poseHoldMs = Math.max(0, this.poseHoldMs - deltaMs)
+      // Keep the pose through the terminal ticker update. The following frame
+      // releases it, after root glide and view tween both rendered their end.
       if (this.poseHoldMs <= 0) this.heldPose = undefined
+      else this.poseHoldMs -= deltaMs
     }
   }
 
@@ -151,7 +159,11 @@ export class ClimberReactionController {
   private wobbleOffsetX(): number {
     if (!this.wobbleActive) return 0
     const decay = 1 - this.wobbleT / MISS_WOBBLE_DURATION_MS
-    return Math.sin(this.wobbleT * MISS_WOBBLE_FREQUENCY) * MISS_WOBBLE_AMPLITUDE * decay
+    return (
+      Math.sin(this.wobbleT * MISS_WOBBLE_FREQUENCY) *
+      MISS_WOBBLE_AMPLITUDE *
+      decay
+    )
   }
 
   private dipOffsetY(): number {
@@ -184,7 +196,9 @@ export class ClimberReactionController {
    * trade-off, not an oversight.
    */
   isSettled(): boolean {
-    return !this.glideActive && !this.wobbleActive && this.heldPose === undefined
+    return (
+      !this.glideActive && !this.wobbleActive && this.heldPose === undefined
+    )
   }
 }
 

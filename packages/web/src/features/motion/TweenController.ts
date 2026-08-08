@@ -14,116 +14,130 @@
  * avoid `performance.now()` skew between construction and update.
  */
 
-export type EasingFunction = (t: number) => number;
+export type EasingFunction = (t: number) => number
+
+/** CSS-compatible cubic-bezier easing, solved by its x coordinate. */
+export function cubicBezier(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): EasingFunction {
+  const coordinate = (t: number, first: number, second: number): number => {
+    const inverse = 1 - t
+    return (
+      3 * inverse * inverse * t * first +
+      3 * inverse * t * t * second +
+      t * t * t
+    )
+  }
+
+  return (input: number): number => {
+    const x = Math.min(1, Math.max(0, input))
+    if (x === 0 || x === 1) return x
+    let low = 0
+    let high = 1
+    let parameter = x
+    for (let iteration = 0; iteration < 12; iteration += 1) {
+      parameter = (low + high) / 2
+      if (coordinate(parameter, x1, x2) < x) low = parameter
+      else high = parameter
+    }
+    return coordinate(parameter, y1, y2)
+  }
+}
 
 export const EASING = {
   linear: (t: number) => t,
   easeInQuad: (t: number) => t * t,
   easeOutQuad: (t: number) => 1 - (1 - t) * (1 - t),
   easeInOutQuad: (t: number) => (t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t),
+  /** Standard CSS ease-in-out cubic-bezier for normal pose transitions. */
+  pose: cubicBezier(0.42, 0, 0.58, 1),
   /** Smooth ease-in-out for rest breathing (1.0 ↔ 1.02 over 1.6s). */
   easeInOutSine: (t: number) => -(Math.cos(Math.PI * t) - 1) / 2,
-} as const;
+} as const
 
 export interface TweenTarget {
-  rotation?: number;
-  scaleX?: number;
-  scaleY?: number;
-  offsetY?: number;
+  rotation?: number
+  scaleX?: number
+  scaleY?: number
+  offsetY?: number
 }
 
 export interface TweenConfig {
-  from: TweenTarget;
-  to: TweenTarget;
-  durationMs: number;
-  easing?: EasingFunction;
+  from: TweenTarget
+  to: TweenTarget
+  durationMs: number
+  easing?: EasingFunction
   /**
    * Explicit tween epoch. When omitted, the first `update(nowMs)` call
    * latches `nowMs` as the start — never rely on constructor-time
    * `performance.now()` for the completion gate.
    */
-  startMs?: number;
-  onUpdate: (current: TweenTarget) => void;
-  onComplete?: () => void;
+  startMs?: number
+  onUpdate: (current: TweenTarget) => void
+  onComplete?: () => void
 }
 
-/**
- * Stateless tween runner. Called once per frame via update(nowMs).
- * Returns true if tween is still running; false if complete.
- */
-export class Tween {
-  private startTime: number | undefined;
-  private config: TweenConfig;
-  private completed = false;
+export function createTween(config: TweenConfig): {
+  update(nowMs: number): boolean
+} {
+  let startTime = config.startMs
+  let completed = false
 
-  constructor(config: TweenConfig) {
-    this.config = config;
-    this.startTime = config.startMs;
-  }
+  return {
+    update(nowMs: number): boolean {
+      if (completed) return false
+      if (startTime === undefined) {
+        startTime = nowMs
+      }
+      const elapsed = nowMs - startTime
+      const duration = Math.max(config.durationMs, 0)
+      const t =
+        duration === 0 ? 1 : Math.min(Math.max(elapsed / duration, 0), 1)
+      const easedT = (config.easing ?? EASING.pose)(t)
 
-  /**
-   * Advance the tween. Fires `onUpdate` every call; fires `onComplete`
-   * exactly once when `elapsed >= durationMs`, then drops the tween
-   * from the controller (P2-6 completion fix).
-   */
-  update(nowMs: number): boolean {
-    if (this.completed) return false;
-    if (this.startTime === undefined) {
-      this.startTime = nowMs;
-    }
-    const elapsed = nowMs - this.startTime;
-    const duration = Math.max(this.config.durationMs, 0);
-    const t =
-      duration === 0 ? 1 : Math.min(Math.max(elapsed / duration, 0), 1);
-    const easedT = (this.config.easing ?? EASING.easeOutQuad)(t);
+      const current: TweenTarget = {}
+      if (
+        config.from.rotation !== undefined &&
+        config.to.rotation !== undefined
+      ) {
+        current.rotation =
+          config.from.rotation +
+          (config.to.rotation - config.from.rotation) * easedT
+      }
+      if (config.from.scaleX !== undefined && config.to.scaleX !== undefined) {
+        current.scaleX =
+          config.from.scaleX + (config.to.scaleX - config.from.scaleX) * easedT
+      }
+      if (config.from.scaleY !== undefined && config.to.scaleY !== undefined) {
+        current.scaleY =
+          config.from.scaleY + (config.to.scaleY - config.from.scaleY) * easedT
+      }
+      if (
+        config.from.offsetY !== undefined &&
+        config.to.offsetY !== undefined
+      ) {
+        current.offsetY =
+          config.from.offsetY +
+          (config.to.offsetY - config.from.offsetY) * easedT
+      }
 
-    const current: TweenTarget = {};
-    if (
-      this.config.from.rotation !== undefined &&
-      this.config.to.rotation !== undefined
-    ) {
-      current.rotation =
-        this.config.from.rotation +
-        (this.config.to.rotation - this.config.from.rotation) * easedT;
-    }
-    if (
-      this.config.from.scaleX !== undefined &&
-      this.config.to.scaleX !== undefined
-    ) {
-      current.scaleX =
-        this.config.from.scaleX +
-        (this.config.to.scaleX - this.config.from.scaleX) * easedT;
-    }
-    if (
-      this.config.from.scaleY !== undefined &&
-      this.config.to.scaleY !== undefined
-    ) {
-      current.scaleY =
-        this.config.from.scaleY +
-        (this.config.to.scaleY - this.config.from.scaleY) * easedT;
-    }
-    if (
-      this.config.from.offsetY !== undefined &&
-      this.config.to.offsetY !== undefined
-    ) {
-      current.offsetY =
-        this.config.from.offsetY +
-        (this.config.to.offsetY - this.config.from.offsetY) * easedT;
-    }
+      config.onUpdate(current)
 
-    this.config.onUpdate(current);
-
-    if (elapsed >= duration) {
-      this.completed = true;
-      this.config.onComplete?.();
-      return false;
-    }
-    return true;
+      if (elapsed >= duration) {
+        completed = true
+        config.onComplete?.()
+        return false
+      }
+      return true
+    },
   }
 }
 
 export class TweenController {
-  private activeTweens: Tween[] = [];
+  private activeTweens: Array<ReturnType<typeof createTween>> = []
 
   /**
    * Start a new tween. Caller is responsible for calling update() every frame.
@@ -131,7 +145,7 @@ export class TweenController {
    * independently — they are popped only when their own completion gate fires.
    */
   start(config: TweenConfig): void {
-    this.activeTweens.push(new Tween(config));
+    this.activeTweens.push(createTween(config))
   }
 
   /**
@@ -139,14 +153,12 @@ export class TweenController {
    * @param nowMs current time (explicit / injected clock)
    */
   update(nowMs: number): void {
-    this.activeTweens = this.activeTweens.filter((tween) =>
-      tween.update(nowMs),
-    );
+    this.activeTweens = this.activeTweens.filter((tween) => tween.update(nowMs))
   }
 
   /** True when no tween is currently running on this controller. */
   isIdle(): boolean {
-    return this.activeTweens.length === 0;
+    return this.activeTweens.length === 0
   }
 
   /**
@@ -155,6 +167,6 @@ export class TweenController {
    * not a settle).
    */
   destroy(): void {
-    this.activeTweens = [];
+    this.activeTweens = []
   }
 }
