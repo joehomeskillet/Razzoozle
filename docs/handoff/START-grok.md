@@ -36,7 +36,11 @@ mergst NICHT — der Orchestrator merged.
 4. Die Paketlisten: `grok-goals.md` (W1) · `grok-goals-2.md` (✅-Block zuerst
    — die Blocker sind entschieden) · `grok-goals-3.md` (Audio final, Assets,
    Effekte) · `grok-goals-4.md` (W2–W5; **Reihenfolge dort ist PFLICHT:**
-   e0 → e1 → podfill-1 ∥ e2/e3 → e4/e5 → P1→P2→P3 → Endabnahme → Release).
+   e0 → e1 → podfill-1 ∥ e2/e3 → e4/e5 → P1→P2→P3 → Endabnahme → Release) ·
+   `grok-goals-5.md` (**Owner-Priorität 2026-08-08:** Maya-Figuren-Programm
+   mayafig-1..4, P0-Sofort-Fixliste aus frischen Screenshots, POLISH-MAX mit
+   fünf Kritik-Dimensionen — **mayafig-1 und die P0-Fixes gehen VOR alles
+   andere ausser laufenden W0-Resten**; mayafig-2 macht der Orchestrator).
    Duplikate: höchste Dateinummer gilt.
 
 ## Die Aufruf-Rezepte (verifiziert, exakt so benutzen)
