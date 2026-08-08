@@ -652,7 +652,7 @@ Regeln: `grok-workhorse-handoff.md` §2 · `LESSONS-lanes.md` R1–R18.
 
 ### asset-void-rm-1 · Remove void-assets: unused Pyramid/Deep-Sea aliases + dead vendor files · Review: UNCLEAR
 **Branch** `fix/asset-void-rm-1-cleanup` · **Lane** orchestrator-media · Port 5400
-**dependsOn:** owner-decision:DG1-pyramid-void-aliases, owner-decision:DG5-dead-vendor-files, owner-decision:DG6-coral-density
+**dependsOn:** — (Owner 2026-08-08: DG1/DG5=LÖSCHEN, DG6=EXPAND — Korallen werden per Dichte-Pass eingebaut, NICHT gelöscht; das Coral-Slim-Teilstück dieses WPs entfällt, dafür neues WP `dscoral-1`: CORAL_SPOTS auf die 10 ungenutzten Texturen erweitern, seeded, Safe-Zones wie dsdet-1)
 **Dateien:** `packages/web/src/experiences/pyramid/assets/loadPyramidSceneAssets.ts (remove stone_/clouds_/fauna_ from pickAliasGroup ~L242-250)` · `packages/web/src/experiences/deep-sea/rendering/trenchLayers.ts (verify coral render only uses 3 of 13, document or shrink registry ~L579-583)` · `packages/web/src/assets/experiences/deep-sea/vendor/ (delete fish-flat-sheet.png, ocean-life-sheet.png, shark-pose-sheet.png, shark-variant-sheet.png if DG5=delete)` · `packages/web/src/assets/experiences/pyramid/source/vendor/ (delete maya-pyramids.svg, mayanmask.svg, pyramid-icon.svg if DG5=delete)` · `docs/design/scene-quality-direction.md (append footnote re: void-asset removal rationale)`
 
 **Schritte:**
@@ -683,7 +683,7 @@ Regeln: `grok-workhorse-handoff.md` §2 · `LESSONS-lanes.md` R1–R18.
 
 ### img-pyr-backdrop-1 · Acquire Pyramid backdrop image (1920×1440, optional 4K for DPR>1) · Review: UNCLEAR
 **Branch** `asset/img-pyr-backdrop-1-acquire` · **Lane** orchestrator-media · Port 5401
-**dependsOn:** owner-decision:DG2-backdrop-acquisition-method, owner-decision:DG4-licensing-requirements
+**dependsOn:** — (Owner 2026-08-08: via @grok-imagine — 2×-DPR-Variante der Pyramide; Vecteezy-Zweig entfällt, keine Lizenzfrage)
 **Dateien:** `packages/web/src/assets/experiences/pyramid/optimized/pyramid-backdrop.png (NEW, 1920×1440, sRGB, PNG)` · `packages/web/src/experiences/pyramid/assets/pyramid-backdrop-source.md (NEW, license + acquisition method)`
 
 **Schritte:**
@@ -740,7 +740,7 @@ Regeln: `grok-workhorse-handoff.md` §2 · `LESSONS-lanes.md` R1–R18.
 
 ### img-deepsea-backdrop-1 · Acquire Deep-Sea backdrop image (1920×1440, underwater theme) · Review: —
 **Branch** `asset/img-deepsea-backdrop-1-acquire` · **Lane** orchestrator-media · Port 5403
-**dependsOn:** owner-decision:DG3-backdrop-theme
+**dependsOn:** — (Owner 2026-08-08: via @grok-imagine, Trench-Backdrop; Stil-Prompt aus DeepSeaPalette ableiten)
 **Dateien:** `packages/web/src/assets/experiences/deep-sea/optimized/deep-sea-backdrop.png (NEW, 1920×1440, sRGB, PNG)` · `packages/web/src/experiences/deep-sea/assets/deep-sea-backdrop-source.md (NEW, license + acquisition method)`
 
 **Schritte:**
