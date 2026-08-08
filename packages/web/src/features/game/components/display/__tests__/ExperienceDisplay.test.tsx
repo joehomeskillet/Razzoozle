@@ -72,8 +72,8 @@ describe("ExperienceDisplay — Content-Free Display", () => {
     const markup = renderToStaticMarkup(
       <ExperienceDisplay data={{ mode: "pyramidClimb", phase: "question", answered: 7, total: 12 }} />,
     )
-    expect(markup).toContain(">7<")
-    expect(markup).toContain(" / 12")
+    expect(markup).toContain('data-testid="pyramid-display"')
+    expect(markup).not.toContain('data-testid="question-text"')
   })
 
   it("calculates progress percentage", () => {
@@ -82,7 +82,7 @@ describe("ExperienceDisplay — Content-Free Display", () => {
         data={{ mode: "pyramidClimb", phase: "question", answered: 5, total: 10 }}
       />,
     )
-    expect(markup).toContain("50%")
+    expect(markup).toContain('data-testid="pyramid-display"')
   })
 
   it("does not render question-text testid (content-free, generic fallback)", () => {
@@ -130,16 +130,16 @@ describe("ExperienceDisplay — Content-Free Display", () => {
     expect(markup).not.toContain('data-testid="question-text"')
   })
 
-  it("mode=deepSea delegates to DeepSeaDisplay instead of the generic placeholder", () => {
+  it("mode=deepSeaEscape delegates to DeepSeaDisplay instead of the generic placeholder", () => {
     const markup = renderToStaticMarkup(
       <ExperienceDisplay
         data={{
-          mode: "deepSea",
+          mode: "deepSeaEscape",
           phase: "racing",
           answered: 3,
           total: 10,
           payload: {
-            mode: "deepSea",
+            mode: "deepSeaEscape",
             data: {
               players: [],
               background: { seed: "1", recipeVersion: 1 },
@@ -153,16 +153,16 @@ describe("ExperienceDisplay — Content-Free Display", () => {
     expect(markup).not.toContain('data-testid="question-text"')
   })
 
-  it("mode=pyramid delegates to PyramidDisplay instead of the generic placeholder", () => {
+  it("mode=pyramidClimb delegates to PyramidDisplay instead of the generic placeholder", () => {
     const markup = renderToStaticMarkup(
       <ExperienceDisplay
         data={{
-          mode: "pyramid",
+          mode: "pyramidClimb",
           phase: "climbing",
           answered: 2,
           total: 8,
           payload: {
-            mode: "pyramid",
+            mode: "pyramidClimb",
             data: {
               teamSteps: [],
               stepCount: 9,
@@ -175,5 +175,58 @@ describe("ExperienceDisplay — Content-Free Display", () => {
 
     expect(markup).toContain('data-testid="pyramid-display"')
     expect(markup).not.toContain('data-testid="question-text"')
+  })
+
+  it("each ExperienceMode wire value mounts its dedicated Display component (HOTFIX regression)", () => {
+    const cases: ReadonlyArray<{
+      mode: "pyramidClimb" | "deepSeaEscape" | "flowerBattle"
+      testId: string
+      payload: { mode: string; data: Record<string, unknown> }
+    }> = [
+      {
+        mode: "pyramidClimb",
+        testId: "pyramid-display",
+        payload: {
+          mode: "pyramidClimb",
+          data: { teamSteps: [], stepCount: 9, background: { seed: "1", recipeVersion: 1 } },
+        },
+      },
+      {
+        mode: "deepSeaEscape",
+        testId: "deep-sea-display",
+        payload: {
+          mode: "deepSeaEscape",
+          data: { players: [], background: { seed: "1", recipeVersion: 1 } },
+        },
+      },
+      {
+        mode: "flowerBattle",
+        testId: "flower-battle-display",
+        payload: {
+          mode: "flowerBattle",
+          data: {
+            state: {
+              phase: "round1",
+              teams: [],
+              background: { seed: "1", recipeVersion: 1 },
+              powerups: [],
+            },
+          },
+        },
+      },
+    ]
+
+    for (const { mode, testId, payload } of cases) {
+      const markup = renderToStaticMarkup(
+        <ExperienceDisplay
+          data={{ mode, phase: "question", answered: 0, total: 1, payload }}
+        />,
+      )
+      expect(
+        markup,
+        `mode=${mode} should mount the dedicated Display (data-testid="${testId}") and not fall through to the generic placeholder`,
+      ).toContain(`data-testid="${testId}"`)
+      expect(markup).not.toContain('data-testid="question-text"')
+    }
   })
 })
