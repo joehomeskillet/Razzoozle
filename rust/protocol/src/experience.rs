@@ -98,6 +98,10 @@ pub struct PyramidTeamState {
     /// bet can knock a team back down. Wager-free teams keep the old
     /// score-only, always-climbing behavior.
     pub step: i32,
+    /// Proportional step based on correct answers / total questions.
+    /// Formula: round(correctAnswers * step_count / totalQuestions)
+    pub proportional_step: i32,
+
     /// Steps gained (or LOST, WP conf-1) in the current post-reveal window;
     /// ALWAYS 0 pre-reveal. Can be negative when a confidence wager goes
     /// wrong badly enough to outweigh the round's own quiz-answer climb.
@@ -990,6 +994,7 @@ mod tests {
                 rank: 1,
                 score: 100,
                 step: 2,
+                proportional_step: 0,
                 delta: 1,
                 answered_count: 1,
                 member_count: 1,
@@ -1503,6 +1508,7 @@ mod tests {
                     rank: 1,
                     score: 300,
                     step: 3,
+                    proportional_step: 0,
                     delta: 0,
                     answered_count: 1,
                     member_count: 2,
@@ -1515,6 +1521,7 @@ mod tests {
                     rank: 2,
                     score: 150,
                     step: 2,
+                    proportional_step: 0,
                     delta: 0,
                     answered_count: 0,
                     member_count: 2,
@@ -1576,6 +1583,7 @@ mod tests {
                     rank: 1,
                     score: 300,
                     step: 3,
+                    proportional_step: 0,
                     delta: 1,
                     answered_count: 1,
                     member_count: 2,
@@ -1588,6 +1596,7 @@ mod tests {
                     rank: 2,
                     score: 150,
                     step: 2,
+                    proportional_step: 0,
                     delta: 0,
                     answered_count: 0,
                     member_count: 2,
