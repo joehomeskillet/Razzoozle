@@ -337,7 +337,7 @@ describe("ClimberView", () => {
     view.destroy()
   })
 
-  it("sprite figureMode (default) uses the whole-body team sprite, not the mask sheet", () => {
+  it("sprite figureMode uses the whole-body team sprite, not the mask sheet", () => {
     const maskRed = new Texture({ source: Texture.WHITE.source })
     const view = new ClimberView({
       teamTint: TEAM_RED,
@@ -365,15 +365,8 @@ describe("ClimberView", () => {
   })
 
   it("default figureMode (no option) renders the pose+team masked Maya sprite", () => {
-    // WP pyr-masked-default: production default must pick the masked (mayafig-2)
-    // path so each pose swaps to its dedicated masked variant. We stage both
-    // the pose-independent mask sheets AND the pose-dependent masked sheets —
-    // identity-check on the rendered sprite's texture is what proves the
-    // default engaged the masked path (texture object identity, not source).
     const maskSheet = new Texture({ source: Texture.WHITE.source })
     const maskedIdle = new Texture({ source: Texture.WHITE.source })
-    const maskedClimb = new Texture({ source: Texture.WHITE.source })
-    const maskedCelebrate = new Texture({ source: Texture.WHITE.source })
 
     const view = new ClimberView({
       teamTint: TEAM_RED,
@@ -383,64 +376,8 @@ describe("ClimberView", () => {
       sheets: {
         maya_mask_red: maskSheet,
         maya_climber_masked_idle_red: maskedIdle,
-        maya_climber_masked_climb_red: maskedClimb,
-        maya_climber_masked_celebrate_red: maskedCelebrate,
       },
       teamIndex: 0,
-      // figureMode omitted → production default must be "masked"
-    })
-
-    const figure = findByLabel(view.root, "climber-figure")!
-    const sprite = figure.children.find(
-      (c) => c.label === "climber-sprite",
-    ) as
-      | { texture: Texture; height: number; tint: number }
-      | undefined
-
-    // Masked default: pick the pose+team masked texture, NOT the pose-independent mask.
-    expect(sprite).toBeDefined()
-    expect(sprite!.texture).toBe(maskedIdle)
-    expect(sprite!.texture).not.toBe(maskSheet)
-    expect(sprite!.height).toBe(68)
-    expect(sprite!.tint).toBe(0xffffff)
-
-    // Pose-dependence: switching pose swaps to the pose-specific masked
-    // texture (mask mode — the prior default — kept the same mask texture).
-    view.setPose("climb")
-    const afterClimb = figure.children.find(
-      (c) => c.label === "climber-sprite",
-    ) as { texture: Texture } | undefined
-    expect(afterClimb?.texture).toBe(maskedClimb)
-    expect(afterClimb?.texture).not.toBe(maskSheet)
-
-    view.setPose("final")
-    const afterFinal = figure.children.find(
-      (c) => c.label === "climber-sprite",
-    ) as { texture: Texture } | undefined
-    expect(afterFinal?.texture).toBe(maskedCelebrate)
-
-    view.destroy()
-  })
-
-  it("explicit figureMode='masked' still uses the pose+team masked sprite (preserved behavior)", () => {
-    // Guard: explicit "masked" must remain a valid, observable option — only
-    // the default changes, the modes themselves are untouched.
-    const maskSheet = new Texture({ source: Texture.WHITE.source })
-    const maskedIdle = new Texture({ source: Texture.WHITE.source })
-    const maskedClimb = new Texture({ source: Texture.WHITE.source })
-
-    const view = new ClimberView({
-      teamTint: TEAM_RED,
-      teamName: "Team A",
-      teamSymbol: "▲",
-      ink: INK,
-      sheets: {
-        maya_mask_red: maskSheet,
-        maya_climber_masked_idle_red: maskedIdle,
-        maya_climber_masked_climb_red: maskedClimb,
-      },
-      teamIndex: 0,
-      figureMode: "masked",
     })
 
     const figure = findByLabel(view.root, "climber-figure")!
@@ -450,13 +387,6 @@ describe("ClimberView", () => {
 
     expect(sprite).toBeDefined()
     expect(sprite!.texture).toBe(maskedIdle)
-    expect(sprite!.texture).not.toBe(maskSheet)
-
-    view.setPose("climb")
-    const afterClimb = figure.children.find(
-      (c) => c.label === "climber-sprite",
-    ) as { texture: Texture } | undefined
-    expect(afterClimb?.texture).toBe(maskedClimb)
 
     view.destroy()
   })

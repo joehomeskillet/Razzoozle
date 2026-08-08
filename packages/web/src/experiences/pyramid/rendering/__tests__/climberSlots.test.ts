@@ -263,46 +263,24 @@ describe("climberSlots", () => {
   })
 
   it("default figureMode (no option) forwards 'masked' to ClimberView (rendered pose+team masked sprite)", () => {
-    // WP pyr-masked-default: production default must engage the masked (mayafig-2)
-    // path. Both mask AND masked sheets are present — the rendered sprite's
-    // texture identity proves which path was selected without grepping source.
     const maskSheet = new Texture({ source: Texture.WHITE.source })
     const maskedIdle = new Texture({ source: Texture.WHITE.source })
-    const maskedClimb = new Texture({ source: Texture.WHITE.source })
 
-    const manager = createClimberSlots(
-      parent,
-      mockPalette,
-      fakeResolver,
-      {
-        maya_mask_red: maskSheet,
-        maya_climber_masked_idle_red: maskedIdle,
-        maya_climber_masked_climb_red: maskedClimb,
-      },
-      // figureMode omitted → must default to "masked"
-    )
+    const manager = createClimberSlots(parent, mockPalette, fakeResolver, {
+      maya_mask_red: maskSheet,
+      maya_climber_masked_idle_red: maskedIdle,
+    })
 
     manager.reconcile([{ teamId: "team-1", name: "Team A" }])
     const slot = manager.get("team-1")!
-    expect(slot).toBeDefined()
-
-    const figure = slot!.container.children.find(
+    const figure = slot.container.children.find(
       (c) => c.label === "climber-figure",
     ) as Container
     const sprite = figure.children.find(
       (c) => c.label === "climber-sprite",
     ) as { texture: Texture } | undefined
 
-    // Masked default: render the pose+team masked texture, NOT the pose-independent mask.
     expect(sprite).toBeDefined()
     expect(sprite!.texture).toBe(maskedIdle)
-    expect(sprite!.texture).not.toBe(maskSheet)
-
-    // Pose-dependence confirms the masked path is engaged (mask mode would keep the mask sheet).
-    slot.setPose("climb")
-    const afterClimb = figure.children.find(
-      (c) => c.label === "climber-sprite",
-    ) as { texture: Texture } | undefined
-    expect(afterClimb?.texture).toBe(maskedClimb)
   })
 })

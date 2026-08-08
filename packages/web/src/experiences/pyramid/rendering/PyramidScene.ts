@@ -168,7 +168,7 @@ export interface CreatePyramidSceneOptions {
   assets?: PyramidSceneLoadedAssets
   /**
    * Climber figure render mode forwarded to ClimberView via climberSlots.
-   * Defaults to 'mask' (mayamask-1 production). 'sprite' uses pose-
+    * Defaults to 'masked' (mayamask-2 production). 'sprite' uses pose-
    * dependent whole-body sprites (mayafig-3). 'vector' forces the closed-shape
    * fallback regardless of available sprite sheets. Frozen at construction;
    * the stepCount-triggered rebuild reuses the same value.
