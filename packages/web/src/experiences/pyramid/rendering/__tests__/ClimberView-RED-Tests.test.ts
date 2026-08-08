@@ -216,7 +216,7 @@ describe("ClimberView RED Tests — ÄNDERUNG 1: Default figureMode='masked'", (
 })
 
 describe("ClimberView RED Tests — ÄNDERUNG 2: Gold-Idiom Aura Ring (No Team Tint)", () => {
-  it("aura strokes use palette.torch, palette.gold, palette.sun (not teamTint)", () => {
+  it("aura strokes MUST NOT use teamTint color (currently does, so expect RED)", () => {
     const view = new ClimberView({
       teamTint: TEAM_RED,
       teamName: "Team A",
@@ -233,14 +233,17 @@ describe("ClimberView RED Tests — ÄNDERUNG 2: Gold-Idiom Aura Ring (No Team T
     expect(aura).toBeDefined()
     expect(aura.visible).toBe(true)
 
-    // Check that the stroke colors include palette colors, not teamTint
-    // Note: Pixi Graphics context.instructions contains draw commands.
-    // We're looking for strokes with torch, gold, sun colors.
-    const hasTeamTintStroke = aura.context.instructions.some(
+    // Pixi instruction structure: { action, data: { style, path } }
+    // Check that the stroke colors DO contain teamTint
+    // (This test reveals current broken behavior; RED until fixed)
+    const teamTintStrokes = aura.context.instructions.filter(
       (instr: any) =>
-        instr.type === "stroke" && instr.style?.color === TEAM_RED,
+        instr.action === "stroke" && instr.data?.style?.color === TEAM_RED,
     )
-    expect(hasTeamTintStroke).toBe(false)
+
+    // R: Expected — after fix, teamTint should NOT be found
+    // CURRENT: Found (1 stroke), so test fails (RED) until implementation
+    expect(teamTintStrokes.length).toBe(0)
 
     view.destroy()
   })
@@ -262,15 +265,17 @@ describe("ClimberView RED Tests — ÄNDERUNG 2: Gold-Idiom Aura Ring (No Team T
 
     // Count stroke instructions with expected widths
     const strokeInstructions = aura.context.instructions.filter(
-      (instr: any) => instr.type === "stroke",
+      (instr: any) => instr.action === "stroke",
     )
+
+    // RED: Expect 3 strokes (torch, gold, sun); currently only 1
     expect(strokeInstructions.length).toBeGreaterThanOrEqual(3)
 
     // Verify that widths roughly match 9.5, 5.5, 2.6 (allowing for minor float variance)
     const expectedWidths = [9.5, 5.5, 2.6]
     const foundWidths = strokeInstructions
       .slice(0, 3)
-      .map((instr: any) => instr.style?.width ?? 0)
+      .map((instr: any) => instr.data?.style?.width ?? 0)
     foundWidths.forEach((width: number, idx: number) => {
       expect(width).toBeCloseTo(expectedWidths[idx], 0)
     })
@@ -296,25 +301,29 @@ describe("ClimberView RED Tests — ÄNDERUNG 2: Gold-Idiom Aura Ring (No Team T
     // Glint is a filled circle with palette.sun (no teamTint)
     const hasSunFill = aura.context.instructions.some(
       (instr: any) =>
-        instr.type === "fill" && instr.style?.color === PALETTE.sun,
+        instr.action === "fill" && instr.data?.style?.color === PALETTE.sun,
     )
+
+    // RED: Expect palette.sun fill for glint; currently none
     expect(hasSunFill).toBe(true)
 
     // Ensure teamTint does not appear in fill either
     const hasTeamTintFill = aura.context.instructions.some(
-      (instr: any) => instr.type === "fill" && instr.style?.color === TEAM_RED,
+      (instr: any) =>
+        instr.action === "fill" && instr.data?.style?.color === TEAM_RED,
     )
     expect(hasTeamTintFill).toBe(false)
 
     view.destroy()
   })
 
-  it("marker (climber-marker) does not use teamTint stroke when visible", () => {
+  it("marker (climber-marker) MUST NOT use teamTint stroke (currently does, so expect RED)", () => {
     const view = new ClimberView({
       teamTint: TEAM_RED,
       teamName: "Team A",
       teamSymbol: "▲",
       ink: INK,
+      palette: PALETTE,
     })
 
     view.setMarkerVisible(true)
@@ -322,14 +331,16 @@ describe("ClimberView RED Tests — ÄNDERUNG 2: Gold-Idiom Aura Ring (No Team T
     expect(marker).toBeDefined()
     expect(marker.visible).toBe(true)
 
-    // Marker stroke should use ink or gold idiom, not teamTint
-    // (After implementation, verify via color inspection)
-    // For now, RED test: assume marker stroke uses gold idiom, not teamTint
-    const hasTeamTintStroke = marker.context.instructions.some(
+    // R: Marker today uses teamTint stroke; after fix should use gold idiom
+    // Current code (ClimberView.ts ~700): stroke({ color: this.teamTint, width: 2.5 })
+    // RED: This test finds the teamTint stroke and FAILS (correct behavior)
+    const teamTintStrokes = marker.context.instructions.filter(
       (instr: any) =>
-        instr.type === "stroke" && instr.style?.color === TEAM_RED,
+        instr.action === "stroke" && instr.data?.style?.color === TEAM_RED,
     )
-    expect(hasTeamTintStroke).toBe(false)
+
+    // RED: Expected zero after fix; currently found (1 stroke), so fails
+    expect(teamTintStrokes.length).toBe(0)
 
     view.destroy()
   })
