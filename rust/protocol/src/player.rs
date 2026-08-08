@@ -287,6 +287,35 @@ pub struct PlayerSelectConfidence {
     pub player_token: String,
 }
 
+/// Item identity on the wire (WP p0-add-items-skeleton). Wire-stable enum —
+/// adding a new variant is a backwards-incompatible change (R23). The first
+/// two variants cover the skeleton: skip the current question, or push a
+/// rival team down one step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "kebab-case")]
+pub enum ItemTypeId {
+    Skip,
+    PushDown,
+}
+
+/// C2S payload for `player:item:apply`.
+///
+/// SEC-01: `player_token` is **required**, same gate as
+/// `PlayerSelectConfidence` / `PowerupVotePayload`. `target_team_id` is
+/// optional and currently only meaningful for `PushDown` (skip ignores it).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerItemApply {
+    pub game_id: String,
+    pub item_id: ItemTypeId,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub target_team_id: Option<String>,
+    pub player_token: String,
+}
+
 // ============================================================================
 // Tests
 // ============================================================================
@@ -498,5 +527,69 @@ mod tests {
             "confidence": "low"
         });
         assert!(serde_json::from_value::<PlayerSelectConfidence>(json).is_err());
+    }
+
+    #[test]
+    fn test_player_item_apply_roundtrip_skip() {
+        let payload = PlayerItemApply {
+            game_id: "g1".to_string(),
+            item_id: ItemTypeId::Skip,
+            target_team_id: None,
+            player_token: "tok-skip".to_string(),
+        };
+
+        let json_str = serde_json::to_string(&payload).unwrap();
+        let restored: PlayerItemApply = serde_json::from_str(&json_str).unwrap();
+        assert_eq!(payload, restored);
+        assert_eq!(restored.item_id, ItemTypeId::Skip);
+        assert!(restored.target_team_id.is_none());
+
+        let v: serde_json::Value = serde_json::from_str(&json_str).unwrap();
+        // Wire shape: camelCase top-level, kebab-case for itemId (R23).
+        assert_eq!(v["gameId"], "g1");
+        assert_eq!(v["itemId"], "skip");
+        assert_eq!(v["playerToken"], "tok-skip");
+        assert!(v.get("targetTeamId").is_none());
+    }
+
+    #[test]
+    fn test_player_item_apply_roundtrip_push_down_with_target() {
+        let payload = PlayerItemApply {
+            game_id: "g1".to_string(),
+            item_id: ItemTypeId::PushDown,
+            target_team_id: Some("blue".to_string()),
+            player_token: "tok-pd".to_string(),
+        };
+
+        let json_str = serde_json::to_string(&payload).unwrap();
+        let restored: PlayerItemApply = serde_json::from_str(&json_str).unwrap();
+        assert_eq!(payload, restored);
+        assert_eq!(restored.item_id, ItemTypeId::PushDown);
+        assert_eq!(restored.target_team_id.as_deref(), Some("blue"));
+
+        let v: serde_json::Value = serde_json::from_str(&json_str).unwrap();
+        assert_eq!(v["itemId"], "push-down");
+        assert_eq!(v["targetTeamId"], "blue");
+    }
+
+    #[test]
+    fn test_player_item_apply_missing_token_rejected() {
+        // SEC-01: player_token required.
+        let json = json!({
+            "gameId": "g1",
+            "itemId": "skip"
+        });
+        assert!(serde_json::from_value::<PlayerItemApply>(json).is_err());
+    }
+
+    #[test]
+    fn test_player_item_apply_unknown_item_id_rejected() {
+        // R23: wire enum is closed — a stray string deserializes to nothing.
+        let json = json!({
+            "gameId": "g1",
+            "itemId": "wat",
+            "playerToken": "tok"
+        });
+        assert!(serde_json::from_value::<PlayerItemApply>(json).is_err());
     }
 }

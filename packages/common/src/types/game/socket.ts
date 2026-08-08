@@ -422,6 +422,29 @@ export interface FlowerBattlePowerupVote {
   playerToken: string
 }
 
+/**
+ * Item identity on the wire (WP p0-add-items-skeleton). Hand-mirrored from
+ * `rust/protocol/bindings/ItemTypeId.ts` (ts-rs generated). Wire-stable:
+ * adding a new variant is a backwards-incompatible change (R23). Tests
+ * for this type live alongside it; see
+ * `razzoozle_protocol::player::tests::test_player_item_apply_*`.
+ */
+export type ItemTypeId = "skip" | "push-down"
+
+/**
+ * C2S `player:item:apply` — hand-mirrored from
+ * `rust/protocol/bindings/PlayerItemApply.ts` (ts-rs generated). SEC-01:
+ * `playerToken` required (same gate as FlowerBattle / PyramidConfidence).
+ * `targetTeamId` is optional and only meaningful for `push-down` (skip
+ * ignores it).
+ */
+export interface PlayerItemApply {
+  gameId: string
+  itemId: ItemTypeId
+  targetTeamId?: string
+  playerToken: string
+}
+
 /** C2S `player:flowerBattle:submitPowerupTargetVote` — mirrors TargetVotePayload. */
 export interface FlowerBattleTargetVote {
   gameId: string
@@ -900,6 +923,11 @@ export interface ClientToServerEvents {
   [EVENTS.FLOWER_BATTLE.SUBMIT_POWERUP_TARGET_VOTE]: (
     _payload: FlowerBattleTargetVote,
   ) => void
+
+  // PyramidClimb item use (WP p0-add-items-skeleton). Skeleton: 1× skip +
+  // 1× push-down per player per game. Server handler is a NO-OP stub for
+  // now (rust/server/src/socket/items.rs); future wires to the engine.
+  [EVENTS.PLAYER.ITEM_APPLY]: (_payload: PlayerItemApply) => void
 
   // Low-latency mode: UI-only clock sync ping (client monotonic clock).
   [EVENTS.CLOCK.PING]: (_data: { clientSendMonoMs: number }) => void
