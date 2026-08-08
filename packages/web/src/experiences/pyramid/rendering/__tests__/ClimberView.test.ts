@@ -370,10 +370,11 @@ describe("ClimberView", () => {
     const spriteNode = figure.children.find(
       (c) => c.label === "climber-sprite",
     )
-    expect(spriteNode).toBeInstanceOf(Sprite)
-    const climberSprite = spriteNode as Sprite
-    expect(climberSprite.texture).toBe(regularIdle)
-    expect(climberSprite.texture).not.toBe(maskedIdle)
+    if (!(spriteNode instanceof Sprite)) {
+      throw new Error("Expected climber-sprite to be a Pixi Sprite")
+    }
+    expect(spriteNode.texture).toBe(regularIdle)
+    expect(spriteNode.texture).not.toBe(maskedIdle)
     // Vector body hidden, not visible (R11 mutual exclusivity).
     const body = figure.children.find(
       (c) => c.label === "climber-body",
@@ -410,10 +411,11 @@ describe("ClimberView", () => {
     const spriteNode = figure.children.find(
       (c) => c.label === "climber-sprite",
     )
-    expect(spriteNode).toBeInstanceOf(Sprite)
-    const climberSprite = spriteNode as Sprite
-    expect(climberSprite.texture).toBe(maskedIdle)
-    expect(climberSprite.texture).not.toBe(regularIdle)
+    if (!(spriteNode instanceof Sprite)) {
+      throw new Error("Expected climber-sprite to be a Pixi Sprite")
+    }
+    expect(spriteNode.texture).toBe(maskedIdle)
+    expect(spriteNode.texture).not.toBe(regularIdle)
 
     view.destroy()
   })
