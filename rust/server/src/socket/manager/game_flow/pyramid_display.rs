@@ -418,6 +418,85 @@ mod tests {
         assert_eq!(pre_out[0].delta, 0);
     }
 
+
+    // ------------------------------------------------------------------
+    // proportionalStep calculation (P0-3)
+    // ------------------------------------------------------------------
+
+    #[test]
+    fn proportional_step_all_correct_7_of_7() {
+        // 7 correct answers in 7 questions with PYRAMID_STEP_COUNT=9
+        // proportional_step = round(7 * 9 / 7) = round(9) = 9
+        let score = 7 * 1000; // MAX_POINTS = 1000
+        let proportional_step_val = calculate_proportional_step(score, 7, 9);
+        assert_eq!(proportional_step_val, 9);
+    }
+
+    #[test]
+    fn proportional_step_half_correct_3_of_7() {
+        // 3 correct answers in 7 questions
+        // proportional_step = round(3 * 9 / 7) = round(3.857) = 4
+        let score = 3 * 1000; // MAX_POINTS = 1000
+        let proportional_step_val = calculate_proportional_step(score, 7, 9);
+        assert_eq!(proportional_step_val, 4);
+    }
+
+    #[test]
+    fn proportional_step_no_correct_0_of_7() {
+        // 0 correct answers in 7 questions
+        // proportional_step = round(0 * 9 / 7) = 0
+        let score = 0;
+        let proportional_step_val = calculate_proportional_step(score, 7, 9);
+        assert_eq!(proportional_step_val, 0);
+    }
+
+    #[test]
+    fn proportional_step_zero_questions() {
+        // 0 questions should yield step 0
+        let score = 5000;
+        let proportional_step_val = calculate_proportional_step(score, 0, 9);
+        assert_eq!(proportional_step_val, 0);
+    }
+
+    #[test]
+    fn proportional_step_monotonic_increasing() {
+        // Proportional step should be monotonically non-decreasing with score
+        let mut prev_step = -1;
+        for score in (0..=7000).step_by(1000) {
+            let current_step = calculate_proportional_step(score, 7, 9);
+            assert!(current_step >= prev_step, 
+                "step decreased: prev={}, current={}, score={}", 
+                prev_step, current_step, score);
+            prev_step = current_step;
+        }
+    }
+
+    #[test]
+    fn proportional_step_clamped_to_max() {
+        // Very high score should be clamped to step_count
+        let score = 1_000_000; // Artificially high
+        let proportional_step_val = calculate_proportional_step(score, 7, 9);
+        assert_eq!(proportional_step_val, 9);
+    }
+
+    #[test]
+    fn proportional_step_in_project_teams() {
+        // Verify proportional_step is set in project_teams output
+        let teams = vec![agg("rot", 7000, 1, 1, 7000, 7, 7)];
+        let out = project_teams(&teams, 7, true);
+        // 7 correct / 7 total * 9 = 9
+        assert_eq!(out[0].proportional_step, 9);
+    }
+
+    #[test]
+    fn proportional_step_with_partial_correct() {
+        // 3 correct in 7 question quiz
+        let teams = vec![agg("rot", 3000, 1, 1, 3000, 3, 3)];
+        let out = project_teams(&teams, 7, true);
+        // 3 * 9 / 7 ≈ 3.857, rounds to 4
+        assert_eq!(out[0].proportional_step, 4);
+    }
+
     // ------------------------------------------------------------------
     // player_status_for_reconnect (WP-1306/pyws-1)
     // ------------------------------------------------------------------
