@@ -36,11 +36,24 @@ export interface PyramidAssetDiagnostics {
 /** Vendor dancer-figure textures — loaded here, consumed by the climber wave (pyr-p5-d). */
 export interface PyramidFigureTextures {
   climberPose?: Texture
-  mayaClimberIdle?: Texture
-  mayaClimberClimb?: Texture
-  mayaClimberCelebrate?: Texture
   chiefDancer?: Texture
   rainDancer?: Texture
+  mayaClimberIdleRed?: Texture
+  mayaClimberIdleBlue?: Texture
+  mayaClimberIdleGreen?: Texture
+  mayaClimberIdleYellow?: Texture
+  mayaClimberClimbRed?: Texture
+  mayaClimberClimbBlue?: Texture
+  mayaClimberClimbGreen?: Texture
+  mayaClimberClimbYellow?: Texture
+  mayaClimberCelebrateRed?: Texture
+  mayaClimberCelebrateBlue?: Texture
+  mayaClimberCelebrateGreen?: Texture
+  mayaClimberCelebrateYellow?: Texture
+  mayaMaskRed?: Texture
+  mayaMaskBlue?: Texture
+  mayaMaskGreen?: Texture
+  mayaMaskYellow?: Texture
 }
 
 type PyramidAliasGroup = Partial<Record<PyramidSceneAssetAlias, Texture>>
@@ -250,6 +263,10 @@ export async function loadPyramidSceneAssets(): Promise<PyramidSceneLoadedAssets
       mayaClimberCelebrateBlue: texturesByAlias.maya_climber_celebrate_blue,
       mayaClimberCelebrateGreen: texturesByAlias.maya_climber_celebrate_green,
       mayaClimberCelebrateYellow: texturesByAlias.maya_climber_celebrate_yellow,
+      mayaMaskRed: texturesByAlias.maya_mask_red,
+      mayaMaskBlue: texturesByAlias.maya_mask_blue,
+      mayaMaskGreen: texturesByAlias.maya_mask_green,
+      mayaMaskYellow: texturesByAlias.maya_mask_yellow,
     },
     jungle: pickAliasGroup(texturesByAlias, (alias) =>
       alias.startsWith("jungle_"),

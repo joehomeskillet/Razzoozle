@@ -25,6 +25,7 @@ import {
   type CreatePyramidSceneOptions,
   type PyramidScene,
 } from "./rendering/PyramidScene"
+import type { ClimberFigureMode } from "./rendering/ClimberView"
 import {
   PYRAMID_LOGICAL_HEIGHT,
   PYRAMID_LOGICAL_WIDTH,
@@ -183,6 +184,13 @@ export interface AttachPyramidPixiOptions {
   assets?: PyramidSceneLoadedAssets
   /** Default true; false = rein prozedural (Preview/Tests). */
   loadAssets?: boolean
+  /**
+   * Climber figure render mode forwarded to createPyramidScene. Omitted
+   * defaults to 'sprite' (mayafig-3). Today this is set only by
+   * `pyramid-preview-main.ts` for visual acceptance; production callers
+   * that want a different mode pass it through their own attach options.
+   */
+  figureMode?: ClimberFigureMode
 }
 
 export interface AttachPyramidPixiResult {
@@ -352,6 +360,7 @@ export async function attachPyramidPixiApplication(
         assets,
         reducedMotion: prefersReducedMotion,
         quality: toAtmosphereQuality(options.quality),
+        figureMode: options.figureMode,
       })
     }
     scene.updateLayout(width, height)
