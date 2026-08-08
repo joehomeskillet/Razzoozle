@@ -100,21 +100,3 @@ export const SAFE_ZONE_CLIMBER_X_MAX = 0.75
 export const REDUCED_MOTION_BIRDS_STATIC_Y = 0.15
 export const REDUCED_MOTION_INSECTS_STATIC_Y = 0.40
 export const REDUCED_MOTION_RAPTORS_VISIBLE = true
-/** Insects (swarm cloud, canopy edge) — cohesion-driven, ink-tint, jittery bob. */
-export const INSECTS_COUNTS: QualityCounts = {
-  high: 16,
-  low: 8,
-  static: 0,
-}
-export const INSECTS_SPAWN_Y = 0.38
-export const INSECTS_SPAWN_Y_VARIANCE = 0.08
-export const INSECTS_SPAWN_X_MIN = 0.15
-export const INSECTS_SPAWN_X_MAX = 0.85
-export const INSECTS_DRIFT_SPEED = 18
-export const INSECTS_BOB_AMPLITUDE = 25
-export const INSECTS_BOB_FREQUENCY = 2.4
-export const INSECTS_COHESION_RADIUS = 40
-export const INSECTS_TINY_SIZE = 1.5
-export const INSECTS_SPAWN_DELAY_MIN = 600
-/** Safe-zone constraints (no repainting HUD/climbers/sun) */
-export const SAFE_ZONE_TOP_HUD_Y = 0.94

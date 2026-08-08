@@ -26,10 +26,10 @@ import { backdropLaneXForStep, backdropTerraceYForStep } from "../stepMath"
 import type { PyramidPalette } from "../pyramidPalette"
 import {
   BIRDS_COUNTS,
+  INSECTS_COUNTS,
   CLOUD_COUNTS,
   FALLING_LEAF_COUNTS,
   GLYPH_PULSE_COUNTS,
-  INSECTS_COUNTS,
   TORCH_GLOW_COUNTS,
 } from "./pyramid-atmosphere.constants"
 import { createBirdsController } from "./pyramid-birds.controller"
