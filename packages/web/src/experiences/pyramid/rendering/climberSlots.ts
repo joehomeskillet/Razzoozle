@@ -32,6 +32,7 @@ export interface ClimberSlot {
   setPose(pose: ClimberPose): void
   setPosition(x: number, y: number): void
   setMarkerVisible(on: boolean): void
+  setLastRatio(ratio: number | undefined): void
   destroy(): void
 }
 
@@ -95,6 +96,9 @@ export function createClimberSlots(
       },
       setMarkerVisible(on: boolean): void {
         view.setMarkerVisible(on)
+      },
+      setLastRatio(ratio: number | undefined): void {
+        view.setLastRatio(ratio)
       },
       destroy(): void {
         if (view.root.parent) view.root.removeFromParent()

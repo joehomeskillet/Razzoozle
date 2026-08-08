@@ -95,7 +95,7 @@ function demoTeams(teamCount: number, stepCount: number): PyramidTeamState[] {
     const score = Math.round(seededFraction(n * 7 + 3) * 10000)
     const answeredCount = Math.floor(seededFraction(n * 11 + 5) * (step + 1))
     const memberCount = 2 + (n % 3)
-    const lastRatio = n % 5 === 0 ? seededFraction(n * 13 + 7) : undefined
+    const lastRatio = n % 2 === 0 ? seededFraction(n * 13 + 7) : undefined
     return {
       teamId: `preview-team-${n}`,
       name: TEAM_NAMES[i % TEAM_NAMES.length],
