@@ -286,7 +286,6 @@ export function createPyramidScene(
       reaction.update(deltaMs)
       const slot = climberManager.get(teamId)
       if (slot) syncClimberTransform(slot, reaction)
-        slot.setLastRatio(team.lastRatio)
       if (reaction.consumeLanded() && !reducedMotion) {
         dustPool.burst(reaction.positionX(), reaction.positionY())
       }
