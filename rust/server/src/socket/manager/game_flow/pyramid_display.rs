@@ -380,7 +380,9 @@ mod tests {
             "expected negative step delta from failed stake, got {}",
             out[0].delta
         );
-        let outcome = out[0].confidence_result.expect("post-reveal surfaces outcome");
+        let outcome = out[0]
+            .confidence_result
+            .expect("post-reveal surfaces outcome");
         assert_eq!(outcome.level, PyramidConfidenceLevel::High);
         assert!(!outcome.correct);
         assert_eq!(outcome.delta, -250);
