@@ -22,10 +22,10 @@
  * below (pyrpol-6: previously derived from sprite crop metadata, which left
  * the base floating mid-figure instead of under the feet).
  *
- * Maya adornments (feathered headdress, gold accent, loincloth) enhance the
- * ceremonial look via palette channels (gold, jade, torch) — never team-tinted,
- * keeping the figure silhouette readable at 44px. Feathers fan above the head;
- * gold is a small accent; loincloth darkens the base team-tint below the torso.
+ * Maya adornments (feathered headdress, gold necklace, loincloth) enhance the
+ * ceremonial look via palette channels (jade, gold, stoneDeep) — never team-tinted,
+ * keeping the figure silhouette readable at 44px. Feathers are filled ellipses
+ * above the head; gold is a necklace band; loincloth uses earth/stone tone below torso.
  *
  * Pose switches are caller-driven (P3-C edge triggers); this view has no
  * state machine — `POSE_CONFIG` only supplies a rotation/scale/offset
@@ -74,20 +74,18 @@ const ARM_RADIUS = 2
 const ARM_TOP_Y = TORSO_TOP_Y + 2
 
 /**
- * Maya ornaments: feathered headdress, gold accent, loincloth.
- * Feathers fan above the head (palette jade/torch); gold is accent near ear;
- * loincloth sits below torso (darkened team-tint).
+ * Maya ornaments: feathered headdress (3 filled ellipses fanning above head),
+ * gold necklace (band between head and torso), loincloth (earth-tone trapezoid).
  */
-const FEATHER_COUNT = 4
-const FEATHER_HEIGHT = 8
-const FEATHER_WIDTH = 2.5
-const FEATHER_TOP_Y = HEAD_TOP_Y - 4
-const FEATHER_SPREAD = 11
+const FEATHER_COUNT = 3
+const FEATHER_RX = 2
+const FEATHER_RY = 5
+const FEATHER_TOP_Y = HEAD_TOP_Y - 3
+const FEATHER_SPREAD = 9
 
-const GOLD_WIDTH = 2.5
-const GOLD_HEIGHT = 3
-const GOLD_X_OFFSET = 8
-const GOLD_Y = HEAD_CENTER_Y - 2
+const NECKLACE_WIDTH = TORSO_WIDTH + 1
+const NECKLACE_HEIGHT = 2
+const NECKLACE_Y = HEAD_CENTER_Y + HEAD_R
 
 const SKIRT_WIDTH = 10
 const SKIRT_HEIGHT = 5
@@ -172,8 +170,8 @@ export interface ClimberViewOptions {
   ink: number
   /**
    * Optional pyramid palette for Maya ornament colors (feathers, gold, loincloth).
-   * If provided, `palette.gold`, `palette.jade`, `palette.torch` are used for
-   * adornments. If omitted, ornaments draw with ink (fallback, less colorful).
+   * If provided, uses jade/torch for feathers, gold for necklace, stoneDeep for skirt.
+   * If omitted, ornaments draw with ink (fallback, less colorful).
    */
   palette?: PyramidPalette
   /**
@@ -192,7 +190,7 @@ export class ClimberView {
   private readonly body: Graphics
   private readonly head: Graphics
   private readonly feathers: Graphics
-  private readonly gold: Graphics
+  private readonly necklace: Graphics
   private readonly skirt: Graphics
   private readonly label: Text
   private readonly symbol: Graphics
@@ -226,12 +224,12 @@ export class ClimberView {
     this.head.label = "climber-head"
     this.feathers = new Graphics()
     this.feathers.label = "climber-feathers"
-    this.gold = new Graphics()
-    this.gold.label = "climber-gold"
+    this.necklace = new Graphics()
+    this.necklace.label = "climber-necklace"
     this.skirt = new Graphics()
     this.skirt.label = "climber-skirt"
 
-    this.figure.addChild(this.feathers, this.body, this.head, this.skirt, this.gold)
+    this.figure.addChild(this.feathers, this.body, this.head, this.necklace, this.skirt)
 
     this.label = new Text({
       text: options.teamName,
@@ -313,7 +311,7 @@ export class ClimberView {
    * The figure — head, torso, two arms, two legs — as closed, team-tinted
    * shapes with a dark ink contour (Design §1). Feet sit exactly at y = 0,
    * the shared baseline the team base and shadow anchor below (pyrpol-6).
-   * Maya ornaments (feathers, gold, loincloth) drawn with palette channels.
+   * Maya ornaments (feathers, necklace, loincloth) drawn with palette channels.
    */
   private redrawFigure(): void {
     this.body.clear()
@@ -355,36 +353,37 @@ export class ClimberView {
   }
 
   /**
-   * Maya ornaments: feathered headdress (fan above head), gold accent (small
-   * rectangle), and loincloth (darkened trapezoid below torso). Uses palette
-   * channels (gold, jade, torch) if available; falls back to ink if not.
+   * Maya ornaments: feathered headdress (3 filled ellipses fanning above head),
+   * gold necklace (band between head and torso), and loincloth (earth-tone
+   * trapezoid below torso). Uses palette channels (jade, torch, gold, stoneDeep);
+   * falls back to ink if palette not provided.
    */
   private redrawMayaOrnaments(): void {
-    const ornamentColor = this.palette?.jade ?? this.ink
-    const goldColor = this.palette?.gold ?? this.ink
-    const torchColor = this.palette?.torch ?? this.ink
-
-    // Darken team-tint for loincloth via alpha blending effect (mixed with darker tone)
-    const skirtColor = this.darktenColor(this.teamTint)
+    const featherColor1 = this.palette?.jade ?? this.ink
+    const featherColor2 = this.palette?.torch ?? this.ink
+    const necklaceColor = this.palette?.gold ?? this.ink
+    const skirtColor = this.palette?.stoneDeep ?? this.ink
 
     this.feathers.clear()
-    this.gold.clear()
+    this.necklace.clear()
     this.skirt.clear()
 
-    // Draw feathers: fan above head with alternating colors
+    // Draw feathers: 3 filled ellipses fanning above head (alternating colors)
     const featherSpacing = FEATHER_SPREAD / (FEATHER_COUNT - 1)
     for (let i = 0; i < FEATHER_COUNT; i++) {
       const xOffset = (i - (FEATHER_COUNT - 1) / 2) * featherSpacing
-      const featherColor = i % 2 === 0 ? ornamentColor : torchColor
-      this.drawFeather(this.feathers, xOffset, FEATHER_TOP_Y, featherColor)
+      const featherColor = i % 2 === 0 ? featherColor1 : featherColor2
+      this.feathers.ellipse(xOffset, FEATHER_TOP_Y, FEATHER_RX, FEATHER_RY)
+      this.feathers.fill({ color: featherColor })
+      this.feathers.stroke({ color: this.ink, width: 1 })
     }
 
-    // Draw gold accent: small rectangle near ear
-    this.gold.rect(-GOLD_WIDTH / 2 + GOLD_X_OFFSET, GOLD_Y, GOLD_WIDTH, GOLD_HEIGHT)
-    this.gold.fill({ color: goldColor })
-    this.gold.stroke({ color: this.ink, width: 1 })
+    // Draw necklace: horizontal band between head and torso (full torso width)
+    this.necklace.rect(-NECKLACE_WIDTH / 2, NECKLACE_Y, NECKLACE_WIDTH, NECKLACE_HEIGHT)
+    this.necklace.fill({ color: necklaceColor })
+    this.necklace.stroke({ color: this.ink, width: 1 })
 
-    // Draw loincloth: trapezoid below torso
+    // Draw loincloth: trapezoid below torso (earth-tone, not team-tinted)
     const skirtLeftX = -SKIRT_WIDTH / 2
     const skirtRightX = SKIRT_WIDTH / 2
     const skirtBottomX = SKIRT_WIDTH / 3
@@ -396,31 +395,6 @@ export class ClimberView {
     ])
     this.skirt.fill({ color: skirtColor })
     this.skirt.stroke({ color: this.ink, width: 1 })
-  }
-
-  /**
-   * Draw a single feather as a thin triangle pointing up from the given position.
-   */
-  private drawFeather(graphics: Graphics, x: number, y: number, color: number): void {
-    graphics.poly([
-      x, y,
-      x - FEATHER_WIDTH / 2, y + FEATHER_HEIGHT,
-      x + FEATHER_WIDTH / 2, y + FEATHER_HEIGHT,
-    ])
-    graphics.fill({ color })
-    graphics.stroke({ color: this.ink, width: 1 })
-  }
-
-  /**
-   * Darken a color by reducing saturation/brightness (simulate shadow).
-   * Simplified approach: reduce each channel by ~25%, keeping proportions.
-   */
-  private darktenColor(color: number): number {
-    const r = (color >> 16) & 0xff
-    const g = (color >> 8) & 0xff
-    const b = color & 0xff
-    const darkened = Math.floor(r * 0.75) | (Math.floor(g * 0.75) << 8) | (Math.floor(b * 0.75) << 16)
-    return darkened
   }
 
   /**
