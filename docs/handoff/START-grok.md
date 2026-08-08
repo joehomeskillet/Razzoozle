@@ -66,6 +66,11 @@ Arbeitspakete exakt nach Vorgabe. Genau deshalb wird deine Arbeit gemerged.
 3. `docs/handoff/LESSONS-lanes.md` — R1–R17 sind Abnahmekriterien, keine
    Anekdoten.
 4. `docs/handoff/grok-goals.md` — die W1-Pakete (fehlt die Datei noch, gilt W0).
+5. `docs/handoff/grok-goals-2.md` — 43 weitere Pakete (Audio, Handy-UI,
+   Manager, bedingte Owner-Pakete, i18n, Politur-Programm P1–P3, Release).
+   **Achtung:** Der ⛔-Block am Anfang nennt zwei Owner-Blocker — Pakete, die
+   davon abhängen, nicht anfassen, bevor die Entscheidung fällt. Pakete mit
+   „Review: ausstehend" erst nach eigener Anker-Stichprobe (R18) bauen.
 
 ## Paket wählen (deterministisch, keine Kreativität)
 - Welle = die niedrigste mit offenen Paketen. **VORWÄRTS** durch deren Liste
