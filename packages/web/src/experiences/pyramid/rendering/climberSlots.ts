@@ -24,7 +24,8 @@ const TEAM_TINT_TOKENS = [
  */
 const TEAM_SYMBOL_GLYPHS = ["▲", "◆", "●", "■"] as const
 
-export type ClimberPose = "idle" | "ready" | "climb" | "rest" | "cheer" | "final"
+export type ClimberPose =
+  "idle" | "ready" | "climb" | "rest" | "cheer" | "final"
 
 export interface ClimberSlot {
   readonly teamId: string
@@ -110,7 +111,9 @@ export function createClimberSlots(
     }
   }
 
-  function reconcile(nextEntries: ReadonlyArray<{ teamId: string; name: string }>): void {
+  function reconcile(
+    nextEntries: ReadonlyArray<{ teamId: string; name: string }>,
+  ): void {
     const nextSlots: ClimberSlotInternal[] = []
     const nextTeamIds = new Set<string>()
 
@@ -121,7 +124,8 @@ export function createClimberSlots(
 
       const tint = resolveTeamTint(i)
       const symbol = resolveTeamSymbol(i)
-      const slot = slotsByTeam.get(teamId) ?? buildSlot(teamId, name, tint, symbol, i)
+      const slot =
+        slotsByTeam.get(teamId) ?? buildSlot(teamId, name, tint, symbol, i)
       slot.view.setLabel(name)
       slot.view.setTeamTint(tint)
       slot.view.setTeamSymbol(symbol)

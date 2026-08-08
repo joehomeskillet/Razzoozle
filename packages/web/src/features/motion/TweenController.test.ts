@@ -30,8 +30,8 @@ describe("createTween", () => {
 
     expect(onUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        rotation: expect.closeTo(0, 0.001),
-        scaleX: expect.closeTo(1, 0.001),
+        rotation: expect.closeTo(0, 3),
+        scaleX: expect.closeTo(1, 3),
       }),
     )
   })
@@ -54,8 +54,8 @@ describe("createTween", () => {
 
     expect(onUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        rotation: expect.closeTo(-0.1, 0.001),
-        scaleX: expect.closeTo(1.01, 0.001),
+        rotation: expect.closeTo(-0.1, 3),
+        scaleX: expect.closeTo(1.01, 3),
       }),
     )
   })
@@ -79,8 +79,8 @@ describe("createTween", () => {
 
     expect(onUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        rotation: expect.closeTo(-0.2, 0.001),
-        scaleX: expect.closeTo(1.02, 0.001),
+        rotation: expect.closeTo(-0.2, 3),
+        scaleX: expect.closeTo(1.02, 3),
       }),
     )
     expect(onComplete).toHaveBeenCalled()
@@ -106,7 +106,7 @@ describe("createTween", () => {
 
     expect(onUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        rotation: expect.closeTo(1, 0.001),
+        rotation: expect.closeTo(1, 3),
       }),
     )
     expect(onComplete).toHaveBeenCalledTimes(1)
@@ -131,7 +131,7 @@ describe("createTween", () => {
     // At t=0.5, easeOutQuad = 1 - (1 - 0.5)^2 = 1 - 0.25 = 0.75
     expect(onUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        rotation: expect.closeTo(0.75, 0.001),
+        rotation: expect.closeTo(0.75, 3),
       }),
     )
   })
@@ -154,7 +154,7 @@ describe("createTween", () => {
 
     expect(onUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        offsetY: expect.closeTo(5, 0.001),
+        offsetY: expect.closeTo(5, 3),
       }),
     )
   })
@@ -204,12 +204,12 @@ describe("TweenController", () => {
 
     expect(onUpdate1).toHaveBeenCalledWith(
       expect.objectContaining({
-        rotation: expect.closeTo(0.5, 0.001),
+        rotation: expect.closeTo(0.5, 3),
       }),
     )
     expect(onUpdate2).toHaveBeenCalledWith(
       expect.objectContaining({
-        scaleX: expect.closeTo(1.5, 0.001),
+        scaleX: expect.closeTo(1.5, 3),
       }),
     )
   })

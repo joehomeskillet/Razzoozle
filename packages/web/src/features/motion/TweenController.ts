@@ -1,3 +1,5 @@
+import { cubicBezier } from "motion"
+
 /**
  * TweenController — minimal, Pixi-Ticker-compatible tween infrastructure
  * for transform animations (rotation, scale, position). Per-frame updates
@@ -15,37 +17,6 @@
  */
 
 export type EasingFunction = (t: number) => number
-
-/** CSS-compatible cubic-bezier easing, solved by its x coordinate. */
-export function cubicBezier(
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-): EasingFunction {
-  const coordinate = (t: number, first: number, second: number): number => {
-    const inverse = 1 - t
-    return (
-      3 * inverse * inverse * t * first +
-      3 * inverse * t * t * second +
-      t * t * t
-    )
-  }
-
-  return (input: number): number => {
-    const x = Math.min(1, Math.max(0, input))
-    if (x === 0 || x === 1) return x
-    let low = 0
-    let high = 1
-    let parameter = x
-    for (let iteration = 0; iteration < 12; iteration += 1) {
-      parameter = (low + high) / 2
-      if (coordinate(parameter, x1, x2) < x) low = parameter
-      else high = parameter
-    }
-    return coordinate(parameter, y1, y2)
-  }
-}
 
 export const EASING = {
   linear: (t: number) => t,
