@@ -110,9 +110,25 @@ minimax-CLI antwortet nicht → einmal neu starten, dann BLOCKED und das Paket
 selbst bauen. agy antwortet nicht → Review beim Orchestrator anmelden,
 weiterbauen.
 
+## Übergabe-Stand (2026-08-08 ~01:30 — vier angefangene Pakete zum Übernehmen)
+
+Vier Pakete wurden vor der Übergabe kurz angearbeitet und dann gestoppt —
+die Worktrees existieren, die Arbeit gehört jetzt dir (Zustand IMMER erst
+selbst prüfen: `git log main..<branch>` + `git status` im Worktree):
+
+| Paket | Worktree | Stand beim Stopp |
+|---|---|---|
+| `dsgw-1` | `.claude/worktrees/dsgw-1` | 1 Commit, sauber — vermutlich fast fertig, Gates + Report fehlen |
+| `flbrm-1` | `.claude/worktrees/flbrm-1` | 2 Commits, sauber — Gates + Report fehlen |
+| `flbs-1` | `.claude/worktrees/flbs-1` | 0 Commits — praktisch frisch, komplett bauen |
+| `ig-i18n-1` | `.claude/worktrees/ig-i18n-1` | 1 Commit + 12 uncommittete Dateien — Diff KRITISCH prüfen (Locale-Sync-Output?), dann committen oder verwerfen |
+
+Diese vier zählen als W-Sofort (vor W0): sie sind die ersten Bautrupp-Aufträge.
+
 ## Jetzt
-Nimm Bestand auf (Schritt 1), starte sofort die ersten 3–5 Bautrupps
-(Schritt 2) und melde in einer Zeile, welche Pakete bei wem in Arbeit sind.
+Nimm Bestand auf (Schritt 1) — beginnend mit den vier Übergabe-Paketen oben —
+starte sofort die ersten 3–5 Bautrupps (Schritt 2) und melde in einer Zeile,
+welche Pakete bei wem in Arbeit sind.
 
 ---
 
