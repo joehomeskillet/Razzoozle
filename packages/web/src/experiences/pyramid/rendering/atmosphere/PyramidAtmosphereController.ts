@@ -90,7 +90,8 @@ const GLYPH_PULSE_MIN = 0.55
 const GLYPH_PULSE_MAX = 1.0
 const DEFAULT_SEED = 0x7a5d3c
 
-const clampDelta = (ms: number): number => Math.min(DELTA_CLAMP, Math.max(0, ms))
+const clampDelta = (ms: number): number =>
+  Math.min(DELTA_CLAMP, Math.max(0, ms))
 const destroyGraphics = (nodes: ReadonlyArray<Graphics>): void => {
   for (const n of nodes) {
     if (n.parent) n.parent.removeChild(n)
@@ -162,11 +163,16 @@ function createLeavesController(opts: {
       for (let i = 0; i < pool.slots.length; i += 1) {
         const slot = pool.slots[i]!
         const sprite = sprites[i]!
-        const newX = sprite.x + ((slot.data.speedX ?? 0) + sample.dirX * 18) * dt
-        sprite.x = newX > STAGE.width + 20 ? -20 : newX < -20 ? STAGE.width + 20 : newX
+        const newX =
+          sprite.x + ((slot.data.speedX ?? 0) + sample.dirX * 18) * dt
+        sprite.x =
+          newX > STAGE.width + 20 ? -20 : newX < -20 ? STAGE.width + 20 : newX
         sprite.y =
           baseYs[i]! +
-          Math.sin(elapsedMs * 0.001 * LEAF_VBOB_HZ * Math.PI * 2 + (slot.data.vBobPhase ?? 0)) *
+          Math.sin(
+            elapsedMs * 0.001 * LEAF_VBOB_HZ * Math.PI * 2 +
+              (slot.data.vBobPhase ?? 0),
+          ) *
             (slot.data.vBobAmp ?? LEAF_VBOB_AMP)
       }
     },
@@ -212,7 +218,10 @@ function backdropTorchAnchors(
 ): ReadonlyArray<{ x: number; y: number }> {
   const out: Array<{ x: number; y: number }> = []
   for (let i = 0; i < count; i += 1) {
-    const step = count === 1 ? Math.round(stepCount / 2) : Math.round((i / (count - 1)) * stepCount)
+    const step =
+      count === 1
+        ? Math.round(stepCount / 2)
+        : Math.round((i / (count - 1)) * stepCount)
     out.push({
       x: backdropLaneXForStep(step, stepCount, i % 2, 2),
       y: backdropTerraceYForStep(step, stepCount),
@@ -241,8 +250,14 @@ function createTorchController(opts: {
       slot.active = true
       slot.data.lifeT = opts.random.range(0, TORCH_SPARK_LIFE)
       slot.data.phase = opts.random.range(0, Math.PI * 2)
-      slot.data.sizeMul = opts.random.range(TORCH_SPARK_SIZE_MIN, TORCH_SPARK_SIZE_MAX)
-      slot.data.speedMul = opts.random.range(TORCH_SPARK_SPEED_MIN, TORCH_SPARK_SPEED_MAX)
+      slot.data.sizeMul = opts.random.range(
+        TORCH_SPARK_SIZE_MIN,
+        TORCH_SPARK_SIZE_MAX,
+      )
+      slot.data.speedMul = opts.random.range(
+        TORCH_SPARK_SPEED_MIN,
+        TORCH_SPARK_SPEED_MAX,
+      )
     },
   })
   const glows: Graphics[] = []
@@ -285,7 +300,12 @@ function createTorchController(opts: {
       .ellipse(0, 0, TORCH_SPARK_RX, TORCH_SPARK_RY)
       .fill({ color: opts.palette.gold, alpha: TORCH_SPARK_BODY_ALPHA })
     spark
-      .ellipse(0, 0, TORCH_SPARK_RX * TORCH_SPARK_CORE_SCALE, TORCH_SPARK_RY * TORCH_SPARK_CORE_SCALE)
+      .ellipse(
+        0,
+        0,
+        TORCH_SPARK_RX * TORCH_SPARK_CORE_SCALE,
+        TORCH_SPARK_RY * TORCH_SPARK_CORE_SCALE,
+      )
       .fill({ color: opts.palette.sun, alpha: TORCH_SPARK_CORE_ALPHA })
     spark.position.set(anchor.x, anchor.y - 8)
     spark.visible = false
@@ -303,18 +323,28 @@ function createTorchController(opts: {
         const slot = pool.slots[i]!
         const glow = glows[i]!
         const spark = sparks[i]!
-        const pulse = 0.5 + 0.5 * Math.sin(elapsedMs * 0.001 * TORCH_PULSE_HZ * Math.PI * 2 + (slot.data.phase ?? 0))
+        const pulse =
+          0.5 +
+          0.5 *
+            Math.sin(
+              elapsedMs * 0.001 * TORCH_PULSE_HZ * Math.PI * 2 +
+                (slot.data.phase ?? 0),
+            )
         glow.alpha = TORCH_PULSE_MIN + (1 - TORCH_PULSE_MIN) * pulse
         const lifeT = (slot.data.lifeT ?? 0) + dt
         const reset = lifeT >= TORCH_SPARK_LIFE
         slot.data.lifeT = reset ? 0 : lifeT
         const tNorm = reset ? 0 : lifeT / TORCH_SPARK_LIFE
         const sway =
-          Math.sin((slot.data.phase ?? 0) + tNorm * Math.PI * 2) * TORCH_SPARK_SWAY * tNorm
+          Math.sin((slot.data.phase ?? 0) + tNorm * Math.PI * 2) *
+          TORCH_SPARK_SWAY *
+          tNorm
         const speedMul = slot.data.speedMul ?? 1
         spark.position.set(
           glow.position.x + sway,
-          glow.position.y - 8 - TORCH_SPARK_RISE * tNorm * TORCH_SPARK_LIFE * speedMul,
+          glow.position.y -
+            8 -
+            TORCH_SPARK_RISE * tNorm * TORCH_SPARK_LIFE * speedMul,
         )
         // Cooling: the ember shrinks, and its vertical stretch relaxes as the
         // climb slows — a young spark is a streak, a spent one is a speck.
@@ -322,7 +352,10 @@ function createTorchController(opts: {
         // marching in lockstep (R4: render change must be visible).
         const sizeMul = slot.data.sizeMul ?? 1
         const size = (1 - (1 - TORCH_SPARK_SHRINK) * tNorm) * sizeMul
-        spark.scale.set(size, size * (1 + (TORCH_SPARK_STRETCH - 1) * (1 - tNorm)))
+        spark.scale.set(
+          size,
+          size * (1 + (TORCH_SPARK_STRETCH - 1) * (1 - tNorm)),
+        )
         const envelope =
           tNorm < TORCH_SPARK_FLARE_T
             ? tNorm / TORCH_SPARK_FLARE_T
@@ -375,7 +408,9 @@ function createCloudController(opts: {
     const h = slot.data.height ?? 50
     const cloud = new Graphics()
     cloud.label = `pyramid-cloud-${i}`
-    cloud.ellipse(0, 0, w / 2, h / 2).fill({ color: opts.palette.skyHorizon, alpha: CLOUD_ALPHA })
+    cloud
+      .ellipse(0, 0, w / 2, h / 2)
+      .fill({ color: opts.palette.skyHorizon, alpha: CLOUD_ALPHA })
     cloud.stroke({ color: opts.palette.ink, width: 1, alpha: 0.3 })
     cloud.position.set(slot.x, slot.y)
     opts.container.addChild(cloud)
@@ -395,7 +430,11 @@ function createCloudController(opts: {
         cloud.x = newX > STAGE.width + 200 ? -200 : newX
         cloud.y =
           (slot.y ?? 0) +
-          Math.sin(elapsedMs * 0.001 * CLOUD_BOB_HZ * Math.PI * 2 + (slot.data.phase ?? 0)) * 6
+          Math.sin(
+            elapsedMs * 0.001 * CLOUD_BOB_HZ * Math.PI * 2 +
+              (slot.data.phase ?? 0),
+          ) *
+            6
       }
     },
     destroy() {
@@ -418,7 +457,10 @@ function createGlyphPulseController(opts: {
 }): AtmosphereController {
   const baseAlphas: number[] = []
   const phases: number[] = []
-  const targets = Math.min(opts.container.children.length, GLYPH_PULSE_COUNTS[opts.quality])
+  const targets = Math.min(
+    opts.container.children.length,
+    GLYPH_PULSE_COUNTS[opts.quality],
+  )
   for (let i = 0; i < targets; i += 1) {
     baseAlphas.push(opts.container.children[i]!.alpha)
     phases.push(opts.random.range(0, Math.PI * 2))
@@ -433,9 +475,15 @@ function createGlyphPulseController(opts: {
       const children = opts.container.children
       const n = Math.min(baseAlphas.length, children.length)
       for (let i = 0; i < n; i += 1) {
-        const mod = 0.5 + 0.5 * Math.sin(elapsedMs * 0.001 * GLYPH_PULSE_HZ * Math.PI * 2 + phases[i]!)
+        const mod =
+          0.5 +
+          0.5 *
+            Math.sin(
+              elapsedMs * 0.001 * GLYPH_PULSE_HZ * Math.PI * 2 + phases[i]!,
+            )
         children[i]!.alpha =
-          baseAlphas[i]! * (GLYPH_PULSE_MIN + (GLYPH_PULSE_MAX - GLYPH_PULSE_MIN) * mod)
+          baseAlphas[i]! *
+          (GLYPH_PULSE_MIN + (GLYPH_PULSE_MAX - GLYPH_PULSE_MIN) * mod)
       }
     },
     destroy() {
@@ -466,8 +514,8 @@ export interface BoundPyramidAtmosphere extends ExperienceAtmosphere {
 function noopFacade(): BoundPyramidAtmosphere {
   const noop = createNoopAtmosphere()
   return {
-    update: noop.update,
-    destroy: noop.destroy,
+    update: (deltaMs) => noop.update(deltaMs),
+    destroy: () => noop.destroy(),
     getLeafCount: () => 0,
     getTorchCount: () => 0,
     getCloudCount: () => 0,
@@ -493,8 +541,15 @@ export function createPyramidAtmosphere(
   }
   const stepCount = options.stepCount ?? 9
 
-  const leaves = createLeavesController({ ...shared, container: options.jungleForeground })
-  const torch = createTorchController({ ...shared, container: options.pyramid, stepCount })
+  const leaves = createLeavesController({
+    ...shared,
+    container: options.jungleForeground,
+  })
+  const torch = createTorchController({
+    ...shared,
+    container: options.pyramid,
+    stepCount,
+  })
   const clouds = createCloudController({ ...shared, container: options.sky })
   const glyphs = createGlyphPulseController({
     container: options.glyphDecor,
@@ -504,7 +559,10 @@ export function createPyramidAtmosphere(
   })
   const birds = createBirdsController({ ...shared, container: options.sky })
   const insects = createInsectsController({ ...shared, container: options.sky })
-  const ground = createGroundController({ ...shared, container: options.jungleForeground })
+  const ground = createGroundController({
+    ...shared,
+    container: options.jungleForeground,
+  })
 
   let destroyed = false
   function update(deltaMs: number): void {
