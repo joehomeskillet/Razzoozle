@@ -18,11 +18,13 @@ fn emit_denied(socket: &SocketRef, reason_key: &str) {
     socket.emit(constants::game::ERROR_MESSAGE, reason_key).ok();
 }
 
-/// Registers `player:selectConfidence` — pyramid confidence wager after the
-/// regular answer is revealed (gate: `GamePhase::ShowResult` only).
+/// Registers `player:selectConfidence` — pyramid confidence wager during
+/// answer lock-in (gate: `GamePhase::SelectAnswer` only).
 ///
-/// Votes are stored until the result dwell ends; resolution is applied once
-/// via [`crate::socket::manager::game_flow::pyramid_confidence::resolve_pyramid_confidence`]
+/// The player UI mounts on SELECT_ANSWER after the regular answer is locked
+/// (see `PyramidConfidenceSelector` + `Answers.tsx`). Votes are stored until
+/// the result dwell ends; resolution is applied once via
+/// [`crate::socket::manager::game_flow::pyramid_confidence::resolve_pyramid_confidence`]
 /// so the stake lands before the climb re-projects (scene-quality §7.2).
 pub(super) fn register_select_confidence(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::player::SELECT_CONFIDENCE, {
@@ -87,7 +89,9 @@ async fn handle_select_confidence(
         return;
     }
 
-    if game.engine.phase != GamePhase::ShowResult {
+    // Wager is cast before reveal (client mounts on SELECT_ANSWER).
+    // ShowResult is post-reveal — votes there would race resolve and be dropped.
+    if game.engine.phase != GamePhase::SelectAnswer {
         tracing::warn!(
             "selectConfidence denied: invalid phase {:?} (game={}, client_id={})",
             game.engine.phase,

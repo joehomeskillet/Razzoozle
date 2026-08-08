@@ -353,6 +353,51 @@ mod tests {
         assert_eq!(out[0].last_ratio, Some(0.0));
     }
 
+    /// WP conf-1: failed high-stakes wager can pull step down (negative delta)
+    /// and surfaces `confidence_result` only in the post-reveal window.
+    #[test]
+    fn confidence_wager_can_drive_negative_delta_post_reveal() {
+        use razzoozle_protocol::experience::PyramidConfidenceOutcome;
+        use razzoozle_protocol::player::PyramidConfidenceLevel;
+
+        // Quiz score fixed; confidence balance just took a −750 hit.
+        // With 1 member / 1 scored Q / MAX_POINTS 1000:
+        //   climb 1000 → step 9; old climb 1750 would clamp to 9 as well
+        // so force a mid-range case: score 0, confidence −750 → step 0;
+        // old confidence 0 → still 0. Use score that moves with the stake.
+        // score 500 + conf −250 = 250 → raw 0.25 → step ~2
+        // old: score 500 + conf 0 = 500 → raw 0.5 → step ~5 → delta negative.
+        let mut team = agg("rot", 500, 1, 1, 0, 0, 1);
+        team.confidence_points = -250;
+        team.confidence_result = Some(PyramidConfidenceOutcome {
+            level: PyramidConfidenceLevel::High,
+            correct: false,
+            delta: -250,
+        });
+        let out = project_teams(&[team], 1, true);
+        assert!(
+            out[0].delta < 0,
+            "expected negative step delta from failed stake, got {}",
+            out[0].delta
+        );
+        let outcome = out[0].confidence_result.expect("post-reveal surfaces outcome");
+        assert_eq!(outcome.level, PyramidConfidenceLevel::High);
+        assert!(!outcome.correct);
+        assert_eq!(outcome.delta, -250);
+
+        // Pre-reveal must not leak a half-applied wager.
+        let mut pre = agg("rot", 500, 1, 1, 0, 0, 1);
+        pre.confidence_points = -250;
+        pre.confidence_result = Some(PyramidConfidenceOutcome {
+            level: PyramidConfidenceLevel::High,
+            correct: false,
+            delta: -250,
+        });
+        let pre_out = project_teams(&[pre], 1, false);
+        assert_eq!(pre_out[0].confidence_result, None);
+        assert_eq!(pre_out[0].delta, 0);
+    }
+
     // ------------------------------------------------------------------
     // player_status_for_reconnect (WP-1306/pyws-1)
     // ------------------------------------------------------------------
