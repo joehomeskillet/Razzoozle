@@ -43,7 +43,9 @@
       "acidRain": "Prossima crescita −1"
     },
     "plantCard": {
-      "effectsSummary": "Effetti attivi: {{effects}}"
+      "effectsSummary": "Effetti attivi: {{effects}}",
+      "ariaLabel": "Team {{name}} — Fase {{stage}} di {{target}}, punti sole {{percent}} percento",
+      "progressAria": "Crescita {{stage}} di {{target}}, punti sole {{percent}} percento"
     },
     "season": {
       "name": {
@@ -78,5 +80,15 @@
       "ratioAria": "Percentuale di successo dell'ultimo turno {{ratioPercent}} percento",
       "streakAria": "Serie attiva — bonus sulla prossima risposta"
     }
+  },
+  "deepSeaPresenter": {
+    "fishCard": {
+      "ariaLabel": "Pesce {{name}} — Rango {{rank}}, {{score}} punti, Progresso {{progress}}%"
+    }
+  },
+  "display": {
+    "deepSeaTrenchScene": "Scena della fossa oceanica",
+    "pyramidClimbScene": "Scena di scalata della piramide",
+    "flowerBattleGardenScene": "Scena del giardino battaglia di fiori"
   }
 }

@@ -549,5 +549,11 @@
     "srSummary": "Équipe {{teamName}}. Étape {{step}} sur {{maxStep}}, rang {{rank}}.",
     "srSummaryNeutral": "Étape {{step}} sur {{maxStep}}, rang {{rank}}.",
     "stufenLabel": "Étape"
+  },
+  "deepsea": {
+    "playerStatus": {
+      "unknownPlayer": "Poisson Inconnu",
+      "srSummary": "{{name}}: {{progressPercent}}% progrès, rang {{rank}}, {{score}} points."
+    }
   }
 }

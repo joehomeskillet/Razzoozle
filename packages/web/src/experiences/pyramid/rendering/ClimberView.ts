@@ -1,6 +1,6 @@
 /**
  * ClimberView — climber figure ensemble with team marker (pyr-p5-d / Contract
- * §7; redrawn pyrpol-6 as a vector cartoon figure).
+ * §7; redrawn pyrpol-6 as a vector cartoon figure; mayafig-3 sprite option).
  *
  * The vendor sheets (`figur_*` sprites) draw a Maya ceremonial figure with
  * fine garment ornament, feathers and jewelry — detail that was authored for
@@ -11,7 +11,13 @@
  * contour, matching the flat-cartoon idiom of the backdrop (Design §1: flat
  * fills, dark edge contour, no gradients, no pixel art). `sheets` stays on
  * `ClimberViewOptions` for source compatibility with `climberSlots.ts`'s
- * asset-loader plumbing but is no longer consulted for rendering.
+ * asset-loader plumbing.
+ *
+ * MAYAFIG-3: Vorgefärbte Maya-Sprite-Varianten (12 Team-Colored Assets)
+ * ersetzen Tint-Multiplikation. ClimberView wählt die Textur nach Pose +
+ * teamIndex (0-3 = red/blue/green/yellow) und rendert ohne sprite.tint
+ * (0xFFFFFF). Festfarben (Kopfschmuck) bleiben unangetastet. Falls keine
+ * Sprites verfügbar, Fallback auf Vektor-Rendering.
  *
  * Team affiliation also gets a small, deliberately understated colored base
  * ellipse at the figure's feet (never a caller-resolved `--team-*` color, but
@@ -22,16 +28,23 @@
  * below (pyrpol-6: previously derived from sprite crop metadata, which left
  * the base floating mid-figure instead of under the feet).
  *
+ * Maya adornments (feathered headdress, gold necklace, loincloth) enhance the
+ * ceremonial look via palette channels (jade, gold, stoneDeep) — never team-tinted,
+ * keeping the figure silhouette readable at 44px. Feathers are filled ellipses
+ * above the head; gold is a necklace band; loincloth uses earth/stone tone below torso.
+ *
  * Pose switches are caller-driven (P3-C edge triggers); this view has no
  * state machine — `POSE_CONFIG` only supplies a rotation/scale/offset
  * transform applied to the whole figure container.
  */
 
-import { Container, Graphics, Text } from "pixi.js"
+import { Container, Graphics, Sprite, Text } from "pixi.js"
 import type { TextStyleOptions, Texture } from "pixi.js"
 
 import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
+import { getMayaSpriteAlias } from "../assets/climber-figure-aliases"
 import type { ClimberPose } from "./climberSlots"
+import type { PyramidPalette } from "./pyramidPalette"
 
 /** On-screen figure height, head top to feet baseline (Design §5). */
 const FIGURE_DISPLAY_HEIGHT = 44
@@ -68,11 +81,35 @@ const ARM_RADIUS = 2
 const ARM_TOP_Y = TORSO_TOP_Y + 2
 
 /**
+ * Maya ornaments: feathered headdress (3 filled ellipses fanning above head),
+ * gold necklace (band between head and torso), loincloth (earth-tone trapezoid).
+ */
+const FEATHER_COUNT = 3
+const FEATHER_RX = 2
+const FEATHER_RY = 5
+const FEATHER_TOP_Y = HEAD_TOP_Y - 3
+const FEATHER_SPREAD = 9
+
+const NECKLACE_WIDTH = TORSO_WIDTH + 1
+const NECKLACE_HEIGHT = 2
+const NECKLACE_Y = HEAD_CENTER_Y + HEAD_R
+
+const SKIRT_WIDTH = 10
+const SKIRT_HEIGHT = 5
+const SKIRT_TOP_Y = TORSO_BOTTOM_Y + 1
+
+/**
+ * Ornament height clearance for label positioning — feathers extend
+ * above the head and need clearance from the label.
+ */
+const ORNAMENT_HEIGHT = 10
+
+/**
  * Label/symbol/marker vertical stack, anchored off the figure height — the
  * figure is the primary element, these are secondary and must clear its top
  * without overlapping each other (pyrpol-2 follow-up).
  */
-const LABEL_Y = -(FIGURE_DISPLAY_HEIGHT + 6)
+const LABEL_Y = -(FIGURE_DISPLAY_HEIGHT + 6 + ORNAMENT_HEIGHT)
 const LABEL_BLOCK_HEIGHT = 18
 const SYMBOL_GAP = 4
 const SYMBOL_Y = LABEL_Y - LABEL_BLOCK_HEIGHT - SYMBOL_GAP
@@ -109,6 +146,13 @@ const SYMBOL_GLYPH_SHAPE: Record<string, number> = {
   "■": 3,
 }
 
+/**
+ * Sprite display scale: input 88px (2× DPR), display 44px.
+ * Note: sprites are now sized directly via sprite.height = FIGURE_DISPLAY_HEIGHT
+ * instead of scale factor, for precise baseline alignment (anchor.set(0.5, 1), y=0).
+ */
+const SPRITE_DISPLAY_SCALE = 0.5
+
 type PoseConfig = {
   rotation: number
   scaleX: number
@@ -139,11 +183,24 @@ export interface ClimberViewOptions {
   /** `--pyramid-ink` / palette.ink for strokes + label. */
   ink: number
   /**
-   * Retained for source compatibility with `climberSlots.ts`'s asset-loader
-   * plumbing. The figure is drawn as vector shapes (pyrpol-6), so this is
-   * accepted but no longer consulted for rendering.
+   * Optional pyramid palette for Maya ornament colors (feathers, gold, loincloth).
+   * If provided, uses jade/torch for feathers, gold for necklace, stoneDeep for skirt.
+   * If omitted, ornaments draw with ink (fallback, less colorful).
+   */
+  palette?: PyramidPalette
+  /**
+   * Optional sprite textures for the maya climber. If provided and the
+   * current pose maps to a sprite (based on teamIndex), the pre-tinted team
+   * sprite renders without tint; otherwise the figure draws as vector shapes
+   * (pyrpol-6 + mayafig-1 ornaments). Sprite and vector rendering are
+   * mutually exclusive per pose (R11).
    */
   sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>
+  /**
+   * Team index (0-3 = red/blue/green/yellow) for maya sprite variant selection.
+   * If undefined, vector rendering is used as fallback.
+   */
+  teamIndex?: number
 }
 
 export class ClimberView {
@@ -153,18 +210,27 @@ export class ClimberView {
   private readonly figure: Container
   private readonly body: Graphics
   private readonly head: Graphics
+  private readonly feathers: Graphics
+  private readonly necklace: Graphics
+  private readonly skirt: Graphics
   private readonly label: Text
   private readonly symbol: Graphics
   private readonly marker: Graphics
   private pose: ClimberPose = "idle"
   private teamTint: number
   private readonly ink: number
+  private readonly palette?: PyramidPalette
   private symbolGlyph: string
+  private readonly sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>
+  private readonly teamIndex?: number
 
   constructor(options: ClimberViewOptions) {
     this.teamTint = options.teamTint
     this.ink = options.ink
+    this.palette = options.palette
     this.symbolGlyph = options.teamSymbol
+    this.sheets = options.sheets
+    this.teamIndex = options.teamIndex
 
     this.root = new Container()
     this.root.label = "climber-view"
@@ -181,7 +247,14 @@ export class ClimberView {
     this.body.label = "climber-body"
     this.head = new Graphics()
     this.head.label = "climber-head"
-    this.figure.addChild(this.body, this.head)
+    this.feathers = new Graphics()
+    this.feathers.label = "climber-feathers"
+    this.necklace = new Graphics()
+    this.necklace.label = "climber-necklace"
+    this.skirt = new Graphics()
+    this.skirt.label = "climber-skirt"
+
+    this.figure.addChild(this.feathers, this.body, this.head, this.necklace, this.skirt)
 
     this.label = new Text({
       text: options.teamName,
@@ -260,45 +333,152 @@ export class ClimberView {
   }
 
   /**
-   * The figure — head, torso, two arms, two legs — as closed, team-tinted
-   * shapes with a dark ink contour (Design §1). Feet sit exactly at y = 0,
-   * the shared baseline the team base and shadow anchor below (pyrpol-6).
+   * Get maya sprite texture for current pose + team (vorgefärbte Variante).
+   * Returns null if no sprite is available; fallback is vector rendering.
+   */
+  private getMayaSpriteTexture(): Texture | null {
+    if (!this.sheets || this.teamIndex === undefined) return null
+
+    const alias = getMayaSpriteAlias(this.pose, this.teamIndex)
+    if (!alias) return null
+
+    const texture = this.sheets[alias]
+    return texture ?? null
+  }
+
+  /**
+   * Render the figure — as a pre-colored team sprite when one exists for this
+   * pose + team (no tint, 0xFFFFFF — R11: mutually exclusive with vector), or
+   * as closed team-tinted vector shapes with a dark ink contour and Maya
+   * ornaments (feathers, necklace, loincloth) drawn from palette channels
+   * (pyrpol-6 + mayafig-1). Feet sit exactly at y = 0, the shared baseline
+   * the team base and shadow anchor below.
    */
   private redrawFigure(): void {
+    // Try to get sprite texture for current pose + team
+    const spriteTexture = this.getMayaSpriteTexture()
+
+    // Clear vector rendering graphics
     this.body.clear()
-    this.body.roundRect(-TORSO_WIDTH / 2, TORSO_TOP_Y, TORSO_WIDTH, TORSO_HEIGHT, TORSO_RADIUS)
-    this.body.fill({ color: this.teamTint })
-    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
-
-    this.body.roundRect(-(LEG_GAP / 2 + LEG_WIDTH), LEG_TOP_Y, LEG_WIDTH, LEG_HEIGHT, LEG_RADIUS)
-    this.body.fill({ color: this.teamTint })
-    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
-    this.body.roundRect(LEG_GAP / 2, LEG_TOP_Y, LEG_WIDTH, LEG_HEIGHT, LEG_RADIUS)
-    this.body.fill({ color: this.teamTint })
-    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
-
-    this.body.roundRect(
-      -(TORSO_WIDTH / 2 + ARM_WIDTH),
-      ARM_TOP_Y,
-      ARM_WIDTH,
-      ARM_HEIGHT,
-      ARM_RADIUS,
-    )
-    this.body.fill({ color: this.teamTint })
-    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
-    this.body.roundRect(TORSO_WIDTH / 2, ARM_TOP_Y, ARM_WIDTH, ARM_HEIGHT, ARM_RADIUS)
-    this.body.fill({ color: this.teamTint })
-    this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
-
     this.head.clear()
-    this.head.circle(0, HEAD_CENTER_Y, HEAD_R)
-    this.head.fill({ color: this.teamTint })
-    this.head.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+
+    if (spriteTexture) {
+      // SPRITE RENDERING PATH: pre-colored team variant, no tint (R11 — mutually exclusive)
+      const existingSprite = this.figure.children.find((c) => c instanceof Sprite) as Sprite | undefined
+      if (existingSprite && existingSprite.texture === spriteTexture) {
+        // Sprite already exists with correct texture; ensure sizing + tint
+        existingSprite.height = FIGURE_DISPLAY_HEIGHT
+        existingSprite.scale.x = existingSprite.scale.y
+        existingSprite.tint = 0xffffff
+      } else {
+        // Create new sprite
+        if (existingSprite) {
+          this.figure.removeChild(existingSprite)
+          existingSprite.destroy()
+        }
+
+        const newSprite = new Sprite(spriteTexture)
+        newSprite.label = "climber-sprite"
+        // Scale to match vector figure height (88px → 44px display)
+        newSprite.height = FIGURE_DISPLAY_HEIGHT
+        newSprite.scale.x = newSprite.scale.y // Maintain aspect ratio
+        // Anchor at feet (0.5 = centered x, 1 = bottom y = feet on baseline)
+        newSprite.anchor.set(0.5, 1)
+        // Feet sit at y = 0, shared baseline with team base + shadow
+        newSprite.position.set(0, 0)
+        newSprite.tint = 0xffffff // No tint — pre-colored variant
+        this.figure.addChild(newSprite)
+      }
+    } else {
+      // VECTOR RENDERING PATH: team-tinted shapes (pyrpol-6 fallback; R11 — mutually exclusive)
+      // Ensure no sprite is in the container
+      const existingSprite = this.figure.children.find((c) => c instanceof Sprite)
+      if (existingSprite) {
+        this.figure.removeChild(existingSprite)
+        existingSprite.destroy()
+      }
+
+      // Re-draw vector shapes (original pyrpol-6 code)
+      this.body.roundRect(-TORSO_WIDTH / 2, TORSO_TOP_Y, TORSO_WIDTH, TORSO_HEIGHT, TORSO_RADIUS)
+      this.body.fill({ color: this.teamTint })
+      this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+
+      this.body.roundRect(-(LEG_GAP / 2 + LEG_WIDTH), LEG_TOP_Y, LEG_WIDTH, LEG_HEIGHT, LEG_RADIUS)
+      this.body.fill({ color: this.teamTint })
+      this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+      this.body.roundRect(LEG_GAP / 2, LEG_TOP_Y, LEG_WIDTH, LEG_HEIGHT, LEG_RADIUS)
+      this.body.fill({ color: this.teamTint })
+      this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+
+      this.body.roundRect(
+        -(TORSO_WIDTH / 2 + ARM_WIDTH),
+        ARM_TOP_Y,
+        ARM_WIDTH,
+        ARM_HEIGHT,
+        ARM_RADIUS,
+      )
+      this.body.fill({ color: this.teamTint })
+      this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+      this.body.roundRect(TORSO_WIDTH / 2, ARM_TOP_Y, ARM_WIDTH, ARM_HEIGHT, ARM_RADIUS)
+      this.body.fill({ color: this.teamTint })
+      this.body.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+
+      this.head.circle(0, HEAD_CENTER_Y, HEAD_R)
+      this.head.fill({ color: this.teamTint })
+      this.head.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+    }
+
+    this.redrawMayaOrnaments()
 
     this.marker.clear()
     this.marker.circle(0, MARKER_OFFSET_Y, MARKER_R)
     this.marker.fill({ color: this.ink, alpha: 0.2 })
     this.marker.stroke({ color: this.teamTint, width: 2.5 })
+  }
+
+  /**
+   * Maya ornaments: feathered headdress (3 filled ellipses fanning above head),
+   * gold necklace (band between head and torso), and loincloth (earth-tone
+   * trapezoid below torso). Uses palette channels (jade, torch, gold, stoneDeep);
+   * falls back to ink if palette not provided.
+   */
+  private redrawMayaOrnaments(): void {
+    const featherColor1 = this.palette?.jade ?? this.ink
+    const featherColor2 = this.palette?.torch ?? this.ink
+    const necklaceColor = this.palette?.gold ?? this.ink
+    const skirtColor = this.palette?.stoneDeep ?? this.ink
+
+    this.feathers.clear()
+    this.necklace.clear()
+    this.skirt.clear()
+
+    // Draw feathers: 3 filled ellipses fanning above head (alternating colors)
+    const featherSpacing = FEATHER_SPREAD / (FEATHER_COUNT - 1)
+    for (let i = 0; i < FEATHER_COUNT; i++) {
+      const xOffset = (i - (FEATHER_COUNT - 1) / 2) * featherSpacing
+      const featherColor = i % 2 === 0 ? featherColor1 : featherColor2
+      this.feathers.ellipse(xOffset, FEATHER_TOP_Y, FEATHER_RX, FEATHER_RY)
+      this.feathers.fill({ color: featherColor })
+      this.feathers.stroke({ color: this.ink, width: 1 })
+    }
+
+    // Draw necklace: horizontal band between head and torso (full torso width)
+    this.necklace.rect(-NECKLACE_WIDTH / 2, NECKLACE_Y, NECKLACE_WIDTH, NECKLACE_HEIGHT)
+    this.necklace.fill({ color: necklaceColor })
+    this.necklace.stroke({ color: this.ink, width: 1 })
+
+    // Draw loincloth: trapezoid below torso (earth-tone, not team-tinted)
+    const skirtLeftX = -SKIRT_WIDTH / 2
+    const skirtRightX = SKIRT_WIDTH / 2
+    const skirtBottomX = SKIRT_WIDTH / 3
+    this.skirt.poly([
+      skirtLeftX, SKIRT_TOP_Y,
+      skirtRightX, SKIRT_TOP_Y,
+      skirtBottomX / 2, SKIRT_TOP_Y + SKIRT_HEIGHT,
+      -skirtBottomX / 2, SKIRT_TOP_Y + SKIRT_HEIGHT,
+    ])
+    this.skirt.fill({ color: skirtColor })
+    this.skirt.stroke({ color: this.ink, width: 1 })
   }
 
   /**
@@ -341,6 +521,9 @@ export class ClimberView {
   }
 
   private syncPoseVisual(): void {
+    // Update sprite/vector rendering when pose changes
+    this.redrawFigure()
+
     const cfg = POSE_CONFIG[this.pose]
     this.figure.rotation = cfg.rotation
     this.figure.scale.set(cfg.scaleX, cfg.scaleY)

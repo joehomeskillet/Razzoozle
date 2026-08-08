@@ -204,3 +204,52 @@ describe("FlowerPowerupEffects", () => {
     expect(html).toContain("aria-labelledby")
   })
 })
+
+describe("FlowerPowerupEffects — Audio Decoupling from Reduced-Motion (WP flbrm-1)", () => {
+  it("Sunbeam effect renders correctly in both reduced and normal motion", () => {
+    mockReducedMotion = false
+    const htmlNormal = renderToStaticMarkup(
+      <FlowerPowerupEffects activeEffects={["sunbeam"]} />,
+    )
+    expect(htmlNormal).toContain('data-testid="flower-powerup-sunbeam-effect"')
+    expect(htmlNormal).toContain('data-testid="flower-powerup-sunbeam-ray"')
+
+    mockReducedMotion = true
+    const htmlReduced = renderToStaticMarkup(
+      <FlowerPowerupEffects activeEffects={["sunbeam"]} />,
+    )
+    expect(htmlReduced).toContain('data-testid="flower-powerup-sunbeam-effect"')
+    expect(htmlReduced).toContain('data-reduced-motion="true"')
+  })
+
+  it("AcidRain effect renders correctly in both reduced and normal motion", () => {
+    mockReducedMotion = false
+    const htmlNormal = renderToStaticMarkup(
+      <FlowerPowerupEffects activeEffects={["acid_rain"]} />,
+    )
+    expect(htmlNormal).toContain('data-testid="flower-powerup-acid-rain-effect"')
+    expect(htmlNormal).toContain('data-testid="flower-powerup-acid-droplet"')
+
+    mockReducedMotion = true
+    const htmlReduced = renderToStaticMarkup(
+      <FlowerPowerupEffects activeEffects={["acid_rain"]} />,
+    )
+    expect(htmlReduced).toContain('data-testid="flower-powerup-acid-rain-effect"')
+    expect(htmlReduced).toContain('data-reduced-motion="true"')
+    expect(htmlReduced).toContain('data-testid="flower-powerup-effects-status-acid-rain"')
+  })
+
+  it("all three effects render simultaneously with reduced motion without errors", () => {
+    mockReducedMotion = true
+    const html = renderToStaticMarkup(
+      <FlowerPowerupEffects
+        activeEffects={["sunbeam", "acid_rain"]}
+        fertilizerPlayKey={1}
+      />,
+    )
+    expect(html).toContain('data-testid="flower-powerup-fertilizer-effect"')
+    expect(html).toContain('data-testid="flower-powerup-sunbeam-effect"')
+    expect(html).toContain('data-testid="flower-powerup-acid-rain-effect"')
+    expect(html).toContain('data-reduced-motion="true"')
+  })
+})
