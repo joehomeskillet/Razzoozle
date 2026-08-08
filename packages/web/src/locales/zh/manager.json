@@ -221,7 +221,9 @@
       "sampledRedacted": "已采样并脱敏",
       "grafana": "Grafana",
       "loki": "Loki",
-      "prometheus": "Prometheus"
+      "prometheus": "Prometheus",
+      "players_one": "{{count}} 玩家",
+      "players_other": "{{count}} 玩家"
     },
     "logs": {
       "title": "日志",
@@ -618,7 +620,9 @@
   "selectQuizz": {
     "copySoloLink": "复制单人链接",
     "meta": {
-      "questions": "{{count}} 道题目"
+      "questions": "{{count}} 道题目",
+      "questions_one": "{{count}} 道题目",
+      "questions_other": "{{count}} 道题目"
     },
     "modeSelector": {
       "scoringModeHint": "计入答题速度",
@@ -868,7 +872,9 @@
     "activate": "激活",
     "deactivate": "停用",
     "selectAll": "选择所有班级",
-    "selectFiltered": "选择所有筛选的班级"
+    "selectFiltered": "选择所有筛选的班级",
+    "studentCount_one": "{{count}} 学生",
+    "studentCount_other": "{{count}} 学生"
   },
   "users": {
     "title": "用户管理",
