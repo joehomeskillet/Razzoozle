@@ -48,3 +48,64 @@ Always read `AGENTS.md` for architecture details and gotchas.
      - `pnpm tokens:ai-audit`   (Design governance compliance linter)
      - `pnpm tokens:daemon`     (Token deprecation batch replacer)
 <!-- END UNIFIED DESIGN GOVERNANCE RULES -->
+
+# Worktree-Disziplin — verbindlich für jede schreibende Lane
+
+Gilt für alle CLI-Lanes (codex, cursor, agy/antigravity, grok, minimax, cline,
+kilo, opencode-fleet, or-*, nim, ali, zen, …), alle in-harness Write-Agents und
+jeden Skill, der Repo-Dateien ändert. Vier Regeln, alle aus echten Vorfällen.
+
+## 1. Eigener Worktree, fetch-first
+
+```bash
+git fetch -q origin main && git worktree add .claude/worktrees/<slug> origin/main -b <typ>/<slug>
+cd .claude/worktrees/<slug> && pwd    # Kontrolle: du MUSST hier stehen
+```
+
+Ohne `git fetch` kann `origin/main` lokal hinterherhinken; der Branch startet
+dann auf einer veralteten Basis. Symptom: der Branch enthält bereits gemergte
+Commits, `git diff main..branch` zeigt Phantom-Dateien, der Merge konfliktet
+grundlos.
+
+## 2. Niemals im geteilten Haupt-Tree arbeiten
+
+Der Haupt-Tree gehört dem Orchestrator. Kein `cd` zurück, kein „nur schnell die
+eine Datei", kein Editieren über einen absoluten Pfad, der am Worktree
+vorbeizeigt. Vor jedem Schreibzugriff prüfen, wo du stehst — Modelle wechseln
+das Verzeichnis erfahrungsgemäss unbemerkt mitten im Lauf.
+
+Prüfbar nach jedem Write-Auftrag: `claude-wp-verify --branch <branch> --base main`
+(prüft leeren Branch-Diff, staged-leak und checkout-leak). Ein leerer Diff bei
+gleichzeitiger „fertig"-Meldung ist eine Falschmeldung, kein Erfolg.
+
+## 3. Niemals Paketinstallationen im Worktree
+
+`node_modules` ist ein von allen Lanes geteilter Symlink in den Haupt-Tree. Ein
+`pnpm install` (auch `npm i`, `yarn`, `pnpm add`) im Worktree mutiert die
+gemeinsame Toolchain und legt parallel laufende Lanes lahm.
+
+Startet ein Binary nicht, ist das KEIN Grund zu installieren: über den Realpath
+aufrufen, den Defekt im Report nennen, weiterarbeiten.
+
+## 4. Gates korrekt aufrufen und ehrlich messen
+
+- Exit-Code nie hinter einer Pipe lesen — `cmd | head; echo $?` liefert den Exit
+  von `head`. Immer `cmd > /tmp/out 2>&1; echo $?`.
+- Aus `packages/web` heisst der Testlauf `./node_modules/.bin/vitest`, nicht
+  `../../node_modules/.bin/vitest` (dort existiert er nicht).
+- Test- und Typprüfung sind zwei Aussagen: `tsc` findet Importpfad-Fehler oft
+  nicht, die erst der Testlauf zeigt. Beides fahren, beide Ausgaben wörtlich in
+  den Report.
+
+## Merken
+
+Nur der Orchestrator merged, pusht und fasst `main` an. Lanes committen auf
+ihren Branch und melden Commit-Hashes — eine Fertigmeldung ohne Commit-Liste
+gilt als nicht erledigt.
+
+## Ref
+
+- Issue #913 (fetch-first), Vorfälle vom 2026-08-08 (Haupt-Tree-Leak,
+  `pnpm install` im Worktree, Pipe-Exit-Messung → LESSON R28).
+- Verteilt nach: `~/.claude/agents/*.md` (write-fähige Lanes), `~/.codex/AGENTS.md`,
+  `~/.grok/AGENTS.md`, `~/.gemini/GEMINI.md`, Projekt-`.cursorrules`/`.clinerules`.
