@@ -122,25 +122,55 @@ minimax-CLI antwortet nicht → einmal neu starten, dann BLOCKED und das Paket
 selbst bauen. agy antwortet nicht → Review beim Orchestrator anmelden,
 weiterbauen.
 
-## Übergabe-Stand (2026-08-08 ~01:30 — vier angefangene Pakete zum Übernehmen)
+## Übergabe-Stand (2026-08-08 ~13:00 — Orchestrator-Session endet, du übernimmst)
 
-Vier Pakete wurden vor der Übergabe kurz angearbeitet und dann gestoppt —
-die Worktrees existieren, die Arbeit gehört jetzt dir (Zustand IMMER erst
-selbst prüfen: `git log main..<branch>` + `git status` im Worktree):
+**main = gepusht und LIVE auf dem Twin verifiziert** (CD-Timer deployed ~5 min
+nach jedem Push; Log: `journalctl -u razzoozle-rust-cd.service`). Heute sind
+~20 Pakete gemergt: kompletter Audio-Stack (3 Ambient-Loops in allen Szenen +
+3 Moment-Cues), Maya-Figuren in VIER umschaltbaren Modi
+(`?figure=vector|sprite|mask|masked` — masked ist Owner-Favorit), Confidence-
+Wette komplett, Schlussrunden ×2 mit Badge, i18n-Backfill, bioGlow weich,
+Partikel-Fix, DS-Preview-HUD, Garden-Preview-Sieg, und der **kritische
+Hotfix**: die Presenter-Weiche verglich auf veraltete Literale — Pyramide und
+Tiefsee waren live NIE sichtbar; jetzt rendern beide im echten Spiel
+(Beweis: docs/screenshots/ + LESSONS R23).
 
-| Paket | Worktree | Stand beim Stopp |
+**Laufende Lanes (Reports einsammeln, dann ernten/mergen — Takt §3):**
+| Paket | Lane | Stand beim Handover |
 |---|---|---|
-| `dsgw-1` | `.claude/worktrees/dsgw-1` | 1 Commit, sauber — vermutlich fast fertig, Gates + Report fehlen |
-| `flbrm-1` | `.claude/worktrees/flbrm-1` | 2 Commits, sauber — Gates + Report fehlen |
-| `flbs-1` | `.claude/worktrees/flbs-1` | 0 Commits — praktisch frisch, komplett bauen |
-| `ig-i18n-1` | `.claude/worktrees/ig-i18n-1` | 1 Commit + 12 uncommittete Dateien — Diff KRITISCH prüfen (Locale-Sync-Output?), dann committen oder verwerfen |
+| pyratm-3a Vögel | grok-Session | nach Plan pyratm-3-plan.md; ACHTUNG: TS-Fehler-Diagnostik im Worktree gesehen (boolean/number in pyramid-birds.controller) — Gate wird es zeigen |
+| pyratm-3b Insekten | minimax | Aggregator-Konflikt mit 3a ist ERWARTET, gehört dem Merger |
+| p0-startwarn-1 | cerebras | „Start anyway"-Warnung bei team auto unterdrücken |
+| polish-p1-shot | orca | **DONE gemeldet**: Branch polish/p1-artifacts, 12 Bilder+3 Montagen+Serien, alle Diff-Sums lebendig — NÄCHSTER SCHRITT: P1-KRITIK nach Runbook §2 |
 
-Diese vier zählen als W-Sofort (vor W0): sie sind die ersten Bautrupp-Aufträge.
+**Frisch gemergt mit Restarbeit:** pyratio-1 (lastRatio-Aura) — der Auto-Merge
+hatte eine Streuzeile in den Ticker-Loop gesetzt (Szene lud nicht; behoben,
+LESSON unten). Die Aura selbst ist UNGEPRÜFT im Bild — vor P1-Kritik einen
+Motiv-Zoom auf ein Team MIT lastRatio (gerade n) machen.
+
+**Bekannte Leaks/Reste beim Handover:**
+- `/tmp/leak-constants.patch` (26 Zeilen, pyramid-atmosphere.constants) — von
+  einer 3a/3b-Lane in den Haupt-Tree geleakt, gesichert+zurückgesetzt; prüfen
+  ob der Inhalt im jeweiligen Worktree-Branch schon committet ist, sonst dort
+  einspielen.
+- Diagnose-Skripte in `.ds-sync/`: `diag-pyramid-live.mjs`,
+  `diag-deepsea-live.mjs`, `diag-pageerror.mjs` (Live-Repro gegen
+  rust.razzoozle.xyz mit e2e-runner-Login aus /root/.razzoozle-e2e-env) —
+  benutzen, nicht neu erfinden. `shot-series.mjs` fängt KEINE pageerrors —
+  bei Leer-Teal-Bildern immer diag-pageerror.mjs nachschieben.
+
+**Offene P0-Detailfrage an den Owner** (bei Gelegenheit stellen): Verwerfen-
+Falle im Options-Dialog — Modus wählen + Escape + „Verwerfen" startet Classic;
+ggf. „Übernehmen" als Primär-/Enter-Aktion.
 
 ## Jetzt
-Nimm Bestand auf (Schritt 1) — beginnend mit den vier Übergabe-Paketen oben —
-starte sofort die ersten 3–5 Bautrupps (Schritt 2) und melde in einer Zeile,
-welche Pakete bei wem in Arbeit sind.
+1. Reports der vier laufenden Lanes einsammeln (`claude-wp-report list`),
+   ernten nach Takt §3 (Gegenprüfung! Diese Session hat heute VIER
+   Falschmeldungen nur durch eigene Motiv-Zooms gefangen).
+2. P1-KRITIK starten (Runbook §2 — die SHOT-Artefakte liegen auf
+   polish/p1-artifacts) und danach SCHNITT/FIX/RE-CHECK.
+3. Dann der Takt: niedrigste offene Welle, goals-1..5, vorwärts.
+Melde nach jedem geernteten Paket in einer Zeile.
 
 ---
 
