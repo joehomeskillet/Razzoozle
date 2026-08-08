@@ -36,6 +36,9 @@ export interface PyramidAssetDiagnostics {
 /** Vendor dancer-figure textures — loaded here, consumed by the climber wave (pyr-p5-d). */
 export interface PyramidFigureTextures {
   climberPose?: Texture
+  mayaClimberIdle?: Texture
+  mayaClimberClimb?: Texture
+  mayaClimberCelebrate?: Texture
   chiefDancer?: Texture
   rainDancer?: Texture
 }
@@ -235,6 +238,18 @@ export async function loadPyramidSceneAssets(): Promise<PyramidSceneLoadedAssets
       climberPose: texturesByAlias.figure_climber_pose_01,
       chiefDancer: texturesByAlias.figure_chief_dancer_01,
       rainDancer: texturesByAlias.figure_rain_dancer_01,
+      mayaClimberIdleRed: texturesByAlias.maya_climber_idle_red,
+      mayaClimberIdleBlue: texturesByAlias.maya_climber_idle_blue,
+      mayaClimberIdleGreen: texturesByAlias.maya_climber_idle_green,
+      mayaClimberIdleYellow: texturesByAlias.maya_climber_idle_yellow,
+      mayaClimberClimbRed: texturesByAlias.maya_climber_climb_red,
+      mayaClimberClimbBlue: texturesByAlias.maya_climber_climb_blue,
+      mayaClimberClimbGreen: texturesByAlias.maya_climber_climb_green,
+      mayaClimberClimbYellow: texturesByAlias.maya_climber_climb_yellow,
+      mayaClimberCelebrateRed: texturesByAlias.maya_climber_celebrate_red,
+      mayaClimberCelebrateBlue: texturesByAlias.maya_climber_celebrate_blue,
+      mayaClimberCelebrateGreen: texturesByAlias.maya_climber_celebrate_green,
+      mayaClimberCelebrateYellow: texturesByAlias.maya_climber_celebrate_yellow,
     },
     jungle: pickAliasGroup(texturesByAlias, (alias) =>
       alias.startsWith("jungle_"),

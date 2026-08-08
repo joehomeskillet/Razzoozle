@@ -43,7 +43,9 @@
       "acidRain": "下次成长 −1"
     },
     "plantCard": {
-      "effectsSummary": "生效中的效果：{{effects}}"
+      "effectsSummary": "生效中的效果：{{effects}}",
+      "ariaLabel": "队伍 {{name}} — 阶段 {{stage}} 之 {{target}}, 太阳点 {{percent}} 百分比",
+      "progressAria": "生长 {{stage}} 之 {{target}}, 太阳点 {{percent}} 百分比"
     },
     "season": {
       "name": {
@@ -78,5 +80,15 @@
       "ratioAria": "上一轮正确率 {{ratioPercent}} 百分比",
       "streakAria": "连胜进行中 — 下次答题有加成"
     }
+  },
+  "deepSeaPresenter": {
+    "fishCard": {
+      "ariaLabel": "鱼 {{name}} — 排名 {{rank}}, {{score}} 分, 进度 {{progress}}%"
+    }
+  },
+  "display": {
+    "deepSeaTrenchScene": "深海沟渠场景",
+    "pyramidClimbScene": "金字塔攀登场景",
+    "flowerBattleGardenScene": "花卉战斗花园场景"
   }
 }

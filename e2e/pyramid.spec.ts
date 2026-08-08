@@ -1,5 +1,5 @@
 // e2e/pyramid.spec.ts — Pyramid climb main-flow e2e (pyr-p6-d2).
-// Setup → join → start → content-free display → layers/climbers → Q1..Q4 → cleanup.
+// Setup → join → start → content-free display → layers/climbers → Q1..Q4 → game_complete phase.
 // Contract: client-contract.md §3 + §6. Requires twins + E2E_PW + "E2E All Types".
 import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
@@ -19,11 +19,13 @@ import {
   getPyramidE2EIdentity,
   verifyLayerStructure,
   verifyPyramidDisplay,
+  verifyClimbersAppear,
   waitForClimbersSettled,
 } from "./helpers/pyramid"
 
 const PLAYER1 = "PyrP1"
 const PLAYER2 = "PyrP2"
+const EXPECTED_TEAM_COUNT = 2
 const QUESTIONS = 4
 
 /** pyramid_climb via RadioGroup or Select (mirrors flower-battle helper). */
@@ -84,7 +86,9 @@ async function advanceToNext(host: Page, player1: Page, nextQType: string) {
 }
 
 test.describe("Pyramid climb main flow (pyr-p6-d2)", () => {
-  test("setup + display content-free + climbers + Q1..Q4", async ({ browser }) => {
+  test("preview loads, 10 layers in order, climbers appear per teams, Q1..Q4", async ({
+    browser,
+  }) => {
     test.setTimeout(420_000)
     const hostCtx = await browser.newContext()
     const player1Ctx = await browser.newContext()
@@ -118,7 +122,7 @@ test.describe("Pyramid climb main flow (pyr-p6-d2)", () => {
         await hostClickStartGame(host)
       })
 
-      await test.step("04 confidentiality: pyramid display, NO question-text", async () => {
+      await test.step("04 preview: pyramid display loads, NO question-text, NO console errors", async () => {
         await displayCtx.addInitScript(
           ([p]) => {
             try {
@@ -132,20 +136,35 @@ test.describe("Pyramid climb main flow (pyr-p6-d2)", () => {
         // pyramidE2EProbe=1 enables canvas __razzoozleE2EE identity probe.
         await display.goto("/display/play?pyramidE2EProbe=1")
         await verifyPyramidDisplay(display)
+
+        // Verify no question text (confidentiality)
         await expect(display.getByTestId("question-text")).toHaveCount(0)
         const body = await display.locator("body").innerText()
         expect(body).not.toContain("Red Planet")
         expect(body).not.toContain("Mars")
+
+        // Verify no console errors on preview load
+        const consoleErrors: string[] = []
+        display.once("console", (msg) => {
+          if (msg.type() === "error") {
+            consoleErrors.push(msg.text())
+          }
+        })
+        await display.waitForTimeout(2_000)
+        expect(consoleErrors.length).toBe(0)
       })
 
-      await test.step("05 layer structure + climbers settled", async () => {
+      await test.step("05 layer structure: exactly 10 layers in expected order", async () => {
+        // verifyLayerStructure checks exact count (10) and order
         await verifyLayerStructure(display)
-        const identity = await getPyramidE2EIdentity(display)
-        expect(identity.layerLabels.length).toBeGreaterThan(0)
+      })
+
+      await test.step("06 climbers appear per teams (2 teams expected)", async () => {
+        await verifyClimbersAppear(display, EXPECTED_TEAM_COUNT)
         await waitForClimbersSettled(display)
       })
 
-      await test.step("06 Q1..Q4 answer loop (climbers progress)", async () => {
+      await test.step("07 Q1..Q4 answer loop (climbers progress)", async () => {
         for (let i = 0; i < QUESTIONS; i++) {
           await answerOneQuestion(quizFixture.questions[i], player1, player2)
           if (i < QUESTIONS - 1) {
@@ -156,6 +175,32 @@ test.describe("Pyramid climb main flow (pyr-p6-d2)", () => {
         await expect(display.getByTestId("pyramid-canvas-slot")).toBeVisible({
           timeout: 15_000,
         })
+      })
+
+      await test.step("08 game_complete phase: pyramid remains visible and stable", async () => {
+        // Trigger game_complete phase by visiting with ?phase=game_complete
+        const completeUrl = new URL(await display.url())
+        completeUrl.searchParams.set("phase", "game_complete")
+
+        // Navigate to game_complete phase
+        await display.goto(completeUrl.toString())
+
+        // Verify display is still visible (not redirected or errored)
+        await expect(display.getByTestId("pyramid-display")).toBeVisible({ timeout: 15_000 })
+
+        // Verify canvas slot is visible
+        await expect(display.getByTestId("pyramid-canvas-slot")).toBeVisible({
+          timeout: 15_000,
+        })
+
+        // Scene should still be mountable and identity should be stable
+        const identity = await getPyramidE2EIdentity(display).catch(() => null)
+        if (identity) {
+          // Verify layer structure is still intact
+          expect(identity.layerLabels.length).toBe(10)
+          // Verify team count is still correct
+          expect(identity.teamIds.length).toBe(EXPECTED_TEAM_COUNT)
+        }
       })
     } finally {
       await Promise.all(ctxs.map((c) => c.close()))

@@ -7,7 +7,12 @@
  * dev/garden-preview-main.ts, minus the asset-diagnostics reporting).
  */
 
+import { createElement } from "react"
+import { createRoot } from "react-dom/client"
+
+import "../i18n"
 import { attachTrenchPixiApplication } from "../experiences/deep-sea/attachTrenchPixiApplication"
+import { DeepSeaPresenterHud } from "../experiences/deep-sea/DeepSeaPresenterHud"
 import type { DeepSeaPlayerState } from "@razzoozle/common/types/game/experience"
 
 function readPlayerCount(): number {
@@ -76,6 +81,19 @@ function demoPlayers(count: number, spread: boolean): DeepSeaPlayerState[] {
   })
 }
 
+/**
+ * Mount the presenter HUD (React) above the canvas. The HUD renders the SAME
+ * `players` roster the scene receives, so rank/score/name/progress stay in
+ * sync between canvas and DOM (dshud-1 binding into the capture harness).
+ */
+function mountHud(players: DeepSeaPlayerState[]): void {
+  const hudEl = document.getElementById("hud")
+  if (!hudEl) return
+  createRoot(hudEl).render(
+    createElement(DeepSeaPresenterHud, { players, variant: "overlay" }),
+  )
+}
+
 async function main(): Promise<void> {
   const canvas = document.getElementById("trench") as HTMLCanvasElement | null
   const status = document.getElementById("status")
@@ -97,6 +115,8 @@ async function main(): Promise<void> {
     dispose
 
   const players = demoPlayers(playerCount, spread)
+  // Presenter HUD above the canvas (WP dsprev-1) — same roster as the scene.
+  mountHud(players)
   const base = {
     players,
     background: { seed: "preview", recipeVersion: 1 },

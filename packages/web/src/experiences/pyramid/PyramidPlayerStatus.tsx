@@ -167,7 +167,7 @@ export function PyramidPlayerStatus({
   })
 
   // Rank label format: "1. Platz", "2. Platz", etc.
-  const rankLabel = t("rank.{{rank}}", {
+  const rankLabel = t(`rank.${view.rank}`, {
     defaultValue: "{{rank}}. Platz",
     rank: view.rank,
   })

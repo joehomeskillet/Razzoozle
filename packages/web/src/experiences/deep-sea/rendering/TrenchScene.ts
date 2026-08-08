@@ -41,6 +41,7 @@ import {
 import type { DeepSeaSceneLoadedAssets } from "../assets/loadDeepSeaSceneAssets"
 import { createSharkView, type SharkView } from "./sharkView"
 import { createCelebrationSparklePool, type CelebrationPool } from "./deepsea-celebration-effect"
+import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 
 export type { TrenchRenderQuality } from "./atmosphere"
 export { FishReactionController } from "./fishSlot"
@@ -236,6 +237,9 @@ export function createTrenchScene(
       const isGameCompleteEdge =
         snapshot.phase === GAME_COMPLETE_PHASE && lastPhase !== GAME_COMPLETE_PHASE
 
+      if (isGameCompleteEdge) {
+        fireFeedback('game-win')
+      }
       const nextIds = new Set(players.map((p) => p.playerId))
       for (const [id, slot] of slots) {
         if (!nextIds.has(id)) {

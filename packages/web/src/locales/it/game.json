@@ -549,5 +549,11 @@
     "srSummary": "Team {{teamName}}. Scalino {{step}} di {{maxStep}}, rango {{rank}}.",
     "srSummaryNeutral": "Scalino {{step}} di {{maxStep}}, rango {{rank}}.",
     "stufenLabel": "Scalino"
+  },
+  "deepsea": {
+    "playerStatus": {
+      "unknownPlayer": "Pesce Sconosciuto",
+      "srSummary": "{{name}}: {{progressPercent}}% progresso, rango {{rank}}, {{score}} punti."
+    }
   }
 }

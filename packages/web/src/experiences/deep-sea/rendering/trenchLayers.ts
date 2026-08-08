@@ -216,15 +216,31 @@ export function buildLightRaysLayer(palette: DeepSeaPalette): Container {
  * ────────────────────────────────────────────────────────────────────── */
 const SEAFLOOR_SEED = 0x5ea1f0
 
-function drawStarfish(layer: Container, cx: number, cy: number, color: number): void {
+/* Seafloor decoration configuration: stone scatter and shell/starfish density
+ * controlled by named constants to allow easy tuning. All positions/sizes/rotations
+ * derived from seeded RNG (never Math.random). */
+const SEAFLOOR_STONE_COUNT = 32
+const SEAFLOOR_STONE_SIZES = [0.8, 1.0, 1.3] as const // Scale factors for 3 size tiers
+const SEAFLOOR_DECOR_COUNT = 16 // Total starfish/shell spots
+const SEAFLOOR_DECOR_SIZES = [0.75, 1.0, 1.25] as const // Scale factors for 3 size tiers
+
+function drawStarfish(
+  layer: Container,
+  cx: number,
+  cy: number,
+  color: number,
+  scale: number = 1.0,
+  rotationDeg: number = 0,
+): void {
   const g = new Graphics()
   g.label = `seafloor-starfish-${Math.round(cx)}`
-  const outerR = 11
-  const innerR = 4.5
+  const outerR = 11 * scale
+  const innerR = 4.5 * scale
   const points = 5
+  const rotationRad = (rotationDeg * Math.PI) / 180
   for (let i = 0; i <= points * 2; i += 1) {
     const r = i % 2 === 0 ? outerR : innerR
-    const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2
+    const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2 + rotationRad
     const x = cx + Math.cos(a) * r
     const y = cy + Math.sin(a) * r
     if (i === 0) g.moveTo(x, y)
@@ -235,21 +251,53 @@ function drawStarfish(layer: Container, cx: number, cy: number, color: number): 
   layer.addChild(g)
 }
 
-function drawShell(layer: Container, cx: number, cy: number, color: number): void {
+function drawShell(
+  layer: Container,
+  cx: number,
+  cy: number,
+  color: number,
+  scale: number = 1.0,
+  rotationDeg: number = 0,
+): void {
   const g = new Graphics()
   g.label = `seafloor-shell-${Math.round(cx)}`
-  const shellW = 16
-  const shellH = 10
-  g.moveTo(cx - shellW / 2, cy)
-  g.bezierCurveTo(cx - shellW / 2, cy - shellH, cx + shellW / 2, cy - shellH, cx + shellW / 2, cy)
-  g.bezierCurveTo(cx + shellW / 4, cy + shellH * 0.3, cx - shellW / 4, cy + shellH * 0.3, cx - shellW / 2, cy)
+  const shellW = 16 * scale
+  const shellH = 10 * scale
+  const rotationRad = (rotationDeg * Math.PI) / 180
+
+  // Helper to rotate point around shell center
+  const rotatePoint = (px: number, py: number): [number, number] => {
+    const cos = Math.cos(rotationRad)
+    const sin = Math.sin(rotationRad)
+    return [px * cos - py * sin, px * sin + py * cos]
+  }
+
+  const [p1x, p1y] = rotatePoint(-shellW / 2, 0)
+  const [p2x, p2y] = rotatePoint(-shellW / 2, -shellH)
+  const [p3x, p3y] = rotatePoint(shellW / 2, -shellH)
+  const [p4x, p4y] = rotatePoint(shellW / 2, 0)
+  const [p5x, p5y] = rotatePoint(shellW / 4, shellH * 0.3)
+  const [p6x, p6y] = rotatePoint(-shellW / 4, shellH * 0.3)
+
+  g.moveTo(cx + p1x, cy + p1y)
+  g.bezierCurveTo(
+    cx + p2x,
+    cy + p2y,
+    cx + p3x,
+    cy + p3y,
+    cx + p4x,
+    cy + p4y,
+  )
+  g.bezierCurveTo(cx + p5x, cy + p5y, cx + p6x, cy + p6y, cx + p1x, cy + p1y)
   g.closePath()
   g.fill({ color, alpha: 0.5 })
   // Fluting ribs — darker tone of the same fill, low alpha (rule: contours
   // are a tint of the fill, never a black outline).
   for (let i = -1; i <= 1; i += 1) {
-    g.moveTo(cx, cy - shellH * 0.85)
-    g.lineTo(cx + i * (shellW * 0.28), cy - shellH * 0.1)
+    const [ribStartX, ribStartY] = rotatePoint(0, -shellH * 0.85)
+    const [ribEndX, ribEndY] = rotatePoint(i * (shellW * 0.28), -shellH * 0.1)
+    g.moveTo(cx + ribStartX, cy + ribStartY)
+    g.lineTo(cx + ribEndX, cy + ribEndY)
   }
   g.stroke({ color: darkenColor(color, 0.55), width: 1, alpha: 0.4 })
   layer.addChild(g)
@@ -282,50 +330,72 @@ function paintSeafloorDecor(
   layer.addChild(sand)
 
   // Stone scatter — use terrain sprites if available, otherwise draw procedurally.
+  // Sprites win; no overlap.
   if (terrainTextures && terrainTextures.length > 0) {
-    const stoneCount = 14
-    for (let i = 0; i < stoneCount; i += 1) {
-      const x = (w / stoneCount) * i + rng.range(-24, 24)
-      const y = h * rng.range(0.965, 0.99)
+    for (let i = 0; i < SEAFLOOR_STONE_COUNT; i += 1) {
+      // Distribute stones across the width, with random spacing via seeded RNG
+      const xBase = (w / SEAFLOOR_STONE_COUNT) * i
+      const x = xBase + rng.range(-36, 36)
+      const y = h * rng.range(0.96, 0.99)
       const textureIdx = i % terrainTextures.length
+      const sizeIdx = i % SEAFLOOR_STONE_SIZES.length
+      const scale = SEAFLOOR_STONE_SIZES[sizeIdx]
       const sprite = new Sprite(terrainTextures[textureIdx]!)
       sprite.x = x
       sprite.y = y
+      sprite.scale.set(scale)
       sprite.anchor.set(0.5, 0.5)
       sprite.label = `seafloor-terrain-${i}`
       layer.addChild(sprite)
     }
   } else {
-    // Procedural fallback: stone scatter on the sand line.
+    // Procedural fallback: stone scatter on the sand line with size tiers.
     const stones = new Graphics()
     stones.label = "seafloor-stones"
-    const stoneCount = 14
-    for (let i = 0; i < stoneCount; i += 1) {
-      const x = (w / stoneCount) * i + rng.range(-24, 24)
-      const y = h * rng.range(0.965, 0.99)
-      const r = rng.range(3, 7)
+    for (let i = 0; i < SEAFLOOR_STONE_COUNT; i += 1) {
+      const xBase = (w / SEAFLOOR_STONE_COUNT) * i
+      const x = xBase + rng.range(-36, 36)
+      const y = h * rng.range(0.96, 0.99)
+      const sizeIdx = i % SEAFLOOR_STONE_SIZES.length
+      const scale = SEAFLOOR_STONE_SIZES[sizeIdx]
+      const r = rng.range(3, 7) * scale
+      const tintAlpha = rng.range(0.6, 0.8)
       stones.ellipse(x, y, r * 1.4, r)
-      stones.fill({ color: stoneColor, alpha: 0.7 })
+      stones.fill({ color: stoneColor, alpha: tintAlpha })
     }
     layer.addChild(stones)
   }
 
-  // Vereinzelte Seestern-/Muschel-Formen — use decor sprites if available,
-  // otherwise draw procedurally. Sprite wins; procedural code doesn't run additionally.
+  // Scattered starfish and shell landmarks — increased from 4 to 16+ with size/rotation variance.
+  // Use decor sprites if available; otherwise draw procedurally. Sprite wins; procedural code
+  // doesn't run additionally. Safe zones: avoid bottom-left HUD area (0-300px x, h-150px y).
   const shellSpots: ReadonlyArray<readonly [number, number, "star" | "shell"]> = [
-    [0.12, 0.975, "star"],
-    [0.4, 0.98, "shell"],
-    [0.68, 0.972, "star"],
-    [0.88, 0.982, "shell"],
+    [0.17, 0.972, "star"],   // Far left — stays right of the 300px HUD safe zone
+    [0.195, 0.978, "shell"],
+    [0.22, 0.975, "star"],
+    [0.30, 0.980, "shell"],
+    [0.38, 0.973, "star"],
+    [0.45, 0.979, "shell"],
+    [0.52, 0.976, "star"],   // Center
+    [0.60, 0.981, "shell"],
+    [0.68, 0.974, "star"],
+    [0.75, 0.980, "shell"],
+    [0.82, 0.977, "star"],
+    [0.90, 0.982, "shell"],
+    [0.96, 0.975, "star"],   // Far right
   ]
 
   if (decorTextures && decorTextures.length > 0) {
+    // Sprites only; distribute across slots with size variation
     let decorIdx = 0
     for (const [fx, fy] of shellSpots) {
-      if (decorIdx < decorTextures.length) {
+      if (decorIdx < decorTextures.length && decorIdx < SEAFLOOR_DECOR_COUNT) {
+        const sizeIdx = decorIdx % SEAFLOOR_DECOR_SIZES.length
+        const scale = SEAFLOOR_DECOR_SIZES[sizeIdx]
         const sprite = new Sprite(decorTextures[decorIdx]!)
         sprite.x = w * fx
         sprite.y = h * fy
+        sprite.scale.set(scale)
         sprite.anchor.set(0.5, 0.5)
         sprite.label = `seafloor-decor-${decorIdx}`
         layer.addChild(sprite)
@@ -333,10 +403,22 @@ function paintSeafloorDecor(
       }
     }
   } else {
-    // Procedural fallback: draw starfish and shells procedurally.
+    // Procedural fallback: draw starfish and shells with size and rotation variance.
+    let decorIdx = 0
+    const starColor = palette.bioGlow
+    const shellColor = palette.accentCyan
     for (const [fx, fy, kind] of shellSpots) {
-      if (kind === "star") drawStarfish(layer, w * fx, h * fy, palette.bioGlow)
-      else drawShell(layer, w * fx, h * fy, palette.accentCyan)
+      if (decorIdx < SEAFLOOR_DECOR_COUNT) {
+        const sizeIdx = decorIdx % SEAFLOOR_DECOR_SIZES.length
+        const scale = SEAFLOOR_DECOR_SIZES[sizeIdx]
+        const rotation = rng.range(0, 15) // Light rotation: 0-15 degrees
+        if (kind === "star") {
+          drawStarfish(layer, w * fx, h * fy, starColor, scale, rotation)
+        } else {
+          drawShell(layer, w * fx, h * fy, shellColor, scale, rotation)
+        }
+        decorIdx += 1
+      }
     }
   }
 }
@@ -608,15 +690,35 @@ export function buildParticlesLayer(): Container {
 
 /* ─────────────────────────────────────────────────────────────────────────
  * Foreground — bottom vignette so the frame edge reads as trench floor haze.
+ * Uses stacked translucent rects (same pattern as water gradient) to create
+ * a soft fade instead of a hard edge.
  * ────────────────────────────────────────────────────────────────────── */
 export function buildForegroundLayer(palette: DeepSeaPalette): Container {
   const layer = new Container()
   layer.label = "layer-foreground"
   const h = TRENCH_LOGICAL_HEIGHT
+  const w = TRENCH_LOGICAL_WIDTH
   const vignette = new Graphics()
   vignette.label = "foreground-vignette"
-  vignette.rect(0, h * 0.88, TRENCH_LOGICAL_WIDTH, h * 0.12)
-  vignette.fill({ color: palette.ink, alpha: 0.35 })
+
+  // Soft fade from transparent to dark — stacked rects with progressive alpha
+  // so the seam reads as haze rather than a hard edge.
+  const yStart = h * 0.88
+  const yEnd = h
+  const totalH = yEnd - yStart
+  // 24 bands: at 5 the band boundaries still read as stripes across bright
+  // coral; 24 puts each step below the visible contrast threshold.
+  const steps = 24
+  const alphaPerStep = 0.35 / steps
+
+  for (let i = 0; i < steps; i += 1) {
+    const yPos = yStart + (totalH * i) / steps
+    const rectH = totalH / steps
+    const alpha = alphaPerStep * (i + 1)
+    vignette.rect(0, yPos, w, rectH)
+    vignette.fill({ color: palette.ink, alpha })
+  }
+
   layer.addChild(vignette)
   return layer
 }

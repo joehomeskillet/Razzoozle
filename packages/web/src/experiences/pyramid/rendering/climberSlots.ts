@@ -68,13 +68,16 @@ export function createClimberSlots(
     name: string,
     tint: number,
     symbol: string,
+    teamIndex: number,
   ): ClimberSlotInternal {
     const view = new ClimberView({
       teamTint: tint,
       teamName: name,
       teamSymbol: symbol,
       ink: palette.ink,
+      palette,
       sheets,
+      teamIndex,
     })
     view.root.label = `climber-${teamId}`
 
@@ -109,7 +112,7 @@ export function createClimberSlots(
 
       const tint = resolveTeamTint(i)
       const symbol = resolveTeamSymbol(i)
-      const slot = slotsByTeam.get(teamId) ?? buildSlot(teamId, name, tint, symbol)
+      const slot = slotsByTeam.get(teamId) ?? buildSlot(teamId, name, tint, symbol, i)
       slot.view.setLabel(name)
       slot.view.setTeamTint(tint)
       slot.view.setTeamSymbol(symbol)
