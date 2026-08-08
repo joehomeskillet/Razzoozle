@@ -2,6 +2,8 @@
 import type { ExperienceMode } from "./ExperienceMode";
 import type { ExperiencePayload } from "./ExperiencePayload";
 import type { ExperiencePhase } from "./ExperiencePhase";
+import type { FinalResultsProjection } from "./FinalResultsProjection";
+import type { TerminalViewKind } from "./TerminalViewKind";
 
 /**
  * S2C envelope for `game:experience` transitions.
@@ -9,4 +11,4 @@ import type { ExperiencePhase } from "./ExperiencePhase";
  * Seven structural fields + mode-tagged `payload`. No free-text / media / solution
  * fields — anti-cheat and separation from `game:status`.
  */
-export type ExperienceTransition = { mode: ExperienceMode, phase: ExperiencePhase, phaseStartedAtServerMs: bigint, phaseDurationMs?: bigint, revision: number, answered?: number, total?: number, payload: ExperiencePayload, };
+export type ExperienceTransition = { mode: ExperienceMode, phase: ExperiencePhase, phaseStartedAtServerMs: bigint, phaseDurationMs?: bigint, revision: number, answered?: number, total?: number, terminalView?: TerminalViewKind, resultsProjection?: FinalResultsProjection, payload: ExperiencePayload, };
