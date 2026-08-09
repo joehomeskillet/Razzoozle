@@ -165,7 +165,8 @@ const ManagerGamePage = () => {
 
   // WP-FIN-SHELL: Zeige showLeaderboard-Button nur auf GameComplete und nicht
   // wenn bereits Leaderboard angezeigt wird.
-  const isGameComplete = status.name === STATUS.GAME_COMPLETE
+  // STATUS kennt kein GAME_COMPLETE — der terminale Manager-Status heisst FINISHED.
+  const isGameComplete = status.name === STATUS.FINISHED
   const isInLeaderboard = terminalView === "recap_leaderboard"
 
   return (
