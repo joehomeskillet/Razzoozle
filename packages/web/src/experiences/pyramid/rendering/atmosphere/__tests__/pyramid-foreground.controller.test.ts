@@ -411,33 +411,23 @@ describe("pyramid foreground controller (pyr-fg-v2)", () => {
   })
 
   describe("spawn bounds", () => {
-    it("side clusters spawn only in a narrow y-band above vegetation (no sky spawns)", () => {
+    it("anchors side clusters on or below the vegetation line", () => {
       const { fg, container } = mountController("high", false, 0xabcd)
-      // Drive past spawn delay
       for (let i = 0; i < SPAWN_DELAY_MAX / 16; i += 1) fg.update(16)
-      
-      const SIDE_Y_MIN = 453.6 * 0.5  // FOREGROUND_SAFE_Y_MIN * 0.5
-      const SIDE_Y_MAX = 453.6 * 0.95 // FOREGROUND_SAFE_Y_MIN * 0.95
-      const SAFE_X_MIN = 480
-      const SAFE_X_MAX = 1440
-      
+
+      const sideYMax = SAFE_Y_MIN + 60
+
       for (const s of byLabelPrefix(container, "pyramid-foreground-")) {
         if (!s.visible) continue
         const halfW = SPRITE_HALF_W_X(s)
-        const halfH = SPRITE_HALF_W_Y(s)
         const xMin = s.x - halfW - SWAY_AMP
         const xMax = s.x + halfW + SWAY_AMP
-        
-        // Check if it's a side cluster (outside x bounds)
+
         const isSide = xMax < SAFE_X_MIN || xMin > SAFE_X_MAX
-        if (!isSide) {
-          // Bottom cluster: already tested elsewhere
-          continue
-        }
-        
-        // Side cluster must be in the y-band, not in the sky
-        expect(s.y).toBeGreaterThanOrEqual(SIDE_Y_MIN - 1)
-        expect(s.y).toBeLessThanOrEqual(SIDE_Y_MAX + halfH + 1)
+        if (!isSide) continue
+
+        expect(s.y).toBeGreaterThanOrEqual(SAFE_Y_MIN)
+        expect(s.y).toBeLessThanOrEqual(sideYMax)
       }
       fg.destroy()
     })
