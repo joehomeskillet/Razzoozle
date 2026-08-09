@@ -40,6 +40,9 @@ const SAFE_Y_MAX = 1026
 const SWAY_AMP = 8
 const SPAWN_DELAY_MAX = 1200
 const PIXI_STROKE_TOLERANCE = 1
+const STAGE_HEIGHT = 1080
+const FAR_RIDGE_Y = STAGE_HEIGHT * 0.58
+const SIDE_Y_MAX = FAR_RIDGE_Y + 60
 
 const PYRAMID_TEST_PALETTE: PyramidPalette = {
   sky: 0x1b2a4a,
@@ -412,11 +415,9 @@ describe("pyramid foreground controller (pyr-fg-v2)", () => {
   })
 
   describe("spawn bounds", () => {
-    it("keeps full side sprite bounds on or below the vegetation line", () => {
+    it("keeps full side sprite bounds on or below the visible far-jungle ridge", () => {
       const { fg, container } = mountController("high", false, 0xabcd)
       for (let i = 0; i < SPAWN_DELAY_MAX / 16; i += 1) fg.update(16)
-
-      const sideYMax = SAFE_Y_MIN + 60
 
       for (const s of byLabelPrefix(container, "pyramid-foreground-")) {
         if (!s.visible) continue
@@ -429,9 +430,9 @@ describe("pyramid foreground controller (pyr-fg-v2)", () => {
 
         const spriteTop = s.y + s.getLocalBounds().y
         expect(spriteTop).toBeGreaterThanOrEqual(
-          SAFE_Y_MIN - PIXI_STROKE_TOLERANCE,
+          FAR_RIDGE_Y - PIXI_STROKE_TOLERANCE,
         )
-        expect(s.y).toBeLessThanOrEqual(sideYMax)
+        expect(s.y).toBeLessThanOrEqual(SIDE_Y_MAX)
       }
       fg.destroy()
     })
