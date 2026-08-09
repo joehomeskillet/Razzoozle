@@ -220,6 +220,8 @@ fn build_experience_transition(
         answered,
         total,
         payload: default_payload_for_mode(mode, game),
+        terminal_view: None,
+        results_projection: None,
     }
 }
 

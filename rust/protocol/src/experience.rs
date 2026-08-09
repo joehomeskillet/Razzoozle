@@ -23,6 +23,7 @@ use ts_rs::TS;
 
 use crate::game::ExperienceMode;
 use crate::player::PyramidConfidenceLevel;
+use crate::status::TeamStanding;
 
 /// Wire recipe version for FlowerBattle background composition (SDD §24/§38).
 /// Always `1` — not a free field; clients must not invent other values.
@@ -31,6 +32,45 @@ pub const FLOWER_BATTLE_RECIPE_VERSION: i32 = 1;
 // ============================================================================
 // Phase + envelope
 // ============================================================================
+
+// ============================================================================
+// Terminal View: Finale-Anzeigelogik (WP-FINALE)
+// ============================================================================
+
+/// Terminal-View-Art: zeigt, welche Endansicht gerade gilt
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum TerminalViewKind {
+    /// Spielergebnis / Abschluss der aktuellen Szene
+    FinalResults,
+    /// Gesamtrangliste (Host drückt "Zurück")
+    RecapLeaderboard,
+}
+
+/// GameResultPlayer-ähnliche Projektion
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct GameResultPlayerProjection {
+    pub username: String,
+    pub points: i32,
+    pub rank: i32,
+}
+
+/// Sichere Ergebnis-Projektion für Finale-Ansicht
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct FinalResultsProjection {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub player_rank: Option<i32>,
+    pub display_results: Vec<GameResultPlayerProjection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub team_standings: Option<Vec<TeamStanding>>,
+}
 
 /// Experience-mode phase within a live game (exactly 8 values).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -68,6 +108,12 @@ pub struct ExperienceTransition {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub total: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub terminal_view: Option<TerminalViewKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub results_projection: Option<FinalResultsProjection>,
     pub payload: ExperiencePayload,
 }
 
@@ -1044,6 +1090,8 @@ mod tests {
             revision: 3,
             answered: Some(7),
             total: Some(12),
+            terminal_view: None,
+            results_projection: None,
             payload: ExperiencePayload::Pyramid(PyramidPayload {
                 team_steps: vec![],
                 step_count: PYRAMID_STEP_COUNT,
@@ -1633,5 +1681,119 @@ mod tests {
 
         let back: ExperiencePayload = serde_json::from_value(value).unwrap();
         assert_eq!(back, payload);
+    }
+    #[test]
+    fn final_results_projection_has_game_result_player_like_fields() {
+        let proj = FinalResultsProjection {
+            player_rank: Some(2),
+            display_results: vec![
+                GameResultPlayerProjection {
+                    username: "Alice".into(),
+                    points: 450,
+                    rank: 1,
+                },
+                GameResultPlayerProjection {
+                    username: "Bob".into(),
+                    points: 350,
+                    rank: 2,
+                },
+            ],
+            team_standings: None,
+        };
+        let v = serde_json::to_value(&proj).unwrap();
+        assert_eq!(v["playerRank"], 2);
+        assert_eq!(v["displayResults"].as_array().unwrap().len(), 2);
+        assert_eq!(v["displayResults"][0]["username"], "Alice");
+        assert_eq!(v["displayResults"][0]["points"], 450);
+        assert_eq!(v["displayResults"][0]["rank"], 1);
+    }
+
+    #[test]
+    fn terminal_view_kind_wire_values() {
+        let views = [
+            (TerminalViewKind::FinalResults, "final_results"),
+            (TerminalViewKind::RecapLeaderboard, "recap_leaderboard"),
+        ];
+        for (kind, expected) in views {
+            assert_eq!(serde_json::to_value(kind).unwrap(), json!(expected));
+        }
+    }
+
+    #[test]
+    fn experience_transition_with_terminal_view_pyramid() {
+        let t = ExperienceTransition {
+            mode: ExperienceMode::PyramidClimb,
+            phase: ExperiencePhase::GameComplete,
+            phase_started_at_server_ms: 1_700_000_000_000,
+            phase_duration_ms: None,
+            revision: 42,
+            answered: None,
+            total: None,
+            terminal_view: Some(TerminalViewKind::FinalResults),
+            results_projection: Some(FinalResultsProjection {
+                player_rank: Some(1),
+                display_results: vec![GameResultPlayerProjection {
+                    username: "Team Red".into(),
+                    points: 1000,
+                    rank: 1,
+                }],
+                team_standings: None,
+            }),
+            payload: ExperiencePayload::Pyramid(PyramidPayload {
+                team_steps: vec![],
+                step_count: 9,
+                background: PyramidBackground {
+                    seed: "test".into(),
+                    recipe_version: 1,
+                },
+            }),
+        };
+        let v = serde_json::to_value(&t).unwrap();
+        assert_eq!(v["phase"], "game_complete");
+        assert_eq!(v["terminalView"], "final_results");
+        assert_eq!(v["resultsProjection"]["playerRank"], 1);
+
+        let back: ExperienceTransition = serde_json::from_value(v).unwrap();
+        assert_eq!(back.terminal_view, t.terminal_view);
+    }
+
+    #[test]
+    fn experience_transition_terminal_view_optional_and_omitted_when_absent() {
+        let t = ExperienceTransition {
+            mode: ExperienceMode::Classic,
+            phase: ExperiencePhase::Question,
+            phase_started_at_server_ms: 1_700_000_000_000,
+            phase_duration_ms: None,
+            revision: 1,
+            answered: None,
+            total: None,
+            terminal_view: None,
+            results_projection: None,
+            payload: ExperiencePayload::Classic,
+        };
+        let v = serde_json::to_value(&t).unwrap();
+        assert!(v.get("terminalView").is_none());
+        assert!(v.get("resultsProjection").is_none());
+    }
+
+    #[test]
+    fn final_results_projection_no_sensitive_finished_data_fields() {
+        let proj = FinalResultsProjection {
+            player_rank: Some(1),
+            display_results: vec![GameResultPlayerProjection {
+                username: "Alice".into(),
+                points: 500,
+                rank: 1,
+            }],
+            team_standings: None,
+        };
+        let v = serde_json::to_value(&proj).unwrap();
+
+        for forbidden in ["recap", "subject", "top", "autoMode", "endScreen"] {
+            assert!(
+                v.get(forbidden).is_none(),
+                "forbidden FinishedData field present: {forbidden}"
+            );
+        }
     }
 }

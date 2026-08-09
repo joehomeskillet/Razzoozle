@@ -221,7 +221,9 @@
       "sampledRedacted": "muestreado y censurado",
       "grafana": "Grafana",
       "loki": "Loki",
-      "prometheus": "Prometheus"
+      "prometheus": "Prometheus",
+      "players_one": "{{count}} jugador",
+      "players_other": "{{count}} jugadores"
     },
     "logs": {
       "title": "Logs",
@@ -618,7 +620,9 @@
   "selectQuizz": {
     "copySoloLink": "Copiar enlace solo",
     "meta": {
-      "questions": "{{count}} preguntas"
+      "questions": "{{count}} preguntas",
+      "questions_one": "{{count}} pregunta",
+      "questions_other": "{{count}} preguntas"
     },
     "modeSelector": {
       "scoringModeHint": "Tener en cuenta la velocidad de respuesta",
@@ -868,7 +872,9 @@
     "activate": "Activar",
     "deactivate": "Desactivar",
     "selectAll": "Seleccionar todas las clases",
-    "selectFiltered": "Seleccionar todas las clases filtradas"
+    "selectFiltered": "Seleccionar todas las clases filtradas",
+    "studentCount_one": "{{count}} estudiante",
+    "studentCount_other": "{{count}} estudiantes"
   },
   "users": {
     "title": "Gestión de Usuarios",
