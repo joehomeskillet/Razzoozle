@@ -14,6 +14,11 @@
  * standings strip + canvas slot, content-frei per pyr-p2-c contract §6); every
  * other mode keeps the original content-free placeholder.
  *
+ * WP-FIN-SHELL: Added terminalView switch. If terminalView is present
+ * ("final_results" or "recap_leaderboard"), the FinalePresenter renders the
+ * appropriate final view; Pixi scene pauses/hides but stays mounted (R25).
+ * Otherwise, normal mode rendering.
+ *
  * Scaffolded via `pnpm g:display ExperienceDisplay` with WP 877.
  */
 
@@ -21,12 +26,20 @@ import type { ExperienceTransition } from "@razzoozle/common/types/game/experien
 import { DeepSeaDisplay } from "@razzoozle/web/experiences/deep-sea/DeepSeaDisplay"
 import { FlowerBattleDisplay } from "@razzoozle/web/experiences/flower-battle/FlowerBattleDisplay"
 import { PyramidDisplay } from "@razzoozle/web/experiences/pyramid/PyramidDisplay"
+import { FinalePresenter } from "./FinalePresenter"
 
 export interface ExperienceDisplayProps {
   data: ExperienceTransition
 }
 
 export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
+  // WP-FIN-SHELL: Terminal-view presenter switch. If terminalView is set,
+  // we render FinalePresenter which routes to FinalResults or RecapLeaderboard.
+  // The scene stays mounted but is paused/hidden (R25).
+  if (data.terminalView === "final_results" || data.terminalView === "recap_leaderboard") {
+    return <FinalePresenter data={data} />
+  }
+
   if (data.mode === "flowerBattle") {
     return <FlowerBattleDisplay data={data} />
   }

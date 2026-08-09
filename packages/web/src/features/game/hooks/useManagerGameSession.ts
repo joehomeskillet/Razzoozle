@@ -10,7 +10,7 @@ import {
   GAME_STATE_COMPONENTS_MANAGER,
   isKeyOf,
 } from "@razzoozle/web/features/game/utils/constants"
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 
 interface ManagerGameSessionOptions {
   // Extra work run inside the `connect` handler before the MANAGER.RECONNECT
@@ -33,22 +33,20 @@ interface ManagerGameSessionOptions {
 // differ only in their control handlers (skip/back) and reset behaviour, which
 // stay in the routes; this hook owns the common subscriptions and the
 // `CurrentComponent` lookup.
+//
+// WP-FIN-SHELL: experienceTransition moved from local state to manager store
+// so it's accessible from all three routes for terminal-view routing.
 export const useManagerGameSession = (
   gameId: string | undefined,
   options: ManagerGameSessionOptions = {},
 ) => {
   const { onConnect, onReset, reconnectIfConnected } = options
   const { socket } = useSocket()
-  const { status, setGameId, setStatus, setPlayers, resetStatus } =
+  const { status, experienceTransition, setGameId, setStatus, setPlayers, resetStatus, setExperienceTransition } =
     useManagerStore()
   const { setQuestionStates } = useQuestionStore()
-  // WP #877 — own envelope, not GAME.STATUS (see ServerToClientEvents). Local
-  // state is enough: this hook is only ever mounted once per presenter/display
-  // route, unlike `status` which other components also read via the store.
-  const [experienceTransition, setExperienceTransition] =
-    useState<ExperienceTransition | null>(null)
 
-  useEvent(EVENTS.EXPERIENCE.TRANSITION, (data) => {
+  useEvent(EVENTS.EXPERIENCE.TRANSITION, (data: ExperienceTransition) => {
     setExperienceTransition(data)
   })
 

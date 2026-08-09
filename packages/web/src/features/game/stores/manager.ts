@@ -1,4 +1,5 @@
 import type { Player } from "@razzoozle/common/types/game"
+import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 import type { StatusDataMap } from "@razzoozle/common/types/game/status"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import {
@@ -18,6 +19,11 @@ interface ManagerStore<T> {
   // can authenticate the pairing without re-prompting.
   password: string | null
 
+  // Experience envelope: terminalView controls which final view to render
+  // (finale-wire-contract). Synced across all three display routes.
+  experienceTransition: ExperienceTransition | null
+  terminalView: "final_results" | "recap_leaderboard" | null
+
   // Auth token, role, and username from login
   token: string | null
   role: "admin" | "user" | null
@@ -31,6 +37,8 @@ interface ManagerStore<T> {
   resetStatus: () => void
   setPlayers: (_players: Player[]) => void
   setPassword: (_password: string) => void
+  setExperienceTransition: (_transition: ExperienceTransition | null) => void
+  setTerminalView: (_view: "final_results" | "recap_leaderboard" | null) => void
 
   setToken: (_token: string) => void
   setRole: (_role: "admin" | "user") => void
@@ -47,6 +55,8 @@ const initialState = {
   status: null,
   players: [],
   password: null,
+  experienceTransition: null,
+  terminalView: null,
   token: null,
   role: null,
   username: null,
@@ -149,6 +159,14 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
     setPlayers: (players) => set({ players }),
     setPassword: (password) => set({ password }),
 
+    setExperienceTransition: (experienceTransition) =>
+      set({
+        experienceTransition,
+        terminalView: experienceTransition?.terminalView || null,
+      }),
+
+    setTerminalView: (terminalView) => set({ terminalView }),
+
     setToken: (token) => {
       set({ token })
       persistAuthState({ token, role: null, username: null })
@@ -183,6 +201,8 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
         status: initialState.status,
         players: initialState.players,
         password: initialState.password,
+        experienceTransition: initialState.experienceTransition,
+        terminalView: initialState.terminalView,
       })
       persistAuthState(current)
     },
