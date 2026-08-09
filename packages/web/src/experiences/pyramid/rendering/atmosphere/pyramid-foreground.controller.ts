@@ -38,6 +38,7 @@ import {
   FOREGROUND_SAFE_X_MAX,
   FOREGROUND_SAFE_X_MIN,
   FOREGROUND_SAFE_Y_MAX,
+  FOREGROUND_SAFE_Y_MIN,
   FOREGROUND_SPAWN_DELAY_MAX,
   FOREGROUND_SPAWN_DELAY_MIN,
   FOREGROUND_SWAY_AMP,
@@ -48,6 +49,10 @@ import {
 
 const STAGE = { width: 1920, height: 1080 } as const
 const DELTA_CLAMP = 50
+
+// Spawn height band for side (left/right) clusters: above vegetation line
+const SIDE_SPAWN_Y_MIN = FOREGROUND_SAFE_Y_MIN * 0.5 // ~227
+const SIDE_SPAWN_Y_MAX = FOREGROUND_SAFE_Y_MIN * 0.95 // ~431
 
 type Kind = "left" | "right" | "bottom"
 
@@ -90,23 +95,49 @@ const destroyGraphics = (nodes: ReadonlyArray<Graphics>): void => {
 }
 
 /**
- * Draw a dark jungle-far cluster: layered ellipses for depth, drawn ONCE at
- * construction. `update` never touches geometry — only position/alpha.
+ * Draw a dark jungle-foreground cluster: gestaffelte überlappende Blatt-/Ranken-Formen
+ * mit dunkler Outline, gezeichnet EINMAL bei Konstruktion. `update` berührt nur
+ * Position/Alpha — nie Geometrie.
  */
 function drawForegroundCluster(
   g: Graphics,
   width: number,
   height: number,
   color: number,
+  outlineColor: number,
 ): void {
   g.clear()
-  // Outer halo: wider, slightly translucent
-  g.ellipse(0, 0, width / 2, height / 2).fill({ color, alpha: 0.85 })
-  // Inner core: dense, more opaque
-  g.ellipse(0, 0, width * 0.45, height * 0.45).fill({ color, alpha: 1 })
-  // Side leaf tip for asymmetry
-  g.ellipse(width * 0.22, -height * 0.08, width * 0.22, height * 0.32).fill({
+  
+  // Gestaffelte Blatt-Ellipsen: mehrfache überlappende Formen für Tiefe
+  // Linkes Blatt (oben)
+  g.ellipse(-width * 0.15, -height * 0.2, width * 0.35, height * 0.4).fill({
     color,
+    alpha: 0.9,
+  })
+  // Rechtes Blatt (oben)
+  g.ellipse(width * 0.15, -height * 0.15, width * 0.38, height * 0.38).fill({
+    color,
+    alpha: 0.88,
+  })
+  // Zentrale Buckel (unten, größer)
+  g.ellipse(0, height * 0.1, width * 0.5, height * 0.45).fill({
+    color,
+    alpha: 0.95,
+  })
+  // Kleine Ranken-Details an den Seiten für organische Form
+  g.ellipse(-width * 0.3, 0, width * 0.25, height * 0.28).fill({
+    color,
+    alpha: 0.75,
+  })
+  g.ellipse(width * 0.28, height * 0.05, width * 0.22, height * 0.3).fill({
+    color,
+    alpha: 0.8,
+  })
+  
+  // Dunkle Outline rund um die ganze Form für Sichtbarkeit
+  g.ellipse(0, 0, width * 0.55, height * 0.5).stroke({
+    color: outlineColor,
+    width: 2,
     alpha: 0.7,
   })
 }
@@ -156,11 +187,13 @@ export function createForegroundController(opts: {
       if (kind === "left") {
         const band = leftBand(width)
         x = opts.random.range(band.min, band.max)
-        y = opts.random.range(0, STAGE.height)
+        // Side clusters nur in einem schmalen Band über der Vegetation, nicht im Himmel
+        y = opts.random.range(SIDE_SPAWN_Y_MIN, SIDE_SPAWN_Y_MAX)
       } else if (kind === "right") {
         const band = rightBand(width)
         x = opts.random.range(band.min, band.max)
-        y = opts.random.range(0, STAGE.height)
+        // Side clusters nur in einem schmalen Band über der Vegetation, nicht im Himmel
+        y = opts.random.range(SIDE_SPAWN_Y_MIN, SIDE_SPAWN_Y_MAX)
       } else {
         const band = bottomBand(height)
         x = opts.random.range(0, STAGE.width)
@@ -187,7 +220,7 @@ export function createForegroundController(opts: {
     sprite.label = `pyramid-foreground-${i}`
     const w = slot.data.width ?? FOREGROUND_WIDTH_MIN
     const h = slot.data.height ?? FOREGROUND_HEIGHT_MIN
-    drawForegroundCluster(sprite, w, h, opts.palette.jungleFar)
+    drawForegroundCluster(sprite, w, h, opts.palette.jungleFar, opts.palette.ink)
     sprite.position.set(slot.x, slot.y)
     // reducedMotion: visible from frame 0 (no spawn-pop). Otherwise stay
     // hidden until the deterministic spawn delay.

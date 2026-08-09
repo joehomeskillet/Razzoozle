@@ -389,16 +389,55 @@ describe("pyramid foreground controller (pyr-fg-v2)", () => {
   })
 
   describe("palette tokens only", () => {
-    it("uses palette.jungleFar for every fill — no hardcoded hex", () => {
+    it("uses only palette token colors (jungleFar fill + ink stroke) — no hardcoded hex", () => {
       const { fg, container } = mountController("high", false, 0x1234)
-      const allowed = new Set<number>([PYRAMID_TEST_PALETTE.jungleFar])
+      const allowedFill = new Set<number>([PYRAMID_TEST_PALETTE.jungleFar])
+      const allowedStroke = new Set<number>([PYRAMID_TEST_PALETTE.ink])
       for (const g of byLabelPrefix(container, "pyramid-foreground-")) {
         for (const instr of g.context.instructions) {
-          if (instr.action !== "fill") continue
-          const style = instr.data.style as { color?: number } | undefined
-          if (style?.color === undefined) continue
-          expect(allowed).toContain(style.color)
+          if (instr.action === "fill") {
+            const style = instr.data.style as { color?: number } | undefined
+            if (style?.color === undefined) continue
+            expect(allowedFill).toContain(style.color)
+          } else if (instr.action === "stroke") {
+            const style = instr.data.style as { color?: number } | undefined
+            if (style?.color === undefined) continue
+            expect(allowedStroke).toContain(style.color)
+          }
         }
+      }
+      fg.destroy()
+    })
+  })
+
+  describe("spawn bounds", () => {
+    it("side clusters spawn only in a narrow y-band above vegetation (no sky spawns)", () => {
+      const { fg, container } = mountController("high", false, 0xabcd)
+      // Drive past spawn delay
+      for (let i = 0; i < SPAWN_DELAY_MAX / 16; i += 1) fg.update(16)
+      
+      const SIDE_Y_MIN = 453.6 * 0.5  // FOREGROUND_SAFE_Y_MIN * 0.5
+      const SIDE_Y_MAX = 453.6 * 0.95 // FOREGROUND_SAFE_Y_MIN * 0.95
+      const SAFE_X_MIN = 480
+      const SAFE_X_MAX = 1440
+      
+      for (const s of byLabelPrefix(container, "pyramid-foreground-")) {
+        if (!s.visible) continue
+        const halfW = SPRITE_HALF_W_X(s)
+        const halfH = SPRITE_HALF_W_Y(s)
+        const xMin = s.x - halfW - SWAY_AMP
+        const xMax = s.x + halfW + SWAY_AMP
+        
+        // Check if it's a side cluster (outside x bounds)
+        const isSide = xMax < SAFE_X_MIN || xMin > SAFE_X_MAX
+        if (!isSide) {
+          // Bottom cluster: already tested elsewhere
+          continue
+        }
+        
+        // Side cluster must be in the y-band, not in the sky
+        expect(s.y).toBeGreaterThanOrEqual(SIDE_Y_MIN - 1)
+        expect(s.y).toBeLessThanOrEqual(SIDE_Y_MAX + halfH + 1)
       }
       fg.destroy()
     })
