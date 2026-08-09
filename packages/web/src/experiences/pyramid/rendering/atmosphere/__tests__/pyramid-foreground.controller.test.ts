@@ -39,6 +39,7 @@ const SAFE_Y_MIN = 453.6
 const SAFE_Y_MAX = 1026
 const SWAY_AMP = 8
 const SPAWN_DELAY_MAX = 1200
+const PIXI_STROKE_TOLERANCE = 1
 
 const PYRAMID_TEST_PALETTE: PyramidPalette = {
   sky: 0x1b2a4a,
@@ -411,7 +412,7 @@ describe("pyramid foreground controller (pyr-fg-v2)", () => {
   })
 
   describe("spawn bounds", () => {
-    it("anchors side clusters on or below the vegetation line", () => {
+    it("keeps full side sprite bounds on or below the vegetation line", () => {
       const { fg, container } = mountController("high", false, 0xabcd)
       for (let i = 0; i < SPAWN_DELAY_MAX / 16; i += 1) fg.update(16)
 
@@ -426,7 +427,10 @@ describe("pyramid foreground controller (pyr-fg-v2)", () => {
         const isSide = xMax < SAFE_X_MIN || xMin > SAFE_X_MAX
         if (!isSide) continue
 
-        expect(s.y).toBeGreaterThanOrEqual(SAFE_Y_MIN)
+        const spriteTop = s.y + s.getLocalBounds().y
+        expect(spriteTop).toBeGreaterThanOrEqual(
+          SAFE_Y_MIN - PIXI_STROKE_TOLERANCE,
+        )
         expect(s.y).toBeLessThanOrEqual(sideYMax)
       }
       fg.destroy()

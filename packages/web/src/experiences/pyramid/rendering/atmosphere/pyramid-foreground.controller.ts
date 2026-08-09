@@ -50,8 +50,8 @@ import {
 const STAGE = { width: 1920, height: 1080 } as const
 const DELTA_CLAMP = 50
 
-// Anchor side clusters in a narrow band at and below the vegetation line.
-const SIDE_SPAWN_Y_MIN = FOREGROUND_SAFE_Y_MIN
+// Anchor the full side-cluster geometry, not only its origin, below vegetation.
+const SIDE_SPAWN_Y_MIN = FOREGROUND_SAFE_Y_MIN + FOREGROUND_HEIGHT_MAX * 0.6
 const SIDE_SPAWN_Y_MAX = FOREGROUND_SAFE_Y_MIN + FOREGROUND_HEIGHT_MAX
 
 type Kind = "left" | "right" | "bottom"
