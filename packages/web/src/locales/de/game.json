@@ -572,5 +572,11 @@
       "unknownPlayer": "Unbekannter Fisch",
       "srSummary": "{{name}}: {{progressPercent}}% Fortschritt, Rang {{rank}}, {{score}} Punkte."
     }
+  },
+  "finalResults": {
+    "yourRank": "Deine Platzierung",
+    "standings": "Endergebnisse",
+    "points_one": "{{count}} Punkt",
+    "points_other": "{{count}} Punkte"
   }
 }

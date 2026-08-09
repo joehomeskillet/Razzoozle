@@ -572,5 +572,11 @@
       "unknownPlayer": "Poisson Inconnu",
       "srSummary": "{{name}}: {{progressPercent}}% progrès, rang {{rank}}, {{score}} points."
     }
+  },
+  "finalResults": {
+    "yourRank": "Votre rang",
+    "standings": "Résultats finaux",
+    "points_one": "{{count}} point",
+    "points_other": "{{count}} points"
   }
 }
