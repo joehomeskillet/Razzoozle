@@ -97,7 +97,16 @@ pub(crate) fn build_finished_data(
                 | razzoozle_protocol::game::ExperienceMode::PyramidClimb
         )
     )
-    .then(|| razzoozle_engine::team_vote::compute_team_standings(&game.engine.players));
+    .then(|| {
+        let mut standings =
+            razzoozle_engine::team_vote::compute_team_standings(&game.engine.players);
+        standings.sort_by(|a, b| {
+            b.points
+                .cmp(&a.points)
+                .then_with(|| a.team_id.cmp(&b.team_id))
+        });
+        standings
+    });
 
     FinishedData {
         subject: game.engine.quiz.subject.clone(),
@@ -172,7 +181,32 @@ mod tests {
         let mut game = game_with_mode(ExperienceMode::FlowerBattle);
         add_scored_player(&mut game, "Alice", "red", 400);
         add_scored_player(&mut game, "Bob", "red", 250);
-        add_scored_player(&mut game, "Cara", "blue", 900);
+        add_scored_player(&mut game, "Cara", "blue", 100);
+
+        let finished = build_finished_data(&game, None);
+
+        assert_eq!(
+            finished.team_standings,
+            Some(vec![
+                TeamStanding {
+                    team_id: "red".into(),
+                    points: 650,
+                    player_count: 2,
+                },
+                TeamStanding {
+                    team_id: "blue".into(),
+                    points: 100,
+                    player_count: 1,
+                },
+            ])
+        );
+    }
+
+    #[test]
+    fn finished_builder_team_standings_break_point_ties_by_team_id() {
+        let mut game = game_with_mode(ExperienceMode::FlowerBattle);
+        add_scored_player(&mut game, "Alice", "red", 500);
+        add_scored_player(&mut game, "Bob", "blue", 500);
 
         let finished = build_finished_data(&game, None);
 
@@ -181,13 +215,13 @@ mod tests {
             Some(vec![
                 TeamStanding {
                     team_id: "blue".into(),
-                    points: 900,
+                    points: 500,
                     player_count: 1,
                 },
                 TeamStanding {
                     team_id: "red".into(),
-                    points: 650,
-                    player_count: 2,
+                    points: 500,
+                    player_count: 1,
                 },
             ])
         );
