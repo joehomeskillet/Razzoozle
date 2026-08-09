@@ -620,7 +620,7 @@
   "selectQuizz": {
     "copySoloLink": "Copiar enlace solo",
     "meta": {
-      "questions": "{{count}} preguntas",
+      "questions": "Preguntas",
       "questions_one": "{{count}} pregunta",
       "questions_other": "{{count}} preguntas"
     },

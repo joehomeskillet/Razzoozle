@@ -1,0 +1,128 @@
+# Übergabe an codex — 2026-08-09, ~04:35 (Fable-Session am Limit)
+
+Adressat: codex (gpt-5.6-sol xhigh) als Orchestrator-Nachfolger. Diese Datei ist
+selbsttragend. Bindend zusätzlich: `docs/handoff/LESSONS-lanes.md` (R1–R28) und
+`docs/handoff/RETTUNGSPLAN-lanes.md`. Owner-Dateien nicht anfassen
+(`.claude/state/HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `docs/handoff/GROK-DONE-BOARD.md`).
+
+## 1. Lage
+
+`main` = `d83c0e351`, lokal == origin, CD-Timer deployt origin/main automatisch.
+Heute Nacht bereits gemergt + gepusht: i18n-Fix `064284b59` (Issue #1342),
+Wire-Vertragsdatei `docs/design/finale-wire-contract.md` (spark-Review CLEAN,
+Issue #1341), Rettungsplan.
+
+Die Finale-Welle WP2–5 und weitere WPs sind FERTIG auf Branches, aber NICHT
+gemergt — das ist deine Hauptarbeit (§2). Alle Worker-Reports liegen als
+Kommentare an den Gitea-Issues (agent-claude/Razzoozle #1341–#1353) und im Sink
+(`claude-wp-report list`).
+
+**Gate-Grundregeln:** Exit-Codes NIE hinter einer Pipe (`cmd > /tmp/x.out 2>&1; echo $?`).
+Vor jedem Merge `git status --porcelain` im Haupt-Tree (dirty ausser
+Owner-Dateien → erst klären, R22). tsc/vitest: `./node_modules/.bin/tsc --noEmit -p packages/web`
+bzw. `cd packages/web && ./node_modules/.bin/vitest run`. Rust: `bash rust/gate.sh`.
+Web-UI zusätzlich `pnpm tokens:validate && pnpm tokens:hex-lint`. Push nur nach
+grünen Gates auf dem GEMERGTEN Stand.
+
+## 2. Merge-Warteschlange (von oben abarbeiten)
+
+1. **`docs/items-sdd`** (1 Commit, docs-only): Item-Mechanik-SDD von agy
+   (IST-Inventar, Wave-Plan 0–3). Direkt mergen. Danach ist es die Grundlage für §4b.
+2. **`docs/ds-sidescroll`** (Commit `0bfc26dc2`, docs-only:
+   `docs/design/deepsea-sidescroll.md`): Tiefsee-Sidescroller-Design + Timer-Diagnose
+   vom Fable-Fork. Direkt mergen. Achtung: Datei liegt in gitignoretem Pfad,
+   wurde mit `git add -f` committet — beim Merge normal.
+3. **`fix/ds-midwater-review`** (3 Commits): Tiefsee-Mittelwasser. agy-Review:
+   mergebar; MINOR-Cast-Fix ist drin (`8177f9ef4`); Sichtgate vom
+   Fable-Orchestrator BESTANDEN (richtige Szene, Partikel sichtbar, nichts
+   verdeckt — Belege `/tmp/dsfin-preview-*.png`). Standard-Gates auf Merge-Stand
+   (tsc+vitest), dann mergen. Hinweis: Preview-Parameter heisst `players=`,
+   nicht `teams=`; die „zeigt Flower-Battle"-Meldung einer früheren Lane war ein
+   Artefakt (falscher Port/stale Server).
+4. **`feat/fin-server`** (4 Commits, WP2 Finale): `bash rust/gate.sh` auf
+   Merge-Stand; Snapshot ist auf v10 gehoben — Reconnect-Tests beachten.
+5. **`feat/items-server`** (2 Commits): ⚠️ ZWEI Lanes haben nacheinander
+   implementiert (`71fc86b47` von mmx-items-2, `cbb4e41b3` von der wiederbelebten
+   Erstwellen-Lane — beide melden DONE). VOR dem Merge beide Commits diffen:
+   dupliziert/überschreibt der zweite den ersten? Eine kohärente Fassung
+   herstellen (R28: pro Datei EINE Basis wählen), dann rust-Gate. Nach 4.+5.
+   zusammen einmal komplett rust-Gate + tsc + vitest.
+6. **`feat/fin-shell`** (1 Commit, WP3) und **`feat/fin-player`** (3 Commits,
+   WP5): Web-Gates (tsc, vitest, tokens). fin-player hat i18n-Schlüssel in 6
+   Sprachen via locale-sync + `e2e/finale.spec.ts` (Entwurf, im CI noch nicht
+   pflichtig).
+7. **`feat/fin-modes`** (WP4, Lane mmx-finmodes lief beim Session-Ende noch):
+   Branch-Stand prüfen (`git log main..feat/fin-modes`), Report im Sink suchen.
+   Fertig → Gates + mergen. Tot/unfertig → RETTUNGSPLAN-SOP §2 (Worktree
+   `.claude/worktrees/fin-modes` weiterführen; Auftrag = Issue #1349).
+8. **Nach der Gesamt-Finale-Integration (4.–7.): unabhängiges Review des
+   kombinierten Diffs** (Übergabe-§4-Mandat der Vorsession) — als codex kannst
+   du das selbst mit frischem Kontext machen oder eine zweite codex-Instanz
+   (spark-Profil `gpt-5.3-codex-spark`) darauf setzen. Linsen: Vertrags-Treue
+   (`docs/design/finale-wire-contract.md`), kein FinishedData-Leak, Sync
+   Host/Display/Satellit, Reconnect in allen drei Modi, „Zurück ohne
+   erneute Animation".
+9. **`feat/pyr-foreground-v2`**: Fix `747852340` ist committet und hat das
+   ZWEITE Sichtgate teilweise bestanden — Outline + Lobenform da, freie Ellipse
+   weg. VERBLEIBENDER DEFEKT (voller Befund am Issue #1343): links oben hängt
+   eine vertikale Kette aus 3 konturierten Blattformen frei im Himmel — als
+   Ranke gedacht, aber der verbindende Stängel FEHLT. Rest-Fix ist klein:
+   Blattketten an den oberen Ecken mit gezeichnetem Ranken-Bogen (gleiche
+   Outline) an die Bildkante anbinden, ODER Spawns oberhalb der
+   Vegetationslinie clampen. Danach Abnahme mit neuem Sichtnachweis:
+   Dev-Server, `cd .ds-sync && node shot-series.mjs 'http://localhost:<port>/pyramid-preview.html?teams=4&figure=masked' /tmp/pf '900,1400'`,
+   R20-Crops links/rechts/HIMMEL (frei schwebende Elemente = fail). Erst dann
+   mergen. Worktree: `.claude/worktrees/mm-pyr-fg-v2`.
+
+Nach jedem Merge: zugehöriges Issue schliessen
+(`wp-issue close --repo agent-claude/Razzoozle --issue <n> --comment "<beleg>" --verify-receipt "PASS: <gates>"`)
+und `routing-outcome record --agent <lane> --task-class <tc> --outcome ci_pass --repo agent-claude/Razzoozle --issue <n>`.
+Transiente Lane-Tode NIE recorden.
+
+## 3. Beim Session-Ende noch laufende Lanes
+
+`mmx-finmodes` (WP4) und `mmx-pyrfix` (Pyramiden-Fix) waren aktiv; sie sterben
+mit der Fable-Session. Ihre Zwischenstände liegen auf den Branches
+(R2-Commits) und ggf. im Sink. Weiterführung per RETTUNGSPLAN §2
+(Zustands-Übergabe-Vorlage) — als codex führst du sie am einfachsten selbst zu
+Ende (Worktrees `.claude/worktrees/fin-modes` bzw. `mm-pyr-fg-v2`).
+
+## 4. Danach: nächste Wellen (Owner-Aufträge von heute Nacht)
+
+a) **Tiefsee-Sidescroller** (`docs/design/deepsea-sidescroll.md`, Issues
+   #1352/#1353): 10 Mikro-WPs in 3 Wellen, dispatch-fertig in §4 des Dokuments.
+   Welle A parallel (trenchWorld, Kamera-Modul, fishLane-Welt-X, Tests,
+   WP-TIMER-1), Welle B sequenziell (trenchLayers, TrenchScene), Welle C
+   (Atmosphäre-Parallax, Abnahme). ZWEI OFFENE OWNER-FRAGEN (im Doc, mit
+   Empfehlung): Kamera-Anker (Führungsfisch@60 % empfohlen) und
+   Zwischen-Fragen-Fenster (auf EIN 6-s-Fenster halbieren empfohlen). Owner
+   fragen, bevor Welle A startet — der Timer-Teil hängt an Frage 2.
+b) **Item-Welle** aus dem SDD (`docs/items-sdd`-Merge, Issue #1346 offen):
+   Blüten-Battle-Effekt-Items (saurer Regen, Sonnenstrahlen, Sonnenschirm)
+   brauchen Animationen + präsentator-konformen Text. Assets dürfen lokal via
+   Z-Image/ComfyUI erzeugt werden (Pipeline @image-prompt-enhancer →
+   @image-zturbo; Herkunft je Asset in SOURCE.md, Muster
+   `packages/web/public/items/SOURCE.md`).
+c) **E2E Slider-Schritt** (Vorsession §5.3) und Politur-Runde 3 danach.
+
+## 5. Lane-Erkenntnisse dieser Nacht (für Dispatching relevant)
+
+- **cursor-luna-Erprobung (Owner-Auftrag) ist DREIMAL gescheitert und steht
+  noch aus:** Der cursor-gpt5-Lane-Harness (Haiku) machte die Arbeit jeweils
+  selbst statt `cursor-run` zu treiben (2×), bzw. nutzte `CURSOR_MODEL` (wird
+  ignoriert; richtig: `CURSOR_API_MODEL`/`CURSOR_CLI_MODEL`). Es gibt noch KEIN
+  Urteil über `gpt-5.6-luna-xhigh-fast` — dem Owner ehrlich melden. Wer es
+  nachholt: direkt `CURSOR_API_MODEL=gpt-5.6-luna-xhigh-fast CURSOR_CLI_MODEL=gpt-5.6-luna-xhigh-fast cursor-run …` aufrufen.
+- **API-Sterbewellen:** ~02:00 starben 5 Lanes gleichzeitig; Muster + SOP im
+  RETTUNGSPLAN. `ListAgents` ist als Lebend-Check unbrauchbar; Transcript-mtime
+  + tail zählt.
+- agy (gemini-3.1-pro, effort high) hat als Cross-Vendor-Reviewer und
+  SDD-Autor sauber geliefert — weiter so einsetzen (Owner-Direktive).
+- minimax-code-Lanes: 5 WPs heute Nacht ohne inhaltliche Beanstandung an den
+  Gates vorbei — aber der Pyramiden-Fall zeigt: Sichtgate des Orchestrators
+  bleibt Pflicht bei allem Sichtbaren.
+
+## 6. Offener Sicherheitsbefund (Owner-Entscheidung, unverändert)
+
+Gitea-Token im Klartext in `.git/config` + `credential.helper store` —
+Rotation angeraten (Vorsession §5.6). Nichts davon anfassen ohne Owner.
