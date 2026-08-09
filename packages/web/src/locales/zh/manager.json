@@ -1175,5 +1175,7 @@
     "subtitle": "会话中同时在线玩家的最大数量",
     "unlimited": "无限制",
     "custom": "自定义"
-  }
+  },
+  "showLeaderboard": "总排行榜",
+  "backToFinale": "返回"
 }

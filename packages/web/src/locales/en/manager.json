@@ -1175,5 +1175,7 @@
     "subtitle": "Maximum number of simultaneous players in the session",
     "unlimited": "Unlimited",
     "custom": "Custom"
-  }
+  },
+  "showLeaderboard": "Overall standings",
+  "backToFinale": "Back"
 }

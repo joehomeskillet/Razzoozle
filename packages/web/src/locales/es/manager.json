@@ -1175,5 +1175,7 @@
     "subtitle": "Número máximo de jugadores simultáneos en la sesión",
     "unlimited": "Ilimitado",
     "custom": "Personalizado"
-  }
+  },
+  "showLeaderboard": "Clasificación general",
+  "backToFinale": "Atrás"
 }
