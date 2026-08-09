@@ -665,6 +665,8 @@ pub fn game_from_snapshot(snap: &serde_json::Value) -> Option<Game> {
         paused: false,
         paused_state: None,
         last_manager_status: None,
+        terminal_view: None,
+        final_results_projection: None,
         deadline_ms: 0,
         deadline_instant: None,
         question_start_at_server_ms: 0,

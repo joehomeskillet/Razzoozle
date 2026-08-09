@@ -2,7 +2,9 @@ use crate::bot::BotManager;
 use rand::Rng;
 use razzoozle_engine::flower_battle::{EffectsState, OfferCacheKey, SeasonState, VoteState};
 use razzoozle_engine::state::{GamePhase, GameState};
-use razzoozle_protocol::experience::{PowerupOffer, PyramidConfidenceOutcome};
+use razzoozle_protocol::experience::{
+    FinalResultsProjection, PowerupOffer, PyramidConfidenceOutcome, TerminalViewKind,
+};
 use razzoozle_protocol::game::SelectedModes;
 use razzoozle_protocol::player::{Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
@@ -77,6 +79,11 @@ pub struct Game {
     // Last status broadcast to the manager room (mirrors Node's lastBroadcastStatus),
     // replayed on manager:reconnect so status.data is not an empty object.
     pub last_manager_status: Option<(Status, serde_json::Value)>,
+    /// Current terminal presentation and its safe, precomputed results payload.
+    /// Cached once from manager FINISHED so view navigation never reconstructs
+    /// or exposes the richer FinishedData wire value.
+    pub terminal_view: Option<TerminalViewKind>,
+    pub final_results_projection: Option<FinalResultsProjection>,
     // Absolute server deadline (ms since UNIX epoch, wall-clock `SystemTime`)
     // for the current question's answer window. This is CLIENT-facing only —
     // it feeds `answer_deadline_at_server_ms` in the SELECT_ANSWER payload, so
@@ -248,6 +255,8 @@ impl Game {
             paused: false,
             paused_state: None,
             last_manager_status: None,
+            terminal_view: None,
+            final_results_projection: None,
             deadline_ms: 0,
             deadline_instant: None,
             question_start_at_server_ms: 0,

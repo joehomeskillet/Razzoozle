@@ -24,9 +24,12 @@ use crate::socket::manager::game_flow::{deep_sea_display, flower_battle_display,
 use crate::state::{get_now_ms, Game};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
-use razzoozle_protocol::experience::{ExperiencePayload, ExperiencePhase, ExperienceTransition};
+use razzoozle_protocol::experience::{
+    ExperiencePayload, ExperiencePhase, ExperienceTransition, FinalResultsProjection,
+    GameResultPlayerProjection, TerminalViewKind,
+};
 use razzoozle_protocol::game::ExperienceMode;
-use razzoozle_protocol::status::GameStatus;
+use razzoozle_protocol::status::{FinishedData, GameStatus};
 use socketioxide::{extract::SocketRef, SocketIo};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -143,6 +146,19 @@ fn active_experience_mode(game: &Game) -> Option<ExperienceMode> {
         .filter(|m| *m != ExperienceMode::Classic)
 }
 
+/// Classic does not receive ordinary experience transitions, but every
+/// selected mode receives the additive terminal envelope at FINISHED.
+fn status_experience_mode(game: &Game, status: &GameStatus) -> Option<ExperienceMode> {
+    if matches!(status, GameStatus::Finished(_)) {
+        return Some(
+            game.selected_modes
+                .experience_mode
+                .unwrap_or(ExperienceMode::Classic),
+        );
+    }
+    active_experience_mode(game)
+}
+
 /// Map a `game:status` transition to its content-free `game:experience` phase.
 /// `None` = deliberate blackout (no envelope sent, display keeps its last frame):
 /// lobby (nothing to show yet) and the two player-only holds (Wait/Paused).
@@ -192,6 +208,36 @@ fn post_reveal_resolution_allowed(game: &Game) -> bool {
     true
 }
 
+fn project_final_results(finished: &FinishedData) -> FinalResultsProjection {
+    FinalResultsProjection {
+        player_rank: finished.rank,
+        display_results: finished
+            .top
+            .iter()
+            .enumerate()
+            .map(|(index, player)| GameResultPlayerProjection {
+                username: player.username.clone(),
+                points: player.points,
+                rank: index as i32 + 1,
+            })
+            .collect(),
+        team_standings: finished.team_standings.clone(),
+    }
+}
+
+/// Capture the safe terminal payload exactly once from the manager's recorded
+/// FINISHED value. Later navigation and reconnect read only this projection.
+fn cache_final_results(game: &mut Game) {
+    if game.final_results_projection.is_some() {
+        return;
+    }
+    let Some(GameStatus::Finished(finished)) = game.last_manager_game_status() else {
+        return;
+    };
+    game.final_results_projection = Some(project_final_results(&finished));
+    game.terminal_view = Some(TerminalViewKind::FinalResults);
+}
+
 /// Shared envelope builder (broadcast / manager path / reconnect / post-tick).
 fn build_experience_transition(
     game: &Game,
@@ -211,6 +257,11 @@ fn build_experience_transition(
     } else {
         EXPERIENCE_REVISION.load(Ordering::Relaxed)
     };
+    let (terminal_view, results_projection) = if phase == ExperiencePhase::GameComplete {
+        (game.terminal_view, game.final_results_projection.clone())
+    } else {
+        (None, None)
+    };
     ExperienceTransition {
         mode,
         phase,
@@ -220,8 +271,8 @@ fn build_experience_transition(
         answered,
         total,
         payload: default_payload_for_mode(mode, game),
-        terminal_view: None,
-        results_projection: None,
+        terminal_view,
+        results_projection,
     }
 }
 
@@ -364,10 +415,11 @@ pub fn broadcast_status(
 ) {
     let mut game = game_ref.lock().unwrap();
     game.record_last_manager_status(status);
+    cache_final_results(&mut game);
     let experience_mode = game.selected_modes.experience_mode;
     let manager_socket_id = game.manager_socket_id.clone();
     let transition = match (
-        active_experience_mode(&game),
+        status_experience_mode(&game, status),
         status_to_experience_phase(status),
     ) {
         (Some(mode), Some(phase)) => Some(build_experience_transition(&game, mode, phase, true)),
@@ -652,9 +704,10 @@ pub fn send_status_to_manager(
 ) {
     let mut game = game_ref.lock().unwrap();
     game.record_last_manager_status(status);
+    cache_final_results(&mut game);
     let manager_socket_id = game.manager_socket_id.clone();
     let transition = match (
-        active_experience_mode(&game),
+        status_experience_mode(&game, status),
         manager_status_experience_phase(status),
     ) {
         (Some(mode), Some(phase)) => Some(build_experience_transition(&game, mode, phase, true)),
@@ -714,10 +767,11 @@ mod tests {
     use super::*;
     use axum::Router;
     use razzoozle_protocol::experience::PowerupOffer;
+    use razzoozle_protocol::player::Player;
     use razzoozle_protocol::status::{
         FinishedData, PausedData, SelectAnswerData, ShowLeaderboardData, ShowPreparedData,
         ShowQuestionData, ShowResponsesData, ShowResultData, ShowRoomData, ShowRoundRecapData,
-        ShowStartData, WaitData,
+        ShowStartData, TeamStanding, WaitData,
     };
     use std::time::Duration;
 
@@ -824,6 +878,94 @@ mod tests {
                         .flatten()
                 })
                 .collect()
+        }
+    }
+
+    fn final_result_player(username: &str, points: i32, team_id: Option<&str>) -> Player {
+        Player {
+            id: format!("socket-{username}"),
+            client_id: format!("client-{username}"),
+            connected: true,
+            username: username.into(),
+            points,
+            streak: 0,
+            player_token: None,
+            is_bot: None,
+            avatar: None,
+            achievements: None,
+            team_id: team_id.map(str::to_string),
+            identifier_hash: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn finished_status_emits_cached_final_projection_for_all_experience_modes() {
+        for mode in [
+            ExperienceMode::PyramidClimb,
+            ExperienceMode::DeepSeaEscape,
+            ExperienceMode::FlowerBattle,
+            ExperienceMode::Classic,
+        ] {
+            let game_id = format!("g-finale-{mode:?}");
+            let (client, io, socket, server) = PollingSocketClient::connect().await;
+            let mut game = flower_game(GamePhase::Finished);
+            game.game_id.clone_from(&game_id);
+            game.selected_modes.experience_mode = Some(mode);
+            let has_teams = matches!(
+                mode,
+                ExperienceMode::PyramidClimb | ExperienceMode::FlowerBattle
+            );
+            let finished = GameStatus::Finished(FinishedData {
+                subject: "secret subject".into(),
+                top: vec![
+                    final_result_player("Alice", 500, has_teams.then_some("red")),
+                    final_result_player("Bob", 450, has_teams.then_some("blue")),
+                ],
+                rank: None,
+                team_standings: has_teams.then(|| {
+                    vec![TeamStanding {
+                        team_id: "red".into(),
+                        points: 500,
+                        player_count: 1,
+                    }]
+                }),
+                recap: Some(serde_json::json!({ "secret": true })),
+                auto_mode: Some(false),
+                end_screen: None,
+            });
+            let game_ref = Arc::new(Mutex::new(game));
+            socket.join(format!("display:{game_id}")).unwrap();
+
+            send_status_to_manager(&io, &game_ref, &game_id, &finished);
+
+            let events = client.poll_experience().await;
+            assert_eq!(events.len(), 1, "mode={mode:?}: {events:?}");
+            let event = &events[0];
+            assert_eq!(event["phase"], "game_complete", "mode={mode:?}");
+            assert_eq!(event["terminalView"], "final_results", "mode={mode:?}");
+            assert_eq!(
+                event["resultsProjection"]["displayResults"],
+                serde_json::json!([
+                    { "username": "Alice", "points": 500, "rank": 1 },
+                    { "username": "Bob", "points": 450, "rank": 2 }
+                ]),
+                "mode={mode:?}"
+            );
+            if has_teams {
+                assert_eq!(
+                    event["resultsProjection"]["teamStandings"],
+                    serde_json::json!([
+                        { "teamId": "red", "points": 500, "playerCount": 1 }
+                    ]),
+                    "mode={mode:?}"
+                );
+            } else {
+                assert!(
+                    event["resultsProjection"].get("teamStandings").is_none(),
+                    "mode={mode:?}"
+                );
+            }
+            server.abort();
         }
     }
 
