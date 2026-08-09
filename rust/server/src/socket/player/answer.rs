@@ -118,6 +118,22 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 return;
                             }
 
+                            if game.has_skipped_current_question(&client_id) {
+                                drop(game);
+                                tracing::warn!(
+                                    "answer denied: current question already skipped (game={}, client_id={})",
+                                    game_id,
+                                    client_id
+                                );
+                                socket
+                                    .emit(
+                                        constants::game::ERROR_MESSAGE,
+                                        "errors:game.invalidAnswer",
+                                    )
+                                    .ok();
+                                return;
+                            }
+
                             let result = game.engine.record_answer(
                                 &client_id,
                                 answer_key_opt,
@@ -170,7 +186,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                             if should_emit {
                                                 let answer_count = {
                                                     let game = game_ref.lock().unwrap();
-                                                    game.engine.current_answers.len() as i32
+                                                    game.completed_player_count() as i32
                                                 };
                                                 io_handle.to(game_id).emit(constants::game::PLAYER_ANSWER, &answer_count).ok();
                                             }
@@ -180,7 +196,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     // Non-LL mode: emit immediately (existing behavior)
                                     let answer_count = {
                                         let game = game_ref.lock().unwrap();
-                                        game.engine.current_answers.len() as i32
+                                        game.completed_player_count() as i32
                                     };
                                     io_handle.to(game_id).emit(constants::game::PLAYER_ANSWER, &answer_count).ok();
                                 }
@@ -219,7 +235,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                         false
                                     } else {
                                         let total_player_count = game.players.len();
-                                        let answered_count = game.engine.current_answers.len();
+                                        let answered_count = game.completed_player_count();
 
                                         // Fire only if all players (including disconnected) have answered and we have at least 1 player
                                         total_player_count > 0 && answered_count >= total_player_count

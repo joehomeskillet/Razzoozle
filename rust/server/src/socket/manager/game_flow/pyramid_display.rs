@@ -33,6 +33,8 @@ pub(crate) struct TeamAggregate {
     /// Cumulative PyramidClimb confidence-wager balance (WP conf-1).
     /// Never folded into `score` (that stays pure Player.points).
     pub confidence_points: i32,
+    /// Persistent item knockback in rendered Pyramid steps.
+    pub push_down_steps: i32,
     /// This-round resolved wager, if any (post-resolve only).
     pub confidence_result: Option<razzoozle_protocol::experience::PyramidConfidenceOutcome>,
 }
@@ -81,13 +83,14 @@ fn project_teams(
         .iter()
         .enumerate()
         .map(|(idx, agg)| {
-            let step = calculate_step(
+            let step = (calculate_step(
                 agg.score,
                 agg.confidence_points,
                 agg.member_count,
                 scored_questions_total,
                 PYRAMID_STEP_COUNT,
-            );
+            ) - agg.push_down_steps)
+                .clamp(0, PYRAMID_STEP_COUNT);
             let proportional_step =
                 calculate_proportional_step(agg.score, scored_questions_total, PYRAMID_STEP_COUNT);
             let delta = if post_reveal {
@@ -97,13 +100,14 @@ fn project_teams(
                 let confidence_delta = agg.confidence_result.map(|o| o.delta).unwrap_or(0);
                 let old_score = agg.score - agg.round_points;
                 let old_confidence = agg.confidence_points - confidence_delta;
-                let old_step = calculate_step(
+                let old_step = (calculate_step(
                     old_score,
                     old_confidence,
                     agg.member_count,
                     scored_questions_total,
                     PYRAMID_STEP_COUNT,
-                );
+                ) - agg.push_down_steps)
+                    .clamp(0, PYRAMID_STEP_COUNT);
                 step - old_step
             } else {
                 0
@@ -187,6 +191,12 @@ fn aggregate_teams(game: &Game, post_reveal: bool) -> Vec<TeamAggregate> {
                 .copied()
                 .unwrap_or(0);
             let confidence_result = game.pyramid_confidence_results.get(&s.team_id).copied();
+            let push_down_steps = game
+                .pyramid_push_down_steps
+                .get(&s.team_id)
+                .copied()
+                .unwrap_or(0)
+                .max(0);
 
             TeamAggregate {
                 // No separate display-name store — mirror FLB: team_id is the name.
@@ -199,6 +209,7 @@ fn aggregate_teams(game: &Game, post_reveal: bool) -> Vec<TeamAggregate> {
                 correct_members,
                 eligible_members,
                 confidence_points,
+                push_down_steps,
                 confidence_result,
             }
         })
@@ -227,6 +238,14 @@ fn build_team_steps(game: &Game) -> Vec<PyramidTeamState> {
         .count() as i32;
     let aggregates = aggregate_teams(game, post_reveal);
     project_teams(&aggregates, scored_questions_total, post_reveal)
+}
+
+/// Current rendered step from the same projection used by Display/reconnect.
+pub(crate) fn current_team_step(game: &Game, team_id: &str) -> Option<i32> {
+    build_team_steps(game)
+        .into_iter()
+        .find(|team| team.team_id == team_id)
+        .map(|team| team.step)
 }
 
 /// Build the climb payload from live game state (pattern: deep_sea_display).
@@ -315,6 +334,7 @@ mod tests {
             correct_members,
             eligible_members,
             confidence_points: 0,
+            push_down_steps: 0,
             confidence_result: None,
         }
     }

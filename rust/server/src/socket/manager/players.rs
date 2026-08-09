@@ -64,6 +64,8 @@ fn register_kick_player(socket: &SocketRef, ctx: HandlerCtx) {
                                 game.engine.players.retain(|p| p.client_id != client_id);
                                 game.engine.current_answers.remove(&client_id);
                                 game.engine.answer_order.retain(|c| c != &client_id);
+                                game.player_item_inventories.remove(&client_id);
+                                game.pyramid_skipped_question_by_player.remove(&client_id);
                                 let cancel = if client_id.starts_with("bot-") {
                                     Some((bot_manager, client_id))
                                 } else {
@@ -269,6 +271,7 @@ fn register_add_bots(socket: &SocketRef, ctx: HandlerCtx) {
                                     last_player.is_bot = Some(true);
                                 }
                             }
+                            game.player_item_inventories.remove(&player.client_id);
 
                             // Broadcast NEW_PLAYER only to the manager socket
                             let new_player_payload = serde_json::json!({

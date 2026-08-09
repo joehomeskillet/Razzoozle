@@ -301,6 +301,24 @@ pub fn emit_post_reveal_resolution(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, g
     emit_experience_to_display_room(io, game_id, &transition);
 }
 
+/// Re-project an accepted Pyramid item immediately to Presenter/Display.
+/// Uses the same transition builder as ordinary lifecycle broadcasts.
+pub(crate) fn emit_pyramid_item_update(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, game_id: &str) {
+    let game = game_ref.lock().unwrap();
+    if game.selected_modes.experience_mode != Some(ExperienceMode::PyramidClimb)
+        || game.engine.phase != GamePhase::SelectAnswer
+    {
+        return;
+    }
+    let transition = build_experience_transition(
+        &game,
+        ExperienceMode::PyramidClimb,
+        ExperiencePhase::Question,
+        true,
+    );
+    emit_experience_to_display_room(io, game_id, &transition);
+}
+
 /// Resume/reconnect phases for a live SHOW_RESULT window.
 ///
 /// Order: content-free `answers_locked`, then post-state `resolution`.

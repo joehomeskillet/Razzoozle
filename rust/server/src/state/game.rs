@@ -6,9 +6,10 @@ use razzoozle_protocol::experience::{
     FinalResultsProjection, PowerupOffer, PyramidConfidenceOutcome, TerminalViewKind,
 };
 use razzoozle_protocol::game::SelectedModes;
-use razzoozle_protocol::player::{Player, PyramidConfidenceLevel};
+use razzoozle_protocol::player::{ItemTypeId, Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
 use razzoozle_protocol::status::{GameStatus, RoundRecapAward, ShowResultData, Status};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicI32;
 use std::sync::Arc;
@@ -18,6 +19,44 @@ use tracing::warn;
 use uuid::Uuid;
 
 use super::{get_now_ms, GAME_EVICTION_TTL_MS};
+
+/// Server-authoritative PyramidClimb inventory for one real player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerItemInventory {
+    pub skip: u8,
+    pub push_down: u8,
+}
+
+impl Default for PlayerItemInventory {
+    fn default() -> Self {
+        Self {
+            skip: 1,
+            push_down: 1,
+        }
+    }
+}
+
+impl PlayerItemInventory {
+    pub fn count(self, item_id: ItemTypeId) -> u8 {
+        match item_id {
+            ItemTypeId::Skip => self.skip,
+            ItemTypeId::PushDown => self.push_down,
+        }
+    }
+
+    pub fn consume(&mut self, item_id: ItemTypeId) -> bool {
+        let count = match item_id {
+            ItemTypeId::Skip => &mut self.skip,
+            ItemTypeId::PushDown => &mut self.push_down,
+        };
+        if *count == 0 {
+            return false;
+        }
+        *count -= 1;
+        true
+    }
+}
 
 /// In-memory game state, wrapping the engine's GameState.
 #[derive(Debug)]
@@ -193,6 +232,12 @@ pub struct Game {
     pub pyramid_confidence_results: HashMap<String, PyramidConfidenceOutcome>,
     /// Idempotency: resolve once per ShowResult window.
     pub pyramid_confidence_resolved: bool,
+    /// Per-real-player authoritative item inventory, keyed by durable client_id.
+    pub player_item_inventories: HashMap<String, PlayerItemInventory>,
+    /// client_id → question index skipped. An index, never a global boolean.
+    pub pyramid_skipped_question_by_player: HashMap<String, usize>,
+    /// Persistent team knockback measured in rendered Pyramid steps.
+    pub pyramid_push_down_steps: HashMap<String, i32>,
 }
 
 impl Game {
@@ -294,6 +339,9 @@ impl Game {
             pyramid_confidence_points: HashMap::new(),
             pyramid_confidence_results: HashMap::new(),
             pyramid_confidence_resolved: false,
+            player_item_inventories: HashMap::new(),
+            pyramid_skipped_question_by_player: HashMap::new(),
+            pyramid_push_down_steps: HashMap::new(),
         }
     }
 
@@ -512,6 +560,8 @@ impl Game {
         self.engine.players.retain(|p| p.client_id != client_id);
         self.engine.current_answers.remove(client_id);
         self.engine.answer_order.retain(|cid| cid != client_id);
+        self.player_item_inventories.remove(client_id);
+        self.pyramid_skipped_question_by_player.remove(client_id);
         Some(old_socket_id)
     }
 
@@ -554,8 +604,25 @@ impl Game {
         self.players.push(player.clone());
         // Also add to engine's players list
         self.engine.players.push(player.clone());
+        self.player_item_inventories
+            .insert(client_id, PlayerItemInventory::default());
         self.touch();
         Ok(player)
+    }
+
+    pub fn has_skipped_current_question(&self, client_id: &str) -> bool {
+        self.pyramid_skipped_question_by_player.get(client_id)
+            == Some(&self.engine.current_question_index)
+    }
+
+    pub fn completed_player_count(&self) -> usize {
+        self.players
+            .iter()
+            .filter(|player| {
+                self.engine.current_answers.contains_key(&player.client_id)
+                    || self.has_skipped_current_question(&player.client_id)
+            })
+            .count()
     }
 }
 

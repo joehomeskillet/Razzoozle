@@ -1,4 +1,4 @@
-use crate::state::Game;
+use crate::state::{Game, PlayerItemInventory};
 use razzoozle_engine::state::GamePhase;
 use std::fs;
 use std::path::PathBuf;
@@ -21,7 +21,9 @@ use tracing::{info, warn};
 //     Crash beim Restore). See docs/sdd/flower-battle-v3-seasons.md §9.
 // v10: terminalView + finalResultsProjection + experienceRevision. v1–v9
 //      omit them → no terminal cache and revision 0.
-const SNAPSHOT_VERSION: u32 = 10;
+// v11: authoritative Pyramid item inventory, per-question skip markers and
+//      rendered-step push-down offsets. v1–v10 default real players to 1/1.
+const SNAPSHOT_VERSION: u32 = 11;
 
 /// Get the snapshot directory path. Uses CONFIG_PATH env var or falls back to relative path.
 pub fn snapshot_dir() -> PathBuf {
@@ -182,6 +184,24 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         // WP-SEASON-0/4: Season-Zyklus state (v9) — SeasonState is directly
         // Serialize/Deserialize, same additive pattern as flowerBattleSeed.
         "seasonState": game.season_state,
+        "playerItemInventories": game.players.iter()
+            .filter(|player| player.is_bot != Some(true))
+            .filter_map(|player| game.player_item_inventories
+                .get(&player.client_id)
+                .copied()
+                .map(|inventory| (player.client_id.clone(), inventory)))
+            .collect::<std::collections::BTreeMap<_, _>>(),
+        "pyramidSkippedQuestionByPlayer": game.players.iter()
+            .filter(|player| player.is_bot != Some(true))
+            .filter_map(|player| game.pyramid_skipped_question_by_player
+                .get(&player.client_id)
+                .copied()
+                .map(|question_index| (player.client_id.clone(), question_index)))
+            .collect::<std::collections::BTreeMap<_, _>>(),
+        "pyramidPushDownSteps": game.pyramid_push_down_steps
+            .iter()
+            .map(|(team_id, steps)| (team_id.clone(), *steps))
+            .collect::<std::collections::BTreeMap<_, _>>(),
     })
 }
 
@@ -636,6 +656,31 @@ pub fn game_from_snapshot(snap: &serde_json::Value) -> Option<Game> {
         engine.questions_history = history;
     }
 
+    let real_player_ids: std::collections::HashSet<String> = players
+        .iter()
+        .filter(|player| player.is_bot != Some(true))
+        .map(|player| player.client_id.clone())
+        .collect();
+    let mut player_item_inventories: std::collections::HashMap<String, PlayerItemInventory> = snap
+        .get("playerItemInventories")
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        .unwrap_or_default();
+    player_item_inventories.retain(|client_id, _| real_player_ids.contains(client_id));
+    for client_id in &real_player_ids {
+        player_item_inventories
+            .entry(client_id.clone())
+            .or_default();
+    }
+    let mut pyramid_skipped_question_by_player: std::collections::HashMap<String, usize> = snap
+        .get("pyramidSkippedQuestionByPlayer")
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        .unwrap_or_default();
+    pyramid_skipped_question_by_player.retain(|client_id, _| real_player_ids.contains(client_id));
+    let pyramid_push_down_steps = snap
+        .get("pyramidPushDownSteps")
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        .unwrap_or_default();
+
     let player_cap_value = selected_modes.participant_cap.map(|u| u as usize);
     let mut game = Game {
         game_id,
@@ -737,6 +782,9 @@ pub fn game_from_snapshot(snap: &serde_json::Value) -> Option<Game> {
         pyramid_confidence_points: std::collections::HashMap::new(),
         pyramid_confidence_results: std::collections::HashMap::new(),
         pyramid_confidence_resolved: false,
+        player_item_inventories,
+        pyramid_skipped_question_by_player,
+        pyramid_push_down_steps,
     };
 
     // Restore last manager status if present
@@ -1437,10 +1485,64 @@ mod tests {
         );
     }
 
-    /// WP-FIN-SRV: SNAPSHOT_VERSION is 10 (terminal cache + revision).
+    /// WP-ITEMS-SRV: v11 persists authoritative item inventory/effects.
     #[test]
-    fn test_snapshot_version_is_10() {
-        assert_eq!(SNAPSHOT_VERSION, 10, "SNAPSHOT_VERSION must be 10");
+    fn test_snapshot_version_is_11() {
+        assert_eq!(SNAPSHOT_VERSION, 11, "SNAPSHOT_VERSION must be 11");
+    }
+
+    #[test]
+    fn item_state_roundtrips_and_v10_defaults_real_players_to_one_each() {
+        let mut game = Game::new(
+            "game-items-rt".into(),
+            "INVITEM".into(),
+            "mgr".into(),
+            "quiz".into(),
+            razzoozle_protocol::quizz::Quizz {
+                subject: "Items".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            },
+        );
+        game.add_player("socket-a".into(), "client-a".into(), "Alice".into(), None)
+            .unwrap();
+        game.add_player("socket-bot".into(), "client-bot".into(), "Bot".into(), None)
+            .unwrap();
+        game.players[1].is_bot = Some(true);
+
+        let fresh = game_to_snapshot(&game);
+        assert_eq!(fresh["playerItemInventories"]["client-a"]["skip"], 1);
+        assert_eq!(fresh["playerItemInventories"]["client-a"]["pushDown"], 1);
+        assert!(
+            fresh["playerItemInventories"].get("client-bot").is_none(),
+            "bot inventories must not cross the snapshot/wire boundary"
+        );
+
+        let mut used = fresh.clone();
+        used["playerItemInventories"]["client-a"]["skip"] = serde_json::json!(0);
+        used["pyramidSkippedQuestionByPlayer"] = serde_json::json!({"client-a": 3});
+        used["pyramidPushDownSteps"] = serde_json::json!({"blue": 2});
+        let restored = game_from_snapshot(&used).expect("restore v11 item state");
+        let roundtrip = game_to_snapshot(&restored);
+        assert_eq!(roundtrip["playerItemInventories"]["client-a"]["skip"], 0);
+        assert_eq!(roundtrip["pyramidSkippedQuestionByPlayer"]["client-a"], 3);
+        assert_eq!(roundtrip["pyramidPushDownSteps"]["blue"], 2);
+
+        let mut v10 = fresh;
+        let object = v10.as_object_mut().expect("snapshot object");
+        object.remove("playerItemInventories");
+        object.remove("pyramidSkippedQuestionByPlayer");
+        object.remove("pyramidPushDownSteps");
+        let restored_v10 = game_from_snapshot(&v10).expect("restore v10-like snapshot");
+        let migrated = game_to_snapshot(&restored_v10);
+        assert_eq!(migrated["playerItemInventories"]["client-a"]["skip"], 1);
+        assert_eq!(migrated["playerItemInventories"]["client-a"]["pushDown"], 1);
+        assert_eq!(
+            migrated["pyramidSkippedQuestionByPlayer"],
+            serde_json::json!({})
+        );
+        assert_eq!(migrated["pyramidPushDownSteps"], serde_json::json!({}));
     }
 
     #[test]

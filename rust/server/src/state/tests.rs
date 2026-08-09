@@ -957,6 +957,8 @@ async fn test_showroom_leave_hard_removes() {
             None,
         )
         .unwrap();
+        game.pyramid_skipped_question_by_player
+            .insert("player-client".to_string(), 0);
     }
 
     let result = registry.mark_player_disconnected("player-socket", true);
@@ -988,6 +990,16 @@ async fn test_showroom_leave_hard_removes() {
             game.players.len(),
             0,
             "player should be removed from players list"
+        );
+        assert!(
+            !game.player_item_inventories.contains_key("player-client"),
+            "hard removal must discard the authoritative inventory"
+        );
+        assert!(
+            !game
+                .pyramid_skipped_question_by_player
+                .contains_key("player-client"),
+            "hard removal must discard per-question skip state"
         );
     }
 }

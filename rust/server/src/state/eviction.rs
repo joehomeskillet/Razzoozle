@@ -154,6 +154,8 @@ impl GameRegistry {
                     game.engine.players.retain(|player| player.id != socket_id);
                     game.engine.current_answers.remove(&client_id);
                     game.engine.answer_order.retain(|cid| cid != &client_id);
+                    game.player_item_inventories.remove(&client_id);
+                    game.pyramid_skipped_question_by_player.remove(&client_id);
                     true
                 } else {
                     // Keep slot: mid-game, or lobby transport-disconnect grace (#83).

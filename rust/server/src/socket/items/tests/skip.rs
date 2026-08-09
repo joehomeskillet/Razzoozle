@@ -1,0 +1,154 @@
+use super::*;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn wire_skip_consumes_inventory_and_marks_only_current_question() {
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    let (registry, game_ref, game_id, token) = setup_game("client-a").await;
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.add_player("other-socket".into(), "client-b".into(), "Bob".into(), None)
+            .unwrap();
+        game.players[1].team_id = Some("red".into());
+        game.engine.players[1].team_id = Some("red".into());
+    }
+    register(
+        &socket,
+        HandlerCtx {
+            registry,
+            io,
+            client_id: "client-a".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        },
+    );
+    client
+        .emit(
+            constants::player::ITEM_APPLY,
+            serde_json::json!({
+                "gameId": game_id,
+                "itemId": "skip",
+                "playerToken": token,
+            }),
+        )
+        .await;
+
+    let snapshot = game_to_snapshot(&game_ref.lock().unwrap());
+    assert_eq!(
+        snapshot["playerItemInventories"]["client-a"]["skip"], 0,
+        "successful skip must consume exactly one authoritative item"
+    );
+    assert_eq!(
+        snapshot["pyramidSkippedQuestionByPlayer"]["client-a"], 0,
+        "skip must bind to current question index, not a global boolean"
+    );
+    assert!(
+        snapshot["pyramidSkippedQuestionByPlayer"]
+            .get("client-b")
+            .is_none(),
+        "skip must affect only the applying player"
+    );
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.engine.current_question_index = 1;
+        assert!(
+            !game.has_skipped_current_question("client-a"),
+            "skip must not carry into the next question"
+        );
+    }
+    server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn skip_blocks_answer_and_reconnect_reports_already_answered() {
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    let (registry, game_ref, game_id, token) = setup_game("client-a").await;
+    let ctx = HandlerCtx {
+        registry,
+        io,
+        client_id: "client-a".into(),
+        db_pool: None,
+        session_token: None,
+        satellite_token: None,
+        user_cache: Arc::new(RwLock::new(None)),
+    };
+    register(&socket, ctx.clone());
+    crate::socket::player::register(&socket, ctx);
+
+    client
+        .emit(
+            constants::player::ITEM_APPLY,
+            serde_json::json!({"gameId": game_id, "itemId": "skip", "playerToken": token}),
+        )
+        .await;
+    client
+        .emit(
+            constants::player::SELECTED_ANSWER,
+            serde_json::json!({
+                "gameId": game_id,
+                "data": {"answerKey": 0, "playerToken": token}
+            }),
+        )
+        .await;
+    assert!(
+        game_ref.lock().unwrap().engine.current_answers.is_empty(),
+        "a skipped player must not answer the same question afterwards"
+    );
+
+    client
+        .emit(
+            constants::player::RECONNECT,
+            serde_json::json!({"gameId": game_id, "playerToken": token}),
+        )
+        .await;
+    let events = client.poll_events().await;
+    assert!(
+        events.iter().any(|(event, payload)| {
+            event == constants::player::SUCCESS_RECONNECT && payload["alreadyAnswered"] == true
+        }),
+        "reconnect must preserve player-only skip lock; events={events:?}"
+    );
+    server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn second_skip_rejects_out_of_stock_without_extra_state_change() {
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    let (registry, game_ref, game_id, token) = setup_game("client-a").await;
+    register(
+        &socket,
+        HandlerCtx {
+            registry,
+            io,
+            client_id: "client-a".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        },
+    );
+    let payload = serde_json::json!({
+        "gameId": game_id,
+        "itemId": "skip",
+        "playerToken": token,
+    });
+    client
+        .emit(constants::player::ITEM_APPLY, payload.clone())
+        .await;
+    client.emit(constants::player::ITEM_APPLY, payload).await;
+    let events = client.poll_events().await;
+    assert!(events
+        .iter()
+        .any(|(event, _)| event == constants::game::ERROR_MESSAGE));
+    let snapshot = game_to_snapshot(&game_ref.lock().unwrap());
+    assert_eq!(snapshot["playerItemInventories"]["client-a"]["skip"], 0);
+    assert_eq!(
+        snapshot["pyramidSkippedQuestionByPlayer"]
+            .as_object()
+            .unwrap()
+            .len(),
+        1
+    );
+    server.abort();
+}

@@ -351,9 +351,12 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                     serde_json::json!({ "name": status_name, "data": status_data });
 
                                 // Check if player already answered current question (low-latency mode)
-                                let already_answered = if game.low_latency {
+                                let skipped_current =
+                                    game.has_skipped_current_question(&player_client_id);
+                                let already_answered = if game.low_latency || skipped_current {
                                     Some(
-                                        game.engine.current_answers.contains_key(&player_client_id),
+                                        game.engine.current_answers.contains_key(&player_client_id)
+                                            || skipped_current,
                                     )
                                 } else {
                                     None
