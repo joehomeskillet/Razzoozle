@@ -424,6 +424,13 @@ fn restore_phase(phase_str: &str, started: bool) -> GamePhase {
 /// 3. Restores in-flight current_answers, answer_order, recap_stats, question_stats, questions_history
 ///    with backward compatibility (old snapshots without these fields use defaults)
 pub fn game_from_snapshot(snap: &serde_json::Value) -> Option<Game> {
+    game_from_snapshot_with_version(snap, SNAPSHOT_VERSION)
+}
+
+fn game_from_snapshot_with_version(
+    snap: &serde_json::Value,
+    snapshot_version: u32,
+) -> Option<Game> {
     let game_id = snap.get("gameId")?.as_str()?.to_string();
     let invite_code = snap.get("inviteCode")?.as_str()?.to_string();
     let manager_client_id = snap
@@ -664,12 +671,27 @@ pub fn game_from_snapshot(snap: &serde_json::Value) -> Option<Game> {
     let mut player_item_inventories: std::collections::HashMap<String, PlayerItemInventory> = snap
         .get("playerItemInventories")
         .and_then(|value| serde_json::from_value(value.clone()).ok())
+        .filter(
+            |inventories: &std::collections::HashMap<String, PlayerItemInventory>| {
+                inventories
+                    .values()
+                    .all(|inventory| inventory.skip <= 1 && inventory.push_down <= 1)
+            },
+        )
         .unwrap_or_default();
     player_item_inventories.retain(|client_id, _| real_player_ids.contains(client_id));
+    let missing_inventory = if snapshot_version < 11 {
+        PlayerItemInventory::default()
+    } else {
+        PlayerItemInventory {
+            skip: 0,
+            push_down: 0,
+        }
+    };
     for client_id in &real_player_ids {
         player_item_inventories
             .entry(client_id.clone())
-            .or_default();
+            .or_insert(missing_inventory);
     }
     let mut pyramid_skipped_question_by_player: std::collections::HashMap<String, usize> = snap
         .get("pyramidSkippedQuestionByPlayer")
@@ -974,7 +996,12 @@ pub async fn load_snapshot() -> Vec<(Game, Option<ResumePlan>)> {
     let mut restored = Vec::new();
 
     for snap in games_array {
-        match game_from_snapshot(snap) {
+        let restored_game = if version == SNAPSHOT_VERSION {
+            game_from_snapshot(snap)
+        } else {
+            game_from_snapshot_with_version(snap, version)
+        };
+        match restored_game {
             Some(game) => {
                 let plan = resume_plan_from_snapshot(snap);
                 restored.push((game, plan));
@@ -1491,8 +1518,24 @@ mod tests {
         assert_eq!(SNAPSHOT_VERSION, 11, "SNAPSHOT_VERSION must be 11");
     }
 
+    fn restore_single_game_from_envelope(envelope: &serde_json::Value) -> Game {
+        let version = envelope["version"]
+            .as_u64()
+            .expect("snapshot envelope version") as u32;
+        assert!(
+            (1..=SNAPSHOT_VERSION).contains(&version),
+            "test envelope version must be supported"
+        );
+        let game = envelope["games"]
+            .as_array()
+            .and_then(|games| games.first())
+            .expect("snapshot envelope game");
+
+        game_from_snapshot_with_version(game, version).expect("restore game from envelope")
+    }
+
     #[test]
-    fn item_state_roundtrips_and_v10_defaults_real_players_to_one_each() {
+    fn item_state_roundtrips_consumed_inventory() {
         let mut game = Game::new(
             "game-items-rt".into(),
             "INVITEM".into(),
@@ -1528,13 +1571,94 @@ mod tests {
         assert_eq!(roundtrip["playerItemInventories"]["client-a"]["skip"], 0);
         assert_eq!(roundtrip["pyramidSkippedQuestionByPlayer"]["client-a"], 3);
         assert_eq!(roundtrip["pyramidPushDownSteps"]["blue"], 2);
+    }
 
-        let mut v10 = fresh;
+    #[test]
+    fn v11_missing_or_malformed_inventory_never_replenishes_consumed_items() {
+        let mut game = Game::new(
+            "game-items-v11-corrupt".into(),
+            "INV11BAD".into(),
+            "mgr".into(),
+            "quiz".into(),
+            razzoozle_protocol::quizz::Quizz {
+                subject: "Items".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            },
+        );
+        game.add_player("socket-a".into(), "client-a".into(), "Alice".into(), None)
+            .unwrap();
+        let inventory = game
+            .player_item_inventories
+            .get_mut("client-a")
+            .expect("real player inventory");
+        inventory.skip = 0;
+        inventory.push_down = 0;
+
+        let consumed = game_to_snapshot(&game);
+        let mut missing = consumed.clone();
+        missing
+            .as_object_mut()
+            .expect("snapshot object")
+            .remove("playerItemInventories");
+        let malformed = {
+            let mut snapshot = consumed.clone();
+            snapshot["playerItemInventories"] =
+                serde_json::json!({"client-a": {"skip": "invalid", "pushDown": 0}});
+            snapshot
+        };
+        let out_of_range = {
+            let mut snapshot = consumed;
+            snapshot["playerItemInventories"] =
+                serde_json::json!({"client-a": {"skip": 2, "pushDown": 0}});
+            snapshot
+        };
+
+        for snapshot in [missing, malformed, out_of_range] {
+            let envelope = serde_json::json!({
+                "version": 11,
+                "games": [snapshot],
+            });
+            let restored = restore_single_game_from_envelope(&envelope);
+            assert_eq!(
+                restored.player_item_inventories.get("client-a"),
+                Some(&PlayerItemInventory {
+                    skip: 0,
+                    push_down: 0,
+                }),
+                "corrupt v11 inventory must fail closed without replenishment"
+            );
+        }
+    }
+
+    #[test]
+    fn v10_envelope_migrates_missing_inventory_to_one_each() {
+        let mut game = Game::new(
+            "game-items-v10".into(),
+            "INV10OLD".into(),
+            "mgr".into(),
+            "quiz".into(),
+            razzoozle_protocol::quizz::Quizz {
+                subject: "Items".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            },
+        );
+        game.add_player("socket-a".into(), "client-a".into(), "Alice".into(), None)
+            .unwrap();
+
+        let mut v10 = game_to_snapshot(&game);
         let object = v10.as_object_mut().expect("snapshot object");
         object.remove("playerItemInventories");
         object.remove("pyramidSkippedQuestionByPlayer");
         object.remove("pyramidPushDownSteps");
-        let restored_v10 = game_from_snapshot(&v10).expect("restore v10-like snapshot");
+        let envelope = serde_json::json!({
+            "version": 10,
+            "games": [v10],
+        });
+        let restored_v10 = restore_single_game_from_envelope(&envelope);
         let migrated = game_to_snapshot(&restored_v10);
         assert_eq!(migrated["playerItemInventories"]["client-a"]["skip"], 1);
         assert_eq!(migrated["playerItemInventories"]["client-a"]["pushDown"], 1);
