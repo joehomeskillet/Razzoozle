@@ -73,7 +73,9 @@ describe("FlowerBattleFinalResults", () => {
     const headingId = markup.match(/<h2 id="([^"]+)"/)?.[1]
 
     expect(headingId).toBeDefined()
-    expect(markup).toContain(`<section aria-labelledby="${headingId}"`)
+    expect(markup).toMatch(
+      new RegExp(`<section[^>]*aria-labelledby="${headingId}"`),
+    )
     expect(markup).toMatch(/<ol[^>]*aria-live="polite"/)
     expect(markup.match(/aria-live="polite"/g)).toHaveLength(1)
     expect(markup.match(/<li/g) ?? []).toHaveLength(0)
