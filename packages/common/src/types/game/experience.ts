@@ -4,6 +4,8 @@
 // display components render today. Mode-specific payload fields (team_steps,
 // chase) land here once WP #904/#905 need them client-side.
 //
+// WP-FIN-SHELL (2026-08-09): Added terminalView and resultsProjection for
+// finale-wire-contract (docs/design/finale-wire-contract.md).
 // WP #939C — added the envelope's `payload` field (previously missing
 // entirely, so no display component could read team/background state) plus
 // the FlowerBattle-specific payload shape. Hand-mirrored like every other
@@ -19,6 +21,16 @@ export interface ExperienceTransition {
   revision?: number
   answered?: number
   total?: number
+  terminalView?: "final_results" | "recap_leaderboard"
+  resultsProjection?: {
+    playerRank?: number
+    displayResults: Array<{ username: string; points: number; rank: number }>
+    teamStandings?: Array<{
+      team_id: string
+      name: string
+      score: number
+    }>
+  }
   payload?: ExperiencePayload
 }
 

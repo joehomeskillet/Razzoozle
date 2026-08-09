@@ -89,7 +89,7 @@ const ManagerGamePage = () => {
   const navigate = useNavigate()
   const { gameId: gameIdParam } = useParams({ from: "/party/manager/$gameId" })
   const { socket } = useSocket()
-  const { gameId, reset } = useManagerStore()
+  const { gameId, reset, terminalView } = useManagerStore()
   const { setQuestionStates } = useQuestionStore()
   const { t } = useTranslation()
   const [confirmExit, setConfirmExit] = useState(false)
@@ -126,6 +126,16 @@ const ManagerGamePage = () => {
     }
   }
 
+  // WP-FIN-SHELL: showLeaderboard handler sendet Signal zum Server,
+  // um auf Gesamtrangliste zu wechseln. Server antwortet mit
+  // terminalView: "recap_leaderboard" in der nächsten Transition.
+  const handleShowLeaderboard = () => {
+    if (!gameId) {
+      return
+    }
+    socket.emit(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId })
+  }
+
   // Performs the actual leave once the host confirms. The route's `onLeave`
   // hook still emits MANAGER.LEAVE on the navigation triggered here (and on any
   // other navigation away), so this just clears local state + routes back.
@@ -152,6 +162,11 @@ const ManagerGamePage = () => {
   // container, so the FLOW toolbar pushes no extra space below — it sits
   // above the canvas via its own flex item, not via letterbox math.
   const isExperienceImmersive = false
+
+  // WP-FIN-SHELL: Zeige showLeaderboard-Button nur auf GameComplete und nicht
+  // wenn bereits Leaderboard angezeigt wird.
+  const isGameComplete = status.name === STATUS.GAME_COMPLETE
+  const isInLeaderboard = terminalView === "recap_leaderboard"
 
   return (
     // WP-958D: this route mounts no display-kiosk-style ancestor (unlike
@@ -198,6 +213,19 @@ const ManagerGamePage = () => {
         <AutoAdvanceCountdown ms={autoAdvanceMs} />
         {/* E-11rev/E-12rev soft start gates (experience modes, WP #879). */}
         <ExperienceStartWarning gameId={gameId} />
+        
+        {/* WP-FIN-SHELL: Show leaderboard button on game complete */}
+        {isGameComplete && !isInLeaderboard && (
+          <button
+            onClick={handleShowLeaderboard}
+            className="pointer-events-auto absolute top-6 right-6 z-40 min-h-11 rounded-[var(--radius-theme)] bg-brand-primary px-4 py-2 text-base font-semibold text-white hover:bg-brand-primary/90"
+          >
+            {t("manager:showLeaderboard", {
+              defaultValue: "Gesamtrangliste",
+            })}
+          </button>
+        )}
+
         {experienceTransition ? (
           <ExperienceDisplay data={experienceTransition} />
         ) : (
