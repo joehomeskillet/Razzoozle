@@ -135,3 +135,37 @@ export const REDUCED_MOTION_BIRDS_STATIC_Y = 0.15
 export const REDUCED_MOTION_INSECTS_STATIC_Y = 0.4
 export const REDUCED_MOTION_RAPTORS_VISIBLE = true
 export const REDUCED_MOTION_GROUND_STATIC = true
+
+// ─────────────────────────────────────────────────────────────────────────
+// FOREGROUND (pyr-fg-v2)
+// Jungle-framing clusters at scene edges: side clusters stay outside the
+// climber safe rectangle, bottom clusters sit just below it. The safe rect
+// is given in PIXELS (not fractions) so the boundary check is exact:
+//   x ∈ [480, 1440], y ∈ [453.6, 1026]
+// Sprite bboxes — including half-width + sway amplitude — must remain
+// disjoint from that rectangle at every animation frame.
+// ─────────────────────────────────────────────────────────────────────────
+export const FOREGROUND_COUNTS: QualityCounts = { high: 8, low: 4, static: 0 }
+
+// Safe rectangle — climbers must remain visible inside this area.
+export const FOREGROUND_SAFE_X_MIN = 480
+export const FOREGROUND_SAFE_X_MAX = 1440
+export const FOREGROUND_SAFE_Y_MIN = 453.6
+export const FOREGROUND_SAFE_Y_MAX = 1026
+
+// Cluster sizing (leaf/vine cluster mark).
+export const FOREGROUND_WIDTH_MIN = 36
+export const FOREGROUND_WIDTH_MAX = 60
+export const FOREGROUND_HEIGHT_MIN = 36
+export const FOREGROUND_HEIGHT_MAX = 60
+
+// Sway envelope — ambient wind drift, side clusters only.
+export const FOREGROUND_SWAY_AMP = 8 // pixels, max horizontal drift
+export const FOREGROUND_SWAY_FREQ = 0.3 // Hz (slow, gentle wind)
+
+// Deterministic spawn delay — staggered so the foreground eases in.
+export const FOREGROUND_SPAWN_DELAY_MIN = 200
+export const FOREGROUND_SPAWN_DELAY_MAX = 1200
+
+// Palette — dark, distant jungle silhouette.
+export const FOREGROUND_TINT_PALETTE = "jungleFar"
