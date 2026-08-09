@@ -1,7 +1,8 @@
 # Native Finale Mode Results — Design Spec
 
-Status: implementation-ready for Issue #1349. Contract source:
-`docs/design/finale-wire-contract.md`.
+Status: the three standalone result components are implemented for Issue #1349.
+Consumer wiring into the presenter shell is intentionally outside this branch.
+Contract source: `docs/design/finale-wire-contract.md`.
 
 ## Single job
 
@@ -68,12 +69,15 @@ className?: string
 
 Expected data:
 
-- FlowerBattle sorts `teamStandings` by score descending, stable by team name.
-  Empty or absent standings falls back to `displayResults`.
+- FlowerBattle sorts `teamStandings` by score descending, stable by raw
+  `teamId`, then localizes the displayed team name through
+  `game:teams.${teamId}`. Empty or absent standings falls back to
+  `displayResults`.
 - PyramidClimb uses `teamStandings` when present, otherwise
   `displayResults`; displayed order is rank/score order from projection, with a
-  deterministic tie fallback.
-- DeepSea uses `displayResults` only and sorts by one-based `rank`, then name.
+  deterministic raw-`teamId` tie fallback and localized displayed team names.
+- DeepSea uses `displayResults` only and sorts exactly by one-based `rank`
+  ascending, then `username` ascending. Points are never a tie-breaker.
 - Components never mutate, enrich, or persist projection data.
 
 ## Markup contract
@@ -84,13 +88,16 @@ section[aria-labelledby]
     h2 <- heading prop
   ol[aria-live="polite"]
     li x visible result
-      rank
+      localized rank semantics + visible rank
       name
-      score
+      localized points semantics + visible score
 ```
 
 - Use semantic `ol`/`li`; do not emulate list semantics with generic divs.
 - One `aria-live="polite"` region per view, not per row.
+- Rank and points numbers keep their compact visual form while `sr-only` text
+  exposes the existing localized `game:leaderboard.place` and
+  `game:podium.points` semantics to screen readers.
 - Decorative bed, step, current, plant, mountain, or fish marks are
   `aria-hidden="true"`.
 - Respect `prefers-reduced-motion`; components themselves do not start entrance
@@ -132,5 +139,9 @@ Generated Vitest files must cover:
 
 Visual proof requires one screenshot per mode from a real preview or app route,
 plus crops covering the full ranking area. Fake static HTML is not evidence.
+This proof is **BLOCKED until presenter-shell integration** because this branch
+deliberately adds no consumer wiring and therefore has no real application
+route that can render the components. No screenshot claim belongs to this
+branch.
 Required project gates: web tsc, full web Vitest, `tokens:validate`,
 `tokens:hex-lint`, then the complete UI governance chain before final merge.

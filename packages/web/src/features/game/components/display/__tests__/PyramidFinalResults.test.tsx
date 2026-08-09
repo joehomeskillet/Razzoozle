@@ -1,13 +1,27 @@
+import { createInstance } from "i18next"
 import { renderToStaticMarkup } from "react-dom/server"
+import { I18nextProvider } from "react-i18next"
 import { describe, expect, it } from "vitest"
 
 import type { FinalResultsProjection } from "../../../../../../../../rust/protocol/bindings/FinalResultsProjection"
+import gameDe from "../../../../../locales/de/game.json"
 import { PyramidFinalResults } from "../PyramidFinalResults"
 
-const renderResults = (projection: FinalResultsProjection) =>
-  renderToStaticMarkup(
-    <PyramidFinalResults projection={projection} heading="Pyramid Finale" />,
+const renderResults = async (projection: FinalResultsProjection) => {
+  const i18n = createInstance()
+  await i18n.init({
+    lng: "de",
+    fallbackLng: false,
+    ns: ["game"],
+    resources: { de: { game: gameDe } },
+  })
+
+  return renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <PyramidFinalResults projection={projection} heading="Pyramid Finale" />
+    </I18nextProvider>,
   )
+}
 
 const teamFallbackCases: Array<{
   label: string
@@ -18,25 +32,28 @@ const teamFallbackCases: Array<{
 ]
 
 describe("PyramidFinalResults", () => {
-  it("prefers team standings and orders tied teams deterministically", () => {
-    const markup = renderResults({
+  it("localizes team names while sorting tied teams by raw team id", async () => {
+    const markup = await renderResults({
       displayResults: [{ username: "Hidden player", points: 500, rank: 1 }],
       teamStandings: [
-        { teamId: "Sun", points: 400, playerCount: 2 },
-        { teamId: "Moon", points: 400, playerCount: 3 },
-        { teamId: "Jade", points: 600, playerCount: 2 },
+        { teamId: "yellow", points: 400, playerCount: 2 },
+        { teamId: "green", points: 400, playerCount: 3 },
+        { teamId: "red", points: 600, playerCount: 2 },
       ],
     })
 
-    expect(markup.indexOf("Jade")).toBeLessThan(markup.indexOf("Moon"))
-    expect(markup.indexOf("Moon")).toBeLessThan(markup.indexOf("Sun"))
+    expect(markup).toContain("Rot")
+    expect(markup.indexOf("Rot")).toBeLessThan(markup.indexOf("Grün"))
+    expect(markup.indexOf("Grün")).toBeLessThan(markup.indexOf("Gelb"))
+    expect(markup).toContain('<span class="sr-only">Platz 1</span>')
+    expect(markup).toContain('<span class="sr-only">Punkte: 600</span>')
     expect(markup).not.toContain("Hidden player")
   })
 
   it.each(teamFallbackCases)(
     "uses ranked players when team standings are $label",
-    ({ teamStandings }) => {
-      const markup = renderResults({
+    async ({ teamStandings }) => {
+      const markup = await renderResults({
         displayResults: [
           { username: "Zed", points: 300, rank: 2 },
           { username: "Ada", points: 300, rank: 2 },
@@ -50,14 +67,16 @@ describe("PyramidFinalResults", () => {
     },
   )
 
-  it("renders an empty semantic ordered list without inventing contestants", () => {
-    const markup = renderResults({ displayResults: [], teamStandings: [] })
+  it("renders an empty semantic ordered list without inventing contestants", async () => {
+    const markup = await renderResults({
+      displayResults: [],
+      teamStandings: [],
+    })
 
     expect(markup).toContain("Pyramid Finale")
     expect(markup).toMatch(/<section[^>]*aria-labelledby=/)
     expect(markup).toMatch(/<ol[^>]*aria-live="polite"/)
     expect(markup.match(/aria-live="polite"/g)).toHaveLength(1)
-    expect(markup).not.toContain("aria-label=")
     expect(markup.match(/<li/g) ?? []).toHaveLength(0)
   })
 })

@@ -1,4 +1,5 @@
 import { useId } from "react"
+import { useTranslation } from "react-i18next"
 
 import type { FinalResultsProjection } from "../../../../../../../rust/protocol/bindings/FinalResultsProjection"
 
@@ -24,11 +25,10 @@ export function DeepSeaFinalResults({
   className,
 }: DeepSeaFinalResultsProps) {
   const headingId = useId()
+  const { t } = useTranslation()
   const rows = [...projection.displayResults].sort(
     (left, right) =>
-      left.rank - right.rank ||
-      right.points - left.points ||
-      compareText(left.username, right.username),
+      left.rank - right.rank || compareText(left.username, right.username),
   )
 
   return (
@@ -56,7 +56,10 @@ export function DeepSeaFinalResults({
               className="border-primary/40 bg-primary/20 relative flex max-w-sm min-w-52 flex-1 items-center gap-4 rounded-full border px-5 py-3 text-start"
             >
               <span className="bg-primary text-text flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-2xl font-extrabold tabular-nums">
-                {row.rank}
+                <span className="sr-only">
+                  {t("game:leaderboard.place", { rank: row.rank })}
+                </span>
+                <span aria-hidden="true">{row.rank}</span>
               </span>
               <span
                 title={row.username}
@@ -65,7 +68,10 @@ export function DeepSeaFinalResults({
                 {row.username}
               </span>
               <span className="text-accent shrink-0 text-lg font-bold tabular-nums">
-                {row.points}
+                <span className="sr-only">
+                  {t("game:podium.points")}: {row.points}
+                </span>
+                <span aria-hidden="true">{row.points}</span>
               </span>
               <span
                 aria-hidden="true"

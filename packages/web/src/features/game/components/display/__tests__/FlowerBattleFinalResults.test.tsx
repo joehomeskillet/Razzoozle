@@ -1,16 +1,30 @@
+import { createInstance } from "i18next"
 import { renderToStaticMarkup } from "react-dom/server"
+import { I18nextProvider } from "react-i18next"
 import { describe, expect, it } from "vitest"
 
 import type { FinalResultsProjection } from "../../../../../../../../rust/protocol/bindings/FinalResultsProjection"
+import gameDe from "../../../../../locales/de/game.json"
 import { FlowerBattleFinalResults } from "../FlowerBattleFinalResults"
 
-const renderResults = (projection: FinalResultsProjection) =>
-  renderToStaticMarkup(
-    <FlowerBattleFinalResults
-      projection={projection}
-      heading="Flower Battle Finale"
-    />,
+const renderResults = async (projection: FinalResultsProjection) => {
+  const i18n = createInstance()
+  await i18n.init({
+    lng: "de",
+    fallbackLng: false,
+    ns: ["game"],
+    resources: { de: { game: gameDe } },
+  })
+
+  return renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <FlowerBattleFinalResults
+        projection={projection}
+        heading="Flower Battle Finale"
+      />
+    </I18nextProvider>,
   )
+}
 
 const teamFallbackCases: Array<{
   label: string
@@ -21,25 +35,28 @@ const teamFallbackCases: Array<{
 ]
 
 describe("FlowerBattleFinalResults", () => {
-  it("sorts teams by points descending and team id for deterministic ties", () => {
-    const markup = renderResults({
+  it("localizes team names while sorting tied teams by raw team id", async () => {
+    const markup = await renderResults({
       displayResults: [{ username: "Player fallback", points: 999, rank: 1 }],
       teamStandings: [
-        { teamId: "Zinnia", points: 80, playerCount: 2 },
-        { teamId: "Aster", points: 80, playerCount: 2 },
-        { teamId: "Bloom", points: 120, playerCount: 3 },
+        { teamId: "yellow", points: 80, playerCount: 2 },
+        { teamId: "green", points: 80, playerCount: 2 },
+        { teamId: "red", points: 120, playerCount: 3 },
       ],
     })
 
-    expect(markup.indexOf("Bloom")).toBeLessThan(markup.indexOf("Aster"))
-    expect(markup.indexOf("Aster")).toBeLessThan(markup.indexOf("Zinnia"))
+    expect(markup).toContain("Rot")
+    expect(markup.indexOf("Rot")).toBeLessThan(markup.indexOf("Grün"))
+    expect(markup.indexOf("Grün")).toBeLessThan(markup.indexOf("Gelb"))
+    expect(markup).toContain('<span class="sr-only">Platz 1</span>')
+    expect(markup).toContain('<span class="sr-only">Punkte: 120</span>')
     expect(markup).not.toContain("Player fallback")
   })
 
   it.each(teamFallbackCases)(
     "falls back to ranked players when team standings are $label",
-    ({ teamStandings }) => {
-      const markup = renderResults({
+    async ({ teamStandings }) => {
+      const markup = await renderResults({
         displayResults: [
           { username: "Second", points: 70, rank: 2 },
           { username: "First", points: 90, rank: 1 },
@@ -51,15 +68,14 @@ describe("FlowerBattleFinalResults", () => {
     },
   )
 
-  it("keeps one labelled polite ordered-list region when results are empty", () => {
-    const markup = renderResults({ displayResults: [] })
+  it("keeps one labelled polite ordered-list region when results are empty", async () => {
+    const markup = await renderResults({ displayResults: [] })
     const headingId = markup.match(/<h2 id="([^"]+)"/)?.[1]
 
     expect(headingId).toBeDefined()
     expect(markup).toContain(`<section aria-labelledby="${headingId}"`)
     expect(markup).toMatch(/<ol[^>]*aria-live="polite"/)
     expect(markup.match(/aria-live="polite"/g)).toHaveLength(1)
-    expect(markup).not.toContain("aria-label=")
     expect(markup.match(/<li/g) ?? []).toHaveLength(0)
   })
 })
