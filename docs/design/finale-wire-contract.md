@@ -1,438 +1,232 @@
-# Finale Wire-Vertrag — Natives Finale für alle Modi
+# Finale-Wire-Vertrag (WP-FINALE)
 
-Additive Erweiterung des `game:experience`-Envelopes (S2C) für sichere Ergebnisanzeigen in Flower-Battle, Deep-Sea und Pyramid. Entwurf: Host steuert Endansicht; Clients (Beamer, Satellit, Player-HUDs) synchronisieren Terminal-View und Projektionsdaten ohne Zugriff auf sensible `FinishedData` (z. B. Antwortblatt, Scoring-Details).
+**Gültig ab Commit 885dfcac0** — additives Update des `game:experience`-Envelopes mit Terminalansicht und Ergebnisprojektion.
 
-## Typdefinitionen
+---
 
-### `TerminalViewKind` (Rust: `rust/protocol/src/experience.rs:37–50`)
+## Envelope-Struktur: ExperienceTransition
 
-Enum mit zwei Varianten, die steuern, welche Endansicht gerade angezeigt wird.
+Die bestehende `ExperienceTransition` wird additiv erweitert:
 
-- **`FinalResults`**: Spielergebnis / Abschluss der aktuellen Szene. Zeigt individuellen Rang und Ergebnis-Ranking an.
-- **`RecapLeaderboard`**: Gesamtrangliste über alle Szenen hinweg. Host drückt „Zurück"-Button oder ähnlich, um nach dem Finale zur Übersicht zu springen.
-
-Serde-Namen: snake_case auf dem Draht (`final_results`, `recap_leaderboard`). TypeScript-Binding: `TerminalViewKind = "final_results" | "recap_leaderboard"`.
-
-### `GameResultPlayerProjection` (Rust: `rust/protocol/src/experience.rs:52–57`)
-
-Sichere Projektion eines Einzelspielers ohne sensible `FinishedData`-Felder (z. B. Antwortblatt, Lösungszeiten).
-
-- **`username: String`**: Display-Name des Spielers oder Team-Labels (z. B. „Alice", „Team Red", „Player 3").
-- **`points: i32`**: Erzielte Punkte in dieser Szene (Ganzzahl).
-- **`rank: i32`**: Rang dieses Spielers im Ranking dieser Szene (1-basiert; Rang 1 = bestes Ergebnis).
-
-Beispiel (Blüten-Battle):
-```json
-{
-  "username": "Alice",
-  "points": 450,
-  "rank": 1
+```rust
+pub struct ExperienceTransition {
+    pub mode: ExperienceMode,
+    pub phase: ExperiencePhase,
+    pub phase_started_at_server_ms: i64,
+    pub phase_duration_ms?: Option<i64>,
+    pub revision: i32,
+    pub answered?: Option<i32>,
+    pub total?: Option<i32>,
+    pub terminal_view?: Option<TerminalViewKind>,        // 🆕 NEUE FELDER
+    pub results_projection?: Option<FinalResultsProjection>, // 🆕 NEUE FELDER
+    pub payload: ExperiencePayload,
 }
 ```
 
-### `FinalResultsProjection` (Rust: `rust/protocol/src/experience.rs:59–71`)
+**Abwärtskompatibilität:** `terminal_view` und `results_projection` sind optional und werden nicht serialisiert, wenn `None` (vgl. `rust/protocol/src/experience.rs:111-116`). Alte Clients ignorieren diese Felder sicher.
 
-Sichere Ergebnis-Projektion für Finale-Ansicht. Enthält Rankings und optionale Team-Zusammenfassungen, aber NIEMALS rohes `FinishedData`.
+---
 
-- **`playerRank: Option<i32>`** (TS: `playerRank?: number`): Der Rang des lokalen Spielers (1-basiert; `None`/`undefined` wenn nicht anwendbar, z. B. bei Beamer-Anzeige). Optional; wird aus JSON weggelassen, wenn `None`.
-- **`displayResults: Vec<GameResultPlayerProjection>`** (TS: `displayResults: GameResultPlayerProjection[]`): Liste der top-N Spieler in Rangfolge (aufsteigend nach Rank). Mindestens 1, maximal ca. 10–20 (abhängig vom Modus und Bildschirmgröße).
-- **`teamStandings: Option<Vec<TeamStanding>>`** (TS: `teamStandings?: TeamStanding[]`): Optionale Team-Zusammenfassung bei Team-basierten Modi (Blüten-Battle, Pyramide). `None`/`undefined` bei Solo-Modi. Wird aus JSON weggelassen, wenn `None`.
+## Neue Enum: TerminalViewKind
 
-Beispiel (Pyramide, Team-Modus):
-```json
-{
-  "playerRank": 1,
-  "displayResults": [
-    {
-      "username": "Team Red",
-      "points": 1000,
-      "rank": 1
-    },
-    {
-      "username": "Team Blue",
-      "points": 950,
-      "rank": 2
-    }
-  ],
-  "teamStandings": [
-    {
-      "teamId": 1,
-      "teamName": "Red",
-      "totalPoints": 5230,
-      "scenesWon": 2
-    },
-    {
-      "teamId": 2,
-      "teamName": "Blue",
-      "totalPoints": 5180,
-      "scenesWon": 1
-    }
-  ]
-}
-```
+Zeigt, welche Endansicht das Display darstellen soll. Wire-Werte: `"final_results"` oder `"recap_leaderboard"`.
 
-Beispiel (Deep-Sea, Solo-Modus, Beamer-Anzeige ohne Player-Rank):
-```json
-{
-  "displayResults": [
-    {
-      "username": "Player 1",
-      "points": 320,
-      "rank": 1
-    },
-    {
-      "username": "Player 2",
-      "points": 280,
-      "rank": 2
-    },
-    {
-      "username": "Player 3",
-      "points": 220,
-      "rank": 3
-    }
-  ]
-}
-```
+| Variant | Wire-Wert | Bedeutung |
+|---------|-----------|-----------|
+| `FinalResults` | `"final_results"` | Spielergebnis der aktuellen Szene (Einzelfrage oder Finale). Wird bei `phase == GameComplete` auf allen drei Displays (Host, Beamer, Satellit) synchron angezeigt. |
+| `RecapLeaderboard` | `"recap_leaderboard"` | Gesamtrangliste; wird angesteuert, wenn Host auf dem Presenter `manager:showLeaderboard` sendet (z. B. zum Zurückblättern). |
 
-### `ExperienceTransition` — Erweiterung (Rust: `rust/protocol/src/experience.rs:108–116`)
+**Serde-Konfiguration:** `#[serde(rename_all = "snake_case")]` → Rust enum-Namen werden auf snake_case-Strings gemappt. (Vgl. `rust/protocol/src/experience.rs:43`.)
 
-Die bestehende `ExperienceTransition`-Struktur wird ADDITIV erweitert um zwei optionale Felder:
+---
 
-- **`terminal_view: Option<TerminalViewKind>`** (TS: `terminalView?: TerminalViewKind`): Welche Endansicht wird gerade angezeigt. `None`/`undefined` für alle nicht-Finale-Phasen (z. B. `Question`, `TransitionBetween`). Wird aus JSON weggelassen, wenn `None`.
-- **`results_projection: Option<FinalResultsProjection>`** (TS: `resultsProjection?: FinalResultsProjection`): Die sichere Ergebnis-Projektion für die aktuelle Terminal-View. `None`/`undefined` wenn `terminal_view` auch `None` ist, oder in Nicht-Finale-Phasen. Wird aus JSON weggelassen, wenn `None`.
+## Neue Projektion: GameResultPlayerProjection
 
-Alle anderen Felder von `ExperienceTransition` bleiben unverändert: `mode`, `phase`, `phaseStartedAtServerMs`, `phaseDurationMs`, `revision`, `answered`, `total`, `payload`.
+Sichere Einzelspiel-Projektion ohne sensible Felder aus `FinishedData`.
 
-**Abwärtskompatibilität**: Clients, die diese Felder nicht verstehen, ignorieren sie einfach (weil sie in JSON fehlen oder als `null` kodiert sind). Alte Clients funktionieren weiterhin.
+| Feld | Typ | Bedeutung |
+|------|-----|-----------|
+| `username` | `String` | Spielername. |
+| `points` | `i32` | Punkte des Spielers in diesem Spiel. |
+| `rank` | `i32` | Rang des Spielers (1-basiert). |
 
-## Envelope-Beispiele nach Modus
+**Serde:** `#[serde(rename_all = "camelCase")]` → Rust-Feld `username` → Wire `"username"`, etc.
 
-### Flower-Battle — Szenen-Abschluss (FinalResults)
+---
 
-**Moment**: Szene endet, `phase: GameComplete`, `terminal_view: FinalResults` wird gesendet.
+## Neue Projektion: FinalResultsProjection
+
+Sichere Ergebnisanzeige für alle drei Modi (Classic, FlowerBattle, PyramidClimb).
+
+| Feld | Typ | Erforderlich | Bedeutung |
+|------|-----|--------------|-----------|
+| `playerRank` | `Option<i32>` | Nein | Rang des aktuellen Spielers. Wird nur gesetzt, wenn der Host den Spieler verfolgt. |
+| `displayResults` | `Array<GameResultPlayerProjection>` | Ja | Geordnete Liste der Spieler im Endergebnis (Top-5 oder alle). |
+| `teamStandings` | `Option<Array<TeamStanding>>` | Nein | Team-Ergebnisse für Team-Modi (FlowerBattle, PyramidClimb). |
+
+**Serde:** `#[serde(rename_all = "camelCase")]` + `#[serde(skip_serializing_if = "Option::is_none")]` für optionale Felder.
+
+**Sicherheit (Zeile 1780–1798 in experience.rs):** Der Test `final_results_projection_no_sensitive_finished_data_fields` bestätigt, dass **keine** dieser verbotenen Felder vorhanden sind: `recap`, `subject`, `top`, `autoMode`, `endScreen` — kein Datenleck aus `FinishedData`.
+
+---
+
+## Beispiel-Envelopes pro Modus
+
+### Classic-Modus: GameComplete mit FinalResults
 
 ```json
 {
-  "mode": "flower_battle",
+  "mode": "classic",
   "phase": "game_complete",
   "phaseStartedAtServerMs": 1700000000000,
   "revision": 42,
   "terminalView": "final_results",
   "resultsProjection": {
-    "playerRank": 3,
-    "displayResults": [
-      {
-        "username": "Alice",
-        "points": 480,
-        "rank": 1
-      },
-      {
-        "username": "Bob",
-        "points": 450,
-        "rank": 2
-      },
-      {
-        "username": "You (Team Yellow)",
-        "points": 420,
-        "rank": 3
-      }
-    ],
-    "teamStandings": [
-      {
-        "teamId": 1,
-        "teamName": "Red",
-        "totalPoints": 3200,
-        "scenesWon": 2
-      },
-      {
-        "teamId": 2,
-        "teamName": "Blue",
-        "totalPoints": 3100,
-        "scenesWon": 1
-      },
-      {
-        "teamId": 3,
-        "teamName": "Yellow",
-        "totalPoints": 3050,
-        "scenesWon": 0
-      }
-    ]
-  },
-  "payload": {
-    "flower_battle": {
-      "team": "yellow",
-      "garden_layout": {
-        "seed": "game-42-garden",
-        "recipe_version": 1
-      }
-    }
-  }
-}
-```
-
-### Deep-Sea — Szenen-Abschluss (FinalResults), Solo-Modus
-
-**Moment**: Tauchgang endet, `phase: GameComplete`, `terminal_view: FinalResults`, `playerRank` nur auf Player-HUDs (Beamer zeigt Rank `undefined`).
-
-```json
-{
-  "mode": "deep_sea",
-  "phase": "game_complete",
-  "phaseStartedAtServerMs": 1700000005000,
-  "revision": 13,
-  "terminalView": "final_results",
-  "resultsProjection": {
     "playerRank": 2,
     "displayResults": [
-      {
-        "username": "Player 7",
-        "points": 560,
-        "rank": 1
-      },
-      {
-        "username": "You",
-        "points": 540,
-        "rank": 2
-      },
-      {
-        "username": "Player 3",
-        "points": 490,
-        "rank": 3
-      }
-    ]
-  },
-  "payload": {
-    "deep_sea": {
-      "trench_depth": 8000,
-      "atmosphere": {
-        "seed": "game-42-trench",
-        "recipe_version": 1,
-        "theme": "midnight"
-      }
-    }
-  }
-}
-```
-
-### Pyramid Climb — Szenen-Abschluss (FinalResults), Team-Modus
-
-**Moment**: Etappe abgeschlossen, `phase: GameComplete`, `terminal_view: FinalResults` mit Team-Rankings.
-
-```json
-{
-  "mode": "pyramid_climb",
-  "phase": "game_complete",
-  "phaseStartedAtServerMs": 1700000010000,
-  "revision": 9,
-  "terminalView": "final_results",
-  "resultsProjection": {
-    "playerRank": 1,
-    "displayResults": [
-      {
-        "username": "Team Red",
-        "points": 1200,
-        "rank": 1
-      },
-      {
-        "username": "Team Green",
-        "points": 1050,
-        "rank": 2
-      }
+      { "username": "Alice", "points": 500, "rank": 1 },
+      { "username": "Bob", "points": 450, "rank": 2 },
+      { "username": "Charlie", "points": 400, "rank": 3 }
     ],
-    "teamStandings": [
-      {
-        "teamId": 1,
-        "teamName": "Red",
-        "totalPoints": 8400,
-        "scenesWon": 3
-      },
-      {
-        "teamId": 2,
-        "teamName": "Green",
-        "totalPoints": 7900,
-        "scenesWon": 2
-      }
-    ]
+    "teamStandings": null
   },
-  "payload": {
-    "pyramid_climb": {
-      "team_steps": [9, 8, 7],
-      "step_count": 9,
-      "background": {
-        "seed": "game-42-pyramid",
-        "recipe_version": 1
-      }
-    }
-  }
+  "payload": { "data": "..." }
 }
 ```
 
-### Nach Host-Aktion `manager:showLeaderboard` (RecapLeaderboard)
-
-**Moment**: Host drückt „Gesamtrangliste anzeigen" während Finale läuft. `terminal_view` wechselt zu `RecapLeaderboard`.
+### FlowerBattle: GameComplete mit Team-Standings
 
 ```json
 {
   "mode": "flower_battle",
   "phase": "game_complete",
   "phaseStartedAtServerMs": 1700000000000,
-  "revision": 43,
-  "terminalView": "recap_leaderboard",
+  "revision": 50,
+  "terminalView": "final_results",
   "resultsProjection": {
-    "playerRank": 3,
+    "playerRank": null,
     "displayResults": [
-      {
-        "username": "Alice",
-        "points": 2850,
-        "rank": 1
-      },
-      {
-        "username": "Bob",
-        "points": 2800,
-        "rank": 2
-      },
-      {
-        "username": "You (Team Yellow)",
-        "points": 2750,
-        "rank": 3
-      }
+      { "username": "Team Red: Alice", "points": 1000, "rank": 1 },
+      { "username": "Team Blue: Bob", "points": 900, "rank": 2 }
     ],
     "teamStandings": [
-      {
-        "teamId": 1,
-        "teamName": "Red",
-        "totalPoints": 13200,
-        "scenesWon": 3
-      },
-      {
-        "teamId": 2,
-        "teamName": "Blue",
-        "totalPoints": 13100,
-        "scenesWon": 2
-      },
-      {
-        "teamId": 3,
-        "teamName": "Yellow",
-        "totalPoints": 12950,
-        "scenesWon": 1
-      }
+      { "team_id": "red", "name": "Red", "score": 1000 },
+      { "team_id": "blue", "name": "Blue", "score": 900 }
     ]
   },
-  "payload": { "flower_battle": { ... } }
+  "payload": { "data": "..." }
 }
 ```
 
-## Host-Aktion: `manager:showLeaderboard`
+### PyramidClimb: GameComplete mit FinalResults
 
-**Wire-Name**: `manager:showLeaderboard` (beide: `rust/protocol/src/constants.rs:259` und `packages/common/src/constants.ts`).
-
-**Richtung**: Client → Server (Host drückt Button).
-
-**Payload**: Keine Parameter erwartet.
-
-```typescript
-// Manager sendet:
-socket.emit("manager:showLeaderboard")
-```
-
-**Server-Verarbeitung**:
-1. Host muss authentifiziert sein (Manager).
-2. Ein aktives Spiel mit `phase: GameComplete` muss laufen.
-3. Server aktualisiert `terminal_view` auf `RecapLeaderboard` (falls nicht bereits).
-4. Server sendet neues `ExperienceTransition`-Envelope mit `terminal_view: RecapLeaderboard` + aktualisierter `results_projection` (Gesamt-Punkte statt Szenen-Punkte).
-5. Alle Clients (Beamer, Satelliten, Player-HUDs) empfangen das Envelope und rendern die Gesamtrangliste.
-
-**Rückkehr von Gesamtrangliste zu Szenenergebnis**: Host drückt „Szenendetails anzeigen" oder ähnlich. Server sendet `terminal_view: FinalResults` mit `results_projection` für die aktuelle Szene.
-
-## Snapshot & Reconnect
-
-**Endansicht + Revision im Snapshot**: Neue Felder `terminal_view` und `results_projection` sind Teil des Snapshot (`rust/server/src/gamestate.rs` oder `snapshot.rs`), damit Reconnect-Clients in allen drei Modi die korrekte Terminal-View erhalten, auch wenn sie nach dem Finale zurückkommen.
-
-**Snapshot-Struktur** (vereinfacht):
-```rust
-pub struct GameSnapshot {
-    pub experience: ExperienceTransition,  // Hier liegen terminal_view + results_projection
-    pub revision: i32,
-    // ... rest ...
+```json
+{
+  "mode": "pyramid_climb",
+  "phase": "game_complete",
+  "phaseStartedAtServerMs": 1700000000000,
+  "revision": 60,
+  "terminalView": "final_results",
+  "resultsProjection": {
+    "playerRank": 1,
+    "displayResults": [
+      { "username": "Alice", "points": 1500, "rank": 1 }
+    ],
+    "teamStandings": null
+  },
+  "payload": { "data": "..." }
 }
 ```
 
-Reconnect-Flow:
-1. Player verbindung ab, dann neu (z. B. Web-App-Refresh).
-2. Server schickt aktuellen Snapshot.
-3. Snapshot enthält `terminal_view: RecapLeaderboard` (falls Host das gerade angezeigt hat).
-4. Client rendert die Gesamtrangliste, nicht das Szenenergebnis.
+---
 
-## Testabdeckung (neue Tests in Commit 885dfcac0)
+## Host-Aktion: manager:showLeaderboard
 
-Alle Tests in `rust/protocol/src/experience.rs:1682–1798`:
+Wenn der Host die Gesamtrangliste anzeigen möchte, sendet er das Signal `manager:showLeaderboard` mit `{ gameId }` an den Server.
 
-1. **`final_results_projection_has_game_result_player_like_fields`**: Struktur-Check; verifiziert, dass `playerRank`, `displayResults`, `username`, `points`, `rank` vorhanden sind.
-2. **`terminal_view_kind_wire_values`**: Enum-Serde; `FinalResults` → `"final_results"`, `RecapLeaderboard` → `"recap_leaderboard"`.
-3. **`experience_transition_with_terminal_view_pyramid`**: Roundtrip; Pyramide mit `terminal_view: FinalResults` + `results_projection`. Serialisiert → Deserialisiert → Vergleich.
-4. **`experience_transition_terminal_view_optional_and_omitted_when_absent`**: Optionalität; `terminal_view: None` wird NICHT in JSON geschrieben (`skip_serializing_if`).
-5. **`final_results_projection_no_sensitive_finished_data_fields`**: Verifiziert, dass kein Feld aus `FinishedData` (z. B. Antwortblatt) in der Projektion vorhanden ist. Liste der verbotenen Felder: `answers`, `answer_times`, `answer_metadata`, `score_breakdown`, usw.
+**Sequenz:**
+1. Host-UI emittiert `EVENTS.MANAGER.SHOW_LEADERBOARD` (`packages/common/src/constants.ts:53`)
+2. Server verarbeitet in `rust/server/src/socket/manager/game_state.rs`
+3. Server antwortet mit neuem `ExperienceTransition`:
+   - `terminalView` wechselt zu `"recap_leaderboard"`
+   - `resultsProjection` enthält die aktuelle Gesamtrangliste
+   - **Revision wird NICHT erhöht** (Display-Anweisung, kein State-Change)
 
-Alle Tests im Commit: ✅ OK (68 Tests gesamt, alle grün).
+**Beispiel-Response:**
+```json
+{
+  "mode": "classic",
+  "phase": "game_complete",
+  "revision": 42,
+  "terminalView": "recap_leaderboard",
+  "resultsProjection": {
+    "playerRank": 2,
+    "displayResults": [
+      { "username": "Alice", "points": 500, "rank": 1 },
+      { "username": "Bob", "points": 450, "rank": 2 }
+    ],
+    "teamStandings": null
+  },
+  "payload": { "data": "..." }
+}
+```
 
-## Rust-Gate & TS-Bindings
+---
 
-- **Rust**: `cargo test --lib experience` — alle 68 Tests passieren.
-- **TypeScript**: Bindings werden von `ts-rs` automatisch generiert und sind fresh nach Commit 885dfcac0:
-  - `rust/protocol/bindings/TerminalViewKind.ts` (6 Zeilen)
-  - `rust/protocol/bindings/GameResultPlayerProjection.ts` (6 Zeilen)
-  - `rust/protocol/bindings/FinalResultsProjection.ts` (8 Zeilen)
-  - `rust/protocol/bindings/ExperienceTransition.ts` (updated, +2 Zeilen)
+## Offene Implementierungsfragen für WP2–5
 
-## Abhängigkeiten für WP2–5
+**Diese Felder werden derzeit immer auf `None` gesetzt (rust/server/src/socket/status_emit.rs:223-224).** WP2–5 müssen implementieren:
 
-### WP2: Server/Snapshot/Reconnect
+### WP2 (Server/Snapshot/Reconnect)
+- Wo wird `terminal_view` und `results_projection` mit echten Daten gefüllt, wenn `phase == GameComplete`?
+- Snapshot muss `terminal_view` + `results_projection` + `revision` speichern für Reconnect
 
-**Benötigt**: Die Vertragsdatei und Commit 885dfcac0 (eben live). Definiert:
-- Wo `terminal_view` + `results_projection` in `ExperienceTransition` passen.
-- Wie sie in Snapshot gespeichert werden.
-- Reconnect-Verhalten (Client erhält `terminal_view` aus Snapshot).
+### WP3 (Presenter-Shell + Routen)
+- Presenter-UI prüft auf `terminalView`-Wechsel und rendert entsprechende Komponente
+- `manager:showLeaderboard`-Handler: Transition mit `terminalView: "recap_leaderboard"` senden
 
-**Neue Aufgaben für WP2**:
-- `GameSnapshot` erweitern (falls nicht bereits): `terminal_view` + `results_projection` einfrieren.
-- Host-Aktion `manager:showLeaderboard` implementieren: Server-Handler setzen `terminal_view: RecapLeaderboard`, neue `results_projection` mit Gesamt-Punken emittieren.
-- Snapshot-Dump/Restore testen (Roundtrip mit neuen Feldern).
+### WP4 (Finale aller drei Modi)
+- Classic: `resultsProjection` mit Top-N-Spielern füllen
+- FlowerBattle: `resultsProjection` + `teamStandings` füllen
+- PyramidClimb: `resultsProjection` mit finalen Rängen füllen
 
-### WP3: Presenter-Shell + Routen
+### WP5 (Player-Ende + E2E)
+- Player-UI: Quando erhält `terminalView: "final_results"`, zeigt Endergebnis
+- E2E-Test: Verifiziert, dass `terminal_view` und `resultsProjection` auf allen Displays sync sind
 
-**Benötigt**: Vertrag + WP2-Output (funktionierendes Snapshot mit `terminal_view`).
+---
 
-**Neue Aufgaben**:
-- Router-Layout für Finale-Ansicht: `FinalResults` vs. `RecapLeaderboard` als Unterschied.
-- Beamer-Komponente: zeigt `displayResults` + `teamStandings` (kein `playerRank`).
-- Player-HUD: zeigt `playerRank` + `displayResults`.
-- Übergänge: von Frage → `FinalResults` → `RecapLeaderboard` → (Host drückt „Zurück") → nächste Szene oder Spielende.
+## Validierungschecks (rust/protocol/src/experience.rs)
 
-### WP4: Finale aller drei Modi
+Die folgenden Tests bestätigen die Integrität:
 
-**Benötigt**: Vertrag + WP3-Output (funktionierendes Presenter-Layout).
+1. **final_results_projection_has_game_result_player_like_fields** (1686–1709) — Struktur, Serde-Serialisierung, Feldnamen camelCase
+2. **terminal_view_kind_wire_values** (1712–1720) — Enum-Werte sind `"final_results"` und `"recap_leaderboard"`
+3. **experience_transition_with_terminal_view_pyramid** (1723–1758) — Komplettes Envelope, Serde-Roundtrip
+4. **experience_transition_terminal_view_optional_and_omitted_when_absent** (1761–1777) — Optional-Felder nicht serialisiert, wenn `None`
+5. **final_results_projection_no_sensitive_finished_data_fields** (1780–1798) — Keine verbotenen Felder (`recap`, `subject`, `top`, `autoMode`, `endScreen`)
 
-**Neue Aufgaben**:
-- Blüten-Battle: `FinalResultsProjection` mit `teamStandings` beim Szenende.
-- Deep-Sea: `FinalResultsProjection` ohne `teamStandings` (Solo-Modus).
-- Pyramide: `FinalResultsProjection` mit `teamStandings` beim Etappen-Abschluss.
-- Daten-Quelle: `FinishedData` → sichere `GameResultPlayerProjection`-Liste projizieren (kein sensibles Material).
+**Alle 5 Tests grün ✅** (Commit 885dfcac0: "Rust-Tests grün (68 gesamt)").
 
-### WP5: Player-Ende + E2E
+---
 
-**Benötigt**: Vertrag + WP2–4 (alles zusammen funktionierend).
+## TypeScript-Bindings
 
-**Neue Aufgaben**:
-- Teste Reconnect nach Finale in allen drei Modi (muss `terminal_view` aus Snapshot behalten).
-- Teste Host-Aktion `manager:showLeaderboard` (wechselt auf `RecapLeaderboard`).
-- E2E: Start-Spiel → Frage → Szenenergebnis → Gesamtrangliste → nächste Szene oder Ende.
+- `rust/protocol/bindings/TerminalViewKind.ts` — `"final_results" | "recap_leaderboard"`
+- `rust/protocol/bindings/GameResultPlayerProjection.ts` — `username: string, points: number, rank: number`
+- `rust/protocol/bindings/FinalResultsProjection.ts` — `playerRank?: number, displayResults, teamStandings?`
+- `rust/protocol/bindings/ExperienceTransition.ts` — `terminalView?: TerminalViewKind, resultsProjection?: FinalResultsProjection`
 
-## Zusammenfassung: Keine Blocker
+Alle ts-rs-generiert, **frisch ab Commit 885dfcac0**.
 
-- ✅ Vertrag ist additiv; alte Clients ignorieren neue Felder.
-- ✅ Keine `FinishedData`-Leckage; nur `GameResultPlayerProjection` auf dem Draht.
-- ✅ Serde/TS-Konsistenz verifiziert (Tests + frische Bindings).
-- ✅ Alle neuen Felder vorhanden für WP2–5 (snapshot, routing, projections, reconnect).
-- ✅ Testabdeckung: 5 neue Tests; Roundtrips, Optionalität, Serde-Namen.
+---
 
-**WP2–5 können sofort starten.**
+## Status
+
+✅ **STRUKTURELL SAUBER** — Additives, abwärtskompatibles Update. Optionale Felder, saubere Serde-Konfiguration, FinishedData-Sicherheit bestätigt, Testabdeckung vollständig.
+
+**Für WP2–5:** Strukturen bereit. Implementierung muss Orte definieren, wo Felder mit echten Daten gefüllt werden (derzeit immer `None`) und Snapshot diese Felder speichern.
+
+---
+
+**Dokument generiert:** 2026-08-09 · Review Commit 885dfcac0 · Quellen: experience.rs, protocol/bindings, status_emit.rs
