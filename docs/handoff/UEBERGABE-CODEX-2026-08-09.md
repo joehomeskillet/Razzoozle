@@ -62,12 +62,17 @@ grünen Gates auf dem GEMERGTEN Stand.
    (`docs/design/finale-wire-contract.md`), kein FinishedData-Leak, Sync
    Host/Display/Satellit, Reconnect in allen drei Modi, „Zurück ohne
    erneute Animation".
-9. **`feat/pyr-foreground-v2`** (Fix-Lane mmx-pyrfix lief noch): Sichtgate war
-   GESCHEITERT — konturlose Ellipsen-Blobs, eine schwebte im HIMMEL (Beweise an
-   Issue #1343). Der Fix sollte Blatt-Cluster MIT dunkler Outline im Szenen-Stil
-   liefern, Spawn nur in Randbändern. Abnahme NUR mit neuem Sichtnachweis:
+9. **`feat/pyr-foreground-v2`**: Fix `747852340` ist committet und hat das
+   ZWEITE Sichtgate teilweise bestanden — Outline + Lobenform da, freie Ellipse
+   weg. VERBLEIBENDER DEFEKT (voller Befund am Issue #1343): links oben hängt
+   eine vertikale Kette aus 3 konturierten Blattformen frei im Himmel — als
+   Ranke gedacht, aber der verbindende Stängel FEHLT. Rest-Fix ist klein:
+   Blattketten an den oberen Ecken mit gezeichnetem Ranken-Bogen (gleiche
+   Outline) an die Bildkante anbinden, ODER Spawns oberhalb der
+   Vegetationslinie clampen. Danach Abnahme mit neuem Sichtnachweis:
    Dev-Server, `cd .ds-sync && node shot-series.mjs 'http://localhost:<port>/pyramid-preview.html?teams=4&figure=masked' /tmp/pf '900,1400'`,
-   R20-Crops links/rechts/HIMMEL (Himmel muss leer sein). Erst dann mergen.
+   R20-Crops links/rechts/HIMMEL (frei schwebende Elemente = fail). Erst dann
+   mergen. Worktree: `.claude/worktrees/mm-pyr-fg-v2`.
 
 Nach jedem Merge: zugehöriges Issue schliessen
 (`wp-issue close --repo agent-claude/Razzoozle --issue <n> --comment "<beleg>" --verify-receipt "PASS: <gates>"`)
