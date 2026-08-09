@@ -11,9 +11,13 @@ use super::super::HandlerCtx;
 use crate::is_game_host;
 use crate::socket::auth;
 use crate::socket::lifecycle;
+use crate::socket::status_emit;
+use crate::state::Game;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use socketioxide::extract::{Data, SocketRef};
+use socketioxide::SocketIo;
+use std::sync::{Arc, Mutex};
 use tracing::{info, warn};
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
@@ -128,12 +132,10 @@ fn register_show_leaderboard(socket: &SocketRef, ctx: HandlerCtx) {
                             game_id, phase_at_click
                         );
 
-                        // Abort whichever dwelling phase is currently active (ShowResult or ShowRoundRecap)
-                        let fired = lifecycle::request_abort(&game_ref, GamePhase::ShowResult)
-                            || lifecycle::request_abort(&game_ref, GamePhase::ShowRoundRecap);
+                        let fired = handle_show_leaderboard_action(&ctx.io, &game_ref, game_id);
                         if !fired {
                             warn!(
-                                "manager:showLeaderboard no-op for gameId={}: phase={:?} is neither ShowResult nor ShowRoundRecap",
+                                "manager:showLeaderboard no-op for gameId={}: phase={:?} is neither a terminal view nor ShowResult/ShowRoundRecap",
                                 game_id, phase_at_click
                             );
                         }
@@ -142,4 +144,18 @@ fn register_show_leaderboard(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+/// Apply the authorized showLeaderboard action. Finished games toggle between
+/// cached terminal views; live games retain the existing dwell-abort behavior.
+pub(crate) fn handle_show_leaderboard_action(
+    io: &SocketIo,
+    game_ref: &Arc<Mutex<Game>>,
+    game_id: &str,
+) -> bool {
+    if game_ref.lock().unwrap().engine.phase == GamePhase::Finished {
+        return status_emit::toggle_terminal_view(io, game_ref, game_id);
+    }
+    lifecycle::request_abort(game_ref, GamePhase::ShowResult)
+        || lifecycle::request_abort(game_ref, GamePhase::ShowRoundRecap)
 }

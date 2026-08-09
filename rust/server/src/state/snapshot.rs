@@ -2,6 +2,7 @@ use crate::state::Game;
 use razzoozle_engine::state::GamePhase;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicI32, Ordering};
 use tracing::{info, warn};
 
 /// Snapshot format version — bump when changing the structure.
@@ -18,7 +19,9 @@ use tracing::{info, warn};
 // v9: seasonState (Season-Zyklus V1, WP-SEASON-0..4). v1–v8 omit →
 //     SeasonMode::Off default (kein Season-System aktiv, safe fallback, kein
 //     Crash beim Restore). See docs/sdd/flower-battle-v3-seasons.md §9.
-const SNAPSHOT_VERSION: u32 = 9;
+// v10: terminalView + finalResultsProjection + experienceRevision. v1–v9
+//      omit them → no terminal cache and revision 0.
+const SNAPSHOT_VERSION: u32 = 10;
 
 /// Get the snapshot directory path. Uses CONFIG_PATH env var or falls back to relative path.
 pub fn snapshot_dir() -> PathBuf {
@@ -148,6 +151,9 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
                 "data": data,
             })
         }),
+        "terminalView": game.terminal_view,
+        "finalResultsProjection": game.final_results_projection,
+        "experienceRevision": game.experience_revision.load(Ordering::Relaxed),
         "selectedModes": {
             "scoringMode": game.selected_modes.scoring_mode.clone(),
             "teamMode": game.selected_modes.team_mode,
@@ -665,8 +671,18 @@ pub fn game_from_snapshot(snap: &serde_json::Value) -> Option<Game> {
         paused: false,
         paused_state: None,
         last_manager_status: None,
-        terminal_view: None,
-        final_results_projection: None,
+        terminal_view: snap
+            .get("terminalView")
+            .and_then(|value| serde_json::from_value(value.clone()).ok()),
+        final_results_projection: snap
+            .get("finalResultsProjection")
+            .and_then(|value| serde_json::from_value(value.clone()).ok()),
+        experience_revision: AtomicI32::new(
+            snap.get("experienceRevision")
+                .and_then(|value| value.as_i64())
+                .and_then(|value| i32::try_from(value).ok())
+                .unwrap_or(0),
+        ),
         deadline_ms: 0,
         deadline_instant: None,
         question_start_at_server_ms: 0,
@@ -1421,10 +1437,10 @@ mod tests {
         );
     }
 
-    /// WP-SEASON-0/4: SNAPSHOT_VERSION is 9 (Season-Zyklus state).
+    /// WP-FIN-SRV: SNAPSHOT_VERSION is 10 (terminal cache + revision).
     #[test]
-    fn test_snapshot_version_is_9() {
-        assert_eq!(SNAPSHOT_VERSION, 9, "SNAPSHOT_VERSION must be 9");
+    fn test_snapshot_version_is_10() {
+        assert_eq!(SNAPSHOT_VERSION, 10, "SNAPSHOT_VERSION must be 10");
     }
 
     #[test]
@@ -1706,5 +1722,82 @@ mod tests {
         }
         let restored_v2 = game_from_snapshot(&v2_like).expect("restore v2-like");
         assert_eq!(restored_v2.selected_modes.experience_mode, None);
+    }
+
+    #[test]
+    fn terminal_cache_and_revision_roundtrip_for_all_modes_with_old_defaults() {
+        use razzoozle_protocol::experience::{
+            FinalResultsProjection, GameResultPlayerProjection, TerminalViewKind,
+        };
+        use razzoozle_protocol::game::ExperienceMode;
+
+        let modes = [
+            ExperienceMode::Classic,
+            ExperienceMode::PyramidClimb,
+            ExperienceMode::DeepSeaEscape,
+            ExperienceMode::FlowerBattle,
+        ];
+        let mut last_snapshot = None;
+        for mode in modes {
+            let mut game = Game::new(
+                format!("game-terminal-{mode:?}"),
+                "INVFIN".into(),
+                "mgr".into(),
+                "quiz".into(),
+                razzoozle_protocol::quizz::Quizz {
+                    subject: "Finale".into(),
+                    questions: vec![],
+                    archived: None,
+                    theme_id: None,
+                },
+            );
+            game.selected_modes.experience_mode = Some(mode);
+            game.terminal_view = Some(TerminalViewKind::RecapLeaderboard);
+            game.final_results_projection = Some(FinalResultsProjection {
+                player_rank: None,
+                display_results: vec![GameResultPlayerProjection {
+                    username: "Alice".into(),
+                    points: 500,
+                    rank: 1,
+                }],
+                team_standings: None,
+            });
+            game.experience_revision
+                .store(37, std::sync::atomic::Ordering::Relaxed);
+
+            let snapshot = game_to_snapshot(&game);
+            let restored = game_from_snapshot(&snapshot).expect("terminal snapshot restore");
+            assert_eq!(restored.selected_modes.experience_mode, Some(mode));
+            assert_eq!(
+                restored.terminal_view,
+                Some(TerminalViewKind::RecapLeaderboard)
+            );
+            assert_eq!(
+                restored.final_results_projection,
+                game.final_results_projection
+            );
+            assert_eq!(
+                restored
+                    .experience_revision
+                    .load(std::sync::atomic::Ordering::Relaxed),
+                37
+            );
+            last_snapshot = Some(snapshot);
+        }
+
+        let mut old_snapshot = last_snapshot.expect("snapshot fixture");
+        let old_object = old_snapshot.as_object_mut().expect("snapshot object");
+        old_object.remove("terminalView");
+        old_object.remove("finalResultsProjection");
+        old_object.remove("experienceRevision");
+        let restored_old = game_from_snapshot(&old_snapshot).expect("old snapshot restore");
+        assert_eq!(restored_old.terminal_view, None);
+        assert_eq!(restored_old.final_results_projection, None);
+        assert_eq!(
+            restored_old
+                .experience_revision
+                .load(std::sync::atomic::Ordering::Relaxed),
+            0
+        );
     }
 }

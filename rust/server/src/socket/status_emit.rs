@@ -31,14 +31,8 @@ use razzoozle_protocol::experience::{
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::status::{FinishedData, GameStatus};
 use socketioxide::{extract::SocketRef, SocketIo};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-
-// WP #877 — monotonic revision counter for `game:experience` envelopes. The
-// display client doesn't currently compare revisions (last-write-wins render),
-// so a process-global counter is enough; a per-game counter would need a new
-// Game field + snapshot roundtrip support for no behavioural gain today.
-static EXPERIENCE_REVISION: AtomicI32 = AtomicI32::new(0);
 
 #[cfg(test)]
 type ReconnectJoinHook = Arc<dyn Fn() + Send + Sync>;
@@ -253,9 +247,11 @@ fn build_experience_transition(
             get_now_ms() as i64
         };
     let revision = if bump_revision {
-        EXPERIENCE_REVISION.fetch_add(1, Ordering::Relaxed)
+        game.experience_revision
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_add(1)
     } else {
-        EXPERIENCE_REVISION.load(Ordering::Relaxed)
+        game.experience_revision.load(Ordering::Relaxed)
     };
     let (terminal_view, results_projection) = if phase == ExperiencePhase::GameComplete {
         (game.terminal_view, game.final_results_projection.clone())
@@ -481,7 +477,11 @@ fn reconnect_experience_transitions(
     was_display_member: bool,
 ) -> Vec<ExperienceTransition> {
     let mode = match game.selected_modes.experience_mode {
-        Some(ExperienceMode::FlowerBattle) => ExperienceMode::FlowerBattle,
+        Some(ExperienceMode::Classic) if game.final_results_projection.is_none() => {
+            return Vec::new()
+        }
+        Some(mode) => mode,
+        None if game.final_results_projection.is_some() => ExperienceMode::Classic,
         _ => return Vec::new(),
     };
 
@@ -725,6 +725,27 @@ pub fn send_status_to_manager(
     }
 }
 
+/// Toggle the cached terminal presentation and synchronize every display-room
+/// member. This is presentation-only: it reuses the cached projection and the
+/// current revision without reading FinishedData or advancing game state.
+pub fn toggle_terminal_view(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, game_id: &str) -> bool {
+    let mut game = game_ref.lock().unwrap();
+    if game.engine.phase != GamePhase::Finished || game.final_results_projection.is_none() {
+        return false;
+    }
+    game.terminal_view = Some(match game.terminal_view {
+        Some(TerminalViewKind::RecapLeaderboard) => TerminalViewKind::FinalResults,
+        _ => TerminalViewKind::RecapLeaderboard,
+    });
+    let mode = game
+        .selected_modes
+        .experience_mode
+        .unwrap_or(ExperienceMode::Classic);
+    let transition = build_experience_transition(&game, mode, ExperiencePhase::GameComplete, false);
+    emit_experience_to_display_room(io, game_id, &transition);
+    true
+}
+
 /// Emit lifecycle events for a game state transition — Node parity:
 /// Node's emitLifecycle iterates only LOADED plugins, and loadPlugin gates on the
 /// SERVER_HANDLER capability (plugin-runtime.ts:271) — UI-only plugins get NO
@@ -854,6 +875,81 @@ mod tests {
             )
         }
 
+        async fn connect_many(
+            count: usize,
+        ) -> (
+            Vec<Self>,
+            SocketIo,
+            Vec<SocketRef>,
+            tokio::task::JoinHandle<()>,
+        ) {
+            let (layer, io) = SocketIo::builder().build_layer();
+            let (socket_tx, mut socket_rx) = tokio::sync::mpsc::unbounded_channel();
+            io.ns("/", move |socket: SocketRef| {
+                socket_tx.send(socket).ok();
+            });
+
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let server = tokio::spawn(async move {
+                axum::serve(listener, Router::new().layer(layer))
+                    .await
+                    .unwrap();
+            });
+            let endpoint = format!("http://{address}/socket.io/?EIO=4&transport=polling");
+            let mut clients = Vec::with_capacity(count);
+            let mut sockets = Vec::with_capacity(count);
+            for _ in 0..count {
+                let http = reqwest::Client::new();
+                let open = http
+                    .get(&endpoint)
+                    .send()
+                    .await
+                    .unwrap()
+                    .text()
+                    .await
+                    .unwrap();
+                let open: serde_json::Value =
+                    serde_json::from_str(open.strip_prefix('0').expect("engine.io open packet"))
+                        .unwrap();
+                let sid = open["sid"].as_str().unwrap().to_string();
+                let session_endpoint = format!("{endpoint}&sid={sid}");
+                let post = http
+                    .post(&session_endpoint)
+                    .header("content-type", "text/plain;charset=UTF-8")
+                    .body("40")
+                    .send()
+                    .await
+                    .unwrap();
+                assert!(post.status().is_success());
+                let socket = tokio::time::timeout(Duration::from_secs(2), socket_rx.recv())
+                    .await
+                    .expect("socket.io namespace connect")
+                    .expect("socket.io namespace socket");
+                let connected = http
+                    .get(&session_endpoint)
+                    .send()
+                    .await
+                    .unwrap()
+                    .text()
+                    .await
+                    .unwrap();
+                assert!(
+                    connected
+                        .split('\u{1e}')
+                        .any(|packet| packet.starts_with("40")),
+                    "socket.io connect ack missing: {connected}"
+                );
+                clients.push(Self {
+                    http,
+                    endpoint: endpoint.clone(),
+                    sid,
+                });
+                sockets.push(socket);
+            }
+            (clients, io, sockets, server)
+        }
+
         async fn poll_experience(&self) -> Vec<serde_json::Value> {
             let response = tokio::time::timeout(
                 Duration::from_secs(2),
@@ -966,6 +1062,116 @@ mod tests {
                 );
             }
             server.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn finished_show_leaderboard_toggles_cached_view_for_host_display_and_satellite() {
+        let game_id = "g-finale-audience";
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+        for socket in &sockets {
+            socket.join(format!("display:{game_id}")).unwrap();
+        }
+        let mut game = flower_game(GamePhase::Finished);
+        game.game_id = game_id.into();
+        let game_ref = Arc::new(Mutex::new(game));
+        let finished = GameStatus::Finished(FinishedData {
+            subject: "private finished data".into(),
+            top: vec![final_result_player("Alice", 500, Some("red"))],
+            rank: None,
+            team_standings: Some(vec![TeamStanding {
+                team_id: "red".into(),
+                points: 500,
+                player_count: 1,
+            }]),
+            recap: Some(serde_json::json!({ "mustNotLeak": true })),
+            auto_mode: Some(false),
+            end_screen: None,
+        });
+        send_status_to_manager(&io, &game_ref, game_id, &finished);
+
+        let mut final_revision = None;
+        for client in &clients {
+            let events = client.poll_experience().await;
+            assert_eq!(events.len(), 1, "initial finale: {events:?}");
+            assert_eq!(events[0]["terminalView"], "final_results");
+            final_revision = Some(events[0]["revision"].clone());
+        }
+        game_ref.lock().unwrap().last_manager_status = None;
+
+        assert!(
+            crate::socket::manager::game_state::handle_show_leaderboard_action(
+                &io, &game_ref, game_id
+            )
+        );
+        for client in &clients {
+            let events = client.poll_experience().await;
+            assert_eq!(events.len(), 1, "recap audience sync: {events:?}");
+            assert_eq!(events[0]["terminalView"], "recap_leaderboard");
+            assert_eq!(events[0]["revision"], final_revision.clone().unwrap());
+            assert_eq!(
+                events[0]["resultsProjection"]["displayResults"][0]["username"],
+                "Alice"
+            );
+        }
+
+        assert!(
+            crate::socket::manager::game_state::handle_show_leaderboard_action(
+                &io, &game_ref, game_id
+            )
+        );
+        for client in &clients {
+            let events = client.poll_experience().await;
+            assert_eq!(events.len(), 1, "finale back sync: {events:?}");
+            assert_eq!(events[0]["terminalView"], "final_results");
+            assert_eq!(events[0]["revision"], final_revision.clone().unwrap());
+            assert_eq!(
+                events[0]["resultsProjection"]["displayResults"][0]["username"],
+                "Alice"
+            );
+        }
+        server.abort();
+    }
+
+    #[test]
+    fn restart_reconnect_replays_cached_terminal_view_for_all_modes() {
+        for mode in [
+            ExperienceMode::Classic,
+            ExperienceMode::PyramidClimb,
+            ExperienceMode::DeepSeaEscape,
+            ExperienceMode::FlowerBattle,
+        ] {
+            let mut game = flower_game(GamePhase::Finished);
+            game.selected_modes.experience_mode = Some(mode);
+            game.record_last_manager_status(&GameStatus::Finished(FinishedData {
+                subject: "private".into(),
+                top: vec![final_result_player("Alice", 500, None)],
+                rank: None,
+                team_standings: None,
+                recap: None,
+                auto_mode: None,
+                end_screen: None,
+            }));
+            cache_final_results(&mut game);
+            game.terminal_view = Some(TerminalViewKind::RecapLeaderboard);
+            game.experience_revision.store(37, Ordering::Relaxed);
+
+            let snapshot = crate::state::snapshot::game_to_snapshot(&game);
+            let restored =
+                crate::state::snapshot::game_from_snapshot(&snapshot).expect("restart restore");
+            let transitions = reconnect_experience_transitions(&restored, false);
+            assert_eq!(transitions.len(), 1, "mode={mode:?}");
+            assert_eq!(transitions[0].phase, ExperiencePhase::GameComplete);
+            assert_eq!(
+                transitions[0].terminal_view,
+                Some(TerminalViewKind::RecapLeaderboard),
+                "mode={mode:?}"
+            );
+            assert_eq!(
+                transitions[0].results_projection, game.final_results_projection,
+                "mode={mode:?}"
+            );
+            assert_eq!(transitions[0].revision, 37, "mode={mode:?}");
         }
     }
 
@@ -1228,23 +1434,21 @@ mod tests {
         }
     }
 
-    /// Revision-guard: reconnect must not bump the process counter (load-only).
+    /// Revision-guard: reconnect/navigation reads the per-game counter without a bump.
     #[test]
     fn experience_revision_load_does_not_mutate() {
-        let before = EXPERIENCE_REVISION.load(Ordering::Relaxed);
-        let a = EXPERIENCE_REVISION.load(Ordering::Relaxed);
-        let b = EXPERIENCE_REVISION.load(Ordering::Relaxed);
+        let game = flower_game(GamePhase::ShowQuestion);
+        let before = game.experience_revision.load(Ordering::Relaxed);
+        let a = game.experience_revision.load(Ordering::Relaxed);
+        let b = game.experience_revision.load(Ordering::Relaxed);
         assert_eq!(a, b);
         assert_eq!(before, a);
-        // Contrast: transition path uses fetch_add and would move the counter.
-        let after_bump = EXPERIENCE_REVISION.fetch_add(1, Ordering::Relaxed);
+        let after_bump = game.experience_revision.fetch_add(1, Ordering::Relaxed);
         assert_eq!(after_bump, before);
         assert_eq!(
-            EXPERIENCE_REVISION.load(Ordering::Relaxed),
+            game.experience_revision.load(Ordering::Relaxed),
             before.wrapping_add(1)
         );
-        // Restore so other tests in this process see a stable baseline.
-        EXPERIENCE_REVISION.store(before, Ordering::Relaxed);
     }
 
     /// FlowerBattle reconnect payload is content-free (no Q/A) and seed-stable.

@@ -10,6 +10,7 @@ use razzoozle_protocol::player::{Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
 use razzoozle_protocol::status::{GameStatus, RoundRecapAward, ShowResultData, Status};
 use std::collections::HashMap;
+use std::sync::atomic::AtomicI32;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::task::JoinHandle;
@@ -84,6 +85,9 @@ pub struct Game {
     /// or exposes the richer FinishedData wire value.
     pub terminal_view: Option<TerminalViewKind>,
     pub final_results_projection: Option<FinalResultsProjection>,
+    /// Last emitted game:experience revision. Per-game and snapshotted so
+    /// reconnect ordering remains stable across process restarts.
+    pub experience_revision: AtomicI32,
     // Absolute server deadline (ms since UNIX epoch, wall-clock `SystemTime`)
     // for the current question's answer window. This is CLIENT-facing only —
     // it feeds `answer_deadline_at_server_ms` in the SELECT_ANSWER payload, so
@@ -257,6 +261,7 @@ impl Game {
             last_manager_status: None,
             terminal_view: None,
             final_results_projection: None,
+            experience_revision: AtomicI32::new(0),
             deadline_ms: 0,
             deadline_instant: None,
             question_start_at_server_ms: 0,
