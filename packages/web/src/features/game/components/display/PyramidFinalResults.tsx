@@ -62,6 +62,7 @@ export function PyramidFinalResults({
 
   return (
     <section
+      data-testid="finale-container"
       aria-labelledby={headingId}
       className={`display-stage bg-secondary text-text flex h-full w-full flex-col p-8 ${className ?? ""}`}
     >

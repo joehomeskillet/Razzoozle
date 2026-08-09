@@ -19,6 +19,7 @@ export default function PlayerFinalResults({ projection }: Props) {
 
   return (
     <motion.section
+      data-testid="finale-container"
       className="mt-6 w-full max-w-sm"
       variants={reveal.container()}
       initial="hidden"
