@@ -214,15 +214,19 @@ const ManagerGamePage = () => {
         {/* E-11rev/E-12rev soft start gates (experience modes, WP #879). */}
         <ExperienceStartWarning gameId={gameId} />
         
-        {/* WP-FIN-SHELL: Show leaderboard button on game complete */}
-        {isGameComplete && !isInLeaderboard && (
+        {/* WP-FIN-SHELL: Toggle Finale <-> Gesamtrangliste on game complete.
+            Server toggelt (toggle_terminal_view), "Zurück" kommt ohne erneute
+            Animation (bump_revision: false). */}
+        {isGameComplete && (
           <button
             onClick={handleShowLeaderboard}
             className="pointer-events-auto absolute top-6 right-6 z-40 min-h-11 rounded-[var(--radius-theme)] bg-brand-primary px-4 py-2 text-base font-semibold text-white hover:bg-brand-primary/90"
           >
-            {t("manager:showLeaderboard", {
-              defaultValue: "Gesamtrangliste",
-            })}
+            {isInLeaderboard
+              ? t("manager:backToFinale", { defaultValue: "Zurück" })
+              : t("manager:showLeaderboard", {
+                  defaultValue: "Gesamtrangliste",
+                })}
           </button>
         )}
 
