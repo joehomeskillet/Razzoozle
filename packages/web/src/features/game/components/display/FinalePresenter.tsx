@@ -14,39 +14,47 @@
  * bleibt GameWrapper-Job. Diese Komponente kümmert sich nur um die Presenter-UI.
  */
 
+import { useTranslation } from "react-i18next"
+
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
+
+import { DeepSeaFinalResults } from "./DeepSeaFinalResults"
+import { FlowerBattleFinalResults } from "./FlowerBattleFinalResults"
+import { PyramidFinalResults } from "./PyramidFinalResults"
 
 export interface FinalePresenterProps {
   data: ExperienceTransition
 }
 
 export function FinalePresenter({ data }: FinalePresenterProps) {
-  // WP-FIN-SHELL: Presenter-Hülle für Finale-Ansichten.
-  // Konkrete Komponenten (FinalResults, RecapLeaderboard) implementiert WP4.
-  // Hier: Routing + Slot für resultsProjection.
+  const { t } = useTranslation("game")
 
   const terminalView = data.terminalView
   const resultsProjection = data.resultsProjection
   const mode = data.mode
-
-  // TODO (WP4): Implementiere FinalResults und RecapLeaderboard als separate Komponenten
-  // const FinalResults = () => { ... }
-  // const RecapLeaderboard = () => { ... }
 
   if (!terminalView) {
     return null
   }
 
   if (terminalView === "final_results") {
-    // WP4: Zeige Spielergebnis (Classic, FlowerBattle, Pyramid je nach mode)
-    return (
-      <div className="display-stage flex h-full w-full flex-col items-center justify-center gap-8 p-8 text-center">
-        <p className="text-[3vh] font-bold text-ink">Finale: {mode}</p>
-        <pre className="text-xs text-ink-subtle max-h-96 overflow-auto">
-          {JSON.stringify(resultsProjection, null, 2)}
-        </pre>
-      </div>
-    )
+    if (!resultsProjection) {
+      return null
+    }
+    const heading = t("finalResults.standings")
+    // R23: identische Wire-Literale wie die Szenen-Weiche in ExperienceDisplay.tsx
+    if (mode === "flowerBattle") {
+      return (
+        <FlowerBattleFinalResults projection={resultsProjection} heading={heading} />
+      )
+    }
+    if (mode === "pyramidClimb") {
+      return <PyramidFinalResults projection={resultsProjection} heading={heading} />
+    }
+    if (mode === "deepSeaEscape") {
+      return <DeepSeaFinalResults projection={resultsProjection} heading={heading} />
+    }
+    return null
   }
 
   if (terminalView === "recap_leaderboard") {

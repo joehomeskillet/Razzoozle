@@ -22,13 +22,15 @@ export interface ExperienceTransition {
   answered?: number
   total?: number
   terminalView?: "final_results" | "recap_leaderboard"
+  // Hand-mirror von rust/protocol/bindings/FinalResultsProjection.ts —
+  // TeamStanding = { teamId, points, playerCount } (Wire-Form, R23).
   resultsProjection?: {
     playerRank?: number
     displayResults: Array<{ username: string; points: number; rank: number }>
     teamStandings?: Array<{
-      team_id: string
-      name: string
-      score: number
+      teamId: string
+      points: number
+      playerCount: number
     }>
   }
   payload?: ExperiencePayload

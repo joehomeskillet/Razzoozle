@@ -1,84 +1,97 @@
 /**
- * FinalePresenter Tests — WP-FIN-SHELL (2026-08-09)
+ * FinalePresenter Tests — WP-FIN-SHELL + Integration (2026-08-09)
  *
- * Vitest tests für die Presenter-Weiche.
- * WICHTIG (R23): Wir importieren die TerminalViewKind-Werte aus generierten
- * Bindings, NICHT aus String-Literalen. Das verhindert Copy-Paste-Fehler.
+ * R23: TerminalViewKind-Werte kommen aus den generierten Bindings.
+ * Render via renderToStaticMarkup (Repo-Muster, kein @testing-library).
  */
 
-import { render, screen } from "@testing-library/react"
-import { describe, it, expect } from "vitest"
-import { FinalePresenter } from "../FinalePresenter"
+import { createInstance } from "i18next"
+import { renderToStaticMarkup } from "react-dom/server"
+import { I18nextProvider } from "react-i18next"
+import { describe, expect, it } from "vitest"
+
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
-import type { TerminalViewKind } from "@razzoozle/protocol/bindings/TerminalViewKind"
+import type { TerminalViewKind } from "../../../../../../../../rust/protocol/bindings/TerminalViewKind"
+import gameDe from "../../../../../locales/de/game.json"
+import { FinalePresenter } from "../FinalePresenter"
+
+const renderPresenter = async (data: ExperienceTransition) => {
+  const i18n = createInstance()
+  await i18n.init({
+    lng: "de",
+    fallbackLng: false,
+    ns: ["game"],
+    resources: { de: { game: gameDe } },
+  })
+  return renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <FinalePresenter data={data} />
+    </I18nextProvider>,
+  )
+}
+
+const baseData: ExperienceTransition = {
+  mode: "flowerBattle",
+  phase: "game_complete",
+  terminalView: "final_results" as TerminalViewKind,
+  resultsProjection: {
+    playerRank: 1,
+    displayResults: [
+      { username: "Alice", points: 100, rank: 1 },
+      { username: "Bob", points: 80, rank: 2 },
+    ],
+    teamStandings: [{ teamId: "team-1", points: 180, playerCount: 2 }],
+  },
+}
 
 describe("FinalePresenter", () => {
-  const mockData: ExperienceTransition = {
-    mode: "classic",
-    phase: "game_complete",
-    terminalView: "final_results" as TerminalViewKind,
-    resultsProjection: {
-      playerRank: 1,
-      displayResults: [
-        { username: "Alice", points: 100, rank: 1 },
-        { username: "Bob", points: 80, rank: 2 },
-      ],
-    },
-  }
-
-  it("renders FinalResults view when terminalView is 'final_results'", () => {
-    render(<FinalePresenter data={mockData} />)
-    expect(screen.getByText("Finale: classic")).toBeInTheDocument()
+  it("rendert FlowerBattle-Finale als Team-Platzierung", async () => {
+    const html = await renderPresenter(baseData)
+    expect(html).toContain("Endergebnisse")
+    expect(html).toContain("Team-1")
+    expect(html).toContain("180")
   })
 
-  it("renders RecapLeaderboard view when terminalView is 'recap_leaderboard'", () => {
-    const dataLeaderboard: ExperienceTransition = {
-      ...mockData,
+  it("rendert Pyramiden-Finale als Team-Platzierung", async () => {
+    const html = await renderPresenter({ ...baseData, mode: "pyramidClimb" })
+    expect(html).toContain("Endergebnisse")
+    expect(html).toContain("Team-1")
+    expect(html).toContain("180")
+  })
+
+  it("rendert Tiefsee-Finale bei mode=deepSeaEscape", async () => {
+    const html = await renderPresenter({ ...baseData, mode: "deepSeaEscape" })
+    expect(html).toContain("Endergebnisse")
+    expect(html).toContain("Alice")
+  })
+
+  it("rendert Gesamtrangliste bei terminalView=recap_leaderboard", async () => {
+    const html = await renderPresenter({
+      ...baseData,
       terminalView: "recap_leaderboard" as TerminalViewKind,
-    }
-    render(<FinalePresenter data={dataLeaderboard} />)
-    expect(screen.getByText("Gesamtrangliste")).toBeInTheDocument()
-  })
-
-  it("returns null when terminalView is undefined", () => {
-    const dataNoTerminal: ExperienceTransition = {
-      ...mockData,
-      terminalView: undefined,
-    }
-    const { container } = render(<FinalePresenter data={dataNoTerminal} />)
-    expect(container.firstChild).toBeNull()
-  })
-
-  it("passes resultsProjection data correctly", () => {
-    render(<FinalePresenter data={mockData} />)
-    const json = JSON.stringify(mockData.resultsProjection, null, 2)
-    expect(screen.getByText(json)).toBeInTheDocument()
-  })
-
-  // R23: Test that wire enum values are correctly recognized
-  // (not relying on string equality)
-  describe("wire-enum contract", () => {
-    const finalResultsValue: TerminalViewKind = "final_results"
-    const recapLeaderboardValue: TerminalViewKind = "recap_leaderboard"
-
-    it("recognizes 'final_results' as valid TerminalViewKind", () => {
-      expect(finalResultsValue).toBe("final_results")
-      const data: ExperienceTransition = {
-        ...mockData,
-        terminalView: finalResultsValue,
-      }
-      render(<FinalePresenter data={data} />)
-      expect(screen.getByText("Finale: classic")).toBeInTheDocument()
     })
+    expect(html).toContain("Gesamtrangliste")
+  })
 
-    it("recognizes 'recap_leaderboard' as valid TerminalViewKind", () => {
-      expect(recapLeaderboardValue).toBe("recap_leaderboard")
-      const data: ExperienceTransition = {
-        ...mockData,
-        terminalView: recapLeaderboardValue,
-      }
-      render(<FinalePresenter data={data} />)
-      expect(screen.getByText("Gesamtrangliste")).toBeInTheDocument()
+  it("rendert nichts ohne terminalView", async () => {
+    const html = await renderPresenter({ ...baseData, terminalView: undefined })
+    expect(html).toBe("")
+  })
+
+  it("rendert nichts bei final_results ohne resultsProjection", async () => {
+    const html = await renderPresenter({
+      ...baseData,
+      resultsProjection: undefined,
+    })
+    expect(html).toBe("")
+  })
+
+  describe("wire-enum contract (R23)", () => {
+    it("TerminalViewKind deckt beide Weichen-Werte", () => {
+      const finalResults: TerminalViewKind = "final_results"
+      const recap: TerminalViewKind = "recap_leaderboard"
+      expect(finalResults).toBe("final_results")
+      expect(recap).toBe("recap_leaderboard")
     })
   })
 })

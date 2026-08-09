@@ -62,7 +62,7 @@ export default function PlayerFinalResults({ projection }: Props) {
           <motion.div
             key={`${player.rank}-${player.username}`}
             className={clsx(
-              "flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2",
+              "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2",
               projection.playerRank === player.rank
                 ? "bg-brand-primary text-white"
                 : "bg-surface-2 text-ink",

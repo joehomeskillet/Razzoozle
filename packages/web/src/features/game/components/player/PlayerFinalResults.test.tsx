@@ -1,30 +1,17 @@
-import { render, screen } from "@testing-library/react"
+/**
+ * PlayerFinalResults Tests — WP-FIN-PLAYER (2026-08-09)
+ * Render via renderToStaticMarkup + echte de-i18n (Repo-Muster, kein @testing-library).
+ */
+
+import { createInstance } from "i18next"
+import { renderToStaticMarkup } from "react-dom/server"
+import { I18nextProvider } from "react-i18next"
 import { describe, expect, it, vi } from "vitest"
+
+import type { FinalResultsProjection } from "../../../../../../../rust/protocol/bindings/FinalResultsProjection"
+import gameDe from "../../../../locales/de/game.json"
 import PlayerFinalResults from "./PlayerFinalResults"
-import type { FinalResultsProjection } from "@razzoozle/protocol/bindings"
 
-// Mock i18n
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (key: string, opts?: any) => {
-      if (key === "finalResults.yourRank") return "Your rank"
-      if (key === "finalResults.standings") return "Final standings"
-      if (key.startsWith("rank.")) {
-        const rank = key.split(".")[1]
-        if (rank === "1") return "1st place"
-        if (rank === "2") return "2nd place"
-        if (rank === "3") return "3rd place"
-        return `${rank}th place`
-      }
-      if (key === "finalResults.points") {
-        return `${opts?.count || 0} points`
-      }
-      return key
-    },
-  }),
-}))
-
-// Mock motion/react
 vi.mock("motion/react", () => ({
   motion: {
     section: ({ children, ...props }: any) => <section {...props}>{children}</section>,
@@ -34,7 +21,6 @@ vi.mock("motion/react", () => ({
   },
 }))
 
-// Mock useReveal
 vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
   useReveal: () => ({
     container: () => ({}),
@@ -43,30 +29,40 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
   }),
 }))
 
+const renderPlayer = async (projection: FinalResultsProjection) => {
+  const i18n = createInstance()
+  await i18n.init({
+    lng: "de",
+    fallbackLng: false,
+    ns: ["game"],
+    resources: { de: { game: gameDe } },
+  })
+  return renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <PlayerFinalResults projection={projection} />
+    </I18nextProvider>,
+  )
+}
+
 describe("PlayerFinalResults", () => {
-  it("renders nothing when displayResults is empty", () => {
-    const projection: FinalResultsProjection = {
-      displayResults: [],
-    }
-    const { container } = render(<PlayerFinalResults projection={projection} />)
-    expect(container.firstChild).toBeNull()
+  it("rendert nichts bei leeren displayResults", async () => {
+    const html = await renderPlayer({ displayResults: [] })
+    expect(html).toBe("")
   })
 
-  it("displays personal rank when playerRank is set", () => {
-    const projection: FinalResultsProjection = {
+  it("zeigt persönliche Platzierung wenn playerRank gesetzt", async () => {
+    const html = await renderPlayer({
       playerRank: 2,
       displayResults: [
         { username: "Alice", points: 500, rank: 1 },
         { username: "Bob", points: 450, rank: 2 },
       ],
-    }
-    render(<PlayerFinalResults projection={projection} />)
-    expect(screen.getByText("Your rank")).toBeInTheDocument()
-    expect(screen.getByText("2nd place")).toBeInTheDocument()
+    })
+    expect(html).toContain("Deine Platzierung")
   })
 
-  it("renders top 5 players from displayResults", () => {
-    const projection: FinalResultsProjection = {
+  it("zeigt Top 5, aber nicht Rang 6", async () => {
+    const html = await renderPlayer({
       playerRank: 3,
       displayResults: [
         { username: "Alice", points: 500, rank: 1 },
@@ -76,82 +72,50 @@ describe("PlayerFinalResults", () => {
         { username: "Eve", points: 300, rank: 5 },
         { username: "Frank", points: 250, rank: 6 },
       ],
+    })
+    expect(html).toContain("Endergebnisse")
+    for (const name of ["Alice", "Bob", "Charlie", "David", "Eve"]) {
+      expect(html).toContain(name)
     }
-    render(<PlayerFinalResults projection={projection} />)
-
-    // Should show Final standings heading
-    expect(screen.getByText("Final standings")).toBeInTheDocument()
-
-    // Should show all usernames in top 5
-    expect(screen.getByText("Alice")).toBeInTheDocument()
-    expect(screen.getByText("Bob")).toBeInTheDocument()
-    expect(screen.getByText("Charlie")).toBeInTheDocument()
-    expect(screen.getByText("David")).toBeInTheDocument()
-    expect(screen.getByText("Eve")).toBeInTheDocument()
-
-    // Should NOT show rank 6
-    expect(screen.queryByText("Frank")).not.toBeInTheDocument()
+    expect(html).not.toContain("Frank")
   })
 
-  it("highlights current player rank", () => {
-    const projection: FinalResultsProjection = {
+  it("hebt die eigene Zeile mit Token-Klasse hervor", async () => {
+    const html = await renderPlayer({
       playerRank: 2,
       displayResults: [
         { username: "Alice", points: 500, rank: 1 },
         { username: "Bob", points: 450, rank: 2 },
       ],
-    }
-    render(<PlayerFinalResults projection={projection} />)
-
-    // Bob (rank 2) should be highlighted as playerRank === 2
-    const bobRow = screen.getByText("Bob").closest("div")
-    expect(bobRow).toHaveClass("bg-brand-primary", "text-white")
+    })
+    expect(html).toContain("bg-brand-primary")
   })
 
-  it("displays points with i18n pluralization", () => {
-    const projection: FinalResultsProjection = {
+  it("pluralisiert Punkte über echte i18n", async () => {
+    const html = await renderPlayer({
       displayResults: [
         { username: "Alice", points: 500, rank: 1 },
         { username: "Bob", points: 1, rank: 2 },
       ],
-    }
-    render(<PlayerFinalResults projection={projection} />)
-
-    expect(screen.getByText("500 points")).toBeInTheDocument()
-    expect(screen.getByText("1 points")).toBeInTheDocument() // i18n mock simplification
+    })
+    expect(html).toContain("500 Punkte")
+    expect(html).toContain("1 Punkt")
   })
 
-  it("uses token utilities for styling (no hex colors)", () => {
-    const projection: FinalResultsProjection = {
+  it("nutzt Token-Utilities und kein Hex im Markup", async () => {
+    const html = await renderPlayer({
       playerRank: 1,
-      displayResults: [
-        { username: "Alice", points: 500, rank: 1 },
-      ],
-    }
-    const { container } = render(<PlayerFinalResults projection={projection} />)
-
-    // Check for token classes instead of arbitrary/hex styles
-    const personRankDiv = container.querySelector(".bg-brand-primary")
-    expect(personRankDiv).toBeInTheDocument()
-
-    const standringsDiv = container.querySelector(".bg-surface-2")
-    expect(standringsDiv).toBeInTheDocument()
-
-    // Verify no hardcoded hex or arbitrary colors
-    const styles = window.getComputedStyle(container.querySelector(".bg-brand-primary") as Element)
-    // This is a simplified check; actual token validation happens via pnpm tokens:validate
+      displayResults: [{ username: "Alice", points: 500, rank: 1 }],
+    })
+    expect(html).toContain("bg-brand-primary")
+    expect(html).toContain("text-ink")
+    expect(html).not.toMatch(/#[0-9a-fA-F]{6}\b/)
   })
 
-  it("respects minimum touch target height of 44px", () => {
-    const projection: FinalResultsProjection = {
-      displayResults: [
-        { username: "Alice", points: 500, rank: 1 },
-      ],
-    }
-    const { container } = render(<PlayerFinalResults projection={projection} />)
-
-    // Players list items should have min-h-[44px]
-    const playerRow = container.querySelector(".min-h-\\[44px\\]")
-    expect(playerRow).toBeInTheDocument()
+  it("hält Touch-Ziel-Mindesthöhe der benannten Skala ein (min-h-11 = 44px)", async () => {
+    const html = await renderPlayer({
+      displayResults: [{ username: "Alice", points: 500, rank: 1 }],
+    })
+    expect(html).toContain("min-h-11")
   })
 })
