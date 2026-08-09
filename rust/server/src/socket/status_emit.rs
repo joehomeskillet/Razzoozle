@@ -583,6 +583,7 @@ pub fn complete_manager_reconnect(
     socket: &SocketRef,
     game_ref: &Arc<Mutex<Game>>,
     claim_manager: bool,
+    authoritative_status_allowed: bool,
 ) {
     let mut game = game_ref.lock().unwrap();
     let game_id = game.game_id.clone();
@@ -596,10 +597,8 @@ pub fn complete_manager_reconnect(
     join_room(socket, display_room);
 
     let (status_name, status_data) = game.manager_reconnect_status();
-    emit_reconnect_event(
-        socket,
-        constants::manager::SUCCESS_RECONNECT,
-        &serde_json::json!({
+    let success_payload = if authoritative_status_allowed {
+        serde_json::json!({
             "gameId": game_id,
             "currentQuestion": {
                 "current": game.engine.current_question_index + 1,
@@ -607,7 +606,22 @@ pub fn complete_manager_reconnect(
             },
             "status": { "name": status_name, "data": status_data },
             "players": game.players,
-        }),
+        })
+    } else {
+        serde_json::json!({
+            "gameId": game_id,
+            "currentQuestion": {
+                "current": game.engine.current_question_index + 1,
+                "total": game.engine.quiz.questions.len(),
+            },
+            "status": { "name": status_name },
+            "players": game.players,
+        })
+    };
+    emit_reconnect_event(
+        socket,
+        constants::manager::SUCCESS_RECONNECT,
+        &success_payload,
     );
     emit_reconnect_event(
         socket,
@@ -620,8 +634,10 @@ pub fn complete_manager_reconnect(
     // replay. No-op when the game hasn't recorded a status yet — that's the
     // pure lobby case where the manager_reconnect_status fallback already
     // surfaces SHOW_ROOM inside successReconnect.
-    if let Some(game_status) = game.last_manager_game_status() {
-        emit_reconnect_event(socket, constants::game::STATUS, &game_status);
+    if authoritative_status_allowed {
+        if let Some(game_status) = game.last_manager_game_status() {
+            emit_reconnect_event(socket, constants::game::STATUS, &game_status);
+        }
     }
 
     // WP #966 — for active FlowerBattle games the manager's display also needs
@@ -950,7 +966,7 @@ mod tests {
             (clients, io, sockets, server)
         }
 
-        async fn poll_experience(&self) -> Vec<serde_json::Value> {
+        async fn poll_events(&self) -> Vec<(String, serde_json::Value)> {
             let response = tokio::time::timeout(
                 Duration::from_secs(2),
                 self.http
@@ -969,9 +985,20 @@ mod tests {
                 .filter_map(|packet| serde_json::from_str::<serde_json::Value>(packet).ok())
                 .filter_map(|packet| {
                     let values = packet.as_array()?;
-                    (values.first()?.as_str()? == constants::experience::TRANSITION)
-                        .then(|| values.get(1).cloned())
-                        .flatten()
+                    Some((
+                        values.first()?.as_str()?.to_string(),
+                        values.get(1).cloned().unwrap_or(serde_json::Value::Null),
+                    ))
+                })
+                .collect()
+        }
+
+        async fn poll_experience(&self) -> Vec<serde_json::Value> {
+            self.poll_events()
+                .await
+                .into_iter()
+                .filter_map(|(event, payload)| {
+                    (event == constants::experience::TRANSITION).then_some(payload)
                 })
                 .collect()
         }
@@ -1791,7 +1818,7 @@ mod tests {
 
         let reconnect_game = game_ref.clone();
         let reconnect = tokio::task::spawn_blocking(move || {
-            complete_manager_reconnect(&socket, &reconnect_game, false);
+            complete_manager_reconnect(&socket, &reconnect_game, false, true);
         });
         tokio::task::spawn_blocking(move || {
             captured_rx
@@ -1895,7 +1922,7 @@ mod tests {
             .flower_battle_effects
             .set_stage("red", 7);
         emit_post_reveal_resolution(&io, &game_ref, game_id);
-        complete_manager_reconnect(&socket, &game_ref, false);
+        complete_manager_reconnect(&socket, &game_ref, false, true);
         resolution_window.complete();
 
         let events = client.poll_experience().await;
@@ -1936,7 +1963,7 @@ mod tests {
         game.finish_broadcast_done = true;
         let game_ref = Arc::new(Mutex::new(game));
 
-        complete_manager_reconnect(&socket, &game_ref, false);
+        complete_manager_reconnect(&socket, &game_ref, false, true);
         emit_post_reveal_resolution(&io, &game_ref, game_id);
 
         let events = client.poll_experience().await;
@@ -1956,6 +1983,112 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn satellite_finished_reconnect_receives_only_safe_terminal_projection_on_wire() {
+        let game_id = "g-finale-satellite-reconnect";
+        let (client, _io, socket, server) = PollingSocketClient::connect().await;
+        let mut game = flower_game(GamePhase::Finished);
+        game.game_id = game_id.into();
+        game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+        game.record_last_manager_status(&GameStatus::Finished(FinishedData {
+            subject: "FORBIDDEN_SUBJECT".into(),
+            top: vec![final_result_player("Alice", 700, Some("red"))],
+            rank: None,
+            team_standings: Some(vec![TeamStanding {
+                team_id: "red".into(),
+                points: 700,
+                player_count: 1,
+            }]),
+            recap: Some(serde_json::json!({ "FORBIDDEN_RECAP": true })),
+            auto_mode: Some(true),
+            end_screen: Some(razzoozle_protocol::game::EndScreen::Full),
+        }));
+        cache_final_results(&mut game);
+        let game_ref = Arc::new(Mutex::new(game));
+
+        complete_manager_reconnect(&socket, &game_ref, false, false);
+
+        let events = client.poll_events().await;
+        let event_names: Vec<_> = events.iter().map(|(event, _)| event.as_str()).collect();
+        assert!(
+            event_names.contains(&constants::manager::SUCCESS_RECONNECT),
+            "{events:?}"
+        );
+        assert!(
+            !event_names.contains(&constants::game::STATUS),
+            "satellite must not receive raw game:status: {events:?}"
+        );
+        let success = events
+            .iter()
+            .find(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
+            .map(|(_, payload)| payload)
+            .expect("successReconnect event");
+        assert!(
+            success["status"].get("data").is_none(),
+            "satellite successReconnect must omit raw status.data: {success}"
+        );
+        let terminal = events
+            .iter()
+            .find(|(event, payload)| {
+                event == constants::experience::TRANSITION && payload["phase"] == "game_complete"
+            })
+            .map(|(_, payload)| payload)
+            .expect("safe game:experience terminal projection");
+        assert_eq!(terminal["terminalView"], "final_results");
+        assert_eq!(
+            terminal["resultsProjection"]["displayResults"],
+            serde_json::json!([{ "username": "Alice", "points": 700, "rank": 1 }])
+        );
+        for (event, payload) in &events {
+            let wire = payload.to_string();
+            for forbidden in ["subject", "top", "recap", "autoMode", "endScreen"] {
+                assert!(
+                    !wire.contains(&format!("\"{forbidden}\"")),
+                    "satellite event {event} leaked {forbidden}: {payload}"
+                );
+            }
+        }
+
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn host_finished_reconnect_retains_authoritative_status_on_wire() {
+        let game_id = "g-finale-host-reconnect";
+        let (client, _io, socket, server) = PollingSocketClient::connect().await;
+        let mut game = flower_game(GamePhase::Finished);
+        game.game_id = game_id.into();
+        game.record_last_manager_status(&GameStatus::Finished(FinishedData {
+            subject: "Host subject".into(),
+            top: vec![final_result_player("Alice", 700, Some("red"))],
+            rank: None,
+            team_standings: None,
+            recap: Some(serde_json::json!({ "host": true })),
+            auto_mode: Some(true),
+            end_screen: None,
+        }));
+        cache_final_results(&mut game);
+        let game_ref = Arc::new(Mutex::new(game));
+
+        complete_manager_reconnect(&socket, &game_ref, true, true);
+
+        let events = client.poll_events().await;
+        let success = events
+            .iter()
+            .find(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
+            .map(|(_, payload)| payload)
+            .expect("successReconnect event");
+        assert_eq!(success["status"]["data"]["subject"], "Host subject");
+        let status = events
+            .iter()
+            .find(|(event, _)| event == constants::game::STATUS)
+            .map(|(_, payload)| payload)
+            .expect("authoritative game:status replay");
+        assert_eq!(status["data"]["subject"], "Host subject");
+
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn offline_manager_still_emits_answers_locked_then_resolution_on_wire() {
         let game_id = "g-958f-offline-manager-wire";
         let (client, io, socket, server) = PollingSocketClient::connect().await;
@@ -1964,7 +2097,7 @@ mod tests {
         game.manager_socket_id = "offline-manager".into();
         let game_ref = Arc::new(Mutex::new(game));
 
-        complete_manager_reconnect(&socket, &game_ref, false);
+        complete_manager_reconnect(&socket, &game_ref, false, true);
         let initial = client.poll_experience().await;
         assert_eq!(initial[0]["phase"], "question");
 

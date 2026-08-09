@@ -194,7 +194,15 @@ fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                 // No await below: manager slot update, room membership,
                 // SUCCESS_RECONNECT/player count, and current experience replay
                 // serialize with live experience emits under one Game guard.
-                status_emit::complete_manager_reconnect(&socket, &game_ref, claim_manager);
+                // Keep auth role separate from manager-slot ownership: a second
+                // host tab may be display-only but still owns authoritative STATUS,
+                // while a satellite token may receive only safe experience data.
+                status_emit::complete_manager_reconnect(
+                    &socket,
+                    &game_ref,
+                    claim_manager,
+                    !satellite_ok,
+                );
             });
         }
     });

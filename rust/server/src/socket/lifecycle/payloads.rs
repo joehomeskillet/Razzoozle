@@ -90,6 +90,15 @@ pub(crate) fn build_finished_data(
     game: &Game,
     recap_json: Option<serde_json::Value>,
 ) -> FinishedData {
+    let team_standings = matches!(
+        game.selected_modes.experience_mode,
+        Some(
+            razzoozle_protocol::game::ExperienceMode::FlowerBattle
+                | razzoozle_protocol::game::ExperienceMode::PyramidClimb
+        )
+    )
+    .then(|| razzoozle_engine::team_vote::compute_team_standings(&game.engine.players));
+
     FinishedData {
         subject: game.engine.quiz.subject.clone(),
         top: {
@@ -102,7 +111,7 @@ pub(crate) fn build_finished_data(
             sorted
         },
         rank: None,
-        team_standings: None,
+        team_standings,
         recap: recap_json,
         auto_mode: Some(game.auto_mode),
         // W1-M3b: deliver the host-selected end-screen mode to clients.
@@ -122,4 +131,103 @@ pub(crate) fn build_recap_and_questions(
     let questions_json =
         serde_json::to_value(&engine.questions_history).unwrap_or_else(|_| serde_json::json!([]));
     (recap_json, questions_json)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use razzoozle_protocol::game::ExperienceMode;
+    use razzoozle_protocol::quizz::Quizz;
+    use razzoozle_protocol::status::TeamStanding;
+
+    fn game_with_mode(mode: ExperienceMode) -> Game {
+        let mut game = Game::new(
+            format!("finished-{mode:?}"),
+            "INV".into(),
+            "manager".into(),
+            "quiz".into(),
+            Quizz {
+                subject: "Finale".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            },
+        );
+        game.selected_modes.experience_mode = Some(mode);
+        game
+    }
+
+    fn add_scored_player(game: &mut Game, username: &str, team_id: &str, points: i32) {
+        let player_id = format!("socket-{username}");
+        let client_id = format!("client-{username}");
+        game.add_player(player_id, client_id, username.into(), None)
+            .unwrap();
+        let player = game.engine.players.last_mut().unwrap();
+        player.team_id = Some(team_id.into());
+        player.points = points;
+    }
+
+    #[test]
+    fn finished_builder_flower_battle_uses_authoritative_team_standings() {
+        let mut game = game_with_mode(ExperienceMode::FlowerBattle);
+        add_scored_player(&mut game, "Alice", "red", 400);
+        add_scored_player(&mut game, "Bob", "red", 250);
+        add_scored_player(&mut game, "Cara", "blue", 900);
+
+        let finished = build_finished_data(&game, None);
+
+        assert_eq!(
+            finished.team_standings,
+            Some(vec![
+                TeamStanding {
+                    team_id: "blue".into(),
+                    points: 900,
+                    player_count: 1,
+                },
+                TeamStanding {
+                    team_id: "red".into(),
+                    points: 650,
+                    player_count: 2,
+                },
+            ])
+        );
+    }
+
+    #[test]
+    fn finished_builder_pyramid_uses_authoritative_team_standings() {
+        let mut game = game_with_mode(ExperienceMode::PyramidClimb);
+        add_scored_player(&mut game, "Alice", "teal", 400);
+        add_scored_player(&mut game, "Bob", "teal", 100);
+        add_scored_player(&mut game, "Cara", "gold", 600);
+
+        let finished = build_finished_data(&game, None);
+
+        assert_eq!(
+            finished.team_standings,
+            Some(vec![
+                TeamStanding {
+                    team_id: "gold".into(),
+                    points: 600,
+                    player_count: 1,
+                },
+                TeamStanding {
+                    team_id: "teal".into(),
+                    points: 500,
+                    player_count: 2,
+                },
+            ])
+        );
+    }
+
+    #[test]
+    fn finished_builder_omits_team_standings_for_classic_and_deep_sea() {
+        for mode in [ExperienceMode::Classic, ExperienceMode::DeepSeaEscape] {
+            let mut game = game_with_mode(mode);
+            add_scored_player(&mut game, "Alice", "red", 400);
+
+            let finished = build_finished_data(&game, None);
+
+            assert_eq!(finished.team_standings, None, "mode={mode:?}");
+        }
+    }
 }
