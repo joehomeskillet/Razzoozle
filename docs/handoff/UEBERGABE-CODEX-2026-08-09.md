@@ -15,7 +15,28 @@ umgeschrieben), sowie zwei Fixes aus dem agy-Gesamtreview
 Beamer-Finale-Routing in `display/play.tsx` und Zurück-Toggle in
 `manager/$gameId.tsx`.
 
-**Damit entfallen §2 Punkte 1–8 bis auf folgende RESTE:**
+### Nachtrag 2 (~19:15) — „ja weiter"-Runde, Reste abgearbeitet
+
+- **agy-F1 WIDERLEGT:** `git show d65e0d389 -- .../lifecycle/mod.rs` beweist —
+  Spieler bekamen die volle `top`-Liste + `team_standings` schon VOR dem
+  Commit (Legacy-Verhalten, Node-Parität leaderboard-flow.ts:225-231 im alten
+  Kommentar). codex hat nur refactored und die sichere Terminal-Projektion
+  ZUSÄTZLICH emittiert. Keine neue Exposition, kein Handlungsbedarf.
+- **pyr-foreground GEMERGT** nach bestandenem drittem Sichtgate (Himmel sauber;
+  Fix-Kette 747852340→996f91aab→11cf0d898). Gates tsc 0 · vitest 2624 ·
+  tokens/hex 0. Issue #1343 geschlossen.
+- **i18n erledigt:** `manager:showLeaderboard`/`manager:backToFinale` in 6
+  Sprachen via locale-sync, deep parity grün.
+- **items-server-Branch SUPERSEDED** (#1344 geschlossen): main hat codex'
+  vollständige Mechanik + Test-Modul `items/tests/{authz,push_down,skip}.rs`;
+  der Branch enthält zudem ein `game.rs.orig`-Artefakt — nicht mergen.
+- **E2E:** `finale.spec.ts` gegen den Twin gelaufen — 6/6 Timeouts, Ursache:
+  Spec erwartet `data-testid=finale-container` u. ä., Hooks fehlen in den
+  Komponenten. Folge-WP #1354 (`test/fin-e2e`) an minimax dispatcht
+  (Anthropic-Lanes seit 6:20 wieder verfügbar).
+
+**Frühere Rest-Liste (Stand ~05:15, inzwischen grösstenteils erledigt — nur
+Classic-Finale-Entscheid noch offen):**
 - **agy-F1 (Bewertung offen):** `personalize_finished_reconnect` /
   `build_player_finale_replay` (status_emit.rs:241) schickt beim
   Player-Reconnect die VOLLE `top`-Liste + `team_standings` des
