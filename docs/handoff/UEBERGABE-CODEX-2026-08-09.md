@@ -1,5 +1,42 @@
 # Übergabe an codex — 2026-08-09, ~04:35 (Fable-Session am Limit)
 
+## 0. NACHTRAG ~05:15 — Stand nach codex-Limit + Fable-Notfall-Integration
+
+codex lief ins ChatGPT-Limit; Fable hat fortgeführt. `main` = `074e9b535`,
+gepusht, alle Gates grün (tsc 0 · vitest 2596 · tokens 0 · hex 0 · rust GO).
+INTEGRIERT sind jetzt: codex' Server-Welle (Finale WP2 + items authoritative +
+Snapshot v10) inkl. seines gestrandeten Commits `d65e0d389`, die komplette
+Client-Welle (fin-shell + fin-player + fin-modes gemergt, FinalePresenter an
+die drei Modus-Komponenten verdrahtet, Wire-Mirror-Drift in
+`packages/common/.../experience.ts` gefixt, beide Test-Suiten von
+@testing-library — ist NICHT installiert — auf renderToStaticMarkup
+umgeschrieben), sowie zwei Fixes aus dem agy-Gesamtreview
+(WAVE-REVIEW: FINDINGS(4), Volltext siehe git-Historie / Sink):
+Beamer-Finale-Routing in `display/play.tsx` und Zurück-Toggle in
+`manager/$gameId.tsx`.
+
+**Damit entfallen §2 Punkte 1–8 bis auf folgende RESTE:**
+- **agy-F1 (Bewertung offen):** `personalize_finished_reconnect` /
+  `build_player_finale_replay` (status_emit.rs:241) schickt beim
+  Player-Reconnect die VOLLE `top`-Liste + `team_standings` des
+  Manager-Status an den Spieler. Klären: bekamen Spieler das Legacy-seitig
+  schon immer (dann ok), oder ist das eine neue Exposition (dann Projektion
+  statt FinishedData)? Vertrag: docs/design/finale-wire-contract.md.
+- **i18n-Folge-WP:** `manager:backToFinale` + `manager:showLeaderboard` als
+  echte Schlüssel in 6 Sprachen via `scripts/locale-sync.mjs` (heute nur
+  defaultValue).
+- **Classic-Finale:** FinalePresenter rendert für mode=classic bewusst nichts;
+  Beamer fällt via `isExperienceImmersive` auf den Legacy-Endscreen zurück.
+  Falls ein natives Classic-Finale gewünscht ist: eigenes WP.
+- **§2.5 items-server-Branch:** codex hat auf main EIGENE Items-Mechanik
+  gebaut (`c30cae739`); Branch `feat/items-server` (2 Lane-Commits) dagegen
+  diffen — vermutlich obsolet, ggf. nur Test-Deltas übernehmen, dann Branch
+  schliessen (#1344).
+- **§2.9 pyr-foreground:** unverändert offen (Ranken-Stängel-Rest-Fix,
+  Issue #1343).
+- E2E `e2e/finale.spec.ts` gegen den Twin ausführen, sobald der CD-Timer
+  `074e9b535` deployt hat (Übergabe-Vorsession §7 für das E2E-Rezept).
+
 Adressat: codex (gpt-5.6-sol xhigh) als Orchestrator-Nachfolger. Diese Datei ist
 selbsttragend. Bindend zusätzlich: `docs/handoff/LESSONS-lanes.md` (R1–R28) und
 `docs/handoff/RETTUNGSPLAN-lanes.md`. Owner-Dateien nicht anfassen
