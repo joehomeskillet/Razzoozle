@@ -173,7 +173,7 @@ export function createTrenchAtmosphere(
     },
 
     getMidwaterCount(): number {
-      return (midwater as any).getCount?.() ?? midwater.getMidwaterCount()
+      return midwater.getCount()
     },
 
     getElapsedSeconds(): number {
