@@ -25,6 +25,8 @@
 //   6. SHOW_QUESTION renders the player's answer controls already visible
 //      but DISABLED; only the following SELECT_ANSWER phase enables them —
 //      wait for the real enabled state, not just visibility.
+//   7. <input type="range"> .fill() is unreliable; use JavaScript evaluation
+//      to set value and dispatch events (R25: synchronous phase transitions).
 import { expect, type Page } from "@playwright/test"
 import quizFixture from "../fixtures/all-types-quiz.json" with { type: "json" }
 
@@ -184,7 +186,15 @@ async function answerMultiSelect(page: Page, indices: number[]) {
 }
 
 async function answerSlider(page: Page, value: number) {
-  await page.getByTestId("slider-input").fill(String(value))
+  // For <input type="range">, .fill() is unreliable. Use JavaScript to set the value
+  // and trigger change/input events (R25: synchronous phase transitions, no setTimeout).
+  const sliderInput = page.getByTestId("slider-input")
+  await sliderInput.evaluate((el: HTMLInputElement, val: number) => {
+    el.value = String(val)
+    el.dispatchEvent(new Event("change", { bubbles: true }))
+    el.dispatchEvent(new Event("input", { bubbles: true }))
+  }, value)
+  await page.waitForTimeout(200) // Brief settle after events
   await page.getByTestId("slider-submit").click()
 }
 
