@@ -38,8 +38,8 @@ use super::cooldown::{run_cooldown, run_cooldown_with_deadline};
 use super::reveal_helpers::perform_reveal_and_broadcast;
 use super::status_emit::emit_plugin_lifecycle;
 use super::status_emit::{
-    begin_result_resolution_window, broadcast_status, emit_post_reveal_resolution,
-    send_status_to_manager,
+    begin_result_resolution_window, broadcast_status, build_player_finale_replay,
+    emit_post_reveal_resolution, send_status_to_manager,
 };
 
 pub(crate) mod flower_battle_emit;
@@ -706,44 +706,21 @@ pub(crate) async fn finish_and_broadcast(
         &GameStatus::Finished(finished.clone()),
     );
 
-    // Send personalized FINISHED data to each player (raw — not manager status)
+    // Send each connected human player personalized FINISHED followed by the
+    // same safe terminal projection the display received, with playerRank set.
     let game = game_ref.lock().unwrap();
-    let sorted_players: Vec<_> = {
-        let mut sorted = game.engine.players.clone();
-        sorted.sort_by(|a, b| {
-            b.points
-                .cmp(&a.points)
-                .then_with(|| a.username.cmp(&b.username))
-        });
-        sorted
-    };
-    for (rank_idx, player) in sorted_players.iter().enumerate() {
-        if let Some(player_info) = game.players.iter().find(|p| p.username == player.username) {
-            // WP-H gap 1: players get their OWN recap (myRecap + highlight),
-            // never the manager's superlatives list, and no autoMode key at
-            // all (Node parity: leaderboard-flow.ts:225-231 — the player
-            // FINISHED payload never carries autoMode).
-            let player_recap = game
-                .engine
-                .build_player_recap(&player.client_id)
-                .and_then(|r| serde_json::to_value(&r).ok());
-            let personalized_finished = FinishedData {
-                subject: finished.subject.clone(),
-                top: finished.top.clone(),
-                rank: Some((rank_idx + 1) as i32),
-                team_standings: finished.team_standings.clone(),
-                recap: player_recap,
-                auto_mode: None,
-                end_screen: finished.end_screen,
-            };
-            if let Ok(sid) = player_info.id.parse() {
-                if let Some(sock) = io.get_socket(sid) {
-                    sock.emit(
-                        constants::game::STATUS,
-                        &GameStatus::Finished(personalized_finished),
-                    )
+    for player in &game.players {
+        let Some((personalized_status, terminal_transition)) =
+            build_player_finale_replay(&game, &player.client_id)
+        else {
+            continue;
+        };
+        if let Ok(sid) = player.id.parse() {
+            if let Some(sock) = io.get_socket(sid) {
+                sock.emit(constants::game::STATUS, &personalized_status)
                     .ok();
-                }
+                sock.emit(constants::experience::TRANSITION, &terminal_transition)
+                    .ok();
             }
         }
     }

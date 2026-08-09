@@ -232,6 +232,62 @@ fn cache_final_results(game: &mut Game) {
     game.terminal_view = Some(TerminalViewKind::FinalResults);
 }
 
+/// Personalized terminal replay for one authenticated, connected human player.
+///
+/// Raw `FINISHED` remains player-private and carries only that player's recap;
+/// the paired `game:experience` envelope is the cached safe projection with
+/// `playerRank` filled. Building the transition with `bump_revision = false`
+/// keeps initial direct sends and reconnect replay on the display revision.
+pub(crate) fn build_player_finale_replay(
+    game: &Game,
+    client_id: &str,
+) -> Option<(GameStatus, ExperienceTransition)> {
+    if game.engine.phase != GamePhase::Finished {
+        return None;
+    }
+    let player = game
+        .players
+        .iter()
+        .find(|player| player.client_id == client_id)?;
+    if !player.connected || player.is_bot == Some(true) {
+        return None;
+    }
+
+    let GameStatus::Finished(finished) = game.last_manager_game_status()? else {
+        return None;
+    };
+    // The safe results projection is cached from this exact ordered `top`
+    // list. Deriving the player's rank from it keeps `playerRank` aligned with
+    // `displayResults`, including any non-human leaderboard entries.
+    let rank = finished
+        .top
+        .iter()
+        .position(|player| player.client_id == client_id)
+        .map(|index| index as i32 + 1)?;
+    let player_recap = game
+        .engine
+        .build_player_recap(client_id)
+        .and_then(|recap| serde_json::to_value(&recap).ok());
+    let personalized_status = GameStatus::Finished(FinishedData {
+        subject: finished.subject,
+        top: finished.top,
+        rank: Some(rank),
+        team_standings: finished.team_standings,
+        recap: player_recap,
+        auto_mode: None,
+        end_screen: finished.end_screen,
+    });
+
+    let mode = game
+        .selected_modes
+        .experience_mode
+        .unwrap_or(ExperienceMode::Classic);
+    let mut transition =
+        build_experience_transition(game, mode, ExperiencePhase::GameComplete, false);
+    transition.results_projection.as_mut()?.player_rank = Some(rank);
+    Some((personalized_status, transition))
+}
+
 /// Shared envelope builder (broadcast / manager path / reconnect / post-tick).
 fn build_experience_transition(
     game: &Game,
@@ -818,7 +874,7 @@ pub fn emit_plugin_lifecycle(io: &SocketIo, game_id: &str, hook_name: &str, stat
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use axum::Router;
     use razzoozle_protocol::experience::PowerupOffer;
@@ -830,14 +886,14 @@ mod tests {
     };
     use std::time::Duration;
 
-    struct PollingSocketClient {
+    pub(crate) struct PollingSocketClient {
         http: reqwest::Client,
         endpoint: String,
         sid: String,
     }
 
     impl PollingSocketClient {
-        async fn connect() -> (Self, SocketIo, SocketRef, tokio::task::JoinHandle<()>) {
+        pub(crate) async fn connect() -> (Self, SocketIo, SocketRef, tokio::task::JoinHandle<()>) {
             let (layer, io) = SocketIo::builder().build_layer();
             let (socket_tx, socket_rx) = tokio::sync::oneshot::channel();
             let socket_tx = Arc::new(Mutex::new(Some(socket_tx)));
@@ -909,7 +965,7 @@ mod tests {
             )
         }
 
-        async fn connect_many(
+        pub(crate) async fn connect_many(
             count: usize,
         ) -> (
             Vec<Self>,
@@ -984,7 +1040,20 @@ mod tests {
             (clients, io, sockets, server)
         }
 
-        async fn poll_events(&self) -> Vec<(String, serde_json::Value)> {
+        pub(crate) async fn emit(&self, event: &str, payload: serde_json::Value) {
+            let packet = serde_json::to_string(&serde_json::json!([event, payload])).unwrap();
+            let response = self
+                .http
+                .post(format!("{}&sid={}", self.endpoint, self.sid))
+                .header("content-type", "text/plain;charset=UTF-8")
+                .body(format!("42{packet}"))
+                .send()
+                .await
+                .unwrap();
+            assert!(response.status().is_success());
+        }
+
+        pub(crate) async fn poll_events(&self) -> Vec<(String, serde_json::Value)> {
             let response = tokio::time::timeout(
                 Duration::from_secs(2),
                 self.http
@@ -1036,6 +1105,93 @@ mod tests {
             achievements: None,
             team_id: team_id.map(str::to_string),
             identifier_hash: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn finished_broadcast_sends_each_real_player_personalized_safe_terminal_wire() {
+        for mode in [
+            ExperienceMode::Classic,
+            ExperienceMode::FlowerBattle,
+            ExperienceMode::PyramidClimb,
+            ExperienceMode::DeepSeaEscape,
+        ] {
+            let game_id = format!("g-player-finale-{mode:?}");
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
+            let team_mode = matches!(
+                mode,
+                ExperienceMode::FlowerBattle | ExperienceMode::PyramidClimb
+            );
+            let mut players = vec![
+                final_result_player("Bob", 200, team_mode.then_some("red")),
+                final_result_player("Alice", 100, team_mode.then_some("blue")),
+                final_result_player("Bot", 250, team_mode.then_some("red")),
+                final_result_player("Offline", 25, team_mode.then_some("blue")),
+            ];
+            for (player, socket) in players.iter_mut().zip(&sockets) {
+                player.id = socket.id.to_string();
+            }
+            players[2].is_bot = Some(true);
+            players[3].connected = false;
+
+            let mut game = flower_game(GamePhase::Finished);
+            game.game_id.clone_from(&game_id);
+            game.selected_modes.experience_mode = Some(mode);
+            game.players.clone_from(&players);
+            game.engine.players = players;
+            let game_ref = Arc::new(Mutex::new(game));
+
+            crate::socket::lifecycle::finish_and_broadcast(&io, &game_ref, &game_id, &None).await;
+
+            sockets[2].emit("test:sentinel", &true).unwrap();
+            sockets[3].emit("test:sentinel", &true).unwrap();
+
+            for (client_index, expected_rank) in [(0, 2), (1, 3)] {
+                let events = clients[client_index].poll_events().await;
+                let status = events
+                    .iter()
+                    .find(|(event, _)| event == constants::game::STATUS)
+                    .map(|(_, payload)| payload)
+                    .expect("personalized FINISHED status");
+                assert_eq!(status["name"], "FINISHED", "mode={mode:?}: {events:?}");
+                assert_eq!(
+                    status["data"]["rank"], expected_rank,
+                    "mode={mode:?}: {events:?}"
+                );
+                assert!(
+                    status["data"].get("autoMode").is_none(),
+                    "mode={mode:?}: player FINISHED must omit autoMode: {status}"
+                );
+
+                let terminal = events
+                    .iter()
+                    .find(|(event, payload)| {
+                        event == constants::experience::TRANSITION
+                            && payload["phase"] == "game_complete"
+                    })
+                    .map(|(_, payload)| payload)
+                    .expect("direct player game:experience terminal transition");
+                assert_eq!(terminal["terminalView"], "final_results");
+                assert_eq!(terminal["resultsProjection"]["playerRank"], expected_rank);
+                let wire = terminal.to_string();
+                for forbidden in ["subject", "top", "recap", "autoMode", "endScreen"] {
+                    assert!(
+                        !wire.contains(&format!("\"{forbidden}\"")),
+                        "mode={mode:?}: terminal transition leaked {forbidden}: {terminal}"
+                    );
+                }
+            }
+
+            for client_index in [2, 3] {
+                let events = clients[client_index].poll_events().await;
+                assert_eq!(
+                    events,
+                    vec![("test:sentinel".into(), serde_json::Value::Bool(true))],
+                    "mode={mode:?}: bot/disconnected player received finale wire"
+                );
+            }
+
+            server.abort();
         }
     }
 

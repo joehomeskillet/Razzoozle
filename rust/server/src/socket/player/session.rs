@@ -5,6 +5,7 @@ use crate::socket::lifecycle::flower_battle_emit::{
 };
 use crate::socket::manager::game_flow::deep_sea_display::player_status_for_reconnect as deep_sea_status_for_reconnect;
 use crate::socket::manager::game_flow::pyramid_display::player_status_for_reconnect as pyramid_status_for_reconnect;
+use crate::socket::status_emit::build_player_finale_replay;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::player::{GameUpdateQuestion, PlayerReconnectInfo, PlayerSuccessReconnect};
 use serde_json;
@@ -228,6 +229,42 @@ pub(super) fn register_set_avatar(socket: &SocketRef, ctx: HandlerCtx) {
     });
 }
 
+fn personalize_finished_reconnect(
+    game: &crate::state::Game,
+    socket_id: &str,
+    fallback_status: serde_json::Value,
+) -> (
+    serde_json::Value,
+    Option<razzoozle_protocol::experience::ExperienceTransition>,
+) {
+    let fallback_status = if game.engine.phase == razzoozle_engine::state::GamePhase::Finished {
+        serde_json::json!({ "name": "FINISHED", "data": {} })
+    } else {
+        fallback_status
+    };
+    let Some(player) = game.players.iter().find(|player| player.id == socket_id) else {
+        return (fallback_status, None);
+    };
+    let Some((personalized_status, transition)) =
+        build_player_finale_replay(game, &player.client_id)
+    else {
+        return (fallback_status, None);
+    };
+    match serde_json::to_value(personalized_status) {
+        Ok(status) => (status, Some(transition)),
+        Err(_) => {
+            let rank = transition
+                .results_projection
+                .as_ref()
+                .and_then(|projection| projection.player_rank);
+            (
+                serde_json::json!({ "name": "FINISHED", "data": { "rank": rank } }),
+                Some(transition),
+            )
+        }
+    }
+}
+
 pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::player::RECONNECT, {
         let registry = ctx.registry.clone();
@@ -432,6 +469,10 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                 registry
                                     .index_player_socket(socket_id.clone(), game_id_ret.clone());
                             }
+                            let (status, terminal_transition) = {
+                                let game = game_ref.lock().unwrap();
+                                personalize_finished_reconnect(&game, &socket_id, status)
+                            };
 
                             // Join the room
                             socket.join(game_id_ret.clone());
@@ -453,6 +494,11 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                             socket
                                 .emit(constants::player::SUCCESS_RECONNECT, &reconnect_payload)
                                 .ok();
+                            if let Some(transition) = terminal_transition {
+                                socket
+                                    .emit(constants::experience::TRANSITION, &transition)
+                                    .ok();
+                            }
 
                             // Notify manager of player reconnect (Node game-reconnect.ts:134)
                             if let Ok(sid) = manager_socket_id.parse() {
@@ -490,4 +536,207 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::socket::status_emit;
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use crate::state::{GameRegistry, QuizFixture};
+    use razzoozle_engine::state::{GamePhase, RecapStat};
+    use razzoozle_protocol::game::ExperienceMode;
+    use razzoozle_protocol::status::{FinishedData, GameStatus, TeamStanding};
+    use std::sync::Arc;
+    use tokio::sync::RwLock;
+
+    #[tokio::test]
+    async fn finished_player_reconnect_wire_is_personalized_and_replays_safe_terminal() {
+        for mode in [
+            ExperienceMode::Classic,
+            ExperienceMode::FlowerBattle,
+            ExperienceMode::PyramidClimb,
+            ExperienceMode::DeepSeaEscape,
+        ] {
+            let (client, io, socket, server) = PollingSocketClient::connect().await;
+            let quiz = QuizFixture::load().expect("fixture quiz loads");
+            let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+            let mut quizzes = std::collections::HashMap::new();
+            quizzes.insert("test-quiz".to_string(), quiz);
+            registry.reload_quizzes(quizzes);
+            let (game_id, _invite_code, _host_token) = registry
+                .create_game(
+                    "offline-manager".into(),
+                    Some("test-quiz".into()),
+                    "manager-client".into(),
+                    None,
+                    false,
+                    serde_json::json!({"enabled": false, "clockSync": true}),
+                )
+                .unwrap();
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            let team_mode = matches!(
+                mode,
+                ExperienceMode::FlowerBattle | ExperienceMode::PyramidClimb
+            );
+            let (finished, alice_token) = {
+                let mut game = game_ref.lock().unwrap();
+                game.selected_modes.experience_mode = Some(mode);
+                game.engine.phase = GamePhase::Finished;
+                game.finish_broadcast_done = true;
+                game.add_player(
+                    "old-bob-socket".into(),
+                    "client-bob".into(),
+                    "Bob".into(),
+                    None,
+                )
+                .unwrap();
+                game.add_player(
+                    "old-alice-socket".into(),
+                    "client-alice".into(),
+                    "Alice".into(),
+                    None,
+                )
+                .unwrap();
+                for player in &mut game.players {
+                    player.points = if player.client_id == "client-bob" {
+                        200
+                    } else {
+                        100
+                    };
+                    player.team_id = team_mode.then(|| {
+                        if player.client_id == "client-bob" {
+                            "red".to_string()
+                        } else {
+                            "blue".to_string()
+                        }
+                    });
+                }
+                for player in &mut game.engine.players {
+                    player.points = if player.client_id == "client-bob" {
+                        200
+                    } else {
+                        100
+                    };
+                    player.team_id = team_mode.then(|| {
+                        if player.client_id == "client-bob" {
+                            "red".to_string()
+                        } else {
+                            "blue".to_string()
+                        }
+                    });
+                }
+                game.players[1].connected = false;
+                game.engine.players[1].connected = false;
+                game.engine.recap_stats.insert(
+                    "client-alice".into(),
+                    RecapStat {
+                        username: "Alice".into(),
+                        correct: 2,
+                        wrong: 1,
+                        answered: 3,
+                        peak_streak: 2,
+                        ..Default::default()
+                    },
+                );
+                (
+                    FinishedData {
+                        subject: "Manager-only subject".into(),
+                        top: game.engine.players.clone(),
+                        rank: None,
+                        team_standings: team_mode.then(|| {
+                            vec![TeamStanding {
+                                team_id: "red".into(),
+                                points: 200,
+                                player_count: 1,
+                            }]
+                        }),
+                        recap: Some(serde_json::json!({
+                            "superlatives": [{ "key": "manager-only" }]
+                        })),
+                        auto_mode: Some(true),
+                        end_screen: None,
+                    },
+                    game.players[1].player_token.clone().unwrap(),
+                )
+            };
+            status_emit::send_status_to_manager(
+                &io,
+                &game_ref,
+                &game_id,
+                &GameStatus::Finished(finished),
+            );
+            let revision_before_reconnect = game_ref
+                .lock()
+                .unwrap()
+                .experience_revision
+                .load(std::sync::atomic::Ordering::Relaxed);
+            let registry = Arc::new(RwLock::new(registry));
+            register_reconnect(
+                &socket,
+                HandlerCtx {
+                    registry,
+                    io: io.clone(),
+                    client_id: "client-alice".into(),
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+
+            client
+                .emit(
+                    constants::player::RECONNECT,
+                    serde_json::json!({
+                        "gameId": game_id,
+                        "playerToken": alice_token,
+                    }),
+                )
+                .await;
+            let events = client.poll_events().await;
+            let success = events
+                .iter()
+                .find(|(event, _)| event == constants::player::SUCCESS_RECONNECT)
+                .map(|(_, payload)| payload)
+                .unwrap_or_else(|| panic!("player:successReconnect wire event: {events:?}"));
+            assert_eq!(success["status"]["name"], "FINISHED", "mode={mode:?}");
+            assert_eq!(success["status"]["data"]["rank"], 2, "mode={mode:?}");
+            assert!(
+                success["status"]["data"].get("autoMode").is_none(),
+                "mode={mode:?}: {success}"
+            );
+            assert_eq!(
+                success["status"]["data"]["recap"]["myRecap"]["correct"], 2,
+                "mode={mode:?}: reconnect must carry own recap: {success}"
+            );
+            assert!(
+                success["status"]["data"]["recap"]
+                    .get("superlatives")
+                    .is_none(),
+                "mode={mode:?}: reconnect leaked manager recap: {success}"
+            );
+
+            let terminal = events
+                .iter()
+                .find(|(event, payload)| {
+                    event == constants::experience::TRANSITION
+                        && payload["phase"] == "game_complete"
+                })
+                .map(|(_, payload)| payload)
+                .expect("direct reconnect game:experience terminal transition");
+            assert_eq!(terminal["terminalView"], "final_results");
+            assert_eq!(terminal["resultsProjection"]["playerRank"], 2);
+            assert_eq!(terminal["revision"], revision_before_reconnect);
+            let wire = terminal.to_string();
+            for forbidden in ["subject", "top", "recap", "autoMode", "endScreen"] {
+                assert!(
+                    !wire.contains(&format!("\"{forbidden}\"")),
+                    "mode={mode:?}: terminal transition leaked {forbidden}: {terminal}"
+                );
+            }
+
+            server.abort();
+        }
+    }
 }
