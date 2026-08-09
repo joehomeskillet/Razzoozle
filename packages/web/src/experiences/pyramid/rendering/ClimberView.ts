@@ -152,9 +152,19 @@ const MARKER_R = 9
 // SYMBOL_SIZE (10, below) + MARKER_R + a few px of clearance.
 const MARKER_OFFSET_Y = SYMBOL_Y - 22
 
-/** Aura ring — rendered when lastRatio is defined, intensity based on ratio value. */
+/** Aura ring — three concentric strokes with gold idiom, no team tint. */
 const AURA_RADIUS = 30
-const AURA_WIDTH = 1.5
+const AURA_OUTER_HALO_WIDTH = 9.5
+const AURA_OUTER_HALO_ALPHA = 0.08
+const AURA_MIDDLE_WIDTH = 5.5
+const AURA_MIDDLE_ALPHA = 0.12
+const AURA_CORE_WIDTH = 2.6
+const AURA_CORE_ALPHA = 0.24
+const AURA_GLINT_RADIUS = 2.4
+const AURA_PULSE_HZ = 0.5
+const AURA_PULSE_MIN = 0.55
+const AURA_PULSE_MAX = 1.0
+const AURA_HALO_ROTATION_PERIOD_MS = 3000
 
 /** Ground shadow ellipse — anchors the figure to the step instead of floating. */
 const SHADOW_RX = 16
@@ -258,7 +268,7 @@ export interface ClimberViewOptions {
    */
   teamIndex?: number
   /**
-   * Render mode for the figure. Defaults to 'mask' (mayamask-1 production).
+   * Render mode for the figure. Defaults to 'masked' (mayamask-2 production).
    * 'sprite' selects the pose-dependent whole-body sprite path (mayafig-3).
    * 'masked' selects the pose-dependent masked sprite path (mayamask-2).
    * 'vector' forces the closed-shape fallback regardless of available sheets.
@@ -313,7 +323,7 @@ export class ClimberView {
     this.symbolGlyph = options.teamSymbol
     this.sheets = options.sheets
     this.teamIndex = options.teamIndex
-    this.figureMode = options.figureMode ?? "mask"
+    this.figureMode = options.figureMode ?? "masked"
     this.reducedMotion =
       options.reducedMotion ?? this.bindReducedMotionPreference()
 
@@ -379,11 +389,11 @@ export class ClimberView {
     this.root.addChild(
       this.shadow,
       this.teamBase,
+      this.aura,
       this.figure,
       this.label,
       this.symbol,
       this.marker,
-      this.aura,
     )
     this.redrawFigure()
     this.redrawTeamMarkers()
@@ -699,7 +709,8 @@ export class ClimberView {
     this.marker.clear()
     this.marker.circle(0, MARKER_OFFSET_Y, MARKER_R)
     this.marker.fill({ color: this.ink, alpha: 0.2 })
-    this.marker.stroke({ color: this.teamTint, width: 2.5 })
+    const markerColor = this.palette?.gold ?? this.ink
+    this.marker.stroke({ color: markerColor, width: 2.5 })
   }
 
   /**
@@ -871,6 +882,7 @@ export class ClimberView {
   private updateCheer(nowMs: number): void {
     if (this.pose !== "cheer" || this.reducedMotion) {
       if (this.shadow.alpha !== 1) this.shadow.alpha = 1
+      if (this.aura.alpha !== 1) this.aura.alpha = 1
       return
     }
 
@@ -881,9 +893,12 @@ export class ClimberView {
     const pulse = Math.sin((2 * Math.PI * elapsed) / SHADOW_PULSE_PERIOD_MS)
     this.shadow.alpha = 0.6 + 0.3 * pulse
 
+    // Aura pulse: between 0.55 and 1.0 (0.5 Hz, matching Terrace-Marker idiom).
+    this.aura.alpha = AURA_PULSE_MIN + (1 - AURA_PULSE_MIN) * (0.5 + 0.5 * pulse)
+
     // Slow rotating halo.
     this.aura.visible = true
-    this.aura.rotation = (2 * Math.PI * elapsed) / HALO_ROTATION_PERIOD_MS
+    this.aura.rotation = (2 * Math.PI * elapsed) / AURA_HALO_ROTATION_PERIOD_MS
     const haloScale = 1 + 0.08 * pulse
     this.aura.scale.set(haloScale, haloScale)
   }
@@ -903,11 +918,10 @@ export class ClimberView {
   }
 
   /**
-   * Aura ring — visible when lastRatio is defined (post-reveal), with intensity
-   * based on the ratio value (high ratio = brighter, more visible). Provides a
-   * subtle signal that a team's members are answering correctly (ratio > 0.5)
-   * or struggling (ratio < 0.5) in the latest round. Uses team tint for color
-   * consistency with the climber itself.
+   * Aura ring — three concentric strokes with gold idiom (torch → gold → sun),
+   * no team tint. Visible when lastRatio is defined or cheerMode is active.
+   * Intensity modulated by lastRatio (0 = 0.45 factor, 1 = 1.0 factor) or
+   * cheerMode (= 1.0 factor). Glint disc at current rotation angle.
    */
   private redrawAura(): void {
     this.aura.clear()
@@ -919,21 +933,51 @@ export class ClimberView {
       return
     }
     this.aura.visible = true
-    // Cheer halo uses the brightest aura regardless of lastRatio.
-    let alpha: number
-    if (this.cheerMode) {
-      alpha = 0.6
-    } else {
-      // Clamp ratio to [0, 1]
-      const clampedRatio = Math.max(0, Math.min(1, this.lastRatio ?? 0))
-      // Intensity: higher ratio = brighter alpha, more visible
-      // 0.0 → alpha 0.1 (very faint), 1.0 → alpha 0.4 (subtle glow)
-      alpha = 0.1 + clampedRatio * 0.3
-    }
 
-    // Draw aura as a thin ring around the climber
-    // Uses the team tint color for color consistency
-    this.aura.circle(0, -FIGURE_DISPLAY_HEIGHT / 2, AURA_RADIUS)
-    this.aura.stroke({ color: this.teamTint, width: AURA_WIDTH, alpha })
+    // Intensity factor: clamp lastRatio to [0, 1], compute f = 0.45 + 0.55 * ratio.
+    // cheerMode forces f = 1.
+    const clampedRatio = Math.max(0, Math.min(1, this.lastRatio ?? 0))
+    const intensityFactor = this.cheerMode ? 1 : 0.45 + 0.55 * clampedRatio
+
+    // Three concentric strokes at the same radius (AURA_RADIUS).
+    const y = -FIGURE_DISPLAY_HEIGHT / 2
+    const torchColor = this.palette?.torch ?? this.ink
+    const goldColor = this.palette?.gold ?? this.ink
+    const sunColor = this.palette?.sun ?? this.ink
+
+    // Outer halo (torch, widest).
+    this.aura.circle(0, y, AURA_RADIUS)
+    this.aura.stroke({
+      color: torchColor,
+      width: AURA_OUTER_HALO_WIDTH,
+      alpha: AURA_OUTER_HALO_ALPHA * intensityFactor,
+    })
+
+    // Middle ring (gold).
+    this.aura.circle(0, y, AURA_RADIUS)
+    this.aura.stroke({
+      color: goldColor,
+      width: AURA_MIDDLE_WIDTH,
+      alpha: AURA_MIDDLE_ALPHA * intensityFactor,
+    })
+
+    // Core (sun, crispest).
+    this.aura.circle(0, y, AURA_RADIUS)
+    this.aura.stroke({
+      color: sunColor,
+      width: AURA_CORE_WIDTH,
+      alpha: AURA_CORE_ALPHA * intensityFactor,
+    })
+
+    // Glint disc: a small filled circle at angle 0 (top) when reducedMotion,
+    // or at the rotation angle during animation (determined by updateCheer).
+    const glintAngle = this.aura.rotation ?? 0
+    const glintX = Math.sin(glintAngle) * AURA_RADIUS
+    const glintY = y - Math.cos(glintAngle) * AURA_RADIUS
+    this.aura.circle(glintX, glintY, AURA_GLINT_RADIUS)
+    this.aura.fill({
+      color: sunColor,
+      alpha: 0.85 * intensityFactor,
+    })
   }
 }

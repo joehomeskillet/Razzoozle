@@ -261,4 +261,26 @@ describe("climberSlots", () => {
     expect(manager.get("team-1")).toBeUndefined()
     expect(manager.get("team-2")).toBeUndefined()
   })
+
+  it("default figureMode (no option) forwards 'masked' to ClimberView (rendered pose+team masked sprite)", () => {
+    const maskSheet = new Texture({ source: Texture.WHITE.source })
+    const maskedIdle = new Texture({ source: Texture.WHITE.source })
+
+    const manager = createClimberSlots(parent, mockPalette, fakeResolver, {
+      maya_mask_red: maskSheet,
+      maya_climber_masked_idle_red: maskedIdle,
+    })
+
+    manager.reconcile([{ teamId: "team-1", name: "Team A" }])
+    const slot = manager.get("team-1")!
+    const figure = slot.container.children.find(
+      (c) => c.label === "climber-figure",
+    ) as Container
+    const sprite = figure.children.find(
+      (c) => c.label === "climber-sprite",
+    ) as { texture: Texture } | undefined
+
+    expect(sprite).toBeDefined()
+    expect(sprite!.texture).toBe(maskedIdle)
+  })
 })

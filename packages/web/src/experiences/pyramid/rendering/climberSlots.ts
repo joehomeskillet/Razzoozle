@@ -49,7 +49,7 @@ export function createClimberSlots(
   palette: PyramidPalette,
   resolveColor: ThemeColorResolver = resolveThemeTokenColor,
   sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>,
-  figureMode: ClimberFigureMode = "mask",
+  figureMode: ClimberFigureMode = "masked",
   reducedMotion = false,
 ): {
   reconcile(teamIds: ReadonlyArray<{ teamId: string; name: string }>): void

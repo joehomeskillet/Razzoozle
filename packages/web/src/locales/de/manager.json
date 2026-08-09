@@ -218,7 +218,8 @@
       "sampledRedacted": "gesampelt & redigiert",
       "grafana": "Grafana",
       "loki": "Loki",
-      "prometheus": "Prometheus"
+      "prometheus": "Prometheus",
+      "players": "Spieler"
     },
     "logs": {
       "title": "Logs",
@@ -620,7 +621,8 @@
     "copySoloLink": "Solo-Link kopieren",
     "meta": {
       "questions_one": "{{count}} Frage",
-      "questions_other": "{{count}} Fragen"
+      "questions_other": "{{count}} Fragen",
+      "questions": "{{count}} Fragen"
     },
     "modeSelector": {
       "scoringModeHint": "Geschwindigkeit berücksichtigen",
@@ -871,7 +873,8 @@
     "activate": "Aktivieren",
     "deactivate": "Deaktivieren",
     "selectAll": "Alle Klassen auswählen",
-    "selectFiltered": "Alle gefilterten Klassen auswählen"
+    "selectFiltered": "Alle gefilterten Klassen auswählen",
+    "studentCount": "Schüler"
   },
   "users": {
     "title": "Nutzerverwaltung",

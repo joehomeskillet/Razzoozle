@@ -689,3 +689,65 @@ describe("PyramidScene — P2-6 shared climb timing", () => {
     scene.destroy()
   })
 })
+
+describe("PyramidScene — default figureMode (WP pyr-masked-default)", () => {
+  it("renders the pose+team masked Maya sprite when figureMode is omitted", () => {
+    const maskSheet = new Texture({ source: Texture.WHITE.source })
+    const maskedIdle = new Texture({ source: Texture.WHITE.source })
+
+    const assets: PyramidSceneLoadedAssets = {
+      layers: {},
+      figures: {
+        mayaMaskRed: maskSheet,
+        mayaClimberMaskedIdleRed: maskedIdle,
+      },
+      jungle: {},
+      stone: {},
+      clouds: {},
+      fauna: {},
+      texturesByAlias: {},
+      diagnostics: {
+        requiredAliases: [],
+        loadedAliases: [],
+        missingAliases: [],
+        failedUrls: [],
+      },
+      complete: true,
+    }
+
+    const app = new FakePixiApp()
+    const scene = createPyramidScene(app, {
+      palette: MOCK_PALETTE,
+      resolveColor: fakeResolver,
+      reducedMotion: true,
+      assets,
+    })
+
+    scene.updateSnapshot({
+      teamSteps: [
+        {
+          teamId: "team-1",
+          name: "Team A",
+          step: 0,
+          rank: 1,
+          score: 0,
+          delta: 0,
+          answeredCount: 0,
+          memberCount: 4,
+        },
+      ],
+      stepCount: 1,
+      background: { seed: "s", recipeVersion: 1 },
+    })
+
+    const figure = climberFigure(scene, "team-1")
+    const sprite = figure.children.find(
+      (c) => c.label === "climber-sprite",
+    ) as { texture: Texture } | undefined
+
+    expect(sprite).toBeDefined()
+    expect(sprite!.texture).toBe(maskedIdle)
+
+    scene.destroy()
+  })
+})
