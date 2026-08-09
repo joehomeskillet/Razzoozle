@@ -572,5 +572,11 @@
       "unknownPlayer": "未知的鱼",
       "srSummary": "{{name}}: {{progressPercent}}% 进度, 排名 {{rank}}, {{score}} 分。"
     }
+  },
+  "finalResults": {
+    "yourRank": "你的排名",
+    "standings": "最终结果",
+    "points_one": "{{count}} 分",
+    "points_other": "{{count}} 分"
   }
 }
