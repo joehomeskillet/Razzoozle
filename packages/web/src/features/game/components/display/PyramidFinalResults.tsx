@@ -70,37 +70,27 @@ export function PyramidFinalResults({
       </header>
 
       <ol
-        aria-label={`${heading} rankings`}
         aria-live="polite"
         className="mx-auto mt-8 flex min-h-0 w-full max-w-5xl flex-1 flex-col items-start gap-3 overflow-y-auto"
       >
         {rows.map((row, index) => {
-          const accessibleName = `Rank ${row.rank}: ${row.name}, ${row.points} points`
           const stepWidth =
             STEP_WIDTHS[Math.min(index, STEP_WIDTHS.length - 1)] ?? "w-9/12"
           return (
             <li
               key={row.key}
-              aria-label={accessibleName}
               className={`${stepWidth} border-primary/40 bg-primary/20 relative ms-auto flex items-center gap-4 rounded-lg border px-5 py-3 text-start`}
             >
-              <span
-                aria-hidden="true"
-                className="bg-primary text-text flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-2xl font-extrabold tabular-nums"
-              >
+              <span className="bg-primary text-text flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-2xl font-extrabold tabular-nums">
                 {row.rank}
               </span>
               <span
-                aria-hidden="true"
                 title={row.name}
                 className="min-w-0 flex-1 truncate text-2xl font-semibold"
               >
                 {row.name}
               </span>
-              <span
-                aria-hidden="true"
-                className="text-accent shrink-0 text-xl font-bold tabular-nums"
-              >
+              <span className="text-accent shrink-0 text-xl font-bold tabular-nums">
                 {row.points}
               </span>
               <span

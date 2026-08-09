@@ -31,7 +31,15 @@ describe("DeepSeaFinalResults", () => {
       displayResults: [{ username: fullName, points: 75, rank: 1 }],
     })
 
-    expect(markup).toContain(`aria-label="Rank 1: ${fullName}, 75 points"`)
+    const nameTagStart = markup.indexOf(`<span title="${fullName}"`)
+    const nameTag = markup.slice(
+      nameTagStart,
+      markup.indexOf(">", nameTagStart) + 1,
+    )
+
+    expect(nameTagStart).toBeGreaterThanOrEqual(0)
+    expect(nameTag).not.toContain("aria-hidden")
+    expect(markup).not.toContain("aria-label=")
     expect(markup).toMatch(/<ol[^>]*aria-live="polite"/)
     expect(markup.match(/aria-live="polite"/g)).toHaveLength(1)
     expect(markup.match(/<li/g)).toHaveLength(1)

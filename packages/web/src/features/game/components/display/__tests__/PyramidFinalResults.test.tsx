@@ -57,6 +57,7 @@ describe("PyramidFinalResults", () => {
     expect(markup).toMatch(/<section[^>]*aria-labelledby=/)
     expect(markup).toMatch(/<ol[^>]*aria-live="polite"/)
     expect(markup.match(/aria-live="polite"/g)).toHaveLength(1)
+    expect(markup).not.toContain("aria-label=")
     expect(markup.match(/<li/g) ?? []).toHaveLength(0)
   })
 })

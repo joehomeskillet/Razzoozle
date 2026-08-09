@@ -46,35 +46,25 @@ export function DeepSeaFinalResults({
       </header>
 
       <ol
-        aria-label={`${heading} rankings`}
         aria-live="polite"
         className="mx-auto mt-8 flex min-h-0 w-full max-w-5xl flex-1 flex-row-reverse flex-wrap-reverse content-center justify-center gap-3 overflow-y-auto"
       >
         {rows.map((row) => {
-          const accessibleName = `Rank ${row.rank}: ${row.username}, ${row.points} points`
           return (
             <li
               key={`${row.rank}:${row.username}:${row.points}`}
-              aria-label={accessibleName}
               className="border-primary/40 bg-primary/20 relative flex max-w-sm min-w-52 flex-1 items-center gap-4 rounded-full border px-5 py-3 text-start"
             >
-              <span
-                aria-hidden="true"
-                className="bg-primary text-text flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-2xl font-extrabold tabular-nums"
-              >
+              <span className="bg-primary text-text flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-2xl font-extrabold tabular-nums">
                 {row.rank}
               </span>
               <span
-                aria-hidden="true"
                 title={row.username}
                 className="min-w-0 flex-1 truncate text-xl font-semibold"
               >
                 {row.username}
               </span>
-              <span
-                aria-hidden="true"
-                className="text-accent shrink-0 text-lg font-bold tabular-nums"
-              >
+              <span className="text-accent shrink-0 text-lg font-bold tabular-nums">
                 {row.points}
               </span>
               <span

@@ -28,15 +28,17 @@ the presenter shell.
 
 ## Project tokens
 
-No literal colors or arbitrary token syntax. Use existing semantic utilities:
+No literal colors or arbitrary token syntax. Use the currently registered
+Tailwind theme utilities (`bg-surface` and `text-ink` are not emitted by the
+current `@theme` mapping):
 
 | Role | Utilities |
 | --- | --- |
-| Stage | `bg-surface`, `text-ink` |
-| Quiet panel | `bg-surface-2`, `border-border-subtle` |
-| Primary emphasis | `bg-brand-primary`, `text-accent-contrast` |
-| Secondary copy | `text-ink-subtle` |
-| Ranking accent | `text-brand-accent` |
+| Stage | `bg-secondary`, `text-text` |
+| Quiet panel | `bg-primary/20`, `border-primary/40` |
+| Primary emphasis | `bg-primary`, `text-text` |
+| Secondary copy | `text-text/80` |
+| Ranking accent | `text-accent` |
 | Focus | existing project `focus-visible:*` token utilities |
 
 Typography stays on existing display/body families. Rank uses tabular numerals;
