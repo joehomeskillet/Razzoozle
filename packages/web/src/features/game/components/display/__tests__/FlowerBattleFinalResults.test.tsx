@@ -12,6 +12,14 @@ const renderResults = (projection: FinalResultsProjection) =>
     />,
   )
 
+const teamFallbackCases: Array<{
+  label: string
+  teamStandings: FinalResultsProjection["teamStandings"]
+}> = [
+  { label: "missing", teamStandings: undefined },
+  { label: "empty", teamStandings: [] },
+]
+
 describe("FlowerBattleFinalResults", () => {
   it("sorts teams by points descending and team id for deterministic ties", () => {
     const markup = renderResults({
@@ -28,12 +36,9 @@ describe("FlowerBattleFinalResults", () => {
     expect(markup).not.toContain("Player fallback")
   })
 
-  it.each([
-    ["missing", undefined],
-    ["empty", []],
-  ] as const)(
-    "falls back to ranked players when team standings are %s",
-    (_label, teamStandings) => {
+  it.each(teamFallbackCases)(
+    "falls back to ranked players when team standings are $label",
+    ({ teamStandings }) => {
       const markup = renderResults({
         displayResults: [
           { username: "Second", points: 70, rank: 2 },

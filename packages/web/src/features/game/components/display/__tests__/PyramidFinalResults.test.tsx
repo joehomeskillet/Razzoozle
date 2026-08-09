@@ -9,6 +9,14 @@ const renderResults = (projection: FinalResultsProjection) =>
     <PyramidFinalResults projection={projection} heading="Pyramid Finale" />,
   )
 
+const teamFallbackCases: Array<{
+  label: string
+  teamStandings: FinalResultsProjection["teamStandings"]
+}> = [
+  { label: "missing", teamStandings: undefined },
+  { label: "empty", teamStandings: [] },
+]
+
 describe("PyramidFinalResults", () => {
   it("prefers team standings and orders tied teams deterministically", () => {
     const markup = renderResults({
@@ -25,12 +33,9 @@ describe("PyramidFinalResults", () => {
     expect(markup).not.toContain("Hidden player")
   })
 
-  it.each([
-    ["missing", undefined],
-    ["empty", []],
-  ] as const)(
-    "uses ranked players when team standings are %s",
-    (_label, teamStandings) => {
+  it.each(teamFallbackCases)(
+    "uses ranked players when team standings are $label",
+    ({ teamStandings }) => {
       const markup = renderResults({
         displayResults: [
           { username: "Zed", points: 300, rank: 2 },
