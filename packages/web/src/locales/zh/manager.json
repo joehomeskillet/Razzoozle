@@ -620,7 +620,7 @@
   "selectQuizz": {
     "copySoloLink": "复制单人链接",
     "meta": {
-      "questions": "{{count}} 道题目",
+      "questions": "题目",
       "questions_one": "{{count}} 道题目",
       "questions_other": "{{count}} 道题目"
     },

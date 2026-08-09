@@ -622,7 +622,7 @@
     "meta": {
       "questions_one": "{{count}} Frage",
       "questions_other": "{{count}} Fragen",
-      "questions": "{{count}} Fragen"
+      "questions": "Fragen"
     },
     "modeSelector": {
       "scoringModeHint": "Geschwindigkeit berücksichtigen",
