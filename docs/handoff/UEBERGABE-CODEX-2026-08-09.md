@@ -184,3 +184,41 @@ c) **E2E Slider-Schritt** (Vorsession §5.3) und Politur-Runde 3 danach.
 
 Gitea-Token im Klartext in `.git/config` + `credential.helper store` —
 Rotation angeraten (Vorsession §5.6). Nichts davon anfassen ohne Owner.
+
+---
+
+## NACHTRAG 2026-08-10 abends — Tiefsee-Sidescroller LIVE + Owner-Direktiven umgesetzt
+
+`main` = `f102007d4`. Alle Gates grün (tsc 0 · vitest 2709 · rust GO · tokens 0).
+
+### Umgesetzte Owner-Direktiven (alle gemergt + deployt)
+- **Sidescroller (Welle A+B komplett):** `trenchWorld.ts` (Weltmathe/Abschnitte/Culling),
+  `trenchCamera.ts` (Lerp 0.06, Deadzone 48, Führungsfisch@60 %), `fishLane.worldXForProgress`,
+  `trenchLayers` abschnittsfähig (B1 Hintergrund, B2 Boden/Deko, seeded), `TrenchScene`
+  (worldRoot + 5 Parallax-Ebenen + Kamera-Tick + Section-Manager).
+  **Kernlektion (2 Fehlrunden minimax, 1 Sonnet):** Jede Parallax-Ebene braucht ihre EIGENE
+  Kamera-Position — `visibleSectionIndices(cameraX * factor)`. Mit der Welt-Kamera gerechnet
+  driftet die Deko aus dem Bild (Symptom: „Szene eingefroren", tatsächlich leere Welt).
+  Ebenso: Fisch-X IMMER Weltkoordinaten (`?? DEFAULT_QUESTION_COUNT`), nie Legacy-Fallback —
+  sonst laufen Kamera und Fische auseinander.
+- **Recap nur am Spielende:** `PER_ROUND_RECAP_ENABLED=false` (lifecycle/mod.rs), Awards-Erzeugung
+  bleibt (speist End-Recap).
+- **Kein Frühsieg:** `EARLY_FINISH_ENABLED=false` (flower_battle_tick.rs) — Spiel läuft bis zur
+  letzten Frage, Sieger via Finale-Flow.
+- **Fische blicken rechts, Haifisch entfernt:** `SHARK_ENABLED=false` (TrenchScene.ts, 5 Pfade).
+- **Timer:** EIN 6-s-Fenster zwischen Fragen + tickender Countdown.
+
+### Offen
+- **#1372 (spark, läuft):** E2E Schritt 15 — `flb-target-vote` erscheint nicht. Verdacht (a)
+  Mount-Gate `flowerBattleGameplay` in `party/$gameId.tsx` (dieselbe Falle wie beim Powerup,
+  dort gefixt), (b) Vote-Auflösung erst „before reveal" der nächsten Frage.
+- **#1373 (minimax, läuft):** Welle C1 — Midwater-Atmosphäre in Parallax-Ebene 0.25.
+- **Welle C2:** Abnahme/Messung (Frame-Diff über Frage-Flanke, Perf-Budget).
+- **Item-Welle** aus `docs/items-sdd` (#1346): Blüten-Battle-Effekte (saurer Regen/Sonnenstrahlen/
+  Sonnenschirm) brauchen Animationen + präsentator-konformen Text; Assets via Z-Image erlaubt.
+
+### Merge-Disziplin (R29, hart erarbeitet)
+Merge-Ketten NIE verketten: Merge-Exit prüfen → Gates → erst dann Issue schliessen.
+Haupt-Tree-Leaks vor dem Verwerfen IMMER gegen den Branch diffen (kann die neuere Fassung sein).
+Sichtnachweis ist bei Render-WPs nicht verhandelbar — drei Lanes meldeten DONE mit grünen Tests
+und toter/leerer Szene.
