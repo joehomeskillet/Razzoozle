@@ -195,8 +195,8 @@ const RecapSequence = ({
   // Halted while paused; manual advance via the Weiter button / click layer always still works.
   useEffect(() => {
     if (total === 0) {
-      fireComplete()
-      return
+      setStep(0)
+      // Fall through to the isFinalCue timer below
     }
     // The final "Podium" cue always hands off after a short hold — in manual
     // mode the user clicks through to reach it, then this brief timer fires
@@ -224,7 +224,6 @@ const RecapSequence = ({
     fireComplete,
   ])
 
-  if (total === 0) return null
 
   const current = cards[step]
   const awardsTitle = t("game:recap.awardsTitle", {
