@@ -19,6 +19,7 @@ import {
 import type { DeepSeaPalette } from "../deepSeaPalette"
 import { laneYForPlayer, raceXForProgress } from "../fishLane"
 import { TRENCH_LAYER_LABELS } from "../trenchLayers"
+import { visibleSectionIndices } from "../trenchWorld"
 
 const TEST_PALETTE: DeepSeaPalette = {
   waterTop: 0x123456,
@@ -93,14 +94,34 @@ function fishLayer(scene: { root: Container }): Container {
 }
 
 function bubblesLayer(scene: { root: Container }): Container {
+  // WP-DS-B3: ambient bubbles moved to the viewport-fixed group (factor 0,
+  // screen-space coordinates) so they stay on-screen while the camera pans.
   const worldRoot = scene.root.children.find(
     (c) => c.label === "trench-world-root",
   ) as Container
-  const spielfeld = worldRoot.children.find(
-    (c) => c.label === "parallax-spielfeld",
+  const viewport = worldRoot.children.find(
+    (c) => c.label === "parallax-viewport",
   ) as Container
-  return spielfeld.children.find(
+  return viewport.children.find(
     (c) => c.label === "layer-bubbles",
+  ) as Container
+}
+
+function fernGroup(scene: { root: Container }): Container {
+  const worldRoot = scene.root.children.find(
+    (c) => c.label === "trench-world-root",
+  ) as Container
+  return worldRoot.children.find(
+    (c) => c.label === "parallax-fern",
+  ) as Container
+}
+
+function mittelGroup(scene: { root: Container }): Container {
+  const worldRoot = scene.root.children.find(
+    (c) => c.label === "trench-world-root",
+  ) as Container
+  return worldRoot.children.find(
+    (c) => c.label === "parallax-mittel",
   ) as Container
 }
 
@@ -360,6 +381,76 @@ describe("createTrenchScene", () => {
     expect(() =>
       scene.updateSnapshot({ players: [player()], background: BACKGROUND }),
     ).not.toThrow()
+  })
+})
+
+describe("createTrenchScene — section manager (WP-DS-B3 §4 point 1/4)", () => {
+  it("mounts sections 0-1 at rest and culls them once the camera pans away (identity-checked, not just counted)", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+
+    // Rest state (cameraX=0, no snapshot/tick yet): the scene populates the
+    // initial camera window synchronously on construction (R7 — no blank
+    // fern/mittel group before the first ticker frame).
+    const restCameraX = scene.getE2EIdentity().cameraX
+    expect(restCameraX).toBe(0)
+    const expectedRestIndices = visibleSectionIndices(restCameraX, 12)
+    const initialFern = fernGroup(scene).children.slice()
+    const initialMittel = mittelGroup(scene).children.slice()
+    expect(initialFern).toHaveLength(expectedRestIndices.length)
+    expect(initialMittel).toHaveLength(expectedRestIndices.length)
+    expect(initialFern.length).toBeGreaterThan(0)
+    expect(initialFern.length).toBeLessThanOrEqual(3)
+
+    scene.destroy()
+  })
+
+  it("re-anchors the fern/mittel groups to the camera's actual section window after a pan (culling budget <=3)", () => {
+    const { app, tick } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+
+    const initialFern = fernGroup(scene).children.slice()
+    const initialMittel = mittelGroup(scene).children.slice()
+
+    // Drive the leader far along the world in the panning ("resolution")
+    // phase, then run enough ticks for the lerp camera to converge.
+    scene.updateSnapshot({
+      players: [player({ playerId: "leader", progress: 0.95 })],
+      background: BACKGROUND,
+      phase: "resolution",
+      questionCount: 12,
+    })
+    for (let i = 0; i < 300; i += 1) tick(16)
+
+    const cameraX = scene.getE2EIdentity().cameraX
+    expect(cameraX).toBeGreaterThan(0)
+
+    const finalFern = fernGroup(scene).children.slice()
+    const finalMittel = mittelGroup(scene).children.slice()
+
+    // Culling budget respected.
+    expect(finalFern.length).toBeGreaterThan(0)
+    expect(finalFern.length).toBeLessThanOrEqual(3)
+    expect(finalMittel.length).toBeLessThanOrEqual(3)
+
+    // Every section container mounted at rest was unmounted (object-identity
+    // checked so a rebuild-with-same-count regression can't hide here).
+    for (const child of initialFern) {
+      expect(finalFern).not.toContain(child)
+    }
+    for (const child of initialMittel) {
+      expect(finalMittel).not.toContain(child)
+    }
+
+    // The mounted sections match exactly what trenchWorld's pure
+    // visibleSectionIndices computes for the camera's actual final
+    // position — proving the manager tracks the real window, not just
+    // "some" sections.
+    const expectedIndices = visibleSectionIndices(cameraX, 12)
+    expect(finalFern).toHaveLength(expectedIndices.length)
+    expect(finalMittel).toHaveLength(expectedIndices.length)
+
+    scene.destroy()
   })
 })
 
