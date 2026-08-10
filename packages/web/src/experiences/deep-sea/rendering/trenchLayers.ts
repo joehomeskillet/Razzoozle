@@ -20,6 +20,7 @@ import { Container, Graphics, Sprite, Texture } from "pixi.js"
 
 import { createSeededRandom, type SeededRandom } from "../../_core/random"
 import type { DeepSeaPalette } from "./deepSeaPalette"
+import { sectionBaseX, SECTION_WIDTH } from "./trenchWorld"
 
 /** Fixed logical trench viewport (design §3: 16:9 presenter canvas). */
 export const TRENCH_LOGICAL_WIDTH = 1920
@@ -306,12 +307,14 @@ function drawShell(
 function paintSeafloorDecor(
   layer: Container,
   palette: DeepSeaPalette,
+  sectionIndex: number = 0,
   terrainTextures?: Texture[],
   decorTextures?: Texture[],
 ): void {
   const w = TRENCH_LOGICAL_WIDTH
   const h = TRENCH_LOGICAL_HEIGHT
-  const rng = createSeededRandom(SEAFLOOR_SEED)
+  const sectionSeed = SEAFLOOR_SEED ^ (sectionIndex * 0x10000)
+  const rng = createSeededRandom(sectionSeed)
   const sandColor = lightenColor(palette.rockFar, 0.4)
   const stoneColor = darkenColor(palette.rock, 0.25)
 
@@ -425,6 +428,8 @@ function paintSeafloorDecor(
 
 export function buildFarRockLayer(
   palette: DeepSeaPalette,
+  sectionIndex: number = 0,
+  sectionWidth: number = SECTION_WIDTH,
   terrainTextures?: Texture[],
   decorTextures?: Texture[],
 ): Container {
@@ -433,33 +438,34 @@ export function buildFarRockLayer(
   const w = TRENCH_LOGICAL_WIDTH
   const h = TRENCH_LOGICAL_HEIGHT
 
+  const baseX = sectionBaseX(sectionIndex)
   const rockFar = new Graphics()
   rockFar.label = "rockFar"
-  rockFar.moveTo(0, h)
-  rockFar.lineTo(0, h * 0.84)
-  rockFar.bezierCurveTo(w * 0.14, h * 0.7, w * 0.28, h * 0.88, w * 0.42, h * 0.76)
-  rockFar.bezierCurveTo(w * 0.56, h * 0.64, w * 0.7, h * 0.86, w * 0.86, h * 0.74)
-  rockFar.lineTo(w, h * 0.8)
-  rockFar.lineTo(w, h)
+  rockFar.moveTo(baseX, h)
+  rockFar.lineTo(baseX, h * 0.84)
+  rockFar.bezierCurveTo(baseX + w * 0.14, h * 0.7, baseX + w * 0.28, h * 0.88, baseX + w * 0.42, h * 0.76)
+  rockFar.bezierCurveTo(baseX + w * 0.56, h * 0.64, baseX + w * 0.7, h * 0.86, baseX + w * 0.86, h * 0.74)
+  rockFar.lineTo(baseX + w, h * 0.8)
+  rockFar.lineTo(baseX + w, h)
   rockFar.closePath()
   rockFar.fill({ color: palette.rockFar, alpha: 0.85 })
   layer.addChild(rockFar)
 
   const rock = new Graphics()
   rock.label = "rock"
-  rock.moveTo(0, h)
-  rock.lineTo(0, h * 0.93)
-  rock.bezierCurveTo(w * 0.16, h * 0.82, w * 0.3, h * 0.97, w * 0.46, h * 0.88)
-  rock.bezierCurveTo(w * 0.62, h * 0.78, w * 0.76, h * 0.96, w * 0.9, h * 0.86)
-  rock.lineTo(w, h * 0.9)
-  rock.lineTo(w, h)
+  rock.moveTo(baseX, h)
+  rock.lineTo(baseX, h * 0.93)
+  rock.bezierCurveTo(baseX + w * 0.16, h * 0.82, baseX + w * 0.3, h * 0.97, baseX + w * 0.46, h * 0.88)
+  rock.bezierCurveTo(baseX + w * 0.62, h * 0.78, baseX + w * 0.76, h * 0.96, baseX + w * 0.9, h * 0.86)
+  rock.lineTo(baseX + w, h * 0.9)
+  rock.lineTo(baseX + w, h)
   rock.closePath()
   rock.fill({ color: palette.rock })
   layer.addChild(rock)
 
   // Boden decor lives inside this layer (frozen layer contract: no new
   // labels) so it reads as trench-floor detail well below the fish lanes.
-  paintSeafloorDecor(layer, palette, terrainTextures, decorTextures)
+  paintSeafloorDecor(layer, palette, sectionIndex, terrainTextures, decorTextures)
 
   return layer
 }
