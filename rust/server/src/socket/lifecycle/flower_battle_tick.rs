@@ -125,10 +125,12 @@ pub async fn after_reveal_tick(
 
     // Only actually finish the game if victory was marked as resolved (early finish enabled OR last question).
     if let ModeOutcome::Completed { .. } = outcome {
-        let game_locked = game_ref.lock().unwrap();
-        if game_locked.flower_battle_effects.victory_resolved {
-            // Victory was actually started, so we can finish the game.
-            drop(game_locked);
+        let should_finish_now = {
+            let game_locked = game_ref.lock().unwrap();
+            game_locked.flower_battle_effects.victory_resolved
+        }; // Lock released here before await
+        
+        if should_finish_now {
             finish_once(io, game_ref, game_id, db_pool).await;
             return true;
         }
