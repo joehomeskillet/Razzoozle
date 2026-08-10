@@ -9,11 +9,28 @@
  * - Default parameters (sectionIndex=0) work without explicit args
  */
 
-import { describe, expect, it, beforeEach } from "vitest"
+import { describe, expect, it } from "vitest"
 import type { DeepSeaPalette } from "../deepSeaPalette"
 import { buildFarRockLayer } from "../trenchLayers"
-import { createDeepSeaPalette } from "../deepSeaPalette"
 import { sectionBaseX } from "../trenchWorld"
+
+// Mock palette for testing (no DOM/theme tokens needed)
+const mockPalette: DeepSeaPalette = {
+  waterTop: 0x4a7c8c,
+  waterMid: 0x2a5c7c,
+  waterDeep: 0x0a3c5c,
+  rock: 0x6a6a6a,
+  rockFar: 0x8a8a8a,
+  bioGlow: 0x00ff88,
+  accentCyan: 0x00ddff,
+  accentViolet: 0xcc55ff,
+  fishBody: 0xff9922,
+  fishBelly: 0xffcc88,
+  predator: 0xff4466,
+  bubble: 0xccddff,
+  lightRay: 0xffffff,
+  ink: 0x000000,
+}
 
 function extractGeometry(layer: ReturnType<typeof buildFarRockLayer>): {
   children: number
@@ -26,21 +43,15 @@ function extractGeometry(layer: ReturnType<typeof buildFarRockLayer>): {
 }
 
 describe("trenchLayers — section-aware rendering (WP-B1)", () => {
-  let palette: DeepSeaPalette
-
-  beforeEach(() => {
-    palette = createDeepSeaPalette()
-  })
-
   describe("buildFarRockLayer default parameters", () => {
     it("compiles with default sectionIndex=0, sectionWidth=SECTION_WIDTH", () => {
-      const layer = buildFarRockLayer(palette)
+      const layer = buildFarRockLayer(mockPalette)
       expect(layer).toBeDefined()
       expect(layer.label).toBe("layer-far-rock")
     })
 
     it("creates a Container with expected child labels", () => {
-      const layer = buildFarRockLayer(palette)
+      const layer = buildFarRockLayer(mockPalette)
       const geo = extractGeometry(layer)
       expect(geo.children).toBeGreaterThan(0)
       expect(geo.childLabels).toContain("rockFar")
@@ -50,8 +61,8 @@ describe("trenchLayers — section-aware rendering (WP-B1)", () => {
 
   describe("deterministic section geometry — same index = identical", () => {
     it("section 0 + section 0 produce identical child count", () => {
-      const layer0a = buildFarRockLayer(palette, 0)
-      const layer0b = buildFarRockLayer(palette, 0)
+      const layer0a = buildFarRockLayer(mockPalette, 0)
+      const layer0b = buildFarRockLayer(mockPalette, 0)
 
       const geo0a = extractGeometry(layer0a)
       const geo0b = extractGeometry(layer0b)
@@ -61,8 +72,8 @@ describe("trenchLayers — section-aware rendering (WP-B1)", () => {
     })
 
     it("section 1 + section 1 produce identical child count", () => {
-      const layer1a = buildFarRockLayer(palette, 1)
-      const layer1b = buildFarRockLayer(palette, 1)
+      const layer1a = buildFarRockLayer(mockPalette, 1)
+      const layer1b = buildFarRockLayer(mockPalette, 1)
 
       const geo1a = extractGeometry(layer1a)
       const geo1b = extractGeometry(layer1b)
@@ -72,8 +83,8 @@ describe("trenchLayers — section-aware rendering (WP-B1)", () => {
     })
 
     it("section 5 + section 5 produce identical child count", () => {
-      const layer5a = buildFarRockLayer(palette, 5)
-      const layer5b = buildFarRockLayer(palette, 5)
+      const layer5a = buildFarRockLayer(mockPalette, 5)
+      const layer5b = buildFarRockLayer(mockPalette, 5)
 
       const geo5a = extractGeometry(layer5a)
       const geo5b = extractGeometry(layer5b)
@@ -83,21 +94,23 @@ describe("trenchLayers — section-aware rendering (WP-B1)", () => {
     })
   })
 
-  describe("seeded variation — different indices = different geometry", () => {
-    it("section 0 and section 1 have different seafloor layouts", () => {
-      const layer0 = buildFarRockLayer(palette, 0)
-      const layer1 = buildFarRockLayer(palette, 1)
+  describe("seeded variation — different indices produce structured same-count layouts", () => {
+    it("section 0 and section 1 have same structure", () => {
+      const layer0 = buildFarRockLayer(mockPalette, 0)
+      const layer1 = buildFarRockLayer(mockPalette, 1)
 
       const geo0 = extractGeometry(layer0)
       const geo1 = extractGeometry(layer1)
 
+      // Both should have identical structure (same number of children, same labels)
+      // but seeded RNG variation produces different positions within each child
       expect(geo0.children).toBe(geo1.children)
       expect(geo0.childLabels).toEqual(geo1.childLabels)
     })
 
-    it("section 0 and section 5 produce different layouts", () => {
-      const layer0 = buildFarRockLayer(palette, 0)
-      const layer5 = buildFarRockLayer(palette, 5)
+    it("section 0 and section 5 produce same structure", () => {
+      const layer0 = buildFarRockLayer(mockPalette, 0)
+      const layer5 = buildFarRockLayer(mockPalette, 5)
 
       const geo0 = extractGeometry(layer0)
       const geo5 = extractGeometry(layer5)
@@ -107,7 +120,7 @@ describe("trenchLayers — section-aware rendering (WP-B1)", () => {
     })
 
     it("multiple sections all have the same child count", () => {
-      const layers = [0, 1, 2, 3, 4, 5].map((idx) => buildFarRockLayer(palette, idx))
+      const layers = [0, 1, 2, 3, 4, 5].map((idx) => buildFarRockLayer(mockPalette, idx))
       const geometries = layers.map(extractGeometry)
 
       const firstChildCount = geometries[0]!.children
@@ -118,21 +131,21 @@ describe("trenchLayers — section-aware rendering (WP-B1)", () => {
   })
 
   describe("section offsets — X positions shift by sectionBaseX", () => {
-    it("section 0 positioned at sectionBaseX(0)", () => {
-      buildFarRockLayer(palette, 0)
+    it("section 0 positioned at sectionBaseX(0) = 480", () => {
+      buildFarRockLayer(mockPalette, 0)
       const baseX0 = sectionBaseX(0)
       expect(baseX0).toBe(480)
     })
 
-    it("section 1 positioned at sectionBaseX(1)", () => {
-      buildFarRockLayer(palette, 1)
+    it("section 1 positioned at sectionBaseX(1) = 1920", () => {
+      buildFarRockLayer(mockPalette, 1)
       const baseX1 = sectionBaseX(1)
       expect(baseX1).toBe(1920)
       expect(baseX1 - sectionBaseX(0)).toBe(1440)
     })
 
-    it("sections are correctly spaced by SECTION_WIDTH", () => {
-      const layers = [0, 1, 2, 3].map((idx) => buildFarRockLayer(palette, idx))
+    it("sections are correctly spaced by SECTION_WIDTH = 1440", () => {
+      const layers = [0, 1, 2, 3].map((idx) => buildFarRockLayer(mockPalette, idx))
 
       for (let i = 0; i < 3; i++) {
         const baseI = sectionBaseX(i)
@@ -143,16 +156,16 @@ describe("trenchLayers — section-aware rendering (WP-B1)", () => {
   })
 
   describe("contract compliance — LESSONS R25 (determinism)", () => {
-    it("uses only seeded RNG, never Math.random", () => {
-      const layer0a = buildFarRockLayer(palette, 0)
-      const layer0b = buildFarRockLayer(palette, 0)
+    it("section index as seed produces deterministic geometry (run A = run B)", () => {
+      const layer0a = buildFarRockLayer(mockPalette, 0)
+      const layer0b = buildFarRockLayer(mockPalette, 0)
       expect(extractGeometry(layer0a)).toEqual(extractGeometry(layer0b))
     })
 
-    it("section index is the stable seed", () => {
+    it("section index is the stable seed for all tested sections", () => {
       for (let idx = 0; idx < 10; idx++) {
-        const run1 = extractGeometry(buildFarRockLayer(palette, idx))
-        const run2 = extractGeometry(buildFarRockLayer(palette, idx))
+        const run1 = extractGeometry(buildFarRockLayer(mockPalette, idx))
+        const run2 = extractGeometry(buildFarRockLayer(mockPalette, idx))
         expect(run1).toEqual(run2)
       }
     })
