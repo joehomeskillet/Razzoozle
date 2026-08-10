@@ -366,7 +366,13 @@ export function createTrenchScene(
       }
 
       for (const player of players) {
-        const targetX = raceXForProgress(player.progress)
+        // WP-DS-B3: world-scaled X when the snapshot carries a questionCount;
+        // fall back to the legacy 1920-px race field for back-compat with
+        // existing tests / callers that don't supply it.
+        const targetX =
+          snapshot.questionCount != null
+            ? worldXForProgress(player.progress, snapshot.questionCount)
+            : raceXForProgress(player.progress)
         let slot = slots.get(player.playerId)
         if (!slot) {
           // Deterministically select fish texture for this player.
@@ -391,7 +397,13 @@ export function createTrenchScene(
           slot.nameLabel.text = player.name
 
           if (player.progress > slot.lastProgress) {
-            slot.reaction.boost(raceXForProgress(slot.lastProgress), targetX)
+            // Use the same X-scaling as `targetX` so the glide doesn't
+            // jump between the race-field scale and the world-field scale.
+            const startX =
+              snapshot.questionCount != null
+                ? worldXForProgress(slot.lastProgress, snapshot.questionCount)
+                : raceXForProgress(slot.lastProgress)
+            slot.reaction.boost(startX, targetX)
           } else if (player.progress !== slot.lastProgress) {
             slot.reaction.snapTo(targetX)
           }
