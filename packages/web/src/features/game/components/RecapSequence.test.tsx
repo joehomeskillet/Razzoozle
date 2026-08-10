@@ -65,11 +65,13 @@ describe("RecapSequence", () => {
     expect(html).toContain('aria-live="polite"')
   })
 
-  it("renders nothing when superlatives list is empty", () => {
+  it("renders final-cue when superlatives list is empty", () => {
     const html = renderToStaticMarkup(
       <RecapSequence superlatives={[]} onComplete={() => {}} />
     )
-    expect(html).toBe("")
+    // When no awards, RecapSequence skips to final-cue and renders "Und jetzt: Das Podium"
+    expect(html).toContain('data-testid="recap-sequence"')
+    expect(html).toContain("Und jetzt: Das Podium")
   })
 
   it("renders hard card content: winner name 'Alice' in markup", () => {
