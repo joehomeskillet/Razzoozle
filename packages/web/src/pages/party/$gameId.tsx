@@ -359,19 +359,19 @@ export const PlayerGamePage = () => {
       {CurrentComponent && (
         <PluginRenderSlot status={status.name} data={status.data} />
       )}
+      {flowerBattlePlayerStatus && (
+        <FlowerPowerupVote
+          mode="flowerBattle"
+          offer={flowerBattlePowerup?.offer}
+        />
+      )}
       {flowerBattleGameplay && flowerBattlePlayerStatus && (
-        <>
-          <FlowerPowerupVote
-            mode="flowerBattle"
-            offer={flowerBattlePowerup?.offer}
-          />
-          <TargetTeamVote
-            mode="flowerBattle"
-            selection={targetVoteSelection}
-            teams={flowerBattleTeams}
-            ownTeamName={flowerBattlePlayerStatus.teamId ?? ""}
-          />
-        </>
+        <TargetTeamVote
+          mode="flowerBattle"
+          selection={targetVoteSelection}
+          teams={flowerBattleTeams}
+          ownTeamName={flowerBattlePlayerStatus.teamId ?? ""}
+        />
       )}
     </GameWrapper>
   )
