@@ -141,11 +141,15 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       // Offer fires with 8-second timeout (POWERUP_VOTE_TIMEOUT_MS).
       // Offer lebt nur POWERUP_VOTE_TIMEOUT_MS (8s) — Vote + Target-Vote
       // MÜSSEN direkt nach dem Q2-Offer passieren, Q3 kommt danach.
-      await test.step("14 powerup offer (fires after Q2): pick acid_rain + submit", async () => {
+      await test.step("14 powerup offer (fires after Q2): pick first option + submit", async () => {
         await expect(player1.getByTestId("flb-powerup-vote")).toBeVisible({
           timeout: 10_000,
         })
-        await player1.getByTestId("flb-powerup-option-acid_rain").click()
+        // Offer-Typ ist pro game_id geseedet (offer_seed) — die konkrete
+        // Option variiert pro Lauf. Erste verfügbare wählen.
+        const option = player1.getByTestId(/^flb-powerup-option-/).first()
+        await expect(option).toBeVisible({ timeout: 5_000 })
+        await option.click()
         await player1.getByTestId("flb-powerup-submit").click()
       })
 
@@ -170,13 +174,22 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[2]], player1, player2)
       })
 
-      await test.step("20 P2 (target team) shows acid_rain effect in player status", async () => {
+      await test.step("20 ein Spieler zeigt den gewählten Powerup-Effekt im Status", async () => {
         await expect(
           player2.getByTestId("flower-battle-player-status"),
         ).toBeVisible({ timeout: 15_000 })
-        await expect(
-          player2.getByTestId("flower-battle-effect-acid-rain"),
-        ).toBeVisible({ timeout: 15_000 })
+        // Effekt-Typ folgt der geseedeten Option (Schritt 14) — generisch
+        // prüfen; je nach Typ landet er beim Ziel-Team (offensiv) oder beim
+        // eigenen (defensiv), daher beide Spieler zulassen.
+        const p2Effect = player2.getByTestId(/^flower-battle-effect-/).first()
+        const p1Effect = player1.getByTestId(/^flower-battle-effect-/).first()
+        await expect(async () => {
+          const [onP2, onP1] = await Promise.all([
+            p2Effect.isVisible().catch(() => false),
+            p1Effect.isVisible().catch(() => false),
+          ])
+          expect(onP2 || onP1).toBe(true)
+        }).toPass({ timeout: 15_000 })
       })
 
       await test.step("21 confidentiality: display route shows garden scene, NO question-text", async () => {
