@@ -34,7 +34,7 @@ import {
   type TrenchLayerSet,
   type TrenchLayerTextures,
 } from "./trenchLayers"
-import { raceXForProgress, worldXForProgress } from "./fishLane"
+import { worldXForProgress } from "./fishLane"
 import { createFishSlot, syncFishTransform, applyIdleSway, type FishSlot } from "./fishSlot"
 import {
   calculateTargetCameraX,
@@ -274,7 +274,8 @@ export function createTrenchScene(
   // used to exist only as the single section-0 instance baked into
   // `layers.farRock`/`layers.bioDecor` at scene creation (issue #1371); this
   // replaces that legacy single field with real per-section instances.
-  const sectionContainers = new Map<number, { fern: Container; mittel: Container }>()
+  const fernSections = new Map<number, Container>()
+  const mittelSections = new Map<number, Container>()
 
   /**
    * Mounts/unmounts far-rock (fern group) and bio-decor (mittel group)
@@ -285,36 +286,62 @@ export function createTrenchScene(
    * `visibleSectionIndices` caps the window at MAX_VISIBLE_SECTIONS (3), so
    * the culling budget is enforced by construction, not just by convention.
    */
-  function updateVisibleSections(cameraX: number, questionCount: number): void {
-    const wanted = new Set(visibleSectionIndices(cameraX, questionCount))
-    for (const [index, pair] of sectionContainers) {
+  function syncSectionGroup(
+    group: Container,
+    mounted: Map<number, Container>,
+    layerCameraX: number,
+    questionCount: number,
+    build: (index: number) => Container,
+  ): void {
+    const wanted = new Set(visibleSectionIndices(layerCameraX, questionCount))
+    for (const [index, container] of mounted) {
       if (wanted.has(index)) continue
-      groupFern.removeChild(pair.fern)
-      pair.fern.destroy({ children: true })
-      groupMittel.removeChild(pair.mittel)
-      pair.mittel.destroy({ children: true })
-      sectionContainers.delete(index)
+      group.removeChild(container)
+      container.destroy({ children: true })
+      mounted.delete(index)
     }
     for (const index of wanted) {
-      if (sectionContainers.has(index)) continue
-      const fern = buildFarRockLayer(
-        palette,
-        index,
-        SECTION_WIDTH,
-        layerTextures?.terrain,
-        layerTextures?.decor,
-      )
-      const mittel = buildBioDecorLayer(
-        palette,
-        index,
-        SECTION_WIDTH,
-        layerTextures?.coral,
-        layerTextures?.kelp,
-      )
-      groupFern.addChild(fern)
-      groupMittel.addChild(mittel)
-      sectionContainers.set(index, { fern, mittel })
+      if (mounted.has(index)) continue
+      const container = build(index)
+      group.addChild(container)
+      mounted.set(index, container)
     }
+  }
+
+  function updateVisibleSections(cameraX: number, questionCount: number): void {
+    // Jede Parallax-Ebene hat ihre EIGENE Kamera-Position (cameraX · factor).
+    // Die Builder backen sectionBaseX in Weltkoordinaten ein, die Gruppe wird
+    // aber nur um `-cameraX · factor` verschoben — ohne diese Skalierung
+    // driftet die Deko aus dem Bild (Befund #1371: leere Welt trotz korrekt
+    // folgender Kamera).
+    syncSectionGroup(
+      groupFern,
+      fernSections,
+      cameraX * PARALLAX_FACTOR_FERN,
+      questionCount,
+      (index) =>
+        buildFarRockLayer(
+          palette,
+          index,
+          SECTION_WIDTH,
+          layerTextures?.terrain,
+          layerTextures?.decor,
+        ),
+    )
+    syncSectionGroup(
+      groupMittel,
+      mittelSections,
+      cameraX * PARALLAX_FACTOR_MITTEL,
+      questionCount,
+      (index) =>
+        buildBioDecorLayer(
+          palette,
+          index,
+          SECTION_WIDTH,
+          layerTextures?.coral,
+          layerTextures?.kelp,
+        ),
+    )
   }
 
   // Initial population at cameraX=0 so the world isn't empty before the
@@ -436,13 +463,14 @@ export function createTrenchScene(
       }
 
       for (const player of players) {
-        // WP-DS-B3: world-scaled X when the snapshot carries a questionCount;
-        // fall back to the legacy 1920-px race field for back-compat with
-        // existing tests / callers that don't supply it.
-        const targetX =
-          snapshot.questionCount != null
-            ? worldXForProgress(player.progress, snapshot.questionCount)
-            : raceXForProgress(player.progress)
+        // WP-DS-B3: IMMER Welt-Koordinaten — dieselbe Skala wie die Kamera
+        // (die auf DEFAULT_QUESTION_COUNT gepinnt ist). Ein Legacy-Fallback
+        // hier liesse Kamera und Fische auseinanderlaufen: die Kamera pannt
+        // in die Welt, die Fische blieben im 1920-px-Feld zurück.
+        const targetX = worldXForProgress(
+          player.progress,
+          snapshot.questionCount ?? DEFAULT_QUESTION_COUNT,
+        )
         let slot = slots.get(player.playerId)
         if (!slot) {
           // Deterministically select fish texture for this player.
@@ -469,10 +497,10 @@ export function createTrenchScene(
           if (player.progress > slot.lastProgress) {
             // Use the same X-scaling as `targetX` so the glide doesn't
             // jump between the race-field scale and the world-field scale.
-            const startX =
-              snapshot.questionCount != null
-                ? worldXForProgress(slot.lastProgress, snapshot.questionCount)
-                : raceXForProgress(slot.lastProgress)
+            const startX = worldXForProgress(
+              slot.lastProgress,
+              snapshot.questionCount ?? DEFAULT_QUESTION_COUNT,
+            )
             slot.reaction.boost(startX, targetX)
           } else if (player.progress !== slot.lastProgress) {
             slot.reaction.snapTo(targetX)
@@ -565,7 +593,8 @@ export function createTrenchScene(
         sharks.clear()
       }
       slots.clear()
-      sectionContainers.clear()
+      fernSections.clear()
+      mittelSections.clear()
       if (root.parent) {
         root.parent.removeChild(root)
       }

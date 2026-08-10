@@ -17,7 +17,7 @@ import {
   type TrenchPixiApplicationHandle,
 } from "../TrenchScene"
 import type { DeepSeaPalette } from "../deepSeaPalette"
-import { laneYForPlayer, raceXForProgress } from "../fishLane"
+import { laneYForPlayer, worldXForProgress } from "../fishLane"
 import { TRENCH_LAYER_LABELS } from "../trenchLayers"
 import { visibleSectionIndices } from "../trenchWorld"
 
@@ -252,7 +252,7 @@ describe("createTrenchScene", () => {
     expect(shakeSpy).not.toHaveBeenCalled()
 
     const joinerRoot = fishLayer(scene).children[1] as Container
-    expect(joinerRoot.position.x).toBeCloseTo(raceXForProgress(0.5), 6)
+    expect(joinerRoot.position.x).toBeCloseTo(worldXForProgress(0.5, 12), 6)
     // Aura has no dedicated controller method (plain visibility flag, not a
     // routed edge-trigger call), so pin its seeded *state* directly instead
     // of a spy: streak>=3 must still be reflected even though it was set on
@@ -302,7 +302,7 @@ describe("createTrenchScene", () => {
     })
 
     const fishRoot = fishLayer(scene).children[0] as Container
-    expect(fishRoot.position.x).toBeCloseTo(raceXForProgress(0.6), 6)
+    expect(fishRoot.position.x).toBeCloseTo(worldXForProgress(0.6, 12), 6)
     expect(scene.arePlayersSettled()).toBe(true)
 
     scene.destroy()
@@ -433,22 +433,21 @@ describe("createTrenchScene — section manager (WP-DS-B3 §4 point 1/4)", () =>
     expect(finalFern.length).toBeLessThanOrEqual(3)
     expect(finalMittel.length).toBeLessThanOrEqual(3)
 
-    // Every section container mounted at rest was unmounted (object-identity
-    // checked so a rebuild-with-same-count regression can't hide here).
-    for (const child of initialFern) {
-      expect(finalFern).not.toContain(child)
-    }
-    for (const child of initialMittel) {
-      expect(finalMittel).not.toContain(child)
-    }
+    // Das Fenster ist gewandert: mindestens ein Container ist neu. KEIN
+    // Vollaustausch erwartbar — jede Parallax-Ebene fährt mit ihrem eigenen
+    // Faktor (fern 0.15, mittel 0.45), langsame Ebenen behalten Sections
+    // länger. Genau das ist der Tiefeneffekt.
+    expect(finalMittel.some((c) => !initialMittel.includes(c))).toBe(true)
 
-    // The mounted sections match exactly what trenchWorld's pure
-    // visibleSectionIndices computes for the camera's actual final
-    // position — proving the manager tracks the real window, not just
-    // "some" sections.
-    const expectedIndices = visibleSectionIndices(cameraX, 12)
-    expect(finalFern).toHaveLength(expectedIndices.length)
-    expect(finalMittel).toHaveLength(expectedIndices.length)
+    // Die montierten Sections entsprechen exakt dem, was trenchWorld für die
+    // EBENEN-Kamera (cameraX · factor) berechnet — der Manager folgt dem
+    // echten Fenster, nicht "irgendwelchen" Sections.
+    expect(finalFern).toHaveLength(
+      visibleSectionIndices(cameraX * 0.15, 12).length,
+    )
+    expect(finalMittel).toHaveLength(
+      visibleSectionIndices(cameraX * 0.45, 12).length,
+    )
 
     scene.destroy()
   })
