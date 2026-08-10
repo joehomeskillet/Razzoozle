@@ -331,4 +331,20 @@ describe("trenchCamera — Integrationstests", () => {
     // cameraX sollte noch immer beim Start sein (in Deadzone)
     expect(camera.getCameraX()).toBe(1000)
   })
+
+  // WP-DS-B3 FIX: Liveness test — ensures camera updates in preview phase
+  it("updates in preview phase (dev-only, WP-DS-B3)", () => {
+    const camera = createTrenchCamera(DEFAULT_CONFIG)
+    const targetX = 2000
+
+    camera.updateTarget(targetX, 0)
+    camera.updatePhase("preview") // Dev preview phase, not a production phase
+
+    // After target is set and preview phase is active, tick should move camera
+    camera.tick(16)
+
+    // Camera should have moved toward the target (not staying at 0)
+    expect(camera.getCameraX()).toBeGreaterThan(0)
+    expect(camera.getCameraX()).toBeLessThanOrEqual(targetX)
+  })
 })

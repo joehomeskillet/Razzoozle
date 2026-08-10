@@ -26,14 +26,22 @@ import type {
 import { fitLogicalViewport } from "../../_core/viewport"
 import { resolveDeepSeaPalette, type DeepSeaPalette } from "./deepSeaPalette"
 import {
+  buildBioDecorLayer,
+  buildFarRockLayer,
   createTrenchLayers,
   TRENCH_LOGICAL_HEIGHT,
   TRENCH_LOGICAL_WIDTH,
   type TrenchLayerSet,
   type TrenchLayerTextures,
 } from "./trenchLayers"
-import { raceXForProgress } from "./fishLane"
+import { worldXForProgress } from "./fishLane"
 import { createFishSlot, syncFishTransform, applyIdleSway, type FishSlot } from "./fishSlot"
+import {
+  calculateTargetCameraX,
+  createTrenchCamera,
+  type TrenchCamera,
+} from "./trenchCamera"
+import { SECTION_WIDTH, visibleSectionIndices, worldWidth } from "./trenchWorld"
 import {
   createTrenchAtmosphere,
   type TrenchRenderQuality,
@@ -61,6 +69,25 @@ const GAME_COMPLETE_PHASE = "game_complete"
  * `rust/server/src/socket/` and is intentionally out-of-scope here.
  */
 const SHARK_ENABLED = false
+/**
+ * Default question count for the camera's static world width. The camera
+ * clamps its X to `[0, worldWidth − viewportWidth]` at creation; if the
+ * live quiz supplies a different `questionCount`, fish positions still
+ * scale via `worldXForProgress`, but the camera scroll range stays pinned
+ * to this default. ponytail: avoid a dynamic re-config API until a real
+ * consumer needs it.
+ */
+const DEFAULT_QUESTION_COUNT = 12
+/**
+ * Parallax scroll factors (docs/design/deepsea-sidescroll.md §2). Each
+ * factor maps `group.x = -cameraX · factor`; higher = faster = closer.
+ * `viewport` is the reference frame (factor 0) — pinned to the screen.
+ */
+const PARALLAX_FACTOR_VIEWPORT = 0
+const PARALLAX_FACTOR_FERN = 0.15
+const PARALLAX_FACTOR_MIDWATER = 0.25
+const PARALLAX_FACTOR_MITTEL = 0.45
+const PARALLAX_FACTOR_SPIELFELD = 1
 
 export interface CreateTrenchSceneOptions {
   /** Inject a fully resolved palette (tests); defaults to live theme tokens. */
@@ -76,6 +103,8 @@ export interface TrenchSceneSnapshot {
   background: DeepSeaBackground
   /** Optional phase label for tests / future HUD — does not move lanes. Drives the game-end celebration (WP dsfin-1) — never moves fish itself. */
   phase?: string
+  /** Optional question count for world-scaled camera positioning (WP-DS-B3). When absent, the camera uses a fixed default world width and fish use the legacy race-x formula. */
+  questionCount?: number
 }
 
 export interface TrenchSceneE2EIdentity {
@@ -85,6 +114,8 @@ export interface TrenchSceneE2EIdentity {
   playerIds: readonly string[]
   /** Layer container labels in z-order (mirrors TRENCH_LAYER_LABELS). */
   layerLabels: readonly string[]
+  /** Current parallax camera X in world coordinates (WP-DS-B3 §4 point 6 — sight-proof/e2e). */
+  cameraX: number
 }
 
 export interface TrenchScene {
@@ -165,9 +196,57 @@ export function createTrenchScene(
     : undefined
 
   const layers: TrenchLayerSet = createTrenchLayers(palette, layerTextures)
-  for (const layer of layers.ordered) {
-    root.addChild(layer)
-  }
+
+  // Parallax container hierarchy (WP-DS-B3, docs/design/deepsea-sidescroll.md §2).
+  // Five groups give distinct scroll speeds for depth perception; worldRoot
+  // is the single child of `root` so `root` stays the positionable letterbox.
+  const worldRoot = new Container()
+  worldRoot.label = "trench-world-root"
+
+  const groupViewport = new Container()
+  groupViewport.label = "parallax-viewport"
+  const groupFern = new Container()
+  groupFern.label = "parallax-fern"
+  const groupMidwater = new Container()
+  groupMidwater.label = "parallax-midwater"
+  const groupMittel = new Container()
+  groupMittel.label = "parallax-mittel"
+  const groupSpielfeld = new Container()
+  groupSpielfeld.label = "parallax-spielfeld"
+
+  // Layer parenting per design spec §2 (only-file constraint keeps builders
+  // intact; Steine/Kelp ride with their parent layer):
+  //   viewport (0.0):  waterGradient, lightRays, presenterHud, bubbles (ambient FX, see below)
+  //   fern (0.15):     farRock — section-managed below, not parented here
+  //   midwater (0.25): foreground (foreground haze; midwater controller reuses)
+  //   mittel (0.45):   bioDecor — section-managed below, not parented here
+  //   spielfeld (1.0): predators, playerFish, particles (playfield)
+  groupViewport.addChild(layers.waterGradient)
+  groupViewport.addChild(layers.lightRays)
+  groupViewport.addChild(layers.presenterHud)
+  // ponytail: ambient bubbles sample their base position from the fixed
+  // 1920×1080 logical viewport (trenchBubbles.ts:48, `rng.range(0,
+  // TRENCH_LOGICAL_WIDTH)`) — screen-space, not world-space. Parenting them
+  // under the world-scrolling spielfeld group (factor 1.0) would scroll them
+  // off-screen as the camera pans; pin them to the viewport-fixed group
+  // (factor 0) instead (WP-DS-B3 §4 point 3). `particles` stays below in
+  // spielfeld: the winner sparkle burst positions itself at the fish's
+  // WORLD x (deepsea-celebration-effect.ts, `celebrationPool.burst(targetX,
+  // …)` below uses `worldXForProgress`), so it must scroll with the world.
+  groupViewport.addChild(layers.bubbles)
+  groupMidwater.addChild(layers.foreground)
+  groupSpielfeld.addChild(layers.predators)
+  groupSpielfeld.addChild(layers.playerFish)
+  groupSpielfeld.addChild(layers.particles)
+
+  // Back-to-front cross-group z-order for natural depth.
+  worldRoot.addChild(groupViewport)
+  worldRoot.addChild(groupFern)
+  worldRoot.addChild(groupMidwater)
+  worldRoot.addChild(groupMittel)
+  worldRoot.addChild(groupSpielfeld)
+
+  root.addChild(worldRoot)
   app.stage?.addChild(root)
 
   const rendererWidth = app.renderer?.width ?? TRENCH_LOGICAL_WIDTH
@@ -180,6 +259,95 @@ export function createTrenchScene(
   )
   root.scale.set(letterbox.scale)
   root.position.set(letterbox.offsetX, letterbox.offsetY)
+
+  // Parallax camera (WP-DS-B3) — lerp-smooth follow of the leading fish,
+  // phase-gated inside the camera, snap-on-reduced-motion.
+  const camera: TrenchCamera = createTrenchCamera({
+    viewportWidth: TRENCH_LOGICAL_WIDTH,
+    worldWidth: worldWidth(DEFAULT_QUESTION_COUNT),
+    reducedMotion,
+  })
+
+  // Section manager (WP-DS-B3 §4 point 1) — one far-rock/bio-decor
+  // container pair per section index currently inside the camera window,
+  // keyed so repeat calls with an unchanged window are no-ops. The world
+  // used to exist only as the single section-0 instance baked into
+  // `layers.farRock`/`layers.bioDecor` at scene creation (issue #1371); this
+  // replaces that legacy single field with real per-section instances.
+  const fernSections = new Map<number, Container>()
+  const mittelSections = new Map<number, Container>()
+
+  /**
+   * Mounts/unmounts far-rock (fern group) and bio-decor (mittel group)
+   * containers so exactly the sections visible from `cameraX` are present.
+   * Builders already bake `sectionBaseX(sectionIndex)` into their world-space
+   * geometry (trenchLayers.ts `buildFarRockLayer`/`buildBioDecorLayer`), so a
+   * newly built container needs no extra positioning — only mount/unmount.
+   * `visibleSectionIndices` caps the window at MAX_VISIBLE_SECTIONS (3), so
+   * the culling budget is enforced by construction, not just by convention.
+   */
+  function syncSectionGroup(
+    group: Container,
+    mounted: Map<number, Container>,
+    layerCameraX: number,
+    questionCount: number,
+    build: (index: number) => Container,
+  ): void {
+    const wanted = new Set(visibleSectionIndices(layerCameraX, questionCount))
+    for (const [index, container] of mounted) {
+      if (wanted.has(index)) continue
+      group.removeChild(container)
+      container.destroy({ children: true })
+      mounted.delete(index)
+    }
+    for (const index of wanted) {
+      if (mounted.has(index)) continue
+      const container = build(index)
+      group.addChild(container)
+      mounted.set(index, container)
+    }
+  }
+
+  function updateVisibleSections(cameraX: number, questionCount: number): void {
+    // Jede Parallax-Ebene hat ihre EIGENE Kamera-Position (cameraX · factor).
+    // Die Builder backen sectionBaseX in Weltkoordinaten ein, die Gruppe wird
+    // aber nur um `-cameraX · factor` verschoben — ohne diese Skalierung
+    // driftet die Deko aus dem Bild (Befund #1371: leere Welt trotz korrekt
+    // folgender Kamera).
+    syncSectionGroup(
+      groupFern,
+      fernSections,
+      cameraX * PARALLAX_FACTOR_FERN,
+      questionCount,
+      (index) =>
+        buildFarRockLayer(
+          palette,
+          index,
+          SECTION_WIDTH,
+          layerTextures?.terrain,
+          layerTextures?.decor,
+        ),
+    )
+    syncSectionGroup(
+      groupMittel,
+      mittelSections,
+      cameraX * PARALLAX_FACTOR_MITTEL,
+      questionCount,
+      (index) =>
+        buildBioDecorLayer(
+          palette,
+          index,
+          SECTION_WIDTH,
+          layerTextures?.coral,
+          layerTextures?.kelp,
+        ),
+    )
+  }
+
+  // Initial population at cameraX=0 so the world isn't empty before the
+  // first ticker frame lands (R7 — a screenshot taken pre-tick must still
+  // show terrain, not a blank fern/mittel group).
+  updateVisibleSections(0, DEFAULT_QUESTION_COUNT)
 
   const atmosphere = createTrenchAtmosphere({
     bubbles: layers.bubbles,
@@ -203,6 +371,9 @@ export function createTrenchScene(
   let destroyed = false
   let revision = 0
   let globalTimeSec = 0
+  // Latest known question count (WP-DS-B3) — read by onTick's section-manager
+  // call, updated whenever a snapshot supplies one.
+  let currentQuestionCount = DEFAULT_QUESTION_COUNT
   // Edge-triggered game-end detection (WP dsfin-1 — flanked, never per-frame).
   // `undefined` until the first snapshot lands.
   let lastPhase: string | undefined
@@ -214,6 +385,17 @@ export function createTrenchScene(
     if (destroyed) return
     const deltaMs = Math.min(50, Math.max(0, ticker.deltaTime * (1000 / 60)))
     globalTimeSec += deltaMs / 1000
+
+    // WP-DS-B3: parallax advance (camera.tick runs first so the leader's
+    // lerped X is fresh when we translate the groups this frame).
+    camera.tick(deltaMs)
+    const camX = camera.getCameraX()
+    updateVisibleSections(camX, currentQuestionCount)
+    groupViewport.x = -camX * PARALLAX_FACTOR_VIEWPORT
+    groupFern.x = -camX * PARALLAX_FACTOR_FERN
+    groupMidwater.x = -camX * PARALLAX_FACTOR_MIDWATER
+    groupMittel.x = -camX * PARALLAX_FACTOR_MITTEL
+    groupSpielfeld.x = -camX * PARALLAX_FACTOR_SPIELFELD
 
     atmosphere.update(deltaMs)
     celebrationPool.update(deltaMs)
@@ -240,6 +422,19 @@ export function createTrenchScene(
     updateSnapshot(snapshot: TrenchSceneSnapshot): void {
       if (destroyed) return
       const players = snapshot.players
+
+      // Camera target (WP-DS-B3) — leader = max progress across the roster,
+      // world-scaled by questionCount so the camera tracks the actual race
+      // position rather than the legacy 1920-px race field.
+      const questionCount = snapshot.questionCount ?? DEFAULT_QUESTION_COUNT
+      currentQuestionCount = questionCount
+      let leaderProgress = 0
+      for (const p of players) {
+        if (p.progress > leaderProgress) leaderProgress = p.progress
+      }
+      const leaderWorldX = worldXForProgress(leaderProgress, questionCount)
+      camera.updateTarget(calculateTargetCameraX(leaderWorldX, TRENCH_LOGICAL_WIDTH))
+      camera.updatePhase(snapshot.phase ?? "")
 
       // Game-end flank (WP dsfin-1) — fires exactly once, the
       // update the phase first reads `game_complete`. The leading fish (rank 1)
@@ -268,7 +463,14 @@ export function createTrenchScene(
       }
 
       for (const player of players) {
-        const targetX = raceXForProgress(player.progress)
+        // WP-DS-B3: IMMER Welt-Koordinaten — dieselbe Skala wie die Kamera
+        // (die auf DEFAULT_QUESTION_COUNT gepinnt ist). Ein Legacy-Fallback
+        // hier liesse Kamera und Fische auseinanderlaufen: die Kamera pannt
+        // in die Welt, die Fische blieben im 1920-px-Feld zurück.
+        const targetX = worldXForProgress(
+          player.progress,
+          snapshot.questionCount ?? DEFAULT_QUESTION_COUNT,
+        )
         let slot = slots.get(player.playerId)
         if (!slot) {
           // Deterministically select fish texture for this player.
@@ -293,7 +495,13 @@ export function createTrenchScene(
           slot.nameLabel.text = player.name
 
           if (player.progress > slot.lastProgress) {
-            slot.reaction.boost(raceXForProgress(slot.lastProgress), targetX)
+            // Use the same X-scaling as `targetX` so the glide doesn't
+            // jump between the race-field scale and the world-field scale.
+            const startX = worldXForProgress(
+              slot.lastProgress,
+              snapshot.questionCount ?? DEFAULT_QUESTION_COUNT,
+            )
+            slot.reaction.boost(startX, targetX)
           } else if (player.progress !== slot.lastProgress) {
             slot.reaction.snapTo(targetX)
           }
@@ -361,6 +569,7 @@ export function createTrenchScene(
         revision,
         playerIds: lastPlayerIds.slice(),
         layerLabels: layers.ordered.map((l) => String(l.label)),
+        cameraX: camera.getCameraX(),
       }
     },
 
@@ -384,6 +593,8 @@ export function createTrenchScene(
         sharks.clear()
       }
       slots.clear()
+      fernSections.clear()
+      mittelSections.clear()
       if (root.parent) {
         root.parent.removeChild(root)
       }

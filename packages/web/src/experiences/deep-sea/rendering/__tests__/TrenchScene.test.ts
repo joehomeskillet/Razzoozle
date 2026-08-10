@@ -17,8 +17,9 @@ import {
   type TrenchPixiApplicationHandle,
 } from "../TrenchScene"
 import type { DeepSeaPalette } from "../deepSeaPalette"
-import { laneYForPlayer, raceXForProgress } from "../fishLane"
+import { laneYForPlayer, worldXForProgress } from "../fishLane"
 import { TRENCH_LAYER_LABELS } from "../trenchLayers"
+import { visibleSectionIndices } from "../trenchWorld"
 
 const TEST_PALETTE: DeepSeaPalette = {
   waterTop: 0x123456,
@@ -79,8 +80,49 @@ function fakeApp(
 }
 
 function fishLayer(scene: { root: Container }): Container {
-  const index = TRENCH_LAYER_LABELS.indexOf("layer-player-fish")
-  return scene.root.children[index] as Container
+  // WP-DS-B3: root → worldRoot → parallax group → layer. Walk down by label
+  // instead of by index so the test stays decoupled from group ordering.
+  const worldRoot = scene.root.children.find(
+    (c) => c.label === "trench-world-root",
+  ) as Container
+  const spielfeld = worldRoot.children.find(
+    (c) => c.label === "parallax-spielfeld",
+  ) as Container
+  return spielfeld.children.find(
+    (c) => c.label === "layer-player-fish",
+  ) as Container
+}
+
+function bubblesLayer(scene: { root: Container }): Container {
+  // WP-DS-B3: ambient bubbles moved to the viewport-fixed group (factor 0,
+  // screen-space coordinates) so they stay on-screen while the camera pans.
+  const worldRoot = scene.root.children.find(
+    (c) => c.label === "trench-world-root",
+  ) as Container
+  const viewport = worldRoot.children.find(
+    (c) => c.label === "parallax-viewport",
+  ) as Container
+  return viewport.children.find(
+    (c) => c.label === "layer-bubbles",
+  ) as Container
+}
+
+function fernGroup(scene: { root: Container }): Container {
+  const worldRoot = scene.root.children.find(
+    (c) => c.label === "trench-world-root",
+  ) as Container
+  return worldRoot.children.find(
+    (c) => c.label === "parallax-fern",
+  ) as Container
+}
+
+function mittelGroup(scene: { root: Container }): Container {
+  const worldRoot = scene.root.children.find(
+    (c) => c.label === "trench-world-root",
+  ) as Container
+  return worldRoot.children.find(
+    (c) => c.label === "parallax-mittel",
+  ) as Container
 }
 
 describe("createTrenchScene", () => {
@@ -89,7 +131,9 @@ describe("createTrenchScene", () => {
     const scene = createTrenchScene(app, { palette: TEST_PALETTE })
 
     expect(scene.root.label).toBe("trench-root")
-    expect(scene.root.children.map((c) => c.label)).toEqual([...TRENCH_LAYER_LABELS])
+    // WP-DS-B3: root now holds a single `trench-world-root` containing the
+    // 5 parallax groups; the 10 layer labels still resolve via getE2EIdentity.
+    expect(scene.root.children.map((c) => c.label)).toEqual(["trench-world-root"])
     expect(app.stage.children).toContain(scene.root)
     expect(scene.getE2EIdentity().layerLabels).toEqual([...TRENCH_LAYER_LABELS])
 
@@ -208,7 +252,7 @@ describe("createTrenchScene", () => {
     expect(shakeSpy).not.toHaveBeenCalled()
 
     const joinerRoot = fishLayer(scene).children[1] as Container
-    expect(joinerRoot.position.x).toBeCloseTo(raceXForProgress(0.5), 6)
+    expect(joinerRoot.position.x).toBeCloseTo(worldXForProgress(0.5, 12), 6)
     // Aura has no dedicated controller method (plain visibility flag, not a
     // routed edge-trigger call), so pin its seeded *state* directly instead
     // of a spy: streak>=3 must still be reflected even though it was set on
@@ -258,7 +302,7 @@ describe("createTrenchScene", () => {
     })
 
     const fishRoot = fishLayer(scene).children[0] as Container
-    expect(fishRoot.position.x).toBeCloseTo(raceXForProgress(0.6), 6)
+    expect(fishRoot.position.x).toBeCloseTo(worldXForProgress(0.6, 12), 6)
     expect(scene.arePlayersSettled()).toBe(true)
 
     scene.destroy()
@@ -303,8 +347,7 @@ describe("createTrenchScene", () => {
   it("builds a fixed pool of 24 bubbles at default quality, none at quality: \"static\"", () => {
     const { app: appDefault } = fakeApp()
     const sceneDefault = createTrenchScene(appDefault, { palette: TEST_PALETTE })
-    const bubblesLayerIndex = TRENCH_LAYER_LABELS.indexOf("layer-bubbles")
-    expect(sceneDefault.root.children[bubblesLayerIndex]!.children).toHaveLength(24)
+    expect(bubblesLayer(sceneDefault).children).toHaveLength(24)
     sceneDefault.destroy()
 
     const { app: appStatic } = fakeApp()
@@ -312,7 +355,7 @@ describe("createTrenchScene", () => {
       palette: TEST_PALETTE,
       quality: "static",
     })
-    expect(sceneStatic.root.children[bubblesLayerIndex]!.children).toHaveLength(0)
+    expect(bubblesLayer(sceneStatic).children).toHaveLength(0)
     sceneStatic.destroy()
   })
 
@@ -338,6 +381,75 @@ describe("createTrenchScene", () => {
     expect(() =>
       scene.updateSnapshot({ players: [player()], background: BACKGROUND }),
     ).not.toThrow()
+  })
+})
+
+describe("createTrenchScene — section manager (WP-DS-B3 §4 point 1/4)", () => {
+  it("mounts sections 0-1 at rest and culls them once the camera pans away (identity-checked, not just counted)", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+
+    // Rest state (cameraX=0, no snapshot/tick yet): the scene populates the
+    // initial camera window synchronously on construction (R7 — no blank
+    // fern/mittel group before the first ticker frame).
+    const restCameraX = scene.getE2EIdentity().cameraX
+    expect(restCameraX).toBe(0)
+    const expectedRestIndices = visibleSectionIndices(restCameraX, 12)
+    const initialFern = fernGroup(scene).children.slice()
+    const initialMittel = mittelGroup(scene).children.slice()
+    expect(initialFern).toHaveLength(expectedRestIndices.length)
+    expect(initialMittel).toHaveLength(expectedRestIndices.length)
+    expect(initialFern.length).toBeGreaterThan(0)
+    expect(initialFern.length).toBeLessThanOrEqual(3)
+
+    scene.destroy()
+  })
+
+  it("re-anchors the fern/mittel groups to the camera's actual section window after a pan (culling budget <=3)", () => {
+    const { app, tick } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+
+    const initialFern = fernGroup(scene).children.slice()
+    const initialMittel = mittelGroup(scene).children.slice()
+
+    // Drive the leader far along the world in the panning ("resolution")
+    // phase, then run enough ticks for the lerp camera to converge.
+    scene.updateSnapshot({
+      players: [player({ playerId: "leader", progress: 0.95 })],
+      background: BACKGROUND,
+      phase: "resolution",
+      questionCount: 12,
+    })
+    for (let i = 0; i < 300; i += 1) tick(16)
+
+    const cameraX = scene.getE2EIdentity().cameraX
+    expect(cameraX).toBeGreaterThan(0)
+
+    const finalFern = fernGroup(scene).children.slice()
+    const finalMittel = mittelGroup(scene).children.slice()
+
+    // Culling budget respected.
+    expect(finalFern.length).toBeGreaterThan(0)
+    expect(finalFern.length).toBeLessThanOrEqual(3)
+    expect(finalMittel.length).toBeLessThanOrEqual(3)
+
+    // Das Fenster ist gewandert: mindestens ein Container ist neu. KEIN
+    // Vollaustausch erwartbar — jede Parallax-Ebene fährt mit ihrem eigenen
+    // Faktor (fern 0.15, mittel 0.45), langsame Ebenen behalten Sections
+    // länger. Genau das ist der Tiefeneffekt.
+    expect(finalMittel.some((c) => !initialMittel.includes(c))).toBe(true)
+
+    // Die montierten Sections entsprechen exakt dem, was trenchWorld für die
+    // EBENEN-Kamera (cameraX · factor) berechnet — der Manager folgt dem
+    // echten Fenster, nicht "irgendwelchen" Sections.
+    expect(finalFern).toHaveLength(
+      visibleSectionIndices(cameraX * 0.15, 12).length,
+    )
+    expect(finalMittel).toHaveLength(
+      visibleSectionIndices(cameraX * 0.45, 12).length,
+    )
+
+    scene.destroy()
   })
 })
 
