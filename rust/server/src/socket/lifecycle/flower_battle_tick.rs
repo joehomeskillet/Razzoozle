@@ -43,6 +43,10 @@ use super::flower_battle_emit::{
 
 // Vote resolve lives in flower_battle_votes_tick (L-03/L-04).
 pub use super::flower_battle_votes_tick::resolve_votes_before_reveal;
+/// WP #1369 — Owner directive (2026-08-10): disable early finish.
+/// Game must run until the final question is answered, regardless of max stage.
+const EARLY_FINISH_ENABLED: bool = false;
+
 
 /// After reveal: growth from answers, offers, early-finish check.
 ///
@@ -92,15 +96,25 @@ pub async fn after_reveal_tick(
                 emit_flb_snapshot(io, game_id, &game);
             }
             ModeOutcome::Completed { winner_team_ids } => {
-                mark_victory_resolved(&mut game.flower_battle_effects);
-                game.flower_battle_winner_team_ids = Some(winner_team_ids.clone());
-                game.engine.phase = GamePhase::Finished;
-                emit_game_completed(io, game_id, winner_team_ids);
-                emit_flb_snapshot(io, game_id, &game);
-                info!(
-                    "FLB early finish: gameId={} winners={:?}",
-                    game_id, winner_team_ids
-                );
+                // WP #1369: Only mark victory as resolved if early finish enabled OR
+                // we're answering the final question. Otherwise, let the game continue
+                // until the last question is answered.
+                let current_idx = game.engine.current_question_index as usize;
+                let total_questions = game.engine.quiz.questions.len();
+                let is_last_question = current_idx + 1 >= total_questions;
+                let should_finish = EARLY_FINISH_ENABLED || is_last_question;
+
+                if should_finish {
+                    mark_victory_resolved(&mut game.flower_battle_effects);
+                    game.flower_battle_winner_team_ids = Some(winner_team_ids.clone());
+                    game.engine.phase = GamePhase::Finished;
+                    emit_game_completed(io, game_id, winner_team_ids);
+                    emit_flb_snapshot(io, game_id, &game);
+                    info!(
+                        "FLB early finish: gameId={} winners={:?}",
+                        game_id, winner_team_ids
+                    );
+                }
             }
         }
         // Emit only after the full outcome mutation. The payload must observe
@@ -109,9 +123,15 @@ pub async fn after_reveal_tick(
         outcome
     };
 
+    // Only actually finish the game if victory was marked as resolved (early finish enabled OR last question).
     if let ModeOutcome::Completed { .. } = outcome {
-        finish_once(io, game_ref, game_id, db_pool).await;
-        return true;
+        let game_locked = game_ref.lock().unwrap();
+        if game_locked.flower_battle_effects.victory_resolved {
+            // Victory was actually started, so we can finish the game.
+            drop(game_locked);
+            finish_once(io, game_ref, game_id, db_pool).await;
+            return true;
+        }
     }
     false
 }
@@ -966,4 +986,139 @@ mod tests {
         );
         assert!(game.season_state.finale_dormant_applied);
     }
+
+    /// WP #1369: game must continue past stage 10 when EARLY_FINISH_ENABLED is false.
+    /// With early finish disabled, reaching max stage doesn't end the game;
+    /// only the final question does. This test will FAIL if EARLY_FINISH_ENABLED is true,
+    /// proving the constant controls the behavior.
+    #[tokio::test]
+    async fn wp1369_no_early_finish_with_final_question_check() {
+        let io = make_io();
+        let mut game = flb_game();
+
+        // Set up quiz with 2 questions. We're answering Q0 first.
+        game.engine.quiz.questions = vec![choice_question(), choice_question()];
+        game.engine.players = vec![
+            mk_player("s-blue", "c-blue", "blue", 0),
+            mk_player("s-red", "c-red", "red", 0),
+        ];
+        game.players = game.engine.players.clone();
+
+        // Start game and show first question.
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+
+        // Both players answer correctly on Q0.
+        game.engine
+            .record_answer("c-blue", Some(0), None, None)
+            .unwrap();
+        game.engine
+            .record_answer("c-red", Some(0), None, None)
+            .unwrap();
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+
+        // Manually set stage 10 so check_mode_outcome will return Completed.
+        game.flower_battle_effects.set_stage("blue", 10);
+        game.flower_battle_effects.set_stage("red", 10);
+
+        // Ensure current_question_index is 0 (first question, not last).
+        // There are 2 questions (indices 0, 1), so Q0 is NOT the last.
+        assert_eq!(game.engine.current_question_index, 0, "should be on first question");
+
+        let game_id = game.game_id.clone();
+        let game_ref = Arc::new(Mutex::new(game));
+
+        // Call after_reveal_tick. With EARLY_FINISH_ENABLED=false and not on last question,
+        // the game should NOT finish early.
+        let did_finish_early = after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+
+        let game = game_ref.lock().unwrap();
+
+        // PROOF: game did NOT finish early because we're not on the final question.
+        assert!(
+            !did_finish_early,
+            "game must NOT finish early when stage 10 is reached but final question not answered"
+        );
+        assert!(
+            !game.flower_battle_effects.victory_resolved,
+            "victory_resolved must be false while questions remain"
+        );
+        assert_ne!(
+            game.engine.phase,
+            GamePhase::Finished,
+            "phase must not be Finished when questions remain"
+        );
+    }
+
+    /// WP #1369: game MUST finish when final question reaches stage 10.
+    /// Once all questions are answered AND stage 10 is reached, the game ends.
+    #[tokio::test]
+    async fn wp1369_finish_on_final_question_at_stage10() {
+        let io = make_io();
+        let mut game = flb_game();
+
+        // Set up quiz with 2 questions. We'll simulate being on the final question (Q1).
+        game.engine.quiz.questions = vec![choice_question(), choice_question()];
+        game.engine.players = vec![
+            mk_player("s-blue", "c-blue", "blue", 0),
+            mk_player("s-red", "c-red", "red", 0),
+        ];
+        game.players = game.engine.players.clone();
+
+        // Start game and progress to second question (final).
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("c-blue", Some(0), None, None)
+            .unwrap();
+        game.engine
+            .record_answer("c-red", Some(0), None, None)
+            .unwrap();
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+
+        // Advance to second (final) question.
+        game.engine.show_question(1).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("c-blue", Some(0), None, None)
+            .unwrap();
+        game.engine
+            .record_answer("c-red", Some(0), None, None)
+            .unwrap();
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+
+        // Set stage 10 (victory condition).
+        game.flower_battle_effects.set_stage("blue", 10);
+        game.flower_battle_effects.set_stage("red", 10);
+
+        // Confirm we're on the final question (index 1 out of 2 questions).
+        assert_eq!(game.engine.current_question_index, 1, "should be on final question");
+        assert_eq!(game.engine.quiz.questions.len(), 2, "should have 2 questions total");
+
+        let game_id = game.game_id.clone();
+        let game_ref = Arc::new(Mutex::new(game));
+
+        // Call after_reveal_tick. On the final question with stage 10, game MUST finish.
+        let did_finish_early = after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+
+        let game = game_ref.lock().unwrap();
+
+        // PROOF: game finished because it's the final question and stage 10 is reached.
+        assert!(
+            did_finish_early,
+            "game MUST finish when final question is answered at stage 10"
+        );
+        assert!(
+            game.flower_battle_effects.victory_resolved,
+            "victory_resolved must be true on final question"
+        );
+        assert_eq!(
+            game.engine.phase,
+            GamePhase::Finished,
+            "phase must be Finished on final question at stage 10"
+        );
+    }
+
 }
