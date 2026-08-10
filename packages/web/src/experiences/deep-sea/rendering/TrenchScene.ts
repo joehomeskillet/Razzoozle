@@ -53,6 +53,14 @@ export { FishReactionController } from "./fishSlot"
  * not the enum's PascalCase spelling).
  */
 const GAME_COMPLETE_PHASE = "game_complete"
+/**
+ * Removed for pure fish race (WP-FISH-DIR) — predators (shark dash) are
+ * disabled client-side. The return-path is kept below so the asset pipeline,
+ * edge-trigger guards and cleanup stay intact and reversible via a single
+ * constant flip. Server-side chase logic, if added later, lives in
+ * `rust/server/src/socket/` and is intentionally out-of-scope here.
+ */
+const SHARK_ENABLED = false
 
 export interface CreateTrenchSceneOptions {
   /** Inject a fully resolved palette (tests); defaults to live theme tokens. */
@@ -216,8 +224,10 @@ export function createTrenchScene(
       applyIdleSway(slot, globalTimeSec, reducedMotion)
     }
 
-    for (const shark of sharks.values()) {
-      shark.update(deltaMs)
+    if (SHARK_ENABLED) {
+      for (const shark of sharks.values()) {
+        shark.update(deltaMs)
+      }
     }
   }
   app.ticker?.add?.(onTick)
@@ -248,10 +258,12 @@ export function createTrenchScene(
           slots.delete(id)
         }
       }
-      for (const [id, shark] of sharks) {
-        if (!nextIds.has(id)) {
-          shark.destroy()
-          sharks.delete(id)
+      if (SHARK_ENABLED) {
+        for (const [id, shark] of sharks) {
+          if (!nextIds.has(id)) {
+            shark.destroy()
+            sharks.delete(id)
+          }
         }
       }
 
@@ -290,20 +302,23 @@ export function createTrenchScene(
           if (player.lastCorrect === false && slot.lastCorrect !== false) {
             slot.reaction.shake()
 
-            // Trigger shark dash at incorrect-answer edge.
-            let shark = sharks.get(player.playerId)
-            if (!shark) {
-              const sharkTextures = assets ? toTextureList(assets.sharks) : []
-              shark = createSharkView({
-                container: layers.predators,
-                paletteColor: palette.predator,
-                seed: player.playerId,
-                textures: sharkTextures.length > 0 ? sharkTextures : undefined,
-                reducedMotion,
-              })
-              sharks.set(player.playerId, shark)
+            // Removed for pure fish race (WP-FISH-DIR) — shark visual spawn disabled.
+            if (SHARK_ENABLED) {
+              // Trigger shark dash at incorrect-answer edge.
+              let shark = sharks.get(player.playerId)
+              if (!shark) {
+                const sharkTextures = assets ? toTextureList(assets.sharks) : []
+                shark = createSharkView({
+                  container: layers.predators,
+                  paletteColor: palette.predator,
+                  seed: player.playerId,
+                  textures: sharkTextures.length > 0 ? sharkTextures : undefined,
+                  reducedMotion,
+                })
+                sharks.set(player.playerId, shark)
+              }
+              shark.dash(slot.laneY)
             }
-            shark.dash(slot.laneY)
           }
           slot.lastCorrect = player.lastCorrect
           slot.lastAnswered = player.answered
@@ -362,10 +377,12 @@ export function createTrenchScene(
       atmosphere.destroy()
       celebrationPool.destroy()
       app.ticker?.remove?.(onTick)
-      for (const shark of sharks.values()) {
-        shark.destroy()
+      if (SHARK_ENABLED) {
+        for (const shark of sharks.values()) {
+          shark.destroy()
+        }
+        sharks.clear()
       }
-      sharks.clear()
       slots.clear()
       if (root.parent) {
         root.parent.removeChild(root)
