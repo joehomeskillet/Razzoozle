@@ -165,9 +165,50 @@ export function createTrenchScene(
     : undefined
 
   const layers: TrenchLayerSet = createTrenchLayers(palette, layerTextures)
-  for (const layer of layers.ordered) {
-    root.addChild(layer)
-  }
+
+  // Parallax container hierarchy (WP-DS-B3, docs/design/deepsea-sidescroll.md §2).
+  // Five groups give distinct scroll speeds for depth perception; worldRoot
+  // is the single child of `root` so `root` stays the positionable letterbox.
+  const worldRoot = new Container()
+  worldRoot.label = "trench-world-root"
+
+  const groupViewport = new Container()
+  groupViewport.label = "parallax-viewport"
+  const groupFern = new Container()
+  groupFern.label = "parallax-fern"
+  const groupMidwater = new Container()
+  groupMidwater.label = "parallax-midwater"
+  const groupMittel = new Container()
+  groupMittel.label = "parallax-mittel"
+  const groupSpielfeld = new Container()
+  groupSpielfeld.label = "parallax-spielfeld"
+
+  // Layer parenting per design spec §2 (only-file constraint keeps builders
+  // intact; Steine/Kelp ride with their parent layer):
+  //   viewport (0.0):  waterGradient, lightRays, presenterHud
+  //   fern (0.15):     farRock
+  //   midwater (0.25): foreground (foreground haze; midwater controller reuses)
+  //   mittel (0.45):   bioDecor (kelp/coral/bio-glow per builder)
+  //   spielfeld (1.0): predators, playerFish, bubbles, particles (playfield)
+  groupViewport.addChild(layers.waterGradient)
+  groupViewport.addChild(layers.lightRays)
+  groupViewport.addChild(layers.presenterHud)
+  groupFern.addChild(layers.farRock)
+  groupMidwater.addChild(layers.foreground)
+  groupMittel.addChild(layers.bioDecor)
+  groupSpielfeld.addChild(layers.predators)
+  groupSpielfeld.addChild(layers.playerFish)
+  groupSpielfeld.addChild(layers.bubbles)
+  groupSpielfeld.addChild(layers.particles)
+
+  // Back-to-front cross-group z-order for natural depth.
+  worldRoot.addChild(groupViewport)
+  worldRoot.addChild(groupFern)
+  worldRoot.addChild(groupMidwater)
+  worldRoot.addChild(groupMittel)
+  worldRoot.addChild(groupSpielfeld)
+
+  root.addChild(worldRoot)
   app.stage?.addChild(root)
 
   const rendererWidth = app.renderer?.width ?? TRENCH_LOGICAL_WIDTH

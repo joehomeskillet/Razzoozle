@@ -79,8 +79,29 @@ function fakeApp(
 }
 
 function fishLayer(scene: { root: Container }): Container {
-  const index = TRENCH_LAYER_LABELS.indexOf("layer-player-fish")
-  return scene.root.children[index] as Container
+  // WP-DS-B3: root → worldRoot → parallax group → layer. Walk down by label
+  // instead of by index so the test stays decoupled from group ordering.
+  const worldRoot = scene.root.children.find(
+    (c) => c.label === "trench-world-root",
+  ) as Container
+  const spielfeld = worldRoot.children.find(
+    (c) => c.label === "parallax-spielfeld",
+  ) as Container
+  return spielfeld.children.find(
+    (c) => c.label === "layer-player-fish",
+  ) as Container
+}
+
+function bubblesLayer(scene: { root: Container }): Container {
+  const worldRoot = scene.root.children.find(
+    (c) => c.label === "trench-world-root",
+  ) as Container
+  const spielfeld = worldRoot.children.find(
+    (c) => c.label === "parallax-spielfeld",
+  ) as Container
+  return spielfeld.children.find(
+    (c) => c.label === "layer-bubbles",
+  ) as Container
 }
 
 describe("createTrenchScene", () => {
@@ -89,7 +110,9 @@ describe("createTrenchScene", () => {
     const scene = createTrenchScene(app, { palette: TEST_PALETTE })
 
     expect(scene.root.label).toBe("trench-root")
-    expect(scene.root.children.map((c) => c.label)).toEqual([...TRENCH_LAYER_LABELS])
+    // WP-DS-B3: root now holds a single `trench-world-root` containing the
+    // 5 parallax groups; the 10 layer labels still resolve via getE2EIdentity.
+    expect(scene.root.children.map((c) => c.label)).toEqual(["trench-world-root"])
     expect(app.stage.children).toContain(scene.root)
     expect(scene.getE2EIdentity().layerLabels).toEqual([...TRENCH_LAYER_LABELS])
 
@@ -303,8 +326,7 @@ describe("createTrenchScene", () => {
   it("builds a fixed pool of 24 bubbles at default quality, none at quality: \"static\"", () => {
     const { app: appDefault } = fakeApp()
     const sceneDefault = createTrenchScene(appDefault, { palette: TEST_PALETTE })
-    const bubblesLayerIndex = TRENCH_LAYER_LABELS.indexOf("layer-bubbles")
-    expect(sceneDefault.root.children[bubblesLayerIndex]!.children).toHaveLength(24)
+    expect(bubblesLayer(sceneDefault).children).toHaveLength(24)
     sceneDefault.destroy()
 
     const { app: appStatic } = fakeApp()
@@ -312,7 +334,7 @@ describe("createTrenchScene", () => {
       palette: TEST_PALETTE,
       quality: "static",
     })
-    expect(sceneStatic.root.children[bubblesLayerIndex]!.children).toHaveLength(0)
+    expect(bubblesLayer(sceneStatic).children).toHaveLength(0)
     sceneStatic.destroy()
   })
 
