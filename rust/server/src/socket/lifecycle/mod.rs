@@ -60,6 +60,9 @@ const LEADERBOARD_DWELL_SECS: i32 = 5;
 /// Brief "Question N of M" screen shown after SHOW_PREPARED, before SHOW_QUESTION
 /// (node: `await sleep(2)` in `newQuestion()`).
 const PREPARED_DWELL_SECS: u64 = 2;
+/// WP #1366 (2026-08-10): Per-round recap phase disabled — recap only shown at game end.
+/// Code path preserved for future re-enablement. Set to `true` to restore.
+const PER_ROUND_RECAP_ENABLED: bool = false;
 
 /// Open question `index`: transitions the engine ShowStart/ShowLeaderboard ->
 /// ShowQuestion -> SelectAnswer, emitting UPDATE_QUESTION, SHOW_PREPARED,
@@ -442,7 +445,8 @@ async fn run_lifecycle_from(
             let game = game_ref.lock().unwrap();
             let is_last_round =
                 game.engine.current_question_index + 1 == game.engine.quiz.questions.len();
-            !is_last_round
+            PER_ROUND_RECAP_ENABLED
+                && !is_last_round
                 && game.temp_round_recap.is_some()
                 && !game.temp_round_recap.as_ref().unwrap().is_empty()
         };
