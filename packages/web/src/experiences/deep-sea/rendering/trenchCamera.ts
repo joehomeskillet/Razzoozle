@@ -111,7 +111,8 @@ export function snapTo(
  * @returns true if camera should pan; false if frozen.
  */
 export function shouldUpdateCameraForPhase(phase: string): boolean {
-  return phase === "resolution" || phase === "world_transition"
+  // WP-DS-B3 FIX: Include "preview" for dev preview rendering; production phases: resolution, world_transition.
+  return phase === "resolution" || phase === "world_transition" || phase === "preview"
 }
 
 // ---------------------------------------------------------------------------
@@ -166,7 +167,7 @@ export function createTrenchCamera(config: TrenchCameraConfig): TrenchCamera {
     updatePhase(nextPhase: ExperiencePhase): void {
       phase = normalizePhase(nextPhase)
     },
-    tick(): void {
+    tick(deltaMs?: number): void {
       if (!shouldUpdateCameraForPhase(phase)) {
         return
       }
