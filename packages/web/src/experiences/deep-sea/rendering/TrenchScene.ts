@@ -32,8 +32,14 @@ import {
   type TrenchLayerSet,
   type TrenchLayerTextures,
 } from "./trenchLayers"
-import { raceXForProgress } from "./fishLane"
+import { raceXForProgress, worldXForProgress } from "./fishLane"
 import { createFishSlot, syncFishTransform, applyIdleSway, type FishSlot } from "./fishSlot"
+import {
+  calculateTargetCameraX,
+  createTrenchCamera,
+  type TrenchCamera,
+} from "./trenchCamera"
+import { worldWidth } from "./trenchWorld"
 import {
   createTrenchAtmosphere,
   type TrenchRenderQuality,
@@ -61,6 +67,25 @@ const GAME_COMPLETE_PHASE = "game_complete"
  * `rust/server/src/socket/` and is intentionally out-of-scope here.
  */
 const SHARK_ENABLED = false
+/**
+ * Default question count for the camera's static world width. The camera
+ * clamps its X to `[0, worldWidth − viewportWidth]` at creation; if the
+ * live quiz supplies a different `questionCount`, fish positions still
+ * scale via `worldXForProgress`, but the camera scroll range stays pinned
+ * to this default. ponytail: avoid a dynamic re-config API until a real
+ * consumer needs it.
+ */
+const DEFAULT_QUESTION_COUNT = 12
+/**
+ * Parallax scroll factors (docs/design/deepsea-sidescroll.md §2). Each
+ * factor maps `group.x = -cameraX · factor`; higher = faster = closer.
+ * `viewport` is the reference frame (factor 0) — pinned to the screen.
+ */
+const PARALLAX_FACTOR_VIEWPORT = 0
+const PARALLAX_FACTOR_FERN = 0.15
+const PARALLAX_FACTOR_MIDWATER = 0.25
+const PARALLAX_FACTOR_MITTEL = 0.45
+const PARALLAX_FACTOR_SPIELFELD = 1
 
 export interface CreateTrenchSceneOptions {
   /** Inject a fully resolved palette (tests); defaults to live theme tokens. */
@@ -76,6 +101,8 @@ export interface TrenchSceneSnapshot {
   background: DeepSeaBackground
   /** Optional phase label for tests / future HUD — does not move lanes. Drives the game-end celebration (WP dsfin-1) — never moves fish itself. */
   phase?: string
+  /** Optional question count for world-scaled camera positioning (WP-DS-B3). When absent, the camera uses a fixed default world width and fish use the legacy race-x formula. */
+  questionCount?: number
 }
 
 export interface TrenchSceneE2EIdentity {
@@ -222,6 +249,14 @@ export function createTrenchScene(
   root.scale.set(letterbox.scale)
   root.position.set(letterbox.offsetX, letterbox.offsetY)
 
+  // Parallax camera (WP-DS-B3) — lerp-smooth follow of the leading fish,
+  // phase-gated inside the camera, snap-on-reduced-motion.
+  const camera: TrenchCamera = createTrenchCamera({
+    viewportWidth: TRENCH_LOGICAL_WIDTH,
+    worldWidth: worldWidth(DEFAULT_QUESTION_COUNT),
+    reducedMotion,
+  })
+
   const atmosphere = createTrenchAtmosphere({
     bubbles: layers.bubbles,
     foreground: layers.foreground,
@@ -256,6 +291,16 @@ export function createTrenchScene(
     const deltaMs = Math.min(50, Math.max(0, ticker.deltaTime * (1000 / 60)))
     globalTimeSec += deltaMs / 1000
 
+    // WP-DS-B3: parallax advance (camera.tick runs first so the leader's
+    // lerped X is fresh when we translate the groups this frame).
+    camera.tick(deltaMs)
+    const camX = camera.getCameraX()
+    groupViewport.x = -camX * PARALLAX_FACTOR_VIEWPORT
+    groupFern.x = -camX * PARALLAX_FACTOR_FERN
+    groupMidwater.x = -camX * PARALLAX_FACTOR_MIDWATER
+    groupMittel.x = -camX * PARALLAX_FACTOR_MITTEL
+    groupSpielfeld.x = -camX * PARALLAX_FACTOR_SPIELFELD
+
     atmosphere.update(deltaMs)
     celebrationPool.update(deltaMs)
 
@@ -281,6 +326,18 @@ export function createTrenchScene(
     updateSnapshot(snapshot: TrenchSceneSnapshot): void {
       if (destroyed) return
       const players = snapshot.players
+
+      // Camera target (WP-DS-B3) — leader = max progress across the roster,
+      // world-scaled by questionCount so the camera tracks the actual race
+      // position rather than the legacy 1920-px race field.
+      const questionCount = snapshot.questionCount ?? DEFAULT_QUESTION_COUNT
+      let leaderProgress = 0
+      for (const p of players) {
+        if (p.progress > leaderProgress) leaderProgress = p.progress
+      }
+      const leaderWorldX = worldXForProgress(leaderProgress, questionCount)
+      camera.updateTarget(calculateTargetCameraX(leaderWorldX, TRENCH_LOGICAL_WIDTH))
+      camera.updatePhase(snapshot.phase ?? "")
 
       // Game-end flank (WP dsfin-1) — fires exactly once, the
       // update the phase first reads `game_complete`. The leading fish (rank 1)
