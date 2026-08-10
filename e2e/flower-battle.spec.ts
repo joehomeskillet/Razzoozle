@@ -139,36 +139,35 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
 
       // FIX: Poll for powerup offer IMMEDIATELY after Q2 reveal, before Q3.
       // Offer fires with 8-second timeout (POWERUP_VOTE_TIMEOUT_MS).
-      await test.step("14 poll for powerup offer (fires after Q2)", async () => {
+      // Offer lebt nur POWERUP_VOTE_TIMEOUT_MS (8s) — Vote + Target-Vote
+      // MÜSSEN direkt nach dem Q2-Offer passieren, Q3 kommt danach.
+      await test.step("14 powerup offer (fires after Q2): pick acid_rain + submit", async () => {
         await expect(player1.getByTestId("flb-powerup-vote")).toBeVisible({
           timeout: 10_000,
         })
-      })
-
-      await test.step("15 advance to Q3 slider", async () => {
-        await advanceToLeaderboardAndNext(host, player1, "slider")
-      })
-
-      await test.step("16 Q3 slider: P1 correct, P2 wrong", async () => {
-        await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[2]], player1, player2)
-      })
-
-      await test.step("17 powerup vote: pick acid_rain + submit", async () => {
         await player1.getByTestId("flb-powerup-option-acid_rain").click()
         await player1.getByTestId("flb-powerup-submit").click()
       })
 
-      await test.step("18 target vote dialog appears", async () => {
+      await test.step("15 target vote dialog appears", async () => {
         await expect(player1.getByTestId("flb-target-vote")).toBeVisible({
           timeout: 10_000,
         })
       })
 
-      await test.step("19 target vote: pick the only other team + submit", async () => {
+      await test.step("16 target vote: pick the only other team + submit", async () => {
         const target = player1.getByTestId(/^flb-target-option-/).first()
         await expect(target).toBeVisible({ timeout: 5_000 })
         await target.click()
         await player1.getByTestId("flb-target-submit").click()
+      })
+
+      await test.step("17 advance to Q3 slider", async () => {
+        await advanceToLeaderboardAndNext(host, player1, "slider")
+      })
+
+      await test.step("18 Q3 slider: P1 correct, P2 wrong", async () => {
+        await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[2]], player1, player2)
       })
 
       await test.step("20 P2 (target team) shows acid_rain effect in player status", async () => {
