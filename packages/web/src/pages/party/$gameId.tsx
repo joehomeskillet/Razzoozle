@@ -359,12 +359,16 @@ export const PlayerGamePage = () => {
       {CurrentComponent && (
         <PluginRenderSlot status={status.name} data={status.data} />
       )}
-      {flowerBattlePlayerStatus && (
-        <FlowerPowerupVote
-          mode="flowerBattle"
-          offer={flowerBattlePowerup?.offer}
-        />
-      )}
+      {/* FLB-T5: pre-gameplay bleibt vote-frei — gemountet wird bei Gameplay
+          ODER vorliegendem Offer (die Offer-Phase hat keinen Gameplay-Status,
+          WP 1358). */}
+      {(flowerBattleGameplay || flowerBattlePowerup?.offer) &&
+        flowerBattlePlayerStatus && (
+          <FlowerPowerupVote
+            mode="flowerBattle"
+            offer={flowerBattlePowerup?.offer}
+          />
+        )}
       {flowerBattleGameplay && flowerBattlePlayerStatus && (
         <TargetTeamVote
           mode="flowerBattle"
