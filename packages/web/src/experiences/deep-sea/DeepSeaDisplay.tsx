@@ -13,7 +13,7 @@
  * canvas, rendering live fish rankings, status messages, countdown timer, and
  * answer counters (dshud-1).
  */
-import { useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import type {
   DeepSeaBackground,
@@ -101,10 +101,53 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
   // Background ambient loop — under the cue sounds, respects global mute.
   useSceneAmbient("/sounds/ambient/deepsea-ambient.mp3")
 
+  // WP-TIMER-1: Ticking countdown from server-local phaseStartedAtServerMs + phaseDurationMs.
+  // Recalculated every 100ms so the display shows real remaining time, not static duration.
+  // Respects prefers-reduced-motion by using the static fallback.
+  const prefersReducedMotion = 
+    typeof window !== "undefined" && 
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+  
+  const [tickingSeconds, setTickingSeconds] = useState<number | undefined>(undefined)
+  
+  useEffect(() => {
+    // Only tick if we have a valid duration and phase start time
+    if (
+      data.phaseDurationMs == null ||
+      !Number.isFinite(data.phaseDurationMs) ||
+      data.phaseDurationMs < 0 ||
+      data.phaseStartedAtServerMs == null ||
+      !Number.isFinite(data.phaseStartedAtServerMs) ||
+      prefersReducedMotion
+    ) {
+      setTickingSeconds(undefined)
+      return
+    }
+    
+    // Calculate and update remaining seconds
+    const updateCountdown = () => {
+      const now = Date.now()
+      const endTime = data.phaseStartedAtServerMs + data.phaseDurationMs
+      const remainingMs = Math.max(0, endTime - now)
+      const remainingSeconds = Math.round(remainingMs / 1000)
+      setTickingSeconds(remainingSeconds)
+    }
+    
+    // Update immediately
+    updateCountdown()
+    
+    // Update every 100ms for smooth ticking
+    const interval = setInterval(updateCountdown, 100)
+    
+    return () => clearInterval(interval)
+  }, [data.phaseDurationMs, data.phaseStartedAtServerMs, prefersReducedMotion])
+
   const countdown =
-    data.phaseDurationMs != null && Number.isFinite(data.phaseDurationMs) && data.phaseDurationMs > 0
-      ? { seconds: Math.max(0, Math.round(data.phaseDurationMs / 1000)) }
-      : undefined
+    tickingSeconds != null
+      ? { seconds: tickingSeconds }
+      : data.phaseDurationMs != null && Number.isFinite(data.phaseDurationMs) && data.phaseDurationMs > 0
+        ? { seconds: Math.max(0, Math.round(data.phaseDurationMs / 1000)) }
+        : undefined
 
   const answerCounter =
     data.answered != null && data.total != null &&

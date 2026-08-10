@@ -450,9 +450,10 @@ fn experience_progress(
             .questions
             .get(game.engine.current_question_index)
             .map(|q| i64::from(q.time.max(0)) * 1000),
-        ExperiencePhase::AnswersLocked
-        | ExperiencePhase::Resolution
-        | ExperiencePhase::LevelComplete => Some(6_000),
+        ExperiencePhase::AnswersLocked | ExperiencePhase::LevelComplete => Some(6_000),
+        // WP-TIMER-1: Resolution shows remaining time from AnswersLocked start, not fresh 6s.
+        // Client ticks from phaseStartedAtServerMs + phaseDurationMs.
+        ExperiencePhase::Resolution => Some(0),
         ExperiencePhase::WorldTransition => Some(5_000),
         ExperiencePhase::GameComplete | ExperiencePhase::GameFailed => None,
     };
