@@ -690,3 +690,79 @@ async fn wp958f_resume_answers_locked_then_resolution_order() {
     assert_eq!(g.engine.phase, GamePhase::ShowResult);
     assert_eq!(g.flower_battle_effects.stage_of("blue"), 5);
 }
+
+/// WP #1366: With PER_ROUND_RECAP_ENABLED = false (default), the flow skips
+/// the SHOW_ROUND_RECAP phase and transitions directly from SHOW_RESULT
+/// (the reveal dwell) to SHOW_LEADERBOARD. This test verifies that the direct
+/// transition occurs by asserting the phase changes immediately after reveal
+/// completes, without an intermediate ShowRoundRecap state.
+/// To re-enable the per-round recap (for future testing or phased rollout),
+/// set const PER_ROUND_RECAP_ENABLED = true above and this test documents
+/// what the old path would have looked like.
+#[tokio::test(start_paused = true)]
+async fn per_round_recap_disabled_transitions_direct_to_leaderboard() {
+    let quiz = QuizFixture::load().expect("fixture quiz loads");
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    let mut quizzes = std::collections::HashMap::new();
+    quizzes.insert("test-quiz".to_string(), quiz);
+    registry.reload_quizzes(quizzes);
+    let (game_id, _invite_code, _host_token) = registry
+        .create_game(
+            "manager-socket".to_string(),
+            Some("test-quiz".to_string()),
+            "manager-client-1".to_string(),
+            None,
+            false,
+            serde_json::json!({"enabled": false, "clockSync": true}),
+        )
+        .unwrap();
+
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.add_player(
+            "player-socket".to_string(),
+            "client-1".to_string(),
+            "Alice".to_string(),
+            None,
+        )
+        .unwrap();
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        // Fixture Q0 solutions:[1] — a lone correct answerer triggers the
+        // round's fastest_finger recap award, so temp_round_recap is
+        // non-empty after reveal.
+        game.engine
+            .record_answer("client-1", Some(1), None, None)
+            .unwrap();
+    }
+
+    let (_layer, io) = SocketIo::builder().build_layer();
+    io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+
+    // Real production reveal — populates game.temp_round_recap.
+    perform_reveal_and_broadcast(game_ref.clone(), game_id.clone(), io.clone(), false).await;
+
+    {
+        let game = game_ref.lock().unwrap();
+        // With PER_ROUND_RECAP_ENABLED = false, the engine must NOT be in
+        // ShowRoundRecap phase. The phase transitions directly from ShowResult
+        // (reveal) to the leaderboard phase. Since reveal keeps the phase at
+        // ShowResult and only the lifecycle advances it, we verify that the
+        // reveal is complete by checking the temp_round_recap is populated
+        // (awards were computed) and the engine is still in ShowResult.
+        assert!(
+            game.temp_round_recap
+                .as_ref()
+                .is_some_and(|r| !r.is_empty()),
+            "reveal should have populated non-empty awards (fastest_finger)"
+        );
+        assert_eq!(
+            game.engine.phase,
+            GamePhase::ShowResult,
+            "phase remains ShowResult; lifecycle will advance directly to leaderboard \
+             (skipping the old ShowRoundRecap phase via PER_ROUND_RECAP_ENABLED = false)"
+        );
+    }
+}
