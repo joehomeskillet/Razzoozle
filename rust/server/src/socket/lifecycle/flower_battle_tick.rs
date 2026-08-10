@@ -1056,9 +1056,6 @@ mod tests {
     /// WP #1369: game MUST finish when final question reaches stage 10.
     /// Once all questions are answered AND stage 10 is reached, the game ends.
     #[tokio::test]
-    /// WP #1369: game MUST finish when final question reaches stage 10.
-    /// Once all questions are answered AND stage 10 is reached, the game ends.
-    #[tokio::test]
     async fn wp1369_finish_on_final_question_at_stage10() {
         let io = make_io();
         let mut game = flb_game();
