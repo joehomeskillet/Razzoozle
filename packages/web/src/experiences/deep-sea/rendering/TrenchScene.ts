@@ -235,6 +235,11 @@ export function createTrenchScene(
   // …)` below uses `worldXForProgress`), so it must scroll with the world.
   groupViewport.addChild(layers.bubbles)
   groupMidwater.addChild(layers.foreground)
+  // ponytail: WP-DS-C1 — Midwater silhouettes container parallel to foreground.
+  // Parallax factor 0.25 wird durch groupMidwater angewendet.
+  const midwaterSilhouettes = new Container()
+  midwaterSilhouettes.label = "midwater-silhouettes"
+  groupMidwater.addChild(midwaterSilhouettes)
   groupSpielfeld.addChild(layers.predators)
   groupSpielfeld.addChild(layers.playerFish)
   groupSpielfeld.addChild(layers.particles)
@@ -352,6 +357,7 @@ export function createTrenchScene(
   const atmosphere = createTrenchAtmosphere({
     bubbles: layers.bubbles,
     foreground: layers.foreground,
+  midwater: midwaterSilhouettes,
     palette,
     quality,
     reducedMotion,
