@@ -104,10 +104,14 @@ describe("trenchLayers — buildBioDecorLayer section-aware rendering (WP-B2)", 
       const geo0 = extractGeometry(layer0)
       const geo1 = extractGeometry(layer1)
 
-      // Both should have identical structure (same number of children, same labels)
-      // but seeded RNG variation produces different positions within each child
+      // Gleiche STRUKTUR (Anzahl + Typen), aber positionsabhängige Label-Teile
+      // (x-Koordinaten) unterscheiden sich pro Abschnitt BY DESIGN — Typ-Präfix
+      // vergleichen, nicht das rohe Label (Merge-Integration WP-B2).
+      const typePrefix = (label: string): string => label.replace(/-?\d+/g, "")
       expect(geo0.children).toBe(geo1.children)
-      expect(geo0.childLabels).toEqual(geo1.childLabels)
+      expect(geo0.childLabels.map(typePrefix)).toEqual(
+        geo1.childLabels.map(typePrefix),
+      )
     })
 
     it("section 0 and section 5 produce same structure", () => {
@@ -117,8 +121,11 @@ describe("trenchLayers — buildBioDecorLayer section-aware rendering (WP-B2)", 
       const geo0 = extractGeometry(layer0)
       const geo5 = extractGeometry(layer5)
 
+      const typePrefix = (label: string): string => label.replace(/-?\d+/g, "")
       expect(geo0.children).toBe(geo5.children)
-      expect(geo0.childLabels).toEqual(geo5.childLabels)
+      expect(geo0.childLabels.map(typePrefix)).toEqual(
+        geo5.childLabels.map(typePrefix),
+      )
     })
 
     it("multiple sections all have the same child count", () => {
