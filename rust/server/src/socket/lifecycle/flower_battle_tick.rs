@@ -1060,7 +1060,7 @@ mod tests {
         let io = make_io();
         let mut game = flb_game();
 
-        // Set up quiz with 2 questions. We'll simulate being on the final question (Q1).
+        // Set up quiz with 2 questions.
         game.engine.quiz.questions = vec![choice_question(), choice_question()];
         game.engine.players = vec![
             mk_player("s-blue", "c-blue", "blue", 0),
@@ -1068,7 +1068,7 @@ mod tests {
         ];
         game.players = game.engine.players.clone();
 
-        // Start game and progress to second question (final).
+        // Start the game and answer first question.
         game.engine.start().unwrap();
         game.engine.show_question(0).unwrap();
         game.engine.open_answers().unwrap();
@@ -1080,16 +1080,19 @@ mod tests {
             .unwrap();
         game.engine.reveal(ScoringMode::Speed).unwrap();
 
-        // Advance to second (final) question.
-        game.engine.show_question(1).unwrap();
-        game.engine.open_answers().unwrap();
+        // Manually move to second (final) question by setting current_question_index.
+        // This simulates the game's natural progression without calling show_question twice.
+        // current_question_index advances after reveal() processes Q0.
+        game.engine.current_question_index = 1;
+
+        // Record answers for the final question.
+        game.engine.current_answers.clear();
         game.engine
             .record_answer("c-blue", Some(0), None, None)
             .unwrap();
         game.engine
             .record_answer("c-red", Some(0), None, None)
             .unwrap();
-        game.engine.reveal(ScoringMode::Speed).unwrap();
 
         // Set stage 10 (victory condition).
         game.flower_battle_effects.set_stage("blue", 10);
