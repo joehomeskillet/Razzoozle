@@ -541,21 +541,24 @@ function drawKelpStalk(
   layer.addChild(g)
 }
 
-function paintKelpGroups(layer: Container, palette: DeepSeaPalette, kelpTextures?: Texture[]): void {
+function paintKelpGroups(layer: Container, palette: DeepSeaPalette, sectionIndex: number, kelpTextures?: Texture[]): void {
   const w = TRENCH_LOGICAL_WIDTH
   const h = TRENCH_LOGICAL_HEIGHT
-  const rng = createSeededRandom(KELP_SEED)
+  const baseX = sectionBaseX(sectionIndex)
+  // Combine base seed with section index to get deterministic per-section variation
+  const seed = KELP_SEED ^ (sectionIndex * 0x12345)
+  const rng = createSeededRandom(seed)
   const stemColor = darkenColor(palette.bioGlow, 0.35)
 
   if (kelpTextures && kelpTextures.length > 0) {
     // Use kelp sprites from the dedicated texture array.
     let kelpIdx = 0
     for (const group of KELP_GROUPS) {
-      const baseX = w * group.x
+      const groupX = baseX + w * group.x
       const baseY = h * group.baseY
       for (let i = 0; i < group.count; i += 1) {
         if (kelpIdx < kelpTextures.length) {
-          const x = baseX + rng.range(-26, 26) + i * rng.range(14, 26)
+          const x = groupX + rng.range(-26, 26) + i * rng.range(14, 26)
           const sprite = new Sprite(kelpTextures[kelpIdx]!)
           sprite.x = x
           sprite.y = baseY
@@ -569,12 +572,12 @@ function paintKelpGroups(layer: Container, palette: DeepSeaPalette, kelpTextures
   } else {
     // Procedural fallback: draw kelp stalks procedurally.
     for (const group of KELP_GROUPS) {
-      const baseX = w * group.x
+      const groupX = baseX + w * group.x
       const baseY = h * group.baseY
       for (let i = 0; i < group.count; i += 1) {
         const stalkHeight = rng.range(110, 190)
         const segments = rng.rangeInt(3, 5)
-        const x = baseX + rng.range(-26, 26) + i * rng.range(14, 26)
+        const x = groupX + rng.range(-26, 26) + i * rng.range(14, 26)
         drawKelpStalk(layer, x, baseY, stalkHeight, segments, stemColor, palette.bioGlow, rng)
       }
     }
@@ -613,10 +616,12 @@ function drawCoralFan(layer: Container, x: number, y: number, color: number, rng
   layer.addChild(g)
 }
 
-function paintCoralFans(layer: Container, palette: DeepSeaPalette, coralTextures?: Texture[]): void {
+function paintCoralFans(layer: Container, palette: DeepSeaPalette, sectionIndex: number, coralTextures?: Texture[]): void {
   const w = TRENCH_LOGICAL_WIDTH
   const h = TRENCH_LOGICAL_HEIGHT
-  const rng = createSeededRandom(CORAL_SEED)
+  const baseX = sectionBaseX(sectionIndex)
+  const seed = CORAL_SEED ^ (sectionIndex * 0x54321)
+  const rng = createSeededRandom(seed)
   const colors: readonly [number, number] = [palette.accentViolet, palette.accentCyan]
 
   if (coralTextures && coralTextures.length > 0) {
@@ -625,7 +630,7 @@ function paintCoralFans(layer: Container, palette: DeepSeaPalette, coralTextures
     for (const [fx, fy] of CORAL_SPOTS) {
       if (coralIdx < coralTextures.length) {
         const sprite = new Sprite(coralTextures[coralIdx]!)
-        sprite.x = w * fx
+        sprite.x = baseX + w * fx
         sprite.y = h * fy
         sprite.anchor.set(0.5, 0.5)
         sprite.label = `coral-sprite-${coralIdx}`
@@ -636,23 +641,24 @@ function paintCoralFans(layer: Container, palette: DeepSeaPalette, coralTextures
   } else {
     // Procedural fallback: draw coral fans procedurally.
     for (const [fx, fy, colorIdx] of CORAL_SPOTS) {
-      drawCoralFan(layer, w * fx, h * fy, colors[colorIdx], rng)
+      drawCoralFan(layer, baseX + w * fx, h * fy, colors[colorIdx], rng)
     }
   }
 }
 
-export function buildBioDecorLayer(palette: DeepSeaPalette, coralTextures?: Texture[], kelpTextures?: Texture[]): Container {
+export function buildBioDecorLayer(palette: DeepSeaPalette, sectionIndex: number = 0, sectionWidth: number = SECTION_WIDTH, coralTextures?: Texture[], kelpTextures?: Texture[]): Container {
   const layer = new Container()
   layer.label = "layer-bio-decor"
-  const w = TRENCH_LOGICAL_WIDTH
   const h = TRENCH_LOGICAL_HEIGHT
+  const baseX = sectionBaseX(sectionIndex)
+  const w = sectionWidth
 
-  paintKelpGroups(layer, palette, kelpTextures)
-  paintCoralFans(layer, palette, coralTextures)
+  paintKelpGroups(layer, palette, sectionIndex, kelpTextures)
+  paintCoralFans(layer, palette, sectionIndex, coralTextures)
 
   for (let i = 0; i < BIO_DECOR_SPOTS.length; i += 1) {
     const [fx, fy, r] = BIO_DECOR_SPOTS[i]!
-    drawBioGlow(layer, w * fx, h * fy, r, palette.bioGlow, `bioGlow-${i}`)
+    drawBioGlow(layer, baseX + w * fx, h * fy, r, palette.bioGlow, `bioGlow-${i}`)
   }
 
   return layer
@@ -741,8 +747,8 @@ export function buildPresenterHudLayer(): Container {
 export function createTrenchLayers(palette: DeepSeaPalette, textures?: TrenchLayerTextures): TrenchLayerSet {
   const waterGradient = buildWaterGradientLayer(palette)
   const lightRays = buildLightRaysLayer(palette)
-  const farRock = buildFarRockLayer(palette, textures?.terrain, textures?.decor)
-  const bioDecor = buildBioDecorLayer(palette, textures?.coral, textures?.kelp)
+  const farRock = buildFarRockLayer(palette, 0, SECTION_WIDTH, textures?.terrain, textures?.decor)
+  const bioDecor = buildBioDecorLayer(palette, 0, SECTION_WIDTH, textures?.coral, textures?.kelp)
   const predators = buildPredatorsLayer()
   const playerFish = buildPlayerFishLayer()
   const bubbles = buildBubblesLayer()
