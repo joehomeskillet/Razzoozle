@@ -113,3 +113,75 @@ export function snapTo(
 export function shouldUpdateCameraForPhase(phase: string): boolean {
   return phase === "resolution" || phase === "world_transition"
 }
+
+// ---------------------------------------------------------------------------
+// Stateful Factory (Contract-API aus WP A4; dünner Adapter über den puren
+// Funktionen oben). Merge-Integration WP A3+A4.
+// ---------------------------------------------------------------------------
+
+/** Phase wie auf dem Draht (snake_case) ODER PascalCase aus Tests. */
+export type ExperiencePhase = string
+
+export interface TrenchCameraConfig {
+  viewportWidth: number
+  worldWidth: number
+  cameraLerp?: number
+  deadzone?: number
+  reducedMotion?: boolean
+}
+
+export interface TrenchCamera {
+  updateTarget(targetX: number, targetY?: number): void
+  updatePhase(phase: ExperiencePhase): void
+  tick(deltaMs: number): void
+  getCameraX(): number
+}
+
+const normalizePhase = (phase: string): string =>
+  phase.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase()
+
+export function createTrenchCamera(config: TrenchCameraConfig): TrenchCamera {
+  const lerp = config.cameraLerp ?? CAMERA_LERP
+  const deadzone = config.deadzone ?? CAMERA_DEADZONE
+  const maxX = Math.max(0, config.worldWidth - config.viewportWidth)
+  const clamp = (v: number): number => Math.min(Math.max(v, 0), maxX)
+
+  let cameraX = 0
+  let targetX = 0
+  let initialized = false
+  // Rennstart: erste Zielsetzung SNAPPT (kein Pan aus dem Welt-Ursprung).
+  let phase: ExperiencePhase = "resolution"
+
+  return {
+    updateTarget(nextTargetX: number): void {
+      const clamped = clamp(nextTargetX)
+      if (!initialized) {
+        cameraX = clamped
+        targetX = clamped
+        initialized = true
+        return
+      }
+      targetX = clamped
+    },
+    updatePhase(nextPhase: ExperiencePhase): void {
+      phase = normalizePhase(nextPhase)
+    },
+    tick(): void {
+      if (!shouldUpdateCameraForPhase(phase)) {
+        return
+      }
+      if (Math.abs(targetX - cameraX) <= deadzone) {
+        return
+      }
+      cameraX = config.reducedMotion
+        ? targetX
+        : clamp(cameraX + (targetX - cameraX) * lerp)
+    },
+    getCameraX(): number {
+      return cameraX
+    },
+  }
+}
+
+/** Alias auf die pure Update-Funktion (Contract-Importname aus WP A4). */
+export const updateCamera = updateCameraX

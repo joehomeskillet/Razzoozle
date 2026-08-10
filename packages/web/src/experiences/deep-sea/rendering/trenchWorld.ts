@@ -56,8 +56,13 @@ export function sectionIndexForWorldX(worldX: number): number {
 /**
  * Left and right bounds (in world coordinates) for a section.
  */
+/** Start-X eines Abschnitts (Contract-API aus WP A2). */
+export function sectionBaseX(sectionIndex: number): number {
+  return INTRO_PAD + sectionIndex * SECTION_WIDTH
+}
+
 export function sectionBounds(sectionIndex: number): { min: number; max: number } {
-  const min = INTRO_PAD + sectionIndex * SECTION_WIDTH
+  const min = sectionBaseX(sectionIndex)
   const max = min + SECTION_WIDTH
   return { min, max }
 }

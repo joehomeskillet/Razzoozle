@@ -165,6 +165,7 @@ describe("trenchCamera — Phasen-Gating", () => {
 
   describe("Panning nur in Resolution/WorldTransition", () => {
     it("updatet cameraX in Resolution-Phase", () => {
+      camera.updateTarget(0, 0) // Priming: erster Aufruf snappt (Rennstart)
       camera.updateTarget(500, 0)
       camera.updatePhase("Resolution")
       const startX = camera.getCameraX()
@@ -176,6 +177,7 @@ describe("trenchCamera — Phasen-Gating", () => {
     })
 
     it("updatet cameraX in WorldTransition-Phase", () => {
+      camera.updateTarget(0, 0) // Priming: erster Aufruf snappt (Rennstart)
       camera.updateTarget(500, 0)
       camera.updatePhase("WorldTransition")
       const startX = camera.getCameraX()
@@ -244,6 +246,7 @@ describe("trenchCamera — Reduced Motion", () => {
 
   it("nutzt normalerweise Lerp (nicht snap)", () => {
     const target = 5000
+    cameraNormal.updateTarget(0, 0) // Priming: erster Aufruf snappt (Rennstart)
     cameraNormal.updateTarget(target, 0)
     cameraNormal.updatePhase("Resolution")
 
