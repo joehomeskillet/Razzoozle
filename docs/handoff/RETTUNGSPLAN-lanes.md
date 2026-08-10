@@ -68,6 +68,24 @@ mtime frisch ODER letzter Eintrag `assistant` → Lane lebt. Finger weg.
   respawnen — 2–3 Minuten warten (eigener Haupt-Loop lebt = API wieder da),
   dann alle in EINER Nachricht neu starten.
 
+## 4b. Nacht-/Abwesenheits-Wache (Nachtrag 2026-08-10, empirisch)
+
+Der stille Nachttod ist real passiert: Lane starb 45 min nach Dispatch,
+lag 11 h unbemerkt tot (kein Commit, kein Teilreport), lief morgens von
+selbst wieder an. Zwei Konsequenzen:
+
+1. **Jede Lane, die ausserhalb einer aktiven Orchestrator-Sitzung
+   weiterlaufen soll, bekommt beim Spawn eine Wache.**
+2. **Ein session-keeper-AGENT taugt dafür NICHT** — Harness-Agenten können
+   nicht schlafen/loopen und gehen nach einem Poll idle (beobachtet: idle
+   nach 2 min). Das funktionierende Muster ist ein **detachtes
+   Watchdog-SKRIPT** als Hintergrund-Task (`run_in_background`), dessen
+   EXIT den Orchestrator automatisch weckt: Loop mit `sleep 300`, pro
+   Runde (a) Sink auf Lane-Report prüfen → exit 0, (b) Transcript-mtime
+   > 15 min UND keine neuen Branch-Commits → exit 1 mit Stall-Destillat,
+   (c) Laufzeit-Cap ~4 h → exit 2. Vorlage: Session 2026-08-10, Task
+   „Watchdog für flowreg-Lane".
+
 ## 5. Zuständigkeit
 
 Recovery macht der Orchestrator (Fable) selbst — Lanes reparieren sich nicht
