@@ -47,7 +47,6 @@ pub use super::flower_battle_votes_tick::resolve_votes_before_reveal;
 /// Game must run until the final question is answered, regardless of max stage.
 const EARLY_FINISH_ENABLED: bool = false;
 
-
 /// After reveal: growth from answers, offers, early-finish check.
 ///
 /// Returns `true` if the game finished early (caller must `return` from loop).
@@ -99,7 +98,7 @@ pub async fn after_reveal_tick(
                 // WP #1369: Only mark victory as resolved if early finish enabled OR
                 // we're answering the final question. Otherwise, let the game continue
                 // until the last question is answered.
-                let current_idx = game.engine.current_question_index as usize;
+                let current_idx = game.engine.current_question_index;
                 let total_questions = game.engine.quiz.questions.len();
                 let is_last_question = current_idx + 1 >= total_questions;
                 let should_finish = EARLY_FINISH_ENABLED || is_last_question;
@@ -129,7 +128,7 @@ pub async fn after_reveal_tick(
             let game_locked = game_ref.lock().unwrap();
             game_locked.flower_battle_effects.victory_resolved
         }; // Lock released here before await
-        
+
         if should_finish_now {
             finish_once(io, game_ref, game_id, db_pool).await;
             return true;
@@ -1026,7 +1025,10 @@ mod tests {
 
         // Ensure current_question_index is 0 (first question, not last).
         // There are 2 questions (indices 0, 1), so Q0 is NOT the last.
-        assert_eq!(game.engine.current_question_index, 0, "should be on first question");
+        assert_eq!(
+            game.engine.current_question_index, 0,
+            "should be on first question"
+        );
 
         let game_id = game.game_id.clone();
         let game_ref = Arc::new(Mutex::new(game));
@@ -1077,8 +1079,15 @@ mod tests {
         game.flower_battle_effects.set_stage("red", 10);
 
         // Confirm we're on the final question (index 1 out of 2 questions).
-        assert_eq!(game.engine.current_question_index, 1, "should be on final question");
-        assert_eq!(game.engine.quiz.questions.len(), 2, "should have 2 questions total");
+        assert_eq!(
+            game.engine.current_question_index, 1,
+            "should be on final question"
+        );
+        assert_eq!(
+            game.engine.quiz.questions.len(),
+            2,
+            "should have 2 questions total"
+        );
 
         let game_id = game.game_id.clone();
         let game_ref = Arc::new(Mutex::new(game));
@@ -1103,6 +1112,4 @@ mod tests {
             "phase must be Finished on final question at stage 10"
         );
     }
-
-
 }
