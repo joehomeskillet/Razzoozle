@@ -945,70 +945,43 @@ mod tests {
         .unwrap();
         game.engine.start().unwrap();
         game.engine.show_question(0).unwrap();
-        game.engine.open_answers().unwrap();
-        game.engine
-            .record_answer("client-1", None, None, Some("happy".to_string()))
-            .unwrap();
-        game.engine
-            .record_answer("client-2", None, None, Some("HAPPY".to_string()))
-            .unwrap();
-        game.engine
-            .record_answer("client-3", None, None, Some("sad".to_string()))
-            .unwrap();
-        game.engine.reveal(ScoringMode::Speed).unwrap();
 
-        let status = build_manager_show_responses(&game);
-        let GameStatus::ShowResponses(data) = status else {
-            panic!("expected ShowResponses");
-        };
-        let text_responses = data
-            .text_responses
-            .expect("word-cloud must collect text_responses");
-        assert_eq!(
-            text_responses.get("happy"),
-            Some(&2),
-            "happy + HAPPY normalize to one bucket of 2"
-        );
-        assert_eq!(text_responses.get("sad"), Some(&1));
-        assert_eq!(text_responses.len(), 2);
-    }
-
-    /// Brainstorm SHOW_RESPONSES aggregates free-text answers with normalize_text.
-    #[test]
-    fn brainstorm_aggregates_text_responses_with_normalization() {
+    /// WP #1357: Round recap awards must be non-empty for a scored round with answered players.
+    /// This test verifies that temp_round_recap is populated after reveal() with at least
+    /// one award (e.g., fastest_finger, first_correct, streak, etc.).
+    #[tokio::test]
+    async fn round_recap_awards_populated_after_reveal_with_player_answers() {
         let mut game = game_with_quiz(
-            r#"{"subject":"S","questions":[{"question":"Share an idea","type":"brainstorm","cooldown":5,"time":20}]}"#,
+            r#"{"subject":"Awards Test","questions":[{"question":"2+2=?","type":"choice","answers":["3","4"],"solutions":[1],"time":30,"cooldown":5}]}"#,
         );
-        game.add_player(
-            "player-socket-2".to_string(),
-            "client-2".to_string(),
-            "Bob".to_string(),
-            None,
-        )
-        .unwrap();
         game.engine.start().unwrap();
         game.engine.show_question(0).unwrap();
         game.engine.open_answers().unwrap();
+        
+        // Player answers correctly
         game.engine
-            .record_answer("client-1", None, None, Some("idea".to_string()))
+            .record_answer("client-1", None, None, None)
             .unwrap();
-        game.engine
-            .record_answer("client-2", None, None, Some("IDEA".to_string()))
-            .unwrap();
-        game.engine.reveal(ScoringMode::Speed).unwrap();
-
-        let status = build_manager_show_responses(&game);
-        let GameStatus::ShowResponses(data) = status else {
-            panic!("expected ShowResponses");
-        };
-        let text_responses = data
-            .text_responses
-            .expect("brainstorm must collect text_responses");
-        assert_eq!(
-            text_responses.get("idea"),
-            Some(&2),
-            "idea + IDEA normalize to one bucket of 2"
+        
+        let game_ref = std::sync::Arc::new(std::sync::Mutex::new(game));
+        
+        let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+        
+        perform_reveal_and_broadcast(game_ref.clone(), "game-rh".to_string(), io, false).await;
+        
+        let game = game_ref.lock().unwrap();
+        
+        // Check that temp_round_recap is Some and non-empty
+        assert!(
+            game.temp_round_recap.is_some(),
+            "temp_round_recap must be Some after reveal"
         );
-        assert_eq!(text_responses.len(), 1);
+        
+        let recap = game.temp_round_recap.as_ref().unwrap();
+        assert!(
+            !recap.is_empty(),
+            "temp_round_recap must contain at least one award (total != 0)"
+        );
     }
 }

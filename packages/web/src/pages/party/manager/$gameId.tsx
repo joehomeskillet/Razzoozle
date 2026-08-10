@@ -231,7 +231,11 @@ const ManagerGamePage = () => {
           </button>
         )}
 
-        {experienceTransition ? (
+        {/* WP #1357: SHOW_ROUND_RECAP is a manager-only interstitial that must render
+            CurrentComponent (recap page) even when experienceTransition exists. */}
+        {status?.name === STATUS.SHOW_ROUND_RECAP ? (
+          CurrentComponent && <CurrentComponent data={status.data as never} />
+        ) : experienceTransition ? (
           <ExperienceDisplay data={experienceTransition} />
         ) : (
           CurrentComponent && <CurrentComponent data={status.data as never} />
