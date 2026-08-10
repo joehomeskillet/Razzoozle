@@ -1,12 +1,17 @@
 // e2e/flower-battle.spec.ts — Flower-Battle main-flow e2e (FLB-T6).
 //
-// 24-step scenario: manager login -> enable experience modes -> pick
+// 25-step scenario: manager login -> enable experience modes -> pick
 // "E2E All Types" quiz -> set experience mode flower_battle + team mode
 // auto -> 2 players join -> host starts game -> Q1..Q3 answered by P1
 // (correct/fast) and P2 (wrong/delayed) -> powerup offer poll -> vote
 // acid_rain -> target vote -> assert acid_rain effect on P2 -> display
 // route (world-shell) shows no question-text -> Q4..Q10 -> game
 // completed -> cleanup 4 contexts.
+//
+// FIX for WP-OFFER-TIMING (Issue #1358): Offer fires after Q2 with 8-second
+// timeout. E2E step 15 (original) polled AFTER Q3 answered (8+ seconds later),
+// causing the offer to expire. Solution: Check powerup offer immediately after
+// Q2 reveal (new step 14), before advancing to Q3.
 //
 // All per-question answer helpers + host/join/setup helpers live in
 // e2e/helpers/flower-battle.ts (per the 400-LOC budget). The testid
@@ -52,7 +57,7 @@ type Contexts = {
 }
 
 test.describe("Flower Battle main flow (FLB-T6)", () => {
-  test("24-step main flow + confidentiality gate", async ({ browser }) => {
+  test("25-step main flow + confidentiality gate", async ({ browser }) => {
     test.setTimeout(600_000)
 
     const hostCtx = await browser.newContext()
@@ -132,36 +137,41 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[1]], player1, player2)
       })
 
-      await test.step("14 advance to Q3 slider", async () => {
-        await advanceToLeaderboardAndNext(host, player1, "slider")
-      })
-
-      await test.step("15 Q3 slider: P1 correct, P2 wrong; poll for powerup offer", async () => {
-        await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[2]], player1, player2)
+      // FIX: Poll for powerup offer IMMEDIATELY after Q2 reveal, before Q3.
+      // Offer fires with 8-second timeout (POWERUP_VOTE_TIMEOUT_MS).
+      await test.step("14 poll for powerup offer (fires after Q2)", async () => {
         await expect(player1.getByTestId("flb-powerup-vote")).toBeVisible({
-          timeout: 20_000,
+          timeout: 10_000,
         })
       })
 
-      await test.step("16 powerup vote: pick acid_rain + submit", async () => {
+      await test.step("15 advance to Q3 slider", async () => {
+        await advanceToLeaderboardAndNext(host, player1, "slider")
+      })
+
+      await test.step("16 Q3 slider: P1 correct, P2 wrong", async () => {
+        await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[2]], player1, player2)
+      })
+
+      await test.step("17 powerup vote: pick acid_rain + submit", async () => {
         await player1.getByTestId("flb-powerup-option-acid_rain").click()
         await player1.getByTestId("flb-powerup-submit").click()
       })
 
-      await test.step("17 target vote dialog appears", async () => {
+      await test.step("18 target vote dialog appears", async () => {
         await expect(player1.getByTestId("flb-target-vote")).toBeVisible({
           timeout: 10_000,
         })
       })
 
-      await test.step("18 target vote: pick the only other team + submit", async () => {
+      await test.step("19 target vote: pick the only other team + submit", async () => {
         const target = player1.getByTestId(/^flb-target-option-/).first()
         await expect(target).toBeVisible({ timeout: 5_000 })
         await target.click()
         await player1.getByTestId("flb-target-submit").click()
       })
 
-      await test.step("19 P2 (target team) shows acid_rain effect in player status", async () => {
+      await test.step("20 P2 (target team) shows acid_rain effect in player status", async () => {
         await expect(
           player2.getByTestId("flower-battle-player-status"),
         ).toBeVisible({ timeout: 15_000 })
@@ -170,7 +180,7 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         ).toBeVisible({ timeout: 15_000 })
       })
 
-      await test.step("20 confidentiality: display route shows garden scene, NO question-text", async () => {
+      await test.step("21 confidentiality: display route shows garden scene, NO question-text", async () => {
         const pinText = pin
         await displayCtx.addInitScript(
           ([p]) => {
@@ -195,7 +205,7 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         expect(displayText).not.toContain("Mars")
       })
 
-      await test.step("21 Q4..Q12: complete remaining scored questions", async () => {
+      await test.step("22 Q4..Q12: complete remaining scored questions", async () => {
         // Continue with questions 4-12 (indices 3-11 in SCORED_QUESTION_INDICES)
         for (let i = 3; i < 12; i++) {
           await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[i]], player1, player2)
@@ -209,7 +219,7 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         }
       })
 
-      await test.step("22 game completed: powerup UI + player status unmount for P1", async () => {
+      await test.step("23 game completed: powerup UI + player status unmount for P1", async () => {
         await expect(player1.getByTestId("flb-powerup-vote")).toHaveCount(0, {
           timeout: 30_000,
         })
@@ -218,11 +228,11 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         ).toHaveCount(0, { timeout: 15_000 })
       })
 
-      await test.step("23 final podium visible on host", async () => {
+      await test.step("24 final podium visible on host", async () => {
         await expect(host.getByTestId("podium")).toBeVisible({ timeout: 30_000 })
       })
 
-      await test.step("24 host/display context state smoke: display did not blow up", async () => {
+      await test.step("25 host/display context state smoke: display did not blow up", async () => {
         await expect(display.getByTestId("flower-garden-scene")).toBeVisible({
           timeout: 10_000,
         })
