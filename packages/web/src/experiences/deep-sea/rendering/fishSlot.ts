@@ -493,6 +493,9 @@ function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): 
     sprite.scale.set(scale)
   }
 
+  // Flip sprite horizontally to face right (race direction: left→right)
+  sprite.scale.x *= -1
+
   root.addChild(sprite)
 
   // Tail-wag pivot near the nose (right edge). With the root rotating around
