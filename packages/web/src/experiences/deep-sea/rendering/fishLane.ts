@@ -34,3 +34,33 @@ export function raceXForProgress(progress: number): number {
   const p = Math.min(1, Math.max(0, progress))
   return RACE_X_MIN + p * (RACE_X_MAX - RACE_X_MIN)
 }
+
+/** World-scaled X position. Computed from trenchWorld constants (§2.1 deepsea-sidescroll.md). */
+// ponytail: These constants are defined locally here. Merged into trenchWorld.ts in Wave B.
+export const WORLD_INTRO_PAD = 480
+export const WORLD_SECTION_WIDTH = 1440
+export const WORLD_FINISH_PAD = 640
+
+/**
+ * Calculate world width for a given question count.
+ * Formula: worldWidth = INTRO_PAD + questionCount·SECTION_WIDTH + FINISH_PAD
+ * Examples: 12 questions ≈ 18400 px, 17 questions ≈ 25600 px.
+ */
+export function worldWidth(questionCount: number): number {
+  return WORLD_INTRO_PAD + questionCount * WORLD_SECTION_WIDTH + WORLD_FINISH_PAD
+}
+
+/**
+ * X position (logical px) for a progress value on a scrolling world.
+ * Scales across the full world width based on question count.
+ * Formula: worldXForProgress = INTRO_PAD + p·(worldWidth − INTRO_PAD − FINISH_PAD)
+ * 
+ * At p=0: returns INTRO_PAD (start of the race field).
+ * At p=1: returns (INTRO_PAD + questionCount·SECTION_WIDTH) (end of race, before finish pad).
+ * Maintains ranking order: higher progress → further right on screen.
+ */
+export function worldXForProgress(progress: number, questionCount: number): number {
+  const p = Math.min(1, Math.max(0, progress))
+  const world = worldWidth(questionCount)
+  return WORLD_INTRO_PAD + p * (world - WORLD_INTRO_PAD - WORLD_FINISH_PAD)
+}
