@@ -163,7 +163,17 @@ export function useTargetTeamVote({
     // SEC-01: required on the wire — same successJoin/localStorage pattern as
     // Answers.tsx. No token → no doomed emit, chips stay unlocked.
     const playerToken = localStorage.getItem(`player_token:${gameId}`)
-    if (!playerToken) return
+    if (!playerToken) {
+      // Same visible error copy as FlowerPowerupVote's handleSubmit — control
+      // types share one error-message location (statusMessage, sr-only live
+      // region), not one silent no-op and one spoken error.
+      setStatusMessage(
+        t("game:flowerBattle.targetVote.status.error", {
+          defaultValue: "Verbindungsfehler — bitte neuladen",
+        }),
+      )
+      return
+    }
 
     votedOfferIdRef.current = selection.offerId
     setLocked(true)

@@ -3,7 +3,7 @@ import Button from "@razzoozle/web/components/Button"
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
 import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 import clsx from "clsx"
-import { Check, Umbrella } from "lucide-react"
+import { Check, LoaderCircle, Umbrella } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import type { FlowerTeamView, TargetTeamVoteProps } from "./flower-battle.types"
 import { useTargetTeamVote } from "./hooks/useTargetTeamVote"
@@ -14,6 +14,8 @@ const DESCRIPTION_ID = "target-team-vote-description"
 export interface TargetTeamChipsProps {
   candidates: FlowerTeamView[]
   selectedTeam: string | null
+  /** Vote already submitted — drives the submit button's spinner (matches FlowerPowerupVoteCards). */
+  locked?: boolean
   statusMessage: string
   cooldownSec: number
   totalSec: number
@@ -51,6 +53,7 @@ export interface TargetTeamChipsProps {
 export function TargetTeamChips({
   candidates,
   selectedTeam,
+  locked = false,
   statusMessage,
   cooldownSec,
   totalSec,
@@ -102,16 +105,17 @@ export function TargetTeamChips({
                 data-testid={`flb-target-option-${team.name}`}
                 onClick={() => onSelect(team.name)}
                 className={clsx(
-                  "flex min-h-16 w-full items-center gap-3 rounded-xl border bg-[var(--surface)] p-3 text-left transition-colors",
+                  "flex min-h-16 w-full items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-3 text-left transition-colors",
                   "disabled:cursor-not-allowed disabled:opacity-60",
-                  isSelected
-                    ? "border-transparent ring-2 ring-[var(--color-accent)]"
-                    : "border-[var(--border-hairline)] hover:bg-black/5",
+                  // Selection is never color-only: the accent ring plus the
+                  // checkmark badge below are the non-color signals — same
+                  // pattern as FlowerPowerupVoteCards.
+                  isSelected ? "ring-2 ring-accent" : "hover:bg-[var(--surface-2)]",
                 )}
               >
                 <span
                   aria-hidden="true"
-                  className={clsx("size-3 shrink-0 rounded-full", teamDot(team.name))}
+                  className={clsx("size-2.5 shrink-0 rounded-full", teamDot(team.name))}
                 />
                 <span className="min-w-0 flex-1 font-semibold text-ink">
                   {t(`game:teams.${team.name}`)}
@@ -119,7 +123,7 @@ export function TargetTeamChips({
                 {isSelected && (
                   <span
                     aria-hidden="true"
-                    className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[color:var(--accent-contrast-text)]"
+                    className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-[color:var(--accent-contrast-text)]"
                   >
                     <Check className="size-3.5" />
                   </span>
@@ -158,7 +162,13 @@ export function TargetTeamChips({
         }
         onClick={onSubmit}
       >
-        {statusMessage === t("game:flowerBattle.targetVote.status.submitted")
+        {locked && (
+          <LoaderCircle
+            className="size-4 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        )}
+        {locked
           ? t("game:flowerBattle.targetVote.status.submitted")
           : t("game:flowerBattle.targetVote.submit")}
       </Button>
@@ -186,6 +196,7 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
     isOpen,
     candidates,
     selectedTeam,
+    locked,
     statusMessage,
     cooldownSec,
     totalSec,
@@ -209,11 +220,12 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
           data-testid="flb-target-vote"
           aria-labelledby={TITLE_ID}
           aria-describedby={DESCRIPTION_ID}
-          className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
+          className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
         >
           <TargetTeamChips
             candidates={candidates}
             selectedTeam={selectedTeam}
+            locked={locked}
             statusMessage={statusMessage}
             cooldownSec={cooldownSec}
             totalSec={totalSec}

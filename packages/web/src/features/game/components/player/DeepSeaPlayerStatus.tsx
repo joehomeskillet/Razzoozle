@@ -1,4 +1,4 @@
-import { Gauge, Zap } from "lucide-react"
+import { Gauge, Star, Zap } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import type { DeepSeaPlayerState } from "@razzoozle/common/types/game/experience"
@@ -76,9 +76,12 @@ const resolveView = (playerState: DeepSeaPlayerState | undefined, playerStatus: 
   return null
 }
 
-/** Shared non-interactive pill chip — icon + short text. */
+/**
+ * Shared non-interactive pill chip — icon + short text.
+ * tabular-nums so rank/score counts don't shift width digit-to-digit (design-excellence Typography).
+ */
 const CHIP_CLASS =
-  "inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
+  "inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink tabular-nums"
 
 /**
  * DeepSeaPlayerStatus — compact mobile player HUD for the Deep Sea race.
@@ -163,11 +166,9 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
           {rankLabel}
         </span>
 
-        {/* Score Pill */}
+        {/* Score Pill — Star icon matches PyramidPlayerStatus's score pill (never an emoji glyph). */}
         <span data-testid="deep-sea-player-status-score-pill" className={CHIP_CLASS}>
-          <span className="text-xs font-semibold text-ink-subtle" aria-hidden="true">
-            ⭐
-          </span>
+          <Star aria-hidden="true" className="size-3.5 text-ink-subtle" />
           {view.score}
         </span>
 
