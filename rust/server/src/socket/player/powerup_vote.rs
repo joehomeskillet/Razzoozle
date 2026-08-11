@@ -195,12 +195,14 @@ async fn handle_powerup_vote_inner(
         now,
     ) {
         Ok(()) => {
-            tracing::debug!(
-                "submitPowerupVote accepted: game={}, team={}, client_id={}, option_index={}",
+            let vote_count = vote_state.votes.len();
+            tracing::info!(
+                "submitPowerupVote accepted: game={}, team={}, client_id={}, option_index={}, votes_received={}",
                 game_id,
                 team_id,
                 client_id,
-                option_index
+                option_index,
+                vote_count
             );
         }
         Err(e) => {
@@ -342,12 +344,14 @@ async fn handle_powerup_target_vote_inner(
         now,
     ) {
         Ok(()) => {
-            tracing::debug!(
-                "submitPowerupTargetVote accepted: game={}, team={}, target={}, client_id={}",
+            let vote_count = vote_state.votes.len();
+            tracing::info!(
+                "submitPowerupTargetVote accepted: game={}, team={}, target={}, client_id={}, votes_received={}",
                 game_id,
                 attacker_team_id,
                 target_team_id,
-                client_id
+                client_id,
+                vote_count
             );
         }
         Err(e) => {

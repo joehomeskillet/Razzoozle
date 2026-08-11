@@ -66,13 +66,21 @@ fn evaluate_all_votes(
             VotingResult::Pending => {}
             // Defensive: an already-cached-resolved entry has no further
             // transition either — purge it the same way.
-            VotingResult::AlreadyResolved(_) => {
+            VotingResult::AlreadyResolved(ref cached) => {
+                info!(
+                    "FLB vote already resolved: gameId={} team={} cached_result={:?}",
+                    game_id, team_id, cached
+                );
                 vote_closed = true;
             }
             VotingResult::PowerupSelected {
                 option_index,
                 option_id,
             } => {
+                info!(
+                    "FLB powerup selected: gameId={} team={} option_index={} option_id={}",
+                    game_id, team_id, option_index, option_id
+                );
                 let offer_id = active_offer_id(game_id, game, &team_id);
                 emit_powerup_selected(
                     io,
@@ -126,6 +134,10 @@ fn evaluate_all_votes(
             }
             VotingResult::TargetSelected { team_id: target } => {
                 let attacker = team_id.clone();
+                info!(
+                    "FLB target vote resolved: gameId={} attacker={} target={}",
+                    game_id, attacker, target
+                );
                 if let Some(offered) = option_to_offered(OPTION_ACID_RAIN, Some(target.as_str())) {
                     apply_and_emit(io, game, game_id, &attacker, offered, OPTION_ACID_RAIN);
                     record_attack(
