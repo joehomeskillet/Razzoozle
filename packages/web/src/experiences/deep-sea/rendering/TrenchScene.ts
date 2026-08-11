@@ -357,7 +357,7 @@ export function createTrenchScene(
   const atmosphere = createTrenchAtmosphere({
     bubbles: layers.bubbles,
     foreground: layers.foreground,
-  midwater: midwaterSilhouettes,
+    midwater: midwaterSilhouettes,
     palette,
     quality,
     reducedMotion,
