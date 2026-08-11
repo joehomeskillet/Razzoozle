@@ -155,7 +155,9 @@ test.describe("Vote Expired Diagnosis (WP-VOTE-EXPIRED)", () => {
             text: msg.text(),
           })
           // Also log to stdout so team lead can see in real time
-          if (msg.type() === "warn" || msg.type() === "error") {
+          // Playwright meldet Warnungen als "warning" (nicht "warn") —
+          // sonst verpasst der Mitschnitt genau die Guard-Warnungen.
+          if (msg.type() === "warning" || msg.type() === "error") {
             console.log(`[CONSOLE-${msg.type().toUpperCase()}] ${msg.text()}`)
           }
         })
