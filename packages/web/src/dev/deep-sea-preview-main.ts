@@ -34,6 +34,15 @@ function readProgressSpread(): boolean {
   }
 }
 
+/** `&race=1` enables race mode: player progress increments deterministically over time. */
+function readRaceMode(): boolean {
+  try {
+    return new URLSearchParams(location.search).get("race") === "1"
+  } catch {
+    return false
+  }
+}
+
 /**
  * `&phase=game_complete` drives the scene's phase, so moments that only fire on
  * a phase flank (the winner celebration) can be seen in the preview at all. The
@@ -103,6 +112,7 @@ async function main(): Promise<void> {
 
   const playerCount = readPlayerCount()
   const spread = readProgressSpread()
+  const raceMode = readRaceMode()
   status && (status.textContent = `init Pixi… players=${playerCount}`)
 
   const { scene, dispose, prefersReducedMotion } =
@@ -131,10 +141,43 @@ async function main(): Promise<void> {
     setTimeout(() => scene.updateSnapshot({ ...base, phase: wantedPhase }), 400)
   }
 
+  // Race mode: animate player progress from 0 to 1 over 15 seconds (deterministic, no randomness).
+  if (raceMode) {
+    const startTime = performance.now()
+    const raceDurationMs = 15000 // 15 seconds for full progression
+
+    const animateRace = (now: number) => {
+      const elapsed = Math.min(now - startTime, raceDurationMs)
+      const raceProgress = elapsed / raceDurationMs
+
+      // Increment each player's progress by the same deterministic ratio.
+      const racingPlayers = players.map((player) => {
+        const newProgress = Math.min(
+          0.99,
+          player.progress + (1 - player.progress) * raceProgress,
+        )
+        return {
+          ...player,
+          progress: newProgress,
+          score: Math.round(newProgress * 1000),
+        }
+      })
+
+      scene.updateSnapshot({ ...base, players: racingPlayers, phase: wantedPhase })
+
+      if (elapsed < raceDurationMs) {
+        requestAnimationFrame((t) => animateRace(t))
+      }
+    }
+
+    requestAnimationFrame((t) => animateRace(t))
+  }
+
   if (status) {
     status.textContent = [
       `players=${playerCount}`,
       `spread=${spread}`,
+      `race=${raceMode}`,
       `reducedMotion=${prefersReducedMotion}`,
       `phase=${readPhase()}`,
     ].join("\n")
