@@ -11,7 +11,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tracing::{info, warn};
 
-use super::flower_battle_emit::{emit_player_statuses, emit_powerup_applied, emit_powerup_selected, is_flower_battle};
+use super::flower_battle_emit::{
+    emit_player_statuses, emit_powerup_applied, emit_powerup_selected, is_flower_battle,
+};
 
 /// Resolve power-up / target votes **before** reveal (L-04).
 ///
