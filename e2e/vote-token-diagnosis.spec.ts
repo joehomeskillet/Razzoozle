@@ -1,7 +1,10 @@
-// e2e/vote-token-diagnosis.spec.ts — Diagnose für WP-VOTE-EXPIRED (stille Guards)
+// e2e/vote-token-diagnosis.spec.ts — Diagnose für WP-VOTE-EXPIRED (Console & WebSocket Capture)
 //
-// Erfasst vor dem Klick: angezeigter Countdown-Wert, disabled-Zustand der
-// Optionen-Buttons, Uhr-Synchronisationsdaten (offer.expiresAt, monoNow(), offsetMs).
+// Erfasst WÄHREND des Vote-Klicks: Browser-Konsole (console.warn von Guards),
+// WebSocket submitPowerupVote frames, page errors.
+// Beantwortet: (a) Greift ein Guard? (console.warn sichtbar?)
+//             (b) Geht der Emit raus? (WebSocket frame captured?)
+//             (c) Socket verbunden? (framesent vs. framereceived)
 import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
 import {
@@ -23,7 +26,9 @@ const PLAYER1 = "VoteDiagP1"
 const PLAYER2 = "VoteDiagP2"
 
 test.describe("Vote Expired Diagnosis (WP-VOTE-EXPIRED)", () => {
-  test("diagnose countdown state and button disabled status before vote", async ({ browser }) => {
+  test("diagnose console logs, websocket frames, and guard behavior during vote", async ({
+    browser,
+  }) => {
     test.setTimeout(300_000)
 
     const hostCtx = await browser.newContext()
@@ -88,26 +93,20 @@ test.describe("Vote Expired Diagnosis (WP-VOTE-EXPIRED)", () => {
         await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[1]], player1, player2)
       })
 
-      // DIAGNOSE: Powerup offer erscheint, erfasse Zustände VOR dem Vote
-      await test.step("14 DIAGNOSE: capture countdown, disabled states, and clock info", async () => {
+      // DIAGNOSE: Powerup offer erscheint
+      await test.step("14 DIAGNOSE: pre-click state capture (countdown, buttons, token)", async () => {
         await expect(player1.getByTestId("flb-powerup-vote")).toBeVisible({
           timeout: 10_000,
         })
 
-        // Get gameId from URL
         const gameId = await player1.evaluate(() => {
           const match = window.location.pathname.match(/\/party\/([a-zA-Z0-9_-]+)/)
           return match ? match[1] : "UNKNOWN"
         })
-        console.log(`[DIAGNOSIS] gameId = ${gameId}`)
+        console.log(`[PRE-CLICK] gameId = ${gameId}`)
 
-        // Capture clock state, countdown value, and button disabled status
-        const clockAndCountdown = await player1.evaluate(() => {
-          // Access the lowLatencyStore state via the component render path
-          // (or read from computed values on the DOM)
-          const circularTimer = document.querySelector('[data-testid="flb-powerup-vote"] svg')
-
-          // Get all option buttons
+        // Capture pre-click state
+        const preClickState = await player1.evaluate(() => {
           const optionButtons = Array.from(
             document.querySelectorAll('[data-testid^="flb-powerup-option-"]')
           ) as HTMLButtonElement[]
@@ -115,108 +114,182 @@ test.describe("Vote Expired Diagnosis (WP-VOTE-EXPIRED)", () => {
           const optionStates = optionButtons.map((btn) => ({
             testId: btn.getAttribute("data-testid"),
             disabled: btn.disabled,
-            label: btn.textContent?.trim().split("\n")[0] || "unknown",
           }))
 
-          // Try to extract countdownSec from the CircularTimer component's displayed value
-          // The CircularTimer renders the seconds count in its SVG text element
-          const timerText = document.querySelector(
-            '[data-testid="flb-powerup-vote"] tspan'
+          // Find countdown value — look for tspan with just numbers
+          const svgTexts = Array.from(document.querySelectorAll("tspan")).map((el) =>
+            el.textContent?.trim()
           )
-          const displayedCountdown = timerText?.textContent || "N/A"
+          const countdownMatch = svgTexts.find((text) => /^\d+$/.test(text || ""))
+          const displayedCountdown = countdownMatch || "N/A"
 
           return {
             displayedCountdown,
             optionStates,
-            timerVisible: !!circularTimer,
+            allTspanTexts: svgTexts.filter((t) => t),
           }
         })
 
-        console.log("[DIAGNOSIS] Clock and Countdown State:")
-        console.log(JSON.stringify(clockAndCountdown, null, 2))
+        console.log(`[PRE-CLICK] displayedCountdown = ${preClickState.displayedCountdown}`)
+        preClickState.optionStates.forEach((opt) => {
+          console.log(`[PRE-CLICK] ${opt.testId}: disabled=${opt.disabled}`)
+        })
 
-        // Capture React component state by injecting a diagnostic hook
-        const diagnosticData = await player1.evaluate(() => {
-          // Try to access component internals via React DevTools hook (if available)
-          // Fallback: check localStorage for clock offset and compute remaining time manually
-          const playerToken = localStorage.getItem(`player_token:${gameId}`)
-
-          // Get all localStorage entries related to timing
-          const timingKeys = Object.keys(localStorage).filter(
-            (k) => k.includes("offset") || k.includes("clock") || k.includes("mono")
-          )
-
-          const timingData = Object.fromEntries(
-            timingKeys.map((k) => [k, localStorage.getItem(k)])
-          )
-
-          return {
-            playerTokenExists: !!playerToken,
-            playerTokenFirstChars: playerToken?.slice(0, 12) ?? "N/A",
-            timingKeys: Object.keys(timingData),
-            timingData,
-            allStorageKeys: Object.keys(localStorage),
-          }
+        // Check token
+        const playerToken = await player1.evaluate((gid) => {
+          return localStorage.getItem(`player_token:${gid}`)
         }, gameId)
-
-        console.log("[DIAGNOSIS] Token and Timing Data:")
-        console.log(JSON.stringify(diagnosticData, null, 2))
-
-        // Submit button state
-        const submitButton = player1.getByTestId("flb-powerup-submit")
-        const submitDisabled = await submitButton.isDisabled()
-        console.log(`[DIAGNOSIS] Submit button disabled = ${submitDisabled}`)
-
-        // Log whether the issue is likely expired countdown or something else
-        if (clockAndCountdown.optionStates.every((s) => s.disabled)) {
-          console.error(
-            "[DIAGNOSIS] ERROR: All option buttons are disabled. ✓ This matches WP-VOTE-EXPIRED hypothesis (cooldownSec <= 0 → cardsDisabled=true)"
-          )
-        } else {
-          console.log(
-            "[DIAGNOSIS] Option buttons are enabled. Problem may be elsewhere (token, gameId, etc.)"
-          )
-        }
+        console.log(`[PRE-CLICK] playerToken exists: ${!!playerToken}`)
       })
 
-      // Now attempt the vote (expected to fail based on the diagnosis above)
-      await test.step("15 ATTEMPT: click option and submit vote", async () => {
-        // Try to click the first option if it's not disabled
-        const firstOption = player1.getByTestId("flb-powerup-option-double_plants")
+      // CRITICAL: Register listeners BEFORE clicking
+      await test.step("15 REGISTER LISTENERS: console, errors, websocket", async () => {
+        const consoleLogs: Array<{ type: string; text: string }> = []
+        const pageErrors: string[] = []
+        const websocketFrames: Array<{ direction: string; data: string; timestamp: number }> = []
 
-        try {
-          // Check if enabled first
-          const isDisabled = await firstOption.isDisabled()
-          if (!isDisabled) {
-            console.log("[ATTEMPT] First option is enabled; clicking...")
-            await firstOption.click()
-
-            // Wait a moment for the selection to register
-            await player1.waitForTimeout(500)
-
-            // Check if selected
-            const isSelected = await firstOption.evaluate((el) =>
-              el.getAttribute("aria-checked") === "true"
-            )
-            console.log(`[ATTEMPT] Option selected: ${isSelected}`)
-
-            // Try to submit
-            const submitButton = player1.getByTestId("flb-powerup-submit")
-            const submitDisabled = await submitButton.isDisabled()
-            console.log(`[ATTEMPT] Submit button disabled before click: ${submitDisabled}`)
-
-            if (!submitDisabled) {
-              await submitButton.click()
-              console.log("[ATTEMPT] Vote submitted")
-            } else {
-              console.error("[ATTEMPT] Submit button is disabled; cannot submit")
-            }
-          } else {
-            console.error("[ATTEMPT] First option is disabled; cannot click")
+        // Capture console messages
+        player1.on("console", (msg) => {
+          consoleLogs.push({
+            type: msg.type(),
+            text: msg.text(),
+          })
+          // Also log to stdout so team lead can see in real time
+          if (msg.type() === "warn" || msg.type() === "error") {
+            console.log(`[CONSOLE-${msg.type().toUpperCase()}] ${msg.text()}`)
           }
-        } catch (e) {
-          console.error(`[ATTEMPT] Error during vote attempt: ${e}`)
+        })
+
+        // Capture page errors
+        player1.on("pageerror", (err) => {
+          pageErrors.push(err.toString())
+          console.error(`[PAGE-ERROR] ${err}`)
+        })
+
+        // Capture WebSocket frames
+        player1.on("websocket", (ws) => {
+          ws.on("framesent", (frame) => {
+            const payload = typeof frame.payload === "string"
+              ? frame.payload
+              : Buffer.from(frame.payload).toString("utf-8")
+
+            if (payload.includes("submitPowerupVote") || payload.includes("SUBMIT_POWERUP_VOTE")) {
+              const entry = {
+                direction: "client -> server",
+                data: payload.slice(0, 200),
+                timestamp: Date.now(),
+              }
+              websocketFrames.push(entry)
+              console.log(`[WEBSOCKET-SENT] ${entry.data}`)
+            }
+          })
+
+          ws.on("framereceived", (frame) => {
+            const payload = typeof frame.payload === "string"
+              ? frame.payload
+              : Buffer.from(frame.payload).toString("utf-8")
+
+            if (
+              payload.includes("submitPowerupVote") ||
+              payload.includes("powerup") ||
+              payload.includes("vote")
+            ) {
+              const entry = {
+                direction: "server -> client",
+                data: payload.slice(0, 200),
+                timestamp: Date.now(),
+              }
+              websocketFrames.push(entry)
+              console.log(`[WEBSOCKET-RECV] ${entry.data}`)
+            }
+          })
+        })
+
+        // Click sequence
+        console.log("\n[CLICK-SEQ] Starting vote sequence...")
+
+        const firstOption = player1.getByTestId("flb-powerup-option-double_plants")
+        const optionDisabled = await firstOption.isDisabled()
+
+        if (!optionDisabled) {
+          console.log(`[CLICK-SEQ] Option NOT disabled, clicking...`)
+          await firstOption.click()
+          await player1.waitForTimeout(300)
+
+          const isSelected = await firstOption.evaluate((el) =>
+            el.getAttribute("aria-checked") === "true"
+          )
+          console.log(`[CLICK-SEQ] Option selected: ${isSelected}`)
+
+          const submitButton = player1.getByTestId("flb-powerup-submit")
+          const submitDisabled = await submitButton.isDisabled()
+          console.log(`[CLICK-SEQ] Submit button disabled: ${submitDisabled}`)
+
+          if (!submitDisabled) {
+            console.log(`[CLICK-SEQ] Submit button NOT disabled, clicking...`)
+            await submitButton.click()
+            console.log(`[CLICK-SEQ] Submit clicked, waiting for responses...`)
+
+            // Wait for async operations to complete
+            await player1.waitForTimeout(2000)
+          } else {
+            console.error(`[CLICK-SEQ] Submit button IS disabled, cannot proceed`)
+          }
+        } else {
+          console.error(`[CLICK-SEQ] Option IS disabled, cannot click`)
         }
+
+        // Output all captured data
+        await test.step("16 OUTPUT CAPTURED DATA", async () => {
+          console.log("\n========== CONSOLE LOGS ==========")
+          if (consoleLogs.length === 0) {
+            console.log("[INFO] No console logs captured")
+          } else {
+            consoleLogs.forEach((log) => {
+              console.log(`[${log.type.toUpperCase()}] ${log.text}`)
+            })
+          }
+
+          console.log("\n========== PAGE ERRORS ==========")
+          if (pageErrors.length === 0) {
+            console.log("[INFO] No page errors captured")
+          } else {
+            pageErrors.forEach((err) => {
+              console.error(`[ERROR] ${err}`)
+            })
+          }
+
+          console.log("\n========== WEBSOCKET FRAMES ==========")
+          if (websocketFrames.length === 0) {
+            console.log("[INFO] No submitPowerupVote frames captured")
+          } else {
+            websocketFrames.forEach((frame) => {
+              console.log(`[${frame.direction}] ${frame.data}`)
+            })
+          }
+
+          // Analysis: which guard (if any) blocked?
+          console.log("\n========== DIAGNOSIS ANALYSIS ==========")
+          const selectGuardLog = consoleLogs.find((l) =>
+            l.text.includes("handleSelect") && l.text.includes("rejected")
+          )
+          const submitGuardLog = consoleLogs.find((l) =>
+            l.text.includes("handleSubmit") && l.text.includes("rejected")
+          )
+          const emitFrame = websocketFrames.find((f) => f.direction === "client -> server")
+
+          if (selectGuardLog) {
+            console.error(`[GUARD-TRIGGERED] handleSelect guard: ${selectGuardLog.text}`)
+          } else if (submitGuardLog) {
+            console.error(`[GUARD-TRIGGERED] handleSubmit guard: ${submitGuardLog.text}`)
+          } else if (!emitFrame) {
+            console.error(
+              `[GUARD-TRIGGERED] No emit captured & no guard console.warn. Either: (a) async block before handleSubmit, (b) socket disconnected, (c) guard log missed.`
+            )
+          } else {
+            console.log(`[EMIT-SUCCESS] Emit went out to server. Server may have rejected it.`)
+          }
+        })
       })
     } finally {
       await hostCtx.close()
