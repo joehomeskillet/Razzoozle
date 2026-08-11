@@ -231,9 +231,12 @@ const resolveFromLegacy = (
   }
 }
 
-/** Shared non-interactive pill chip — icon + short text, never a button look. */
+/**
+ * Shared non-interactive pill chip — icon + short text, never a button look.
+ * tabular-nums so growth/sun counts don't shift width digit-to-digit (design-excellence Typography).
+ */
 const CHIP_CLASS =
-  "inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
+  "inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink tabular-nums"
 
 const SEASON_ICON_PFS: Record<FlowerBattleSeasonKind, typeof Flower2> = {
   spring: Flower2,

@@ -91,9 +91,12 @@ const isTeamColorKey = (
 ): value is typeof TEAMS[number] =>
   typeof value === "string" && (TEAMS as readonly string[]).includes(value)
 
-/** Shared non-interactive pill chip — icon + short text. */
+/**
+ * Shared non-interactive pill chip — icon + short text.
+ * tabular-nums so step/rank/score counts don't shift width digit-to-digit (design-excellence Typography).
+ */
 const CHIP_CLASS =
-  "inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
+  "inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink tabular-nums"
 
 /**
  * PyramidPlayerStatus — compact in-client HUD strip for the mobile player
@@ -230,7 +233,7 @@ export function PyramidPlayerStatus({
       {view.delta !== 0 && (
         <span
           data-testid="pyramid-player-status-delta-pill"
-          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
+          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
             view.delta > 0
               ? "bg-status-online-bg text-status-online"
               : "bg-status-offline-bg text-status-offline"
@@ -244,7 +247,7 @@ export function PyramidPlayerStatus({
       {/* Answered count ratio (for accessibility context) */}
       <span
         data-testid="pyramid-player-status-answered-count"
-        className="text-xs text-ink-subtle"
+        className="text-xs text-ink-subtle tabular-nums"
         aria-label={`${view.answeredCount} von ${view.memberCount} Fragen beantwortet`}
       >
         {view.answeredCount}/{view.memberCount}
