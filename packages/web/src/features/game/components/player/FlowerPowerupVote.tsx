@@ -267,7 +267,12 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
   const cardsDisabled = locked || expired
 
   const handleSelect = (id: PowerupType) => {
-    if (cardsDisabled) return
+    if (cardsDisabled) {
+      console.warn(
+        `[FlowerPowerupVote.handleSelect] Guard rejected selection: cardsDisabled=${cardsDisabled} (locked=${locked}, expired=${expired})`
+      )
+      return
+    }
     setSelected(id)
     setStatusMessage(
       t("game:flowerBattle.powerupVote.status.selected", {
@@ -277,7 +282,12 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
   }
 
   const handleSubmit = () => {
-    if (!selected || cardsDisabled || !gameId) return
+    if (!selected || cardsDisabled || !gameId) {
+      console.warn(
+        `[FlowerPowerupVote.handleSubmit] Guard rejected submission: selected=${!!selected}, cardsDisabled=${cardsDisabled} (locked=${locked}, expired=${expired}), gameId=${gameId}`
+      )
+      return
+    }
     if (votedOfferIdRef.current === offer.id) return
 
     // SEC-01: required on the wire — same successJoin/localStorage pattern as
