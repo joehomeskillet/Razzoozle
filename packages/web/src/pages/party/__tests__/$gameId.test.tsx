@@ -343,24 +343,6 @@ describe("PlayerGamePage power-up-vote mount gating (FLB-T5)", () => {
     expect(valid).toContain('data-selection-option="acid_rain"')
   })
 
-  it("mounts TargetTeamVote even during non-gameplay phases when targetVoteSelection is present (FLB-1372 regression)", () => {
-    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
-    playerStore.flowerBattlePowerup = {
-      offer: null,
-      selection: { offerId: "o1", optionId: "acid_rain", selectedAtServerMs: 1 },
-    }
-    // Use a non-gameplay status: SHOW_START (pre-gameplay)
-    setGameStatus(STATUS.SHOW_START, { time: 5, subject: "Quiz" })
-
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    // Verify we're NOT in gameplay phase
-    expect(html).toContain('data-testid="state-SHOW_START"')
-    // But TargetTeamVote SHOULD mount because selection exists
-    expect(html).toContain('data-testid="target-team-vote"')
-    expect(html).toContain('data-selection-option="acid_rain"')
-  })
-
   it("leaves hidePlayerTopbar wired to flowerBattleGameplay unchanged by the vote-wiring addition", () => {
     playerStore.flowerBattlePlayerStatus = makeFlowerStatus()
     setGameStatus(STATUS.SELECT_ANSWER)
@@ -513,5 +495,151 @@ describe("PlayerGamePage FlowerBattlePlayerStatus HUD mount (v3-hudmount)", () =
     } finally {
       vi.mocked(useEvent).mockReset()
     }
+  })
+})
+
+describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
+  beforeEach(() => {
+    playerStore.status = null
+    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
+    playerStore.flowerBattlePowerup = { offer: null, selection: null }
+    playerStore.player = { username: "Ada", points: 0 }
+    playerStore.receiveFlowerBattlePowerupOffered.mockClear()
+    playerStore.receiveFlowerBattlePowerupSelected.mockClear()
+    playerStore.receiveFlowerBattlePowerupApplied.mockClear()
+    playerStore.clearFlowerBattlePlayerStatus.mockClear()
+    setGameStatus(STATUS.SELECT_ANSWER)
+    renderToStaticMarkup(<PlayerGamePage />)
+  })
+
+  it("POWERUP_OFFERED forwards the payload and the route gameId", () => {
+    const payload = {
+      gameId: "game-a",
+      teamId: "blue",
+      offer: { id: "offer-1", offerType: "fertilizer,sunbeam,acid_rain", expiresAt: 1000 },
+    }
+    handlerFor(EVENTS.FLOWER_BATTLE.POWERUP_OFFERED)(payload)
+
+    expect(playerStore.receiveFlowerBattlePowerupOffered).toHaveBeenCalledExactlyOnceWith(
+      payload,
+      "game-a",
+    )
+  })
+
+  it("POWERUP_SELECTED forwards the payload, route gameId, and derived anchors from the open offer", () => {
+    playerStore.flowerBattlePowerup = {
+      offer: { id: "offer-9", offerType: "fertilizer,sunbeam,acid_rain", expiresAt: 1000 },
+      selection: null,
+    }
+    const payload = {
+      gameId: "game-a",
+      teamId: "blue",
+      offerId: "offer-9",
+      optionIndex: 2,
+      optionId: "acid_rain",
+    }
+    handlerFor(EVENTS.FLOWER_BATTLE.POWERUP_SELECTED)(payload)
+
+    expect(playerStore.receiveFlowerBattlePowerupSelected).toHaveBeenCalledExactlyOnceWith(
+      payload,
+      "game-a",
+      {
+        fallbackOfferId: "offer-9",
+        localSelectedAtServerMs: expect.any(Number),
+      },
+    )
+  })
+
+  it("POWERUP_SELECTED falls back to a null anchor offer id when no offer is open", () => {
+    playerStore.flowerBattlePowerup = { offer: null, selection: null }
+    const payload = {
+      gameId: "game-a",
+      teamId: "blue",
+      offerId: "offer-9",
+      optionIndex: 2,
+      optionId: "acid_rain",
+    }
+    handlerFor(EVENTS.FLOWER_BATTLE.POWERUP_SELECTED)(payload)
+
+    expect(playerStore.receiveFlowerBattlePowerupSelected).toHaveBeenCalledExactlyOnceWith(
+      payload,
+      "game-a",
+      { fallbackOfferId: null, localSelectedAtServerMs: expect.any(Number) },
+    )
+  })
+
+  it("POWERUP_APPLIED forwards the payload and the route gameId", () => {
+    const payload = {
+      gameId: "game-a",
+      sourceTeamId: "blue",
+      optionId: "acid_rain",
+      applied: {},
+    }
+    handlerFor(EVENTS.FLOWER_BATTLE.POWERUP_APPLIED)(payload)
+
+    expect(playerStore.receiveFlowerBattlePowerupApplied).toHaveBeenCalledExactlyOnceWith(
+      payload,
+      "game-a",
+    )
+  })
+
+  it("GAME_COMPLETED clears the Flower status and force-clears any lingering powerup vote", () => {
+    handlerFor(EVENTS.FLOWER_BATTLE.GAME_COMPLETED)({ gameId: "game-a" })
+
+    expect(playerStore.clearFlowerBattlePlayerStatus).toHaveBeenCalledOnce()
+    expect(playerStore.receiveFlowerBattlePowerupApplied).toHaveBeenCalledExactlyOnceWith(
+      { gameId: "game-a" },
+      "game-a",
+    )
+  })
+
+  it("SHOW_QUESTION force-clears a lingering powerup vote even without a prior close event (owner bug regression)", () => {
+    playerStore.flowerBattlePowerup = {
+      offer: null,
+      selection: { offerId: "offer-9", optionId: "acid_rain", selectedAtServerMs: 1000 },
+    }
+
+    handlerFor(EVENTS.GAME.STATUS)({ name: STATUS.SHOW_QUESTION, data: {} })
+
+    expect(playerStore.receiveFlowerBattlePowerupApplied).toHaveBeenCalledExactlyOnceWith(
+      { gameId: "game-a" },
+      "game-a",
+    )
+  })
+
+  it("SNAPSHOT ignores empty/short team payloads without throwing", () => {
+    expect(() => handlerFor(EVENTS.FLOWER_BATTLE.SNAPSHOT)({})).not.toThrow()
+    expect(() =>
+      handlerFor(EVENTS.FLOWER_BATTLE.SNAPSHOT)({ teams: [] }),
+    ).not.toThrow()
+  })
+
+  it("SNAPSHOT accepts a populated team payload without throwing", () => {
+    expect(() =>
+      handlerFor(EVENTS.FLOWER_BATTLE.SNAPSHOT)({
+        teams: [
+          { name: "blue", effects: [{ kind: "sunbeam" }], previousAttackerTeamId: undefined },
+          { name: "red", effects: [], previousAttackerTeamId: "blue" },
+        ],
+      }),
+    ).not.toThrow()
+  })
+
+  it("mounts TargetTeamVote even during non-gameplay phases when targetVoteSelection is present (FLB-1372 regression)", () => {
+    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
+    playerStore.flowerBattlePowerup = {
+      offer: null,
+      selection: { offerId: "o1", optionId: "acid_rain", selectedAtServerMs: 1 },
+    }
+    // Use a non-gameplay status: SHOW_START (pre-gameplay)
+    setGameStatus(STATUS.SHOW_START, { time: 5, subject: "Quiz" })
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    // Verify we're NOT in gameplay phase
+    expect(html).toContain('data-testid="state-SHOW_START"')
+    // But TargetTeamVote SHOULD mount because selection exists
+    expect(html).toContain('data-testid="target-team-vote"')
+    expect(html).toContain('data-selection-option="acid_rain"')
   })
 })
