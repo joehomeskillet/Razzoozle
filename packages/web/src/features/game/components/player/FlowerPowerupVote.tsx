@@ -282,13 +282,21 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
   }
 
   const handleSubmit = () => {
+    console.warn(
+      `[FlowerPowerupVote.handleSubmit] entered: selected=${selected}, offer=${offer.id}, voted=${votedOfferIdRef.current}`,
+    )
     if (!selected || cardsDisabled || !gameId) {
       console.warn(
         `[FlowerPowerupVote.handleSubmit] Guard rejected submission: selected=${!!selected}, cardsDisabled=${cardsDisabled} (locked=${locked}, expired=${expired}), gameId=${gameId}`
       )
       return
     }
-    if (votedOfferIdRef.current === offer.id) return
+    if (votedOfferIdRef.current === offer.id) {
+      console.warn(
+        `[FlowerPowerupVote.handleSubmit] Doppel-Submit unterdrückt für offer=${offer.id}`,
+      )
+      return
+    }
 
     // SEC-01: required on the wire — same successJoin/localStorage pattern as
     // Answers.tsx. No token → no doomed emit, cards stay unlocked.
