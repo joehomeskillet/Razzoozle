@@ -210,7 +210,10 @@ test.describe("Vote Expired Diagnosis (WP-VOTE-EXPIRED)", () => {
         // Click sequence
         console.log("\n[CLICK-SEQ] Starting vote sequence...")
 
-        const firstOption = player1.getByTestId("flb-powerup-option-double_plants")
+        // Optionen sind pro game_id geseedet (offer_seed) — nie hartkodieren.
+        const firstOption = player1
+          .getByTestId(/^flb-powerup-option-/)
+          .first()
         const optionDisabled = await firstOption.isDisabled()
 
         if (!optionDisabled) {
