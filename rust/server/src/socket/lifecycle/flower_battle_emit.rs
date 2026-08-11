@@ -11,7 +11,7 @@ use razzoozle_protocol::experience::{
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::Player;
 use socketioxide::SocketIo;
-use tracing::error;
+use tracing::{error, info};
 
 /// Reserve the next per-game revision while the caller holds the game mutex.
 ///
@@ -192,6 +192,10 @@ pub fn emit_powerup_selected(
     option_id: &str,
     selected_at_server_ms: i64,
 ) {
+    info!(
+        "FLB emit_powerup_selected: gameId={} team={} offer_id={} option_index={} option_id={}",
+        game_id, team_id, offer_id, option_index, option_id
+    );
     let payload = PowerupSelected {
         game_id: game_id.to_string(),
         team_id: team_id.to_string(),
@@ -228,6 +232,10 @@ pub fn emit_powerup_applied(
         ),
         AppliedEffect::RestoredIdempotent => (None, PowerupAppliedResult::RestoredIdempotent),
     };
+    info!(
+        "FLB emit_powerup_applied: gameId={} team={} option_id={} target={:?} result={:?}",
+        game_id, team_id, option_id, target_team_id, applied
+    );
     let payload = PowerupApplied {
         game_id: game_id.to_string(),
         source_team_id: team_id.to_string(),
