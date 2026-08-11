@@ -283,7 +283,20 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
     // SEC-01: required on the wire — same successJoin/localStorage pattern as
     // Answers.tsx. No token → no doomed emit, cards stay unlocked.
     const playerToken = localStorage.getItem(`player_token:${gameId}`)
-    if (!playerToken) return
+    if (!playerToken) {
+      console.warn(
+        `[FlowerPowerupVote] Missing playerToken for gameId="${gameId}". ` +
+          `Checked key="player_token:${gameId}". ` +
+          `Available localStorage keys: ${Object.keys(localStorage).join(", ")}`,
+      )
+      setLocked(true)
+      setStatusMessage(
+        t("game:flowerBattle.powerupVote.status.error", {
+          defaultValue: "Verbindungsfehler — bitte neuladen",
+        }),
+      )
+      return
+    }
 
     votedOfferIdRef.current = offer.id
     setLocked(true)
