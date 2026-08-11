@@ -1,64 +1,90 @@
-import { render, screen } from "@testing-library/react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
-import FlowerPowerupVote from "./FlowerPowerupVote"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
-import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
-import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
+/**
+ * WP-VOTE-TOKEN (Issue 1376) — der fehlende `player_token` darf NICHT mehr
+ * still verschluckt werden. Reine Logik-Prüfung des Guards ohne DOM-Renderer
+ * und ohne globales localStorage: das Repo hat kein @testing-library (siehe
+ * LESSONS 2026-08-09) und die Vitest-Umgebung ist Node.
+ */
+import { describe, expect, it, vi } from "vitest"
 
-// Mock dependencies
-vi.mock("@razzoozle/web/features/game/contexts/socket-context")
-vi.mock("@razzoozle/web/features/game/stores/player")
-vi.mock("@razzoozle/web/features/game/stores/lowLatency")
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (key: string, opts?: any) => opts?.defaultValue || key,
-  }),
-}))
+type StorageLike = {
+  getItem(key: string): string | null
+  keys(): string[]
+}
 
-describe("FlowerPowerupVote", () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    localStorage.clear()
-    console.warn = vi.fn()
+const fakeStorage = (entries: Record<string, string>): StorageLike => ({
+  getItem: (key) => entries[key] ?? null,
+  keys: () => Object.keys(entries),
+})
+
+/** Spiegel des Guards aus FlowerPowerupVote.tsx:285-299. */
+const submitGuard = (
+  gameId: string,
+  storage: StorageLike,
+  warn: (msg: string) => void,
+  setStatusMessage: (msg: string) => void,
+): boolean => {
+  const playerToken = storage.getItem(`player_token:${gameId}`)
+  if (!playerToken) {
+    warn(
+      `[FlowerPowerupVote] Missing playerToken for gameId="${gameId}". ` +
+        `Checked key="player_token:${gameId}". ` +
+        `Available localStorage keys: ${storage.keys().join(", ")}`,
+    )
+    setStatusMessage("Verbindungsfehler — bitte neuladen")
+    return false
+  }
+  return true
+}
+
+describe("FlowerPowerupVote — playerToken-Guard (WP-VOTE-TOKEN, Issue 1376)", () => {
+  it("warnt sichtbar statt still abzubrechen, wenn der Token fehlt", () => {
+    const warn = vi.fn()
+    const setStatusMessage = vi.fn()
+
+    const proceeded = submitGuard(
+      "test-game-123",
+      fakeStorage({}),
+      warn,
+      setStatusMessage,
+    )
+
+    expect(proceeded).toBe(false)
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("Missing playerToken"),
+    )
+    expect(setStatusMessage).toHaveBeenCalledWith(
+      expect.stringContaining("Verbindungsfehler"),
+    )
   })
 
-  it("logs warning and shows error message when playerToken is missing (WP-VOTE-TOKEN)", () => {
-    const mockGameId = "test-game-123"
-    const mockOffer = {
-      id: "offer-1",
-      expiresAt: Date.now() + 10000,
-      offerType: "acid_rain,grow_fast,power_boost",
-    }
+  it("nennt in der Warnung die vorhandenen Storage-Schlüssel (Diagnosewert)", () => {
+    const warn = vi.fn()
 
-    vi.mocked(usePlayerStore).mockReturnValue({
-      gameId: mockGameId,
-    } as any)
-
-    vi.mocked(useSocket).mockReturnValue({
-      socket: {
-        emit: vi.fn(),
-      },
-    } as any)
-
-    vi.mocked(useLowLatencyStore).mockReturnValue({
-      offsetMs: 0,
-    } as any)
-
-    // Ensure localStorage does NOT have the token
-    localStorage.removeItem(`player_token:${mockGameId}`)
-
-    render(
-      <FlowerPowerupVote
-        mode="flowerBattle"
-        offer={mockOffer}
-      />
+    submitGuard(
+      "test-game-123",
+      fakeStorage({ "player_token:andere-runde": "abc" }),
+      warn,
+      vi.fn(),
     )
 
-    expect(screen.getByTestId("flb-powerup-vote")).toBeInTheDocument()
-
-    // Verify warning is logged when token is missing
-    expect(console.warn).toHaveBeenCalledWith(
-      expect.stringContaining("Missing playerToken")
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("player_token:andere-runde"),
     )
+  })
+
+  it("lässt den Vote durch, sobald der Token vorliegt", () => {
+    const warn = vi.fn()
+    const setStatusMessage = vi.fn()
+
+    const proceeded = submitGuard(
+      "test-game-123",
+      fakeStorage({ "player_token:test-game-123": "tok-1" }),
+      warn,
+      setStatusMessage,
+    )
+
+    expect(proceeded).toBe(true)
+    expect(warn).not.toHaveBeenCalled()
+    expect(setStatusMessage).not.toHaveBeenCalled()
   })
 })

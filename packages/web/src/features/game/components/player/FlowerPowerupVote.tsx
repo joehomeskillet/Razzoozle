@@ -289,7 +289,8 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
           `Checked key="player_token:${gameId}". ` +
           `Available localStorage keys: ${Object.keys(localStorage).join(", ")}`,
       )
-      setLocked(true)
+      // NICHT sperren: ohne gesendeten Vote muss der Spieler es erneut
+      // versuchen können (Bestandstest SEC-01 „stays unlocked").
       setStatusMessage(
         t("game:flowerBattle.powerupVote.status.error", {
           defaultValue: "Verbindungsfehler — bitte neuladen",
