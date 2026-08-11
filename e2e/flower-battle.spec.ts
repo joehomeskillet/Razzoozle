@@ -9,9 +9,17 @@
 // completed -> cleanup 4 contexts.
 //
 // FIX for WP-OFFER-TIMING (Issue #1358): Offer fires after Q2 with 8-second
-// timeout. E2E step 15 (original) polled AFTER Q3 answered (8+ seconds later),
+// timeout. E2E step 14 (original) polled AFTER Q3 answered (8+ seconds later),
 // causing the offer to expire. Solution: Check powerup offer immediately after
-// Q2 reveal (new step 14), before advancing to Q3.
+// Q2 reveal (step 14), before advancing to Q3.
+//
+// FIX for FLB-1372 (Issue #1372): Vote resolution occurs BEFORE the NEXT
+// question's reveal (flower_battle_votes_tick.rs → lifecycle/mod.rs:395).
+// The powerup selection is only emitted AFTER Q3-reveal, so the target vote
+// dialog cannot appear immediately after vote-submit; it appears only after
+// Q3 is answered. Spec choreography corrected: Step 14 vote-submit → Step 15
+// advance to Q3 + answer Q3 → Step 16 target-vote-dialog appears (post-reveal)
+// → Step 17 target selection + submit.
 //
 // All per-question answer helpers + host/join/setup helpers live in
 // e2e/helpers/flower-battle.ts (per the 400-LOC budget). The testid
@@ -153,25 +161,37 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         await player1.getByTestId("flb-powerup-submit").click()
       })
 
-      await test.step("15 target vote dialog appears", async () => {
+      // FLB-1372: Vote resolution occurs BEFORE the NEXT question's reveal
+      // (flower_battle_votes_tick.rs::evaluate_all_votes, called from
+      // lifecycle/mod.rs:395 inside resolve_votes_before_reveal before question
+      // reveal). So the powerup selection is only emitted AFTER Q3-reveal.
+      // The target vote dialog is mounted via (flowerBattleGameplay || targetVoteSelection),
+      // so it appears only when selection is present (post-reveal), not immediately.
+      // Step 15–16: advance to Q3 + answer Q3.
+      await test.step("15 advance to Q3 slider", async () => {
+        await advanceToLeaderboardAndNext(host, player1, "slider")
+      })
+
+      await test.step("16 Q3 slider: P1 correct, P2 wrong", async () => {
+        await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[2]], player1, player2)
+      })
+
+      // Post-reveal: target vote selection is now populated and dialog mounts.
+      await test.step("17 target vote dialog appears", async () => {
         await expect(player1.getByTestId("flb-target-vote")).toBeVisible({
           timeout: 10_000,
         })
       })
 
-      await test.step("16 target vote: pick the only other team + submit", async () => {
+      await test.step("18 target vote: pick the only other team + submit", async () => {
         const target = player1.getByTestId(/^flb-target-option-/).first()
         await expect(target).toBeVisible({ timeout: 5_000 })
         await target.click()
         await player1.getByTestId("flb-target-submit").click()
       })
 
-      await test.step("17 advance to Q3 slider", async () => {
-        await advanceToLeaderboardAndNext(host, player1, "slider")
-      })
-
-      await test.step("18 Q3 slider: P1 correct, P2 wrong", async () => {
-        await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[2]], player1, player2)
+      await test.step("19 advance to Q4", async () => {
+        await advanceToLeaderboardAndNext(host, player1, "choice")
       })
 
       await test.step("20 ein Spieler zeigt den gewählten Powerup-Effekt im Status", async () => {
@@ -217,9 +237,9 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         expect(displayText).not.toContain("Mars")
       })
 
-      await test.step("22 Q4..Q12: complete remaining scored questions", async () => {
-        // Continue with questions 4-12 (indices 3-11 in SCORED_QUESTION_INDICES)
-        for (let i = 3; i < 12; i++) {
+      await test.step("22 Q5..Q12: complete remaining scored questions", async () => {
+        // Continue with questions 5-12 (indices 4-11 in SCORED_QUESTION_INDICES)
+        for (let i = 4; i < 12; i++) {
           await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[i]], player1, player2)
           if (i < 11) {
             await advanceToLeaderboardAndNext(
