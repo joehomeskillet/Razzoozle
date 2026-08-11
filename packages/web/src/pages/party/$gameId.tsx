@@ -369,7 +369,10 @@ export const PlayerGamePage = () => {
             offer={flowerBattlePowerup?.offer}
           />
         )}
-      {flowerBattleGameplay && flowerBattlePlayerStatus && (
+      {/* FLB-1372: Target vote mountet bei Gameplay ODER vorliegender Selection
+          (nach Vote-Submit, wenn die Phase nicht mehr als Gameplay gelten kann,
+          muss der Dialog trotzdem sichtbar sein für die Ziel-Wahl). */}
+      {(flowerBattleGameplay || targetVoteSelection) && flowerBattlePlayerStatus && (
         <TargetTeamVote
           mode="flowerBattle"
           selection={targetVoteSelection}
