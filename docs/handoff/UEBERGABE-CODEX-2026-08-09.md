@@ -222,3 +222,39 @@ Merge-Ketten NIE verketten: Merge-Exit prüfen → Gates → erst dann Issue sch
 Haupt-Tree-Leaks vor dem Verwerfen IMMER gegen den Branch diffen (kann die neuere Fassung sein).
 Sichtnachweis ist bei Render-WPs nicht verhandelbar — drei Lanes meldeten DONE mit grünen Tests
 und toter/leerer Szene.
+
+---
+
+## NACHTRAG 2026-08-11 — Item-Kette repariert, Politurwelle, vier neue Regeln
+
+`main` = `5e96ae0ef`+. Alle Gates grün (tsc 0 · vitest 2727 · rust GO · tokens/hex 0).
+
+### Zwei echte Produktfehler in der Powerup-Kette (beide gefixt)
+1. **Status-Push fehlte nach Effekt-Apply** (`flower_battle_votes_tick.rs`):
+   `emit_player_statuses()` wurde nach `apply_and_emit()` nicht gerufen — Effekte
+   erreichten den Client erst mit der nächsten Frage.
+2. **`locust_swarm` verpuffte wirkungslos** (`hooks/useTargetTeamVote.ts`): Der
+   Ziel-Dialog öffnete nur bei `acid_rain`, obwohl `locust_swarm` serverseitig
+   identisch zielgerichtet ist. Fix: `TARGETED_POWERUP_IDS` + Regressionstest.
+
+### E2E-Fortschritt
+`flower-battle.spec.ts` lief zu Beginn bis Schritt 12, jetzt bis Schritt 20.
+Belegte, funktionierende Kette: Angebot → Auswahl → Zielwahl → Anwendung.
+Offen nur noch die Effekt-Chip-Anzeige (WP #1383, Hypothesen dort dokumentiert).
+
+### Politurwelle (Owner-Auftrag, Referenz Blüten-Battle)
+- **Spieler-UI angeglichen** (#1381, gemergt): Ladezustände mit Spinner, Icon
+  statt Emoji, einheitliche Pill-Anatomie; Referenzkomponente nachweislich
+  unverändert (MD5), Screenshots bei 390 px.
+- **Design-Audit** (#1382, gemergt): Fullscreen über 12 Viewports sauber, keine
+  Pageerrors. ACHTUNG: Die Animationsmessung der Lane verglich PNG-Dateigrössen
+  statt Pixeldifferenzen — Aussage „nur 1/4 Szenen animiert" ist falsch.
+- **Presenter-HUD** (#1380, LÄUFT): Erster Anlauf zurückgerollt (Syntaxschaden
+  legte alle drei Previews lahm + Fassaden-Integration ohne Aufruf). Komponente
+  liegt auf `feat/pol-hud`, codex baut Wiring und Sichtnachweis.
+
+### Neue Regeln in LESSONS-lanes.md
+- **R29** Merge-Ketten schrittweise; Leaks vor dem Verwerfen gegen den Branch diffen.
+- **R30** Testanzahl vor/nach jedem Merge vergleichen — sinkt sie, ist das ein Blocker.
+- **R31** Abwesenheit von Fehler-Logs beweist nichts, wenn der Erfolgspfad nicht loggt.
+- **R32** Vor Client-Abnahmen am Twin das ausgelieferte Bundle auf einen Marker prüfen.
