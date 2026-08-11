@@ -16,6 +16,17 @@ import {
 // the SEC-01 playerToken on the wire (TargetVotePayload).
 const TARGET_VOTE_HANDLER_LIVE = true
 
+/**
+ * Offensive Powerups, die ein gegnerisches Team als Ziel brauchen. Beide
+ * Einträge spiegeln die Server-Semantik (`rust/engine/src/flower_battle/
+ * powerups/mod.rs` — „locust_swarm mirrors acid_rain exactly"). Defensive
+ * Powerups (fertilizer, sunbeam, umbrella_shield) wirken ohne Zielwahl.
+ */
+export const TARGETED_POWERUP_IDS: readonly string[] = [
+  "acid_rain",
+  "locust_swarm",
+]
+
 // Reconstructs the remaining ms to an absolute server-clock deadline, using
 // the same monoNow() + clockOffsetMs anchor as WP #941's FlowerPowerupVote
 // (packages/web/.../player/FlowerPowerupVote.tsx) and Answers.tsx.
@@ -70,8 +81,13 @@ export function useTargetTeamVote({
     clockOffsetRef.current = clockOffsetMs
   }, [clockOffsetMs])
 
+  // Zielgerichtete (offensive) Powerups verlangen eine Team-Wahl. locust_swarm
+  // spiegelt acid_rain exakt (rust/engine/.../powerups/mod.rs:181) — fehlte hier,
+  // wodurch ein gezogenes locust_swarm ohne Ziel-Dialog verpuffte.
   const isOpen =
-    mode === "flowerBattle" && !!selection && selection.optionId === "acid_rain"
+    mode === "flowerBattle" &&
+    !!selection &&
+    TARGETED_POWERUP_IDS.includes(selection.optionId)
 
   const candidates = filterVoteCandidates(teams, ownTeamName)
 

@@ -2,6 +2,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
+import { TARGETED_POWERUP_IDS } from "../hooks/useTargetTeamVote"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { TargetTeamVote, TargetTeamChips } from "../TargetTeamVote"
@@ -184,7 +185,17 @@ describe("TargetTeamVote (Player Client, WP-FLB-17) — mode/selection gating", 
     expect(html).toBe("")
   })
 
-  it("renders nothing when the selected power-up isn't acid_rain", () => {
+  it("kennt locust_swarm als zielgerichtet — spiegelt die Server-Semantik (Issue 1379)", () => {
+    // Der Ziel-Dialog oeffnete frueher nur bei acid_rain; ein gezogenes
+    // locust_swarm verpuffte ohne Zielwahl (Server: "mirrors acid_rain exactly").
+    expect(TARGETED_POWERUP_IDS).toContain("acid_rain")
+    expect(TARGETED_POWERUP_IDS).toContain("locust_swarm")
+    expect(TARGETED_POWERUP_IDS).not.toContain("fertilizer")
+    expect(TARGETED_POWERUP_IDS).not.toContain("sunbeam")
+    expect(TARGETED_POWERUP_IDS).not.toContain("umbrella_shield")
+  })
+
+  it("renders nothing for defensive power-ups (no target needed)", () => {
     const html = renderToStaticMarkup(
       <TargetTeamVote
         mode="flowerBattle"
