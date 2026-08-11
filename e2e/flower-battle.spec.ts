@@ -89,6 +89,8 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
 
     try {
       let pin = ""
+      // Nur offensive Powerups verlangen eine Ziel-Wahl (siehe Schritt 14).
+      let expectsTargetVote = false
 
       await test.step("01 manager login", async () => {
         await managerLogin(host)
@@ -154,11 +156,21 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
           timeout: 10_000,
         })
         // Offer-Typ ist pro game_id geseedet (offer_seed) — die konkrete
-        // Option variiert pro Lauf. Erste verfügbare wählen.
-        const option = player1.getByTestId(/^flb-powerup-option-/).first()
+        // Option variiert pro Lauf. NUR offensive Powerups (acid_rain,
+        // locust_swarm) verlangen anschliessend eine Ziel-Wahl; defensive
+        // (sunbeam, umbrella_shield, fertilizer, …) wirken sofort aufs eigene
+        // Team. Darum bevorzugt ein offensives wählen, sonst das erste.
+        const offensive = player1
+          .getByTestId(/^flb-powerup-option-(acid_rain|locust_swarm)$/)
+          .first()
+        const usedOffensive = await offensive.isVisible().catch(() => false)
+        const option = usedOffensive
+          ? offensive
+          : player1.getByTestId(/^flb-powerup-option-/).first()
         await expect(option).toBeVisible({ timeout: 5_000 })
         await option.click()
         await player1.getByTestId("flb-powerup-submit").click()
+        expectsTargetVote = usedOffensive
       })
 
       // FLB-1372: Vote resolution occurs BEFORE the NEXT question's reveal
@@ -177,13 +189,22 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       })
 
       // Post-reveal: target vote selection is now populated and dialog mounts.
-      await test.step("17 target vote dialog appears", async () => {
+      await test.step("17 target vote dialog appears (nur bei offensivem Powerup)", async () => {
+        if (!expectsTargetVote) {
+          test.info().annotations.push({
+            type: "info",
+            description:
+              "Defensives Powerup gewählt — kein Ziel nötig, Schritt übersprungen.",
+          })
+          return
+        }
         await expect(player1.getByTestId("flb-target-vote")).toBeVisible({
           timeout: 10_000,
         })
       })
 
       await test.step("18 target vote: pick the only other team + submit", async () => {
+        if (!expectsTargetVote) return
         const target = player1.getByTestId(/^flb-target-option-/).first()
         await expect(target).toBeVisible({ timeout: 5_000 })
         await target.click()
