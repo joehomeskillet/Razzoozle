@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tracing::{info, warn};
 
-use super::flower_battle_emit::{emit_powerup_applied, emit_powerup_selected, is_flower_battle};
+use super::flower_battle_emit::{emit_player_statuses, emit_powerup_applied, emit_powerup_selected, is_flower_battle};
 
 /// Resolve power-up / target votes **before** reveal (L-04).
 ///
@@ -49,6 +49,7 @@ fn evaluate_all_votes(
 ) -> bool {
     let team_ids: Vec<String> = game.flower_battle_votes.keys().cloned().collect();
     let mut opened_target = false;
+    let mut effects_applied = false;
 
     for team_id in team_ids {
         let Some(vote) = game.flower_battle_votes.get_mut(&team_id) else {
@@ -128,6 +129,7 @@ fn evaluate_all_votes(
                 } else {
                     if let Some(offered) = option_to_offered(&option_id, None) {
                         apply_and_emit(io, game, game_id, &team_id, offered, &option_id);
+                        effects_applied = true;
                     }
                     vote_closed = true;
                 }
@@ -140,6 +142,7 @@ fn evaluate_all_votes(
                 );
                 if let Some(offered) = option_to_offered(OPTION_ACID_RAIN, Some(target.as_str())) {
                     apply_and_emit(io, game, game_id, &attacker, offered, OPTION_ACID_RAIN);
+                    effects_applied = true;
                     record_attack(
                         &mut game.flower_battle_previous_attacker,
                         &target,
@@ -171,6 +174,13 @@ fn evaluate_all_votes(
             game.flower_battle_votes.remove(&team_id);
         }
     }
+
+    // WP-EFFECT-VISIBLE: Emit player statuses after applying effects so
+    // clients see the new active_effects immediately (not after next reveal).
+    if effects_applied {
+        emit_player_statuses(io, game_id, game);
+    }
+
     opened_target
 }
 
