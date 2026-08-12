@@ -95,6 +95,12 @@ import {
   type PowerupEffectKind,
   type PowerupEffectPalette,
 } from "./PowerupEffectController"
+import {
+  buildEventBannerController,
+  resolveEventBannerPalette,
+  type EventBannerController,
+  type EventBannerPalette,
+} from "./eventBanner"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
 import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
@@ -102,6 +108,25 @@ import {
   PresenterHud,
   createGardenHudEntries,
 } from "../../_core/presenter-hud"
+
+/**
+ * Default German banner labels for the three status power-ups (WP-11).
+ * Mirrors `flowerPowerupEffects.banner.*` locale keys; GardenScene is
+ * non-React so it cannot call useTranslation — host strings stay DE defaults.
+ */
+const POWERUP_BANNER_LABELS: Record<PowerupEffectKind, string> = {
+  acid_rain: "Saurer Regen",
+  sunbeam: "Sonnenstrahl",
+  umbrella_shield: "Schirm",
+}
+
+/** Vitest / non-DOM fallback when resolveEventBannerPalette throws. */
+const EVENT_BANNER_TEST_PALETTE: EventBannerPalette = {
+  bubbleFill: 0xfaf6e8,
+  bubbleOutline: 0xb0b0b0,
+  bubbleText: 0x222222,
+  bubbleAccent: 0xffd54a,
+}
 
 /**
  * Hand-mirrored from rust/protocol/bindings/FlowerBattleWeatherKind.ts.
@@ -621,6 +646,8 @@ export function createGardenScene(
     for (const fx of powerupEffects) {
       fx.update(deltaMs)
     }
+    // WP-11: event-banner queue/timeline rides the same clamped delta.
+    eventBanner.tick(deltaMs)
     // Drive per-plant stage transitions (SkeletonPlantView only; no-op otherwise).
     for (const plant of plants) {
       if (plant instanceof SkeletonPlantView) {
@@ -663,6 +690,30 @@ export function createGardenScene(
   // `team.effects[]` the same way locust_swarm fires attack/release.
   const powerupEffects: GardenPowerupEffectController[] = []
   const powerupActive: Array<Record<PowerupEffectKind, boolean>> = []
+  // WP-11: single scene-wide event-banner (queue + 3 s hold) on
+  // `layers.eventBanner`. Pushed in parallel with powerupEffects.spawn on
+  // edge-trigger; lifecycle mirrors growth-puff create/tick/destroy.
+  let eventBannerPalette: EventBannerPalette
+  try {
+    eventBannerPalette = resolveEventBannerPalette(resolveColor)
+  } catch (err) {
+    if (
+      err instanceof ThemeTokenColorError ||
+      (err as { code?: string }).code === THEME_TOKEN_COLOR_ERROR
+    ) {
+      eventBannerPalette = EVENT_BANNER_TEST_PALETTE
+    } else {
+      throw err
+    }
+  }
+  const eventBanner: EventBannerController = buildEventBannerController({
+    palette: eventBannerPalette,
+    onAdvance: () => {},
+    prefersReducedMotion,
+  })
+  // Distinguish the mounted controller root from the empty layer anchor.
+  eventBanner.container.label = "event-banner-layer"
+  layers.eventBanner?.addChild(eventBanner.container)
   const teamNames: string[] = []
   // FB-HUD4: per-plot Pixi team HUD (pill + meters) is gone. Per-team cards
   // live under each plant in the DOM (PlantTeamCard). The canvas
@@ -1146,16 +1197,26 @@ export function createGardenScene(
         // WP-3 power-up bursts: edge-trigger spawn() only when a tracked
         // kind newly appears in team.effects[] (never on every snapshot).
         // Off-transitions do not re-fire — the one-shot lifetime handles fade.
+        // WP-11: also push a text moment onto the scene event-banner queue.
         const prevPower = powerupActive[i] ?? emptyPowerupActive()
         const nextEffects = team?.effects ?? []
+        const teamLabel = team?.name ?? teamNames[i] ?? ""
         for (const kind of POWERUP_EFFECT_KINDS) {
           const nextOn = nextEffects.includes(kind)
           if (anchor && nextOn && !prevPower[kind]) {
             powerupEffects[i]?.spawn(kind, anchor.x, anchor.y)
+            eventBanner.push({
+              id: `${teamLabel}-${kind}`,
+              priority: 10,
+              teamName: teamLabel,
+              powerupName: POWERUP_BANNER_LABELS[kind],
+              accentColor: teamTints[i] ?? palette.plantPetal,
+              kind,
+            })
           }
           prevPower[kind] = nextOn
         }
-        
+
         // Fallback (R4 chain visibility): if effects array is non-empty but edge
         // detection may have missed the transition, explicitly activate any effect
         // that's currently active but not yet in prevPower (handles init races).
@@ -1165,6 +1226,14 @@ export function createGardenScene(
               const kind = effect as PowerupEffectKind
               if (!prevPower[kind]) {
                 powerupEffects[i].spawn(kind, anchor.x, anchor.y)
+                eventBanner.push({
+                  id: `${teamLabel}-${kind}`,
+                  priority: 10,
+                  teamName: teamLabel,
+                  powerupName: POWERUP_BANNER_LABELS[kind],
+                  accentColor: teamTints[i] ?? palette.plantPetal,
+                  kind,
+                })
                 prevPower[kind] = true
               }
             }
@@ -1283,6 +1352,8 @@ export function createGardenScene(
       }
       powerupEffects.length = 0
       powerupActive.length = 0
+      // WP-11: drop banner queue + hide before the layer is swept by root.destroy.
+      eventBanner.clear()
       for (const plant of plants) {
         plant.destroy()
       }

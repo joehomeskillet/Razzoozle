@@ -543,6 +543,11 @@
       "acidRain": "☁ 下次生长 −1",
       "sunbeam": "☀ 下次生长 +1",
       "fertilizer": "🌱 肥料"
+    },
+    "banner": {
+      "acidRain": "酸雨",
+      "sunbeam": "阳光",
+      "umbrellaShield": "雨伞"
     }
   },
   "pyramidPlayerStatus": {
