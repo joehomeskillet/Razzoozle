@@ -89,8 +89,22 @@ const SCORED_QUESTION_INDICES = [0, 1, 2, 4, 5, 6, 7, 8, 9, 13, 14, 15]
 const PLAYER1 = "FlbP1"
 const PLAYER2 = "FlbP2"
 
-// Issue 1383: fertilizer is not a status (instant apply, not in activeEffects).
-// Status types go into activeEffects; non-status types trigger powerupApplied event.
+// Issue 1383: Powerup types are split into two categories based on how the
+// engine resolves them.
+//
+// Status powerups (acid_rain, locust_swarm, sunbeam, umbrella_shield) are
+// stateful effects: they are applied in resolve_votes_before_reveal (the
+// backend engine.rs module), which runs BEFORE the next question's reveal.
+// These effects appear in the playerStatus payload's activeEffects array and
+// are consumed immediately in apply_question_growth (during base growth
+// calculation). Test step 20 polls playerStatus frames for the activeEffects
+// payload to verify effect delivery.
+//
+// Non-status powerups (fertilizer) are instant/one-shot effects: they do not
+// enter activeEffects because they have no duration. Instead, the backend
+// emits a separate powerupApplied event frame to signal completion. Test
+// step 20 branches on powerup type: for non-status, poll powerupApplied
+// event frames instead of playerStatus.activeEffects.
 const STATUS_POWERUP_TYPES = ["acid_rain", "locust_swarm", "sunbeam", "umbrella_shield"]
 const NON_STATUS_POWERUP_TYPES = ["fertilizer"]
 
@@ -150,24 +164,32 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       p2: [] as any[],
     }
 
-    // socket.io frames carry an engine.io numeric prefix ("42[...]"), so the
-    // raw payload is NOT valid JSON — strip to the first "[" and parse the
-    // wire tuple ["game:flowerBattle:playerStatus", payload] (verified via
-    // orchestrator wire dump, Issue 1383).
-    const sniffPlayerStatus = (page: Page, sink: any[]) => {
+    // Socket.io WebSocket frame sniffer factory (Issue 1383).
+    // Socket.io frames carry an engine.io numeric prefix ("42[...]"), so raw
+    // payloads are NOT valid JSON. The factory strips to the first "[" and
+    // parses the wire tuple [eventName, payload]. Handles both framereceived
+    // (server→client messages) and framesent (client→server messages).
+    //
+    // Usage:
+    //   const frames = [] as any[]
+    //   createSocketEventSniffer(page, "game:flowerBattle:playerStatus", frames, "received")
+    //   createSocketEventSniffer(page, "player:flowerBattle:submitPowerupVote", frames, "sent")
+    const createSocketEventSniffer = (
+      page: Page,
+      eventName: string,
+      sink: any[],
+      direction: "received" | "sent",
+    ) => {
       page.on("websocket", (ws) => {
-        ws.on("framereceived", (frame) => {
+        const event = direction === "received" ? "framereceived" : "framesent"
+        ws.on(event, (frame) => {
           const raw = frame.payload.toString()
-          if (!raw.includes("game:flowerBattle:playerStatus")) return
+          if (!raw.includes(eventName)) return
           const start = raw.indexOf("[")
           if (start < 0) return
           try {
             const tuple = JSON.parse(raw.slice(start))
-            if (
-              Array.isArray(tuple) &&
-              tuple[0] === "game:flowerBattle:playerStatus" &&
-              tuple[1]
-            ) {
+            if (Array.isArray(tuple) && tuple[0] === eventName && tuple[1]) {
               sink.push(tuple[1])
             }
           } catch {
@@ -177,29 +199,14 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       })
     }
 
-    // Issue 1383: Sniffer for game:flowerBattle:powerupApplied frames (non-status powerups).
-    const sniffPowerupApplied = (page: Page, sink: any[]) => {
-      page.on("websocket", (ws) => {
-        ws.on("framereceived", (frame) => {
-          const raw = frame.payload.toString()
-          if (!raw.includes("game:flowerBattle:powerupApplied")) return
-          const start = raw.indexOf("[")
-          if (start < 0) return
-          try {
-            const tuple = JSON.parse(raw.slice(start))
-            if (
-              Array.isArray(tuple) &&
-              tuple[0] === "game:flowerBattle:powerupApplied" &&
-              tuple[1]
-            ) {
-              sink.push(tuple[1])
-            }
-          } catch {
-            // Non-JSON frame, ignore
-          }
-        })
-      })
-    }
+    // socket.io frames carry an engine.io numeric prefix ("42[...]"), so the
+    // raw payload is NOT valid JSON — strip to the first "[" and parse the
+    // wire tuple ["game:flowerBattle:playerStatus", payload] (verified via
+    // orchestrator wire dump, Issue 1383).
+    createSocketEventSniffer(player1, "game:flowerBattle:playerStatus", playerStatusFrames.p1, "received")
+    createSocketEventSniffer(player2, "game:flowerBattle:playerStatus", playerStatusFrames.p2, "received")
+    createSocketEventSniffer(player1, "game:flowerBattle:powerupApplied", powerupAppliedFrames.p1, "received")
+    createSocketEventSniffer(player2, "game:flowerBattle:powerupApplied", powerupAppliedFrames.p2, "received")
 
     // WP-13: Sniffer for client-sent submitPowerupVote frames (framesent, not framereceived).
     // Helps diagnose if vote frame was dropped before reaching server (Issue B).
@@ -209,35 +216,8 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
     }
 
     // Capture frames sent by client to server (framesent event on websocket).
-    const sniffPowerupVoteSent = (page: Page, sink: any[]) => {
-      page.on("websocket", (ws) => {
-        ws.on("framesent", (frame) => {
-          const raw = frame.payload.toString()
-          if (!raw.includes("player:flowerBattle:submitPowerupVote")) return
-          const start = raw.indexOf("[")
-          if (start < 0) return
-          try {
-            const tuple = JSON.parse(raw.slice(start))
-            if (
-              Array.isArray(tuple) &&
-              tuple[0] === "player:flowerBattle:submitPowerupVote" &&
-              tuple[1]
-            ) {
-              sink.push(tuple[1])
-            }
-          } catch {
-            // Non-JSON frame, ignore
-          }
-        })
-      })
-    }
-
-    sniffPlayerStatus(player1, playerStatusFrames.p1)
-    sniffPlayerStatus(player2, playerStatusFrames.p2)
-    sniffPowerupApplied(player1, powerupAppliedFrames.p1)
-    sniffPowerupApplied(player2, powerupAppliedFrames.p2)
-    sniffPowerupVoteSent(player1, powerupVoteSentFrames.p1)
-    sniffPowerupVoteSent(player2, powerupVoteSentFrames.p2)
+    createSocketEventSniffer(player1, "player:flowerBattle:submitPowerupVote", powerupVoteSentFrames.p1, "sent")
+    createSocketEventSniffer(player2, "player:flowerBattle:submitPowerupVote", powerupVoteSentFrames.p2, "sent")
 
     try {
       let pin = ""
