@@ -173,8 +173,32 @@ export function useTargetTeamVote({
   }
 
   const submit = () => {
-    if (!selectedTeam || chipsDisabled || !selection || !gameId) return
-    if (votedOfferIdRef.current === selection.offerId) return
+    // R31: Log every early return to diagnose silent drops (Issue #1388).
+    // Validate conditions in order, separating each guard.
+    if (!selectedTeam) {
+      console.warn("[TargetTeamVote] Submit blocked: no team selected")
+      return
+    }
+
+    if (chipsDisabled) {
+      console.warn("[TargetTeamVote] Submit blocked: vote window expired or locked")
+      return
+    }
+
+    if (!selection) {
+      console.warn("[TargetTeamVote] Submit blocked: no powerup selection available")
+      return
+    }
+
+    if (!gameId) {
+      console.warn("[TargetTeamVote] Submit blocked: gameId not yet loaded from store (early mount)")
+      return
+    }
+
+    if (votedOfferIdRef.current === selection.offerId) {
+      console.warn("[TargetTeamVote] Submit blocked: exactly-once guard (offer already voted)")
+      return
+    }
 
     // SEC-01: required on the wire — same successJoin/localStorage pattern as
     // Answers.tsx. No token → no doomed emit, chips stay unlocked.
@@ -183,6 +207,7 @@ export function useTargetTeamVote({
       // Same visible error copy as FlowerPowerupVote's handleSubmit — control
       // types share one error-message location (statusMessage, sr-only live
       // region), not one silent no-op and one spoken error.
+      console.warn("[TargetTeamVote] Submit blocked: player token not found in localStorage")
       setStatusMessage(
         t("game:flowerBattle.targetVote.status.error", {
           defaultValue: "Verbindungsfehler — bitte neuladen",
@@ -191,6 +216,8 @@ export function useTargetTeamVote({
       return
     }
 
+    // All validations passed — mark as voted immediately to guard against
+    // double-submit (exactly-once requirement).
     votedOfferIdRef.current = selection.offerId
     setLocked(true)
     setStatusMessage(t("game:flowerBattle.targetVote.status.submitted"))
@@ -198,6 +225,10 @@ export function useTargetTeamVote({
     if (TARGET_VOTE_HANDLER_LIVE) {
       // Flat { gameId, targetTeamId, playerToken } — TargetVotePayload; the
       // server re-derives the attacker team from the socket's own player.
+      console.debug("[TargetTeamVote] Emitting SUBMIT_POWERUP_TARGET_VOTE", {
+        gameId,
+        targetTeamId: selectedTeam,
+      })
       socket.emit(EVENTS.FLOWER_BATTLE.SUBMIT_POWERUP_TARGET_VOTE, {
         gameId,
         targetTeamId: selectedTeam,
