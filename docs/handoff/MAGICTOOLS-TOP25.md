@@ -74,3 +74,27 @@ OGMO, Sprite Fusion): Szenen sind prozedural. Pixel Composer: Desktop-Export-Wor
 passt nicht zum prozeduralen Pixi-VFX. Texture-Packer-Klasse: lohnt erst ab deutlich
 mehr Sprites. StickyPNG: Lizenzlage unklar — für ein Klassenzimmer-Produkt tabu.
 SnowB: kein Bitmap-Font-Bedarf.
+
+## Lupenblick Engines & Frameworks (Owner-Nachträge 2026-08-12)
+
+Messlatte: Razzoozle IST eine fertige PixiJS-v8-App mit Controller-Pattern —
+ein Kandidat muss ein heute offenes Problem lösen, nicht die Engine ersetzen.
+
+| Kandidat | Wartung | Verdict |
+|---|---|---|
+| ecs-lib (nidorx) | tot (0.8.0-pre, 04/2022, 14 offene PRs) | aussortiert — als Dependency ungeeignet; Controller-Pattern ist bereits ein implizites Mini-ECS. Bei echtem ECS-Bedarf (interagierende Motive, >~500 Entities/Szene, vierte Szene): bitecs oder miniplex |
+| jngl (jhasse) | aktiv, aber C++ | aussortiert — falsche Sprache für beide Stack-Seiten |
+| p2.js (schteppe) | tot (Kern ~2016) | aussortiert — in jedem Szenario zweite Wahl hinter planck |
+| planck.js (piqnt) | gesund (v1.5.0, 04/2026, MIT) | kein heutiges Problem — Wiedervorlage nur bei echtem Physik-Gameplay |
+| PlayCanvas | sehr aktiv | aussortiert — Alternativ-Engine, ersetzt Pixi statt es zu ergänzen |
+| Stage.js (piqnt) | gepflegt | aussortiert — Pixi-Konkurrenz mit kleinerem Feature-Set, Rückschritt |
+| polymatic (piqnt) | v0.1.0, 11 Stars | als Dependency aussortiert (Ein-Autor-Frühphase); Middleware-/Kompositions-Konzept als Lektüre merken |
+| GREE LWF | Flash-Ära, faktisch tot | aussortiert — SWF-Workflow ohne Assets/Designer-Kette |
+
+Physik-Zusatzfrage geprüft und verneint: Der einzige Ort mit sichtbarem
+Potenzial (acid_rain-Tropfen mit Aufprall/Splash) braucht keinen Solver —
+Fall + Boden-Y + Splash-Spawn sind ~20 Zeilen Pseudo-Gravity im bestehenden
+PowerupEffectController. Kletterer-Bounce ist Easing (Server-Zustand),
+Tiefsee-Blasen sind abgenommenes Ambient. Ein Solver kostete >100 KB Bundle
+plus Welt-Sync-Komplexität ohne sichtbaren Gewinn. Falls je echte
+Objekt-Interaktion ins Gameplay kommt: planck, nicht p2.
