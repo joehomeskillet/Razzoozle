@@ -13,7 +13,7 @@ use std::hash::Hash;
 
 use crate::team_vote::resolve_majority;
 
-use super::powerups::{is_positive_option, OPTION_ACID_RAIN, OPTION_FERTILIZER};
+use super::powerups::{is_positive_option, OPTION_ACID_RAIN, OPTION_FERTILIZER, OPTION_LOCUST_SWARM};
 
 // ---------------------------------------------------------------------------
 // Timeouts (ms) — evaluated by lifecycle tick, not local timers
@@ -54,6 +54,8 @@ pub struct VoteState {
     pub attacker_team_id: TeamId,
     /// For target validation: map of team_id → last team that attacked them.
     pub previous_attacker_by_team: HashMap<TeamId, Option<TeamId>>,
+    /// Pending option_id (set when target vote is opened for acid_rain/locust_swarm).
+    pending_option_id: Option<String>,
     evaluated: bool,
     cached_result: Option<VotingResult>,
 }
@@ -73,8 +75,8 @@ pub enum VotingResult {
         option_index: usize,
         option_id: String,
     },
-    /// Target team resolved for acid_rain.
-    TargetSelected { team_id: TeamId },
+    /// Target team resolved (for acid_rain or locust_swarm).
+    TargetSelected { team_id: TeamId, option_id: String },
     /// acid_rain won option vote / was pending apply, but no valid target.
     /// Callers emit the selection event; must NOT apply acid_rain.
     AcidRainSkippedNoTarget,
@@ -241,6 +243,7 @@ impl VoteState {
             candidates: option_ids,
             attacker_team_id: attacker_team_id.into(),
             previous_attacker_by_team: HashMap::new(),
+            pending_option_id: None,
             evaluated: false,
             cached_result: None,
         }
@@ -253,6 +256,7 @@ impl VoteState {
         candidate_teams: Vec<TeamId>,
         attacker_team_id: impl Into<TeamId>,
         previous_attacker_by_team: HashMap<TeamId, Option<TeamId>>,
+        pending_option_id: impl Into<String>,
     ) -> Self {
         Self {
             kind: VoteKind::Target,
@@ -262,6 +266,7 @@ impl VoteState {
             candidates: candidate_teams,
             attacker_team_id: attacker_team_id.into(),
             previous_attacker_by_team,
+            pending_option_id: Some(pending_option_id.into()),
             evaluated: false,
             cached_result: None,
         }
@@ -415,7 +420,7 @@ impl VoteState {
         }
 
         match determine_winner(&valid_candidates, &filtered, self.seed, &valid_candidates) {
-            Some(team_id) => VotingResult::TargetSelected { team_id },
+            Some(team_id) => VotingResult::TargetSelected { team_id, option_id: self.pending_option_id.clone().unwrap_or_else(|| OPTION_ACID_RAIN.to_string()) },
             None => VotingResult::AcidRainSkippedNoTarget,
         }
     }
@@ -427,7 +432,7 @@ impl VoteState {
 
 /// Whether a resolved power-up option may be applied without a target vote.
 pub fn powerup_requires_target(option_id: &str) -> bool {
-    option_id == OPTION_ACID_RAIN
+    option_id == OPTION_ACID_RAIN || option_id == OPTION_LOCUST_SWARM
 }
 
 /// Defensive gate: never apply acid_rain without an explicit target team id.

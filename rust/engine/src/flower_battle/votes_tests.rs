@@ -1,7 +1,7 @@
 //! Hard (non-mirrored) tests for FlowerBattle power-up voting (WP #931).
 
 use super::*;
-use crate::flower_battle::powerups::{OPTION_ACID_RAIN, OPTION_FERTILIZER, OPTION_SUNBEAM};
+use crate::flower_battle::powerups::{OPTION_ACID_RAIN, OPTION_FERTILIZER, OPTION_SUNBEAM, OPTION_LOCUST_SWARM};
 use std::collections::HashMap;
 
 fn opts_abc() -> Vec<String> {
@@ -118,7 +118,7 @@ fn self_target_block_rejects() {
     let mut prev = HashMap::new();
     prev.insert("rot".into(), None);
     prev.insert("blau".into(), None);
-    let mut state = VoteState::new_target(9_000, 1, vec!["rot".into(), "blau".into()], "rot", prev);
+    let mut state = VoteState::new_target(9_000, 1, vec!["rot".into(), "blau".into()], "rot", prev, OPTION_ACID_RAIN);
     let err = state
         .vote("p1", VoteChoice::TargetTeam("rot".into()), 0)
         .expect_err("self target");
@@ -141,7 +141,7 @@ fn repeat_target_blocked_via_previous_attacker() {
     prev.insert("blau".into(), Some("rot".into()));
     prev.insert("gelb".into(), None);
     let mut state =
-        VoteState::new_target(9_000, 1, vec!["blau".into(), "gelb".into()], "rot", prev);
+        VoteState::new_target(9_000, 1, vec!["blau".into(), "gelb".into()], "rot", prev, OPTION_ACID_RAIN);
     let err = state
         .vote("p1", VoteChoice::TargetTeam("blau".into()), 0)
         .expect_err("repeat target");
@@ -178,7 +178,7 @@ fn acid_rain_without_target_not_applied() {
     // Target phase: zero votes → AcidRainSkippedNoTarget; can_apply is false.
     let mut prev = HashMap::new();
     prev.insert("blau".into(), None);
-    let mut tgt = VoteState::new_target(2_000, 3, vec!["blau".into()], "rot", prev);
+    let mut tgt = VoteState::new_target(2_000, 3, vec!["blau".into()], "rot", prev, OPTION_ACID_RAIN);
     match tgt.evaluate_at(2_000) {
         VotingResult::AcidRainSkippedNoTarget => {
             assert!(!can_apply_acid_rain(None));
@@ -262,4 +262,70 @@ fn determine_winner_reuses_resolve_majority_clear() {
     let options = vec!["x".to_string(), "y".to_string(), "z".to_string()];
     let w = determine_winner(&options, &votes, 99, &options).unwrap();
     assert_eq!(w, "x");
+}
+
+
+// --- NEW: Regression tests for locust_swarm target-vote support (WP-1383) ---
+
+#[test]
+fn powerup_requires_target_includes_locust_swarm() {
+    use crate::flower_battle::powerups::OPTION_LOCUST_SWARM;
+    // locust_swarm must require a target, just like acid_rain
+    assert!(powerup_requires_target(OPTION_LOCUST_SWARM));
+    assert!(powerup_requires_target(OPTION_ACID_RAIN));
+    // Defensive powerups must not require a target
+    assert!(!powerup_requires_target(OPTION_FERTILIZER));
+    assert!(!powerup_requires_target(OPTION_SUNBEAM));
+}
+
+#[test]
+fn locust_swarm_target_vote_carries_option_id_to_selected() {
+    use crate::flower_battle::powerups::OPTION_LOCUST_SWARM;
+    
+    // Simulate: locust_swarm selected → target vote opens → target selected
+    let mut target_state = VoteState::new_target(
+        5_000,
+        42,
+        vec!["blau".to_string(), "gruen".to_string()],
+        "rot",
+        HashMap::new(),
+        OPTION_LOCUST_SWARM,  // This is the new parameter
+    );
+    
+    // Player votes for blau as target
+    target_state
+        .vote("player1", VoteChoice::TargetTeam("blau".into()), 0)
+        .expect("vote ok");
+    
+    // Evaluate after deadline
+    match target_state.evaluate_at(5_000) {
+        VotingResult::TargetSelected { team_id, option_id } => {
+            assert_eq!(team_id, "blau", "selected team is blau");
+            assert_eq!(option_id, OPTION_LOCUST_SWARM, "option_id is locust_swarm, not acid_rain");
+        }
+        other => panic!("expected TargetSelected, got {other:?}"),
+    }
+}
+
+#[test]
+fn locust_swarm_no_target_votes_skips_apply() {
+    use crate::flower_battle::powerups::OPTION_LOCUST_SWARM;
+    
+    // Target vote with no votes → AcidRainSkippedNoTarget (should be generic "EffectSkipped" but name is historical)
+    let mut target_state = VoteState::new_target(
+        5_000,
+        42,
+        vec!["blau".to_string()],
+        "rot",
+        HashMap::new(),
+        OPTION_LOCUST_SWARM,
+    );
+    
+    // No votes cast
+    match target_state.evaluate_at(5_000) {
+        VotingResult::AcidRainSkippedNoTarget => {
+            // Correct: no target votes means no apply
+        }
+        other => panic!("expected AcidRainSkippedNoTarget, got {other:?}"),
+    }
 }
