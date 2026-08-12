@@ -33,6 +33,14 @@
 // event frame. Steps 21 and 25 fixed: garden-battle-canvas-host (live canvas)
 // replaces phantom flower-garden-scene (fallback-only).
 //
+// FIX for Issue 1386 (WP-19): Team-mode end-screen fix. In team-mode games
+// (flower_battle with teamMode=auto), the host's end screen shows
+// TeamLeaderboard (team standings) instead of (or in addition to) the Podium.
+// The polling loop in step 23 now checks for BOTH podium AND team-leaderboard
+// visibility to detect game end in team mode. Step 25 similarly checks for
+// either component. TeamLeaderboard.tsx carries data-testid="team-leaderboard"
+// for reliable detection.
+//
 // All per-question answer helpers + host/join/setup helpers live in
 // e2e/helpers/flower-battle.ts (per the 400-LOC budget). The testid
 // contract is mirrored from answer-flow.spec.ts (verified patterns).
@@ -454,11 +462,13 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
 
       await test.step("23 Q5..Q12: complete remaining scored questions", async () => {
         // Continue with questions 5-12 (indices 4-11 in SCORED_QUESTION_INDICES).
-        // Issue 1386 / WP-14c: Race condition fix. Game may end DURING the
+        // Issue 1386 / WP-19: Team-mode end-screen fix. Game may end DURING the
         // answerOneQuestion wait (90s in waitForAnswerControl), not before.
         // Solution: Poll for BOTH conditions before calling answerOneQuestion:
         // (a) Answer control visible → ask question
-        // (b) Podium visible → game ended, break
+        // (b) Podium OR team-leaderboard visible → game ended, break
+        // In team-mode games (flower_battle with teamMode=auto), the host's
+        // end screen shows TeamLeaderboard instead of the traditional Podium.
         // Re-polls every 500ms up to 90s. Eliminates race by continuously
         // checking both until one condition is true.
         for (let i = 4; i < 12; i++) {
@@ -479,7 +489,8 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
                         ? "sequencing-item-0"
                         : "answer-btn-0"
 
-          // Race-free polling loop: check both answer control AND podium visibility
+          // Race-free polling loop: check both answer control AND end-screen visibility
+          // (podium OR team-leaderboard depending on game mode)
           let questionReady = false
           let gameEnded = false
           const pollStart = Date.now()
@@ -494,11 +505,18 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
               .catch(() => false)
             if (questionReady) break
 
-            // Check (b): Has game reached finale (podium mounted)?
-            gameEnded = await host
+            // Check (b): Has game reached finale? In team mode (flower_battle),
+            // check for EITHER podium (traditional mode) OR team-leaderboard
+            // (team-mode end screen). See Issue 1386.
+            const podiumVisible = await host
               .getByTestId("podium")
               .isVisible({ timeout: 0 })
               .catch(() => false)
+            const teamLeaderboardVisible = await host
+              .getByTestId("team-leaderboard")
+              .isVisible({ timeout: 0 })
+              .catch(() => false)
+            gameEnded = podiumVisible || teamLeaderboardVisible
             if (gameEnded) break
 
             // Wait before next poll
@@ -512,7 +530,7 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
           }
 
           if (!questionReady) {
-            // Timeout: neither answer control nor podium appeared in 90s.
+            // Timeout: neither answer control nor end-screen appeared in 90s.
             // This is a real error — fail with clear message.
             await expect(player1.getByTestId(controlId)).toBeVisible({
               timeout: 0,
@@ -540,8 +558,22 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         ).toHaveCount(0, { timeout: 15_000 })
       })
 
-      await test.step("25 final podium visible on host", async () => {
-        await expect(host.getByTestId("podium")).toBeVisible({ timeout: 30_000 })
+      await test.step("25 final end-screen visible on host (podium or team-leaderboard)", async () => {
+        // Issue 1386 (WP-19): In team-mode games (flower_battle with teamMode=auto),
+        // the host sees TeamLeaderboard (team standings) instead of the traditional
+        // Podium. Check for EITHER to support both team and traditional modes.
+        const podiumVisible = host.getByTestId("podium")
+        const teamLeaderboardVisible = host.getByTestId("team-leaderboard")
+
+        // Wait for at least one of the two end-screen variants to appear
+        await expect(podiumVisible).toBeVisible({ timeout: 30_000 }).catch(() => null)
+        const podium = await podiumVisible.isVisible({ timeout: 0 }).catch(() => false)
+        const teamLb = await teamLeaderboardVisible.isVisible({ timeout: 0 }).catch(() => false)
+
+        expect(podium || teamLb).toBe(
+          true,
+          "Host should see either podium (traditional mode) or team-leaderboard (team mode) at game end"
+        )
       })
 
       await test.step("26 host/display context state smoke: display did not blow up", async () => {
