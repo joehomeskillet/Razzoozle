@@ -11,7 +11,7 @@
  *
  * HUD overlay: DeepSeaPresenterHud mounts as an absolute overlay above the
  * canvas, rendering live fish rankings, status messages, countdown timer, and
- * answer counters (dshud-1).
+ * answer counters (dshud-1). Rank pills are hidden (Pixi HUD shows them instead).
  */
 import { useEffect, useMemo, useState } from "react"
 
@@ -35,8 +35,7 @@ import {
   type TrenchPixiEnvironment,
 } from "./attachTrenchPixiApplication"
 import type { TrenchSceneSnapshot } from "./rendering/TrenchScene"
-// DOM HUD unmounted (WP-1 blocker) — component file + tests kept; re-enable via JSX below.
-// import { DeepSeaPresenterHud } from "./DeepSeaPresenterHud"
+import { DeepSeaPresenterHud } from "./DeepSeaPresenterHud"
 
 export interface DeepSeaDisplayProps {
   data: ExperienceTransition
@@ -105,12 +104,12 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
   // WP-TIMER-1: Ticking countdown from server-local phaseStartedAtServerMs + phaseDurationMs.
   // Recalculated every 100ms so the display shows real remaining time, not static duration.
   // Respects prefers-reduced-motion by using the static fallback.
-  const prefersReducedMotion = 
-    typeof window !== "undefined" && 
+  const prefersReducedMotion =
+    typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
-  
+
   const [tickingSeconds, setTickingSeconds] = useState<number | undefined>(undefined)
-  
+
   useEffect(() => {
     // Only tick if we have a valid duration and phase start time
     if (
@@ -124,7 +123,7 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
       setTickingSeconds(undefined)
       return
     }
-    
+
     // Calculate and update remaining seconds
     const updateCountdown = () => {
       const now = Date.now()
@@ -133,13 +132,13 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
       const remainingSeconds = Math.round(remainingMs / 1000)
       setTickingSeconds(remainingSeconds)
     }
-    
+
     // Update immediately
     updateCountdown()
-    
+
     // Update every 100ms for smooth ticking
     const interval = setInterval(updateCountdown, 100)
-    
+
     return () => clearInterval(interval)
   }, [data.phaseDurationMs, data.phaseStartedAtServerMs, prefersReducedMotion])
 
@@ -221,24 +220,15 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
         collectLayoutDiagnostics={collectDeepSeaLayoutDiagnostics}
       />
 
-      {/* Presenter HUD overlay slot — DOM component unmounted (WP-1 blocker).
-          Pixi PresenterHud on layer-presenter-hud is the sole live HUD.
-          data-* keeps countdown/answerCounter payload wiring live for re-enable. */}
-      <div
-        data-testid="deep-sea-hud-overlay"
-        className="pointer-events-none absolute inset-0 z-10"
-        data-players={players.length}
-        data-countdown-seconds={countdown?.seconds}
-        data-answered={answerCounter?.answered}
-        data-total={answerCounter?.total}
-      >
-        {/* <DeepSeaPresenterHud
-          players={players}
-          countdown={countdown}
-          answerCounter={answerCounter}
-          variant="overlay"
-        /> */}
-      </div>
+      {/* Presenter HUD overlay — rank pills hidden (Pixi HUD shows them).
+          Timer and answer counter (bottom-HUD) remain visible. */}
+      <DeepSeaPresenterHud
+        players={players}
+        countdown={countdown}
+        answerCounter={answerCounter}
+        hideRankPills={true}
+        variant="overlay"
+      />
     </div>
   )
 }

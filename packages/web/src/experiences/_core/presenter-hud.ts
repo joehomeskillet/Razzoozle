@@ -3,7 +3,7 @@
  *
  * Manages a dynamic, scene-agnostic HUD strip that displays:
  * - Garden: Team standings (name + growth stage as score proxy)
- * - Deep-Sea: Player rankings (name + race rank)
+ * - Deep-Sea: Player rankings (name + rank; score + progress on right)
  * - Pyramid: Team standings (name + steps climbed)
  *
  * Uses Graphics for pill backgrounds + Pixi v8 Text for labels/values.
@@ -25,6 +25,8 @@ export interface HudEntry {
   id?: string
   /** Optional progress percent (0–100), e.g. Deep-Sea race completion. */
   progress?: number
+  /** Optional score (for Deep-Sea feature parity). */
+  score?: number
 }
 
 /**
@@ -56,16 +58,19 @@ export interface PresenterHudConfig {
 interface HudChip {
   label: string
   value: number
+  score?: number
+  progress?: number
   x: number
   y: number
   width: number
   height: number
   labelText?: Text
   valueText?: Text
+  scoreProgressText?: Text
 }
 
-/** Fixed chip width (logical px) — identical across all three scenes. */
-const CHIP_WIDTH = 240
+/** Fixed chip width (logical px) — can grow moderately for Deep-Sea score+progress. */
+const CHIP_WIDTH = 280
 const CHIP_HEIGHT = 44
 const CHIP_GAP = 12
 const TOP_MARGIN = 12
@@ -154,6 +159,8 @@ export class PresenterHud {
         this.textContainer,
         entry.label,
         entry.value,
+        entry.score,
+        entry.progress,
         x,
         y,
         chipWidth,
@@ -168,14 +175,16 @@ export class PresenterHud {
    * Draw a single HUD chip (pill shape with rounded corners).
    * Chip contains:
    * - Rounded rect background (scene bgColor with 0.92 alpha)
-   * - Team/player name (left-aligned, small bold text)
-   * - Score/rank value (right-aligned, tabular-nums monospace)
+   * - Left: Team/player name + value (e.g., "1 Fisch 01")
+   * - Right: Score and progress if provided (e.g., "329 · 32%")
    */
   private drawChip(
     g: Graphics,
     textContainer: Container,
     label: string,
     value: number,
+    score: number | undefined,
+    progress: number | undefined,
     x: number,
     y: number,
     w: number,
@@ -196,10 +205,11 @@ export class PresenterHud {
       alpha: 0.5,
     })
 
-    // Text rendering: name (left) + value (right).
+    // Text rendering: name (left) + value (right), optionally score·progress.
     // Skip when no real canvas 2d (node / vitest DOM shim) — pills still draw.
     let labelText: Text | undefined
     let valueText: Text | undefined
+    let scoreProgressText: Text | undefined
 
     if (canRenderHudText()) {
       // Pixi v8: Text takes a single options object, not (string, style).
@@ -218,6 +228,7 @@ export class PresenterHud {
       labelText.label = `hud-name-${label}`
       textContainer.addChild(labelText)
 
+      // Right-side value (rank/score).
       valueText = new Text({
         text: String(value),
         style: {
@@ -231,17 +242,40 @@ export class PresenterHud {
       valueText.y = y + (h - valueText.height) / 2
       valueText.label = `hud-value-${label}`
       textContainer.addChild(valueText)
+
+      // Optional score·progress display (Deep-Sea only).
+      if (score !== undefined && progress !== undefined) {
+        const scoreProgressStr = `${Math.round(score)} · ${Math.round(progress)}%`
+        scoreProgressText = new Text({
+          text: scoreProgressStr,
+          style: {
+            fontSize: 11,
+            fontFamily: "'Courier New', 'Menlo', monospace",
+            fill: this.config.textColor,
+            alpha: 0.85,
+            wordWrap: false,
+          },
+        })
+        // Position below the rank value, right-aligned.
+        scoreProgressText.x = x + w - scoreProgressText.width - 8
+        scoreProgressText.y = y + h - scoreProgressText.height - 4
+        scoreProgressText.label = `hud-score-progress-${label}`
+        textContainer.addChild(scoreProgressText)
+      }
     }
 
     this.chips.push({
       label,
       value,
+      score,
+      progress,
       x,
       y,
       width: w,
       height: h,
       labelText,
       valueText,
+      scoreProgressText,
     })
   }
 
@@ -259,7 +293,8 @@ export class PresenterHud {
         ae.label !== be.label ||
         ae.value !== be.value ||
         ae.id !== be.id ||
-        ae.progress !== be.progress
+        ae.progress !== be.progress ||
+        ae.score !== be.score
       ) {
         return false
       }
@@ -297,37 +332,34 @@ export function createGardenHudEntries(
 /**
  * Factory: Create a deep-sea HUD from snapshot players + actual race rank.
  * Uses player.rank (wire value) for real ranking, not array index.
- * progress is 0–100 percent for chip metadata / future progress display.
+ * Includes score and progress for feature parity (Rank + Name | Score · Percent).
  */
 export function createDeepSeaHudEntries(
-  players: Array<{ id: string; name: string; rank: number; progress?: number }>,
+  players: Array<{ id: string; name: string; rank: number; progress?: number; score?: number }>,
 ): HudEntry[] {
   return players
     .map((player) => ({
       label: player.name,
       value: player.rank,
       id: player.id,
-      progress:
-        player.progress != null
-          ? Math.round(player.progress * 100)
-          : undefined,
+      progress: player.progress ? Math.round(player.progress * 100) : undefined,
+      score: player.score,
     }))
-    .sort((a, b) => a.value - b.value) // Sort by rank ascending (1, 2, 3, ...)
+    .sort((a, b) => a.value - b.value) // Sort by rank ascending
 }
 
 /**
- * Factory: Create a pyramid HUD from snapshot teams + step counts.
- * Sorted by steps climbed (descending).
+ * Factory: Create a pyramid HUD from snapshot teams.
+ * Returns HudEntry[] sorted by steps climbed (descending, so highest first).
  */
 export function createPyramidHudEntries(
-  teams: Array<{ id: string; steps: number }>,
-  teamNames: Map<string, string>,
+  teams: Array<{ name: string; stepsClimbed: number }>,
 ): HudEntry[] {
   return teams
     .map((team) => ({
-      label: teamNames.get(team.id) ?? `Team ${team.id}`,
-      value: team.steps,
-      id: team.id,
+      label: team.name,
+      value: team.stepsClimbed,
+      id: team.name,
     }))
     .sort((a, b) => b.value - a.value) // Sort by steps descending
 }

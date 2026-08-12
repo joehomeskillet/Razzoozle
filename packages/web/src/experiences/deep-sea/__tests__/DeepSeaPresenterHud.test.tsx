@@ -116,6 +116,60 @@ describe("DeepSeaPresenterHud", () => {
     expect(html).toContain("50%")
   })
 
+  // hideRankPills: suppress DOM rank pills (Pixi HUD shows them instead).
+  describe("hideRankPills prop (WP-1 RUNDE 4)", () => {
+    it("hides rank row when hideRankPills={true}", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud players={mockPlayers} hideRankPills={true} />
+      )
+      expect(html).not.toContain("deep-sea-rank-row-slot")
+      expect(html).not.toContain("Nemo")
+      expect(html).not.toContain("Dory")
+    })
+
+    it("shows rank row when hideRankPills={false}", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud players={mockPlayers} hideRankPills={false} />
+      )
+      expect(html).toContain("deep-sea-rank-row-slot")
+      expect(html).toContain("Nemo")
+      expect(html).toContain("Dory")
+    })
+
+    it("shows rank row when hideRankPills is not specified (default)", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud players={mockPlayers} />
+      )
+      expect(html).toContain("deep-sea-rank-row-slot")
+    })
+
+    it("renders bottom-HUD even when hideRankPills={true}", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud
+          players={mockPlayers}
+          countdown={{ secondsLeft: 45 }}
+          answerCounter={{ answered: 2, total: 3 }}
+          hideRankPills={true}
+        />
+      )
+      expect(html).not.toContain("deep-sea-rank-row-slot")
+      expect(html).toContain("deep-sea-timer-slot")
+      expect(html).toContain("deep-sea-answer-counter-slot")
+    })
+
+    it("hides rank row in flow variant when hideRankPills={true}", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud
+          players={mockPlayers}
+          variant="flow"
+          hideRankPills={true}
+        />
+      )
+      expect(html).not.toContain("deep-sea-rank-row")
+      expect(html).toContain('data-hud-variant="flow"')
+    })
+  })
+
   // Density staffelung (p1-ds-1). At 30 players the flat list drew 30 detailed
   // pills that wrapped into a full-width three-row band over the canvas.
   describe("density staffelung", () => {

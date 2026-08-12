@@ -594,6 +594,7 @@ export function createTrenchScene(
             name: p.name,
             rank: p.rank,
             progress: p.progress,
+            score: p.score,
           })),
         ),
       )
