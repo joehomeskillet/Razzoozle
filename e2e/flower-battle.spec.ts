@@ -103,31 +103,34 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       p2: [] as any[],
     }
 
-    player1.on("websocket", (ws) => {
-      ws.on("framereceived", (frame) => {
-        try {
-          const data = JSON.parse(frame.payload.toString())
-          if (data?.data?.flowerBattlePlayerStatus) {
-            playerStatusFrames.p1.push(data.data.flowerBattlePlayerStatus)
+    // socket.io frames carry an engine.io numeric prefix ("42[...]"), so the
+    // raw payload is NOT valid JSON — strip to the first "[" and parse the
+    // wire tuple ["game:flowerBattle:playerStatus", payload] (verified via
+    // orchestrator wire dump, Issue 1383).
+    const sniffPlayerStatus = (page: Page, sink: any[]) => {
+      page.on("websocket", (ws) => {
+        ws.on("framereceived", (frame) => {
+          const raw = frame.payload.toString()
+          if (!raw.includes("game:flowerBattle:playerStatus")) return
+          const start = raw.indexOf("[")
+          if (start < 0) return
+          try {
+            const tuple = JSON.parse(raw.slice(start))
+            if (
+              Array.isArray(tuple) &&
+              tuple[0] === "game:flowerBattle:playerStatus" &&
+              tuple[1]
+            ) {
+              sink.push(tuple[1])
+            }
+          } catch {
+            // Non-JSON frame, ignore
           }
-        } catch {
-          // Non-JSON frame, ignore
-        }
+        })
       })
-    })
-
-    player2.on("websocket", (ws) => {
-      ws.on("framereceived", (frame) => {
-        try {
-          const data = JSON.parse(frame.payload.toString())
-          if (data?.data?.flowerBattlePlayerStatus) {
-            playerStatusFrames.p2.push(data.data.flowerBattlePlayerStatus)
-          }
-        } catch {
-          // Non-JSON frame, ignore
-        }
-      })
-    })
+    }
+    sniffPlayerStatus(player1, playerStatusFrames.p1)
+    sniffPlayerStatus(player2, playerStatusFrames.p2)
 
     try {
       let pin = ""
