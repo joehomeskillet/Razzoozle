@@ -32,6 +32,24 @@
   Aus CCGS geklaut: merge-gate (umgesetzt); SDD-Gap-Detector bewusst YAGNI.
 - **Ledger**: WP-28/31 codex ci_pass · WP-32 agy ci_pass · WP-29 grok ci_fail ·
   WP-29d sonnet ci_pass (task-class debug, effort high).
+- **Spät-Abend-Welle (alle gemerged + gepusht + Twin-Deploy R32-bewiesen,
+  Entry-Hash CYixu7Or→vHx01Oad nach 260 s)**: WP-33a Finale-Fanfare (codex,
+  2 Fehlrunden: constants.ts-Doku-Strip + falsche Gate-Behauptung „Audio is
+  not defined"-Fails — beide im Ledger), WP-33b Konfetti mit Masse (grok,
+  3 Physik-Klassen in fireFullScreenBurst), WP-34 Kletterer-Squash&Stretch
+  (grok, 4-Phasen-Kurve in ClimberView.updateClimb, Boundary-Test als
+  R36-Beweis). vitest-Stand 2775 · finaleFanfare.mp3 live (9238 B).
+  Shortlist damit 1/2/4/5 ✅ — offen NUR Nr. 3 Sprite-Upgrade (bewusster
+  Owner-Entscheid, Stil-Swap).
+- **grok-Lanes auf grok-4.6** (Owner-Direktive, Text- + Media-Probe
+  datei-verifiziert): grok-build/grok-imagine/_escalation-contract lokal +
+  rag-stack-Quelle (Commit 77b6324→rebased). cursor-Lane referenziert
+  grok-4.5 im CURSOR-Roster — separater Anbieter, ungeprobt, bewusst
+  nicht angefasst.
+- **merge-gate.sh in der Praxis**: fing heute .wp-port (2×, WP-33a/34) und
+  den constants.ts-Scope-Bruch via Diff-Stat-Review; .wp-port-Ausschluss beim
+  Merge: `merge --no-ff --no-commit` + `git checkout HEAD -- .wp-port` + commit.
+- worktree-janitor --apply: 27 merged Worktrees entfernt (11 verbleiben).
 
 Adressat: die nächste Session. Selbsttragend. Bindend zusätzlich:
 `docs/handoff/LESSONS-lanes.md` (R1–R35). Owner-Dateien nicht anfassen
