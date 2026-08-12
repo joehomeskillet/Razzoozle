@@ -257,6 +257,7 @@ export const EVENTS = {
     PAIR: "display:pair",
     PAIR_SUCCESS: "display:pairSuccess",
     PAIR_ERROR: "display:pairError",
+    PIN_JOIN: "display:pinJoin", // WP-6c: C2S display joins by game PIN
     DISCONNECT: "display:disconnect",
     PING: "display:ping", // WP-15 C2S periodic heartbeat
     STATUS: "display:status", // WP-15 S2C manager-facing live status
