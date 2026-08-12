@@ -352,11 +352,14 @@ impl VoteState {
             .map(|(i, _)| i)
             .collect();
         let zero_defaults = if positive_idx.is_empty() {
-            // Pathological: no positive in offer — still avoid acid_rain index if possible.
+            // Pathological: no positive in offer — still avoid negatives (acid_rain, locust_swarm)
             option_indices
                 .iter()
                 .copied()
-                .filter(|i| self.candidates.get(*i).map(|s| s.as_str()) != Some(OPTION_ACID_RAIN))
+                .filter(|i| match self.candidates.get(*i).map(|s| s.as_str()) {
+                    Some(OPTION_ACID_RAIN) | Some(OPTION_LOCUST_SWARM) => false,
+                    _ => true,
+                })
                 .collect::<Vec<_>>()
         } else {
             positive_idx

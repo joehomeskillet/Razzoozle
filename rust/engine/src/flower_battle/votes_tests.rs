@@ -113,6 +113,44 @@ fn zero_votes_picks_positive_default_never_acid_rain() {
     }
 }
 
+// --- 3b. Zero-votes default with locust_swarm: never negative (WP-13) ---
+
+#[test]
+fn zero_votes_never_picks_locust_swarm() {
+    // Test that zero votes also reject locust_swarm, not just acid_rain.
+    // Options: 0=fertilizer (positive), 1=sunbeam (positive), 2=locust_swarm (negative).
+    let options_with_locust = vec![
+        OPTION_FERTILIZER.to_string(),
+        OPTION_SUNBEAM.to_string(),
+        OPTION_LOCUST_SWARM.to_string(),
+    ];
+
+    for seed in [0_u64, 1, 7, 42, 0xDEAD_BEEF] {
+        let mut state = VoteState::new_powerup(1_000, seed, options_with_locust.clone(), "blau");
+        match state.evaluate_at(1_000) {
+            VotingResult::PowerupSelected {
+                option_index,
+                option_id,
+            } => {
+                assert!(
+                    is_positive_option(&option_id),
+                    "seed={seed}: zero votes picked negative {option_id}"
+                );
+                assert_ne!(
+                    option_id, OPTION_LOCUST_SWARM,
+                    "seed={seed}: got locust_swarm without votes"
+                );
+                assert_ne!(option_id, OPTION_ACID_RAIN);
+                assert!(
+                    option_index == 0 || option_index == 1,
+                    "seed={seed}: expected index 0 or 1, got {option_index}"
+                );
+            }
+            other => panic!("seed={seed}: expected positive default, got {other:?}"),
+        }
+    }
+}
+
 // --- 4. Self-target block ---
 
 #[test]
