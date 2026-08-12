@@ -764,10 +764,13 @@ export function createGardenScene(
    * (positive), umbrella_shield = cloud (protect).
    */
   function mountPowerupEffectController(): PowerupEffectController {
-    const palette = resolvePowerupEffectPalette(resolveColor)
-    return new GardenPowerupEffectController({
+    return new PowerupEffectController({
       container: layers.ambient,
-      palette,
+      tints: {
+        acid_rain: palette.ink,
+        sunbeam: palette.sun,
+        umbrella_shield: palette.cloud,
+      },
       reducedMotion: prefersReducedMotion,
     })
   }
