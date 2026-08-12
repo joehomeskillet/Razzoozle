@@ -27,6 +27,11 @@
 //      wait for the real enabled state, not just visibility.
 //   7. <input type="range"> .fill() is unreliable; use JavaScript evaluation
 //      to set value and dispatch events (R25: synchronous phase transitions).
+//   8. WP-20 (state-driven loop): Instead of predicting answer types before
+//      they appear, detect them at runtime by checking visible testids.
+//      Multiple helpers below support this: detectCurrentAnswerType() checks
+//      what's visible NOW; advanceToNextQuestionAuto() advances without
+//      requiring a nextQType parameter.
 import { expect, type Page } from "@playwright/test"
 import quizFixture from "../fixtures/all-types-quiz.json" with { type: "json" }
 
@@ -437,6 +442,69 @@ export async function advanceToLeaderboardAndNext(
     if (await player1.getByTestId(controlId).isVisible().catch(() => false)) return
   }
   await expect(player1.getByTestId(controlId)).toBeVisible({ timeout: 90_000 })
+}
+
+// ── WP-20: State-driven loop helpers ─────────────────────────────────────
+
+/** WP-20: Detect what answer type is currently visible on the page,
+    without waiting. Returns null if no control is visible.
+    Used in state-driven question loop to recognize question type at runtime. */
+export async function detectCurrentAnswerType(page: Page): Promise<string | null> {
+  const typeMap = [
+    { type: "slider", testid: "slider-input" },
+    { type: "type-answer", testid: "type-answer-input" },
+    { type: "sentence-builder", testid: "sentence-chunk-0" },
+    { type: "mathematik", testid: "mathematik-input" },
+    { type: "wortarten", testid: "wortarten-token-0" },
+    { type: "sequencing", testid: "sequencing-item-0" },
+    { type: "choice-or-boolean", testid: "answer-btn-0" },
+  ]
+
+  for (const entry of typeMap) {
+    const visible = await page
+      .getByTestId(entry.testid)
+      .isVisible({ timeout: 0 })
+      .catch(() => false)
+    if (visible) return entry.type
+  }
+  return null
+}
+
+/** WP-20: Advance through leaderboard/recap to the next question without
+    requiring a nextQType parameter. Eliminates type-prediction race by
+    detecting the next control at runtime instead of predicting it. */
+export async function advanceToNextQuestionAuto(host: Page, player1: Page) {
+  for (let s = 0; s < 15; s++) {
+    if (await host.getByTestId("round-recap").isVisible().catch(() => false)) {
+      await host.getByTestId("recap-final-advance").click({ timeout: 2_000 }).catch(() => {})
+      await host.getByTestId("recap-advance").first().click({ timeout: 2_000 }).catch(() => {})
+    } else if (
+      (await host.getByTestId("responses-view").isVisible().catch(() => false)) ||
+      (await host.getByTestId("leaderboard-row-FlbP1").isVisible().catch(() => false)) ||
+      ((await host.getByTestId("flower-battle-display").isVisible().catch(() => false)) &&
+        (await host.getByTestId("next-btn").isEnabled().catch(() => false)))
+    ) {
+      await host.getByTestId("next-btn").click().catch(() => {})
+    }
+    await host.waitForTimeout(3_000)
+
+    // Poll for ANY answer control to appear (state-driven, not type-predicted)
+    const detectedType = await detectCurrentAnswerType(player1)
+    if (detectedType) return
+  }
+
+  // Fallback: wait for ANY control with extended timeout
+  const pollStart = Date.now()
+  const FALLBACK_TIMEOUT = 90_000
+  while ((Date.now() - pollStart) < FALLBACK_TIMEOUT) {
+    const detectedType = await detectCurrentAnswerType(player1)
+    if (detectedType) return
+    await player1.waitForTimeout(500)
+  }
+
+  throw new Error(
+    "Timeout waiting for any answer control after advancing (expected next question did not appear)"
+  )
 }
 
 export const _internal = {

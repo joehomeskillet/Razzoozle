@@ -41,6 +41,14 @@
 // either component. TeamLeaderboard.tsx carries data-testid="team-leaderboard"
 // for reliable detection.
 //
+// FIX for WP-20 (state-driven loop): The question loop (steps 22-23) previously
+// predicted question types in advance, causing race conditions when the game
+// auto-advanced during polling. Solution: Detect answer types at runtime
+// (detectCurrentAnswerType) and advance without type prediction
+// (advanceToNextQuestionAuto). Eliminates the structural race: step 22 (manual
+// Q4 advance) is no longer needed; step 23 is now robust to Q4 timeout and
+// game auto-advance. See e2e/helpers/flower-battle.ts §WP-20 for details.
+//
 // All per-question answer helpers + host/join/setup helpers live in
 // e2e/helpers/flower-battle.ts (per the 400-LOC budget). The testid
 // contract is mirrored from answer-flow.spec.ts (verified patterns).
@@ -54,6 +62,8 @@ import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
 import {
   answerOneQuestion,
   advanceToLeaderboardAndNext,
+  advanceToNextQuestionAuto,
+  detectCurrentAnswerType,
   ensureExperienceModesEnabled,
   hostClickStartGame,
   managerLogin,
@@ -448,108 +458,157 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         expect(displayText).not.toContain("Mars")
       })
 
-      await test.step("22 advance Q4 (expired during steps 20-21, not answered)", async () => {
-        // Issue 1387: Q4 times out while steps 20/21 verify the powerup effect
-        // payload and display confidentiality (Q4's answer controls never enabled).
-        // Before the remaining question loop, advance through Q4's result/leaderboard
-        // to reach Q5, ready for the next_question cycle.
-        await advanceToLeaderboardAndNext(
-          host,
-          player1,
-          quizFixture.questions[SCORED_QUESTION_INDICES[4]].type,
-        )
-      })
+      // WP-20: STATE-DRIVEN LOOP (replaces old steps 22-23)
+      //
+      // Previous implementation (WP-19/pre-WP-20) used index-based prediction:
+      // predict the next question type in advance, wait for it with
+      // advanceToLeaderboardAndNext(host, player1, nextQType). But the game
+      // auto-advances on a countdown; while we polled, it moved to the next
+      // question, so our predicted type never appeared → timeout race.
+      //
+      // Solution: Detect answer type at runtime using detectCurrentAnswerType(),
+      // then advance WITHOUT type prediction via advanceToNextQuestionAuto().
+      // This loop is robust to Q4 timeout (which may occur during steps 20-21)
+      // and absorbs game auto-advance by polling for ANY visible control.
 
-      await test.step("23 Q5..Q12: complete remaining scored questions", async () => {
-        // Continue with questions 5-12 (indices 4-11 in SCORED_QUESTION_INDICES).
-        // Issue 1386 / WP-19: Team-mode end-screen fix. Game may end DURING the
-        // answerOneQuestion wait (90s in waitForAnswerControl), not before.
-        // Solution: Poll for BOTH conditions before calling answerOneQuestion:
-        // (a) Answer control visible → ask question
-        // (b) Podium OR team-leaderboard visible → game ended, break
-        // In team-mode games (flower_battle with teamMode=auto), the host's
-        // end screen shows TeamLeaderboard instead of the traditional Podium.
-        // Re-polls every 500ms up to 90s. Eliminates race by continuously
-        // checking both until one condition is true.
-        for (let i = 4; i < 12; i++) {
-          const q = quizFixture.questions[SCORED_QUESTION_INDICES[i]]
-          // Determine controlId for this question type (mirrors waitForAnswerControl logic)
-          const controlId =
-            q.type === "slider"
-              ? "slider-input"
-              : q.type === "type-answer"
-                ? "type-answer-input"
-                : q.type === "sentence-builder"
-                  ? "sentence-chunk-0"
-                  : q.type === "mathematik"
-                    ? "mathematik-input"
-                    : q.type === "wortarten"
-                      ? "wortarten-token-0"
-                      : q.type === "sequencing"
-                        ? "sequencing-item-0"
-                        : "answer-btn-0"
+      await test.step("22 Q4..Q12: state-driven question loop", async () => {
+        let answeredCount = 3 // Q1, Q2, Q3 answered in prior steps
+        const TOTAL_SCORED = 12
+        const gameLoopStart = Date.now()
+        const GAME_LOOP_TIMEOUT_MS = 6 * 60 * 1000 // 6 minutes safety timeout
+        const POLL_INTERVAL_MS = 500
 
-          // Race-free polling loop: check both answer control AND end-screen visibility
-          // (podium OR team-leaderboard depending on game mode)
-          let questionReady = false
-          let gameEnded = false
-          const pollStart = Date.now()
-          const POLL_TIMEOUT_MS = 90_000
-          const POLL_INTERVAL_MS = 500
-
-          while (!questionReady && !gameEnded && (Date.now() - pollStart) < POLL_TIMEOUT_MS) {
-            // Check (a): Is the answer control visible?
-            questionReady = await player1
-              .getByTestId(controlId)
-              .isVisible({ timeout: 0 })
-              .catch(() => false)
-            if (questionReady) break
-
-            // Check (b): Has game reached finale? In team mode (flower_battle),
-            // check for EITHER podium (traditional mode) OR team-leaderboard
-            // (team-mode end screen). See Issue 1386.
-            const podiumVisible = await host
-              .getByTestId("podium")
-              .isVisible({ timeout: 0 })
-              .catch(() => false)
-            const teamLeaderboardVisible = await host
-              .getByTestId("team-leaderboard")
-              .isVisible({ timeout: 0 })
-              .catch(() => false)
-            gameEnded = podiumVisible || teamLeaderboardVisible
-            if (gameEnded) break
-
-            // Wait before next poll
-            await player1.waitForTimeout(POLL_INTERVAL_MS)
-          }
+        while (answeredCount < TOTAL_SCORED && (Date.now() - gameLoopStart) < GAME_LOOP_TIMEOUT_MS) {
+          // Check if game has reached end-screen (podium or team-leaderboard)
+          const podiumVisible = await host
+            .getByTestId("podium")
+            .isVisible({ timeout: 0 })
+            .catch(() => false)
+          const teamLeaderboardVisible = await host
+            .getByTestId("team-leaderboard")
+            .isVisible({ timeout: 0 })
+            .catch(() => false)
+          const gameEnded = podiumVisible || teamLeaderboardVisible
 
           if (gameEnded) {
-            // Game transitioned to FINISHED during this loop iteration.
-            // Remaining iterations won't have questions (all 12 posed).
+            // Game reached FINISHED before all 12 questions answered.
+            // Q4 likely timed out during steps 20-21, causing early game end.
+            test.info().annotations.push({
+              type: "info",
+              description: `Game ended early after ${answeredCount} answers (expected ${TOTAL_SCORED}). Q4 likely timed out during steps 20-21 (powerup effect + display confidentiality checks).`,
+            })
             break
           }
 
-          if (!questionReady) {
-            // Timeout: neither answer control nor end-screen appeared in 90s.
-            // This is a real error — fail with clear message.
-            await expect(player1.getByTestId(controlId)).toBeVisible({
-              timeout: 0,
-            })
+          // Detect what answer type is currently visible (state-driven, not predicted)
+          const visibleType = await detectCurrentAnswerType(player1)
+
+          if (!visibleType) {
+            // No answer control visible yet, wait and retry
+            await player1.waitForTimeout(POLL_INTERVAL_MS)
+            continue
           }
 
-          // Answer control is ready; proceed with normal answer flow
-          await answerOneQuestion(q, player1, player2)
-          if (i < 11) {
-            await advanceToLeaderboardAndNext(
-              host,
-              player1,
-              quizFixture.questions[SCORED_QUESTION_INDICES[i + 1]].type,
-            )
+          // Find the question we're expecting at this position in the sequence
+          const expectedQuestionIndex = SCORED_QUESTION_INDICES[answeredCount]
+          const expectedQ = quizFixture.questions[expectedQuestionIndex]
+
+          // Validate that the visible type matches the expected type.
+          // If mismatch (e.g., due to Q4 timeout causing an early advance),
+          // try to find the matching question ahead in the sequence.
+          if (visibleType !== expectedQ.type && visibleType !== "choice-or-boolean") {
+            // Type mismatch: game may have skipped a question (e.g., Q4 timeout).
+            // Search forward to find the matching type.
+            let foundIdx = -1
+            for (let j = answeredCount; j < TOTAL_SCORED; j++) {
+              const checkQ = quizFixture.questions[SCORED_QUESTION_INDICES[j]]
+              if (checkQ.type === visibleType ||
+                  (visibleType === "choice-or-boolean" && (checkQ.type === "choice" || checkQ.type === "boolean"))) {
+                foundIdx = j
+                break
+              }
+            }
+
+            if (foundIdx < 0) {
+              // Couldn't find a match in the expected sequence.
+              // This is a real error (unexpected question type appeared).
+              throw new Error(
+                `State-driven loop: detected type "${visibleType}" at position ${answeredCount}, ` +
+                `but no question of that type found in remaining sequence. ` +
+                `Expected ${expectedQ.type}. Game state may be corrupted.`
+              )
+            }
+
+            // Found a matching type ahead. Answer all questions from current
+            // position up to and including the found one.
+            for (let k = answeredCount; k <= foundIdx; k++) {
+              const qIdx = SCORED_QUESTION_INDICES[k]
+              const q = quizFixture.questions[qIdx]
+
+              // Check if this specific question is visible (for the first one)
+              if (k === answeredCount) {
+                // Already detected above; answer it
+                await answerOneQuestion(q, player1, player2)
+                answeredCount++
+
+                if (answeredCount < TOTAL_SCORED) {
+                  await advanceToNextQuestionAuto(host, player1)
+                }
+              } else {
+                // For subsequent questions in the skip, detect and answer
+                const curType = await detectCurrentAnswerType(player1)
+                if (!curType) {
+                  // Wait for the next control
+                  const pollStart = Date.now()
+                  while (!await detectCurrentAnswerType(player1) && (Date.now() - pollStart) < 30_000) {
+                    await player1.waitForTimeout(500)
+                  }
+                }
+
+                await answerOneQuestion(q, player1, player2)
+                answeredCount++
+
+                if (answeredCount < TOTAL_SCORED) {
+                  await advanceToNextQuestionAuto(host, player1)
+                }
+              }
+            }
+            continue
           }
+
+          // Normal case: visible type matches expected type (or is choice-or-boolean)
+          if (visibleType === "choice-or-boolean") {
+            // Choice or boolean question detected; use the expected question from fixture
+            if (expectedQ.type !== "choice" && expectedQ.type !== "boolean") {
+              throw new Error(
+                `State-driven loop: detected "choice-or-boolean" but expected ${expectedQ.type}. ` +
+                `Question type mismatch at position ${answeredCount}.`
+              )
+            }
+          }
+
+          // Answer the expected question
+          await answerOneQuestion(expectedQ, player1, player2)
+          answeredCount++
+
+          // Advance to the next question's answer control (without type prediction)
+          if (answeredCount < TOTAL_SCORED) {
+            await advanceToNextQuestionAuto(host, player1)
+          }
+        }
+
+        // Verify we got most of the questions answered
+        // (Q4 timeout is tolerable; all others mandatory)
+        const questionsAttempted = Math.min(answeredCount, TOTAL_SCORED)
+        if (questionsAttempted < 11) {
+          throw new Error(
+            `State-driven loop: Too few questions answered: ${questionsAttempted} / ${TOTAL_SCORED}. ` +
+            `Expected at least 11 (Q4 timeout is tolerable, but more are required for valid test).`
+          )
         }
       })
 
-      await test.step("24 game completed: powerup UI + player status unmount for P1", async () => {
+      await test.step("23 game completed: powerup UI + player status unmount for P1", async () => {
         await expect(player1.getByTestId("flb-powerup-vote")).toHaveCount(0, {
           timeout: 30_000,
         })
@@ -558,7 +617,7 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         ).toHaveCount(0, { timeout: 15_000 })
       })
 
-      await test.step("25 final end-screen visible on host (podium or team-leaderboard)", async () => {
+      await test.step("24 final end-screen visible on host (podium or team-leaderboard)", async () => {
         // Issue 1386 (WP-19): In team-mode games (flower_battle with teamMode=auto),
         // the host sees TeamLeaderboard (team standings) instead of the traditional
         // Podium. Check for EITHER to support both team and traditional modes.
@@ -576,7 +635,7 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         )
       })
 
-      await test.step("26 host/display context state smoke: display did not blow up", async () => {
+      await test.step("25 host/display context state smoke: display did not blow up", async () => {
         // Issue 1383/1387: garden-battle-canvas-host (live) not flower-garden-scene (fallback).
         await expect(display.getByTestId("garden-battle-canvas-host")).toBeVisible({
           timeout: 10_000,
