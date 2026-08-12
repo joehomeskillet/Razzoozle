@@ -110,6 +110,7 @@ fn evaluate_all_votes(
                             candidates,
                             team_id.clone(),
                             prev,
+                            option_id.clone(),
                         );
                         game.flower_battle_votes
                             .insert(team_id.clone(), target_vote);
@@ -132,18 +133,26 @@ fn evaluate_all_votes(
                     if let Some(offered) = option_to_offered(&option_id, None) {
                         apply_and_emit(io, game, game_id, &team_id, offered, &option_id);
                         effects_applied = true;
+                    } else {
+                        warn!(
+                            "FLB powerup apply failed (no target): gameId={} team={} option_id={}",
+                            game_id, team_id, option_id
+                        );
                     }
                     vote_closed = true;
                 }
             }
-            VotingResult::TargetSelected { team_id: target } => {
+            VotingResult::TargetSelected {
+                team_id: target,
+                option_id,
+            } => {
                 let attacker = team_id.clone();
                 info!(
                     "FLB target vote resolved: gameId={} attacker={} target={}",
                     game_id, attacker, target
                 );
-                if let Some(offered) = option_to_offered(OPTION_ACID_RAIN, Some(target.as_str())) {
-                    apply_and_emit(io, game, game_id, &attacker, offered, OPTION_ACID_RAIN);
+                if let Some(offered) = option_to_offered(&option_id, Some(target.as_str())) {
+                    apply_and_emit(io, game, game_id, &attacker, offered, &option_id);
                     effects_applied = true;
                     record_attack(
                         &mut game.flower_battle_previous_attacker,
