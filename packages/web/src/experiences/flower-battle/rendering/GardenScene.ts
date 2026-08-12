@@ -39,7 +39,7 @@ import {
   DummyPlantView,
   plantHeadKeyForIndex,
 } from "./DummyPlantView"
-import { SkeletonPlantView } from "./SkeletonPlantView"
+import { SkeletonPlantView, potFootOffset } from "./SkeletonPlantView"
 import {
   resolveGardenPalette,
   resolveTeamPlotColors,
@@ -1209,7 +1209,8 @@ export function createGardenScene(
         for (const kind of POWERUP_EFFECT_KINDS) {
           const nextOn = nextEffects.includes(kind)
           if (anchor && nextOn && !prevPower[kind]) {
-            powerupEffects[i]?.spawn(kind, anchor.x, anchor.y)
+            const floorY = kind === "acid_rain" ? anchor.y + potFootOffset() : undefined
+            powerupEffects[i]?.spawn(kind, anchor.x, anchor.y, floorY)
             eventBanner.push({
               id: `${teamLabel}-${kind}`,
               priority: 10,
@@ -1230,7 +1231,8 @@ export function createGardenScene(
             if ((POWERUP_EFFECT_KINDS as readonly string[]).includes(effect)) {
               const kind = effect as PowerupEffectKind
               if (!prevPower[kind]) {
-                powerupEffects[i].spawn(kind, anchor.x, anchor.y)
+                const floorY = kind === "acid_rain" ? anchor.y + potFootOffset() : undefined
+                powerupEffects[i].spawn(kind, anchor.x, anchor.y, floorY)
                 eventBanner.push({
                   id: `${teamLabel}-${kind}`,
                   priority: 10,
