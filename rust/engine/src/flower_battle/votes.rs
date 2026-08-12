@@ -24,7 +24,10 @@ use super::powerups::{
 /// Power-up option vote window.
 pub const POWERUP_VOTE_TIMEOUT_MS: i64 = 8_000;
 /// Target-team vote window after `acid_rain` wins the option vote.
-pub const TARGET_VOTE_TIMEOUT_MS: i64 = 5_000;
+/// Increased from 5s to 12s to accommodate real player interaction (Issue 1388):
+/// reveal animation + dialog mount + 2 clicks typically takes 4-6 seconds;
+/// previous 5s timeout was dropping submissions ~20% of the time mid-replay.
+pub const TARGET_VOTE_TIMEOUT_MS: i64 = 12_000;
 
 pub type PlayerId = String;
 pub type TeamId = String;
