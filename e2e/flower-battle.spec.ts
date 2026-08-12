@@ -175,10 +175,43 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       })
     }
 
+    // WP-13: Sniffer for client-sent submitPowerupVote frames (framesent, not framereceived).
+    // Helps diagnose if vote frame was dropped before reaching server (Issue B).
+    const powerupVoteSentFrames = {
+      p1: [] as any[],
+      p2: [] as any[],
+    }
+
+    // Capture frames sent by client to server (framesent event on websocket).
+    const sniffPowerupVoteSent = (page: Page, sink: any[]) => {
+      page.on("websocket", (ws) => {
+        ws.on("framesent", (frame) => {
+          const raw = frame.payload.toString()
+          if (!raw.includes("player:flowerBattle:submitPowerupVote")) return
+          const start = raw.indexOf("[")
+          if (start < 0) return
+          try {
+            const tuple = JSON.parse(raw.slice(start))
+            if (
+              Array.isArray(tuple) &&
+              tuple[0] === "player:flowerBattle:submitPowerupVote" &&
+              tuple[1]
+            ) {
+              sink.push(tuple[1])
+            }
+          } catch {
+            // Non-JSON frame, ignore
+          }
+        })
+      })
+    }
+
     sniffPlayerStatus(player1, playerStatusFrames.p1)
     sniffPlayerStatus(player2, playerStatusFrames.p2)
     sniffPowerupApplied(player1, powerupAppliedFrames.p1)
     sniffPowerupApplied(player2, powerupAppliedFrames.p2)
+    sniffPowerupVoteSent(player1, powerupVoteSentFrames.p1)
+    sniffPowerupVoteSent(player2, powerupVoteSentFrames.p2)
 
     try {
       let pin = ""
@@ -272,6 +305,16 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         }
         await option.click()
         await player1.getByTestId("flb-powerup-submit").click()
+        // WP-13: Verify submitPowerupVote frame was sent (Issue B: diagnose vote-verlust)
+        let framesSent = powerupVoteSentFrames.p1.length
+        if (framesSent === 0) {
+          // Retry once if frame didnt arrive
+          await player1.waitForTimeout(100)
+          await player1.getByTestId("flb-powerup-submit").click()
+          await player1.waitForTimeout(200)
+        }
+        framesSent = powerupVoteSentFrames.p1.length
+        expect(framesSent).toBeGreaterThan(0, "submitPowerupVote frame must be sent by client (vote-verlust diagnostic)")
         expectsTargetVote = usedOffensive
       })
 
