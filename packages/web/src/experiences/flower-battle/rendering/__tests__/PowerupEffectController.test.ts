@@ -1,14 +1,17 @@
 /**
- * PowerupEffectController tests (WP-3 / #1346).
+ * PowerupEffectController tests (WP-3 / #1346, WP-29 acid_rain enhancement).
  *
  * Verifies pool mount, spawn visibility, fade lifecycle, reducedMotion,
- * fixed pool size, destroy cleanup, and soft glow alpha ≤ peak target.
+ * fixed pool size, destroy cleanup, soft glow alpha ≤ peak target, and
+ * acid_rain droplet/splash pooling.
  */
 
 import { Container, Sprite } from "pixi.js"
 import { describe, expect, it } from "vitest"
 
 import {
+  ACID_RAIN_DROPLET_POOL_SIZE,
+  ACID_RAIN_SPLASH_POOL_SIZE,
   GardenPowerupEffectController,
   POWERUP_EFFECT_GLOW_PEAK_ALPHA,
   POWERUP_EFFECT_KINDS,
@@ -61,10 +64,13 @@ describe("GardenPowerupEffectController", () => {
     expect(POWERUP_EFFECT_TEST_PALETTE.umbrella_shield).toBe(0xf5f5f5)
   })
 
-  it("constructor mounts a fixed pool (icon + glow per kind)", () => {
+  it("constructor mounts a fixed pool (icon + glow + droplets + splashes per kind)", () => {
     const { c, container } = makeController()
-    // 3 kinds × (icon + glow) = 6 children
-    expect(container.children.length).toBe(POWERUP_EFFECT_POOL_SIZE * 2)
+    // 3 kinds × (icon + glow + 5 droplets + 3 splashes) = 3 × 10 = 30
+    const expectedPoolSize =
+      POWERUP_EFFECT_POOL_SIZE *
+      (2 + ACID_RAIN_DROPLET_POOL_SIZE + ACID_RAIN_SPLASH_POOL_SIZE)
+    expect(container.children.length).toBe(expectedPoolSize)
     for (const child of container.children as Sprite[]) {
       expect(child.visible).toBe(false)
     }
@@ -77,7 +83,13 @@ describe("GardenPowerupEffectController", () => {
       const { c, container } = makeController()
       c.spawn(kind, 100, 200)
       const visible = activeSprites(container)
-      expect(visible.length).toBe(2)
+      if (kind === "acid_rain") {
+        // acid_rain has icon + glow + 5 active droplets = 7
+        expect(visible.length).toBe(2 + ACID_RAIN_DROPLET_POOL_SIZE)
+      } else {
+        // sunbeam and umbrella_shield have just icon + glow = 2
+        expect(visible.length).toBe(2)
+      }
       const icon = visible.find((s) => String(s.label).includes("icon"))
       const glow = visible.find((s) => String(s.label).includes("glow"))
       expect(icon).toBeDefined()
@@ -128,11 +140,14 @@ describe("GardenPowerupEffectController", () => {
 
   it("pool size never grows across repeated spawns", () => {
     const { c, container } = makeController()
+    const expectedPoolSize =
+      POWERUP_EFFECT_POOL_SIZE *
+      (2 + ACID_RAIN_DROPLET_POOL_SIZE + ACID_RAIN_SPLASH_POOL_SIZE)
     for (let i = 0; i < 10; i += 1) {
       c.spawn("umbrella_shield", i * 10, i * 10)
       c.update(10)
     }
-    expect(container.children.length).toBe(POWERUP_EFFECT_POOL_SIZE * 2)
+    expect(container.children.length).toBe(expectedPoolSize)
     c.destroy()
   })
 
@@ -156,6 +171,39 @@ describe("GardenPowerupEffectController", () => {
     c.spawn("sunbeam", 0, 0)
     expect(c.isActive("sunbeam")).toBe(true)
     expect(c.isActive("acid_rain")).toBe(false)
+    c.destroy()
+  })
+
+  it("acid_rain droplets spawn as active and visible", () => {
+    const { c, container } = makeController()
+    c.spawn("acid_rain", 100, 100, 300)
+    const droplets = (container.children as Sprite[]).filter(
+      (s) => s.visible && String(s.label).includes("acid-rain-droplet"),
+    )
+    expect(droplets.length).toBe(ACID_RAIN_DROPLET_POOL_SIZE)
+    droplets.forEach((d) => {
+      expect(d.visible).toBe(true)
+      expect(d.alpha).toBeGreaterThanOrEqual(0)
+    })
+    c.destroy()
+  })
+
+  it("acid_rain effect cleans up all droplets and splashes on lifetime end", () => {
+    const { c, container } = makeController()
+    c.spawn("acid_rain", 100, 100, 300)
+    let elapsed = 0
+    while (elapsed < POWERUP_EFFECT_LIFETIME_MS + 100) {
+      c.update(50)
+      elapsed += 50
+    }
+    const droplets = (container.children as Sprite[]).filter(
+      (s) => String(s.label).includes("acid-rain-droplet"),
+    )
+    const splashes = (container.children as Sprite[]).filter(
+      (s) => String(s.label).includes("acid-rain-splash"),
+    )
+    droplets.forEach((d) => expect(d.visible).toBe(false))
+    splashes.forEach((s) => expect(s.visible).toBe(false))
     c.destroy()
   })
 })

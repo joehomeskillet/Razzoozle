@@ -1,9 +1,9 @@
 /**
- * Power-up effect controller (WP-3 / Gitea #1346).
+ * Power-up effect controller (WP-3 / Gitea #1346, WP-29 acid_rain enhancement).
  *
  * Pooled one-shot burst for the three status power-ups that land in
  * `team.effects[]` but had no presenter-canvas animation:
- *   - acid_rain        (enemy, negative)
+ *   - acid_rain        (enemy, negative) — now with falling droplets + splash
  *   - sunbeam          (own team, positive)
  *   - umbrella_shield  (own team, protect)
  *
@@ -15,8 +15,14 @@
  * disc. Exactly one draw path per motif (sprite only; no Graphics
  * overlay when a texture is bound).
  *
- * Determinism: no Math.random / Date.now — positions are deterministic
- * offsets from the spawn anchor.
+ * Determinism: no Math.random / Date.now — droplet offsets are deterministic
+ * pseudo-random seeded by (baseX + baseY) so positioning is stable per activation.
+ *
+ * Droplet Physics (acid_rain):
+ *   - 5 pooled droplets per slot, falling with gravity acceleration (800 px/s²).
+ *   - Each droplet has horizontal drift variance (deterministic seeded).
+ *   - Ground collision spawns 3 splash particles (pooled, 2-3 per slot).
+ *   - Splashes fade in 300ms with radial spread.
  */
 
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
@@ -114,6 +120,15 @@ export const POWERUP_EFFECT_ANCHOR_Y_OFFSET = -170
 /** Fallback icon bake size when no external texture is supplied. */
 export const POWERUP_EFFECT_BAKE_ICON_SIZE = 64
 
+/** Acid rain droplet pool size per slot (WP-29). */
+export const ACID_RAIN_DROPLET_POOL_SIZE = 5
+/** Gravity acceleration for droplets (px/s²) — realistic falling feel. */
+export const ACID_RAIN_GRAVITY = 800
+/** Splash particle pool size per slot (WP-29). */
+export const ACID_RAIN_SPLASH_POOL_SIZE = 3
+/** Splash fade duration (ms). */
+export const ACID_RAIN_SPLASH_DURATION_MS = 300
+
 export interface GardenPowerupEffectControllerOptions {
   /** Mount target — scene ambient layer (world/logical coordinates). */
   container: Container
@@ -134,6 +149,26 @@ export interface GardenPowerupEffectControllerOptions {
 /** @deprecated Prefer GardenPowerupEffectControllerOptions. */
 export type PowerupEffectControllerOptions = GardenPowerupEffectControllerOptions
 
+interface DropletData {
+  sprite: Sprite
+  x: number
+  y: number
+  vx: number
+  vy: number
+  active: boolean
+}
+
+interface SplashParticle {
+  sprite: Sprite
+  x: number
+  y: number
+  vx: number
+  vy: number
+  age: number
+  maxAge: number
+  active: boolean
+}
+
 interface EffectSlot {
   icon: Sprite
   glow: Sprite
@@ -143,6 +178,9 @@ interface EffectSlot {
   kind: PowerupEffectKind
   baseX: number
   baseY: number
+  floorY: number
+  droplets: DropletData[]
+  splashParticles: SplashParticle[]
 }
 
 export class GardenPowerupEffectController {
@@ -194,6 +232,42 @@ export class GardenPowerupEffectController {
       // Glow behind icon (add glow first).
       this.container.addChild(glow)
       this.container.addChild(icon)
+
+      // Pre-allocate droplets for acid_rain (WP-29).
+      const droplets: DropletData[] = []
+      for (let d = 0; d < ACID_RAIN_DROPLET_POOL_SIZE; d += 1) {
+        const droplet = new Sprite(this.iconTextures.acid_rain)
+        droplet.label = `acid-rain-droplet-${i}-${d}`
+        droplet.anchor.set(0.5, 0.5)
+        droplet.scale.set(0.3)
+        droplet.visible = false
+        droplet.tint = this.palette.acid_rain
+        this.container.addChild(droplet)
+        droplets.push({ sprite: droplet, x: 0, y: 0, vx: 0, vy: 0, active: false })
+      }
+
+      // Pre-allocate splash particles for acid_rain.
+      const splashParticles: SplashParticle[] = []
+      for (let s = 0; s < ACID_RAIN_SPLASH_POOL_SIZE; s += 1) {
+        const splash = new Sprite(this.iconTextures.acid_rain)
+        splash.label = `acid-rain-splash-${i}-${s}`
+        splash.anchor.set(0.5, 0.5)
+        splash.scale.set(0.15)
+        splash.visible = false
+        splash.tint = this.palette.acid_rain
+        this.container.addChild(splash)
+        splashParticles.push({
+          sprite: splash,
+          x: 0,
+          y: 0,
+          vx: 0,
+          vy: 0,
+          age: 0,
+          maxAge: ACID_RAIN_SPLASH_DURATION_MS,
+          active: false,
+        })
+      }
+
       this.pool.push({
         icon,
         glow,
@@ -203,15 +277,19 @@ export class GardenPowerupEffectController {
         kind,
         baseX: 0,
         baseY: 0,
+        floorY: 0,
+        droplets,
+        splashParticles,
       })
     }
   }
 
   /**
    * Fire the one-shot enter animation for `kind` at world (x, y).
+   * For acid_rain, pass optional floorY (defaults to y + 200).
    * Reuses the slot bound to that kind (fixed 1:1 pool mapping).
    */
-  spawn(kind: PowerupEffectKind, x: number, y: number): void {
+  spawn(kind: PowerupEffectKind, x: number, y: number, floorY?: number): void {
     if (this.destroyed || this.reducedMotion) return
     const slot = this.pool.find((s) => s.kind === kind) ?? this.pool[0]
     if (!slot) return
@@ -222,6 +300,7 @@ export class GardenPowerupEffectController {
     slot.ageMs = 0
     slot.lifetimeMs = POWERUP_EFFECT_LIFETIME_MS
     slot.active = true
+    slot.floorY = floorY ?? y + 200
 
     const tex = this.iconTextures[kind]
     slot.icon.texture = tex
@@ -238,21 +317,126 @@ export class GardenPowerupEffectController {
     slot.glow.alpha = 0
     slot.icon.visible = true
     slot.glow.visible = true
+
+    // Initialize droplets for acid_rain (WP-29).
+    if (kind === "acid_rain") {
+      this.initializeDroplets(slot)
+    }
+  }
+
+  private initializeDroplets(slot: EffectSlot): void {
+    const seed = Math.floor(slot.baseX + slot.baseY) % 1000
+    const startY = slot.baseY - 100
+    for (let i = 0; i < slot.droplets.length; i += 1) {
+      const droplet = slot.droplets[i]!
+      // Deterministic pseudo-random offsets (seeded).
+      const angle = ((seed + i * 37) % 360) * (Math.PI / 180)
+      const dist = ((seed + i * 73) % 80) + 20
+      droplet.x = slot.baseX + Math.cos(angle) * dist
+      droplet.y = startY
+      droplet.vx = Math.cos(angle + Math.PI / 4) * 60
+      droplet.vy = -150 - ((seed + i * 41) % 100)
+      droplet.active = true
+      droplet.sprite.position.set(droplet.x, droplet.y)
+      droplet.sprite.visible = true
+    }
   }
 
   update(dtMs: number): void {
     if (this.destroyed || this.reducedMotion) return
     const dt = Math.min(100, Math.max(0, dtMs))
+    const dtSec = dt / 1000
     for (const slot of this.pool) {
       if (!slot.active) continue
       slot.ageMs += dt
+
+      if (slot.kind === "acid_rain") {
+        this.updateDroplets(slot, dtSec)
+        this.updateSplashes(slot, dt)
+      }
+
       if (slot.ageMs >= slot.lifetimeMs) {
         slot.active = false
         slot.icon.visible = false
         slot.glow.visible = false
+        for (const droplet of slot.droplets) {
+          droplet.active = false
+          droplet.sprite.visible = false
+        }
+        for (const splash of slot.splashParticles) {
+          splash.active = false
+          splash.sprite.visible = false
+        }
         continue
       }
+
       applyEffectFrame(slot)
+    }
+  }
+
+  private updateDroplets(slot: EffectSlot, dtSec: number): void {
+    for (const droplet of slot.droplets) {
+      if (!droplet.active) continue
+
+      // Apply gravity acceleration.
+      droplet.vy += ACID_RAIN_GRAVITY * dtSec
+      droplet.x += droplet.vx * dtSec
+      droplet.y += droplet.vy * dtSec
+
+      // Collision with floor.
+      if (droplet.y >= slot.floorY) {
+        droplet.active = false
+        droplet.sprite.visible = false
+        this.spawnSplash(slot, droplet.x, slot.floorY)
+      } else {
+        droplet.sprite.position.set(droplet.x, droplet.y)
+      }
+    }
+  }
+
+  private spawnSplash(slot: EffectSlot, x: number, y: number): void {
+    const seed = Math.floor(x + y) % 1000
+    let splashCount = 0
+    for (const splash of slot.splashParticles) {
+      if (splashCount >= 3) break
+      if (!splash.active) {
+        const angle = ((seed + splashCount * 43) % 360) * (Math.PI / 180)
+        const speed = ((seed + splashCount * 67) % 200) + 150
+        splash.x = x
+        splash.y = y
+        splash.vx = Math.cos(angle) * speed
+        splash.vy = Math.sin(angle) * speed + 100
+        splash.age = 0
+        splash.maxAge = ACID_RAIN_SPLASH_DURATION_MS
+        splash.active = true
+        splash.sprite.position.set(splash.x, splash.y)
+        splash.sprite.visible = true
+        splashCount += 1
+      }
+    }
+  }
+
+  private updateSplashes(slot: EffectSlot, dtMs: number): void {
+    for (const splash of slot.splashParticles) {
+      if (!splash.active) continue
+
+      splash.age += dtMs
+      const dtSec = dtMs / 1000
+
+      // Gravity on splash particles.
+      splash.vy += ACID_RAIN_GRAVITY * dtSec
+      splash.x += splash.vx * dtSec
+      splash.y += splash.vy * dtSec
+
+      // Fade out.
+      const t = Math.min(1, splash.age / splash.maxAge)
+      splash.sprite.alpha = 1 - t
+      splash.sprite.position.set(splash.x, splash.y)
+
+      if (splash.age >= splash.maxAge) {
+        splash.active = false
+        splash.sprite.visible = false
+      }
     }
   }
 
@@ -269,6 +453,18 @@ export class GardenPowerupEffectController {
       if (slot.glow.parent) slot.glow.parent.removeChild(slot.glow)
       slot.icon.destroy()
       slot.glow.destroy()
+
+      for (const droplet of slot.droplets) {
+        if (droplet.sprite.parent)
+          droplet.sprite.parent.removeChild(droplet.sprite)
+        droplet.sprite.destroy()
+      }
+
+      for (const splash of slot.splashParticles) {
+        if (splash.sprite.parent)
+          splash.sprite.parent.removeChild(splash.sprite)
+        splash.sprite.destroy()
+      }
     }
     this.pool.length = 0
     for (const kind of POWERUP_EFFECT_KINDS) {
