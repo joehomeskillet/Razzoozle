@@ -50,6 +50,11 @@ import type { DeepSeaSceneLoadedAssets } from "../assets/loadDeepSeaSceneAssets"
 import { createSharkView, type SharkView } from "./sharkView"
 import { createCelebrationSparklePool, type CelebrationPool } from "./deepsea-celebration-effect"
 import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
+import {
+  PresenterHud,
+  createDeepSeaHudEntries,
+  type PresenterHudConfig,
+} from "../../_core/presenter-hud"
 
 export type { TrenchRenderQuality } from "./atmosphere"
 export { FishReactionController } from "./fishSlot"
@@ -224,6 +229,18 @@ export function createTrenchScene(
   groupViewport.addChild(layers.waterGradient)
   groupViewport.addChild(layers.lightRays)
   groupViewport.addChild(layers.presenterHud)
+  // Presenter standings strip (WP #1380) — viewport-fixed rank chips.
+  const hudConfig: PresenterHudConfig = {
+    sceneName: "deepSea",
+    width: TRENCH_LOGICAL_WIDTH,
+    height: TRENCH_LOGICAL_HEIGHT,
+    bgColor: palette.waterMid,
+    textColor: palette.accentCyan,
+    accentColor: palette.accentCyan,
+    valueFormat: "Rank %d",
+  }
+  const hud = new PresenterHud(hudConfig)
+  hud.mount(layers.presenterHud)
   // ponytail: ambient bubbles sample their base position from the fixed
   // 1920×1080 logical viewport (trenchBubbles.ts:48, `rng.range(0,
   // TRENCH_LOGICAL_WIDTH)`) — screen-space, not world-space. Parenting them
@@ -568,6 +585,12 @@ export function createTrenchScene(
       lastPlayerIds = players.map((p) => p.playerId)
       lastPhase = snapshot.phase
       revision += 1
+      // Map wire `playerId` → factory `id` (PresenterHud / R4 payload→store).
+      hud.update(
+        createDeepSeaHudEntries(
+          players.map((p) => ({ id: p.playerId, name: p.name })),
+        ),
+      )
     },
 
     getE2EIdentity(): TrenchSceneE2EIdentity {
@@ -601,6 +624,7 @@ export function createTrenchScene(
       slots.clear()
       fernSections.clear()
       mittelSections.clear()
+      hud.destroy()
       if (root.parent) {
         root.parent.removeChild(root)
       }

@@ -71,6 +71,10 @@ import {
   type PyramidPickupsController,
 } from "./pyramid-pickups.controller"
 import { createSeededRandom } from "../../_core/random"
+import {
+  PresenterHud,
+  createPyramidHudEntries,
+} from "../../_core/presenter-hud"
 export type { ClimberPose } from "./climberSlots"
 
 /**
@@ -256,6 +260,17 @@ export function createPyramidScene(
   for (const layer of layers.ordered) {
     root.addChild(layer)
   }
+  // Presenter standings strip (WP #1380) — remounted after stepCount rebuilds.
+  const hud = new PresenterHud({
+    sceneName: "pyramid",
+    width: PYRAMID_LOGICAL_WIDTH,
+    height: PYRAMID_LOGICAL_HEIGHT,
+    bgColor: palette.skyHorizon,
+    textColor: palette.jade,
+    accentColor: palette.gold,
+    valueFormat: "Step %d",
+  })
+  hud.mount(layers.presenterHud)
   app.stage?.addChild(root)
 
   const rendererWidth = app.renderer?.width ?? PYRAMID_LOGICAL_WIDTH
@@ -465,6 +480,9 @@ export function createPyramidScene(
           random: createSeededRandom(Date.now()),
         })
 
+        // Reparent HUD graphics onto the rebuilt presenter-hud layer.
+        hud.mount(layers.presenterHud)
+
         lastStepCount = stepCount
       }
 
@@ -583,6 +601,16 @@ export function createPyramidScene(
       latestTeamSteps = teamSteps.slice()
       lastPhase = snapshot.phase
       revision += 1
+      // Rebuild name map each frame from snapshot (teamId → display name).
+      const teamNameMap = new Map(
+        teamSteps.map((t) => [t.teamId, t.name] as const),
+      )
+      hud.update(
+        createPyramidHudEntries(
+          teamSteps.map((t) => ({ id: t.teamId, steps: t.step })),
+          teamNameMap,
+        ),
+      )
     },
 
     getE2EIdentity(): PyramidSceneE2EIdentity {
@@ -623,6 +651,7 @@ export function createPyramidScene(
       climberManager.destroy()
       lastTeamStates.clear()
       teamReactions.clear()
+      hud.destroy()
       if (root.parent) {
         root.parent.removeChild(root)
       }
