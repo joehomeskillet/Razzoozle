@@ -60,13 +60,46 @@ function readWinnerIndices(): number[] {
   }
 }
 
-function teamSnapshots(count: number, stage: number | null) {
+/**
+ * `&effects=sunbeam@0,acid_rain@1,umbrella_shield@2` pins power-up kinds
+ * onto team indices so WP-3 presenter bursts are screenshot-testable.
+ * Wire names only (acid_rain | sunbeam | umbrella_shield). Unknown ids drop.
+ */
+function readEffectsByTeam(): Map<number, string[]> {
+  const out = new Map<number, string[]>()
+  try {
+    const raw = new URLSearchParams(location.search).get("effects")
+    if (!raw) return out
+    const known = new Set(["acid_rain", "sunbeam", "umbrella_shield"])
+    for (const part of raw.split(",")) {
+      const [kindRaw, idxRaw] = part.trim().split("@")
+      const kind = (kindRaw ?? "").trim()
+      const idx = Number(idxRaw)
+      if (!known.has(kind) || !Number.isFinite(idx) || idx < 0) continue
+      const list = out.get(idx) ?? []
+      list.push(kind)
+      out.set(idx, list)
+    }
+  } catch {
+    // ignore malformed query
+  }
+  return out
+}
+
+function teamSnapshots(
+  count: number,
+  stage: number | null,
+  effectsByTeam?: Map<number, string[]>,
+) {
   const names = ["Violett", "Blau", "Orange", "Grün"]
   // Growth spread across 0..MAX_GROWTH(=10) — matches live experience range.
   const growth = [2, 6, 10, 8]
   return Array.from({ length: count }, (_, i) => ({
     name: names[i] ?? `Team ${i + 1}`,
     growthStage: stage ?? growth[i] ?? 6,
+    ...(effectsByTeam?.has(i)
+      ? { effects: effectsByTeam.get(i) }
+      : {}),
   }))
 }
 
@@ -154,6 +187,7 @@ async function main(): Promise<void> {
 
   const wantedPhase = readPhase()
   const winnerIndices = readWinnerIndices()
+  const effectsByTeam = readEffectsByTeam()
 
   // For game_complete phase, ALL demo teams must be at full growth stage so
   // the winner scaling (1.1×) and winner face read clearly on the screenshot
@@ -164,17 +198,21 @@ async function main(): Promise<void> {
     stageOverride = 10
   }
 
-  const teams = teamSnapshots(teamCount, stageOverride)
+  // Growth/winners first (no power-up effects) so plant transitions settle
+  // before the WP-3 burst edge-triggers — otherwise a long settle window
+  // can burn through the ~0.9 s one-shot lifetime before shot-series fires.
+  const teamsBase = teamSnapshots(teamCount, stageOverride)
+  const teamsWithEffects = teamSnapshots(teamCount, stageOverride, effectsByTeam)
 
   // Derive winner team names from indices (stable team identity matching snapshots).
   const winnerNames = winnerIndices
-    .filter(i => i >= 0 && i < teams.length)
-    .map(i => teams[i]!.name)
+    .filter(i => i >= 0 && i < teamsBase.length)
+    .map(i => teamsBase[i]!.name)
 
   // For game_complete phase, default to first team as winner if not specified.
   const winnerTeamIds =
     wantedPhase === "game_complete" && winnerNames.length === 0
-      ? [teams[0]!.name]
+      ? [teamsBase[0]!.name]
       : winnerNames.length > 0
         ? winnerNames
         : undefined
@@ -185,19 +223,42 @@ async function main(): Promise<void> {
   // game_complete snapshot that carries `winnerTeamIds`. No setTimeout: the
   // 400 ms gap in the old code made Playwright screenshots land on the
   // pre-scaling "preview" state, hiding the victory.
-  procedural.updateSnapshot({ teams, phase: wantedPhase, winnerTeamIds })
+  procedural.updateSnapshot({
+    teams: teamsBase,
+    phase: wantedPhase,
+    winnerTeamIds,
+  })
 
   await waitForPlantTransitions(procedural)
+
+  // Edge-trigger power-up bursts only after plants are settled so the
+  // fade-in → scale-up → glow window is still live for shot-series.
+  if (effectsByTeam.size > 0) {
+    procedural.updateSnapshot({
+      teams: teamsWithEffects,
+      phase: wantedPhase,
+      winnerTeamIds,
+    })
+  }
+
+  await nextFrame()
   await nextFrame()
 
   // Update status with scene parameters immediately after phase transition (pattern: pyramid-preview-main.ts).
   if (status) {
+    const effectsLabel =
+      effectsByTeam.size > 0
+        ? [...effectsByTeam.entries()]
+            .map(([i, kinds]) => `${kinds.join("+")}@${i}`)
+            .join(",")
+        : null
     status.textContent = [
       `teams=${teamCount}`,
       `stage=${stageOverride ?? "mixed"}`,
       `reducedMotion=${prefersReducedMotion}`,
       `phase=${readPhase()}`,
       ...(winnerTeamIds ? [`winners=${winnerTeamIds.join(",")}`] : []),
+      ...(effectsLabel ? [`effects=${effectsLabel}`] : []),
     ].join("\n")
   }
 

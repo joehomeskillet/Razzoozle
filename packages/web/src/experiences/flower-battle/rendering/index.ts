@@ -101,3 +101,12 @@ export {
   type PowerupLegendLabels,
   type PowerupLegendPalette,
 } from "./powerupLegend"
+
+export {
+  POWERUP_EFFECT_ASSET_PATHS,
+  POWERUP_EFFECT_KINDS,
+  PowerupEffectController,
+  isPowerupEffectKind,
+  type PowerupEffectKind,
+  type PowerupEffectControllerOptions,
+} from "./PowerupEffectController"
