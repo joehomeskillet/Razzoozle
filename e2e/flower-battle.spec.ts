@@ -619,10 +619,27 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       })
 
       await test.step("25 host/display context state smoke: display did not blow up", async () => {
-        // Issue 1383/1387: garden-battle-canvas-host (live) not flower-garden-scene (fallback).
-        await expect(display.getByTestId("garden-battle-canvas-host")).toBeVisible({
-          timeout: 10_000,
-        })
+        // Issue 1386 (WP-20): Gameplay unmounts the canvas in the finale state (per Issue 1386 fix).
+        // The display shows EITHER garden-battle-canvas-host (game still running) OR
+        // finale-container (game ended, showing FlowerBattleFinalResults from
+        // packages/web/src/features/game/components/display/FlowerBattleFinalResults.tsx:63).
+        // After questions complete, the display transitions to finale and unmounts the canvas,
+        // correctly rendering the finale standings. Check for either component so this test
+        // passes regardless of whether the game is transitioning or already in the finale state.
+        const canvasHost = display.getByTestId("garden-battle-canvas-host")
+        const finaleContainer = display.getByTestId("finale-container")
+
+        // Wait for at least one of the display states to appear
+        await expect(finaleContainer)
+          .toBeVisible({ timeout: 10_000 })
+          .catch(() => null)
+        const canvas = await canvasHost.isVisible({ timeout: 0 }).catch(() => false)
+        const finale = await finaleContainer.isVisible({ timeout: 0 }).catch(() => false)
+
+        expect(canvas || finale).toBe(
+          true,
+          "Display should show either garden-battle-canvas-host (game active) or finale-container (game finished, issue 1386 fix applied)"
+        )
       })
     } finally {
       await hostCtx.close()
