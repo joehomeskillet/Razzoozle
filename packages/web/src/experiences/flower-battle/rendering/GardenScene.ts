@@ -1155,6 +1155,22 @@ export function createGardenScene(
           }
           prevPower[kind] = nextOn
         }
+        
+        // Fallback (R4 chain visibility): if effects array is non-empty but edge
+        // detection may have missed the transition, explicitly activate any effect
+        // that's currently active but not yet in prevPower (handles init races).
+        if (anchor && nextEffects.length > 0 && powerupEffects[i]) {
+          for (const effect of nextEffects) {
+            if ((POWERUP_EFFECT_KINDS as readonly string[]).includes(effect)) {
+              const kind = effect as PowerupEffectKind
+              if (!prevPower[kind]) {
+                powerupEffects[i].spawn(kind, anchor.x, anchor.y)
+                prevPower[kind] = true
+              }
+            }
+          }
+        }
+
         powerupActive[i] = prevPower
         // Keep plant on its ground anchor (defensive against accidental moves).
         if (anchor) {
