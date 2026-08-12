@@ -128,6 +128,17 @@ export const ACID_RAIN_GRAVITY = 800
 export const ACID_RAIN_SPLASH_POOL_SIZE = 3
 /** Splash fade duration (ms). */
 export const ACID_RAIN_SPLASH_DURATION_MS = 300
+/**
+ * acid_rain-only one-shot lifetime (WP-29 fix). The droplets launch upward
+ * (vy ≈ -150…-250 px/s) before gravity (800 px/s²) pulls them back down
+ * through the full icon→pot-floor span (~400 px at default plant height),
+ * which needs ~1.2-1.35 s of flight time alone. The shared
+ * `POWERUP_EFFECT_LIFETIME_MS` (900 ms) forcibly hides every droplet/splash
+ * on slot deactivation before any of them reach `floorY`, so the splash
+ * never rendered. Budget = worst-case flight time + full splash fade + a
+ * small margin so the landing is visible before the icon fades out.
+ */
+export const ACID_RAIN_LIFETIME_MS = 1800
 
 export interface GardenPowerupEffectControllerOptions {
   /** Mount target — scene ambient layer (world/logical coordinates). */
@@ -298,7 +309,11 @@ export class GardenPowerupEffectController {
     slot.baseX = x
     slot.baseY = y + POWERUP_EFFECT_ANCHOR_Y_OFFSET
     slot.ageMs = 0
-    slot.lifetimeMs = POWERUP_EFFECT_LIFETIME_MS
+    // acid_rain needs a longer one-shot window than the other kinds so the
+    // gravity-driven droplets actually reach floorY and splash before the
+    // slot force-hides everything (see ACID_RAIN_LIFETIME_MS).
+    slot.lifetimeMs =
+      kind === "acid_rain" ? ACID_RAIN_LIFETIME_MS : POWERUP_EFFECT_LIFETIME_MS
     slot.active = true
     slot.floorY = floorY ?? y + 200
 

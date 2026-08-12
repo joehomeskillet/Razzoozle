@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   ACID_RAIN_DROPLET_POOL_SIZE,
+  ACID_RAIN_LIFETIME_MS,
   ACID_RAIN_SPLASH_POOL_SIZE,
   GardenPowerupEffectController,
   POWERUP_EFFECT_GLOW_PEAK_ALPHA,
@@ -192,7 +193,10 @@ describe("GardenPowerupEffectController", () => {
     const { c, container } = makeController()
     c.spawn("acid_rain", 100, 100, 300)
     let elapsed = 0
-    while (elapsed < POWERUP_EFFECT_LIFETIME_MS + 100) {
+    // acid_rain uses its own longer ACID_RAIN_LIFETIME_MS (not the shared
+    // POWERUP_EFFECT_LIFETIME_MS) so the gravity-driven droplets have time
+    // to reach floorY and splash before everything force-hides.
+    while (elapsed < ACID_RAIN_LIFETIME_MS + 100) {
       c.update(50)
       elapsed += 50
     }
@@ -204,6 +208,38 @@ describe("GardenPowerupEffectController", () => {
     )
     droplets.forEach((d) => expect(d.visible).toBe(false))
     splashes.forEach((s) => expect(s.visible).toBe(false))
+    c.destroy()
+  })
+
+  it("acid_rain droplets fall under gravity and splash at floorY within the effect lifetime (WP-29 fix)", () => {
+    const { c, container } = makeController()
+    const baseY = 100
+    const floorY = 300
+    c.spawn("acid_rain", 100, baseY, floorY)
+
+    let elapsed = 0
+    let sawSplashNearFloor = false
+    let maxDropletY = -Infinity
+    while (elapsed < ACID_RAIN_LIFETIME_MS) {
+      c.update(20)
+      elapsed += 20
+      for (const s of container.children as Sprite[]) {
+        if (!s.visible) continue
+        if (String(s.label).includes("acid-rain-droplet")) {
+          maxDropletY = Math.max(maxDropletY, s.position.y)
+        }
+        if (String(s.label).includes("acid-rain-splash")) {
+          // Splash spawns exactly at floorY (spawnSplash(slot, droplet.x, slot.floorY)).
+          if (Math.abs(s.position.y - floorY) < 5) sawSplashNearFloor = true
+        }
+      }
+    }
+
+    // Before the WP-29 fix (shared 900ms lifetime) no droplet ever reached
+    // floorY (~400px fall at gravity 800px/s² needs ~1.2-1.35s) so this
+    // splash never rendered.
+    expect(sawSplashNearFloor).toBe(true)
+    expect(maxDropletY).toBeGreaterThan(baseY)
     c.destroy()
   })
 })
