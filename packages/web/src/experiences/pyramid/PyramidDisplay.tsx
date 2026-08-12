@@ -183,7 +183,7 @@ export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
 
   return (
     <div
-      className="display-stage relative h-full w-full overflow-hidden"
+      className="relative h-full w-full overflow-hidden"
       data-testid="pyramid-display"
       data-presenter-layout="experience-immersive"
       style={{
