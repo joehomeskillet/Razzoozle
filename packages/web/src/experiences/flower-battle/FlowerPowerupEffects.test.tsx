@@ -56,23 +56,42 @@ vi.mock("motion/react", () => ({
   },
 }))
 
+const playFertilizerMock = vi.fn()
+const playSunbeamMock = vi.fn()
+const playAcidRainMock = vi.fn()
+
 vi.mock("use-sound", () => ({
-  default: vi.fn(() => [vi.fn(), { stop: vi.fn() }]),
+  default: vi.fn((url: string) => {
+    if (url.includes("flowerFertilizer")) return [playFertilizerMock, { stop: vi.fn() }]
+    if (url.includes("flowerSunbeam")) return [playSunbeamMock, { stop: vi.fn() }]
+    if (url.includes("flowerAcidRain")) return [playAcidRainMock, { stop: vi.fn() }]
+    return [vi.fn(), { stop: vi.fn() }]
+  }),
 }))
 
 vi.mock("@razzoozle/web/features/game/stores/sound", () => ({
-  useSoundStore: vi.fn(() => ({ muted: false })),
+  useSoundStore: vi.fn((sel?: (s: { muted: boolean }) => unknown) => {
+    const state = { muted: false }
+    return typeof sel === "function" ? sel(state) : state
+  }),
 }))
 
 vi.mock("@razzoozle/web/features/game/utils/sfx", () => ({
   useSoundUrl: vi.fn((slot: string) => `/sounds/${slot}.mp3`),
 }))
 
+import useSound from "use-sound"
+import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { FlowerPowerupEffects } from "./FlowerPowerupEffects"
 import { ANCHOR_POSITIONS } from "./flower-plant.constants"
 
 afterEach(() => {
   mockReducedMotion = false
+  vi.mocked(useSoundUrl).mockClear()
+  vi.mocked(useSound).mockClear()
+  playFertilizerMock.mockClear()
+  playSunbeamMock.mockClear()
+  playAcidRainMock.mockClear()
 })
 
 const countAttr = (html: string, testId: string): number =>
@@ -251,5 +270,64 @@ describe("FlowerPowerupEffects — Audio Decoupling from Reduced-Motion (WP flbr
     expect(html).toContain('data-testid="flower-powerup-sunbeam-effect"')
     expect(html).toContain('data-testid="flower-powerup-acid-rain-effect"')
     expect(html).toContain('data-reduced-motion="true"')
+  })
+})
+
+describe("FlowerPowerupEffects — Powerup SFX slots (WP-27)", () => {
+  it("resolves flowerFertilizer slot for fertilizer effect", () => {
+    renderToStaticMarkup(
+      <FlowerPowerupEffects activeEffects={[]} fertilizerPlayKey={1} />,
+    )
+    expect(useSoundUrl).toHaveBeenCalledWith("flowerFertilizer")
+    expect(useSound).toHaveBeenCalledWith(
+      "/sounds/flowerFertilizer.mp3",
+      expect.objectContaining({ volume: 0.2, soundEnabled: true }),
+    )
+  })
+
+  it("resolves flowerSunbeam slot for sunbeam effect", () => {
+    renderToStaticMarkup(
+      <FlowerPowerupEffects activeEffects={["sunbeam"]} />,
+    )
+    expect(useSoundUrl).toHaveBeenCalledWith("flowerSunbeam")
+    expect(useSound).toHaveBeenCalledWith(
+      "/sounds/flowerSunbeam.mp3",
+      expect.objectContaining({ volume: 0.2, soundEnabled: true }),
+    )
+  })
+
+  it("resolves flowerAcidRain slot for acid rain effect", () => {
+    renderToStaticMarkup(
+      <FlowerPowerupEffects activeEffects={["acid_rain"]} />,
+    )
+    expect(useSoundUrl).toHaveBeenCalledWith("flowerAcidRain")
+    expect(useSound).toHaveBeenCalledWith(
+      "/sounds/flowerAcidRain.mp3",
+      expect.objectContaining({ volume: 0.2, soundEnabled: true }),
+    )
+  })
+
+  it("resolves all three powerup slots when effects play together", () => {
+    renderToStaticMarkup(
+      <FlowerPowerupEffects
+        activeEffects={["sunbeam", "acid_rain"]}
+        fertilizerPlayKey={2}
+      />,
+    )
+    expect(useSoundUrl).toHaveBeenCalledWith("flowerFertilizer")
+    expect(useSoundUrl).toHaveBeenCalledWith("flowerSunbeam")
+    expect(useSoundUrl).toHaveBeenCalledWith("flowerAcidRain")
+    expect(useSound).toHaveBeenCalledWith(
+      "/sounds/flowerFertilizer.mp3",
+      expect.any(Object),
+    )
+    expect(useSound).toHaveBeenCalledWith(
+      "/sounds/flowerSunbeam.mp3",
+      expect.any(Object),
+    )
+    expect(useSound).toHaveBeenCalledWith(
+      "/sounds/flowerAcidRain.mp3",
+      expect.any(Object),
+    )
   })
 })
