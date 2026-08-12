@@ -711,7 +711,9 @@ export function createGardenScene(
     onAdvance: () => {},
     prefersReducedMotion,
   })
-  layers.eventBanner.addChild(eventBanner.container)
+  // Distinguish the mounted controller root from the empty layer anchor.
+  eventBanner.container.label = "event-banner-layer"
+  layers.eventBanner?.addChild(eventBanner.container)
   const teamNames: string[] = []
   // FB-HUD4: per-plot Pixi team HUD (pill + meters) is gone. Per-team cards
   // live under each plant in the DOM (PlantTeamCard). The canvas

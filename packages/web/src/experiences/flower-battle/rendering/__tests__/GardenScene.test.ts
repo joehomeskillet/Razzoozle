@@ -19,7 +19,7 @@ import {
   LAYER_LABELS,
 } from "../GardenScene"
 import { GardenPowerupEffectController } from "../PowerupEffectController"
-import * as eventBannerModule from "../eventBanner"
+import { EventBannerQueue } from "../eventBanner"
 import type { GardenPalette } from "../gardenPalette"
 import {
   computeVisibleLogicalRect,
@@ -720,19 +720,8 @@ describe("WP-3: power-up effect edge-trigger wiring", () => {
   })
 
   it("fires eventBanner.push() when acid_rain / sunbeam / umbrella_shield newly appear", () => {
-    const realBuild = eventBannerModule.buildEventBannerController
-    const pushSpy = vi.fn()
-    vi.spyOn(eventBannerModule, "buildEventBannerController").mockImplementation(
-      (options) => {
-        const controller = realBuild(options)
-        const originalPush = controller.push.bind(controller)
-        controller.push = (event) => {
-          pushSpy(event)
-          originalPush(event)
-        }
-        return controller
-      },
-    )
+    // Spy the queue class so the live ESM import binding in GardenScene still hits it.
+    const pushSpy = vi.spyOn(EventBannerQueue.prototype, "push")
 
     const app = fakeApp()
     const scene = createGardenScene(app, { palette: TEST_PALETTE })
