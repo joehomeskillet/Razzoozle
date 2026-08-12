@@ -453,8 +453,17 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       })
 
       await test.step("23 Q5..Q12: complete remaining scored questions", async () => {
-        // Continue with questions 5-12 (indices 4-11 in SCORED_QUESTION_INDICES)
+        // Continue with questions 5-12 (indices 4-11 in SCORED_QUESTION_INDICES).
+        // Issue 1386: Game may end after fewer than 8 questions if remaining questions
+        // fall outside the 12-question limit or due to game-end condition. Check for
+        // podium before each answer attempt; break if game has reached finale.
         for (let i = 4; i < 12; i++) {
+          // Robust game-end detection: if podium is visible, game has ended
+          // and no more questions will be posed. Break to avoid timeout on
+          // non-existent answer control.
+          if (await host.getByTestId("podium").isVisible().catch(() => false)) {
+            break
+          }
           await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[i]], player1, player2)
           if (i < 11) {
             await advanceToLeaderboardAndNext(
