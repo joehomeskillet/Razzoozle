@@ -1209,7 +1209,7 @@ export function createGardenScene(
         for (const kind of POWERUP_EFFECT_KINDS) {
           const nextOn = nextEffects.includes(kind)
           if (anchor && nextOn && !prevPower[kind]) {
-            const floorY = kind === "acid_rain" ? anchor.y + potFootOffset(480) : undefined
+            const floorY = kind === "acid_rain" ? anchor.y + potFootOffset() : undefined
             powerupEffects[i]?.spawn(kind, anchor.x, anchor.y, floorY)
             eventBanner.push({
               id: `${teamLabel}-${kind}`,
@@ -1231,7 +1231,7 @@ export function createGardenScene(
             if ((POWERUP_EFFECT_KINDS as readonly string[]).includes(effect)) {
               const kind = effect as PowerupEffectKind
               if (!prevPower[kind]) {
-                const floorY = kind === "acid_rain" ? anchor.y + potFootOffset(480) : undefined
+                const floorY = kind === "acid_rain" ? anchor.y + potFootOffset() : undefined
                 powerupEffects[i].spawn(kind, anchor.x, anchor.y, floorY)
                 eventBanner.push({
                   id: `${teamLabel}-${kind}`,
