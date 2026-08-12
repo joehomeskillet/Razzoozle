@@ -482,7 +482,16 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         const POLL_INTERVAL_MS = 500
 
         while (answeredCount < TOTAL_SCORED && (Date.now() - gameLoopStart) < GAME_LOOP_TIMEOUT_MS) {
-          // Check if game has reached end-screen (podium or team-leaderboard)
+          // Check if game has reached end-screen (podium, team-leaderboard, or
+          // finale-container). WP-24: podium/team-leaderboard are the CLASSIC
+          // endscreen testids, only reachable when the manager page's
+          // `experienceTransition` is unset — but flower_battle games always
+          // set it, so the manager renders FlowerBattleFinalResults instead
+          // (data-testid="finale-container", verified against
+          // FlowerBattleFinalResults.tsx:63 + heading "Final standings" =
+          // t("finalResults.standings"), locales/en/game.json:583). See
+          // e2e/helpers/flower-battle.ts advanceToNextQuestionAuto for the
+          // full evidence trail.
           const podiumVisible = await host
             .getByTestId("podium")
             .isVisible({ timeout: 0 })
@@ -491,7 +500,11 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
             .getByTestId("team-leaderboard")
             .isVisible({ timeout: 0 })
             .catch(() => false)
-          const gameEnded = podiumVisible || teamLeaderboardVisible
+          const finaleContainerVisible = await host
+            .getByTestId("finale-container")
+            .isVisible({ timeout: 0 })
+            .catch(() => false)
+          const gameEnded = podiumVisible || teamLeaderboardVisible || finaleContainerVisible
 
           if (gameEnded) {
             // Game reached FINISHED before all 12 questions answered.
@@ -592,21 +605,36 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         ).toHaveCount(0, { timeout: 15_000 })
       })
 
-      await test.step("24 final end-screen visible on host (podium or team-leaderboard)", async () => {
+      await test.step("24 final end-screen visible on host (podium, team-leaderboard, or finale-container)", async () => {
         // Issue 1386 (WP-19): In team-mode games (flower_battle with teamMode=auto),
         // the host sees TeamLeaderboard (team standings) instead of the traditional
         // Podium. Check for EITHER to support both team and traditional modes.
+        //
+        // WP-24: Both of the above are CLASSIC endscreen testids, gated behind
+        // pages/party/manager/$gameId.tsx's `experienceTransition ? ... :
+        // CurrentComponent` branch — flower_battle ALWAYS sets
+        // experienceTransition, so that branch renders ExperienceDisplay ->
+        // FinalePresenter -> FlowerBattleFinalResults instead, whose root
+        // carries data-testid="finale-container" (verified: FlowerBattleFinal
+        // Results.tsx:63, heading "Final standings" = t("finalResults.standings")
+        // in locales/en/game.json:583, same testid shared by every sibling
+        // *FinalResults component). Check finale-container too so this passes
+        // for the experience-mode games this spec actually exercises.
         const podiumVisible = host.getByTestId("podium")
         const teamLeaderboardVisible = host.getByTestId("team-leaderboard")
+        const finaleContainerVisible = host.getByTestId("finale-container")
 
-        // Wait for at least one of the two end-screen variants to appear
-        await expect(podiumVisible).toBeVisible({ timeout: 30_000 }).catch(() => null)
+        // Wait for at least one of the end-screen variants to appear
+        await expect(finaleContainerVisible)
+          .toBeVisible({ timeout: 30_000 })
+          .catch(() => null)
         const podium = await podiumVisible.isVisible({ timeout: 0 }).catch(() => false)
         const teamLb = await teamLeaderboardVisible.isVisible({ timeout: 0 }).catch(() => false)
+        const finale = await finaleContainerVisible.isVisible({ timeout: 0 }).catch(() => false)
 
-        expect(podium || teamLb).toBe(
+        expect(podium || teamLb || finale).toBe(
           true,
-          "Host should see either podium (traditional mode) or team-leaderboard (team mode) at game end"
+          "Host should see podium (traditional mode), team-leaderboard (team mode), or finale-container (experience mode) at game end"
         )
       })
 
