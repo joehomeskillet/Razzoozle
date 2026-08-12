@@ -435,7 +435,7 @@ impl VoteState {
                 option_id: self
                     .pending_option_id
                     .clone()
-                    .unwrap_or_else(|| OPTION_ACID_RAIN.to_string()),
+                    .expect("pending_option_id must be set for target votes (WP-23)"),
             },
             None => VotingResult::AcidRainSkippedNoTarget,
         }
