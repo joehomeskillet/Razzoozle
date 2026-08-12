@@ -105,8 +105,13 @@ export {
 export {
   POWERUP_EFFECT_ASSET_PATHS,
   POWERUP_EFFECT_KINDS,
+  POWERUP_EFFECT_PALETTE_TOKENS,
+  GardenPowerupEffectController,
   PowerupEffectController,
   isPowerupEffectKind,
+  resolvePowerupEffectPalette,
   type PowerupEffectKind,
+  type PowerupEffectPalette,
+  type GardenPowerupEffectControllerOptions,
   type PowerupEffectControllerOptions,
 } from "./PowerupEffectController"

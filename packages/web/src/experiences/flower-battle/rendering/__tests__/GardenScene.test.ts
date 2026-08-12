@@ -18,7 +18,7 @@ import {
   createGardenScene,
   LAYER_LABELS,
 } from "../GardenScene"
-import { PowerupEffectController } from "../PowerupEffectController"
+import { GardenPowerupEffectController } from "../PowerupEffectController"
 import type { GardenPalette } from "../gardenPalette"
 import {
   computeVisibleLogicalRect,
@@ -655,7 +655,7 @@ describe("WP-3: power-up effect edge-trigger wiring", () => {
   })
 
   it("fires spawn() only when acid_rain / sunbeam / umbrella_shield newly appear", () => {
-    const spawnSpy = vi.spyOn(PowerupEffectController.prototype, "spawn")
+    const spawnSpy = vi.spyOn(GardenPowerupEffectController.prototype, "spawn")
     const app = fakeApp()
     const scene = createGardenScene(app, { palette: TEST_PALETTE })
 
@@ -706,7 +706,7 @@ describe("WP-3: power-up effect edge-trigger wiring", () => {
   })
 
   it("does not spawn for locust_swarm (owned by GardenLocustController)", () => {
-    const spawnSpy = vi.spyOn(PowerupEffectController.prototype, "spawn")
+    const spawnSpy = vi.spyOn(GardenPowerupEffectController.prototype, "spawn")
     const app = fakeApp()
     const scene = createGardenScene(app, { palette: TEST_PALETTE })
 

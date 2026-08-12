@@ -9,15 +9,17 @@ import { Container, Sprite } from "pixi.js"
 import { describe, expect, it } from "vitest"
 
 import {
+  GardenPowerupEffectController,
   POWERUP_EFFECT_GLOW_PEAK_ALPHA,
   POWERUP_EFFECT_KINDS,
   POWERUP_EFFECT_LIFETIME_MS,
   POWERUP_EFFECT_POOL_SIZE,
-  PowerupEffectController,
+  resolvePowerupEffectPalette,
   type PowerupEffectKind,
+  type PowerupEffectPalette,
 } from "../PowerupEffectController"
 
-const TINTS: Record<PowerupEffectKind, number> = {
+const PALETTE: PowerupEffectPalette = {
   acid_rain: 0x242236,
   sunbeam: 0xffd54a,
   umbrella_shield: 0xf5f5f5,
@@ -31,15 +33,31 @@ function makeController(
   overrides: Partial<{ reducedMotion: boolean }> = {},
 ) {
   const container = new Container()
-  const c = new PowerupEffectController({
+  const c = new GardenPowerupEffectController({
     container,
-    tints: TINTS,
+    palette: PALETTE,
     ...overrides,
   })
   return { c, container }
 }
 
-describe("PowerupEffectController", () => {
+describe("GardenPowerupEffectController", () => {
+  it("resolvePowerupEffectPalette maps each kind via the color resolver", () => {
+    const seen: string[] = []
+    const palette = resolvePowerupEffectPalette((token) => {
+      seen.push(token)
+      return 0x111111
+    })
+    expect(seen).toEqual([
+      "--flower-battle-ink",
+      "--flower-battle-sun",
+      "--flower-battle-cloud",
+    ])
+    expect(palette.acid_rain).toBe(0x111111)
+    expect(palette.sunbeam).toBe(0x111111)
+    expect(palette.umbrella_shield).toBe(0x111111)
+  })
+
   it("constructor mounts a fixed pool (icon + glow per kind)", () => {
     const { c, container } = makeController()
     // 3 kinds × (icon + glow) = 6 children
@@ -61,8 +79,8 @@ describe("PowerupEffectController", () => {
       const glow = visible.find((s) => String(s.label).includes("glow"))
       expect(icon).toBeDefined()
       expect(glow).toBeDefined()
-      expect(icon!.tint).toBe(TINTS[kind])
-      expect(glow!.tint).toBe(TINTS[kind])
+      expect(icon!.tint).toBe(PALETTE[kind])
+      expect(glow!.tint).toBe(PALETTE[kind])
       c.destroy()
     },
   )

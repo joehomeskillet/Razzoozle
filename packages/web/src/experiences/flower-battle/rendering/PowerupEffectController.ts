@@ -19,7 +19,13 @@
  * offsets from the spawn anchor.
  */
 
+import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 import { Container, Sprite, Texture, TextureSource } from "pixi.js"
+
+import {
+  resolveThemeTokenColor,
+  type ThemeColorResolver,
+} from "../../_core/color/resolveThemeColor"
 
 /** Wire-names that this controller animates (subset of server effects). */
 export const POWERUP_EFFECT_KINDS = [
@@ -39,6 +45,35 @@ export const POWERUP_EFFECT_ASSET_PATHS: Record<PowerupEffectKind, string> = {
   acid_rain: "/items/PowerUps/acid_rain.png",
   sunbeam: "/items/PowerUps/sunbeam.png",
   umbrella_shield: "/items/PowerUps/umbrella_shield.png",
+}
+
+/**
+ * Per-kind tints for the burst sprites.
+ * acid_rain = ink (negative), sunbeam = sun (positive),
+ * umbrella_shield = cloud (protect). Token-only — no hex in production.
+ */
+export interface PowerupEffectPalette {
+  acid_rain: number
+  sunbeam: number
+  umbrella_shield: number
+}
+
+/** Semantic token map (same resolve pattern as gardenPalette / powerupLegend). */
+export const POWERUP_EFFECT_PALETTE_TOKENS = {
+  acid_rain: "--flower-battle-ink",
+  sunbeam: "--flower-battle-sun",
+  umbrella_shield: "--flower-battle-cloud",
+} as const satisfies Record<keyof PowerupEffectPalette, CssTokenName>
+
+/** Resolve power-up burst tints via the theme-token pipeline. */
+export function resolvePowerupEffectPalette(
+  resolveColor: ThemeColorResolver = resolveThemeTokenColor,
+): PowerupEffectPalette {
+  return {
+    acid_rain: resolveColor(POWERUP_EFFECT_PALETTE_TOKENS.acid_rain),
+    sunbeam: resolveColor(POWERUP_EFFECT_PALETTE_TOKENS.sunbeam),
+    umbrella_shield: resolveColor(POWERUP_EFFECT_PALETTE_TOKENS.umbrella_shield),
+  }
 }
 
 /** One slot per kind so concurrent different power-ups never steal each other. */
@@ -67,14 +102,14 @@ export const POWERUP_EFFECT_ANCHOR_Y_OFFSET = -170
 /** Fallback icon bake size when no external texture is supplied. */
 export const POWERUP_EFFECT_BAKE_ICON_SIZE = 64
 
-export interface PowerupEffectControllerOptions {
+export interface GardenPowerupEffectControllerOptions {
   /** Mount target — scene ambient layer (world/logical coordinates). */
   container: Container
   /**
-   * Per-kind tints resolved from theme tokens by the caller.
+   * Per-kind tints from `resolvePowerupEffectPalette`.
    * Sprites bake white so tint fully controls color (token-only, no hex).
    */
-  tints: Record<PowerupEffectKind, number>
+  palette: PowerupEffectPalette
   /**
    * Optional preloaded 64×64 textures. Missing kinds fall back to a soft
    * baked silhouette (R11: only one path is active — never both).
@@ -83,6 +118,9 @@ export interface PowerupEffectControllerOptions {
   /** true → spawn/update are no-ops (prefers-reduced-motion). */
   reducedMotion?: boolean
 }
+
+/** @deprecated Prefer GardenPowerupEffectControllerOptions. */
+export type PowerupEffectControllerOptions = GardenPowerupEffectControllerOptions
 
 interface EffectSlot {
   icon: Sprite
@@ -95,20 +133,20 @@ interface EffectSlot {
   baseY: number
 }
 
-export class PowerupEffectController {
+export class GardenPowerupEffectController {
   private readonly container: Container
   private readonly reducedMotion: boolean
-  private readonly tints: Record<PowerupEffectKind, number>
+  private readonly palette: PowerupEffectPalette
   private readonly iconTextures: Record<PowerupEffectKind, Texture>
   private readonly ownsIconTexture: Record<PowerupEffectKind, boolean>
   private readonly glowTexture: Texture
   private readonly pool: EffectSlot[] = []
   private destroyed = false
 
-  constructor(options: PowerupEffectControllerOptions) {
+  constructor(options: GardenPowerupEffectControllerOptions) {
     this.container = options.container
     this.reducedMotion = options.reducedMotion ?? false
-    this.tints = options.tints
+    this.palette = options.palette
 
     this.ownsIconTexture = {
       acid_rain: false,
@@ -133,13 +171,13 @@ export class PowerupEffectController {
       glow.label = `powerup-effect-glow-${i}`
       glow.anchor.set(0.5, 0.5)
       glow.visible = false
-      glow.tint = this.tints[kind]
+      glow.tint = this.palette[kind]
 
       const icon = new Sprite(this.iconTextures[kind])
       icon.label = `powerup-effect-icon-${i}`
       icon.anchor.set(0.5, 0.5)
       icon.visible = false
-      icon.tint = this.tints[kind]
+      icon.tint = this.palette[kind]
 
       // Glow behind icon (add glow first).
       this.container.addChild(glow)
@@ -175,8 +213,8 @@ export class PowerupEffectController {
 
     const tex = this.iconTextures[kind]
     slot.icon.texture = tex
-    slot.icon.tint = this.tints[kind]
-    slot.glow.tint = this.tints[kind]
+    slot.icon.tint = this.palette[kind]
+    slot.glow.tint = this.palette[kind]
 
     // Fit icon to POWERUP_EFFECT_ICON_PX regardless of texture pixel size.
     const fit = POWERUP_EFFECT_ICON_PX / Math.max(1, tex.width)
@@ -227,6 +265,9 @@ export class PowerupEffectController {
     this.glowTexture.destroy(true)
   }
 }
+
+/** Back-compat alias — prefer GardenPowerupEffectController. */
+export { GardenPowerupEffectController as PowerupEffectController }
 
 /**
  * Envelope: 0→enter fade+scale, enter→peak glow, peak→end fade-out.

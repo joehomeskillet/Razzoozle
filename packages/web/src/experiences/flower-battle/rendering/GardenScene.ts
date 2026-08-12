@@ -86,8 +86,9 @@ import {
   GardenWeatherController,
 } from "./atmosphere"
 import {
+  GardenPowerupEffectController,
   POWERUP_EFFECT_KINDS,
-  PowerupEffectController,
+  resolvePowerupEffectPalette,
   type PowerupEffectKind,
 } from "./PowerupEffectController"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
@@ -656,7 +657,7 @@ export function createGardenScene(
   // WP-3 power-up bursts (acid_rain / sunbeam / umbrella_shield): one
   // controller per plant slot on `layers.ambient`, edge-triggered from
   // `team.effects[]` the same way locust_swarm fires attack/release.
-  const powerupEffects: PowerupEffectController[] = []
+  const powerupEffects: GardenPowerupEffectController[] = []
   const powerupActive: Array<Record<PowerupEffectKind, boolean>> = []
   const teamNames: string[] = []
   // FB-HUD4: per-plot Pixi team HUD (pill + meters) is gone. Per-team cards
@@ -759,18 +760,30 @@ export function createGardenScene(
 
   /**
    * One power-up burst controller per plant slot on the shared ambient
-   * layer. Tints come from the garden palette (theme tokens) so production
-   * never bakes a hard hex: acid_rain = ink (negative), sunbeam = sun
-   * (positive), umbrella_shield = cloud (protect).
+   * layer. Tints come from resolvePowerupEffectPalette (theme tokens) so
+   * production never bakes a hard hex: acid_rain = ink (negative), sunbeam
+   * = sun (positive), umbrella_shield = cloud (protect).
+   *
+   * The color resolver reuses the already-resolved garden palette channels
+   * for the three shared tokens (ink/sun/cloud). That keeps injected
+   * TEST_PALETTE paths free of getComputedStyle while production still
+   * goes through the token map in resolvePowerupEffectPalette.
    */
-  function mountPowerupEffectController(): PowerupEffectController {
-    return new PowerupEffectController({
+  function mountPowerupEffectController(): GardenPowerupEffectController {
+    return new GardenPowerupEffectController({
       container: layers.ambient,
-      tints: {
-        acid_rain: palette.ink,
-        sunbeam: palette.sun,
-        umbrella_shield: palette.cloud,
-      },
+      palette: resolvePowerupEffectPalette((token) => {
+        switch (token) {
+          case "--flower-battle-ink":
+            return palette.ink
+          case "--flower-battle-sun":
+            return palette.sun
+          case "--flower-battle-cloud":
+            return palette.cloud
+          default:
+            return resolveColor(token)
+        }
+      }),
       reducedMotion: prefersReducedMotion,
     })
   }
