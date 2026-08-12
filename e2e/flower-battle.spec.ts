@@ -397,7 +397,19 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         expect(displayText).not.toContain("Mars")
       })
 
-      await test.step("22 Q5..Q12: complete remaining scored questions", async () => {
+      await test.step("22 advance Q4 (expired during steps 20-21, not answered)", async () => {
+        // Issue 1387: Q4 times out while steps 20/21 verify the powerup effect
+        // payload and display confidentiality (Q4's answer controls never enabled).
+        // Before the remaining question loop, advance through Q4's result/leaderboard
+        // to reach Q5, ready for the next_question cycle.
+        await advanceToLeaderboardAndNext(
+          host,
+          player1,
+          quizFixture.questions[SCORED_QUESTION_INDICES[4]].type,
+        )
+      })
+
+      await test.step("23 Q5..Q12: complete remaining scored questions", async () => {
         // Continue with questions 5-12 (indices 4-11 in SCORED_QUESTION_INDICES)
         for (let i = 4; i < 12; i++) {
           await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[i]], player1, player2)
@@ -411,7 +423,7 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         }
       })
 
-      await test.step("23 game completed: powerup UI + player status unmount for P1", async () => {
+      await test.step("24 game completed: powerup UI + player status unmount for P1", async () => {
         await expect(player1.getByTestId("flb-powerup-vote")).toHaveCount(0, {
           timeout: 30_000,
         })
@@ -420,11 +432,11 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         ).toHaveCount(0, { timeout: 15_000 })
       })
 
-      await test.step("24 final podium visible on host", async () => {
+      await test.step("25 final podium visible on host", async () => {
         await expect(host.getByTestId("podium")).toBeVisible({ timeout: 30_000 })
       })
 
-      await test.step("25 host/display context state smoke: display did not blow up", async () => {
+      await test.step("26 host/display context state smoke: display did not blow up", async () => {
         // Issue 1383/1387: garden-battle-canvas-host (live) not flower-garden-scene (fallback).
         await expect(display.getByTestId("garden-battle-canvas-host")).toBeVisible({
           timeout: 10_000,
