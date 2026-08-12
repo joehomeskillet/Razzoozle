@@ -52,6 +52,8 @@ const FLOWER_TEAM_VIEWS: FlowerTeamView[] = ["red", "blue", "green", "yellow"].m
 /**
  * Positive whitelist of Flower Battle gameplay phases. Only these statuses
  * show the compact player HUD even when the typed store is hydrated.
+ * FINISHED and any unknown status return false, allowing the game Ended
+ * component to take over for post-game results display.
  * SHOW_ROOM and any unknown status return false.
  */
 const FLOWER_BATTLE_GAMEPLAY_STATUSES: ReadonlySet<string> = new Set([
@@ -59,13 +61,12 @@ const FLOWER_BATTLE_GAMEPLAY_STATUSES: ReadonlySet<string> = new Set([
   STATUS.SELECT_ANSWER,
   STATUS.SHOW_RESULT,
   STATUS.PAUSED,
-  STATUS.FINISHED,
 ])
 
 /**
  * Explicit Flower Battle gameplay predicate: typed store presence AND a
  * recognised gameplay phase. Exported for focused route-integration tests.
- * SHOW_ROOM and unknown statuses always return false.
+ * FINISHED and unknown statuses always return false.
  */
 export const isFlowerBattleGameplay = (
   statusName: string | null,
