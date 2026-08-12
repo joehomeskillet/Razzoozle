@@ -91,7 +91,7 @@ function teamSnapshots(
   stage: number | null,
   effectsByTeam?: Map<number, string[]>,
 ) {
-  const names = ["Violett", "Blau", "Orange", "Grün"]
+  const names = ["Rot", "Blau", "Grün", "Gelb"]
   // Growth spread across 0..MAX_GROWTH(=10) — matches live experience range.
   const growth = [2, 6, 10, 8]
   return Array.from({ length: count }, (_, i) => ({
