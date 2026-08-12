@@ -106,6 +106,7 @@ export {
   POWERUP_EFFECT_ASSET_PATHS,
   POWERUP_EFFECT_KINDS,
   POWERUP_EFFECT_PALETTE_TOKENS,
+  POWERUP_EFFECT_TEST_PALETTE,
   GardenPowerupEffectController,
   PowerupEffectController,
   isPowerupEffectKind,

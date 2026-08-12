@@ -14,16 +14,13 @@ import {
   POWERUP_EFFECT_KINDS,
   POWERUP_EFFECT_LIFETIME_MS,
   POWERUP_EFFECT_POOL_SIZE,
+  POWERUP_EFFECT_TEST_PALETTE,
   resolvePowerupEffectPalette,
   type PowerupEffectKind,
   type PowerupEffectPalette,
 } from "../PowerupEffectController"
 
-const PALETTE: PowerupEffectPalette = {
-  acid_rain: 0x242236,
-  sunbeam: 0xffd54a,
-  umbrella_shield: 0xf5f5f5,
-}
+const PALETTE: PowerupEffectPalette = { ...POWERUP_EFFECT_TEST_PALETTE }
 
 function activeSprites(container: Container): Sprite[] {
   return (container.children as Sprite[]).filter((s) => s.visible)
@@ -56,6 +53,12 @@ describe("GardenPowerupEffectController", () => {
     expect(palette.acid_rain).toBe(0x111111)
     expect(palette.sunbeam).toBe(0x111111)
     expect(palette.umbrella_shield).toBe(0x111111)
+  })
+
+  it("POWERUP_EFFECT_TEST_PALETTE matches token roles (ink/sun/cloud hex)", () => {
+    expect(POWERUP_EFFECT_TEST_PALETTE.acid_rain).toBe(0x242236)
+    expect(POWERUP_EFFECT_TEST_PALETTE.sunbeam).toBe(0xffd54a)
+    expect(POWERUP_EFFECT_TEST_PALETTE.umbrella_shield).toBe(0xf5f5f5)
   })
 
   it("constructor mounts a fixed pool (icon + glow per kind)", () => {

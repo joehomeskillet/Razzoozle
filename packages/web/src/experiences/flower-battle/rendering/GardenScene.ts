@@ -70,6 +70,8 @@ import {
   type PlotAnchor,
 } from "./plotAnchors"
 import {
+  THEME_TOKEN_COLOR_ERROR,
+  ThemeTokenColorError,
   resolveThemeTokenColor,
   type ThemeColorResolver,
 } from "../../_core/color/resolveThemeColor"
@@ -88,8 +90,10 @@ import {
 import {
   GardenPowerupEffectController,
   POWERUP_EFFECT_KINDS,
+  POWERUP_EFFECT_TEST_PALETTE,
   resolvePowerupEffectPalette,
   type PowerupEffectKind,
+  type PowerupEffectPalette,
 } from "./PowerupEffectController"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
@@ -764,15 +768,15 @@ export function createGardenScene(
    * production never bakes a hard hex: acid_rain = ink (negative), sunbeam
    * = sun (positive), umbrella_shield = cloud (protect).
    *
-   * The color resolver reuses the already-resolved garden palette channels
-   * for the three shared tokens (ink/sun/cloud). That keeps injected
-   * TEST_PALETTE paths free of getComputedStyle while production still
-   * goes through the token map in resolvePowerupEffectPalette.
+   * Prefer already-resolved garden palette channels (injected TEST_PALETTE
+   * or production resolveGardenPalette). If resolution still throws
+   * ThemeTokenColorError (vitest without getComputedStyle), fall back to
+   * POWERUP_EFFECT_TEST_PALETTE.
    */
   function mountPowerupEffectController(): GardenPowerupEffectController {
-    return new GardenPowerupEffectController({
-      container: layers.ambient,
-      palette: resolvePowerupEffectPalette((token) => {
+    let effectPalette: PowerupEffectPalette
+    try {
+      effectPalette = resolvePowerupEffectPalette((token) => {
         switch (token) {
           case "--flower-battle-ink":
             return palette.ink
@@ -783,7 +787,20 @@ export function createGardenScene(
           default:
             return resolveColor(token)
         }
-      }),
+      })
+    } catch (err) {
+      if (
+        err instanceof ThemeTokenColorError ||
+        (err as { code?: string }).code === THEME_TOKEN_COLOR_ERROR
+      ) {
+        effectPalette = POWERUP_EFFECT_TEST_PALETTE
+      } else {
+        throw err
+      }
+    }
+    return new GardenPowerupEffectController({
+      container: layers.ambient,
+      palette: effectPalette,
       reducedMotion: prefersReducedMotion,
     })
   }

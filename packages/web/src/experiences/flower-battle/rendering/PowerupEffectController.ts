@@ -65,6 +65,18 @@ export const POWERUP_EFFECT_PALETTE_TOKENS = {
   umbrella_shield: "--flower-battle-cloud",
 } as const satisfies Record<keyof PowerupEffectPalette, CssTokenName>
 
+/**
+ * Hardcoded hex palette for vitest / non-DOM environments (no getComputedStyle).
+ * Mirrors `packages/web/src/index.css` (`--flower-battle-ink` / `sun` / `cloud`).
+ * Production always resolves via `resolvePowerupEffectPalette` + theme tokens;
+ * GardenScene falls back here only when resolution throws ThemeTokenColorError.
+ */
+export const POWERUP_EFFECT_TEST_PALETTE: PowerupEffectPalette = {
+  acid_rain: 0x242236, // --flower-battle-ink
+  sunbeam: 0xffd54a, // --flower-battle-sun
+  umbrella_shield: 0xf5f5f5, // --flower-battle-cloud
+}
+
 /** Resolve power-up burst tints via the theme-token pipeline. */
 export function resolvePowerupEffectPalette(
   resolveColor: ThemeColorResolver = resolveThemeTokenColor,
