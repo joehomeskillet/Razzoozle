@@ -95,9 +95,12 @@ echo ""
 
 # 3. Pollution check - verify working tree is clean
 echo "Checking working tree for pollution..."
-if git status --porcelain | grep -E '^[AM ]' &>/dev/null; then
+# Capture pollution check result to avoid pipe-swallowing exit codes (BUG FIX)
+pollution_output=$(git status --porcelain | grep -E '^[AM ]' || true)
+
+if [[ -n "$pollution_output" ]]; then
   echo "  FAIL: Working tree has staged or modified files:"
-  git status --porcelain | grep -E '^[AM ]' | sed 's/^/    /'
+  echo "$pollution_output" | sed 's/^/    /'
   echo ""
   echo "ERROR: Working tree is polluted. Stash or commit changes." >&2
   exit 1
