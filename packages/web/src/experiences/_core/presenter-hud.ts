@@ -233,7 +233,7 @@ export class PresenterHud {
         text: String(value),
         style: {
           fontSize: 12,
-          fontFamily: "'Courier New', 'Menlo', monospace",
+          fontFamily: "Plus Jakarta Sans, -apple-system, sans-serif",
           fill: this.config.textColor,
           wordWrap: false,
         },
@@ -250,8 +250,8 @@ export class PresenterHud {
           text: scoreProgressStr,
           style: {
             fontSize: 11,
-            fontFamily: "'Courier New', 'Menlo', monospace",
-            fill: this.config.textColor,
+            fontFamily: "Plus Jakarta Sans, -apple-system, sans-serif",
+            fill: this.config.accentColor, // Secondary text uses accent for visual hierarchy + contrast
             wordWrap: false,
           },
         })
