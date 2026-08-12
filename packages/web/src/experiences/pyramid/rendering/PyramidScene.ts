@@ -601,14 +601,9 @@ export function createPyramidScene(
       latestTeamSteps = teamSteps.slice()
       lastPhase = snapshot.phase
       revision += 1
-      // Rebuild name map each frame from snapshot (teamId → display name).
-      const teamNameMap = new Map(
-        teamSteps.map((t) => [t.teamId, t.name] as const),
-      )
       hud.update(
         createPyramidHudEntries(
-          teamSteps.map((t) => ({ id: t.teamId, steps: t.step })),
-          teamNameMap,
+          teamSteps.map((t) => ({ name: t.name, stepsClimbed: t.step })),
         ),
       )
     },

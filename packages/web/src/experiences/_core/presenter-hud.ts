@@ -252,7 +252,6 @@ export class PresenterHud {
             fontSize: 11,
             fontFamily: "'Courier New', 'Menlo', monospace",
             fill: this.config.textColor,
-            alpha: 0.85,
             wordWrap: false,
           },
         })
