@@ -13,7 +13,9 @@ use std::hash::Hash;
 
 use crate::team_vote::resolve_majority;
 
-use super::powerups::{is_positive_option, OPTION_ACID_RAIN, OPTION_FERTILIZER, OPTION_LOCUST_SWARM};
+use super::powerups::{
+    is_positive_option, OPTION_ACID_RAIN, OPTION_FERTILIZER, OPTION_LOCUST_SWARM,
+};
 
 // ---------------------------------------------------------------------------
 // Timeouts (ms) — evaluated by lifecycle tick, not local timers
@@ -420,7 +422,13 @@ impl VoteState {
         }
 
         match determine_winner(&valid_candidates, &filtered, self.seed, &valid_candidates) {
-            Some(team_id) => VotingResult::TargetSelected { team_id, option_id: self.pending_option_id.clone().unwrap_or_else(|| OPTION_ACID_RAIN.to_string()) },
+            Some(team_id) => VotingResult::TargetSelected {
+                team_id,
+                option_id: self
+                    .pending_option_id
+                    .clone()
+                    .unwrap_or_else(|| OPTION_ACID_RAIN.to_string()),
+            },
             None => VotingResult::AcidRainSkippedNoTarget,
         }
     }

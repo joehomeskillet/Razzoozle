@@ -142,7 +142,10 @@ fn evaluate_all_votes(
                     vote_closed = true;
                 }
             }
-            VotingResult::TargetSelected { team_id: target, option_id } => {
+            VotingResult::TargetSelected {
+                team_id: target,
+                option_id,
+            } => {
                 let attacker = team_id.clone();
                 info!(
                     "FLB target vote resolved: gameId={} attacker={} target={}",
