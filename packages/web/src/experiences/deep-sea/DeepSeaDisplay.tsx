@@ -35,7 +35,8 @@ import {
   type TrenchPixiEnvironment,
 } from "./attachTrenchPixiApplication"
 import type { TrenchSceneSnapshot } from "./rendering/TrenchScene"
-import { DeepSeaPresenterHud } from "./DeepSeaPresenterHud"
+// DOM HUD unmounted (WP-1 blocker) — component file + tests kept; re-enable via JSX below.
+// import { DeepSeaPresenterHud } from "./DeepSeaPresenterHud"
 
 export interface DeepSeaDisplayProps {
   data: ExperienceTransition
@@ -220,17 +221,23 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
         collectLayoutDiagnostics={collectDeepSeaLayoutDiagnostics}
       />
 
-      {/* Presenter HUD overlay — renders live fish rankings, status, timer above canvas */}
+      {/* Presenter HUD overlay slot — DOM component unmounted (WP-1 blocker).
+          Pixi PresenterHud on layer-presenter-hud is the sole live HUD.
+          data-* keeps countdown/answerCounter payload wiring live for re-enable. */}
       <div
         data-testid="deep-sea-hud-overlay"
         className="pointer-events-none absolute inset-0 z-10"
+        data-players={players.length}
+        data-countdown-seconds={countdown?.seconds}
+        data-answered={answerCounter?.answered}
+        data-total={answerCounter?.total}
       >
-        <DeepSeaPresenterHud
+        {/* <DeepSeaPresenterHud
           players={players}
           countdown={countdown}
           answerCounter={answerCounter}
           variant="overlay"
-        />
+        /> */}
       </div>
     </div>
   )

@@ -23,6 +23,8 @@ export interface HudEntry {
   value: number
   /** Optional team/player identifier (used for sorting, identity). */
   id?: string
+  /** Optional progress percent (0–100), e.g. Deep-Sea race completion. */
+  progress?: number
 }
 
 /**
@@ -44,6 +46,8 @@ export interface PresenterHudConfig {
   accentColor: number
   /** Maximum entries to display (usually 4 or fewer). */
   maxEntries?: number
+  /** Optional printf-style value label (scenes pass for diagnostics; unused by draw). */
+  valueFormat?: string
 }
 
 /**
@@ -58,6 +62,28 @@ interface HudChip {
   height: number
   labelText?: Text
   valueText?: Text
+}
+
+/** Fixed chip width (logical px) — identical across all three scenes. */
+const CHIP_WIDTH = 240
+const CHIP_HEIGHT = 44
+const CHIP_GAP = 12
+const TOP_MARGIN = 12
+const LEFT_MARGIN = 12
+
+/**
+ * Pixi Text needs a real canvas 2d context to measure glyphs.
+ * `typeof document` alone is not enough — vitest DOM shims stub document
+ * without a working getContext, which would throw on Text.height.
+ */
+function canRenderHudText(): boolean {
+  if (typeof document === "undefined") return false
+  try {
+    const canvas = document.createElement("canvas")
+    return typeof canvas.getContext === "function" && canvas.getContext("2d") != null
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -110,22 +136,14 @@ export class PresenterHud {
       return
     }
 
-    // Layout chips horizontally at the top of the viewport.
-    // Each chip is a rounded pill with name + score.
-    const topMargin = 12
-    const chipHeight = 44
-    const chipGap = 16
+    // Compact left-aligned chips — fixed width, not stretched to fill viewport.
     const maxChipsPerRow = this.config.maxEntries ?? 4
-    const availableWidth = this.config.width - 24 // 12px left + right margin
-    const chipWidth = Math.max(
-      120,
-      (availableWidth - chipGap * Math.max(0, Math.min(entries.length, maxChipsPerRow) - 1)) /
-        Math.min(entries.length, maxChipsPerRow),
-    )
+    const chipWidth = CHIP_WIDTH
+    const chipHeight = CHIP_HEIGHT
+    const chipGap = CHIP_GAP
 
-    // Row layout (single row, left-aligned with margin).
-    let x = 12
-    const y = topMargin
+    let x = LEFT_MARGIN
+    const y = TOP_MARGIN
 
     for (let i = 0; i < Math.min(entries.length, maxChipsPerRow); i++) {
       const entry = entries[i]
@@ -179,37 +197,40 @@ export class PresenterHud {
     })
 
     // Text rendering: name (left) + value (right).
-    // Guard against test environments where document doesn't exist.
-    // Text objects fail to initialize without DOM context, so wrap in try/catch.
+    // Skip when no real canvas 2d (node / vitest DOM shim) — pills still draw.
     let labelText: Text | undefined
     let valueText: Text | undefined
 
-    try {
-      labelText = new Text(label, {
-        fontSize: 13,
-        fontWeight: 600,
-        fontFamily: "Plus Jakarta Sans, -apple-system, sans-serif",
-        fill: this.config.textColor,
-        wordWrap: false,
+    if (canRenderHudText()) {
+      // Pixi v8: Text takes a single options object, not (string, style).
+      labelText = new Text({
+        text: label,
+        style: {
+          fontSize: 13,
+          fontWeight: "600",
+          fontFamily: "Plus Jakarta Sans, -apple-system, sans-serif",
+          fill: this.config.textColor,
+          wordWrap: false,
+        },
       })
       labelText.x = x + 8
       labelText.y = y + (h - labelText.height) / 2
       labelText.label = `hud-name-${label}`
       textContainer.addChild(labelText)
 
-      valueText = new Text(String(value), {
-        fontSize: 12,
-        fontFamily: "'Courier New', 'Menlo', monospace",
-        fill: this.config.textColor,
-        wordWrap: false,
+      valueText = new Text({
+        text: String(value),
+        style: {
+          fontSize: 12,
+          fontFamily: "'Courier New', 'Menlo', monospace",
+          fill: this.config.textColor,
+          wordWrap: false,
+        },
       })
       valueText.x = x + w - valueText.width - 8
       valueText.y = y + (h - valueText.height) / 2
       valueText.label = `hud-value-${label}`
       textContainer.addChild(valueText)
-    } catch {
-      // Test environment or no document context: skip text rendering.
-      // Pills are still drawn; tests verify data flow via snapshot introspection.
     }
 
     this.chips.push({
@@ -234,7 +255,12 @@ export class PresenterHud {
       const ae = a[i]
       const be = b[i]
       if (!ae || !be) return false
-      if (ae.label !== be.label || ae.value !== be.value || ae.id !== be.id) {
+      if (
+        ae.label !== be.label ||
+        ae.value !== be.value ||
+        ae.id !== be.id ||
+        ae.progress !== be.progress
+      ) {
         return false
       }
     }
@@ -271,15 +297,20 @@ export function createGardenHudEntries(
 /**
  * Factory: Create a deep-sea HUD from snapshot players + actual race rank.
  * Uses player.rank (wire value) for real ranking, not array index.
+ * progress is 0–100 percent for chip metadata / future progress display.
  */
 export function createDeepSeaHudEntries(
-  players: Array<{ id: string; name: string; rank: number }>,
+  players: Array<{ id: string; name: string; rank: number; progress?: number }>,
 ): HudEntry[] {
   return players
     .map((player) => ({
       label: player.name,
       value: player.rank,
       id: player.id,
+      progress:
+        player.progress != null
+          ? Math.round(player.progress * 100)
+          : undefined,
     }))
     .sort((a, b) => a.value - b.value) // Sort by rank ascending (1, 2, 3, ...)
 }

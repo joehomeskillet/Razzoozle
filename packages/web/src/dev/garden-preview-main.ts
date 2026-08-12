@@ -116,8 +116,11 @@ async function main(): Promise<void> {
     await attachGardenPixiApplication(canvas)
   const procedural = scene as ProceduralGardenScene
 
-  // Debug handles for automated layout verification (read-only, dev-only).
+  // Debug handles for automated layout verification (read-only, dev-only) —
+  // mirrors deep-sea-preview-main.ts's __deepSeaScene/__deepSeaDispose pair.
   ;(window as Window & { __gardenScene?: unknown }).__gardenScene = procedural
+  ;(window as Window & { __gardenDispose?: () => void }).__gardenDispose =
+    dispose
   // Mirror the GardenBattleCanvasHost E2E probe so diagnostics work here too.
   if (typeof procedural.getE2EIdentity === "function") {
     Object.defineProperty(canvas, "__razzoozleGardenE2E", {

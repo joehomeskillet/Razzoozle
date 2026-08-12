@@ -235,7 +235,8 @@ export function createTrenchScene(
     width: TRENCH_LOGICAL_WIDTH,
     height: TRENCH_LOGICAL_HEIGHT,
     bgColor: palette.waterMid,
-    textColor: palette.accentCyan,
+    // lightRay: higher contrast on dark water than accentCyan (WP-1 contrast fix).
+    textColor: palette.lightRay,
     accentColor: palette.accentCyan,
     valueFormat: "Rank %d",
   }
@@ -588,7 +589,12 @@ export function createTrenchScene(
       // Map wire `playerId` → factory `id` (PresenterHud / R4 payload→store).
       hud.update(
         createDeepSeaHudEntries(
-          players.map((p) => ({ id: p.playerId, name: p.name, rank: p.rank })),
+          players.map((p) => ({
+            id: p.playerId,
+            name: p.name,
+            rank: p.rank,
+            progress: p.progress,
+          })),
         ),
       )
     },
