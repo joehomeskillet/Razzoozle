@@ -297,6 +297,7 @@ export type FlowerBattleEffect =
   | { kind: "sunbeam"; expiresAfterQuestionId: number }
   | { kind: "umbrella_shield"; remainingQuestions: number }
   | { kind: "acid_rain"; sourceTeamId: string; expiresAfterQuestionId: number }
+  | { kind: "locust_swarm"; sourceTeamId: string; expiresAfterQuestionId: number }
 
 export interface FlowerBattleBackground {
   seed: string
