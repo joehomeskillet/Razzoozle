@@ -497,7 +497,6 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     // Handle DISPLAY.PIN_JOIN — display joins by game PIN (late-join path)
     // WP-6c: Display joins a running game directly by PIN, bypassing the pairing code flow.
     socket.on(constants::display::PIN_JOIN, {
-        let io = ctx.io.clone();
         let registry = ctx.registry.clone();
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
