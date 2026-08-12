@@ -656,6 +656,8 @@ export const SOUND_SLOTS = [
   "flowerFertilizer",
   "flowerSunbeam",
   "flowerAcidRain",
+  // WP-33a: Finale fanfare for game completion.
+  "finaleFanfare",
 ] as const
 
 export type SoundSlot = (typeof SOUND_SLOTS)[number]
@@ -677,6 +679,7 @@ export const SOUND_DEFAULTS: Record<SoundSlot, string> = {
   flowerFertilizer: "/sounds/flowerFertilizer.mp3",
   flowerSunbeam: "/sounds/flowerSunbeam.mp3",
   flowerAcidRain: "/sounds/flowerAcidRain.mp3",
+  finaleFanfare: "/sounds/finaleFanfare.mp3",
 }
 
 // ---- Scoring / timing tuning (server imports these in a later phase) -------

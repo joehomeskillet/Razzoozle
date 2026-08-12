@@ -7,6 +7,7 @@
  *   - flowerFertilizer: deep bass pluck + upward arpeggio
  *   - flowerSunbeam: ascending glissando + harmonics + chorus
  *   - flowerAcidRain: filtered noise + timed droplet plops
+ *   - finaleFanfare: ascending major chord fanfare + harmonic shimmer
  *
  * Usage:
  *   node packages/web/scripts/generate-flower-sfx.mjs
@@ -16,6 +17,7 @@
  *   flowerFertilizer.mp3  warm earthy pluck + growth arpeggio  ~1.2s
  *   flowerSunbeam.mp3     shimmering ascent + chorus            ~1.2s
  *   flowerAcidRain.mp3    rain hiss + droplet plops            ~1.3s
+ *   finaleFanfare.mp3     ascending major chords + shimmer      ~2.2s
  */
 
 import { spawnSync } from "node:child_process"
@@ -233,6 +235,64 @@ function genAcidRain(durationSec = 1.3) {
   return [L, R]
 }
 
+/**
+ * Ascending major chord fanfare ~2.2s:
+ *   - Three major chords (C, G, A) stacked ascending
+ *   - Each chord ~0.6s with overlap
+ *   - Bright harmonics (5th-7th overtones) for shimmer at end
+ *   - Fast attack, exponential decay
+ */
+function genFinaleFanfare(durationSec = 2.2) {
+  const n = Math.floor(SAMPLE_RATE * durationSec)
+  const L = new Float64Array(n)
+  const R = new Float64Array(n)
+
+  // Major chord notes (C Major: C, E, G | G Major: G, B, D | A Major: A, C#, E)
+  const chords = [
+    { start: 0.0, notes: [262, 330, 392], duration: 0.7 },       // C Major (C, E, G)
+    { start: 0.5, notes: [392, 494, 587], duration: 0.7 },       // G Major (G, B, D)
+    { start: 1.0, notes: [440, 554, 659], duration: 0.8 },       // A Major (A, C#, E)
+  ]
+
+  for (let i = 0; i < n; i++) {
+    const t = i / SAMPLE_RATE
+
+    // Main envelope: fast attack, exponential decay
+    const attack = Math.min(1, t / 0.06)
+    const decay = Math.exp(-t * 1.8)
+    const mainEnv = attack * decay * 0.28
+
+    let chordSum = 0
+
+    // Process each chord's notes with staggered note-on times
+    for (const chord of chords) {
+      if (t >= chord.start && t < chord.start + chord.duration) {
+        const chordT = t - chord.start
+        // Note envelope: fast attack, medium decay
+        const noteEnv = env(chordT, 0.02, chord.duration * 0.8)
+
+        // Sum the triad notes
+        for (const freq of chord.notes) {
+          chordSum += Math.sin(2 * Math.PI * freq * chordT) * noteEnv * (1 / chord.notes.length)
+        }
+      }
+    }
+
+    // Harmonic shimmer (high-frequency overtones) for bright finish
+    const shimmerStart = 1.5
+    const shimmerMix = t > shimmerStart ? Math.max(0, 1 - (t - shimmerStart) / (durationSec - shimmerStart)) : 0
+    const shimmer = (
+      Math.sin(2 * Math.PI * 1046 * t) * 0.15 +  // 2x A (5th harmonic energy)
+      Math.sin(2 * Math.PI * 1318 * t) * 0.12    // 3x E (high overtone)
+    ) * shimmerMix * 0.6
+
+    const s = (chordSum * 0.7 + shimmer * 0.3) * mainEnv
+    L[i] = s
+    R[i] = s * 0.96 + shimmer * 0.04 // Subtle stereo width with shimmer on right
+  }
+  return [L, R]
+}
+
 function wavToMp3(wavPath, mp3Path) {
   const r = spawnSync(
     "ffmpeg",
@@ -340,6 +400,7 @@ function main() {
     { name: "flowerFertilizer", gen: genFertilizer },
     { name: "flowerSunbeam", gen: genSunbeam },
     { name: "flowerAcidRain", gen: genAcidRain },
+    { name: "finaleFanfare", gen: genFinaleFanfare },
   ]
 
   for (const { name, gen } of specs) {
