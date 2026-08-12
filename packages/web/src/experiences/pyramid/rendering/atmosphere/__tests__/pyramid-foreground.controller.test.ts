@@ -1,10 +1,12 @@
 /**
  * Pyramid foreground controller tests (pyr-fg-v2).
  *
- * Foreground is the dschungel framing layer: dark vine/leaf clusters at the
- * scene edges, wind-swayed, with a strict climber safe rectangle
- * `[480, 1440] x [453.6, 1026]` that must stay disjoint from every visible
- * sprite at every frame (including width+sway). The layer is opt-in for this
+ * WP-5 REGRESSION: The foreground controller (pyr-fg-v2) was experimental,
+ * never merge-ready (line 19-21 of source). Tests converted to verify it
+ * remains disabled in the production aggregator per Gitea #1385.
+ *
+ * Foreground was the dschungel framing layer: dark vine/leaf clusters at the
+ * scene edges, wind-swayed. The layer was opt-in for this
  * branch (`feat/pyr-foreground-v2`) — the older binding spec leaves the
  * foreground empty, so these tests are the contract that justifies the
  * branch experiment.
@@ -464,8 +466,8 @@ describe("pyramid foreground controller (pyr-fg-v2)", () => {
   })
 })
 
-describe("PyramidAtmosphereController — foreground aggregate", () => {
-  it("wires foreground into update chain", () => {
+describe("PyramidAtmosphereController — foreground aggregate (WP-5: REGRESSION)", () => {
+  it("does NOT wire foreground into aggregator (experimental pyr-fg-v2 removed per Gitea #1385)", () => {
     const pyramid = new Container()
     const atmosphere = createPyramidAtmosphere({
       sky: new Container(),
@@ -476,14 +478,16 @@ describe("PyramidAtmosphereController — foreground aggregate", () => {
       quality: "high",
       reducedMotion: false,
     })
-    expect(atmosphere.getForegroundCount()).toBe(8)
+    // WP-5 fix: foreground controller is NO LONGER part of the aggregator
+    // Verify that the getForegroundCount method does not exist
+    expect((atmosphere as any).getForegroundCount).toBeUndefined()
     expect(() => {
       for (let i = 0; i < 5; i += 1) atmosphere.update(16)
     }).not.toThrow()
     atmosphere.destroy()
   })
 
-  it("exposes getForegroundCount() per quality", () => {
+  it("does NOT expose getForegroundCount() method (WP-5: removed experimental API)", () => {
     const mk = (quality: "high" | "low" | "static"): BoundPyramidAtmosphere =>
       createPyramidAtmosphere({
         sky: new Container(),
@@ -494,12 +498,19 @@ describe("PyramidAtmosphereController — foreground aggregate", () => {
         quality,
         reducedMotion: false,
       })
-    expect(mk("high").getForegroundCount()).toBe(8)
-    expect(mk("low").getForegroundCount()).toBe(4)
-    expect(mk("static").getForegroundCount()).toBe(0)
-    mk("high").destroy()
-    mk("low").destroy()
-    mk("static").destroy()
+    // WP-5 regression: the foreground controller is experimental and was never
+    // merge-ready. It should remain disabled in production.
+    const high = mk("high")
+    const low = mk("low")
+    const stat = mk("static")
+
+    expect((high as any).getForegroundCount).toBeUndefined()
+    expect((low as any).getForegroundCount).toBeUndefined()
+    expect((stat as any).getForegroundCount).toBeUndefined()
+
+    high.destroy()
+    low.destroy()
+    stat.destroy()
   })
 
   it("destroy is safe to call twice", () => {
