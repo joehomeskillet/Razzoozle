@@ -2,13 +2,15 @@
 
 use super::HandlerCtx;
 use crate::state::socket_role;
+use crate::socket::status_emit;
 use lazy_static::lazy_static;
 use razzoozle_protocol::constants;
+use razzoozle_protocol::game::ExperienceMode;
 use socketioxide::extract::{Data, SocketRef};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tracing::warn;
+use tracing::{info, warn};
 
 const CODE_CHARS: &str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH: usize = 6;
@@ -386,6 +388,31 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     display_socket.join(game_id_clone.clone()).ok();
                     let display_room = format!("display:{}", game_id_clone);
                     display_socket.join(display_room).ok();
+
+                    // WP-6 (SYMPTOM A): Late-join hydration — emit current game:experience state
+                    // to display joining mid-game. This hydrates the Display component's mount gate
+                    // which waits for either status OR experienceTransition. Without this, displays
+                    // joining at Q4+ stay stuck on "Waiting for the game to start…" forever.
+                    {
+                        let game = game_ref.lock().unwrap();
+                        // Only emit if an experience mode is active; Classic plays game:status
+                        if let Some(mode) = game.selected_modes.experience_mode {
+                            if mode != ExperienceMode::Classic {
+                                // Build the current game:experience transition from live state
+                                let transition = status_emit::build_current_experience_transition(
+                                    &game,
+                                    mode,
+                                );
+                                display_socket
+                                    .emit(constants::experience::TRANSITION, &transition)
+                                    .ok();
+                                info!(
+                                    "display:latejoin sent game:experience hydration gameId={} mode={:?}",
+                                    game_id_clone, mode
+                                );
+                            }
+                        }
+                    }
 
                     // Emit PAIR_SUCCESS to both sockets
                     display_socket

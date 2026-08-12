@@ -2290,3 +2290,37 @@ pub(crate) mod tests {
         server.abort();
     }
 }
+
+
+/// WP-6: Build current experience transition for late-joining displays.
+/// Hydrates displays joining mid-game by determining current phase from game state
+/// and building an ExperienceTransition without bumping revision.
+pub fn build_current_experience_transition(
+    game: &Game,
+    mode: ExperienceMode,
+) -> ExperienceTransition {
+    let phase = game
+        .last_manager_status
+        .as_ref()
+        .and_then(|(s, _)| recorded_status_to_experience_phase(*s))
+        .unwrap_or_else(|| {
+            // Fallback to engine phase if no recorded status
+            match game.engine.phase {
+                razzoozle_engine::state::GamePhase::ShowRoom => None,
+                razzoozle_engine::state::GamePhase::ShowStart => Some(ExperiencePhase::Intro),
+                razzoozle_engine::state::GamePhase::ShowQuestion
+                | razzoozle_engine::state::GamePhase::SelectAnswer => {
+                    Some(ExperiencePhase::Question)
+                }
+                razzoozle_engine::state::GamePhase::ShowResult => Some(ExperiencePhase::Resolution),
+                razzoozle_engine::state::GamePhase::ShowRoundRecap
+                | razzoozle_engine::state::GamePhase::ShowLeaderboard => {
+                    Some(ExperiencePhase::WorldTransition)
+                }
+                razzoozle_engine::state::GamePhase::Finished => Some(ExperiencePhase::GameComplete),
+            }
+        })
+        .unwrap_or(ExperiencePhase::Intro);
+
+    build_experience_transition(game, mode, phase, false)
+}
