@@ -403,6 +403,134 @@ describe("usePlayerStore flowerBattlePlayerStatus (WP-946-C1)", () => {
   })
 })
 
+describe("usePlayerStore receiveFlowerBattlePowerupSelected (WP-21)", () => {
+  it("accepts powerupSelected when gameId matches (first emit, hard-reload before hydration)", () => {
+    // WP-21: Hard-reload scenario - POWERUP_SELECTED arrives before SUCCESS_RECONNECT
+    // has hydrated flowerBattlePlayerStatus. The emit should be accepted (fail-open).
+    const store = usePlayerStore.getState()
+    store.setGameId(GAME_A)
+    // Note: flowerBattlePlayerStatus is null (not yet hydrated from SUCCESS_RECONNECT)
+
+    store.receiveFlowerBattlePowerupSelected(
+      {
+        gameId: GAME_A,
+        teamId: "blue",
+        offerId: "offer-873",
+        optionId: "acid_rain",
+        selectedAtServerMs: 1234567890,
+      },
+      GAME_A,
+      {
+        fallbackOfferId: null,
+        localSelectedAtServerMs: 1234567890,
+      },
+    )
+
+    const state = usePlayerStore.getState()
+    expect(state.flowerBattlePowerup.selection).not.toBeNull()
+    expect(state.flowerBattlePowerup.selection?.offerId).toBe("offer-873")
+    expect(state.flowerBattlePowerup.selection?.optionId).toBe("acid_rain")
+    expect(state.flowerBattlePowerup.offer).toBeNull()
+  })
+
+  it("accepts powerupSelected after hydration with matching teamId", () => {
+    // After SUCCESS_RECONNECT hydrates flowerBattlePlayerStatus, teamId validation works.
+    const store = usePlayerStore.getState()
+    store.setGameId(GAME_A)
+    store.hydrateFlowerBattlePlayerStatus(makeStatus({ teamId: "blue" }), GAME_A)
+
+    store.receiveFlowerBattlePowerupSelected(
+      {
+        gameId: GAME_A,
+        teamId: "blue",
+        offerId: "offer-999",
+        optionId: "sunbeam",
+        selectedAtServerMs: 1234567891,
+      },
+      GAME_A,
+      {
+        fallbackOfferId: null,
+        localSelectedAtServerMs: 1234567891,
+      },
+    )
+
+    const state = usePlayerStore.getState()
+    expect(state.flowerBattlePowerup.selection).not.toBeNull()
+    expect(state.flowerBattlePowerup.selection?.offerId).toBe("offer-999")
+    expect(state.flowerBattlePowerup.selection?.optionId).toBe("sunbeam")
+  })
+
+  it("rejects powerupSelected with mismatched gameId", () => {
+    const store = usePlayerStore.getState()
+    store.setGameId(GAME_A)
+
+    store.receiveFlowerBattlePowerupSelected(
+      {
+        gameId: GAME_B,
+        teamId: "blue",
+        offerId: "offer-999",
+        optionId: "sunbeam",
+        selectedAtServerMs: 1234567891,
+      },
+      GAME_A,
+      {
+        fallbackOfferId: null,
+        localSelectedAtServerMs: 1234567891,
+      },
+    )
+
+    const state = usePlayerStore.getState()
+    expect(state.flowerBattlePowerup.selection).toBeNull()
+  })
+
+  it("rejects powerupSelected with mismatched teamId (after hydration)", () => {
+    const store = usePlayerStore.getState()
+    store.setGameId(GAME_A)
+    store.hydrateFlowerBattlePlayerStatus(makeStatus({ teamId: "red" }), GAME_A)
+
+    store.receiveFlowerBattlePowerupSelected(
+      {
+        gameId: GAME_A,
+        teamId: "blue", // Wrong team
+        offerId: "offer-999",
+        optionId: "sunbeam",
+        selectedAtServerMs: 1234567891,
+      },
+      GAME_A,
+      {
+        fallbackOfferId: null,
+        localSelectedAtServerMs: 1234567891,
+      },
+    )
+
+    const state = usePlayerStore.getState()
+    expect(state.flowerBattlePowerup.selection).toBeNull()
+  })
+
+  it("uses fallbackOfferId from anchors when payload.offerId is absent", () => {
+    const store = usePlayerStore.getState()
+    store.setGameId(GAME_A)
+
+    store.receiveFlowerBattlePowerupSelected(
+      {
+        gameId: GAME_A,
+        teamId: "blue",
+        offerId: undefined,
+        optionId: "acid_rain",
+        selectedAtServerMs: 1234567890,
+      },
+      GAME_A,
+      {
+        fallbackOfferId: "offer-fallback-id",
+        localSelectedAtServerMs: 1234567890,
+      },
+    )
+
+    const state = usePlayerStore.getState()
+    expect(state.flowerBattlePowerup.selection?.offerId).toBe("offer-fallback-id")
+  })
+})
+
 describe("usePlayerStore pyramidTeamSteps (WP-pyr-p6-b2)", () => {
   it("accepts a pyramidClimb transition and stores teamSteps + stepCount", () => {
     const store = usePlayerStore.getState()
