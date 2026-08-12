@@ -51,7 +51,7 @@ export const POWERUP_EFFECT_ENTER_MS = 220
 /** Peak glow hold after enter (ms). */
 export const POWERUP_EFFECT_GLOW_PEAK_MS = 280
 /** Icon display size (matches 64×64 asset, screen scale). */
-export const POWERUP_EFFECT_ICON_PX = 56
+export const POWERUP_EFFECT_ICON_PX = 72
 /** Soft radial glow texture size (px). Larger → smoother feather. */
 export const POWERUP_EFFECT_GLOW_TEXTURE_SIZE = 64
 /** Peak glow alpha — intensity target, not 1.0 (R9). */
@@ -61,9 +61,9 @@ export const POWERUP_EFFECT_ICON_PEAK_ALPHA = 0.95
 /** Start scale for the enter ramp. */
 export const POWERUP_EFFECT_SCALE_START = 0.35
 /** End scale at full size. */
-export const POWERUP_EFFECT_SCALE_END = 1.0
+export const POWERUP_EFFECT_SCALE_END = 1.15
 /** Vertical lift above the plot anchor so the icon sits over the plant head. */
-export const POWERUP_EFFECT_ANCHOR_Y_OFFSET = -110
+export const POWERUP_EFFECT_ANCHOR_Y_OFFSET = -170
 /** Fallback icon bake size when no external texture is supplied. */
 export const POWERUP_EFFECT_BAKE_ICON_SIZE = 64
 
