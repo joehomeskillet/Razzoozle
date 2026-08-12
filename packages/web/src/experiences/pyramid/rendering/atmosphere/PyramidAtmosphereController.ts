@@ -9,6 +9,11 @@
  * Colors come exclusively from `PyramidPalette`; contour work always routes
  * through `palette.ink` (Grün-Token-Falle, gardenPalette.ts:77-87).
  * Contract: docs/design/pyramid-wps/contracts/core7-atmosphere-contract.md §4.
+ *
+ * WP-5 fixes (Gitea #1385):
+ * - Removed pyr-fg-v2 foreground controller (experimental, never merge-ready)
+ * - Disabled ground grass tufts (green decorative elements causing visual noise)
+ * - Kept all other atmospheric layers: leaves, torch, clouds, glyphs, birds, insects, dust, shadows
  */
 
 import { Container, Graphics } from "pixi.js"
@@ -29,15 +34,12 @@ import {
   INSECTS_COUNTS,
   CLOUD_COUNTS,
   FALLING_LEAF_COUNTS,
-  FOREGROUND_COUNTS,
   GLYPH_PULSE_COUNTS,
   TORCH_GLOW_COUNTS,
-  GROUND_GRASS_COUNTS,
   GROUND_DUST_COUNTS,
   GROUND_SHADOW_COUNTS,
 } from "./pyramid-atmosphere.constants"
 import { createBirdsController } from "./pyramid-birds.controller"
-import { createForegroundController } from "./pyramid-foreground.controller"
 import { createInsectsController } from "./pyramid-insects.controller"
 import { createGroundController } from "./pyramid-ground.controller"
 
@@ -48,6 +50,7 @@ const LEAF_VBOB_AMP = 35
 const LEAF_VBOB_HZ = 0.7
 const TORCH_PULSE_HZ = 0.5
 const TORCH_PULSE_MIN = 0.55
+const TORCH_PULSE_MAX = 1.0
 const TORCH_SPARK_RISE = 45
 const TORCH_SPARK_LIFE = 1.6
 const TORCH_SPARK_PEAK = 0.85
@@ -510,8 +513,7 @@ export interface BoundPyramidAtmosphere extends ExperienceAtmosphere {
   getGlyphPulseCount(): number
   getBirdsCount(): number
   getInsectsCount(): number
-  getGroundCount(): number
-  getForegroundCount(): number
+  getGroundDustShadowCount(): number
 }
 
 function noopFacade(): BoundPyramidAtmosphere {
@@ -525,8 +527,7 @@ function noopFacade(): BoundPyramidAtmosphere {
     getGlyphPulseCount: () => 0,
     getBirdsCount: () => 0,
     getInsectsCount: () => 0,
-    getGroundCount: () => 0,
-    getForegroundCount: () => 0,
+    getGroundDustShadowCount: () => 0,
   }
 }
 
@@ -563,11 +564,8 @@ export function createPyramidAtmosphere(
   })
   const birds = createBirdsController({ ...shared, container: options.sky })
   const insects = createInsectsController({ ...shared, container: options.sky })
+  // WP-5: ground controller kept for dust/shadows only (grass tufts disabled in createGroundController)
   const ground = createGroundController({
-    ...shared,
-    container: options.jungleForeground,
-  })
-  const foreground = createForegroundController({
     ...shared,
     container: options.jungleForeground,
   })
@@ -583,7 +581,6 @@ export function createPyramidAtmosphere(
     birds.update(dt)
     insects.update(dt)
     ground.update(dt)
-    foreground.update(dt)
   }
   function destroy(): void {
     if (destroyed) return
@@ -595,7 +592,6 @@ export function createPyramidAtmosphere(
     birds.destroy()
     insects.destroy()
     ground.destroy()
-    foreground.destroy()
   }
 
   return {
@@ -607,10 +603,8 @@ export function createPyramidAtmosphere(
     getGlyphPulseCount: () => GLYPH_PULSE_COUNTS[options.quality],
     getBirdsCount: () => BIRDS_COUNTS[options.quality],
     getInsectsCount: () => INSECTS_COUNTS[options.quality],
-    getGroundCount: () =>
-      GROUND_GRASS_COUNTS[options.quality] +
+    getGroundDustShadowCount: () =>
       GROUND_DUST_COUNTS[options.quality] +
       GROUND_SHADOW_COUNTS[options.quality],
-    getForegroundCount: () => FOREGROUND_COUNTS[options.quality],
   }
 }

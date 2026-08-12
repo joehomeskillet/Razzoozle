@@ -1,10 +1,12 @@
 /**
  * Ground Controller — foreground animation of the pyramid base (pyr-p4-d4).
- * Three sub-layers: grass tufts sway gently in wind, dust particles drift low,
- * and shadow shapes drift across the ground. Pool-based with seeded RNG,
- * wind-driven, and fully respects reducedMotion (static final pose).
+ * Two sub-layers: dust particles drift low, and shadow shapes drift across the ground.
+ * Pool-based with seeded RNG, wind-driven, and fully respects reducedMotion (static final pose).
  *
  * Contract: docs/design/pyramid-wps/contracts/core7-atmosphere-contract.md §4.
+ *
+ * WP-5 fix: Disabled grass tufts (green decorative elements causing visual noise).
+ * Kept dust particles and shadows which are essential to ground animation.
  */
 
 import { Container, Graphics } from "pixi.js"
@@ -24,11 +26,6 @@ import {
   GROUND_DUST_SPAWN_DELAY_MAX,
   GROUND_DUST_SPAWN_DELAY_MIN,
   GROUND_DUST_SPEED,
-  GROUND_GRASS_COUNTS,
-  GROUND_GRASS_HEIGHT,
-  GROUND_GRASS_SWAY_AMP,
-  GROUND_GRASS_SWAY_FREQ,
-  GROUND_GRASS_WIDTH,
   GROUND_SHADOW_ALPHA,
   GROUND_SHADOW_COUNTS,
   GROUND_SHADOW_DRIFT_MAX,
@@ -54,40 +51,6 @@ const destroyGraphics = (nodes: ReadonlyArray<Graphics>): void => {
   }
 }
 
-/**
- * Draw a grass tuft: vertical curved strokes bundled together to form a grassy shape.
- * The tuft sways via rotation to simulate wind bending grass stalks.
- */
-function drawGrassTuft(
-  g: Graphics,
-  width: number,
-  height: number,
-  color: number,
-  lineColor: number,
-): void {
-  g.clear()
-  // Draw 3–4 vertical strokes to simulate bundled grass stalks
-  const bundleCount = 3
-  const halfW = width / 2
-  for (let i = 0; i < bundleCount; i += 1) {
-    const x = halfW - (width / (bundleCount + 1)) * (i + 1)
-    g.moveTo(x, 0)
-    // Slight curve to the blade (quadratic Bézier)
-    g.quadraticCurveTo(
-      x + width * 0.08,
-      -height * 0.5,
-      x - width * 0.02,
-      -height,
-    )
-  }
-  g.stroke({ color: lineColor, width: 1.8, cap: "round" })
-  // Optional: subtle fill behind to give grass volume
-  g.ellipse(0, -height * 0.08, width * 0.4, height * 0.08).fill({
-    color,
-    alpha: 0.65,
-  })
-}
-
 export function createGroundController(opts: {
   container: Container
   palette: PyramidPalette
@@ -96,26 +59,6 @@ export function createGroundController(opts: {
   random: SeededRandom
 }): AtmosphereController {
   const wind = createWindSampler({ random: opts.random })
-
-  // Grass pool
-  const grassPool = createParticlePool({
-    counts: GROUND_GRASS_COUNTS,
-    quality: opts.quality,
-    random: opts.random,
-    init: (slot) => {
-      slot.active = true
-      slot.x = opts.random.range(
-        STAGE.width * GROUND_SPAWN_X_MIN,
-        STAGE.width * GROUND_SPAWN_X_MAX,
-      )
-      slot.y = opts.random.range(
-        STAGE.height * GROUND_SPAWN_Y_MIN,
-        STAGE.height * GROUND_SPAWN_Y_MAX,
-      )
-      slot.data.swayPhase = opts.random.range(0, Math.PI * 2)
-      slot.data.swaySpeed = opts.random.range(0.7, 1.3) // speed variation for wind
-    },
-  })
 
   // Dust pool
   const dustPool = createParticlePool({
@@ -159,18 +102,16 @@ export function createGroundController(opts: {
     },
   })
 
-  const grassSprites: Graphics[] = []
   const dustSprites: Graphics[] = []
   const shadowSprites: Graphics[] = []
-  const grassBaseYs: number[] = []
   const dustBaseYs: number[] = []
 
-  // Initialize shadow sprites first so they stay beneath grass and dust.
+  // Initialize shadow sprites first so they stay beneath dust.
   for (let i = 0; i < shadowPool.slots.length; i += 1) {
     const slot = shadowPool.slots[i]!
     const sprite = new Graphics()
     sprite.label = `pyramid-shadow-${i}`
-    // Shadow blob: soft ellipse underneath the grass. Alpha lives on the
+    // Shadow blob: soft ellipse underneath the ground elements. Alpha lives on the
     // sprite so the pulse is applied once instead of multiplying two alphas.
     sprite
       .ellipse(0, 0, GROUND_SHADOW_WIDTH / 2, GROUND_SHADOW_HEIGHT / 2)
@@ -181,24 +122,6 @@ export function createGroundController(opts: {
     sprite.alpha = GROUND_SHADOW_ALPHA
     opts.container.addChild(sprite)
     shadowSprites.push(sprite)
-  }
-
-  // Initialize grass sprites
-  for (let i = 0; i < grassPool.slots.length; i += 1) {
-    const slot = grassPool.slots[i]!
-    const sprite = new Graphics()
-    sprite.label = `pyramid-grass-${i}`
-    drawGrassTuft(
-      sprite,
-      GROUND_GRASS_WIDTH,
-      GROUND_GRASS_HEIGHT,
-      opts.palette.jungleMid,
-      opts.palette.ink,
-    )
-    sprite.position.set(slot.x, slot.y)
-    opts.container.addChild(sprite)
-    grassSprites.push(sprite)
-    grassBaseYs.push(slot.y)
   }
 
   // Initialize dust sprites
@@ -225,23 +148,6 @@ export function createGroundController(opts: {
       const dt = clampDelta(deltaMs) / 1000
       elapsedMs += dt * 1000
       const sample = wind.sample(elapsedMs)
-
-      // Update grass: sway in wind
-      for (let i = 0; i < grassPool.slots.length; i += 1) {
-        const slot = grassPool.slots[i]!
-        const sprite = grassSprites[i]!
-        const swayPhase = slot.data.swayPhase ?? 0
-        const swaySpeed = slot.data.swaySpeed ?? 1.0
-        // Rotation angle in degrees based on wind + sway oscillation
-        const windInfluence = sample.dirX * 3
-        const swayOsc = Math.sin(
-          elapsedMs * 0.001 * GROUND_GRASS_SWAY_FREQ * Math.PI * 2 + swayPhase,
-        )
-        const rotation =
-          (windInfluence + swayOsc * GROUND_GRASS_SWAY_AMP * swaySpeed) *
-          (Math.PI / 180)
-        sprite.rotation = rotation
-      }
 
       // Update dust: drift low with slow bob
       for (let i = 0; i < dustPool.slots.length; i += 1) {
@@ -303,15 +209,11 @@ export function createGroundController(opts: {
     destroy() {
       if (destroyed) return
       destroyed = true
-      destroyGraphics(grassSprites)
       destroyGraphics(dustSprites)
       destroyGraphics(shadowSprites)
-      grassSprites.length = 0
       dustSprites.length = 0
       shadowSprites.length = 0
-      grassBaseYs.length = 0
       dustBaseYs.length = 0
-      grassPool.destroy()
       dustPool.destroy()
       shadowPool.destroy()
     },
