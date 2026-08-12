@@ -724,7 +724,18 @@ describe("WP-3: power-up effect edge-trigger wiring", () => {
     const pushSpy = vi.spyOn(EventBannerQueue.prototype, "push")
 
     const app = fakeApp()
-    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+    // Distinct per-index team tints so the banner-dot identity is testable.
+    const teamColors = [0xef4444, 0x3b82f6, 0x22c55e, 0xfacc15] as const
+    const scene = createGardenScene(app, {
+      palette: TEST_PALETTE,
+      resolveColor: (token) => {
+        if (token === "--team-red") return teamColors[0]
+        if (token === "--team-blue") return teamColors[1]
+        if (token === "--team-green") return teamColors[2]
+        if (token === "--team-yellow") return teamColors[3]
+        return 0x888888
+      },
+    })
 
     scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
     expect(pushSpy).not.toHaveBeenCalled()
@@ -744,7 +755,8 @@ describe("WP-3: power-up effect edge-trigger wiring", () => {
         teamName: "A",
         powerupName: "Sonnenstrahl",
         kind: "sunbeam",
-        accentColor: expect.any(Number),
+        // Team A = slot 0 = team-red tint (not sunbeam yellow).
+        accentColor: teamColors[0],
       }),
     )
 
@@ -767,14 +779,28 @@ describe("WP-3: power-up effect edge-trigger wiring", () => {
         teamName: "A",
         powerupName: "Schirm",
         kind: "umbrella_shield",
+        accentColor: teamColors[0],
       }),
     )
+    // WP-15 / #1346: acid_rain banner dot is the NAMED team's tint (blue),
+    // never the effect ink color and never brand/bubble accent pink.
     expect(pushSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         teamName: "B",
         powerupName: "Saurer Regen",
         kind: "acid_rain",
+        accentColor: teamColors[1],
       }),
+    )
+    const acidCall = pushSpy.mock.calls.find(
+      (c) => (c[0] as { kind?: string }).kind === "acid_rain",
+    )
+    expect(acidCall?.[0]).toMatchObject({ accentColor: teamColors[1] })
+    expect((acidCall?.[0] as { accentColor: number }).accentColor).not.toBe(
+      TEST_PALETTE.ink,
+    )
+    expect((acidCall?.[0] as { accentColor: number }).accentColor).not.toBe(
+      TEST_PALETTE.sun,
     )
 
     // locust_swarm is not a banner kind.
