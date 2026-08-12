@@ -32,6 +32,9 @@
 //      Multiple helpers below support this: detectCurrentAnswerType() checks
 //      what's visible NOW; advanceToNextQuestionAuto() advances without
 //      requiring a nextQType parameter.
+//   9. WP-20c (endscreen-aware advance): advanceToNextQuestionAuto now
+//      checks for game end (podium or team-leaderboard) while polling for
+//      the next control. Returns gracefully when game ends, no timeout throw.
 import { expect, type Page } from "@playwright/test"
 import quizFixture from "../fixtures/all-types-quiz.json" with { type: "json" }
 
@@ -470,9 +473,9 @@ export async function detectCurrentAnswerType(page: Page): Promise<string | null
   return null
 }
 
-/** WP-20: Advance through leaderboard/recap to the next question without
-    requiring a nextQType parameter. Eliminates type-prediction race by
-    detecting the next control at runtime instead of predicting it. */
+/** WP-20c: Advance through leaderboard/recap to the next question without
+    requiring a nextQType parameter. Also checks for game end (endscreen)
+    while polling, returning gracefully if the game has finished. */
 export async function advanceToNextQuestionAuto(host: Page, player1: Page) {
   for (let s = 0; s < 15; s++) {
     if (await host.getByTestId("round-recap").isVisible().catch(() => false)) {
@@ -494,11 +497,27 @@ export async function advanceToNextQuestionAuto(host: Page, player1: Page) {
   }
 
   // Fallback: wait for ANY control with extended timeout
+  // WP-20c: Also check for endscreen (game may have ended)
   const pollStart = Date.now()
   const FALLBACK_TIMEOUT = 90_000
   while ((Date.now() - pollStart) < FALLBACK_TIMEOUT) {
     const detectedType = await detectCurrentAnswerType(player1)
     if (detectedType) return
+
+    // Check if game has ended (endscreen visible on host)
+    const podiumVisible = await host
+      .getByTestId("podium")
+      .isVisible({ timeout: 0 })
+      .catch(() => false)
+    const teamLeaderboardVisible = await host
+      .getByTestId("team-leaderboard")
+      .isVisible({ timeout: 0 })
+      .catch(() => false)
+    if (podiumVisible || teamLeaderboardVisible) {
+      // Game has ended; return gracefully (outer loop will detect endscreen and break)
+      return
+    }
+
     await player1.waitForTimeout(500)
   }
 
