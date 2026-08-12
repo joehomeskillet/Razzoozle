@@ -17,6 +17,7 @@ import {
   type FlowerTeamView,
   type TargetVoteSelection,
 } from "@razzoozle/web/features/game/components/player/flower-battle.types"
+import { TARGETED_POWERUP_IDS } from "@razzoozle/web/features/game/components/player/hooks/useTargetTeamVote"
 import {
   socketClient,
   useClockSync,
@@ -321,10 +322,16 @@ export const PlayerGamePage = () => {
     flowerBattlePlayerStatus,
   )
 
+    // Issue 1388: Server-side target window starts on POWERUP_SELECTED emit and
+  // runs for 5s independently of client phase (TARGET_VOTE_WINDOW_MS).
+  // Thus TargetTeamVote must mount whenever a targeted powerup selection exists,
+  // regardless of whether we're in a gameplay phase or transiting between
+  // questions. Non-targeted powerups (fertilizer, sunbeam, umbrella_shield)
+  // never get targetVoteSelection set, so component won't mount for them.
   const powerupSelection = flowerBattlePowerup?.selection
   const targetVoteSelection: TargetVoteSelection | null =
-    powerupSelection && isPowerupType(powerupSelection.optionId)
-      ? { ...powerupSelection, optionId: powerupSelection.optionId }
+    powerupSelection && TARGETED_POWERUP_IDS.includes(powerupSelection.optionId)
+      ? { ...powerupSelection, optionId: powerupSelection.optionId as any }
       : null
 
   return (

@@ -406,3 +406,25 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
     mounted.unmount()
   })
 })
+
+
+describe("TargetTeamVote phase independence (WP-16, Issue 1388)", () => {
+  it("opens dialog when acid_rain selection exists", () => {
+    const selection: TargetVoteSelection = {
+      offerId: "offer-123",
+      optionId: "acid_rain",
+      selectedAtServerMs: Date.now(),
+    }
+
+    const html = renderToStaticMarkup(
+      <TargetTeamVote
+        mode="flowerBattle"
+        selection={selection}
+        teams={[team("red"), team("blue")]}
+        ownTeamName="blue"
+      />
+    )
+
+    expect(html).not.toBe("")
+  })
+})
