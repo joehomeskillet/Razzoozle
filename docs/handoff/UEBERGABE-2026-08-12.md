@@ -1,4 +1,37 @@
-# Übergabe — Razzoozle, Stand 2026-08-12 (Nachmittag)
+# Übergabe — Razzoozle, Stand 2026-08-12 (Abend)
+
+## 0. Abend-Nachtrag (nach dem Nachmittags-Stand unten)
+
+- **E2E-Volldurchlauf GRÜN**: `e2e/flower-battle.spec.ts` 1 passed (4.0m), alle
+  26 Schritte inkl. Display-Finale — Receipt in Issue 1386 kommentiert. WP-28
+  (Schritt-25-Anker akzeptiert finale-container, d3ab0ab1c) war der letzte Fix.
+  Runner-Rezept: aus `e2e/` mit `source /root/.razzoozle-e2e-env`,
+  `E2E_PW="$RAZZOOZLE_ADMIN_PW"`, `E2E_BASE_URL=https://rust.razzoozle.xyz`,
+  `./node_modules/.bin/playwright test` (Root-pnpm mischt Playwright-Versionen).
+- **Owner-Messlatte korrigiert**: „nicht lösen, verbessern." Scout-Shortlist
+  (Sink magictools-scout): 1) SFX-Qualität ✅ (WP-31 gemerged: mehrschichtige
+  Synthese + loudnorm −16 LUFS, Twin liefert 5163/5163/5581 Bytes), 2)
+  acid_rain-Splash ✅ (WP-29, s.u.), 3) Sprite-Upgrade (offen), 4)
+  Finale-Moment (offen), 5) Squash&Stretch (offen).
+- **WP-29 acid_rain-Splash gemerged**: Gravity-Tropfen + gepoolte
+  Splash-Partikel (grok, 3 Anläufe mit Falsch-Beweisen → ci_fail im Ledger) +
+  Root-Cause-Fix von sonnet-worker (WP-29d): ACID_RAIN_LIFETIME_MS=1800, weil
+  das 900-ms-Shared-Lifetime die Tropfen vor Bodenkontakt force-hidde. Beweis:
+  Baum-Trace Splash y 987–1059 an floorY 993.5. Gates: tsc 0 (in packages/web
+  laufen lassen — Root-tsc erfasst scratchpad/-Altlasten!), vitest 2763.
+- **Neue Regel R36** (LESSONS): Effekt-Beweise primär über Pixi-Baum-Dump
+  (Sonde `.ds-sync/orch-droplet-trace.mjs`); Voll-Canvas-Pixeldiff ist durch
+  Vögel/Banner kontaminierbar; Garden-Preview-Seeding feuert erst nach
+  ~13–15 s Warm-up.
+- **WP-32 merge-gate.sh gemerged** (`scripts/merge-gate.sh`, agy + Exit-Bugfix):
+  erzwingt forbidden-paths/.wp-port/Owner-Dateien-Checks + Pollution-Check +
+  SOURCE.md-Warnung vor jedem Merge — ab jetzt Standard vor `git merge`.
+- **Engines-Dossier** (Owner-Links, 8 Kandidaten + CCGS): alle aussortiert,
+  Wiedervorlagen planck.js (echtes Physik-Gameplay) und bitecs/miniplex
+  (echter ECS-Bedarf) — Details in `docs/handoff/MAGICTOOLS-TOP25.md` §Lupenblick.
+  Aus CCGS geklaut: merge-gate (umgesetzt); SDD-Gap-Detector bewusst YAGNI.
+- **Ledger**: WP-28/31 codex ci_pass · WP-32 agy ci_pass · WP-29 grok ci_fail ·
+  WP-29d sonnet ci_pass (task-class debug, effort high).
 
 Adressat: die nächste Session. Selbsttragend. Bindend zusätzlich:
 `docs/handoff/LESSONS-lanes.md` (R1–R35). Owner-Dateien nicht anfassen
