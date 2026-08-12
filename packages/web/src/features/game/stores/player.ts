@@ -285,6 +285,60 @@ function isOwnFlowerBattleEnvelope(
 }
 
 /**
+ * Fail-open gate for POWERUP_SELECTED (WP-21).
+ * Accepts when gameId matches route+store.
+ * If flowerBattlePlayerStatus has been hydrated, validates teamId.
+ * If flowerBattlePlayerStatus is null (hard-reload before SUCCESS_RECONNECT),
+ * trusts the server payload (fail-open) and logs a warning (R31).
+ * Returns true if payload should be accepted, false if rejected.
+ */
+function shouldAcceptPowerupSelectedPayload(
+  state: {
+    gameId: string | null
+    flowerBattlePlayerStatus: FlowerBattlePlayerStatus | null
+  },
+  routeGameId: string,
+  payloadGameId: string,
+  payloadTeamId: string,
+): boolean {
+  // Guard 1: gameId must match route + store (fail-closed)
+  if (payloadGameId !== routeGameId || payloadGameId !== state.gameId) {
+    console.warn(
+      "[WP-21] PowerupSelected rejected: gameId mismatch",
+      {
+        routeGameId,
+        payloadGameId,
+        storeGameId: state.gameId,
+      },
+    )
+    return false
+  }
+
+  const ownTeam = state.flowerBattlePlayerStatus?.teamId
+
+  // Guard 2a: If flowerBattlePlayerStatus is null (not yet hydrated),
+  // fail-open to server payload (WP-21: hard-reload before SUCCESS_RECONNECT)
+  if (ownTeam === undefined) {
+    console.warn(
+      "[WP-21] PowerupSelected accepted with null flowerBattlePlayerStatus (hard-reload before hydration)",
+      { payloadTeamId },
+    )
+    return true
+  }
+
+  // Guard 2b: If flowerBattlePlayerStatus exists, validate teamId (fail-closed)
+  if (ownTeam !== payloadTeamId) {
+    console.warn(
+      "[WP-21] PowerupSelected rejected: teamId mismatch",
+      { ownTeamId: ownTeam, payloadTeamId },
+    )
+    return false
+  }
+
+  return true
+}
+
+/**
  * LWW guard for `game:experience` (mirrors `shouldIgnoreRevision`). The
  * envelope's `revision` is a plain non-decreasing `number` (protocol:
  * `rust/protocol/src/experience.rs::ExperienceTransition.revision`, always
@@ -460,8 +514,11 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
 
   receiveFlowerBattlePowerupSelected: (payload, routeGameId, anchors) =>
     set((state) => {
+      // WP-21: Use fail-open validation instead of strict guard.
+      // Allows first emit to be processed even if flowerBattlePlayerStatus
+      // hasn't been hydrated yet (hard-reload before SUCCESS_RECONNECT).
       if (
-        !isOwnFlowerBattleEnvelope(
+        !shouldAcceptPowerupSelectedPayload(
           state,
           routeGameId,
           payload.gameId,
