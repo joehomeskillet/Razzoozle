@@ -284,7 +284,6 @@ fn determine_winner_reuses_resolve_majority_clear() {
 
 #[test]
 fn powerup_requires_target_includes_locust_swarm() {
-    use crate::flower_battle::powerups::OPTION_LOCUST_SWARM;
     // locust_swarm must require a target, just like acid_rain
     assert!(powerup_requires_target(OPTION_LOCUST_SWARM));
     assert!(powerup_requires_target(OPTION_ACID_RAIN));
@@ -295,8 +294,6 @@ fn powerup_requires_target_includes_locust_swarm() {
 
 #[test]
 fn locust_swarm_target_vote_carries_option_id_to_selected() {
-    use crate::flower_battle::powerups::OPTION_LOCUST_SWARM;
-
     // Simulate: locust_swarm selected → target vote opens → target selected
     let mut target_state = VoteState::new_target(
         5_000,
@@ -327,8 +324,6 @@ fn locust_swarm_target_vote_carries_option_id_to_selected() {
 
 #[test]
 fn locust_swarm_no_target_votes_skips_apply() {
-    use crate::flower_battle::powerups::OPTION_LOCUST_SWARM;
-
     // Target vote with no votes → AcidRainSkippedNoTarget (should be generic "EffectSkipped" but name is historical)
     let mut target_state = VoteState::new_target(
         5_000,
