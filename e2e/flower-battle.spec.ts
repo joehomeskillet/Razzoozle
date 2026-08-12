@@ -454,23 +454,73 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
 
       await test.step("23 Q5..Q12: complete remaining scored questions", async () => {
         // Continue with questions 5-12 (indices 4-11 in SCORED_QUESTION_INDICES).
-        // Issue 1386: Robust game-end detection in loop. After each advance to a new
-        // question state, check if podium appeared (game completed). If yes, break
-        // without attempting answerOneQuestion. Podium testid verified against
-        // packages/web/src/features/game/components/states/Podium.tsx (data-testid="podium").
+        // Issue 1386 / WP-14c: Race condition fix. Game may end DURING the
+        // answerOneQuestion wait (90s in waitForAnswerControl), not before.
+        // Solution: Poll for BOTH conditions before calling answerOneQuestion:
+        // (a) Answer control visible → ask question
+        // (b) Podium visible → game ended, break
+        // Re-polls every 500ms up to 90s. Eliminates race by continuously
+        // checking both until one condition is true.
         for (let i = 4; i < 12; i++) {
-          // Robust game-end detection: check podium visibility on host before
-          // attempting answer. Game transitions directly to FINISHED state after
-          // the final question's result is shown, at which point podium becomes
-          // visible and no more answer controls exist on player1.
-          const gameEnded = await host.getByTestId("podium").isVisible().catch(() => false)
+          const q = quizFixture.questions[SCORED_QUESTION_INDICES[i]]
+          // Determine controlId for this question type (mirrors waitForAnswerControl logic)
+          const controlId =
+            q.type === "slider"
+              ? "slider-input"
+              : q.type === "type-answer"
+                ? "type-answer-input"
+                : q.type === "sentence-builder"
+                  ? "sentence-chunk-0"
+                  : q.type === "mathematik"
+                    ? "mathematik-input"
+                    : q.type === "wortarten"
+                      ? "wortarten-token-0"
+                      : q.type === "sequencing"
+                        ? "sequencing-item-0"
+                        : "answer-btn-0"
+
+          // Race-free polling loop: check both answer control AND podium visibility
+          let questionReady = false
+          let gameEnded = false
+          const pollStart = Date.now()
+          const POLL_TIMEOUT_MS = 90_000
+          const POLL_INTERVAL_MS = 500
+
+          while (!questionReady && !gameEnded && (Date.now() - pollStart) < POLL_TIMEOUT_MS) {
+            // Check (a): Is the answer control visible?
+            questionReady = await player1
+              .getByTestId(controlId)
+              .isVisible({ timeout: 0 })
+              .catch(() => false)
+            if (questionReady) break
+
+            // Check (b): Has game reached finale (podium mounted)?
+            gameEnded = await host
+              .getByTestId("podium")
+              .isVisible({ timeout: 0 })
+              .catch(() => false)
+            if (gameEnded) break
+
+            // Wait before next poll
+            await player1.waitForTimeout(POLL_INTERVAL_MS)
+          }
+
           if (gameEnded) {
-            // Game has reached finale — remaining questions in SCORED_QUESTION_INDICES
-            // were posed and the game naturally ended without processing all 12 loop
-            // iterations. This is expected (Issue 1386).
+            // Game transitioned to FINISHED during this loop iteration.
+            // Remaining iterations won't have questions (all 12 posed).
             break
           }
-          await answerOneQuestion(quizFixture.questions[SCORED_QUESTION_INDICES[i]], player1, player2)
+
+          if (!questionReady) {
+            // Timeout: neither answer control nor podium appeared in 90s.
+            // This is a real error — fail with clear message.
+            await expect(player1.getByTestId(controlId)).toBeVisible({
+              timeout: 0,
+            })
+          }
+
+          // Answer control is ready; proceed with normal answer flow
+          await answerOneQuestion(q, player1, player2)
           if (i < 11) {
             await advanceToLeaderboardAndNext(
               host,
