@@ -356,9 +356,11 @@ impl VoteState {
             option_indices
                 .iter()
                 .copied()
-                .filter(|i| match self.candidates.get(*i).map(|s| s.as_str()) {
-                    Some(OPTION_ACID_RAIN) | Some(OPTION_LOCUST_SWARM) => false,
-                    _ => true,
+                .filter(|i| {
+                    !matches!(
+                        self.candidates.get(*i).map(|s| s.as_str()),
+                        Some(OPTION_ACID_RAIN) | Some(OPTION_LOCUST_SWARM)
+                    )
                 })
                 .collect::<Vec<_>>()
         } else {
