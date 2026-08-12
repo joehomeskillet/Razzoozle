@@ -18,6 +18,7 @@ import {
   createGardenScene,
   LAYER_LABELS,
 } from "../GardenScene"
+import { GardenPowerupEffectController } from "../PowerupEffectController"
 import type { GardenPalette } from "../gardenPalette"
 import {
   computeVisibleLogicalRect,
@@ -641,6 +642,100 @@ describe("WP-LOCUST-1: locust-swarm debuff wiring", () => {
         team("B", 6),
         team("C", 7),
         team("D", 8),
+      ],
+    })
+
+    expect(() => scene.destroy()).not.toThrow()
+  })
+})
+
+describe("WP-3: power-up effect edge-trigger wiring", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("fires spawn() only when acid_rain / sunbeam / umbrella_shield newly appear", () => {
+    const spawnSpy = vi.spyOn(GardenPowerupEffectController.prototype, "spawn")
+    const app = fakeApp()
+    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
+    expect(spawnSpy).not.toHaveBeenCalled()
+
+    // Same empty effects again — no spawn.
+    scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
+    expect(spawnSpy).not.toHaveBeenCalled()
+
+    // Team A gains sunbeam.
+    scene.updateSnapshot({
+      teams: [team("A", 0, ["sunbeam"]), team("B", 0)],
+    })
+    expect(spawnSpy).toHaveBeenCalledTimes(1)
+    expect(spawnSpy).toHaveBeenCalledWith(
+      "sunbeam",
+      expect.any(Number),
+      expect.any(Number),
+    )
+
+    // Still active — no repeat.
+    scene.updateSnapshot({
+      teams: [team("A", 0, ["sunbeam"]), team("B", 0)],
+    })
+    expect(spawnSpy).toHaveBeenCalledTimes(1)
+
+    // Team B gains acid_rain; team A also gains umbrella_shield.
+    scene.updateSnapshot({
+      teams: [
+        team("A", 0, ["sunbeam", "umbrella_shield"]),
+        team("B", 0, ["acid_rain"]),
+      ],
+    })
+    expect(spawnSpy).toHaveBeenCalledTimes(3)
+    expect(spawnSpy).toHaveBeenCalledWith(
+      "umbrella_shield",
+      expect.any(Number),
+      expect.any(Number),
+    )
+    expect(spawnSpy).toHaveBeenCalledWith(
+      "acid_rain",
+      expect.any(Number),
+      expect.any(Number),
+    )
+
+    scene.destroy()
+  })
+
+  it("does not spawn for locust_swarm (owned by GardenLocustController)", () => {
+    const spawnSpy = vi.spyOn(GardenPowerupEffectController.prototype, "spawn")
+    const app = fakeApp()
+    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({
+      teams: [team("A", 0, ["locust_swarm"]), team("B", 0)],
+    })
+    expect(spawnSpy).not.toHaveBeenCalled()
+
+    scene.destroy()
+  })
+
+  it("survives grow/shrink with active power-ups without throwing", () => {
+    const app = fakeApp()
+    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({
+      teams: [
+        team("A", 1, ["sunbeam"]),
+        team("B", 2, ["acid_rain"]),
+        team("C", 3, ["umbrella_shield"]),
+      ],
+    })
+    scene.updateSnapshot({ teams: [team("A", 4)] })
+    scene.updateSnapshot({
+      teams: [
+        team("A", 5, ["sunbeam"]),
+        team("B", 6),
+        team("C", 7),
+        team("D", 8, ["umbrella_shield"]),
       ],
     })
 

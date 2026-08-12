@@ -70,6 +70,8 @@ import {
   type PlotAnchor,
 } from "./plotAnchors"
 import {
+  THEME_TOKEN_COLOR_ERROR,
+  ThemeTokenColorError,
   resolveThemeTokenColor,
   type ThemeColorResolver,
 } from "../../_core/color/resolveThemeColor"
@@ -85,6 +87,14 @@ import {
   GardenLocustController,
   GardenWeatherController,
 } from "./atmosphere"
+import {
+  GardenPowerupEffectController,
+  POWERUP_EFFECT_KINDS,
+  POWERUP_EFFECT_TEST_PALETTE,
+  resolvePowerupEffectPalette,
+  type PowerupEffectKind,
+  type PowerupEffectPalette,
+} from "./PowerupEffectController"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
 import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
@@ -608,6 +618,9 @@ export function createGardenScene(
     for (const locust of locusts) {
       locust.update(deltaMs)
     }
+    for (const fx of powerupEffects) {
+      fx.update(deltaMs)
+    }
     // Drive per-plant stage transitions (SkeletonPlantView only; no-op otherwise).
     for (const plant of plants) {
       if (plant instanceof SkeletonPlantView) {
@@ -645,6 +658,11 @@ export function createGardenScene(
   // only on a real transition -- same guard shape as the growth puffs.
   const locusts: GardenLocustController[] = []
   const locustActive: boolean[] = []
+  // WP-3 power-up bursts (acid_rain / sunbeam / umbrella_shield): one
+  // controller per plant slot on `layers.ambient`, edge-triggered from
+  // `team.effects[]` the same way locust_swarm fires attack/release.
+  const powerupEffects: GardenPowerupEffectController[] = []
+  const powerupActive: Array<Record<PowerupEffectKind, boolean>> = []
   const teamNames: string[] = []
   // FB-HUD4: per-plot Pixi team HUD (pill + meters) is gone. Per-team cards
   // live under each plant in the DOM (PlantTeamCard). The canvas
@@ -744,6 +762,57 @@ export function createGardenScene(
     })
   }
 
+  /**
+   * One power-up burst controller per plant slot on the shared ambient
+   * layer. Tints come from resolvePowerupEffectPalette (theme tokens) so
+   * production never bakes a hard hex: acid_rain = ink (negative), sunbeam
+   * = sun (positive), umbrella_shield = cloud (protect).
+   *
+   * Prefer already-resolved garden palette channels (injected TEST_PALETTE
+   * or production resolveGardenPalette). If resolution still throws
+   * ThemeTokenColorError (vitest without getComputedStyle), fall back to
+   * POWERUP_EFFECT_TEST_PALETTE.
+   */
+  function mountPowerupEffectController(): GardenPowerupEffectController {
+    let effectPalette: PowerupEffectPalette
+    try {
+      effectPalette = resolvePowerupEffectPalette((token) => {
+        switch (token) {
+          case "--flower-battle-ink":
+            return palette.ink
+          case "--flower-battle-sun":
+            return palette.sun
+          case "--flower-battle-cloud":
+            return palette.cloud
+          default:
+            return resolveColor(token)
+        }
+      })
+    } catch (err) {
+      if (
+        err instanceof ThemeTokenColorError ||
+        (err as { code?: string }).code === THEME_TOKEN_COLOR_ERROR
+      ) {
+        effectPalette = POWERUP_EFFECT_TEST_PALETTE
+      } else {
+        throw err
+      }
+    }
+    return new GardenPowerupEffectController({
+      container: layers.powerup,
+      palette: effectPalette,
+      reducedMotion: prefersReducedMotion,
+    })
+  }
+
+  function emptyPowerupActive(): Record<PowerupEffectKind, boolean> {
+    return {
+      acid_rain: false,
+      sunbeam: false,
+      umbrella_shield: false,
+    }
+  }
+
   function rebuildPlotsForCount(
     teamCount: number,
     teamIdentities: readonly string[],
@@ -788,6 +857,8 @@ export function createGardenScene(
       growthPuffs.pop()?.destroy()
       locusts.pop()?.destroy()
       locustActive.pop()
+      powerupEffects.pop()?.destroy()
+      powerupActive.pop()
       removed?.destroy()
     }
     while (teamNames.length > teamCount) {
@@ -839,6 +910,8 @@ export function createGardenScene(
       growthPuffs.push(mountGrowthPuff(plant))
       locusts.push(mountLocustController(index))
       locustActive.push(false)
+      powerupEffects.push(mountPowerupEffectController())
+      powerupActive.push(emptyPowerupActive())
       // SDD §30 probe-v3: per-plant team name parallel to the actorPlants
       // array; defaults to "" until the next updateSnapshot applies a name.
       teamNames.push("")
@@ -1070,6 +1143,35 @@ export function createGardenScene(
           }
         }
         locustActive[i] = nextLocustActive
+        // WP-3 power-up bursts: edge-trigger spawn() only when a tracked
+        // kind newly appears in team.effects[] (never on every snapshot).
+        // Off-transitions do not re-fire — the one-shot lifetime handles fade.
+        const prevPower = powerupActive[i] ?? emptyPowerupActive()
+        const nextEffects = team?.effects ?? []
+        for (const kind of POWERUP_EFFECT_KINDS) {
+          const nextOn = nextEffects.includes(kind)
+          if (anchor && nextOn && !prevPower[kind]) {
+            powerupEffects[i]?.spawn(kind, anchor.x, anchor.y)
+          }
+          prevPower[kind] = nextOn
+        }
+        
+        // Fallback (R4 chain visibility): if effects array is non-empty but edge
+        // detection may have missed the transition, explicitly activate any effect
+        // that's currently active but not yet in prevPower (handles init races).
+        if (anchor && nextEffects.length > 0 && powerupEffects[i]) {
+          for (const effect of nextEffects) {
+            if ((POWERUP_EFFECT_KINDS as readonly string[]).includes(effect)) {
+              const kind = effect as PowerupEffectKind
+              if (!prevPower[kind]) {
+                powerupEffects[i].spawn(kind, anchor.x, anchor.y)
+                prevPower[kind] = true
+              }
+            }
+          }
+        }
+
+        powerupActive[i] = prevPower
         // Keep plant on its ground anchor (defensive against accidental moves).
         if (anchor) {
           plant.root.position.set(anchor.x, anchor.y)
@@ -1176,6 +1278,11 @@ export function createGardenScene(
       }
       locusts.length = 0
       locustActive.length = 0
+      for (const fx of powerupEffects) {
+        fx.destroy()
+      }
+      powerupEffects.length = 0
+      powerupActive.length = 0
       for (const plant of plants) {
         plant.destroy()
       }
