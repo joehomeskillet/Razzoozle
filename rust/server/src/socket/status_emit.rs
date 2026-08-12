@@ -2289,4 +2289,60 @@ pub(crate) mod tests {
 
         server.abort();
     }
+
+    // WP-6b (#1387) — build_current_experience_transition() late-join hydration table.
+
+    #[test]
+    fn build_current_experience_transition_prefers_recorded_status() {
+        // engine.phase (ShowRoom) would fall back to None/Intro; the recorded
+        // manager status must win so a late-joining display sees the true phase.
+        let mut game = flower_game(GamePhase::ShowRoom);
+        game.record_last_manager_status(&sample_show_responses());
+        let transition = build_current_experience_transition(&game, ExperienceMode::FlowerBattle);
+        assert_eq!(transition.phase, ExperiencePhase::AnswersLocked);
+    }
+
+    #[test]
+    fn build_current_experience_transition_falls_back_to_engine_phase_question() {
+        let game = flower_game(GamePhase::SelectAnswer);
+        assert!(game.last_manager_status.is_none());
+        let transition = build_current_experience_transition(&game, ExperienceMode::FlowerBattle);
+        assert_eq!(transition.phase, ExperiencePhase::Question);
+    }
+
+    #[test]
+    fn build_current_experience_transition_falls_back_to_engine_phase_game_complete() {
+        let game = flower_game(GamePhase::Finished);
+        assert!(game.last_manager_status.is_none());
+        let transition = build_current_experience_transition(&game, ExperienceMode::FlowerBattle);
+        assert_eq!(transition.phase, ExperiencePhase::GameComplete);
+    }
+}
+
+/// WP-6: Build current experience transition for late-joining displays.
+/// Hydrates displays joining mid-game by determining current phase from game state
+/// and building an ExperienceTransition without bumping revision.
+pub fn build_current_experience_transition(
+    game: &Game,
+    mode: ExperienceMode,
+) -> ExperienceTransition {
+    let phase = game
+        .last_manager_status
+        .as_ref()
+        .and_then(|(s, _)| recorded_status_to_experience_phase(*s))
+        // Fallback to engine phase if no recorded status (same table as
+        // `reconnect_experience_transitions`).
+        .or(match game.engine.phase {
+            GamePhase::ShowRoom => None,
+            GamePhase::ShowStart => Some(ExperiencePhase::Intro),
+            GamePhase::ShowQuestion | GamePhase::SelectAnswer => Some(ExperiencePhase::Question),
+            GamePhase::ShowResult => Some(ExperiencePhase::Resolution),
+            GamePhase::ShowRoundRecap | GamePhase::ShowLeaderboard => {
+                Some(ExperiencePhase::WorldTransition)
+            }
+            GamePhase::Finished => Some(ExperiencePhase::GameComplete),
+        })
+        .unwrap_or(ExperiencePhase::Intro);
+
+    build_experience_transition(game, mode, phase, false)
 }
