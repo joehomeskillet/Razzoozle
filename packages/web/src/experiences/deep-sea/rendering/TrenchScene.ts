@@ -588,7 +588,7 @@ export function createTrenchScene(
       // Map wire `playerId` → factory `id` (PresenterHud / R4 payload→store).
       hud.update(
         createDeepSeaHudEntries(
-          players.map((p) => ({ id: p.playerId, name: p.name })),
+          players.map((p) => ({ id: p.playerId, name: p.name, rank: p.rank })),
         ),
       )
     },

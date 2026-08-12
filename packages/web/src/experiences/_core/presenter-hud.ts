@@ -3,18 +3,17 @@
  *
  * Manages a dynamic, scene-agnostic HUD strip that displays:
  * - Garden: Team standings (name + growth stage as score proxy)
- * - Deep-Sea: Player rankings (name + race position / lap count)
+ * - Deep-Sea: Player rankings (name + race rank)
  * - Pyramid: Team standings (name + steps climbed)
  *
- * Uses a single Graphics container with tabular text rendering and
- * contrasting palette fields from each scene's resolver. Mounted into
- * the scene's `layer-presenter-hud` (empty Container in all three scenes).
+ * Uses Graphics for pill backgrounds + Pixi v8 Text for labels/values.
+ * Mounted into the scene's `layer-presenter-hud` (empty Container in all three scenes).
  *
  * Pattern: Payload (snapshot data) → Store (internal HUD state) →
- * Render (Graphics + text on layer).
+ * Render (Graphics + Text objects on layer).
  */
 
-import { Container, Graphics } from "pixi.js"
+import { Container, Graphics, Text } from "pixi.js"
 
 /** Base HUD entry — common shape across all scenes. */
 export interface HudEntry {
@@ -43,15 +42,12 @@ export interface PresenterHudConfig {
   textColor: number
   /** Accent color (for rank badge, if used). */
   accentColor: number
-  /** Format for the score/value (e.g., "Stage %d", "Rank %d", "Step %d"). */
-  valueFormat: string
   /** Maximum entries to display (usually 4 or fewer). */
   maxEntries?: number
 }
 
 /**
- * Represents one rendered HUD chip/pill.
- * Stores geometry so updates can clear and redraw efficiently.
+ * Represents one rendered HUD chip/pill with its Graphics and Text objects.
  */
 interface HudChip {
   label: string
@@ -60,15 +56,18 @@ interface HudChip {
   y: number
   width: number
   height: number
+  labelText?: Text
+  valueText?: Text
 }
 
 /**
  * PresenterHud — mounts into the layer-presenter-hud Container of each scene.
- * Internally manages a Graphics layer + optional text overlay.
+ * Manages Graphics layer (pill backgrounds) + Text objects (labels and values).
  * Call `update(entries)` every frame to sync the display.
  */
 export class PresenterHud {
   private graphics: Graphics
+  private textContainer: Container
   private chips: HudChip[] = []
   private config: PresenterHudConfig
   private lastEntries: HudEntry[] = []
@@ -77,6 +76,8 @@ export class PresenterHud {
     this.config = config
     this.graphics = new Graphics()
     this.graphics.label = "presenter-hud-graphics"
+    this.textContainer = new Container()
+    this.textContainer.label = "presenter-hud-text"
   }
 
   /**
@@ -86,6 +87,7 @@ export class PresenterHud {
    */
   mount(parent: Container): void {
     parent.addChild(this.graphics)
+    parent.addChild(this.textContainer)
   }
 
   /**
@@ -101,6 +103,7 @@ export class PresenterHud {
 
     this.lastEntries = [...entries] // shallow copy for diffing
     this.graphics.clear()
+    this.textContainer.removeChildren()
     this.chips = []
 
     if (entries.length === 0) {
@@ -130,6 +133,7 @@ export class PresenterHud {
 
       this.drawChip(
         this.graphics,
+        this.textContainer,
         entry.label,
         entry.value,
         x,
@@ -137,15 +141,6 @@ export class PresenterHud {
         chipWidth,
         chipHeight,
       )
-
-      this.chips.push({
-        label: entry.label,
-        value: entry.value,
-        x,
-        y,
-        width: chipWidth,
-        height: chipHeight,
-      })
 
       x += chipWidth + chipGap
     }
@@ -160,6 +155,7 @@ export class PresenterHud {
    */
   private drawChip(
     g: Graphics,
+    textContainer: Container,
     label: string,
     value: number,
     x: number,
@@ -182,8 +178,41 @@ export class PresenterHud {
       alpha: 0.5,
     })
 
-    // Text rendering would be added here in a full implementation.
-    // For now, the chip container is drawn and ready for text overlay.
+    // Text rendering: name (left) + value (right).
+    // Use Pixi v8 Text with tabular-nums rendering via font choice.
+    const nameText = new Text(label, {
+      fontSize: 13,
+      fontWeight: 600,
+      fontFamily: "Plus Jakarta Sans, -apple-system, sans-serif",
+      fill: this.config.textColor,
+      wordWrap: false,
+    })
+    nameText.x = x + 8
+    nameText.y = y + (h - nameText.height) / 2
+    nameText.label = `hud-name-${label}`
+    textContainer.addChild(nameText)
+
+    const valueText = new Text(String(value), {
+      fontSize: 12,
+      fontFamily: "'Courier New', 'Menlo', monospace",
+      fill: this.config.textColor,
+      wordWrap: false,
+    })
+    valueText.x = x + w - valueText.width - 8
+    valueText.y = y + (h - valueText.height) / 2
+    valueText.label = `hud-value-${label}`
+    textContainer.addChild(valueText)
+
+    this.chips.push({
+      label,
+      value,
+      x,
+      y,
+      width: w,
+      height: h,
+      labelText: nameText,
+      valueText,
+    })
   }
 
   /**
@@ -208,6 +237,7 @@ export class PresenterHud {
    */
   destroy(): void {
     this.graphics.destroy()
+    this.textContainer.destroy()
     this.chips = []
     this.lastEntries = []
   }
@@ -230,20 +260,19 @@ export function createGardenHudEntries(
 }
 
 /**
- * Factory: Create a deep-sea HUD from snapshot players + race progress.
- * For now, uses player index as a proxy for ranking;
- * a real implementation would track progress/lane position.
+ * Factory: Create a deep-sea HUD from snapshot players + actual race rank.
+ * Uses player.rank (wire value) for real ranking, not array index.
  */
 export function createDeepSeaHudEntries(
-  players: Array<{ id: string; name: string }>,
+  players: Array<{ id: string; name: string; rank: number }>,
 ): HudEntry[] {
-  // Placeholder: rank by array index (race position).
-  // In a full implementation, this would read player.progress or similar.
-  return players.map((player, index) => ({
-    label: player.name,
-    value: index + 1, // Rank 1, 2, 3, ...
-    id: player.id,
-  }))
+  return players
+    .map((player) => ({
+      label: player.name,
+      value: player.rank,
+      id: player.id,
+    }))
+    .sort((a, b) => a.value - b.value) // Sort by rank ascending (1, 2, 3, ...)
 }
 
 /**
