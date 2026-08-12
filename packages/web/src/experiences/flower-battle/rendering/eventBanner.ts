@@ -69,7 +69,11 @@ export interface EventBannerInput {
   /** Resolved display strings (host has already translated). */
   teamName: string
   powerupName: string
-  /** Inline accent color (team color). Falls back to bubbleAccent. */
+  /**
+   * Team-tint for the banner identity dot (R20 / #1346).
+   * MUST be the named team's plot tint — never an effect-kind color
+   * (acid_rain/sunbeam/…) and never palette.bubbleAccent (brand pink).
+   */
   accentColor: number
   kind: EventBannerKind
 }
@@ -150,7 +154,8 @@ export interface EventBannerController {
 function drawBubble(
   graphics: Graphics,
   palette: EventBannerPalette,
-  accent: number,
+  /** Named-team plot tint only (R20) — not effect or brand accent. */
+  teamTint: number,
 ): void {
   graphics.clear()
   graphics.roundRect(
@@ -169,9 +174,9 @@ function drawBubble(
   graphics.closePath()
   graphics.fill({ color: palette.bubbleFill })
   graphics.stroke({ color: palette.bubbleOutline, width: BANNER_OUTLINE_WIDTH })
-  // Accent burst (small accent diamond in the corner)
+  // Team identity dot (WP-15 / #1346) — team tint, never effect color.
   graphics.circle(-BANNER_WIDTH / 2 + 28, -BANNER_HEIGHT / 2 - BANNER_TAIL_HEIGHT + 18, 9)
-  graphics.fill({ color: accent })
+  graphics.fill({ color: teamTint })
 }
 
 /** Build the persistent event-banner container wired to a queue. */

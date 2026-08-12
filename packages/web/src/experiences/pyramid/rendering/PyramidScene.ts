@@ -266,6 +266,8 @@ export function createPyramidScene(
     width: PYRAMID_LOGICAL_WIDTH,
     height: PYRAMID_LOGICAL_HEIGHT,
     bgColor: palette.skyHorizon,
+    // Hierarchy (WP-15 / #1380): jade is the readable primary on light
+    // horizon chips; gold is border accent only (brighter, not body text).
     textColor: palette.jade,
     accentColor: palette.gold,
     valueFormat: "Step %d",

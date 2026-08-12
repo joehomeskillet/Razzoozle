@@ -42,10 +42,22 @@ export interface PresenterHudConfig {
   height: number
   /** Background color (from scene palette). */
   bgColor: number
-  /** Text color (from scene palette). */
+  /**
+   * Primary line (name + rank/value) — brightest readable palette color
+   * for the chip background (WP-15 / #1380 hierarchy).
+   */
   textColor: number
-  /** Accent color (for rank badge, if used). */
+  /**
+   * Border / decorative accent. Not used for primary body text.
+   * May be brighter than secondaryTextColor (e.g. deep-sea cyan stroke).
+   */
   accentColor: number
+  /**
+   * Secondary line (score · percent). One step darker than textColor so
+   * hierarchy stays primary > secondary in brightness. Defaults to
+   * textColor when omitted (garden/pyramid have no secondary line).
+   */
+  secondaryTextColor?: number
   /** Maximum entries to display (usually 4 or fewer). */
   maxEntries?: number
   /** Optional printf-style value label (scenes pass for diagnostics; unused by draw). */
@@ -244,14 +256,17 @@ export class PresenterHud {
       textContainer.addChild(valueText)
 
       // Optional score·progress display (Deep-Sea only).
+      // Secondary is deliberately dimmer than primary (WP-15 / #1380).
       if (score !== undefined && progress !== undefined) {
         const scoreProgressStr = `${Math.round(score)} · ${Math.round(progress)}%`
+        const secondaryFill =
+          this.config.secondaryTextColor ?? this.config.textColor
         scoreProgressText = new Text({
           text: scoreProgressStr,
           style: {
             fontSize: 11,
             fontFamily: "Plus Jakarta Sans, -apple-system, sans-serif",
-            fill: this.config.accentColor, // Secondary text uses accent for visual hierarchy + contrast
+            fill: secondaryFill,
             wordWrap: false,
           },
         })
