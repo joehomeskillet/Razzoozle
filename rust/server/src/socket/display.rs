@@ -1,8 +1,8 @@
 //! DISPLAY.REGISTER / PAIR / PING / DISCONNECT — pairing and management of display sockets.
 
 use super::HandlerCtx;
-use crate::state::socket_role;
 use crate::socket::status_emit;
+use crate::state::socket_role;
 use lazy_static::lazy_static;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
