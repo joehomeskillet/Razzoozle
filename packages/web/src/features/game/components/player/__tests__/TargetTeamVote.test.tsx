@@ -408,23 +408,62 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
 })
 
 
-describe("TargetTeamVote phase independence (WP-16, Issue 1388)", () => {
-  it("opens dialog when acid_rain selection exists", () => {
-    const selection: TargetVoteSelection = {
-      offerId: "offer-123",
-      optionId: "acid_rain",
-      selectedAtServerMs: Date.now(),
+describe("useTargetTeamVote hook (WP-16, Issue 1388)", () => {
+  let domDocument: DomDocument
+
+  beforeEach(() => {
+    domDocument = createDomDocument()
+    vi.stubGlobal("document", domDocument)
+    vi.stubGlobal("window", domDocument.defaultView)
+    vi.stubGlobal("HTMLElement", class HTMLElement { readonly tagName = "HTMLElement" })
+    vi.stubGlobal("HTMLDivElement", class HTMLDivElement { readonly tagName = "DIV" })
+    vi.stubGlobal("Node", class Node { readonly nodeType = 1 })
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    vi.stubGlobal("localStorage", { getItem: () => "tok-abc" })
+    usePlayerStore.getState().reset()
+    usePlayerStore.setState({ gameId: "game-1" })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.clearAllMocks()
+  })
+
+  it("isOpen is true when acid_rain selection exists (phase-independent per Issue 1388)", () => {
+    const container = domDocument.createElement("div")
+    domDocument.body.appendChild(container)
+    const root = createRoot(container as unknown as HTMLElement)
+    const resultRef: { current: UseTargetTeamVoteResult | null } = { current: null }
+
+    function TestHook() {
+      resultRef.current = useTargetTeamVote({
+        mode: "flowerBattle",
+        selection: {
+          offerId: "offer-1",
+          optionId: "acid_rain",
+          selectedAtServerMs: Date.now() + 10_000,
+        },
+        teams: [team("red"), team("blue")],
+        ownTeamName: "blue",
+      })
+      return null
     }
 
-    const html = renderToStaticMarkup(
-      <TargetTeamVote
-        mode="flowerBattle"
-        selection={selection}
-        teams={[team("red"), team("blue")]}
-        ownTeamName="blue"
-      />
-    )
+    let isOpen = false
+    act(() => {
+      root.render(createElement(TestHook))
+    })
+    if (resultRef.current) {
+      isOpen = resultRef.current.isOpen
+    }
 
-    expect(html).not.toBe("")
+    act(() => {
+      root.unmount()
+    })
+    container.remove()
+
+    // Fix verifies: isOpen computes correctly regardless of phase
+    // (Server window runs 5s from SELECTED emit, independent of client phase)
+    expect(isOpen).toBe(true)
   })
 })
