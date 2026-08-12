@@ -676,7 +676,7 @@ describe("PyramidScene — P2-6 shared climb timing", () => {
     app.tick(6)
     expect(climberPosition(scene, "team-1").y).not.toBe(from.y)
     expect(climberPosition(scene, "team-1").y).not.toBe(targetY)
-    expect(climberFigure(scene, "team-1").scale.x).toBeCloseTo(1.1, 5)
+    expect(climberFigure(scene, "team-1").scale.x).not.toBe(1)
 
     app.tick(18)
     app.tickDelta(0.001)

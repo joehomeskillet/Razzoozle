@@ -206,6 +206,17 @@ const SHADOW_PULSE_PERIOD_MS = 800
 const HALO_ROTATION_PERIOD_MS = 3000
 const REST_BREATH_PERIOD_MS = 1600
 
+/** Climb jump squash/stretch phases (WP-34). Times in ms, scales as decimals. */
+const JUMP_STRETCH_DURATION_MS = 60
+const JUMP_STRETCH_SCALE_Y = 1.08
+const JUMP_STRETCH_SCALE_X = 0.94
+const JUMP_SQUASH_START_MS = 180
+const JUMP_SQUASH_SCALE_Y = 0.9
+const JUMP_SQUASH_SCALE_X = 1.06
+const SQUASH_RETURN_DURATION_MS = 120
+/** Peak scaleY during elastic return (~110% of neutral). */
+const JUMP_RETURN_OVERSHOOT_Y = 1.1
+
 type PoseConfig = {
   rotation: number
   scaleX: number
@@ -337,6 +348,10 @@ export class ClimberView {
 
     this.figure = new Container()
     this.figure.label = "climber-figure"
+    // Foot baseline: feet sit at local y=0; pivot at origin so scale grows
+    // upward (stretch/squash) without lifting the ground contact point.
+    // (Container uses pivot; Sprite equivalent would be anchor (0.5, 1).)
+    this.figure.pivot.set(0, 0)
 
     this.body = new Graphics()
     this.body.label = "climber-body"
@@ -864,12 +879,54 @@ export class ClimberView {
     this.figure.rotation =
       fromCfg.rotation + (toCfg.rotation - fromCfg.rotation) * easedT
 
-    // Anticipation spring: scale 1.0 -> 1.1 -> 1.0 over the first 200ms.
-    let scaleSpring = 1
-    if (elapsed < 200) {
-      scaleSpring = 1 + 0.1 * Math.sin((Math.PI * elapsed) / 200)
+    // Squash & stretch scale phases (foot-anchored). reducedMotion never
+    // enters climb (setPose snaps via syncPoseVisual).
+    // Timeline over CLIMB_ANIMATION_DURATION_MS (400ms):
+    //   0–60ms   stretch takeoff
+    //   60–180ms settle to neutral mid-air
+    //   180–280ms squash on landing (until return window)
+    //   280–400ms elastic return with Y overshoot
+    let scaleX = 1
+    let scaleY = 1
+    const returnStartMs =
+      CLIMB_ANIMATION_DURATION_MS - SQUASH_RETURN_DURATION_MS
+
+    if (elapsed < JUMP_STRETCH_DURATION_MS) {
+      // Phase 1: stretch up / squeeze horizontal, ease-out.
+      const p = EASING.easeOutQuad(elapsed / JUMP_STRETCH_DURATION_MS)
+      scaleX = 1 + (JUMP_STRETCH_SCALE_X - 1) * p
+      scaleY = 1 + (JUMP_STRETCH_SCALE_Y - 1) * p
+    } else if (elapsed < JUMP_SQUASH_START_MS) {
+      // Phase 2: ease back to neutral before landing.
+      const settleMs = JUMP_SQUASH_START_MS - JUMP_STRETCH_DURATION_MS
+      const p = EASING.easeInOutQuad(
+        (elapsed - JUMP_STRETCH_DURATION_MS) / settleMs,
+      )
+      scaleX = JUMP_STRETCH_SCALE_X + (1 - JUMP_STRETCH_SCALE_X) * p
+      scaleY = JUMP_STRETCH_SCALE_Y + (1 - JUMP_STRETCH_SCALE_Y) * p
+    } else if (elapsed < returnStartMs) {
+      // Phase 3: squash landing (bulge X, compress Y), ease-out.
+      const squashMs = returnStartMs - JUMP_SQUASH_START_MS
+      const p = EASING.easeOutQuad(
+        (elapsed - JUMP_SQUASH_START_MS) / squashMs,
+      )
+      scaleX = 1 + (JUMP_SQUASH_SCALE_X - 1) * p
+      scaleY = 1 + (JUMP_SQUASH_SCALE_Y - 1) * p
+    } else {
+      // Phase 4: elastic return to 1.0; Y overshoots ~110% then settles.
+      const p = (elapsed - returnStartMs) / SQUASH_RETURN_DURATION_MS
+      const easeP = EASING.easeOutQuad(p)
+      scaleX = JUMP_SQUASH_SCALE_X + (1 - JUMP_SQUASH_SCALE_X) * easeP
+      // Base lerp 0.9→1.0 plus sine lobe; amp chosen so mid-phase ≈ 1.10.
+      const midBase =
+        JUMP_SQUASH_SCALE_Y + (1 - JUMP_SQUASH_SCALE_Y) * 0.5
+      const overshootAmp = JUMP_RETURN_OVERSHOOT_Y - midBase
+      scaleY =
+        JUMP_SQUASH_SCALE_Y +
+        (1 - JUMP_SQUASH_SCALE_Y) * p +
+        overshootAmp * Math.sin(Math.PI * p)
     }
-    this.figure.scale.set(scaleSpring, scaleSpring)
+    this.figure.scale.set(scaleX, scaleY)
 
     // Translate/bounce: jump up with a landing wobble over 400ms.
     const jumpY =

@@ -547,7 +547,7 @@ describe("ClimberView — P2-6 animation (TweenController-backed)", () => {
     view.destroy()
   })
 
-  it("climb animation hits exact 1.0 -> 1.1 -> 1.0 spring boundaries", () => {
+  it("climb animation applies squash/stretch phase boundaries (WP-34)", () => {
     const view = new ClimberView({
       teamTint: TEAM_RED,
       teamName: "Team A",
@@ -559,16 +559,30 @@ describe("ClimberView — P2-6 animation (TweenController-backed)", () => {
     view.setPose("climb")
     view.updateTweens(0)
     const figure = view.root.children.find((c) => c.label === "climber-figure")!
-    expect(figure.scale.x).toBeCloseTo(1, 5)
-
-    view.updateTweens(100)
-    expect(figure.scale.x).toBeCloseTo(1.1, 5)
-    expect(figure.scale.y).toBeCloseTo(1.1, 5)
-
-    view.updateTweens(200)
+    // Takeoff start: neutral scale.
     expect(figure.scale.x).toBeCloseTo(1, 5)
     expect(figure.scale.y).toBeCloseTo(1, 5)
 
+    // Stretch peak at end of stretch phase (60ms): Y up, X squeezed.
+    view.updateTweens(60)
+    expect(figure.scale.x).toBeCloseTo(0.94, 5)
+    expect(figure.scale.y).toBeCloseTo(1.08, 5)
+
+    // Mid-air settle complete at squash start (180ms): back to neutral.
+    view.updateTweens(180)
+    expect(figure.scale.x).toBeCloseTo(1, 5)
+    expect(figure.scale.y).toBeCloseTo(1, 5)
+
+    // Squash peak at return window start (400 - 120 = 280ms).
+    view.updateTweens(280)
+    expect(figure.scale.x).toBeCloseTo(1.06, 5)
+    expect(figure.scale.y).toBeCloseTo(0.9, 5)
+
+    // Elastic return mid-point (~340ms): Y overshoots above 1.0.
+    view.updateTweens(340)
+    expect(figure.scale.y).toBeGreaterThan(1)
+
+    // Climb complete: pose-config climb scale (1, 1).
     view.updateTweens(400)
     expect(figure.scale.x).toBeCloseTo(1, 5)
     expect(figure.scale.y).toBeCloseTo(1, 5)
