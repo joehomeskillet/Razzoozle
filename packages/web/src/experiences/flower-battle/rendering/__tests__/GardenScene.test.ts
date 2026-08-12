@@ -19,6 +19,7 @@ import {
   LAYER_LABELS,
 } from "../GardenScene"
 import { GardenPowerupEffectController } from "../PowerupEffectController"
+import * as eventBannerModule from "../eventBanner"
 import type { GardenPalette } from "../gardenPalette"
 import {
   computeVisibleLogicalRect,
@@ -714,6 +715,87 @@ describe("WP-3: power-up effect edge-trigger wiring", () => {
       teams: [team("A", 0, ["locust_swarm"]), team("B", 0)],
     })
     expect(spawnSpy).not.toHaveBeenCalled()
+
+    scene.destroy()
+  })
+
+  it("fires eventBanner.push() when acid_rain / sunbeam / umbrella_shield newly appear", () => {
+    const realBuild = eventBannerModule.buildEventBannerController
+    const pushSpy = vi.fn()
+    vi.spyOn(eventBannerModule, "buildEventBannerController").mockImplementation(
+      (options) => {
+        const controller = realBuild(options)
+        const originalPush = controller.push.bind(controller)
+        controller.push = (event) => {
+          pushSpy(event)
+          originalPush(event)
+        }
+        return controller
+      },
+    )
+
+    const app = fakeApp()
+    const scene = createGardenScene(app, { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
+    expect(pushSpy).not.toHaveBeenCalled()
+
+    // Same empty effects again — no banner push.
+    scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
+    expect(pushSpy).not.toHaveBeenCalled()
+
+    // Team A gains sunbeam → one text moment.
+    scene.updateSnapshot({
+      teams: [team("A", 0, ["sunbeam"]), team("B", 0)],
+    })
+    expect(pushSpy).toHaveBeenCalledTimes(1)
+    expect(pushSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "A-sunbeam",
+        teamName: "A",
+        powerupName: "Sonnenstrahl",
+        kind: "sunbeam",
+        accentColor: expect.any(Number),
+      }),
+    )
+
+    // Still active — no repeat.
+    scene.updateSnapshot({
+      teams: [team("A", 0, ["sunbeam"]), team("B", 0)],
+    })
+    expect(pushSpy).toHaveBeenCalledTimes(1)
+
+    // Team B gains acid_rain; team A also gains umbrella_shield.
+    scene.updateSnapshot({
+      teams: [
+        team("A", 0, ["sunbeam", "umbrella_shield"]),
+        team("B", 0, ["acid_rain"]),
+      ],
+    })
+    expect(pushSpy).toHaveBeenCalledTimes(3)
+    expect(pushSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        teamName: "A",
+        powerupName: "Schirm",
+        kind: "umbrella_shield",
+      }),
+    )
+    expect(pushSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        teamName: "B",
+        powerupName: "Saurer Regen",
+        kind: "acid_rain",
+      }),
+    )
+
+    // locust_swarm is not a banner kind.
+    scene.updateSnapshot({
+      teams: [
+        team("A", 0, ["sunbeam", "umbrella_shield", "locust_swarm"]),
+        team("B", 0, ["acid_rain"]),
+      ],
+    })
+    expect(pushSpy).toHaveBeenCalledTimes(3)
 
     scene.destroy()
   })
