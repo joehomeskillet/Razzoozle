@@ -414,7 +414,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                         }
                     }
 
-                    // Emit PAIR_SUCCESS to both sockets
+                    // Emit PAIR_SUCCESS to display
                     display_socket
                         .emit(
                             constants::display::PAIR_SUCCESS,
@@ -422,7 +422,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                         )
                         .ok();
 
-                    // Claim Display role — observe only, don't reject on conflict
+                    // Claim Display role — fail-closed on conflict (WP-23, SEC-HIGH)
                     if let Err(held_role) = socket_role::try_claim(
                         &pairing_data.socket_id,
                         socket_role::VerifiedRole::Display,
@@ -431,7 +431,16 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                             "display role conflict: socketId={} held_role={:?} requested=Display",
                             pairing_data.socket_id, held_role
                         );
+                        socket
+                            .emit(
+                                constants::display::PAIR_ERROR,
+                                "errors:auth.roleConflict",
+                            )
+                            .ok();
+                        return;
                     }
+
+                    // Emit PAIR_SUCCESS to requester socket after role claim succeeds
                     socket
                         .emit(
                             constants::display::PAIR_SUCCESS,
@@ -552,6 +561,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                 )
                                 .ok();
 
+                            // Claim Display role — fail-closed on conflict (WP-23, SEC-HIGH)
                             if let Err(held_role) = socket_role::try_claim(
                                 &socket_id,
                                 socket_role::VerifiedRole::Display,
@@ -560,6 +570,13 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                     "display role conflict: socketId={} held_role={:?} requested=Display",
                                     socket_id, held_role
                                 );
+                                socket
+                                    .emit(
+                                        constants::display::PAIR_ERROR,
+                                        "errors:auth.roleConflict",
+                                    )
+                                    .ok();
+                                return;
                             }
 
                             let display_name = clamp_name(None);
