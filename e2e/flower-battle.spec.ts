@@ -26,6 +26,13 @@
 // instead of DOM visibility in Q4 (not guaranteed). Component rendering tested
 // separately in FlowerBattlePlayerStatus.test.tsx.
 //
+// FIX for Issue 1383/1387 (step 20, step 21, step 25): fertilizer powerup is not
+// a status (not in activeEffects). Test now branches on chosen powerup type:
+// Status types (acid_rain, locust_swarm, sunbeam, umbrella_shield) verify
+// activeEffects payload; non-status types (fertilizer) verify powerupApplied
+// event frame. Steps 21 and 25 fixed: garden-battle-canvas-host (live canvas)
+// replaces phantom flower-garden-scene (fallback-only).
+//
 // All per-question answer helpers + host/join/setup helpers live in
 // e2e/helpers/flower-battle.ts (per the 400-LOC budget). The testid
 // contract is mirrored from answer-flow.spec.ts (verified patterns).
@@ -57,6 +64,11 @@ const SCORED_QUESTION_INDICES = [0, 1, 2, 4, 5, 6, 7, 8, 9, 13, 14, 15]
 
 const PLAYER1 = "FlbP1"
 const PLAYER2 = "FlbP2"
+
+// Issue 1383: fertilizer is not a status (instant apply, not in activeEffects).
+// Status types go into activeEffects; non-status types trigger powerupApplied event.
+const STATUS_POWERUP_TYPES = ["acid_rain", "locust_swarm", "sunbeam", "umbrella_shield"]
+const NON_STATUS_POWERUP_TYPES = ["fertilizer"]
 
 type Contexts = {
   hostCtx: BrowserContext
@@ -103,6 +115,15 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       p2: [] as any[],
     }
 
+    // Issue 1383: Capture powerupApplied frames for non-status powerups (e.g. fertilizer).
+    // Socket.io frames carry an engine.io numeric prefix ("42[...]"), so the
+    // raw payload is NOT valid JSON — strip to the first "[" and parse the
+    // wire tuple ["game:flowerBattle:powerupApplied", payload].
+    const powerupAppliedFrames = {
+      p1: [] as any[],
+      p2: [] as any[],
+    }
+
     // socket.io frames carry an engine.io numeric prefix ("42[...]"), so the
     // raw payload is NOT valid JSON — strip to the first "[" and parse the
     // wire tuple ["game:flowerBattle:playerStatus", payload] (verified via
@@ -129,13 +150,42 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         })
       })
     }
+
+    // Issue 1383: Sniffer for game:flowerBattle:powerupApplied frames (non-status powerups).
+    const sniffPowerupApplied = (page: Page, sink: any[]) => {
+      page.on("websocket", (ws) => {
+        ws.on("framereceived", (frame) => {
+          const raw = frame.payload.toString()
+          if (!raw.includes("game:flowerBattle:powerupApplied")) return
+          const start = raw.indexOf("[")
+          if (start < 0) return
+          try {
+            const tuple = JSON.parse(raw.slice(start))
+            if (
+              Array.isArray(tuple) &&
+              tuple[0] === "game:flowerBattle:powerupApplied" &&
+              tuple[1]
+            ) {
+              sink.push(tuple[1])
+            }
+          } catch {
+            // Non-JSON frame, ignore
+          }
+        })
+      })
+    }
+
     sniffPlayerStatus(player1, playerStatusFrames.p1)
     sniffPlayerStatus(player2, playerStatusFrames.p2)
+    sniffPowerupApplied(player1, powerupAppliedFrames.p1)
+    sniffPowerupApplied(player2, powerupAppliedFrames.p2)
 
     try {
       let pin = ""
       // Nur offensive Powerups verlangen eine Ziel-Wahl (siehe Schritt 14).
       let expectsTargetVote = false
+      // Issue 1383: Track chosen powerup type to branch step 20 assertion.
+      let chosenOptionId = ""
 
       await test.step("01 manager login", async () => {
         await managerLogin(host)
@@ -213,6 +263,13 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
           ? offensive
           : player1.getByTestId(/^flb-powerup-option-/).first()
         await expect(option).toBeVisible({ timeout: 5_000 })
+        // Issue 1383: Capture chosen powerup type (e.g. "flb-powerup-option-fertilizer").
+        const testIdAttr = await option.getAttribute("data-testid")
+        if (testIdAttr) {
+          // Extract type from "flb-powerup-option-<type>"
+          const parts = testIdAttr.split("-")
+          chosenOptionId = parts[parts.length - 1]
+        }
         await option.click()
         await player1.getByTestId("flb-powerup-submit").click()
         expectsTargetVote = usedOffensive
@@ -268,26 +325,49 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         // Real guarantee: Payload DOES arrive with activeEffects before consumption.
         // This test verifies the payload chain (not UI persistence in Q4, which is not guaranteed).
         // Component rendering test lives in FlowerBattlePlayerStatus.test.tsx.
+        //
+        // Issue 1383: Branch on powerup type. Status types (acid_rain, locust_swarm,
+        // sunbeam, umbrella_shield) appear in activeEffects. Non-status types
+        // (fertilizer) trigger powerupApplied event instead.
 
         await expect(player2.getByTestId("flower-battle-player-status")).toBeVisible({
           timeout: 15_000,
         })
 
-        // Poll for at least one player receiving playerStatus with activeEffects != empty.
-        let foundActiveEffect = false
-        let attempts = 0
-        const maxAttempts = 100 // ~20s at 200ms intervals
-        while (!foundActiveEffect && attempts < maxAttempts) {
-          attempts++
-          foundActiveEffect =
-            playerStatusFrames.p1.some((frame) => frame.activeEffects?.length > 0) ||
-            playerStatusFrames.p2.some((frame) => frame.activeEffects?.length > 0)
-          if (!foundActiveEffect) {
-            await player1.waitForTimeout(200)
-          }
-        }
+        // Determine powerup effect type and poll accordingly.
+        const isStatusPowerup = STATUS_POWERUP_TYPES.includes(chosenOptionId)
 
-        expect(foundActiveEffect).toBe(true)
+        if (isStatusPowerup) {
+          // Status powerups: poll for activeEffects payload.
+          let foundActiveEffect = false
+          let attempts = 0
+          const maxAttempts = 100 // ~20s at 200ms intervals
+          while (!foundActiveEffect && attempts < maxAttempts) {
+            attempts++
+            foundActiveEffect =
+              playerStatusFrames.p1.some((frame) => frame.activeEffects?.length > 0) ||
+              playerStatusFrames.p2.some((frame) => frame.activeEffects?.length > 0)
+            if (!foundActiveEffect) {
+              await player1.waitForTimeout(200)
+            }
+          }
+          expect(foundActiveEffect).toBe(true)
+        } else {
+          // Non-status powerups (e.g. fertilizer): poll for powerupApplied event frame.
+          let foundPowerupApplied = false
+          let attempts = 0
+          const maxAttempts = 100 // ~20s at 200ms intervals
+          while (!foundPowerupApplied && attempts < maxAttempts) {
+            attempts++
+            foundPowerupApplied =
+              powerupAppliedFrames.p1.length > 0 ||
+              powerupAppliedFrames.p2.length > 0
+            if (!foundPowerupApplied) {
+              await player1.waitForTimeout(200)
+            }
+          }
+          expect(foundPowerupApplied).toBe(true)
+        }
       })
 
       await test.step("21 confidentiality: display route shows garden scene, NO question-text", async () => {
@@ -306,7 +386,9 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         await expect(display.getByTestId("flower-battle-display")).toBeVisible({
           timeout: 30_000,
         })
-        await expect(display.getByTestId("flower-garden-scene")).toBeVisible({
+        // Issue 1383/1387: garden-battle-canvas-host is the live canvas host for display route.
+        // flower-garden-scene is fallback-only (static render on quality='static' or init error).
+        await expect(display.getByTestId("garden-battle-canvas-host")).toBeVisible({
           timeout: 15_000,
         })
         await expect(display.getByTestId("question-text")).toHaveCount(0)
@@ -343,7 +425,8 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       })
 
       await test.step("25 host/display context state smoke: display did not blow up", async () => {
-        await expect(display.getByTestId("flower-garden-scene")).toBeVisible({
+        // Issue 1383/1387: garden-battle-canvas-host (live) not flower-garden-scene (fallback).
+        await expect(display.getByTestId("garden-battle-canvas-host")).toBeVisible({
           timeout: 10_000,
         })
       })
