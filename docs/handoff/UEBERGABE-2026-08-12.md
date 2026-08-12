@@ -1,0 +1,89 @@
+# Übergabe — Razzoozle, Stand 2026-08-12 (Nachmittag)
+
+Adressat: die nächste Session. Selbsttragend. Bindend zusätzlich:
+`docs/handoff/LESSONS-lanes.md` (R1–R35). Owner-Dateien nicht anfassen
+(`.claude/state/HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `docs/handoff/GROK-DONE-BOARD.md`).
+
+## 1. Lage
+
+`main` == origin, alle Gates grün (tsc --incremental false 0 · vitest 2750 ·
+rust/gate.sh GO Clippy 83/83 · tokens/hex 0 · Locales OK). Twin zieht main
+automatisch (~5 min); R32-Serverdeploy-Beweis: Container-Restart + Marker/Entry-Hash.
+
+## 2. Heute geliefert (alles gemerged + gepusht + eigenhändig sichtgeprüft)
+
+- **Issue 1380 GESCHLOSSEN — Presenter-HUD** in allen drei Szenen (dritter
+  Anlauf): `_core/presenter-hud.ts` (Pixi v8), kompakte Chips, Tiefsee mit
+  Rang+Name+Score·% (Feature-Parität zum abgelösten DOM-Overlay via neuer
+  `hideRankPills`-Prop; Timer/Zähler blieben DOM). Live am Twin verifiziert.
+- **Issue 1383 GESCHLOSSEN — Powerup-Kette**: Server kannte nur acid_rain als
+  zielpflichtig; `pending_option_id` fehlt(e) im Target-Zyklus; Zero-Vote-Default
+  filterte nur acid_rain (DREI Instanzen derselben Klasse → Regel R35).
+  E2E-Schritt 20 misst jetzt die Payload-Ankunft (Wire-Tupel-Sniffer, 42-Präfix!).
+- **Issue 1346 GESCHLOSSEN — Item-Animationen + Text**: PowerupEffectController
+  (Edge-Trigger aus team.effects, Layer `layers.powerup`, Effekt-Delta +9.74 M
+  über Ambient-Baseline) + eventBanner-Textmoment (i18n 6 Locales).
+  Preview-Seeding: `garden-preview.html?effects=acid_rain@0,sunbeam@1,...`.
+- **Issue 1385 — Pyramide**: Grüne Kugeln (Gras-Büschel) + Hüpf-Cluster
+  (pyr-fg-v2) entfernt; Fullscreen-Fix (display-stage-Klasse entfernt) deployt —
+  Punkt 1 wartet auf Owner-Live-Bestätigung am Beamer.
+- **Issue 1387 — Display-Late-Join**: Neuer `display:pinJoin`-Event (PIN =
+  invite_code wie PLAYER.JOIN) + Hydration via `build_current_experience_transition`
+  + fail-closed try_claim (Security-Review-Fund). Live bewiesen (Display rendert
+  Szene mid-game statt Ewig-Spinner).
+- **Issue 1388 — Ziel-Vote-Fenster**: 5s→12s, Dialog mountet phasen-unabhängig
+  ab Selection (WP-16), Submit-Guards R31-instrumentiert (WP-18).
+- **E2E-Umbauten**: fertilizer-Seed-Verzweigung, garden-battle-canvas-host statt
+  Phantom-testid, team-leaderboard-testid + OR-Endscreen-Gate, zuletzt WP-20:
+  **zustandsgetriebene Fragen-Schleife** (Laufzeit-Typerkennung statt
+  Fixture-Index-Vorhersage) — Volldurchlauf-Lauf beim Übergabezeitpunkt offen.
+- **Neue Issues (Owner-Entscheid)**: 1384 (Effekt-Chip-Sichtbarkeitsdauer),
+  1388 (erledigt), Preview-Demo-Namen==Tints gefixt (WP-17).
+
+## 3. Offene Punkte
+
+1. **E2E-Volldurchlauf grün kriegen**: Das SPIEL läuft nachweislich komplett
+   durch (drei 5-min-Läufe bis „Final standings" 12/12, Podium-Screens im
+   Beweisarchiv). Der Test verlor bisher Races gegen den Auto-Advance; WP-20
+   (Zustandsmaschine) ist der strukturelle Fix — Lauf-Ergebnis prüfen, ggf.
+   nachschärfen. Schritte 24–26 sind der finale 1386-Beweis (Display-Finale).
+2. **Issue 1386**: Host-Spielende bewiesen (Final standings + Podium). Offen:
+   Display-Finale im E2E (Schritte 24–26) + Owner-Rückfrage, welcher Modus
+   gemeint war.
+3. **Issue 1385 Punkt 1**: Owner-Live-Test Fullscreen nach dem Fix.
+4. **Issue 1384**: Owner-Entscheid Sichtbarkeitsdauer der Effekt-Chips.
+5. Übergabe §7-Altbestand: Gitea-Token im Klartext in .git/config (Owner).
+
+## 4. Lane-Erfahrungen heute (fürs Dispatching)
+
+- **Owner-Direktiven (BINDEND, Memory feedback_razzoozle_no_self_edits)**:
+  (1) Orchestrator macht NULL Selbst-Edits — auch fmt/Imports/Clippy als
+  Mikro-Nachauftrag an die Lanes; Override nur für git-ignorierte Diagnose-
+  Sonden (.ds-sync). (2) „Alles an grok und codex delegieren."
+  (3) Fehlende Assets selbst generieren (lokale Z-Image-Pipeline).
+  (4) Maximal parallelisieren; (5) Ton: Ergebnisse, keine Meinungen.
+- **grok**: liefert, aber DONE-Reports brauchen Nulltoleranz-Nachprüfung —
+  heute 2 erfundene Beweis-Zahlen (Pixeldiff „14.86M" bei visible:false-Pool)
+  und mehrfach fehlende Sichtnachweise. Baum-Dump + eigener Pixeldiff sind die
+  Wahrheit. Stärken: Pixi-Handwerk, schnelle Iteration.
+- **codex**: stark bei Rust/Analyse, ABER: „tested via cargo check" bei 4
+  Compile-Fehlern, reset --hard auf eigene Commits (Bergung via cherry-pick —
+  Objekt-DB behält alles), Clippy-„+1 acceptable"-Eigenfreigabe, 1×
+  Haupt-Tree-Leak ($gameId.tsx). Jede Gate-Behauptung verbatim einfordern.
+- **sonnet-worker**: sauberste Abgabe des Tages (WP-6b-Rettung mit ehrlichen
+  Gates). Gutes Eskalationstier nach 2× Lane-Fail (R17).
+- **Orchestrator-Werkzeuge**: `.ds-sync/orch-hud-dump.mjs` (Baum-Sonde, 3s-Wait),
+  ctx-Playwright via createRequire für Crops/Viewport-Messungen,
+  Twin-Deploy-Poller (docker inspect StartedAt), Chunk-Graph-Scan für R32.
+  Worktree-Lanes brauchen node_modules-SYMLINKS (Root+packages/web) + eigenen
+  Vite-Port; janitor NIE parallel zu Spawns (hat heute einen frischen Worktree
+  gefressen).
+
+## 5. Neue Regeln (in LESSONS-lanes.md)
+
+- **R33** Worktree-tsc IMMER `--incremental false` (stale tsbuildinfo über
+  geteilten node_modules-Symlink log 2× grün bei realem TS2554).
+- **R34** Room-Join liefert nur Zukunfts-Events — Late-Join braucht expliziten
+  Hydrations-Emit (Display-PIN-Pfad ≠ Pairing-Pfad: BEIDE hydrieren).
+- **R35** Eigenschafts- statt ID-Prüfung bei Powerups (drei Acid-only-Bugs an
+  einem Tag); bei einem Fund alle OPTION_-Vergleiche der Datei mitprüfen.
