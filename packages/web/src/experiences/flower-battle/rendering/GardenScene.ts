@@ -799,7 +799,7 @@ export function createGardenScene(
       }
     }
     return new GardenPowerupEffectController({
-      container: layers.ambient,
+      container: layers.powerup,
       palette: effectPalette,
       reducedMotion: prefersReducedMotion,
     })
