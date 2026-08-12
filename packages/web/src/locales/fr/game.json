@@ -543,6 +543,11 @@
       "acidRain": "☁ Prochaine croissance −1",
       "sunbeam": "☀ Prochaine croissance +1",
       "fertilizer": "🌱 Engrais"
+    },
+    "banner": {
+      "acidRain": "Pluie acide",
+      "sunbeam": "Rayon de soleil",
+      "umbrellaShield": "Parapluie"
     }
   },
   "pyramidPlayerStatus": {
