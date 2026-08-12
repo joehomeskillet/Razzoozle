@@ -505,6 +505,22 @@ export async function advanceToNextQuestionAuto(host: Page, player1: Page) {
     if (detectedType) return
 
     // Check if game has ended (endscreen visible on host)
+    // WP-24: "podium"/"team-leaderboard" are the CLASSIC endscreen testids
+    // (states/Podium.tsx, TeamLeaderboard.tsx) — reachable only via the
+    // CurrentComponent branch in pages/party/manager/$gameId.tsx, which is
+    // bypassed whenever `experienceTransition` is set. Flower-Battle games
+    // always populate experienceTransition (mode="flowerBattle"), so the
+    // manager instead renders ExperienceDisplay -> FinalePresenter ->
+    // FlowerBattleFinalResults, whose root carries data-testid=
+    // "finale-container" (features/game/components/display/
+    // FlowerBattleFinalResults.tsx:63) — the SAME shared testid used by
+    // every *FinalResults sibling (Pyramid/DeepSea/Player), confirming it's
+    // the stable anchor for the "final_results" terminalView family. Its
+    // heading is t("finalResults.standings") = "Final standings"
+    // (locales/en/game.json:583) and the host toolbar's "Overall standings"
+    // button is t("manager:showLeaderboard") (locales/en/manager.json:1179)
+    // — both match what's observed live at game end. Check ALL THREE
+    // testids (OR) so classic non-experience games keep working too.
     const podiumVisible = await host
       .getByTestId("podium")
       .isVisible({ timeout: 0 })
@@ -513,7 +529,11 @@ export async function advanceToNextQuestionAuto(host: Page, player1: Page) {
       .getByTestId("team-leaderboard")
       .isVisible({ timeout: 0 })
       .catch(() => false)
-    if (podiumVisible || teamLeaderboardVisible) {
+    const finaleContainerVisible = await host
+      .getByTestId("finale-container")
+      .isVisible({ timeout: 0 })
+      .catch(() => false)
+    if (podiumVisible || teamLeaderboardVisible || finaleContainerVisible) {
       // Game has ended; return gracefully (outer loop will detect endscreen and break)
       return
     }
