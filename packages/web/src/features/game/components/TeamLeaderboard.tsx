@@ -20,7 +20,7 @@ const TeamLeaderboard = ({ standings }: Props) => {
   const maxPoints = standings[0]?.points ?? 1
 
   return (
-    <div className="mb-6 w-full max-w-4xl">
+    <div className="mb-6 w-full max-w-4xl" data-testid="team-leaderboard">
       <h3 className="mb-3 text-2xl font-bold text-[color:var(--game-fg)] drop-shadow-md lg:text-3xl">
         {t("game:teamLeaderboard")}
       </h3>
