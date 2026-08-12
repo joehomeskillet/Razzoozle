@@ -454,6 +454,8 @@ export function createGardenScene(
     width: GARDEN_LOGICAL_WIDTH,
     height: GARDEN_LOGICAL_HEIGHT,
     bgColor: palette.cloud,
+    // Hierarchy (WP-15 / #1380): on cream chips, ink-green foreground is the
+    // most readable primary; sun is border accent only (brighter, not body text).
     textColor: palette.foreground,
     accentColor: palette.sun,
     valueFormat: "Stage %d",

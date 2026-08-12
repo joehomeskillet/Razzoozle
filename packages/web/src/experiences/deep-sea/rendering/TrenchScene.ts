@@ -235,9 +235,12 @@ export function createTrenchScene(
     width: TRENCH_LOGICAL_WIDTH,
     height: TRENCH_LOGICAL_HEIGHT,
     bgColor: palette.waterMid,
-    // lightRay: higher contrast on dark water than accentCyan (WP-1 contrast fix).
-    textColor: palette.lightRay,
+    // Hierarchy (WP-15 / #1380): primary = brightest readable on dark water
+    // (accentCyan #3ddad7); secondary = one step darker (lightRay #2e6f8e).
+    // Border keeps the bright cyan stroke.
+    textColor: palette.accentCyan,
     accentColor: palette.accentCyan,
+    secondaryTextColor: palette.lightRay,
     valueFormat: "Rank %d",
   }
   const hud = new PresenterHud(hudConfig)
