@@ -123,11 +123,20 @@ export async function fireCenterSalvo(
 }
 
 /**
- * Fire a full-window, non-recycling confetti pass — the canvas-confetti
- * equivalent of a one-shot react-confetti mount. Used for the "award-reveal"
- * celebration kind (podium reveal, shared-result page): a top-down canon wide
- * enough to cover the whole viewport, tuned to read as a single continuous
- * fall rather than a center burst.
+ * Fire a full-window, non-recycling confetti pass with physics-based mass
+ * variance. The canvas-confetti equivalent of a one-shot react-confetti mount.
+ * Used for the "award-reveal" celebration kind (podium reveal, shared-result
+ * page) and "game-win" celebrations (Podium): a top-down canon wide enough to
+ * cover the whole viewport, tuned to read as multiple layers of falling
+ * particles with varying masses, sizes, and physics properties.
+ *
+ * Physics polishing (mass variance):
+ * - Emits 3 distinct particle "classes" via separate bursts (heavy, medium, light)
+ * - Heavy particles: slower decay (linger longer), higher gravity (fall faster),
+ *   larger size (scalar 1.0)
+ * - Medium particles: balanced physics
+ * - Light particles: faster decay, lower gravity (drift longer), smaller size (0.5x)
+ * - Spread is staggered vertically to create depth perception
  */
 export async function fireFullScreenBurst(
   reduced: boolean,
@@ -136,15 +145,51 @@ export async function fireFullScreenBurst(
   if (shouldSkipBurst(reduced)) return
 
   const fire = await createWorkerConfetti()
+  const zIdx = options?.zIndex ?? CONFETTI_Z_INDEX
+
+  // Heavy particles: large, fast-falling (high gravity), linger via slow decay
   void fire({
-    particleCount: 200,
+    particleCount: 60,
+    spread: 160,
+    startVelocity: 35,
+    ticks: 300,
+    gravity: 1.0,
+    decay: 0.99,
+    scalar: 1.0,
+    origin: { x: 0.5, y: -0.05 },
+    colors: options?.colors,
+    zIndex: zIdx,
+    disableForReducedMotion: true,
+  })
+
+  // Medium particles: balanced physics (reference baseline)
+  void fire({
+    particleCount: 80,
     spread: 160,
     startVelocity: 45,
     ticks: 300,
     gravity: 0.6,
+    decay: 0.95,
+    scalar: 0.8,
     origin: { x: 0.5, y: -0.1 },
     colors: options?.colors,
-    zIndex: options?.zIndex ?? CONFETTI_Z_INDEX,
+    zIndex: zIdx,
+    disableForReducedMotion: true,
+  })
+
+  // Light particles: small, slow-falling (low gravity), fast decay (flutter effect)
+  void fire({
+    particleCount: 60,
+    spread: 160,
+    startVelocity: 25,
+    ticks: 300,
+    gravity: 0.3,
+    decay: 0.92,
+    drift: 1.5,
+    scalar: 0.5,
+    origin: { x: 0.5, y: -0.15 },
+    colors: options?.colors,
+    zIndex: zIdx,
     disableForReducedMotion: true,
   })
 }
