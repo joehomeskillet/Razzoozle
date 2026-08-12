@@ -9,10 +9,10 @@
 
 import { createElement } from "react"
 import { createRoot } from "react-dom/client"
+import { DeepSeaPresenterHud } from "../experiences/deep-sea/DeepSeaPresenterHud"
 
 import "../i18n"
 import { attachTrenchPixiApplication } from "../experiences/deep-sea/attachTrenchPixiApplication"
-import { DeepSeaPresenterHud } from "../experiences/deep-sea/DeepSeaPresenterHud"
 import type { DeepSeaPlayerState } from "@razzoozle/common/types/game/experience"
 
 function readPlayerCount(): number {
@@ -47,59 +47,55 @@ function readRaceMode(): boolean {
  * `&phase=game_complete` drives the scene's phase, so moments that only fire on
  * a phase flank (the winner celebration) can be seen in the preview at all. The
  * wire enum is snake_case-serialized; pass the value exactly as it comes off
- * the wire.
+ * the game:experience envelope (e.g., `game_in_progress`, `game_paused`,
+ * `game_complete`). Defaults to `preview`.
  */
-function readPhase(): string {
-  try {
-    return new URLSearchParams(location.search).get("phase") ?? "preview"
-  } catch {
-    return "preview"
+function readPhase(): "preview" | "game_in_progress" | "game_paused" | "game_complete" {
+  const p = new URLSearchParams(location.search).get("phase")
+  switch (p) {
+    case "game_complete":
+    case "game_in_progress":
+    case "game_paused":
+      return p
+    default:
+      return "preview"
   }
 }
 
-/** Deterministic 0..1 pseudo-random value from an integer seed (no Math.random — repeatable screenshots). */
-function seededFraction(seed: number): number {
-  const x = Math.sin(seed * 12.9898) * 43758.5453
-  return x - Math.floor(x)
-}
-
 /**
- * Deterministic demo roster: names `Fisch 01..N`, progress seeded/spread
- * across [0,1], a few players carrying streak>=3 / lastCorrect true+false /
- * mixed answered state (proves aura, shake, and idle-fish rendering paths).
+ * Generate deterministic player roster for preview harness.
+ * Each player has name (Fisch 01, Fisch 02, …), rank (1–N), score (increasing),
+ * and progress spread across [0, 1].
  */
-function demoPlayers(count: number, spread: boolean): DeepSeaPlayerState[] {
-  return Array.from({ length: count }, (_, i) => {
-    const n = i + 1
-    const progress = spread
-      ? n / count
-      : Math.min(0.98, seededFraction(n * 7 + 1))
-    const streak = n % 4 === 0 ? 3 + (n % 3) : n % 3
-    const answered = n % 5 !== 0
-    const lastCorrect = answered ? n % 3 !== 0 : undefined
-    return {
-      playerId: `preview-${n}`,
-      name: `Fisch ${String(n).padStart(2, "0")}`,
-      rank: n,
-      score: Math.round(progress * 1000),
-      streak,
-      answered,
-      lastCorrect,
-      progress,
-    } satisfies DeepSeaPlayerState
-  })
+function demoPlayers(playerCount: number, spread = false): DeepSeaPlayerState[] {
+  const players: DeepSeaPlayerState[] = []
+  for (let i = 1; i <= playerCount; i++) {
+    players.push({
+      playerId: `preview-${i}`,
+      name: `Fisch ${String(i).padStart(2, "0")}`,
+      rank: i,
+      score: 420 + (30 - i) * 10,
+      progress: spread ? i / playerCount : 0.42,
+    })
+  }
+  return players
 }
 
 /**
  * Mount the presenter HUD (React) above the canvas. The HUD renders the SAME
  * `players` roster the scene receives, so rank/score/name/progress stay in
  * sync between canvas and DOM (dshud-1 binding into the capture harness).
+ * Rank pills hidden (Pixi PresenterHud shows them); timer + answer counter remain.
  */
 function mountHud(players: DeepSeaPlayerState[]): void {
   const hudEl = document.getElementById("hud")
   if (!hudEl) return
   createRoot(hudEl).render(
-    createElement(DeepSeaPresenterHud, { players, variant: "overlay" }),
+    createElement(DeepSeaPresenterHud, {
+      players,
+      variant: "overlay",
+      hideRankPills: true,
+    }),
   )
 }
 
@@ -126,6 +122,7 @@ async function main(): Promise<void> {
 
   const players = demoPlayers(playerCount, spread)
   // Presenter HUD above the canvas (WP dsprev-1) — same roster as the scene.
+  // Rank pills hidden; timer + answer counter render in DOM.
   mountHud(players)
   const base = {
     players,
@@ -144,59 +141,26 @@ async function main(): Promise<void> {
   // Race mode: animate player progress from 0 to 1 over 15 seconds (deterministic, no randomness).
   if (raceMode) {
     const startTime = performance.now()
-    const raceDurationMs = 15000 // 15 seconds for full progression
-
-    const animateRace = (now: number) => {
-      const elapsed = Math.min(now - startTime, raceDurationMs)
-      const raceProgress = elapsed / raceDurationMs
-
-      // Increment each player's progress by the same deterministic ratio.
-      const racingPlayers = players.map((player) => {
-        const newProgress = Math.min(
-          0.99,
-          player.progress + (1 - player.progress) * raceProgress,
-        )
-        return {
-          ...player,
-          progress: newProgress,
-          score: Math.round(newProgress * 1000),
-        }
-      })
-
-      scene.updateSnapshot({ ...base, players: racingPlayers, phase: wantedPhase })
-
-      if (elapsed < raceDurationMs) {
-        requestAnimationFrame((t) => animateRace(t))
+    const raceDuration = 15000 // 15s
+    const raceInterval = setInterval(() => {
+      const now = performance.now()
+      const progress = Math.min(1, (now - startTime) / raceDuration)
+      const racedPlayers = players.map((p) => ({
+        ...p,
+        progress,
+      }))
+      scene.updateSnapshot({ ...base, players: racedPlayers, phase: wantedPhase })
+      if (progress >= 1) {
+        clearInterval(raceInterval)
       }
-    }
-
-    requestAnimationFrame((t) => animateRace(t))
+    }, 50)
   }
 
-  if (status) {
-    status.textContent = [
-      `players=${playerCount}`,
-      `spread=${spread}`,
-      `race=${raceMode}`,
-      `reducedMotion=${prefersReducedMotion}`,
-      `phase=${readPhase()}`,
-    ].join("\n")
-  }
-
-  // Ready flag for Playwright screenshot gate.
-  const win = window as Window & {
-    __deepSeaPreviewReady?: boolean
-  }
-  win.__deepSeaPreviewReady = true
+  status && (status.textContent = `✔ scene ready (${playerCount} players, phase: ${wantedPhase})`)
 }
 
-main().catch((err) => {
+main().catch((error) => {
   const status = document.getElementById("status")
-  if (status) {
-    status.textContent = `ERROR: ${err instanceof Error ? err.message : String(err)}`
-  }
-  console.error(err)
-  ;(
-    window as Window & { __deepSeaPreviewReady?: boolean }
-  ).__deepSeaPreviewReady = false
+  console.error("[deep-sea-preview] init failed:", error)
+  status && (status.textContent = `✗ ${error?.message ?? String(error)}`)
 })

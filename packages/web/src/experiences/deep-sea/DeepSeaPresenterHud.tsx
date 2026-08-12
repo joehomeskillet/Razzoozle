@@ -222,6 +222,8 @@ export interface DeepSeaPresenterHudProps extends Omit<
   players: ReadonlyArray<DeepSeaPlayerState>
   variant?: "overlay" | "flow"
   className?: string
+  /** Hide the DOM rank pills (TrenchSeaFishRankRow). Pixi HUD chips remain visible. */
+  hideRankPills?: boolean
 }
 
 /**
@@ -247,11 +249,12 @@ export const DeepSeaPresenterHud = ({
   statusBanner,
   variant = "overlay",
   className = "",
+  hideRankPills = false,
   ...experienceHudProps
 }: DeepSeaPresenterHudProps) => {
   const { t } = useTranslation("experience_hud")
   const showBottomHud = Boolean(countdown || answerCounter)
-  const showRankRow = players.length > 0
+  const showRankRow = !hideRankPills && players.length > 0
   const regionLabel = t("hud.regionLabel", {
     defaultValue: "Deep-Sea presenter HUD",
   })

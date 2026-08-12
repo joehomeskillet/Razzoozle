@@ -88,6 +88,10 @@ import {
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
 import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
+import {
+  PresenterHud,
+  createGardenHudEntries,
+} from "../../_core/presenter-hud"
 
 /**
  * Hand-mirrored from rust/protocol/bindings/FlowerBattleWeatherKind.ts.
@@ -409,6 +413,17 @@ export function createGardenScene(
   for (const layer of layers.ordered) {
     root.addChild(layer)
   }
+  // Presenter standings strip (WP #1380) — mounts into the reserved empty layer.
+  const hud = new PresenterHud({
+    sceneName: "garden",
+    width: GARDEN_LOGICAL_WIDTH,
+    height: GARDEN_LOGICAL_HEIGHT,
+    bgColor: palette.cloud,
+    textColor: palette.foreground,
+    accentColor: palette.sun,
+    valueFormat: "Stage %d",
+  })
+  hud.mount(layers.presenterHud)
   recordUsedSpriteAliases(root)
 
   const attach = options.attachToStage !== false
@@ -631,11 +646,9 @@ export function createGardenScene(
   const locusts: GardenLocustController[] = []
   const locustActive: boolean[] = []
   const teamNames: string[] = []
-  // FB-HUD4 (Gartenmodus-Korrektur): the per-plot Pixi team HUD
-  // (pill + segmented growth/sun meters) is gone. Per-team compact cards
-  // live UNDER each plant in the DOM (PlantTeamCard), not inside the canvas.
-  // `teamHuds` and its helper are removed; the `presenterHud` Pixi layer
-  // stays for any future overlay and remains empty.
+  // FB-HUD4: per-plot Pixi team HUD (pill + meters) is gone. Per-team cards
+  // live under each plant in the DOM (PlantTeamCard). The canvas
+  // `presenterHud` layer hosts the global standings strip (PresenterHud).
   let teamTints: number[] = []
   let lastWinnerTeamIds = new Set<string>()
 
@@ -1133,6 +1146,7 @@ export function createGardenScene(
       // even when the team count stays stable — the cross-check between
       // identity.revision and identity.teamNames depends on it.
       revision += 1
+      hud.update(createGardenHudEntries([...teams]))
     },
 
     destroy(): void {
@@ -1169,6 +1183,7 @@ export function createGardenScene(
       teamNames.length = 0
       anchors = []
       lastTeamCount = 0
+      hud.destroy()
       if (root.parent) {
         root.parent.removeChild(root)
       }
