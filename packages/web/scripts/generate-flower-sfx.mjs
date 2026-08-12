@@ -3,14 +3,19 @@
  * Generate Flower Battle power-up SFX (WAV → MP3 via ffmpeg).
  * No npm deps — pure Node.js PCM + system ffmpeg.
  *
+ * Enhanced with:
+ *   - flowerFertilizer: deep bass pluck + upward arpeggio
+ *   - flowerSunbeam: ascending glissando + harmonics + chorus
+ *   - flowerAcidRain: filtered noise + timed droplet plops
+ *
  * Usage:
  *   node packages/web/scripts/generate-flower-sfx.mjs
  *   node packages/web/scripts/generate-flower-sfx.mjs --out packages/web/public/sounds
  *
  * Outputs:
- *   flowerFertilizer.mp3  quiet whoosh/puff  ~1.0s
- *   flowerSunbeam.mp3     bright chime       ~1.0s
- *   flowerAcidRain.mp3    rain/fizz          ~1.2s
+ *   flowerFertilizer.mp3  warm earthy pluck + growth arpeggio  ~1.2s
+ *   flowerSunbeam.mp3     shimmering ascent + chorus            ~1.2s
+ *   flowerAcidRain.mp3    rain hiss + droplet plops            ~1.3s
  */
 
 import { spawnSync } from "node:child_process"
@@ -72,70 +77,158 @@ function env(t, attack, decay) {
   return 0
 }
 
-/** Quiet whoosh/puff ~1s — filtered noise burst with soft pitch drop. */
-function genFertilizer(durationSec = 1.0) {
+/**
+ * Warm earthy pluck ~1.2s:
+ *   - Deep bass thump (80-120Hz with pitch drop)
+ *   - Upward growth arpeggio (120Hz → 180Hz → 240Hz steps)
+ *   - Rich attack, soft release
+ */
+function genFertilizer(durationSec = 1.2) {
   const n = Math.floor(SAMPLE_RATE * durationSec)
   const L = new Float64Array(n)
   const R = new Float64Array(n)
-  let lp = 0
+  let lpBass = 0
+
+  // Define arpeggio notes (growth upward)
+  const arpeggioNotes = [
+    { start: 0.0, freq: 100, duration: 0.15 },   // Deep fundamental
+    { start: 0.12, freq: 150, duration: 0.15 },  // Up a third
+    { start: 0.25, freq: 200, duration: 0.2 },   // Up another third
+    { start: 0.42, freq: 240, duration: 0.25 },  // Up more
+  ]
+
   for (let i = 0; i < n; i++) {
     const t = i / SAMPLE_RATE
-    const amp = env(t, 0.02, 0.85) * 0.28
-    const noise = Math.random() * 2 - 1
-    // mild low-pass + slow sine for "puff"
-    lp = lp * 0.92 + noise * 0.08
-    const whoosh = Math.sin(2 * Math.PI * (180 - t * 80) * t) * 0.35
-    const s = (lp * 0.7 + whoosh * 0.3) * amp
+
+    // Main envelope: fast attack (~30ms), slow decay
+    const mainEnv = env(t, 0.03, 1.1) * 0.32
+
+    // Bass pluck: deep sine with pitch drop
+    const basePitch = 100 - t * 30 // drop from 100Hz to 70Hz
+    const bass = Math.sin(2 * Math.PI * basePitch * t) * 0.4
+
+    // Low-pass for warmth
+    lpBass = lpBass * 0.90 + Math.random() * 2 - 1
+    const warmth = lpBass * 0.08
+
+    // Arpeggio layer: add harmonic notes that start at staggered times
+    let arpeggio = 0
+    for (const note of arpeggioNotes) {
+      if (t >= note.start && t < note.start + note.duration) {
+        const noteT = t - note.start
+        const noteEnv = Math.max(0, 1 - (noteT / note.duration) * 1.2)
+        const pitch = note.freq + noteT * 15 // slight pitch glide up
+        arpeggio += Math.sin(2 * Math.PI * pitch * noteT) * noteEnv * 0.15
+      }
+    }
+
+    // Noise texture for "organic" feel
+    const noise = (Math.random() * 2 - 1) * Math.exp(-t * 2) * 0.1
+
+    const s = (bass * 0.55 + arpeggio * 0.25 + warmth * 0.15 + noise) * mainEnv
     L[i] = s
-    R[i] = s * 0.92 + lp * amp * 0.05
+    R[i] = s * 0.94 + arpeggio * 0.06 // Subtle stereo width
   }
   return [L, R]
 }
 
-/** Bright chime ~1s — two partials with short attack. */
-function genSunbeam(durationSec = 1.0) {
+/**
+ * Shimmering ascent ~1.2s:
+ *   - Ascending glissando (600Hz → 1200Hz)
+ *   - 3 harmonics with slight detune (chorus effect)
+ *   - Gentle exponential fade
+ */
+function genSunbeam(durationSec = 1.2) {
   const n = Math.floor(SAMPLE_RATE * durationSec)
   const L = new Float64Array(n)
   const R = new Float64Array(n)
-  const f1 = 880
-  const f2 = 1318.5 // E6-ish fifth above
-  const f3 = 1760
+
   for (let i = 0; i < n; i++) {
     const t = i / SAMPLE_RATE
-    const a1 = Math.exp(-t * 3.2) * 0.35
-    const a2 = Math.exp(-t * 4.0) * 0.22
-    const a3 = Math.exp(-t * 5.5) * 0.12
-    const attack = Math.min(1, t / 0.008)
-    const s =
-      (Math.sin(2 * Math.PI * f1 * t) * a1 +
-        Math.sin(2 * Math.PI * f2 * t) * a2 +
-        Math.sin(2 * Math.PI * f3 * t) * a3) *
-      attack
-    L[i] = s
-    R[i] = s * 0.96
+
+    // Gentle attack, long exponential decay
+    const attack = Math.min(1, t / 0.012)
+    const decay = Math.exp(-t * 2.8)
+    const envelope = attack * decay
+
+    // Ascending glissando: start at 600Hz, rise to 1200Hz
+    const glissFreq = 600 + (1200 - 600) * (t / durationSec)
+
+    // Main tone
+    const main = Math.sin(2 * Math.PI * glissFreq * t)
+
+    // Harmonic partials with slight detune for chorus
+    const harmonic2Freq = glissFreq * 2 * (1 + Math.sin(2 * Math.PI * 1.3 * t) * 0.008)
+    const harmonic2 = Math.sin(2 * Math.PI * harmonic2Freq * t) * 0.5
+
+    const harmonic3Freq = glissFreq * 3 * (1 + Math.sin(2 * Math.PI * 1.7 * t) * 0.012)
+    const harmonic3 = Math.sin(2 * Math.PI * harmonic3Freq * t) * 0.25
+
+    // Optional: slight breath/noise at start
+    const breathNoise = Math.exp(-t * 8) * (Math.random() * 2 - 1) * 0.05
+
+    const s = (main * 0.5 + harmonic2 * 0.25 + harmonic3 * 0.12 + breathNoise) * envelope
+    L[i] = s * 0.42
+    // Stereo: slight phase shift on right
+    R[i] = (main * 0.48 + harmonic2 * 0.26 + harmonic3 * 0.13) * envelope * 0.41
   }
   return [L, R]
 }
 
-/** Rain/fizz ~1.15s — sparse noise ticks + soft high hiss (keeps MP3 ≤5KB @ 32k). */
-function genAcidRain(durationSec = 1.15) {
+/**
+ * Rain hiss + droplets ~1.3s:
+ *   - Filtered noise with descending cutoff envelope (hiss)
+ *   - 3-4 droplet plops (sine blips with pitch drop) timed individually
+ *   - Soft body envelope
+ */
+function genAcidRain(durationSec = 1.3) {
   const n = Math.floor(SAMPLE_RATE * durationSec)
   const L = new Float64Array(n)
   const R = new Float64Array(n)
   let hp = 0
+
+  // Droplet times and pitches (scattered)
+  const droplets = [
+    { t: 0.08, freq: 420, decay: 0.035 },
+    { t: 0.22, freq: 380, decay: 0.032 },
+    { t: 0.38, freq: 440, decay: 0.038 },
+    { t: 0.55, freq: 360, decay: 0.03 },
+    { t: 0.72, freq: 400, decay: 0.035 },
+  ]
+
   for (let i = 0; i < n; i++) {
     const t = i / SAMPLE_RATE
-    const body = env(t, 0.05, 1.1) * 0.22
+
+    // Body envelope: soft attack, long decay
+    const bodyEnv = env(t, 0.08, 1.2) * 0.26
+
+    // Raw noise
     const noise = Math.random() * 2 - 1
-    // high-pass-ish for fizz
+
+    // High-pass filter for fizz (descending cutoff)
+    // Start bright, gradually filter becomes less aggressive
+    const hpCutoffEnv = 1 - (t / durationSec) * 0.4 // 1.0 → 0.6 over duration
     const diff = noise - hp
-    hp = hp * 0.6 + noise * 0.4
-    // occasional droplet clicks
-    const click =
-      Math.random() < 0.004 ? (Math.random() * 2 - 1) * Math.exp(-((t % 0.08) / 0.01)) * 0.5 : 0
-    const s = (diff * 0.55 + click) * body
+    hp = hp * (0.5 + hpCutoffEnv * 0.2) + noise * (0.5 - hpCutoffEnv * 0.2)
+
+    // Fizz layer with descending filter intensity
+    const fizz = diff * (0.6 + hpCutoffEnv * 0.2) * 0.65
+
+    // Droplet layer: sum of timed blips
+    let dropletSum = 0
+    for (const drop of droplets) {
+      const dropT = t - drop.t
+      if (dropT >= 0 && dropT < drop.decay) {
+        // Pitch drop over decay time
+        const pitch = drop.freq - (dropT / drop.decay) * drop.freq * 0.5
+        const dropEnv = Math.exp(-((dropT / drop.decay) ** 2) * 6)
+        dropletSum += Math.sin(2 * Math.PI * pitch * dropT) * dropEnv * 0.18
+      }
+    }
+
+    const s = (fizz + dropletSum) * bodyEnv
     L[i] = s
-    R[i] = (diff * 0.5 + click * 0.9) * body
+    R[i] = s * 0.92 // Slight stereo imbalance for natural feel
   }
   return [L, R]
 }
@@ -167,6 +260,78 @@ function wavToMp3(wavPath, mp3Path) {
   }
 }
 
+function normalizeMp3(mp3Path) {
+  // First pass: measure loudness
+  const measureR = spawnSync(
+    "ffmpeg",
+    [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-i",
+      mp3Path,
+      "-af",
+      "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json",
+      "-f",
+      "null",
+      "-",
+    ],
+    { encoding: "utf8" },
+  )
+
+  if (measureR.status !== 0) {
+    console.warn(`loudnorm measurement failed for ${mp3Path}, skipping normalization`)
+    return
+  }
+
+  // Extract normalization parameters from JSON output
+  let loudnormArgs = "loudnorm=I=-16:TP=-1.5:LRA=11"
+  try {
+    const jsonMatch = measureR.stderr.match(/\{[\s\S]*\}/)
+    if (jsonMatch) {
+      const stats = JSON.parse(jsonMatch[0])
+      loudnormArgs = `loudnorm=I=-16:TP=-1.5:LRA=11:measured_I=${stats.input_i}:measured_LRA=${stats.input_lra}:measured_TP=${stats.input_tp}:measured_thresh=${stats.input_thresh}:offset=${stats.output_offset}`
+    }
+  } catch (e) {
+    // Fall back to simple loudnorm if parsing fails
+  }
+
+  // Second pass: apply loudness normalization
+  const tmpPath = mp3Path + ".tmp"
+  const normalizeR = spawnSync(
+    "ffmpeg",
+    [
+      "-y",
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-i",
+      mp3Path,
+      "-af",
+      loudnormArgs,
+      "-codec:a",
+      "libmp3lame",
+      "-b:a",
+      "32k",
+      "-ar",
+      String(SAMPLE_RATE),
+      "-ac",
+      "2",
+      tmpPath,
+    ],
+    { encoding: "utf8" },
+  )
+
+  if (normalizeR.status !== 0) {
+    console.warn(`loudnorm application failed for ${mp3Path}, keeping original`)
+    return
+  }
+
+  // Replace original with normalized version
+  unlinkSync(mp3Path)
+  spawnSync("mv", [tmpPath, mp3Path])
+}
+
 function main() {
   const { out } = parseArgs(process.argv.slice(2))
   mkdirSync(out, { recursive: true })
@@ -183,6 +348,7 @@ function main() {
     const mp3Path = join(out, `${name}.mp3`)
     writeWav(wavPath, L, R)
     wavToMp3(wavPath, mp3Path)
+    normalizeMp3(mp3Path)
     if (existsSync(wavPath)) unlinkSync(wavPath)
     console.log(`wrote ${mp3Path}`)
   }
