@@ -1205,7 +1205,7 @@ export function createGardenScene(
         const teamLabel = team?.name ?? teamNames[i] ?? ""
         // R20 / #1346: banner identity dot uses the named team's plot tint,
         // never PowerupEffectController kind colors (ink/sun/cloud).
-        const teamBannerTint = teamTints[i] ?? teamTints[0] ?? palette.ink
+        const teamBannerTint = teamTints[i] ?? teamTints[0] ?? palette.plantPetal
         for (const kind of POWERUP_EFFECT_KINDS) {
           const nextOn = nextEffects.includes(kind)
           if (anchor && nextOn && !prevPower[kind]) {
