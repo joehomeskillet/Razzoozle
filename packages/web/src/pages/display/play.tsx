@@ -8,11 +8,12 @@ import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import {
   socketClient,
   useSocket,
+  useEvent,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, useSearch } from "@tanstack/react-router"
-import { useEffect } from "react"
+import { useEffect, useState, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
 
@@ -38,8 +39,25 @@ const searchSchema = z.object({
 const DisplayPlayPage = () => {
   const { gameId: gameIdParam } = useSearch({ from: "/display/play" })
   const { t } = useTranslation()
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const appTitle = useThemeStore((s) => s.theme.appTitle)
+  const [gameId, setGameId] = useState<string | undefined>(gameIdParam)
+  const pinJoinSentRef = useRef(false)
+
+  // WP-6c: Handle PIN-based join (late-join path for E2E)
+  useEffect(() => {
+    if (gameId) return // Already have gameId
+    if (!isConnected || pinJoinSentRef.current) return
+
+    const pinFromStorage = typeof window !== "undefined" 
+      ? window.sessionStorage.getItem("display.pin") 
+      : null
+
+    if (pinFromStorage) {
+      pinJoinSentRef.current = true
+      socket.emit(EVENTS.DISPLAY.PIN_JOIN, { pin: pinFromStorage })
+    }
+  }, [isConnected, gameId, socket])
 
   // Best-effort fullscreen for the beamer (kiosk Chromium already covers this).
   useEffect(() => {
@@ -48,13 +66,20 @@ const DisplayPlayPage = () => {
     })
   }, [])
 
+  // WP-6c: Listen for PAIR_SUCCESS (both from PAIR and PIN_JOIN handlers)
+  useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, ({ gameId: successGameId }) => {
+    if (successGameId) {
+      setGameId(successGameId)
+    }
+  })
+
   // WP-15 — once paired, the display heartbeats so the manager's live status
   // card shows it as online + the relative "last seen". The server records the
   // display at PAIR_SUCCESS and bumps lastPingAt on each ping; missing the
   // window flips the card to offline and the 60s sweep prunes a dead kiosk.
   // Cleared on unmount (e.g. navigating away) so no orphaned interval.
   useEffect(() => {
-    if (!gameIdParam) {
+    if (!gameId) {
       return
     }
 
@@ -63,20 +88,20 @@ const DisplayPlayPage = () => {
       t("display:defaultName", { defaultValue: "Beamer" })
 
     const id = setInterval(() => {
-      socket.emit(EVENTS.DISPLAY.PING, { gameId: gameIdParam, name })
+      socket.emit(EVENTS.DISPLAY.PING, { gameId, name })
     }, DISPLAY_HEARTBEAT_INTERVAL_MS)
 
     return () => {
       clearInterval(id)
     }
-  }, [socket, gameIdParam, appTitle, t])
+  }, [socket, gameId, appTitle, t])
 
   // Join the paired game. We reconnect as a manager-equivalent display; the
   // socket was already authenticated during the display pairing handshake.
   // `reconnectIfConnected` also fires the reconnect immediately when we land
   // here already connected (in-app navigation from /display).
   const { status, CurrentComponent, experienceTransition } =
-    useManagerGameSession(gameIdParam, {
+    useManagerGameSession(gameId, {
       reconnectIfConnected: true,
     })
 
