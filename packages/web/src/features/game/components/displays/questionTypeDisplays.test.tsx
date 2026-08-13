@@ -33,6 +33,7 @@ const REGISTERED_TYPES = [
   "matching",
   "drop-pin",
   "word-cloud",
+  "sequencing",
   "choice",
   "boolean",
   "poll",
@@ -58,10 +59,11 @@ describe("questionTypeDisplays", () => {
     expect(result).toBe(fallback)
   })
 
-  it("resolveDisplay should return the fallback for a type without its own entry (e.g. sequencing)", () => {
+  it("resolveDisplay should return the registered entry for sequencing", () => {
     const fallback: QuestionTypeDisplay = () => null
     const result = resolveDisplay("sequencing", fallback)
-    expect(result).toBe(fallback)
+    expect(result).not.toBe(fallback)
+    expect(result).toBe(QUESTION_TYPE_DISPLAYS.sequencing)
   })
 
   it("resolveDisplay should return the registered entry for a known type", () => {

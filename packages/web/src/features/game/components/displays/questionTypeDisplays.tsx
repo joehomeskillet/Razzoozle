@@ -13,6 +13,7 @@ import { MathematikWortartenDisplay } from "./MathematikWortartenDisplay"
 import { SliderValueDisplay } from "./SliderValueDisplay"
 import TextAnswersDisplay from "./TextAnswersDisplay"
 import { WordCloudResponsesDisplay } from "./WordCloudResponsesDisplay"
+import { SequencingDisplay } from "./SequencingDisplay"
 
 export interface ResponsesDisplayProps {
   question: string
@@ -144,6 +145,11 @@ export const QUESTION_TYPE_DISPLAYS: Partial<
         correctAnswer={props.correctAnswer}
         correctHotspotIndex={props.correctHotspotIndex}
       />
+    </ResultShell>
+  ),
+  sequencing: (props) => (
+    <ResultShell>
+      <SequencingDisplay correctOrder={props.correctOrder} items={props.items} />
     </ResultShell>
   ),
   "word-cloud": (props) => (
