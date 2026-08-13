@@ -8,11 +8,13 @@ use socketioxide::extract::{Data, SocketRef};
 use tracing::{info, warn};
 
 mod request;
+mod class_login;
 
 pub(crate) use request::{
     client_ip_key, decide_klassen_login, free_text_name_taken, join_emoji_pin,
     should_auto_assign_team, student_id_from_player, KlassenLoginDecision,
 };
+pub(crate) use class_login::KlassenValidationResult;
 
 const INVALID_CREDENTIALS: &str = "errors:game.invalidCredentials";
 const ALREADY_JOINED: &str = "errors:game.alreadyJoined";
@@ -187,90 +189,25 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                 let mut admit_student_id: Option<i64> = None;
 
                                 if is_klassen {
-                                    let client_ip = client_ip_key(&socket, &client_id);
-                                    let game_rate_key = format!("{}:{}", game_id, client_ip);
-                                    let pin_rate_key = format!("klassen:{}:{}", game_id, client_ip);
-
-                                    let throttled = !crate::http::RATE_LIMITER
-                                        .check_klassen_pin_rate(&game_rate_key, false)
-                                        || !crate::http::RATE_LIMITER
-                                            .check_pin_rate(&pin_rate_key, false);
-
-                                    if throttled {
-                                        socket
-                                            .emit(constants::game::ERROR_MESSAGE, INVALID_CREDENTIALS)
-                                            .ok();
-                                        return;
-                                    }
-
-                                    let joined_pin = emoji_pin_symbols
-                                        .as_ref()
-                                        .and_then(|syms| join_emoji_pin(syms));
-
-                                    let _pin_format_ok = joined_pin
-                                        .as_ref()
-                                        .map(|p| crate::http::emoji_pin::is_valid_pin(p))
-                                        .unwrap_or(false);
-
-                                    let (cid, oid) = match (class_id, owner_id) {
-                                        (Some(c), Some(o)) => (c, o),
-                                        _ => {
-                                            crate::http::RATE_LIMITER
-                                                .check_klassen_pin_rate(&game_rate_key, true);
-                                            crate::http::RATE_LIMITER
-                                                .check_pin_rate(&pin_rate_key, true);
-                                            socket
-                                                .emit(
-                                                    constants::game::ERROR_MESSAGE,
-                                                    INVALID_CREDENTIALS,
-                                                )
-                                                .ok();
-                                            return;
-                                        }
-                                    };
-
-                                    let students_with_pins =
-                                        crate::db::pins::students_with_pins(&db_pool, cid, oid)
-                                            .await;
-
-                                    let roster_for_decision = students_with_pins;
-
-                                    let student_rate_key = if let Some(sid) = student_id {
-                                        format!("klassen:{}:{}", game_id, sid)
-                                    } else {
-                                        format!("klassen:{}:none", game_id)
-                                    };
-
-                                    let student_throttled = !crate::http::RATE_LIMITER
-                                        .check_student_pin_rate(&student_rate_key, false);
-
-                                    if student_throttled {
-                                        socket
-                                            .emit(constants::game::ERROR_MESSAGE, INVALID_CREDENTIALS)
-                                            .ok();
-                                        return;
-                                    }
-
-                                    let credentials_decision = decide_klassen_login(
+                                    let validation_result = class_login::validate_klassen_login(
+                                        &socket,
+                                        &client_id,
+                                        game_id,
+                                        &db_pool,
+                                        class_id,
+                                        owner_id,
                                         student_id,
-                                        joined_pin.as_deref(),
-                                        &roster_for_decision,
+                                        emoji_pin_symbols,
                                         &active_student_ids,
-                                        false,
-                                    );
+                                    )
+                                    .await;
 
-                                    match credentials_decision {
-                                        KlassenLoginDecision::Allow { display_name } => {
+                                    match validation_result {
+                                        KlassenValidationResult::Allow { display_name, student_id } => {
                                             admit_username = display_name;
                                             admit_student_id = student_id;
                                         }
-                                        KlassenLoginDecision::InvalidCredentials => {
-                                            crate::http::RATE_LIMITER
-                                                .check_klassen_pin_rate(&game_rate_key, true);
-                                            crate::http::RATE_LIMITER
-                                                .check_pin_rate(&pin_rate_key, true);
-                                            crate::http::RATE_LIMITER
-                                                .check_student_pin_rate(&student_rate_key, true);
+                                        KlassenValidationResult::InvalidCredentials => {
                                             info!("klassen player:login rejected (credentials)");
                                             socket
                                                 .emit(
@@ -280,10 +217,19 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                                 .ok();
                                             return;
                                         }
-                                        KlassenLoginDecision::AlreadyJoined => {
+                                        KlassenValidationResult::AlreadyJoined => {
                                             info!("klassen player:login rejected (already joined from pre-lock check)");
                                             socket
                                                 .emit(constants::game::ERROR_MESSAGE, ALREADY_JOINED)
+                                                .ok();
+                                            return;
+                                        }
+                                        KlassenValidationResult::MissingClassConfig => {
+                                            socket
+                                                .emit(
+                                                    constants::game::ERROR_MESSAGE,
+                                                    INVALID_CREDENTIALS,
+                                                )
                                                 .ok();
                                             return;
                                         }
