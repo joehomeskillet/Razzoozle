@@ -571,6 +571,7 @@ export function createTrenchScene(
             slot.reaction.bumpLabel()
             // Dramaturgie: Bubble-Burst beim Rangaufstieg (Überholmanöver)
             if (!reducedMotion && player.rank < slot.lastRank) {
+              atmosphere.burstBubbles(targetX, slot.laneY)
             }
             slot.lastRank = player.rank
           }

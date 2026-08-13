@@ -25,6 +25,8 @@ import {
   BUBBLE_WOBBLE_AMP,
   BUBBLE_WOBBLE_HZ,
   DELTA_CLAMP_MS,
+  OVERTAKE_BURST_BUBBLE_COUNT,
+  OVERTAKE_BURST_DURATION_MS,
   TRENCH_LOGICAL_HEIGHT,
   TRENCH_LOGICAL_WIDTH,
 } from "./trench-atmosphere.constants"
@@ -117,9 +119,36 @@ function createBubbleBurster(
   }
 }
 
+function createOvertakeBurster(
+  bubbles: Bubble[],
+  seed: number,
+): (x: number, y: number) => void {
+  const rng = createSeededRandom(seed + BUBBLE_SEED + 2000)
+
+  return (x: number, y: number) => {
+    let activated = 0
+    for (let attempt = 0; attempt < bubbles.length && activated < OVERTAKE_BURST_BUBBLE_COUNT; attempt += 1) {
+      const idx = rng.rangeInt(0, bubbles.length)
+      const b = bubbles[idx]!
+      if (b && b.burstT <= 0) {
+        b.gfx.x = x
+        b.gfx.y = y
+        b.burstT = OVERTAKE_BURST_DURATION_MS
+        activated += 1
+      }
+    }
+  }
+}
+
 export function createBubbleController(
   options: BubbleControllerOptions,
-): { update: (deltaMs: number) => void; destroy: () => void; getCount: () => number; getActiveCount: () => number } {
+): {
+  update: (deltaMs: number) => void
+  destroy: () => void
+  getCount: () => number
+  getActiveCount: () => number
+  burstBubbles: (x: number, y: number) => void
+} {
   const bubbles = createBubbles(
     options.container,
     options.palette,
@@ -128,6 +157,7 @@ export function createBubbleController(
   )
 
   const burster = createBubbleBurster(bubbles, options.palette, options.seed)
+  const overtakeBurster = createOvertakeBurster(bubbles, options.seed)
   let elapsedMs = 0
   let destroyed = false
 
@@ -157,6 +187,10 @@ export function createBubbleController(
 
     getActiveCount() {
       return bubbles.filter((b) => b.burstT > 0).length
+    },
+
+    burstBubbles(x: number, y: number) {
+      overtakeBurster(x, y)
     },
   }
 }

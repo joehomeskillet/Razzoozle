@@ -36,6 +36,10 @@ export const BUBBLE_BURST_SPEED_MULT = 2.2
 export const BUBBLE_BURST_DURATION_MS = 500
 export const BUBBLE_ALPHA = 0.5
 
+/** Overtake bubble burst: activate 7 pooled bubbles for 700ms when fish rank improves. */
+export const OVERTAKE_BURST_BUBBLE_COUNT = 7
+export const OVERTAKE_BURST_DURATION_MS = 700
+
 /** Seeded RNG seed for bubbles — ensures deterministic sequence. */
 export const BUBBLE_SEED = 424242
 
