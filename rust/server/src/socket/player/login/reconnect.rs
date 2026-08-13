@@ -6,7 +6,7 @@ use socketioxide::SocketIo;
 use std::sync::Arc;
 use tracing::info;
 
-pub(super) async fn reindex_player_socket(
+pub(crate) async fn reindex_player_socket(
     registry: Arc<tokio::sync::RwLock<GameRegistry>>,
     old_socket_id: Option<&str>,
     new_socket_id: String,
@@ -19,7 +19,7 @@ pub(super) async fn reindex_player_socket(
     reg.index_player_socket(new_socket_id, game_id);
 }
 
-pub(super) async fn notify_manager_ghost_removal(
+pub(crate) async fn notify_manager_ghost_removal(
     io_handle: SocketIo,
     manager_socket_id: String,
     old_socket_id: String,
