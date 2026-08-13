@@ -1127,6 +1127,47 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
       }
     })
 
+    it("prevents sky band from showing uniform cloud color on procedural fallback (P07)", () => {
+      // When assets are undefined, the procedural cloud fallback must not create
+      // a uniform white/cloud band at the top due to ellipse overlap. The sky-guard-band
+      // ensures sky-colored pixels at y:[0, 120] even with ellipse-based fallback.
+      const presenterAspectRatio = [1568, 578] as const
+      const [w, h] = presenterAspectRatio
+
+      // Create scene WITHOUT layerAssets to trigger procedural fallback
+      const app = fakeApp(w, h)
+      const scene = createGardenScene(app, {
+        palette: TEST_PALETTE,
+        layerAssets: undefined, // Triggers procedural cloud fallback
+      })
+      scene.updateLayout(w, h)
+
+      // Get visible rect after cover-fit crop
+      const visible = scene.getVisibleRect()!
+      expect(visible.width, "presenter aspect ratio").toBeGreaterThan(0)
+      expect(visible.height, "presenter aspect ratio").toBeGreaterThan(0)
+
+      // Verify sky-guard-band exists and provides top coverage
+      const skyLayer = scene.layers.sky
+      const guardBand = skyLayer.children.find(
+        (c) => c.label === "sky-guard-band",
+      )
+      expect(guardBand, "sky-guard-band should exist").toBeDefined()
+
+      // Verify cloud fallback exists (sanity check that procedural path was taken)
+      const cloudFallback = skyLayer.children.find(
+        (c) => c.label === "cloud-fallback",
+      )
+      expect(cloudFallback, "cloud-fallback should exist").toBeDefined()
+
+      // The guard band should render AFTER the clouds (higher z-index / added last)
+      const cloudIndex = skyLayer.children.indexOf(cloudFallback!)
+      const guardIndex = skyLayer.children.indexOf(guardBand!)
+      expect(guardIndex, "sky-guard-band z-order").toBeGreaterThan(cloudIndex)
+
+      scene.destroy()
+    })
+
     it("getLayoutDiagnostics reports the happy-path contract on all hosts", () => {
       for (const [w, h] of [
         [1920, 1080],

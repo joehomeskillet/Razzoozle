@@ -134,6 +134,9 @@ export class GardenWeatherController {
     this.deactivateRain()
     this.deactivateSnow()
     this.hideThunder()
+    // Synchronous sky-pulse guard for reduced-motion or pre-update scenarios
+    this.skyPulse.visible = false
+    this.skyPulse.alpha = 0
     this.lightningEventCount = 0
     this.strikeScheduleSec = []
     this.activationElapsedSec = 0
@@ -342,6 +345,7 @@ export class GardenWeatherController {
     this.lightningBolt.clear()
     this.skyPulse.visible = false
     this.skyPulse.alpha = 0
+    this.pulseAlpha = 0
   }
 
   private tickThunder(dt: number): void {

@@ -419,6 +419,15 @@ export function buildSkyLayer(
       }
     }
     layer.addChild(g)
+    
+    // Ensure top band stays sky-colored to prevent cloud ellipses from
+    // creating a uniform white band. This guard band (y: 0..120 logical)
+    // ensures that cover-fit crops on ultrawide/short hosts (e.g. 1568×578)
+    // always show sky variance instead of the cloud-colored ellipse overlap.
+    const skyGuardBand = new Graphics()
+    skyGuardBand.label = "sky-guard-band"
+    fillRect(skyGuardBand, 0, 0, GARDEN_LOGICAL_WIDTH, 120, palette.sky)
+    layer.addChild(skyGuardBand)
   }
 
   return layer
