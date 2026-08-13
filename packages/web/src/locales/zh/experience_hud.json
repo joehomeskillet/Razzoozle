@@ -79,11 +79,17 @@
       "progressAria": "攀登进度 {{step}} / {{maxStep}}",
       "ratioAria": "上一轮正确率 {{ratioPercent}} 百分比",
       "streakAria": "连胜进行中 — 下次答题有加成"
+    },
+    "finalStretch": {
+      "badge": "决赛"
     }
   },
   "deepSeaPresenter": {
     "fishCard": {
       "ariaLabel": "鱼 {{name}} — 排名 {{rank}}, {{score}} 分, 进度 {{progress}}%"
+    },
+    "finalStretch": {
+      "badge": "决赛"
     }
   },
   "display": {
