@@ -4,7 +4,7 @@
  * Manages a dynamic, scene-agnostic HUD strip that displays:
  * - Garden: Team standings (name + growth stage as score proxy)
  * - Deep-Sea: Player rankings (name + rank; score + progress on right)
- * - Pyramid: Team standings (name + steps climbed)
+ * - Pyramid: Team standings (name + steps climbed) with progress bar indicator
  *
  * Uses Graphics for pill backgrounds + Pixi v8 Text for labels/values.
  * Mounted into the scene's `layer-presenter-hud` (empty Container in all three scenes).
@@ -23,7 +23,7 @@ export interface HudEntry {
   value: number
   /** Optional team/player identifier (used for sorting, identity). */
   id?: string
-  /** Optional progress percent (0–100), e.g. Deep-Sea race completion. */
+  /** Optional progress percent (0–100), e.g. Deep-Sea race completion or Pyramid climb. */
   progress?: number
   /** Optional score (for Deep-Sea feature parity). */
   score?: number
@@ -87,6 +87,10 @@ const CHIP_HEIGHT = 44
 const CHIP_GAP = 12
 const TOP_MARGIN = 12
 const LEFT_MARGIN = 12
+
+/** Progress bar dimensions (Pyramid HUD). */
+const PROGRESS_BAR_HEIGHT = 3
+const PROGRESS_BAR_MARGIN_BOTTOM = 4
 
 /**
  * Pixi Text needs a real canvas 2d context to measure glyphs.
@@ -188,7 +192,7 @@ export class PresenterHud {
    * Chip contains:
    * - Rounded rect background (scene bgColor with 0.92 alpha)
    * - Left: Team/player name + value (e.g., "1 Fisch 01")
-   * - Right: Score and progress if provided (e.g., "329 · 32%")
+   * - Right: Score and progress if provided (Deep-Sea: "329 · 32%"; Pyramid: progress bar)
    */
   private drawChip(
     g: Graphics,
@@ -216,6 +220,20 @@ export class PresenterHud {
       width: 1,
       alpha: 0.5,
     })
+
+    // Pyramid progress bar (only when progress exists but score doesn't).
+    // Rendered as a horizontal bar at the bottom of the chip.
+    if (progress !== undefined && score === undefined && progress > 0) {
+      const barWidth = (w - 16) * (Math.min(progress, 100) / 100)
+      const barX = x + 8
+      const barY = y + h - PROGRESS_BAR_HEIGHT - PROGRESS_BAR_MARGIN_BOTTOM
+
+      g.rect(barX, barY, barWidth, PROGRESS_BAR_HEIGHT)
+      g.fill({
+        color: this.config.accentColor,
+        alpha: 0.7,
+      })
+    }
 
     // Text rendering: name (left) + value (right), optionally score·progress.
     // Skip when no real canvas 2d (node / vitest DOM shim) — pills still draw.
@@ -363,17 +381,27 @@ export function createDeepSeaHudEntries(
 }
 
 /**
- * Factory: Create a pyramid HUD from snapshot teams.
+ * Factory: Create a pyramid HUD from snapshot teams with progress calculation.
  * Returns HudEntry[] sorted by steps climbed (descending, so highest first).
+ * Progress is calculated as (stepsClimbed / stepCount) * 100 percent.
+ *
+ * @param teams Array of teams with name, stepsClimbed, and optional stepCount for progress calculation
+ * @param stepCount Total steps in the pyramid (used to calculate progress percent)
+ * @returns HudEntry[] with progress indicator for each team
  */
 export function createPyramidHudEntries(
   teams: Array<{ name: string; stepsClimbed: number }>,
+  stepCount?: number,
 ): HudEntry[] {
   return teams
     .map((team) => ({
       label: team.name,
       value: team.stepsClimbed,
       id: team.name,
+      progress:
+        stepCount && stepCount > 0
+          ? Math.round((team.stepsClimbed / stepCount) * 100)
+          : undefined,
     }))
     .sort((a, b) => b.value - a.value) // Sort by steps descending
 }

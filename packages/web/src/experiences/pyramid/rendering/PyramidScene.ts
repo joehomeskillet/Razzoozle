@@ -632,6 +632,7 @@ export function createPyramidScene(
       hud.update(
         createPyramidHudEntries(
           teamSteps.map((t) => ({ name: t.name, stepsClimbed: t.step })),
+          stepCount,
         ),
       )
     },
