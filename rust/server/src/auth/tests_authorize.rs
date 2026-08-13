@@ -5,9 +5,10 @@
 mod tests {
     use crate::auth::authorize::authorize;
     use crate::auth::authorize::{
-        Action, AssignmentAction, AuditAction, AuthContext, Decision, Principal, QuizAction,
-        Resource, ResourceType, ResultsAction,
+        Action, AssignmentAction, AuditAction, AuthContext, QuizAction, Resource, ResourceType,
+        ResultsAction,
     };
+    use crate::db::types::QuizVisibility;
 
     // Helper to create auth context
     fn ctx(
@@ -29,13 +30,13 @@ mod tests {
     fn quiz_resource(
         owner_id: Option<i64>,
         org_id: Option<i64>,
-        visibility: Option<&str>,
+        visibility: Option<QuizVisibility>,
     ) -> Resource {
         Resource {
             resource_type: ResourceType::Quiz,
             owner_user_id: owner_id,
             organization_id: org_id,
-            visibility: visibility.map(|s| s.to_string()),
+            visibility,
             class_id: None,
             student_id: None,
         }
@@ -78,7 +79,7 @@ mod tests {
     #[test]
     fn quiz_platform_admin_allows_all_actions() {
         let admin_ctx = ctx("admin", Some(1), None, None);
-        let quiz = quiz_resource(Some(2), Some(1), Some("private"));
+        let quiz = quiz_resource(Some(2), Some(1), Some(QuizVisibility::Private));
 
         assert!(authorize(&admin_ctx, &Action::Quiz(QuizAction::Read), &quiz).is_allow());
         assert!(authorize(&admin_ctx, &Action::Quiz(QuizAction::Manage), &quiz).is_allow());
@@ -126,6 +127,22 @@ mod tests {
     }
 
     #[test]
+    fn quiz_teacher_shares_own_quiz() {
+        let teacher = ctx("teacher", Some(1), None, None);
+        let quiz = quiz_resource(Some(1), Some(1), None);
+
+        assert!(authorize(&teacher, &Action::Quiz(QuizAction::Share), &quiz).is_allow());
+    }
+
+    #[test]
+    fn quiz_org_admin_shares_own_org_quiz() {
+        let org_admin = ctx("organization_admin", Some(1), None, None);
+        let quiz = quiz_resource(Some(2), Some(1), None);
+
+        assert!(authorize(&org_admin, &Action::Quiz(QuizAction::Share), &quiz).is_allow());
+    }
+
+    #[test]
     fn quiz_student_reads_class_quiz() {
         let student = ctx("student", Some(1), Some(10), Some(5));
         let mut quiz = quiz_resource(Some(2), Some(1), None);
@@ -146,7 +163,7 @@ mod tests {
     #[test]
     fn quiz_anonymous_reads_public_quiz() {
         let anon = ctx("anonymous", None, None, None);
-        let quiz = quiz_resource(Some(1), Some(1), Some("public"));
+        let quiz = quiz_resource(Some(1), Some(1), Some(QuizVisibility::Public));
 
         assert!(authorize(&anon, &Action::Quiz(QuizAction::Read), &quiz).is_allow());
     }
@@ -154,7 +171,7 @@ mod tests {
     #[test]
     fn quiz_anonymous_denied_private_quiz() {
         let anon = ctx("anonymous", None, None, None);
-        let quiz = quiz_resource(Some(1), Some(1), Some("private"));
+        let quiz = quiz_resource(Some(1), Some(1), Some(QuizVisibility::Private));
 
         assert!(authorize(&anon, &Action::Quiz(QuizAction::Read), &quiz).is_deny());
     }
@@ -573,7 +590,7 @@ mod tests {
     #[test]
     fn invalid_role_defaults_to_anonymous() {
         let unknown = ctx("invalid_role", None, None, None);
-        let quiz = quiz_resource(Some(1), Some(1), Some("public"));
+        let quiz = quiz_resource(Some(1), Some(1), Some(QuizVisibility::Public));
 
         assert!(authorize(&unknown, &Action::Quiz(QuizAction::Read), &quiz).is_allow());
     }

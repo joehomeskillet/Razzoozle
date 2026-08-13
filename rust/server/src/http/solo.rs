@@ -414,7 +414,7 @@ pub async fn handle_get_quiz_study(
 
     // WP-2b: Check authorization before returning study mode (solutions/answers).
     if let Some(pool) = &state.db_pool {
-        let (owner_user_id, organization_id, visibility): (
+        let (owner_user_id, organization_id, visibility_str): (
             Option<i64>,
             Option<i64>,
             Option<String>,
@@ -431,6 +431,7 @@ pub async fn handle_get_quiz_study(
             )
         })?
         .unwrap_or((None, None, Some("org".to_string())));
+        let visibility = visibility_str.map(|s| crate::db::types::QuizVisibility::from_str(&s));
 
         let user_opt = if let Some(auth_header) = headers.get("authorization") {
             if let Ok(auth_str) = auth_header.to_str() {
@@ -459,7 +460,7 @@ pub async fn handle_get_quiz_study(
         };
 
         let ctx = crate::auth::AuthContext {
-            actor_id: user_opt.as_ref().map(|u| u.user_id as i64).unwrap_or(0),
+            actor_id: user_opt.as_ref().map(|u| u.user_id).unwrap_or(0),
             actor_role: user_opt
                 .as_ref()
                 .map(|u| u.role.clone())
