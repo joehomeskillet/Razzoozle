@@ -20,7 +20,13 @@ describe("createGardenHudEntries", () => {
     const entries = createGardenHudEntries(teams)
 
     expect(entries).toHaveLength(2)
+    // Note: sorted by growth stage descending, so Team B (5) comes first
     expect(entries[0]).toMatchObject({
+      label: "Team B",
+      value: 5,
+      id: "Team B",
+    })
+    expect(entries[1]).toMatchObject({
       label: "Team A",
       value: 3,
       id: "Team A",
@@ -50,11 +56,18 @@ describe("createDeepSeaHudEntries", () => {
     const entries = createDeepSeaHudEntries(players)
 
     expect(entries).toHaveLength(2)
+    // Sorted by rank ascending, so rank 1 comes first
     expect(entries[0]).toMatchObject({
       label: "Alice",
       value: 1,
       score: 100,
       progress: 50,
+    })
+    expect(entries[1]).toMatchObject({
+      label: "Bob",
+      value: 2,
+      score: 80,
+      progress: 30,
     })
   })
 
@@ -99,10 +112,16 @@ describe("createPyramidHudEntries", () => {
     const entries = createPyramidHudEntries(teams, 20)
 
     expect(entries).toHaveLength(2)
+    // Sorted by steps descending, so Team A (5) comes first
     expect(entries[0]).toMatchObject({
       label: "Team A",
       value: 5,
       id: "Team A",
+    })
+    expect(entries[1]).toMatchObject({
+      label: "Team B",
+      value: 3,
+      id: "Team B",
     })
   })
 
