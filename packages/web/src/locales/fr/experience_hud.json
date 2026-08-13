@@ -79,11 +79,17 @@
       "progressAria": "Progression de l'escalade {{step}} sur {{maxStep}}",
       "ratioAria": "Taux de réussite du dernier tour {{ratioPercent}} pour cent",
       "streakAria": "Série active — bonus sur la prochaine réponse"
+    },
+    "finalStretch": {
+      "badge": "Finale"
     }
   },
   "deepSeaPresenter": {
     "fishCard": {
       "ariaLabel": "Poisson {{name}} — Rang {{rank}}, {{score}} points, Progrès {{progress}}%"
+    },
+    "finalStretch": {
+      "badge": "Finale"
     }
   },
   "display": {

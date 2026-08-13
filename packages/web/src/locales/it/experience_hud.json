@@ -79,11 +79,17 @@
       "progressAria": "Progresso di scalata {{step}} di {{maxStep}}",
       "ratioAria": "Percentuale di successo dell'ultimo turno {{ratioPercent}} percento",
       "streakAria": "Serie attiva — bonus sulla prossima risposta"
+    },
+    "finalStretch": {
+      "badge": "Finale"
     }
   },
   "deepSeaPresenter": {
     "fishCard": {
       "ariaLabel": "Pesce {{name}} — Rango {{rank}}, {{score}} punti, Progresso {{progress}}%"
+    },
+    "finalStretch": {
+      "badge": "Finale"
     }
   },
   "display": {
