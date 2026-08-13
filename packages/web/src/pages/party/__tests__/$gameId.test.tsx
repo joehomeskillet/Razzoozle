@@ -48,6 +48,8 @@ type PlayerStoreSlice = {
   receiveFlowerBattlePowerupOffered: ReturnType<typeof vi.fn>
   receiveFlowerBattlePowerupSelected: ReturnType<typeof vi.fn>
   receiveFlowerBattlePowerupApplied: ReturnType<typeof vi.fn>
+  pyramidPlayerStatus: { gameId: string; currentStep: number; maxStep: number } | null
+  pyramidStepCount: number | null
 }
 
 const playerStore: PlayerStoreSlice = {
@@ -65,6 +67,8 @@ const playerStore: PlayerStoreSlice = {
   receiveFlowerBattlePowerupOffered: vi.fn(),
   receiveFlowerBattlePowerupSelected: vi.fn(),
   receiveFlowerBattlePowerupApplied: vi.fn(),
+  pyramidPlayerStatus: null,
+  pyramidStepCount: null,
 }
 
 vi.mock("@razzoozle/web/features/game/stores/player", () => ({
@@ -226,6 +230,24 @@ vi.mock("@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus", () 
     />
   ),
 }))
+
+vi.mock("@razzoozle/web/experiences/pyramid/PyramidPlayerStatus", () => ({
+  PyramidPlayerStatus: ({
+    playerStatus,
+    maxStep,
+  }: {
+    playerStatus?: { gameId?: string; currentStep?: number } | null
+    maxStep?: number
+  }) => (
+    <div
+      data-testid="pyramid-player-status-mount"
+      data-game-id={playerStatus?.gameId ?? ""}
+      data-current-step={playerStatus?.currentStep ?? ""}
+      data-max-step={maxStep ?? ""}
+    />
+  ),
+}))
+
 
 vi.mock("@razzoozle/web/features/game/utils/constants", async () => {
   const actual = await vi.importActual<
@@ -643,3 +665,82 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
     expect(html).toContain('data-selection-option="acid_rain"')
   })
 })
+
+describe("PlayerGamePage lazy-loaded component rendering (PyramidPlayerStatus + FlowerBattlePlayerStatus)", () => {
+  beforeEach(() => {
+    playerStore.status = null
+    playerStore.flowerBattlePlayerStatus = null
+    playerStore.pyramidPlayerStatus = null
+    playerStore.pyramidStepCount = null
+    playerStore.flowerBattlePowerup = { offer: null, selection: null }
+    playerStore.player = { username: "Ada", points: 0 }
+  })
+
+  it("renders FlowerBattlePlayerStatus lazy component after resolution with Suspense fallback=null", () => {
+    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).toContain('data-testid="flower-battle-player-status-mount"')
+    expect(html).toContain('data-team-id="blue"')
+  })
+
+  it("renders PyramidPlayerStatus lazy component after resolution with Suspense fallback=null", () => {
+    playerStore.pyramidPlayerStatus = {
+      gameId: "game-a",
+      currentStep: 5,
+      maxStep: 10,
+    }
+    playerStore.pyramidStepCount = 10
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).toContain('data-testid="pyramid-player-status-mount"')
+    expect(html).toContain('data-current-step="5"')
+    expect(html).toContain('data-max-step="10"')
+  })
+
+  it("Suspense with fallback=null does not crash when rendering lazy FlowerBattlePlayerStatus", () => {
+    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "red" })
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    expect(() => {
+      renderToStaticMarkup(<PlayerGamePage />)
+    }).not.toThrow()
+  })
+
+  it("Suspense with fallback=null does not crash when rendering lazy PyramidPlayerStatus", () => {
+    playerStore.pyramidPlayerStatus = {
+      gameId: "game-a",
+      currentStep: 3,
+      maxStep: 10,
+    }
+    playerStore.pyramidStepCount = 10
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    expect(() => {
+      renderToStaticMarkup(<PlayerGamePage />)
+    }).not.toThrow()
+  })
+
+  it("both lazy components render correctly in the same render with Suspense fallback=null", () => {
+    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "green" })
+    playerStore.pyramidPlayerStatus = {
+      gameId: "game-a",
+      currentStep: 2,
+      maxStep: 10,
+    }
+    playerStore.pyramidStepCount = 10
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).toContain('data-testid="flower-battle-player-status-mount"')
+    expect(html).toContain('data-testid="pyramid-player-status-mount"')
+    expect(html).toContain('data-team-id="green"')
+    expect(html).toContain('data-current-step="2"')
+  })
+})
+
