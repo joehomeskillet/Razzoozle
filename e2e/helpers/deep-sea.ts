@@ -16,6 +16,7 @@ const EXPECTED_DEEP_SEA_LAYER_LABELS = [
   "layer-predators",
   "layer-player-fish",
   "layer-bubbles",
+  "layer-particles",
   "layer-foreground",
   "layer-presenter-hud",
 ] as const
@@ -71,7 +72,7 @@ export async function getDeepSeaE2EIdentity(page: Page): Promise<{
 
   if (!Array.isArray(probe.layerLabels)) {
     throw new Error(
-      `Deep-Sea E2E probe malformed: ${JSON.stringify(probe)}. ` +
+      `Deep-Sea E2E probe malformed: \${JSON.stringify(probe)}. ` +
         "Expected { layerLabels }.",
     )
   }
@@ -82,7 +83,7 @@ export async function getDeepSeaE2EIdentity(page: Page): Promise<{
 /**
  * Verify that the deep-sea scene's layer structure matches the contract.
  * Checks that all expected layer labels are present in the returned identity.
- * Verifies exactly 9 layers in correct order.
+ * Verifies exactly 10 layers in correct order.
  */
 export async function verifyLayerStructure(page: Page) {
   const identity = await getDeepSeaE2EIdentity(page)
@@ -90,14 +91,14 @@ export async function verifyLayerStructure(page: Page) {
   // Check exact count and order of layers
   expect(identity.layerLabels).toHaveLength(
     EXPECTED_DEEP_SEA_LAYER_LABELS.length,
-    `Expected ${EXPECTED_DEEP_SEA_LAYER_LABELS.length} layers, got ${identity.layerLabels.length}`,
+    `Expected \${EXPECTED_DEEP_SEA_LAYER_LABELS.length} layers, got \${identity.layerLabels.length}`,
   )
 
   for (let i = 0; i < EXPECTED_DEEP_SEA_LAYER_LABELS.length; i++) {
     const expectedLabel = EXPECTED_DEEP_SEA_LAYER_LABELS[i]
     expect(identity.layerLabels[i]).toBe(
       expectedLabel,
-      `Layer ${i}: expected "${expectedLabel}", got "${identity.layerLabels[i]}"`,
+      `Layer \${i}: expected "\${expectedLabel}", got "\${identity.layerLabels[i]}"`,
     )
   }
 

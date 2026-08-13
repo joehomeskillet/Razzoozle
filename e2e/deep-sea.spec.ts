@@ -140,9 +140,9 @@ test.describe("Deep-Sea main flow (ds-p2-d1)", () => {
       await test.step("05 layer structure + trench identity", async () => {
         await verifyLayerStructure(display)
         const identity = await getDeepSeaE2EIdentity(display)
-        expect(identity.layerLabels.length).toBe(9)
+        expect(identity.layerLabels.length).toBe(10)
         expect(identity.layerLabels[0]).toBe("layer-water-gradient")
-        expect(identity.layerLabels[8]).toBe("layer-presenter-hud")
+        expect(identity.layerLabels[9]).toBe("layer-presenter-hud")
       })
 
       await test.step("06 Q1..Q4 answer loop (trench progresses)", async () => {
