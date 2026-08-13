@@ -3,10 +3,10 @@
 //! Wire contract (R23 — additive):
 //!   - C2S Event: `razzoozle_protocol::constants::player::ITEM_APPLY`
 //!     Payload: `razzoozle_protocol::player::PlayerItemApply`
-//!       { game_id, item_id, target_team_id?, player_token }
+//!     { game_id, item_id, target_team_id?, player_token }
 //!   - S2C Event: `razzoozle_protocol::constants::player::ITEM_RESULT` (NEW)
 //!     Payload: `razzoozle_protocol::player::PlayerItemResult`
-//!       { accepted, item_id, target_team_id? }
+//!     { accepted, item_id, target_team_id? }
 //!     Emitted to the requesting socket on BOTH success and denial.
 //!
 use super::HandlerCtx;
