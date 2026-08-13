@@ -153,8 +153,12 @@ describe("ConfigAI — Save button in action footer", () => {
   it("keeps the Save button inside the action footer landmark", () => {
     const html = renderAI()
     const saveIdx = html.indexOf('data-testid="config-ai-save-btn"')
-    const footerIdx = html.indexOf('data-testid="action-footer"')
+    const footerCompactIdx = html.indexOf('data-testid="action-footer-compact"')
+    const groupLandmarkIdx = html.indexOf('role="group"')
     expect(saveIdx).toBeGreaterThan(-1)
-    expect(footerIdx).toBeGreaterThan(-1)
+    expect(footerCompactIdx).toBeGreaterThan(-1)
+    expect(groupLandmarkIdx).toBeGreaterThan(-1)
+    // Verify Save button comes after the action-footer-compact wrapper
+    expect(saveIdx).toBeGreaterThan(footerCompactIdx)
   })
 })
