@@ -163,7 +163,7 @@ fn compute_next_spawn_step(flower_battle_seed: u64, slot_index: i32, spawn_seq: 
     // Build eligible pool: all steps except extremes and currently-occupied slots.
     // (This function is called with spawn_seq BEFORE the increment, so we read the current
     // generation's step but know the NEXT generation will vacate it.)
-    let mut eligible: Vec<i32> = (MIN_STEP..=MAX_STEP).collect();
+    let eligible: Vec<i32> = (MIN_STEP..=MAX_STEP).collect();
 
     // The new seed incorporates the slot_index and next generation (spawn_seq + 1 behavior).
     let hash = flower_battle_seed ^ ((slot_index as u64) << 32) ^ (spawn_seq as u64);
