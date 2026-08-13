@@ -6,7 +6,7 @@
 //! question/answer/solution data.
 
 use crate::state::Game;
-use razzoozle_engine::scoring::{MAX_POINTS, FINAL_STRETCH_MULTIPLIER, is_final_stretch};
+use razzoozle_engine::scoring::{is_final_stretch, FINAL_STRETCH_MULTIPLIER, MAX_POINTS};
 use razzoozle_engine::team_vote::compute_team_standings;
 use razzoozle_protocol::experience::{
     ExperiencePayload, PyramidBackground, PyramidPayload, PyramidPlayerStatus, PyramidTeamState,
@@ -244,7 +244,10 @@ fn build_team_steps(game: &Game) -> Vec<PyramidTeamState> {
         .iter()
         .filter(|q| is_experience_scored_question(q))
         .count() as i32;
-    let is_final = is_final_stretch(game.engine.current_question_index as u32, scored_questions_total as u32);
+    let is_final = is_final_stretch(
+        game.engine.current_question_index as u32,
+        scored_questions_total as u32,
+    );
     let aggregates = aggregate_teams(game, post_reveal);
     project_teams(&aggregates, scored_questions_total, post_reveal, is_final)
 }
@@ -266,7 +269,10 @@ pub fn build_pyramid_payload_from_game(game: &Game) -> ExperiencePayload {
         .iter()
         .filter(|q| is_experience_scored_question(q))
         .count() as i32;
-    let is_final = is_final_stretch(game.engine.current_question_index as u32, scored_questions_total as u32);
+    let is_final = is_final_stretch(
+        game.engine.current_question_index as u32,
+        scored_questions_total as u32,
+    );
     ExperiencePayload::Pyramid(PyramidPayload {
         team_steps: build_team_steps(game),
         step_count: PYRAMID_STEP_COUNT,
@@ -360,7 +366,7 @@ mod tests {
     #[test]
     fn pre_reveal_forces_delta_zero_and_omits_last_ratio() {
         let teams = vec![agg("rot", 300, 2, 1, 50, 1, 2)];
-        let out = project_teams(&teams, 10, false);
+        let out = project_teams(&teams, 10, false, false);
         assert_eq!(out[0].delta, 0);
         assert_eq!(out[0].last_ratio, None);
         assert_eq!(out[0].rank, 1);
@@ -371,7 +377,7 @@ mod tests {
         // score 1000 / 1 member / 1 scored Q / MAX_POINTS 1000 → raw=1 → step=9
         // round_points 1000 → old_score 0 → old_step 0 → delta 9
         let teams = vec![agg("rot", 1000, 1, 1, 1000, 1, 1)];
-        let out = project_teams(&teams, 1, true);
+        let out = project_teams(&teams, 1, true, false);
         assert_eq!(out[0].step, PYRAMID_STEP_COUNT);
         assert_eq!(out[0].delta, PYRAMID_STEP_COUNT);
         assert_eq!(out[0].last_ratio, Some(1.0));
@@ -381,28 +387,28 @@ mod tests {
     fn fairness_equal_per_member_average_same_step() {
         // A: 600/2=300, B: 900/3=300 — same avg ⇒ same step
         let teams = vec![agg("a", 600, 2, 0, 0, 0, 0), agg("b", 900, 3, 0, 0, 0, 0)];
-        let out = project_teams(&teams, 10, false);
+        let out = project_teams(&teams, 10, false, false);
         assert_eq!(out[0].step, out[1].step);
     }
 
     #[test]
     fn zero_scored_questions_yields_step_zero() {
         let teams = vec![agg("rot", 9999, 2, 0, 0, 0, 0)];
-        let out = project_teams(&teams, 0, false);
+        let out = project_teams(&teams, 0, false, false);
         assert_eq!(out[0].step, 0);
     }
 
     #[test]
     fn step_clamps_to_step_count() {
         let teams = vec![agg("rot", 1_000_000, 1, 0, 0, 0, 0)];
-        let out = project_teams(&teams, 1, false);
+        let out = project_teams(&teams, 1, false, false);
         assert_eq!(out[0].step, PYRAMID_STEP_COUNT);
     }
 
     #[test]
     fn eligible_zero_last_ratio_is_zero() {
         let teams = vec![agg("rot", 0, 2, 0, 0, 0, 0)];
-        let out = project_teams(&teams, 5, true);
+        let out = project_teams(&teams, 5, true, false);
         assert_eq!(out[0].last_ratio, Some(0.0));
     }
 
@@ -427,7 +433,7 @@ mod tests {
             correct: false,
             delta: -250,
         });
-        let out = project_teams(&[team], 1, true);
+        let out = project_teams(&[team], 1, true, false);
         assert!(
             out[0].delta < 0,
             "expected negative step delta from failed stake, got {}",
@@ -448,7 +454,7 @@ mod tests {
             correct: false,
             delta: -250,
         });
-        let pre_out = project_teams(&[pre], 1, false);
+        let pre_out = project_teams(&[pre], 1, false, false);
         assert_eq!(pre_out[0].confidence_result, None);
         assert_eq!(pre_out[0].delta, 0);
     }
@@ -521,7 +527,7 @@ mod tests {
     fn proportional_step_in_project_teams() {
         // Verify proportional_step is set in project_teams output
         let teams = vec![agg("rot", 7000, 1, 1, 7000, 7, 7)];
-        let out = project_teams(&teams, 7, true);
+        let out = project_teams(&teams, 7, true, false);
         // 7 correct / 7 total * 9 = 9
         assert_eq!(out[0].proportional_step, 9);
     }
@@ -530,7 +536,7 @@ mod tests {
     fn proportional_step_with_partial_correct() {
         // 3 correct in 7 question quiz
         let teams = vec![agg("rot", 3000, 1, 1, 3000, 3, 3)];
-        let out = project_teams(&teams, 7, true);
+        let out = project_teams(&teams, 7, true, false);
         // 3 * 9 / 7 ≈ 3.857, rounds to 4
         assert_eq!(out[0].proportional_step, 4);
     }

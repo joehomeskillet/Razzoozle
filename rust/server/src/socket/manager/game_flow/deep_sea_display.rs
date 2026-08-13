@@ -7,11 +7,11 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::state::Game;
+use razzoozle_engine::scoring::is_final_stretch;
 use razzoozle_protocol::experience::{
     DeepSeaBackground, DeepSeaPayload, DeepSeaPlayerState, DeepSeaPlayerStatus, ExperiencePayload,
     DEEP_SEA_RECIPE_VERSION,
 };
-use razzoozle_engine::scoring::is_final_stretch;
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::Player;
 

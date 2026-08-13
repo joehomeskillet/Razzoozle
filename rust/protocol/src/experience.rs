@@ -1101,8 +1101,8 @@ mod tests {
                 background: PyramidBackground {
                     seed: "test".into(),
                     recipe_version: PYRAMID_RECIPE_VERSION,
-            is_final_stretch: false,
                 },
+                is_final_stretch: false,
             }),
         };
         let v = serde_json::to_value(&t).unwrap();
@@ -1752,8 +1752,8 @@ mod tests {
                 background: PyramidBackground {
                     seed: "test".into(),
                     recipe_version: 1,
-            is_final_stretch: false,
                 },
+                is_final_stretch: false,
             }),
         };
         let v = serde_json::to_value(&t).unwrap();

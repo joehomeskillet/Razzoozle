@@ -9,4 +9,4 @@ export type PyramidPayload = { teamSteps: Array<PyramidTeamState>,
 /**
  * Mirrors PYRAMID_STEP_COUNT so the client renders terraces from data.
  */
-stepCount: number, background: PyramidBackground, };
+stepCount: number, background: PyramidBackground, isFinalStretch: boolean, };
