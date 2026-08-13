@@ -5,10 +5,10 @@
 //! (result dwell end → recap/leaderboard/finish) so the stake is in before
 //! the climb re-projects (scene-quality-direction §7.2).
 
+use crate::game::modes::pyramid_climb::{ClimbResolutionPolicy, ProgressionMatrix};
 use crate::state::Game;
 use razzoozle_engine::team_vote::{
-    confidence_stake_delta, resolve_team_confidence, tally_confidence_votes, team_majority_correct,
-    ConfidenceLevel,
+    resolve_team_confidence, tally_confidence_votes, team_majority_correct, ConfidenceLevel,
 };
 use razzoozle_protocol::experience::PyramidConfidenceOutcome;
 use razzoozle_protocol::game::ExperienceMode;
@@ -95,7 +95,16 @@ pub fn resolve_pyramid_confidence(game: &mut Game) {
             // Nobody on the team answered — nothing to wager against.
             continue;
         };
-        let delta = confidence_stake_delta(level, team_correct);
+        let confidence_matrix = ProgressionMatrix {
+            correct_low: 100,
+            correct_medium: 300,
+            correct_high: 500,
+            incorrect_low: 0,
+            incorrect_medium: -150,
+            incorrect_high: -250,
+        };
+        let policy = ClimbResolutionPolicy::new(confidence_matrix, 12);
+        let delta = policy.delta_for(team_correct, Some(level)).0;
         *game
             .pyramid_confidence_points
             .entry(team_id.clone())

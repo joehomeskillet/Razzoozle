@@ -502,11 +502,45 @@ mod host_token_tests {
 
 #[cfg(test)]
 mod pyramid_climb_api_test {
-    use crate::game::{ClimbResolutionPolicy, DEFAULT_MAX_STEP};
+    use crate::game::{ClimbResolutionPolicy, ProgressionMatrix, DEFAULT_MAX_STEP};
+    use razzoozle_engine::team_vote::ConfidenceLevel;
 
     #[test]
-    fn policy_api_is_exported() {
-        let _policy = ClimbResolutionPolicy::default();
+    fn wiring_parity_confidence_points_deltas() {
+        // Verify the wired ClimbResolutionPolicy produces the correct deltas
+        // for all 6 confidence/correctness combinations (behavioral parity test).
+        // Using the custom confidence matrix as in pyramid_confidence.rs.
+        let confidence_matrix = ProgressionMatrix {
+            correct_low: 100,
+            correct_medium: 300,
+            correct_high: 500,
+            incorrect_low: 0,
+            incorrect_medium: -150,
+            incorrect_high: -250,
+        };
+        let policy = ClimbResolutionPolicy::new(confidence_matrix, 12);
+
+        // Correct predictions
+        let (delta_low_correct, _) = policy.delta_for(true, Some(ConfidenceLevel::Low));
+        assert_eq!(delta_low_correct, 100, "Low + correct must be 100");
+
+        let (delta_med_correct, _) = policy.delta_for(true, Some(ConfidenceLevel::Medium));
+        assert_eq!(delta_med_correct, 300, "Medium + correct must be 300");
+
+        let (delta_high_correct, _) = policy.delta_for(true, Some(ConfidenceLevel::High));
+        assert_eq!(delta_high_correct, 500, "High + correct must be 500");
+
+        // Incorrect predictions
+        let (delta_low_wrong, _) = policy.delta_for(false, Some(ConfidenceLevel::Low));
+        assert_eq!(delta_low_wrong, 0, "Low + incorrect must be 0");
+
+        let (delta_med_wrong, _) = policy.delta_for(false, Some(ConfidenceLevel::Medium));
+        assert_eq!(delta_med_wrong, -150, "Medium + incorrect must be -150");
+
+        let (delta_high_wrong, _) = policy.delta_for(false, Some(ConfidenceLevel::High));
+        assert_eq!(delta_high_wrong, -250, "High + incorrect must be -250");
+
+        // Verify max_step constraint
         assert_eq!(DEFAULT_MAX_STEP, 12);
     }
 }

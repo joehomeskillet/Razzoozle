@@ -140,7 +140,11 @@ impl ClimbResolutionPolicy {
         (events, updated)
     }
 
-    fn delta_for(&self, is_correct: bool, level: Option<ConfidenceLevel>) -> (i32, MovementReason) {
+    pub fn delta_for(
+        &self,
+        is_correct: bool,
+        level: Option<ConfidenceLevel>,
+    ) -> (i32, MovementReason) {
         match (is_correct, level) {
             (true, Some(ConfidenceLevel::Low)) => (
                 self.matrix.correct_low,
