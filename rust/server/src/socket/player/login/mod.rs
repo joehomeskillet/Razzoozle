@@ -1,10 +1,9 @@
 use super::HandlerCtx;
-use crate::state::{client_throttle_key, socket_role};
+use crate::state::socket_role;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::{GameSuccessRoom, RosterEntry};
 use razzoozle_protocol::status::{GameStatus, WaitData};
-use serde_json;
 use socketioxide::extract::{Data, SocketRef};
 use tracing::{info, warn};
 
@@ -31,7 +30,10 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
             tokio::spawn(async move {
                 if invite_code.len() != 6 {
                     socket
-                        .emit(constants::game::ERROR_MESSAGE, "errors:auth.invalidInviteCode")
+                        .emit(
+                            constants::game::ERROR_MESSAGE,
+                            "errors:auth.invalidInviteCode",
+                        )
                         .ok();
                     return;
                 }
@@ -85,7 +87,10 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
                             roster,
                         };
 
-                        info!("Player checking game: invite_code_len={}", invite_code.len());
+                        info!(
+                            "Player checking game: invite_code_len={}",
+                            invite_code.len()
+                        );
                         socket.emit(constants::game::SUCCESS_ROOM, &payload).ok();
                     }
                     None => {
