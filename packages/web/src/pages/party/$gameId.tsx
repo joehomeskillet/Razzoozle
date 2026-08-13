@@ -8,6 +8,7 @@ import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/Fl
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import PlayerFinalResults from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
 import { DeepSeaPlayerStatus } from "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus"
+import { PyramidItemButtons } from "@razzoozle/web/features/game/items/PyramidItemButtons"
 import type { FlowerBattleSeasonHudState } from "@razzoozle/web/experiences/flower-battle/flower-battle-scene.types"
 import {
   type FlowerTeamView,
@@ -371,6 +372,9 @@ export const PlayerGamePage = () => {
             maxStep={pyramidStepCount ?? 10}
           />
         </Suspense>
+      )}
+      {pyramidPlayerStatus && experienceTransition?.phase === "select_answer" && (
+        <PyramidItemButtons phase={experienceTransition.phase ?? ""} />
       )}
       {deepSeaPlayerStatus && (
         <DeepSeaPlayerStatus
