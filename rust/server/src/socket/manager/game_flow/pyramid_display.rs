@@ -9,8 +9,8 @@ use crate::state::Game;
 use razzoozle_engine::scoring::{is_final_stretch, FINAL_STRETCH_MULTIPLIER, MAX_POINTS};
 use razzoozle_engine::team_vote::compute_team_standings;
 use razzoozle_protocol::experience::{
-    ExperiencePayload, PyramidBackground, PyramidPayload, PyramidPlayerStatus, PyramidTeamState,
-    PYRAMID_RECIPE_VERSION, PYRAMID_STEP_COUNT,
+    ExperiencePayload, PyramidBackground, PyramidItemSpawn, PyramidPayload, PyramidPlayerStatus,
+    PyramidTeamState, PYRAMID_RECIPE_VERSION, PYRAMID_STEP_COUNT,
 };
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::Player;
@@ -273,6 +273,19 @@ pub fn build_pyramid_payload_from_game(game: &Game) -> ExperiencePayload {
         game.engine.current_question_index as u32,
         scored_questions_total as u32,
     );
+
+    // W1-C: Project item spawns from server state to wire format (PyramidItemSpawn).
+    let item_spawns: Vec<PyramidItemSpawn> = game
+        .pyramid_item_spawns
+        .iter()
+        .map(|s| PyramidItemSpawn {
+            slot_index: s.slot_index,
+            step: s.step,
+            item_id: s.item_id,
+            spawn_seq: s.spawn_seq,
+        })
+        .collect();
+
     ExperiencePayload::Pyramid(PyramidPayload {
         team_steps: build_team_steps(game),
         step_count: PYRAMID_STEP_COUNT,
@@ -283,7 +296,7 @@ pub fn build_pyramid_payload_from_game(game: &Game) -> ExperiencePayload {
             recipe_version: PYRAMID_RECIPE_VERSION,
         },
         is_final_stretch: is_final,
-        item_spawns: vec![],
+        item_spawns,
     })
 }
 
@@ -323,6 +336,20 @@ pub fn player_status_for_reconnect(
         .as_deref()
         .and_then(|tid| team_steps.iter().find(|t| t.team_id == tid));
 
+    // W1-C: Project item counts from player_item_inventories (R-6 reconnect resync).
+    let item_counts = if let Some(inventory) = game.player_item_inventories.get(&player.client_id) {
+        razzoozle_protocol::experience::PyramidItemCounts {
+            skip: inventory.skip as i32,
+            push_down: inventory.push_down as i32,
+        }
+    } else {
+        // Default to the initial skeleton (mirrors PlayerItemInventory::default()).
+        razzoozle_protocol::experience::PyramidItemCounts {
+            skip: 1,
+            push_down: 1,
+        }
+    };
+
     Some(PyramidPlayerStatus {
         game_id: game_id.to_string(),
         team_id,
@@ -333,10 +360,7 @@ pub fn player_status_for_reconnect(
         delta: own_team.map_or(0, |t| t.delta),
         answered_count: own_team.map_or(0, |t| t.answered_count),
         member_count: own_team.map_or(0, |t| t.member_count),
-        item_counts: razzoozle_protocol::experience::PyramidItemCounts {
-            skip: 0,
-            push_down: 0,
-        },
+        item_counts,
     })
 }
 

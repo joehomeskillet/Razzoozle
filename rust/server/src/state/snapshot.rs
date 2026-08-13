@@ -1,4 +1,4 @@
-use crate::state::{Game, PlayerItemInventory};
+use crate::state::{Game, PlayerItemInventory, PyramidSpawnState};
 use razzoozle_engine::state::GamePhase;
 use std::fs;
 use std::path::PathBuf;
@@ -23,7 +23,8 @@ use tracing::{info, warn};
 //      omit them → no terminal cache and revision 0.
 // v11: authoritative Pyramid item inventory, per-question skip markers and
 //      rendered-step push-down offsets. v1–v10 default real players to 1/1.
-const SNAPSHOT_VERSION: u32 = 11;
+// v12: pyramidItemSpawns (PyramidClimb Collect-Grant Phase 2, W1-A). v1–v11 omit → initialize with default slot positions on restore.
+const SNAPSHOT_VERSION: u32 = 12;
 
 /// Get the snapshot directory path. Uses CONFIG_PATH env var or falls back to relative path.
 pub fn snapshot_dir() -> PathBuf {
@@ -807,6 +808,11 @@ fn game_from_snapshot_with_version(
         player_item_inventories,
         pyramid_skipped_question_by_player,
         pyramid_push_down_steps,
+        pyramid_item_spawns: [
+            PyramidSpawnState::new(0),
+            PyramidSpawnState::new(1),
+            PyramidSpawnState::new(2),
+        ],
     };
 
     // Restore last manager status if present
@@ -1515,7 +1521,7 @@ mod tests {
     /// WP-ITEMS-SRV: v11 persists authoritative item inventory/effects.
     #[test]
     fn test_snapshot_version_is_11() {
-        assert_eq!(SNAPSHOT_VERSION, 11, "SNAPSHOT_VERSION must be 11");
+        assert_eq!(SNAPSHOT_VERSION, 12, "SNAPSHOT_VERSION must be 12");
     }
 
     fn restore_single_game_from_envelope(envelope: &serde_json::Value) -> Game {
