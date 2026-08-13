@@ -3,12 +3,6 @@
 //! no wall-clock. Safe to unit-test in isolation. [`crate::socket`] owns the
 //! wiring / emission which is explicitly out of scope here.
 
-// PYR-WP-08: the policy is intentionally not yet consumed by socket handlers
-// (the wiring is a follow-up WP). Without this allow, the gate clippy pass
-// would emit ~12 "never used" findings without any consumer — drain with the
-// integration WP, then drop the allow.
-#![allow(dead_code)]
-
 use razzoozle_engine::state::ModeOutcome;
 use razzoozle_engine::team_vote::ConfidenceLevel;
 use std::collections::HashMap;
