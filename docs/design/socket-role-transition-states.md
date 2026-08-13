@@ -64,7 +64,7 @@ It strictly adheres to the security boundaries established in `socket-role-exclu
 
 ### 2.4 State 4: Access Denied / Atomic Rollback
 - **Trigger**: Verification rejected (invalid token, PIN, or role mismatch). Server returns 401/403 ack.
-- **UI Element**: Red alert banner (`bg-[var(--state-wrong)] text-answer-text`), error toast notification.
+- **UI Element**: Red alert banner (`bg-state-wrong text-answer-text`), error toast notification.
 - **Test ID**: `role-state-denied`
 - **ARIA**: `aria-live="assertive"` announcement: "Access denied. Role transition aborted."
 - **Focus**: Focus moves automatically to primary retry action or login input.
