@@ -23,10 +23,26 @@
  */
 
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
-import { DeepSeaDisplay } from "@razzoozle/web/experiences/deep-sea/DeepSeaDisplay"
-import { FlowerBattleDisplay } from "@razzoozle/web/experiences/flower-battle/FlowerBattleDisplay"
-import { PyramidDisplay } from "@razzoozle/web/experiences/pyramid/PyramidDisplay"
+import { lazy, Suspense } from "react"
 import { FinalePresenter } from "./FinalePresenter"
+
+const DeepSeaDisplay = lazy(() =>
+  import("@razzoozle/web/experiences/deep-sea/DeepSeaDisplay").then((m) => ({
+    default: m.DeepSeaDisplay,
+  })),
+)
+
+const FlowerBattleDisplay = lazy(() =>
+  import("@razzoozle/web/experiences/flower-battle/FlowerBattleDisplay").then((m) => ({
+    default: m.FlowerBattleDisplay,
+  })),
+)
+
+const PyramidDisplay = lazy(() =>
+  import("@razzoozle/web/experiences/pyramid/PyramidDisplay").then((m) => ({
+    default: m.PyramidDisplay,
+  })),
+)
 
 export interface ExperienceDisplayProps {
   data: ExperienceTransition
@@ -41,15 +57,27 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   }
 
   if (data.mode === "flowerBattle") {
-    return <FlowerBattleDisplay data={data} />
+    return (
+      <Suspense fallback={null}>
+        <FlowerBattleDisplay data={data} />
+      </Suspense>
+    )
   }
 
   if (data.mode === "deepSeaEscape") {
-    return <DeepSeaDisplay data={data} />
+    return (
+      <Suspense fallback={null}>
+        <DeepSeaDisplay data={data} />
+      </Suspense>
+    )
   }
 
   if (data.mode === "pyramidClimb") {
-    return <PyramidDisplay data={data} />
+    return (
+      <Suspense fallback={null}>
+        <PyramidDisplay data={data} />
+      </Suspense>
+    )
   }
 
   const phase = data.phase?.replace(/_/g, " ").toLowerCase() || "loading"
