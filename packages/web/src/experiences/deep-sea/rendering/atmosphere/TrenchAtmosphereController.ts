@@ -65,6 +65,8 @@ export interface BoundTrenchAtmosphere extends ExperienceAtmosphere {
   getMidwaterCount(): number
   /** Elapsed time in seconds (for debug). */
   getElapsedSeconds(): number
+  /** Trigger an overtake bubble burst at the given world position. */
+  burstBubbles(x: number, y: number): void
 }
 
 function clampDelta(ms: number): number {
@@ -179,6 +181,12 @@ export function createTrenchAtmosphere(
     getElapsedSeconds(): number {
       return elapsedMs / 1000
     },
+
+    burstBubbles(x: number, y: number): void {
+      if (!destroyed) {
+        bubbles.burstBubbles(x, y)
+      }
+    },
   }
 }
 
@@ -192,5 +200,8 @@ function createNoopTrenchAtmosphere(): BoundTrenchAtmosphere {
     getKelpCount: () => 0,
     getMidwaterCount: () => 0,
     getElapsedSeconds: () => 0,
+    burstBubbles: () => {
+      // No-op for static quality
+    },
   } as BoundTrenchAtmosphere
 }
