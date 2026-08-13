@@ -5,6 +5,7 @@ import Button from "@razzoozle/web/components/Button"
 import FilterGroup from "@razzoozle/web/components/manager/FilterGroup"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
+import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import {
   useEvent,
   useSocket,
@@ -193,30 +194,6 @@ const ConfigMedia = () => {
         <PageHeader
           title={t("manager:media.title")}
           subtitle={t("manager:media.intro")}
-          action={
-            <>
-              <Button
-                type="button"
-                variant="primary"
-                className="shrink-0 rounded-[var(--radius-theme)]"
-                onClick={openFilePicker}
-                disabled={uploading}
-              >
-                <Upload className="size-5" aria-hidden />
-                {uploading
-                  ? t("manager:media.uploading")
-                  : t("manager:media.upload")}
-              </Button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*,audio/*,video/*"
-                multiple
-                className="hidden"
-                onChange={handleUpload}
-              />
-            </>
-          }
         />
 
         <SearchField
@@ -358,6 +335,35 @@ const ConfigMedia = () => {
         }
         confirmLabel={t("common:delete")}
         onConfirm={handleBulkDelete}
+      />
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,audio/*,video/*"
+        multiple
+        className="hidden"
+        onChange={handleUpload}
+      />
+
+      <ActionFooterCompact
+        instanceId="media"
+        actions={[
+          {
+            key: "media-upload",
+            iconName: "Upload",
+            intent: "primary",
+            testId: "media-upload-btn",
+            label: uploading
+              ? t("manager:media.uploading")
+              : t("manager:media.upload"),
+            onClick: openFilePicker,
+            disabled: uploading,
+            disabledReason: uploading
+              ? t("manager:media.uploading")
+              : undefined,
+          },
+        ]}
       />
     </div>
   )
