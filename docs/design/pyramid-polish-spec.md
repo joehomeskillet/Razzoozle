@@ -133,9 +133,9 @@ Verbindlich:
 - Die Team-Zugehörigkeit wird **nicht** über die Einfärbung der ganzen Figur
   transportiert, sondern über ein eigenes Merkmal neben der Figur: farbiger
   Sockel und/oder Ring, in `--teams-*-base`.
-- Zielhöhe **44 logische px** (Konsens der drei Vorlagen lag bei 40–50; 44 liegt
-  in der Mitte und ist gegen den hellen Backdrop-Stein aus Präsentationsdistanz
-  lesbar). Breite proportional zum Frame, nicht separat gesetzt.
+- Zielhöhe **68 logische px** (Owner-Entscheid 2026-08-13: verbesserte Lesbarkeit
+  am Beamer; Code-Quelle `ClimberView.ts:FIGURE_DISPLAY_HEIGHT=68` ist massgeblich).
+  Breite proportional zum Frame, nicht separat gesetzt.
 - Eine Schattenellipse unter den Füßen verankert die Figur auf der Stufe.
 - `fontFamily: "inherit"` (`ClimberView.ts:107`, `:121`) ist im Canvas kein
   gültiger Font und riskiert Tofu-Kästchen bei den Team-Glyphen `▲ ◆ ● ■`.
@@ -158,7 +158,7 @@ Backdrop-Koordinaten.
 
 **Übernommen:**
 - Kletterer als erkennbare Figur mit Sockel und Schatten statt Farbklotz (alle drei).
-- Kletterer-Zielgröße im Band 40–50 px (alle drei), festgelegt auf 44.
+- Kletterer-Zielgröße im Band 40–50 px (alle drei), festgelegt auf 68 (Owner-Update 2026-08-13).
 - Team-Kennzeichnung muss ohne Farbvergleich funktionieren (agy: Silhouetten-Merkmal).
 - Zwei klar unterscheidbare Zustände statt Starre (minimax: Bob-Animation).
 
