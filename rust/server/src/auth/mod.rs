@@ -17,6 +17,7 @@
 // WP-2 (Quiz/Assignment endpunkte) schliesst authorize() an — Gate faellt dann weg.
 #[allow(dead_code)]
 pub mod authorize;
+#[allow(dead_code)]
 #[cfg(test)]
 mod tests_authorize;
 
