@@ -11,6 +11,7 @@ use razzoozle_protocol::experience::{
     DeepSeaBackground, DeepSeaPayload, DeepSeaPlayerState, DeepSeaPlayerStatus, ExperiencePayload,
     DEEP_SEA_RECIPE_VERSION,
 };
+use razzoozle_engine::scoring::is_final_stretch;
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::Player;
 
@@ -73,6 +74,8 @@ fn build_player_states(game: &Game) -> Vec<DeepSeaPlayerState> {
 
 /// Build the race payload from live game state (pattern: flower_battle_display).
 pub fn build_deep_sea_payload_from_game(game: &Game) -> ExperiencePayload {
+    let total_questions = game.engine.quiz.questions.len() as u32;
+    let is_final = is_final_stretch(game.engine.current_question_index as u32, total_questions);
     ExperiencePayload::DeepSea(DeepSeaPayload {
         players: build_player_states(game),
         background: DeepSeaBackground {
@@ -81,6 +84,7 @@ pub fn build_deep_sea_payload_from_game(game: &Game) -> ExperiencePayload {
             seed: game.flower_battle_seed.to_string(),
             recipe_version: DEEP_SEA_RECIPE_VERSION,
         },
+        is_final_stretch: is_final,
     })
 }
 

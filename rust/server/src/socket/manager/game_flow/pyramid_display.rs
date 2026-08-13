@@ -6,7 +6,7 @@
 //! question/answer/solution data.
 
 use crate::state::Game;
-use razzoozle_engine::scoring::MAX_POINTS;
+use razzoozle_engine::scoring::{MAX_POINTS, FINAL_STRETCH_MULTIPLIER, is_final_stretch};
 use razzoozle_engine::team_vote::compute_team_standings;
 use razzoozle_protocol::experience::{
     ExperiencePayload, PyramidBackground, PyramidPayload, PyramidPlayerStatus, PyramidTeamState,
@@ -78,6 +78,7 @@ fn project_teams(
     aggregates: &[TeamAggregate],
     scored_questions_total: i32,
     post_reveal: bool,
+    is_final_stretch: bool,
 ) -> Vec<PyramidTeamState> {
     aggregates
         .iter()
@@ -98,7 +99,14 @@ fn project_teams(
                 // just-resolved confidence delta (so delta can go negative
                 // when a high-stakes wager fails — WP conf-1).
                 let confidence_delta = agg.confidence_result.map(|o| o.delta).unwrap_or(0);
-                let old_score = agg.score - agg.round_points;
+                // Apply final-stretch multiplier to round_points for delta calculation
+                // to show larger progress in the last questions (R1/R6 compliance)
+                let round_points_adjusted = if is_final_stretch {
+                    (agg.round_points as f64 * FINAL_STRETCH_MULTIPLIER).round() as i32
+                } else {
+                    agg.round_points
+                };
+                let old_score = agg.score - round_points_adjusted;
                 let old_confidence = agg.confidence_points - confidence_delta;
                 let old_step = (calculate_step(
                     old_score,
@@ -236,8 +244,9 @@ fn build_team_steps(game: &Game) -> Vec<PyramidTeamState> {
         .iter()
         .filter(|q| is_experience_scored_question(q))
         .count() as i32;
+    let is_final = is_final_stretch(game.engine.current_question_index as u32, scored_questions_total as u32);
     let aggregates = aggregate_teams(game, post_reveal);
-    project_teams(&aggregates, scored_questions_total, post_reveal)
+    project_teams(&aggregates, scored_questions_total, post_reveal, is_final)
 }
 
 /// Current rendered step from the same projection used by Display/reconnect.
@@ -250,6 +259,14 @@ pub(crate) fn current_team_step(game: &Game, team_id: &str) -> Option<i32> {
 
 /// Build the climb payload from live game state (pattern: deep_sea_display).
 pub fn build_pyramid_payload_from_game(game: &Game) -> ExperiencePayload {
+    let scored_questions_total = game
+        .engine
+        .quiz
+        .questions
+        .iter()
+        .filter(|q| is_experience_scored_question(q))
+        .count() as i32;
+    let is_final = is_final_stretch(game.engine.current_question_index as u32, scored_questions_total as u32);
     ExperiencePayload::Pyramid(PyramidPayload {
         team_steps: build_team_steps(game),
         step_count: PYRAMID_STEP_COUNT,
@@ -259,6 +276,7 @@ pub fn build_pyramid_payload_from_game(game: &Game) -> ExperiencePayload {
             seed: game.flower_battle_seed.to_string(),
             recipe_version: PYRAMID_RECIPE_VERSION,
         },
+        is_final_stretch: is_final,
     })
 }
 
