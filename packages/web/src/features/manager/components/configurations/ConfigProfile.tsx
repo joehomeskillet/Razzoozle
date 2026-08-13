@@ -143,14 +143,13 @@ const ConfigProfile = () => {
     } finally {
       setIsChangingPassword(false)
     }
+  }
 
   const handleReset = () => {
     setCurrentPassword("")
     setNewPassword("")
     setConfirmPassword("")
     setKeyInputs({})
-  }
-
   }
 
   return (
