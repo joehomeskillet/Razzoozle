@@ -63,6 +63,7 @@ export const EVENTS = {
      * to the requesting socket on both acceptance and denial. Additive wire
      * contract (R23 — new event, no changes to existing payloads). */
     ITEM_RESULT: "player:itemResult",
+    ITEM_GRANTED: "player:item:granted",
   },
   // Low-latency mode: UI-only clock sync (never a scoring input).
   CLOCK: {

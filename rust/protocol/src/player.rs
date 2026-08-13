@@ -332,6 +332,25 @@ pub struct PlayerItemResult {
     pub target_team_id: Option<String>,
 }
 
+/// S2C payload for `player:item:granted` — server-authoritative inventory
+/// increment when a player's team's climber reaches (or is already past, in one
+/// jump) a pickup's step. R23 additive. Delivered ONLY to the recipient's own
+/// connected socket (pattern: `flower_battle_emit::emit_player_statuses`) —
+/// never room-broadcast (per-player inventory truth, not public game state).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerItemGranted {
+    pub game_id: String,
+    pub item_id: ItemTypeId,
+    /// Authoritative post-grant count for `item_id` (client sets, not adds —
+    /// closes any optimistic-drift window).
+    pub new_count: u8,
+    /// Which team's climb triggered the grant (toast copy context).
+    pub team_id: String,
+}
+
+
 // ============================================================================
 // Tests
 // ============================================================================
