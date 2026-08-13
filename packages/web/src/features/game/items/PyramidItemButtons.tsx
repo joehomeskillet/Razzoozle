@@ -33,7 +33,10 @@ import { EVENTS } from "@razzoozle/common/constants"
 import clsx from "clsx"
 import toast from "react-hot-toast"
 import PyramidItemTargetPicker from "@razzoozle/web/features/game/items/PyramidItemTargetPicker"
-import type { FlowerTeamView } from "@razzoozle/web/features/game/components/player/flower-battle.types"
+import {
+  filterVoteCandidates,
+  type FlowerTeamView,
+} from "@razzoozle/web/features/game/components/player/flower-battle.types"
 
 /**
  * Wire-stable phase value the engine emits during the answer-window. The
@@ -43,7 +46,6 @@ import type { FlowerTeamView } from "@razzoozle/web/features/game/components/pla
  */
 export const PYRAMID_PHASE_SELECT_ANSWER = "select_answer"
 
-const ITEM_REQUIRES_TARGET = new Set(["push_down"])
 export interface PyramidItemButtonsProps {
 
   /** Phase string from `ExperienceTransition.phase`. */
@@ -138,6 +140,14 @@ export function PyramidItemButtons({
   const consume = useItemRegistryStore((s) => s.consume)
   const countFor = useItemRegistryStore((s) => s.countFor)
 
+  // Hooks must run unconditionally on every render — the `isPyramid` early
+  // return below happens AFTER every hook call (rules-of-hooks: a mounted
+  // instance can flip pyramidPlayerStatus from null to non-null between
+  // renders, which would otherwise change the hook count and crash React).
+  const [showPicker, setShowPicker] = useState(false)
+  const [pendingItemId, setPendingItemId] = useState<ItemTypeId | null>(null)
+  const { t } = useTranslation()
+
   const isPyramid = pyramidPlayerStatus != null
   const phaseOpen = isItemPhaseOpen(phase)
 
@@ -157,10 +167,6 @@ export function PyramidItemButtons({
 
   const playerId = player?.id ?? "unknown"
   const phaseDisabled = !phaseOpen
-  const [showPicker, setShowPicker] = useState(false)
-  const [pendingItemId, setPendingItemId] = useState<ItemTypeId | null>(null)
-  const { t } = useTranslation()
-
 
   const handleApply = (itemId: ItemTypeId) => {
     if (!gameId) return
@@ -169,8 +175,11 @@ export function PyramidItemButtons({
     const playerToken = localStorage.getItem(`player_token:${gameId}`)
     if (!playerToken) return
 
-    // B4: If this item requires a target, open picker instead of applying immediately
-    if (ITEM_REQUIRES_TARGET.has(itemId)) {
+    // B4: If this item requires a target, open picker instead of applying
+    // immediately. `requiresTarget` is owned by the descriptor (single
+    // source of truth) so it can never drift from a parallel id list.
+    const descriptor = ITEM_DESCRIPTORS.find((d) => d.id === itemId)
+    if (descriptor?.requiresTarget) {
       setPendingItemId(itemId)
       setShowPicker(true)
       return
@@ -203,17 +212,41 @@ export function PyramidItemButtons({
       targetTeamId: targetTeamName,
     })
 
+    // D4: success feedback for the target-based apply (mirrors the D1 deny
+    // toast pattern). Skip's immediate-apply path stays silent — it never
+    // opens the picker, so there is nothing to confirm.
+    const appliedDescriptor = ITEM_DESCRIPTORS.find(
+      (d) => d.id === pendingItemId,
+    )
+    if (appliedDescriptor) {
+      toast.success(
+        t("game:pyramid.item.applied", {
+          defaultValue: `${appliedDescriptor.label} applied!`,
+          item: appliedDescriptor.label,
+        }),
+      )
+    }
+
     setShowPicker(false)
     setPendingItemId(null)
   }
 
-  // B4: Build team candidates for picker (all teams except player's own)
-  const teamCandidates: FlowerTeamView[] =
+  // B4/B3: Build team candidates for picker — `name` carries the wire-stable
+  // teamId (matches `targetTeamId` on the wire and `pyramidPlayerStatus.teamId`
+  // used for `ownTeamName`), not the localised display name. Own team is
+  // filtered out via the shared `filterVoteCandidates` helper (same pattern
+  // as TargetTeamVote's flower-battle target picker) rather than only
+  // disabling it — B3 spec: "Kandidaten = Teams ohne eigenes".
+  const allTeamCandidates: FlowerTeamView[] =
     experienceTransition?.payload?.data?.teamSteps?.map((ts) => ({
-      name: ts.name || ts.teamId || "",
+      name: ts.teamId,
       effects: [],
       previousAttackerTeamId: undefined,
     })) ?? []
+  const teamCandidates = filterVoteCandidates(
+    allTeamCandidates,
+    pyramidPlayerStatus?.teamId ?? "",
+  )
 
   return (
     <div
