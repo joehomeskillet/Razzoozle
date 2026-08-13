@@ -349,7 +349,8 @@
   },
   "sequencing": {
     "correctOrder": "Correct order",
-    "yourOrder": "Your order"
+    "yourOrder": "Your order",
+    "submit": "Submit"
   },
   "fillBlank": {
     "slotCorrect": "Correct",

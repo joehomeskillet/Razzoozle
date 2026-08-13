@@ -298,7 +298,8 @@
   },
   "sequencing": {
     "correctOrder": "Richtige Reihenfolge",
-    "yourOrder": "Deine Reihenfolge"
+    "yourOrder": "Deine Reihenfolge",
+    "submit": "Absenden"
   },
   "badge": {
     "solo": "Solo",
