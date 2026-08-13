@@ -763,12 +763,27 @@ pub async fn handle_solo_score(
     })?;
 
     // SELECT leaderboard: ORDER BY score DESC LIMIT 1000
-    let leaderboard: Vec<(String, i32, chrono::DateTime<chrono::Utc>, Option<String>)> = sqlx::query_as(
-        "SELECT player_name, score, answered_at, assignment_id FROM solo_results WHERE quiz_id = $1 ORDER BY score DESC LIMIT 1000"
-    )
-    .bind(&quiz_id)
-    .fetch_all(pool)
-    .await
+    // SEC-#856: Filter leaderboard scope to prevent cross-assignment leaks:
+    // - If assignment_id was submitted: return ONLY results from that assignment
+    // - If no assignment_id (anonymous solo): return ONLY results without assignment_id
+    // Never leak cross-assignment results or assignment identifiers to unauthorized clients.
+    let leaderboard: Vec<(String, i32, chrono::DateTime<chrono::Utc>, Option<String>)> =
+    if let Some(ref assignment_id) = payload.assignment_id {
+        sqlx::query_as(
+            "SELECT player_name, score, answered_at, assignment_id FROM solo_results              WHERE quiz_id = $1 AND assignment_id = $2              ORDER BY score DESC LIMIT 1000"
+        )
+        .bind(&quiz_id)
+        .bind(assignment_id)
+        .fetch_all(pool)
+        .await
+    } else {
+        sqlx::query_as(
+            "SELECT player_name, score, answered_at, assignment_id FROM solo_results              WHERE quiz_id = $1 AND assignment_id IS NULL              ORDER BY score DESC LIMIT 1000"
+        )
+        .bind(&quiz_id)
+        .fetch_all(pool)
+        .await
+    }
     .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Failed to fetch leaderboard: {}", e)))?;
 
     let leaderboard = leaderboard
