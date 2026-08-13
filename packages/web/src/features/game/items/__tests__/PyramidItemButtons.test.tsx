@@ -155,3 +155,15 @@ describe("ItemButton (enable gate)", () => {
     expect(html).toContain("disabled=\"\"")
   })
 })
+
+/**
+ * B4-B5 Integration Tests Note:
+ *
+ * The target picker flow (handleApply → ITEM_REQUIRES_TARGET → setShowPicker) and
+ * the full emit-with-targetTeamId sequence are covered by integration tests that
+ * mount the full PyramidItemButtons with stores mocked. See $gameId.test.tsx or
+ * pyramid-items.integration.test.tsx for those scenarios.
+ *
+ * The enable-gate tests above (isItemPhaseOpen, ItemButton) cover the pure logic
+ * that remains unchanged by B4-B5 and verify the existing 7 tests still pass.
+ */
