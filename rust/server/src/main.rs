@@ -3,6 +3,7 @@ mod bot;
 mod cli;
 mod config;
 mod db;
+mod game;
 mod http;
 mod media_ai;
 mod migrate;
