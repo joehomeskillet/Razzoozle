@@ -59,6 +59,10 @@ export const EVENTS = {
      * (Skip / Push-Down). WP p0-add-items-skeleton. Server handler is a
      * stub (NO-OP); see `rust/server/src/socket/items.rs`. */
     ITEM_APPLY: "player:item:apply",
+    /** `player:itemResult` — server response to `player:item:apply`, emitted
+     * to the requesting socket on both acceptance and denial. Additive wire
+     * contract (R23 — new event, no changes to existing payloads). */
+    ITEM_RESULT: "player:itemResult",
   },
   // Low-latency mode: UI-only clock sync (never a scoring input).
   CLOCK: {

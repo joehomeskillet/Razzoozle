@@ -138,9 +138,12 @@ async fn second_skip_rejects_out_of_stock_without_extra_state_change() {
         .await;
     client.emit(constants::player::ITEM_APPLY, payload).await;
     let events = client.poll_events().await;
-    assert!(events
-        .iter()
-        .any(|(event, _)| event == constants::game::ERROR_MESSAGE));
+    assert!(
+        events.iter().any(|(event, payload_ev)| {
+            event == constants::player::ITEM_RESULT && payload_ev["accepted"] == false
+        }),
+        "second skip must be denied; events={events:?}"
+    );
     let snapshot = game_to_snapshot(&game_ref.lock().unwrap());
     assert_eq!(snapshot["playerItemInventories"]["client-a"]["skip"], 0);
     assert_eq!(

@@ -29,9 +29,10 @@ async fn wire_rejects_wrong_token_without_consuming_inventory() {
         .await;
     let events = client.poll_events().await;
     assert!(
-        events
-            .iter()
-            .any(|(event, _)| event == constants::game::ERROR_MESSAGE),
+        events.iter().any(
+            |(event, payload_ev)| event == constants::player::ITEM_RESULT
+                && payload_ev["accepted"] == false
+        ),
         "token mismatch must use the existing safe error wire"
     );
     let snapshot = game_to_snapshot(&game_ref.lock().unwrap());
@@ -77,12 +78,15 @@ async fn wire_rejects_invalid_targets_at_minimum_without_consuming() {
         if let Some(target) = target {
             payload["targetTeamId"] = serde_json::json!(target);
         }
-        client.emit(constants::player::ITEM_APPLY, payload).await;
+        client
+            .emit(constants::player::ITEM_APPLY, payload.clone())
+            .await;
         let events = client.poll_events().await;
         assert!(
-            events
-                .iter()
-                .any(|(event, _)| event == constants::game::ERROR_MESSAGE),
+            events.iter().any(
+                |(event, payload_ev)| event == constants::player::ITEM_RESULT
+                    && payload_ev["accepted"] == false
+            ),
             "invalid/minimum target {target:?} must reject"
         );
     }
@@ -122,7 +126,10 @@ async fn wire_rejects_invalid_phase_bot_disconnected_and_legacy_token() {
         .poll_events()
         .await
         .iter()
-        .any(|(event, _)| event == constants::game::ERROR_MESSAGE));
+        .any(
+            |(event, payload_ev)| event == constants::player::ITEM_RESULT
+                && payload_ev["accepted"] == false
+        ));
 
     {
         let mut game = game_ref.lock().unwrap();
@@ -139,7 +146,10 @@ async fn wire_rejects_invalid_phase_bot_disconnected_and_legacy_token() {
         .poll_events()
         .await
         .iter()
-        .any(|(event, _)| event == constants::game::ERROR_MESSAGE));
+        .any(
+            |(event, payload_ev)| event == constants::player::ITEM_RESULT
+                && payload_ev["accepted"] == false
+        ));
 
     {
         let mut game = game_ref.lock().unwrap();
@@ -156,7 +166,10 @@ async fn wire_rejects_invalid_phase_bot_disconnected_and_legacy_token() {
         .poll_events()
         .await
         .iter()
-        .any(|(event, _)| event == constants::game::ERROR_MESSAGE));
+        .any(
+            |(event, payload_ev)| event == constants::player::ITEM_RESULT
+                && payload_ev["accepted"] == false
+        ));
 
     {
         let mut game = game_ref.lock().unwrap();
@@ -173,7 +186,10 @@ async fn wire_rejects_invalid_phase_bot_disconnected_and_legacy_token() {
         .poll_events()
         .await
         .iter()
-        .any(|(event, _)| event == constants::game::ERROR_MESSAGE));
+        .any(
+            |(event, payload_ev)| event == constants::player::ITEM_RESULT
+                && payload_ev["accepted"] == false
+        ));
 
     {
         let mut game = game_ref.lock().unwrap();
@@ -190,7 +206,10 @@ async fn wire_rejects_invalid_phase_bot_disconnected_and_legacy_token() {
         .poll_events()
         .await
         .iter()
-        .any(|(event, _)| event == constants::game::ERROR_MESSAGE));
+        .any(
+            |(event, payload_ev)| event == constants::player::ITEM_RESULT
+                && payload_ev["accepted"] == false
+        ));
 
     {
         let mut game = game_ref.lock().unwrap();
@@ -207,7 +226,10 @@ async fn wire_rejects_invalid_phase_bot_disconnected_and_legacy_token() {
         .poll_events()
         .await
         .iter()
-        .any(|(event, _)| event == constants::game::ERROR_MESSAGE));
+        .any(
+            |(event, payload_ev)| event == constants::player::ITEM_RESULT
+                && payload_ev["accepted"] == false
+        ));
 
     let snapshot = game_to_snapshot(&game_ref.lock().unwrap());
     assert_eq!(snapshot["playerItemInventories"]["client-a"]["skip"], 1);

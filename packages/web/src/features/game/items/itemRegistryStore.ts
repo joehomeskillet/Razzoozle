@@ -3,9 +3,10 @@
  *
  * Thin Zustand wrapper around the pure {@link ItemRegistry} module. Holds
  * the per-(gameId, playerId) inventory map and exposes `consume`,
- * `resetForGame`, and `seedIfNeeded` actions. NO socket / network calls
- * here — the Pyramid HUD button emits the wire event itself; this store
- * is only the inventory state machine.
+ * `restore`, `resetForGame`, and `seedIfNeeded` actions. NO socket / network
+ * calls here — the Pyramid HUD button emits the wire event itself; this store
+ * is only the inventory state machine. The `restore` action is called when
+ * player:itemResult arrives with accepted=false.
  *
  * Kept module-local (no persist middleware) on purpose: the inventory
  * resets at every game start, so reloading mid-game should NOT restore
@@ -23,6 +24,7 @@ import {
   createEmptyInventoryMap,
   ensureInventory,
   resetOtherGames,
+  restoreItem,
   type ConsumeResult,
 } from "@razzoozle/web/experiences/shared/items/ItemRegistry"
 import type { InventoryMap } from "@razzoozle/web/experiences/shared/items/itemTypes"
@@ -51,6 +53,17 @@ interface ItemRegistryStore {
   ) => ConsumeResult
 
   /**
+   * Restore (increment) `itemId` for `(gameId, playerId)` — rollback after
+   * server denial (player:itemResult with accepted=false). Companion to
+   * `consume`.
+   */
+  restore: (
+    gameId: string,
+    playerId: string,
+    itemId: ItemTypeId,
+  ) => ConsumeResult
+
+  /**
    * Drop every inventory row that does NOT belong to `gameId`. Called
    * at round / game boundaries so a previous session can never leak.
    */
@@ -75,6 +88,15 @@ export const useItemRegistryStore = create<ItemRegistryStore>((set, get) => ({
   consume: (gameId, playerId, itemId, targetTeamId) => {
     const current = get().inventories
     const result = consumeItem(current, gameId, playerId, itemId, targetTeamId)
+    if (result.consumeOk) {
+      set({ inventories: result.next })
+    }
+    return result
+  },
+
+  restore: (gameId, playerId, itemId) => {
+    const current = get().inventories
+    const result = restoreItem(current, gameId, playerId, itemId)
     if (result.consumeOk) {
       set({ inventories: result.next })
     }
