@@ -151,3 +151,32 @@ export const resetOtherGames = (
   }
   return touched ? next : (map as InventoryMap)
 }
+/**
+ * Increment `itemId` for `(gameId, playerId)` — rollback after server
+ * denial (player:itemResult with accepted=false). Inverse of `consumeItem`.
+ *
+ * On success, returns `restoreOk=true` and the new inventory. On failure
+ * (unknown game/player row), returns `restoreOk=false` and the input map.
+ * The server is authoritative — this is purely local optimistic-update
+ * rollback for UX, not a source of truth.
+ */
+export const restoreItem = (
+  map: Readonly<InventoryMap>,
+  gameId: string,
+  playerId: string,
+  itemId: ItemTypeId,
+): ConsumeResult => {
+  const key = inventoryKey(gameId, playerId)
+  const inventory = map.get(key)
+  if (!inventory) {
+    // Row does not exist. This should never happen in normal flow
+    // (the game was set up, and consumeItem() already ensured it),
+    // but be defensive.
+    return { consumeOk: false, next: map as InventoryMap }
+  }
+  const current = inventory[itemId] ?? 0
+  const nextInventory: ItemInventory = { ...inventory, [itemId]: current + 1 }
+  const next = new Map(map)
+  next.set(key, nextInventory)
+  return { consumeOk: true, next }
+}

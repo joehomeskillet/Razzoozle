@@ -143,6 +143,9 @@ export function PyramidItemButtons({
     seedIfNeeded(gameId, playerId)
   }, [isPyramid, gameId, player?.id, seedIfNeeded])
 
+  // Listen for server response (ack/deny) and rollback inventory on denial.
+  useItemResultListener(gameId, player?.id)
+
   if (!isPyramid) return null
 
   const playerId = player?.id ?? "unknown"
@@ -190,3 +193,43 @@ export function PyramidItemButtons({
 }
 
 export default PyramidItemButtons
+
+// ============================================================================
+// Server Response Handler: player:itemResult
+// ============================================================================
+
+/**
+ * Hook to listen for item result (ack/deny) from server and rollback
+ * inventory on denial.
+ */
+function useItemResultListener(
+  gameId: string | undefined,
+  playerId: string | undefined,
+) {
+  const { socket } = useSocket()
+  const restore = useItemRegistryStore((s) => s.restore)
+
+  useEffect(() => {
+    if (!socket || !gameId || !playerId) return
+
+    const handleItemResult = (payload: Record<string, any>) => {
+      const accepted = payload.accepted === true
+      const itemId = payload.itemId as ItemTypeId | undefined
+
+      if (!itemId) return
+
+      if (!accepted) {
+        // Server denied — rollback the optimistic decrement
+        restore(gameId, playerId, itemId)
+      }
+      // Accepted case: inventory already decremented optimistically,
+      // and server has now confirmed it. No action needed.
+    }
+
+    socket.on(EVENTS.PLAYER.ITEM_RESULT, handleItemResult)
+
+    return () => {
+      socket.off(EVENTS.PLAYER.ITEM_RESULT, handleItemResult)
+    }
+  }, [socket, gameId, playerId, restore])
+}

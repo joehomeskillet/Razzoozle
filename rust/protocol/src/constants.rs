@@ -62,9 +62,13 @@ pub mod player {
     pub const SELECT_TEAM: &str = "player:selectTeam";
     pub const SELECT_CONFIDENCE: &str = "player:selectConfidence";
     /// `player:item:apply` — client-emit when the player taps an item button
-    /// (Skip / Push-Down). WP p0-add-items-skeleton. Server handler is a
-    /// stub (NO-OP); see `rust/server/src/socket/items.rs`.
+    /// (Skip / Push-Down). Server handler validates and consumes the item.
+    /// Server responds with `player:itemResult` (ack or deny).
     pub const ITEM_APPLY: &str = "player:item:apply";
+    /// `player:itemResult` — server response to `player:item:apply`, emitted
+    /// to the requesting socket on both acceptance and denial. Additive wire
+    /// contract (R23 — new event, no changes to existing payloads).
+    pub const ITEM_RESULT: &str = "player:itemResult";
 }
 
 pub mod clock {
