@@ -52,6 +52,8 @@ pub fn release(socket_id: &str) {
 
 /// Reads the current role assigned to `socket_id`, if any.
 /// On mutex poisoning: recover and return None.
+/// Only used by tests; production code uses try_claim/release.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn role_of(socket_id: &str) -> Option<VerifiedRole> {
     let map = SOCKET_ROLE_REGISTRY
         .lock()
