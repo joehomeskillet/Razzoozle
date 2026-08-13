@@ -55,8 +55,11 @@ export default defineConfig({
         // The @dicebear avatar-gen chunk is large but loaded lazily on demand (only
         // when the avatar UI mounts), so it must NOT be precached — otherwise that
         // 3MB chunk blows the SW precache limit and fails the build. Exclude it; it
-        // is fetched at runtime when first needed.
-        globIgnores: ["**/dicebear-*.js"],
+        // is fetched at runtime when first needed. Similarly, mode-* chunks
+        // (Pyramid/DeepSea/FlowerBattle) are on-demand mode modules that must NOT be
+        // precached — exclude them so they're fetched at runtime when the user
+        // selects a game mode.
+        globIgnores: ["**/dicebear-*.js", "**/mode-*.js"],
         // vite-plugin-pwa defaults navigateFallback to "index.html", which would
         // auto-register a cache-first NavigationRoute *before* (and thus shadow)
         // our NetworkFirst navigate route below. Null it out so the only handler
@@ -121,6 +124,18 @@ export default defineConfig({
         // Split heavy vendor libs into their own chunks for better caching
         // and parallel loading instead of one monolithic app bundle.
         manualChunks(id) {
+          // Mode modules (Pyramid, DeepSea, FlowerBattle) are dynamically imported
+          // and should be routed to their own chunks — kept out of the eager bundle
+          // and loaded on demand when the user enters that mode.
+          if (id.includes("/experiences/pyramid/")) {
+            return "mode-pyramid"
+          }
+          if (id.includes("/experiences/deep-sea/")) {
+            return "mode-deep-sea"
+          }
+          if (id.includes("/experiences/flower-battle/")) {
+            return "mode-flower-battle"
+          }
           if (!id.includes("node_modules")) {
             return undefined
           }
