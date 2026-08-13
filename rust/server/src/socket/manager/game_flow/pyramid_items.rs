@@ -31,7 +31,13 @@ pub(crate) fn evaluate_pyramid_item_grants(game: &mut Game) -> Vec<PyramidItemGr
         // Extract slot data while holding the mutable borrow (R-5 seed input).
         let (slot_step, slot_item_id, slot_spawn_seq, slot_index, granted_before) = {
             let slot = &game.pyramid_item_spawns[slot_idx];
-            (slot.step, slot.item_id, slot.spawn_seq, slot.slot_index, slot.granted_team_ids.clone())
+            (
+                slot.step,
+                slot.item_id,
+                slot.spawn_seq,
+                slot.slot_index,
+                slot.granted_team_ids.clone(),
+            )
         };
 
         // Gather all teams that reached this slot's step (crossing, R-3).
@@ -92,7 +98,8 @@ pub(crate) fn evaluate_pyramid_item_grants(game: &mut Game) -> Vec<PyramidItemGr
 
             // Idempotency: mark this team as having collected this generation (R-2).
             // Respawn: compute next step and reset granted_team_ids (R-5).
-            let next_step = compute_next_spawn_step(game.flower_battle_seed, slot_index, slot_spawn_seq);
+            let next_step =
+                compute_next_spawn_step(game.flower_battle_seed, slot_index, slot_spawn_seq);
             {
                 let slot = &mut game.pyramid_item_spawns[slot_idx];
                 slot.granted_team_ids.insert(winning_team_id.clone());
@@ -138,7 +145,11 @@ fn team_total_score(game: &Game, team_id: &str) -> i32 {
         .filter(|p| p.team_id.as_deref().map(str::trim) == Some(team_id))
         .map(|p| p.points)
         .sum();
-    let confidence_delta = game.pyramid_confidence_points.get(team_id).copied().unwrap_or(0);
+    let confidence_delta = game
+        .pyramid_confidence_points
+        .get(team_id)
+        .copied()
+        .unwrap_or(0);
     quiz_score.saturating_add(confidence_delta)
 }
 
@@ -181,7 +192,10 @@ mod tests {
         let step_b = compute_next_spawn_step(seed, slot_index, spawn_seq);
 
         assert_eq!(step_a, step_b, "Same seed must yield same respawn step");
-        assert!(step_a >= 1 && step_a <= 8, "Step must be in eligible range [1..8]");
+        assert!(
+            (1..=8).contains(&step_a),
+            "Step must be in eligible range [1..8]"
+        );
     }
 
     /// Determinism test: different spawn_seq yields different step (respawn increments generation).
@@ -196,7 +210,7 @@ mod tests {
         // With different generations, the hash differs, so steps likely differ.
         // (Not guaranteed to be different every time, but statistically very likely).
         // This test is mainly documenting that spawn_seq affects the result.
-        assert!(step_gen0 >= 1 && step_gen0 <= 8);
-        assert!(step_gen1 >= 1 && step_gen1 <= 8);
+        assert!((1..=8).contains(&step_gen0));
+        assert!((1..=8).contains(&step_gen1));
     }
 }

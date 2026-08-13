@@ -15,9 +15,12 @@ import {
   countOf,
   createEmptyInventoryMap,
   ensureInventory,
+  grantItem,
   INITIAL_INVENTORY,
   resetOtherGames,
+  restoreItem,
   SKELETON_STARTING_INVENTORY,
+  type GrantResult,
 } from "../ItemRegistry"
 import {
   inventoryKey,
@@ -165,6 +168,94 @@ describe("ItemRegistry (per-game per-player inventory)", () => {
       consumeItem(map, "g1", "p1", "skip")
       const after = map.get(inventoryKey("g1", "p1"))
       expect(after).toBe(before)
+    })
+  })
+
+  describe("restoreItem", () => {
+    it("increments an item that exists", () => {
+      let map = ensureInventory(createEmptyInventoryMap(), "g1", "p1")
+      map = consumeItem(map, "g1", "p1", "skip").next
+      const result = restoreItem(map, "g1", "p1", "skip")
+      expect(result.consumeOk).toBe(true)
+      expect(countOf(result.next, "g1", "p1", "skip")).toBe(1)
+    })
+
+    it("returns consumeOk=false when the row does not exist", () => {
+      const map = createEmptyInventoryMap()
+      const result = restoreItem(map, "g1", "p1", "skip")
+      expect(result.consumeOk).toBe(false)
+      expect(result.next).toBe(map)
+    })
+
+    it("never mutates the input map (no aliasing)", () => {
+      const map = ensureInventory(createEmptyInventoryMap(), "g1", "p1")
+      const before = map.get(inventoryKey("g1", "p1"))
+      restoreItem(map, "g1", "p1", "skip")
+      const after = map.get(inventoryKey("g1", "p1"))
+      expect(after).toBe(before)
+    })
+  })
+
+  describe("grantItem (W4 client-increment, server-authoritative)", () => {
+    it("increments item count from server grant event", () => {
+      let map = ensureInventory(createEmptyInventoryMap(), "g1", "p1")
+      const result = grantItem(map, "g1", "p1", "skip", 1)
+      expect(result.grantOk).toBe(true)
+      expect(countOf(result.next, "g1", "p1", "skip")).toBe(2)
+      expect(countOf(result.next, "g1", "p1", "push-down")).toBe(1)
+    })
+
+    it("returns grantOk=false when the row does not exist (defensive)", () => {
+      const map = createEmptyInventoryMap()
+      const result = grantItem(map, "g1", "p1", "skip", 1)
+      expect(result.grantOk).toBe(false)
+      expect(result.next).toBe(map)
+    })
+
+    it("accepts custom amount parameter (multi-item grants)", () => {
+      let map = ensureInventory(createEmptyInventoryMap(), "g1", "p1")
+      const result = grantItem(map, "g1", "p1", "skip", 3)
+      expect(result.grantOk).toBe(true)
+      expect(countOf(result.next, "g1", "p1", "skip")).toBe(4)
+    })
+
+    it("defaults amount to 1 when omitted", () => {
+      let map = ensureInventory(createEmptyInventoryMap(), "g1", "p1")
+      const result = grantItem(map, "g1", "p1", "skip")
+      expect(result.grantOk).toBe(true)
+      expect(countOf(result.next, "g1", "p1", "skip")).toBe(2)
+    })
+
+    it("respects per-(game, player) isolation", () => {
+      let map = ensureInventory(createEmptyInventoryMap(), "gA", "p1")
+      map = ensureInventory(map, "gB", "p1")
+      const after = grantItem(map, "gA", "p1", "skip", 2)
+      expect(countOf(after.next, "gA", "p1", "skip")).toBe(3)
+      expect(countOf(after.next, "gB", "p1", "skip")).toBe(1)
+    })
+
+    it("never mutates the input map (no aliasing)", () => {
+      const map = ensureInventory(createEmptyInventoryMap(), "g1", "p1")
+      const before = map.get(inventoryKey("g1", "p1"))
+      grantItem(map, "g1", "p1", "skip", 1)
+      const after = map.get(inventoryKey("g1", "p1"))
+      expect(after).toBe(before)
+    })
+
+    it("returns a fresh map ref when a change was made (selector stability)", () => {
+      const map = ensureInventory(createEmptyInventoryMap(), "g1", "p1")
+      const result = grantItem(map, "g1", "p1", "skip", 1)
+      expect(result.next).not.toBe(map)
+      expect(result.grantOk).toBe(true)
+    })
+
+    it("can grant multiple items without capping (server is authoritative)", () => {
+      let map = ensureInventory(createEmptyInventoryMap(), "g1", "p1")
+      map = grantItem(map, "g1", "p1", "skip", 1).next
+      map = grantItem(map, "g1", "p1", "skip", 1).next
+      map = grantItem(map, "g1", "p1", "skip", 1).next
+      // Server should enforce cap (3 max); here we just verify the increment.
+      expect(countOf(map, "g1", "p1", "skip")).toBe(4)
     })
   })
 
