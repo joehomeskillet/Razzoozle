@@ -16,6 +16,7 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
+import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { CheckCircle2, KeyRound, Lock, Trash2, XCircle } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import toast from "react-hot-toast"
@@ -142,10 +143,19 @@ const ConfigProfile = () => {
     } finally {
       setIsChangingPassword(false)
     }
+
+  const handleReset = () => {
+    setCurrentPassword("")
+    setNewPassword("")
+    setConfirmPassword("")
+    setKeyInputs({})
+  }
+
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
+    <>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 pb-20">
       <PageHeader
         title={`${t("manager:profile.welcome")}${username ? `, ${username}` : ""}`}
         subtitle={t("manager:profile.intro")}
@@ -213,19 +223,6 @@ const ConfigProfile = () => {
               className="mt-1"
             />
           </div>
-
-          <Button
-            type="button"
-            onClick={handleChangePassword}
-            disabled={isChangingPassword || !currentPassword || !newPassword || !confirmPassword}
-            className="mt-4"
-          >
-            {isChangingPassword ? (
-              <Loader className="h-4" />
-            ) : (
-              t("manager:profile.changePassword.submit")
-            )}
-          </Button>
         </div>
       </SectionCard>
 
@@ -324,7 +321,38 @@ const ConfigProfile = () => {
           </div>
         )}
       </SectionCard>
-    </div>
+      {/*
+        AF-compact WP-41: replaces inline save button (password change form)
+        with the icon-only ActionFooterCompact pattern.
+        The shell-local ActionFooterHost portal target sits outside the
+        tabpanel scroller so the icon bar is always visible; pb-20 on the
+        inner column still keeps the last form field above the host band on
+        tall content. instanceId="profile" matches the tab key in
+        BUILTIN_TABS (single-instance registry contract AF04).
+      */}
+      <ActionFooterCompact
+        instanceId="profile"
+        actions={[
+          {
+            key: "profile-reset",
+            iconName: "Reset",
+            intent: "secondary",
+            testId: "profile-reset-btn",
+            label: t("manager:achievementsConfig.reset"),
+            onClick: handleReset,
+          },
+          {
+            key: "profile-save",
+            iconName: "Save",
+            intent: "primary",
+            testId: "profile-save-btn",
+            label: t("manager:achievementsConfig.save"),
+            onClick: handleChangePassword,
+            disabled: isChangingPassword || !currentPassword || !newPassword || !confirmPassword,
+          },
+        ]}
+      />
+    </>
   )
 }
 
