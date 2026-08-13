@@ -2,13 +2,6 @@ use crate::state::client_throttle_key;
 use socketioxide::extract::SocketRef;
 use tracing::warn;
 
-/// Constant-shape error for all pre-dedup klassen failures (A7 oracle prevention).
-const INVALID_CREDENTIALS: &str = "errors:game.invalidCredentials";
-/// Distinct error after PIN proven — student already has an active session (A6).
-const ALREADY_JOINED: &str = "errors:game.alreadyJoined";
-/// Free-text join: another connected player already uses this display name.
-const DUPLICATE_NAME: &str = "errors:game.duplicateName";
-
 /// Best-effort client IP for rate limiting (A9). Derives peer IP from axum ConnectInfo.
 /// SECURITY: Only trusts proxy headers (x-forwarded-for/x-real-ip) when the peer
 /// is a trusted proxy (loopback or private IP range) — see
