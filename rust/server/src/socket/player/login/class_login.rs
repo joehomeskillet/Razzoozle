@@ -1,6 +1,6 @@
 //! Class-mode (klassen) login validation and decision handling.
 
-use super::request::{decide_klassen_login, join_emoji_pin, client_ip_key, KlassenLoginDecision};
+use super::request::{client_ip_key, decide_klassen_login, join_emoji_pin, KlassenLoginDecision};
 use socketioxide::extract::SocketRef;
 use sqlx::PgPool;
 
@@ -8,7 +8,10 @@ use sqlx::PgPool;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum KlassenValidationResult {
     /// Success: player allowed with given display_name and optional student_id.
-    Allow { display_name: String, student_id: Option<i64> },
+    Allow {
+        display_name: String,
+        student_id: Option<i64>,
+    },
     /// Invalid credentials (wrong PIN, non-rostered, already joined, etc).
     InvalidCredentials,
     /// Player already joined from this student_id.
@@ -44,10 +47,8 @@ pub(super) async fn validate_klassen_login(
     let game_rate_key = format!("{}:{}", game_id, client_ip);
     let pin_rate_key = format!("klassen:{}:{}", game_id, client_ip);
 
-    let throttled = !crate::http::RATE_LIMITER
-        .check_klassen_pin_rate(&game_rate_key, false)
-        || !crate::http::RATE_LIMITER
-            .check_pin_rate(&pin_rate_key, false);
+    let throttled = !crate::http::RATE_LIMITER.check_klassen_pin_rate(&game_rate_key, false)
+        || !crate::http::RATE_LIMITER.check_pin_rate(&pin_rate_key, false);
 
     if throttled {
         return KlassenValidationResult::InvalidCredentials;
@@ -69,17 +70,14 @@ pub(super) async fn validate_klassen_login(
         (Some(c), Some(o)) => (c, o),
         _ => {
             // Record failed attempt
-            crate::http::RATE_LIMITER
-                .check_klassen_pin_rate(&game_rate_key, true);
-            crate::http::RATE_LIMITER
-                .check_pin_rate(&pin_rate_key, true);
+            crate::http::RATE_LIMITER.check_klassen_pin_rate(&game_rate_key, true);
+            crate::http::RATE_LIMITER.check_pin_rate(&pin_rate_key, true);
             return KlassenValidationResult::MissingClassConfig;
         }
     };
 
     // Query students with PINs from database
-    let students_with_pins =
-        crate::db::pins::students_with_pins(db_pool, cid, oid).await;
+    let students_with_pins = crate::db::pins::students_with_pins(db_pool, cid, oid).await;
 
     // Per-student rate limiting
     let student_rate_key = if let Some(sid) = student_id {
@@ -88,8 +86,8 @@ pub(super) async fn validate_klassen_login(
         format!("klassen:{}:none", game_id)
     };
 
-    let student_throttled = !crate::http::RATE_LIMITER
-        .check_student_pin_rate(&student_rate_key, false);
+    let student_throttled =
+        !crate::http::RATE_LIMITER.check_student_pin_rate(&student_rate_key, false);
 
     if student_throttled {
         return KlassenValidationResult::InvalidCredentials;
@@ -105,25 +103,18 @@ pub(super) async fn validate_klassen_login(
     );
 
     match credentials_decision {
-        KlassenLoginDecision::Allow { display_name } => {
-            KlassenValidationResult::Allow {
-                display_name,
-                student_id,
-            }
-        }
+        KlassenLoginDecision::Allow { display_name } => KlassenValidationResult::Allow {
+            display_name,
+            student_id,
+        },
         KlassenLoginDecision::InvalidCredentials => {
             // Record failed attempt
-            crate::http::RATE_LIMITER
-                .check_klassen_pin_rate(&game_rate_key, true);
-            crate::http::RATE_LIMITER
-                .check_pin_rate(&pin_rate_key, true);
-            crate::http::RATE_LIMITER
-                .check_student_pin_rate(&student_rate_key, true);
+            crate::http::RATE_LIMITER.check_klassen_pin_rate(&game_rate_key, true);
+            crate::http::RATE_LIMITER.check_pin_rate(&pin_rate_key, true);
+            crate::http::RATE_LIMITER.check_student_pin_rate(&student_rate_key, true);
             KlassenValidationResult::InvalidCredentials
         }
-        KlassenLoginDecision::AlreadyJoined => {
-            KlassenValidationResult::AlreadyJoined
-        }
+        KlassenLoginDecision::AlreadyJoined => KlassenValidationResult::AlreadyJoined,
     }
 }
 
@@ -144,12 +135,9 @@ pub(super) fn record_klassen_rate_limit(
         format!("klassen:{}:none", game_id)
     };
 
-    crate::http::RATE_LIMITER
-        .check_klassen_pin_rate(&game_rate_key, true);
-    crate::http::RATE_LIMITER
-        .check_pin_rate(&pin_rate_key, true);
-    crate::http::RATE_LIMITER
-        .check_student_pin_rate(&student_rate_key, true);
+    crate::http::RATE_LIMITER.check_klassen_pin_rate(&game_rate_key, true);
+    crate::http::RATE_LIMITER.check_pin_rate(&pin_rate_key, true);
+    crate::http::RATE_LIMITER.check_student_pin_rate(&student_rate_key, true);
 }
 
 #[cfg(test)]

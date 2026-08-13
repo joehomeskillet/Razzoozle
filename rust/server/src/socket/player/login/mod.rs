@@ -7,13 +7,11 @@ use razzoozle_protocol::status::{GameStatus, WaitData};
 use socketioxide::extract::{Data, SocketRef};
 use tracing::{info, warn};
 
-mod request;
 mod class_login;
+mod request;
 
-pub(crate) use request::{
-    free_text_name_taken, should_auto_assign_team, student_id_from_player,
-};
 pub(crate) use class_login::KlassenValidationResult;
+pub(crate) use request::{free_text_name_taken, should_auto_assign_team, student_id_from_player};
 
 const INVALID_CREDENTIALS: &str = "errors:game.invalidCredentials";
 const ALREADY_JOINED: &str = "errors:game.alreadyJoined";
