@@ -31,19 +31,18 @@ describe("FlowerPuppetAnimationController", () => {
   })
 
   describe("update(deltaMs)", () => {
-    it("accumulates elapsedMs additively over multiple calls", () => {
-      const controller = new FlowerPuppetAnimationController({ reducedMotion: false })
-      const after100 = controller.update(100)
-      const after200Total = controller.update(100)
-      
-      // At reducedMotion=false, the pose changes with time due to sway
-      // Two 100ms updates should give different sway than one 200ms at t=0
-      const oneShot200 = new FlowerPuppetAnimationController({ reducedMotion: false })
-      oneShot200.update(200)
-      
-      // The accumulated path (100ms then another 100ms from 100ms) != single 200ms
-      // This proves accumulation is happening, not replacement
-      expect(after200Total).not.toEqual(oneShot200.getPoints())
+    it("accumulates elapsedMs additively: multiple calls equal single large call", () => {
+      const controller1 = new FlowerPuppetAnimationController({ reducedMotion: false })
+      controller1.update(200)
+      controller1.update(100)
+      const pointsAt300ms = controller1.getPoints()
+
+      const controller2 = new FlowerPuppetAnimationController({ reducedMotion: false })
+      controller2.update(300)
+      const pointsAt300msDirect = controller2.getPoints()
+
+      // Both controllers at 300ms elapsed should produce identical points
+      expect(pointsAt300ms).toEqual(pointsAt300msDirect)
     })
 
     it("returns the newly evaluated points", () => {
@@ -59,7 +58,7 @@ describe("FlowerPuppetAnimationController", () => {
         reducedMotion: false,
       })
       const atStart = controller.getPoints()
-      controller.update(250)
+      controller.update(1000)
       const atLater = controller.getPoints()
       expect(atLater).not.toEqual(atStart)
     })
@@ -96,15 +95,12 @@ describe("FlowerPuppetAnimationController", () => {
       const pointsAfter300 = controller.getPoints()
       
       controller.setStage(6)
-      controller.update(0)  // Update with 0ms
+      controller.update(0)
       const pointsAtNewStage = controller.getPoints()
       
-      // The points changed due to stage change, but time is still at 300ms
-      // If we update with another 100ms, sway should be from 400ms total
       controller.update(100)
       const pointsAt400 = controller.getPoints()
       
-      // Verify time continued: the sway at 400ms should differ from 300ms
       expect(pointsAt400).not.toEqual(pointsAfter300)
     })
   })
@@ -115,7 +111,7 @@ describe("FlowerPuppetAnimationController", () => {
         initialStage: 5,
         reducedMotion: false,
       })
-      controller.update(250)
+      controller.update(500)
       const pointsWithSway = controller.getPoints()
       
       controller.setReducedMotion(true)
@@ -131,7 +127,7 @@ describe("FlowerPuppetAnimationController", () => {
       const pointsNoSway = controller.getPoints()
       
       controller.setReducedMotion(false)
-      controller.update(250)
+      controller.update(500)
       const pointsWithSway = controller.getPoints()
       expect(pointsWithSway).not.toEqual(pointsNoSway)
     })
@@ -149,10 +145,8 @@ describe("FlowerPuppetAnimationController", () => {
       controller.update(100)
       controller.setReducedMotion(false)
       
-      // Clock is now at 300ms, so sway should be from 300ms
       const pointsBackToMotion = controller.getPoints()
       
-      // The sway at 300ms should be different from sway at 200ms
       expect(pointsBackToMotion).not.toEqual(pointsAtReducedTrue)
     })
   })
@@ -179,7 +173,6 @@ describe("FlowerPuppetAnimationController", () => {
       controller.destroy()
       const afterDestroy = controller.getPoints()
       
-      // After destroy, should be back at default stage=0, elapsedMs=0
       const defaultController = new FlowerPuppetAnimationController()
       expect(afterDestroy).toEqual(defaultController.getPoints())
     })
