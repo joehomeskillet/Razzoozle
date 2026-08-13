@@ -80,53 +80,67 @@ const safeRatioPercent = (ratio: number): number => {
  * threshold (`TrenchScene.ts:275-278`) — same visual-language cue across
  * experiences, even though the underlying signal differs (see module doc).
  */
-const HOT_STREAK_THRESHOLD = 3
+const TEAM_STREAK_ROUND_THRESHOLD = 3
+/** `lastRatio` value for a fully-correct round (every eligible member right). */
+const PERFECT_ROUND_RATIO = 1
 
 interface TeamRoundStreakEntry {
-  corrects: number
-  timestamp: number
+  /** Consecutive fully-correct post-reveal rounds seen so far. */
+  count: number
+  /** Whether `lastRatio` was defined (post-reveal) on the previous call —
+   * detects the undefined -> defined flank so a round is only ever
+   * counted once, no matter how many re-renders land during the same
+   * post-reveal window (countdown ticks, other prop churn). */
+  hadRatioLastCall: boolean
 }
 
 /**
- * Derive which teams qualify for hot-streak display (3+ consecutive correct
- * answers) from a team roster snapshot. Maintains _cross-snapshot streak
- * history_ in a ref to track sequences across re-renders.
+ * Pure, edge-triggered "team is on a streak" derivation (Design
+ * Principle 2 — flanks against the last snapshot, never per-frame).
  *
- * Pre-reveal phases (question shown, but answers not yet judged) should
- * NOT be included in the streak history update — the flag is stale until
- * the reveal broadcast confirms correctness. The burden is on the
- * calling component (PyramidTeamRankRow) to only call this when the data
- * has changed (via ref-identity guard in module scope).
+ * There is no per-team streak counter on the wire (`Player.streak` is
+ * per-player and already folded into `score` before Pyramid aggregates
+ * it — scoring.rs). `lastRatio === 1` for several rounds running is the
+ * closest real, already-transmitted signal that a team's members are
+ * mid-streak (each of them individually needs a run of correct answers
+ * to hold a perfect team ratio), so this counts consecutive perfect
+ * rounds rather than inventing a number that would never match the
+ * backend's own counter.
+ *
+ * `history` is mutated in place — the caller owns its lifetime (a ref in
+ * the component, a plain Map in tests).
  */
 export function deriveHotStreakTeamIds(
-  current: ReadonlyArray<PyramidTeamState>,
+  teams: ReadonlyArray<Pick<PyramidTeamState, "teamId" | "lastRatio">>,
   history: Map<string, TeamRoundStreakEntry>,
 ): Set<string> {
-  const hotStreakIds = new Set<string>()
-  const now = Date.now()
+  const hot = new Set<string>()
+  const seen = new Set<string>()
 
-  for (const team of current) {
-    const entry = history.get(team.teamId) ?? { corrects: 0, timestamp: now }
-
-    // When a post-reveal snapshot shows delta > 0, the team was correct
-    // (delta = actual step increase, which reflects answered correctly
-    // at that rounding).
-    if (team.delta > 0) {
-      entry.corrects += 1
-      entry.timestamp = now
-    } else {
-      // Any mistake or lack of answer resets the counter.
-      entry.corrects = 0
+  for (const team of teams) {
+    seen.add(team.teamId)
+    const entry = history.get(team.teamId) ?? {
+      count: 0,
+      hadRatioLastCall: false,
     }
+    const ratioDefined = team.lastRatio !== undefined
 
-    if (entry.corrects >= HOT_STREAK_THRESHOLD) {
-      hotStreakIds.add(team.teamId)
+    if (ratioDefined && !entry.hadRatioLastCall) {
+      entry.count =
+        team.lastRatio === PERFECT_ROUND_RATIO ? entry.count + 1 : 0
     }
-
+    entry.hadRatioLastCall = ratioDefined
     history.set(team.teamId, entry)
+
+    if (entry.count >= TEAM_STREAK_ROUND_THRESHOLD) hot.add(team.teamId)
   }
 
-  return hotStreakIds
+  // Roster churn: drop teams no longer present so a rejoin starts fresh.
+  for (const teamId of history.keys()) {
+    if (!seen.has(teamId)) history.delete(teamId)
+  }
+
+  return hot
 }
 
 interface PyramidTeamRankRowProps {

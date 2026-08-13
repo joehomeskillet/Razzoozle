@@ -386,6 +386,68 @@ describe("PyramidPresenterHud — hot-streak badge (WP pyrmech-1)", () => {
   })
 
 })
+describe("deriveHotStreakTeamIds — pure edge-triggered derivation", () => {
+  const teamAt = (
+    lastRatio: number | undefined,
+  ): ReadonlyArray<{ teamId: string; lastRatio?: number }> => [
+    { teamId: "t-jaguar", lastRatio },
+  ]
+
+  it("stays cold before 3 consecutive perfect rounds, lights up on the 3rd", () => {
+    const history = new Map()
+    expect(deriveHotStreakTeamIds(teamAt(1), history).has("t-jaguar")).toBe(
+      false,
+    )
+    // Pre-reveal flank between rounds — real broadcasts always pass
+    // through `lastRatio: undefined` before the next reveal.
+    deriveHotStreakTeamIds(teamAt(undefined), history)
+    expect(deriveHotStreakTeamIds(teamAt(1), history).has("t-jaguar")).toBe(
+      false,
+    )
+    deriveHotStreakTeamIds(teamAt(undefined), history)
+    expect(deriveHotStreakTeamIds(teamAt(1), history).has("t-jaguar")).toBe(
+      true,
+    )
+  })
+
+  it("resets the count on a non-perfect round", () => {
+    const history = new Map()
+    deriveHotStreakTeamIds(teamAt(1), history)
+    deriveHotStreakTeamIds(teamAt(undefined), history)
+    deriveHotStreakTeamIds(teamAt(1), history)
+    deriveHotStreakTeamIds(teamAt(undefined), history)
+    expect(deriveHotStreakTeamIds(teamAt(1), history).has("t-jaguar")).toBe(
+      true,
+    )
+    deriveHotStreakTeamIds(teamAt(undefined), history)
+    expect(
+      deriveHotStreakTeamIds(teamAt(0.5), history).has("t-jaguar"),
+    ).toBe(false)
+  })
+
+  it("counts a reveal only once across repeated re-renders of the same round", () => {
+    const history = new Map()
+    deriveHotStreakTeamIds(teamAt(1), history)
+    deriveHotStreakTeamIds(teamAt(undefined), history)
+    deriveHotStreakTeamIds(teamAt(1), history)
+    deriveHotStreakTeamIds(teamAt(undefined), history)
+    // Same round re-rendered 5x (e.g. countdown ticks) before the next
+    // reveal — must not double-count toward the threshold.
+    for (let i = 0; i < 5; i += 1) deriveHotStreakTeamIds(teamAt(1), history)
+    expect(
+      deriveHotStreakTeamIds(teamAt(1), history).has("t-jaguar"),
+    ).toBe(true)
+    expect(history.get("t-jaguar")?.count).toBe(3)
+  })
+
+  it("drops history for teams no longer present (roster churn)", () => {
+    const history = new Map()
+    deriveHotStreakTeamIds(teamAt(1), history)
+    deriveHotStreakTeamIds([], history)
+    expect(history.has("t-jaguar")).toBe(false)
+  })
+})
+
 describe("PyramidPresenterHud — final-stretch badge (WP w5-tension-w2)", () => {
   it("renders final-stretch badge when isFinalStretch=true", () => {
     const html = renderToStaticMarkup(
@@ -425,8 +487,6 @@ describe("PyramidPresenterHud — final-stretch badge (WP w5-tension-w2)", () =>
     )
     expect(html).not.toContain('data-testid="pyramid-team-final-stretch-')
   })
-})
-
 
 describe("deriveHotStreakTeamIds — pure edge-triggered derivation", () => {
   const teamAt = (
@@ -488,6 +548,18 @@ describe("deriveHotStreakTeamIds — pure edge-triggered derivation", () => {
     deriveHotStreakTeamIds([], history)
     expect(history.has("t-jaguar")).toBe(false)
   })
+})
+
+})
+
+
+describe("deriveHotStreakTeamIds — pure edge-triggered derivation", () => {
+  const teamAt = (
+    lastRatio: number | undefined,
+  ): ReadonlyArray<{ teamId: string; lastRatio?: number }> => [
+    { teamId: "t-jaguar", lastRatio },
+  ]
+
 })
 
 describe("PyramidPresenterHud — flow variant", () => {
