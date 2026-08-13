@@ -156,14 +156,17 @@ describe("createSeededRandom (CORE-2: Deterministic Mulberry32 PRNG)", () => {
     expect(typeof state2).toBe("number")
   })
 
-  it("state is read-only", () => {
+  it("state is read-only (throws TypeError in strict mode)", () => {
     const rng = createSeededRandom(2023)
-
-    // Attempting to set state should not throw in TS, but will be ignored at runtime
-    // This is a property without a setter, so assignment has no effect
     const originalState = rng.state
-    // @ts-expect-error - Testing that state is read-only
-    rng.state = 9999
+
+    // In strict mode (ES modules), attempting to set a read-only property throws TypeError
+    expect(() => {
+      // @ts-expect-error - Testing that state is read-only
+      rng.state = 9999
+    }).toThrow(TypeError)
+
+    // Verify state was not changed
     expect(rng.state).toBe(originalState)
   })
 
