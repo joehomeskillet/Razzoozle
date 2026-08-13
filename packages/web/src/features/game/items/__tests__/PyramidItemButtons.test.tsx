@@ -1,19 +1,21 @@
-// Unit tests for the PyramidItemButtons enable-logic gate
-// (WP p0-add-items-skeleton + B4-B5: picker wiring + integration).
+// Unit tests for PyramidItemButtons (WP p0-add-items-skeleton + B4-B5: picker
+// wiring + D1 deny/rollback + D4 success toast).
 //
 // Split into three halves:
 //   1) A pure phase predicate (no React, no stores) — covers the
 //      "only enabled when phase=select_answer" half of the brief.
-//   2) The ItemButton leaf — exercises the disabled-state flip
-//      driven by inventory count and the parent `disabled` prop.
-//   3) Full PyramidItemButtons integration (B4-B5) — mocks every
-//      store/socket/i18n/toast dep and drives the button→picker flow
-//      through a probe harness + minimal DOM shim. Verifies that
-//      pushdown opens the picker, picker selection emits with the
-//      targetTeamId, toast fires, and skip applies immediately.
+//   2) The ItemButton leaf — exercises the disabled-state flip driven by
+//      inventory count and the parent `disabled` prop.
+//   3) Full PyramidItemButtons integration (B4-B5-D1) — mocks every
+//      store/socket/i18n/toast dep and drives the button→picker flow (and
+//      the server ack/deny round-trip) through a probe harness + minimal
+//      DOM shim. Verifies push-down opens the picker, own team is filtered
+//      from candidates, selection emits with targetTeamId + success toast,
+//      skip applies immediately with no picker/toast, and a server deny
+//      rolls back inventory + shows the deny toast.
 //
-// The wrapper-half integration tests use the proven DOM shim pattern
-// from features/game/components/player/__tests__/TargetTeamVote.test.tsx
+// The wrapper-half integration tests use the proven DOM shim pattern from
+// features/game/components/player/__tests__/TargetTeamVote.test.tsx
 // (event-aware, no jsdom).
 
 import { renderToStaticMarkup } from "react-dom/server"
@@ -22,6 +24,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { PyramidTeamState } from "@razzoozle/common/types/game/experience"
+import { EVENTS } from "@razzoozle/common/constants"
 import type { FlowerTeamView } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 import {
   isItemPhaseOpen,
@@ -34,7 +37,7 @@ import {
 } from "@razzoozle/web/experiences/shared/items/itemTypes"
 
 // ---------------------------------------------------------------------------
-// Mocks shared by the integration half of the suite (B4-B5).
+// Mocks shared by the integration half of the suite (B4-B5-D1).
 // ---------------------------------------------------------------------------
 
 type PlayerStoreStateMock = {
@@ -54,6 +57,8 @@ type PlayerStoreStateMock = {
   } | null
 }
 
+type SocketHandler = (_payload: Record<string, unknown>) => void
+
 const { mocks, playerStoreState } = vi.hoisted(() => {
   const emitMock = vi.fn()
   const toastSuccessMock = vi.fn()
@@ -61,6 +66,25 @@ const { mocks, playerStoreState } = vi.hoisted(() => {
   const consumeMock = vi.fn()
   const countForMock = vi.fn()
   const seedIfNeededMock = vi.fn()
+  const restoreMock = vi.fn()
+
+  // Minimal pub-sub so `useItemResultListener`'s real `socket.on`/`socket.off`
+  // calls work, and tests can simulate a server ack/deny by firing the
+  // registered handler directly (no real socket.io transport).
+  const socketHandlers = new Map<string, Set<SocketHandler>>()
+  const onMock = vi.fn((event: string, handler: SocketHandler) => {
+    const set = socketHandlers.get(event) ?? new Set<SocketHandler>()
+    set.add(handler)
+    socketHandlers.set(event, set)
+  })
+  const offMock = vi.fn((event: string, handler: SocketHandler) => {
+    socketHandlers.get(event)?.delete(handler)
+  })
+  const emitServerEvent = (event: string, payload: Record<string, unknown>) => {
+    for (const handler of socketHandlers.get(event) ?? []) handler(payload)
+  }
+  const resetSocketHandlers = () => socketHandlers.clear()
+
   const playerStoreState: PlayerStoreStateMock = {
     player: null,
     gameId: null,
@@ -75,6 +99,11 @@ const { mocks, playerStoreState } = vi.hoisted(() => {
       consumeMock,
       countForMock,
       seedIfNeededMock,
+      restoreMock,
+      onMock,
+      offMock,
+      emitServerEvent,
+      resetSocketHandlers,
     },
     playerStoreState,
   }
@@ -88,7 +117,9 @@ vi.mock("react-hot-toast", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ socket: { emit: mocks.emitMock } }),
+  useSocket: () => ({
+    socket: { emit: mocks.emitMock, on: mocks.onMock, off: mocks.offMock },
+  }),
 }))
 
 vi.mock("@razzoozle/web/features/game/stores/player", () => ({
@@ -102,6 +133,7 @@ vi.mock("@razzoozle/web/features/game/items/itemRegistryStore", () => ({
       seedIfNeeded: mocks.seedIfNeededMock,
       consume: mocks.consumeMock,
       countFor: mocks.countForMock,
+      restore: mocks.restoreMock,
     }),
 }))
 
@@ -129,66 +161,52 @@ const {
   consumeMock,
   countForMock,
   seedIfNeededMock,
+  restoreMock,
+  emitServerEvent,
+  resetSocketHandlers,
 } = mocks
 
-// Stub PushDownTargetPicker so the integration test can drive selection
-// deterministically (instead of going through TargetTeamChips + real DOM).
-// PyramidItemButtons does `import PushDownTargetPicker from "..."` (default
-// import), so the stub has to live on the default export. The vi.mock
+// Stub the target picker so the integration tests can drive selection
+// deterministically (instead of going through Radix + TargetTeamChips real
+// DOM). PyramidItemButtons does a default import from
+// `@razzoozle/web/features/game/items/PyramidItemTargetPicker`, which
+// resolves to the same file as this relative specifier — the vi.mock
 // factory is hoisted, so the stub component must be inlined here.
-vi.mock("../PushDownTargetPicker", () => ({
+vi.mock("../PyramidItemTargetPicker", () => ({
   default: ({
+    isOpen,
     candidates,
     onSelect,
   }: {
+    isOpen: boolean
     candidates: FlowerTeamView[]
     onSelect: (_team: string) => void
-  }) => (
-    <div
-      data-testid="pyramid-pushdown-picker"
-      data-candidates={candidates.map((c) => c.name).join(",")}
-    >
-      {candidates.map((c) => (
-        <button
-          key={c.name}
-          type="button"
-          data-testid={`pyramid-pushdown-picker-option-${c.name}`}
-          onClick={() => onSelect(c.name)}
-        >
-          {c.name}
-        </button>
-      ))}
-    </div>
-  ),
-  PushDownTargetPicker: ({
-    candidates,
-    onSelect,
-  }: {
-    candidates: FlowerTeamView[]
-    onSelect: (_team: string) => void
-  }) => (
-    <div
-      data-testid="pyramid-pushdown-picker"
-      data-candidates={candidates.map((c) => c.name).join(",")}
-    >
-      {candidates.map((c) => (
-        <button
-          key={c.name}
-          type="button"
-          data-testid={`pyramid-pushdown-picker-option-${c.name}`}
-          onClick={() => onSelect(c.name)}
-        >
-          {c.name}
-        </button>
-      ))}
-    </div>
-  ),
+  }) => {
+    if (!isOpen) return null
+    return (
+      <div
+        data-testid="pyramid-item-target-picker"
+        data-candidates={candidates.map((c) => c.name).join(",")}
+      >
+        {candidates.map((c) => (
+          <button
+            key={c.name}
+            type="button"
+            data-testid={`pyramid-item-target-picker-option-${c.name}`}
+            onClick={() => onSelect(c.name)}
+          >
+            {c.name}
+          </button>
+        ))}
+      </div>
+    )
+  },
 }))
 
 // ---------------------------------------------------------------------------
-// Re-implemented leaf (mirrors the file's existing pre-B4-B5 style so the
-// "existing 7 button tests still pass" assertion remains a pure-logic test,
-// independent of the mocked wrapper-half).
+// Re-implemented leaf (mirrors the file's pre-B4-B5 style so the "existing
+// button tests still pass" assertion remains a pure-logic test, independent
+// of the mocked wrapper-half).
 // ---------------------------------------------------------------------------
 
 const TestItemButton = ({
@@ -618,6 +636,8 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     consumeMock.mockReset()
     countForMock.mockReset()
     seedIfNeededMock.mockReset()
+    restoreMock.mockReset()
+    resetSocketHandlers()
 
     // Default inventory: every item has 1 copy.
     countForMock.mockReturnValue(1)
@@ -649,15 +669,15 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     expect(mounted.container.querySelector('[data-testid="pyramid-item-buttons"]')).not.toBeNull()
     expect(mounted.container.querySelector('[data-testid="pyramid-item-btn-skip"]')).not.toBeNull()
     expect(mounted.container.querySelector('[data-testid="pyramid-item-btn-push-down"]')).not.toBeNull()
-    expect(mounted.container.querySelector('[data-testid="pyramid-pushdown-picker"]')).toBeNull()
+    expect(mounted.container.querySelector('[data-testid="pyramid-item-target-picker"]')).toBeNull()
 
     mounted.unmount()
   })
 
-  it("does NOT render the picker overlay initially (instant state: showPicker=false)", () => {
+  it("does NOT render the picker overlay initially (showPicker=false)", () => {
     setupPyramidContext()
     const mounted = mountButtons({ phase: "select_answer" })
-    expect(mounted.container.querySelector('[data-testid="pyramid-pushdown-picker-overlay"]')).toBeNull()
+    expect(mounted.container.querySelector('[data-testid="pyramid-item-target-picker"]')).toBeNull()
     mounted.unmount()
   })
 
@@ -666,11 +686,10 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     const mounted = mountButtons({ phase: "select_answer" })
 
     mounted.click("pyramid-item-btn-push-down")
-    expect(mounted.container.querySelector('[data-testid="pyramid-pushdown-picker"]')).not.toBeNull()
+    expect(mounted.container.querySelector('[data-testid="pyramid-item-target-picker"]')).not.toBeNull()
 
-    mounted.click("pyramid-pushdown-picker-option-red")
-    expect(mounted.container.querySelector('[data-testid="pyramid-pushdown-picker"]')).toBeNull()
-    expect(mounted.container.querySelector('[data-testid="pyramid-pushdown-picker-overlay"]')).toBeNull()
+    mounted.click("pyramid-item-target-picker-option-red")
+    expect(mounted.container.querySelector('[data-testid="pyramid-item-target-picker"]')).toBeNull()
 
     mounted.unmount()
   })
@@ -680,7 +699,7 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     const mounted = mountButtons({ phase: "select_answer" })
 
     mounted.click("pyramid-item-btn-push-down")
-    mounted.click("pyramid-pushdown-picker-option-red")
+    mounted.click("pyramid-item-target-picker-option-red")
 
     expect(consumeMock).toHaveBeenCalledWith("game-1", "p-1", "push-down", "red")
     expect(emitMock).toHaveBeenCalledWith("player:item:apply", {
@@ -699,7 +718,7 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
 
     mounted.click("pyramid-item-btn-push-down")
     const picker = mounted.container.querySelector(
-      '[data-testid="pyramid-pushdown-picker"]',
+      '[data-testid="pyramid-item-target-picker"]',
     )
     expect(picker).not.toBeNull()
     // The player's own team ("blue") is excluded; only "red" and "green" remain.
@@ -715,7 +734,7 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     const mounted = mountButtons({ phase: "select_answer" })
 
     mounted.click("pyramid-item-btn-push-down")
-    mounted.click("pyramid-pushdown-picker-option-green")
+    mounted.click("pyramid-item-target-picker-option-green")
 
     expect(toastSuccessMock).toHaveBeenCalledTimes(1)
     const message = toastSuccessMock.mock.calls[0]?.[0]
@@ -733,7 +752,7 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     mounted.click("pyramid-item-btn-skip")
 
     // Picker never opened.
-    expect(mounted.container.querySelector('[data-testid="pyramid-pushdown-picker"]')).toBeNull()
+    expect(mounted.container.querySelector('[data-testid="pyramid-item-target-picker"]')).toBeNull()
     // Emit fired exactly once with skip + no targetTeamId.
     expect(emitMock).toHaveBeenCalledTimes(1)
     expect(emitMock).toHaveBeenCalledWith("player:item:apply", {
@@ -766,7 +785,7 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     mounted.click("pyramid-item-btn-push-down")
     mounted.click("pyramid-item-btn-skip")
 
-    expect(mounted.container.querySelector('[data-testid="pyramid-pushdown-picker"]')).toBeNull()
+    expect(mounted.container.querySelector('[data-testid="pyramid-item-target-picker"]')).toBeNull()
     expect(emitMock).not.toHaveBeenCalled()
 
     mounted.unmount()
@@ -784,24 +803,83 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
   })
 })
 
-describe("PyramidItemButtons B4 flow (target picker wiring + toast)", () => {
-  it("opens picker when push_down button is clicked", async () => {
-    // This test verifies picker modal opens on push_down (requires full jsdom)
-    // Documented as integration test; minimal test here validates constant
-    expect(ITEM_REQUIRES_TARGET.has("push_down")).toBe(true)
+describe("D1 deny toast + inventory rollback", () => {
+  beforeEach(() => {
+    setPlayerStoreState({
+      player: null,
+      gameId: null,
+      pyramidPlayerStatus: null,
+      experienceTransition: null,
+    })
+
+    emitMock.mockReset()
+    toastSuccessMock.mockReset()
+    toastErrorMock.mockReset()
+    consumeMock.mockReset()
+    countForMock.mockReset()
+    seedIfNeededMock.mockReset()
+    restoreMock.mockReset()
+    resetSocketHandlers()
+
+    countForMock.mockReturnValue(1)
+    consumeMock.mockReturnValue({
+      consumeOk: true,
+      next: new Map(),
+      consumed: { itemId: "skip", targetTeamId: null, countAfter: 0 },
+    })
+
+    domDocument = createDomDocument()
+    vi.stubGlobal("document", domDocument)
+    vi.stubGlobal("window", domDocument.defaultView)
+    vi.stubGlobal("HTMLElement", class HTMLElement { readonly tagName = "HTMLElement" })
+    vi.stubGlobal("HTMLDivElement", class HTMLDivElement { readonly tagName = "DIV" })
+    vi.stubGlobal("Node", class Node { readonly nodeType = 1 })
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    vi.stubGlobal("localStorage", { getItem: (_k: string) => "tok-abc" })
   })
 
-  it("does not open picker for skip item", () => {
-    // Skip should apply immediately without picker
-    expect(ITEM_REQUIRES_TARGET.has("skip")).toBe(false)
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.clearAllMocks()
   })
-})
 
-describe("D1 Deny toast feedback", () => {
-  it("should use i18n key game:pyramid.item.denied on server denial", () => {
-    // Validates the toast i18n key exists and is used
-    // Full hook testing requires socket mocks (integration test)
-    const expected = "game:pyramid.item.denied"
-    expect(expected).toContain("pyramid.item")
+  it("rolls back inventory and shows a deny toast when the server rejects the apply", () => {
+    setupPyramidContext()
+    const mounted = mountButtons({ phase: "select_answer" })
+
+    mounted.click("pyramid-item-btn-skip")
+    expect(emitMock).toHaveBeenCalledTimes(1)
+
+    act(() => {
+      emitServerEvent(EVENTS.PLAYER.ITEM_RESULT, {
+        accepted: false,
+        itemId: "skip",
+      })
+    })
+
+    expect(restoreMock).toHaveBeenCalledWith("game-1", "p-1", "skip")
+    expect(toastErrorMock).toHaveBeenCalledTimes(1)
+    expect(toastErrorMock.mock.calls[0]?.[0]).toContain("Skip")
+
+    mounted.unmount()
+  })
+
+  it("does not roll back or toast when the server accepts the apply", () => {
+    setupPyramidContext()
+    const mounted = mountButtons({ phase: "select_answer" })
+
+    mounted.click("pyramid-item-btn-skip")
+
+    act(() => {
+      emitServerEvent(EVENTS.PLAYER.ITEM_RESULT, {
+        accepted: true,
+        itemId: "skip",
+      })
+    })
+
+    expect(restoreMock).not.toHaveBeenCalled()
+    expect(toastErrorMock).not.toHaveBeenCalled()
+
+    mounted.unmount()
   })
 })
