@@ -42,11 +42,10 @@ import type { FlowerTeamView } from "@razzoozle/web/features/game/components/pla
  */
 export const PYRAMID_PHASE_SELECT_ANSWER = "select_answer"
 
-export interface PyramidItemButtonsProps {
-
 const ITEM_REQUIRES_TARGET = new Set(["push_down"])
 
-export interface PyramidItemButtonsProps {
+
+
   /** Phase string from `ExperienceTransition.phase`. */
   phase: string
   /** Extra classes for the outer wrapper. */
