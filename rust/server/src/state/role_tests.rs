@@ -139,3 +139,49 @@ fn concurrent_claim_different_roles_atomicity() {
 
     release(sid);
 }
+
+/// WP #445: Socket with Player role cannot claim Manager role (game:create conflict).
+/// Simulates scenario where a socket tries to become both Player and Manager.
+#[test]
+fn wp445_socket_with_player_cannot_claim_manager() {
+    let sid = "role-test-wp445-player-manager-44444444-4444-4444-4444";
+
+    // Socket first joins as Player (e.g., on another tab or earlier connection)
+    assert!(try_claim(sid, VerifiedRole::Player).is_ok());
+    assert_eq!(role_of(sid), Some(VerifiedRole::Player));
+
+    // Later, same socket tries to create a game (game:create → Manager role)
+    // Should fail with role conflict
+    assert_eq!(
+        try_claim(sid, VerifiedRole::Manager),
+        Err(VerifiedRole::Player)
+    );
+
+    // Player role should remain bound
+    assert_eq!(role_of(sid), Some(VerifiedRole::Player));
+
+    release(sid);
+}
+
+/// WP #445: Socket with Display role cannot claim Manager role (security audit).
+/// Ensures that Display kiosks cannot escalate to Manager.
+#[test]
+fn wp445_socket_with_display_cannot_claim_manager() {
+    let sid = "role-test-wp445-display-manager-55555555-5555-5555-5555";
+
+    // Socket first pairs as Display
+    assert!(try_claim(sid, VerifiedRole::Display).is_ok());
+    assert_eq!(role_of(sid), Some(VerifiedRole::Display));
+
+    // Later, same socket tries to claim Manager role
+    // Should fail with role conflict
+    assert_eq!(
+        try_claim(sid, VerifiedRole::Manager),
+        Err(VerifiedRole::Display)
+    );
+
+    // Display role should remain bound
+    assert_eq!(role_of(sid), Some(VerifiedRole::Display));
+
+    release(sid);
+}
