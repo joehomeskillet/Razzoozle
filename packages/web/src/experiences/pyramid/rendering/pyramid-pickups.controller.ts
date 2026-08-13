@@ -178,9 +178,15 @@ export function createPickupsController(opts: {
   /**
    * Initialize pickup slots for a given stepCount.
    * Positions are deterministic: each slot gets a terrace based on PICKUP_STEP_INDICES,
-   * and a lane position cycling through team slots (0–3 depending on future team count).
+   * and a lane that cycles through the live team roster (same step-math branches as climbers).
    */
-  function initializeSlots(stepCount: number): void {
+  function initializeSlots(
+    stepCount: number,
+    teamStates: readonly PyramidTeamState[],
+    useBackdropStepMath: boolean,
+  ): void {
+    if (teamStates.length === 0) return
+
     // Clear old slots
     for (const slot of slots) {
       if (slot.sprite?.parent) {
@@ -189,6 +195,8 @@ export function createPickupsController(opts: {
       slot.sprite?.destroy()
     }
     slots.length = 0
+
+    const teamCount = teamStates.length
 
     // Create new slots for current stepCount
     const itemTypes: Array<"skip" | "push-down"> = ["skip", "push-down"]
@@ -200,14 +208,22 @@ export function createPickupsController(opts: {
       // Rotate through item types; skip first pickup is always 0, push-down rotates
       const itemId: "skip" | "push-down" = i === 0 ? "skip" : itemTypes[i % itemTypes.length]!
 
-      // Lane position: use the item index as a pseudo-team slot (deterministic).
-      const laneX = laneXForTeamSlot(i % 4, 4)
-      const terraceY = terraceYForStep(step, stepCount)
+      const slotIndex = i % teamCount
+      let laneX: number
+      let terraceY: number
+      if (useBackdropStepMath) {
+        laneX = backdropLaneXForStep(step, stepCount, slotIndex, teamCount)
+        terraceY = backdropTerraceYForStep(step, stepCount)
+      } else {
+        laneX = laneXForTeamSlot(slotIndex, teamCount)
+        terraceY = terraceYForStep(step, stepCount)
+      }
 
       // Always create a sprite, even if texture is not yet loaded.
       // Use a white temporary texture as placeholder.
       const whiteTexture = Texture.WHITE
       const sprite = new Sprite(whiteTexture)
+      sprite.label = `pickup-icon-${itemId}-${i}`
       sprite.width = PICKUP_DISPLAY_SIZE
       sprite.height = PICKUP_DISPLAY_SIZE
       sprite.anchor.set(0.5, 0.5)
@@ -284,9 +300,9 @@ export function createPickupsController(opts: {
 
       const { deltaMs, teamStates, stepCount, useBackdropStepMath } = updateOpts
 
-      // Reinitialize on first call or stepCount change
-      if (slots.length === 0) {
-        initializeSlots(stepCount)
+      // First non-empty snapshot only — empty roster would NaN `i % teamCount`.
+      if (slots.length === 0 && teamStates.length > 0) {
+        initializeSlots(stepCount, teamStates, useBackdropStepMath)
       }
 
       // Check for collections
