@@ -229,4 +229,91 @@ describe("ExperienceDisplay — Content-Free Display", () => {
       expect(markup).not.toContain('data-testid="question-text"')
     }
   })
+
+  // WP-FIN-SHELL: terminalView switch tests (ExperienceDisplay.tsx:39)
+  // When terminalView is set, FinalePresenter routes to final results or recap leaderboard
+  // instead of normal mode rendering.
+
+  it('terminalView="final_results" with resultsProjection renders FinalePresenter finale-container (WP-FIN-SHELL)', () => {
+    const markup = renderToStaticMarkup(
+      <ExperienceDisplay
+        data={{
+          mode: "pyramidClimb",
+          phase: "finale",
+          answered: 8,
+          total: 10,
+          terminalView: "final_results",
+          resultsProjection: {
+            displayResults: [],
+          },
+          payload: {
+            mode: "pyramidClimb",
+            data: {
+              teamSteps: [],
+              stepCount: 9,
+              background: { seed: "1", recipeVersion: 1 },
+            },
+          },
+        }}
+      />,
+    )
+
+    expect(markup).toContain('data-testid="finale-container"')
+    expect(markup).not.toContain('data-testid="pyramid-display"')
+    expect(markup).not.toContain('data-testid="question-text"')
+  })
+
+  it('terminalView="recap_leaderboard" renders FinalePresenter recap view with Gesamtrangliste text (WP-FIN-SHELL)', () => {
+    const markup = renderToStaticMarkup(
+      <ExperienceDisplay
+        data={{
+          mode: "pyramidClimb",
+          phase: "finale",
+          answered: 10,
+          total: 10,
+          terminalView: "recap_leaderboard",
+          resultsProjection: {
+            displayResults: [],
+          },
+          payload: {
+            mode: "pyramidClimb",
+            data: {
+              teamSteps: [],
+              stepCount: 9,
+              background: { seed: "1", recipeVersion: 1 },
+            },
+          },
+        }}
+      />,
+    )
+
+    expect(markup).toContain("Gesamtrangliste")
+    expect(markup).not.toContain('data-testid="pyramid-display"')
+    expect(markup).not.toContain('data-testid="question-text"')
+  })
+
+  it("terminalView undefined with mode=pyramidClimb renders normal PyramidDisplay, not FinalePresenter (WP-FIN-SHELL)", () => {
+    const markup = renderToStaticMarkup(
+      <ExperienceDisplay
+        data={{
+          mode: "pyramidClimb",
+          phase: "climbing",
+          answered: 5,
+          total: 10,
+          payload: {
+            mode: "pyramidClimb",
+            data: {
+              teamSteps: [],
+              stepCount: 9,
+              background: { seed: "1", recipeVersion: 1 },
+            },
+          },
+        }}
+      />,
+    )
+
+    expect(markup).toContain('data-testid="pyramid-display"')
+    expect(markup).not.toContain("Gesamtrangliste")
+    expect(markup).not.toContain('data-testid="finale-container"')
+  })
 })
