@@ -7,7 +7,6 @@ import PluginRenderSlot from "@razzoozle/web/features/game/components/PluginRend
 import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/FlowerPowerupVote"
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import PlayerFinalResults from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
-import { DeepSeaPlayerStatus } from "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus"
 import type { FlowerBattleSeasonHudState } from "@razzoozle/web/experiences/flower-battle/flower-battle-scene.types"
 import {
   type FlowerTeamView,
@@ -53,6 +52,12 @@ const PyramidPlayerStatus = lazy(() =>
 const PyramidItemButtons = lazy(() =>
   import("@razzoozle/web/features/game/items/PyramidItemButtons").then((m) => ({
     default: m.PyramidItemButtons,
+  })),
+)
+
+const DeepSeaPlayerStatus = lazy(() =>
+  import("@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus").then((m) => ({
+    default: m.DeepSeaPlayerStatus,
   })),
 )
 
@@ -388,9 +393,11 @@ export const PlayerGamePage = () => {
         </Suspense>
       )}
       {deepSeaPlayerStatus && (
-        <DeepSeaPlayerStatus
-          playerStatus={deepSeaPlayerStatus}
-        />
+        <Suspense fallback={null}>
+          <DeepSeaPlayerStatus
+            playerStatus={deepSeaPlayerStatus}
+          />
+        </Suspense>
       )}
       {experienceTransition?.terminalView === "final_results" && experienceTransition?.resultsProjection && (
         <div className="flex h-full w-full flex-col items-center justify-center">
