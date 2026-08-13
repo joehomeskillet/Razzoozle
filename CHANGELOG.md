@@ -106,6 +106,29 @@ namespaces). Comprehensive e2e suite (9 question types, host + 2 players).
   (class assignment, student status, results deletion). All keys synchronized
   via `scripts/check-locales.sh` CI gate.
 
+### Migration
+
+- **Database schema updates (24 migrations)** — 3.0.0 includes 24 cumulative
+  schema migrations establishing the production database contract:
+  - `001_initial_schema.sql` — core tables (users, roles, quizzes, questions)
+  - `002–009` — Node.js parity, ownership scoping, themes, sessions
+  - `010–024` — class-mode tables (class_students, student_pins), active flags,
+    experience modes, flower-battle configuration
+
+  All migrations are idempotent and designed for zero-downtime deployment. Run
+  `sqlx migrate run` before deploying the Rust server to a production database.
+  Existing 2.0.0 deployments must apply all pending migrations in sequence.
+
+### Rollback
+
+- **Database rollback to 2.0.0 state** — If 3.0.0 deployment encounters data
+  integrity issues, manually revert the most recent schema migration(s) using
+  the `_sqlx_migrations` audit table and your database backup. No automatic
+  rollback script is provided; each migration must be undone in reverse order
+  by restoring from backup or running explicit DDL reversals (documented inline
+  in `db/migrations/*.sql`). Recommendation: always test migrations in a staging
+  environment before production deployment. Contact ops for migration support.
+
 ## [2.0.0] — 2026-07-09
 
 **The 2.0 milestone.** The Rust backend reaches full gameplay parity and the
