@@ -124,6 +124,106 @@ export default defineConfig({
         // Split heavy vendor libs into their own chunks for better caching
         // and parallel loading instead of one monolithic app bundle.
         manualChunks(id) {
+          // Cross-mode scene infrastructure (pixi-host wiring, viewport/color/
+          // random utils, the shared HUD components, the shared item registry)
+          // is consumed BOTH by always-mounted/eager code (e.g. the player-side
+          // item store) and by each mode's PixiJS renderer. Route it to its own
+          // stable chunk BEFORE the mode-specific checks below — otherwise the
+          // default chunker ties its fate to whichever mode chunk happens to
+          // reference it, which drags that mode's whole (multi-hundred-KB)
+          // lazy PixiJS bundle into the eager/modulepreload set (WP-899-B2).
+          // The three Display components (each already lazy via React.lazy in
+          // ExperienceDisplay.tsx) all pull the same ambient-sound hook, which
+          // in turn touches the theme/sound/haptics stores and the feedback
+          // service. Those stores are ALSO used by ordinary eager app UI, so
+          // (same reasoning as above) they must get their own stable chunk
+          // rather than being opportunistically homed inside whichever mode
+          // chunk references them first (WP-899-B2).
+          // Flower Battle's player-side files additionally pull the socket
+          // context (and the small stores/utils it composes with) directly —
+          // same reasoning as above: these are used pervasively by eager app
+          // UI too, so give them the same stable home (WP-899-B2).
+          if (
+            id.includes("/experiences/_core/") ||
+            id.includes("/experiences/shared/") ||
+            id.includes("/features/theme/store") ||
+            id.includes("/features/game/stores/sound") ||
+            id.includes("/features/game/stores/haptics") ||
+            id.includes("/features/game/utils/haptics") ||
+            id.includes(
+              "/features/experience-kit/feedback/experienceFeedbackService",
+            ) ||
+            id.includes("/features/game/hooks/useSceneAmbient") ||
+            id.includes("/features/game/contexts/socket-context") ||
+            id.includes("/features/game/stores/lowLatency") ||
+            id.includes("/features/game/stores/manager") ||
+            id.includes("/features/game/utils/createStatus") ||
+            id.includes("/features/game/utils/monoNow") ||
+            id.includes("/features/game/utils/sfx") ||
+            id.includes("/features/game/utils/teams") ||
+            id.includes(
+              "/features/game/components/player/flower-battle.types",
+            )
+          ) {
+            return "experience-core"
+          }
+          // lucide-react icons are tree-shaken to one tiny module per icon.
+          // A handful of icons (Trophy/MapPin/Star/Sparkles/…) are used BOTH
+          // by eager app UI (trophy pages, PlayerFinalResults, …) AND by the
+          // Presenter/PlayerStatus HUD components of the 3 experience modes.
+          // Routing those specific, known-shared icon modules into a tiny
+          // "vendor-icons" (or per-icon) chunk still lets the bundler
+          // opportunistically home the module inside whichever mode chunk
+          // references it (confirmed via build inspection — WP-899-B2),
+          // dragging that mode's whole lazy PixiJS bundle into the eager set.
+          // The existing "experience-core" chunk is already a stable, sizable
+          // (500KB+) shared destination referenced by all 3 modes AND by
+          // eager app code without that problem — route these specific icons
+          // there instead of into a small, easily-reabsorbed icon chunk.
+          const MODE_SHARED_ICON_FILES = new Set([
+            "trophy",
+            "map-pin",
+            "star",
+            "sparkles",
+            "snowflake",
+            "sprout",
+            "sun",
+            "sun-medium",
+            "umbrella",
+            "cloud-drizzle",
+            "cloud-lightning",
+            "cloud-rain",
+            "cloud-snow",
+            "flower-2",
+            "leaf",
+            "bug",
+          ])
+          const lucideIconMatch = /\/lucide-react\/dist\/esm\/icons\/([^/]+)\.mjs$/.exec(
+            id,
+          )
+          if (lucideIconMatch) {
+            if (MODE_SHARED_ICON_FILES.has(lucideIconMatch[1])) {
+              return "experience-core"
+            }
+            return `vendor-icon-${lucideIconMatch[1]}`
+          }
+          if (id.includes("lucide-react")) {
+            return "experience-core"
+          }
+          // Flower Battle's manager-config illustration and the item-vote
+          // icons are needed eagerly (admin config screen resp. the
+          // always-mounted FlowerPowerupVote UI) — unlike the rest of the
+          // mode's (large) scene assets. Route just these out of the
+          // "mode-flower-battle" group so they don't force the lazy PixiJS
+          // scene bundle to preload (WP-899-B2).
+          if (
+            id.includes("/experiences/flower-battle/assets/icons/") ||
+            id.includes(
+              "/assets/experiences/flower-battle/optimized/fixed/manager-illustration",
+            )
+          ) {
+            return "experience-flower-battle-icons"
+          }
           // Mode modules (Pyramid, DeepSea, FlowerBattle) are dynamically imported
           // and should be routed to their own chunks — kept out of the eager bundle
           // and loaded on demand when the user enters that mode.
@@ -149,8 +249,23 @@ export default defineConfig({
           if (id.includes("/@radix-ui/")) {
             return "vendor-radix"
           }
-          if (id.includes("/framer-motion/") || id.includes("/motion/")) {
-            return "vendor-motion"
+          if (
+            id.includes("framer-motion") ||
+            id.includes("motion-dom") ||
+            id.includes("motion-utils") ||
+            id.includes("/motion/") ||
+            id.includes("use-sound")
+          ) {
+            // framer-motion/motion (+ their motion-dom/motion-utils deps) and
+            // use-sound are used both by eager app UI (page transitions,
+            // confetti, sound cues) and by the Flower Battle scene. Route
+            // them to the same stable "experience-core" chunk as the other
+            // cross-mode-shared vendor code above — a dedicated
+            // "vendor-motion" bucket still gets opportunistically absorbed
+            // into mode-flower-battle (confirmed via build inspection —
+            // WP-899-B2), dragging the whole lazy PixiJS bundle
+            // into the eager set.
+            return "experience-core"
           }
           if (
             id.includes("/socket.io-client/") ||
