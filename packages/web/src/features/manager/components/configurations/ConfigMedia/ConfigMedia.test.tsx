@@ -215,13 +215,13 @@ describe("ConfigMedia — Footer Migration (WP-B)", () => {
       /<input[^>]*type="file"[^>]*accept="image\/\*,audio\/\*,video\/\*"/,
     )
     expect(html).toMatch(/multiple/)
-    expect(html).toMatch(/className="hidden"/)
+    expect(html).toMatch(/class="hidden"/)
   })
 
   it("renders with correct structure (root div, footer at end)", () => {
     const html = renderToStaticMarkup(<ConfigMedia />)
     // Should have root div with DnD classes.
-    expect(html).toMatch(/className="relative flex min-h-0 flex-1 flex-col"/)
+    expect(html).toMatch(/class="relative flex min-h-0 flex-1 flex-col"/)
     // ActionFooterCompact should be rendered (via portal, which is mocked inline).
     expect(html).toContain('data-testid="action-footer-compact"')
   })
