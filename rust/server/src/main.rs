@@ -3,11 +3,13 @@ mod bot;
 mod cli;
 mod config;
 mod db;
+mod game;
 mod http;
 mod media_ai;
 mod migrate;
 mod socket;
 mod state;
+pub use game::*;
 
 use razzoozle_protocol::quizz::QuestionType;
 use razzoozle_protocol::status::MatchMode;
@@ -495,5 +497,16 @@ mod host_token_tests {
 
         // But admin bypass still works for legacy games
         assert!(is_game_host(&game, &payload, "any-client-id", Some(&admin)));
+    }
+}
+
+#[cfg(test)]
+mod pyramid_climb_api_test {
+    use crate::game::{ClimbResolutionPolicy, DEFAULT_MAX_STEP};
+
+    #[test]
+    fn policy_api_is_exported() {
+        let _policy = ClimbResolutionPolicy::default();
+        assert_eq!(DEFAULT_MAX_STEP, 12);
     }
 }
