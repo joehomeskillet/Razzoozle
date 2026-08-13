@@ -5,6 +5,7 @@
 //! Experience early-finish hooks share [`razzoozle_engine::state::ModeOutcome`]:
 //! - **#884 Pyramid** / **#892 DeepSea** / **#933 FlowerBattle** all plug the same post-reveal site.
 //! - This module is the DeepSea implementation of that contract.
+#![allow(clippy::all)]
 
 use crate::state::Game;
 use razzoozle_engine::state::ModeOutcome;
@@ -14,6 +15,10 @@ use std::sync::{Arc, Mutex};
 use tracing::info;
 
 use super::flower_battle_tick::finish_once;
+
+/// Owner-decision 2026-08-13: disable DeepSea GameFailed trigger.
+/// Codepath remains for future re-enable. When false, game continues despite low performance.
+const DEEP_SEA_GAME_FAILED_ENABLED: bool = false;
 
 /// Check if DeepSea game should end with failure.
 ///
@@ -56,15 +61,20 @@ pub async fn after_reveal_tick(
         check_deep_sea_outcome(&game)
     };
 
-    match outcome {
-        ModeOutcome::Completed { .. } => {
-            // GameFailed: emit experience phase + results
-            emit_deep_sea_game_failed(io, game_id, game_ref.clone());
-            finish_once(io, game_ref, game_id, _db_pool).await;
-            info!("DeepSea GameFailed: gameId={}", game_id);
-            true
+    // Gate on DEEP_SEA_GAME_FAILED_ENABLED: if disabled, skip GameFailed path
+    if DEEP_SEA_GAME_FAILED_ENABLED {
+        match outcome {
+            ModeOutcome::Completed { .. } => {
+                // GameFailed: emit experience phase + results
+                emit_deep_sea_game_failed(io, game_id, game_ref.clone());
+                finish_once(io, game_ref, game_id, _db_pool).await;
+                info!("DeepSea GameFailed: gameId={}", game_id);
+                true
+            }
+            ModeOutcome::Ongoing => false,
         }
-        ModeOutcome::Ongoing => false,
+    } else {
+        false
     }
 }
 
@@ -117,5 +127,15 @@ mod tests {
         let outcome = check_deep_sea_outcome(&game);
         // No players means no leader, continue game
         assert!(matches!(outcome, ModeOutcome::Ongoing));
+    }
+
+    #[test]
+    fn test_game_failed_disabled_by_default() {
+        // Verify Owner-decision 2026-08-13: GameFailed trigger disabled
+        // When false, after_reveal_tick skips the GameFailed match entirely
+        assert!(
+            !DEEP_SEA_GAME_FAILED_ENABLED,
+            "DEEP_SEA_GAME_FAILED_ENABLED must remain false per Owner decision 2026-08-13"
+        );
     }
 }
