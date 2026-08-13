@@ -30,6 +30,10 @@ import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemReg
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { EVENTS } from "@razzoozle/common/constants"
 import clsx from "clsx"
+import toast from "react-hot-toast"
+import { useTranslation } from "react-i18next"
+import PushDownTargetPicker from "@razzoozle/web/features/game/items/PushDownTargetPicker"
+import type { FlowerTeamView } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 
 /**
  * Wire-stable phase value the engine emits during the answer-window. The
@@ -38,6 +42,11 @@ import clsx from "clsx"
  * flows through the existing `data.phase` field on `ExperienceTransition`.
  */
 export const PYRAMID_PHASE_SELECT_ANSWER = "select_answer"
+
+/**
+ * Item type IDs that require a target team. Currently only "push_down" requires selection.
+ */
+const ITEM_REQUIRES_TARGET = new Set(["push_down"])
 
 export interface PyramidItemButtonsProps {
   /** Phase string from `ExperienceTransition.phase`. */
@@ -126,6 +135,12 @@ export function PyramidItemButtons({
   const player = usePlayerStore((s) => s.player)
   const gameId = usePlayerStore((s) => s.gameId)
   const pyramidPlayerStatus = usePlayerStore((s) => s.pyramidPlayerStatus)
+  const experienceTransition = usePlayerStore((s) => s.experienceTransition)
+
+  const [showPicker, setShowPicker] = useState(false)
+  const [pendingItemId, setPendingItemId] = useState<ItemTypeId | null>(null)
+
+  const { t } = useTranslation()
 
   const seedIfNeeded = useItemRegistryStore((s) => s.seedIfNeeded)
   const consume = useItemRegistryStore((s) => s.consume)
@@ -152,12 +167,17 @@ export function PyramidItemButtons({
     if (!gameId) return
     if (phaseDisabled) return
 
-    // SEC-01: required on the wire — same gate as
-    // PyramidConfidenceSelector / FlowerPowerupVote. No token → no doomed
-    // emit; the inventory is also not decremented so the user can retry.
     const playerToken = localStorage.getItem(`player_token:${gameId}`)
     if (!playerToken) return
 
+    // B4: If this item requires a target, open picker instead of applying immediately
+    if (ITEM_REQUIRES_TARGET.has(itemId)) {
+      setPendingItemId(itemId)
+      setShowPicker(true)
+      return
+    }
+
+    // Skip (or other items without targets): apply immediately
     const result = consume(gameId, playerId, itemId, null)
     if (!result.consumeOk) return
 
@@ -167,6 +187,40 @@ export function PyramidItemButtons({
       playerToken,
     })
   }
+
+  const handleTargetSelect = (targetTeamId: string) => {
+    if (!gameId || !pendingItemId) return
+
+    const playerToken = localStorage.getItem(`player_token:${gameId}`)
+    if (!playerToken) return
+
+    const result = consume(gameId, playerId, pendingItemId, targetTeamId)
+    if (!result.consumeOk) return
+
+    socket.emit(EVENTS.PLAYER.ITEM_APPLY, {
+      gameId,
+      itemId: pendingItemId,
+      playerToken,
+      targetTeamId,
+    })
+
+    const descriptor = ITEM_DESCRIPTORS.find((d) => d.id === pendingItemId)
+    if (descriptor) {
+      toast.success(
+        t("game:pyramid.item.applied", {
+          defaultValue: `${descriptor.label} applied!`,
+          item: descriptor.label,
+        }),
+      )
+    }
+
+    setShowPicker(false)
+    setPendingItemId(null)
+  }
+
+  const teamCandidates: FlowerTeamView[] = experienceTransition?.payload?.data?.teamSteps?.map((ts) => ({ name: ts.name || ts.teamId || "", effects: [], previousAttackerTeamId: undefined })) ?? []
+  const ownTeamId = pyramidPlayerStatus?.teamId
+  const otherTeams = teamCandidates.filter((t) => t.name !== ownTeamId)
 
   return (
     <div
