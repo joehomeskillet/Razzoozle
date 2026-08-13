@@ -72,7 +72,7 @@ export async function getDeepSeaE2EIdentity(page: Page): Promise<{
 
   if (!Array.isArray(probe.layerLabels)) {
     throw new Error(
-      `Deep-Sea E2E probe malformed: \${JSON.stringify(probe)}. ` +
+      `Deep-Sea E2E probe malformed: ${JSON.stringify(probe)}. ` +
         "Expected { layerLabels }.",
     )
   }
@@ -91,14 +91,14 @@ export async function verifyLayerStructure(page: Page) {
   // Check exact count and order of layers
   expect(identity.layerLabels).toHaveLength(
     EXPECTED_DEEP_SEA_LAYER_LABELS.length,
-    `Expected \${EXPECTED_DEEP_SEA_LAYER_LABELS.length} layers, got \${identity.layerLabels.length}`,
+    `Expected ${EXPECTED_DEEP_SEA_LAYER_LABELS.length} layers, got ${identity.layerLabels.length}`,
   )
 
   for (let i = 0; i < EXPECTED_DEEP_SEA_LAYER_LABELS.length; i++) {
     const expectedLabel = EXPECTED_DEEP_SEA_LAYER_LABELS[i]
     expect(identity.layerLabels[i]).toBe(
       expectedLabel,
-      `Layer \${i}: expected "\${expectedLabel}", got "\${identity.layerLabels[i]}"`,
+      `Layer ${i}: expected "${expectedLabel}", got "${identity.layerLabels[i]}"`,
     )
   }
 
