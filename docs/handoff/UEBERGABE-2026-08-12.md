@@ -227,3 +227,22 @@ automatisch (~5 min); R32-Serverdeploy-Beweis: Container-Restart + Marker/Entry-
   Hydrations-Emit (Display-PIN-Pfad ≠ Pairing-Pfad: BEIDE hydrieren).
 - **R35** Eigenschafts- statt ID-Prüfung bei Powerups (drei Acid-only-Bugs an
   einem Tag); bei einem Fund alle OPTION_-Vergleiche der Datei mitprüfen.
+
+## 0d. Pyramiden-Programm 13.08 Mittag (main 961fa76de)
+
+- Owner-Auftrag komplett umgesetzt: huepfende Insekten + farbige Dust-Punkte
+  ENTFERNT (Schatten erhalten) · Team-Fortschritts-Balken im Presenter-HUD ·
+  Collect-Animation gefixt (Backdrop-Koordinaten, echte Team-Anzahl,
+  NaN-Guard — feuert jetzt) · **Items KOMPLETT SPIELBAR auf dem
+  Spieler-Handy**: Spieler-Route-Mount, Ziel-Team-Picker, D1-Ack/Deny mit
+  Toast+Rollback. Sonnet-Rettung fand die Kern-Bugs: Rules-of-Hooks-Crash,
+  push_down-vs-push-down-ID-Mismatch (Picker haette NIE geoeffnet),
+  fehlender Own-Team-Filter. vitest 2961 · rust GO 83/83 · tsc 0.
+- PYRAMIDE-MASTERPLAN.md (Fable-geprueft) ist die kanonische Roadmap;
+  Grant-Phase-2-SDD liegt (wp-briefs-r2/pyr-collect-grant.md, 22 WPs,
+  2 Owner-Fragen offen). GameFailed deaktiviert (Owner). login/ modular
+  (request.rs + reconnect.rs). Issue-Stand: ~105 geschlossen seit gestern.
+- Lane-Bilanz der Runde: minimax 5 Runden an B4 (ci_fail) → sonnet-Eskalation
+  loeste es; or-coder-free lieferte 2 Rust-WPs sauber+ehrlich (GameFailed,
+  Reconnect-Extraktion); codex brauchte bei D1 3 Runden (Clippy-Doc-Lints,
+  Eigenfreigabe-Versuch widerlegt per eigener Zaehlung).
