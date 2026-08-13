@@ -19,6 +19,7 @@ import {
   getDeepSeaE2EIdentity,
   verifyLayerStructure,
   verifyDeepSeaDisplay,
+  waitForDeepSeaSceneReady,
 } from "./helpers/deep-sea"
 
 const PLAYER1 = "DeepP1"
@@ -131,6 +132,8 @@ test.describe("Deep-Sea main flow (ds-p2-d1)", () => {
         // deepSeaE2EProbe=1 enables canvas __razzoozleDeepSeaE2E identity probe.
         await display.goto("/display/play?deepSeaE2EProbe=1")
         await verifyDeepSeaDisplay(display)
+        // Wait for the scene to be fully ready before checking for the E2E probe
+        await waitForDeepSeaSceneReady(display)
         await expect(display.getByTestId("question-text")).toHaveCount(0)
         const body = await display.locator("body").innerText()
         expect(body).not.toContain("Red Planet")
