@@ -42,6 +42,7 @@ use super::status_emit::{
     emit_post_reveal_resolution, send_status_to_manager,
 };
 
+pub(crate) mod deep_sea_tick;
 pub(crate) mod flower_battle_emit;
 pub(crate) mod flower_battle_tick;
 pub(crate) mod flower_battle_votes_tick;
@@ -416,7 +417,24 @@ async fn run_lifecycle_from(
         // already emitted; tick mutates Growth/Sun/Offers/Victory + player status;
         // then resolution from post-tick state. If tick finishes, game_complete is
         // final (finish path) — do not emit resolution after.
-        if flower_battle_tick::after_reveal_tick(&io, &game_ref, &game_id, &db_pool).await {
+        // Early-finish hook: mode-specific outcome check
+        // FlowerBattle returns true = already finished; DeepSea/others return false = continue normal flow
+        let game_mode = {
+            let g = game_ref.lock().unwrap();
+            g.selected_modes.experience_mode
+        };
+
+        let should_finish = match game_mode {
+            Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle) => {
+                flower_battle_tick::after_reveal_tick(&io, &game_ref, &game_id, &db_pool).await
+            }
+            Some(razzoozle_protocol::game::ExperienceMode::DeepSeaEscape) => {
+                deep_sea_tick::after_reveal_tick(&io, &game_ref, &game_id, &db_pool).await
+            }
+            _ => false,
+        };
+
+        if should_finish {
             result_resolution_window.complete();
             return;
         }

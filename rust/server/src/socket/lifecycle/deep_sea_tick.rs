@@ -1,0 +1,121 @@
+//! DeepSea lifecycle tick (WP #897) — early-finish check for failed games.
+//!
+//! # Hook contract (mode-agnostic name, deepSea-specific body)
+//!
+//! Experience early-finish hooks share [`razzoozle_engine::state::ModeOutcome`]:
+//! - **#884 Pyramid** / **#892 DeepSea** / **#933 FlowerBattle** all plug the same post-reveal site.
+//! - This module is the DeepSea implementation of that contract.
+
+use crate::state::Game;
+use razzoozle_engine::state::ModeOutcome;
+use razzoozle_protocol::game::ExperienceMode;
+use socketioxide::SocketIo;
+use std::sync::{Arc, Mutex};
+use tracing::info;
+
+use super::flower_battle_tick::finish_once;
+
+/// Check if DeepSea game should end with failure.
+///
+/// Stateless: derives outcome from current game state only.
+/// MVP Trigger: if average player score < leader_score * 0.1 (90% gap), game failed.
+/// Owner-tuning of this threshold is pending.
+pub fn check_deep_sea_outcome(game: &Game) -> ModeOutcome {
+    let standings = game.engine.sorted_leaderboard();
+    if standings.is_empty() {
+        return ModeOutcome::Ongoing;
+    }
+
+    let leader_points = standings.first().map(|p| p.points).unwrap_or(0);
+
+    // MVP Trigger (Owner-tuning pending): if average team score < leader * 0.1 (90% gap)
+    let avg_points: i32 = standings.iter().map(|p| p.points).sum::<i32>() / standings.len() as i32;
+    if leader_points > 0 && avg_points < (leader_points / 10) {
+        return ModeOutcome::Completed {
+            winner_team_ids: vec![],
+        }; // Empty winners = failure
+    }
+
+    ModeOutcome::Ongoing
+}
+
+/// After reveal: check if game should end early (GameFailed).
+///
+/// Returns `true` if the game finished early (caller must `return` from loop).
+pub async fn after_reveal_tick(
+    io: &SocketIo,
+    game_ref: &Arc<Mutex<Game>>,
+    game_id: &str,
+    _db_pool: &Option<sqlx::PgPool>,
+) -> bool {
+    let outcome = {
+        let game = game_ref.lock().unwrap();
+        if game.selected_modes.experience_mode != Some(ExperienceMode::DeepSeaEscape) {
+            return false;
+        }
+        check_deep_sea_outcome(&game)
+    };
+
+    match outcome {
+        ModeOutcome::Completed { .. } => {
+            // GameFailed: emit experience phase + results
+            emit_deep_sea_game_failed(io, game_id, game_ref.clone());
+            finish_once(io, game_ref, game_id, _db_pool).await;
+            info!("DeepSea GameFailed: gameId={}", game_id);
+            true
+        }
+        ModeOutcome::Ongoing => false,
+    }
+}
+
+/// Emit DeepSea GameFailed experience transition to all players.
+fn emit_deep_sea_game_failed(io: &SocketIo, game_id: &str, _game_ref: Arc<Mutex<Game>>) {
+    let payload = serde_json::json!({
+        "gameId": game_id,
+        "phase": "game_failed",
+        "mode": "deepSeaEscape",
+    });
+
+    io.to(game_id.to_string())
+        .emit("game:experience", &payload)
+        .ok();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use razzoozle_protocol::quizz::Quizz;
+
+    fn deep_sea_game() -> Game {
+        let mut game = Game::new(
+            "deep-sea-1".into(),
+            "ABCD".into(),
+            "manager".into(),
+            "quiz".into(),
+            Quizz {
+                subject: "DeepSeaEscape".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            },
+        );
+        game.selected_modes.experience_mode = Some(ExperienceMode::DeepSeaEscape);
+        game
+    }
+
+    #[test]
+    fn test_check_deep_sea_outcome_empty_leaderboard() {
+        let game = deep_sea_game();
+        let outcome = check_deep_sea_outcome(&game);
+        // Empty standings = no failure, continue game
+        assert!(matches!(outcome, ModeOutcome::Ongoing));
+    }
+
+    #[test]
+    fn test_check_deep_sea_outcome_with_zero_leader() {
+        let game = deep_sea_game();
+        let outcome = check_deep_sea_outcome(&game);
+        // No players means no leader, continue game
+        assert!(matches!(outcome, ModeOutcome::Ongoing));
+    }
+}
