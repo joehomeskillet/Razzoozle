@@ -16,6 +16,7 @@ const EXPECTED_DEEP_SEA_LAYER_LABELS = [
   "layer-predators",
   "layer-player-fish",
   "layer-bubbles",
+  "layer-particles",
   "layer-foreground",
   "layer-presenter-hud",
 ] as const
@@ -82,7 +83,7 @@ export async function getDeepSeaE2EIdentity(page: Page): Promise<{
 /**
  * Verify that the deep-sea scene's layer structure matches the contract.
  * Checks that all expected layer labels are present in the returned identity.
- * Verifies exactly 9 layers in correct order.
+ * Verifies exactly 10 layers in correct order.
  */
 export async function verifyLayerStructure(page: Page) {
   const identity = await getDeepSeaE2EIdentity(page)
