@@ -1,5 +1,7 @@
 // e2e/deep-sea-endgame.spec.ts — WP-3: Deep-Sea endgame failure path
-// Server trigger: after reveal, if avg(player_points) < leader_points / 10, emit game:experience phase="game_failed"
+// GameFailed-Serverpfad existiert (deep_sea_tick.rs, check_deep_sea_outcome)
+// Trigger per Owner-Entscheid 2026-08-13 deaktiviert (DEEP_SEA_GAME_FAILED_ENABLED=false)
+// Spec reaktivieren wenn der Owner den Trigger einschaltet.
 
 import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
@@ -96,6 +98,8 @@ test.describe("Deep-Sea endgame with failure (WP-3)", () => {
   test("GameFailed phase triggered when avg_points < leader_points/10", async ({
     browser,
   }) => {
+    test.skip(true, "GameFailed trigger disabled per owner decision 2026-08-13; re-enable when owner sets DEEP_SEA_GAME_FAILED_ENABLED=true")
+
     test.setTimeout(600_000)
     const hostCtx = await browser.newContext()
     const player1Ctx = await browser.newContext()
