@@ -127,13 +127,13 @@ export const DEEP_SEA_OVERFLOW_VIEWPORT = { width: 1024, height: 768 } as const
 export async function setExperienceModDeepSea(host: Page) {
   if (await host.getByTestId("experience-mode-group").isVisible().catch(() => false)) {
     await host
-      .locator('#experience-mode-group input[type="radio"][value="deep_sea"]')
+      .locator('#experience-mode-group input[type="radio"][value="deep_sea_escape"]')
       .check()
     return
   }
   const select = host.getByTestId("experience-mode-select")
   await expect(select).toBeVisible({ timeout: 10_000 })
-  await select.selectOption("deep_sea")
+  await select.selectOption("deep_sea_escape")
 }
 
 /**

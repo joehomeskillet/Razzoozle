@@ -29,13 +29,13 @@ const QUESTIONS = 4
 async function setExperienceModDeepSea(host: Page) {
   if (await host.getByTestId("experience-mode-group").isVisible().catch(() => false)) {
     await host
-      .locator("#experience-mode-group input[type='radio'][value='deep_sea']")
+      .locator("#experience-mode-group input[type='radio'][value='deep_sea_escape']")
       .check()
     return
   }
   const select = host.getByTestId("experience-mode-select")
   await expect(select).toBeVisible({ timeout: 10_000 })
-  await select.selectOption("deep_sea")
+  await select.selectOption("deep_sea_escape")
 }
 
 /** Map question type to answer control testid (mirrors flower-battle mapping). */
