@@ -1,31 +1,24 @@
 /**
  * Ground Controller — foreground animation of the pyramid base (pyr-p4-d4).
- * Two sub-layers: dust particles drift low, and shadow shapes drift across the ground.
- * Pool-based with seeded RNG, wind-driven, and fully respects reducedMotion (static final pose).
+ * Shadow shapes drift across the ground. Dust motes were removed — they read as
+ * jumping colored dots in the pyramid preview.
+ * Pool-based with seeded RNG, and fully respects reducedMotion (static final pose).
  *
  * Contract: docs/design/pyramid-wps/contracts/core7-atmosphere-contract.md §4.
  *
  * WP-5 fix: Disabled grass tufts (green decorative elements causing visual noise).
- * Kept dust particles and shadows which are essential to ground animation.
+ * Dust particles removed (jumping dots). Shadows remain.
  */
 
 import { Container, Graphics } from "pixi.js"
 import {
   createParticlePool,
-  createWindSampler,
   type AtmosphereController,
   type AtmosphereQuality,
 } from "../../../_core/atmosphere"
 import { type SeededRandom } from "../../../_core/random"
 import type { PyramidPalette } from "../pyramidPalette"
 import {
-  GROUND_DUST_BOB_AMPLITUDE,
-  GROUND_DUST_BOB_FREQUENCY,
-  GROUND_DUST_COUNTS,
-  GROUND_DUST_SIZE,
-  GROUND_DUST_SPAWN_DELAY_MAX,
-  GROUND_DUST_SPAWN_DELAY_MIN,
-  GROUND_DUST_SPEED,
   GROUND_SHADOW_ALPHA,
   GROUND_SHADOW_COUNTS,
   GROUND_SHADOW_DRIFT_MAX,
@@ -33,8 +26,6 @@ import {
   GROUND_SHADOW_HEIGHT,
   GROUND_SHADOW_SPEED,
   GROUND_SHADOW_WIDTH,
-  GROUND_SPAWN_X_MAX,
-  GROUND_SPAWN_X_MIN,
   GROUND_SPAWN_Y_MAX,
   GROUND_SPAWN_Y_MIN,
 } from "./pyramid-atmosphere.constants"
@@ -58,29 +49,6 @@ export function createGroundController(opts: {
   reducedMotion: boolean
   random: SeededRandom
 }): AtmosphereController {
-  const wind = createWindSampler({ random: opts.random })
-
-  // Dust pool
-  const dustPool = createParticlePool({
-    counts: GROUND_DUST_COUNTS,
-    quality: opts.quality,
-    random: opts.random,
-    init: (slot) => {
-      slot.active = true
-      slot.x = opts.random.range(0, STAGE.width)
-      slot.y = opts.random.range(
-        STAGE.height * GROUND_SPAWN_Y_MIN,
-        STAGE.height * GROUND_SPAWN_Y_MAX,
-      )
-      slot.data.driftDir = opts.random.next() < 0.5 ? -1 : 1
-      slot.data.bobPhase = opts.random.range(0, Math.PI * 2)
-      slot.data.spawnDelayMs = opts.random.range(
-        GROUND_DUST_SPAWN_DELAY_MIN,
-        GROUND_DUST_SPAWN_DELAY_MAX,
-      )
-    },
-  })
-
   // Shadow pool
   const shadowPool = createParticlePool({
     counts: GROUND_SHADOW_COUNTS,
@@ -102,11 +70,9 @@ export function createGroundController(opts: {
     },
   })
 
-  const dustSprites: Graphics[] = []
   const shadowSprites: Graphics[] = []
-  const dustBaseYs: number[] = []
 
-  // Initialize shadow sprites first so they stay beneath dust.
+  // Initialize shadow sprites.
   for (let i = 0; i < shadowPool.slots.length; i += 1) {
     const slot = shadowPool.slots[i]!
     const sprite = new Graphics()
@@ -124,21 +90,6 @@ export function createGroundController(opts: {
     shadowSprites.push(sprite)
   }
 
-  // Initialize dust sprites
-  for (let i = 0; i < dustPool.slots.length; i += 1) {
-    const slot = dustPool.slots[i]!
-    const sprite = new Graphics()
-    sprite.label = `pyramid-dust-${i}`
-    sprite.circle(0, 0, GROUND_DUST_SIZE).fill({
-      color: opts.palette.stoneShade,
-    })
-    sprite.position.set(slot.x, slot.y)
-    sprite.visible = opts.reducedMotion
-    opts.container.addChild(sprite)
-    dustSprites.push(sprite)
-    dustBaseYs.push(slot.y)
-  }
-
   let elapsedMs = 0
   let destroyed = false
 
@@ -147,35 +98,6 @@ export function createGroundController(opts: {
       if (destroyed || opts.reducedMotion) return
       const dt = clampDelta(deltaMs) / 1000
       elapsedMs += dt * 1000
-      const sample = wind.sample(elapsedMs)
-
-      // Update dust: drift low with slow bob
-      for (let i = 0; i < dustPool.slots.length; i += 1) {
-        const slot = dustPool.slots[i]!
-        const sprite = dustSprites[i]!
-
-        const spawnDelay = slot.data.spawnDelayMs ?? 0
-        if (elapsedMs < spawnDelay) {
-          sprite.visible = false
-          continue
-        }
-        sprite.visible = true
-
-        const driftDir = slot.data.driftDir ?? 1
-        const newX =
-          sprite.x + (driftDir * GROUND_DUST_SPEED + sample.dirX * 8) * dt
-        sprite.x =
-          newX > STAGE.width + 20 ? -20 : newX < -20 ? STAGE.width + 20 : newX
-
-        // Vertical bob
-        sprite.y =
-          (dustBaseYs[i] ?? slot.y) +
-          Math.sin(
-            elapsedMs * 0.001 * GROUND_DUST_BOB_FREQUENCY * Math.PI * 2 +
-              (slot.data.bobPhase ?? 0),
-          ) *
-            GROUND_DUST_BOB_AMPLITUDE
-      }
 
       // Update shadows: slow drift across ground with gentle undulation
       for (let i = 0; i < shadowPool.slots.length; i += 1) {
@@ -209,12 +131,8 @@ export function createGroundController(opts: {
     destroy() {
       if (destroyed) return
       destroyed = true
-      destroyGraphics(dustSprites)
       destroyGraphics(shadowSprites)
-      dustSprites.length = 0
       shadowSprites.length = 0
-      dustBaseYs.length = 0
-      dustPool.destroy()
       shadowPool.destroy()
     },
   }

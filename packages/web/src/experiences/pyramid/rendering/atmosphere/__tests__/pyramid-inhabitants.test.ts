@@ -1,6 +1,7 @@
 /**
- * Inhabitant controller tests (pyratm-3a): Birds, Insects, Ground
+ * Inhabitant controller tests (pyratm-3a): Birds, Ground
  * Verifies pool instantiation, update calls, and graceful destroy.
+ * Insects swarm and ground dust were removed (jumping dots in preview).
  */
 
 import { describe, it, expect, beforeEach } from "vitest"
@@ -9,12 +10,7 @@ import { createSeededRandom } from "../../../../_core/random"
 import { resolvePyramidPalette } from "../../pyramidPalette"
 import { createBirdsController } from "../pyramid-birds.controller"
 import {
-  GROUND_DUST_BOB_AMPLITUDE,
-  GROUND_DUST_SIZE,
-  GROUND_DUST_SPEED,
   GROUND_SHADOW_ALPHA,
-  GROUND_SHADOW_DRIFT_MAX,
-  GROUND_SHADOW_DRIFT_MIN,
   GROUND_SHADOW_SPEED,
 } from "../pyramid-atmosphere.constants"
 import { createGroundController } from "../pyramid-ground.controller"
@@ -156,10 +152,10 @@ describe("PyramidInhabitantControllers", () => {
         visible: child.visible,
       }))
 
-    it("renders shadows and dust but not grass in high quality (WP-5: grass removed per Gitea #1385)", () => {
+    it("renders shadows but not grass or dust in high quality (WP-5: grass removed per Gitea #1385; dust removed as jumping dots)", () => {
       // WP-5 REGRESSION: Grass tufts (18×28px green) were experimental foreground
       // elements, never merge-ready. They've been disabled per Owner directive.
-      // This test now verifies they're GONE while shadows and dust remain.
+      // Dust motes were later removed — they read as jumping colored dots.
       const ground = createGroundController({
         container,
         palette,
@@ -169,23 +165,20 @@ describe("PyramidInhabitantControllers", () => {
       })
 
       const labels = container.children.map((child) => child.label)
-      // WP-5: Verify shadows are present (front-most)
       const shadowLabels = labels.filter((label) =>
         label.startsWith("pyramid-shadow-"),
       )
       expect(shadowLabels.length).toBeGreaterThan(0)
 
-      // WP-5 REGRESSION: Verify NO grass labels exist
       const grassLabels = labels.filter((label) =>
         label.startsWith("pyramid-grass-"),
       )
       expect(grassLabels.length).toBe(0)
 
-      // WP-5: Verify dust remains (rendered after shadows)
       const dustLabels = labels.filter((label) =>
         label.startsWith("pyramid-dust-"),
       )
-      expect(dustLabels.length).toBeGreaterThan(0)
+      expect(dustLabels.length).toBe(0)
 
       ground.destroy()
     })
@@ -214,9 +207,7 @@ describe("PyramidInhabitantControllers", () => {
       second.destroy()
     })
 
-    it("keeps dust world bounds inside the visible foreground envelope throughout complete cycles (WP-5: grass removed)", () => {
-      // WP-5 REGRESSION: Grass assertions removed per Owner directive.
-      // Dust and shadow bounds remain as positive anchor tests.
+    it("keeps shadow world bounds inside the visible foreground envelope throughout complete cycles", () => {
       const ground = createGroundController({
         container,
         palette,
@@ -226,29 +217,12 @@ describe("PyramidInhabitantControllers", () => {
       })
 
       const stageWidth = 1920
-      const stageHeight = 1080
-      const bandTop = stageHeight * 0.82
-      const bandBottom = stageHeight * 0.96
-      const dustWrapMargin = 20 + GROUND_DUST_SIZE
-      const dust = byLabel(container, "pyramid-dust-")
       const shadows = byLabel(container, "pyramid-shadow-")
-      const observedDust = new Set<string>()
+      expect(shadows.length).toBeGreaterThan(0)
 
-      // Twelve seconds covers six shadow-drift cycles and eight dust-bob cycles.
+      // Twelve seconds covers six shadow-drift cycles.
       for (let elapsedMs = 0; elapsedMs < 12_000; elapsedMs += 50) {
         ground.update(50)
-        // WP-5: Grass loop removed (line ~230 in old version).
-        // Test dust bounds explicitly instead.
-        for (const mote of dust) {
-          if (!mote.visible) continue
-          observedDust.add(mote.label)
-          const bounds = mote.getBounds()
-          expect(bounds.minX).toBeGreaterThanOrEqual(-dustWrapMargin)
-          expect(bounds.maxX).toBeLessThanOrEqual(stageWidth + dustWrapMargin)
-          expect(bounds.minY).toBeGreaterThanOrEqual(bandTop)
-          expect(bounds.maxY).toBeLessThanOrEqual(bandBottom)
-        }
-        // Also verify shadows stay in bounds.
         for (const shadow of shadows) {
           if (!shadow.visible) continue
           const bounds = shadow.getBounds()
@@ -256,14 +230,10 @@ describe("PyramidInhabitantControllers", () => {
           expect(bounds.maxX).toBeLessThanOrEqual(stageWidth)
         }
       }
-      expect(observedDust.size).toBe(dust.length)
       ground.destroy()
     })
 
-    it("makes the dust and shadow motion legible over 500ms (WP-5: grass motion removed per Gitea #1385)", () => {
-      // WP-5 REGRESSION: Grass rotation tests removed (Owner Direktive Issue 1385).
-      // Dust and shadow motion tests remain as positive anchors verifying ground
-      // animation still works correctly.
+    it("makes the shadow motion legible over 500ms (WP-5: grass motion removed per Gitea #1385; dust removed)", () => {
       const ground = createGroundController({
         container,
         palette,
@@ -273,54 +243,18 @@ describe("PyramidInhabitantControllers", () => {
       })
 
       for (let i = 0; i < 40; i += 1) ground.update(50)
-      // WP-5: grass removed from this test; dust and shadows remain as positive anchors.
-      const dust = byLabel(container, "pyramid-dust-")
       const shadows = byLabel(container, "pyramid-shadow-")
-      const dustBefore = dust.map((sprite) => ({ x: sprite.x, y: sprite.y }))
       const shadowBefore = shadows.map((sprite) => sprite.x)
 
       for (let i = 0; i < 10; i += 1) ground.update(50)
 
-      // WP-5: Dust visibility and minimum size check (positive anchor).
-      expect(dust.every((sprite) => sprite.getLocalBounds().width >= 5)).toBe(
-        true,
-      )
-
-      // WP-5: Dust motion test (positive anchor verifying ground motion still works).
-      expect(
-        dust.filter((sprite, index) => {
-          const before = dustBefore[index]!
-          return Math.hypot(sprite.x - before.x, sprite.y - before.y) >= 16
-        }).length,
-      ).toBeGreaterThanOrEqual(4)
-
-      // WP-5: Shadow drift test (positive anchor verifying shadows animate).
       expect(
         shadows.every(
           (sprite, index) => Math.abs(sprite.x - shadowBefore[index]!) >= 8,
         ),
       ).toBe(true)
 
-      // WP-5: Dust physics validation (no grass max rotation to check; dust only).
       const sampleSeconds = 0.5
-      const dustWrapSpan = 1920 + 40
-      expect(
-        dust.every((sprite, index) => {
-          const before = dustBefore[index]!
-          const directDeltaX = Math.abs(sprite.x - before.x)
-          const wrappedDeltaX = Math.min(
-            directDeltaX,
-            Math.abs(dustWrapSpan - directDeltaX),
-          )
-          return (
-            wrappedDeltaX <= (GROUND_DUST_SPEED + 8) * sampleSeconds + 0.001 &&
-            Math.abs(sprite.y - before.y) <=
-              GROUND_DUST_BOB_AMPLITUDE * 2 + 0.001
-          )
-        }),
-      ).toBe(true)
-
-      // WP-5: Shadow speed validation (positive anchor).
       expect(
         shadows.every(
           (sprite, index) =>
@@ -332,7 +266,7 @@ describe("PyramidInhabitantControllers", () => {
       ground.destroy()
     })
 
-    it("shows every dust mote and keeps all transforms static with reduced motion", () => {
+    it("shows every shadow and keeps all transforms static with reduced motion", () => {
       const ground = createGroundController({
         container,
         palette,
@@ -343,8 +277,9 @@ describe("PyramidInhabitantControllers", () => {
 
       const before = snapshotTransforms(container)
       expect(
-        byLabel(container, "pyramid-dust-").every((sprite) => sprite.visible),
+        byLabel(container, "pyramid-shadow-").every((sprite) => sprite.visible),
       ).toBe(true)
+      expect(byLabel(container, "pyramid-dust-").length).toBe(0)
       for (let i = 0; i < 20; i += 1) ground.update(50)
       expect(snapshotTransforms(container)).toEqual(before)
       ground.destroy()
@@ -369,7 +304,7 @@ describe("PyramidInhabitantControllers", () => {
       ground.destroy()
     })
 
-    it("returns 4 sprites for low quality (3 dust + 1 shadow)", () => {
+    it("returns 1 sprite for low quality (0 dust + 1 shadow)", () => {
       const ground = createGroundController({
         container,
         palette,
@@ -377,8 +312,9 @@ describe("PyramidInhabitantControllers", () => {
         reducedMotion: false,
         random: rng,
       })
-      // Low quality creates 3 dust sprites + 1 shadow sprite
-      expect(container.children.length).toBe(4)
+      expect(container.children.length).toBe(1)
+      expect(byLabel(container, "pyramid-shadow-").length).toBe(1)
+      expect(byLabel(container, "pyramid-dust-").length).toBe(0)
       ground.destroy()
     })
 

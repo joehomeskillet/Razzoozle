@@ -222,8 +222,6 @@ describe("pyramid atmosphere aggregator edge cases", () => {
     expect(atmosphere.getTorchCount()).toBe(0)
     expect(atmosphere.getCloudCount()).toBe(0)
     expect(atmosphere.getGlyphPulseCount()).toBe(0)
-    expect(atmosphere.getBirdsCount()).toBe(0)
-    expect(atmosphere.getInsectsCount()).toBe(0)
     expect(atmosphere.getGroundDustShadowCount()).toBe(0)
 
     // Both update() and destroy() should be safe on no-op facade
