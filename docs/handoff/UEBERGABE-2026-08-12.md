@@ -51,6 +51,41 @@
   Merge: `merge --no-ff --no-commit` + `git checkout HEAD -- .wp-port` + commit.
 - worktree-janitor --apply: 27 merged Worktrees entfernt (11 verbleiben).
 
+## 0b. Nacht-Schicht 12.→13.08 (Owner-Direktive „exzessiv grok+codex, massiver Parallelbetrieb")
+
+- **Backlog-Triage KOMPLETT**: Alle 250 offenen Gitea-Issues verifiziert
+  (Workflow razzoozle-issue-triage: 210 Verdicts via codex/grok-Lanes; Workflow
+  razzoozle-sdd-factory: 40 Nachzügler via Sonnet). Bilanz: **63 DONE →
+  geschlossen mit Beweis-Kommentar** (inkl. #1385/#1386/#1387/#1388/#1378),
+  ~134 OPEN, ~46 PARTIAL, 4 OBSOLETE/UNCLEAR. #946 bleibt offen (Gitea:
+  offene Dependencies). Journals: subagents/workflows/wf_2742d84f-3fd +
+  wf_68eb11ee-f3d (je journal.jsonl, ein result/Zeile).
+- **Nacht-Welle gemerged (WP-35–45 außer 41)**: 1271-Tests · 1305-Layer-Fix ·
+  1282-Sonne · 1318-Overtake-Blasen · 1350-PlayerFinalResults-Wiring ·
+  1348-Shell-Tests · 1020-ConfigDev-Footer · 922-seededRandom-Tests (24) ·
+  922-EffectRegistry-Tests · 924-Bundle-Check-Skript. vitest-Stand **2815**
+  (2795+20), tsc 0, tokens 0. WP-41 (ConfigProfile-Footer, #1018) offen:
+  cursor liess 2× ein unverschlossenes `<div>` zurück (oxc-PARSE_ERROR am
+  EOF; tsc fängt das NICHT — nur Vite/oxc bzw. die configurations/index-Suite)
+  — Ein-Zeilen-Fix läuft bei codex (WP-41c: `</div>` nach letztem
+  SectionCard, VOR ActionFooterCompact).
+- **Neue Betriebsregeln aus der Stall-Welle**: NIE mehrere vitest-VOLLÄUFE
+  parallel (5 Lanes stallten gleichzeitig am Stream-Watchdog; Arbeit war
+  meist schon committet → Worktree-Bergung statt Neustart). Worker-Gates
+  gedrosselt: tsc + NUR die eigene Testdatei; Volllauf macht der Orchestrator
+  gebündelt pro Merge-Batch. Gitea-API: Closes mit sleep 1 drosseln (403-Burst
+  bei ~60 Calls). Factory-Worktrees: Lanes legen node_modules-Symlinks oft
+  NICHT an — vor Sichtnachweisen prüfen.
+- **Vorratsproduktion für die nächste Session**: 8 dispatch-fertige
+  SDD-Cluster-Briefs unter scratchpad/wp-briefs/ (puppet-rig, ek-test-luecken,
+  bundle-split, brand-pwa-assets, deepsea-e2e-ausbau, probe-p07,
+  ds-roundstart-beat, config-footer-rest) + agy-Wellenplan
+  scratchpad/waveplan-w2.md (Achtung: dessen WP-2.1/2.2 sind schon erledigt).
+  Owner-Entscheide weiterhin: #1384, #1272, #1273 (Alternativ-Set aus
+  FETCH_BLOCKED.md), #1288 (44 vs. 68px), #1245.
+- grok-Lanes auf **grok-4.6** (Text+Media verifiziert); minimax/cursor/free-
+  Lanes (nim/zen/ali) im Einsatz; Ledger 1116–1135 gepflegt.
+
 Adressat: die nächste Session. Selbsttragend. Bindend zusätzlich:
 `docs/handoff/LESSONS-lanes.md` (R1–R35). Owner-Dateien nicht anfassen
 (`.claude/state/HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `docs/handoff/GROK-DONE-BOARD.md`).
