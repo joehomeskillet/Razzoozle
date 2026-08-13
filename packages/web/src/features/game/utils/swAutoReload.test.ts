@@ -77,6 +77,8 @@ const setupGlobals = (controller: object | null): void => {
       sessionStore.set(k, v)
     },
   })
+
+  vi.stubGlobal("__APP_VERSION__", "1.0.0-test")
 }
 
 const fireControllerChange = (): void => {
@@ -117,12 +119,12 @@ describe("initSwAutoReload", () => {
     fireControllerChange()
 
     expect(reloadMock).toHaveBeenCalledTimes(1)
-    expect(sessionStore.get(RELOAD_ONCE_KEY)).toBe("1")
+    expect(sessionStore.get(RELOAD_ONCE_KEY)).toBe("1.0.0-test")
   })
 
-  it("respects the sessionStorage once-flag", async () => {
+  it("respects the sessionStorage once-flag for the same version", async () => {
     setupGlobals({})
-    sessionStore.set(RELOAD_ONCE_KEY, "1")
+    sessionStore.set(RELOAD_ONCE_KEY, "1.0.0-test")
     h.playerStatus = { name: "SHOW_LEADERBOARD" }
     h.managerStatus = null
     const { initSwAutoReload } = await import("./swAutoReload")
@@ -133,6 +135,22 @@ describe("initSwAutoReload", () => {
     expect(reloadMock).not.toHaveBeenCalled()
   })
 
+
+  it("allows reload with new version despite old once-flag", async () => {
+    setupGlobals({})
+    // Simulate a previous reload with version 0.9.0
+    sessionStore.set(RELOAD_ONCE_KEY, "0.9.0")
+    h.playerStatus = { name: "SHOW_LEADERBOARD" }
+    h.managerStatus = null
+    const { initSwAutoReload } = await import("./swAutoReload")
+
+    initSwAutoReload()
+    fireControllerChange()
+
+    // New version (1.0.0-test) should reload even though flag exists for old version
+    expect(reloadMock).toHaveBeenCalledTimes(1)
+    expect(sessionStore.get(RELOAD_ONCE_KEY)).toBe("1.0.0-test")
+  })
   it("defers reload during an active question then reloads on transition", async () => {
     setupGlobals({})
     h.playerStatus = { name: "SHOW_QUESTION" }
