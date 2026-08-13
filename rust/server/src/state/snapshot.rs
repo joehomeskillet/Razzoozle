@@ -203,6 +203,9 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
             .iter()
             .map(|(team_id, steps)| (team_id.clone(), *steps))
             .collect::<std::collections::BTreeMap<_, _>>(),
+        // v12: Pyramid item spawn state (PyramidClimb Collect-Grant Phase 2, W1-A).
+        // v1–v11 omit → initialize with default slot positions on restore.
+        "pyramidItemSpawns": pyramid_item_spawns_to_json(&game.pyramid_item_spawns),
         // WP #821: instance ID to detect cross-server restores
         "snapshotInstanceId": &game.snapshot_instance_id,
     })
@@ -389,6 +392,86 @@ fn active_effects_from_json(
         .and_then(|b| b.as_bool())
         .unwrap_or(false);
     state
+}
+
+/// Serialize pyramid_item_spawns array to JSON (3 spawn state entries per slot).
+/// v12 addition: persists slot positions, item IDs, spawn sequences, and granted teams.
+fn pyramid_item_spawns_to_json(spawns: &[PyramidSpawnState; 3]) -> serde_json::Value {
+    let entries: Vec<serde_json::Value> = spawns
+        .iter()
+        .map(|spawn| {
+            serde_json::json!({
+                "slotIndex": spawn.slot_index,
+                "step": spawn.step,
+                "itemId": spawn.item_id,
+                "spawnSeq": spawn.spawn_seq,
+                "grantedTeamIds": spawn.granted_team_ids.iter().cloned().collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    serde_json::Value::Array(entries)
+}
+
+/// Restore pyramid_item_spawns from JSON; missing/malformed → default slots (defensive for v1–v11).
+fn pyramid_item_spawns_from_json(value: Option<&serde_json::Value>) -> [PyramidSpawnState; 3] {
+    use std::collections::HashSet;
+
+    // Default: initialize all three slots to their fresh defaults
+    let mut spawns = [
+        PyramidSpawnState::new(0),
+        PyramidSpawnState::new(1),
+        PyramidSpawnState::new(2),
+    ];
+
+    let Some(arr) = value.and_then(|v| v.as_array()) else {
+        return spawns;
+    };
+
+    // Restore up to 3 slots from the array
+    for (idx, item) in arr.iter().take(3).enumerate() {
+        if let Some(slot_index) = item.get("slotIndex").and_then(|v| v.as_i64()) {
+            if slot_index as usize != idx {
+                // Slot indices mismatch; skip this entry (defensive)
+                continue;
+            }
+
+            let step = item
+                .get("step")
+                .and_then(|v| v.as_i64())
+                .unwrap_or_default() as i32;
+            let item_id = item
+                .get("itemId")
+                .and_then(|v| v.as_str())
+                .and_then(|s| match s {
+                    "Skip" => Some(razzoozle_protocol::player::ItemTypeId::Skip),
+                    "PushDown" => Some(razzoozle_protocol::player::ItemTypeId::PushDown),
+                    _ => None,
+                })
+                .unwrap_or(razzoozle_protocol::player::ItemTypeId::Skip);
+
+            let spawn_seq = item.get("spawnSeq").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+
+            let granted_team_ids: HashSet<String> = item
+                .get("grantedTeamIds")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+
+            spawns[idx] = PyramidSpawnState {
+                slot_index: slot_index as i32,
+                step,
+                item_id,
+                spawn_seq,
+                granted_team_ids,
+            };
+        }
+    }
+
+    spawns
 }
 
 /// Phase restoration: map saved phase strings back to GamePhase.
@@ -824,11 +907,7 @@ fn game_from_snapshot_with_version(
         player_item_inventories,
         pyramid_skipped_question_by_player,
         pyramid_push_down_steps,
-        pyramid_item_spawns: [
-            PyramidSpawnState::new(0),
-            PyramidSpawnState::new(1),
-            PyramidSpawnState::new(2),
-        ],
+        pyramid_item_spawns: pyramid_item_spawns_from_json(snap.get("pyramidItemSpawns")),
     };
 
     // Restore last manager status if present
@@ -2093,5 +2172,190 @@ mod tests {
         let restored = game_from_snapshot(&snap).expect("Should load old");
         assert_eq!(restored.game_id, "old-game");
         assert!(!restored.snapshot_instance_id.is_empty());
+    }
+
+    /// Test roundtrip: pyramid_item_spawns persisted and restored correctly.
+    /// v12 Fix validation: PyramidSpawnState with custom positions, spawn_seq, and granted teams.
+    #[test]
+    fn test_snapshot_roundtrip_pyramid_item_spawns() {
+        let snap = serde_json::json!({
+            "gameId": "game-pyramid-1",
+            "inviteCode": "pyramid-inv",
+            "managerClientId": "mgr",
+            "hostToken": "token",
+            "started": true,
+            "phase": "SELECT_ANSWER",
+            "quizz": {
+                "subject": "Test",
+                "questions": [
+                    {
+                        "question": "Q1?",
+                        "answers": ["A", "B"],
+                        "cooldown": 0,
+                        "time": 10
+                    }
+                ]
+            },
+            "quizId": "quiz-1",
+            "lowLatencyConfig": {"enabled": false},
+            "players": [
+                {
+                    "id": "p1",
+                    "clientId": "c1",
+                    "connected": true,
+                    "username": "Alice",
+                    "points": 100,
+                    "streak": 0,
+                }
+            ],
+            "playerTokens": {},
+            "autoMode": false,
+            "currentQuestionIndex": 0,
+            // v12: Pyramid item spawn state with custom positions and granted teams
+            "pyramidItemSpawns": [
+                {
+                    "slotIndex": 0,
+                    "step": 3,
+                    "itemId": "Skip",
+                    "spawnSeq": 1,
+                    "grantedTeamIds": ["team-a", "team-b"]
+                },
+                {
+                    "slotIndex": 1,
+                    "step": 6,
+                    "itemId": "PushDown",
+                    "spawnSeq": 2,
+                    "grantedTeamIds": ["team-a"]
+                },
+                {
+                    "slotIndex": 2,
+                    "step": 7,
+                    "itemId": "PushDown",
+                    "spawnSeq": 0,
+                    "grantedTeamIds": []
+                }
+            ]
+        });
+
+        let restored = game_from_snapshot(&snap).expect("Failed to restore pyramid game");
+
+        // Verify all 3 slots restored correctly
+        assert_eq!(restored.pyramid_item_spawns.len(), 3);
+
+        // Slot 0: custom position, Skip item, spawn_seq 1, 2 granted teams
+        assert_eq!(restored.pyramid_item_spawns[0].slot_index, 0);
+        assert_eq!(restored.pyramid_item_spawns[0].step, 3);
+        assert_eq!(
+            restored.pyramid_item_spawns[0].item_id,
+            razzoozle_protocol::player::ItemTypeId::Skip
+        );
+        assert_eq!(restored.pyramid_item_spawns[0].spawn_seq, 1);
+        assert_eq!(restored.pyramid_item_spawns[0].granted_team_ids.len(), 2);
+        assert!(restored.pyramid_item_spawns[0]
+            .granted_team_ids
+            .contains("team-a"));
+        assert!(restored.pyramid_item_spawns[0]
+            .granted_team_ids
+            .contains("team-b"));
+
+        // Slot 1: custom position, PushDown item, spawn_seq 2, 1 granted team
+        assert_eq!(restored.pyramid_item_spawns[1].slot_index, 1);
+        assert_eq!(restored.pyramid_item_spawns[1].step, 6);
+        assert_eq!(
+            restored.pyramid_item_spawns[1].item_id,
+            razzoozle_protocol::player::ItemTypeId::PushDown
+        );
+        assert_eq!(restored.pyramid_item_spawns[1].spawn_seq, 2);
+        assert_eq!(restored.pyramid_item_spawns[1].granted_team_ids.len(), 1);
+        assert!(restored.pyramid_item_spawns[1]
+            .granted_team_ids
+            .contains("team-a"));
+
+        // Slot 2: custom position, PushDown item, spawn_seq 0, no granted teams
+        assert_eq!(restored.pyramid_item_spawns[2].slot_index, 2);
+        assert_eq!(restored.pyramid_item_spawns[2].step, 7);
+        assert_eq!(
+            restored.pyramid_item_spawns[2].item_id,
+            razzoozle_protocol::player::ItemTypeId::PushDown
+        );
+        assert_eq!(restored.pyramid_item_spawns[2].spawn_seq, 0);
+        assert!(restored.pyramid_item_spawns[2].granted_team_ids.is_empty());
+    }
+
+    /// Test backward compatibility: v11 snapshot without pyramidItemSpawns loads with defaults.
+    /// v12 introduces pyramidItemSpawns; v1–v11 snapshots omit it → safe defaults.
+    #[test]
+    fn test_snapshot_backward_compat_pyramid_item_spawns_missing() {
+        // Simulate a v11 snapshot without pyramidItemSpawns field
+        let snap = serde_json::json!({
+            "gameId": "game-v11-1",
+            "inviteCode": "v11-inv",
+            "managerClientId": "mgr",
+            "hostToken": "token",
+            "started": true,
+            "phase": "SELECT_ANSWER",
+            "quizz": {
+                "subject": "Test",
+                "questions": [
+                    {
+                        "question": "Q1?",
+                        "answers": ["A", "B"],
+                        "cooldown": 0,
+                        "time": 10
+                    }
+                ]
+            },
+            "quizId": "quiz-1",
+            "lowLatencyConfig": {"enabled": false},
+            "players": [
+                {
+                    "id": "p1",
+                    "clientId": "c1",
+                    "connected": true,
+                    "username": "Alice",
+                    "points": 100,
+                    "streak": 0,
+                }
+            ],
+            "playerTokens": {},
+            "autoMode": false,
+            "currentQuestionIndex": 0,
+            // v11 snapshots omit pyramidItemSpawns → restore should initialize defaults
+        });
+
+        let restored = game_from_snapshot(&snap).expect("Failed to restore v11 snapshot");
+
+        // All 3 slots should be initialized to their defaults (fresh positions)
+        assert_eq!(restored.pyramid_item_spawns.len(), 3);
+
+        // Slot 0: default position 2, Skip item, spawn_seq 0, no granted teams
+        assert_eq!(restored.pyramid_item_spawns[0].slot_index, 0);
+        assert_eq!(restored.pyramid_item_spawns[0].step, 2);
+        assert_eq!(
+            restored.pyramid_item_spawns[0].item_id,
+            razzoozle_protocol::player::ItemTypeId::Skip
+        );
+        assert_eq!(restored.pyramid_item_spawns[0].spawn_seq, 0);
+        assert!(restored.pyramid_item_spawns[0].granted_team_ids.is_empty());
+
+        // Slot 1: default position 5, PushDown item, spawn_seq 0, no granted teams
+        assert_eq!(restored.pyramid_item_spawns[1].slot_index, 1);
+        assert_eq!(restored.pyramid_item_spawns[1].step, 5);
+        assert_eq!(
+            restored.pyramid_item_spawns[1].item_id,
+            razzoozle_protocol::player::ItemTypeId::PushDown
+        );
+        assert_eq!(restored.pyramid_item_spawns[1].spawn_seq, 0);
+        assert!(restored.pyramid_item_spawns[1].granted_team_ids.is_empty());
+
+        // Slot 2: default position 8, PushDown item, spawn_seq 0, no granted teams
+        assert_eq!(restored.pyramid_item_spawns[2].slot_index, 2);
+        assert_eq!(restored.pyramid_item_spawns[2].step, 8);
+        assert_eq!(
+            restored.pyramid_item_spawns[2].item_id,
+            razzoozle_protocol::player::ItemTypeId::PushDown
+        );
+        assert_eq!(restored.pyramid_item_spawns[2].spawn_seq, 0);
+        assert!(restored.pyramid_item_spawns[2].granted_team_ids.is_empty());
     }
 }
