@@ -45,6 +45,12 @@ jobs:
       - name: Check manager design tokens (blocking)
         run: bash scripts/check-manager-tokens.sh
 
+      # Manager ActionFooter pattern gate (AF07/AF-compact WP-1022).
+      # Enforces ActionFooterCompact usage in config tabs; prevents sticky-footer hacks.
+      # Blocking — all new config tabs must use ActionFooterCompact portal pattern.
+      - name: Check manager action footer (blocking)
+        run: bash scripts/check-manager-action-footer.sh
+
       - name: Design token gates (tokens:validate + tokens:hex-lint)
         run: |
           corepack pnpm tokens:validate
