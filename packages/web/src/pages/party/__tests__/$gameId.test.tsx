@@ -50,6 +50,7 @@ type PlayerStoreSlice = {
   receiveFlowerBattlePowerupApplied: ReturnType<typeof vi.fn>
   pyramidPlayerStatus: { gameId: string; currentStep: number; maxStep: number } | null
   pyramidStepCount: number | null
+  experienceTransition: { mode?: string; phase?: string } | null
 }
 
 const playerStore: PlayerStoreSlice = {
@@ -69,6 +70,7 @@ const playerStore: PlayerStoreSlice = {
   receiveFlowerBattlePowerupApplied: vi.fn(),
   pyramidPlayerStatus: null,
   pyramidStepCount: null,
+  experienceTransition: null,
 }
 
 vi.mock("@razzoozle/web/features/game/stores/player", () => ({
@@ -245,6 +247,20 @@ vi.mock("@razzoozle/web/experiences/pyramid/PyramidPlayerStatus", () => ({
       data-current-step={playerStatus?.currentStep ?? ""}
       data-max-step={maxStep ?? ""}
     />
+  ),
+}))
+
+// B4-B5 (Pyramid items wave): PyramidItemButtons mounts on the player
+// route with the same phase gate (pyramidPlayerStatus + select_answer)
+// that drives PyramidPlayerStatus. Stub it to a tiny marker so this
+// file stays a route-wiring test, not a re-test of the buttons
+// themselves (PyramidItemButtons.test.tsx owns that surface).
+vi.mock("@razzoozle/web/features/game/items/PyramidItemButtons", () => ({
+  PyramidItemButtons: ({ phase }: { phase: string }) => (
+    <div data-testid="pyramid-item-buttons" data-phase={phase} />
+  ),
+  default: ({ phase }: { phase: string }) => (
+    <div data-testid="pyramid-item-buttons" data-phase={phase} />
   ),
 }))
 
@@ -741,6 +757,75 @@ describe("PlayerGamePage lazy-loaded component rendering (PyramidPlayerStatus + 
     expect(html).toContain('data-testid="pyramid-player-status-mount"')
     expect(html).toContain('data-team-id="green"')
     expect(html).toContain('data-current-step="2"')
+  })
+})
+
+// B4-B5: PyramidItemButtons mount gating on the player route.
+// Mirrors the FLB-T5 vote-mount gating pattern: PyramidItemButtons is
+// mounted iff pyramidPlayerStatus is set AND experienceTransition.phase
+// is exactly "select_answer". Any other phase (or a classic game without
+// pyramidPlayerStatus) keeps the HUD mount off the wire.
+describe("PlayerGamePage PyramidItemButtons mount gating (B4-B5)", () => {
+  beforeEach(() => {
+    playerStore.status = null
+    playerStore.flowerBattlePlayerStatus = null
+    playerStore.pyramidPlayerStatus = null
+    playerStore.pyramidStepCount = null
+    playerStore.flowerBattlePowerup = { offer: null, selection: null }
+    playerStore.experienceTransition = null
+    playerStore.player = { username: "Ada", points: 0 }
+  })
+
+  it("mounts PyramidItemButtons when pyramidPlayerStatus is set AND phase is select_answer", () => {
+    playerStore.pyramidPlayerStatus = {
+      gameId: "game-a",
+      currentStep: 3,
+      maxStep: 10,
+    }
+    playerStore.experienceTransition = { mode: "pyramidClimb", phase: "select_answer" }
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).toContain('data-testid="pyramid-item-buttons"')
+    expect(html).toContain('data-phase="select_answer"')
+  })
+
+  it("does NOT mount PyramidItemButtons when pyramidPlayerStatus is null", () => {
+    playerStore.experienceTransition = { mode: "pyramidClimb", phase: "select_answer" }
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).not.toContain('data-testid="pyramid-item-buttons"')
+  })
+
+  it("does NOT mount PyramidItemButtons when phase is anything other than select_answer", () => {
+    playerStore.pyramidPlayerStatus = {
+      gameId: "game-a",
+      currentStep: 3,
+      maxStep: 10,
+    }
+    playerStore.experienceTransition = { mode: "pyramidClimb", phase: "show_question" }
+    setGameStatus(STATUS.SHOW_QUESTION)
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).not.toContain('data-testid="pyramid-item-buttons"')
+  })
+
+  it("does NOT mount PyramidItemButtons when experienceTransition is null", () => {
+    playerStore.pyramidPlayerStatus = {
+      gameId: "game-a",
+      currentStep: 3,
+      maxStep: 10,
+    }
+    // experienceTransition stays null.
+    setGameStatus(STATUS.SELECT_ANSWER)
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).not.toContain('data-testid="pyramid-item-buttons"')
   })
 })
 
