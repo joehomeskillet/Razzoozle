@@ -13,16 +13,13 @@
 //!
 //! WP-1 adds the centralized `authorize()` function implementing the Principal × Action ×
 //! Resource matrix from ADR #862.
+//!
+//! WP-2b integrates authorize() into quiz.study endpoint (ADR §4.1).
 
-// WP-2 (Quiz/Assignment endpunkte) schliesst authorize() an — Gate faellt dann weg.
-#[allow(dead_code)]
 pub mod authorize;
-#[allow(dead_code)]
 #[cfg(test)]
 mod tests_authorize;
 
-// WP-2 (Quiz/Assignment endpunkte) schliesst authorize() an — Gate faellt dann weg.
-#[allow(unused_imports)]
 pub use authorize::{
     authorize, Action, AssignmentAction, AuditAction, AuthContext, Decision, Principal, QuizAction,
     Resource, ResourceType, ResultsAction,

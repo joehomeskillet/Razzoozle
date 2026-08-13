@@ -1,6 +1,6 @@
 use axum::{
     extract::{ConnectInfo, Path},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     Json,
 };
 use razzoozle_engine::eval::{evaluate_answer, AnswerInput};
@@ -391,7 +391,9 @@ pub fn count_scored_questions(quiz: &Quizz) -> i32 {
 }
 
 /// Study mode: return quiz questions WITH solutions for free-paced review.
+/// Checks authorization via ADR §4.1 quiz.study action (WP-2b).
 pub async fn handle_get_quiz_study(
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(quiz_id): Path<String>,
     axum::extract::State(state): axum::extract::State<AppState>,
@@ -408,6 +410,86 @@ pub async fn handle_get_quiz_study(
     let quiz = registry
         .get_quiz_by_id(&quiz_id)
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Quiz not found".to_string()))?;
+    drop(registry);
+
+    // WP-2b: Check authorization before returning study mode (solutions/answers).
+    if let Some(pool) = &state.db_pool {
+        let (owner_user_id, organization_id, visibility): (
+            Option<i64>,
+            Option<i64>,
+            Option<String>,
+        ) = sqlx::query_as(
+            "SELECT owner_id, organization_id, CAST(visibility AS TEXT) FROM quizzes WHERE id = $1",
+        )
+        .bind(&quiz_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("DB error: {}", e),
+            )
+        })?
+        .unwrap_or((None, None, Some("org".to_string())));
+
+        let user_opt = if let Some(auth_header) = headers.get("authorization") {
+            if let Ok(auth_str) = auth_header.to_str() {
+                if let Some(token) = auth_str.strip_prefix("Bearer ") {
+                    crate::db::users::session_user(pool, token)
+                        .await
+                        .ok()
+                        .flatten()
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else if let Some(token_header) = headers.get("x-manager-token") {
+            if let Ok(token_str) = token_header.to_str() {
+                crate::db::users::session_user(pool, token_str)
+                    .await
+                    .ok()
+                    .flatten()
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        let ctx = crate::auth::AuthContext {
+            actor_id: user_opt.as_ref().map(|u| u.user_id as i64).unwrap_or(0),
+            actor_role: user_opt
+                .as_ref()
+                .map(|u| u.role.clone())
+                .unwrap_or_default(),
+            organization_id,
+            class_id: None,
+            student_id: None,
+        };
+
+        let resource = crate::auth::Resource {
+            resource_type: crate::auth::ResourceType::Quiz,
+            owner_user_id,
+            organization_id,
+            visibility,
+            class_id: None,
+            student_id: None,
+        };
+
+        match crate::auth::authorize(
+            &ctx,
+            &crate::auth::Action::Quiz(crate::auth::QuizAction::Study),
+            &resource,
+        ) {
+            crate::auth::Decision::Allow => {}
+            crate::auth::Decision::DenyReason(_) => {
+                return Err((StatusCode::FORBIDDEN, "Access denied".to_string()));
+            }
+        }
+    }
+
     let questions = serde_json::to_value(&quiz.questions)
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     Ok(Json(serde_json::json!({
