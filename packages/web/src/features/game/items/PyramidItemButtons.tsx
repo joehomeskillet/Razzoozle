@@ -133,6 +133,7 @@ export function PyramidItemButtons({
   const player = usePlayerStore((s) => s.player)
   const gameId = usePlayerStore((s) => s.gameId)
   const pyramidPlayerStatus = usePlayerStore((s) => s.pyramidPlayerStatus)
+  const experienceTransition = usePlayerStore((s) => s.experienceTransition)
 
   const seedIfNeeded = useItemRegistryStore((s) => s.seedIfNeeded)
   const consume = useItemRegistryStore((s) => s.consume)
@@ -157,17 +158,26 @@ export function PyramidItemButtons({
 
   const playerId = player?.id ?? "unknown"
   const phaseDisabled = !phaseOpen
+  const [showPicker, setShowPicker] = useState(false)
+  const [pendingItemId, setPendingItemId] = useState<ItemTypeId | null>(null)
+  const { t } = useTranslation()
+
 
   const handleApply = (itemId: ItemTypeId) => {
     if (!gameId) return
     if (phaseDisabled) return
 
-    // SEC-01: required on the wire — same gate as
-    // PyramidConfidenceSelector / FlowerPowerupVote. No token → no doomed
-    // emit; the inventory is also not decremented so the user can retry.
     const playerToken = localStorage.getItem(`player_token:${gameId}`)
     if (!playerToken) return
 
+    // B4: If this item requires a target, open picker instead of applying immediately
+    if (ITEM_REQUIRES_TARGET.has(itemId)) {
+      setPendingItemId(itemId)
+      setShowPicker(true)
+      return
+    }
+
+    // Skip or other items without targets: apply immediately
     const result = consume(gameId, playerId, itemId, null)
     if (!result.consumeOk) return
 
@@ -177,6 +187,34 @@ export function PyramidItemButtons({
       playerToken,
     })
   }
+
+  const handleTargetSelect = (targetTeamName: string) => {
+    if (!gameId || !pendingItemId) return
+
+    const playerToken = localStorage.getItem(`player_token:${gameId}`)
+    if (!playerToken) return
+
+    const result = consume(gameId, playerId, pendingItemId, targetTeamName)
+    if (!result.consumeOk) return
+
+    socket.emit(EVENTS.PLAYER.ITEM_APPLY, {
+      gameId,
+      itemId: pendingItemId,
+      playerToken,
+      targetTeamId: targetTeamName,
+    })
+
+    setShowPicker(false)
+    setPendingItemId(null)
+  }
+
+  // B4: Build team candidates for picker (all teams except player's own)
+  const teamCandidates: FlowerTeamView[] =
+    experienceTransition?.payload?.data?.teamSteps?.map((ts) => ({
+      name: ts.name || ts.teamId || "",
+      effects: [],
+      previousAttackerTeamId: undefined,
+    })) ?? []
 
   return (
     <div
@@ -195,6 +233,18 @@ export function PyramidItemButtons({
           onApply={handleApply}
         />
       ))}
+
+      {/* B4: PushDown target picker modal */}
+      <PyramidItemTargetPicker
+        isOpen={showPicker}
+        candidates={teamCandidates}
+        ownTeamName={pyramidPlayerStatus?.teamId ?? ""}
+        onSelect={handleTargetSelect}
+        onClose={() => {
+          setShowPicker(false)
+          setPendingItemId(null)
+        }}
+      />
     </div>
   )
 }
@@ -215,6 +265,7 @@ function useItemResultListener(
 ) {
   const { socket } = useSocket()
   const restore = useItemRegistryStore((s) => s.restore)
+  const { t } = useTranslation()
 
   useEffect(() => {
     if (!socket || !gameId || !playerId) return
@@ -226,8 +277,17 @@ function useItemResultListener(
       if (!itemId) return
 
       if (!accepted) {
-        // Server denied — rollback the optimistic decrement
+        // Server denied — rollback the optimistic decrement and show feedback
         restore(gameId, playerId, itemId)
+        const descriptor = ITEM_DESCRIPTORS.find((d) => d.id === itemId)
+        if (descriptor) {
+          toast.error(
+            t("game:pyramid.item.denied", {
+              defaultValue: `${descriptor.label} denied`,
+              item: descriptor.label,
+            }),
+          )
+        }
       }
       // Accepted case: inventory already decremented optimistically,
       // and server has now confirmed it. No action needed.
@@ -238,5 +298,5 @@ function useItemResultListener(
     return () => {
       socket.off(EVENTS.PLAYER.ITEM_RESULT, handleItemResult)
     }
-  }, [socket, gameId, playerId, restore])
+  }, [socket, gameId, playerId, restore, t])
 }
