@@ -86,6 +86,34 @@
 - grok-Lanes auf **grok-4.6** (Text+Media verifiziert); minimax/cursor/free-
   Lanes (nim/zen/ali) im Einsatz; Ledger 1116–1135 gepflegt.
 
+## 0c2. Wellen 4-6 (Vormittag 13.08) — Schlussstand main e6eee7ee2
+
+- **Gemerged+gepusht, alle Gates grün (vitest 2907 · tsc 0 · rust/gate GO ·
+  Bundle-Check ✓)**: Finale-Tension komplett W0-W2 (#1329: Engine-Primitive
+  is_final_stretch + Server-Display + finalStretch-Badges beider Szenen; 2
+  codex-Rückweisungen nötig: Compile-Falschmeldung, dann eigenmächtiger
+  HotStreak-Umbau — Original-Logik wiederhergestellt) · DS-StatusBanner-
+  Entscheid Option B (#1324 zu) · Politur-Audit-Doku (#1382 zu) ·
+  g:manager-tab-Generator (#1023 zu) · CHANGELOG §10.7 (#678 zu) ·
+  EK-Politur #1276 (zu) · Bundle-Split KOMPLETT (#924: lazy() + manualChunks
+  + PWA-Exclusion) · **DeepSea GameFailed-MVP** (or-coder-free, Trigger
+  avg<leader/10 als MVP-Konstante — Owner-Tuning offen; entsperrt
+  e2e/deep-sea-endgame) · Trench-Controller-Tests 39 Stk · Lazy/Suspense-
+  Tests 5 Stk. E2E-Regressions-Volldurchlauf gegen Twin: **1 passed (3.1m)**.
+- **agy-Day-Review über ~25 Merges**: Security/Regressionen CLEAN; 5
+  Test-Lücken-Findings — 3 davon noch offen: PyramidScene (686 LOC) ohne
+  Tests, deep-sea-endgame.spec entskippen (GameFailed jetzt da!),
+  Betriebsgrenzen-Automatisierung.
+- **Issue-Bilanz: 94 geschlossen** (Backlog 283 → ~120 real offen). Neue
+  Owner-Entscheide: #1288 (44 vs 68px), #1286 (foreground-Branch), #1245
+  (Asset-Mapping), #1076/#1073 (alte Branches mergen — Review nötig), #1021
+  (pb-20 — Vorsicht: laut AF-Kommentar beabsichtigt), Hygiene-1 #685 +
+  4 Owner-Fragen (#664/#666/#689/#690), GameFailed-Trigger-Tuning.
+- **Bergungs-Muster verfeinert**: minimax/grok committen oft nicht →
+  Patch-Bergung (worktree-diff + apply) bzw. checkout <sha> -- <datei>;
+  danach IMMER eigener Ziel-Suiten-Lauf. Free-Lane or-coder-free lieferte
+  das Rust-GameFailed-WP fehlerfrei mit GO.
+
 ## 0c. Welle 3 (Morgen 13.08, aus den SDD-Briefs)
 
 - **Gemerged + gepusht (main e5b0ca807, vitest 2854 · tsc 0)**: Star-Brand-PWA
