@@ -118,28 +118,6 @@ pub(super) async fn validate_klassen_login(
     }
 }
 
-/// Record klassen rate limit hit (for error paths).
-/// Called after validation to lock down the attempt.
-pub(super) fn record_klassen_rate_limit(
-    socket: &SocketRef,
-    client_id: &str,
-    game_id: &str,
-    student_id: Option<i64>,
-) {
-    let client_ip = client_ip_key(socket, client_id);
-    let game_rate_key = format!("{}:{}", game_id, client_ip);
-    let pin_rate_key = format!("klassen:{}:{}", game_id, client_ip);
-    let student_rate_key = if let Some(sid) = student_id {
-        format!("klassen:{}:{}", game_id, sid)
-    } else {
-        format!("klassen:{}:none", game_id)
-    };
-
-    crate::http::RATE_LIMITER.check_klassen_pin_rate(&game_rate_key, true);
-    crate::http::RATE_LIMITER.check_pin_rate(&pin_rate_key, true);
-    crate::http::RATE_LIMITER.check_student_pin_rate(&student_rate_key, true);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
