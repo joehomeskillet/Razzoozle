@@ -1,7 +1,7 @@
 # ADR 0012: Skeleton-Plugin-Script Trust-Boundary
 
 **Datum:** 2026-08-13  
-**Status:** proposed  
+**Status:** accepted (Owner 2026-08-13, Option C)  
 **Autor:** Claude Code  
 **Tags:** security, architecture, skeleton-system, plugin-system  
 
