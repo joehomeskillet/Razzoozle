@@ -86,6 +86,32 @@
 - grok-Lanes auf **grok-4.6** (Text+Media verifiziert); minimax/cursor/free-
   Lanes (nim/zen/ali) im Einsatz; Ledger 1116–1135 gepflegt.
 
+## 0c. Welle 3 (Morgen 13.08, aus den SDD-Briefs)
+
+- **Gemerged + gepusht (main e5b0ca807, vitest 2854 · tsc 0)**: Star-Brand-PWA
+  (Icons/OG aus Brand-Quellen, 3 Alt-SVGs weg, Regression-Guard; Issues
+  1157/1158) · experience-kit-Tests (Bundle-Isolation + Layer-Komposition) ·
+  probe-P07-Fix (Sky-Guard-Band gegen weissen Canvas-Top-Streifen +
+  1568×578-Regressionstest; Kern von 991/962) · ConfigMedia-Footer + Tests +
+  AF09–AF14-Audit-Doku (1016/1026) · Flower-Puppet-Rig Factory+Controller+
+  317 Zeilen Tests (971). Zwei Lane-Testfehler wurden je in einer
+  Nachfix-Runde behoben (Puppet-Akkumulations-Testlogik; ConfigMedia-
+  DOM-Annahmen).
+- **Offen aus W3**: grok Round-Start-Beat (Retry läuft) · minimax
+  DeepSea-E2E-Ausbau (Retry läuft; Lane scheitert an Shell-Escaping →
+  Regel: Write-Tool statt sed/printf) · **Bundle-Split GEPARKT** (2× API-
+  Abbruch; vite.config-Lazy-Umbau + Test-Umstellung strukturell haarig —
+  frisch aufsetzen mit Brief wp-briefs/bundle-split.md).
+- **Factory R2**: 7 neue Briefs unter scratchpad/wp-briefs-r2/
+  (finale-tension 7 WPs · ds-statusbanner · pol-audit 4 WPs ·
+  manager-tab-generator 3 WPs · asset-alternativen-Entscheidungsvorlage ·
+  2× alt-backlog-hygiene mit Schliess-/Owner-Tabellen). agents-actionfooter-
+  doku-Brief fehlt (API-Abbruch, verzichtbar).
+- **Wiederkehrendes Muster**: >5 gleichzeitige CLI-Lane-Worker auf dieser
+  Maschine → Stream-Stalls/API-Abbrüche. Betriebsgrenze: max ~4 Write-Worker
+  parallel + 1 Workflow; Retries gestaffelt; Arbeit ist beim Abbruch fast
+  immer schon committet (erst Worktree inspizieren, nie blind neu starten).
+
 Adressat: die nächste Session. Selbsttragend. Bindend zusätzlich:
 `docs/handoff/LESSONS-lanes.md` (R1–R35). Owner-Dateien nicht anfassen
 (`.claude/state/HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `docs/handoff/GROK-DONE-BOARD.md`).
