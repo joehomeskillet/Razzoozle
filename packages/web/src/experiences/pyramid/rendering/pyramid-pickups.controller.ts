@@ -63,7 +63,7 @@ export interface PyramidPickupsController {
 }
 
 /** Global texture cache for pickup assets (loaded once, reused across instances). */
-const textureCache = new Map<string, Texture | Promise<Texture>>()
+const textureCache = new Map<string, Texture | Promise<Texture | null>>()
 
 /**
  * Load HTML image from asset URL with error handling.
@@ -117,7 +117,9 @@ function loadPickupTexture(
     }
     // Promise pending — attach callback
     if (onTextureReady) {
-      cached.then(onTextureReady).catch(() => {
+      cached.then((texture) => {
+        if (texture) onTextureReady(texture)
+      }).catch(() => {
         // Silently fail — fallback will handle it
       })
     }

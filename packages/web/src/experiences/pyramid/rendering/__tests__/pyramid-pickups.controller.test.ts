@@ -43,6 +43,23 @@ const PICKUP_LABELS = [
   "pickup-icon-skip-2",
 ] as const
 
+function team(
+  teamId: string,
+  step: number,
+  rank: number,
+): PyramidTeamState {
+  return {
+    teamId,
+    name: teamId,
+    rank,
+    score: 0,
+    step,
+    delta: 0,
+    answeredCount: 0,
+    memberCount: 1,
+  }
+}
+
 function pickupSprites(container: Container) {
   return container.children.filter(
     (child) =>
@@ -88,9 +105,7 @@ describe("pyramid-pickups.controller", () => {
       random,
     })
 
-    const teamStates: PyramidTeamState[] = [
-      { teamId: "team-1", step: 0, rank: 0 },
-    ]
+    const teamStates: PyramidTeamState[] = [team("team-1", 0, 0)]
 
     controller.update({
       deltaMs: 16,
@@ -134,9 +149,7 @@ describe("pyramid-pickups.controller", () => {
     })
 
     const stepCount = 10
-    const teamStates: PyramidTeamState[] = [
-      { teamId: "team-1", step: 0, rank: 0 },
-    ]
+    const teamStates: PyramidTeamState[] = [team("team-1", 0, 0)]
 
     controller.update({
       deltaMs: 16,
@@ -166,10 +179,10 @@ describe("pyramid-pickups.controller", () => {
 
     const teamCount = 4
     const teamStates: PyramidTeamState[] = [
-      { teamId: "team-1", step: 0, rank: 0 },
-      { teamId: "team-2", step: 0, rank: 1 },
-      { teamId: "team-3", step: 0, rank: 2 },
-      { teamId: "team-4", step: 0, rank: 3 },
+      team("team-1", 0, 0),
+      team("team-2", 0, 1),
+      team("team-3", 0, 2),
+      team("team-4", 0, 3),
     ]
 
     controller.update({
@@ -200,9 +213,7 @@ describe("pyramid-pickups.controller", () => {
 
     const stepCount = 10
     const pickupStep = 2
-    const teamStates: PyramidTeamState[] = [
-      { teamId: "team-1", step: 0, rank: 0 },
-    ]
+    const teamStates: PyramidTeamState[] = [team("team-1", 0, 0)]
 
     controller.update({
       deltaMs: 16,
@@ -218,7 +229,7 @@ describe("pyramid-pickups.controller", () => {
 
     controller.update({
       deltaMs: 16,
-      teamStates: [{ teamId: "team-1", step: pickupStep, rank: 0 }],
+      teamStates: [team("team-1", pickupStep, 0)],
       stepCount,
       useBackdropStepMath: false,
     })
@@ -229,12 +240,15 @@ describe("pyramid-pickups.controller", () => {
     expect(untouched.visible).toBe(true)
     expect(untouched.alpha).toBe(1)
 
-    controller.update({
-      deltaMs: 400,
-      teamStates: [{ teamId: "team-1", step: pickupStep, rank: 0 }],
-      stepCount,
-      useBackdropStepMath: false,
-    })
+    // update() clamps deltaMs to 50ms, so 300ms pop needs several ticks.
+    for (let i = 0; i < 8; i += 1) {
+      controller.update({
+        deltaMs: 50,
+        teamStates: [team("team-1", pickupStep, 0)],
+        stepCount,
+        useBackdropStepMath: false,
+      })
+    }
 
     expect(collected.visible).toBe(false)
     expect(untouched.visible).toBe(true)
@@ -250,10 +264,10 @@ describe("pyramid-pickups.controller", () => {
 
     const stepCount = 10
     const teamStates: PyramidTeamState[] = [
-      { teamId: "team-1", step: 2, rank: 0 },
-      { teamId: "team-2", step: 0, rank: 1 },
-      { teamId: "team-3", step: 8, rank: 2 },
-      { teamId: "team-4", step: 5, rank: 3 },
+      team("team-1", 2, 0),
+      team("team-2", 0, 1),
+      team("team-3", 8, 2),
+      team("team-4", 5, 3),
     ]
 
     controller.update({
@@ -283,9 +297,7 @@ describe("pyramid-pickups.controller", () => {
       random,
     })
 
-    const teamStates: PyramidTeamState[] = [
-      { teamId: "team-1", step: 0, rank: 0 },
-    ]
+    const teamStates: PyramidTeamState[] = [team("team-1", 0, 0)]
 
     controller.update({
       deltaMs: 16,
@@ -309,9 +321,7 @@ describe("pyramid-pickups.controller", () => {
       random,
     })
 
-    const teamStates: PyramidTeamState[] = [
-      { teamId: "team-1", step: 0, rank: 0 },
-    ]
+    const teamStates: PyramidTeamState[] = [team("team-1", 0, 0)]
 
     controller.update({
       deltaMs: 16,
@@ -336,9 +346,7 @@ describe("pyramid-pickups.controller", () => {
 
     const stepCount = 10
     const teamCount = 1
-    const teamStates: PyramidTeamState[] = [
-      { teamId: "team-1", step: 0, rank: 0 },
-    ]
+    const teamStates: PyramidTeamState[] = [team("team-1", 0, 0)]
 
     controller.update({
       deltaMs: 16,
@@ -375,9 +383,7 @@ describe("pyramid-pickups.controller", () => {
       random,
     })
 
-    const teamStates: PyramidTeamState[] = [
-      { teamId: "team-1", step: 0, rank: 0 },
-    ]
+    const teamStates: PyramidTeamState[] = [team("team-1", 0, 0)]
 
     controller.update({
       deltaMs: 16,
