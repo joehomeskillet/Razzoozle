@@ -256,3 +256,8 @@ automatisch (~5 min); R32-Serverdeploy-Beweis: Container-Restart + Marker/Entry-
   (Picker+Ack/Deny). rust GO 83/83 · vitest 2972 · tsc 0. 2 Owner-Fragen aus
   dem Grant-SDD als konservative ANNAHMEN umgesetzt (Inventar-Cap 3,
   Single-Winner-Collect) — bei Bedarf tunen.
+- **3-Szenen-Twin-Verifikation (13.08 ~15:30, main 79cbba512+)**: flower-battle
+  1 passed (3.2m) · pyramid 1 passed (54s) · deep-sea 1 passed (57s) — nach 2
+  DS-Spec-Fixes (Options-Key deep_sea→deep_sea_escape; Probe-Race via
+  waitForDeepSeaSceneReady). LEHRE: E2E-Specs NIE parallel gegen den Twin —
+  geteilter Manager-Account, die Läufe stören sich (Mode-Select/Quiz-State).
