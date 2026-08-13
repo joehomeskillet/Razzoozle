@@ -8,9 +8,11 @@ use socketioxide::extract::{Data, SocketRef};
 use tracing::{info, warn};
 
 mod class_login;
+mod reconnect;
 mod request;
 
 pub(crate) use class_login::KlassenValidationResult;
+pub(crate) use reconnect::{notify_manager_ghost_removal, reindex_player_socket};
 pub(crate) use request::{free_text_name_taken, should_auto_assign_team, student_id_from_player};
 
 const INVALID_CREDENTIALS: &str = "errors:game.invalidCredentials";
@@ -408,13 +410,13 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     (game_id, manager_socket_id, player, total_players, ghost_old_socket_id)
                                 };
 
-                                {
-                                    let mut registry = registry.write().await;
-                                    if let Some(ref old_socket_id) = ghost_old_socket_id {
-                                        registry.deindex_player_socket(old_socket_id);
-                                    }
-                                    registry.index_player_socket(socket_id.clone(), game_id_ret.clone());
-                                }
+                                reindex_player_socket(
+                                    registry.clone(),
+                                    ghost_old_socket_id.as_deref(),
+                                    socket_id.clone(),
+                                    game_id_ret.clone(),
+                                )
+                                .await;
 
                                 info!(
                                     "Player joined game: gameId={}, username={}",
@@ -440,15 +442,12 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                 socket.emit(constants::game::STATUS, &wait_status).ok();
 
                                 if let Some(old_socket_id) = ghost_old_socket_id {
-                                    if let Ok(sid) = manager_socket_id.parse() {
-                                        if let Some(mgr) = io_handle.get_socket(sid) {
-                                            mgr.emit(
-                                                constants::manager::REMOVE_PLAYER,
-                                                &old_socket_id,
-                                            )
-                                            .ok();
-                                        }
-                                    }
+                                    notify_manager_ghost_removal(
+                                        io_handle.clone(),
+                                        manager_socket_id.clone(),
+                                        old_socket_id,
+                                    )
+                                    .await;
                                 }
 
                                 if let Ok(sid) = manager_socket_id.parse() {

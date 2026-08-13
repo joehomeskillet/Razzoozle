@@ -59,12 +59,6 @@ pub(super) async fn validate_klassen_login(
         .as_ref()
         .and_then(|syms| join_emoji_pin(syms));
 
-    // Validate PIN format (4 emoji symbols)
-    let _pin_format_ok = joined_pin
-        .as_ref()
-        .map(|p| crate::http::emoji_pin::is_valid_pin(p))
-        .unwrap_or(false);
-
     // Validate class_id and owner_id are present
     let (cid, oid) = match (class_id, owner_id) {
         (Some(c), Some(o)) => (c, o),
