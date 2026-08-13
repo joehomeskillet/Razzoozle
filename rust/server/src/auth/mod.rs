@@ -14,13 +14,14 @@
 //! WP-1 adds the centralized `authorize()` function implementing the Principal × Action ×
 //! Resource matrix from ADR #862.
 
+// WP-1: Foundation authorize() module; wired into Quiz/Assignment endpunkte in WP-2a/2b.
+#[cfg_attr(not(test), allow(dead_code))]
 pub mod authorize;
 #[cfg(test)]
 mod tests_authorize;
 
-// WP-1: Public API for Principal × Action × Resource authorization matrix.
-// Imported solely for re-export; will be consumed by HTTP/Socket handlers in WP-2+.
-#[allow(unused_imports)]
+// WP-1: Public API for HTTP/Socket handlers in WP-2a/2b; tested in tests_authorize.
+#[cfg_attr(not(test), allow(unused_imports))]
 pub use authorize::{
     authorize, Action, AssignmentAction, AuditAction, AuthContext, Decision, Principal, QuizAction,
     Resource, ResourceType, ResultsAction,
