@@ -22,8 +22,8 @@ for (let i = 0; i < args.length; i++) {
 if (domain === 'nav') domain = 'menu'
 
 if (!name) {
-  console.error('Usage: pnpm g:component <Name> [--domain console|question|display|player|menu]')
-  console.error('Shortcuts: pnpm g:console <Name>, pnpm g:question <Name>, pnpm g:display <Name>, pnpm g:player <Name>, pnpm g:menu <Name>')
+  console.error('Usage: pnpm g:component <Name> [--domain console|question|display|player|menu|manager-tab]')
+  console.error('Shortcuts: pnpm g:console <Name>, pnpm g:question <Name>, pnpm g:display <Name>, pnpm g:player <Name>, pnpm g:menu <Name>, pnpm g:manager-tab <Name>')
   process.exit(1)
 }
 
@@ -324,6 +324,115 @@ describe("${PascalName} (Player Client)", () => {
   })
 })
 `
+  },
+
+  "manager-tab": {
+    dir: 'packages/web/src/features/manager/components/configurations',
+    template: `import type { ReactNode } from "react"
+import { useTranslation } from "react-i18next"
+import { ActionFooterCompact } from "@razzoozle/web/components/ui"
+import type { CompactIconBarAction } from "@razzoozle/web/components/ui"
+
+export interface ${PascalName}Props {
+  title: string
+  children?: ReactNode
+}
+
+/**
+ * ${PascalName} — Manager Configuration Tab with ActionFooterCompact.
+ * Scaffolded via \`pnpm g:manager-tab ${PascalName}\`.
+ *
+ * **ActionFooterPolicy Contract (AF-Mandatory, Lead-Decision 2026-08-02):**
+ * This component renders an ActionFooterCompact footer. The footer is REQUIRED
+ * in all manager tabs for consistent UX. Register this component's \`TabDef\`
+ * manually in \`configurations/index.tsx\` (\`BUILTIN_TABS\`) with:
+ * \`\`\`
+ * actionFooter: "required",
+ * actionFooterVariant: "compact",
+ * \`\`\`
+ */
+export function ${PascalName}({ title, children }: ${PascalName}Props) {
+  const { t } = useTranslation()
+
+  const actions: CompactIconBarAction[] = [
+    {
+      key: "primary",
+      iconName: "Create",
+      intent: "primary",
+      label: t("manager:common.create", { defaultValue: "Create" }),
+      onClick: () => {
+        // TODO: Implement action handler
+      },
+    },
+  ]
+
+  return (
+    <div className="flex flex-col h-full">
+      <header className="p-4 border-b border-line">
+        <h2 className="text-lg font-semibold text-ink">{title}</h2>
+      </header>
+
+      <main className="flex-1 overflow-auto p-4">
+        {children || (
+          <p className="text-sm text-ink-subtle">
+            Content placeholder. Replace with your tab content.
+          </p>
+        )}
+      </main>
+
+      <ActionFooterCompact instanceId="${PascalName.toLowerCase()}" actions={actions} />
+    </div>
+  )
+}
+
+export default ${PascalName}
+`,
+    test: `import type { ReactNode } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it, vi } from "vitest"
+import { ${PascalName} } from "../${PascalName}"
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: { defaultValue?: string }) =>
+      options?.defaultValue ?? key,
+  }),
+}))
+
+vi.mock(
+  "@razzoozle/web/features/manager/contexts/action-footer-host-context",
+  () => ({
+    useActionFooterHostOptional: () => ({
+      target: {} as HTMLElement,
+      register: vi.fn(() => () => undefined),
+      registrationCount: 1,
+      setTarget: vi.fn(),
+      variant: "compact",
+    }),
+  }),
+)
+
+vi.mock("react-dom", async () => {
+  const actual = await vi.importActual<typeof import("react-dom")>("react-dom")
+  return {
+    ...actual,
+    createPortal: (children: ReactNode) => children,
+  }
+})
+
+describe("${PascalName} (Manager Tab)", () => {
+  it("renders title and ActionFooterCompact with placeholder action", () => {
+    const html = renderToStaticMarkup(
+      <${PascalName} title="Test Tab">Test Content</${PascalName}>
+    )
+
+    expect(html).toContain("Test Tab")
+    expect(html).toContain("Test Content")
+    expect(html).toContain("ActionFooterCompact")
+    expect(html).toContain("Create")
+  })
+})
+`
   }
 }
 
@@ -356,4 +465,3 @@ try {
 } catch (e) {
   console.warn(`\x1b[33m⚠ Self-Healing AST loop warning:\x1b[0m ${e.message}`)
 }
-

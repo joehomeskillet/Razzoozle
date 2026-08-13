@@ -37,6 +37,7 @@
     "g:display": "node scripts/generate-component.mjs --domain display",
     "g:player": "node scripts/generate-component.mjs --domain player",
     "g:menu": "node scripts/generate-component.mjs --domain menu",
+    "g:manager-tab": "node scripts/generate-component.mjs --domain manager-tab",
     "check-version": "node scripts/check-version.mjs",
     "check-confetti-imports": "node scripts/check-confetti-imports.mjs"
   },
