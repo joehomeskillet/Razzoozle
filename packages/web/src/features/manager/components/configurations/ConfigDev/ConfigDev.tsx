@@ -3,10 +3,12 @@ import { SectionCard } from "@razzoozle/web/features/manager/components/console"
 import AnimatedCssEditor from "@razzoozle/web/features/manager/components/configurations/AnimatedCssEditor"
 import ConfigSkeleton from "@razzoozle/web/features/manager/components/configurations/ConfigSkeleton"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
+import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { Info, Sparkles } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
+import toast from "react-hot-toast"
 
 import { ApiExplorerCard } from "./ApiExplorerCard"
 import { LogsCard } from "./LogsCard"
@@ -57,7 +59,24 @@ const ConfigDev = () => {
     }
     setTheme(next)
     socket.emit(EVENTS.MANAGER.SET_THEME, next)
+    toast.success(t("manager:common.saved"))
   }
+
+  const resetAnimatedCss = () => {
+    setAnimatedCss("")
+    const next = {
+      ...theme,
+      backgrounds: { ...theme.backgrounds, animatedCss: "" },
+    }
+    setTheme(next)
+    socket.emit(EVENTS.MANAGER.SET_THEME, next)
+    toast.success(t("manager:common.reset"))
+  }
+
+  const isDirty = useMemo(
+    () => animatedCss !== (theme.backgrounds.animatedCss ?? ""),
+    [animatedCss, theme.backgrounds.animatedCss],
+  )
 
   return (
     <>
@@ -77,7 +96,7 @@ const ConfigDev = () => {
         />
       </div>
 
-      <div className="space-y-6">
+      <div className="space-y-6 pb-20">
         {/* ── Debug & Diagnose ─────────────────────────────────────────
             ObservabilityCard: live games, displays, health, metrics.
             Metrics (perf) live inside this card — no separate perf card. */}
@@ -113,17 +132,48 @@ const ConfigDev = () => {
             and are marked with the danger-zone border there. */}
         <div className="space-y-3">
           <GroupHeader>{t("dev.section.theme")}</GroupHeader>
-          {/* ConfigSkeleton is prop-less and brings its own SectionCards. */}
+          {/* ConfigSkeleton is prop-les and brings its own SectionCards. */}
           <ConfigSkeleton />
           <SectionCard
             icon={<Sparkles className="size-5" />}
             title={t("dev.animatedCss.title")}
             description={t("dev.animatedCss.description")}
           >
-            <AnimatedCssEditor value={animatedCss} onChange={saveAnimatedCss} />
+            <AnimatedCssEditor
+              value={animatedCss}
+              onChange={setAnimatedCss}
+            />
           </SectionCard>
         </div>
       </div>
+
+      <ActionFooterCompact
+        instanceId="dev"
+        actions={[
+          {
+            key: "dev-reset",
+            iconName: "Reset",
+            intent: "secondary",
+            testId: "dev-reset-btn",
+            label: t("manager:achievementsConfig.reset"),
+            onClick: resetAnimatedCss,
+          },
+          {
+            key: "dev-save",
+            iconName: "Save",
+            intent: "primary",
+            testId: "dev-save-btn",
+            label: t("manager:achievementsConfig.save"),
+            onClick: () => saveAnimatedCss(animatedCss),
+            disabled: !isDirty,
+            disabledReason: !isDirty
+              ? t("manager:achievementsConfig.saved", {
+                  defaultValue: "Saved",
+                })
+              : undefined,
+          },
+        ]}
+      />
     </>
   )
 }
