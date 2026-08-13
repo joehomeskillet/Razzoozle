@@ -37,7 +37,6 @@ import {
 } from "./attachPyramidPixiApplication"
 import type { PyramidSceneSnapshot as PyramidSceneInternalSnapshot } from "./rendering/PyramidScene"
 import { PyramidPresenterHud } from "./PyramidPresenterHud"
-import { PyramidItemButtons } from "@razzoozle/web/features/game/items/PyramidItemButtons"
 
 export interface PyramidDisplayProps {
   data: ExperienceTransition
@@ -246,24 +245,6 @@ export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
           stepCount={stepCount}
           isFinalStretch={isFinalStretch}
         />
-
-        {/* Item buttons (WP p0-add-items-skeleton). The kit itself lives in
-            packages/web/src/features/game/items/; this is purely a mount
-            point that pipes `data.phase` through and pins the cluster
-            bottom-centre inside the safe-zone. The component reads
-            pyramidPlayerStatus itself and renders nothing when the
-            player is not in a Pyramid game. */}
-        <div
-          data-testid="pyramid-item-buttons-slot"
-          className="pointer-events-auto absolute z-20"
-          style={{
-            bottom: "var(--experience-safe-bottom-pad, 0.75rem)",
-            left: "50%",
-            transform: "translateX(-50%)",
-          }}
-        >
-          <PyramidItemButtons phase={data.phase} />
-        </div>
       </div>
     </div>
   )

@@ -50,6 +50,12 @@ const PyramidPlayerStatus = lazy(() =>
   })),
 )
 
+const PyramidItemButtons = lazy(() =>
+  import("@razzoozle/web/features/game/items/PyramidItemButtons").then((m) => ({
+    default: m.PyramidItemButtons,
+  })),
+)
+
 const FLOWER_TEAM_VIEWS: FlowerTeamView[] = ["red", "blue", "green", "yellow"].map(
   (name) => ({
     name,
@@ -370,6 +376,15 @@ export const PlayerGamePage = () => {
             playerStatus={pyramidPlayerStatus}
             maxStep={pyramidStepCount ?? 10}
           />
+        </Suspense>
+      )}
+      {/* Pyramid item buttons (WP pyr-b-items-1, B1): Mount on player-route
+          when in a Pyramid game during SELECT_ANSWER phase. The component reads
+          pyramidPlayerStatus and phase internally and disables itself if conditions
+          aren't met. */}
+      {pyramidPlayerStatus && status.name === STATUS.SELECT_ANSWER && (
+        <Suspense fallback={null}>
+          <PyramidItemButtons phase={experienceTransition?.phase ?? ""} />
         </Suspense>
       )}
       {deepSeaPlayerStatus && (
