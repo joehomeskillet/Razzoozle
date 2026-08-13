@@ -1,0 +1,156 @@
+/**
+ * Minimal DOM shim for React tests in Node environment (vitest).
+ *
+ * Provides stub implementations of DOM interfaces (Element, Document, Window)
+ * required for createRoot() and component mounting without jsdom. Pattern from
+ * DeepSeaDisplay.test.tsx, ExperienceCanvasErrorBoundary.test.tsx, and
+ * GardenBattleCanvasHost.test.tsx — shared for cross-experience test reuse.
+ *
+ * Usage:
+ *   import { createDomDocument } from '@/experiences/shared/test-utils/dom-shim'
+ *   const doc = createDomDocument()
+ *   vi.stubGlobal('document', doc)
+ *   vi.stubGlobal('window', doc.defaultView)
+ */
+
+import { vi } from "vitest"
+
+export type DomElement = {
+  nodeType: number
+  nodeName: string
+  tagName: string
+  parentNode: DomElement | null
+  ownerDocument: DomDocument
+  children: unknown[]
+  className: string
+  style: { setProperty: () => void; getPropertyValue: () => string }
+  appendChild: (child: unknown) => unknown
+  removeChild: (child: unknown) => unknown
+  addEventListener: (event: string, listener: () => void) => void
+  removeEventListener: (event: string, listener: () => void) => void
+  setAttribute: (name: string, value: string) => void
+  getAttribute: (name: string) => string | null
+  removeAttribute: (name: string) => void
+  hasAttribute: (name: string) => boolean
+  remove: () => void
+}
+
+export type DomDocument = {
+  visibilityState: string
+  activeElement: DomElement | null
+  body: DomElement
+  defaultView: DomWindow
+  createElement: (tag: string) => DomElement
+  addEventListener: (event: string, listener: () => void) => void
+  removeEventListener: (event: string, listener: () => void) => void
+}
+
+export type DomWindow = {
+  document: DomDocument
+  HTMLIFrameElement: new () => object
+  addEventListener: (event: string, listener: () => void) => void
+  removeEventListener: (event: string, listener: () => void) => void
+}
+
+/**
+ * Create a minimal DOM document with stubbed globals (window, document, element classes).
+ * Returns the document; caller must via vi.stubGlobal to activate it.
+ */
+export function createDomDocument(): DomDocument {
+  const win: DomWindow = {
+    document: null as unknown as DomDocument,
+    HTMLIFrameElement: class HTMLIFrameElement {
+      readonly tagName = "IFRAME"
+    },
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }
+  const doc: DomDocument = {
+    visibilityState: "visible",
+    activeElement: null,
+    body: null as unknown as DomElement,
+    defaultView: win,
+    createElement: (tag: string) => createDomElement(tag, doc),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }
+  win.document = doc
+  doc.body = createDomElement("body", doc)
+  return doc
+}
+
+/**
+ * Create a single DOM element with attribute map and parent-child tracking.
+ * Part of the createDomDocument() tree; not called directly in tests.
+ */
+export function createDomElement(tag: string, ownerDocument: DomDocument): DomElement {
+  const children: unknown[] = []
+  const attributes = new Map<string, string>()
+  const element: DomElement = {
+    nodeType: 1,
+    nodeName: tag.toUpperCase(),
+    tagName: tag.toUpperCase(),
+    parentNode: null,
+    ownerDocument,
+    children,
+    className: "",
+    style: { setProperty: () => {}, getPropertyValue: () => "" },
+    appendChild(child: unknown) {
+      if (
+        child &&
+        typeof child === "object" &&
+        "parentNode" in child &&
+        typeof child.parentNode !== "undefined"
+      ) {
+        ;(child as DomElement).parentNode = element
+      }
+      children.push(child)
+      return child
+    },
+    removeChild(child: unknown) {
+      const index = children.indexOf(child)
+      if (index >= 0) {
+        children.splice(index, 1)
+        if (child && typeof child === "object" && "parentNode" in child) {
+          ;(child as DomElement).parentNode = null
+        }
+      }
+      return child
+    },
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    setAttribute(name: string, value: string) {
+      attributes.set(name, value)
+    },
+    getAttribute(name: string) {
+      return attributes.get(name) ?? null
+    },
+    removeAttribute(name: string) {
+      attributes.delete(name)
+    },
+    hasAttribute(name: string) {
+      return attributes.has(name)
+    },
+    remove() {
+      const parent = element.parentNode as DomElement | null
+      parent?.removeChild(element)
+    },
+  }
+  return element
+}
+
+/**
+ * Flush React's act queue with a secondary empty settle tick.
+ * Used in mounted tests (createRoot) to wait for state updates and effects.
+ */
+export async function flushAct(run?: () => void | Promise<void>): Promise<void> {
+  const { act } = await import("react")
+  await act(async () => {
+    await run?.()
+  })
+  await act(async () => {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0)
+    })
+  })
+}
