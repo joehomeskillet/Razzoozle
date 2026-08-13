@@ -7,6 +7,7 @@ mod quizz;
 mod results;
 mod submissions;
 mod theme;
+pub mod types;
 pub mod user_ai;
 pub mod users;
 

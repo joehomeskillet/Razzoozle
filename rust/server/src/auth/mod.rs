@@ -10,6 +10,18 @@
 //! WP-0 extends `resolve_session_user` to accept `Authorization: Bearer <token>`
 //! **or** `X-Manager-Token` — both resolve via the same `session_user` lookup.
 //! Bearer is checked first; `X-Manager-Token` is the fallback.
+//!
+//! WP-1 adds the centralized `authorize()` function implementing the Principal × Action ×
+//! Resource matrix from ADR #862.
+//!
+//! WP-2b integrates authorize() into quiz.study endpoint (ADR §4.1).
+
+pub mod authorize;
+#[cfg(test)]
+mod tests_authorize;
+
+#[allow(unused_imports)]
+pub use authorize::{authorize, Action, AuthContext, Decision, QuizAction, Resource, ResourceType};
 
 use axum::http::HeaderMap;
 
