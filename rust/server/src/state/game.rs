@@ -10,7 +10,7 @@ use razzoozle_protocol::player::{ItemTypeId, Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
 use razzoozle_protocol::status::{GameStatus, RoundRecapAward, ShowResultData, Status};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicI32;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -55,6 +55,52 @@ impl PlayerItemInventory {
         }
         *count -= 1;
         true
+    }
+}
+
+/// Server-local persistent state for one PyramidClimb pickup slot (position + respawn generation).
+/// Always exactly 3 entries, one per slot. Part of the new persistent Pyramid state added in
+/// Collect-Grant Phase 2 (pyr-collect-grant.md).
+///
+/// Single-Winner model: granted_team_ids tracks which teams have already collected this generation.
+/// Once a team reaches the step and collects, it can't collect again until respawn happens
+/// (spawn_seq increments).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PyramidSpawnState {
+    /// Stable slot identity (0..3), constant across respawns.
+    pub slot_index: i32,
+    /// Current spawn position: Terrace 1..=8 (never 0 = start, never 9 = temple).
+    pub step: i32,
+    /// Fixed per slot_index — never re-rolled on respawn (deterministic item economy).
+    pub item_id: ItemTypeId,
+    /// Increments on every collect+respawn. The idempotency/generation key:
+    /// a (team_id, slot_index, spawn_seq) triple can grant at most once (R-2).
+    pub spawn_seq: u32,
+    /// Single-Winner: team IDs that have collected this generation. Empty after respawn.
+    pub granted_team_ids: HashSet<String>,
+}
+
+impl PyramidSpawnState {
+    /// Initial spawn position for a given slot (§4.1 of SDD).
+    fn initial_position(slot_index: i32) -> (i32, ItemTypeId) {
+        match slot_index {
+            0 => (2, ItemTypeId::Skip),
+            1 => (5, ItemTypeId::PushDown),
+            2 => (8, ItemTypeId::PushDown),
+            _ => panic!("Invalid slot_index: {}", slot_index),
+        }
+    }
+
+    /// Create initial spawn state for a slot.
+    pub fn new(slot_index: i32) -> Self {
+        let (step, item_id) = Self::initial_position(slot_index);
+        Self {
+            slot_index,
+            step,
+            item_id,
+            spawn_seq: 0,
+            granted_team_ids: HashSet::new(),
+        }
     }
 }
 
@@ -238,6 +284,9 @@ pub struct Game {
     pub pyramid_skipped_question_by_player: HashMap<String, usize>,
     /// Persistent team knockback measured in rendered Pyramid steps.
     pub pyramid_push_down_steps: HashMap<String, i32>,
+    /// PyramidClimb item spawn states (persistent, per-game). Always exactly 3 slots.
+    /// Respawn algorithm and grant evaluation live in socket/manager/game_flow/pyramid_items.rs.
+    pub pyramid_item_spawns: [PyramidSpawnState; 3],
 }
 
 impl Game {
@@ -342,6 +391,11 @@ impl Game {
             player_item_inventories: HashMap::new(),
             pyramid_skipped_question_by_player: HashMap::new(),
             pyramid_push_down_steps: HashMap::new(),
+            pyramid_item_spawns: [
+                PyramidSpawnState::new(0),
+                PyramidSpawnState::new(1),
+                PyramidSpawnState::new(2),
+            ],
         }
     }
 
@@ -675,5 +729,34 @@ mod tests {
             empty_quiz("SeedB"),
         );
         assert_ne!(game_a.flower_battle_seed, game_b.flower_battle_seed);
+    }
+
+    /// W1-A — Initial pyramid item spawns are deterministically positioned at slots 0/1/2.
+    #[test]
+    fn pyramid_item_spawns_initialized_correctly() {
+        let game = Game::new(
+            "game-pyramid-1".to_string(),
+            "INV1".to_string(),
+            "mgr".to_string(),
+            "quiz".to_string(),
+            empty_quiz("Pyramid"),
+        );
+        assert_eq!(game.pyramid_item_spawns[0].slot_index, 0);
+        assert_eq!(game.pyramid_item_spawns[0].step, 2);
+        assert_eq!(game.pyramid_item_spawns[0].item_id, ItemTypeId::Skip);
+        assert_eq!(game.pyramid_item_spawns[0].spawn_seq, 0);
+        assert!(game.pyramid_item_spawns[0].granted_team_ids.is_empty());
+
+        assert_eq!(game.pyramid_item_spawns[1].slot_index, 1);
+        assert_eq!(game.pyramid_item_spawns[1].step, 5);
+        assert_eq!(game.pyramid_item_spawns[1].item_id, ItemTypeId::PushDown);
+        assert_eq!(game.pyramid_item_spawns[1].spawn_seq, 0);
+        assert!(game.pyramid_item_spawns[1].granted_team_ids.is_empty());
+
+        assert_eq!(game.pyramid_item_spawns[2].slot_index, 2);
+        assert_eq!(game.pyramid_item_spawns[2].step, 8);
+        assert_eq!(game.pyramid_item_spawns[2].item_id, ItemTypeId::PushDown);
+        assert_eq!(game.pyramid_item_spawns[2].spawn_seq, 0);
+        assert!(game.pyramid_item_spawns[2].granted_team_ids.is_empty());
     }
 }
