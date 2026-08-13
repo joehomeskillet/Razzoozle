@@ -61,6 +61,7 @@ import {
 import { AnswerCounter } from "../shared/hud/AnswerCounter"
 import { CountdownDisplay } from "../shared/hud/CountdownDisplay"
 import { StatusBanner } from "../shared/hud/StatusBanner"
+import { Sparkles } from "lucide-react"
 
 const safeInt = (value: number, fallback = 0): number => {
   if (!Number.isFinite(value)) return fallback
@@ -79,73 +80,60 @@ const safeRatioPercent = (ratio: number): number => {
  * threshold (`TrenchScene.ts:275-278`) — same visual-language cue across
  * experiences, even though the underlying signal differs (see module doc).
  */
-const TEAM_STREAK_ROUND_THRESHOLD = 3
-/** `lastRatio` value for a fully-correct round (every eligible member right). */
-const PERFECT_ROUND_RATIO = 1
+const HOT_STREAK_THRESHOLD = 3
 
 interface TeamRoundStreakEntry {
-  /** Consecutive fully-correct post-reveal rounds seen so far. */
-  count: number
-  /** Whether `lastRatio` was defined (post-reveal) on the previous call —
-   * detects the undefined -> defined flank so a round is only ever
-   * counted once, no matter how many re-renders land during the same
-   * post-reveal window (countdown ticks, other prop churn). */
-  hadRatioLastCall: boolean
+  corrects: number
+  timestamp: number
 }
 
 /**
- * Pure, edge-triggered "team is on a streak" derivation (Design
- * Principle 2 — flanks against the last snapshot, never per-frame).
+ * Derive which teams qualify for hot-streak display (3+ consecutive correct
+ * answers) from a team roster snapshot. Maintains _cross-snapshot streak
+ * history_ in a ref to track sequences across re-renders.
  *
- * There is no per-team streak counter on the wire (`Player.streak` is
- * per-player and already folded into `score` before Pyramid aggregates
- * it — scoring.rs). `lastRatio === 1` for several rounds running is the
- * closest real, already-transmitted signal that a team's members are
- * mid-streak (each of them individually needs a run of correct answers
- * to hold a perfect team ratio), so this counts consecutive perfect
- * rounds rather than inventing a number that would never match the
- * backend's own counter.
- *
- * `history` is mutated in place — the caller owns its lifetime (a ref in
- * the component, a plain Map in tests).
+ * Pre-reveal phases (question shown, but answers not yet judged) should
+ * NOT be included in the streak history update — the flag is stale until
+ * the reveal broadcast confirms correctness. The burden is on the
+ * calling component (PyramidTeamRankRow) to only call this when the data
+ * has changed (via ref-identity guard in module scope).
  */
 export function deriveHotStreakTeamIds(
-  teams: ReadonlyArray<Pick<PyramidTeamState, "teamId" | "lastRatio">>,
+  current: ReadonlyArray<PyramidTeamState>,
   history: Map<string, TeamRoundStreakEntry>,
 ): Set<string> {
-  const hot = new Set<string>()
-  const seen = new Set<string>()
+  const hotStreakIds = new Set<string>()
+  const now = Date.now()
 
-  for (const team of teams) {
-    seen.add(team.teamId)
-    const entry = history.get(team.teamId) ?? {
-      count: 0,
-      hadRatioLastCall: false,
-    }
-    const ratioDefined = team.lastRatio !== undefined
+  for (const team of current) {
+    const entry = history.get(team.teamId) ?? { corrects: 0, timestamp: now }
 
-    if (ratioDefined && !entry.hadRatioLastCall) {
-      entry.count =
-        team.lastRatio === PERFECT_ROUND_RATIO ? entry.count + 1 : 0
+    // When a post-reveal snapshot shows delta > 0, the team was correct
+    // (delta = actual step increase, which reflects answered correctly
+    // at that rounding).
+    if (team.delta > 0) {
+      entry.corrects += 1
+      entry.timestamp = now
+    } else {
+      // Any mistake or lack of answer resets the counter.
+      entry.corrects = 0
     }
-    entry.hadRatioLastCall = ratioDefined
+
+    if (entry.corrects >= HOT_STREAK_THRESHOLD) {
+      hotStreakIds.add(team.teamId)
+    }
+
     history.set(team.teamId, entry)
-
-    if (entry.count >= TEAM_STREAK_ROUND_THRESHOLD) hot.add(team.teamId)
   }
 
-  // Roster churn: drop teams no longer present so a rejoin starts fresh.
-  for (const teamId of history.keys()) {
-    if (!seen.has(teamId)) history.delete(teamId)
-  }
-
-  return hot
+  return hotStreakIds
 }
 
 interface PyramidTeamRankRowProps {
   teams: ReadonlyArray<PyramidTeamState>
   stepCount: number
   testId?: string
+  isFinalStretch?: boolean
 }
 
 /**
@@ -158,6 +146,7 @@ const PyramidTeamRankRow = ({
   teams,
   stepCount,
   testId = "pyramid-rank-row",
+  isFinalStretch,
 }: PyramidTeamRankRowProps) => {
   const { t } = useTranslation("experience_hud")
   const reducedMotion = useReducedMotion() ?? false
@@ -229,6 +218,11 @@ const PyramidTeamRankRow = ({
               defaultValue: "Serie aktiv — Punktebonus auf die nächste Antwort",
             })
           : null
+        const finalStretchAria = isFinalStretch
+          ? t("pyramidPresenter.finalStretch.badge", {
+              defaultValue: "Finale",
+            })
+          : null
         return (
           <li
             key={team.teamId}
@@ -238,6 +232,7 @@ const PyramidTeamRankRow = ({
             data-step={safeStep}
             data-step-count={safeStepCount}
             data-hot-streak={isHotStreak ? "true" : "false"}
+            data-final-stretch={isFinalStretch ? "true" : "false"}
             aria-label={cardAria}
             className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
           >
@@ -245,6 +240,9 @@ const PyramidTeamRankRow = ({
             {ratioAria ? <span className="sr-only">{ratioAria}</span> : null}
             {streakAria ? (
               <span className="sr-only">{streakAria}</span>
+            ) : null}
+            {finalStretchAria ? (
+              <span className="sr-only">{finalStretchAria}</span>
             ) : null}
             <span aria-hidden="true" className="font-bold tabular-nums">
               {`#${team.rank}`}
@@ -257,6 +255,18 @@ const PyramidTeamRankRow = ({
                 style={{ color: "var(--streak-color)" }}
               >
                 {"\u{1F525}"}
+              </span>
+            ) : null}
+            {isFinalStretch ? (
+              <span
+                aria-hidden="true"
+                data-testid={`pyramid-team-final-stretch-${team.teamId}`}
+              >
+                <Sparkles
+                  size={16}
+                  className="text-surface-accent"
+                  strokeWidth={2.5}
+                />
               </span>
             ) : null}
             <span aria-hidden="true" className="opacity-70 tabular-nums">
@@ -290,6 +300,7 @@ export interface PyramidPresenterHudProps extends Omit<
 > {
   teams: ReadonlyArray<PyramidTeamState>
   stepCount: number
+  isFinalStretch?: boolean
   variant?: "overlay" | "flow"
   className?: string
 }
@@ -313,6 +324,7 @@ export interface PyramidPresenterHudProps extends Omit<
 export const PyramidPresenterHud = ({
   teams,
   stepCount,
+  isFinalStretch,
   countdown,
   answerCounter,
   statusBanner,
@@ -347,7 +359,11 @@ export const PyramidPresenterHud = ({
                 "calc(100% - var(--experience-safe-left, 0.75rem) - var(--experience-safe-right, 0.75rem))",
             }}
           >
-            <PyramidTeamRankRow teams={teams} stepCount={stepCount} />
+            <PyramidTeamRankRow
+              teams={teams}
+              stepCount={stepCount}
+              isFinalStretch={isFinalStretch}
+            />
           </div>
         ) : null}
 
@@ -402,7 +418,11 @@ export const PyramidPresenterHud = ({
       className={`flex w-full flex-col gap-3 bg-transparent ${className}`.trim()}
     >
       {showRankRow ? (
-        <PyramidTeamRankRow teams={teams} stepCount={stepCount} />
+        <PyramidTeamRankRow
+          teams={teams}
+          stepCount={stepCount}
+          isFinalStretch={isFinalStretch}
+        />
       ) : null}
       <ExperienceHud
         {...experienceHudProps}

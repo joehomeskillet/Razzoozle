@@ -145,6 +145,7 @@ const attachPyramid: ExperienceAttachFn<
 export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
   const teamSteps: PyramidTeamState[] = data.payload?.data?.teamSteps ?? []
   const stepCount: number = data.payload?.data?.stepCount ?? 0
+  const isFinalStretch: boolean = data.payload?.data?.isFinalStretch ?? false
   const background: PyramidBackground =
     data.payload?.data?.background ?? DEFAULT_PYRAMID_BACKGROUND
 
@@ -243,6 +244,7 @@ export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
           variant="overlay"
           teams={teamSteps}
           stepCount={stepCount}
+          isFinalStretch={isFinalStretch}
         />
 
         {/* Item buttons (WP p0-add-items-skeleton). The kit itself lives in

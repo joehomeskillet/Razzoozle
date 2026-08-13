@@ -116,6 +116,40 @@ describe("DeepSeaPresenterHud", () => {
     expect(html).toContain("50%")
   })
 
+  // final-stretch badge (WP w5-tension-w2): Sparkles badge when isFinalStretch=true.
+  describe("final-stretch badge (WP w5-tension-w2)", () => {
+    it("renders final-stretch badge when isFinalStretch=true", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud players={mockPlayers} isFinalStretch={true} />,
+      )
+      expect(html).toContain('data-final-stretch="true"')
+      expect(html).toContain('data-testid="deep-sea-fish-final-stretch-')
+    })
+
+    it("does not render final-stretch badge when isFinalStretch=false", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud players={mockPlayers} isFinalStretch={false} />,
+      )
+      expect(html).toContain('data-final-stretch="false"')
+      expect(html).not.toContain('data-testid="deep-sea-fish-final-stretch-')
+    })
+
+    it("does not render final-stretch badge when isFinalStretch is undefined", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud players={mockPlayers} />,
+      )
+      expect(html).toContain('data-final-stretch="false"')
+      expect(html).not.toContain('data-testid="deep-sea-fish-final-stretch-')
+    })
+
+    it("never renders for the content-guard/empty-players fixtures", () => {
+      const html = renderToStaticMarkup(
+        <DeepSeaPresenterHud players={[]} isFinalStretch={true} />,
+      )
+      expect(html).not.toContain('data-testid="deep-sea-fish-final-stretch-')
+    })
+  })
+
   // hideRankPills: suppress DOM rank pills (Pixi HUD shows them instead).
   describe("hideRankPills prop (WP-1 RUNDE 4)", () => {
     it("hides rank row when hideRankPills={true}", () => {

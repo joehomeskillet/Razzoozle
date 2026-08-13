@@ -384,7 +384,49 @@ describe("PyramidPresenterHud — hot-streak badge (WP pyrmech-1)", () => {
     )
     expect(html).not.toContain("data-testid=\"pyramid-team-streak-")
   })
+
 })
+describe("PyramidPresenterHud — final-stretch badge (WP w5-tension-w2)", () => {
+  it("renders final-stretch badge when isFinalStretch=true", () => {
+    const html = renderToStaticMarkup(
+      <PyramidPresenterHud
+        teams={baseTeams}
+        stepCount={9}
+        isFinalStretch={true}
+      />,
+    )
+    expect(html).toContain('data-final-stretch="true"')
+    expect(html).toContain('data-testid="pyramid-team-final-stretch-')
+  })
+
+  it("does not render final-stretch badge when isFinalStretch=false", () => {
+    const html = renderToStaticMarkup(
+      <PyramidPresenterHud
+        teams={baseTeams}
+        stepCount={9}
+        isFinalStretch={false}
+      />,
+    )
+    expect(html).toContain('data-final-stretch="false"')
+    expect(html).not.toContain('data-testid="pyramid-team-final-stretch-')
+  })
+
+  it("does not render final-stretch badge when isFinalStretch is undefined", () => {
+    const html = renderToStaticMarkup(
+      <PyramidPresenterHud teams={baseTeams} stepCount={9} />,
+    )
+    expect(html).toContain('data-final-stretch="false"')
+    expect(html).not.toContain('data-testid="pyramid-team-final-stretch-')
+  })
+
+  it("never renders for the content-guard/empty-teams fixtures", () => {
+    const html = renderToStaticMarkup(
+      <PyramidPresenterHud teams={[]} stepCount={9} isFinalStretch={true} />,
+    )
+    expect(html).not.toContain('data-testid="pyramid-team-final-stretch-')
+  })
+})
+
 
 describe("deriveHotStreakTeamIds — pure edge-triggered derivation", () => {
   const teamAt = (
@@ -562,6 +604,9 @@ describe("PyramidPresenterHud — i18n key pinning (de locale)", () => {
           ratioAria?: string
           streakAria?: string
         }
+        finalStretch?: {
+          badge?: string
+        }
       }
     }
     expect(deLocale.pyramidPresenter).toBeDefined()
@@ -577,6 +622,9 @@ describe("PyramidPresenterHud — i18n key pinning (de locale)", () => {
     ).toBeDefined()
     expect(
       deLocale.pyramidPresenter?.teamCard?.streakAria,
+    ).toBeDefined()
+    expect(
+      deLocale.pyramidPresenter?.finalStretch?.badge,
     ).toBeDefined()
   })
 })

@@ -95,6 +95,7 @@ const attachTrench: ExperienceAttachFn<
 
 export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
   const players: DeepSeaPlayerState[] = data.payload?.data?.players ?? []
+  const isFinalStretch: boolean = data.payload?.data?.isFinalStretch ?? false
   const background: DeepSeaBackground =
     data.payload?.data?.background ?? DEFAULT_DEEP_SEA_BACKGROUND
 

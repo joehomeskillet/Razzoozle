@@ -18,6 +18,7 @@
  *   with forbidden question/answer/player keys removed via `Omit`.
  */
 import { useTranslation } from "react-i18next"
+import { Sparkles } from "lucide-react"
 
 import type { DeepSeaPlayerState } from "@razzoozle/common/types/game/experience"
 
@@ -74,6 +75,7 @@ const COMPACT_CHIP = `${CHIP_BASE} bg-secondary/70 px-1.5 py-px text-[0.6875rem]
 interface TrenchSeaFishRankRowProps {
   players: ReadonlyArray<DeepSeaPlayerState>
   testId?: string
+  isFinalStretch?: boolean
 }
 
 /**
@@ -85,6 +87,7 @@ interface TrenchSeaFishRankRowProps {
 const TrenchSeaFishRankRow = ({
   players,
   testId = "deep-sea-rank-row",
+  isFinalStretch,
 }: TrenchSeaFishRankRowProps) => {
   const { t } = useTranslation("experience_hud")
 
@@ -122,6 +125,11 @@ const TrenchSeaFishRankRow = ({
         const safeScore = safeInt(player.score)
         const safeProgress = safeInt(player.progress * 100)
         const cardAria = cardAriaFor(player)
+        const finalStretchAria = isFinalStretch
+          ? t("deepSeaPresenter.finalStretch.badge", {
+              defaultValue: "Finale",
+            })
+          : null
         return (
           <li
             key={player.playerId}
@@ -131,10 +139,14 @@ const TrenchSeaFishRankRow = ({
             data-rank={safeRank}
             data-score={safeScore}
             data-progress={safeProgress}
+            data-final-stretch={isFinalStretch ? "true" : "false"}
             aria-label={cardAria}
             className={DETAILED_CHIP}
           >
             <span className="sr-only">{cardAria}</span>
+            {finalStretchAria ? (
+              <span className="sr-only">{finalStretchAria}</span>
+            ) : null}
             <span aria-hidden="true" className="font-bold tabular-nums">
               {`#${safeRank}`}
             </span>
@@ -142,6 +154,18 @@ const TrenchSeaFishRankRow = ({
               {safeScore}
             </span>
             <span aria-hidden="true">{player.name}</span>
+            {isFinalStretch ? (
+              <span
+                aria-hidden="true"
+                data-testid={`deep-sea-fish-final-stretch-${player.playerId}`}
+              >
+                <Sparkles
+                  size={16}
+                  className="text-surface-accent"
+                  strokeWidth={2.5}
+                />
+              </span>
+            ) : null}
             <span aria-hidden="true" className="opacity-70 tabular-nums">
               {`${safeProgress}%`}
             </span>
@@ -161,6 +185,7 @@ const TrenchSeaFishRankRow = ({
             data-rank={safeRank}
             data-score={safeInt(player.score)}
             data-progress={safeInt(player.progress * 100)}
+            data-final-stretch={isFinalStretch ? "true" : "false"}
             aria-label={cardAria}
             className={COMPACT_CHIP}
           >
@@ -220,6 +245,7 @@ export interface DeepSeaPresenterHudProps extends Omit<
   | "playerData"
 > {
   players: ReadonlyArray<DeepSeaPlayerState>
+  isFinalStretch?: boolean
   variant?: "overlay" | "flow"
   className?: string
   /** Hide the DOM rank pills (TrenchSeaFishRankRow). Pixi HUD chips remain visible. */
@@ -244,6 +270,7 @@ export interface DeepSeaPresenterHudProps extends Omit<
  */
 export const DeepSeaPresenterHud = ({
   players,
+  isFinalStretch,
   countdown,
   answerCounter,
   statusBanner,
@@ -282,7 +309,10 @@ export const DeepSeaPresenterHud = ({
                 "min(46rem, calc(100% - var(--experience-safe-left, 0.75rem) - var(--experience-safe-right, 0.75rem)))",
             }}
           >
-            <TrenchSeaFishRankRow players={players} />
+            <TrenchSeaFishRankRow
+              players={players}
+              isFinalStretch={isFinalStretch}
+            />
           </div>
         ) : null}
 
@@ -337,7 +367,10 @@ export const DeepSeaPresenterHud = ({
       className={`flex w-full flex-col gap-3 bg-transparent ${className}`.trim()}
     >
       {showRankRow ? (
-        <TrenchSeaFishRankRow players={players} />
+        <TrenchSeaFishRankRow
+          players={players}
+          isFinalStretch={isFinalStretch}
+        />
       ) : null}
       <ExperienceHud
         {...experienceHudProps}
