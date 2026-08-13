@@ -261,3 +261,13 @@ automatisch (~5 min); R32-Serverdeploy-Beweis: Container-Restart + Marker/Entry-
   DS-Spec-Fixes (Options-Key deep_sea→deep_sea_escape; Probe-Race via
   waitForDeepSeaSceneReady). LEHRE: E2E-Specs NIE parallel gegen den Twin —
   geteilter Manager-Account, die Läufe stören sich (Mode-Select/Quiz-State).
+
+## Stand 2026-08-14 00:05 (Nachtschicht-Nachtrag, Session 173923be Fortsetzung)
+
+**Backlog:** 54 owner-gated Fragen KOMPLETT abgearbeitet (6 interaktive 4er-Bloecke, Rest kaskadiert + auf Issues dokumentiert) · 27 Wontfix + PRO-Kette 720-729 + ~15 weitere zu (u.a. 556 568 683 692 784 801 925 991 962 1024 445) · Backlog jetzt ~85 offen.
+**Owner-Entscheide (bindend):** Release geparkt (#785 kaskadiert auf ganze REL-Familie) · CI-302 an rust-ci-Runner gekoppelt · DCK nur 10/11/12 · Gate G0 NUR MOD-Track · Mandantenmodell-ADR ACCEPTED + Phase 1+2 umgesetzt · SEC-011 ADR 0012 ACCEPTED Option C (iframe-Sandbox) · Gate-Pfade FLACH scripts/ · docker-compose.yaml kanonisch · Vecteezy-SVG-Rollen fix.
+**Auth-Kette LIVE auf Twin:** 025_organizations.sql (2 Hotfixes noetig: owner_id-Spaltenname + NULL-Guards weil students.class_id seit 014 nullable — Backfill-Migrationen brauchen Bestandsdaten-Denken, Frische-DB-Tests fangen das NICHT) + authorize() (Matrix, deny-by-default) + Quiz-Sichtbarkeit private|org|link|public an /api/quizzes + /study. Phase 3 (WP-3a/b/c StudentToken/Attempt-Limit) offen, ADR §7 ist die Landkarte.
+**Security:** try_claim(Manager) in game:create nachgeruestet (#445 DRIFT-1, fail-closed, 2 Eskalations-Tests).
+**#899 GO/NO-GO:** 3 Ex-Blocker behoben (Snapshot pyramid_item_spawns v12 + experience-core-Chunk gegen mode-*-Preload + deep-sea LICENSE-SOURCES). Abnahme-v2 laeuft gegen Twin 96816ed40.
+**Gates-Stand:** rust GO 81/83 · vitest 2973/0 · tsc 0 · tokens 0 · AF-Gate 0 findings.
+**Lessons neu:** (1) cargo check OHNE --all-targets meldet Test-Imports als unused — NIE danach loeschen, clippy --all-targets ist Wahrheit. (2) Komponenten-Migration ohne Mitfahren der eigenen .test.tsx = Regression rutscht durch gedrosselte Worker-Gates. (3) React.lazy + renderToStaticMarkup: deterministisch primen (beforeAll import + setImmediate-Flush), nie zeitbasiert pollen. (4) manualChunks kann geteilte Leaf-Module in Lazy-Chunks homen → modulepreload-Leck; Beweis NUR via grep dist/index.html. (5) 4 False-Success-Muster an einem Tag (leerer Branch, Phantom-SHA, Baseline-Aufweichung, widerlegter Beweis) — claude-wp-verify + eigene Messung sind Pflicht. (6) AGENTS.md/CLAUDE.md sind fuer Worker TABU — Governance-Diffs revertieren, Inhalt nach docs/.
