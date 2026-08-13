@@ -1,20 +1,15 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
-import type { DeepSeaPlayerStatus as DeepSeaPlayerStatusData } from "@razzoozle/common/types/game/socket"
-import type { PyramidPlayerStatus as PyramidPlayerStatusData } from "@razzoozle/common/types/game/socket"
 import Ended from "@razzoozle/web/features/game/components/states/Ended"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import PluginRenderSlot from "@razzoozle/web/features/game/components/PluginRenderSlot"
 import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/FlowerPowerupVote"
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import PlayerFinalResults from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
-import { FlowerBattlePlayerStatus } from "@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus"
 import { DeepSeaPlayerStatus } from "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus"
-import { PyramidPlayerStatus } from "@razzoozle/web/experiences/pyramid/PyramidPlayerStatus"
 import type { FlowerBattleSeasonHudState } from "@razzoozle/web/experiences/flower-battle/flower-battle-scene.types"
 import {
-  isPowerupType,
   type FlowerTeamView,
   type TargetVoteSelection,
 } from "@razzoozle/web/features/game/components/player/flower-battle.types"
@@ -38,9 +33,22 @@ import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { isReconnectForActiveRoute } from "@razzoozle/web/features/game/utils/reconnectRouteGuard"
 import Result from "@razzoozle/web/features/game/components/states/Result"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+
+// Lazy-loaded mode components
+const FlowerBattlePlayerStatus = lazy(() =>
+  import("@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus").then(
+    (m) => ({ default: m.FlowerBattlePlayerStatus }),
+  ),
+)
+
+const PyramidPlayerStatus = lazy(() =>
+  import("@razzoozle/web/experiences/pyramid/PyramidPlayerStatus").then((m) => ({
+    default: m.PyramidPlayerStatus,
+  })),
+)
 
 const FLOWER_TEAM_VIEWS: FlowerTeamView[] = ["red", "blue", "green", "yellow"].map(
   (name) => ({
@@ -349,16 +357,20 @@ export const PlayerGamePage = () => {
       hidePlayerTopbar={flowerBattleGameplay}
     >
       {flowerBattleGameplay && flowerBattlePlayerStatus && (
-        <FlowerBattlePlayerStatus
-          status={flowerBattlePlayerStatus}
-          season={flowerBattleSeason}
-        />
+        <Suspense fallback={null}>
+          <FlowerBattlePlayerStatus
+            status={flowerBattlePlayerStatus}
+            season={flowerBattleSeason}
+          />
+        </Suspense>
       )}
       {pyramidPlayerStatus && (
-        <PyramidPlayerStatus
-          playerStatus={pyramidPlayerStatus}
-          maxStep={pyramidStepCount ?? 10}
-        />
+        <Suspense fallback={null}>
+          <PyramidPlayerStatus
+            playerStatus={pyramidPlayerStatus}
+            maxStep={pyramidStepCount ?? 10}
+          />
+        </Suspense>
       )}
       {deepSeaPlayerStatus && (
         <DeepSeaPlayerStatus
