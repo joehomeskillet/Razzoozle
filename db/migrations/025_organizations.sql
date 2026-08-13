@@ -194,19 +194,24 @@ CREATE INDEX IF NOT EXISTS idx_class_memberships_role ON class_memberships(role)
 -- 11. Backfill class_memberships from existing class students
 -- ────────────────────────────────────────────────────────────────────────────
 -- Map each (class_id, student_id) pair to a 'student' role membership.
--- Idempotent: skip duplicates.
+-- Filter out students with NULL class_id (leftover orphans from 014_class_students_junction).
+-- Idempotent: ON CONFLICT DO NOTHING ensures safe re-application.
 
 INSERT INTO class_memberships (class_id, user_id, role, created_at)
 SELECT DISTINCT s.class_id, s.id, 'student', now()
 FROM students s
+WHERE s.class_id IS NOT NULL
 ON CONFLICT (class_id, user_id) DO NOTHING;
 
 -- ────────────────────────────────────────────────────────────────────────────
 -- 12. Backfill class_memberships for class owners (teacher role)
 -- ────────────────────────────────────────────────────────────────────────────
 -- Map each class owner (owner_id) to a 'teacher' role for their own class.
+-- Filter out classes with NULL owner_id (malformed rows).
+-- Idempotent: ON CONFLICT DO NOTHING ensures safe re-application.
 
 INSERT INTO class_memberships (class_id, user_id, role, created_at)
 SELECT DISTINCT c.id, c.owner_id, 'teacher', now()
 FROM classes c
+WHERE c.owner_id IS NOT NULL
 ON CONFLICT (class_id, user_id) DO NOTHING;
