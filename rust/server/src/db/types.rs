@@ -3,8 +3,6 @@
 //! Defines strong types for database enums and domain concepts.
 //! Implements Postgres enum mappings for sqlx.
 
-use sqlx::{postgres::PgTypeInfo, Type};
-
 /// Quiz visibility enumeration (WP-2a: ADR §4.1).
 /// Controls who can read quiz metadata, answers, solutions, etc.
 ///

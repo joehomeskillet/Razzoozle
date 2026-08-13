@@ -21,7 +21,6 @@ pub use quizz::*;
 pub use results::*;
 pub use submissions::*;
 pub use theme::*;
-pub use types::*;
 #[cfg(test)]
 pub use user_ai::*;
 #[cfg(test)]
