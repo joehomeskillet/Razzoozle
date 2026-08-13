@@ -27,6 +27,7 @@ import type {
 } from "@razzoozle/common/types/game/experience"
 import type { Status, StatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DeepSeaPlayerStatus } from "../../../../../rust/protocol/bindings/DeepSeaPlayerStatus"
+import type { PlayerItemGranted } from "../../../../../rust/protocol/bindings/PlayerItemGranted"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import type { Submission } from "@razzoozle/common/types/submission"
 import type {
@@ -514,6 +515,7 @@ export interface ServerToClientEvents {
   [EVENTS.PLAYER.ANSWER_ACK]: (_ack: AnswerAck) => void
 
   // Manager events
+  [EVENTS.PLAYER.ITEM_GRANTED]: (_data: PlayerItemGranted) => void
   [EVENTS.MANAGER.SUCCESS_RECONNECT]: (_data: {
     gameId: string
     status: { name: Status; data: StatusDataMap[Status] }

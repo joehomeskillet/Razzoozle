@@ -69,6 +69,7 @@ pub mod player {
     /// to the requesting socket on both acceptance and denial. Additive wire
     /// contract (R23 — new event, no changes to existing payloads).
     pub const ITEM_RESULT: &str = "player:itemResult";
+    pub const ITEM_GRANTED: &str = "player:item:granted";
 }
 
 pub mod clock {

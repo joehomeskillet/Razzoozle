@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::game::ExperienceMode;
-use crate::player::PyramidConfidenceLevel;
+use crate::player::{ItemTypeId, PyramidConfidenceLevel};
 use crate::status::TeamStanding;
 
 /// Wire recipe version for FlowerBattle background composition (SDD §24/§38).
@@ -734,6 +734,32 @@ pub enum ExperiencePayload {
     FlowerBattle(FlowerBattlePayload),
 }
 
+/// Live server state of one collectible pickup slot (position + type +
+/// idempotency generation). Always exactly 3 entries, ordered by
+/// `slot_index`. Positions live in the SAME `step` domain as
+/// `PyramidTeamState.step` (0..=9) — NOT `proportional_step`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PyramidItemSpawn {
+    /// Stable slot identity (0..3), constant across respawns.
+    pub slot_index: i32,
+    /// Terrace 1..=8 (never 0 = start, never 9 = temple/finish).
+    pub step: i32,
+    /// Fixed per `slot_index` — see §4.1 (never re-rolled on respawn).
+    pub item_id: ItemTypeId,
+    /// Increments on every collect+respawn. The idempotency/generation key
+    /// — a (team_id, slot_index, spawn_seq) triple can grant at most once.
+    pub spawn_seq: u32,
+}
+/// Per-player item inventory mirror for reconnect (R23 additive, protocol-native).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PyramidItemCounts {
+    pub skip: i32,
+    pub push_down: i32,
+}
 /// PyramidClimb payload body — team climb projection (stateless per emit).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -744,6 +770,7 @@ pub struct PyramidPayload {
     pub step_count: i32,
     pub background: PyramidBackground,
     pub is_final_stretch: bool,
+    pub item_spawns: Vec<PyramidItemSpawn>,
 }
 
 /// Personalized PyramidClimb status for one player (WP-1306/pyws-1).
@@ -779,6 +806,7 @@ pub struct PyramidPlayerStatus {
     pub delta: i32,
     pub answered_count: i32,
     pub member_count: i32,
+    pub item_counts: PyramidItemCounts,
 }
 
 /// DeepSeaEscape payload body — fish race projection (stateless per emit).

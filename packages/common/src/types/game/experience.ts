@@ -149,6 +149,18 @@ export interface PyramidConfidenceOutcome {
   delta: number
 }
 
+/** Hand-mirrored from rust/protocol/bindings/PyramidItemSpawn.ts. */
+export interface PyramidItemSpawn {
+  slotIndex: i32
+  step: i32
+  itemId: ItemTypeId
+  spawnSeq: number
+}
+/** Hand-mirrored from rust/protocol/bindings/PyramidItemCounts.ts. */
+export interface PyramidItemCounts {
+  skip: number
+  pushDown: number
+}
 /** Hand-mirrored from rust/protocol/bindings/PyramidTeamState.ts. */
 export interface PyramidTeamState {
   teamId: string
@@ -191,4 +203,5 @@ export interface PyramidState {
   stepCount: number
   background: PyramidBackground
   phase?: string
+  itemSpawns?: PyramidItemSpawn[]
 }

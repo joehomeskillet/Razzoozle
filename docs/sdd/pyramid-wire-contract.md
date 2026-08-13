@@ -414,3 +414,111 @@ Tests in `pyr-p1-c` (Payload Wave 1, test-only WP) verify all invariants. These 
 **Document Revision:** 1  
 **Frozen By:** pyr-p0-c (2026-08-06)  
 **Next Review:** Upon pyr-p1-c merge (Payload Wave 1 payload types ready for client sync).
+
+
+---
+
+## 10. Collect-Grant Item Spawns Contract (W0-Freeze, pyr-collect-grant)
+
+**Status: Additive Wire-Contract (R23 — new types, no changes to existing payloads)**
+
+### 10.1 PyramidItemSpawn Type
+
+Live server state of one collectible pickup slot (position + type + idempotency generation). Always exactly 3 entries, ordered by `slot_index`. Positions live in the SAME `step` domain as `PyramidTeamState.step` (0..=9) — NOT `proportional_step`.
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PyramidItemSpawn {
+    /// Stable slot identity (0..3), constant across respawns.
+    pub slot_index: i32,
+    /// Terrace 1..=8 (never 0 = start, never 9 = temple/finish).
+    pub step: i32,
+    /// Fixed per `slot_index` — see §10.2 (never re-rolled on respawn).
+    pub item_id: ItemTypeId,
+    /// Increments on every collect+respawn. The idempotency/generation key
+    /// — a (team_id, slot_index, spawn_seq) triple can grant at most once.
+    pub spawn_seq: u32,
+}
+```
+
+`PyramidPayload` gains `pub item_spawns: Vec<PyramidItemSpawn>,` (appended after `is_final_stretch`, matches append-only precedent). Length always 3.
+
+### 10.2 PyramidItemCounts Type
+
+Per-player item inventory mirror for reconnect resync (protocol-native mirror of `server::state::game::PlayerItemInventory`).
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PyramidItemCounts {
+    pub skip: i32,
+    pub push_down: i32,
+}
+```
+
+`PyramidPlayerStatus` gains `pub item_counts: PyramidItemCounts,` (appended).
+
+### 10.3 PlayerItemGranted S2C Event
+
+Server-authoritative inventory increment when a player's team's climber reaches (or is already past, in one jump) a pickup's step. R23 additive event.
+
+```rust
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerItemGranted {
+    pub game_id: String,
+    pub item_id: ItemTypeId,
+    /// Authoritative post-grant count for `item_id` (client sets, not adds —
+    /// closes any optimistic-drift window).
+    pub new_count: u8,
+    /// Which team's climb triggered the grant (toast copy context).
+    pub team_id: String,
+}
+```
+
+Wire constant: `player:item:granted` (`constants::player::ITEM_GRANTED`).
+
+### 10.4 JSON Examples
+
+Post-reveal, one grant already happened:
+
+```json
+{
+  "mode": "pyramid",
+  "data": {
+    "teamSteps": [ /* unchanged shape */ ],
+    "stepCount": 9,
+    "background": { "seed": "123...", "recipeVersion": 1 },
+    "isFinalStretch": false,
+    "itemSpawns": [
+      { "slotIndex": 0, "step": 2, "itemId": "skip", "spawnSeq": 0 },
+      { "slotIndex": 1, "step": 6, "itemId": "push-down", "spawnSeq": 1 },
+      { "slotIndex": 2, "step": 8, "itemId": "push-down", "spawnSeq": 0 }
+    ]
+  }
+}
+```
+
+Slot 1 shows `spawnSeq: 1` and a new `step: 6` (was 5) — a team already collected generation 0 there and it respawned. Grant event emitted once at that transition:
+
+```json
+{ "gameId": "game-1", "itemId": "push-down", "newCount": 2, "teamId": "team-red" }
+```
+
+### 10.5 Scope & Invariants
+
+- **R-1 Server-only trigger:** Grant evaluation reads only server-authoritative `step` (same source as `current_team_step`). Client never sends "I collected" — no new C2S event.
+- **R-2 Idempotency:** `(team_id, slot_index, spawn_seq)` grants once. Prevents farming via PushDown oscillation.
+- **R-3 Crossing, not Exact-Match:** Trigger is `team.step >= slot.step`, not `==` — teams can skip a slot and redeem anyway.
+- **R-6 Socket Delivery:** Emitted only to connected sockets; inventory incremented for all team members (online + offline); reconnect fetches via `item_counts`.
+- **R-7 Throttle:** At most one `player:item:granted`-emit per `(client_id, item_id, spawn_seq)` — test ensures repeated evaluation without state-change yields 0 events.
+
+---
+
+**Document Revision:** 2  
+**W0-Contract Added:** 2026-08-13  
+**Status:** Contract-Freeze for W0 (types only, engine deferred to W1-B).
