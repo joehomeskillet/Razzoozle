@@ -1,7 +1,7 @@
 // Unit tests for ExperienceDisplay component.
 
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 
 // WP-939C: mode=flowerBattle now renders FlowerBattleDisplay, which pulls in
 // FlowerGardenScene (motion/react for FlowerPlant) + FlowerBattlePresenterHud
@@ -60,57 +60,84 @@ vi.mock("motion/react", () => ({
 
 import { ExperienceDisplay } from "../ExperienceDisplay"
 
-// WP-899-B2: the mode-specific Display components (Pyramid/DeepSea/
-// FlowerBattle) are React.lazy()-loaded (WP-939C+), so the FIRST render of
-// each one always suspends — renderToStaticMarkup is synchronous and can
-// only show the Suspense fallback (`null`) on that attempt, because React
-// resolves a lazy() payload's status asynchronously via the dynamic
-// import()'s own promise microtask, after the synchronous render call has
-// already returned. vi.waitFor retries the render+assert until the lazy
-// payload has settled (or times out) — the vitest-idiomatic way to await a
-// Suspense boundary from a synchronous renderer without hardcoding a
-// microtask-tick count.
-const renderLazyModeMarkup = (data: Parameters<typeof ExperienceDisplay>[0]["data"]) =>
-  vi.waitFor(
-    () => {
-      const markup = renderToStaticMarkup(<ExperienceDisplay data={data} />)
-      if (!markup) {
-        throw new Error("lazy Display payload not yet resolved")
-      }
-      return markup
-    },
-    // The cold-start dynamic import() of a mode's Display module (+ its own
-    // transitive graph — e.g. framer-motion for FlowerBattleDisplay) can
-    // take longer than vi.waitFor's 1s default on a loaded sandbox; a
-    // module already resolved by an earlier test settles on the first
-    // retry regardless.
-    { timeout: 5000, interval: 25 },
+// WP-899-B2 (hardening, follow-up): the mode-specific Display components
+// (Pyramid/DeepSea/FlowerBattle) are React.lazy()-loaded (WP-939C+), so the
+// FIRST render of each one always suspends — renderToStaticMarkup is
+// synchronous and can only show the Suspense fallback (`null`) on that
+// attempt, because React resolves a lazy() payload's status asynchronously
+// via the dynamic import()'s own promise microtask, after the synchronous
+// render call has already returned.
+//
+// A polling `vi.waitFor` around the render was flaky under a loaded test
+// run (cold-start dynamic import of a mode's transitive graph — e.g.
+// framer-motion for FlowerBattleDisplay — can occasionally outrun even a
+// generous timeout). Deterministically PRIME each lazy payload once, up
+// front, instead:
+//   1. Explicitly `await` the exact same dynamic import() specifiers used
+//      by ExperienceDisplay.tsx's lazy() calls, so the module graph is warm
+//      (no network/transform latency left for React's own load() call).
+//   2. Render once per mode to trigger React's lazy().load() (which now
+//      resolves near-instantly off the warm module cache).
+//   3. Flush the event loop once via `setImmediate` — guaranteed to run
+//      after every microtask queued by step 2's promise chains, regardless
+//      of exact hop count, so React's internal "mark payload Resolved"
+//      `.then()` has definitely fired.
+// Every render after this beforeAll is synchronous and correct — no timing
+// assumptions, no retries, nothing to flake under load.
+beforeAll(async () => {
+  await Promise.all([
+    import("@razzoozle/web/experiences/deep-sea/DeepSeaDisplay"),
+    import("@razzoozle/web/experiences/flower-battle/FlowerBattleDisplay"),
+    import("@razzoozle/web/experiences/pyramid/PyramidDisplay"),
+  ])
+
+  renderToStaticMarkup(<ExperienceDisplay data={{ mode: "pyramidClimb", phase: "priming" }} />)
+  renderToStaticMarkup(<ExperienceDisplay data={{ mode: "deepSeaEscape", phase: "priming" }} />)
+  renderToStaticMarkup(
+    <ExperienceDisplay
+      data={{
+        mode: "flowerBattle",
+        phase: "priming",
+        payload: {
+          mode: "flowerBattle",
+          data: {
+            state: {
+              phase: "round1",
+              teams: [],
+              background: { seed: "1", recipeVersion: 1 },
+              powerups: [],
+            },
+          },
+        },
+      }}
+    />,
   )
 
+  await new Promise<void>((resolve) => setImmediate(resolve))
+})
+
 describe("ExperienceDisplay — Content-Free Display", () => {
-  it("renders phase name", async () => {
-    const markup = await renderLazyModeMarkup({ mode: "pyramidClimb", phase: "question" })
+  it("renders phase name", () => {
+    const markup = renderToStaticMarkup(
+      <ExperienceDisplay data={{ mode: "pyramidClimb", phase: "question" }} />,
+    )
     expect(markup).toContain("question")
   })
 
-  it("renders answered and total counts", async () => {
-    const markup = await renderLazyModeMarkup({
-      mode: "pyramidClimb",
-      phase: "question",
-      answered: 7,
-      total: 12,
-    })
+  it("renders answered and total counts", () => {
+    const markup = renderToStaticMarkup(
+      <ExperienceDisplay data={{ mode: "pyramidClimb", phase: "question", answered: 7, total: 12 }} />,
+    )
     expect(markup).toContain('data-testid="pyramid-display"')
     expect(markup).not.toContain('data-testid="question-text"')
   })
 
-  it("calculates progress percentage", async () => {
-    const markup = await renderLazyModeMarkup({
-      mode: "pyramidClimb",
-      phase: "question",
-      answered: 5,
-      total: 10,
-    })
+  it("calculates progress percentage", () => {
+    const markup = renderToStaticMarkup(
+      <ExperienceDisplay
+        data={{ mode: "pyramidClimb", phase: "question", answered: 5, total: 10 }}
+      />,
+    )
     expect(markup).toContain('data-testid="pyramid-display"')
   })
 
@@ -131,70 +158,82 @@ describe("ExperienceDisplay — Content-Free Display", () => {
     expect(markup).toContain("0%")
   })
 
-  it("mode=flowerBattle delegates to FlowerBattleDisplay instead of the generic placeholder (WP-939C)", async () => {
-    const markup = await renderLazyModeMarkup({
-      mode: "flowerBattle",
-      phase: "question",
-      answered: 2,
-      total: 5,
-      payload: {
-        mode: "flowerBattle",
-        data: {
-          state: {
-            phase: "round1",
-            teams: [],
-            background: { seed: "1", recipeVersion: 1 },
-            powerups: [],
+  it("mode=flowerBattle delegates to FlowerBattleDisplay instead of the generic placeholder (WP-939C)", () => {
+    const markup = renderToStaticMarkup(
+      <ExperienceDisplay
+        data={{
+          mode: "flowerBattle",
+          phase: "question",
+          answered: 2,
+          total: 5,
+          payload: {
+            mode: "flowerBattle",
+            data: {
+              state: {
+                phase: "round1",
+                teams: [],
+                background: { seed: "1", recipeVersion: 1 },
+                powerups: [],
+              },
+            },
           },
-        },
-      },
-    })
+        }}
+      />,
+    )
 
     expect(markup).toContain('data-testid="flower-battle-display"')
     expect(markup).toContain('data-testid="garden-battle-canvas-host"')
     expect(markup).not.toContain('data-testid="question-text"')
   })
 
-  it("mode=deepSeaEscape delegates to DeepSeaDisplay instead of the generic placeholder", async () => {
-    const markup = await renderLazyModeMarkup({
-      mode: "deepSeaEscape",
-      phase: "racing",
-      answered: 3,
-      total: 10,
-      payload: {
-        mode: "deepSeaEscape",
-        data: {
-          players: [],
-          background: { seed: "1", recipeVersion: 1 },
-        },
-      },
-    })
+  it("mode=deepSeaEscape delegates to DeepSeaDisplay instead of the generic placeholder", () => {
+    const markup = renderToStaticMarkup(
+      <ExperienceDisplay
+        data={{
+          mode: "deepSeaEscape",
+          phase: "racing",
+          answered: 3,
+          total: 10,
+          payload: {
+            mode: "deepSeaEscape",
+            data: {
+              players: [],
+              background: { seed: "1", recipeVersion: 1 },
+            },
+          },
+        }}
+      />,
+    )
 
     expect(markup).toContain('data-testid="deep-sea-display"')
     expect(markup).not.toContain('data-testid="question-text"')
   })
 
-  it("mode=pyramidClimb delegates to PyramidDisplay instead of the generic placeholder", async () => {
-    const markup = await renderLazyModeMarkup({
-      mode: "pyramidClimb",
-      phase: "climbing",
-      answered: 2,
-      total: 8,
-      payload: {
-        mode: "pyramidClimb",
-        data: {
-          teamSteps: [],
-          stepCount: 9,
-          background: { seed: "1", recipeVersion: 1 },
-        },
-      },
-    })
+  it("mode=pyramidClimb delegates to PyramidDisplay instead of the generic placeholder", () => {
+    const markup = renderToStaticMarkup(
+      <ExperienceDisplay
+        data={{
+          mode: "pyramidClimb",
+          phase: "climbing",
+          answered: 2,
+          total: 8,
+          payload: {
+            mode: "pyramidClimb",
+            data: {
+              teamSteps: [],
+              stepCount: 9,
+              background: { seed: "1", recipeVersion: 1 },
+            },
+          },
+        }}
+      />,
+    )
 
     expect(markup).toContain('data-testid="pyramid-display"')
     expect(markup).not.toContain('data-testid="question-text"')
   })
 
-  it("each ExperienceMode wire value mounts its dedicated Display component (HOTFIX regression)", async () => {
+  it("each ExperienceMode wire value mounts its dedicated Display component (HOTFIX regression)", () => {
     const cases: ReadonlyArray<{
       mode: "pyramidClimb" | "deepSeaEscape" | "flowerBattle"
       testId: string
@@ -234,13 +273,11 @@ describe("ExperienceDisplay — Content-Free Display", () => {
     ]
 
     for (const { mode, testId, payload } of cases) {
-      const markup = await renderLazyModeMarkup({
-        mode,
-        phase: "question",
-        answered: 0,
-        total: 1,
-        payload,
-      })
+      const markup = renderToStaticMarkup(
+        <ExperienceDisplay
+          data={{ mode, phase: "question", answered: 0, total: 1, payload }}
+        />,
+      )
       expect(
         markup,
         `mode=${mode} should mount the dedicated Display (data-testid="${testId}") and not fall through to the generic placeholder`,
@@ -311,21 +348,25 @@ describe("ExperienceDisplay — Content-Free Display", () => {
     expect(markup).not.toContain('data-testid="question-text"')
   })
 
-  it("terminalView undefined with mode=pyramidClimb renders normal PyramidDisplay, not FinalePresenter (WP-FIN-SHELL)", async () => {
-    const markup = await renderLazyModeMarkup({
-      mode: "pyramidClimb",
-      phase: "climbing",
-      answered: 5,
-      total: 10,
-      payload: {
-        mode: "pyramidClimb",
-        data: {
-          teamSteps: [],
-          stepCount: 9,
-          background: { seed: "1", recipeVersion: 1 },
-        },
-      },
-    })
+  it("terminalView undefined with mode=pyramidClimb renders normal PyramidDisplay, not FinalePresenter (WP-FIN-SHELL)", () => {
+    const markup = renderToStaticMarkup(
+      <ExperienceDisplay
+        data={{
+          mode: "pyramidClimb",
+          phase: "climbing",
+          answered: 5,
+          total: 10,
+          payload: {
+            mode: "pyramidClimb",
+            data: {
+              teamSteps: [],
+              stepCount: 9,
+              background: { seed: "1", recipeVersion: 1 },
+            },
+          },
+        }}
+      />,
+    )
 
     expect(markup).toContain('data-testid="pyramid-display"')
     expect(markup).not.toContain("Gesamtrangliste")
