@@ -14,12 +14,15 @@ pub use catalog::*;
 pub use classes::*;
 pub use config::*;
 pub use media::*;
+#[cfg(test)]
 pub use pins::*;
 pub use quizz::*;
 pub use results::*;
 pub use submissions::*;
 pub use theme::*;
+#[cfg(test)]
 pub use user_ai::*;
+#[cfg(test)]
 pub use users::*;
 pub mod labels;
 pub use labels::*;
