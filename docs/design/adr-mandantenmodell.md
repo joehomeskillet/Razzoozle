@@ -1,6 +1,6 @@
 # ADR: Least-Privilege- und Mandantenmodell für Razzoozle Userportal
 
-**Status:** Vorschlag (zur Review)  
+**Status:** accepted (Owner 2026-08-13)  
 **Autor(in):** Claude (Agent-Dispatch)  
 **Datum:** 2026-08-13  
 **Kontext:** Issue #862 + abhängige Issues #471, #859, #861, #858, #815  
