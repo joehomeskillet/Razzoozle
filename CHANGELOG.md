@@ -18,14 +18,6 @@ across all 9 tabs. Consistent game UI (presenter, player, display). Class-mode
 with server-enforced join and emoji PINs. Full i18n parity (6 languages, 8
 namespaces). Comprehensive e2e suite (9 question types, host + 2 players).
 
-### Breaking Changes
-
-- **Removed Node.js backend and dual-stack Docker support** — `compose.node.yml`,
-  `compose.rust.yml`, root-level `Dockerfile`, and `docker/supervisord.conf`
-  deleted. Deployment now requires only `rust/Dockerfile` and standard
-  `docker build` + `docker run`. Self-hosters relying on Node.js backend must
-  migrate to the Rust backend.
-
 ### Added
 
 - **Manager console redesign** — unified row-system (`ListRow` component) across
@@ -46,9 +38,6 @@ namespaces). Comprehensive e2e suite (9 question types, host + 2 players).
   with status badges, filters, and bulk operations. Server-side enforcement of
   class-only join (players must hold a valid class pin). Emoji PIN system for
   secure, memorable student access. Inactive class guards prevent game startup.
-- **Security hardening** — self-admin guard (admin users cannot delete or
-  deactivate their own account; UI + server-side enforcement), rate-limiting on
-  bulk operations, inactive-student login guards.
 - **Achievement visibility contracts** — achievements and award badges now
   respect gameplay-context conditions (e.g., hidden until player meets reveal
   thresholds, only shown post-game recap).
@@ -79,6 +68,24 @@ namespaces). Comprehensive e2e suite (9 question types, host + 2 players).
   clicks during phase transitions.
 - **E2E latency budgets** — remote test runs now allow 120 s for race conditions.
 - **Node 22 compatibility** — fixed `json` import attribute syntax in e2e suite.
+
+### Security
+
+- **Admin account protection** — admin users cannot delete or deactivate their
+  own account; guards enforced both on UI and server-side to prevent accidental
+  lockout.
+- **Rate-limiting on bulk operations** — protect manager endpoints from abuse
+  when performing bulk delete, activate, deactivate, or assign operations.
+- **Inactive student login guards** — prevent login attempts using credentials
+  for deactivated student accounts.
+
+### Removed
+
+- **Removed Node.js backend and dual-stack Docker support** — `compose.node.yml`,
+  `compose.rust.yml`, root-level `Dockerfile`, and `docker/supervisord.conf`
+  deleted. Deployment now requires only `rust/Dockerfile` and standard
+  `docker build` + `docker run`. Self-hosters relying on Node.js backend must
+  migrate to the Rust backend.
 
 ### Tests
 
