@@ -41,6 +41,8 @@ pub enum QuizAction {
 }
 
 /// Assignment-specific actions (ADR §4.2).
+/// Phase 3 (WP-3b) verdrahtet Assignment-Pfade.
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssignmentAction {
     Create,
@@ -52,6 +54,8 @@ pub enum AssignmentAction {
 }
 
 /// Results-specific actions (ADR §4.3).
+/// Phase 4 (WP-4) verdrahtet Results-Pfade.
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResultsAction {
     Export,
@@ -59,6 +63,8 @@ pub enum ResultsAction {
 }
 
 /// Audit-specific actions (ADR §4.3).
+/// Phase 4 (WP-4) verdrahtet Audit-Pfade.
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AuditAction {
     Read,
@@ -68,8 +74,14 @@ pub enum AuditAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Quiz(QuizAction),
+    /// Phase 3 (WP-3b+3c) verdrahtet Assignment-Pfade.
+    #[cfg_attr(not(test), allow(dead_code))]
     Assignment(AssignmentAction),
+    /// Phase 4 (WP-4) verdrahtet Results-Pfade.
+    #[cfg_attr(not(test), allow(dead_code))]
     Results(ResultsAction),
+    /// Phase 4 (WP-4) verdrahtet Audit-Pfade.
+    #[cfg_attr(not(test), allow(dead_code))]
     Audit(AuditAction),
 }
 
@@ -88,8 +100,14 @@ pub struct Resource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResourceType {
     Quiz,
+    /// Phase 3 (WP-3b+3c) verdrahtet Assignment-Pfade.
+    #[cfg_attr(not(test), allow(dead_code))]
     Assignment,
+    /// Phase 4 (WP-4) verdrahtet Results-Pfade.
+    #[cfg_attr(not(test), allow(dead_code))]
     Results,
+    /// Phase 4 (WP-4) verdrahtet Audit-Pfade.
+    #[cfg_attr(not(test), allow(dead_code))]
     Audit,
 }
 
@@ -241,6 +259,8 @@ fn authorize_quiz(
     }
 }
 
+/// Phase 3 (WP-3b+3c) verdrahtet Assignment-Pfade.
+#[cfg_attr(not(test), allow(dead_code))]
 fn authorize_assignment(
     principal: &Principal,
     action: &Action,
@@ -351,6 +371,8 @@ fn authorize_assignment(
     }
 }
 
+/// Phase 4 (WP-4) verdrahtet Results-Pfade.
+#[cfg_attr(not(test), allow(dead_code))]
 fn authorize_results(
     principal: &Principal,
     action: &Action,
@@ -408,6 +430,8 @@ fn authorize_results(
     }
 }
 
+/// Phase 4 (WP-4) verdrahtet Audit-Pfade.
+#[cfg_attr(not(test), allow(dead_code))]
 fn authorize_audit(principal: &Principal, action: &Action, ctx: &AuthContext) -> Decision {
     let audit_action = match action {
         Action::Audit(aa) => aa,
