@@ -309,6 +309,32 @@ export function createPyramidScene(
     useBackdropStepMath,
   })
 
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Particles layer content (pyr-p3-a2-Politur: torch/treasure z-order finalized)
+  //
+  // The layer-particles container holds three child pools, each with fixed
+  // z-order (creation order = draw order in Pixi). From back to front:
+  //
+  // 1. dustPool: Ambient foot-landing dust puffs
+  //    - Triggered on climber landing (reaction.consumeLanded() edge).
+  //    - Small, rapid fade-out particles.
+  //    - Should appear behind celebration effects + pickups.
+  //
+  // 2. celebrationPool: Winner sparkle burst (game-end accent, pyr-fin-1)
+  //    - Only fires when phase flips to GAME_COMPLETE_PHASE + rank === 1.
+  //    - Medium-lifetime celebratory burst.
+  //    - Overlays dust but sits behind interactive pickups.
+  //
+  // 3. pickups: Collectable item sprites on fixed terraces (pyr-items-render)
+  //    - Deterministic positions (seeded).
+  //    - Interactive (collected on proximity).
+  //    - Front-most for occlusion of particles.
+  //
+  // Rationale: Ambient < celebratory < interactive maintains visual hierarchy
+  // and touch/click target clarity.
+  // ─────────────────────────────────────────────────────────────────────────
+
   // Foot-landing dust puff pool (Design finding #4 — layer-particles was
   // mounted but never fed a child).
   let dustPool: DustPool = createClimbDustPool(

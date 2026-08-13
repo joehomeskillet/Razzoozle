@@ -303,8 +303,10 @@ export function ExperienceCanvasHost<
   // context round-trip) — a function fallback sees the correct reason on
   // this exact render, including quality flipping back to "static" once
   // `error` resets to null.
-  const staticFallbackNode =
-    typeof fallback === "function" ? fallback(error) : fallback
+  const staticFallbackNode = useMemo(
+    () => (typeof fallback === "function" ? fallback(error) : fallback),
+    [fallback, error],
+  )
 
   return (
     <ExperienceCanvasHostContext.Provider value={contextValue}>

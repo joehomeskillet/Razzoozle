@@ -4,6 +4,11 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  createDomDocument,
+  flushAct,
+  type DomDocument,
+} from "../../shared/test-utils/dom-shim"
 
 // Full replace (not delegate-to-actual): these mounted tests only assert
 // that DeepSeaDisplay forwards the mapped {players, background, phase}
@@ -150,137 +155,6 @@ describe("DeepSeaDisplay canvas host (SSR shell)", () => {
     expect(markup).not.toContain('data-testid="deep-sea-pixi-canvas"')
   })
 })
-
-// --- Minimal DOM shim for createRoot in the node env (same proven pattern as
-// ExperienceCanvasErrorBoundary.test.tsx / GardenBattleCanvasHost.test.tsx —
-// this project has no jsdom layered on yet, see vitest.config.ts) ----------
-
-type DomElement = {
-  nodeType: number
-  nodeName: string
-  tagName: string
-  parentNode: DomElement | null
-  ownerDocument: DomDocument
-  children: unknown[]
-  className: string
-  style: { setProperty: () => void; getPropertyValue: () => string }
-  appendChild: (child: unknown) => unknown
-  removeChild: (child: unknown) => unknown
-  addEventListener: (event: string, listener: () => void) => void
-  removeEventListener: (event: string, listener: () => void) => void
-  setAttribute: (name: string, value: string) => void
-  getAttribute: (name: string) => string | null
-  removeAttribute: (name: string) => void
-  hasAttribute: (name: string) => boolean
-  remove: () => void
-}
-
-type DomDocument = {
-  visibilityState: string
-  activeElement: DomElement | null
-  body: DomElement
-  defaultView: DomWindow
-  createElement: (tag: string) => DomElement
-  addEventListener: (event: string, listener: () => void) => void
-  removeEventListener: (event: string, listener: () => void) => void
-}
-
-type DomWindow = {
-  document: DomDocument
-  HTMLIFrameElement: new () => object
-  addEventListener: (event: string, listener: () => void) => void
-  removeEventListener: (event: string, listener: () => void) => void
-}
-
-function createDomDocument(): DomDocument {
-  const win: DomWindow = {
-    document: null as unknown as DomDocument,
-    HTMLIFrameElement: class HTMLIFrameElement {
-      readonly tagName = "IFRAME"
-    },
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  }
-  const doc: DomDocument = {
-    visibilityState: "visible",
-    activeElement: null,
-    body: null as unknown as DomElement,
-    defaultView: win,
-    createElement: (tag: string) => createDomElement(tag, doc),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  }
-  win.document = doc
-  doc.body = createDomElement("body", doc)
-  return doc
-}
-
-function createDomElement(tag: string, ownerDocument: DomDocument): DomElement {
-  const children: unknown[] = []
-  const attributes = new Map<string, string>()
-  const element: DomElement = {
-    nodeType: 1,
-    nodeName: tag.toUpperCase(),
-    tagName: tag.toUpperCase(),
-    parentNode: null,
-    ownerDocument,
-    children,
-    className: "",
-    style: { setProperty: () => {}, getPropertyValue: () => "" },
-    appendChild(child: unknown) {
-      if (
-        child &&
-        typeof child === "object" &&
-        "parentNode" in child &&
-        typeof child.parentNode !== "undefined"
-      ) {
-        ;(child as DomElement).parentNode = element
-      }
-      children.push(child)
-      return child
-    },
-    removeChild(child: unknown) {
-      const index = children.indexOf(child)
-      if (index >= 0) {
-        children.splice(index, 1)
-        if (child && typeof child === "object" && "parentNode" in child) {
-          ;(child as DomElement).parentNode = null
-        }
-      }
-      return child
-    },
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    setAttribute(name: string, value: string) {
-      attributes.set(name, value)
-    },
-    getAttribute(name: string) {
-      return attributes.get(name) ?? null
-    },
-    removeAttribute(name: string) {
-      attributes.delete(name)
-    },
-    hasAttribute(name: string) {
-      return attributes.has(name)
-    },
-    remove() {
-      const parent = element.parentNode as DomElement | null
-      parent?.removeChild(element)
-    },
-  }
-  return element
-}
-
-async function flushAct(run?: () => void | Promise<void>): Promise<void> {
-  await act(async () => {
-    await run?.()
-  })
-  await act(async () => {
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 0)
-    })
-  })
-}
 
 describe("DeepSeaDisplay canvas host (mounted)", () => {
   beforeEach(() => {
