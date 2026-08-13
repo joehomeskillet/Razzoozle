@@ -194,3 +194,101 @@ describe("pyramid torch embers — per-slot variation (p1-fix-ember)", () => {
     atmosphere.destroy()
   })
 })
+
+describe("pyramid atmosphere aggregator edge cases", () => {
+  it("returns a no-op facade when quality is static", () => {
+    const sky = new Container()
+    const pyramid = new Container()
+    const glyphDecor = new Container()
+    const jungleForeground = new Container()
+    const atmosphere = createPyramidAtmosphere({
+      sky,
+      pyramid,
+      glyphDecor,
+      jungleForeground,
+      palette: PYRAMID_TEST_PALETTE,
+      quality: "static",
+      reducedMotion: false,
+    })
+
+    // No-op facade: containers should have no children added
+    expect(sky.children.length).toBe(0)
+    expect(pyramid.children.length).toBe(0)
+    expect(glyphDecor.children.length).toBe(0)
+    expect(jungleForeground.children.length).toBe(0)
+
+    // Query methods should return 0 counts
+    expect(atmosphere.getLeafCount()).toBe(0)
+    expect(atmosphere.getTorchCount()).toBe(0)
+    expect(atmosphere.getCloudCount()).toBe(0)
+    expect(atmosphere.getGlyphPulseCount()).toBe(0)
+    expect(atmosphere.getBirdsCount()).toBe(0)
+    expect(atmosphere.getInsectsCount()).toBe(0)
+    expect(atmosphere.getGroundDustShadowCount()).toBe(0)
+
+    // Both update() and destroy() should be safe on no-op facade
+    expect(() => {
+      atmosphere.update(16)
+      atmosphere.destroy()
+    }).not.toThrow()
+  })
+
+  it("mounts pools when reducedMotion is true but freezes update", () => {
+    const sky = new Container()
+    const pyramid = new Container()
+    const glyphDecor = new Container()
+    const jungleForeground = new Container()
+    const atmosphere = createPyramidAtmosphere({
+      sky,
+      pyramid,
+      glyphDecor,
+      jungleForeground,
+      palette: PYRAMID_TEST_PALETTE,
+      quality: "high",
+      reducedMotion: true,
+    })
+
+    // Pools should be mounted and visible (children exist)
+    const allChildren =
+      sky.children.length +
+      pyramid.children.length +
+      glyphDecor.children.length +
+      jungleForeground.children.length
+    expect(allChildren).toBeGreaterThan(0)
+
+    // Snapshot positions and states before update
+    const torches = byLabelPrefix(pyramid, "pyramid-torch-glow-")
+    if (torches.length > 0) {
+      const torch = torches[0]!
+      const posBefore = { x: torch.position.x, y: torch.position.y }
+      const alphaBefore = torch.alpha
+
+      // Step the atmosphere
+      atmosphere.update(50)
+
+      // Position and alpha should not change when reducedMotion is true
+      expect(torch.position.x).toBe(posBefore.x)
+      expect(torch.position.y).toBe(posBefore.y)
+      expect(torch.alpha).toBe(alphaBefore)
+    }
+
+    atmosphere.destroy()
+  })
+
+  it("ensures destroy is idempotent and update after destroy is safe", () => {
+    const { atmosphere } = mount()
+
+    // Call destroy multiple times — should not throw
+    expect(() => {
+      atmosphere.destroy()
+      atmosphere.destroy()
+      atmosphere.destroy()
+    }).not.toThrow()
+
+    // Call update after destroy — should not throw (is a no-op)
+    expect(() => {
+      atmosphere.update(16)
+      atmosphere.update(32)
+    }).not.toThrow()
+  })
+})
