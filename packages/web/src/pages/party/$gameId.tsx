@@ -8,7 +8,6 @@ import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/Fl
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import PlayerFinalResults from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
 import { DeepSeaPlayerStatus } from "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus"
-import { PyramidItemButtons } from "@razzoozle/web/features/game/items/PyramidItemButtons"
 import type { FlowerBattleSeasonHudState } from "@razzoozle/web/experiences/flower-battle/flower-battle-scene.types"
 import {
   type FlowerTeamView,
@@ -48,6 +47,12 @@ const FlowerBattlePlayerStatus = lazy(() =>
 const PyramidPlayerStatus = lazy(() =>
   import("@razzoozle/web/experiences/pyramid/PyramidPlayerStatus").then((m) => ({
     default: m.PyramidPlayerStatus,
+  })),
+)
+
+const PyramidItemButtons = lazy(() =>
+  import("@razzoozle/web/features/game/items/PyramidItemButtons").then((m) => ({
+    default: m.PyramidItemButtons,
   })),
 )
 
@@ -373,8 +378,14 @@ export const PlayerGamePage = () => {
           />
         </Suspense>
       )}
-      {pyramidPlayerStatus && experienceTransition?.phase === "select_answer" && (
-        <PyramidItemButtons phase={experienceTransition.phase ?? ""} />
+      {/* Pyramid item buttons (WP pyr-b-items-1, B1): Mount on player-route
+          when in a Pyramid game during SELECT_ANSWER phase. The component reads
+          pyramidPlayerStatus and phase internally and disables itself if conditions
+          aren't met. */}
+      {pyramidPlayerStatus && status.name === STATUS.SELECT_ANSWER && (
+        <Suspense fallback={null}>
+          <PyramidItemButtons phase={experienceTransition?.phase ?? ""} />
+        </Suspense>
       )}
       {deepSeaPlayerStatus && (
         <DeepSeaPlayerStatus

@@ -1,7 +1,7 @@
 //! player.rs — OWNS: the Player type, PLAYER S2C payloads
-//! (player:successReconnect, player:updateLeaderboard, player:answerAck),
-//! plus CLOCK (clock:ping/pong) and METRICS (metrics:report/subscribe/health)
-//! payloads.
+//! (player:successReconnect, player:updateLeaderboard, player:answerAck,
+//! player:itemResult), plus CLOCK (clock:ping/pong) and METRICS
+//! (metrics:report/subscribe/health) payloads.
 //!
 // filled by WP-player
 
@@ -316,6 +316,22 @@ pub struct PlayerItemApply {
     pub player_token: String,
 }
 
+/// S2C payload for `player:itemResult` — server ack/deny response emitted to the
+/// socket that initiated the `player:item:apply` request.
+///
+/// Additive wire contract (R23 — new event, no changes to existing payloads).
+/// Wire-stable: accepted=true on success, accepted=false on any error. Failure
+/// reasons are not exposed on this event (logged server-side only).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerItemResult {
+    pub accepted: bool,
+    pub item_id: ItemTypeId,
+    #[ts(optional)]
+    pub target_team_id: Option<String>,
+}
+
 // ============================================================================
 // Tests
 // ============================================================================
@@ -591,5 +607,46 @@ mod tests {
             "playerToken": "tok"
         });
         assert!(serde_json::from_value::<PlayerItemApply>(json).is_err());
+    }
+
+    #[test]
+    fn test_player_item_result_roundtrip_accepted_skip() {
+        let result = PlayerItemResult {
+            accepted: true,
+            item_id: ItemTypeId::Skip,
+            target_team_id: None,
+        };
+
+        let json_str = serde_json::to_string(&result).unwrap();
+        let restored: PlayerItemResult = serde_json::from_str(&json_str).unwrap();
+        assert_eq!(result, restored);
+        assert!(restored.accepted);
+        assert_eq!(restored.item_id, ItemTypeId::Skip);
+        assert!(restored.target_team_id.is_none());
+
+        let v: serde_json::Value = serde_json::from_str(&json_str).unwrap();
+        assert_eq!(v["accepted"], true);
+        assert_eq!(v["itemId"], "skip");
+    }
+
+    #[test]
+    fn test_player_item_result_roundtrip_denied_push_down() {
+        let result = PlayerItemResult {
+            accepted: false,
+            item_id: ItemTypeId::PushDown,
+            target_team_id: Some("red".to_string()),
+        };
+
+        let json_str = serde_json::to_string(&result).unwrap();
+        let restored: PlayerItemResult = serde_json::from_str(&json_str).unwrap();
+        assert_eq!(result, restored);
+        assert!(!restored.accepted);
+        assert_eq!(restored.item_id, ItemTypeId::PushDown);
+        assert_eq!(restored.target_team_id.as_deref(), Some("red"));
+
+        let v: serde_json::Value = serde_json::from_str(&json_str).unwrap();
+        assert_eq!(v["accepted"], false);
+        assert_eq!(v["itemId"], "push-down");
+        assert_eq!(v["targetTeamId"], "red");
     }
 }

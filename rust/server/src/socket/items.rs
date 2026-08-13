@@ -1,16 +1,20 @@
 //! `player:item:apply` — authoritative PyramidClimb item mechanics.
 //!
-//! Wire contract (R23):
-//!   - Event name: `razzoozle_protocol::constants::player::ITEM_APPLY`
-//!   - Payload: `razzoozle_protocol::player::PlayerItemApply`
+//! Wire contract (R23 — additive):
+//!   - C2S Event: `razzoozle_protocol::constants::player::ITEM_APPLY`
+//!     Payload: `razzoozle_protocol::player::PlayerItemApply`
 //!     { game_id, item_id, target_team_id?, player_token }
+//!   - S2C Event: `razzoozle_protocol::constants::player::ITEM_RESULT` (NEW)
+//!     Payload: `razzoozle_protocol::player::PlayerItemResult`
+//!     { accepted, item_id, target_team_id? }
+//!     Emitted to the requesting socket on BOTH success and denial.
 //!
 use super::HandlerCtx;
 use crate::state::Game;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
-use razzoozle_protocol::player::{ItemTypeId, PlayerItemApply};
+use razzoozle_protocol::player::{ItemTypeId, PlayerItemApply, PlayerItemResult};
 use razzoozle_protocol::status::{GameStatus, WaitData};
 use socketioxide::extract::{Data, SocketRef};
 
@@ -141,9 +145,22 @@ fn apply_item_to_game(
     })
 }
 
-fn emit_denied(socket: &SocketRef) {
+/// Emit item result (ack/deny) to the requesting socket. Additive wire contract (R23).
+fn emit_item_result(
+    socket: &SocketRef,
+    accepted: bool,
+    item_id: ItemTypeId,
+    target_team_id: Option<String>,
+) {
     socket
-        .emit(constants::game::ERROR_MESSAGE, "errors:game.invalidAnswer")
+        .emit(
+            constants::player::ITEM_RESULT,
+            &PlayerItemResult {
+                accepted,
+                item_id,
+                target_team_id,
+            },
+        )
         .ok();
 }
 
@@ -159,6 +176,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
             let io = io.clone();
             let client_id = client_id.clone();
             let game_id = payload.game_id.clone();
+            let target_team_id = payload.target_team_id.clone();
 
             tokio::spawn(async move {
                 let game_ref = {
@@ -166,7 +184,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     registry.get_game_by_id(&game_id)
                 };
                 let Some(game_ref) = game_ref else {
-                    emit_denied(&socket);
+                    emit_item_result(&socket, false, payload.item_id, target_team_id);
                     return;
                 };
                 let result = {
@@ -182,10 +200,13 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                             client_id,
                             reason
                         );
-                        emit_denied(&socket);
+                        emit_item_result(&socket, false, payload.item_id, target_team_id);
                         return;
                     }
                 };
+
+                // Emit acceptance ack to the requesting socket.
+                emit_item_result(&socket, true, payload.item_id, target_team_id.clone());
 
                 match outcome.item_id {
                     ItemTypeId::Skip => {

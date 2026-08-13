@@ -245,7 +245,6 @@ export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
           stepCount={stepCount}
           isFinalStretch={isFinalStretch}
         />
-
       </div>
     </div>
   )
