@@ -13,7 +13,8 @@
  * WP-5 fixes (Gitea #1385):
  * - Removed pyr-fg-v2 foreground controller (experimental, never merge-ready)
  * - Disabled ground grass tufts (green decorative elements causing visual noise)
- * - Kept all other atmospheric layers: leaves, torch, clouds, glyphs, birds, insects, dust, shadows
+ * - Removed insects swarm and ground dust (jumping/colored dots in preview)
+ * - Kept remaining layers: leaves, torch, clouds, glyphs, birds, shadows
  */
 
 import { Container, Graphics } from "pixi.js"
@@ -30,8 +31,6 @@ import { type SeededRandom, createSeededRandom } from "../../../_core/random"
 import { backdropLaneXForStep, backdropTerraceYForStep } from "../stepMath"
 import type { PyramidPalette } from "../pyramidPalette"
 import {
-  BIRDS_COUNTS,
-  INSECTS_COUNTS,
   CLOUD_COUNTS,
   FALLING_LEAF_COUNTS,
   GLYPH_PULSE_COUNTS,
@@ -40,7 +39,6 @@ import {
   GROUND_SHADOW_COUNTS,
 } from "./pyramid-atmosphere.constants"
 import { createBirdsController } from "./pyramid-birds.controller"
-import { createInsectsController } from "./pyramid-insects.controller"
 import { createGroundController } from "./pyramid-ground.controller"
 
 const DELTA_CLAMP = 50
@@ -511,8 +509,6 @@ export interface BoundPyramidAtmosphere extends ExperienceAtmosphere {
   getTorchCount(): number
   getCloudCount(): number
   getGlyphPulseCount(): number
-  getBirdsCount(): number
-  getInsectsCount(): number
   getGroundDustShadowCount(): number
 }
 
@@ -525,8 +521,6 @@ function noopFacade(): BoundPyramidAtmosphere {
     getTorchCount: () => 0,
     getCloudCount: () => 0,
     getGlyphPulseCount: () => 0,
-    getBirdsCount: () => 0,
-    getInsectsCount: () => 0,
     getGroundDustShadowCount: () => 0,
   }
 }
@@ -563,8 +557,7 @@ export function createPyramidAtmosphere(
     random,
   })
   const birds = createBirdsController({ ...shared, container: options.sky })
-  const insects = createInsectsController({ ...shared, container: options.sky })
-  // WP-5: ground controller kept for dust/shadows only (grass tufts disabled in createGroundController)
+  // Ground controller: shadows only (grass/dust removed — they read as jumping dots)
   const ground = createGroundController({
     ...shared,
     container: options.jungleForeground,
@@ -579,7 +572,6 @@ export function createPyramidAtmosphere(
     clouds.update(dt)
     glyphs.update(dt)
     birds.update(dt)
-    insects.update(dt)
     ground.update(dt)
   }
   function destroy(): void {
@@ -590,7 +582,6 @@ export function createPyramidAtmosphere(
     clouds.destroy()
     glyphs.destroy()
     birds.destroy()
-    insects.destroy()
     ground.destroy()
   }
 
@@ -601,8 +592,6 @@ export function createPyramidAtmosphere(
     getTorchCount: () => TORCH_GLOW_COUNTS[options.quality],
     getCloudCount: () => CLOUD_COUNTS[options.quality],
     getGlyphPulseCount: () => GLYPH_PULSE_COUNTS[options.quality],
-    getBirdsCount: () => BIRDS_COUNTS[options.quality],
-    getInsectsCount: () => INSECTS_COUNTS[options.quality],
     getGroundDustShadowCount: () =>
       GROUND_DUST_COUNTS[options.quality] +
       GROUND_SHADOW_COUNTS[options.quality],

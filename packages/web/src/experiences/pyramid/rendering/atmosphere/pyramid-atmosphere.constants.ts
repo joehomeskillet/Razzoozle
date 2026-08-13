@@ -64,7 +64,7 @@ export const RAPTOR_HEIGHT = 12
 // ─────────────────────────────────────────────────────────────────────────
 // INSECTS (swarming clouds, canopy edge)
 // ─────────────────────────────────────────────────────────────────────────
-export const INSECTS_COUNTS: QualityCounts = { high: 16, low: 8, static: 0 }
+export const INSECTS_COUNTS: QualityCounts = { high: 0, low: 0, static: 0 }
 export const INSECTS_SPAWN_Y = 0.38 // canopy edge
 export const INSECTS_SPAWN_Y_VARIANCE = 0.08 // ±4% height variance
 export const INSECTS_SPAWN_X_MIN = 0.15 // left 15%
@@ -82,7 +82,7 @@ export const INSECTS_SPAWN_DELAY_MAX = 2400
 // GROUND (foreground animation: grass tufts, dust particles, shadow drift)
 // ─────────────────────────────────────────────────────────────────────────
 export const GROUND_GRASS_COUNTS: QualityCounts = { high: 8, low: 4, static: 0 }
-export const GROUND_DUST_COUNTS: QualityCounts = { high: 6, low: 3, static: 0 }
+export const GROUND_DUST_COUNTS: QualityCounts = { high: 0, low: 0, static: 0 }
 export const GROUND_SHADOW_COUNTS: QualityCounts = {
   high: 2,
   low: 1,
