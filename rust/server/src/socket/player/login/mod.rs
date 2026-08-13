@@ -11,8 +11,7 @@ mod request;
 mod class_login;
 
 pub(crate) use request::{
-    client_ip_key, decide_klassen_login, free_text_name_taken, join_emoji_pin,
-    should_auto_assign_team, student_id_from_player, KlassenLoginDecision,
+    free_text_name_taken, should_auto_assign_team, student_id_from_player,
 };
 pub(crate) use class_login::KlassenValidationResult;
 

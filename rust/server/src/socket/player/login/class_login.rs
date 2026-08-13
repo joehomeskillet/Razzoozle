@@ -3,7 +3,6 @@
 use super::request::{decide_klassen_login, join_emoji_pin, client_ip_key, KlassenLoginDecision};
 use socketioxide::extract::SocketRef;
 use sqlx::PgPool;
-use tracing::info;
 
 /// Klassen login validation result.
 #[derive(Debug, Clone, PartialEq, Eq)]
