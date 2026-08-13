@@ -382,7 +382,7 @@ export const PlayerGamePage = () => {
           when in a Pyramid game during SELECT_ANSWER phase. The component reads
           pyramidPlayerStatus and phase internally and disables itself if conditions
           aren't met. */}
-      {pyramidPlayerStatus && experienceTransition?.payload?.mode === "pyramid" && status.name === STATUS.SELECT_ANSWER && (
+      {pyramidPlayerStatus && experienceTransition?.mode === "pyramidClimb" && status.name === STATUS.SELECT_ANSWER && (
         <Suspense fallback={null}>
           <PyramidItemButtons phase={experienceTransition?.phase ?? ""} />
         </Suspense>
