@@ -20,10 +20,8 @@ pub mod authorize;
 #[cfg(test)]
 mod tests_authorize;
 
-pub use authorize::{
-    authorize, Action, AssignmentAction, AuditAction, AuthContext, Decision, Principal, QuizAction,
-    Resource, ResourceType, ResultsAction,
-};
+#[allow(unused_imports)]
+pub use authorize::{authorize, Action, AuthContext, Decision, QuizAction, Resource, ResourceType};
 
 use axum::http::HeaderMap;
 
