@@ -147,7 +147,9 @@ describe("ConfigAI — Save button in action footer", () => {
     const html = renderAI()
     const saveMatch = extractSaveButton(html)
     expect(saveMatch).toBeTruthy()
-    expect(saveMatch).toMatch(/\sdisabled(?:=|\s|>)/)
+    expect(saveMatch).toContain('aria-disabled="true"')
+    expect(saveMatch).not.toMatch(/\sdisabled(?:=|\s|>)/)
+    expect(saveMatch).toContain("cursor-not-allowed")
   })
 
   it("keeps the Save button inside the action footer landmark", () => {

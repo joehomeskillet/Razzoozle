@@ -1,7 +1,7 @@
 // Unit tests for ExperienceDisplay component.
 
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 
 // WP-939C: mode=flowerBattle now renders FlowerBattleDisplay, which pulls in
 // FlowerGardenScene (motion/react for FlowerPlant) + FlowerBattlePresenterHud
@@ -59,6 +59,62 @@ vi.mock("motion/react", () => ({
 }))
 
 import { ExperienceDisplay } from "../ExperienceDisplay"
+
+// WP-899-B2 (hardening, follow-up): the mode-specific Display components
+// (Pyramid/DeepSea/FlowerBattle) are React.lazy()-loaded (WP-939C+), so the
+// FIRST render of each one always suspends — renderToStaticMarkup is
+// synchronous and can only show the Suspense fallback (`null`) on that
+// attempt, because React resolves a lazy() payload's status asynchronously
+// via the dynamic import()'s own promise microtask, after the synchronous
+// render call has already returned.
+//
+// A polling `vi.waitFor` around the render was flaky under a loaded test
+// run (cold-start dynamic import of a mode's transitive graph — e.g.
+// framer-motion for FlowerBattleDisplay — can occasionally outrun even a
+// generous timeout). Deterministically PRIME each lazy payload once, up
+// front, instead:
+//   1. Explicitly `await` the exact same dynamic import() specifiers used
+//      by ExperienceDisplay.tsx's lazy() calls, so the module graph is warm
+//      (no network/transform latency left for React's own load() call).
+//   2. Render once per mode to trigger React's lazy().load() (which now
+//      resolves near-instantly off the warm module cache).
+//   3. Flush the event loop once via `setImmediate` — guaranteed to run
+//      after every microtask queued by step 2's promise chains, regardless
+//      of exact hop count, so React's internal "mark payload Resolved"
+//      `.then()` has definitely fired.
+// Every render after this beforeAll is synchronous and correct — no timing
+// assumptions, no retries, nothing to flake under load.
+beforeAll(async () => {
+  await Promise.all([
+    import("@razzoozle/web/experiences/deep-sea/DeepSeaDisplay"),
+    import("@razzoozle/web/experiences/flower-battle/FlowerBattleDisplay"),
+    import("@razzoozle/web/experiences/pyramid/PyramidDisplay"),
+  ])
+
+  renderToStaticMarkup(<ExperienceDisplay data={{ mode: "pyramidClimb", phase: "priming" }} />)
+  renderToStaticMarkup(<ExperienceDisplay data={{ mode: "deepSeaEscape", phase: "priming" }} />)
+  renderToStaticMarkup(
+    <ExperienceDisplay
+      data={{
+        mode: "flowerBattle",
+        phase: "priming",
+        payload: {
+          mode: "flowerBattle",
+          data: {
+            state: {
+              phase: "round1",
+              teams: [],
+              background: { seed: "1", recipeVersion: 1 },
+              powerups: [],
+            },
+          },
+        },
+      }}
+    />,
+  )
+
+  await new Promise<void>((resolve) => setImmediate(resolve))
+})
 
 describe("ExperienceDisplay — Content-Free Display", () => {
   it("renders phase name", () => {

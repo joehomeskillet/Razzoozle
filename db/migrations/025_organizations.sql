@@ -108,16 +108,16 @@ CREATE INDEX IF NOT EXISTS idx_classes_organization_id ON classes(organization_i
 -- ────────────────────────────────────────────────────────────────────────────
 -- 6. Backfill: Map owner_user_id → user.organization_id → quiz.organization_id
 -- ────────────────────────────────────────────────────────────────────────────
--- For quizzes with an owner_user_id, inherit the owner's organization_id.
+-- For quizzes with an owner_id, inherit the owner's organization_id.
 -- If owner has no organization_id, assign the default org.
 -- Idempotent: only backfill nulls.
 
 UPDATE quizzes q
 SET organization_id = COALESCE(
-  (SELECT organization_id FROM users WHERE id = q.owner_user_id LIMIT 1),
+  (SELECT organization_id FROM users WHERE id = q.owner_id LIMIT 1),
   (SELECT id FROM organizations WHERE name = '_legacy_default' LIMIT 1)
 )
-WHERE organization_id IS NULL AND owner_user_id IS NOT NULL;
+WHERE organization_id IS NULL AND owner_id IS NOT NULL;
 
 -- For quizzes with no owner, default to legacy org
 UPDATE quizzes q
