@@ -15,6 +15,10 @@
  * - Disabled ground grass tufts (green decorative elements causing visual noise)
  * - Removed insects swarm and ground dust (jumping/colored dots in preview)
  * - Kept remaining layers: leaves, torch, clouds, glyphs, birds, shadows
+ *
+ * WP-11 fixes (Razzoozle W11):
+ * - Restricted falling leaf spawn from entire stage to jungle edge zones only
+ *   (left: [0, 250], right: [1670, 1920]) so leaves appear to fall from margins
  */
 
 import { Container, Graphics } from "pixi.js"
@@ -43,6 +47,11 @@ import { createGroundController } from "./pyramid-ground.controller"
 
 const DELTA_CLAMP = 50
 const STAGE = { width: 1920, height: 1080 } as const
+// Jungle edge zones: leaves spawn near left and right margins only
+const LEAF_EDGE_LEFT_MIN = 0
+const LEAF_EDGE_LEFT_MAX = 250
+const LEAF_EDGE_RIGHT_MIN = 1670
+const LEAF_EDGE_RIGHT_MAX = 1920
 const LEAF_SPEED = 55
 const LEAF_VBOB_AMP = 35
 const LEAF_VBOB_HZ = 0.7
@@ -102,6 +111,17 @@ const destroyGraphics = (nodes: ReadonlyArray<Graphics>): void => {
   }
 }
 
+/**
+ * Spawn X position in jungle edge zones (left or right margin).
+ * Randomly selects either left edge [0, 250] or right edge [1670, 1920].
+ */
+function spawnLeafEdgeX(random: SeededRandom): number {
+  const isLeft = random.next() < 0.5
+  return isLeft
+    ? random.range(LEAF_EDGE_LEFT_MIN, LEAF_EDGE_LEFT_MAX)
+    : random.range(LEAF_EDGE_RIGHT_MIN, LEAF_EDGE_RIGHT_MAX)
+}
+
 export interface PyramidAtmosphereOptions {
   sky: Container
   pyramid: Container
@@ -135,7 +155,7 @@ function createLeavesController(opts: {
     random: opts.random,
     init: (slot) => {
       slot.active = true
-      slot.x = opts.random.range(0, STAGE.width)
+      slot.x = spawnLeafEdgeX(opts.random)
       slot.y = opts.random.range(0, STAGE.height)
       slot.data.speedX = opts.random.next() < 0.5 ? -LEAF_SPEED : LEAF_SPEED
       slot.data.vBobAmp = LEAF_VBOB_AMP * opts.random.range(0.6, 1.2)
