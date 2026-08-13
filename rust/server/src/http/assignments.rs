@@ -9,6 +9,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use super::{emoji_pin, json_error_response, AppState};
+use crate::db::users::AuthUser;
 use crate::state::{safe_asset_id, GameRegistry};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -93,20 +94,21 @@ pub fn can_view_assignment_results(role: &str, owner_id: Option<i64>, user_id: i
     false
 }
 
-/// w2-7: token extraction + session lookup now come from the centralized
-/// `crate::auth::ensure_manager_user` (was duplicated verbatim here). The
-/// SEC-X2a role gate (admin|lehrkraft only, "user" role rejected) stays here
-/// unchanged — it is stricter than the base manager check and must not be
-/// weakened by the consolidation.
+/// SEC-860: Authorization for assignment management (create, get results).
+/// Returns the authenticated user (via Bearer or X-Manager-Token).
+/// Enforces SEC-X2a role gate (admin|lehrkraft only, "user" role rejected).
+///
+/// The returned AuthUser allows callers to access the authenticated principal
+/// without a second token lookup (Bearer and X-Manager-Token resolve identically).
 async fn authorize_manager_request(
     headers: &HeaderMap,
     registry: &Arc<RwLock<GameRegistry>>,
     db_pool: &Option<sqlx::PgPool>,
-) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
+) -> Result<AuthUser, (StatusCode, Json<serde_json::Value>)> {
     let _ = registry;
     if let Some(user) = crate::auth::ensure_manager_user(headers, db_pool).await {
         if role_may_manage_assignments(&user.role) {
-            return Ok(());
+            return Ok(user);
         }
         tracing::warn!("assignments: denied for role={} (SEC-X2a)", user.role);
     }
@@ -122,7 +124,8 @@ pub async fn handle_create_assignment(
     State(state): State<AppState>,
     Json(payload): Json<CreateAssignmentRequest>,
 ) -> Result<Json<CreateAssignmentResponse>, (StatusCode, Json<serde_json::Value>)> {
-    authorize_manager_request(&headers, &state.registry, &state.db_pool).await?;
+    // SEC-860: Authorize and extract user from a single lookup (Bearer or X-Manager-Token).
+    let user = authorize_manager_request(&headers, &state.registry, &state.db_pool).await?;
 
     if payload.quizz_id.is_empty() {
         return Err(json_error_response(
@@ -153,20 +156,9 @@ pub async fn handle_create_assignment(
         }
     };
 
-    // Extract owner_id from the x-manager-token
-    let header_token = headers
-        .get("x-manager-token")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("");
-    let owner_id = if let Some(user) = crate::db::users::session_user(pool, header_token)
-        .await
-        .ok()
-        .flatten()
-    {
-        Some(user.user_id)
-    } else {
-        None
-    };
+    // SEC-860: Use authenticated user's ID for owner_id (not from request body, not re-resolved).
+    // This ensures Bearer and X-Manager-Token work identically and prevents owner_id injection.
+    let owner_id = Some(user.user_id);
 
     let id = uuid::Uuid::new_v4().to_string().replace("-", "")[0..12].to_string();
     let now = chrono::Utc::now().timestamp_millis();
@@ -340,11 +332,8 @@ pub async fn handle_get_assignment_results(
     Path(id): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Json<GetAssignmentResultsResponse>, (StatusCode, Json<serde_json::Value>)> {
-    authorize_manager_request(&headers, &state.registry, &state.db_pool).await?;
-
-    let user = crate::auth::ensure_manager_user(&headers, &state.db_pool)
-        .await
-        .ok_or_else(|| json_error_response(StatusCode::NOT_FOUND, "Assignment not found"))?;
+    // SEC-860: Authorize and extract user from a single lookup (Bearer or X-Manager-Token).
+    let user = authorize_manager_request(&headers, &state.registry, &state.db_pool).await?;
 
     safe_asset_id(&id).map_err(|e| json_error_response(StatusCode::BAD_REQUEST, e))?;
 
