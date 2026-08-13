@@ -79,6 +79,31 @@ export async function getDeepSeaE2EIdentity(page: Page): Promise<{
 }
 
 /**
+ * Wait for the deep-sea scene to be fully ready and the E2E probe to be published.
+ * Polls the scene's E2E identity to ensure it's accessible. This is a race-condition
+ * guard: even though verifyDeepSeaDisplay waits for the canvas slot, the scene
+ * initialization may still be in progress. This function polls until the probe is
+ * accessible or times out.
+ *
+ * Counted loop pattern (flower-battle.ts style); polls up to 50 iterations with
+ * 200ms wait between each, allowing up to 10s total before timeout.
+ */
+export async function waitForDeepSeaSceneReady(page: Page) {
+  for (let s = 0; s < 50; s++) {
+    try {
+      await getDeepSeaE2EIdentity(page)
+      // Scene is ready, probe is accessible
+      return
+    } catch {
+      // Scene not yet ready; keep polling
+      await page.waitForTimeout(200)
+    }
+  }
+  // Final attempt: if still not ready, throw
+  await getDeepSeaE2EIdentity(page)
+}
+
+/**
  * Verify that the deep-sea scene's layer structure matches the contract.
  * Checks that all expected layer labels are present in the returned identity.
  * Verifies exactly 10 layers in correct order.
