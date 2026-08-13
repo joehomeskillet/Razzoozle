@@ -7,6 +7,15 @@ pub const MAX_POINTS: i32 = 1000;
 pub const FIRST_CORRECT_BONUS: i32 = 100;
 pub const STREAK_STEP: f64 = 0.04;
 pub const STREAK_CAP: i32 = 5;
+pub const FINAL_STRETCH_MULTIPLIER: f64 = 2.0;
+
+/// Final-stretch flag for Pyramid and Deep-Sea modes.
+/// Returns `true` if the current question is in the last 1-2 questions of the quiz.
+/// Formula mirrors `flower_battle::season::is_finale_night` for consistency (R2).
+/// `total < 2` never triggers (R1: prevents false positives on short quizzes).
+pub fn is_final_stretch(current_question_index: u32, total: u32) -> bool {
+    total >= 2 && current_question_index >= total - 2
+}
 
 /// Time-decayed base points for an answer received within the question window.
 pub fn time_to_point(response_time_ms: i64, question_time_s: i32, mode: ScoringMode) -> i32 {
@@ -271,5 +280,23 @@ mod tests {
         let q = choice_question(10);
         assert!(is_correct(&q, 1));
         assert!(!is_correct(&q, 0));
+    }
+
+    #[test]
+    fn is_final_stretch_tests() {
+        // Last 2 questions trigger
+        assert!(is_final_stretch(6, 8));
+        // Question before last 2 does not
+        assert!(!is_final_stretch(5, 8));
+        // Single-question quiz does not trigger (total < 2)
+        assert!(!is_final_stretch(0, 1));
+        // Empty quiz does not trigger
+        assert!(!is_final_stretch(0, 0));
+        // Exact edge: last question
+        assert!(is_final_stretch(4, 5));
+        // Exact edge: penultimate question
+        assert!(is_final_stretch(3, 5));
+        // One before: should not
+        assert!(!is_final_stretch(2, 5));
     }
 }

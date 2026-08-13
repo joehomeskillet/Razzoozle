@@ -743,6 +743,7 @@ pub struct PyramidPayload {
     /// Mirrors PYRAMID_STEP_COUNT so the client renders terraces from data.
     pub step_count: i32,
     pub background: PyramidBackground,
+    pub is_final_stretch: bool,
 }
 
 /// Personalized PyramidClimb status for one player (WP-1306/pyws-1).
@@ -787,6 +788,7 @@ pub struct PyramidPlayerStatus {
 pub struct DeepSeaPayload {
     pub players: Vec<DeepSeaPlayerState>,
     pub background: DeepSeaBackground,
+    pub is_final_stretch: bool,
 }
 
 /// Personalized DeepSeaEscape status for one player (WP-1307/dsws-1).
@@ -1052,6 +1054,7 @@ mod tests {
                 seed: "test".into(),
                 recipe_version: PYRAMID_RECIPE_VERSION,
             },
+            is_final_stretch: false,
         });
         let v = serde_json::to_value(&pyramid).unwrap();
         assert_eq!(v["mode"], "pyramid");
@@ -1098,6 +1101,7 @@ mod tests {
                 background: PyramidBackground {
                     seed: "test".into(),
                     recipe_version: PYRAMID_RECIPE_VERSION,
+            is_final_stretch: false,
                 },
             }),
         };
@@ -1516,6 +1520,7 @@ mod tests {
                 seed: "12345".into(),
                 recipe_version: DEEP_SEA_RECIPE_VERSION,
             },
+            is_final_stretch: false,
         });
         let value = serde_json::to_value(&payload).unwrap();
         assert_eq!(value["mode"], "deepSea");
@@ -1582,6 +1587,7 @@ mod tests {
                 seed: "1234567890123456789".into(),
                 recipe_version: PYRAMID_RECIPE_VERSION,
             },
+            is_final_stretch: false,
         });
 
         let value = serde_json::to_value(&payload).unwrap();
@@ -1657,6 +1663,7 @@ mod tests {
                 seed: "1234567890123456789".into(),
                 recipe_version: PYRAMID_RECIPE_VERSION,
             },
+            is_final_stretch: false,
         });
 
         let value = serde_json::to_value(&payload).unwrap();
@@ -1745,6 +1752,7 @@ mod tests {
                 background: PyramidBackground {
                     seed: "test".into(),
                     recipe_version: 1,
+            is_final_stretch: false,
                 },
             }),
         };
