@@ -32,6 +32,7 @@ import {
   GROWTH_STAGE_MIN,
   type TeamColorKey,
 } from "./flower-plant.constants"
+import { useEffectAfterglow } from "./useEffectAfterglow"
 
 // WP-946-C2 — compact accessible mobile Flower player status.
 // Preferred prop: wire `status` from @razzoozle/common/types/game/socket.
@@ -337,6 +338,10 @@ const shouldRenderSeasonPillOnTypedArm = (
  * single sr-only sentence carries the full accessible summary; the visible
  * pills stay lightweight (icon + number) and hide themselves once their
  * value is zero so the strip never shows empty state.
+ *
+ * Issue 1384: Effect Afterglow — when an active effect disappears from the
+ * server payload, the client shows it for 4 seconds with reduced opacity and
+ * pulse animation (no pulse if prefers-reduced-motion is set).
  */
 export function FlowerBattlePlayerStatus(props: FlowerBattlePlayerStatusProps) {
   const { t } = useTranslation("game")
@@ -348,6 +353,11 @@ export function FlowerBattlePlayerStatus(props: FlowerBattlePlayerStatusProps) {
   const view = isLegacyProps(props)
     ? resolveFromLegacy(props)
     : resolveFromStatus(props.status)
+
+  // Issue 1384: Use afterglow hook to track disappearing effects
+  const { displayedEffects, isAfterglowing } = useEffectAfterglow(
+    view.effectKinds,
+  )
 
   // WP-SEASON-1C: season pill only on the typed/status arm (legacy arm is
   // frozen/deprecated). Owner-decision D3 visibility: mode !== "off" AND
@@ -450,14 +460,23 @@ export function FlowerBattlePlayerStatus(props: FlowerBattlePlayerStatusProps) {
         </span>
       )}
 
-      {view.effectKinds.map((kind) => {
+      {displayedEffects.map((kind) => {
         const meta = EFFECT_META[kind]
+        const inAfterglow = isAfterglowing(kind)
+        const prefersReducedMotion =
+          typeof window !== "undefined" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        const afterglowClass = inAfterglow
+          ? `opacity-50 ${!prefersReducedMotion ? "animate-pulse" : ""}`
+          : ""
+
         return (
           <span
             key={kind}
             data-testid={meta.testId}
             data-effect-kind={kind}
-            className="inline-flex shrink-0 items-center rounded-full bg-surface px-2 py-0.5 text-xs text-ink-subtle"
+            data-afterglow={inAfterglow ? "true" : undefined}
+            className={`inline-flex shrink-0 items-center rounded-full bg-surface px-2 py-0.5 text-xs text-ink-subtle transition-opacity ${afterglowClass}`}
           >
             {t(meta.i18nKey, { defaultValue: meta.defaultValue })}
           </span>
