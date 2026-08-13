@@ -14,6 +14,8 @@ declare -a FORBIDDEN_PATHS=(
   "docs/handoff/GROK-DONE-BOARD.md"  # Grok completion board
   "node_modules/"               # Dependencies tree (never commit)
   "*.tsbuildinfo"               # TypeScript build cache files
+  "rust/gate.sh"                # Orchestrator Rust gate (ratchet + lint baselines, orchestrator-only)
+  "scripts/merge-gate.sh"       # Merge gate enforcement (only orchestrator updates policy)
 )
 
 # Asset paths that require SOURCE.md record
