@@ -79,11 +79,17 @@
       "progressAria": "Kletter-Fortschritt {{step}} von {{maxStep}}",
       "ratioAria": "Trefferquote letzte Runde {{ratioPercent}} Prozent",
       "streakAria": "Serie aktiv — Punktebonus auf die nächste Antwort"
+    },
+    "finalStretch": {
+      "badge": "Finale"
     }
   },
   "deepSeaPresenter": {
     "fishCard": {
       "ariaLabel": "Fisch {{name}} — Rang {{rank}}, {{score}} Punkte, Fortschritt {{progress}}%"
+    },
+    "finalStretch": {
+      "badge": "Finale"
     }
   },
   "display": {

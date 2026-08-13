@@ -61,6 +61,7 @@ import {
 import { AnswerCounter } from "../shared/hud/AnswerCounter"
 import { CountdownDisplay } from "../shared/hud/CountdownDisplay"
 import { StatusBanner } from "../shared/hud/StatusBanner"
+import { Sparkles } from "lucide-react"
 
 const safeInt = (value: number, fallback = 0): number => {
   if (!Number.isFinite(value)) return fallback
@@ -146,6 +147,7 @@ interface PyramidTeamRankRowProps {
   teams: ReadonlyArray<PyramidTeamState>
   stepCount: number
   testId?: string
+  isFinalStretch?: boolean
 }
 
 /**
@@ -158,6 +160,7 @@ const PyramidTeamRankRow = ({
   teams,
   stepCount,
   testId = "pyramid-rank-row",
+  isFinalStretch,
 }: PyramidTeamRankRowProps) => {
   const { t } = useTranslation("experience_hud")
   const reducedMotion = useReducedMotion() ?? false
@@ -229,6 +232,11 @@ const PyramidTeamRankRow = ({
               defaultValue: "Serie aktiv — Punktebonus auf die nächste Antwort",
             })
           : null
+        const finalStretchAria = isFinalStretch
+          ? t("pyramidPresenter.finalStretch.badge", {
+              defaultValue: "Finale",
+            })
+          : null
         return (
           <li
             key={team.teamId}
@@ -238,6 +246,7 @@ const PyramidTeamRankRow = ({
             data-step={safeStep}
             data-step-count={safeStepCount}
             data-hot-streak={isHotStreak ? "true" : "false"}
+            data-final-stretch={isFinalStretch ? "true" : "false"}
             aria-label={cardAria}
             className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
           >
@@ -245,6 +254,9 @@ const PyramidTeamRankRow = ({
             {ratioAria ? <span className="sr-only">{ratioAria}</span> : null}
             {streakAria ? (
               <span className="sr-only">{streakAria}</span>
+            ) : null}
+            {finalStretchAria ? (
+              <span className="sr-only">{finalStretchAria}</span>
             ) : null}
             <span aria-hidden="true" className="font-bold tabular-nums">
               {`#${team.rank}`}
@@ -257,6 +269,18 @@ const PyramidTeamRankRow = ({
                 style={{ color: "var(--streak-color)" }}
               >
                 {"\u{1F525}"}
+              </span>
+            ) : null}
+            {isFinalStretch ? (
+              <span
+                aria-hidden="true"
+                data-testid={`pyramid-team-final-stretch-${team.teamId}`}
+              >
+                <Sparkles
+                  size={16}
+                  className="text-surface-accent"
+                  strokeWidth={2.5}
+                />
               </span>
             ) : null}
             <span aria-hidden="true" className="opacity-70 tabular-nums">
@@ -290,6 +314,7 @@ export interface PyramidPresenterHudProps extends Omit<
 > {
   teams: ReadonlyArray<PyramidTeamState>
   stepCount: number
+  isFinalStretch?: boolean
   variant?: "overlay" | "flow"
   className?: string
 }
@@ -313,6 +338,7 @@ export interface PyramidPresenterHudProps extends Omit<
 export const PyramidPresenterHud = ({
   teams,
   stepCount,
+  isFinalStretch,
   countdown,
   answerCounter,
   statusBanner,
@@ -347,7 +373,11 @@ export const PyramidPresenterHud = ({
                 "calc(100% - var(--experience-safe-left, 0.75rem) - var(--experience-safe-right, 0.75rem))",
             }}
           >
-            <PyramidTeamRankRow teams={teams} stepCount={stepCount} />
+            <PyramidTeamRankRow
+              teams={teams}
+              stepCount={stepCount}
+              isFinalStretch={isFinalStretch}
+            />
           </div>
         ) : null}
 
@@ -402,7 +432,11 @@ export const PyramidPresenterHud = ({
       className={`flex w-full flex-col gap-3 bg-transparent ${className}`.trim()}
     >
       {showRankRow ? (
-        <PyramidTeamRankRow teams={teams} stepCount={stepCount} />
+        <PyramidTeamRankRow
+          teams={teams}
+          stepCount={stepCount}
+          isFinalStretch={isFinalStretch}
+        />
       ) : null}
       <ExperienceHud
         {...experienceHudProps}
