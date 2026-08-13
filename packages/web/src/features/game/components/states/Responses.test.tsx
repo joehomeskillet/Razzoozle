@@ -194,9 +194,9 @@ describe("Responses (registry wiring, MUI-02d)", () => {
     },
   )
 
-  it("default fallback: a type without its own registry entry (e.g. sequencing) renders the Vorgabe-Darstellung, not a crash or blank area", () => {
-    const html = render({ type: "sequencing" })
-    expect(html).toContain('data-testid="question-type-display-sequencing"')
+  it("default fallback: a type without its own registry entry (e.g. micro-lesson) renders the Vorgabe-Darstellung, not a crash or blank area", () => {
+    const html = render({ type: "micro-lesson" })
+    expect(html).toContain('data-testid="question-type-display-micro-lesson"')
     expect(html).toContain('data-testid="question-type-icon"')
   })
 
