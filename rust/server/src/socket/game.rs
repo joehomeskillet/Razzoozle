@@ -47,6 +47,20 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
+                // WP #445 (Security): Claim Manager role for this socket.
+                // Fail-closed on role conflict (socketId may already hold Player/Display role).
+                let socket_id = socket.id.to_string();
+                if let Err(held_role) = socket_role::try_claim(&socket_id, socket_role::VerifiedRole::Manager) {
+                    tracing::warn!(
+                        "manager role conflict: socketId={} held_role={:?} requested=Manager",
+                        socket_id, held_role
+                    );
+                    socket
+                        .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                        .ok();
+                    return;
+                }
+
                 // SEC-03: per-user create limit (10/h) — Cap not exhaustible from one source.
                 if !crate::http::RATE_LIMITER.check_game_create_rate(&format!("user:{}", user.user_id)) {
                     tracing::warn!("game:create denied: rate limit (user_id={})", user.user_id);
