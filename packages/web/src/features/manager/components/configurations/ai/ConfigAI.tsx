@@ -7,13 +7,12 @@ import type {
   AITestResult,
 } from "@razzoozle/common/types/ai"
 import type { Quizz } from "@razzoozle/common/types/game"
-import Button from "@razzoozle/web/components/Button"
 import { EmptyState } from "@razzoozle/web/features/manager/components/console"
 import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { ActionFooter } from "@razzoozle/web/components/ui"
+import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { Sparkles } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
@@ -373,18 +372,20 @@ const ConfigAI = () => {
       </div>
 
       {/* ── Sticky save footer ──────────────────────────────────── */}
-      <ActionFooter dirty={isDirty}>
-        <Button
-          variant="primary"
-          type="button"
-          className="flex-1 rounded-[var(--radius-theme)] sm:flex-none"
-          onClick={saveSettings}
-          disabled={!isDirty}
-          data-testid="config-ai-save-btn"
-        >
-          {t("manager:ai.save")}
-        </Button>
-      </ActionFooter>
+      <ActionFooterCompact
+        instanceId="ai"
+        actions={[
+          {
+            key: "save",
+            iconName: "Save",
+            intent: "primary",
+            testId: "config-ai-save-btn",
+            label: t("manager:ai.save"),
+            onClick: saveSettings,
+            disabled: !isDirty,
+          },
+        ]}
+      />
     </>
   )
 }
