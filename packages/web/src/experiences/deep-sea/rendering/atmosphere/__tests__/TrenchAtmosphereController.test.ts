@@ -104,11 +104,11 @@ describe("trench atmosphere aggregator — facade delegation", () => {
     const elapsed1 = atmosphere.getElapsedSeconds()
     expect(elapsed1).toBe(0)
 
-    atmosphere.update(100) // 100ms
+    atmosphere.update(100) // 100ms, but clamped to 50ms by DELTA_CLAMP_MS
 
     const elapsed2 = atmosphere.getElapsedSeconds()
     expect(elapsed2).toBeGreaterThan(elapsed1)
-    expect(elapsed2).toBeCloseTo(0.1, 2)
+    expect(elapsed2).toBeCloseTo(0.05, 2)
 
     atmosphere.destroy()
   })
