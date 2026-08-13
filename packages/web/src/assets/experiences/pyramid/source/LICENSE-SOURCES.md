@@ -118,17 +118,17 @@ Basic path cleanup performed on converted SVGs:
 
 ---
 
-## Design Mapping (Pending Owner Review)
+## Design Mapping (Owner Decision 2026-08-13)
 
-**Design §4** specifies intended usage by asset type:
+**Design §4** specifies intended usage by asset type. Final mappings confirmed by Owner:
 
-| Category | Candidate Sets | Status |
-|----------|-----------------|--------|
-| Figuren/Characters | 10964136_pyramid-icon, 702595_mayanmask | ⏳ Awaiting owner mapping |
-| Struktur/Kulisse | 13834267_aztec-pyramids, 211685_maya-pyramids | ⏳ Awaiting owner mapping |
-| Icons/Glyphen | 10964136_pyramid-icon | ⏳ Awaiting owner mapping |
+| Category | Asset | Status |
+|----------|-------|--------|
+| Figuren/Deko-Akzent | 702595_mayanmask | ✅ Design §4 Figuren (Owner 2026-08-13) |
+| Struktur/Kulisse | 211685_maya-pyramids | ✅ Design §4 Struktur (Owner 2026-08-13) |
+| UI-Icons/Glyphen | 10964136_pyramid-icon | ✅ Design §4 Icons (Owner 2026-08-13) |
 
-**Owner Review Required**: Confirm final mapping and consolidate or remove duplicate/unused assets.
+**Mapping Confirmed**: All three assets assigned to their primary design roles per Owner directive. Asset 13834267_aztec-pyramids remains available but is marked VERWORFEN (not imported into experience).
 
 ---
 
@@ -187,6 +187,7 @@ Integration into experience components pending design finalization and owner map
 
 | Date | Change | Reviewer |
 |------|--------|----------|
+| 2026-08-13 | Design mapping finalized: 211685 → Struktur/Kulisse, 10964136 → UI-Icons, 702595 → Figuren/Deko-Akzent (Owner decision) | agent-claude |
 | 2026-08-06 | Initial asset download and conversion; alternative sets identified due to original unavailability | grok-build (WP pyr-p5-a) |
 
 
