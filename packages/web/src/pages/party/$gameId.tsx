@@ -8,6 +8,7 @@ import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import PluginRenderSlot from "@razzoozle/web/features/game/components/PluginRenderSlot"
 import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/FlowerPowerupVote"
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
+import PlayerFinalResults from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
 import { FlowerBattlePlayerStatus } from "@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus"
 import { DeepSeaPlayerStatus } from "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus"
 import { PyramidPlayerStatus } from "@razzoozle/web/experiences/pyramid/PyramidPlayerStatus"
@@ -100,6 +101,8 @@ export const PlayerGamePage = () => {
     receiveFlowerBattlePowerupOffered,
     receiveFlowerBattlePowerupSelected,
     receiveFlowerBattlePowerupApplied,
+    experienceTransition,
+    setExperienceTransition,
   } = usePlayerStore()
   const { setQuestionStates, setDisplayOrder } = useQuestionStore()
   const setLowLatencyActive = useLowLatencyStore((s) => s.setActive)
@@ -237,6 +240,10 @@ export const PlayerGamePage = () => {
     receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
   })
 
+  useEvent(EVENTS.EXPERIENCE.TRANSITION, (data) => {
+    setExperienceTransition(data)
+  })
+
   useEvent(EVENTS.GAME.STATUS, ({ name, data }) => {
     if (name in GAME_STATE_COMPONENTS) {
       if (name === STATUS.SHOW_QUESTION) {
@@ -357,6 +364,11 @@ export const PlayerGamePage = () => {
         <DeepSeaPlayerStatus
           playerStatus={deepSeaPlayerStatus}
         />
+      )}
+      {experienceTransition?.terminalView === "final_results" && experienceTransition?.resultsProjection && (
+        <div className="flex h-full w-full flex-col items-center justify-center">
+          <PlayerFinalResults projection={experienceTransition.resultsProjection} />
+        </div>
       )}
       {CurrentComponent && (
         <CurrentComponent

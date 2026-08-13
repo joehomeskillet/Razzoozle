@@ -104,6 +104,14 @@ interface PlayerStore<T> {
   pyramidRevision: number | null
 
   /**
+   * Experience transition envelope for terminal views (final results, recap leaderboard).
+   * Synced across all player routes (WP-FIN-SHELL). Null outside experience modes or after
+   * clear/reset/join/route leave.
+   */
+  experienceTransition: ExperienceTransition | null
+
+
+  /**
    * Changing the game id drops Flower status unless the stored Flower payload
    * already belongs to the new id (hard-reload: live status can arrive before
    * SUCCESS_RECONNECT sets the store gameId).
@@ -213,6 +221,12 @@ interface PlayerStore<T> {
   /** Drop Pyramid status so Classic/next game cannot retain it. */
   clearPyramidTeamSteps: () => void
 
+  /**
+   * Experience transition setter (WP-FIN-SHELL). Updates the full envelope for terminal-view
+   * routing and results projection access.
+   */
+  setExperienceTransition: (_transition: ExperienceTransition | null) => void
+
   reset: () => void
 }
 
@@ -234,6 +248,7 @@ const initialState = {
   pyramidTeamSteps: null as PyramidTeamState[] | null,
   pyramidStepCount: null as number | null,
   pyramidRevision: null as number | null,
+  experienceTransition: null as ExperienceTransition | null,
 }
 
 const CANONICAL_REVISION = /^(0|[1-9]\d*)$/
@@ -601,6 +616,9 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
       pyramidStepCount: null,
       pyramidRevision: null,
     }),
+
+  setExperienceTransition: (experienceTransition) =>
+    set({ experienceTransition }),
 
   reset: () => set(initialState),
 }))
