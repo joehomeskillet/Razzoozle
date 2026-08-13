@@ -64,6 +64,7 @@ export const RAPTOR_HEIGHT = 12
 // ─────────────────────────────────────────────────────────────────────────
 // INSECTS (swarming clouds, canopy edge)
 // ─────────────────────────────────────────────────────────────────────────
+// Zeroed: insect swarm read as jumping dark dots in the pyramid preview.
 export const INSECTS_COUNTS: QualityCounts = { high: 0, low: 0, static: 0 }
 export const INSECTS_SPAWN_Y = 0.38 // canopy edge
 export const INSECTS_SPAWN_Y_VARIANCE = 0.08 // ±4% height variance
@@ -82,6 +83,7 @@ export const INSECTS_SPAWN_DELAY_MAX = 2400
 // GROUND (foreground animation: grass tufts, dust particles, shadow drift)
 // ─────────────────────────────────────────────────────────────────────────
 export const GROUND_GRASS_COUNTS: QualityCounts = { high: 8, low: 4, static: 0 }
+// Zeroed: ambient dust motes read as jumping colored dots in the preview.
 export const GROUND_DUST_COUNTS: QualityCounts = { high: 0, low: 0, static: 0 }
 export const GROUND_SHADOW_COUNTS: QualityCounts = {
   high: 2,
