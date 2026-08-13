@@ -28,14 +28,15 @@ const doReload = (): void => {
   if (refreshing) {
     return
   }
-  // sessionStorage once-flag: if we already reloaded for an update in this tab
-  // session, never reload again — defends against a controllerchange that
-  // re-fires immediately after the reload.
+  // sessionStorage once-flag bound to __APP_VERSION__: if we already reloaded
+  // for this version in this tab session, never reload again — defends against
+  // a controllerchange that re-fires immediately after the reload. New versions
+  // will reload again.
   try {
-    if (sessionStorage.getItem(RELOAD_ONCE_KEY) === "1") {
+    if (sessionStorage.getItem(RELOAD_ONCE_KEY) === __APP_VERSION__) {
       return
     }
-    sessionStorage.setItem(RELOAD_ONCE_KEY, "1")
+    sessionStorage.setItem(RELOAD_ONCE_KEY, __APP_VERSION__)
   } catch {
     // sessionStorage may be unavailable (private mode / blocked); fall through
     // and rely on the in-memory `refreshing` guard only.
