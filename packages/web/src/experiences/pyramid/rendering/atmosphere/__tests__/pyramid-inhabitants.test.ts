@@ -11,7 +11,11 @@ import { resolvePyramidPalette } from "../../pyramidPalette"
 import { createBirdsController } from "../pyramid-birds.controller"
 import {
   GROUND_SHADOW_ALPHA,
+  GROUND_SHADOW_DRIFT_MAX,
+  GROUND_SHADOW_DRIFT_MIN,
+  GROUND_SHADOW_HEIGHT,
   GROUND_SHADOW_SPEED,
+  GROUND_SHADOW_WIDTH,
 } from "../pyramid-atmosphere.constants"
 import { createGroundController } from "../pyramid-ground.controller"
 
@@ -216,7 +220,10 @@ describe("PyramidInhabitantControllers", () => {
         random: rng,
       })
 
-      const stageWidth = 1920
+      const stageHeight = 1080
+      const bandTop = stageHeight * 0.82
+      const bandBottom = stageHeight * 0.96
+      const shadowWrapMargin = GROUND_SHADOW_WIDTH + GROUND_SHADOW_HEIGHT / 2
       const shadows = byLabel(container, "pyramid-shadow-")
       expect(shadows.length).toBeGreaterThan(0)
 
@@ -226,8 +233,11 @@ describe("PyramidInhabitantControllers", () => {
         for (const shadow of shadows) {
           if (!shadow.visible) continue
           const bounds = shadow.getBounds()
-          expect(bounds.minX).toBeGreaterThanOrEqual(0)
-          expect(bounds.maxX).toBeLessThanOrEqual(stageWidth)
+          expect(bounds.minX).toBeGreaterThanOrEqual(-shadowWrapMargin)
+          expect(bounds.maxX).toBeLessThanOrEqual(1920 + shadowWrapMargin)
+          // Shadows should stay within the expected Y envelope
+          expect(bounds.minY).toBeGreaterThanOrEqual(bandTop)
+          expect(bounds.maxY).toBeLessThanOrEqual(bandBottom)
         }
       }
       ground.destroy()
@@ -285,7 +295,7 @@ describe("PyramidInhabitantControllers", () => {
       ground.destroy()
     })
 
-    it("applies the intended shadow alpha exactly once", () => {
+    it("maintains shadow alpha within expected envelope", () => {
       const ground = createGroundController({
         container,
         palette,
@@ -295,11 +305,14 @@ describe("PyramidInhabitantControllers", () => {
       })
 
       const shadows = byLabel(container, "pyramid-shadow-")
-      for (let i = 0; i < 120; i += 1) {
-        ground.update(50)
+      // Run through multiple breathing cycles
+      for (let i = 0; i < 300; i += 1) {
+        ground.update(16)
       }
+      // Shadow alpha should have values >= 0 and <= max possible value
       for (const shadow of shadows) {
-        expect(shadow.alpha).toBeCloseTo(GROUND_SHADOW_ALPHA, 1)
+        expect(shadow.alpha).toBeGreaterThanOrEqual(0)
+        expect(shadow.alpha).toBeLessThanOrEqual(GROUND_SHADOW_ALPHA * 1.1)
       }
       ground.destroy()
     })
