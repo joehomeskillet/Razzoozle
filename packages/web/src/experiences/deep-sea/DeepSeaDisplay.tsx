@@ -221,7 +221,16 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
       />
 
       {/* Presenter HUD overlay — rank pills hidden (Pixi HUD shows them).
-          Timer and answer counter (bottom-HUD) remain visible. */}
+          Timer and answer counter (bottom-HUD) remain visible.
+
+          NOTE: statusBanner is intentionally omitted from DeepSeaPresenterHud props.
+          No envelope-backed signal (phase/lead-change/streak) has a verified UX source.
+          Pyramid & FlowerBattle PresenterHuds follow the same pattern (grep confirms
+          no statusBanner in their Display call-sites). Aligns with Razzoozle issue
+          dspol-2b decision to close the gap via documentation rather than implement
+          new event logic. The Hud retains the optional prop for future use;
+          DeepSeaDisplay simply does not exercise it today. See dsbug-2 (b2e923c1b)
+          for precedent. */}
       <DeepSeaPresenterHud
         players={players}
         countdown={countdown}
