@@ -5,4 +5,4 @@ import type { DeepSeaPlayerState } from "./DeepSeaPlayerState";
 /**
  * DeepSeaEscape payload body — fish race projection (stateless per emit).
  */
-export type DeepSeaPayload = { players: Array<DeepSeaPlayerState>, background: DeepSeaBackground, };
+export type DeepSeaPayload = { players: Array<DeepSeaPlayerState>, background: DeepSeaBackground, isFinalStretch: boolean, };
