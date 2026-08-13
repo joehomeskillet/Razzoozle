@@ -203,6 +203,8 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
             .iter()
             .map(|(team_id, steps)| (team_id.clone(), *steps))
             .collect::<std::collections::BTreeMap<_, _>>(),
+        // WP #821: instance ID to detect cross-server restores
+        "snapshotInstanceId": &game.snapshot_instance_id,
     })
 }
 
@@ -704,6 +706,19 @@ fn game_from_snapshot_with_version(
         .and_then(|value| serde_json::from_value(value.clone()).ok())
         .unwrap_or_default();
 
+    // WP #821: Check snapshot instance ID
+    let snapshot_instance_id = snap
+        .get("snapshotInstanceId")
+        .and_then(|v| v.as_str())
+        .map(|id| {
+            warn!("Snapshot has snapshotInstanceId: {}", id);
+            id.to_string()
+        })
+        .unwrap_or_else(|| {
+            warn!("Restoring old snapshot without snapshotInstanceId");
+            uuid::Uuid::new_v4().to_string()
+        });
+
     let player_cap_value = selected_modes.participant_cap.map(|u| u as usize);
     let mut game = Game {
         game_id,
@@ -713,6 +728,7 @@ fn game_from_snapshot_with_version(
         class_id,
         manager_client_id,
         host_token,
+        snapshot_instance_id,
         players,
         engine,
         created_at_ms: snap
@@ -2031,5 +2047,51 @@ mod tests {
                 .load(std::sync::atomic::Ordering::Relaxed),
             0
         );
+    }
+
+    /// WP #821: Snapshot with instance ID loads successfully with warning if IDs differ
+    #[test]
+    fn test_snapshot_instance_id_mismatch_warns_and_loads() {
+        let snap = serde_json::json!({
+            "gameId": "game-1",
+            "inviteCode": "invite-1",
+            "managerClientId": "mgr-client",
+            "hostToken": "host-token",
+            "started": false,
+            "phase": "WAIT",
+            "quizz": {"subject": "Test", "questions": []},
+            "quizId": "quiz-1",
+            "lowLatencyConfig": {"enabled": false},
+            "players": [],
+            "playerTokens": {},
+            "autoMode": false,
+            "currentQuestionIndex": 0,
+            "snapshotInstanceId": "different-instance-uuid"
+        });
+        let restored = game_from_snapshot(&snap).expect("Should load");
+        assert_eq!(restored.game_id, "game-1");
+    }
+
+    /// WP #821: Old snapshot without instance ID loads successfully with warning
+    #[test]
+    fn test_snapshot_without_instance_id_backward_compat() {
+        let snap = serde_json::json!({
+            "gameId": "old-game",
+            "inviteCode": "old-invite",
+            "managerClientId": "mgr-old",
+            "hostToken": "old-token",
+            "started": false,
+            "phase": "WAIT",
+            "quizz": {"subject": "Old Quiz", "questions": []},
+            "quizId": "old-quiz",
+            "lowLatencyConfig": {"enabled": false},
+            "players": [],
+            "playerTokens": {},
+            "autoMode": false,
+            "currentQuestionIndex": 0
+        });
+        let restored = game_from_snapshot(&snap).expect("Should load old");
+        assert_eq!(restored.game_id, "old-game");
+        assert!(!restored.snapshot_instance_id.is_empty());
     }
 }

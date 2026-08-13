@@ -124,6 +124,9 @@ pub struct Game {
     // `klassen_mode()` is true iff this is Some.
     pub class_id: Option<i64>,
     pub host_token: String,
+    // WP #821: stable instance ID (UUID) generated at game creation; snapshotted
+    // to detect restores across different server instances.
+    pub snapshot_instance_id: String,
     pub players: Vec<Player>,
     pub engine: GameState,
     // The quiz ID from which this game was created — immutable for the game's lifetime.
@@ -317,6 +320,9 @@ impl Game {
         // P2a — generate random host_token using uuid v4 (CSPRNG)
         let host_token = Uuid::new_v4().to_string();
 
+        // WP #821 — generate stable instance ID for snapshot detection
+        let snapshot_instance_id = Uuid::new_v4().to_string();
+
         // WP #939A — generate the FlowerBattle garden-background seed exactly
         // once per session (always, regardless of experience_mode: unused for
         // non-FlowerBattle games, but cheap and keeps Game::new() branch-free).
@@ -330,6 +336,7 @@ impl Game {
             owner_user_id: None,
             class_id: None,
             host_token,
+            snapshot_instance_id,
             players: Vec::new(),
             engine: GameState::new(quiz, Vec::new()),
             quiz_id,
