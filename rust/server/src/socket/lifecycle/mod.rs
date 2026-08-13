@@ -49,7 +49,9 @@ pub(crate) mod flower_battle_votes_tick;
 pub(crate) mod payloads;
 pub(crate) use payloads::build_select_answer_data;
 pub(crate) mod offer_timing_test;
+pub(crate) mod pyramid_items_emit;
 pub(crate) mod timing;
+use pyramid_items_emit::emit_pyramid_item_grants;
 pub(crate) use timing::dwell_auto_or_manual;
 pub use timing::request_abort;
 
@@ -454,7 +456,21 @@ async fn run_lifecycle_from(
                 &mut game,
             );
         }
-        // Re-emit Resolution so teamSteps/delta reflect confidence_result.
+
+        // Evaluate pyramid item grants and respawn (WP W2-A/W2-B, R-1 through R-7).
+        // Collect events while holding the game lock, then emit with game reference.
+        let grant_events = {
+            let mut game = game_ref.lock().unwrap();
+            crate::socket::manager::game_flow::pyramid_items::evaluate_pyramid_item_grants(
+                &mut game,
+            )
+        };
+        if !grant_events.is_empty() {
+            let game = game_ref.lock().unwrap();
+            emit_pyramid_item_grants(&io, &game_id, &game, &grant_events);
+        }
+
+        // Re-emit Resolution so teamSteps/spawns reflect confidence_result + grant respawns.
         emit_post_reveal_resolution(&io, &game_ref, &game_id);
 
         // SHOW_ROUND_RECAP: per-round awards screen (manager-only), one per round except the last.

@@ -6,8 +6,8 @@
 //!
 //! WP W1-B: Deterministic respawn and single-winner collect model (conservative Owner decision).
 
-use crate::state::{Game, PyramidSpawnState};
-use rand::SeedableRng;
+use crate::state::Game;
+use rand::{Rng, SeedableRng};
 use razzoozle_protocol::player::ItemTypeId;
 
 /// Internal event: one team collected from one slot in this tick.
@@ -28,12 +28,20 @@ pub(crate) fn evaluate_pyramid_item_grants(game: &mut Game) -> Vec<PyramidItemGr
 
     // Single-Winner: walk each slot and check which teams reached it.
     for slot_idx in 0..3 {
-        let slot = &mut game.pyramid_item_spawns[slot_idx];
-        let slot_step = slot.step;
-        let slot_item_id = slot.item_id;
-        let slot_spawn_seq = slot.spawn_seq;
+        // Extract slot data while holding the mutable borrow (R-5 seed input).
+        let (slot_step, slot_item_id, slot_spawn_seq, slot_index, granted_before) = {
+            let slot = &game.pyramid_item_spawns[slot_idx];
+            (
+                slot.step,
+                slot.item_id,
+                slot.spawn_seq,
+                slot.slot_index,
+                slot.granted_team_ids.clone(),
+            )
+        };
 
         // Gather all teams that reached this slot's step (crossing, R-3).
+        // Safe to borrow `game` as immutable since the slot mutable borrow is now released.
         let mut eligible_teams: Vec<String> = game
             .players
             .iter()
@@ -42,7 +50,7 @@ pub(crate) fn evaluate_pyramid_item_grants(game: &mut Game) -> Vec<PyramidItemGr
             .into_iter()
             .filter(|team_id| {
                 // Idempotency: if this team already collected from this generation, skip.
-                if slot.granted_team_ids.contains(team_id) {
+                if granted_before.contains(team_id) {
                     return false;
                 }
                 // Crossing check: team step >= slot step (R-3).
@@ -76,7 +84,7 @@ pub(crate) fn evaluate_pyramid_item_grants(game: &mut Game) -> Vec<PyramidItemGr
             for client_id in team_members {
                 if let Some(new_count) = grant_item_to_player(game, &client_id, slot_item_id) {
                     // Event generation: only emit once per (team, slot, item) even if multiple players.
-                    if !events.iter().any(|e| {
+                    if !events.iter().any(|e: &PyramidItemGrantEvent| {
                         e.team_id == *winning_team_id && e.item_id == slot_item_id
                     }) {
                         events.push(PyramidItemGrantEvent {
@@ -89,14 +97,16 @@ pub(crate) fn evaluate_pyramid_item_grants(game: &mut Game) -> Vec<PyramidItemGr
             }
 
             // Idempotency: mark this team as having collected this generation (R-2).
-            slot.granted_team_ids.insert(winning_team_id.clone());
-
             // Respawn: compute next step and reset granted_team_ids (R-5).
             let next_step =
-                compute_next_spawn_step(game.flower_battle_seed, slot.slot_index, slot.spawn_seq);
-            slot.step = next_step;
-            slot.spawn_seq = slot.spawn_seq.saturating_add(1);
-            slot.granted_team_ids.clear();
+                compute_next_spawn_step(game.flower_battle_seed, slot_index, slot_spawn_seq);
+            {
+                let slot = &mut game.pyramid_item_spawns[slot_idx];
+                slot.granted_team_ids.insert(winning_team_id.clone());
+                slot.step = next_step;
+                slot.spawn_seq = slot.spawn_seq.saturating_add(1);
+                slot.granted_team_ids.clear();
+            }
         }
     }
 
@@ -135,7 +145,11 @@ fn team_total_score(game: &Game, team_id: &str) -> i32 {
         .filter(|p| p.team_id.as_deref().map(str::trim) == Some(team_id))
         .map(|p| p.points)
         .sum();
-    let confidence_delta = game.pyramid_confidence_points.get(team_id).copied().unwrap_or(0);
+    let confidence_delta = game
+        .pyramid_confidence_points
+        .get(team_id)
+        .copied()
+        .unwrap_or(0);
     quiz_score.saturating_add(confidence_delta)
 }
 
@@ -149,7 +163,7 @@ fn compute_next_spawn_step(flower_battle_seed: u64, slot_index: i32, spawn_seq: 
     // Build eligible pool: all steps except extremes and currently-occupied slots.
     // (This function is called with spawn_seq BEFORE the increment, so we read the current
     // generation's step but know the NEXT generation will vacate it.)
-    let mut eligible: Vec<i32> = (MIN_STEP..=MAX_STEP).collect();
+    let eligible: Vec<i32> = (MIN_STEP..=MAX_STEP).collect();
 
     // The new seed incorporates the slot_index and next generation (spawn_seq + 1 behavior).
     let hash = flower_battle_seed ^ ((slot_index as u64) << 32) ^ (spawn_seq as u64);
@@ -178,7 +192,10 @@ mod tests {
         let step_b = compute_next_spawn_step(seed, slot_index, spawn_seq);
 
         assert_eq!(step_a, step_b, "Same seed must yield same respawn step");
-        assert!(step_a >= 1 && step_a <= 8, "Step must be in eligible range [1..8]");
+        assert!(
+            (1..=8).contains(&step_a),
+            "Step must be in eligible range [1..8]"
+        );
     }
 
     /// Determinism test: different spawn_seq yields different step (respawn increments generation).
@@ -193,7 +210,7 @@ mod tests {
         // With different generations, the hash differs, so steps likely differ.
         // (Not guaranteed to be different every time, but statistically very likely).
         // This test is mainly documenting that spawn_seq affects the result.
-        assert!(step_gen0 >= 1 && step_gen0 <= 8);
-        assert!(step_gen1 >= 1 && step_gen1 <= 8);
+        assert!((1..=8).contains(&step_gen0));
+        assert!((1..=8).contains(&step_gen1));
     }
 }

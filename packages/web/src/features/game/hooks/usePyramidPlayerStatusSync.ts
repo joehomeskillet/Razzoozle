@@ -1,5 +1,9 @@
+import { toast } from "react-hot-toast"
+
 import { EVENTS } from "@razzoozle/common/constants"
+import type { PlayerItemGranted } from "@razzoozle/common/types/game/socket"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 
 /**
@@ -11,13 +15,34 @@ import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
  * routes). Intended mount point: the future route-integration WP for
  * `pages/party/$gameId.tsx` (Gate-Render predicate: `isPyramidGameplay` in
  * `features/game/utils/pyramidGameplayGuard.ts`).
+ *
+ * Also handles W3-D: player:item:granted events (Collect-Grant Phase 2)
+ * for server-authoritative inventory updates and toast notifications (R-6).
  */
 export const usePyramidPlayerStatusSync = (): void => {
   const receivePyramidExperienceTransition = usePlayerStore(
     (s) => s.receivePyramidExperienceTransition,
   )
+  const playerIdForGrantEvents = usePlayerStore((s) => s.playerId)
+  const gameIdForGrantEvents = usePlayerStore((s) => s.gameId)
+  const grantItem = useItemRegistryStore((s) => s.grant)
+  const setCountItem = useItemRegistryStore((s) => s.setCount)
 
   useEvent(EVENTS.EXPERIENCE.TRANSITION, (transition) => {
     receivePyramidExperienceTransition(transition)
+  })
+
+  // W3-D: Listen for server-authoritative grant events (R-6 connected-only delivery)
+  useEvent(EVENTS.PLAYER.ITEM_GRANTED, (payload: PlayerItemGranted) => {
+    if (!playerIdForGrantEvents || !gameIdForGrantEvents) return
+
+    // Server sends new_count as authoritative post-grant; set it directly (R-6)
+    setCountItem(payload.gameId, playerIdForGrantEvents, payload.item_id, payload.new_count)
+
+    // Toast notification (pattern: react-hot-toast, Masterplan §3 D4)
+    const itemName = payload.item_id === "skip" ? "Skip" : "Push Down"
+    toast.success(`Collected ${itemName}! (${payload.new_count})`, {
+      duration: 3000,
+    })
   })
 }

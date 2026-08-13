@@ -69,6 +69,14 @@ export interface ConsumeResult {
   readonly next: InventoryMap
 }
 
+export interface GrantResult {
+  /** True iff the grant succeeded (row existed and item was incremented). */
+  readonly grantOk: boolean
+  /** The new inventory map (always fresh). Equal to the input map when
+   *  nothing changed (grantOk=false), so callers can swap refs in O(1). */
+  readonly next: InventoryMap
+}
+
 /** Lookup helper — never throws, returns 0 for unknown ids. */
 export const countOf = (
   map: Readonly<InventoryMap>,
@@ -151,6 +159,7 @@ export const resetOtherGames = (
   }
   return touched ? next : (map as InventoryMap)
 }
+
 /**
  * Increment `itemId` for `(gameId, playerId)` — rollback after server
  * denial (player:itemResult with accepted=false). Inverse of `consumeItem`.
@@ -179,4 +188,34 @@ export const restoreItem = (
   const next = new Map(map)
   next.set(key, nextInventory)
   return { consumeOk: true, next }
+}
+
+/**
+ * Increment `itemId` for `(gameId, playerId)` from server-authoritative
+ * grant (player:item:granted event, W3-B/W3-D). Server is authoritative
+ * for inventory caps and idempotency; this is pure state-machine update.
+ *
+ * On success, returns `grantOk=true` and the new inventory. On failure
+ * (unknown game/player row), returns `grantOk=false` and the input map.
+ * This is a client-side optimistic mirror of the server's grant — no
+ * local cap enforcement here, the server decides if the count is final.
+ */
+export const grantItem = (
+  map: Readonly<InventoryMap>,
+  gameId: string,
+  playerId: string,
+  itemId: ItemTypeId,
+  amount: number = 1,
+): GrantResult => {
+  const key = inventoryKey(gameId, playerId)
+  const inventory = map.get(key)
+  if (!inventory) {
+    // Row does not exist — should not happen after game init, but be defensive.
+    return { grantOk: false, next: map as InventoryMap }
+  }
+  const current = inventory[itemId] ?? 0
+  const nextInventory: ItemInventory = { ...inventory, [itemId]: current + amount }
+  const next = new Map(map)
+  next.set(key, nextInventory)
+  return { grantOk: true, next }
 }

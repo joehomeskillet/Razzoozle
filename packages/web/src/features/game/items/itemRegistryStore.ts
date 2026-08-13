@@ -23,9 +23,11 @@ import {
   countOf,
   createEmptyInventoryMap,
   ensureInventory,
+  grantItem,
   resetOtherGames,
   restoreItem,
   type ConsumeResult,
+  type GrantResult,
 } from "@razzoozle/web/experiences/shared/items/ItemRegistry"
 import type { InventoryMap } from "@razzoozle/web/experiences/shared/items/itemTypes"
 
@@ -62,6 +64,30 @@ interface ItemRegistryStore {
     playerId: string,
     itemId: ItemTypeId,
   ) => ConsumeResult
+
+  /**
+   * Grant (increment) `itemId` for `(gameId, playerId)` from server-authoritative
+   * grant event (player:item:granted, W3-D). Returns `GrantResult` so callers
+   * can react to success/failure (e.g. show toast).
+   */
+  grant: (
+    gameId: string,
+    playerId: string,
+    itemId: ItemTypeId,
+    amount?: number,
+  ) => GrantResult
+
+  /**
+   * Set the count of `itemId` for `(gameId, playerId)` to an exact value
+   * (used for reconnect resync, R-6). Server is authoritative; this forces
+   * the inventory count to match the server's version.
+   */
+  setCount: (
+    gameId: string,
+    playerId: string,
+    itemId: ItemTypeId,
+    count: number,
+  ) => void
 
   /**
    * Drop every inventory row that does NOT belong to `gameId`. Called
@@ -101,6 +127,27 @@ export const useItemRegistryStore = create<ItemRegistryStore>((set, get) => ({
       set({ inventories: result.next })
     }
     return result
+  },
+
+  grant: (gameId, playerId, itemId, amount = 1) => {
+    const current = get().inventories
+    const result = grantItem(current, gameId, playerId, itemId, amount)
+    if (result.grantOk) {
+      set({ inventories: result.next })
+    }
+    return result
+  },
+
+  setCount: (gameId, playerId, itemId, count) => {
+    const current = get().inventories
+    const inventories = new Map(current)
+    const key = `${gameId}:${playerId}`
+    const inventory = inventories.get(key)
+    if (inventory) {
+      const next = { ...inventory, [itemId]: Math.max(0, count) }
+      inventories.set(key, next)
+      set({ inventories })
+    }
   },
 
   resetForGame: (gameId) => {

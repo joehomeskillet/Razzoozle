@@ -31,6 +31,7 @@ mod pacing;
 pub mod projection;
 pub mod pyramid_confidence;
 pub mod pyramid_display;
+pub mod pyramid_items;
 pub use pacing::{register_adjust_timer, register_pause_game, register_resume_game};
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
