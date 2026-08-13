@@ -328,7 +328,6 @@ pub struct PlayerItemApply {
 pub struct PlayerItemResult {
     pub accepted: bool,
     pub item_id: ItemTypeId,
-    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub target_team_id: Option<String>,
 }
