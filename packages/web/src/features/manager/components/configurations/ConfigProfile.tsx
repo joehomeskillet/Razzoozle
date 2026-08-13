@@ -320,6 +320,7 @@ const ConfigProfile = () => {
           </div>
         )}
       </SectionCard>
+      </div>
       {/*
         AF-compact WP-41: replaces inline save button (password change form)
         with the icon-only ActionFooterCompact pattern.
