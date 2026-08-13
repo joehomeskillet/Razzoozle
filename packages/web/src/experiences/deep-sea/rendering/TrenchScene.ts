@@ -49,6 +49,7 @@ import {
 import type { DeepSeaSceneLoadedAssets } from "../assets/loadDeepSeaSceneAssets"
 import { createSharkView, type SharkView } from "./sharkView"
 import { createCelebrationSparklePool, type CelebrationPool } from "./deepsea-celebration-effect"
+import { createRoundStartEffectPool, type RoundStartEffectPool } from "./deepsea-roundstart-effect"
 import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 import {
   PresenterHud,
@@ -391,6 +392,11 @@ export function createTrenchScene(
     palette,
     quality,
   )
+  let roundStartPool: RoundStartEffectPool = createRoundStartEffectPool(
+    layers.particles,
+    palette,
+    quality,
+  )
 
   const slots = new Map<string, FishSlot>()
   const sharks = new Map<string, SharkView>()
@@ -426,6 +432,7 @@ export function createTrenchScene(
 
     atmosphere.update(deltaMs)
     celebrationPool.update(deltaMs)
+    roundStartPool.update(deltaMs)
 
     for (const slot of slots.values()) {
       slot.reaction.update(deltaMs)
@@ -468,6 +475,7 @@ export function createTrenchScene(
       // gets the celebration burst.
       const isGameCompleteEdge =
         snapshot.phase === GAME_COMPLETE_PHASE && lastPhase !== GAME_COMPLETE_PHASE
+      const isRoundStartEdge = snapshot.phase === "question" && lastPhase !== undefined && snapshot.phase !== lastPhase
 
       if (isGameCompleteEdge) {
         fireFeedback('game-win')
@@ -575,6 +583,7 @@ export function createTrenchScene(
             }
             slot.lastRank = player.rank
           }
+          if (isRoundStartEdge && !reducedMotion) { roundStartPool.burst(targetX, slot.laneY) }
         }
 
         // Winner celebration (WP dsfin-1) — sparkle burst at the leading fish.
@@ -625,6 +634,7 @@ export function createTrenchScene(
       destroyed = true
       atmosphere.destroy()
       celebrationPool.destroy()
+      roundStartPool.destroy()
       app.ticker?.remove?.(onTick)
       if (SHARK_ENABLED) {
         for (const shark of sharks.values()) {
