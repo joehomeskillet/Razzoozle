@@ -1,0 +1,161 @@
+name: Container CI
+
+on:
+  pull_request:
+    paths:
+      - 'rust/**'
+      - 'packages/common/**'
+      - 'packages/web/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'db/migrations/**'
+      - 'rust/Dockerfile'
+      - 'docker-bake.hcl'
+      - 'compose*.yaml'
+      - 'scripts/container/**'
+      - '.github/workflows/container-*.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'rust/**'
+      - 'packages/common/**'
+      - 'packages/web/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'db/migrations/**'
+      - 'rust/Dockerfile'
+      - 'docker-bake.hcl'
+      - 'compose*.yaml'
+      - 'scripts/container/**'
+      - '.github/workflows/container-*.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  container-static:
+    name: Container Static Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901ade3a723b02dccb0c2f87a6cf47d4c1 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Validate docker-compose files
+        run: |
+          for file in compose*.yaml; do
+            if [[ -f "$file" ]]; then
+              echo "Validating $file..."
+              docker-compose config -f "$file" > /dev/null || exit 1
+            fi
+          done
+
+      - name: Validate Dockerfile
+        run: |
+          if [[ -f "rust/Dockerfile" ]]; then
+            echo "Validating rust/Dockerfile..."
+            docker build --dry-run -f rust/Dockerfile . || exit 1
+          fi
+
+  container-build-amd64:
+    name: Build Container (amd64)
+    runs-on: ubuntu-latest
+    needs: container-static
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901ade3a723b02dccb0c2f87a6cf47d4c1 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@6524bf65af31da8d45b59e8c27de9bd072dc32ae # v3.6.0
+
+      - name: Build image
+        uses: docker/build-push-action@4f58ea79222b3b9dc2c8172226ab32c035e78e02 # v6.9.0
+        with:
+          context: .
+          file: rust/Dockerfile
+          push: false
+          load: true
+          tags: razzoozle:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Verify image exists
+        run: |
+          docker inspect razzoozle:test || exit 1
+          echo "Image built successfully: razzoozle:test"
+
+  container-smoke:
+    name: Container Smoke Tests
+    runs-on: ubuntu-latest
+    needs: container-build-amd64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901ade3a723b02dccb0c2f87a6cf47d4c1 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@6524bf65af31da8d45b59e8c27de9bd072dc32ae # v3.6.0
+
+      - name: Build image for smoke test
+        uses: docker/build-push-action@4f58ea79222b3b9dc2c8172226ab32c035e78e02 # v6.9.0
+        with:
+          context: .
+          file: rust/Dockerfile
+          push: false
+          load: true
+          tags: razzoozle:test
+          cache-from: type=gha
+
+      - name: Run smoke tests
+        run: |
+          chmod +x scripts/container/smoke.sh
+          scripts/container/smoke.sh razzoozle:test
+
+  container-scan:
+    name: Container Security Scan
+    runs-on: ubuntu-latest
+    needs: container-build-amd64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901ade3a723b02dccb0c2f87a6cf47d4c1 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@6524bf65af31da8d45b59e8c27de9bd072dc32ae # v3.6.0
+
+      - name: Build image for scanning
+        uses: docker/build-push-action@4f58ea79222b3b9dc2c8172226ab32c035e78e02 # v6.9.0
+        with:
+          context: .
+          file: rust/Dockerfile
+          push: false
+          load: true
+          tags: razzoozle:test
+          cache-from: type=gha
+
+      - name: Run Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@37f149f14eac8c021bf48851ee81833b18b4b2ad # v0.21.0
+        with:
+          image-ref: razzoozle:test
+          format: sarif
+          output: trivy-results.sarif
+
+      - name: Upload Trivy results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@eb055d739abdc2e8de2e5f4ba1a8b246dbb04364 # v3.26.0
+        if: always()
+        with:
+          sarif: trivy-results.sarif
+          category: trivy
