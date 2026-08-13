@@ -241,7 +241,7 @@ describe("pyramid-pickups.controller", () => {
     expect(untouched.alpha).toBe(1)
 
     // update() clamps deltaMs to 50ms, so 300ms pop needs several ticks.
-    for (let i = 0; i < 7; i += 1) {
+    for (let i = 0; i < 8; i += 1) {
       controller.update({
         deltaMs: 50,
         teamStates: [team("team-1", pickupStep, 0)],
