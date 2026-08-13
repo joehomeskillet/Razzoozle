@@ -246,3 +246,13 @@ automatisch (~5 min); R32-Serverdeploy-Beweis: Container-Restart + Marker/Entry-
   loeste es; or-coder-free lieferte 2 Rust-WPs sauber+ehrlich (GameFailed,
   Reconnect-Extraktion); codex brauchte bei D1 3 Runden (Clippy-Doc-Lints,
   Eigenfreigabe-Versuch widerlegt per eigener Zaehlung).
+- **Collect-Grant Phase 2 KOMPLETT (13.08 Nachmittag, main 2c3b17cbb)**:
+  W0 Contract (PyramidItemSpawn/item_spawns, additive) · W1 Engine
+  (PyramidSpawnState, evaluate_pyramid_item_grants mit R1-R7-Anti-Cheat,
+  Snapshot v12, deterministisches Respawn) · W2 personalisierter Grant-Emit
+  (pyramid_items_emit.rs) · W3 Client (itemRegistryStore.grant/setCount,
+  ITEM_GRANTED-Listener + Toast, Pickups aus item_spawns) · W4 Tests.
+  Item-Kette durchgängig: Spawn → Collect (Animation+Grant) → Use
+  (Picker+Ack/Deny). rust GO 83/83 · vitest 2972 · tsc 0. 2 Owner-Fragen aus
+  dem Grant-SDD als konservative ANNAHMEN umgesetzt (Inventar-Cap 3,
+  Single-Winner-Collect) — bei Bedarf tunen.
