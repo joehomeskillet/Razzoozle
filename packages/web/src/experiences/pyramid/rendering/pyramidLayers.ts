@@ -206,14 +206,57 @@ export function buildSkyLayer(palette: PyramidPalette): Container {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * Sun — core + 3 halo rings with alpha-falloff, no rays (per FLB soft glow).
+ * Sun — core + 2 halo rings with alpha-falloff + subtle radial rays.
  *
- * (WP-PY-V3: soft halos instead of hard rays, fix-runde-1)
+ * (WP-PY-V3: 2 halos + subtle 10 rays with alpha falloff, fix-runde-3)
  * ────────────────────────────────────────────────────────────────────── */
 const SUN_RADIUS = 80
 const SUN_INNER_HALO_RADIUS = 130
 const SUN_MIDDLE_HALO_RADIUS = 170
-const SUN_OUTER_HALO_RADIUS = 220
+const SUN_RAYS_COUNT = 10
+const SUN_RAYS_INNER_RADIUS = 85
+const SUN_RAYS_OUTER_RADIUS = 180
+
+/**
+ * Draw subtle radial rays emanating from the sun core.
+ * 10 rays, each with alpha falloff from center to edge.
+ * Uses torch token color (no hardcoded hex).
+ */
+function drawSunRays(container: Container, torchColor: number): void {
+  const raysGroup = new Graphics()
+  raysGroup.label = "sun-rays"
+
+  for (let i = 0; i < SUN_RAYS_COUNT; i++) {
+    const angle = (i / SUN_RAYS_COUNT) * Math.PI * 2
+    const cosA = Math.cos(angle)
+    const sinA = Math.sin(angle)
+
+    // Ray inner point (close to sun core, high alpha)
+    const x1 = cosA * SUN_RAYS_INNER_RADIUS
+    const y1 = sinA * SUN_RAYS_INNER_RADIUS
+
+    // Ray outer point (far from core, very low alpha)
+    const x2 = cosA * SUN_RAYS_OUTER_RADIUS
+    const y2 = sinA * SUN_RAYS_OUTER_RADIUS
+
+    // Draw thin line with subtle alpha (0.12 at inner, fading to ~0.05 at outer)
+    // Approximate falloff via two line segments with different alphas
+    const midX = (x1 + x2) / 2
+    const midY = (y1 + y2) / 2
+
+    // Inner segment: higher alpha
+    raysGroup.moveTo(x1, y1)
+    raysGroup.lineTo(midX, midY)
+    raysGroup.stroke({ color: torchColor, width: 1.5, alpha: 0.12 })
+
+    // Outer segment: fading alpha
+    raysGroup.moveTo(midX, midY)
+    raysGroup.lineTo(x2, y2)
+    raysGroup.stroke({ color: torchColor, width: 1.0, alpha: 0.05 })
+  }
+
+  container.addChild(raysGroup)
+}
 
 export function buildSunLayer(palette: PyramidPalette): Container {
   const layer = new Container()
@@ -228,13 +271,6 @@ export function buildSunLayer(palette: PyramidPalette): Container {
   sunHolder.label = "sun-holder"
   sunHolder.position.set(sunX, sunY)
 
-  // --- Outer halo (very soft falloff) ---
-  const outerHalo = new Graphics()
-  outerHalo.label = "sun-outer-halo"
-  outerHalo.circle(0, 0, SUN_OUTER_HALO_RADIUS)
-  outerHalo.fill({ color: palette.torch, alpha: 0.04 })
-  sunHolder.addChild(outerHalo)
-
   // --- Middle halo (gentle) ---
   const middleHalo = new Graphics()
   middleHalo.label = "sun-middle-halo"
@@ -248,6 +284,9 @@ export function buildSunLayer(palette: PyramidPalette): Container {
   innerHalo.circle(0, 0, SUN_INNER_HALO_RADIUS)
   innerHalo.fill({ color: palette.torch, alpha: 0.22 })
   sunHolder.addChild(innerHalo)
+
+  // --- Subtle radial rays (10 rays with alpha falloff) ---
+  drawSunRays(sunHolder, palette.torch)
 
   // --- Sun core ---
   const sunDisc = new Graphics()
