@@ -1083,6 +1083,7 @@ mod tests {
                 recipe_version: PYRAMID_RECIPE_VERSION,
             },
             is_final_stretch: false,
+            item_spawns: vec![],
         });
         let v = serde_json::to_value(&pyramid).unwrap();
         assert_eq!(v["mode"], "pyramid");
@@ -1131,6 +1132,7 @@ mod tests {
                     recipe_version: PYRAMID_RECIPE_VERSION,
                 },
                 is_final_stretch: false,
+                item_spawns: vec![],
             }),
         };
         let v = serde_json::to_value(&t).unwrap();
@@ -1616,6 +1618,7 @@ mod tests {
                 recipe_version: PYRAMID_RECIPE_VERSION,
             },
             is_final_stretch: false,
+            item_spawns: vec![],
         });
 
         let value = serde_json::to_value(&payload).unwrap();
@@ -1692,6 +1695,7 @@ mod tests {
                 recipe_version: PYRAMID_RECIPE_VERSION,
             },
             is_final_stretch: false,
+            item_spawns: vec![],
         });
 
         let value = serde_json::to_value(&payload).unwrap();
@@ -1782,6 +1786,7 @@ mod tests {
                     recipe_version: 1,
                 },
                 is_final_stretch: false,
+                item_spawns: vec![],
             }),
         };
         let v = serde_json::to_value(&t).unwrap();

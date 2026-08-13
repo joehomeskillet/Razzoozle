@@ -333,7 +333,10 @@ pub fn player_status_for_reconnect(
         delta: own_team.map_or(0, |t| t.delta),
         answered_count: own_team.map_or(0, |t| t.answered_count),
         member_count: own_team.map_or(0, |t| t.member_count),
-        item_counts: razzoozle_protocol::experience::PyramidItemCounts { skip: 0, push_down: 0 },
+        item_counts: razzoozle_protocol::experience::PyramidItemCounts {
+            skip: 0,
+            push_down: 0,
+        },
     })
 }
 
