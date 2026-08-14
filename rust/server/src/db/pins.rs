@@ -22,11 +22,13 @@ pub async fn create_solo_session(
     student_id: i64,
     ttl_minutes: i32,
 ) -> Result<(), String> {
+    let token_hash = hash_student_token(token);
+
     sqlx::query(
-        "INSERT INTO solo_sessions (token, assignment_id, student_id, expires_at, used, created_at)
+        "INSERT INTO solo_sessions (token_hash, assignment_id, student_id, expires_at, used, created_at)
          VALUES ($1, $2, $3, now() + INTERVAL '1 minute' * $4, false, now())",
     )
-    .bind(token)
+    .bind(&token_hash)
     .bind(assignment_id)
     .bind(student_id)
     .bind(ttl_minutes)
@@ -38,7 +40,7 @@ pub async fn create_solo_session(
 }
 
 /// Consume a student token atomically (ADR §4.4 Consumption step).
-/// WP-3a: Phase-gated function (no endpoint wired yet; WP-3b connects).
+/// WP-3b wires consume_solo_session() to POST /api/assignments/:id/score.
 ///
 /// Transitions a token from used=false to used=true in a single atomic UPDATE.
 /// Returns the token's id if successful (consumed), None if already used, expired, or not found.
@@ -55,7 +57,6 @@ pub async fn create_solo_session(
 /// Backward compatible: old sessions without token_hash remain readable via SELECT
 /// but cannot be consumed (no hash to match). Callers must handle Ok(None) for both
 /// "already used" and "token not found" (no oracle).
-#[cfg_attr(not(test), allow(dead_code))]
 pub async fn consume_solo_session(pool: &PgPool, token: &str) -> Result<Option<i64>, String> {
     let token_hash = hash_student_token(token);
 
