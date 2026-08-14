@@ -5,8 +5,13 @@
  *
  * Validates web bundle size against baseline measurements.
  * Reads baseline from docs/perf/web-bundle-baseline.json
- * Runs pnpm --filter web build and extracts actual chunk sizes
+ * Optionally runs pnpm build in packages/web (or skips with --no-build)
+ * Extracts actual chunk sizes from dist/
  * Compares against baseline + tolerance, exits 1 if over budget
+ *
+ * Usage:
+ *   node scripts/bundle-budget.test.mjs          # Build if needed, then test
+ *   node scripts/bundle-budget.test.mjs --no-build # Skip build, test existing dist/
  */
 
 import fs from 'fs';
@@ -17,63 +22,83 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..');
 const baselineJsonPath = path.resolve(projectRoot, 'docs/perf/web-bundle-baseline.json');
-const webDistPath = path.resolve(projectRoot, 'packages/web/dist');
-const webManifestPath = path.resolve(webDistPath, 'manifest.json');
+const webPackageDir = path.resolve(projectRoot, 'packages/web');
+const webDistPath = path.resolve(webPackageDir, 'dist');
+
+const args = process.argv.slice(2);
+const noBuild = args.includes('--no-build');
+
+function exitWithError(code, message) {
+  console.error(`❌ ${message}`);
+  process.exit(code);
+}
 
 function readBaseline() {
   if (!fs.existsSync(baselineJsonPath)) {
-    console.error(`Error: Baseline not found at ${baselineJsonPath}`);
-    process.exit(1);
+    exitWithError(1, `Baseline not found at ${baselineJsonPath}`);
   }
-  return JSON.parse(fs.readFileSync(baselineJsonPath, 'utf8'));
+
+  try {
+    const content = fs.readFileSync(baselineJsonPath, 'utf8');
+    return JSON.parse(content);
+  } catch (error) {
+    exitWithError(1, `Failed to parse baseline JSON: ${error.message}`);
+  }
 }
 
 function buildWebPackage() {
   console.log('Building web package...');
+
+  // Check if dist already exists
+  if (fs.existsSync(webDistPath)) {
+    console.log(`  dist/ already exists at ${webDistPath}`);
+    return;
+  }
+
   try {
-    const output = execSync('pnpm --filter web build', {
-      cwd: projectRoot,
-      encoding: 'utf8',
-      stdio: ['pipe', 'pipe', 'pipe']
+    // Build from within packages/web using the local pnpm build script
+    execSync('pnpm build', {
+      cwd: webPackageDir,
+      stdio: 'inherit'
     });
+
     console.log('Build completed successfully');
-    return output;
   } catch (error) {
-    console.error('Build failed:', error.message);
-    process.exit(1);
+    exitWithError(1, `Build failed: ${error.message}`);
   }
 }
 
 function extractChunkSizes() {
   if (!fs.existsSync(webDistPath)) {
-    console.error(`Error: dist directory not found at ${webDistPath}`);
-    process.exit(1);
+    exitWithError(1, `dist directory not found at ${webDistPath}`);
   }
 
-  // Read all .js files in dist and calculate sizes
-  const distFiles = fs.readdirSync(webDistPath);
-  const jsFiles = distFiles.filter((f) => f.endsWith('.js') && f.startsWith('dicebear'));
+  try {
+    const distFiles = fs.readdirSync(webDistPath);
+    const jsFiles = distFiles.filter((f) => f.endsWith('.js') && f.startsWith('dicebear'));
 
-  if (jsFiles.length === 0) {
-    console.error('Error: No DiceBear chunk found in dist/');
-    process.exit(1);
-  }
-
-  const dicebearFile = jsFiles[0];
-  const filePath = path.resolve(webDistPath, dicebearFile);
-  const stats = fs.statSync(filePath);
-  const sizeBytes = stats.size;
-  const sizeKb = sizeBytes / 1024;
-
-  console.log(`Found DiceBear chunk: ${dicebearFile} (${sizeKb.toFixed(2)} KB)`);
-
-  return {
-    dicebear: {
-      filename: dicebearFile,
-      sizeBytes,
-      sizeKb
+    if (jsFiles.length === 0) {
+      exitWithError(1, `No DiceBear chunk found in dist/. Files: ${distFiles.slice(0, 5).join(', ')}`);
     }
-  };
+
+    const dicebearFile = jsFiles[0];
+    const filePath = path.resolve(webDistPath, dicebearFile);
+    const stats = fs.statSync(filePath);
+    const sizeBytes = stats.size;
+    const sizeKb = sizeBytes / 1024;
+
+    console.log(`Found DiceBear chunk: ${dicebearFile} (${sizeKb.toFixed(2)} KB)`);
+
+    return {
+      dicebear: {
+        filename: dicebearFile,
+        sizeBytes,
+        sizeKb
+      }
+    };
+  } catch (error) {
+    exitWithError(1, `Failed to extract chunk sizes: ${error.message}`);
+  }
 }
 
 function validateBudget(baseline, actual) {
@@ -118,21 +143,25 @@ function formatResults(results) {
 function main() {
   console.log('Starting Bundle Budget Test\n');
 
-  // Load baseline
+  // Load baseline (must exist)
   const baseline = readBaseline();
   console.log(`Loaded baseline from ${baselineJsonPath}`);
   console.log(`Baseline commit: ${baseline.commit}`);
   console.log(`Tolerance: ±${baseline.budgetTolerancePercent}%\n`);
 
-  // Run build
-  buildWebPackage();
-  console.log('');
+  // Build or skip build
+  if (noBuild) {
+    console.log('Skipping build (--no-build flag set)\n');
+  } else {
+    buildWebPackage();
+    console.log('');
+  }
 
-  // Extract chunk sizes
+  // Extract chunk sizes (must succeed)
   const actual = extractChunkSizes();
   console.log('');
 
-  // Validate against budget
+  // Validate against budget (must complete without error)
   const { results, budgetExceeded } = validateBudget(baseline, actual);
 
   // Format and display results
@@ -140,8 +169,7 @@ function main() {
 
   // Exit with appropriate code
   if (budgetExceeded) {
-    console.log('❌ Bundle size budget exceeded!');
-    process.exit(1);
+    exitWithError(1, 'Bundle size budget exceeded!');
   } else {
     console.log('✅ All bundles within budget');
     process.exit(0);
