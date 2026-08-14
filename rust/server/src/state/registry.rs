@@ -171,6 +171,7 @@ impl GameRegistry {
         owner_user_id: Option<i64>,
         low_latency: bool,
         low_latency_config: serde_json::Value,
+        question_order_seed: Option<u64>,
     ) -> Result<(String, String, String), &'static str> {
         let quiz_id_str = match quiz_id {
             Some(id) if !id.is_empty() => id,
@@ -201,6 +202,14 @@ impl GameRegistry {
         game.owner_user_id = owner_user_id;
         game.low_latency = low_latency;
         game.low_latency_config = low_latency_config;
+        if let Some(seed) = question_order_seed {
+            let n = game.engine.quiz.questions.len();
+            if n > 0 {
+                game.question_order_seed = Some(seed);
+                game.shuffled_question_indices =
+                    Some(crate::state::Game::shuffle_questions(seed, n));
+            }
+        }
         let host_token = game.host_token.clone();
         let game = Arc::new(Mutex::new(game));
 
