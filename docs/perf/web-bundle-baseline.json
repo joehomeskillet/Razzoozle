@@ -1,0 +1,29 @@
+{
+  "date": "2026-07-29",
+  "verified": "2026-08-14",
+  "commit": "ca8c19a17519450af472b2964bba4e195a5c1167",
+  "buildCommand": "pnpm --filter web build",
+  "measurements": {
+    "dicebear": {
+      "raw": {
+        "sizeKb": 2006.17,
+        "sizeBytes": 2054317
+      },
+      "gzip": {
+        "sizeKb": 680.85,
+        "sizeBytes": 696909
+      }
+    },
+    "pwaCache": {
+      "entries": 157,
+      "sizeKb": 3061.46,
+      "sizeBytes": 3134855
+    }
+  },
+  "budgetTolerancePercent": 5,
+  "budgetLimits": {
+    "dicebearRawKb": 2105.46,
+    "dicebearGzipKb": 714.89,
+    "pwaCacheKb": 3214.53
+  }
+}
