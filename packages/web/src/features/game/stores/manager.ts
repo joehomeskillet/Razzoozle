@@ -75,15 +75,12 @@ const loadAuthState = (): StoredAuthState => {
     if (typeof window === "undefined") {
       return { token: null, role: null, username: null }
     }
-    // Check sessionStorage first (per-tab storage for primary consistency)
-    let stored = window.sessionStorage.getItem(AUTH_STORAGE_KEY)
-
-    // WP #959 — if not in sessionStorage, check localStorage for cross-tab access
-    // (e.g. satellite display in a different tab reading the manager's session).
-    // Do NOT delete from localStorage; keep both in sync for dual-tab scenarios.
-    if (!stored) {
-      stored = window.localStorage.getItem(AUTH_STORAGE_KEY)
-    }
+    // Check sessionStorage (per-tab storage for primary consistency).
+    // WP #964: Satellite-Tab uses BroadcastChannel to request token from
+    // Manager-Tab instead of reading from localStorage. This removes the risk
+    // of tokens surviving browser restarts or privilege-confusion in multi-login
+    // scenarios.
+    const stored = window.sessionStorage.getItem(AUTH_STORAGE_KEY)
 
     if (!stored) {
       return { token: null, role: null, username: null }
@@ -99,21 +96,15 @@ const loadAuthState = (): StoredAuthState => {
   }
 }
 
-// SECURITY LIMIT (qw-Review #959B): localStorage ist Domain-global. Zwei
-// VERSCHIEDENE Logins in zwei Tabs desselben Browsers überschreiben sich
-// gegenseitig — nach Reload kann ein Tab den Token des anderen laden
-// (Privilege-Confusion). Akzeptiert für den Single-Manager-Betrieb;
-// Hardening-Option bei Bedarf: Storage-Key per userId prefixen.
-
-// WP #959 — persist auth state to BOTH sessionStorage (per-tab) and localStorage
-// (cross-tab) so the satellite display tab can access the manager's session token
-// in the socket handshake, even when loaded as a separate browser tab.
+// WP #964 — persist auth state to sessionStorage only (per-tab).
+// Cross-tab satellite handoff uses BroadcastChannel instead of localStorage,
+// eliminating token persistence across browser restarts and preventing
+// privilege-confusion in multi-login scenarios.
 const persistAuthState = (state: StoredAuthState) => {
   try {
     if (typeof window !== "undefined") {
       const serialized = JSON.stringify(state)
       window.sessionStorage.setItem(AUTH_STORAGE_KEY, serialized)
-      window.localStorage.setItem(AUTH_STORAGE_KEY, serialized)
     }
   } catch {
     // Ignore storage errors (private mode / quota)
