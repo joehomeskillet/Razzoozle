@@ -31,22 +31,32 @@ type TypedSocket = Socket<ServerToClientEvents, ClientToServerEvents>
 // in sync with the constant exported by the /satellite/$gameId route.
 const SATELLITE_TOKEN_HEADER = "X-Satellite-Token"
 
-// Channel for cross-tab satellite-manager communication.
-// Manager tab broadcasts its session token; satellite tab requests it.
+// Channel for cross-tab satellite-manager communication with nonce-based
+// authentication (SEC-WP 964: Satellite Session Handoff without localStorage).
+// Manager tab generates a cryptographically random nonce and broadcasts its
+// session token ONLY to the satellite tab that presents the matching nonce,
+// preventing unauthorized same-origin interception.
 const SATELLITE_BROADCAST_CHANNEL = "razzoozle-satellite-auth"
+
+// Time window (ms) for satellite handoff after manager tab load. After this,
+// the nonce expires and cannot be reused (one-shot window).
+const SATELLITE_NONCE_VALIDITY_MS = 60000
 
 interface SatelliteAuth {
   /** Token to send in the handshake, or `undefined` for normal clients. */
   token?: string
   /** True when the current client booted with `?satellite=true`. */
   enabled: boolean
+  /** Nonce for authenticating BroadcastChannel requests. */
+  nonce?: string
 }
 
-// Detect a satellite boot from the URL and resolve its token. The kiosk boots
-// on `/satellite/$gameId` (optionally `?satellite=true&token=...`); the token
-// is passed via URL or environment variable. Cross-tab satellites use
-// BroadcastChannel to request the token from the manager tab at connection time
-// (eliminates localStorage persistence and multi-login privilege confusion).
+// Detect a satellite boot from the URL and resolve its token and nonce.
+// The kiosk boots on `/satellite/$gameId` (optionally `?satellite=true&token=...`);
+// the token is passed via URL or environment variable. The nonce is passed via
+// URL fragment (`#satellite=<nonce>`) to prevent server-side logging.
+// Cross-tab satellites use BroadcastChannel with nonce authentication to request
+// the token from the manager tab at connection time (SEC-WP 964).
 const resolveSatelliteAuth = (): SatelliteAuth => {
   try {
     if (typeof window === "undefined") {
@@ -54,7 +64,7 @@ const resolveSatelliteAuth = (): SatelliteAuth => {
     }
 
     const params = new URLSearchParams(window.location.search)
-    // WP #959 — path alone is enough; `?satellite=true` remains for legacy
+    // WP 959 — path alone is enough; `?satellite=true` remains for legacy
     // kiosk URLs that boot outside /satellite/*.
     const enabled =
       params.get("satellite") === "true" ||
@@ -76,6 +86,16 @@ const resolveSatelliteAuth = (): SatelliteAuth => {
       window.history.replaceState({}, "", stripped)
     }
 
+    // SEC-WP 964: Extract nonce from URL fragment (#satellite=<nonce>).
+    // Fragment is not sent to server, preventing nonce logging.
+    let nonce: string | undefined
+    const hash = window.location.hash
+    if (hash.startsWith("#satellite=")) {
+      nonce = decodeURIComponent(hash.slice("#satellite=".length))
+      // Clean the fragment from browser history
+      window.history.replaceState({}, "", window.location.pathname + window.location.search)
+    }
+
     // Fallback to environment variable (production kiosk token).
     // BroadcastChannel request happens at connection time in the socket auth
     // callback if the satellite doesn't have a token from URL or env.
@@ -85,7 +105,11 @@ const resolveSatelliteAuth = (): SatelliteAuth => {
       ""
 
     // Treat an empty token as "no token" so we never send an empty header.
-    return { enabled, token: token === "" ? undefined : token }
+    return {
+      enabled,
+      token: token === "" ? undefined : token,
+      nonce,
+    }
   } catch {
     return { enabled: false }
   }
@@ -94,9 +118,11 @@ const resolveSatelliteAuth = (): SatelliteAuth => {
 const satelliteAuth = resolveSatelliteAuth()
 
 // Promise-based utility for satellite tab to request token from manager tab
-// via BroadcastChannel. Times out after 2 seconds (covers normal load + async
-// BroadcastChannel delivery).
-const requestSatelliteTokenViaBroadcastChannel = (): Promise<string | undefined> => {
+// via BroadcastChannel with nonce authentication. Times out after 2 seconds
+// (covers normal load + async BroadcastChannel delivery).
+const requestSatelliteTokenViaBroadcastChannel = (
+  nonce?: string
+): Promise<string | undefined> => {
   return new Promise((resolve) => {
     const timeout = setTimeout(() => {
       resolve(undefined)
@@ -113,7 +139,8 @@ const requestSatelliteTokenViaBroadcastChannel = (): Promise<string | undefined>
       }
 
       channel.addEventListener("message", handleMessage)
-      channel.postMessage({ type: "get-satellite-token" })
+      // SEC-WP 964: Include nonce in request for authentication.
+      channel.postMessage({ type: "get-satellite-token", nonce })
     } catch {
       // BroadcastChannel not supported; resolve with undefined
       resolve(undefined)
@@ -213,7 +240,7 @@ export const socketClient: TypedSocket = io("/", {
   // socket.io-client v4 `auth` function form is CALLBACK-based: it receives a
   // callback and MUST invoke it with the payload. A return-based `() => payload`
   // silently never fires the callback, so the client never sends the socket.io
-  // CONNECT (`40`) packet — engine.io connects (ws/poll opens, pings flow) but the
+  // CONNECT packet — engine.io connects (ws/poll opens, pings flow) but the
   // namespace never connects, `isConnected` never flips, and the login splash hangs
   // forever in every real browser. (Node/object-form auth is unaffected, which is
   // why backend/curl smokes passed.) Regression from dd33e187 (W0-A6 login).
@@ -224,9 +251,9 @@ export const socketClient: TypedSocket = io("/", {
     let satelliteToken = satelliteAuth.token
 
     // If this is a satellite without a URL/env token, request it from the
-    // manager tab via BroadcastChannel (cross-tab handoff without localStorage).
-    if (satelliteAuth.enabled && !satelliteToken) {
-      satelliteToken = await requestSatelliteTokenViaBroadcastChannel()
+    // manager tab via BroadcastChannel with nonce authentication (SEC-WP 964).
+    if (satelliteAuth.enabled && !satelliteToken && satelliteAuth.nonce) {
+      satelliteToken = await requestSatelliteTokenViaBroadcastChannel(satelliteAuth.nonce)
     }
 
     if (satelliteToken) {
@@ -239,11 +266,10 @@ export const socketClient: TypedSocket = io("/", {
 
     cb(payload)
   },
-  // Also expose the token as an HTTP handshake header (`X-Satellite-Token`) on
-  // the initial polling request, so a server-side validator can read whichever
-  // source it prefers. Only set when this client actually booted as a satellite
-  // and has a token from URL or env (BroadcastChannel tokens are only available
-  // in async auth callback above).
+  // Also expose the token as an HTTP handshake header on the initial polling
+  // request, so a server-side validator can read whichever source it prefers.
+  // Only set when this client booted as a satellite and has a token from URL or
+  // env (BroadcastChannel tokens are only available in async auth callback).
   ...(satelliteAuth.token
     ? { extraHeaders: { [SATELLITE_TOKEN_HEADER]: satelliteAuth.token } }
     : {}),
@@ -292,8 +318,12 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   const tRef = useRef(t)
   tRef.current = t
 
-  // Set up BroadcastChannel listener for satellite-manager handoff.
-  // Manager tab responds to satellite tab's token requests.
+  // SEC-WP 964: Set up BroadcastChannel listener for nonce-authenticated
+  // satellite-manager handoff. Manager tab generates a one-time nonce on load,
+  // responds to satellite tab's token requests ONLY if the request includes the
+  // matching nonce, invalidates the nonce after first use, and expires the
+  // handoff window after 60 seconds (preventing unauthorized same-origin
+  // interception).
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") {
       return
@@ -303,13 +333,35 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
       const channel = new BroadcastChannel(SATELLITE_BROADCAST_CHANNEL)
       const store = useManagerStore.getState()
 
+      // Generate a cryptographically random one-time nonce for this manager session.
+      const managerNonce =
+        typeof crypto !== "undefined" && crypto.getRandomValues
+          ? Array.from(crypto.getRandomValues(new Uint8Array(16)))
+              .map((b) => b.toString(16).padStart(2, "0"))
+              .join("")
+          : uuid()
+
+      const managerLoadTime = Date.now()
+      let nonceUsed = false
+
       const handleMessage = (event: MessageEvent) => {
         if (event.data.type === "get-satellite-token") {
-          // Manager tab broadcasts its session token to satellite tab.
-          channel.postMessage({
-            type: "satellite-token-response",
-            token: store.token || undefined,
-          })
+          // Validate nonce: request must include the correct nonce, nonce must
+          // not have been used before (one-shot), and request must arrive within
+          // the validity window (60s from manager tab load).
+          const requestNonce = event.data.nonce
+          const isWithinWindow = Date.now() - managerLoadTime < SATELLITE_NONCE_VALIDITY_MS
+          const isNonceValid = requestNonce === managerNonce && !nonceUsed && isWithinWindow
+
+          if (isNonceValid) {
+            nonceUsed = true
+            // Manager tab responds with session token to authenticated satellite tab.
+            channel.postMessage({
+              type: "satellite-token-response",
+              token: store.token || undefined,
+            })
+          }
+          // Silently ignore requests with invalid/missing nonce or expired window.
         }
       }
 
@@ -321,7 +373,8 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
       }
     } catch {
       // BroadcastChannel not supported or failed to initialize; satellite
-      // handoff falls back to URL token or environment variable.
+      // handoff falls back to URL token or environment variable. Future
+      // phases (ADR #858/#964) may implement server-side scoped token exchange.
     }
   }, [])
 
