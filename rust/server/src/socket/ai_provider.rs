@@ -69,8 +69,7 @@ pub async fn generate_text(opts: GenerateTextOptions) -> Result<String, String> 
     let temperature = provider["temperature"]
         .as_f64()
         .unwrap_or(0.7)
-        .max(0.0)
-        .min(2.0);
+        .clamp(0.0, 2.0);
 
     let raw = if kind == "anthropic" {
         if key.is_none() {
@@ -425,7 +424,7 @@ pub async fn generate_distractors(
     user_id: Option<i64>,
     db_pool: Option<PgPool>,
 ) -> Result<Vec<String>, String> {
-    let clamped = count.max(1).min(3);
+    let clamped = count.clamp(1, 3);
     let system = "You produce plausible WRONG answers (distractors) for a quiz question. Output strict JSON only, no prose.";
     let prompt = format!(
         r#"Question: "{}". Correct answer: "{}". Return exactly {} plausible but WRONG short answers in {}, none equal to the correct answer. JSON shape: {{"distractors": [strings]}}."#,

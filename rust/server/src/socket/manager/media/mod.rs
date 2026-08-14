@@ -203,7 +203,7 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                if let Err(_) = write_result {
+                if write_result.is_err() {
                     socket
                         .emit(constants::media::ERROR, "errors:media.saveFailed")
                         .ok();
@@ -322,7 +322,7 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                if let Err(_) = disk_result {
+                if disk_result.is_err() {
                     socket
                         .emit(constants::media::ERROR, "errors:media.saveFailed")
                         .ok();
