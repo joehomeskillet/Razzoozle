@@ -3,6 +3,7 @@ pub mod assets;
 mod assignments;
 mod client_events;
 pub mod emoji_pin;
+mod health_test;
 mod login;
 pub mod logs;
 mod metrics;
