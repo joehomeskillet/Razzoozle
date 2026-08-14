@@ -274,3 +274,6 @@ automatisch (~5 min); R32-Serverdeploy-Beweis: Container-Restart + Marker/Entry-
 
 ## TERMIN 2026-08-15 ~02:04 (Owner-Go 2x): History-Cleanup-Ausfuehrung
 Runbook docs/governance/history-cleanup-runbook.md Phasen 0-5. Freeze 90-120 min (CD-Timer stoppen, keine Wellen). Bundle-Backup zuerst; Tree-Integritaet = hartes Abbruchkriterium; Rollback via Bundle. Session-Cron 168b96d3 weckt; falls Session vorher stirbt: Termin aus diesem Eintrag rekonstruieren, NICHT ohne frisches Owner-Go ausfuehren wenn >48h verstrichen.
+
+## 2026-08-14 ~16:50 — SPEND-LIMIT-DROSSEL
+Claude-Monatslimit erreicht: Agent-Spawns brechen ab (2 Worker verloren: Lint-Puffer + #479-Bulk-Import, beide ohne Commits — neu dispatchen nach Limit-Klaerung durch Owner via claude.ai/settings/usage). Bis dahin: KEINE neuen Spawns; Orchestrator-Eigenbetrieb (Merges/Verwaltung/Termin) laeuft. 02:00-History-Cleanup (#776, Owner-Go 2x) findet im Orchestrator-Kontext statt — unabhaengig von Agent-Spawns. Tagesstand: Backlog 42 offen; main-Gate GO (Modul-Gate-Wiring revertiert, Policy-Fix als Folge-WP auf #769); Twin aktuell.
