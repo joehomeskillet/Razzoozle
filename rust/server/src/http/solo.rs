@@ -136,6 +136,8 @@ pub struct SoloScoreRequest {
     pub answers: Option<Vec<SoloScoreSubmitAnswer>>,
     #[serde(rename = "assignmentId")]
     pub assignment_id: Option<String>,
+    #[serde(rename = "studentToken")]
+    pub student_token: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -738,6 +740,32 @@ pub async fn handle_solo_score(
         }
     }
 
+    // WP-3b: Consume student token if provided (fail-closed: invalid/used token → DENY)
+    if let Some(ref student_token) = payload.student_token {
+        match crate::db::pins::consume_solo_session(pool, student_token).await {
+            Ok(Some(_session_id)) => {
+                // Token consumed successfully; continue
+            }
+            Ok(None) => {
+                // Token already used, expired, or not found (fail-closed semantics)
+                warn!(
+                    "solo_score: student token consumption failed (already used, expired, or not found)"
+                );
+                return Err((
+                    StatusCode::FORBIDDEN,
+                    "Student token is invalid, expired, or has already been used".to_string(),
+                ));
+            }
+            Err(e) => {
+                warn!("solo_score: database error consuming token: {}", e);
+                return Err((
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Failed to validate student token".to_string(),
+                ));
+            }
+        }
+    }
+
     // Generate unique ID: format!("{}-{}", quiz_id, uuid12)
     let uuid12 = uuid::Uuid::new_v4().to_string().replace("-", "")[0..12].to_string();
     let result_id = format!("{}-{}", quiz_id, uuid12);
@@ -1313,5 +1341,52 @@ mod tests {
         // max_attempts=3, 2 prior attempts -> this would be the 3rd/last
         // allowed attempt, must still pass.
         assert!(!attempt_limit_reached(2, 3));
+    }
+
+    // WP-3b: Student token consumption tests
+    // These tests document the expected behavior of SoloScoreRequest with studentToken field.
+    // Integration tests for token consumption against a real DB are in the CI pipeline.
+
+    #[test]
+    fn solo_score_request_accepts_optional_student_token() {
+        // Verify that SoloScoreRequest can deserialize with and without studentToken.
+        use serde_json::json;
+
+        // Without studentToken (backward compatible)
+        let req_no_token: SoloScoreRequest = serde_json::from_value(json!({
+            "playerName": "Alice",
+            "assignmentId": "test-123"
+        }))
+        .expect("must deserialize without studentToken");
+        assert_eq!(req_no_token.player_name, "Alice");
+        assert_eq!(req_no_token.assignment_id, Some("test-123".to_string()));
+        assert_eq!(req_no_token.student_token, None);
+
+        // With studentToken (WP-3b feature)
+        let req_with_token: SoloScoreRequest = serde_json::from_value(json!({
+            "playerName": "Bob",
+            "assignmentId": "test-456",
+            "studentToken": "token_plaintext_example"
+        }))
+        .expect("must deserialize with studentToken");
+        assert_eq!(req_with_token.player_name, "Bob");
+        assert_eq!(req_with_token.assignment_id, Some("test-456".to_string()));
+        assert_eq!(
+            req_with_token.student_token,
+            Some("token_plaintext_example".to_string())
+        );
+    }
+
+    #[test]
+    fn solo_score_request_student_token_optional_field_identity() {
+        // Ensure studentToken is Option<String>, allowing null/missing values.
+        use serde_json::json;
+
+        let req_null: SoloScoreRequest = serde_json::from_value(json!({
+            "playerName": "Charlie",
+            "studentToken": null
+        }))
+        .expect("must accept explicit null");
+        assert_eq!(req_null.student_token, None);
     }
 }
