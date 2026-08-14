@@ -12,6 +12,9 @@ packages/web/src/locales/** @agent-claude @joehomeskillet
 scripts/check-locales.sh @agent-claude @joehomeskillet
 scripts/locale-sync.mjs @agent-claude @joehomeskillet
 
+# README translations (GOV-004)
+README.*.md @agent-claude @joehomeskillet
+
 # --- CRITICAL PATHS (GOV-004) ---
 
 # Authentication & Authorization (Security & Protocol Stability)
@@ -24,6 +27,12 @@ rust/server/src/socket/** @agent-claude @joehomeskillet
 # Authentication system: session tokens, permissions, role checks
 rust/server/src/auth/** @agent-claude @joehomeskillet
 
+# Game Protocol layer: message encoding, state synchronization, game logic protocol
+rust/protocol/** @agent-claude @joehomeskillet
+
+# Shared type definitions: cross-package contracts, game model types
+packages/common/src/types/** @agent-claude @joehomeskillet
+
 # Database migrations: data structure changes, irreversible schema updates
 db/migrations/** @agent-claude @joehomeskillet
 
@@ -33,6 +42,12 @@ db/migrations/** @agent-claude @joehomeskillet
 
 # GitHub automation: release, build triggers (mirror)
 .github/workflows/** @agent-claude @joehomeskillet
+
+# Build & Gate Scripts: CI validation, merge gates, release automation
+scripts/** @agent-claude @joehomeskillet
+
+# Rust Server: Build gates and validation
+rust/gate.sh @agent-claude @joehomeskillet
 
 # Container & Infrastructure (Deployment)
 # Rust server container image definition
