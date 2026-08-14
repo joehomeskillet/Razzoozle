@@ -82,7 +82,7 @@ DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
-    WHERE conrelid = 'solo_sessions'::regclass AND constraint_name = 'solo_sessions_token_hash_key'
+    WHERE conrelid = 'solo_sessions'::regclass AND conname = 'solo_sessions_token_hash_key'
   ) THEN
     ALTER TABLE solo_sessions ADD CONSTRAINT solo_sessions_token_hash_key UNIQUE (token_hash);
   END IF;
