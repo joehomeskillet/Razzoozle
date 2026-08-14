@@ -256,21 +256,64 @@ pub async fn handle_validate_pin(
         }
     }
 
+    // WP-3c: Fetch assignment metadata to get maxAttempts for atomic mint
+    let metadata: serde_json::Value =
+        match sqlx::query_scalar("SELECT metadata FROM assignments WHERE id = $1")
+            .bind(&id)
+            .fetch_optional(pool)
+            .await
+        {
+            Ok(Some(m)) => m,
+            _ => return Err(json_error_response(StatusCode::FORBIDDEN, "invalid")),
+        };
+
+    let max_attempts = metadata
+        .get("maxAttempts")
+        .and_then(|v| v.as_i64().map(|n| n as i32));
+
     // Generate token BEFORE any async operations (ThreadRng is !Send)
     let token = format!("{:x}", uuid::Uuid::new_v4().as_u128());
     let expires_at = chrono::Utc::now() + chrono::Duration::minutes(120);
 
-    // Create solo session
-    if let Err(_) =
-        crate::db::pins::create_solo_session(pool, &token, &id, payload.student_id, 120).await
+    // WP-3c: Atomically create solo session with attempt-limit enforcement
+    // create_solo_session handles atomicity via advisory lock + transaction
+    // Returns Some(id) if created, None if limit exceeded
+    match crate::db::pins::create_solo_session(
+        pool,
+        &token,
+        &id,
+        payload.student_id,
+        120,
+        max_attempts,
+    )
+    .await
     {
-        return Err(json_error_response(StatusCode::FORBIDDEN, "invalid"));
+        Ok(Some(_)) => {
+            // Token created successfully
+            Ok(Json(ValidatePinResponse {
+                student_token: token,
+                expires_at: expires_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            }))
+        }
+        Ok(None) => {
+            // Attempt limit exceeded (fail-closed)
+            tracing::warn!(
+                "assignment={} student={} attempt_limit_exceeded",
+                id,
+                payload.student_id
+            );
+            Err(json_error_response(StatusCode::FORBIDDEN, "invalid"))
+        }
+        Err(e) => {
+            tracing::error!(
+                "assignment={} student={} solo_session_creation_failed: {}",
+                id,
+                payload.student_id,
+                e
+            );
+            Err(json_error_response(StatusCode::FORBIDDEN, "invalid"))
+        }
     }
-
-    Ok(Json(ValidatePinResponse {
-        student_token: token,
-        expires_at: expires_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-    }))
 }
 
 pub async fn handle_get_assignment(

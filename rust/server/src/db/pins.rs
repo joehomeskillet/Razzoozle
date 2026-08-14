@@ -14,29 +14,115 @@ fn hex_encode(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02x}", b)).collect()
 }
 
-/// Create a solo session token for assignment playback.
+/// WP-3c: Create a solo session token with atomic attempt-limit enforcement.
+///
+/// Mints a token for assignment playback. If max_attempts is Some, enforces
+/// the per-student limit atomically via advisory lock + checked INSERT.
+///
+/// Returns:
+/// - Ok(Some(id)): token created successfully; id for audit trail
+/// - Ok(None): attempt limit exceeded (fail-closed, no token created)
+/// - Err: database error
+///
+/// Atomicity (WP-3c, ADR §4.4):
+/// - Advisory lock on (assignment_id, student_id) tuple serializes concurrent mints
+/// - COUNT check + INSERT both within locked transaction scope
+/// - Prevents TOCTOU race where parallel requests all see count < max
+///
+/// Backward compatible: max_attempts = None allows unlimited attempts.
 pub async fn create_solo_session(
     pool: &PgPool,
     token: &str,
     assignment_id: &str,
     student_id: i64,
     ttl_minutes: i32,
-) -> Result<(), String> {
+    max_attempts: Option<i32>,
+) -> Result<Option<i64>, String> {
     let token_hash = hash_student_token(token);
 
-    sqlx::query(
+    // Case 1: No limit enforcement (backward compatible, unlimited attempts)
+    if max_attempts.is_none() {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO solo_sessions (token_hash, assignment_id, student_id, expires_at, used, created_at)
+             VALUES ($1, $2, $3, now() + INTERVAL '1 minute' * $4, false, now())
+             RETURNING id",
+        )
+        .bind(&token_hash)
+        .bind(assignment_id)
+        .bind(student_id)
+        .bind(ttl_minutes)
+        .fetch_one(pool)
+        .await
+        .map_err(|e| format!("Failed to create solo session: {}", e))?;
+
+        return Ok(Some(id));
+    }
+
+    // Case 2: Limit enforcement with advisory lock for atomicity
+    let max = max_attempts.unwrap();
+    if max <= 0 {
+        return Err("invalid_limit".to_string());
+    }
+
+    // Generate deterministic lock ID from (assignment_id, student_id)
+    // hashtext is PostgreSQL's built-in hash function for text
+    let lock_key = format!("{}:{}", assignment_id, student_id);
+
+    // Atomic attempt-reservation + mint within transaction:
+    // 1. Acquire advisory lock on (assignment_id, student_id) tuple
+    // 2. Check COUNT, only proceed if < max
+    // 3. INSERT atomically
+    // This prevents TOCTOU race where parallel requests all see count < max
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|e| format!("Failed to begin transaction: {}", e))?;
+
+    // Advisory lock ensures only one transaction per (assignment_id, student_id) at a time
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(&lock_key)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| format!("Failed to acquire advisory lock: {}", e))?;
+
+    // Check attempt count within locked transaction
+    let current_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM solo_sessions
+         WHERE assignment_id = $1 AND student_id = $2 AND used = false AND expires_at > now()",
+    )
+    .bind(assignment_id)
+    .bind(student_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| format!("Failed to check attempt count: {}", e))?;
+
+    // Limit exceeded: return None without inserting
+    if current_count >= max as i64 {
+        tx.rollback()
+            .await
+            .map_err(|e| format!("Failed to rollback transaction: {}", e))?;
+        return Ok(None);
+    }
+
+    // Insert within the locked transaction (atomic)
+    let id: i64 = sqlx::query_scalar(
         "INSERT INTO solo_sessions (token_hash, assignment_id, student_id, expires_at, used, created_at)
-         VALUES ($1, $2, $3, now() + INTERVAL '1 minute' * $4, false, now())",
+         VALUES ($1, $2, $3, now() + INTERVAL '1 minute' * $4, false, now())
+         RETURNING id",
     )
     .bind(&token_hash)
     .bind(assignment_id)
     .bind(student_id)
     .bind(ttl_minutes)
-    .execute(pool)
+    .fetch_one(&mut *tx)
     .await
-    .map_err(|e| format!("Failed to create solo session: {}", e))?;
+    .map_err(|e| format!("Failed to insert solo session: {}", e))?;
 
-    Ok(())
+    tx.commit()
+        .await
+        .map_err(|e| format!("Failed to commit transaction: {}", e))?;
+
+    Ok(Some(id))
 }
 
 /// Consume a student token atomically (ADR §4.4 Consumption step).
