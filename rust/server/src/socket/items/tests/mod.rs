@@ -167,6 +167,7 @@ async fn setup_game(
             None,
             false,
             serde_json::json!({"enabled": false}),
+            None,
         )
         .unwrap();
     let game_ref = registry.get_game_by_id(&game_id).unwrap();

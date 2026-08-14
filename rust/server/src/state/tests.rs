@@ -194,7 +194,9 @@ fn test_active_game_cap() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         );
+
         assert!(result.is_ok(), "Game {} creation failed", i);
     }
 
@@ -206,7 +208,9 @@ fn test_active_game_cap() {
         None,
         false,
         serde_json::json!({"enabled": false, "clockSync": true}),
+        None,
     );
+
     assert!(result.is_err(), "101st game should fail");
     assert_eq!(result.unwrap_err(), "errors:game.serverBusy");
 }
@@ -230,7 +234,9 @@ fn test_create_game_rejects_missing_or_unknown_quiz_id() {
         None,
         false,
         serde_json::json!({"enabled": false, "clockSync": true}),
+        None,
     );
+
     assert_eq!(result.unwrap_err(), "errors:quizz.notFound");
 
     // Empty-string quizzId
@@ -241,7 +247,9 @@ fn test_create_game_rejects_missing_or_unknown_quiz_id() {
         None,
         false,
         serde_json::json!({"enabled": false, "clockSync": true}),
+        None,
     );
+
     assert_eq!(result.unwrap_err(), "errors:quizz.notFound");
 
     // Unknown quizzId (not registered)
@@ -252,7 +260,9 @@ fn test_create_game_rejects_missing_or_unknown_quiz_id() {
         None,
         false,
         serde_json::json!({"enabled": false, "clockSync": true}),
+        None,
     );
+
     assert_eq!(result.unwrap_err(), "errors:quizz.notFound");
 
     // None of the above should have created a game (parity with Node:
@@ -319,6 +329,7 @@ fn test_evict_stale_games_recovers_poisoned_mutex() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
     let game_ref = registry.get_game_by_id(&game_id).unwrap();
@@ -372,6 +383,7 @@ fn test_evict_stale_games_skips_game_with_connected_player() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -419,6 +431,7 @@ fn test_game_eviction_clears_players() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -546,6 +559,7 @@ async fn test_empty_grace_mark_reactivate_cleanup() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -825,6 +839,7 @@ async fn test_load_snapshot_restores_games_by_invite_code() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -872,6 +887,7 @@ async fn test_showroom_transport_disconnect_keeps_slot() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -944,6 +960,7 @@ async fn test_showroom_leave_hard_removes() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -1018,6 +1035,7 @@ async fn test_midgame_disconnect_keeps_slot_even_with_flag() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -1079,6 +1097,7 @@ async fn test_disconnect_cleans_socket_index() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -1120,6 +1139,7 @@ async fn test_keep_slot_player_still_findable_by_client_id() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -1167,6 +1187,7 @@ async fn test_evict_running_abandoned_game_with_stale_last_activity() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -1212,6 +1233,7 @@ async fn test_dont_evict_running_game_with_fresh_activity() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -1276,6 +1298,7 @@ async fn test_evict_running_abandoned_even_with_connected_players() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -1334,6 +1357,7 @@ async fn test_kick_player_cleans_socket_to_game_index() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 

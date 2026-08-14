@@ -2,10 +2,16 @@
 import type { SelectedModes } from "./SelectedModes";
 
 /**
- * Game creation payload with optional mode selection
+ * Game creation payload with optional mode selection (WP #476: seeded question shuffling)
  */
 export type CreateGamePayload = { quizzId: string, selectedModes?: SelectedModes, 
 /**
  * Class bound to this game when klassen mode is on (A10 / Wave-1 §B).
  */
-classId?: bigint, };
+classId?: bigint, 
+/**
+ * Seed for deterministic question-order shuffling (WP #476).
+ * None = no shuffle (original order). Clients with the same seed
+ * will see identical question sequences (reproducible runs).
+ */
+questionOrderSeed?: bigint, };

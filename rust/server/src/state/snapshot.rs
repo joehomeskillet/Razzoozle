@@ -1626,7 +1626,7 @@ mod tests {
     /// WP-ITEMS-SRV: v11 persists authoritative item inventory/effects.
     #[test]
     fn test_snapshot_version_is_11() {
-        assert_eq!(SNAPSHOT_VERSION, 12, "SNAPSHOT_VERSION must be 12");
+        assert_eq!(SNAPSHOT_VERSION, 13, "SNAPSHOT_VERSION must be 13");
     }
 
     fn restore_single_game_from_envelope(envelope: &serde_json::Value) -> Game {
