@@ -141,6 +141,19 @@ if [[ -f "$GATE_SCRIPT" ]]; then
   fi
 fi
 
+# --- 8. Module Boundary Gate (BLOCKING) — SDD §8.12 ---------------------------
+# Modulare Struktur: neue Produktionsdateien max 600 LOC; Allowlist schuetzt
+# Bestandsdateien. Exit-Code von node direkt gepueft (nie hinter Pipes, R28).
+MOD_GATE_SCRIPT="$REPO_ROOT/scripts/module-boundary-policy.mjs"
+if [[ -f "$MOD_GATE_SCRIPT" ]]; then
+  if node "$MOD_GATE_SCRIPT" >/tmp/mod-gate-out.txt 2>&1; then
+    say "ok: module boundary gate passed"
+  else
+    tail -5 /tmp/mod-gate-out.txt
+    say "NO-GO: module boundary gate failed (new files violate SDD §8.12)"; fail=1
+  fi
+fi
+
 # --- verdict ------------------------------------------------------------------
 if [[ "$fail" -eq 0 ]]; then say "GO ✅ (build+tests run, all batch markers intact)"; exit 0
 else say "GATE FAILED ❌ — DISCARD worker output (drop the worktree, or git checkout HEAD -- rust/server/src)"; exit 1; fi
