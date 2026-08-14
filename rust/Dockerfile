@@ -77,11 +77,6 @@ LABEL org.opencontainers.image.title="razzoozle-server" \
 # Create non-root application user (UID 10001)
 RUN useradd -r -u 10001 -m appuser
 
-# Install minimal dependencies for health check
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    wget \
-    && rm -rf /var/lib/apt/lists/*
-
 # Copy compiled Rust binary from builder stage
 COPY --from=builder /razzoozle-server /usr/local/bin/razzoozle-server
 
@@ -111,10 +106,10 @@ ENV PORT=3020 \
 # Expose listening port
 EXPOSE 3020
 
-# Health check: Query /healthz endpoint via wget (liveness probe).
+# Health check: Use built-in healthcheck subcommand (liveness probe).
 # Retry up to 3 times with 30s intervals, 5s timeout, 10s start grace.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD wget -q -O- http://localhost:3020/healthz || exit 1
+    CMD razzoozle-server healthcheck
 
 # Start server
 CMD ["razzoozle-server"]
