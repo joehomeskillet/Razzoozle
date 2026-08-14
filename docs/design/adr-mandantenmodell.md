@@ -1,6 +1,6 @@
 # ADR: Least-Privilege- und Mandantenmodell für Razzoozle Userportal
 
-**Status:** accepted (Owner 2026-08-13)  
+**Status:** accepted (Owner 2026-08-13); **Implementation:** Sequential phases required (Phase 0 → Phase 1 → Phase 2+)  
 **Autor(in):** Claude (Agent-Dispatch)  
 **Datum:** 2026-08-13  
 **Kontext:** Issue #862 + abhängige Issues #471, #859, #861, #858, #815  
@@ -21,6 +21,15 @@ Dieses ADR legt fest:
 - **Negativ-Tests** (Cross-Owner, Cross-Tenant, falsche Rollen)
 
 **Nicht-Ziel:** Noch keine Implementierung in Rust/TypeScript; erst Policy, dann Code.
+
+### Temporale Abhängigkeit (Phasing Constraint)
+
+Dieses ADR ist **nur akzeptiert unter der Bedingung, dass Implementierungen die Phasen sequenziell durchführen**:
+- **Phase 0** (Schema + Migrations) MUSS vor Phase 1 abgeschlossen sein
+- **Phase 1** (zentrale authorize()-Funktion) MUSS vor Phase 2 deployed sein
+- **Phase 2+** (Quiz-Sichtbarkeit, Token-Consumption, Ergebnisse) hängt von Phase 1 ab
+
+Jede Phase in einer separaten Welle. Keine Parallel-Implementierung von Phase 0 + Phase 1 ohne explizite Architektur-Genehmigung (Dependency-Cycle-Risiko).
 
 ---
 
@@ -500,4 +509,3 @@ Richtlinie: Wenn eine Datei >150 LOC Delta wächst → in Sub-WPs aufteilen (z. 
 - `rust/server/src/http/login.rs` (aktuelle Auth)
 - `rust/server/src/http/solo.rs` (Assignment-Submit)
 - `rust/server/src/http/assignments.rs` (Assignment-CRUD)
-

@@ -1,6 +1,10 @@
 # ADR 009 — Zentralisierte Authentifizierung und Sitzungsverwaltung
 
-Datum: 2026-07-29 · Status: angenommen (HTTP+Socket) / vorgeschlagen (Legacy-Fallback & Logging) · Kontext: #565, SEC-001 bis SEC-010
+**Datum:** 2026-07-29  
+**Status:** 
+- ✓ **Angenommen** — HTTP + Socket Authentifizierung  
+- ◯ **Vorgeschlagen** — Legacy-Fallback & Logging (SEC-003 bis SEC-007)  
+**Kontext:** #565, SEC-001 bis SEC-010
 
 ## Kontext
 

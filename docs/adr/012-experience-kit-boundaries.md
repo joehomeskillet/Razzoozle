@@ -1,6 +1,6 @@
 # ADR-012 — Experience-Kit Boundaries, Technology, Confetti, and Lifecycle
 
-**Status:** Accepted · **Date:** 2026-07-30
+**Status:** Accepted · **Date:** 2026-07-30 · **Updated:** 2026-08-14
 
 ---
 
@@ -61,7 +61,7 @@ packages/web/src/features/console/animation/ (Console-specific: modal slides)
 
 ### 2. Technology Specification
 
-**Canonical Technology Stack:**
+**Canonical Technology Stack (UI & Experience-Kit Layer):**
 
 | Layer | Technology | Usage | Freeze Date |
 |-------|-----------|-------|-------------|
@@ -72,19 +72,28 @@ packages/web/src/features/console/animation/ (Console-specific: modal slides)
 | **Haptics** | Navigator.vibrate() + iOS audio trick | Touch feedback via haptics store | Canonical |
 | **Accessibility** | prefers-reduced-motion @media + useReducedMotion() | All animation gates | Canonical |
 
-**Explicit Exclusion List (Freeze Date: 2026-07-30):**
+**Explicit Exclusion List (UI Layer; Freeze Date: 2026-07-30):**
 
 The following technologies are **NOT introduced** without Architecture Board approval:
 
 - ❌ **Phaser** (game framework — adds redundant physics + render loop)
 - ❌ **Three.js** (3D rendering — out of scope for Quiz interaction)
-- ❌ **PixiJS** (2D renderer — motion/react + canvas-confetti sufficient)
+- ❌ **PixiJS** (2D renderer — motion/react + canvas-confetti sufficient **for UI/Experience-Kit layer**)
 - ❌ **Rive** (animated illustrations — use SVG + motion/react)
 - ❌ **GSAP** (tween engine — motion/react covers all use cases)
 - ❌ **New Client State Machine** (Redux/MobX/zustand-extension — current Zustand stores sufficient)
 - ❌ **New Game/Logic Library** (custom eval, physics, sequence engines — monolithic eval.rs + socket protocol sufficient)
 
-**Rationale:** The excluded libraries add render-loop coupling, state-machine complexity, or redundant animation capabilities. motion/react + canvas-confetti + rAF covers all demo requirements.
+**Scope Carve-Out (Presenter-Canvas for Game Modes):**
+
+PixiJS is **permitted** for game-mode Presenter-Canvas rendering (flower-battle, pyramid-climb, deep-sea-escape) under **ADR-013** governance. This carve-out applies **only** to:
+- Puppet-Rig canvas rendering (PixiJS scene-graph + containers)
+- Game-mode presentation surfaces (not manager, console, or shared UI)
+- Motion + PixiJS animation interop (not GSAP)
+
+See **ADR-013** for Presenter-Canvas acceptance criteria and Motion integration constraints.
+
+**Rationale:** The excluded libraries for UI/Experience-Kit add render-loop coupling, state-machine complexity, or redundant animation capabilities. motion/react + canvas-confetti + rAF covers all demo requirements for the UI and Experience-Kit layers. Game-mode presentations are separately architected (ADR-013).
 
 ### 3. Confetti (E-01 Consolidation)
 
@@ -141,10 +150,11 @@ The following are treated as **given constraints** during Wave 1 implementation:
 | **#876-Envelope** | Manager event routing (skipQuestion, adjustTimer, revealAnswer) | Locked ✓ | Backend handlers exist; UI buttons in WP-KIT-07 |
 
 **Non-Goals for Wave 1:**
-- Phaser/Three.js/PixiJS introduction.
+- Phaser/Three.js introduction in UI/Experience-Kit layers.
 - New state-machine frameworks (Zustand stores sufficient).
 - Confetti react-library removal (deferred to WP-KIT-14).
 - CSS animation refactor (spotlight/show animations; low priority from inventory audit).
+- PixiJS introduction for UI (see ADR-013 scope carve-out for Presenter-Canvas only).
 
 ---
 
@@ -157,7 +167,7 @@ The following are treated as **given constraints** during Wave 1 implementation:
 
 ### Code Review (WP-KIT-04 ff.)
 - **Confetti audit:** grep `fireTierConfetti|fireCenterSalvo|canvas-confetti` to ensure no new direct imports outside confetti.ts.
-- **Animation framework:** grep `import.*\(Phaser\|Three\|PixiJS\|Rive\|GSAP\)` to enforce exclusion list.
+- **Animation framework:** grep `import.*\(Phaser\|Three\|Rive\|GSAP\)` to enforce exclusion list (PixiJS excluded from UI/Experience-Kit layer).
 - **Lifecycle:** Verify all rAF/canvas components have cancelAnimationFrame/cleanup in useEffect return.
 - **Reduced-motion:** All motion.div animations must call `useReducedMotion()` upstream or gate variant selection.
 
@@ -173,7 +183,8 @@ The following are treated as **given constraints** during Wave 1 implementation:
 - **Extensibility:** New animation features route through canonical motion/react + confetti.ts, preventing library fragmentation.
 
 ### Constraints
-- **Tech freeze:** Phaser/Three.js/Rive/GSAP not available without board approval (ADR change required).
+- **Tech freeze (UI Layer):** Phaser/Three.js/Rive/GSAP/PixiJS not available without board approval (ADR change required).
+- **Presenter-Canvas governed separately:** Game-mode PixiJS usage is under ADR-013 scope and constraints.
 - **Confetti workflow:** All celebration logic funnels through `fireTierConfetti(tier)` with explicit tier enums (bronze/silver/gold/diamant/custom).
 - **Lifecycle rigor:** No rAF/canvas without cleanup tests; violations caught in Wave 1 code review.
 
@@ -183,5 +194,6 @@ The following are treated as **given constraints** during Wave 1 implementation:
 
 - **Inventory:** `docs/audit/experience-kit-animation-inventory.md` (143 entries, 2026-07-30)
 - **SDD §2.1, §9, §18:** `docs/wave6-7-sdd.md` (technology + boundary principles)
+- **ADR-013:** `docs/adr/013-pixi-spine-hybrid-presenter.md` (Presenter-Canvas scope carve-out for game-mode rendering)
 - **Issue #876:** Manager event routing (given constraint for Wave 1)
 - **Templates:** `common/animation/` (motion/react patterns), `common/audio/` (SOUND_SLOTS, haptics store), `features/game/animation/` (game surface presets)
