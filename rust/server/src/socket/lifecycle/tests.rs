@@ -22,6 +22,7 @@ async fn lifecycle_continues_past_reveal_to_leaderboard_and_finishes() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -95,6 +96,7 @@ async fn temp_round_recap_survives_round_recap_dwell_for_leaderboard() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -339,6 +341,7 @@ async fn resume_reopens_restored_question_not_index_zero() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -490,6 +493,7 @@ async fn manual_mode_single_abort_per_dwell_reaches_finished() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 
@@ -714,6 +718,7 @@ async fn per_round_recap_disabled_transitions_direct_to_leaderboard() {
             None,
             false,
             serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
         )
         .unwrap();
 

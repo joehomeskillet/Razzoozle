@@ -22,16 +22,16 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
 
             // Parse payload — handle both legacy string and new CreateGamePayload
-            let (quizz_id, selected_modes, requested_class_id) = match create_payload {
+            let (quizz_id, selected_modes, requested_class_id, question_order_seed) = match create_payload {
                 GameCreate::Legacy(id) => {
                     // Old client: bare quizzId string → no mode selection
                     let qid = if id.is_empty() { None } else { Some(id) };
-                    (qid, None, None)
+                    (qid, None, None, None)
                 },
                 GameCreate::CreatePayload(payload) => {
-                    // New client: extract quizzId + validate modes + optional class
+                    // New client: extract quizzId + validate modes + optional class + seed
                     let qid = if payload.quizz_id.is_empty() { None } else { Some(payload.quizz_id) };
-                    (qid, payload.selected_modes, payload.class_id)
+                    (qid, payload.selected_modes, payload.class_id, payload.question_order_seed)
                 }
             };
 
@@ -204,7 +204,7 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
 
                 // C3 — active-game cap; also rejects an unresolved quizzId
                 // (parity with Node — see create_game's own doc comment).
-                let create_result = registry.create_game(socket.id.to_string(), quizz_id.clone(), ctx.client_id.clone(), owner_user_id, low_latency, low_latency_config.unwrap_or_else(|| serde_json::json!({"enabled": false, "clockSync": true})));
+                let create_result = registry.create_game(socket.id.to_string(), quizz_id.clone(), ctx.client_id.clone(), owner_user_id, low_latency, low_latency_config.unwrap_or_else(|| serde_json::json!({"enabled": false, "clockSync": true})), question_order_seed);
 
                 match create_result {
                     Ok((game_id, invite_code, host_token)) => {

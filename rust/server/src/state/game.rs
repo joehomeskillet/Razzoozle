@@ -290,6 +290,12 @@ pub struct Game {
     /// PyramidClimb item spawn states (persistent, per-game). Always exactly 3 slots.
     /// Respawn algorithm and grant evaluation live in socket/manager/game_flow/pyramid_items.rs.
     pub pyramid_item_spawns: [PyramidSpawnState; 3],
+    /// Seed for deterministic question-order shuffling (WP #476).
+    /// None = no shuffle (questions in original order).
+    pub question_order_seed: Option<u64>,
+    /// Cached shuffled question indices (if seed is Some).
+    /// Permutation of 0..questions.len(); None = natural order.
+    pub shuffled_question_indices: Option<Vec<usize>>,
 }
 
 impl Game {
@@ -303,6 +309,20 @@ impl Game {
     #[inline]
     pub fn owner_id(&self) -> Option<i64> {
         self.owner_user_id
+    }
+
+    /// Generate shuffled question indices using Fisher-Yates with seeded RNG.
+    /// Returns None if no seed, or a permutation of 0..n_questions.
+    pub fn shuffle_questions(seed: u64, n_questions: usize) -> Vec<usize> {
+        use rand::SeedableRng;
+        let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+        let mut indices: Vec<usize> = (0..n_questions).collect();
+        use rand::Rng;
+        for i in (1..indices.len()).rev() {
+            let j = rng.gen_range(0..=i);
+            indices.swap(i, j);
+        }
+        indices
     }
 
     pub fn new(
@@ -403,6 +423,8 @@ impl Game {
                 PyramidSpawnState::new(1),
                 PyramidSpawnState::new(2),
             ],
+            question_order_seed: None,
+            shuffled_question_indices: None,
         }
     }
 
@@ -765,5 +787,55 @@ mod tests {
         assert_eq!(game.pyramid_item_spawns[2].item_id, ItemTypeId::PushDown);
         assert_eq!(game.pyramid_item_spawns[2].spawn_seq, 0);
         assert!(game.pyramid_item_spawns[2].granted_team_ids.is_empty());
+    }
+
+    // WP #476: Seeded question-order shuffling tests
+    #[test]
+    fn shuffle_questions_same_seed_produces_same_order() {
+        const SEED: u64 = 12345;
+        const NUM_QUESTIONS: usize = 10;
+        let result1 = Game::shuffle_questions(SEED, NUM_QUESTIONS);
+        let result2 = Game::shuffle_questions(SEED, NUM_QUESTIONS);
+        assert_eq!(
+            result1, result2,
+            "Same seed should produce identical permutation"
+        );
+    }
+
+    #[test]
+    fn shuffle_questions_different_seeds_produce_different_orders() {
+        const NUM_QUESTIONS: usize = 10;
+        let result1 = Game::shuffle_questions(111, NUM_QUESTIONS);
+        let result2 = Game::shuffle_questions(222, NUM_QUESTIONS);
+        assert_ne!(
+            result1, result2,
+            "Different seeds should produce different permutations"
+        );
+    }
+
+    #[test]
+    fn shuffle_questions_is_valid_permutation() {
+        const SEED: u64 = 999;
+        const NUM_QUESTIONS: usize = 5;
+        let result = Game::shuffle_questions(SEED, NUM_QUESTIONS);
+        assert_eq!(result.len(), NUM_QUESTIONS);
+        let mut sorted = result.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, (0..NUM_QUESTIONS).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn shuffle_questions_reproducible_across_calls() {
+        const SEED: u64 = 777;
+        let mut results = Vec::new();
+        for _ in 0..5 {
+            results.push(Game::shuffle_questions(SEED, 7));
+        }
+        for i in 1..5 {
+            assert_eq!(
+                results[0], results[i],
+                "Each call with same seed must be identical"
+            );
+        }
     }
 }

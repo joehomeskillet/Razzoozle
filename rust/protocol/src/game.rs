@@ -50,7 +50,7 @@ pub enum GameCreate {
     CreatePayload(CreateGamePayload),
 }
 
-/// Game creation payload with optional mode selection
+/// Game creation payload with optional mode selection (WP #476: seeded question shuffling)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -63,6 +63,12 @@ pub struct CreateGamePayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub class_id: Option<i64>,
+    /// Seed for deterministic question-order shuffling (WP #476).
+    /// None = no shuffle (original order). Clients with the same seed
+    /// will see identical question sequences (reproducible runs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub question_order_seed: Option<u64>,
 }
 
 /// Per-game mode selection snapshot (host's choices at game creation)
@@ -428,11 +434,26 @@ mod tests {
                 team_assignment: TeamAssignment::default(),
             }),
             class_id: Some(7),
+            question_order_seed: None,
         };
         let json = serde_json::to_value(&payload).unwrap();
         assert_eq!(json["classId"], 7);
         let parsed: GameCreate = serde_json::from_value(json).unwrap();
         assert!(matches!(parsed, GameCreate::CreatePayload(_)));
+    }
+
+    #[test]
+    fn test_create_game_payload_with_seed() {
+        let payload = CreateGamePayload {
+            quizz_id: "quiz-789".to_string(),
+            selected_modes: None,
+            class_id: None,
+            question_order_seed: Some(42u64),
+        };
+        let json = serde_json::to_value(&payload).unwrap();
+        assert_eq!(json["questionOrderSeed"], 42u64);
+        let re_parsed: CreateGamePayload = serde_json::from_value(json).unwrap();
+        assert_eq!(re_parsed.question_order_seed, Some(42u64));
     }
 
     #[test]
