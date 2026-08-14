@@ -1,22 +1,22 @@
 #!/bin/bash
 #
-# scripts/ci/compose-smoke.sh — Fresh-Install Docker Compose Smoke Test
+# scripts/compose-smoke.sh — Fresh-Install Docker Compose Smoke Test
 #
 # Performs a minimal smoke test on docker-compose fresh install:
-#  - Starts docker compose from compose.yaml
+#  - Starts docker compose from docker-compose.yaml
 #  - Waits for health checks to pass
 #  - Tests a core endpoint (e.g., /health)
 #  - Saves logs on failure and cleans up
 #
-# Usage: scripts/ci/compose-smoke.sh
+# Usage: scripts/compose-smoke.sh
 # Exit code: 0 on success, 1 on failure
 #
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-COMPOSE_FILE="$REPO_ROOT/compose.yaml"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+COMPOSE_FILE="$REPO_ROOT/docker-compose.yaml"
 LOG_ARTIFACT="${REPO_ROOT}/artifacts/compose-smoke-$(date +%s).log"
 
 # Unique namespace for test isolation
@@ -63,12 +63,12 @@ if ! command -v docker-compose &>/dev/null && ! docker compose version &>/dev/nu
 fi
 
 if [[ ! -f "$COMPOSE_FILE" ]]; then
-  echo "ERROR: compose.yaml not found at $COMPOSE_FILE" >&2
+  echo "ERROR: docker-compose.yaml not found at $COMPOSE_FILE" >&2
   exit 1
 fi
 
 echo "[setup] ✓ docker available"
-echo "[setup] ✓ compose.yaml found"
+echo "[setup] ✓ docker-compose.yaml found"
 
 # --- Section 2: Setup ---
 echo "[setup] Creating test environment..."
