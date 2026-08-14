@@ -8,6 +8,12 @@ ARG NODE_VERSION=25-alpine
 ARG RUST_VERSION=1-bookworm
 ARG DEBIAN_VERSION=bookworm-slim
 
+# OCI Image metadata (container orchestration + artifact tracking)
+ARG IMAGE_VERSION=""
+ARG IMAGE_REVISION=""
+ARG IMAGE_SOURCE="https://git.joelduss.xyz/agent-claude/Razzoozle"
+ARG IMAGE_CREATED=""
+
 # ---- WEB BUILDER (builds SPA dist) ----
 FROM node:${NODE_VERSION} AS webbuilder
 RUN npm install -g pnpm@11.5.1
@@ -62,10 +68,19 @@ FROM debian:${DEBIAN_VERSION} AS runtime
 # OCI image metadata labels (container orchestration and artifact tracking)
 LABEL org.opencontainers.image.title="razzoozle-server" \
       org.opencontainers.image.description="Razzoozle Rust game server with bundled web SPA" \
-      org.opencontainers.image.vendor="Razzoozle"
+      org.opencontainers.image.vendor="Razzoozle" \
+      org.opencontainers.image.version="${IMAGE_VERSION}" \
+      org.opencontainers.image.revision="${IMAGE_REVISION}" \
+      org.opencontainers.image.source="${IMAGE_SOURCE}" \
+      org.opencontainers.image.created="${IMAGE_CREATED}"
 
 # Create non-root application user (UID 10001)
 RUN useradd -r -u 10001 -m appuser
+
+# Install minimal dependencies for health check
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    wget \
+    && rm -rf /var/lib/apt/lists/*
 
 # Copy compiled Rust binary from builder stage
 COPY --from=builder /razzoozle-server /usr/local/bin/razzoozle-server
@@ -96,11 +111,10 @@ ENV PORT=3020 \
 # Expose listening port
 EXPOSE 3020
 
-# Health check: Use built-in healthcheck subcommand (checks /readyz endpoint).
+# Health check: Query /healthz endpoint via wget (liveness probe).
 # Retry up to 3 times with 30s intervals, 5s timeout, 10s start grace.
-# No curl needed; razzoozle-server binary is always present.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD razzoozle-server healthcheck
+    CMD wget -q -O- http://localhost:3020/healthz || exit 1
 
 # Start server
 CMD ["razzoozle-server"]
