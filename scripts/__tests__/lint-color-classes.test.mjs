@@ -49,7 +49,10 @@ test("an arbitrary class reading an undeclared property is reported", async () =
 });
 
 test("a token that refers to itself leaves its class without effect", async () => {
-  const cyclic = indexCss.replace(/--color-field-cream: #\w+;/, "--color-field-cream: var(--color-field-cream);");
+  const cyclic = indexCss.replace(
+    '@import "./tokens.generated.css";',
+    ":root { --color-field-cream: var(--color-field-cream); --color-field-ink: #0E1120; }",
+  );
   assert.notEqual(cyclic, indexCss);
   // apply.ts names the property too, but only sets it for themes that define it.
   const dead = await findDeadClasses(cyclic, new Set(["bg-field-cream", "text-field-ink"]), new Set(["--color-field-cream"]));
@@ -74,6 +77,18 @@ test("minified build CSS is checked as it is, without recompiling", () => {
   assert.deepEqual([...findDeadClassesInCss(css, names)], [
     ["bg-loop", "--loop refers to itself"],
     ["bg-surface-2", "no CSS generated"],
+  ]);
+});
+
+test("a class that a selector only excludes or tests for has no effect of its own", () => {
+  const css =
+    ".tile:not(.bg-typo){background:blue}.card:has(.bg-probe){background:blue}" +
+    ".tile:not(.x):is(.bg-tile,.bg-card){background:blue}:where(.divide-line>:not(:last-child)){border-color:red}" +
+    "@keyframes fade{12.5%{color:red}}";
+  const names = new Set(["bg-typo", "bg-probe", "bg-tile", "bg-card", "divide-line"]);
+  assert.deepEqual([...findDeadClassesInCss(css, names)], [
+    ["bg-typo", "no CSS generated"],
+    ["bg-probe", "no CSS generated"],
   ]);
 });
 

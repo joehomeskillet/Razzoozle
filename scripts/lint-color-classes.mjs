@@ -22,7 +22,9 @@ const root = path.resolve(import.meta.dirname, '..')
 const webDir = path.join(root, 'packages/web')
 const srcDir = path.join(webDir, 'src')
 const requireFromWeb = createRequire(path.join(webDir, 'package.json'))
-const postcss = createRequire(requireFromWeb.resolve('vite/package.json'))('postcss')
+const requireFromVite = createRequire(requireFromWeb.resolve('vite/package.json'))
+const postcss = requireFromVite('postcss')
+const { transform } = requireFromVite('lightningcss')
 
 // Scripts whose string literals end up as classes in product code or agent rules.
 const CLASS_EMITTERS = [
@@ -137,6 +139,29 @@ function findBrokenReference(value, declarations, jsProperties, seen = []) {
   return null
 }
 
+/**
+ * Names the classes a selector needs to be present to match. A class inside
+ * `:not()` is excluded by the rule, one inside `:has()` is only a condition.
+ */
+function findMatchingClasses(selector) {
+  const names = new Set()
+  const visit = (parts, negated) => {
+    for (const part of parts) {
+      if (part.type === 'class' && !negated) names.add(part.name)
+      if (part.kind === 'has') continue
+      const nested = part.selectors ?? part.of ?? (part.selector ? [part.selector] : [])
+      nested.forEach((inner) => visit(inner, part.kind === 'not' ? !negated : negated))
+    }
+  }
+  transform({
+    filename: 'selector.css',
+    code: Buffer.from(`${selector}{color:red}`),
+    errorRecovery: true, // browsers drop a rule with an invalid selector, too
+    visitor: { Selector: (parts) => visit(parts, false) },
+  })
+  return names
+}
+
 /** Returns a map of the classes without effect in finished CSS to the reason. */
 export function findDeadClassesInCss(css, classNames, jsProperties = new Set()) {
   const declarations = new Map()
@@ -146,10 +171,8 @@ export function findDeadClassesInCss(css, classNames, jsProperties = new Set()) 
   const stylesheet = postcss.parse(css)
   stylesheet.walkDecls(/^--/, (decl) => push(declarations, decl.prop, decl.value))
   stylesheet.walkRules((rule) => {
-    for (const [, selector] of rule.selector.matchAll(/\.((?:\\[\da-f]{1,6}\s?|\\.|[\w-]|[^\x00-\x7f])+)/gi)) {
-      const name = selector.replace(/\\(?:([\da-f]{1,6})\s?|(.))/gi, (_, hex, char) =>
-        hex ? String.fromCodePoint(parseInt(hex, 16)) : char,
-      )
+    if (!rule.selector.includes('.') || /keyframes$/i.test(rule.parent.name ?? '')) return
+    for (const name of findMatchingClasses(rule.selector)) {
       if (classNames.has(name)) rule.walkDecls((decl) => push(valuesByClass, name, decl.value))
     }
   })

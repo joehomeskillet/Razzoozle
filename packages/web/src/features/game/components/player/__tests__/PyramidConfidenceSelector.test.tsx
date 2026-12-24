@@ -98,7 +98,7 @@ describe("PyramidConfidenceSelector (WP conf-1)", () => {
 
     expect(option.getAttribute("aria-checked")).toBe("true")
     expect(findByTestId(option, "pyramid-confidence-medium-check")).toBeDefined()
-    expect(option.getAttribute("class")).toContain("ring-ink")
+    expect(option.getAttribute("class")).toContain("ring-[var(--game-fg)]")
     expect(option.getAttribute("class")).not.toContain("accent")
     expect(findByTestId(container, "pyramid-confidence-high-check")).toBeUndefined()
     await flushAct(() => root.unmount())

@@ -128,8 +128,8 @@ export function PyramidConfidenceSelector({
               className={clsx(
                 "relative rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-2 py-3 text-sm font-semibold text-ink transition-colors",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-                // Ink, not the themeable accent: the ring must stay visible on white.
-                isSelected && "ring-2 ring-ink",
+                // Stage ink, not the themeable accent: the ring must stay visible on white.
+                isSelected && "ring-2 ring-[var(--game-fg)]",
                 cardsDisabled && "cursor-not-allowed opacity-60",
               )}
             >

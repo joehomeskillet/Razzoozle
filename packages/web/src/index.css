@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./tokens.generated.css";
 @plugin "@tailwindcss/forms";
 
 @theme {
@@ -36,10 +37,6 @@
   --color-answer-3: var(--answer-3);
   --color-answer-4: var(--answer-4);
   --color-answer-text: var(--answer-text);
-  /* Front-of-house field → bg-field-cream / text-field-ink. Literals, not
-     var() self-references; a served theme overrides them (apply.ts). */
-  --color-field-cream: #F4F1EA;
-  --color-field-ink: #0E1120;
   --color-accent-tint: var(--accent-tint);
   --color-accent-contrast: var(--accent-contrast);
 
@@ -155,6 +152,14 @@
   --color-surface-5: var(--surface-5);
   --color-line: var(--line);
   --color-hairline: var(--border-hairline);
+}
+
+/* Front-of-house field → bg-field-cream / text-field-ink. The values are static
+   :root defaults in tokens.generated.css (design.tokens.json, pnpm tokens:build);
+   `reference` names the utilities without declaring the properties again. */
+@theme reference inline {
+  --color-field-cream: var(--color-field-cream);
+  --color-field-ink: var(--color-field-ink);
 }
 
 /* Defaults overridden at runtime by the theme (features/theme/apply.ts). */
