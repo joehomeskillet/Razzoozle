@@ -3,9 +3,11 @@
 //! Reconnect accepts DB-session auth (host) **or** a valid satellite handshake
 //! token (display kiosk). Satellite joins are display-only: they enter
 //! `display:{gameId}` for `game:experience` and never steal `manager_socket_id`.
+//! A display paired by code or PIN gets its join snapshot again, nothing else.
 
 use super::super::HandlerCtx;
 use crate::socket::auth;
+use crate::socket::display;
 use crate::socket::status_emit;
 use crate::state::socket_role;
 use razzoozle_protocol::constants;
@@ -84,7 +86,19 @@ fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                 // before they could join display:{gameId} / get the envelope.
                 let user = ctx.require_user().await;
                 let satellite_ok = auth::can_authorize_display_event(&ctx);
+                let game_id_opt = payload
+                    .get("gameId")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+
                 if !reconnect_auth_allowed(user.is_some(), satellite_ok) {
+                    // A beamer paired by code or PIN has neither, but its
+                    // pairing entitles it to the snapshot of that one game.
+                    if let Some(game_id) = &game_id_opt {
+                        if display::resend_join_snapshot(&socket, &ctx.registry, game_id).await {
+                            return;
+                        }
+                    }
                     warn!(
                         "manager:unauthorized event=reconnect check=require_user_or_satellite socketId={} satellite={}",
                         socket.id, satellite_ok
@@ -108,11 +122,6 @@ fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                         );
                     }
                 }
-
-                let game_id_opt = payload
-                    .get("gameId")
-                    .and_then(|v| v.as_str())
-                    .map(|s| s.to_string());
 
                 let Some(game_id) = game_id_opt else {
                     return;
@@ -140,6 +149,10 @@ fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                     };
 
                     if !is_owner {
+                        // Beamer browser signed in as somebody other than the host.
+                        if display::resend_join_snapshot(&socket, &ctx.registry, &game_id).await {
+                            return;
+                        }
                         socket
                             .emit(constants::game::RESET, "errors:game.expired")
                             .ok();

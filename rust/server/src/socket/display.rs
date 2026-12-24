@@ -136,6 +136,12 @@ impl PairingRegistry {
         false
     }
 
+    fn is_paired(&self, socket_id: &str, game_id: &str) -> bool {
+        self.displays
+            .get(socket_id)
+            .is_some_and(|display| display.game_id == game_id)
+    }
+
     fn remove_display(&mut self, socket_id: &str) -> Option<String> {
         self.displays.remove(socket_id).map(|d| d.game_id)
     }
@@ -266,7 +272,7 @@ fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
                     &serde_json::json!({ "name": name, "data": data }),
                 )
                 .ok();
-            // The Classic finale reaches displays as a transition, not a status.
+            // Displays already in the room got the Classic finale as a transition.
             if game.final_results_projection.is_some() {
                 let transition =
                     status_emit::build_current_experience_transition(game, ExperienceMode::Classic);
@@ -276,6 +282,30 @@ fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
             }
         }
     }
+}
+
+/// Replay the join snapshot when a paired display asks to reconnect. The code
+/// pairing arrives on the registration page; the game view only mounts after
+/// PAIR_SUCCESS and then sends manager:reconnect. Pairing is what authorizes
+/// it: this socket, for the game it was paired to, and nothing beyond the
+/// snapshot. Returns false when the socket is not a display of that game.
+pub(crate) async fn resend_join_snapshot(
+    socket: &SocketRef,
+    registry: &tokio::sync::RwLock<crate::state::GameRegistry>,
+    game_id: &str,
+) -> bool {
+    let paired = PAIRING_REGISTRY
+        .lock()
+        .unwrap()
+        .is_paired(&socket.id.to_string(), game_id);
+    if !paired {
+        return false;
+    }
+    let Some(game_ref) = registry.read().await.get_game_by_id(game_id) else {
+        return false;
+    };
+    emit_join_snapshot(socket, &game_ref.lock().unwrap());
+    true
 }
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
@@ -441,6 +471,18 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     let display_room = format!("display:{}", game_id_clone);
                     display_socket.join(display_room).ok();
 
+                    // Register display record with heartbeat. PAIR_SUCCESS makes the
+                    // display reconnect, which needs the record to be there.
+                    let display_name = pairing_data.name.unwrap_or_else(|| clamp_name(None));
+                    {
+                        let mut pairing_reg = PAIRING_REGISTRY.lock().unwrap();
+                        pairing_reg.register_display(
+                            pairing_data.socket_id.clone(),
+                            game_id_clone.clone(),
+                            display_name,
+                        );
+                    }
+
                     emit_join_snapshot(&display_socket, &game_ref.lock().unwrap());
 
                     // Emit PAIR_SUCCESS to display
@@ -458,17 +500,6 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                             &serde_json::json!({ "gameId": game_id_clone }),
                         )
                         .ok();
-
-                    // Register display record with heartbeat
-                    let display_name = pairing_data.name.unwrap_or_else(|| clamp_name(None));
-                    {
-                        let mut pairing_reg = PAIRING_REGISTRY.lock().unwrap();
-                        pairing_reg.register_display(
-                            pairing_data.socket_id.clone(),
-                            game_id_clone.clone(),
-                            display_name,
-                        );
-                    }
 
                     // Broadcast status
                     broadcast_status(io_clone, registry_clone, game_id_clone, db_pool_clone);
@@ -569,15 +600,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                             let display_room = format!("display:{}", game_id);
                             socket.join(display_room).ok();
 
-                            emit_join_snapshot(&socket, &game_ref.lock().unwrap());
-
-                            socket
-                                .emit(
-                                    constants::display::PAIR_SUCCESS,
-                                    &serde_json::json!({ "gameId": game_id }),
-                                )
-                                .ok();
-
+                            // Before PAIR_SUCCESS, as in the code-pairing path.
                             let display_name = clamp_name(None);
                             {
                                 let mut pairing_reg = PAIRING_REGISTRY.lock().unwrap();
@@ -587,6 +610,15 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                     display_name,
                                 );
                             }
+
+                            emit_join_snapshot(&socket, &game_ref.lock().unwrap());
+
+                            socket
+                                .emit(
+                                    constants::display::PAIR_SUCCESS,
+                                    &serde_json::json!({ "gameId": game_id }),
+                                )
+                                .ok();
 
                             // Same display-list snapshot the code-pairing path sends
                             // after the display is registered.
@@ -757,14 +789,38 @@ mod tests {
             auto_advance_ms: None,
             round_recap: None,
         });
+        let fixture = QuizFixture::load().expect("fixture quiz");
+        let subject = fixture.subject.clone();
+        let mut winner =
+            crate::state::Game::new("g".into(), "i".into(), "m".into(), "q".into(), fixture)
+                .add_player("socket-a".into(), "client-a".into(), "Alice".into(), None)
+                .unwrap();
+        winner.points = 300;
+        winner.identifier_hash = Some("4711".into());
         let finished = GameStatus::Finished(FinishedData {
             subject: "Subject".into(),
-            top: vec![],
+            top: vec![winner],
             rank: None,
             team_standings: None,
-            recap: None,
-            auto_mode: None,
+            recap: Some(serde_json::json!({ "superlatives": [] })),
+            auto_mode: Some(false),
             end_screen: None,
+        });
+        // What display/__tests__/play.test.tsx renders as the podium. Nothing but
+        // the projection the displays in the room already have.
+        let podium = serde_json::json!({
+            "name": "FINISHED",
+            "data": {
+                "subject": subject,
+                "top": [{
+                    "id": "",
+                    "clientId": "",
+                    "connected": true,
+                    "username": "Alice",
+                    "points": 300,
+                    "streak": 0
+                }]
+            }
         });
         let wait = serde_json::json!({
             "name": "WAIT",
@@ -785,10 +841,7 @@ mod tests {
                 as_json(&question),
             ),
             (vec![(false, &leaderboard)], wait),
-            (
-                vec![(true, &question), (false, &finished)],
-                as_json(&question),
-            ),
+            (vec![(true, &question), (false, &finished)], podium),
         ];
 
         for (sent, expected) in cases {
@@ -819,19 +872,28 @@ mod tests {
             let is_finished = matches!(sent.last(), Some((_, GameStatus::Finished(_))));
             let registry = Arc::new(RwLock::new(registry));
             for socket in &sockets {
-                register(
-                    socket,
-                    HandlerCtx {
-                        registry: registry.clone(),
-                        io: io.clone(),
-                        client_id: "test-client".into(),
-                        db_pool: None,
-                        session_token: None,
-                        satellite_token: None,
-                        user_cache: Arc::new(RwLock::new(None)),
-                    },
-                );
+                let ctx = HandlerCtx {
+                    registry: registry.clone(),
+                    io: io.clone(),
+                    client_id: "test-client".into(),
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                };
+                register(socket, ctx.clone());
+                crate::socket::manager::auth::register(socket, ctx);
             }
+
+            // Knowing the game id is not enough, only a paired socket is served.
+            clients[1]
+                .emit(
+                    constants::manager::RECONNECT,
+                    serde_json::json!({ "gameId": game_id }),
+                )
+                .await;
+            let unpaired = wait_for(&clients[1], constants::manager::UNAUTHORIZED).await;
+            assert_eq!(unpaired.len(), 1, "{unpaired:?}");
 
             clients[1]
                 .emit(
@@ -866,6 +928,46 @@ mod tests {
                 .await;
             let by_code = wait_for(&clients[2], constants::display::PAIR_SUCCESS).await;
             assert_eq!(payload(&by_code, constants::game::STATUS), Some(&expected));
+
+            // The game view mounts after PAIR_SUCCESS and only then listens. It
+            // reconnects without any token and must get the snapshot again.
+            for client in &clients[1..] {
+                client
+                    .emit(
+                        constants::manager::RECONNECT,
+                        serde_json::json!({ "gameId": game_id }),
+                    )
+                    .await;
+                let replay = wait_for(client, constants::game::STATUS).await;
+                assert_eq!(payload(&replay, constants::game::STATUS), Some(&expected));
+                for refused in [
+                    constants::manager::UNAUTHORIZED,
+                    constants::manager::SUCCESS_RECONNECT,
+                ] {
+                    assert_eq!(payload(&replay, refused), None, "{replay:?}");
+                }
+            }
+            // The pairing covers one game, not every game id the socket names.
+            clients[2]
+                .emit(
+                    constants::manager::RECONNECT,
+                    serde_json::json!({ "gameId": "another-game" }),
+                )
+                .await;
+            let foreign = wait_for(&clients[2], constants::manager::UNAUTHORIZED).await;
+            assert_eq!(payload(&foreign, constants::game::STATUS), None);
+            assert_eq!(
+                registry
+                    .read()
+                    .await
+                    .get_game_by_id(&game_id)
+                    .unwrap()
+                    .lock()
+                    .unwrap()
+                    .manager_socket_id,
+                sockets[0].id.to_string(),
+                "a display never takes the manager slot"
+            );
 
             for socket in &sockets {
                 socket_role::release(&socket.id.to_string());

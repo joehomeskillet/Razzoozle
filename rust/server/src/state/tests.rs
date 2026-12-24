@@ -659,6 +659,135 @@ async fn empty_grace_keeps_running_game_while_players_are_connected() {
     );
 }
 
+/// The last player leaves between two sweeps, long after the host did and long
+/// after the last recorded activity. Both deadlines start at that moment.
+#[tokio::test]
+async fn idle_deadlines_start_when_the_last_player_disconnects() {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+    let (game_id, _, _) = registry
+        .create_game(
+            "manager-socket".to_string(),
+            Some("test-quiz".to_string()),
+            "manager-client".to_string(),
+            None,
+            false,
+            serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
+        )
+        .unwrap();
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        for name in ["first", "last"] {
+            game.add_player(format!("{name}-socket"), name.into(), name.into(), None)
+                .unwrap();
+        }
+        game.engine.start().unwrap();
+        game.players.push(test_bot_player("bot-client-1"));
+        game.last_activity_ms = 0;
+    }
+    registry.mark_game_as_empty(game_id.clone());
+    expire_empty_mark(&mut registry, &game_id);
+    let io = make_socket_io();
+
+    registry.mark_player_disconnected("first-socket", false);
+    assert_eq!(
+        game_ref.lock().unwrap().last_activity_ms,
+        0,
+        "somebody is still playing"
+    );
+
+    registry.mark_player_disconnected("last-socket", false);
+    registry.evict_stale_games(&io);
+    registry.cleanup_empty_games(&io);
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "the last player left only just now"
+    );
+
+    // A repeated leave of a gone player must not extend the deadline.
+    expire_empty_mark(&mut registry, &game_id);
+    registry.mark_player_disconnected("last-socket", false);
+    registry.cleanup_empty_games(&io);
+    assert!(registry.get_game_by_id(&game_id).is_none());
+}
+
+/// After a restart every slot is disconnected. A student who signs in from
+/// another browser gets their slot back with everything tied to it.
+#[test]
+fn student_slot_moves_to_the_new_browser_with_all_its_state() {
+    let mut game = Game::new(
+        "game-resume".into(),
+        "RESUME".into(),
+        "mgr".into(),
+        "quiz".into(),
+        test_quiz(),
+    );
+    for (name, student) in [("anna", "7"), ("ben", "8")] {
+        game.add_player(format!("{name}-socket"), name.into(), name.into(), None)
+            .unwrap();
+        for player in game.players.iter_mut().chain(&mut game.engine.players) {
+            if player.client_id == name {
+                player.identifier_hash = Some(student.into());
+                player.team_id = Some("red".into());
+                player.points = 500;
+            }
+        }
+    }
+    game.engine.phase = GamePhase::SelectAnswer;
+    game.engine
+        .record_answer("anna", Some(0), None, None)
+        .unwrap();
+    game.engine
+        .recap_stats
+        .insert("anna".into(), Default::default());
+    game.player_item_inventories.get_mut("anna").unwrap().skip = 0;
+
+    assert!(
+        game.resume_student_slot(7, "tablet", "new-socket")
+            .is_none(),
+        "a connected student keeps the slot"
+    );
+    let mut game = snapshot::game_from_snapshot(&snapshot::game_to_snapshot(&game)).unwrap();
+    let old_token = game.players[0].player_token.clone();
+    assert!(
+        game.resume_student_slot(7, "ben", "new-socket").is_none(),
+        "this browser already plays as another student"
+    );
+    assert!(game
+        .resume_student_slot(9, "tablet", "new-socket")
+        .is_none());
+
+    let (player, old_socket) = game.resume_student_slot(7, "tablet", "new-socket").unwrap();
+
+    assert_eq!(old_socket, "anna-socket");
+    assert_eq!(
+        (player.points, player.team_id.as_deref()),
+        (500, Some("red"))
+    );
+    assert_eq!(game.players.len(), 2);
+    for slot in [&game.players[0], &game.engine.players[0]] {
+        assert_eq!(slot.client_id, "tablet");
+        assert_eq!(slot.id, "new-socket");
+        assert_eq!(slot.points, 500);
+        assert!(slot.connected);
+        assert_eq!(slot.player_token, player.player_token);
+        assert_ne!(slot.player_token, old_token);
+    }
+    assert!(!game.players[1].connected);
+    assert!(game.engine.current_answers.contains_key("tablet"));
+    assert_eq!(game.engine.answer_order, vec!["tablet"]);
+    assert!(game.engine.recap_stats.contains_key("tablet"));
+    assert_eq!(game.player_item_inventories["tablet"].skip, 0);
+    let state = format!("{game:?}");
+    assert!(
+        !state.contains("\"anna\": "),
+        "nothing stays under the old id"
+    );
+}
+
 #[tokio::test]
 async fn empty_grace_removes_running_game_when_only_bots_are_connected() {
     let quiz = test_quiz();

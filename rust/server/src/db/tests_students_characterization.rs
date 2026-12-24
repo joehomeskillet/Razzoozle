@@ -235,6 +235,120 @@ mod tests {
         cleanup(&pool, "test_r5b_cls").await;
     }
 
+    /// After a server restart a student signs in from another browser. The PIN
+    /// gives them their stored slot back instead of a second one at zero points.
+    #[tokio::test]
+    #[ignore]
+    async fn test_pin_login_after_restart_resumes_the_students_slot() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::state::{snapshot, GameRegistry, QuizFixture};
+        use razzoozle_engine::state::GamePhase;
+        use razzoozle_protocol::constants;
+        use std::sync::Arc;
+        use tokio::sync::RwLock;
+
+        let _lock = lock_db_isolation().await;
+        let (pool, opt, teacher) = ready("test_r5b_resume").await;
+        let class_id = create_class(&opt, "test_r5b_resume_class", teacher)
+            .await
+            .unwrap();
+        let student_id = add_student(&opt, class_id, "test_r5b_resume_s1", teacher)
+            .await
+            .unwrap();
+        class_set_student_pin(&opt, student_id, "1234", Some(teacher))
+            .await
+            .unwrap();
+
+        let quiz = QuizFixture::load().expect("fixture quiz");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(std::collections::HashMap::from([(
+            "test-quiz".to_string(),
+            quiz,
+        )]));
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                Some(teacher),
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.class_id = Some(class_id);
+            game.add_player("old-socket".into(), "old-browser".into(), "S1".into(), None)
+                .unwrap();
+            game.players[0].identifier_hash = Some(student_id.to_string());
+            game.players[0].points = 700;
+            game.engine.phase = GamePhase::ShowLeaderboard;
+            let restarted = snapshot::game_from_snapshot(&snapshot::game_to_snapshot(&game));
+            *game = restarted.expect("restores");
+        }
+
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let registry = Arc::new(RwLock::new(registry));
+        for (index, socket) in sockets.iter().enumerate() {
+            crate::socket::player::register(
+                socket,
+                crate::socket::HandlerCtx {
+                    registry: registry.clone(),
+                    io: io.clone(),
+                    client_id: format!("test_r5b_resume_browser_{index}"),
+                    db_pool: opt.clone(),
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+        }
+        let login = serde_json::json!({
+            "gameId": game_id,
+            "data": {
+                "username": "Student One",
+                "studentId": student_id,
+                "emojiPin": ["1", "2", "3", "4"]
+            }
+        });
+
+        clients[0]
+            .emit(constants::player::LOGIN, login.clone())
+            .await;
+        let events = clients[0].poll_events().await;
+        assert!(
+            events
+                .iter()
+                .any(|(name, _)| name == constants::game::SUCCESS_JOIN),
+            "{events:?}"
+        );
+        {
+            let game = game_ref.lock().unwrap();
+            assert_eq!(game.players.len(), 1, "no second slot");
+            assert_eq!(game.players[0].points, 700);
+            assert_eq!(game.players[0].id, sockets[0].id.to_string());
+            assert!(game.players[0].connected);
+        }
+
+        clients[1].emit(constants::player::LOGIN, login).await;
+        assert_eq!(
+            clients[1].poll_events().await,
+            vec![(
+                constants::game::ERROR_MESSAGE.to_string(),
+                serde_json::json!("errors:game.alreadyJoined")
+            )],
+            "the slot is taken again"
+        );
+
+        for socket in &sockets {
+            crate::state::socket_role::release(&socket.id.to_string());
+        }
+        server.abort();
+        cleanup(&pool, "test_r5b_resume").await;
+    }
+
     // ── remove_student ───────────────────────────────────────────────────────
 
     /// A missing student id is Ok(0), never an Err — for both a scoped owner

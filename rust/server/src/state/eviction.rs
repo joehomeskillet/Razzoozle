@@ -24,9 +24,8 @@ impl GameRegistry {
     /// socket are evicted once stale, even if bots still count as connected. This
     /// prevents crashed manager sessions from leaving zombies (the manager dies
     /// mid-game, never sends LEAVE, so empty_grace never triggers).
-    /// While real players are connected the game is kept and its idle clock
-    /// restarts, so the TTL runs from their last disconnect (same rule as
-    /// cleanup_empty_games).
+    /// While real players are connected the game is kept. The TTL runs from the
+    /// last disconnect, which mark_player_disconnected records.
     /// RESET is emitted to the room before removal so the room is notified.
     pub fn evict_stale_games(&mut self, io: &SocketIo) {
         let now = get_now_ms();
@@ -151,6 +150,7 @@ impl GameRegistry {
             {
                 let removed_player_socket_id = game.players[player_index].id.clone();
                 let client_id = game.players[player_index].client_id.clone();
+                let was_connected = game.players[player_index].connected;
 
                 let removed = if game.engine.phase == razzoozle_engine::state::GamePhase::ShowRoom
                     && lobby_hard_remove
@@ -173,6 +173,13 @@ impl GameRegistry {
                     false
                 };
 
+                // Both idle deadlines run from the moment the last real player
+                // left, not from the last time a sweep saw them connected.
+                let last_human_left = was_connected && !game.has_connected_humans();
+                if last_human_left {
+                    game.touch();
+                }
+
                 let result = (
                     game.game_id.clone(),
                     game.manager_socket_id.clone(),
@@ -181,6 +188,12 @@ impl GameRegistry {
                     removed,
                 );
                 drop(game);
+                if last_human_left {
+                    if let Some(entry) = self.empty_games.iter_mut().find(|e| e.game_id == result.0)
+                    {
+                        entry.marked_at_ms = get_now_ms();
+                    }
+                }
                 // Either way this socket_id is dead: hard-removed, or kept as
                 // a disconnected slot that will get a BRAND NEW socket_id on
                 // reconnect (this one is never looked up again).
