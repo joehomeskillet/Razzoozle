@@ -114,7 +114,31 @@
       "normalized": "规范化（推荐）",
       "fuzzy": "模糊（容许拼写错误）"
     },
-    "minAnswersRequired": "至少需要一个答案"
+    "minAnswersRequired": "至少需要一个答案",
+    "acceptedAnswerItemLabel": "可接受的答案 {{index}}",
+    "emptyAcceptedAnswer": "答案不能为空"
+  },
+  "wordCloud": {
+    "termsCountSuffix": " 个词语",
+    "addTermPlaceholder": "添加起始词语…",
+    "termInputLabel": "起始词语 {{label}}",
+    "addTermCountLabel": "添加起始词语",
+    "removeTermCountLabel": "移除起始词语"
+  },
+  "brainstorm": {
+    "ideasCountSuffix": " 个想法",
+    "addIdeaPlaceholder": "添加想法…",
+    "ideaInputLabel": "想法 {{label}}",
+    "addIdeaCountLabel": "添加想法",
+    "removeIdeaCountLabel": "移除想法"
+  },
+  "microLesson": {
+    "linesCount_one": "{{count}} 行",
+    "linesCount_other": "{{count}} 行",
+    "addLinePlaceholder": "添加课程内容…",
+    "lineInputLabel": "课程内容 {{label}}",
+    "addLineCountLabel": "添加行",
+    "removeLineCountLabel": "移除行"
   },
   "addAnswerCountLabel": "添加答案",
   "removeAnswerCountLabel": "移除答案",

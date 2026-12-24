@@ -1,4 +1,12 @@
-import { useRef, useEffect, useState, useCallback, useLayoutEffect } from "react"
+import {
+  useRef,
+  useEffect,
+  useState,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  type CSSProperties,
+} from "react"
 import { useTranslation } from "react-i18next"
 import { createPortal } from "react-dom"
 import clsx from "clsx"
@@ -16,7 +24,6 @@ import {
   rowFocusState,
   rowShellDensity,
 } from "@razzoozle/web/features/manager/components/console/rowStyles"
-import type { CSSProperties } from "react"
 
 export interface QuestionTypeSelectorProps {
   currentType: QuestionTypeKey
@@ -30,15 +37,20 @@ const OVERLAY_MIN_WIDTH = 240 // px: Mindestbreite damit Inhalte lesbar bleiben 
 
 /**
  * Calculate fixed position for the dropdown overlay, with flip-above logic.
- * Overlay-Breite wird an triggerRect.width gekoppelt (mit MIN_WIDTH-Constraint).
+ * Overlay-Breite wird an triggerRect.width gekoppelt (mit MIN_WIDTH- und Viewport-Constraint).
  */
 function positionDropdown(
   triggerRect: DOMRect,
   contentRect: { width: number; height: number },
 ): CSSProperties {
-  // Berechne Overlay-Breite: min von Trigger-Breite, ansonsten Mindestbreite
-  // Dadurch passt sich das Overlay an die verfügbare Leisten-Breite an.
-  const overlayWidth = Math.max(triggerRect.width, OVERLAY_MIN_WIDTH)
+  const maxViewportWidth = Math.max(
+    0,
+    window.innerWidth - POPOVER_VIEWPORT_PAD * 2,
+  )
+  const overlayWidth = Math.min(
+    Math.max(triggerRect.width, OVERLAY_MIN_WIDTH),
+    maxViewportWidth,
+  )
 
   const spaceBelow = window.innerHeight - triggerRect.bottom - POPOVER_GAP
   const placeAbove =
@@ -58,13 +70,28 @@ function positionDropdown(
   return { position: "fixed", top, left, zIndex: 50, width: overlayWidth }
 }
 
+function getListboxOptions(
+  overlay: HTMLDivElement | null,
+): HTMLButtonElement[] {
+  if (!overlay?.querySelectorAll) return []
+  return Array.from(
+    overlay.querySelectorAll<HTMLButtonElement>('[role="option"]:not([disabled])'),
+  )
+}
+
+function focusOption(option: HTMLButtonElement | undefined) {
+  if (!option) return
+  option.focus()
+  option.scrollIntoView?.({ block: "nearest" })
+}
+
 /**
  * QuestionTypeSelector — Dropdown-based question type picker.
  *
  * Renders TYPE_META grouped by TYPE_CATEGORIES in a dropdown overlay with Portal.
  * Portal positioning: above scroll containers (right sidebar).
- * Full A11y: listbox role, option semantics, arrow-key navigation, focus trap,
- * Escape to close, click-outside to close.
+ * Full A11y: listbox role, option semantics, arrow/Home/End navigation,
+ * Escape to close with focus restoration, click-outside to close.
  */
 export function QuestionTypeSelector({
   currentType,
@@ -74,9 +101,13 @@ export function QuestionTypeSelector({
   const { t } = useTranslation("quizz")
   const config = useManagerStore((s) => s.config)
   const klassenEnabled = config?.klassenEnabled ?? false
+  const listboxId = useId()
 
   const triggerRef = useRef<HTMLButtonElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
+  const pendingFocusTargetRef = useRef<"selected" | "first" | "last">(
+    "selected",
+  )
   const [isOpen, setIsOpen] = useState(false)
   const [style, setStyle] = useState<CSSProperties>({
     position: "fixed",
@@ -107,6 +138,44 @@ export function QuestionTypeSelector({
     updatePosition()
   }, [updatePosition, isOpen])
 
+  const focusTargetInOverlay = (mode: "selected" | "first" | "last") => {
+    const options = getListboxOptions(overlayRef.current)
+    if (options.length === 0) return
+
+    const targetOption =
+      mode === "first"
+        ? options[0]
+        : mode === "last"
+          ? options[options.length - 1]
+          : options.find((el) => el.getAttribute("aria-selected") === "true") ??
+            options[0]
+
+    focusOption(targetOption)
+  }
+
+  // Move focus into the listbox when it opens
+  useEffect(() => {
+    if (!isOpen) return
+    focusTargetInOverlay(pendingFocusTargetRef.current)
+  }, [isOpen])
+
+  // Capture-phase Escape handler so closing the dropdown never closes an outer modal
+  useEffect(() => {
+    if (!isOpen) return
+
+    const onCaptureEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault()
+        event.stopPropagation()
+        setIsOpen(false)
+        triggerRef.current?.focus()
+      }
+    }
+
+    window.addEventListener("keydown", onCaptureEscape, true)
+    return () => window.removeEventListener("keydown", onCaptureEscape, true)
+  }, [isOpen])
+
   useEffect(() => {
     if (!isOpen) return
 
@@ -128,29 +197,130 @@ export function QuestionTypeSelector({
     handler: () => setIsOpen(false),
   })
 
-  // Handle keyboard navigation and escape
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") {
+  const openWithFocus = (mode: "selected" | "first" | "last") => {
+    pendingFocusTargetRef.current = mode
+    if (isOpen) {
+      focusTargetInOverlay(mode)
+    } else {
+      setIsOpen(true)
+    }
+  }
+
+  const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault()
+      openWithFocus("selected")
+      return
+    }
+
+    if (e.key === "Home") {
+      e.preventDefault()
+      openWithFocus("first")
+      return
+    }
+
+    if (e.key === "End") {
+      e.preventDefault()
+      openWithFocus("last")
+      return
+    }
+
+    if (e.key === "Escape" && isOpen) {
+      e.preventDefault()
+      e.stopPropagation()
       setIsOpen(false)
       triggerRef.current?.focus()
     }
   }
 
+  // Handle keyboard navigation inside the open listbox
+  const handleOverlayKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const options = getListboxOptions(overlayRef.current)
+    const active = document.activeElement as HTMLButtonElement | null
+    const currentIdx = active ? options.indexOf(active) : -1
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault()
+      const nextIdx =
+        currentIdx < 0 ? 0 : Math.min(currentIdx + 1, options.length - 1)
+      focusOption(options[nextIdx])
+      return
+    }
+
+    if (e.key === "ArrowUp") {
+      e.preventDefault()
+      const prevIdx =
+        currentIdx < 0
+          ? options.length - 1
+          : Math.max(currentIdx - 1, 0)
+      focusOption(options[prevIdx])
+      return
+    }
+
+    if (e.key === "Home") {
+      e.preventDefault()
+      focusOption(options[0])
+      return
+    }
+
+    if (e.key === "End") {
+      e.preventDefault()
+      focusOption(options[options.length - 1])
+      return
+    }
+
+    if (e.key === "Escape") {
+      e.preventDefault()
+      e.stopPropagation()
+      setIsOpen(false)
+      triggerRef.current?.focus()
+      return
+    }
+
+    if (e.key === "Tab") {
+      e.preventDefault()
+      e.stopPropagation()
+      setIsOpen(false)
+      triggerRef.current?.focus()
+      return
+    }
+
+    if (
+      (e.key === "Enter" || e.key === " ") &&
+      active &&
+      active.getAttribute("role") === "option"
+    ) {
+      e.preventDefault()
+      active.click()
+    }
+  }
+
   const handleTriggerClick = () => {
-    setIsOpen((prev) => !prev)
+    if (isOpen) {
+      setIsOpen(false)
+    } else {
+      openWithFocus("selected")
+    }
   }
 
   const handleOptionSelect = (typeId: QuestionTypeKey) => {
-    onTypeChange(typeId)
     setIsOpen(false)
+    triggerRef.current?.focus()
+    onTypeChange(typeId)
   }
 
+  const selectTypeLabel = t("quizz:type.selectType", {
+    defaultValue: "Fragetyp wählen",
+  })
+
   return (
-    <div>
-      {/* Label */}
-      <div className="mb-2 px-4 py-1 text-xs font-semibold text-[var(--ink-subtle)]">
-        {t("quizz:type.selectType", { defaultValue: "Fragetyp wählen" })}
+    <div className="min-w-0">
+      {/* Visible hint label (trigger keeps aria-label for accessible name) */}
+      <div
+        aria-hidden="true"
+        className="mb-2 py-1 text-xs font-semibold text-[var(--ink-subtle)]"
+      >
+        {selectTypeLabel}
       </div>
 
       {/* Trigger Button */}
@@ -160,18 +330,20 @@ export function QuestionTypeSelector({
         data-testid="question-type-trigger"
         aria-haspopup="listbox"
         aria-expanded={isOpen}
-        aria-label={t("quizz:type.selectType", { defaultValue: "Fragetyp wählen" })}
+        aria-controls={isOpen ? listboxId : undefined}
+        aria-label={selectTypeLabel}
         onClick={handleTriggerClick}
+        onKeyDown={handleTriggerKeyDown}
         className={clsx(
           rowShellBase,
-          "w-full",
+          "min-h-11 w-full",
           rowShellDensity.compact,
-          "mx-4 flex items-center justify-between gap-3",
+          "flex items-center justify-between gap-3",
           "transition-colors",
           isOpen ? rowSelectedState : clsx(rowRestState, rowHoverState, rowFocusState),
         )}
       >
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex min-w-0 items-center gap-3">
           {CurrentTypeIcon && (
             <CurrentTypeIcon className="size-4 shrink-0 text-[var(--ink-muted)]" />
           )}
@@ -192,10 +364,12 @@ export function QuestionTypeSelector({
         createPortal(
           <div
             ref={overlayRef}
+            id={listboxId}
             role="listbox"
+            aria-label={selectTypeLabel}
             data-testid="question-type-list"
             style={style}
-            onKeyDown={handleKeyDown}
+            onKeyDown={handleOverlayKeyDown}
             className="console-shell console-scroll max-h-96 overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--surface)] shadow-lg"
           >
             <QuestionTypeDropdownList

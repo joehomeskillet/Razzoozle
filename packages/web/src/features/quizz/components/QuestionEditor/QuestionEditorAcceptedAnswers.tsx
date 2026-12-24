@@ -1,6 +1,7 @@
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import clsx from "clsx"
 import { Minus, Plus } from "lucide-react"
-import { useId } from "react"
+import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 type MatchMode = NonNullable<
@@ -12,7 +13,12 @@ const MATCH_MODES: MatchMode[] = ["exact", "normalized", "fuzzy"]
 const QuestionEditorAcceptedAnswers = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
   const { t } = useTranslation("quizz")
-  const matchModeId = useId()
+  const baseId = useId()
+  const matchModeId = `${baseId}-match-mode`
+  const minErrorId = `${baseId}-min-error`
+  const [touchedIndices, setTouchedIndices] = useState<Record<number, boolean>>(
+    {},
+  )
 
   const acceptedAnswers = currentQuestion.acceptedAnswers ?? []
   const matchMode = currentQuestion.matchMode ?? "normalized"
@@ -36,52 +42,100 @@ const QuestionEditorAcceptedAnswers = () => {
     }
 
     const next = acceptedAnswers.filter((_, i) => i !== index)
+    setTouchedIndices((prev) => {
+      const updated: Record<number, boolean> = {}
+      for (const [key, val] of Object.entries(prev)) {
+        const idx = Number(key)
+        if (idx < index) updated[idx] = val
+        else if (idx > index) updated[idx - 1] = val
+      }
+      return updated
+    })
     updateQuestion(currentIndex, { acceptedAnswers: next })
   }
 
+  const markTouched = (index: number) => {
+    setTouchedIndices((prev) => (prev[index] ? prev : { ...prev, [index]: true }))
+  }
+
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-xl bg-white p-4 shadow-sm">
+    <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]">
       <div className="flex items-center justify-between">
-        <div className="text-sm font-semibold text-gray-700">
+        <span className="text-sm font-semibold text-[var(--ink-muted)]">
           {t("quizz:typeAnswer.acceptedAnswersLabel")}
-        </div>
+        </span>
         <button
           type="button"
           onClick={addAnswer}
           disabled={acceptedAnswers.length >= 20}
           aria-label={t("quizz:typeAnswer.addAcceptedAnswer")}
-          className="focus-visible:ring-primary/30 flex size-10 shrink-0 items-center justify-center rounded-lg bg-gray-200 text-gray-600 transition-colors hover:bg-gray-300 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-40"
+          className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-4)] text-[var(--ink-medium)] transition-colors hover:bg-[var(--surface-5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Plus className="size-5" />
         </button>
       </div>
 
       <div className="flex flex-col gap-2">
-        {acceptedAnswers.map((answer, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <input
-              className="focus-visible:border-primary focus-visible:ring-primary/30 flex-1 rounded-lg border border-[var(--border-hairline)] bg-white px-3 py-2 text-gray-800 outline-none placeholder:text-gray-400 focus-visible:ring-2"
-              placeholder={t("quizz:typeAnswer.acceptedAnswerPlaceholder")}
-              value={answer}
-              onChange={(e) => updateAnswer(i, e.target.value)}
-            />
-            <button
-              type="button"
-              onClick={() => removeAnswer(i)}
-              disabled={acceptedAnswers.length <= 1}
-              aria-label={t("quizz:typeAnswer.removeAcceptedAnswer", {
-                index: i + 1,
-              })}
-              className="focus-visible:ring-primary/30 flex size-10 shrink-0 items-center justify-center rounded-lg bg-gray-200 text-gray-600 transition-colors hover:bg-gray-300 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-40"
-            >
-              <Minus className="size-5" />
-            </button>
-          </div>
-        ))}
+        {acceptedAnswers.map((answer, i) => {
+          const inputId = `${baseId}-answer-${i}`
+          const errorId = `${baseId}-answer-error-${i}`
+          const isEmptyError = Boolean(touchedIndices[i]) && answer.trim() === ""
+
+          return (
+            <div key={i} className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <label htmlFor={inputId} className="sr-only">
+                  {t("quizz:typeAnswer.acceptedAnswerItemLabel", {
+                    index: i + 1,
+                  })}
+                </label>
+                <input
+                  id={inputId}
+                  className={clsx(
+                    "min-h-11 flex-1 rounded-lg border bg-[var(--surface)] px-3 py-2 text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+                    isEmptyError
+                      ? "border-[var(--danger-bg)]"
+                      : "border-[var(--border-hairline)]",
+                  )}
+                  placeholder={t("quizz:typeAnswer.acceptedAnswerPlaceholder")}
+                  value={answer}
+                  aria-invalid={isEmptyError || undefined}
+                  aria-describedby={isEmptyError ? errorId : undefined}
+                  onChange={(e) => updateAnswer(i, e.target.value)}
+                  onBlur={() => markTouched(i)}
+                />
+                <button
+                  type="button"
+                  onClick={() => removeAnswer(i)}
+                  disabled={acceptedAnswers.length <= 1}
+                  aria-label={t("quizz:typeAnswer.removeAcceptedAnswer", {
+                    index: i + 1,
+                  })}
+                  className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-4)] text-[var(--ink-medium)] transition-colors hover:bg-[var(--surface-5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Minus className="size-5" />
+                </button>
+              </div>
+              {isEmptyError && (
+                <p
+                  id={errorId}
+                  role="alert"
+                  className="text-xs font-medium text-status-offline-text"
+                >
+                  {t("quizz:typeAnswer.emptyAcceptedAnswer")}
+                </p>
+              )}
+            </div>
+          )
+        })}
       </div>
 
       {acceptedAnswers.length < 1 && (
-        <p className="text-sm text-amber-700">
+        <p
+          id={minErrorId}
+          role="alert"
+          className="text-sm font-medium text-status-offline-text"
+        >
           {t("quizz:typeAnswer.minAnswersRequired")}
         </p>
       )}
@@ -89,7 +143,7 @@ const QuestionEditorAcceptedAnswers = () => {
       <div className="flex w-fit flex-col gap-1">
         <label
           htmlFor={matchModeId}
-          className="text-xs font-semibold text-gray-700"
+          className="text-xs font-semibold text-[var(--ink-muted)]"
         >
           {t("quizz:typeAnswer.matchMode.label")}
         </label>
@@ -101,7 +155,7 @@ const QuestionEditorAcceptedAnswers = () => {
               matchMode: e.target.value as MatchMode,
             })
           }
-          className="focus-visible:border-primary focus-visible:ring-primary/30 rounded-lg border border-[var(--border-hairline)] bg-white px-2 py-1.5 text-gray-800 outline-none focus-visible:ring-2"
+          className="min-h-11 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2 text-sm font-medium text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         >
           {MATCH_MODES.map((mode) => (
             <option key={mode} value={mode}>

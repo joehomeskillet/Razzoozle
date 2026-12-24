@@ -6,7 +6,7 @@ import {
   rowRestState,
   rowHoverState,
   rowSelectedState,
-  rowFocusState,
+  rowBodyFocusState,
   rowShellDensity,
 } from "@razzoozle/web/features/manager/components/console/rowStyles"
 
@@ -78,17 +78,18 @@ export function QuestionTypeDropdownList({
                   type="button"
                   role="option"
                   aria-selected={isSelected}
+                  tabIndex={isSelected ? 0 : -1}
                   data-testid={`question-type-option-${type.id}`}
                   onClick={() => onSelect(type.id)}
                   className={clsx(
                     dropdownRowShell,
-                    "w-full",
+                    "min-h-11 w-full",
                     rowShellDensity.compact,
-                    "flex items-center gap-3 text-left px-4 py-2",
+                    "flex items-center gap-3 px-4 py-2 text-left",
                     "transition-colors",
                     isSelected
-                      ? rowSelectedState
-                      : clsx(rowRestState, rowHoverState, rowFocusState),
+                      ? clsx(rowSelectedState, rowBodyFocusState)
+                      : clsx(rowRestState, rowHoverState, rowBodyFocusState),
                   )}
                 >
                   <Icon className="size-4 shrink-0 text-[var(--ink-muted)]" />

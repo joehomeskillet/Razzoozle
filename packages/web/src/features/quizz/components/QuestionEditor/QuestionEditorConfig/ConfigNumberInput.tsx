@@ -1,4 +1,5 @@
 import Input from "@razzoozle/web/components/Input"
+import { useConfigField } from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigField"
 import clsx from "clsx"
 import { useEffect, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -8,11 +9,23 @@ interface Props {
   min?: number
   max?: number
   onChange: (_value: number) => void
+  id?: string
+  "aria-label"?: string
+  "aria-describedby"?: string
 }
 
-const ConfigNumberInput = ({ value, min, max, onChange }: Props) => {
+const ConfigNumberInput = ({
+  value,
+  min,
+  max,
+  onChange,
+  id,
+  "aria-label": ariaLabel,
+  "aria-describedby": externalDescribedBy,
+}: Props) => {
   const { t } = useTranslation("quizz")
   const hintId = useId()
+  const field = useConfigField()
   const [input, setInput] = useState(String(value))
 
   useEffect(() => {
@@ -36,6 +49,11 @@ const ConfigNumberInput = ({ value, min, max, onChange }: Props) => {
           max,
         })
       : null
+
+  const describedBy =
+    [field?.descriptionId, hint ? hintId : undefined, externalDescribedBy]
+      .filter(Boolean)
+      .join(" ") || undefined
 
   // While typing we KEEP the raw value (even out of range) so the range hint
   // stays visible instead of flashing for a single frame. Only in-range edits
@@ -85,19 +103,28 @@ const ConfigNumberInput = ({ value, min, max, onChange }: Props) => {
   return (
     <div className="flex flex-col gap-1">
       <Input
+        id={id ?? field?.inputId}
         variant="sm"
         type="number"
         min={min}
         max={max}
         value={input}
-        aria-invalid={isInvalid}
-        aria-describedby={hint ? hintId : undefined}
+        aria-label={ariaLabel}
+        aria-invalid={isInvalid || undefined}
+        aria-describedby={describedBy}
         onChange={(e) => handleChange(e.target.value)}
         onBlur={handleBlur}
-        className={clsx("w-full", isInvalid && "border-red-400")}
+        className={clsx(
+          "min-h-11 w-full",
+          isInvalid && "border-[var(--danger-bg)]",
+        )}
       />
       {hint && (
-        <p id={hintId} role="alert" className="text-xs font-medium text-red-500">
+        <p
+          id={hintId}
+          role="alert"
+          className="text-xs font-medium text-status-offline-text"
+        >
           {hint}
         </p>
       )}

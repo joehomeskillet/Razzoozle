@@ -1,11 +1,12 @@
 import Markdown from "@razzoozle/web/components/Markdown"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import type { ChangeEvent } from "react"
+import { type ChangeEvent, useId } from "react"
 import { useTranslation } from "react-i18next"
 
 const QuestionEditorTitle = () => {
   const { updateQuestion, currentIndex, currentQuestion } = useQuizzEditor()
   const { t } = useTranslation("quizz")
+  const inputId = useId()
 
   const handleChangeQuestion = (e: ChangeEvent<HTMLInputElement>) => {
     updateQuestion(currentIndex, { question: e.target.value })
@@ -18,16 +19,19 @@ const QuestionEditorTitle = () => {
   const hasMarkdown = /[*_`[\]~#]/.test(currentQuestion.question)
 
   return (
-    <div className="focus-within:outline-primary z-10 rounded-2xl bg-white shadow-sm focus-within:outline-2 focus-within:-outline-offset-2">
+    <div className="z-10 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-primary)]">
+      <label htmlFor={inputId} className="sr-only">
+        {t("quizz:question.inputLabel")}
+      </label>
       <input
-        className="min-h-12 w-full resize-none rounded-2xl p-4 text-center text-xl font-semibold text-gray-800 outline-none placeholder:text-gray-400"
+        id={inputId}
+        className="min-h-12 w-full resize-none rounded-[var(--radius-theme)] border-0 bg-transparent p-4 text-center text-xl font-semibold text-[var(--ink)] placeholder:text-[var(--ink-subtle)] outline-none focus:ring-0"
         placeholder={t("quizz:question.placeholder")}
-        aria-label={t("quizz:question.inputLabel")}
         value={currentQuestion.question}
         onChange={handleChangeQuestion}
       />
       {currentQuestion.question.trim() !== "" && hasMarkdown && (
-        <div className="px-4 pb-3 text-center text-sm text-gray-500">
+        <div className="px-4 pb-3 text-center text-sm text-[var(--ink-subtle)]">
           <Markdown>{currentQuestion.question}</Markdown>
         </div>
       )}

@@ -114,7 +114,31 @@
       "normalized": "Normalized (recommended)",
       "fuzzy": "Fuzzy (typos ok)"
     },
-    "minAnswersRequired": "At least one answer required"
+    "minAnswersRequired": "At least one answer required",
+    "acceptedAnswerItemLabel": "Accepted answer {{index}}",
+    "emptyAcceptedAnswer": "Answer cannot be empty"
+  },
+  "wordCloud": {
+    "termsCountSuffix": " terms",
+    "addTermPlaceholder": "Add starter term...",
+    "termInputLabel": "Starter term {{label}}",
+    "addTermCountLabel": "Add starter term",
+    "removeTermCountLabel": "Remove starter term"
+  },
+  "brainstorm": {
+    "ideasCountSuffix": " ideas",
+    "addIdeaPlaceholder": "Add idea...",
+    "ideaInputLabel": "Idea {{label}}",
+    "addIdeaCountLabel": "Add idea",
+    "removeIdeaCountLabel": "Remove idea"
+  },
+  "microLesson": {
+    "linesCount_one": "{{count}} line",
+    "linesCount_other": "{{count}} lines",
+    "addLinePlaceholder": "Add lesson text...",
+    "lineInputLabel": "Lesson text {{label}}",
+    "addLineCountLabel": "Add line",
+    "removeLineCountLabel": "Remove line"
   },
   "addAnswerCountLabel": "Add answer",
   "removeAnswerCountLabel": "Remove answer",

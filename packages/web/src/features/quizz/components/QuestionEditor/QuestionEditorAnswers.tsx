@@ -1,3 +1,4 @@
+import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import Markdown from "@razzoozle/web/components/Markdown"
 import {
   ANSWERS_COLORS,
@@ -6,11 +7,34 @@ import {
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import clsx from "clsx"
 import { Check, Minus, Plus } from "lucide-react"
+import { useId } from "react"
 import { useTranslation } from "react-i18next"
+
+/** Non-color shape differentiator matching AnswerButton (design.md guardrail #3). */
+const AnswerShapeIcon = ({ index }: { index: number }) => {
+  const shape = index % 4
+
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+      className="size-3.5 shrink-0"
+    >
+      {shape === 0 && <polygon points="12,3 22,21 2,21" />}
+      {shape === 1 && <polygon points="12,2 22,12 12,22 2,12" />}
+      {shape === 2 && <circle cx="12" cy="12" r="10" />}
+      {shape === 3 && <rect x="3" y="3" width="18" height="18" rx="1.5" />}
+    </svg>
+  )
+}
 
 const QuestionEditorAnswers = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
   const { t } = useTranslation("quizz")
+  const baseId = useId()
+  const multiSelectHintId = `${baseId}-multiselect-hint`
 
   if (!currentQuestion.answers || !currentQuestion.solutions) {
     return null
@@ -19,8 +43,58 @@ const QuestionEditorAnswers = () => {
   const answers = currentQuestion.answers ?? []
   const solutions = currentQuestion.solutions ?? []
 
-  const isPoll = currentQuestion.type === "poll"
-  const isMultiSelect = currentQuestion.type === "multiple-select"
+  const questionType = currentQuestion.type
+  const isUnscored = isUnscoredQuestionType(questionType)
+  const isBoolean = questionType === "boolean"
+  const isSingleSolution = !questionType || questionType === "choice" || isBoolean
+  const isMultiSelect = questionType === "multiple-select"
+  const isMicroLesson = questionType === "micro-lesson"
+  const isWordCloud = questionType === "word-cloud"
+  const isBrainstorm = questionType === "brainstorm"
+
+  const minAnswers = isMicroLesson ? 1 : 2
+  const maxAnswers = isBoolean ? 2 : 4
+
+  const countLabel = isMicroLesson
+    ? t("quizz:microLesson.linesCount", { count: answers.length })
+    : isWordCloud
+      ? `${answers.length}${t("quizz:wordCloud.termsCountSuffix")}`
+      : isBrainstorm
+        ? `${answers.length}${t("quizz:brainstorm.ideasCountSuffix")}`
+        : `${answers.length}${t("quizz:answersCountSuffix")}`
+
+  const addCountAriaLabel = isMicroLesson
+    ? t("quizz:microLesson.addLineCountLabel")
+    : isWordCloud
+      ? t("quizz:wordCloud.addTermCountLabel")
+      : isBrainstorm
+        ? t("quizz:brainstorm.addIdeaCountLabel")
+        : t("quizz:addAnswerCountLabel")
+
+  const removeCountAriaLabel = isMicroLesson
+    ? t("quizz:microLesson.removeLineCountLabel")
+    : isWordCloud
+      ? t("quizz:wordCloud.removeTermCountLabel")
+      : isBrainstorm
+        ? t("quizz:brainstorm.removeIdeaCountLabel")
+        : t("quizz:removeAnswerCountLabel")
+
+  const inputPlaceholder = isMicroLesson
+    ? t("quizz:microLesson.addLinePlaceholder")
+    : isWordCloud
+      ? t("quizz:wordCloud.addTermPlaceholder")
+      : isBrainstorm
+        ? t("quizz:brainstorm.addIdeaPlaceholder")
+        : t("quizz:addAnswerPlaceholder")
+
+  const getInputAriaLabel = (label: string) =>
+    isMicroLesson
+      ? t("quizz:microLesson.lineInputLabel", { label })
+      : isWordCloud
+        ? t("quizz:wordCloud.termInputLabel", { label })
+        : isBrainstorm
+          ? t("quizz:brainstorm.ideaInputLabel", { label })
+          : t("quizz:answerInputLabel", { label })
 
   const updateAnswer = (index: number, value: string) => {
     const next = [...answers]
@@ -29,7 +103,7 @@ const QuestionEditorAnswers = () => {
   }
 
   const addAnswer = () => {
-    if (answers.length >= 4) {
+    if (isBoolean || answers.length >= maxAnswers) {
       return
     }
 
@@ -37,7 +111,7 @@ const QuestionEditorAnswers = () => {
   }
 
   const removeAnswer = () => {
-    if (answers.length <= 2) {
+    if (isBoolean || answers.length <= minAnswers) {
       return
     }
 
@@ -47,11 +121,24 @@ const QuestionEditorAnswers = () => {
 
     updateQuestion(currentIndex, {
       answers: next,
-      solutions: nextSolution.length > 0 ? nextSolution : [0],
+      solutions: isUnscored
+        ? []
+        : nextSolution.length > 0
+          ? nextSolution
+          : [0],
     })
   }
 
   const toggleSolution = (index: number) => {
+    if (isUnscored) {
+      return
+    }
+
+    if (isSingleSolution) {
+      updateQuestion(currentIndex, { solutions: [index] })
+      return
+    }
+
     if (solutions.includes(index)) {
       const next = solutions.filter((s) => s !== index)
       updateQuestion(currentIndex, {
@@ -62,29 +149,30 @@ const QuestionEditorAnswers = () => {
     }
   }
 
+  const showMultiSelectHint = isMultiSelect && solutions.length < 2
+
   return (
     <div className="z-10 flex flex-col gap-3">
       <div className="flex items-center justify-between px-1">
-        <div className="rounded-lg bg-white px-2 py-1 text-sm font-semibold text-gray-500">
-          {answers.length}
-          {t("quizz:answersCountSuffix")}
+        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-2.5 py-1.5 text-sm font-semibold text-[var(--ink-subtle)]">
+          {countLabel}
         </div>
         <div className="flex gap-2">
           <button
             type="button"
             onClick={removeAnswer}
-            disabled={answers.length <= 2}
-            aria-label={t("quizz:removeAnswerCountLabel")}
-            className="focus-visible:outline-primary flex size-9 items-center justify-center rounded-lg bg-gray-200 text-gray-600 hover:bg-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40"
+            disabled={isBoolean || answers.length <= minAnswers}
+            aria-label={removeCountAriaLabel}
+            className="flex size-11 items-center justify-center rounded-lg bg-[var(--surface-4)] text-[var(--ink-medium)] transition-colors hover:bg-[var(--surface-5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Minus className="size-4" />
           </button>
           <button
             type="button"
             onClick={addAnswer}
-            disabled={answers.length >= 4}
-            aria-label={t("quizz:addAnswerCountLabel")}
-            className="focus-visible:outline-primary flex size-9 items-center justify-center rounded-lg bg-gray-200 text-gray-600 hover:bg-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40"
+            disabled={isBoolean || answers.length >= maxAnswers}
+            aria-label={addCountAriaLabel}
+            className="flex size-11 items-center justify-center rounded-lg bg-[var(--surface-4)] text-[var(--ink-medium)] transition-colors hover:bg-[var(--surface-5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Plus className="size-4" />
           </button>
@@ -94,46 +182,68 @@ const QuestionEditorAnswers = () => {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {answers.map((answer, i) => {
           const isSelected = solutions.includes(i)
-          const label = ANSWERS_LABELS[i]
+          const label = isMicroLesson
+            ? String(i + 1)
+            : ANSWERS_LABELS[i % ANSWERS_LABELS.length]
+          const inputId = `${baseId}-answer-${i}`
+          const inputLabel = getInputAriaLabel(label)
+          // Only show the rendered preview when the text actually contains
+          // inline markdown so plain text isn't duplicated inside the tile.
+          const hasMarkdown = /[*_`[\]~#]/.test(answer)
 
           return (
             <div
               key={i}
               className={clsx(
-                "flex flex-wrap items-center gap-3 rounded-2xl px-4 py-6 focus-within:ring-2 focus-within:ring-white/70 focus-within:ring-offset-0",
-                ANSWERS_COLORS[i],
+                "flex flex-wrap items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-4 py-4 shadow-[var(--shadow-flat)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-primary)]",
+                ANSWERS_COLORS[i % ANSWERS_COLORS.length],
               )}
             >
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-black/20 text-sm font-bold text-white md:size-8 md:text-base">
-                {label}
+              <span
+                aria-hidden="true"
+                className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-white/40 px-2 text-sm font-bold text-answer-text md:text-base"
+              >
+                <AnswerShapeIcon index={i} />
+                <span>{label}</span>
               </span>
-              <div className="flex min-w-0 flex-1 items-center justify-between gap-1.5 drop-shadow-md">
+              <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                <label htmlFor={inputId} className="sr-only">
+                  {inputLabel}
+                </label>
                 <input
-                  className="w-full bg-transparent font-semibold text-white placeholder-white/70 outline-none"
-                  placeholder={t("quizz:addAnswerPlaceholder")}
-                  aria-label={t("quizz:answerInputLabel", { label })}
+                  id={inputId}
+                  className="min-h-11 w-full border-0 bg-transparent p-0 font-semibold text-answer-text placeholder:text-answer-text/70 outline-none focus:ring-0"
+                  placeholder={inputPlaceholder}
                   value={answer}
                   onChange={(e) => updateAnswer(i, e.target.value)}
                 />
-                {!isPoll && (
+                {!isUnscored && (
                   <button
                     type="button"
                     onClick={() => toggleSolution(i)}
                     aria-pressed={isSelected}
                     aria-label={t("quizz:markAnswerCorrectLabel", { label })}
-                    className={clsx(
-                      "flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
-                      isSelected
-                        ? "border-white bg-white text-green-600"
-                        : "border-white/60 bg-transparent",
-                    )}
+                    aria-describedby={
+                      showMultiSelectHint ? multiSelectHintId : undefined
+                    }
+                    className="flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                   >
-                    {isSelected && <Check className="size-4 stroke-5" />}
+                    <span
+                      aria-hidden="true"
+                      className={clsx(
+                        "flex size-7 items-center justify-center rounded-full border-2 transition-colors",
+                        isSelected
+                          ? "border-answer-text bg-[var(--surface)] text-status-online-text"
+                          : "border-answer-text/70 bg-white/30",
+                      )}
+                    >
+                      {isSelected && <Check className="size-4 stroke-5" />}
+                    </span>
                   </button>
                 )}
               </div>
-              {answer.trim() !== "" && (
-                <div className="basis-full text-sm text-white/80 drop-shadow-md">
+              {answer.trim() !== "" && hasMarkdown && (
+                <div className="basis-full text-sm text-answer-text/80">
                   <Markdown>{answer}</Markdown>
                 </div>
               )}
@@ -142,8 +252,12 @@ const QuestionEditorAnswers = () => {
         })}
       </div>
 
-      {isMultiSelect && solutions.length < 2 && (
-        <p className="mt-2 w-fit rounded-lg bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-700">
+      {showMultiSelectHint && (
+        <p
+          id={multiSelectHintId}
+          role="status"
+          className="mt-2 w-fit rounded-lg bg-status-pending-bg px-3 py-1.5 text-sm font-medium text-status-pending-text"
+        >
           {t("quizz:multipleSelect.minSolutionsHint")}
         </p>
       )}
