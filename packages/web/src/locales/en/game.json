@@ -1,5 +1,6 @@
 {
   "correct": "Nice!",
+  "enlargeQr": "Enlarge QR code",
   "gamePinLabel": "Game PIN:",
   "hud": {
     "answers": "Answered",
@@ -100,6 +101,7 @@
     "previewUse": "Use this avatar",
     "previewSelected": "Selected avatar",
     "uploadHeading": "Upload your own",
+    "uploadHint": "Optional. Everyone in the class can see your image.",
     "style": {
       "bottts": "Robots",
       "thumbs": "Thumbs",
@@ -769,6 +771,10 @@
   "sequencing": {
     "correctOrder": "Correct order",
     "yourOrder": "Your order",
+    "tapHint": "Tap the cards in the right order.",
+    "itemBank": "Cards",
+    "removeItem": "Remove {{label}}",
+    "addItem": "Add {{label}}",
     "submit": "Submit"
   },
   "fillBlank": {

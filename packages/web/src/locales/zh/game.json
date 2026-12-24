@@ -1,5 +1,6 @@
 {
   "correct": "漂亮！",
+  "enlargeQr": "放大二维码",
   "gamePinLabel": "游戏 PIN：",
   "hud": {
     "answers": "已作答",
@@ -85,6 +86,7 @@
     "previewUse": "使用此头像",
     "previewSelected": "已选头像",
     "uploadHeading": "上传你自己的图片",
+    "uploadHint": "可选。全班同学都能看到你的图片。",
     "style": {
       "bottts": "机器人",
       "thumbs": "拇指",
@@ -768,6 +770,10 @@
   "sequencing": {
     "correctOrder": "正确顺序",
     "yourOrder": "你的顺序",
+    "tapHint": "按正确顺序点击卡片。",
+    "itemBank": "卡片",
+    "removeItem": "移除 {{label}}",
+    "addItem": "添加 {{label}}",
     "submit": "提交"
   },
   "fillBlank": {
