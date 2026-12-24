@@ -164,6 +164,46 @@ describe("switching the loaded quiz", () => {
     expect(titles()).toEqual(["A2"])
     expect(editor.isDirty).toBe(true)
   })
+
+  it("keeps the draft when the saved new quiz is delivered as initialData", () => {
+    mount()
+    act(() => editor.insertQuestions(1, [choice("B")]))
+    const sent = editor.createSnapshot()
+    const before = ids()
+    act(() => editor.updateQuestion(1, { question: "B2" }))
+    act(() =>
+      editor.markSaved({ id: "new-id", updatedAt: "v1", snapshot: sent }),
+    )
+
+    mount({ ...quizz("", "B")!, id: "new-id", updatedAt: "v1" })
+
+    expect(editor.quizzId).toBe("new-id")
+    expect(editor.updatedAt).toBe("v1")
+    expect(ids()).toEqual(before)
+    expect(titles()).toEqual(["", "B2"])
+    expect(editor.currentIndex).toBe(1)
+    expect(editor.isDirty).toBe(true)
+
+    // The adopted id must not shield the draft from a real switch, nor back.
+    mount({ ...quizz("X")!, id: "quiz-2" })
+    expect(titles()).toEqual(["X"])
+
+    mount({ ...quizz("", "B")!, id: "new-id" })
+    expect(titles()).toEqual(["", "B"])
+    expect(editor.isDirty).toBe(false)
+  })
+
+  it("ignores a late confirmation from the draft that was left", () => {
+    mount()
+    const { markSaved } = editor
+    mount({ ...quizz("X")!, id: "quiz-2" })
+
+    act(() => markSaved({ id: "new-id" }))
+    mount({ ...quizz("A")!, id: "new-id" })
+
+    expect(editor.quizzId).toBe("new-id")
+    expect(titles()).toEqual(["A"])
+  })
 })
 
 describe("updateQuestionById", () => {

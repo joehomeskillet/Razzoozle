@@ -140,11 +140,16 @@ type QuizzEditorProviderProps = PropsWithChildren<{
   isManager?: boolean
 }>
 
+type QuizzEditorStateProps = QuizzEditorProviderProps & {
+  onServerId: (_id: string) => void
+}
+
 const QuizzEditorState = ({
   children,
   initialData,
   isManager = true,
-}: QuizzEditorProviderProps) => {
+  onServerId,
+}: QuizzEditorStateProps) => {
   const [quizzId, setQuizzId] = useState(initialData?.id ?? null)
   const [updatedAt, setUpdatedAt] = useState(initialData?.updatedAt ?? null)
   const [subject, setSubject] = useState(
@@ -186,13 +191,14 @@ const QuizzEditorState = ({
 
       if (saved.id !== undefined) {
         setQuizzId(saved.id)
+        onServerId(saved.id)
       }
 
       if (saved.updatedAt !== undefined) {
         setUpdatedAt(saved.updatedAt)
       }
     },
-    [createSnapshot],
+    [createSnapshot, onServerId],
   )
 
   // Clamp at read so currentQuestion is NEVER undefined, even if a caller sets
@@ -394,12 +400,35 @@ const QuizzEditorState = ({
 
 /**
  * Holds the draft of one quiz. Loading a quiz with another id starts over with
- * its data; the same id delivered again keeps the draft. An id adopted through
- * markSaved() is not part of the key, so the first save keeps the draft too.
+ * its data; the same id delivered again keeps the draft. That includes an id
+ * adopted through markSaved(): the first save of a new quiz keeps the draft
+ * even when the caller then passes the saved quiz as initialData.
  */
-export const QuizzEditorProvider = (props: QuizzEditorProviderProps) => (
-  <QuizzEditorState key={props.initialData?.id} {...props} />
-)
+export const QuizzEditorProvider = (props: QuizzEditorProviderProps) => {
+  const loadedId = props.initialData?.id
+  // `key` identifies the draft, `serverId` the quiz it currently belongs to.
+  const [draft, setDraft] = useState({ key: 0, loadedId, serverId: loadedId })
+
+  if (loadedId !== draft.loadedId) {
+    setDraft({
+      key: loadedId === draft.serverId ? draft.key : draft.key + 1,
+      loadedId,
+      serverId: loadedId,
+    })
+  }
+
+  // A late confirmation for a draft that was already left must not count.
+  const onServerId = useCallback(
+    (serverId: string) => {
+      setDraft((prev) =>
+        prev.key === draft.key ? { ...prev, serverId } : prev,
+      )
+    },
+    [draft.key],
+  )
+
+  return <QuizzEditorState key={draft.key} {...props} onServerId={onServerId} />
+}
 
 export const useQuizzEditor = () => {
   const ctx = useContext(QuizzEditorContext)
