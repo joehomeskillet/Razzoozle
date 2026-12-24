@@ -24,7 +24,8 @@
       "revealAnswer": "显示答案",
       "subtractTime": "减去 10 秒",
       "addTime": "增加 10 秒"
-    }
+    },
+    "actionFooter": "页面操作"
   },
   "kickPlayer": {
     "aria": "将 {{name}} 移出游戏",
@@ -1179,5 +1180,8 @@
     "custom": "自定义"
   },
   "showLeaderboard": "总排行榜",
-  "backToFinale": "返回"
+  "backToFinale": "返回",
+  "actionFooter": {
+    "options": "选项"
+  }
 }

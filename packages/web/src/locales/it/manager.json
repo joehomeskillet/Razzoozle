@@ -288,7 +288,8 @@
       "revealAnswer": "Mostra risposta",
       "subtractTime": "Sottrai 10 secondi",
       "addTime": "Aggiungi 10 secondi"
-    }
+    },
+    "actionFooter": "Azioni della pagina"
   },
   "theme": {
     "sounds": {
@@ -1179,5 +1180,8 @@
     "custom": "Personalizzato"
   },
   "showLeaderboard": "Classifica generale",
-  "backToFinale": "Indietro"
+  "backToFinale": "Indietro",
+  "actionFooter": {
+    "options": "Opzioni"
+  }
 }

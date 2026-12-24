@@ -21,7 +21,8 @@
       "revealAnswer": "Afficher la réponse",
       "subtractTime": "Retirer 10 secondes",
       "addTime": "Ajouter 10 secondes"
-    }
+    },
+    "actionFooter": "Actions de la page"
   },
   "configurationsTitle": "Configurations",
   "kickPlayer": {
@@ -1179,5 +1180,8 @@
     "custom": "Personnalisé"
   },
   "showLeaderboard": "Classement général",
-  "backToFinale": "Retour"
+  "backToFinale": "Retour",
+  "actionFooter": {
+    "options": "Options"
+  }
 }
