@@ -64,8 +64,8 @@
         "thunderstorm": "Gewitter",
         "snow": "Schnee"
       },
-      "ariaLabel": "Season {{season}}, aktuelles Wetter: {{weather}}.",
-      "ariaLabelNoWeather": "Season {{season}}, kein aktives Wetter."
+      "ariaLabel": "Jahreszeit {{season}}, aktuelles Wetter: {{weather}}.",
+      "ariaLabelNoWeather": "Jahreszeit {{season}}, kein aktives Wetter."
     }
   },
   "flowerPlant": {

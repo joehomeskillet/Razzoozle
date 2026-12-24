@@ -8,7 +8,8 @@
   "auth": {
     "invalidInviteCode": "Ungültiger Einladungscode",
     "usernameTooLong": "Der Benutzername darf nicht mehr als 20 Zeichen haben",
-    "usernameTooShort": "Der Benutzername muss mindestens 4 Zeichen haben"
+    "usernameTooShort": "Der Benutzername muss mindestens 4 Zeichen haben",
+    "roleConflict": "Dieses Konto ist bereits in einer anderen Rolle verbunden."
   },
   "avatar": {
     "tooLarge": "Dein Avatar ist zu gross.",
@@ -45,14 +46,18 @@
     "submitRejectedOther": "Deine Abgabe wurde nicht angenommen.",
     "submitNetworkTitle": "Abgabe nicht gesendet",
     "submitNetworkMessage": "Deine Abgabe ist nicht angekommen. Prüfe deine Verbindung und versuche es noch einmal.",
-    "submitRetry": "Erneut senden"
+    "submitRetry": "Erneut senden",
+    "invalidPayload": "Die Spieldaten sind ungültig.",
+    "noScoredQuestions": "Dieses Quiz enthält keine gewerteten Fragen."
   },
   "manager": {
     "failedToReadConfig": "Spielkonfiguration konnte nicht gelesen werden",
+    "gameConfigAdminRequired": "Nur Admins können die globale Spielkonfiguration ändern.",
     "invalidPassword": "Ungültiges Passwort",
     "passwordNotConfigured": "Manager-Passwort ist nicht konfiguriert",
     "simModeDisabled": "Der Simulationsmodus ist auf dem Server nicht aktiviert",
-    "simWindowOpen": "Du kannst Bots nur in der Lobby oder zwischen Fragen hinzufügen, nicht während eine Frage offen ist"
+    "simWindowOpen": "Du kannst Bots nur in der Lobby oder zwischen Fragen hinzufügen, nicht während eine Frage offen ist",
+    "saveFailed": "Die Einstellungen konnten nicht gespeichert werden."
   },
   "notFound": {
     "back": "Zurück zur Startseite",
@@ -127,7 +132,17 @@
     "slotCorrectIndex": "Richtige Option ist ungültig",
     "dropPinMediaRequired": "Bild erforderlich",
     "dropPinMinHotspots": "Mindestens eine Zone",
-    "dropPinHotspotBounds": "Zone liegt außerhalb des Bildes"
+    "dropPinHotspotBounds": "Zone liegt außerhalb des Bildes",
+    "acceptedAnswersMin": "Gib mindestens eine gültige Antwort an.",
+    "chunkEmpty": "Ein Satzteil darf nicht leer sein.",
+    "chunkTooLong": "Ein Satzteil darf höchstens 40 Zeichen enthalten.",
+    "noSolution": "Für diese Frage fehlt eine Lösung.",
+    "sentenceEmpty": "Der Satz darf nicht leer sein.",
+    "sliderCorrect": "Die richtige Antwort muss im Wertebereich liegen.",
+    "sliderMissing": "Gib den Mindestwert, den Höchstwert und die richtige Antwort an.",
+    "sliderRange": "Der Mindestwert muss kleiner als der Höchstwert sein.",
+    "solutionsMin2": "Wähle mindestens zwei richtige Antworten aus.",
+    "tooFewChunks": "Gib mindestens zwei Satzteile an."
   },
   "route": {
     "back": "Zurück zur Startseite",
@@ -135,6 +150,7 @@
     "title": "Etwas ist schiefgelaufen"
   },
   "theme": {
+    "invalidAppTitle": "Der App-Titel darf höchstens 40 Zeichen enthalten.",
     "imageTooLarge": "Das Bild ist zu gross (max. 8 MB)",
     "uploadFailed": "Bild konnte nicht hochgeladen werden",
     "saveFailed": "Design konnte nicht gespeichert werden",
@@ -143,14 +159,26 @@
     "invalidAudio": "Audioformat wird nicht unterstützt (nur MP3, WAV, OGG)",
     "invalidColor": "Ungültiger Farbwert",
     "invalidImage": "Dieses Bildformat wird nicht unterstützt",
-    "invalidAsset": "Ungültiger Asset-Pfad"
+    "invalidAsset": "Ungültiger Asset-Pfad",
+    "invalidStyle": "Der Designstil ist ungültig.",
+    "missingColorPrimary": "Die Primärfarbe fehlt.",
+    "missingColorSecondary": "Die Sekundärfarbe fehlt.",
+    "invalidAnswerColors": "Gib vier Antwortfarben an.",
+    "missingAnswerColors": "Die Antwortfarben fehlen.",
+    "invalidRadius": "Der Eckenradius muss zwischen 0 und 40 liegen.",
+    "invalidScrim": "Die Deckkraft der Überlagerung muss zwischen 0 und 100 liegen.",
+    "invalidLogo": "Das Logo ist ungültig.",
+    "invalidShowBranding": "Die Einstellung zur Anzeige der Marke ist ungültig.",
+    "invalidBackgrounds": "Die Hintergrundeinstellungen sind ungültig."
   },
   "media": {
     "tooLarge": "Das Bild ist zu groß. Maximal 8 MB.",
-    "invalidDataUrl": "Dieses Bildformat wird nicht unterstützt.",
+    "invalidDataUrl": "Dieses Medienformat wird nicht unterstützt.",
     "invalidUrl": "Diese Bildquelle ist ungültig.",
     "notFound": "Medium nicht gefunden.",
-    "invalidCategory": "Ungültige Medienkategorie."
+    "invalidCategory": "Ungültige Medienkategorie.",
+    "invalidId": "Die Medien-ID ist ungültig.",
+    "saveFailed": "Die Mediendatei konnte nicht gespeichert werden."
   },
   "plugin": {
     "notFound": "Plugin nicht gefunden",
@@ -162,7 +190,8 @@
     "tooLarge": "Das Plugin-Paket ist zu gross",
     "assetTooLarge": "Eine Datei im Plugin-Paket ist zu gross",
     "missingManifest": "Im Plugin-Paket fehlt die plugin.json",
-    "idCollision": "Ein Plugin mit dieser ID ist bereits installiert"
+    "idCollision": "Ein Plugin mit dieser ID ist bereits installiert",
+    "invalidId": "Die Plugin-ID ist ungültig."
   },
   "skeleton": {
     "invalidKind": "Ungültiger Skeleton-Typ",
@@ -170,7 +199,8 @@
     "tooManyEntries": "Das Skeleton-Paket enthält zu viele Dateien",
     "tooLarge": "Das Skeleton-Paket ist zu gross",
     "assetTooLarge": "Eine Datei im Skeleton-Paket ist zu gross",
-    "missingManifest": "Im Skeleton-Paket fehlt die skeleton.json"
+    "missingManifest": "Im Skeleton-Paket fehlt die skeleton.json",
+    "invalidZip": "Das ZIP-Archiv der Layoutvorlage ist ungültig."
   },
   "themeTemplate": {
     "notFound": "Design-Vorlage nicht gefunden",
@@ -186,7 +216,13 @@
     "imageGenFailed": "Das KI-Bild konnte nicht erstellt werden. Bitte später erneut.",
     "promptInvalid": "Die Bildbeschreibung ist ungültig. Bitte passe sie an.",
     "promptRejected": "Die Bildbeschreibung wurde abgelehnt. Bitte formuliere sie anders.",
-    "saveFailed": "Der Vorschlag konnte nicht gespeichert werden. Bitte später erneut."
+    "saveFailed": "Der Vorschlag konnte nicht gespeichert werden. Bitte später erneut.",
+    "invalidId": "Die ID des Vorschlags ist ungültig.",
+    "invalidQuestion": "Die vorgeschlagene Frage ist ungültig.",
+    "reasonTooLong": "Die Begründung ist zu lang.",
+    "invalidCategory": "Die Kategorie des Vorschlags ist ungültig.",
+    "invalid": "Der Vorschlag enthält ungültige Angaben.",
+    "imageGenTimeout": "Die Bilderstellung hat zu lange gedauert. Versuche es erneut."
   },
   "catalog": {
     "notFound": "Katalog-Frage nicht gefunden.",
@@ -195,6 +231,8 @@
     "invalid": "Die Frage ist unvollständig."
   },
   "class": {
+    "bulkEmpty": "Bitte wähle mindestens eine Klasse oder einen Schüler aus.",
+    "bulkTooMany": "Wähle höchstens 200 Einträge auf einmal aus.",
     "invalidName": "Ungültiger Klassenname",
     "createFailed": "Klasse konnte nicht erstellt werden. Möglicherweise existiert bereits eine Klasse mit diesem Namen.",
     "invalidId": "Ungültige Klassen-ID",
@@ -241,11 +279,23 @@
   "label": {
     "nameExists": "Ein Fach mit diesem Namen existiert bereits.",
     "entityNotOwned": "Du darfst diese Entität nicht bearbeiten.",
-    "invalid": "Ungültige Fach-Anfrage."
+    "invalid": "Ungültige Fach-Anfrage.",
+    "nameRequired": "Gib einen Namen für das Fach ein.",
+    "idRequired": "Die Fach-ID fehlt oder ist ungültig.",
+    "invalidEntityId": "Die Ziel-ID der Fachzuweisung ist ungültig.",
+    "assignFailed": "Die Fächer konnten nicht zugewiesen werden."
   },
   "results": {
     "bulkEmpty": "Keine Ergebnisse ausgewählt.",
     "bulkTooMany": "Zu viele Ergebnisse auf einmal (max. 200).",
-    "bulkFailed": "Bulk-Löschung fehlgeschlagen."
+    "bulkFailed": "Bulk-Löschung fehlgeschlagen.",
+    "notFound": "Ergebnis nicht gefunden."
+  },
+  "result": {
+    "failedToSave": "Das Spielergebnis konnte nicht gespeichert werden."
+  },
+  "themeRevision": {
+    "notFound": "Diese Designversion wurde nicht gefunden.",
+    "restoreFailed": "Die Designversion konnte nicht wiederhergestellt werden."
   }
 }

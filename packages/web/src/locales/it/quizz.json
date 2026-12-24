@@ -13,7 +13,8 @@
       "questionDisplayHint": "Tempo prima che compaiano le risposte ({{min}}–{{max}} sec).",
       "timings": "Tempi",
       "rangeMin": "Almeno {{min}} secondi.",
-      "rangeMax": "Al massimo {{max}} secondi."
+      "rangeMax": "Al massimo {{max}} secondi.",
+      "wholeSeconds": "Inserisci un numero intero di secondi."
     },
     "deleteQuestion": "Elimina domanda",
     "deleteQuestionConfirm": "Sei sicuro di voler eliminare questa domanda?",
@@ -117,7 +118,31 @@
       "normalized": "Normalizzato (consigliato)",
       "fuzzy": "Tollerante (refusi ok)"
     },
-    "minAnswersRequired": "È richiesta almeno una risposta"
+    "minAnswersRequired": "È richiesta almeno una risposta",
+    "acceptedAnswerItemLabel": "Risposta accettata {{index}}",
+    "emptyAcceptedAnswer": "La risposta non può essere vuota"
+  },
+  "wordCloud": {
+    "termsCountSuffix": " termini",
+    "addTermPlaceholder": "Aggiungi termine iniziale...",
+    "termInputLabel": "Termine iniziale {{label}}",
+    "addTermCountLabel": "Aggiungi termine iniziale",
+    "removeTermCountLabel": "Rimuovi termine iniziale"
+  },
+  "brainstorm": {
+    "ideasCountSuffix": " idee",
+    "addIdeaPlaceholder": "Aggiungi idea...",
+    "ideaInputLabel": "Idea {{label}}",
+    "addIdeaCountLabel": "Aggiungi idea",
+    "removeIdeaCountLabel": "Rimuovi idea"
+  },
+  "microLesson": {
+    "linesCount_one": "{{count}} riga",
+    "linesCount_other": "{{count}} righe",
+    "addLinePlaceholder": "Aggiungi testo della lezione...",
+    "lineInputLabel": "Testo della lezione {{label}}",
+    "addLineCountLabel": "Aggiungi riga",
+    "removeLineCountLabel": "Rimuovi riga"
   },
   "addAnswerCountLabel": "Aggiungi risposta",
   "removeAnswerCountLabel": "Rimuovi risposta",
@@ -169,7 +194,7 @@
       "Präposition": "Preposizione",
       "Konjunktion": "Congiunzione"
     },
-    "selectLabel": "Selezionare parte del discorso",
+    "selectLabel": "Seleziona parte del discorso",
     "tapHint": "Tocca ogni parola per selezionare la sua parte del discorso",
     "disableTokenLabel": "Disabilita parola",
     "enableTokenLabel": "Abilita parola",
@@ -197,14 +222,14 @@
     "useSaved": "Usa la versione salvata"
   },
   "sequencing": {
-    "itemsLabel": "Elementi da ordinare",
+    "itemsLabel": "Elementi nell’ordine corretto",
     "newItemPlaceholder": "Digita un nuovo elemento...",
     "itemPlaceholder": "Testo dell'elemento",
     "addItem": "Aggiungi elemento",
     "moveUp": "Sposta su",
     "moveDown": "Sposta giù",
     "removeItem": "Rimuovi elemento",
-    "preview": "I giocatori ordineranno questi elementi",
+    "preview": "I giocatori vedono questi elementi mescolati",
     "minItemsRequired": "Sono richiesti almeno 2 elementi"
   },
   "fillBlank": {
@@ -268,5 +293,13 @@
       "decimals": "Decimali"
     }
   },
-  "selectSlideLabel": "Seleziona diapositiva {{index}}"
+  "selectSlideLabel": "Seleziona diapositiva {{index}}",
+  "reorderSlide": {
+    "instructions": "Premi la barra spaziatrice per afferrare la diapositiva. Usa i tasti freccia per spostarla. Premi la barra spaziatrice per rilasciarla o Esc per annullare.",
+    "pickedUp": "Hai afferrato la diapositiva {{index}}.",
+    "moved": "Hai spostato la diapositiva alla posizione {{index}}.",
+    "dropped": "Hai rilasciato la diapositiva alla posizione {{index}}.",
+    "cancelled": "Spostamento annullato. La diapositiva resta in posizione {{index}}.",
+    "outside": "La diapositiva è fuori dall’elenco."
+  }
 }

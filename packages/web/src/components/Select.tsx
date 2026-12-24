@@ -15,6 +15,7 @@ type Props = SelectHTMLAttributes<HTMLSelectElement> &
  * Base classes: consistent min-height touch target (44px), token-bound
  * colors, rounded radius (theme var), border, and D7 focus-visible ring
  * (2px, offset-2, --color-primary). Disabled state: cursor + opacity.
+ * `pr-9` keeps the text clear of the arrow that @tailwindcss/forms paints on the right.
  *
  * Children are `<option>` elements passed by the caller.
  *
@@ -30,7 +31,7 @@ const Select = forwardRef<HTMLSelectElement, Props>(
       ref={ref}
       className={twMerge(
         clsx(
-          "min-h-11 w-full sm:w-auto px-3 py-2 rounded-[var(--radius-theme)] " +
+          "min-h-11 w-full sm:w-auto pl-3 pr-9 py-2 rounded-[var(--radius-theme)] " +
             "bg-[var(--surface)] text-[var(--ink)] border border-[var(--border-hairline)] " +
             "font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 " +
             "focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed " +

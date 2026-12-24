@@ -44,8 +44,8 @@
     },
     "plantCard": {
       "effectsSummary": "生效中的效果：{{effects}}",
-      "ariaLabel": "队伍 {{name}} — 阶段 {{stage}} 之 {{target}}, 太阳点 {{percent}} 百分比",
-      "progressAria": "生长 {{stage}} 之 {{target}}, 太阳点 {{percent}} 百分比"
+      "ariaLabel": "队伍 {{name}} — 第 {{stage}}/{{target}} 阶段，阳光点数 {{percent}}%",
+      "progressAria": "成长 {{stage}}/{{target}}，阳光点数 {{percent}}%"
     },
     "season": {
       "name": {
@@ -77,7 +77,7 @@
     "teamCard": {
       "ariaLabel": "队伍 {{name}} — 第 {{step}} 层，共 {{maxStep}} 层，排名 {{rank}}",
       "progressAria": "攀登进度 {{step}} / {{maxStep}}",
-      "ratioAria": "上一轮正确率 {{ratioPercent}} 百分比",
+      "ratioAria": "上一轮正确率 {{ratioPercent}}%",
       "streakAria": "连胜进行中 — 下次答题有加成"
     },
     "finalStretch": {

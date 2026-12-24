@@ -27,7 +27,6 @@ const PracticePage = () => {
     setPlayerName,
     startGame,
     nextQuestion,
-    finishGame,
     finishPractice,
     reset,
   } = useSoloStore()
@@ -127,10 +126,7 @@ const PracticePage = () => {
         <button
           type="button"
           className="mx-auto my-4 min-h-12 rounded-xl border px-6"
-          onClick={() => {
-            if (currentIndex >= questions.length - 1) void finishGame(id)
-            else nextQuestion()
-          }}
+          onClick={nextQuestion}
         >
           {currentIndex >= questions.length - 1
             ? t("game:solo.finish")

@@ -61,12 +61,8 @@ const CatalogQuestionDialog = ({
   }, [discardOpen])
 
   return (
-    // Not `modal`: the type selector's list is portalled to <body>, where a
-    // modal Radix dialog would block pointer and focus. The dialog covers the
-    // whole screen and Radix still keeps Tab inside it.
     <Dialog.Root
       open
-      modal={false}
       onOpenChange={(next) => {
         if (!next) {
           requestClose()

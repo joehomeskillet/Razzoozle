@@ -9,8 +9,8 @@
 //!
 //! # WP-958F-R — result envelope ordering (FlowerBattle / experience modes)
 //!
-//! Reveal is manager-only on the STATUS wire (`SHOW_RESPONSES`), but the paired
-//! display still needs content-free `game:experience`. Authoritative Flower
+//! During an Experience game, only the manager receives `SHOW_RESPONSES`.
+//! Paired displays receive content-free `game:experience`. Authoritative Flower
 //! Growth/Sun/Offers/Victory mutate only in `after_reveal_tick`, so:
 //! 1. `send_status_to_manager(SHOW_RESPONSES)` → `answers_locked` (pre-tick)
 //! 2. `after_reveal_tick` mutates state + player statuses
@@ -29,7 +29,7 @@ use razzoozle_protocol::experience::{
     GameResultPlayerProjection, TerminalViewKind,
 };
 use razzoozle_protocol::game::{EndScreen, ExperienceMode};
-use razzoozle_protocol::status::{FinishedData, GameStatus};
+use razzoozle_protocol::status::{FinishedData, GameStatus, Status};
 use socketioxide::{extract::SocketRef, SocketIo};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -496,10 +496,82 @@ fn experience_progress(
 /// question/answer content (ShowQuestionData/SelectAnswerData/...) — during
 /// an active Experience mode that content must never reach a display-room
 /// socket (paired beamer) on the WIRE, regardless of what the presenter's own
-/// DOM renders (ExperienceDisplay vs. the normal state component). Classic
-/// games (None/Classic) keep the exact pre-#877 unfiltered broadcast.
+/// DOM renders (ExperienceDisplay vs. the normal state component).
 fn status_must_exclude_display_room(experience_mode: Option<ExperienceMode>) -> bool {
     experience_mode.is_some_and(|m| m != ExperienceMode::Classic)
+}
+
+fn project_classic_round_status(
+    game: &Game,
+    status: &GameStatus,
+) -> Option<(Status, serde_json::Value)> {
+    if active_experience_mode(game).is_some() {
+        return None;
+    }
+    match status {
+        GameStatus::ShowResponses(data) => {
+            let mut data = data.clone();
+            // Only these activities ask players to submit text for public display.
+            if !matches!(
+                data.question_type.as_deref(),
+                Some("word-cloud" | "brainstorm")
+            ) {
+                data.text_responses = None;
+            }
+            Some((Status::ShowResponses, serde_json::json!(data)))
+        }
+        GameStatus::ShowLeaderboard(data) => {
+            // The renderer matches old and new rows by ID to animate rank changes.
+            let row_ids: std::collections::HashMap<_, _> = data
+                .old_leaderboard
+                .iter()
+                .chain(&data.leaderboard)
+                .enumerate()
+                .map(|(index, player)| (&player.id, index.to_string()))
+                .collect();
+            let rows = |players: &[razzoozle_protocol::player::Player]| -> Vec<_> {
+                players
+                    .iter()
+                    .map(|player| {
+                        serde_json::json!({
+                            "id": row_ids[&player.id],
+                            "username": player.username,
+                            "points": player.points,
+                            "streak": player.streak,
+                            "avatar": player.avatar,
+                            "achievements": player.achievements,
+                        })
+                    })
+                    .collect()
+            };
+            let projection = serde_json::json!({
+                "oldLeaderboard": rows(&data.old_leaderboard),
+                "leaderboard": rows(&data.leaderboard),
+                "teamStandings": data.team_standings,
+                "autoAdvanceMs": data.auto_advance_ms,
+                "roundRecap": data.round_recap,
+            });
+            Some((Status::ShowLeaderboard, projection))
+        }
+        _ => None,
+    }
+}
+
+fn emit_classic_display_status(
+    io: &SocketIo,
+    game: &mut Game,
+    game_id: &str,
+    manager_socket: Option<&SocketRef>,
+    status: (Status, serde_json::Value),
+) {
+    let wire = serde_json::json!({ "name": status.0, "data": status.1 });
+    game.last_display_status = Some(status);
+    let display_room = format!("display:{game_id}");
+    let displays = match manager_socket {
+        Some(manager) => manager.to(display_room),
+        None => io.to(display_room),
+    };
+    displays.emit(constants::game::STATUS, &wire).ok();
 }
 
 /// Room-wide STATUS: record as manager's last status, then emit to the game room.
@@ -514,7 +586,7 @@ pub fn broadcast_status(
     game.record_last_manager_status(status);
     cache_final_results(&mut game);
     let experience_mode = game.selected_modes.experience_mode;
-    let manager_socket_id = game.manager_socket_id.clone();
+    let display_status = project_classic_round_status(&game, status);
     let transition = match (
         status_experience_mode(&game, status),
         status_to_experience_phase(status),
@@ -523,7 +595,7 @@ pub fn broadcast_status(
         _ => None,
     };
 
-    if status_must_exclude_display_room(experience_mode) {
+    if status_must_exclude_display_room(experience_mode) || display_status.is_some() {
         // The manager socket (host, or a satellite kiosk currently holding
         // the single manager slot) also joins the display room from creation
         // onward (game.rs register_create / auth.rs register_reconnect) so
@@ -536,12 +608,25 @@ pub fn broadcast_status(
             .except(format!("display:{}", game_id))
             .emit(constants::game::STATUS, status)
             .ok();
-        if let Ok(sid) = manager_socket_id.parse() {
-            if let Some(manager_socket) = io.get_socket(sid) {
-                manager_socket.emit(constants::game::STATUS, status).ok();
-            }
+        let manager_socket = game
+            .manager_socket_id
+            .parse()
+            .ok()
+            .and_then(|sid| io.get_socket(sid));
+        if let Some(manager_socket) = &manager_socket {
+            manager_socket.emit(constants::game::STATUS, status).ok();
+        }
+        if let Some(display_status) = display_status {
+            emit_classic_display_status(
+                io,
+                &mut game,
+                game_id,
+                manager_socket.as_ref(),
+                display_status,
+            );
         }
     } else {
+        game.last_display_status = game.last_manager_status.clone();
         io.to(game_id.to_string())
             .emit(constants::game::STATUS, status)
             .ok();
@@ -807,8 +892,8 @@ fn emit_flb_player_statuses_to_socket(socket: &SocketRef, game: &Game) {
     }
 }
 
-/// Manager-relevant STATUS: record, emit to manager socket if connected, and
-/// mirror content-free `game:experience` to the display room when mapped.
+/// Record STATUS and send it to the manager. Displays receive the Classic
+/// round projection or the mapped content-free `game:experience` transition.
 ///
 /// Does **not** require a connected manager socket (display emit still runs).
 /// Does **not** emit `resolution` — that is owned by
@@ -822,7 +907,11 @@ pub fn send_status_to_manager(
     let mut game = game_ref.lock().unwrap();
     game.record_last_manager_status(status);
     cache_final_results(&mut game);
-    let manager_socket_id = game.manager_socket_id.clone();
+    let manager_socket = game
+        .manager_socket_id
+        .parse()
+        .ok()
+        .and_then(|sid| io.get_socket(sid));
     let transition = match (
         status_experience_mode(&game, status),
         manager_status_experience_phase(status),
@@ -831,10 +920,18 @@ pub fn send_status_to_manager(
         _ => None,
     };
 
-    if let Ok(sid) = manager_socket_id.parse() {
-        if let Some(sock) = io.get_socket(sid) {
-            sock.emit(constants::game::STATUS, status).ok();
-        }
+    if let Some(socket) = &manager_socket {
+        socket.emit(constants::game::STATUS, status).ok();
+    }
+
+    if let Some(display_status) = project_classic_round_status(&game, status) {
+        emit_classic_display_status(
+            io,
+            &mut game,
+            game_id,
+            manager_socket.as_ref(),
+            display_status,
+        );
     }
 
     if let Some(transition) = transition {
@@ -1096,12 +1193,19 @@ pub(crate) mod tests {
         }
 
         pub(crate) async fn emit(&self, event: &str, payload: serde_json::Value) {
-            let packet = serde_json::to_string(&serde_json::json!([event, payload])).unwrap();
+            self.emit_packet(serde_json::json!([event, payload])).await;
+        }
+
+        pub(crate) async fn emit_without_payload(&self, event: &str) {
+            self.emit_packet(serde_json::json!([event])).await;
+        }
+
+        async fn emit_packet(&self, data: serde_json::Value) {
             let response = self
                 .http
                 .post(format!("{}&sid={}", self.endpoint, self.sid))
                 .header("content-type", "text/plain;charset=UTF-8")
-                .body(format!("42{packet}"))
+                .body(format!("42{data}"))
                 .send()
                 .await
                 .unwrap();
@@ -1109,19 +1213,8 @@ pub(crate) mod tests {
         }
 
         pub(crate) async fn poll_events(&self) -> Vec<(String, serde_json::Value)> {
-            let response = tokio::time::timeout(
-                Duration::from_secs(2),
-                self.http
-                    .get(format!("{}&sid={}", self.endpoint, self.sid))
-                    .send(),
-            )
-            .await
-            .expect("wire poll timed out")
-            .unwrap()
-            .text()
-            .await
-            .unwrap();
-            response
+            self.poll_packets()
+                .await
                 .split('\u{1e}')
                 .filter_map(|packet| packet.strip_prefix("42"))
                 .filter_map(|packet| serde_json::from_str::<serde_json::Value>(packet).ok())
@@ -1133,6 +1226,21 @@ pub(crate) mod tests {
                     ))
                 })
                 .collect()
+        }
+
+        pub(crate) async fn poll_packets(&self) -> String {
+            tokio::time::timeout(
+                Duration::from_secs(2),
+                self.http
+                    .get(format!("{}&sid={}", self.endpoint, self.sid))
+                    .send(),
+            )
+            .await
+            .expect("wire poll timed out")
+            .unwrap()
+            .text()
+            .await
+            .unwrap()
         }
 
         async fn poll_experience(&self) -> Vec<serde_json::Value> {
@@ -1161,6 +1269,117 @@ pub(crate) mod tests {
             team_id: team_id.map(str::to_string),
             identifier_hash: None,
         }
+    }
+
+    #[tokio::test]
+    async fn round_results_reach_only_classic_displays_as_projected_statuses() {
+        let game_id = "g-classic-round-results";
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let mut game = flower_game(GamePhase::ShowResult);
+        game.game_id = game_id.into();
+        game.manager_socket_id = sockets[0].id.to_string();
+        let game_ref = Arc::new(Mutex::new(game));
+        for socket in &sockets {
+            socket.join(game_id).unwrap();
+            socket.join(format!("display:{game_id}")).unwrap();
+        }
+
+        let GameStatus::ShowResponses(mut responses) = sample_show_responses() else {
+            unreachable!();
+        };
+        responses.question_type = Some("type-answer".into());
+        responses.accepted_answers = Some(vec!["public solution".into()]);
+        responses.text_responses = Some([("private submission".into(), 1)].into());
+        let reveal = GameStatus::ShowResponses(responses);
+        let mut player = final_result_player("Alice", 500, Some("red"));
+        player.identifier_hash = Some("private identifier hash".into());
+        let other = final_result_player("Bob", 300, None);
+        let leaderboard = GameStatus::ShowLeaderboard(ShowLeaderboardData {
+            old_leaderboard: vec![
+                other.clone(),
+                Player {
+                    points: 200,
+                    ..player.clone()
+                },
+            ],
+            leaderboard: vec![player, other],
+            team_standings: None,
+            auto_advance_ms: Some(5000),
+            round_recap: None,
+        });
+
+        for mode in [
+            None,
+            Some(ExperienceMode::Classic),
+            Some(ExperienceMode::PyramidClimb),
+            Some(ExperienceMode::DeepSeaEscape),
+            Some(ExperienceMode::FlowerBattle),
+        ] {
+            game_ref.lock().unwrap().selected_modes.experience_mode = mode;
+            send_status_to_manager(&io, &game_ref, game_id, &reveal);
+            let (reveal_name, reveal_data) = game_ref.lock().unwrap().display_join_status();
+            send_status_to_manager(&io, &game_ref, game_id, &leaderboard);
+            broadcast_status(&io, &game_ref, game_id, &leaderboard);
+
+            for (client, socket) in clients.iter().zip(&sockets) {
+                socket.emit("test:round-results-end", &true).unwrap();
+                let mut statuses = Vec::new();
+                let mut phases = Vec::new();
+                'poll: loop {
+                    for (event, payload) in client.poll_events().await {
+                        match event.as_str() {
+                            constants::game::STATUS => statuses.push(payload),
+                            constants::experience::TRANSITION => phases.push(payload),
+                            "test:round-results-end" => break 'poll,
+                            _ => {}
+                        }
+                    }
+                }
+
+                if socket.id == sockets[0].id {
+                    let reveal = serde_json::to_value(&reveal).unwrap();
+                    let leaderboard = serde_json::to_value(&leaderboard).unwrap();
+                    assert_eq!(statuses, [reveal, leaderboard.clone(), leaderboard]);
+                } else if matches!(mode, None | Some(ExperienceMode::Classic)) {
+                    assert_eq!(statuses.len(), 3, "{mode:?}: {statuses:?}");
+                    assert!(phases.is_empty());
+                    assert_eq!(statuses[0]["name"], "SHOW_RESPONSES");
+                    assert_eq!(statuses[0]["data"]["acceptedAnswers"][0], "public solution");
+                    assert!(statuses[0]["data"].get("textResponses").is_none());
+                    assert_eq!(
+                        statuses[0],
+                        serde_json::json!({ "name": reveal_name, "data": reveal_data })
+                    );
+                    assert_eq!(statuses[1], statuses[2]);
+                    assert_eq!(statuses[1]["name"], "SHOW_LEADERBOARD");
+                    let data = &statuses[1]["data"];
+                    let old = &data["oldLeaderboard"][1];
+                    let current = &data["leaderboard"][0];
+                    assert_eq!(data["autoAdvanceMs"], 5000);
+                    assert_eq!(old["points"], 200);
+                    assert_eq!(current["points"], 500);
+                    assert_eq!(current["username"], "Alice");
+                    assert_eq!(old["id"], current["id"]);
+                    assert_ne!(current["id"], data["leaderboard"][1]["id"]);
+                    assert!(current["id"].is_string());
+                    let wire = statuses[1].to_string();
+                    for private in ["socket-Alice", "clientId", "client-Alice", "identifierHash"] {
+                        assert!(!wire.contains(private), "{wire}");
+                    }
+                } else {
+                    assert!(statuses.is_empty(), "{mode:?}: {statuses:?}");
+                    let phases: Vec<_> = phases
+                        .iter()
+                        .filter_map(|data| data["phase"].as_str())
+                        .collect();
+                    assert_eq!(
+                        phases,
+                        ["answers_locked", "world_transition", "world_transition"]
+                    );
+                }
+            }
+        }
+        server.abort();
     }
 
     #[tokio::test]

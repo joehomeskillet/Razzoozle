@@ -15,7 +15,8 @@
       "questionDisplayHint": "Tiempo antes de que aparezcan las respuestas ({{min}}–{{max}} s).",
       "timings": "Tiempos",
       "rangeMin": "Al menos {{min}} segundos.",
-      "rangeMax": "Como máximo {{max}} segundos."
+      "rangeMax": "Como máximo {{max}} segundos.",
+      "wholeSeconds": "Introduce un número entero de segundos."
     },
     "deleteQuestion": "Eliminar pregunta",
     "deleteQuestionConfirm": "¿Estás seguro de que quieres eliminar esta pregunta?",
@@ -117,7 +118,31 @@
       "normalized": "Normalizado (recomendado)",
       "fuzzy": "Tolerante (errores ok)"
     },
-    "minAnswersRequired": "Se requiere al menos una respuesta"
+    "minAnswersRequired": "Se requiere al menos una respuesta",
+    "acceptedAnswerItemLabel": "Respuesta aceptada {{index}}",
+    "emptyAcceptedAnswer": "La respuesta no puede estar vacía"
+  },
+  "wordCloud": {
+    "termsCountSuffix": " términos",
+    "addTermPlaceholder": "Añadir término inicial...",
+    "termInputLabel": "Término inicial {{label}}",
+    "addTermCountLabel": "Añadir término inicial",
+    "removeTermCountLabel": "Eliminar término inicial"
+  },
+  "brainstorm": {
+    "ideasCountSuffix": " ideas",
+    "addIdeaPlaceholder": "Añadir idea...",
+    "ideaInputLabel": "Idea {{label}}",
+    "addIdeaCountLabel": "Añadir idea",
+    "removeIdeaCountLabel": "Eliminar idea"
+  },
+  "microLesson": {
+    "linesCount_one": "{{count}} línea",
+    "linesCount_other": "{{count}} líneas",
+    "addLinePlaceholder": "Añadir texto de lección...",
+    "lineInputLabel": "Texto de lección {{label}}",
+    "addLineCountLabel": "Añadir línea",
+    "removeLineCountLabel": "Eliminar línea"
   },
   "addAnswerCountLabel": "Añadir respuesta",
   "removeAnswerCountLabel": "Eliminar respuesta",
@@ -197,14 +222,14 @@
     "useSaved": "Usar la versión guardada"
   },
   "sequencing": {
-    "itemsLabel": "Elementos para ordenar",
+    "itemsLabel": "Elementos en el orden correcto",
     "newItemPlaceholder": "Escribe un nuevo elemento...",
     "itemPlaceholder": "Texto del elemento",
     "addItem": "Añadir elemento",
     "moveUp": "Mover arriba",
     "moveDown": "Mover abajo",
     "removeItem": "Eliminar elemento",
-    "preview": "Los jugadores ordenarán estos elementos",
+    "preview": "Los jugadores ven estos elementos mezclados",
     "minItemsRequired": "Se requieren al menos 2 elementos"
   },
   "fillBlank": {
@@ -268,5 +293,13 @@
       "decimals": "Lugares Decimales"
     }
   },
-  "selectSlideLabel": "Seleccionar diapositiva {{index}}"
+  "selectSlideLabel": "Seleccionar diapositiva {{index}}",
+  "reorderSlide": {
+    "instructions": "Pulsa la barra espaciadora para agarrar la diapositiva. Muévela con las flechas. Pulsa la barra espaciadora para soltarla o Escape para cancelar.",
+    "pickedUp": "Has agarrado la diapositiva {{index}}.",
+    "moved": "Has movido la diapositiva a la posición {{index}}.",
+    "dropped": "Has soltado la diapositiva en la posición {{index}}.",
+    "cancelled": "Movimiento cancelado. La diapositiva sigue en la posición {{index}}.",
+    "outside": "La diapositiva está fuera de la lista de diapositivas."
+  }
 }

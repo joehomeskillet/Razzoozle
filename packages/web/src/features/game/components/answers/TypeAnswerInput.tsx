@@ -53,7 +53,7 @@ export default function TypeAnswerInput({
         autoCorrect="off"
         className={clsx(
           ANSWER_TILE_SURFACE,
-          "h-14 w-full px-5 py-4 text-center text-lg text-[color:var(--game-fg)] placeholder-[color:var(--game-fg)]/60 outline-none focus:border-[color:var(--color-accent)] focus:ring-2 focus:ring-[color:var(--color-accent)] disabled:opacity-50 md:text-xl",
+          "h-14 w-full px-5 py-4 text-center text-lg text-[color:var(--game-fg)] placeholder-[color:var(--game-fg)]/60 focus:border-[var(--border-hairline)] focus:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-50 md:text-xl",
           showFeedback &&
             (feedback.correct
               ? "ring-2 ring-[var(--state-correct)]"

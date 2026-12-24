@@ -297,6 +297,53 @@ describe("isAnswerCorrect", () => {
       expect(isAnswerCorrect(question, pa)).toBe(true)
     })
 
+    it("accepts a decimal answer exactly one step away", () => {
+      const question = makeQuestion({
+        type: "slider",
+        min: 0,
+        max: 1,
+        step: 0.1,
+        correct: 0.3,
+      })
+      const pa: PlayerAnswerRecord = { playerName: "Player 1", answerId: 0.4 }
+
+      expect(isAnswerCorrect(question, pa)).toBe(true)
+    })
+
+    it("accepts only the neighbour step of a large value", () => {
+      const question = makeQuestion({
+        type: "slider",
+        min: 1e9,
+        max: 1e9 + 0.001,
+        step: 0.0001,
+        correct: 1000000000.0001,
+      })
+      const answer = (answerId: number): PlayerAnswerRecord => ({
+        playerName: "Player 1",
+        answerId,
+      })
+
+      expect(isAnswerCorrect(question, answer(1000000000.0002))).toBe(true)
+      expect(isAnswerCorrect(question, answer(1000000000.0003))).toBe(false)
+    })
+
+    it("rejects two steps at the limit of f64 precision", () => {
+      const question = makeQuestion({
+        type: "slider",
+        min: 1e15,
+        max: 1e15 + 2,
+        step: 0.125,
+        correct: 1e15,
+      })
+      const answer = (answerId: number): PlayerAnswerRecord => ({
+        playerName: "Player 1",
+        answerId,
+      })
+
+      expect(isAnswerCorrect(question, answer(1e15 + 0.125))).toBe(true)
+      expect(isAnswerCorrect(question, answer(1e15 + 0.25))).toBe(false)
+    })
+
     it("returns false when answer exceeds threshold", () => {
       const question = makeQuestion({
         type: "slider",

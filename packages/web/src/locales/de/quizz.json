@@ -15,7 +15,8 @@
       "questionDisplayHint": "Dauer bevor Antworten erscheinen ({{min}}–{{max}} Sek.).",
       "timings": "Zeiten",
       "rangeMin": "Mindestens {{min}} Sekunden.",
-      "rangeMax": "Höchstens {{max}} Sekunden."
+      "rangeMax": "Höchstens {{max}} Sekunden.",
+      "wholeSeconds": "Gib ganze Sekunden ein."
     },
     "deleteQuestion": "Frage löschen",
     "deleteQuestionConfirm": "Möchtest du diese Frage wirklich löschen?",
@@ -50,7 +51,7 @@
   "quizzUpdated": "Quiz erfolgreich aktualisiert",
   "reorderSlideLabel": "Folie {{index}} verschieben",
   "slideLabel": "Folie {{index}}",
-  "subjectInputLabel": "Quizz-Titel",
+  "subjectInputLabel": "Quiz-Titel",
   "titleQuizzPlaceholder": "Quiz-Titel...",
   "type": {
     "choice": "Auswahl",
@@ -117,7 +118,31 @@
       "normalized": "Normalisiert (empfohlen)",
       "fuzzy": "Tolerant (Tippfehler ok)"
     },
-    "minAnswersRequired": "Mindestens eine Antwort erforderlich"
+    "minAnswersRequired": "Mindestens eine Antwort erforderlich",
+    "acceptedAnswerItemLabel": "Akzeptierte Antwort {{index}}",
+    "emptyAcceptedAnswer": "Antwort darf nicht leer sein"
+  },
+  "wordCloud": {
+    "termsCountSuffix": " Begriffe",
+    "addTermPlaceholder": "Startbegriff hinzufügen...",
+    "termInputLabel": "Startbegriff {{label}}",
+    "addTermCountLabel": "Startbegriff hinzufügen",
+    "removeTermCountLabel": "Startbegriff entfernen"
+  },
+  "brainstorm": {
+    "ideasCountSuffix": " Ideen",
+    "addIdeaPlaceholder": "Idee hinzufügen...",
+    "ideaInputLabel": "Idee {{label}}",
+    "addIdeaCountLabel": "Idee hinzufügen",
+    "removeIdeaCountLabel": "Idee entfernen"
+  },
+  "microLesson": {
+    "linesCount_one": "{{count}} Zeile",
+    "linesCount_other": "{{count}} Zeilen",
+    "addLinePlaceholder": "Lektionstext hinzufügen...",
+    "lineInputLabel": "Lektionstext {{label}}",
+    "addLineCountLabel": "Zeile hinzufügen",
+    "removeLineCountLabel": "Zeile entfernen"
   },
   "addAnswerCountLabel": "Antwort hinzufügen",
   "removeAnswerCountLabel": "Antwort entfernen",
@@ -158,7 +183,7 @@
     "sentencePlaceholder": "Gib den Satz für die Wortart-Bestimmung ein...",
     "tokenizeButton": "In Wörter zerlegen",
     "tokensLabel": "Wörter und Wortarten",
-    "noTokensHint": "Klicke auf „In Wörter zerlegen“, um die Wörter zu erzeugen.",
+    "noTokensHint": "Klicke auf «In Wörter zerlegen», um die Wörter zu erzeugen.",
     "pos": {
       "Nomen": "Nomen",
       "Verb": "Verb",
@@ -169,7 +194,7 @@
       "Präposition": "Präposition",
       "Konjunktion": "Konjunktion"
     },
-    "selectLabel": "Part-of-Speech wählen",
+    "selectLabel": "Wortart wählen",
     "tapHint": "Tippe jedes Wort, um seine Wortart zu wählen",
     "disableTokenLabel": "Wort deaktivieren",
     "enableTokenLabel": "Wort aktivieren",
@@ -197,14 +222,14 @@
     "useSaved": "Gespeicherten Stand verwenden"
   },
   "sequencing": {
-    "itemsLabel": "Elemente zum Sortieren",
+    "itemsLabel": "Elemente in der richtigen Reihenfolge",
     "newItemPlaceholder": "Neues Element eingeben…",
     "itemPlaceholder": "Element-Text",
     "addItem": "Element hinzufügen",
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
     "removeItem": "Element entfernen",
-    "preview": "Spieler ordnen diese Elemente",
+    "preview": "Spieler sehen diese Elemente gemischt",
     "minItemsRequired": "Mindestens 2 Elemente erforderlich"
   },
   "fillBlank": {
@@ -268,5 +293,13 @@
       "decimals": "Dezimalstellen"
     }
   },
-  "selectSlideLabel": "Folie {{index}} auswählen"
+  "selectSlideLabel": "Folie {{index}} auswählen",
+  "reorderSlide": {
+    "instructions": "Drücke die Leertaste, um die Folie aufzunehmen. Verschiebe sie mit den Pfeiltasten. Drücke die Leertaste zum Ablegen oder Escape zum Abbrechen.",
+    "pickedUp": "Folie {{index}} aufgenommen.",
+    "moved": "Folie auf Position {{index}} verschoben.",
+    "dropped": "Folie auf Position {{index}} abgelegt.",
+    "cancelled": "Verschieben abgebrochen. Die Folie bleibt auf Position {{index}}.",
+    "outside": "Die Folie ist ausserhalb der Folienleiste."
+  }
 }
