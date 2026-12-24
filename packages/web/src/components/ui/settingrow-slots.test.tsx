@@ -543,6 +543,51 @@ describe("ToggleField — Settings Grid Layout", () => {
   })
 })
 
+describe("ToggleField — accessible name and touch target", () => {
+  const base = { label: "Dark Mode", checked: false, onChange: () => {} }
+  const tagOf = (markup: string, tag: string) =>
+    markup.match(new RegExp(`<${tag}[^>]*>`))?.[0] ?? ""
+  const attr = (tag: string, name: string) =>
+    tag.match(new RegExp(` ${name}="([^"]*)"`))?.[1]
+
+  it("names the switch through its label even without an id prop", async () => {
+    const markup = await renderToggleField(base)
+    const label = tagOf(markup, "label")
+    const button = tagOf(markup, "button")
+
+    expect(attr(label, "id")).toBeTruthy()
+    expect(attr(button, "aria-labelledby")).toBe(attr(label, "id"))
+    // A label click reaches the switch.
+    expect(attr(button, "id")).toBeTruthy()
+    expect(attr(label, "for")).toBe(attr(button, "id"))
+  })
+
+  it("keeps the ids derived from the id prop", async () => {
+    const markup = await renderToggleField({ ...base, id: "dark", description: "Help" })
+    const button = tagOf(markup, "button")
+
+    expect(attr(button, "aria-labelledby")).toBe("dark-title")
+    expect(attr(button, "aria-describedby")).toBe("dark-desc")
+  })
+
+  it("describes the switch with the disabled reason only while disabled", async () => {
+    const reason = { disabledReason: "Admin access required" }
+    const locked = await renderToggleField({ ...base, ...reason, disabled: true })
+    const reasonId = attr(tagOf(locked, "button"), "aria-describedby")
+
+    expect(reasonId).toBeTruthy()
+    expect(locked).toContain(`<span id="${reasonId}" class="sr-only">Admin access required</span>`)
+    expect(await renderToggleField({ ...base, ...reason })).not.toContain("Admin access required")
+  })
+
+  it("extends the 28px track to a 44px touch target", async () => {
+    const classes = attr(tagOf(await renderToggleField(base), "button"), "class")
+
+    expect(classes).toContain("before:absolute")
+    expect(classes).toContain("before:-inset-y-2")
+  })
+})
+
 describe("ToggleField — Cursor States", () => {
   it("pending=true renders cursor-wait and disables button", async () => {
     const markup = await renderToggleField({

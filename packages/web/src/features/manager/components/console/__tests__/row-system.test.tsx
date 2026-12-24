@@ -94,8 +94,17 @@ describe("rowStyles Contract — 15 constants (SDD §3.1, R13)", () => {
     expect(rowBodyFocusState).toContain("focus-visible:outline-[var(--color-primary)]")
   })
 
-  it("rowTitleClass contains truncate, text size, and color", () => {
-    expect(rowTitleClass).toContain("truncate")
+  it("rowTitleClass wraps to two lines below sm and truncates from sm (design.md D13)", () => {
+    const classes = rowTitleClass.split(" ")
+    expect(classes).toContain("max-sm:line-clamp-2")
+    expect(classes).toContain("max-sm:break-words")
+    expect(classes).toContain("sm:truncate")
+    // An unprefixed truncate would force a single line on phones again.
+    expect(classes).not.toContain("truncate")
+    expect(classes).toContain("min-w-0")
+  })
+
+  it("rowTitleClass contains text size and color", () => {
     expect(rowTitleClass).toContain("text-sm")
     expect(rowTitleClass).toContain("font-semibold")
     expect(rowTitleClass).toContain("text-[var(--ink)]")
