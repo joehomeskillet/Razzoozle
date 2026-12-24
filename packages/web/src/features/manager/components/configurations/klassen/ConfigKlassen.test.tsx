@@ -1,0 +1,235 @@
+import { EVENTS } from "@razzoozle/common/constants"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
+import Button from "@razzoozle/web/components/Button"
+import DateInput from "@razzoozle/web/components/DateInput"
+import Input from "@razzoozle/web/components/Input"
+import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
+import FilterPill from "@razzoozle/web/components/manager/FilterPill"
+import { EmptyState, SearchField } from "@razzoozle/web/features/manager/components/console"
+import ListRow from "@razzoozle/web/features/manager/components/console/ListRow"
+import { Children, isValidElement, type ComponentProps, type ElementType, type ReactNode } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import ClassList from "./ClassList"
+import ConfigKlassen from "./ConfigKlassen"
+
+interface RenderState {
+  values: unknown[]
+  index: number
+}
+
+const mocks = vi.hoisted(() => ({
+  state: undefined as RenderState | undefined,
+  listeners: new Map<string, (data: unknown) => void>(),
+  socket: { emit: vi.fn() },
+}))
+
+// Vitest runs in Node. Keep state between SSR renders so the real component
+// callbacks can be exercised without adding a DOM dependency.
+vi.mock("react", async (importOriginal) => {
+  const react = await importOriginal<typeof import("react")>()
+  return {
+    ...react,
+    useState<T>(initial: T | (() => T)) {
+      const state = mocks.state
+      if (!state) return react.useState(initial)
+      const index = state.index++
+      if (!(index in state.values)) {
+        state.values[index] = typeof initial === "function" ? (initial as () => T)() : initial
+      }
+      return [
+        state.values[index],
+        (next: T | ((previous: T) => T)) => {
+          state.values[index] = typeof next === "function"
+            ? (next as (previous: T) => T)(state.values[index] as T)
+            : next
+        },
+      ]
+    },
+  }
+})
+
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
+  useSocket: () => ({ socket: mocks.socket, isConnected: true }),
+  useEvent: (event: string, handler: (data: unknown) => void) => {
+    mocks.listeners.set(event, handler)
+  },
+}))
+vi.mock("../labels/useLabelManager", () => ({ useLabelManager: () => ({ labels: [] }) }))
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock("react-hot-toast", () => ({ default: { error: vi.fn(), success: vi.fn() } }))
+
+const createState = (): RenderState => ({ values: [], index: 0 })
+
+function renderComponent(state: RenderState, component: () => ReactNode) {
+  let tree: ReactNode
+  function Probe() {
+    state.index = 0
+    mocks.state = state
+    try {
+      tree = component()
+    } finally {
+      mocks.state = undefined
+    }
+    return null
+  }
+  renderToStaticMarkup(<Probe />)
+  return tree
+}
+
+function findProps<T extends ElementType>(
+  tree: ReactNode,
+  type: T,
+  match: (props: ComponentProps<T>) => boolean = () => true,
+): ComponentProps<T> | undefined {
+  for (const child of Children.toArray(tree)) {
+    if (!isValidElement<{ children?: ReactNode }>(child)) continue
+    if (child.type === type && match(child.props as ComponentProps<T>)) {
+      return child.props as ComponentProps<T>
+    }
+    const nested = findProps(child.props.children, type, match)
+    if (nested) return nested
+  }
+}
+
+function propsOf<T extends ElementType>(
+  tree: ReactNode,
+  type: T,
+  match?: (props: ComponentProps<T>) => boolean,
+): ComponentProps<T> {
+  const props = findProps(tree, type, match)
+  if (!props) throw new Error("Expected component was not rendered")
+  return props
+}
+
+const class5a = { id: 1, name: "5a", createdAt: "2026-01-01", studentCount: 1 }
+const student = {
+  id: 7,
+  displayName: "Anna Maria Müller",
+  firstName: "Anna Maria",
+  lastName: "Müller",
+  birthdate: "2014-05-06",
+}
+
+function receive(event: string, data: unknown) {
+  const handler = mocks.listeners.get(event)
+  if (!handler) throw new Error(`No handler for ${event}`)
+  handler(data)
+}
+
+function mountClasses() {
+  const state = createState()
+  const render = () => renderComponent(state, ConfigKlassen)
+  render()
+  receive(EVENTS.CLASS.DATA, [class5a])
+  return render
+}
+
+function openStudent(render: ReturnType<typeof mountClasses>, data: { displayName: string }) {
+  const state = createState()
+  const renderList = (page = render()) =>
+    renderComponent(state, () => ClassList(propsOf(page, ClassList)))
+  propsOf(renderList(), ListRow, (row) => row.title === "5a").actions?.find(
+    (action) => action.label === "common:expand",
+  )?.onClick()
+  expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.GET_STUDENTS, 1)
+  receive(EVENTS.CLASS.STUDENTS_DATA, { classId: 1, students: [data] })
+  const details = propsOf(renderList(), ListRow, (row) => row.title === "5a").details
+  propsOf(details, ListRow, (row) => row.title === data.displayName).actions?.find(
+    (action) => action.label === "manager:classes.editStudent",
+  )?.onClick()
+  const dialog = () => propsOf(render(), DialogPanel, (p) => p.titleId === "edit-student-dialog-title")
+  expect(dialog().open).toBe(true)
+  return dialog
+}
+
+describe("class management", () => {
+  beforeEach(() => {
+    mocks.listeners.clear()
+    mocks.socket.emit.mockClear()
+  })
+
+  it("requests an updated list after a rename succeeds", () => {
+    const render = mountClasses()
+    receive(EVENTS.CLASS.UPDATE_SUCCESS, {})
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.LIST)
+    receive(EVENTS.CLASS.DATA, [{ ...class5a, name: "6a" }])
+    expect(propsOf(render(), ClassList).classes[0]?.name).toBe("6a")
+  })
+
+  it.each(["search", "status"])("keeps both filters available with no %s matches", (filter) => {
+    const render = mountClasses()
+    const statusPill = (key: string) => propsOf(render(), FilterPill,
+      (props) => props.children === `manager:classes.filter${key}`)
+    if (filter === "search") {
+      propsOf(render(), SearchField).onChange("xyz")
+    } else {
+      statusPill("Inactive").onClick()
+    }
+
+    const page = render()
+    expect(propsOf(page, SearchField).value).toBe(filter === "search" ? "xyz" : "")
+    expect(statusPill("Inactive").active).toBe(filter === "status")
+    const list = createState()
+    const empty = propsOf(renderComponent(list, () => ClassList(propsOf(page, ClassList))), EmptyState)
+    expect(empty.headline).toBe("manager:classes.noResults")
+    empty.action?.onClick()
+    expect(propsOf(render(), SearchField).value).toBe("")
+    expect(statusPill("All").active).toBe(true)
+    expect(propsOf(render(), ClassList).classes.map((c) => c.name)).toEqual(["5a"])
+  })
+
+  it("opens a roster entry with the stored names and birthdate", () => {
+    const render = mountClasses()
+    const dialog = openStudent(render, student)()
+    expect(propsOf(dialog.children, Input, (p) => p.placeholder === "manager:schueler.firstNamePlaceholder").value).toBe("Anna Maria")
+    expect(propsOf(dialog.children, Input, (p) => p.placeholder === "manager:schueler.lastNamePlaceholder").value).toBe("Müller")
+    expect(propsOf(dialog.children, DateInput).value).toBe(student.birthdate)
+    propsOf(dialog.children, Button, (p) => p.children === "common:save").onClick?.({} as never)
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.UPDATE_STUDENT, {
+      id: 7, displayName: student.displayName, firstName: "Anna Maria", lastName: "Müller",
+      birthdate: student.birthdate,
+    })
+    receive(EVENTS.CLASS.STUDENT_UPDATED, {
+      id: 7, displayName: student.displayName, firstName: "Anna Maria", lastName: "Müller",
+    })
+    expect(propsOf(render(), ClassList).classes[0]?.students?.[0]?.birthdate).toBe(student.birthdate)
+  })
+
+  it("sends explicit clears for a surname and a stored birthdate", () => {
+    const render = mountClasses()
+    const entry = { ...student, firstName: "Anna", displayName: "Anna Müller" }
+    const dialog = openStudent(render, entry)
+    propsOf(dialog().children, Input, (p) => p.placeholder === "manager:schueler.lastNamePlaceholder")
+      .onChange?.({ target: { value: "" } } as never)
+    propsOf(dialog().children, DateInput).onChange?.({ target: { value: "" } } as never)
+    propsOf(dialog().children, Button, (p) => p.children === "common:save").onClick?.({} as never)
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.UPDATE_STUDENT, {
+      id: 7, displayName: "Anna", firstName: "Anna", lastName: "", birthdate: null,
+    })
+    receive(EVENTS.CLASS.STUDENT_UPDATED, {
+      id: 7, displayName: "Anna", firstName: "Anna", lastName: null, birthdate: null,
+    })
+    expect(propsOf(render(), ClassList).classes[0]?.students?.[0]?.birthdate).toBeNull()
+  })
+
+  it("allows retrying a failed bulk deletion with the same selection", () => {
+    const render = mountClasses()
+    propsOf(render(), ClassList).onToggleSelect?.(1)
+    const openConfirmation = () => propsOf(render(), Button, (p) => p.children === "manager:bulk.deleteSelected").onClick?.({} as never)
+    const confirmation = () => propsOf(render(), AlertDialog, (p) => p.title === "manager:classes.bulkConfirmTitleDelete")
+    openConfirmation()
+    expect(confirmation().open).toBe(true)
+    confirmation().onConfirm()
+    openConfirmation()
+    expect(confirmation().confirmDisabled).toBe(true)
+    receive(EVENTS.CLASS.ERROR, "errors:class.updateStudentFailed")
+    expect(confirmation().confirmDisabled).toBe(true)
+    receive(EVENTS.CLASS.ERROR, "errors:class.deleteFailed")
+    expect(confirmation().confirmDisabled).toBe(false)
+    expect(propsOf(render(), ClassList).selectedIds).toEqual(new Set([1]))
+    confirmation().onConfirm()
+    expect(mocks.socket.emit.mock.calls.filter(([event]) => event === EVENTS.CLASS.BULK_DELETE))
+      .toEqual([[EVENTS.CLASS.BULK_DELETE, { ids: [1] }], [EVENTS.CLASS.BULK_DELETE, { ids: [1] }]])
+  })
+})
