@@ -27,28 +27,28 @@ The bash-based migration script is kept in the repository for emergency/offline 
 
 ## Migration Count
 
-The database schema consists of **exactly 23 sequential migrations**:
+The database schema consists of **27 sequential migrations** (`001` through `027`):
 
 | Migration | Description |
 |-----------|-------------|
 | `001_initial_schema.sql` | Initial database schema (domain types, tables, indexes) |
 | `002_node_parity_columns.sql` | Node parity tracking columns |
 | `003_theme_id_and_recap.sql` | Theme ID and recap support |
-| ... | (19 more migrations) |
-| `022_students_active.sql` | Student active status tracking |
-| `023_experience_modes.sql` | Experience-mode CSV allow-list on `games_config` (WP #878) |
+| ... | (21 more migrations) |
+| `025_organizations.sql` | Multi-tenant organizations and class/org memberships |
+| `026_quiz_visibility.sql` | Quiz visibility enum and column |
+| `027_solo_sessions_token_hash.sql` | Hashed solo-session tokens and consumption timestamp |
 
 **Verify locally**:
 ```bash
 ls db/migrations/ | wc -l
-# Expected output: 23
+# Expected output: 27
 ```
 
-### Apply path for 023 (prod does NOT auto-apply)
+### Apply path for pending migrations
 
-1. **Standard (embedded SQLx migrator):** restart/redeploy the Rust server after the binary includes `023_experience_modes.sql`. On boot the migrator runs pending files under `db/migrations/` and records them in `_sqlx_migrations`.
-2. **Emergency (deprecated bash):** `scripts/migrate-apply.sh` against the target `DATABASE_URL` (idempotent `IF NOT EXISTS`).
-3. **Manual SQL:** `ALTER TABLE games_config ADD COLUMN IF NOT EXISTS experience_modes_enabled VARCHAR(255) DEFAULT '';`
+1. **Standard (embedded SQLx migrator):** run `razzoozle-server migrate` against the target `DATABASE_URL` before starting or rolling the server container.
+2. **Emergency (deprecated bash):** `scripts/migrate-apply.sh` against the target `DATABASE_URL`.
 
 ---
 
@@ -56,32 +56,35 @@ ls db/migrations/ | wc -l
 
 ### Scenario
 
-Production databases have already applied all 22 migrations via the **bash script**, but have **NO `_sqlx_migrations` ledger table**. This is called "pre-sqlx" state.
+Legacy production databases applied migrations via the **bash script** (`scripts/migrate-apply.sh`) and therefore have **NO `_sqlx_migrations` ledger table**. This is called "pre-sqlx" state.
 
-### Is This an Error?
+### Empty Database vs. Pre-Sqlx
 
-**No, it is NOT an error.**
-
-This is an expected, known state for existing production deployments that predated the SQLx migrator. The database is **fully migrated**; only the ledger is missing.
+An **empty or partially initialized database** without `_sqlx_migrations` is **NOT** treated as pre-sqlx. `/readyz` verifies that the core legacy schema tables (`games_config`, `quizzes`, `users`, `sessions`, `classes`, `students`, `class_students`, `solo_sessions`, `assignments`) exist before accepting a missing ledger as `PreSqlx`.
 
 ### Ledger Semantics
 
-The SQLx migrator recognizes three database states:
+The readiness probe recognizes four database states:
 
-1. **`_sqlx_migrations` table does NOT exist** (pre-sqlx)
-   - Status: ✓ Acceptable
+1. **`_sqlx_migrations` table does NOT exist AND core schema tables are missing** (`Uninitialized`)
+   - Status: ✗ Not acceptable (empty or uninitialized database)
+   - Readiness check (`/readyz`): ✗ RED (HTTP 503)
+   - Action: Run `razzoozle-server migrate` before starting the server
+
+2. **`_sqlx_migrations` table does NOT exist AND core legacy schema tables exist** (`PreSqlx`)
+   - Status: ✓ Acceptable legacy baseline
    - Readiness check (`/readyz`): ✓ GREEN (with warning in logs)
-   - Action: Migrator creates the ledger on first run and records all 22 migrations as applied
+   - Action: Baseline or run `razzoozle-server migrate` to initialize the ledger
 
-2. **`_sqlx_migrations` table EXISTS and is COMPLETE** (22 entries)
+3. **`_sqlx_migrations` table EXISTS and is COMPLETE** (27 entries)
    - Status: ✓ Acceptable
    - Readiness check (`/readyz`): ✓ GREEN
    - Action: Migrator is a no-op (idempotent)
 
-3. **`_sqlx_migrations` table EXISTS but is INCOMPLETE** (<22 entries)
+4. **`_sqlx_migrations` table EXISTS but is INCOMPLETE** (<27 entries)
    - Status: ✗ Not acceptable
-   - Readiness check (`/readyz`): ✗ RED (BLOCKED)
-   - Action: Migrator runs pending migrations until ledger is complete
+   - Readiness check (`/readyz`): ✗ RED (HTTP 503)
+   - Action: Run `razzoozle-server migrate` until ledger is complete
 
 **Implementation reference**: `rust/server/src/migrate.rs`
 
@@ -114,20 +117,32 @@ ls -lh razzoozle_*.dump
 
 ### Docker Deployment
 
-The Docker image automatically runs migrations on startup:
+The Docker image (`rust/Dockerfile`) defaults to serving HTTP/WebSocket traffic (`CMD ["razzoozle-server"]`); `main.rs` separates `serve` and `migrate`, so starting the container without running `migrate` first leaves pending migrations unapplied and causes `/readyz` (and the container `HEALTHCHECK`) to fail with HTTP 503.
 
-```dockerfile
-CMD [ "razzoozle-server", "migrate" ]
+Always run the dedicated `migrate` job **before** starting or releasing the application container, and gate release/traffic on `/readyz` returning HTTP 200:
+
+**Docker Compose (reference stack in `docker-compose.yaml`)**:
+The `app` service enforces `depends_on: migrate: condition: service_completed_successfully` and uses `razzoozle-server healthcheck` (which probes `/readyz`):
+```bash
+docker compose up -d
 ```
 
-Migrations run before the game server starts accepting connections. The server will not listen on the HTTP port until migrations are complete.
-
-**To deploy**:
+**Standalone `docker run` deployment**:
 ```bash
-docker run \
+# 1. Run mandatory one-shot migration job before starting the server
+docker run --rm \
+  -e DATABASE_URL=postgresql://user:password@host:5432/razzoozle \
+  razzoozle-rust:latest \
+  razzoozle-server migrate
+
+# 2. Start the server container (CMD ["razzoozle-server"])
+docker run -d --name razzoozle-rust \
+  -p 127.0.0.1:3012:3020 \
   -e DATABASE_URL=postgresql://user:password@host:5432/razzoozle \
   razzoozle-rust:latest
-# Migrations run automatically, server starts on :3020
+
+# 3. Release gate: wait for /readyz == 200
+curl -fsS http://127.0.0.1:3012/readyz
 ```
 
 ### Standalone / Local Testing
@@ -150,7 +165,7 @@ After migrations complete, verify the ledger table:
 ```bash
 # Connect to the database and check migration count
 psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations;"
-# Expected output: 22
+# Expected output: 27
 
 # View all applied migrations with timestamps
 psql $DATABASE_URL -c "SELECT installed_on, version, description, success FROM _sqlx_migrations ORDER BY installed_on;"
@@ -284,7 +299,7 @@ cargo run --bin razzoozle-server -- migrate
 
 # Verify
 psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations;"
-# Expected: 22
+# Expected: 27
 
 # View detailed migration history
 psql $DATABASE_URL << EOF
@@ -353,7 +368,7 @@ EOF
 ## References
 
 - **ADR 006**: `docs/adr/006-embedded-migration-architecture.md` — Detailed rationale for embedded vs. bash migrations
-- **Migration Source**: `db/migrations/` — All 22 SQL migration files
+- **Migration Source**: `db/migrations/` — All 27 SQL migration files
 - **Migration Runner**: `rust/server/src/migrate.rs` — Embedded migrator implementation, pre-sqlx detection, ledger semantics
 - **Deprecated Script**: `scripts/migrate-apply.sh` — Legacy bash-based migrator (fallback/emergency only)
 - **PostgreSQL Backup**: [pg_dump documentation](https://www.postgresql.org/docs/current/app-pgdump.html)
