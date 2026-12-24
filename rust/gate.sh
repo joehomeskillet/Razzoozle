@@ -7,6 +7,7 @@
 #   - the server crate or its tests do not compile
 #   - any shipped-batch FEATURE MARKER disappeared (= a worker reverted prior work)
 #   - main.rs shrank below the known-good floor (= wholesale rewrite / mass deletion)
+#   - the DB integration tests fail or cannot run (Docker with postgres:16.4-alpine)
 #
 # Usage: bash rust/gate.sh   (from repo root or rust/)
 # NOTE: -e is deliberately OMITTED — this gate must run ALL checks and accumulate
@@ -46,9 +47,9 @@ fi
 # --- 1b. DB integration tests (#[ignore]) via test-postgres-harness.sh --------
 # Runs all DB-backed #[ignore] tests against an ephemeral Postgres container
 # with migrations applied, keeping deliberately red REL-023 tests separate.
-# If Docker is unavailable, warn and repeat it in the final verdict, so a GO
-# never reads as if these tests had run.
-db_skipped=""
+# These tests are mandatory: without Docker or the Postgres image the gate fails
+# and repeats the reason in the final verdict.
+db_missing=""
 HARNESS="$REPO_ROOT/scripts/test-postgres-harness.sh"
 run_db_ignored_tests() {
   export DATABASE_URL="$TEST_DATABASE_URL"
@@ -71,12 +72,10 @@ if [[ -f "$HARNESS" ]] && command -v docker >/dev/null 2>&1 && docker info >/dev
     if bash "$REPO_ROOT/scripts/__tests__/test-postgres-harness.test.sh"; then say "ok: parallel Postgres harness runs"
     else say "NO-GO: parallel Postgres harness runs failed"; fail=1; fi
   else
-    db_skipped="postgres:16.4-alpine image unavailable (offline/no pull)"
-    say "warning: $db_skipped — skipping DB ignored-test run"
+    db_missing="postgres:16.4-alpine image unavailable (offline/no pull)"
   fi
 else
-  db_skipped="docker or test-postgres-harness.sh unavailable"
-  say "warning: $db_skipped — skipping DB ignored-test run"
+  db_missing="docker or test-postgres-harness.sh unavailable"
 fi
 
 # --- 2. anti-regression feature markers (each shipped batch leaves a fingerprint)
@@ -178,6 +177,6 @@ if [[ -f "$GATE_SCRIPT" ]]; then
 fi
 
 # --- verdict ------------------------------------------------------------------
-[[ -n "$db_skipped" ]] && say "SKIPPED: DB ignored-test suite did NOT run — $db_skipped"
+[[ -n "$db_missing" ]] && { say "NO-GO: DB ignored-test suite did NOT run — $db_missing"; fail=1; }
 if [[ "$fail" -eq 0 ]]; then say "GO ✅ (build+tests run, all batch markers intact)"; exit 0
 else say "GATE FAILED ❌ — DISCARD worker output (drop the worktree, or git checkout HEAD -- rust/server/src)"; exit 1; fi

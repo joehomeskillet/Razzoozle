@@ -230,6 +230,7 @@ mod tests {
 
     /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
     /// A missing or unreachable database must fail instead of passing unasserted.
+    /// Callers pass a per-run unique schema name, so teardown only drops its own.
     async fn setup_isolated_schema_with_search_path(
         schema: &str,
         include_public: bool,
@@ -241,10 +242,6 @@ mod tests {
             .await
             .expect("DATABASE_URL must point to a reachable test database");
 
-        sqlx::query(&format!("DROP SCHEMA IF EXISTS {schema} CASCADE"))
-            .execute(&admin_pool)
-            .await
-            .expect("drop isolated test schema");
         sqlx::query(&format!("CREATE SCHEMA {schema}"))
             .execute(&admin_pool)
             .await
@@ -302,7 +299,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_empty_db_without_ledger_is_uninitialized_and_readyz_returns_503() {
-        let schema = "test_mig_empty_db";
+        let schema = &format!("test_mig_empty_db_{}", uuid::Uuid::new_v4().simple());
         let (admin_pool, schema_pool) = setup_isolated_schema(schema).await;
 
         let status = get_migration_status(&schema_pool)
@@ -337,7 +334,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_legacy_presqlx_baseline_without_ledger_is_ready() {
-        let schema = "test_mig_presqlx";
+        let schema = &format!("test_mig_presqlx_{}", uuid::Uuid::new_v4().simple());
         let (admin_pool, schema_pool) = setup_isolated_schema(schema).await;
 
         for table in LEGACY_BASELINE_TABLES {
@@ -379,7 +376,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_incomplete_and_complete_ledger_readiness() {
-        let schema = "test_mig_ledger";
+        let schema = &format!("test_mig_ledger_{}", uuid::Uuid::new_v4().simple());
         let (admin_pool, schema_pool) = setup_isolated_schema(schema).await;
 
         sqlx::query(
@@ -441,7 +438,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_migration_025_upgrade_skips_student_ids_in_class_memberships() {
-        let schema = "test_mig_025_upgrade";
+        let schema = &format!("test_mig_025_upgrade_{}", uuid::Uuid::new_v4().simple());
         let (admin_pool, schema_pool) = setup_isolated_schema_with_search_path(schema, true).await;
 
         // 1. Apply embedded migrations 001..=024 (pre-025 state).

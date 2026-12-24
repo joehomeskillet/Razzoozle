@@ -10,7 +10,7 @@
 //! accident. Each such case is called out with a comment.
 //!
 //! Requires a live Postgres database (`DATABASE_URL`). Ignored by default so
-//! `cargo test` / `rust/gate.sh` stay green without a DB.
+//! `cargo test` stays green without a DB; `rust/gate.sh` runs them.
 //! Run with: `cargo test -- --ignored --test-threads=1` (DATABASE_URL set).
 //! Such a run fails if the database is missing or unreachable.
 
@@ -38,28 +38,28 @@ mod tests {
             .expect("DATABASE_URL must point to a reachable test database")
     }
 
-    async fn cleanup(pool: &sqlx::PgPool, tag: &str) {
-        let pat = format!("{tag}%");
-        let _ = sqlx::query("DELETE FROM students WHERE display_name LIKE $1")
-            .bind(&pat)
-            .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM classes WHERE name LIKE $1")
-            .bind(&pat)
-            .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM users WHERE username LIKE $1")
-            .bind(&pat)
-            .execute(pool)
-            .await;
+    /// Deletes exactly the rows owned by the users this test created. IDs instead of
+    /// name patterns: `_` is a LIKE wildcard, so a pattern also hits foreign rows.
+    async fn cleanup(pool: &sqlx::PgPool, owner_ids: &[i64]) {
+        for sql in [
+            "DELETE FROM students WHERE owner_id = ANY($1)",
+            "DELETE FROM classes WHERE owner_id = ANY($1)",
+            "DELETE FROM users WHERE id = ANY($1)",
+        ] {
+            sqlx::query(sql)
+                .bind(owner_ids)
+                .execute(pool)
+                .await
+                .expect("clean up own fixtures");
+        }
     }
 
-    /// Pool + Option<pool> + a fresh owner user, prefixed by `tag`.
+    /// Pool + Option<pool> + a fresh owner user with a per-run unique name.
     async fn ready(tag: &str) -> (sqlx::PgPool, Option<sqlx::PgPool>, i64) {
         let pool = get_test_pool().await;
-        cleanup(&pool, tag).await;
         let opt = Some(pool.clone());
-        let owner = create_user(&pool, &format!("{tag}_owner"), "pass123", "user")
+        let username = format!("{tag}_owner_{}", uuid::Uuid::new_v4());
+        let owner = create_user(&pool, &username, "pass123", "user")
             .await
             .expect("create_user");
         (pool, opt, owner)
@@ -86,7 +86,8 @@ mod tests {
     async fn test_create_class_duplicate_name_scoped_per_owner() {
         let _lock = lock_db_isolation().await;
         let (pool, opt, owner_a) = ready("test_cc_dupname").await;
-        let owner_b = create_user(&pool, "test_cc_dupname_owner_b", "pass123", "user")
+        let username_b = format!("test_cc_dupname_owner_b_{}", uuid::Uuid::new_v4());
+        let owner_b = create_user(&pool, &username_b, "pass123", "user")
             .await
             .expect("create_user b");
 
@@ -104,7 +105,7 @@ mod tests {
             .await
             .expect("different owner may reuse the same class name");
 
-        cleanup(&pool, "test_cc_dupname").await;
+        cleanup(&pool, &[owner_a, owner_b]).await;
     }
 
     /// A class id that exists but is owned by someone else returns the SAME
@@ -130,7 +131,7 @@ mod tests {
             "existing-but-unowned and truly-missing must be indistinguishable"
         );
 
-        cleanup(&pool, "test_cc_getclass").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     /// `ownerName` is only present in the admin (me=None) view; the field is
@@ -140,14 +141,19 @@ mod tests {
     async fn test_get_classes_owner_name_only_in_admin_view() {
         let _lock = lock_db_isolation().await;
         let (pool, opt, owner) = ready("test_cc_ownername").await;
-        create_class(&opt, "test_cc_ownername_class", owner)
+        let class_id = create_class(&opt, "test_cc_ownername_class", owner)
             .await
             .expect("create_class");
+        let (owner_name,): (String,) = sqlx::query_as("SELECT username FROM users WHERE id = $1")
+            .bind(owner)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
 
         let scoped = get_classes(&opt, Some(owner)).await;
         let mine = scoped
             .iter()
-            .find(|c| c["name"] == "test_cc_ownername_class")
+            .find(|c| c["id"] == serde_json::json!(class_id))
             .expect("class must be visible to its owner");
         assert!(
             mine.get("ownerName").is_none(),
@@ -157,14 +163,11 @@ mod tests {
         let admin = get_classes(&opt, None).await;
         let admin_row = admin
             .iter()
-            .find(|c| c["name"] == "test_cc_ownername_class")
+            .find(|c| c["id"] == serde_json::json!(class_id))
             .expect("class must be visible to admin");
-        assert_eq!(
-            admin_row["ownerName"],
-            serde_json::json!("test_cc_ownername_owner")
-        );
+        assert_eq!(admin_row["ownerName"], serde_json::json!(owner_name));
 
-        cleanup(&pool, "test_cc_ownername").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     // ── set_class_active / bulk variants ────────────────────────────────────
@@ -203,7 +206,7 @@ mod tests {
             "non-owner call must be a silent no-op, not an Err"
         );
 
-        cleanup(&pool, "test_cc_setactive").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     /// Empty id lists short-circuit before touching the DB; ids beyond `max`
@@ -243,7 +246,7 @@ mod tests {
             "c2 must survive rejected bulk"
         );
 
-        cleanup(&pool, "test_cc_bulkedge").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     // ── delete_class / update_class ─────────────────────────────────────────
@@ -292,7 +295,7 @@ mod tests {
             "legacy class_id column must be SET NULL by FK"
         );
 
-        cleanup(&pool, "test_cc_delclass").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     /// Renaming to a name already used by the same owner conflicts (same
@@ -328,6 +331,6 @@ mod tests {
             "non-owner rename is a silent no-op"
         );
 
-        cleanup(&pool, "test_cc_updclass").await;
+        cleanup(&pool, &[owner]).await;
     }
 }

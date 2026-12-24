@@ -25,14 +25,19 @@
 
 #[cfg(test)]
 mod tests {
-    use axum::{extract::State, http::StatusCode, Json};
+    use axum::{
+        extract::{ConnectInfo, State},
+        http::{HeaderMap, StatusCode},
+        Json,
+    };
     use sqlx::postgres::PgPoolOptions;
+    use std::net::SocketAddr;
     use std::sync::Arc;
     use tokio::sync::RwLock;
 
     // Re-import the handlers and types from the parent module
     use crate::db::users;
-    use crate::http::login::{handle_login, LoginRequest};
+    use crate::http::login::{handle_login_http, LoginRequest, LoginResponse};
     use crate::http::AppState;
     use crate::state::{GameRegistry, QuizFixture};
 
@@ -47,162 +52,86 @@ mod tests {
             .expect("DATABASE_URL must point to a reachable test database")
     }
 
-    /// Helper to clean up test users after each test.
-    async fn cleanup_test_users(pool: &sqlx::PgPool) {
-        let _ = sqlx::query("DELETE FROM users WHERE username LIKE 'test_login_%'")
-            .execute(pool)
-            .await;
+    /// Calls the production handler as a client connected from `peer`, without a proxy.
+    async fn login_from(
+        state: &AppState,
+        peer: SocketAddr,
+        username: &str,
+        password: &str,
+    ) -> Result<Json<LoginResponse>, (StatusCode, String)> {
+        let request = LoginRequest {
+            username: username.to_string(),
+            password: password.to_string(),
+        };
+        handle_login_http(
+            State(state.clone()),
+            ConnectInfo(peer),
+            HeaderMap::new(),
+            Json(request),
+        )
+        .await
     }
 
     /// Regression test for the global throttle DoS vulnerability (issue #705).
     ///
-    /// EXPECTED BEHAVIOR (per-client throttle):
-    /// - Client A makes 11+ failed login attempts
-    /// - Client A becomes throttled (denied)
-    /// - Client B makes a login attempt with CORRECT password
-    /// - Client B succeeds (independent throttle per client)
-    ///
-    /// BUGGY BEHAVIOR (global throttle, pre-fix):
-    /// - Client A makes 11+ failed login attempts (increments global counter)
-    /// - Client B makes a login attempt with CORRECT password
-    /// - Client B is DENIED (global throttle blocks them)
-    /// - This is a DoS: attacker locks out all users
+    /// Both clients use the SAME account and differ only in their peer address, so
+    /// the test fails if the production handler derives a shared key (global throttle)
+    /// or a key from the account name instead of the client address.
     #[tokio::test]
     #[ignore] // Ignore by default; run only when DATABASE_URL is set
     async fn login_throttle_locks_out_attacker_but_not_other_clients() {
         let pool = get_test_pool().await;
 
-        // Clean up any prior test data
-        cleanup_test_users(&pool).await;
-
-        // Create test users
-        let client_a_username = "test_login_attacker";
-        let client_a_password = "attacker_real_password";
-        let client_a_attempt_password = "wrong_password";
-
-        let client_b_username = "test_login_victim";
-        let client_b_password = "correct_password_123";
-
-        // Use the production user creation function
-        let _client_a_id = users::create_user(&pool, client_a_username, client_a_password, "user")
+        let username = format!("test_login_{}", uuid::Uuid::new_v4());
+        let password = "correct_password_123";
+        let user_id = users::create_user(&pool, &username, password, "user")
             .await
-            .expect("Failed to create client A user");
+            .expect("Failed to create user");
 
-        let _client_b_id = users::create_user(&pool, client_b_username, client_b_password, "user")
-            .await
-            .expect("Failed to create client B user");
-
-        // Create AppState with the test pool
         // Note: rate_limiter is a global lazy_static, not part of AppState
         let registry = GameRegistry::new(
             &Some(pool.clone()),
             QuizFixture::load().expect("Failed to load fixture quiz"),
         )
         .await;
-
         let app_state = AppState {
             db_pool: Some(pool.clone()),
             registry: Arc::new(RwLock::new(registry)),
             io: socketioxide::SocketIo::builder().build_layer().1,
         };
 
-        // ─── Phase 1: Client A makes 11+ FAILED login attempts ─────────────────
-        // Each failure with wrong password increments Client A's throttle counter.
-        eprintln!(
-            "\nPhase 1: Client A makes 11 failed login attempts (should exceed threshold of 10)"
-        );
+        // Documentation addresses (RFC 5737), no other test logs in from them.
+        let attacker: SocketAddr = "198.51.100.77:40001".parse().unwrap();
+        let victim: SocketAddr = "203.0.113.77:40002".parse().unwrap();
 
+        // The attacker exceeds the threshold of 10 failed attempts.
         for attempt in 1..=11 {
-            let request = LoginRequest {
-                username: client_a_username.to_string(),
-                password: client_a_attempt_password.to_string(), // Wrong password
-            };
-
-            let result = handle_login(State(app_state.clone()), Json(request)).await;
-
-            match result {
-                Err((StatusCode::UNAUTHORIZED, _)) => {
-                    eprintln!(
-                        "  Attempt {}: DENIED (as expected, wrong password)",
-                        attempt
-                    );
-                }
-                Ok(_) => {
-                    panic!(
-                        "Attempt {}: Unexpectedly succeeded with wrong password",
-                        attempt
-                    );
-                }
-                Err((code, msg)) => {
-                    eprintln!("  Attempt {}: Error {:?} - {}", attempt, code, msg);
-                }
-            }
+            let result = login_from(&app_state, attacker, &username, "wrong_password").await;
+            assert_eq!(
+                result.err().map(|(code, _)| code),
+                Some(StatusCode::UNAUTHORIZED),
+                "attempt {attempt} with a wrong password must be denied"
+            );
         }
 
-        // Verify that Client A is now throttled
-        eprintln!("\nPhase 2: Verify Client A is now throttled (its own counter exceeded)");
-        let request = LoginRequest {
-            username: client_a_username.to_string(),
-            password: client_a_password.to_string(), // Even with CORRECT password
-        };
+        let attacker_login = login_from(&app_state, attacker, &username, password).await;
+        let victim_login = login_from(&app_state, victim, &username, password).await;
 
-        let result = handle_login(State(app_state.clone()), Json(request)).await;
+        // Clean up before asserting, so a failure leaves no user behind.
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .expect("clean up own user");
 
-        match result {
-            Err((StatusCode::UNAUTHORIZED, _)) => {
-                eprintln!("  Client A with correct password: DENIED (throttled, as expected)");
-            }
-            Ok(_) => {
-                panic!("Client A must be throttled after 11 failures, but the login succeeded");
-            }
-            Err((code, msg)) => {
-                panic!("Unexpected error for client A: {:?} - {}", code, msg);
-            }
-        }
-
-        // ─── Phase 3: Client B tries to login ──────────────────────────────────
-        // Client B has NOT made any failed attempts, but should they succeed?
-        // With a per-client throttle, YES. With a global throttle (the bug), NO.
-        eprintln!("\nPhase 3: Client B makes login attempt with CORRECT password");
-        eprintln!("Expected: SUCCESS (independent throttle per client)");
-
-        let request = LoginRequest {
-            username: client_b_username.to_string(),
-            password: client_b_password.to_string(), // CORRECT password
-        };
-
-        let result = handle_login(State(app_state.clone()), Json(request)).await;
-
-        // THIS ASSERTION DEMONSTRATES THE FIX (or the vulnerability, if it regresses).
-        match result {
-            Ok(response) => {
-                // This is the CORRECT behavior (per-client throttle)
-                eprintln!("\n✓ Client B SUCCEEDED with correct password");
-                eprintln!("  Token: {}", response.token);
-                eprintln!("  Username: {}", response.username);
-                eprintln!("\n✓ TEST PASSED: Throttle is per-client (SECURE)");
-            }
-            Err((StatusCode::UNAUTHORIZED, msg)) => {
-                // This is the BUG: Client B is blocked by a global throttle
-                eprintln!("\n✗ Client B DENIED with correct password!");
-                eprintln!("  Error: {}", msg);
-                eprintln!("\n✗ TEST FAILED (DEMONSTRATES VULNERABILITY):");
-                eprintln!("  - Attacker (Client A) made 11 failed attempts");
-                eprintln!("  - Legitimate user (Client B) has NO failed attempts");
-                eprintln!("  - Yet Client B is DENIED by the throttle");
-                eprintln!("  - This is a Denial-of-Service vulnerability");
-
-                panic!(
-                    "VULNERABILITY CONFIRMED: Client B (legitimate user) was denied due to a \
-                    shared throttle key. The login throttle must be keyed per client, not globally."
-                );
-            }
-            Err((code, msg)) => {
-                panic!("Unexpected error: {:?} - {}", code, msg);
-            }
-        }
-
-        // Clean up
-        cleanup_test_users(&pool).await;
+        assert_eq!(
+            attacker_login.err().map(|(code, _)| code),
+            Some(StatusCode::UNAUTHORIZED),
+            "the attacker must be throttled even with the correct password"
+        );
+        let victim_login = victim_login
+            .expect("a client from another address must not be locked out by the attacker");
+        assert_eq!(victim_login.username, username);
+        assert!(!victim_login.token.is_empty());
     }
 }

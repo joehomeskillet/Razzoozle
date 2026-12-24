@@ -1,6 +1,6 @@
 //! Tests for bulk user operations: bulk_activate, bulk_deactivate, bulk_delete.
 //! These tests require a live Postgres database (DATABASE_URL env var).
-//! Run with: `cargo test -- --include-ignored` (ignored tests only run with DATABASE_URL).
+//! Run with: `cargo test -- --ignored --test-threads=1` (DATABASE_URL set).
 
 #[cfg(test)]
 mod tests {
@@ -28,32 +28,34 @@ mod tests {
             .expect("DATABASE_URL must point to a reachable test database")
     }
 
-    /// Helper to clean up test fixtures after each test.
-    /// Deletes users created by bulk and deactivate-guarded specs.
-    async fn cleanup_test_users(pool: &sqlx::PgPool) {
-        let _ = sqlx::query(
-            "DELETE FROM users WHERE username LIKE 'test_bulk_%' \
-             OR username LIKE 'test_deactivate_g_spec_%'",
-        )
-        .execute(pool)
-        .await;
-        let _ = sqlx::query("DELETE FROM quizzes WHERE id LIKE 'test_bulk_q_%'")
-            .execute(pool)
-            .await;
+    /// Creates a user with a per-run unique name and returns its id.
+    async fn create_test_user(pool: &sqlx::PgPool, tag: &str, role: &str) -> i64 {
+        let username = format!("{tag}_{}", uuid::Uuid::new_v4());
+        create_user(pool, &username, "pass123", role)
+            .await
+            .expect("Failed to create test user")
     }
 
-    /// Temporarily deactivate non-test active admins so last-admin scenarios are
+    /// Deletes exactly the users this test created. IDs instead of name patterns:
+    /// `_` is a LIKE wildcard, so a pattern also hits foreign rows.
+    async fn cleanup_test_users(pool: &sqlx::PgPool, ids: &[i64]) {
+        sqlx::query("DELETE FROM users WHERE id = ANY($1)")
+            .bind(ids)
+            .execute(pool)
+            .await
+            .expect("clean up own users");
+    }
+
+    /// Temporarily deactivate all existing active admins so last-admin scenarios are
     /// deterministic against a shared DB that may already have a bootstrap admin.
+    /// Call this before creating the test's own admins.
     /// Returns the IDs that were deactivated so the caller can restore them.
-    async fn suspend_non_test_active_admins(pool: &sqlx::PgPool) -> Vec<i64> {
-        let others: Vec<(i64,)> = sqlx::query_as(
-            "SELECT id FROM users WHERE role = 'admin' AND active = true \
-             AND username NOT LIKE 'test_bulk_%' \
-             AND username NOT LIKE 'test_deactivate_g_spec_%'",
-        )
-        .fetch_all(pool)
-        .await
-        .expect("Failed to list non-test active admins");
+    async fn suspend_active_admins(pool: &sqlx::PgPool) -> Vec<i64> {
+        let others: Vec<(i64,)> =
+            sqlx::query_as("SELECT id FROM users WHERE role = 'admin' AND active = true")
+                .fetch_all(pool)
+                .await
+                .expect("Failed to list existing active admins");
 
         let mut ids = Vec::with_capacity(others.len());
         for (id,) in others {
@@ -90,24 +92,8 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_self_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin1 (requester)");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_self_isolate_a2",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin2");
+        let id1 = create_test_user(&pool, "test_bulk_deactivate_g2_self_isolate_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_bulk_deactivate_g2_self_isolate_a2", "admin").await;
 
         let result = bulk_deactivate(&pool, id1, vec![id1, id2])
             .await
@@ -142,7 +128,7 @@ mod tests {
         assert!(active1, "requester id1 must remain active after self skip");
         assert!(!active2, "id2 should be inactive after bulk deactivate");
 
-        cleanup_test_users(&pool).await;
+        cleanup_test_users(&pool, &[id1, id2]).await;
     }
 
     /// Skips the last remaining active admin target so bulk cannot zero out admins.
@@ -153,43 +139,14 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
-        let suspended = suspend_non_test_active_admins(&pool).await;
+        let suspended = suspend_active_admins(&pool).await;
 
         // Exactly three active admins in the system (after suspend). Requester is a
         // non-admin so self-skip does not apply and remaining_admins starts at 3.
-        let id1 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_last_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin1");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_last_isolate_a2",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin2");
-        let id3 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_last_isolate_a3",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin3");
-        let id4 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_last_isolate_req",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create requester (regular user)");
+        let id1 = create_test_user(&pool, "test_bulk_deactivate_g2_last_isolate_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_bulk_deactivate_g2_last_isolate_a2", "admin").await;
+        let id3 = create_test_user(&pool, "test_bulk_deactivate_g2_last_isolate_a3", "admin").await;
+        let id4 = create_test_user(&pool, "test_bulk_deactivate_g2_last_isolate_req", "user").await;
 
         let result = bulk_deactivate(&pool, id4, vec![id1, id2, id3])
             .await
@@ -231,7 +188,7 @@ mod tests {
         assert!(a3, "id3 (last admin) must remain active");
         assert!(a4, "requester id4 must remain active");
 
-        cleanup_test_users(&pool).await;
+        cleanup_test_users(&pool, &[id1, id2, id3, id4]).await;
         restore_active_admins(&pool, &suspended).await;
     }
 
@@ -243,40 +200,10 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_mix_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin1 (requester)");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_mix_isolate_a2",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin2");
-        let id3 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_mix_isolate_u3",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create regular user");
-        let id4 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_mix_isolate_u4",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create inactive user");
+        let id1 = create_test_user(&pool, "test_bulk_deactivate_g2_mix_isolate_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_bulk_deactivate_g2_mix_isolate_a2", "admin").await;
+        let id3 = create_test_user(&pool, "test_bulk_deactivate_g2_mix_isolate_u3", "user").await;
+        let id4 = create_test_user(&pool, "test_bulk_deactivate_g2_mix_isolate_u4", "user").await;
         set_user_active(&pool, id4, false)
             .await
             .expect("Failed to pre-deactivate id4");
@@ -319,7 +246,7 @@ mod tests {
         assert!(!a3, "id3 should be inactive after deactivate");
         assert!(!a4, "id4 should remain inactive (idempotent)");
 
-        cleanup_test_users(&pool).await;
+        cleanup_test_users(&pool, &[id1, id2, id3, id4]).await;
     }
 
     /// Duplicate IDs are normalized to a single succeeded entry.
@@ -330,24 +257,10 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_dedup_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin1 (requester)");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_dedup_isolate_a2",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin2");
+        let id1 =
+            create_test_user(&pool, "test_bulk_deactivate_g2_dedup_isolate_a1", "admin").await;
+        let id2 =
+            create_test_user(&pool, "test_bulk_deactivate_g2_dedup_isolate_a2", "admin").await;
 
         let result = bulk_deactivate(&pool, id1, vec![id2, id2, id2])
             .await
@@ -378,7 +291,7 @@ mod tests {
         let (_, active2) = fetch_id_active(&pool, id2).await;
         assert!(!active2, "id2 should be inactive after deduped deactivate");
 
-        cleanup_test_users(&pool).await;
+        cleanup_test_users(&pool, &[id1, id2]).await;
     }
 
     /// All missing IDs land in failed with not_found; no succeeded/skipped.
@@ -389,16 +302,8 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_nf_isolate_admin",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin (requester)");
+        let id1 =
+            create_test_user(&pool, "test_bulk_deactivate_g2_nf_isolate_admin", "admin").await;
 
         let result = bulk_deactivate(&pool, id1, vec![888888, 999999])
             .await
@@ -428,7 +333,7 @@ mod tests {
         let (_, active1) = fetch_id_active(&pool, id1).await;
         assert!(active1, "requester should remain active");
 
-        cleanup_test_users(&pool).await;
+        cleanup_test_users(&pool, &[id1]).await;
     }
 
     // ── Group 3: bulk_delete ────────────────────────────────────────────
@@ -447,25 +352,10 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
-        let suspended = suspend_non_test_active_admins(&pool).await;
+        let suspended = suspend_active_admins(&pool).await;
 
-        let id1 = create_user(
-            &pool,
-            "test_bulk_delete_g3_self_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin1 (requester)");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_delete_g3_self_isolate_a2",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin2");
+        let id1 = create_test_user(&pool, "test_bulk_delete_g3_self_isolate_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_bulk_delete_g3_self_isolate_a2", "admin").await;
 
         // Sole active admin must be id2 so last_admin fires on the work list.
         set_user_active(&pool, id1, false)
@@ -517,7 +407,7 @@ mod tests {
         assert!(!a1, "id1 stays inactive (setup for sole active admin)");
         assert!(a2, "id2 (last admin) must remain active");
 
-        cleanup_test_users(&pool).await;
+        cleanup_test_users(&pool, &[id1, id2]).await;
         restore_active_admins(&pool, &suspended).await;
     }
 
@@ -529,40 +419,10 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_delete_g3_reg_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin1 (requester)");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_delete_g3_reg_isolate_a2",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin2");
-        let id3 = create_user(
-            &pool,
-            "test_bulk_delete_g3_reg_isolate_a3",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin3");
-        let id4 = create_user(
-            &pool,
-            "test_bulk_delete_g3_reg_isolate_u4",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create regular user");
+        let id1 = create_test_user(&pool, "test_bulk_delete_g3_reg_isolate_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_bulk_delete_g3_reg_isolate_a2", "admin").await;
+        let id3 = create_test_user(&pool, "test_bulk_delete_g3_reg_isolate_a3", "admin").await;
+        let id4 = create_test_user(&pool, "test_bulk_delete_g3_reg_isolate_u4", "user").await;
 
         let result = bulk_delete(&pool, id1, vec![id4])
             .await
@@ -615,7 +475,7 @@ mod tests {
         assert_eq!(count2, 1, "admin id2 should still exist");
         assert_eq!(count3, 1, "admin id3 should still exist");
 
-        cleanup_test_users(&pool).await;
+        cleanup_test_users(&pool, &[id1, id2, id3, id4]).await;
     }
 
     /// Deleting a user cascade-deletes their sessions via FK ON DELETE CASCADE.
@@ -626,24 +486,8 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_delete_g3_sess_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin (requester)");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_delete_g3_sess_isolate_u2",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create regular user");
+        let id1 = create_test_user(&pool, "test_bulk_delete_g3_sess_isolate_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_bulk_delete_g3_sess_isolate_u2", "user").await;
 
         sqlx::query(
             "INSERT INTO sessions (user_id, token_hash, created_at, expires_at) \
@@ -718,7 +562,7 @@ mod tests {
             "sessions for id2 should cascade-delete (FK ON DELETE CASCADE)"
         );
 
-        cleanup_test_users(&pool).await;
+        cleanup_test_users(&pool, &[id1, id2]).await;
     }
 
     // ── Group 4: bulk_activate ──────────────────────────────────────────
@@ -731,32 +575,9 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_activate_g4_idem_isolate_u1",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create user1");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_activate_g4_idem_isolate_u2",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create user2");
-        let id3 = create_user(
-            &pool,
-            "test_bulk_activate_g4_idem_isolate_u3",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create user3");
+        let id1 = create_test_user(&pool, "test_bulk_activate_g4_idem_isolate_u1", "user").await;
+        let id2 = create_test_user(&pool, "test_bulk_activate_g4_idem_isolate_u2", "user").await;
+        let id3 = create_test_user(&pool, "test_bulk_activate_g4_idem_isolate_u3", "user").await;
 
         set_user_active(&pool, id3, false)
             .await
@@ -790,7 +611,7 @@ mod tests {
         assert!(a2, "id2 should be active");
         assert!(a3, "id3 should be active after bulk_activate");
 
-        cleanup_test_users(&pool).await;
+        cleanup_test_users(&pool, &[id1, id2, id3]).await;
     }
 
     /// Missing IDs land in failed with not_found; existing IDs succeed.
@@ -801,16 +622,7 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_activate_g4_nf_isolate_u1",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create user1");
+        let id1 = create_test_user(&pool, "test_bulk_activate_g4_nf_isolate_u1", "user").await;
 
         let result = bulk_activate(&pool, vec![id1, 999999])
             .await
@@ -839,7 +651,7 @@ mod tests {
         let (_, a1) = fetch_id_active(&pool, id1).await;
         assert!(a1, "id1 should remain active");
 
-        cleanup_test_users(&pool).await;
+        cleanup_test_users(&pool, &[id1]).await;
     }
 
     // ── Spec-Required: deactivate_user_guarded ───────────────────────────
@@ -852,15 +664,10 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
-        let suspended = suspend_non_test_active_admins(&pool).await;
+        let suspended = suspend_active_admins(&pool).await;
 
-        let id1 = create_user(&pool, "test_deactivate_g_spec_last_a1", "pass123", "admin")
-            .await
-            .expect("Failed to create admin1");
-        let id2 = create_user(&pool, "test_deactivate_g_spec_last_a2", "pass123", "admin")
-            .await
-            .expect("Failed to create admin2");
+        let id1 = create_test_user(&pool, "test_deactivate_g_spec_last_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_deactivate_g_spec_last_a2", "admin").await;
 
         let outcome1 = deactivate_user_guarded(&pool, id1)
             .await
@@ -883,7 +690,7 @@ mod tests {
         let (_, a2) = fetch_id_active(&pool, id2).await;
         assert!(a2, "id2 must remain active after LastActiveAdmin");
 
-        cleanup_test_users(&pool).await;
+        cleanup_test_users(&pool, &[id1, id2]).await;
         restore_active_admins(&pool, &suspended).await;
     }
 
@@ -895,18 +702,11 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
-        let suspended = suspend_non_test_active_admins(&pool).await;
+        let suspended = suspend_active_admins(&pool).await;
 
-        let id1 = create_user(&pool, "test_deactivate_g_spec_multi_a1", "pass123", "admin")
-            .await
-            .expect("Failed to create admin1");
-        let id2 = create_user(&pool, "test_deactivate_g_spec_multi_a2", "pass123", "admin")
-            .await
-            .expect("Failed to create admin2");
-        let id3 = create_user(&pool, "test_deactivate_g_spec_multi_a3", "pass123", "admin")
-            .await
-            .expect("Failed to create admin3");
+        let id1 = create_test_user(&pool, "test_deactivate_g_spec_multi_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_deactivate_g_spec_multi_a2", "admin").await;
+        let id3 = create_test_user(&pool, "test_deactivate_g_spec_multi_a3", "admin").await;
 
         let outcome = deactivate_user_guarded(&pool, id1)
             .await
@@ -924,7 +724,7 @@ mod tests {
         assert!(a2, "id2 should remain active");
         assert!(a3, "id3 should remain active");
 
-        cleanup_test_users(&pool).await;
+        cleanup_test_users(&pool, &[id1, id2, id3]).await;
         restore_active_admins(&pool, &suspended).await;
     }
 
@@ -936,15 +736,10 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
-        let suspended = suspend_non_test_active_admins(&pool).await;
+        let suspended = suspend_active_admins(&pool).await;
 
-        let _id1 = create_user(&pool, "test_deactivate_g_spec_idem_a1", "pass123", "admin")
-            .await
-            .expect("Failed to create active admin");
-        let id2 = create_user(&pool, "test_deactivate_g_spec_idem_u2", "pass123", "user")
-            .await
-            .expect("Failed to create user");
+        let id1 = create_test_user(&pool, "test_deactivate_g_spec_idem_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_deactivate_g_spec_idem_u2", "user").await;
         set_user_active(&pool, id2, false)
             .await
             .expect("Failed to pre-deactivate id2");
@@ -961,7 +756,7 @@ mod tests {
         let (_, a2) = fetch_id_active(&pool, id2).await;
         assert!(!a2, "id2 should remain inactive");
 
-        cleanup_test_users(&pool).await;
+        cleanup_test_users(&pool, &[id1, id2]).await;
         restore_active_admins(&pool, &suspended).await;
     }
 
@@ -973,8 +768,6 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
-
         let outcome = deactivate_user_guarded(&pool, 999999)
             .await
             .expect("deactivate_user_guarded should not SQL-error for missing id");
@@ -983,8 +776,6 @@ mod tests {
             DeactivateUserOutcome::NotFound,
             "missing id must return NotFound"
         );
-
-        cleanup_test_users(&pool).await;
     }
 
     // ── Spec-Required: quiz owner SET NULL on bulk_delete ─────────────────
@@ -997,26 +788,10 @@ mod tests {
 
         let _lock = lock_db_isolation().await;
 
-        cleanup_test_users(&pool).await;
+        let id1 = create_test_user(&pool, "test_bulk_delete_g3_qown_isolate_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_bulk_delete_g3_qown_isolate_u2", "user").await;
 
-        let id1 = create_user(
-            &pool,
-            "test_bulk_delete_g3_qown_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin requester");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_delete_g3_qown_isolate_u2",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create quiz owner user");
-
-        let quiz_id = format!("test_bulk_q_{}", id2);
+        let quiz_id = format!("test_bulk_q_{}", uuid::Uuid::new_v4());
         sqlx::query(
             "INSERT INTO quizzes (id, subject, questions, owner_id) \
              VALUES ($1, $2, '[]'::jsonb, $3)",
@@ -1077,6 +852,11 @@ mod tests {
             "quiz owner_id should be NULL after bulk_delete (ON DELETE SET NULL)"
         );
 
-        cleanup_test_users(&pool).await;
+        sqlx::query("DELETE FROM quizzes WHERE id = $1")
+            .bind(&quiz_id)
+            .execute(&pool)
+            .await
+            .expect("clean up own quiz");
+        cleanup_test_users(&pool, &[id1, id2]).await;
     }
 }

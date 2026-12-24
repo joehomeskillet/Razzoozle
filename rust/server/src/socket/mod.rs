@@ -146,13 +146,6 @@ mod tests {
             .expect("DATABASE_URL must point to a reachable test database")
     }
 
-    /// Helper: cleanup test data
-    async fn cleanup_test_users(pool: &sqlx::PgPool) {
-        let _ = sqlx::query("DELETE FROM users WHERE username LIKE 'test_socket_revoked_%'")
-            .execute(pool)
-            .await;
-    }
-
     /// Regression test for #712–#714: a session revoked in the database must be
     /// rejected on an already open socket connection. require_user() caches the
     /// user, but only for USER_CACHE_TTL_SECS (0 in tests), then checks the DB again.
@@ -161,13 +154,11 @@ mod tests {
     async fn session_revoked_on_open_socket_connection_is_rejected() {
         let pool = get_test_pool().await;
 
-        cleanup_test_users(&pool).await;
-
         // Step 1: Create a user
-        let user_id =
-            crate::db::users::create_user(&pool, "test_socket_revoked_user", "pass123", "user")
-                .await
-                .expect("Failed to create test user");
+        let username = format!("test_socket_revoked_{}", uuid::Uuid::new_v4());
+        let user_id = crate::db::users::create_user(&pool, &username, "pass123", "user")
+            .await
+            .expect("Failed to create test user");
 
         // Step 2: Mint a session token
         let session_token = crate::db::users::mint_session(&pool, user_id, 7)
@@ -233,6 +224,10 @@ mod tests {
             "require_user() must reject the revoked session once the cache TTL has expired",
         );
 
-        cleanup_test_users(&pool).await;
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .expect("clean up own user");
     }
 }

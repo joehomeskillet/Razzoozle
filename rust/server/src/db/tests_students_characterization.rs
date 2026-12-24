@@ -11,8 +11,9 @@
 //! accident. Each such case is called out with a comment.
 //!
 //! Requires a live Postgres database (`DATABASE_URL`). Ignored by default so
-//! `cargo test` / `rust/gate.sh` stay green without a DB.
+//! `cargo test` stays green without a DB; `rust/gate.sh` runs them.
 //! Run with: `cargo test -- --ignored --test-threads=1` (DATABASE_URL set).
+//! Such a run fails if the database is missing or unreachable.
 
 #[cfg(test)]
 mod tests {
@@ -26,60 +27,44 @@ mod tests {
         DB_ISOLATION_LOCK.lock().await
     }
 
-    async fn get_test_pool() -> Option<sqlx::PgPool> {
-        let db_url = std::env::var("DATABASE_URL").ok()?;
+    /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
+    /// A missing or unreachable database must fail instead of passing unasserted.
+    async fn get_test_pool() -> sqlx::PgPool {
+        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
         PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .ok()
+            .expect("DATABASE_URL must point to a reachable test database")
     }
 
-    async fn cleanup(pool: &sqlx::PgPool, tag: &str) {
-        let pat = format!("{tag}%");
-        let _ = sqlx::query(
+    /// Deletes exactly the rows owned by the users this test created. IDs instead of
+    /// name patterns: `_` is a LIKE wildcard, so a pattern also hits foreign rows.
+    async fn cleanup(pool: &sqlx::PgPool, owner_ids: &[i64]) {
+        for sql in [
             "DELETE FROM students_audit WHERE student_id IN \
-             (SELECT id FROM students WHERE display_name LIKE $1 OR first_name LIKE $1)",
-        )
-        .bind(&pat)
-        .execute(pool)
-        .await;
-        let _ =
-            sqlx::query("DELETE FROM students WHERE display_name LIKE $1 OR first_name LIKE $1")
-                .bind(&pat)
+             (SELECT id FROM students WHERE owner_id = ANY($1))",
+            "DELETE FROM students WHERE owner_id = ANY($1)",
+            "DELETE FROM classes WHERE owner_id = ANY($1)",
+            "DELETE FROM users WHERE id = ANY($1)",
+        ] {
+            sqlx::query(sql)
+                .bind(owner_ids)
                 .execute(pool)
-                .await;
-        let _ = sqlx::query("DELETE FROM classes WHERE name LIKE $1")
-            .bind(&pat)
-            .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM users WHERE username LIKE $1")
-            .bind(&pat)
-            .execute(pool)
-            .await;
+                .await
+                .expect("clean up own fixtures");
+        }
     }
 
-    /// Pool + Option<pool> + a fresh owner user, prefixed by `tag`. None if no DATABASE_URL.
-    async fn ready(tag: &str) -> Option<(sqlx::PgPool, Option<sqlx::PgPool>, i64)> {
-        let pool = get_test_pool().await?;
-        cleanup(&pool, tag).await;
+    /// Pool + Option<pool> + a fresh owner user with a per-run unique name.
+    async fn ready(tag: &str) -> (sqlx::PgPool, Option<sqlx::PgPool>, i64) {
+        let pool = get_test_pool().await;
         let opt = Some(pool.clone());
-        let owner = create_user(&pool, &format!("{tag}_owner"), "pass123", "user")
+        let username = format!("{tag}_owner_{}", uuid::Uuid::new_v4());
+        let owner = create_user(&pool, &username, "pass123", "user")
             .await
             .expect("create_user");
-        Some((pool, opt, owner))
-    }
-
-    macro_rules! ready_or_skip {
-        ($tag:expr) => {
-            match ready($tag).await {
-                Some(v) => v,
-                None => {
-                    eprintln!("Skipping: DATABASE_URL not set");
-                    return;
-                }
-            }
-        };
+        (pool, opt, owner)
     }
 
     async fn count_membership(pool: &sqlx::PgPool, student_id: i64, class_id: i64) -> i64 {
@@ -103,7 +88,7 @@ mod tests {
     #[ignore]
     async fn test_add_student_invalid_class_id_leaks_raw_db_error() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_addstudent");
+        let (pool, opt, owner) = ready("test_cc_addstudent").await;
 
         let err = add_student(&opt, 9_999_999_999, "test_cc_addstudent_s1", owner)
             .await
@@ -113,7 +98,7 @@ mod tests {
             "expected a raw FK-violation message, got: {err}"
         );
 
-        cleanup(&pool, "test_cc_addstudent").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     /// `get_students` has no `active` filter: deactivated students are still
@@ -122,7 +107,7 @@ mod tests {
     #[ignore]
     async fn test_get_students_includes_inactive_students() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_getstudents");
+        let (pool, opt, owner) = ready("test_cc_getstudents").await;
         let class_id = create_class(&opt, "test_cc_getstudents_class", owner)
             .await
             .unwrap();
@@ -141,7 +126,7 @@ mod tests {
             "inactive student must still appear in get_students, got {rows:?}"
         );
 
-        cleanup(&pool, "test_cc_getstudents").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     /// `students_for_class` orders by display_name ascending, independent of
@@ -150,7 +135,7 @@ mod tests {
     #[ignore]
     async fn test_students_for_class_orders_alphabetically() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_sfc");
+        let (pool, opt, owner) = ready("test_cc_sfc").await;
         let class_id = create_class(&opt, "test_cc_sfc_class", owner)
             .await
             .unwrap();
@@ -165,7 +150,7 @@ mod tests {
         let names: Vec<&str> = rows.iter().map(|r| r.display_name.as_str()).collect();
         assert_eq!(names, vec!["test_cc_sfc_alpha", "test_cc_sfc_zeta"]);
 
-        cleanup(&pool, "test_cc_sfc").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     // ── remove_student ───────────────────────────────────────────────────────
@@ -176,7 +161,7 @@ mod tests {
     #[ignore]
     async fn test_remove_student_missing_id_is_ok_zero() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_rmstudent");
+        let (pool, opt, owner) = ready("test_cc_rmstudent").await;
 
         assert_eq!(
             remove_student(&opt, 9_999_999_999, Some(owner))
@@ -186,7 +171,7 @@ mod tests {
         );
         assert_eq!(remove_student(&opt, 9_999_999_999, None).await.unwrap(), 0);
 
-        cleanup(&pool, "test_cc_rmstudent").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     // ── update_student ───────────────────────────────────────────────────────
@@ -202,7 +187,7 @@ mod tests {
     #[ignore]
     async fn test_update_student_first_name_only_preserves_last_name() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_updstudent");
+        let (pool, opt, owner) = ready("test_cc_updstudent").await;
         let student_id = create_student(
             &opt,
             "test_cc_updstudent_First",
@@ -251,7 +236,7 @@ mod tests {
             "display_name is recomputed from the FINAL first+last name, not left stale"
         );
 
-        cleanup(&pool, "test_cc_updstudent").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     /// `birthdate = None` means "unchanged" (COALESCE keeps the stored value);
@@ -260,7 +245,7 @@ mod tests {
     #[ignore]
     async fn test_update_student_birthdate_preserved_and_wrong_owner_noop() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_updbday");
+        let (pool, opt, owner) = ready("test_cc_updbday").await;
         let bday = chrono::NaiveDate::from_ymd_opt(2015, 6, 1).unwrap();
         let student_id = create_student(
             &opt,
@@ -335,7 +320,7 @@ mod tests {
             "rejected update must not write an audit row"
         );
 
-        cleanup(&pool, "test_cc_updbday").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     // ── move_student_to_class / remove_student_from_class ──────────────────
@@ -348,7 +333,7 @@ mod tests {
     #[ignore]
     async fn test_move_student_to_class_idempotent_and_owner_checked() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_movestudent");
+        let (pool, opt, owner) = ready("test_cc_movestudent").await;
         let class_id = create_class(&opt, "test_cc_movestudent_class", owner)
             .await
             .unwrap();
@@ -383,7 +368,7 @@ mod tests {
             .expect_err("non-owner target class must Err");
         assert_eq!(err, "class not found or not owned");
 
-        cleanup(&pool, "test_cc_movestudent").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     /// FIXED (#819, was FRAGWÜRDIG): since migration 022 dropped the
@@ -398,7 +383,7 @@ mod tests {
     #[ignore]
     async fn test_remove_student_from_class_no_longer_orphan_deletes() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_rmfromclass");
+        let (pool, opt, owner) = ready("test_cc_rmfromclass").await;
         let class_id = create_class(&opt, "test_cc_rmfromclass_class", owner)
             .await
             .unwrap();
@@ -433,7 +418,7 @@ mod tests {
             "the now-classless student row is left behind, not garbage-collected"
         );
 
-        cleanup(&pool, "test_cc_rmfromclass").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     // ── get_student_classes / list_all_students / can_manage_student ───────
@@ -444,7 +429,7 @@ mod tests {
     #[ignore]
     async fn test_get_student_classes_scoped_silently_and_ordered() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_studclasses");
+        let (pool, opt, owner) = ready("test_cc_studclasses").await;
         let c1 = create_class(&opt, "test_cc_studclasses_c1", owner)
             .await
             .unwrap();
@@ -486,7 +471,7 @@ mod tests {
             "wrong owner silently sees no classes, not an Err"
         );
 
-        cleanup(&pool, "test_cc_studclasses").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     /// A student in two classes is listed exactly once (DISTINCT), with both
@@ -495,7 +480,7 @@ mod tests {
     #[ignore]
     async fn test_list_all_students_dedupes_multi_class_membership() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_listall");
+        let (pool, opt, owner) = ready("test_cc_listall").await;
         let c1 = create_class(&opt, "test_cc_listall_c1", owner)
             .await
             .unwrap();
@@ -527,7 +512,7 @@ mod tests {
         );
         assert_eq!(matches[0]["classes"].as_array().unwrap().len(), 2);
 
-        cleanup(&pool, "test_cc_listall").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     /// Admin (me=None) can manage anyone; a non-owning stranger cannot; the
@@ -536,7 +521,7 @@ mod tests {
     #[ignore]
     async fn test_can_manage_student_admin_owner_and_stranger() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_canmanage");
+        let (pool, opt, owner) = ready("test_cc_canmanage").await;
         let student_id = create_student(
             &opt,
             "test_cc_canmanage_s1",
@@ -558,7 +543,7 @@ mod tests {
             .await
             .unwrap());
 
-        cleanup(&pool, "test_cc_canmanage").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     // ── create_student ───────────────────────────────────────────────────────
@@ -569,20 +554,22 @@ mod tests {
     #[ignore]
     async fn test_create_student_partial_class_ownership_aborts_entirely() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_createstud_partial");
+        let (pool, opt, owner) = ready("test_cc_createstud_partial").await;
         let mine = create_class(&opt, "test_cc_createstud_partial_mine", owner)
             .await
             .unwrap();
-        let other_owner = create_user(&pool, "test_cc_createstud_partial_other", "pass123", "user")
+        let other_username = format!("test_cc_createstud_partial_other_{}", uuid::Uuid::new_v4());
+        let other_owner = create_user(&pool, &other_username, "pass123", "user")
             .await
             .unwrap();
         let not_mine = create_class(&opt, "test_cc_createstud_partial_notmine", other_owner)
             .await
             .unwrap();
 
+        let first_name = format!("test_cc_createstud_partial_s1_{owner}");
         let err = create_student(
             &opt,
-            "test_cc_createstud_partial_s1",
+            &first_name,
             "",
             &[mine, not_mine],
             owner,
@@ -594,19 +581,19 @@ mod tests {
         .expect_err("one unowned class id must fail the whole call");
         assert_eq!(err, "permission denied for one or more classes");
 
-        let n: i64 = sqlx::query_as::<_, (i64,)>(
-            "SELECT COUNT(*) FROM students WHERE display_name = 'test_cc_createstud_partial_s1'",
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap()
-        .0;
+        let n: i64 =
+            sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM students WHERE display_name = $1")
+                .bind(&first_name)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+                .0;
         assert_eq!(
             n, 0,
             "no orphan student row must be left behind by the aborted call"
         );
 
-        cleanup(&pool, "test_cc_createstud_partial").await;
+        cleanup(&pool, &[owner, other_owner]).await;
     }
 
     /// Empty last_name -> display_name is just the trimmed first name and the
@@ -616,7 +603,7 @@ mod tests {
     #[ignore]
     async fn test_create_student_empty_last_name_and_no_classes() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_createstud_empty");
+        let (pool, opt, owner) = ready("test_cc_createstud_empty").await;
         let student_id = create_student(
             &opt,
             "test_cc_createstud_empty_X",
@@ -652,7 +639,7 @@ mod tests {
         .0;
         assert_eq!(memberships, 0);
 
-        cleanup(&pool, "test_cc_createstud_empty").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     // ── get_class_pins / class_get_student_pin / class_set_student_pin ─────
@@ -664,7 +651,7 @@ mod tests {
     #[ignore]
     async fn test_get_class_pins_coalesces_null_and_owner_scoped() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_classpins");
+        let (pool, opt, owner) = ready("test_cc_classpins").await;
         let class_id = create_class(&opt, "test_cc_classpins_class", owner)
             .await
             .unwrap();
@@ -685,7 +672,7 @@ mod tests {
             "wrong owner gets an empty list, not an Err"
         );
 
-        cleanup(&pool, "test_cc_classpins").await;
+        cleanup(&pool, &[owner]).await;
     }
 
     /// FRAGWÜRDIG asymmetry: on a permission failure, `class_get_student_pin`
@@ -695,7 +682,7 @@ mod tests {
     #[ignore]
     async fn test_class_pin_get_set_permission_asymmetry() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_pinasym");
+        let (pool, opt, owner) = ready("test_cc_pinasym").await;
         let student_id = create_student(
             &opt,
             "test_cc_pinasym_s1",
@@ -723,6 +710,6 @@ mod tests {
             "no-permission set is a silent Ok(0), unlike the get path"
         );
 
-        cleanup(&pool, "test_cc_pinasym").await;
+        cleanup(&pool, &[owner]).await;
     }
 }
