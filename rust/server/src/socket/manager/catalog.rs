@@ -116,7 +116,7 @@ fn register_catalog_add(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 // Extract and validate question
-                let question = match payload.get("question") {
+                let mut question = match payload.get("question") {
                     Some(q) => q.clone(),
                     None => {
                         socket
@@ -126,7 +126,7 @@ fn register_catalog_add(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                if let Err(e) = validation::validate_question(&question) {
+                if let Err(e) = validation::validate_and_normalize_question(&mut question) {
                     socket.emit(constants::catalog::ERROR, e).ok();
                     return;
                 }
@@ -224,7 +224,7 @@ fn register_catalog_update(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 // Extract and validate question
-                let question = match payload.get("question") {
+                let mut question = match payload.get("question") {
                     Some(q) => q.clone(),
                     None => {
                         socket
@@ -234,7 +234,7 @@ fn register_catalog_update(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                if let Err(e) = validation::validate_question(&question) {
+                if let Err(e) = validation::validate_and_normalize_question(&mut question) {
                     socket.emit(constants::catalog::ERROR, e).ok();
                     return;
                 }

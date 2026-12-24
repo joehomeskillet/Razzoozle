@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { questionValidator, quizzValidator } from "./quizz"
+import { questionReadValidator, questionValidator, quizzReadValidator, quizzValidator } from "./quizz"
 
 interface QuestionFixtureCase {
   name: string
@@ -171,6 +171,56 @@ describe("questionValidator & quizzValidator - field paths", () => {
         expectedPath: ["correctOrder", 1],
         expectedMessage: "errors:quizz.sequencingOrderInvalid",
       },
+      {
+        input: {
+          question: "Wortarten",
+          type: "wortarten",
+          sentence: "Der Hund",
+          tokens: ["Der", "Hund"],
+          posSet: ["Artikel", "Nomen"],
+          cooldown: 5,
+          time: 20,
+        },
+        expectedPath: ["solutions"],
+        expectedMessage: "errors:quizz.wortartenSolutionsLength",
+      },
+      {
+        input: {
+          question: "Pick two",
+          type: "multiple-select",
+          answers: ["a", "b", "c"],
+          solutions: [0, 0],
+          cooldown: 5,
+          time: 20,
+        },
+        expectedPath: ["solutions"],
+        expectedMessage: "errors:quizz.solutionsMin2",
+      },
+      {
+        input: {
+          question: "Type",
+          type: "type-answer",
+          acceptedAnswers: ["Bern"],
+          matchMode: 42,
+          cooldown: 5,
+          time: 20,
+        },
+        expectedPath: ["matchMode"],
+        expectedMessage: "errors:quizz.invalidMatchMode",
+      },
+      {
+        input: {
+          question: "Choice",
+          type: "choice",
+          media: null,
+          answers: ["A", "B"],
+          solutions: [0],
+          cooldown: 5,
+          time: 20,
+        },
+        expectedPath: ["media"],
+        expectedMessage: "errors:quizz.invalidPayload",
+      },
     ]
 
     for (const c of cases) {
@@ -203,6 +253,51 @@ describe("questionValidator & quizzValidator - field paths", () => {
       expect(res.error.issues[0]?.message).toBe("errors:quizz.themeIdTooLong")
       expect(res.error.issues[0]?.path).toEqual(["themeId"])
     }
+  })
+
+  it("loads saved legacy drop-pin without media.type via read validator while keeping write strict", () => {
+    const legacyQuiz = {
+      subject: "Legacy Drop-Pin",
+      questions: [
+        {
+          question: "Where is Bern?",
+          type: "drop-pin",
+          media: { url: "/media/ch-map.png" },
+          hotspots: [{ x: 0.2, y: 0.3, w: 0.1, h: 0.1 }],
+          cooldown: 5,
+          time: 20,
+        },
+      ],
+    }
+
+    expect(quizzReadValidator.safeParse(legacyQuiz).success).toBe(true)
+    const writeRes = quizzValidator.safeParse(legacyQuiz)
+    expect(writeRes.success).toBe(false)
+    if (!writeRes.success) {
+      expect(writeRes.error.issues[0]?.message).toBe(
+        "errors:quizz.dropPinMediaRequired",
+      )
+    }
+
+    expect(
+      questionReadValidator.safeParse({
+        question: "Legacy Math",
+        type: "mathematik",
+        cooldown: 5,
+        time: 20,
+      }).success,
+    ).toBe(true)
+    expect(
+      questionReadValidator.safeParse({
+        question: "Legacy Wortarten",
+        type: "wortarten",
+        sentence: "Der Hund",
+        tokens: ["Der", "Hund"],
+        posSet: ["Artikel", "Nomen"],
+        cooldown: 5,
+        time: 20,
+      }).success,
+    ).toBe(true)
   })
 })
 

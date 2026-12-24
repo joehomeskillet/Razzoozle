@@ -47,7 +47,7 @@ pub async fn handle_submit(
     };
 
     let submitted_by = req.submitted_by.trim().to_string();
-    let question = req.question;
+    let mut question = req.question;
     let q_text = question
         .get("question")
         .and_then(|v| v.as_str())
@@ -68,7 +68,7 @@ pub async fn handle_submit(
         return Err((StatusCode::BAD_REQUEST, "Invalid submission".to_string()));
     }
 
-    if let Err(_key) = validation::validate_question(&question) {
+    if let Err(_key) = validation::validate_and_normalize_question(&mut question) {
         return Err((StatusCode::BAD_REQUEST, "Invalid question".to_string()));
     }
 

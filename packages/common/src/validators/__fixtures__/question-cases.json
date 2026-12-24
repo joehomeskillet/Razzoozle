@@ -701,5 +701,71 @@
       "cooldown": 5,
       "time": 20
     }
+  },
+  {
+    "name": "wortarten missing solutions rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.wortartenSolutionsLength",
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund",
+      "tokens": ["Der", "Hund"],
+      "posSet": ["Artikel", "Nomen"],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "type-answer BOM whitespace acceptedAnswer rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.acceptedAnswerEmpty",
+    "question": {
+      "question": "Capital of Switzerland?",
+      "type": "type-answer",
+      "acceptedAnswers": ["\uFEFF"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "matchMode non-string rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidMatchMode",
+    "question": {
+      "question": "Capital of Switzerland?",
+      "type": "type-answer",
+      "acceptedAnswers": ["Bern"],
+      "matchMode": 42,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "media null rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidPayload",
+    "question": {
+      "question": "2+2?",
+      "type": "choice",
+      "media": null,
+      "answers": ["3", "4"],
+      "solutions": [1],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "multiple-select duplicate solutions rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.solutionsMin2",
+    "question": {
+      "question": "Pick two",
+      "type": "multiple-select",
+      "answers": ["a", "b", "c"],
+      "solutions": [0, 0],
+      "cooldown": 5,
+      "time": 20
+    }
   }
 ]

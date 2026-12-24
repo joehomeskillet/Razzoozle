@@ -49,21 +49,6 @@ fn normalize_filename(s: &str) -> String {
     format!("{}-{}", slug, short_id)
 }
 
-/// Validate each question in a questions array with full `validate_question` parity.
-/// Emits the specific i18n key from the first failing question.
-fn validate_questions(questions_json: &serde_json::Value) -> Result<(), &'static str> {
-    let arr = questions_json
-        .as_array()
-        .ok_or("errors:quizz.invalidPayload")?;
-    if arr.is_empty() {
-        return Err("errors:quizz.noQuestions");
-    }
-    for q in arr {
-        validation::validate_question(q)?;
-    }
-    Ok(())
-}
-
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     register_get(socket, ctx.clone());
     register_save(socket, ctx.clone());
@@ -148,10 +133,10 @@ fn register_save(socket: &SocketRef, ctx: HandlerCtx) {
 
                 match (subject, questions) {
                     (Some(subj), Some(qs)) if !subj.is_empty() && !qs.is_empty() => {
-                        let questions_json = payload.get("questions").cloned().unwrap_or(serde_json::json!([]));
+                        let mut questions_json = payload.get("questions").cloned().unwrap_or(serde_json::json!([]));
 
-                        // Validate each question with full questionValidator
-                        if let Err(e) = validate_questions(&questions_json) {
+                        // Validate and normalize each question (e.g. scalar solutions → [n])
+                        if let Err(e) = validation::validate_questions(&mut questions_json) {
                             socket.emit(constants::quizz::ERROR, e).ok();
                             return;
                         }
@@ -255,13 +240,13 @@ fn register_update(socket: &SocketRef, ctx: HandlerCtx) {
                     (Some(quiz_id), Some(subj), Some(qs))
                         if !quiz_id.is_empty() && !subj.is_empty() && !qs.is_empty() =>
                     {
-                        let questions_json = payload
+                        let mut questions_json = payload
                             .get("questions")
                             .cloned()
                             .unwrap_or(serde_json::json!([]));
 
-                        // Validate questions against full questionValidator
-                        if let Err(e) = validate_questions(&questions_json) {
+                        // Validate and normalize questions before persisting
+                        if let Err(e) = validation::validate_questions(&mut questions_json) {
                             socket.emit(constants::quizz::ERROR, e).ok();
                             return;
                         }
@@ -422,9 +407,9 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
                         }
 
                         // Re-validate the source questions before duplicating
-                        let questions_json =
+                        let mut questions_json =
                             serde_json::to_value(&quiz.questions).unwrap_or(serde_json::json!([]));
-                        if validate_questions(&questions_json).is_err() {
+                        if validation::validate_questions(&mut questions_json).is_err() {
                             socket
                                 .emit(constants::quizz::ERROR, "errors:quizz.failedToSave")
                                 .ok();

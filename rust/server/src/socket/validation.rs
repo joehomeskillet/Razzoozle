@@ -8,6 +8,77 @@ use razzoozle_protocol::quizz::{Question, QuestionType};
 use serde_json::Value;
 use std::collections::HashSet;
 
+fn is_js_whitespace(c: char) -> bool {
+    // ECMAScript String.prototype.trim(): WhiteSpace + LineTerminator
+    // (includes U+FEFF BOM/ZWNBSP, which Rust's char::is_whitespace omits).
+    matches!(
+        c,
+        '\u{0009}'..='\u{000D}'
+            | '\u{0020}'
+            | '\u{00A0}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{200A}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{202F}'
+            | '\u{205F}'
+            | '\u{3000}'
+            | '\u{FEFF}'
+    )
+}
+
+fn is_blank(s: &str) -> bool {
+    s.chars().all(is_js_whitespace)
+}
+
+fn check_null_fields(obj: &serde_json::Map<String, Value>) -> Result<(), &'static str> {
+    const OPTIONAL_FIELDS: &[&str] = &[
+        "type",
+        "media",
+        "answers",
+        "solutions",
+        "min",
+        "max",
+        "correct",
+        "step",
+        "unit",
+        "chunks",
+        "practice",
+        "bonus",
+        "submittedBy",
+        "acceptedAnswers",
+        "tolerance",
+        "decimals",
+        "sentence",
+        "tokens",
+        "posSet",
+        "disabledTokens",
+        "items",
+        "correctOrder",
+        "segments",
+        "slots",
+        "leftItems",
+        "hotspots",
+    ];
+    if matches!(obj.get("matchMode"), Some(Value::Null)) {
+        return Err("errors:quizz.invalidMatchMode");
+    }
+    for key in OPTIONAL_FIELDS {
+        if matches!(obj.get(*key), Some(Value::Null)) {
+            return Err("errors:quizz.invalidPayload");
+        }
+    }
+    if let Some(Value::Object(media)) = obj.get("media") {
+        if matches!(media.get("type"), Some(Value::Null)) {
+            return Err("errors:quizz.invalidMediaType");
+        }
+        if matches!(media.get("url"), Some(Value::Null)) {
+            return Err("errors:quizz.invalidMediaUrl");
+        }
+    }
+    Ok(())
+}
+
 fn is_out_of_i32_range(v: &Value) -> bool {
     if let Some(n) = v.as_i64() {
         return n < i32::MIN as i64 || n > i32::MAX as i64;
@@ -25,6 +96,27 @@ fn classify_serde_failure(normalized: &Value) -> &'static str {
     let Some(obj) = normalized.as_object() else {
         return "errors:quizz.invalidPayload";
     };
+
+    if let Some(media_val) = obj.get("media") {
+        if let Some(media_obj) = media_val.as_object() {
+            if let Some(t) = media_obj.get("type") {
+                if !matches!(t.as_str(), Some("image" | "video" | "audio")) {
+                    return "errors:quizz.invalidMediaType";
+                }
+            }
+            if !media_obj.get("url").is_some_and(|u| u.is_string()) {
+                return "errors:quizz.invalidMediaUrl";
+            }
+        } else {
+            return "errors:quizz.invalidPayload";
+        }
+    }
+
+    if let Some(mode) = obj.get("matchMode") {
+        if !mode.is_string() {
+            return "errors:quizz.invalidMatchMode";
+        }
+    }
 
     for key in ["decimals", "cooldown", "time"] {
         if let Some(v) = obj.get(key) {
@@ -59,7 +151,7 @@ fn classify_serde_failure(normalized: &Value) -> &'static str {
 
 fn validate_slot_base(options: &[String], correct_index: i32) -> Result<(), &'static str> {
     for opt in options {
-        if opt.trim().is_empty() {
+        if is_blank(opt) {
             return Err("errors:quizz.slotOptionEmpty");
         }
     }
@@ -95,6 +187,12 @@ fn validate_answer_solutions(
             return Err("errors:quizz.invalidSolutionIndex");
         }
     }
+    if min_solutions > 1 {
+        let unique: HashSet<i32> = solutions.iter().copied().collect();
+        if unique.len() < min_solutions {
+            return Err(min_key);
+        }
+    }
     Ok(())
 }
 
@@ -102,9 +200,16 @@ fn validate_answer_solutions(
 ///
 /// On failure returns the first matching i18n key (e.g. `errors:quizz.questionEmpty`).
 pub fn validate_question(q: &Value) -> Result<(), &'static str> {
-    // Node transforms `solutions: number` → `[number]` before refine.
+    let mut normalized = q.clone();
+    validate_and_normalize_question(&mut normalized)
+}
+
+/// Validate a question payload and normalize it in place (e.g. scalar `solutions` → `[n]`)
+/// so the persisted JSON matches `Question` deserialization.
+pub fn validate_and_normalize_question(q: &mut Value) -> Result<(), &'static str> {
     let mut normalized = q.clone();
     if let Some(obj) = normalized.as_object_mut() {
+        check_null_fields(obj)?;
         if let Some(sol) = obj.get("solutions").cloned() {
             if sol.is_number() {
                 obj.insert("solutions".to_string(), serde_json::json!([sol]));
@@ -115,6 +220,26 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
     let question: Question = serde_json::from_value(normalized.clone())
         .map_err(|_| classify_serde_failure(&normalized))?;
 
+    validate_parsed_question(&question)?;
+    *q = normalized;
+    Ok(())
+}
+
+/// Validate and normalize every question in a JSON array (`quizzValidator.questions`).
+pub fn validate_questions(questions_json: &mut Value) -> Result<(), &'static str> {
+    let arr = questions_json
+        .as_array_mut()
+        .ok_or("errors:quizz.invalidPayload")?;
+    if arr.is_empty() {
+        return Err("errors:quizz.noQuestions");
+    }
+    for q in arr.iter_mut() {
+        validate_and_normalize_question(q)?;
+    }
+    Ok(())
+}
+
+fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
     // Base: non-empty question text
     if question.question.is_empty() {
         return Err("errors:quizz.questionEmpty");
@@ -195,7 +320,7 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
             if a.chars().count() > 200 {
                 return Err("errors:quizz.acceptedAnswerTooLong");
             }
-            if a.trim().is_empty() {
+            if is_blank(a) {
                 return Err("errors:quizz.acceptedAnswerEmpty");
             }
         }
@@ -223,10 +348,10 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
     // items (when present): non-empty trimmed id & label
     if let Some(ref items) = question.items {
         for item in items {
-            if item.id.trim().is_empty() {
+            if is_blank(&item.id) {
                 return Err("errors:quizz.sequencingItemIdEmpty");
             }
-            if item.label.trim().is_empty() {
+            if is_blank(&item.label) {
                 return Err("errors:quizz.sequencingItemLabelEmpty");
             }
         }
@@ -242,7 +367,7 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
     // leftItems (when present): non-empty trimmed label + slot rules
     if let Some(ref items) = question.left_items {
         for item in items {
-            if item.label.trim().is_empty() {
+            if is_blank(&item.label) {
                 return Err("errors:quizz.matchingLabelEmpty");
             }
             validate_slot_base(&item.options, item.correct_index)?;
@@ -336,7 +461,7 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
             if question
                 .sentence
                 .as_ref()
-                .map(|s| s.trim().is_empty())
+                .map(|s| is_blank(s))
                 .unwrap_or(true)
             {
                 return Err("errors:quizz.sentenceEmpty");
@@ -349,14 +474,15 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
                 return Err("errors:quizz.wortartenTooManyTokens");
             }
             for token in tokens {
-                if token.trim().is_empty() {
+                if is_blank(token) {
                     return Err("errors:quizz.wortartenTokenEmpty");
                 }
             }
-            if let Some(solutions) = &question.solutions {
-                if solutions.len() != tokens.len() {
-                    return Err("errors:quizz.wortartenSolutionsLength");
-                }
+            let Some(solutions) = &question.solutions else {
+                return Err("errors:quizz.wortartenSolutionsLength");
+            };
+            if solutions.len() != tokens.len() {
+                return Err("errors:quizz.wortartenSolutionsLength");
             }
             if let Some(disabled) = &question.disabled_tokens {
                 for &idx in disabled {
@@ -370,15 +496,13 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
                 _ => return Err("errors:quizz.wortartenPosSetEmpty"),
             };
             for pos in pos_set {
-                if pos.trim().is_empty() {
+                if is_blank(pos) {
                     return Err("errors:quizz.wortartenPosEmpty");
                 }
             }
-            if let Some(solutions) = &question.solutions {
-                for &sol in solutions {
-                    if sol < 0 || (sol as usize) >= pos_set.len() {
-                        return Err("errors:quizz.invalidSolutionIndex");
-                    }
+            for &sol in solutions {
+                if sol < 0 || (sol as usize) >= pos_set.len() {
+                    return Err("errors:quizz.invalidSolutionIndex");
                 }
             }
         }
@@ -562,14 +686,15 @@ mod tests {
 
     #[test]
     fn solutions_number_normalized() {
-        let q = json!({
+        let mut q = json!({
             "question": "2+2?",
             "answers": ["3", "4"],
             "solutions": 1,
             "cooldown": 5,
             "time": 20
         });
-        assert!(validate_question(&q).is_ok());
+        assert!(validate_and_normalize_question(&mut q).is_ok());
+        assert_eq!(q.get("solutions"), Some(&json!([1])));
     }
 
     #[test]

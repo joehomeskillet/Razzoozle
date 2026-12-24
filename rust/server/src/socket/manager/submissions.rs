@@ -91,7 +91,7 @@ fn register_edit_submission(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                let question = match payload.get("question") {
+                let mut question = match payload.get("question") {
                     Some(q) if q.is_object() => q.clone(),
                     _ => {
                         socket
@@ -119,7 +119,7 @@ fn register_edit_submission(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 // Full questionValidator parity (Node emits issue.message = i18n key)
-                if let Err(key) = validation::validate_question(&question) {
+                if let Err(key) = validation::validate_and_normalize_question(&mut question) {
                     socket.emit(constants::manager::SUBMISSION_ERROR, key).ok();
                     return;
                 }
@@ -275,7 +275,9 @@ fn register_approve_submission(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 // Validate before append (Node updateQuizz runs quizzValidator)
-                if let Err(key) = validation::validate_question(&question_to_append) {
+                if let Err(key) =
+                    validation::validate_and_normalize_question(&mut question_to_append)
+                {
                     socket.emit(constants::manager::SUBMISSION_ERROR, key).ok();
                     return;
                 }

@@ -374,4 +374,60 @@ mod tests {
                 .is_err()
         );
     }
+
+    #[tokio::test]
+    #[ignore] // Requires DATABASE_URL
+    async fn scalar_solutions_normalized_roundtrip_save_and_load() {
+        let Ok(db_url) = std::env::var("DATABASE_URL") else {
+            eprintln!("Skipping: DATABASE_URL not set");
+            return;
+        };
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .connect(&db_url)
+            .await
+            .expect("connect to DATABASE_URL");
+        let opt_pool = Some(pool);
+
+        let mut questions_json = serde_json::json!([{
+            "question": "Scalar solution roundtrip?",
+            "type": "choice",
+            "answers": ["A", "B"],
+            "solutions": 0,
+            "cooldown": 5,
+            "time": 20
+        }]);
+
+        crate::socket::validation::validate_questions(&mut questions_json)
+            .expect("validate_questions should normalize scalar solutions");
+        assert_eq!(questions_json[0]["solutions"], serde_json::json!([0]));
+
+        let quiz_id = format!(
+            "r2-scalar-sol-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let inserted = upsert_quiz(
+            &opt_pool,
+            &quiz_id,
+            "Scalar Roundtrip",
+            questions_json,
+            None,
+            None,
+            None,
+        )
+        .await
+        .expect("upsert_quiz should succeed");
+        assert_eq!(inserted, 1);
+
+        let loaded = get_quizzes(&opt_pool, None).await;
+        let _ = delete_quiz(&opt_pool, &quiz_id, None).await;
+
+        let quiz = loaded
+            .get(&quiz_id)
+            .expect("quiz with normalized scalar solution must load back into registry");
+        assert_eq!(quiz.questions[0].solutions, Some(vec![0]));
+    }
 }

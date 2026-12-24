@@ -413,14 +413,27 @@ pub async fn handle_create_from_template(
     State(state): State<AppState>,
     Json(body): Json<CreateFromTemplateBody>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
+    let tpl_dir = templates_dir();
+    let cfg_dir = PathBuf::from(get_config_path());
+    create_quiz_from_template_in_dirs(&tpl_dir, &cfg_dir, &state.registry, body).await
+}
+
+async fn create_quiz_from_template_in_dirs(
+    tpl_dir: &std::path::Path,
+    cfg_dir: &std::path::Path,
+    registry: &tokio::sync::RwLock<crate::state::GameRegistry>,
+    body: CreateFromTemplateBody,
+) -> Result<Json<Value>, (StatusCode, String)> {
     safe_asset_id(&body.template_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    let path = templates_dir().join(format!("{}.json", body.template_id));
+    let path = tpl_dir.join(format!("{}.json", body.template_id));
     let tpl = load_template_file(&path)
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Template not found".to_string()))?;
-    let questions = tpl
+    let mut questions = tpl
         .get("questions")
         .cloned()
         .unwrap_or_else(|| Value::Array(vec![]));
+    crate::socket::validation::validate_questions(&mut questions)
+        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
     let name = tpl
         .get("name")
         .and_then(|x| x.as_str())
@@ -449,7 +462,7 @@ pub async fn handle_create_from_template(
             format!("Failed to serialize quiz: {e}"),
         )
     })?;
-    let quiz_dir = PathBuf::from(get_config_path()).join("quizz");
+    let quiz_dir = cfg_dir.join("quizz");
     fs::create_dir_all(&quiz_dir).map_err(|e| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -463,12 +476,7 @@ pub async fn handle_create_from_template(
         )
     })?;
 
-    state
-        .registry
-        .write()
-        .await
-        .quizzes
-        .insert(new_id.clone(), quiz);
+    registry.write().await.quizzes.insert(new_id.clone(), quiz);
 
     Ok(Json(serde_json::json!({
         "id": new_id,
@@ -768,5 +776,105 @@ mod tests {
             StatusCode::FORBIDDEN,
             "DELETE template without admin should return 403"
         );
+    }
+
+    #[tokio::test]
+    async fn test_create_from_template_rejects_invalid_slider_step() {
+        let state = make_test_app_state().await;
+        let uniq = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let base_dir = std::env::temp_dir().join(format!("rzz-tpl-test-{uniq}"));
+        let tpl_dir = base_dir.join("templates");
+        let cfg_dir = base_dir.join("config");
+        std::fs::create_dir_all(&tpl_dir).unwrap();
+
+        let bad_tpl = serde_json::json!({
+            "id": "tpl-bad-slider",
+            "name": "Bad Slider",
+            "category": "math",
+            "questions": [{
+                "question": "Guess?",
+                "type": "slider",
+                "min": 0,
+                "max": 10,
+                "correct": 5,
+                "step": 0,
+                "cooldown": 5,
+                "time": 20
+            }]
+        });
+        std::fs::write(
+            tpl_dir.join("tpl-bad-slider.json"),
+            serde_json::to_string(&bad_tpl).unwrap(),
+        )
+        .unwrap();
+
+        let err = super::create_quiz_from_template_in_dirs(
+            &tpl_dir,
+            &cfg_dir,
+            &state.registry,
+            super::CreateFromTemplateBody {
+                template_id: "tpl-bad-slider".to_string(),
+                subject: Some("Should Fail".to_string()),
+            },
+        )
+        .await
+        .unwrap_err();
+
+        let _ = std::fs::remove_dir_all(&base_dir);
+        assert_eq!(err.0, StatusCode::BAD_REQUEST);
+        assert_eq!(err.1, "errors:quizz.sliderStepPositive");
+    }
+
+    #[tokio::test]
+    async fn test_create_from_template_validates_and_normalizes_solutions() {
+        let state = make_test_app_state().await;
+        let uniq = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let base_dir = std::env::temp_dir().join(format!("rzz-tpl-ok-{uniq}"));
+        let tpl_dir = base_dir.join("templates");
+        let cfg_dir = base_dir.join("config");
+        std::fs::create_dir_all(&tpl_dir).unwrap();
+
+        let ok_tpl = serde_json::json!({
+            "id": "tpl-scalar-sol",
+            "name": "Scalar Solution",
+            "category": "math",
+            "questions": [{
+                "question": "2+2?",
+                "type": "choice",
+                "answers": ["3", "4"],
+                "solutions": 1,
+                "cooldown": 5,
+                "time": 20
+            }]
+        });
+        std::fs::write(
+            tpl_dir.join("tpl-scalar-sol.json"),
+            serde_json::to_string(&ok_tpl).unwrap(),
+        )
+        .unwrap();
+
+        let res = super::create_quiz_from_template_in_dirs(
+            &tpl_dir,
+            &cfg_dir,
+            &state.registry,
+            super::CreateFromTemplateBody {
+                template_id: "tpl-scalar-sol".to_string(),
+                subject: Some("Scalar Normalized".to_string()),
+            },
+        )
+        .await
+        .expect("valid template should succeed");
+
+        let new_id = res.0["id"].as_str().unwrap().to_string();
+        let saved_questions = res.0["questions"].as_array().unwrap();
+        assert_eq!(saved_questions[0]["solutions"], serde_json::json!([1]));
+        assert!(state.registry.read().await.quizzes.contains_key(&new_id));
+        let _ = std::fs::remove_dir_all(&base_dir);
     }
 }
