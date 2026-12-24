@@ -38,17 +38,26 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
         {t("game:finalResults.overall")}
       </h2>
 
+      {/* Ranks run down the left column first. The rows size themselves, so a
+          whole class scrolls down instead of spilling into columns off-screen. */}
       <ol
+        style={
+          twoColumns
+            ? { gridTemplateRows: `repeat(${Math.ceil(rows.length / 2)}, auto)` }
+            : undefined
+        }
         className={clsx(
-          "min-h-0 w-full flex-1 overflow-y-auto",
-          twoColumns ? "gap-x-6 md:columns-2" : "max-w-3xl",
+          "grid min-h-0 w-full flex-1 grid-cols-1 content-start gap-2 overflow-y-auto",
+          twoColumns
+            ? "md:grid-flow-col md:grid-cols-2 md:gap-x-6"
+            : "max-w-3xl",
         )}
       >
         {rows.map((row) => (
           <li
             key={`${row.rank}-${row.username}`}
             data-testid={`final-standings-row-${row.rank}`}
-            className="text-field-ink mb-2 flex min-h-11 break-inside-avoid items-center gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-xl font-semibold"
+            className="text-field-ink flex min-h-11 items-center gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-xl font-semibold"
           >
             <span className="min-w-10 shrink-0 font-bold tabular-nums">
               <span className="sr-only">

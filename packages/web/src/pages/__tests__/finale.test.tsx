@@ -6,6 +6,7 @@
  * `game:experience` envelope that classic games also receive replaced the podium
  * with an empty stage, and the "Gesamtrangliste" printed the payload as JSON.
  */
+import { EVENTS } from "@razzoozle/common/constants"
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 import type { Player } from "@razzoozle/common/types/game"
 import { STATUS } from "@razzoozle/common/types/game/status"
@@ -22,7 +23,20 @@ const store = vi.hoisted(() => ({
   status: null as { name: string; data: unknown } | null,
   experienceTransition: null as unknown,
   terminalView: null as string | null,
+  setGameId: vi.fn(),
+  setPlayers: vi.fn(),
+  setStatus(name: string, data: unknown) {
+    store.status = { name, data }
+  },
+  setExperienceTransition(transition: { terminalView?: string } | null) {
+    store.experienceTransition = transition
+    store.terminalView = transition?.terminalView ?? null
+  },
 }))
+
+const socketHandlers = vi.hoisted(
+  () => new Map<string, (_payload: unknown) => void>(),
+)
 
 vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
   useManagerStore: (selector?: (_s: typeof store) => unknown) =>
@@ -32,7 +46,9 @@ vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   socketClient: { emit: vi.fn() },
   useSocket: () => ({ isConnected: true, socket: { emit: vi.fn() } }),
-  useEvent: vi.fn(),
+  useEvent: (event: string, handler: (_payload: unknown) => void) => {
+    socketHandlers.set(event, handler)
+  },
 }))
 
 vi.mock("@tanstack/react-router", () => ({
@@ -138,20 +154,29 @@ beforeAll(async () => {
   })
 })
 
-const render = (
-  route: RouteName,
-  transition: ExperienceTransition,
-  status: typeof store.status,
-) => {
-  store.status = status
-  store.experienceTransition = transition
-  store.terminalView = transition.terminalView ?? null
+const renderPage = (route: RouteName) => {
   const Page = pages[route]
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
       <Page />
     </I18nextProvider>,
   )
+}
+
+const render = (
+  route: RouteName,
+  transition: ExperienceTransition,
+  status: typeof store.status,
+) => {
+  store.status = status
+  store.setExperienceTransition(transition)
+  return renderPage(route)
+}
+
+const receive = (event: string, payload: unknown) => {
+  const handler = socketHandlers.get(event)
+  if (!handler) throw new Error(`no handler for ${event}`)
+  handler(payload)
 }
 
 const finished = (data: object = {}) => ({
@@ -215,6 +240,35 @@ describe("classic finale", () => {
         "Platz 4 4. Hase 1664 Punkte",
         "Platz 5 5. Eule 0 Punkte",
       ])
+      expectNoJson(html)
+    },
+  )
+
+  // After a reload the satellite gets two messages: FINISHED without `data`
+  // (withheld by the server), then the safe results envelope.
+  it.each([
+    ["final_results", 'data-testid="podium"'],
+    ["recap_leaderboard", "Gesamtrangliste"],
+  ] as const)(
+    "recovers on the satellite after a reload into %s",
+    (view, landmark) => {
+      store.status = null
+      store.setExperienceTransition(null)
+      renderPage("satellite")
+
+      receive(EVENTS.MANAGER.SUCCESS_RECONNECT, {
+        gameId: "game-1",
+        currentQuestion: { current: 2, total: 2 },
+        status: { name: STATUS.FINISHED },
+        players: PLAYERS,
+      })
+      expect(renderPage("satellite")).not.toContain('data-testid="podium"')
+
+      receive(EVENTS.EXPERIENCE.TRANSITION, envelope("classic", view))
+      const html = renderPage("satellite")
+      expect(html).toContain(landmark)
+      expect(html).toContain("Fuchs")
+      expect(html).toContain("2103")
       expectNoJson(html)
     },
   )

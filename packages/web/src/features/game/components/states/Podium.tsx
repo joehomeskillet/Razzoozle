@@ -458,11 +458,18 @@ const Podium = ({
   // Manager view: play the superlative recap BEFORE the podium when present.
   const managerRecap = isManagerRecap(recap) ? recap : null
   const hasRecap = !!managerRecap && managerRecap.superlatives.length > 0
-  const [recapDone, setRecapDone] = useState(!hasRecap)
+  const [recapDone, setRecapDone] = useState(false)
 
   const reveal = useReveal()
 
-  const apparition = usePodiumAnimation(top.length, recapDone, reveal.reduced)
+  // Reduced motion skips the timed recap: the podium must be visible at once.
+  const recapPending = hasRecap && !recapDone && !reveal.reduced
+
+  const apparition = usePodiumAnimation(
+    top.length,
+    !recapPending,
+    reveal.reduced,
+  )
 
   // Host toggle Podium <-> Gesamtrangliste. Handled here rather than in the
   // routes so the podium stays mounted and does not replay on the way back.
@@ -528,7 +535,7 @@ const Podium = ({
         {/* Superlative recap reveal — overlays the podium until it completes. */}
         {/* #76: terminal recap always auto-plays to the podium, independent of the */}
         {/* in-game manual/auto pacing toggle (same as RoundRecap). */}
-        {hasRecap && !recapDone && (
+        {recapPending && (
           <RecapSequence
             superlatives={managerRecap.superlatives}
             autoMode
@@ -540,7 +547,7 @@ const Podium = ({
           data-testid="podium"
           className={clsx(
             "relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-between transition-opacity lg:min-h-0",
-            { "opacity-0": hasRecap && !recapDone },
+            { "opacity-0": recapPending },
           )}
         >
           <h2 className="anim-show text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]">

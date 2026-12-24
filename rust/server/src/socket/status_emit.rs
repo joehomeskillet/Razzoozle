@@ -28,7 +28,7 @@ use razzoozle_protocol::experience::{
     ExperiencePayload, ExperiencePhase, ExperienceTransition, FinalResultsProjection,
     GameResultPlayerProjection, TerminalViewKind,
 };
-use razzoozle_protocol::game::ExperienceMode;
+use razzoozle_protocol::game::{EndScreen, ExperienceMode};
 use razzoozle_protocol::status::{FinishedData, GameStatus};
 use socketioxide::{extract::SocketRef, SocketIo};
 use std::sync::atomic::Ordering;
@@ -202,12 +202,19 @@ fn post_reveal_resolution_allowed(game: &Game) -> bool {
     true
 }
 
+/// Display-room members never see `endScreen`, so "top3" is applied here.
+/// A player's own rank is filled in later from the full standings.
 fn project_final_results(finished: &FinishedData) -> FinalResultsProjection {
+    let limit = match finished.end_screen {
+        Some(EndScreen::Top3) => 3,
+        _ => finished.top.len(),
+    };
     FinalResultsProjection {
         player_rank: finished.rank,
         display_results: finished
             .top
             .iter()
+            .take(limit)
             .enumerate()
             .map(|(index, player)| GameResultPlayerProjection {
                 username: player.username.clone(),
@@ -1220,6 +1227,66 @@ pub(crate) mod tests {
                 );
             }
 
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn top3_end_screen_caps_both_display_views_but_keeps_the_own_rank() {
+        for mode in [
+            ExperienceMode::Classic,
+            ExperienceMode::FlowerBattle,
+            ExperienceMode::PyramidClimb,
+            ExperienceMode::DeepSeaEscape,
+        ] {
+            let game_id = format!("g-finale-top3-{mode:?}");
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(5).await;
+            let (display, display_socket) = (&clients[4], &sockets[4]);
+            display_socket.join(format!("display:{game_id}")).unwrap();
+
+            let mut players = vec![
+                final_result_player("Alice", 400, Some("red")),
+                final_result_player("Bob", 300, Some("blue")),
+                final_result_player("Cleo", 200, Some("red")),
+                final_result_player("Dora", 100, Some("blue")),
+            ];
+            for (player, socket) in players.iter_mut().zip(&sockets) {
+                player.id = socket.id.to_string();
+            }
+            let mut game = flower_game(GamePhase::Finished);
+            game.game_id.clone_from(&game_id);
+            game.selected_modes.experience_mode = Some(mode);
+            game.selected_modes.end_screen = Some(EndScreen::Top3);
+            game.players.clone_from(&players);
+            game.engine.players = players;
+            let game_ref = Arc::new(Mutex::new(game));
+
+            crate::socket::lifecycle::finish_and_broadcast(&io, &game_ref, &game_id, &None).await;
+            let podium = display.poll_experience().await;
+            assert!(toggle_terminal_view(&io, &game_ref, &game_id));
+            let standings = display.poll_experience().await;
+
+            for (events, view) in [(podium, "final_results"), (standings, "recap_leaderboard")] {
+                let terminal = events.last().expect("terminal display transition");
+                assert_eq!(terminal["terminalView"], view, "mode={mode:?}");
+                assert_eq!(
+                    terminal["resultsProjection"]["displayResults"],
+                    serde_json::json!([
+                        { "username": "Alice", "points": 400, "rank": 1 },
+                        { "username": "Bob", "points": 300, "rank": 2 },
+                        { "username": "Cleo", "points": 200, "rank": 3 }
+                    ]),
+                    "mode={mode:?} view={view}"
+                );
+            }
+
+            let fourth = clients[3].poll_experience().await;
+            assert_eq!(
+                fourth.last().expect("terminal player transition")["resultsProjection"]
+                    ["playerRank"],
+                4,
+                "mode={mode:?}"
+            );
             server.abort();
         }
     }

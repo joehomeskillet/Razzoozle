@@ -106,16 +106,20 @@ export const useManagerGameSession = (
     setExperienceTransition(null)
   })
 
+  // A satellite reconnects with the bare status name: the server withholds
+  // `data` from it and sends only the safe game:experience envelope.
   const CurrentComponent =
-    status && isKeyOf(GAME_STATE_COMPONENTS_MANAGER, status.name)
+    status?.data && isKeyOf(GAME_STATE_COMPONENTS_MANAGER, status.name)
       ? GAME_STATE_COMPONENTS_MANAGER[status.name]
       : null
 
   // At FINISHED the server also sends classic games a terminal envelope. The host
   // holds the richer FINISHED status, so CurrentComponent (Podium) keeps the
-  // stage; only screens without that status (beamer, satellite) need the envelope.
+  // stage; only screens without its results (beamer, satellite) need the envelope.
   const hasOwnPodium =
-    experienceTransition?.mode === "classic" && status?.name === STATUS.FINISHED
+    experienceTransition?.mode === "classic" &&
+    status?.name === STATUS.FINISHED &&
+    Array.isArray(status.data?.top)
 
   return {
     status,

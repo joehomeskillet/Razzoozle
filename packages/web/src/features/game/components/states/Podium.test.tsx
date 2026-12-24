@@ -37,7 +37,8 @@ vi.mock("react-i18next", () => ({
 
 const motionPref = vi.hoisted(() => ({ reduced: false }))
 
-vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
+vi.mock("@razzoozle/web/features/game/animation/presets", async (original) => ({
+  ...(await original<object>()),
   useReveal: () => ({
     container: () => ({}),
     item: () => ({}),
@@ -100,6 +101,25 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
     motionPref.reduced = true
     try {
       expect(render()).toContain(lastStep)
+    } finally {
+      motionPref.reduced = false
+    }
+  })
+
+  it("does not hide the podium behind the award recap under reduced motion", () => {
+    const recap: Finished["recap"] = {
+      superlatives: [{ key: "fastest_finger", winnerName: "Alice", value: 1200 }],
+    }
+    expect(render({ recap })).toContain('data-testid="recap-sequence"')
+
+    motionPref.reduced = true
+    try {
+      const html = render({ recap })
+      expect(html).not.toContain('data-testid="recap-sequence"')
+      expect(html).toContain("game:recap.sticker.create")
+      expect(html.match(/<section data-testid="podium"[^>]*>/)?.[0]).not.toContain(
+        "opacity-0",
+      )
     } finally {
       motionPref.reduced = false
     }

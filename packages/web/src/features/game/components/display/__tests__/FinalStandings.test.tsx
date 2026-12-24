@@ -19,9 +19,9 @@ describe("FinalStandings (Display/Kiosk)", () => {
   it("switches to two columns once one column no longer fits", () => {
     expect(
       renderToStaticMarkup(<FinalStandings rows={rows(10)} />),
-    ).not.toContain("md:columns-2")
+    ).not.toContain("md:grid-cols-2")
     expect(renderToStaticMarkup(<FinalStandings rows={rows(11)} />)).toContain(
-      "md:columns-2",
+      "md:grid-cols-2",
     )
   })
 })
