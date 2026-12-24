@@ -4,17 +4,46 @@ import { useTranslation } from "react-i18next"
 
 interface Props {
   correctMatches?: string[]
+  /** Server pairs: "left → right", joined with " · " (format_correct_answer). */
+  correctAnswer?: string
+}
+
+/**
+ * Separator from rust `format_correct_answer` (`join(" · ")`).
+ * Split only on this exact string. A label that itself contains it
+ * changes the part count and must fall back to `correctMatches`.
+ */
+const MATCHING_PAIR_SEPARATOR = " · "
+
+/**
+ * Chips for the matching reveal. Prefer server pairs when the split count
+ * equals `correctMatches`. Otherwise return the target labels unchanged so
+ * the player's answer is still graded against `correctMatches`.
+ */
+export function matchingRevealChips(
+  correctAnswer: string | undefined,
+  correctMatches: string[] | undefined,
+): string[] {
+  if (!correctMatches || correctMatches.length === 0) {
+    return []
+  }
+  if (!correctAnswer) {
+    return correctMatches
+  }
+  const pairs = correctAnswer.split(MATCHING_PAIR_SEPARATOR)
+  return pairs.length === correctMatches.length ? pairs : correctMatches
 }
 
 /**
  * Displays correct matching pairs as green chips.
- * Renders nothing if correctMatches is empty or undefined.
+ * Renders nothing if there is nothing to show.
  */
-export function MatchingDisplay({ correctMatches }: Props) {
+export function MatchingDisplay({ correctMatches, correctAnswer }: Props) {
   const { t } = useTranslation()
   const reveal = useReveal()
+  const chips = matchingRevealChips(correctAnswer, correctMatches)
 
-  if (!correctMatches || correctMatches.length === 0) {
+  if (chips.length === 0) {
     return null
   }
 
@@ -28,10 +57,10 @@ export function MatchingDisplay({ correctMatches }: Props) {
         {t("game:matching.correctMatches")}
       </p>
       <div className="flex flex-wrap justify-center gap-2">
-        {correctMatches.map((match, i) => (
+        {chips.map((match, i) => (
           <span
             key={`${match}-${i}`}
-            className="text-answer-text inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--state-correct)] px-3 py-2 text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
+            className="text-answer-text inline-flex min-h-11 items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--state-correct)] px-3 py-2 text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
           >
             {match}
           </span>
