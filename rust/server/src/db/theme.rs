@@ -146,10 +146,7 @@ pub async fn upsert_theme_template(
     .bind(me)
     .execute(pool)
     .await
-    .map_err(|e| {
-        tracing::error!("theme template write failed: {}", e);
-        "errors:theme.saveFailed".to_string()
-    })?;
+    .map_err(|e| e.to_string())?;
 
     Ok(result.rows_affected())
 }
@@ -177,10 +174,7 @@ pub async fn delete_theme_template(
     .bind(me)
     .execute(pool)
     .await
-    .map_err(|e| {
-        tracing::error!("theme template write failed: {}", e);
-        "errors:themeTemplate.deleteFailed".to_string()
-    })?;
+    .map_err(|e| e.to_string())?;
 
     if result.rows_affected() == 0 {
         warn!(
