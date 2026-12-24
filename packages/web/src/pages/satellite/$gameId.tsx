@@ -162,8 +162,8 @@ export function SatelliteManagerPage() {
         CurrentComponent && (
           <CurrentComponent
             data={status.data as never}
-            // The lobby offers the host team balancing and removing players.
-            {...(status.name === STATUS.SHOW_ROOM && { controls: false })}
+            {...((status.name === STATUS.SHOW_ROOM ||
+              status.name === STATUS.SHOW_ROUND_RECAP) && { controls: false })}
           />
         )
       ) : (

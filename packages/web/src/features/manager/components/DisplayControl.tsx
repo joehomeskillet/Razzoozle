@@ -180,7 +180,7 @@ const DisplayControl = () => {
           </div>
           <Button
             type="button"
-            variant="secondary"
+            variant="primary"
             className="mt-2 w-full"
             onClick={openHere}
             disabled={!gameId || !inviteCode}

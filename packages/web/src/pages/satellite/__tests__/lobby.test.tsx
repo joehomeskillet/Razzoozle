@@ -77,14 +77,17 @@ type FakeNode = {
   tagName?: string
   textContent?: string
   children?: FakeNode[]
+  getAttribute?: (name: string) => string | null
 }
 
 const textOf = (node: FakeNode): string =>
   [node.textContent ?? "", ...(node.children ?? []).map(textOf)].join(" ")
-const countButtons = (node: FakeNode): number =>
+const countHostButtons = (node: FakeNode): number =>
   (node.children ?? []).reduce(
-    (sum, child) => sum + countButtons(child),
-    node.tagName === "BUTTON" ? 1 : 0,
+    (sum, child) => sum + countHostButtons(child),
+    node.tagName === "BUTTON" && node.getAttribute?.("aria-label") !== "game:enlargeQr"
+      ? 1
+      : 0,
   )
 
 const LOBBY = {
@@ -149,7 +152,7 @@ describe("satellite lobby", () => {
 
     expect(textOf(container)).toContain("123456")
     expect(textOf(container)).toContain("Ada")
-    expect(countButtons(container)).toBe(0)
+    expect(countHostButtons(container)).toBe(0)
   })
 
   it("keeps the host actions in the host's own lobby", async () => {
@@ -159,6 +162,6 @@ describe("satellite lobby", () => {
     }
 
     // One per player, plus the team balancing.
-    expect(countButtons(container)).toBe(PLAYERS.length + 1)
+    expect(countHostButtons(container)).toBe(PLAYERS.length + 1)
   })
 })

@@ -95,6 +95,9 @@ vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
     SHOW_QUESTION: ({ data }: { data: { question: string } }) => (
       <p key={data.question}>{data.question}</p>
     ),
+    SHOW_ROUND_RECAP: (await import(
+      "@razzoozle/web/features/game/components/states/RoundRecap"
+    )).default,
     WAIT: () => "player-lobby",
     FINISHED: () => null,
   },
@@ -207,6 +210,7 @@ const createFakeDocument = () => {
     nodeType: 9,
     activeElement: null,
     createElement: createElementNode,
+    createElementNS: (_namespace: string, tag: string) => createElementNode(tag),
     createTextNode: (text: string) => ({ nodeType: 3, textContent: text, children: [] }),
     addEventListener: noop,
     removeEventListener: noop,
@@ -534,9 +538,23 @@ describe("satellite route", () => {
     expect(allText(container)).toContain("Q1")
 
     receive("connect")
+    expect(allText(container)).not.toContain("Q1")
     joinSnapshot("game-a", STATUS.SHOW_QUESTION, { question: "Q2" })
     expect(allText(container)).toContain("Q2")
     expect(allText(container)).not.toContain("Q1")
+  })
+
+  it("shows the round recap without controls or a host advance", () => {
+    openWithPin()
+    // Even if a previous route left a game ID in the manager store.
+    act(() => useManagerStore.getState().setGameId("game-a"))
+    joinSnapshot("game-a", STATUS.SHOW_ROUND_RECAP, { roundRecap: [] })
+
+    expect(allText(container)).toContain("game:recap.podiumCue")
+    expect(Boolean(findNode(container, "BUTTON"))).toBe(false)
+
+    act(() => vi.advanceTimersByTime(1500))
+    expect(sent(EVENTS.MANAGER.SHOW_LEADERBOARD)).toEqual([])
   })
 
   it("waits in the lobby instead of showing the player's lobby controls", () => {
