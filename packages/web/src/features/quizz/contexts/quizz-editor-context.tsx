@@ -152,9 +152,8 @@ const QuizzEditorState = ({
 }: QuizzEditorStateProps) => {
   const [quizzId, setQuizzId] = useState(initialData?.id ?? null)
   const [updatedAt, setUpdatedAt] = useState(initialData?.updatedAt ?? null)
-  const [subject, setSubject] = useState(
-    initialData?.subject ?? "Untitled Quizz",
-  )
+  const initialSubject = initialData?.subject ?? ""
+  const [subject, setSubject] = useState(initialSubject)
   const [themeId, setThemeId] = useState(initialData?.themeId ?? "")
   const [{ questions, currentIndex }, setDeck] = useState<Deck>(() => ({
     questions: initialData
@@ -167,7 +166,7 @@ const QuizzEditorState = ({
   // state) on first render and re-baselined on save-success via markSaved().
   const [savedSnapshot, setSavedSnapshot] = useState(() =>
     snapshotOf(
-      initialData?.subject ?? "Untitled Quizz",
+      initialSubject,
       initialData?.themeId ?? "",
       initialData
         ? initialData.questions.map(toQuestionWithId)
