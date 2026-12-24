@@ -173,7 +173,22 @@
     "allTokensDisabledError": "Debe haber al menos una palabra activa"
   },
   "editor": {
-    "testPlay": "Prueba"
+    "testPlay": "Prueba",
+    "offline": "Se perdió la conexión. Tus cambios se conservan.",
+    "saveInterrupted": "Se interrumpió el guardado. Comprueba la versión guardada al reconectar.",
+    "saveTimeout": "El servidor no confirmó el guardado. Comprueba la versión guardada y vuelve a intentarlo.",
+    "loadError": "No se pudo cargar el cuestionario.",
+    "saveFailed": "No se pudo guardar el cuestionario.",
+    "invalidField": "Comprueba el valor de este campo.",
+    "draftFound": "Borrador local del {{date}}",
+    "restoreDraft": "Restaurar",
+    "conflictTitle": "El cuestionario se modificó en otro lugar",
+    "conflictDescription": "Vuelve a cargar la versión actual o sobrescríbela con tus cambios.",
+    "reload": "Volver a cargar",
+    "overwrite": "Sobrescribir de todos modos",
+    "testDirty": "La prueba abre la versión guardada. Guarda primero para probar tus cambios.",
+    "templateDirty": "La plantilla usa la versión guardada. Guarda primero para incluir tus cambios.",
+    "useSaved": "Usar la versión guardada"
   },
   "sequencing": {
     "itemsLabel": "Elementos para ordenar",

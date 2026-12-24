@@ -173,7 +173,22 @@
     "allTokensDisabledError": "Almeno una parola deve essere attiva"
   },
   "editor": {
-    "testPlay": "Prova"
+    "testPlay": "Prova",
+    "offline": "Connessione interrotta. Le modifiche sono conservate.",
+    "saveInterrupted": "Il salvataggio è stato interrotto. Controlla la versione salvata dopo la riconnessione.",
+    "saveTimeout": "Il server non ha confermato il salvataggio. Controlla la versione salvata e riprova.",
+    "loadError": "Impossibile caricare il quiz.",
+    "saveFailed": "Impossibile salvare il quiz.",
+    "invalidField": "Controlla il valore in questo campo.",
+    "draftFound": "Bozza locale del {{date}}",
+    "restoreDraft": "Ripristina",
+    "conflictTitle": "Il quiz è stato modificato altrove",
+    "conflictDescription": "Ricarica l’ultima versione o sovrascrivila con le tue modifiche.",
+    "reload": "Ricarica",
+    "overwrite": "Sovrascrivi comunque",
+    "testDirty": "La prova apre la versione salvata. Salva prima per provare le modifiche.",
+    "templateDirty": "Il modello usa la versione salvata. Salva prima per includere le tue modifiche.",
+    "useSaved": "Usa la versione salvata"
   },
   "sequencing": {
     "itemsLabel": "Elementi da ordinare",

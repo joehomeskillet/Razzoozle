@@ -173,7 +173,22 @@
     "allTokensDisabledError": "Mindestens ein Wort muss aktiv sein"
   },
   "editor": {
-    "testPlay": "Probe spielen"
+    "testPlay": "Probe spielen",
+    "offline": "Verbindung unterbrochen. Deine Eingaben bleiben erhalten.",
+    "saveInterrupted": "Speichern wurde unterbrochen. Prüfe nach dem Verbinden den gespeicherten Stand.",
+    "saveTimeout": "Keine Bestätigung erhalten. Prüfe den gespeicherten Stand und versuche es erneut.",
+    "loadError": "Das Quiz konnte nicht geladen werden.",
+    "saveFailed": "Das Quiz konnte nicht gespeichert werden.",
+    "invalidField": "Prüfe den Wert in diesem Feld.",
+    "draftFound": "Lokaler Entwurf vom {{date}}",
+    "restoreDraft": "Wiederherstellen",
+    "conflictTitle": "Quiz wurde zwischenzeitlich geändert",
+    "conflictDescription": "Lade den aktuellen Stand oder überschreibe ihn mit deinen Änderungen.",
+    "reload": "Neu laden",
+    "overwrite": "Trotzdem überschreiben",
+    "testDirty": "Das Probespiel öffnet den gespeicherten Stand. Speichere zuerst, um deine Änderungen zu testen.",
+    "templateDirty": "Die Vorlage übernimmt den gespeicherten Stand. Speichere zuerst, um deine Änderungen zu übernehmen.",
+    "useSaved": "Gespeicherten Stand verwenden"
   },
   "sequencing": {
     "itemsLabel": "Elemente zum Sortieren",
