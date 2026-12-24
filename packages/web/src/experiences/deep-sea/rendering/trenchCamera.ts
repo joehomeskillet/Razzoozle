@@ -167,7 +167,7 @@ export function createTrenchCamera(config: TrenchCameraConfig): TrenchCamera {
     updatePhase(nextPhase: ExperiencePhase): void {
       phase = normalizePhase(nextPhase)
     },
-    tick(deltaMs?: number): void {
+    tick(): void {
       if (!shouldUpdateCameraForPhase(phase)) {
         return
       }

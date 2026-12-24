@@ -17,7 +17,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}"],
-    // Dynamic-import hooks exceed the 10s default when several suites share the host.
+    // Full-suite transform contention blows the 10s/5s defaults on heavy
+    // dynamic imports. The same files finish in about a second when run alone.
     hookTimeout: 60_000,
+    testTimeout: 20_000,
   },
 })

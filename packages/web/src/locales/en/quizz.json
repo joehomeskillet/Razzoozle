@@ -197,7 +197,25 @@
     "allTokensDisabledError": "At least one word must be active"
   },
   "editor": {
-    "testPlay": "Test play"
+    "testPlay": "Test play",
+    "offline": "Connection lost. Your edits are still here.",
+    "saveInterrupted": "Saving was interrupted. Check the saved version after reconnecting.",
+    "saveTimeout": "The server has yet to confirm the save. Reload the editor to enable saving again. Your changes will be kept as a local draft.",
+    "saveTimeoutCreate": "Before saving again, check the quiz list to see whether the quiz was created.",
+    "saveUnauthorized": "Saving is unavailable. Sign in again.",
+    "draftPersistFailed": "The draft could not be stored locally. The editor will stay open.",
+    "loadError": "The quiz could not be loaded.",
+    "saveFailed": "The quiz could not be saved.",
+    "invalidField": "Check the value in this field.",
+    "draftFound": "Local draft from {{date}}",
+    "restoreDraft": "Restore",
+    "conflictTitle": "This quiz was changed elsewhere",
+    "conflictDescription": "Reload the latest version or overwrite it with your changes.",
+    "reload": "Reload",
+    "overwrite": "Overwrite anyway",
+    "testDirty": "Test play opens the saved version. Save first to test your changes.",
+    "templateDirty": "The template uses the saved version. Save first to include your changes.",
+    "useSaved": "Use saved version"
   },
   "sequencing": {
     "itemsLabel": "Items to order",

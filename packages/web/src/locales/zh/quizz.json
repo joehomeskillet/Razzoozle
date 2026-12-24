@@ -197,7 +197,25 @@
     "allTokensDisabledError": "至少有一个单词必须处于活跃状态"
   },
   "editor": {
-    "testPlay": "试玩"
+    "testPlay": "试玩",
+    "offline": "连接已断开。你的编辑仍然保留。",
+    "saveInterrupted": "保存已中断。重新连接后请检查已保存的版本。",
+    "saveTimeout": "服务器尚未确认保存。重新加载编辑器后即可再次保存。你的修改将保留在本地草稿中。",
+    "saveTimeoutCreate": "再次保存前，请在测验列表中确认该测验是否已创建。",
+    "saveUnauthorized": "无法保存。请重新登录。",
+    "draftPersistFailed": "无法在本地保存草稿。编辑器将保持打开。",
+    "loadError": "无法加载测验。",
+    "saveFailed": "无法保存测验。",
+    "invalidField": "请检查此字段的值。",
+    "draftFound": "{{date}}的本地草稿",
+    "restoreDraft": "恢复",
+    "conflictTitle": "此测验已在其他地方修改",
+    "conflictDescription": "请重新加载最新版本，或用你的修改覆盖它。",
+    "reload": "重新加载",
+    "overwrite": "仍然覆盖",
+    "testDirty": "试玩使用已保存的版本。请先保存以测试你的修改。",
+    "templateDirty": "模板使用已保存的版本。请先保存以纳入你的修改。",
+    "useSaved": "使用已保存的版本"
   },
   "sequencing": {
     "itemsLabel": "要排序的项目",

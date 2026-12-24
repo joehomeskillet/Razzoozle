@@ -17,10 +17,8 @@ import { describe, it, expect, beforeEach } from "vitest"
 
 import {
   createTrenchCamera,
-  updateCamera,
   calculateTargetCameraX,
   type TrenchCamera,
-  type ExperiencePhase,
 } from "../trenchCamera"
 
 describe("trenchCamera — Lerp-Glättung und Deadzone", () => {
@@ -192,7 +190,6 @@ describe("trenchCamera — Phasen-Gating", () => {
       camera.updatePhase("Resolution")
       camera.tick(100) // Kurz konvergieren
 
-      const settledX = camera.getCameraX()
 
       camera.updatePhase("Question")
       camera.updateTarget(1000, 0) // Anderes Target

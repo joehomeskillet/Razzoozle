@@ -62,8 +62,8 @@ import type {
 } from "@razzoozle/common/types/game/experience"
 
 const flowerBattleEnvelope = (
-  overrides: Partial<ExperienceTransition> = {},
-): ExperienceTransition => ({
+  overrides: Partial<Omit<ExperienceTransition, "payload">> = {},
+): ExperienceTransition & { payload: Extract<NonNullable<ExperienceTransition["payload"]>, { mode: "flowerBattle" }> } => ({
   mode: "flowerBattle",
   phase: "question",
   answered: 3,
@@ -160,9 +160,7 @@ describe("FlowerBattleDisplay", () => {
 
   it("hides the presenter countdown during flower-battle start/greeting phases", () => {
     const envelope = flowerBattleEnvelope({ phaseDurationMs: 45_000 })
-    if (envelope.payload?.data?.state) {
-      envelope.payload.data.state.phase = "start"
-    }
+    envelope.payload.data.state.phase = "start"
 
     const html = renderToStaticMarkup(
       <FlowerBattleDisplay data={envelope} />,
@@ -280,7 +278,7 @@ describe("FlowerBattleDisplay", () => {
 
   it("renders the canvas host when the payload has no teams yet", () => {
     const envelope = flowerBattleEnvelope()
-    envelope.payload!.data!.state!.teams = []
+    envelope.payload.data.state.teams = []
 
     const html = renderToStaticMarkup(<FlowerBattleDisplay data={envelope} />)
 
@@ -304,7 +302,7 @@ describe("FlowerBattleDisplay", () => {
     // the host still renders FlowerGardenScene (seed/recipe/teams).
     const html = renderToStaticMarkup(
       <GardenBattleCanvasHost
-        teams={flowerBattleEnvelope().payload!.data!.state!.teams}
+        teams={flowerBattleEnvelope().payload.data.state.teams}
         quality="static"
         seed="424242"
         recipeVersion={1}
@@ -379,7 +377,7 @@ describe("FlowerBattleDisplay", () => {
   describe("season envelope passthrough (WP-SEASON-WIRE)", () => {
     it("threads season from envelope into presenter HUD season row (chaotic ⇒ visible)", () => {
       const envelope = flowerBattleEnvelope()
-      envelope.payload!.data!.state!.season = seasonState({
+      envelope.payload.data.state.season = seasonState({
         mode: "chaotic",
         current: "summer",
       })

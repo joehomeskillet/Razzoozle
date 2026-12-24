@@ -1,8 +1,13 @@
-use crate::state::{Game, PlayerItemInventory, PyramidSpawnState};
+use crate::socket::lifecycle::PendingGameResult;
+use crate::state::{Game, GameRegistry, PlayerItemInventory, PyramidSpawnState};
 use razzoozle_engine::state::GamePhase;
+use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::RwLock;
 use tracing::{info, warn};
 
 /// Snapshot format version — bump when changing the structure.
@@ -26,7 +31,9 @@ use tracing::{info, warn};
 // v12: pyramidItemSpawns (PyramidClimb Collect-Grant Phase 2, W1-A). v1–v11 omit → initialize with default slot positions on restore.
 // v13: questionOrderSeed + shuffledQuestionIndices (WP #476 seeded question shuffle).
 //     v1–v12 omit → None (no shuffle, natural question order).
-const SNAPSHOT_VERSION: u32 = 13;
+// v14: Durable pending results, including results for games removed from the registry.
+// v15: Independent result IDs. v14 pending writes receive a fresh ID on restore.
+const SNAPSHOT_VERSION: u32 = 15;
 
 /// Get the snapshot directory path. Uses CONFIG_PATH env var or falls back to relative path.
 pub fn snapshot_dir() -> PathBuf {
@@ -1010,32 +1017,36 @@ pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan>
 /// Save all in-flight games to disk. Filters out trivially-empty games (no players, not started).
 /// Atomic write via temp file + rename to prevent corruption on crash mid-write.
 /// Crash-guarded: a write failure logs a warning but never throws.
-pub async fn save_snapshot(
-    games: Vec<std::sync::Arc<std::sync::Mutex<Game>>>,
-) -> Result<(), String> {
-    // Filter: only save games with players or that have started
-    let mut snapshots = Vec::new();
-    for game_ref in games {
-        if let Ok(game) = game_ref.lock() {
+pub(crate) async fn save_snapshot(
+    registry: &RwLock<GameRegistry>,
+) -> Result<Vec<Arc<PendingGameResult>>, String> {
+    let (payload, pending_results) = {
+        let mut registry = registry.write().await;
+        let GameRegistry {
+            games_by_id,
+            result_outbox,
+            ..
+        } = &mut *registry;
+        let mut games = Vec::new();
+        for game_ref in games_by_id.values() {
+            let game = GameRegistry::lock_game_recover(game_ref);
+            GameRegistry::queue_finished_result(result_outbox, &game);
             if game.engine.phase != GamePhase::ShowRoom || !game.players.is_empty() {
-                snapshots.push(game_to_snapshot(&game));
+                games.push(game_to_snapshot(&game));
             }
         }
-    }
-
-    if snapshots.is_empty() {
-        // No games to save; if a snapshot exists, leave it alone (could be stale but valid).
-        return Ok(());
-    }
-
-    let payload = serde_json::json!({
-        "version": SNAPSHOT_VERSION,
-        "savedAt": std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis())
-            .unwrap_or(0),
-        "games": snapshots,
-    });
+        let pending_results: Vec<_> = result_outbox.values().filter_map(Clone::clone).collect();
+        let payload = serde_json::json!({
+            "version": SNAPSHOT_VERSION,
+            "savedAt": std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0),
+            "games": games,
+            "pendingResults": pending_results.iter().map(Arc::as_ref).collect::<Vec<_>>(),
+        });
+        (payload, pending_results)
+    };
 
     let dir = snapshot_dir();
     fs::create_dir_all(&dir).map_err(|e| format!("Failed to create snapshot directory: {}", e))?;
@@ -1054,26 +1065,51 @@ pub async fn save_snapshot(
         .await
         .map_err(|e| format!("Failed to rename snapshot temp file: {}", e))?;
 
-    Ok(())
+    Ok(pending_results)
+}
+
+/// Retry each write from the saved snapshot once per pass. This keeps the
+/// result ID durable before any insert, including IDs assigned on v14 restore.
+pub(crate) async fn persist_pending_results(
+    registry: &RwLock<GameRegistry>,
+    pool: &Option<sqlx::PgPool>,
+    pending: Vec<Arc<PendingGameResult>>,
+) {
+    for result in pending {
+        match tokio::time::timeout(Duration::from_secs(5), result.persist(pool)).await {
+            Ok(Ok(())) => registry.write().await.acknowledge_result(&result.game_id),
+            Ok(Err(error)) => warn!(
+                "Result persistence failed for gameId={}: {}",
+                result.game_id, error
+            ),
+            Err(_) => warn!("Result persistence timed out for gameId={}", result.game_id),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct RestoredSnapshot {
+    pub(super) games: Vec<(Game, Option<ResumePlan>)>,
+    pub(super) pending_results: Vec<PendingGameResult>,
 }
 
 /// Load games from the snapshot file on boot. Returns each loaded game (detached,
 /// no socket bindings) paired with its lifecycle `ResumePlan` (`None` unless the
 /// game was restored mid-flight and needs its lifecycle task re-spawned).
-/// Missing file => returns empty Vec (no-op).
-/// Corrupt/wrong-version file => logs a warning and returns empty Vec (never throws).
-pub async fn load_snapshot() -> Vec<(Game, Option<ResumePlan>)> {
+/// Pending writes restore separately, even when their games have been removed.
+/// Missing, corrupt or unsupported snapshots restore no games or pending writes.
+pub(super) async fn load_snapshot() -> RestoredSnapshot {
     let file = snapshot_file();
 
     if !file.exists() {
-        return Vec::new();
+        return RestoredSnapshot::default();
     }
 
     let raw = match tokio::fs::read_to_string(&file).await {
         Ok(content) => content,
         Err(e) => {
             warn!("Failed to read snapshot file: {}", e);
-            return Vec::new();
+            return RestoredSnapshot::default();
         }
     };
 
@@ -1081,7 +1117,7 @@ pub async fn load_snapshot() -> Vec<(Game, Option<ResumePlan>)> {
         Ok(v) => v,
         Err(e) => {
             warn!("Corrupt snapshot file (JSON parse failed), ignoring: {}", e);
-            return Vec::new();
+            return RestoredSnapshot::default();
         }
     };
 
@@ -1093,14 +1129,14 @@ pub async fn load_snapshot() -> Vec<(Game, Option<ResumePlan>)> {
             "Unrecognized snapshot version {} (expected 1..={}), ignoring",
             version, SNAPSHOT_VERSION
         );
-        return Vec::new();
+        return RestoredSnapshot::default();
     }
 
     let games_array = match parsed.get("games") {
         Some(serde_json::Value::Array(arr)) => arr,
         _ => {
             warn!("Snapshot has no 'games' array, ignoring");
-            return Vec::new();
+            return RestoredSnapshot::default();
         }
     };
 
@@ -1127,7 +1163,23 @@ pub async fn load_snapshot() -> Vec<(Game, Option<ResumePlan>)> {
         info!("Restored {} game(s) from snapshot", restored.len());
     }
 
-    restored
+    let pending_results = parsed
+        .get("pendingResults")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|result| match PendingGameResult::deserialize(result) {
+            Ok(result) => Some(result),
+            Err(error) => {
+                warn!("Invalid pending game result in snapshot: {}", error);
+                None
+            }
+        })
+        .collect();
+    RestoredSnapshot {
+        games: restored,
+        pending_results,
+    }
 }
 
 #[cfg(test)]
@@ -1623,10 +1675,10 @@ mod tests {
         );
     }
 
-    /// WP-ITEMS-SRV: v11 persists authoritative item inventory/effects.
+    /// R4: v15 checkpoints independent result IDs alongside the game registry.
     #[test]
-    fn test_snapshot_version_is_11() {
-        assert_eq!(SNAPSHOT_VERSION, 13, "SNAPSHOT_VERSION must be 13");
+    fn test_snapshot_version() {
+        assert_eq!(SNAPSHOT_VERSION, 15);
     }
 
     fn restore_single_game_from_envelope(envelope: &serde_json::Value) -> Game {

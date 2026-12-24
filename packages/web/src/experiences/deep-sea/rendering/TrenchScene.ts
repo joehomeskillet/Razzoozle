@@ -387,15 +387,16 @@ export function createTrenchScene(
 
   // Winner sparkle burst pool — the finale accent (WP dsfin-1),
   // same lifecycle/parent layer as atmosphere.
+  const effectQuality = quality === "medium" ? "low" : quality
   let celebrationPool: CelebrationPool = createCelebrationSparklePool(
     layers.particles,
     palette,
-    quality,
+    effectQuality,
   )
   let roundStartPool: RoundStartEffectPool = createRoundStartEffectPool(
     layers.particles,
     palette,
-    quality,
+    effectQuality,
   )
 
   const slots = new Map<string, FishSlot>()

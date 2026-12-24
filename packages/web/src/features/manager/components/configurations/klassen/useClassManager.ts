@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import type { UpdateStudentPayload } from "@razzoozle/common/types/game/socket"
 import {
   useEvent,
   useSocket,
@@ -18,7 +19,7 @@ interface Class {
   active?: boolean
 }
 
-interface Student {
+export interface Student {
   id: number
   displayName: string
   firstName?: string | null
@@ -36,7 +37,7 @@ export interface AllStudent {
   birthdate?: string | null
 }
 
-interface UseClassManagerOptions { onBulkSettled?: () => void }
+interface UseClassManagerOptions { onBulkSettled?: (success: boolean) => void }
 
 export const useClassManager = (options: UseClassManagerOptions = {}) => {
   const { socket, isConnected } = useSocket()
@@ -80,7 +81,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
 
   useEvent(
     EVENTS.CLASS.STUDENTS_DATA,
-    (data: { classId: number; students: Array<{ id: number; displayName: string; firstName?: string | null; lastName?: string | null }> }) => {
+    (data: { classId: number; students: Student[] }) => {
       setClasses((prev) =>
         prev.map((c) =>
           c.id === data.classId
@@ -106,6 +107,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   )
 
   useEvent(EVENTS.CLASS.UPDATE_SUCCESS, () => {
+    socket.emit(EVENTS.CLASS.LIST)
     toast.success(t("manager:classes.updated"))
   })
 
@@ -188,6 +190,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
                 displayName: student?.displayName ?? "",
                 firstName: student?.firstName,
                 lastName: student?.lastName,
+                birthdate: student?.birthdate,
                 createdAt: data.joinedAt,
               },
             ],
@@ -200,21 +203,22 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   useEvent(
     EVENTS.CLASS.STUDENT_UPDATED,
     (data: { id: number; displayName: string; firstName?: string | null; lastName?: string | null; birthdate?: string | null }) => {
+      const changes = {
+        displayName: data.displayName,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        ...(data.birthdate !== undefined ? { birthdate: data.birthdate } : {}),
+      }
       setClasses((prev) =>
         prev.map((c) => ({
           ...c,
           students: (c.students ?? []).map((s) =>
-            s.id === data.id
-              ? {
-                  ...s,
-                  displayName: data.displayName,
-                  firstName: data.firstName,
-                  lastName: data.lastName,
-                  birthdate: data.birthdate,
-                }
-              : s
+            s.id === data.id ? { ...s, ...changes } : s
           ),
         }))
+      )
+      setAllStudents((prev) =>
+        prev.map((s) => s.id === data.id ? { ...s, ...changes } : s)
       )
       toast.success(t("manager:classes.studentUpdated"))
     }
@@ -239,7 +243,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
       toast.error(t("manager:bulk.resultFailed", { count: totalFailed }))
     }
     socket.emit(EVENTS.CLASS.LIST)
-    onBulkSettled?.()
+    onBulkSettled?.(true)
   })
 
   useEvent(EVENTS.CLASS.BULK_DELETED, (data: { succeeded: number[]; failed: Array<{ id: number; reason: string }> }) => {
@@ -252,11 +256,19 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
       toast.error(t("manager:bulk.resultFailed", { count: totalFailed }))
     }
     socket.emit(EVENTS.CLASS.LIST)
-    onBulkSettled?.()
+    onBulkSettled?.(true)
   })
 
   useEvent(EVENTS.CLASS.ERROR, (message: string) => {
     toast.error(t(message))
+    if ([
+      "errors:class.bulkEmpty",
+      "errors:class.bulkTooMany",
+      "errors:class.updateFailed",
+      "errors:class.deleteFailed",
+    ].includes(message)) {
+      onBulkSettled?.(false)
+    }
   })
 
   useEffect(() => {
@@ -307,24 +319,25 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   const handleUpdateStudent = (
     studentId: number,
     firstName: string,
-    lastName?: string | null,
-    birthdate?: string,
+    lastName: string,
+    birthdate?: string | null,
   ): void => {
     if (!firstName.trim()) {
       toast.error(t("manager:classes.errorEmptyName"))
       return
     }
-    const computedDisplayName = [firstName.trim(), lastName?.trim()]
+    const computedDisplayName = [firstName.trim(), lastName.trim()]
       .filter(Boolean)
       .join(" ")
-    const payload: { id: number; displayName: string; firstName?: string | null; lastName?: string | null; birthdate?: string } = {
+    const payload = {
       id: studentId,
       displayName: computedDisplayName,
       firstName: firstName.trim(),
-      ...(lastName && lastName.trim() ? { lastName: lastName.trim() } : {}),
-      ...(birthdate ? { birthdate } : {}),
-    }
-    socket.emit(EVENTS.CLASS.UPDATE_STUDENT, payload)
+      lastName: lastName.trim(),
+      ...(birthdate !== undefined ? { birthdate } : {}),
+    } satisfies Omit<UpdateStudentPayload, "birthdate"> & { birthdate?: string | null }
+    // The class endpoint accepts null as an explicit clear (R5A).
+    socket.emit(EVENTS.CLASS.UPDATE_STUDENT, payload as UpdateStudentPayload)
   }
 
   const handleAssignLabels = useCallback(
@@ -340,6 +353,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
 
   return {
     classes: filteredClasses,
+    hasClasses: classes.length > 0,
     allStudents,
     search,
     setSearch,

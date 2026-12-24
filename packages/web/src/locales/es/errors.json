@@ -97,6 +97,8 @@
     ]
   },
   "quizz": {
+    "conflict": "Este cuestionario ha cambiado. Vuelve a cargarlo antes de continuar.",
+    "invalidPayload": "Los datos del cuestionario no son válidos.",
     "answerEmpty": "Una respuesta no puede estar vacía",
     "failedToDelete": "Error al eliminar el cuestionario",
     "failedToSave": "El cuestionario está incompleto, asegúrate de que todas las preguntas tengan un título y al menos una respuesta correcta",

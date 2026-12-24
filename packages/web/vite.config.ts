@@ -104,12 +104,17 @@ export default defineConfig({
     port: 3000,
     host: "0.0.0.0",
     proxy: {
-      "/ws": {
-        target: "http://localhost:3001",
+      "/_rust": {
+        target: "http://localhost:3020",
+        ws: true,
+        rewrite: (path) => path.replace(/^\/_rust/, ""),
+      },
+      "/socket.io": {
+        target: "http://localhost:3020",
         ws: true,
       },
       "/api": {
-        target: "http://localhost:3001",
+        target: "http://localhost:3020",
       },
     },
   },
