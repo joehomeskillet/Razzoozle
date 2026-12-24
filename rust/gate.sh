@@ -52,7 +52,7 @@ run_db_ignored_tests() {
   export DATABASE_URL="$TEST_DATABASE_URL"
   cargo run -q -p razzoozle-server -- migrate || return 1
   if command -v cargo-nextest >/dev/null 2>&1; then
-    cargo nextest run --workspace --no-fail-fast --run-ignored only -E 'not test(health_readiness)' || return 1
+    cargo nextest run --workspace --no-fail-fast --test-threads=1 --run-ignored only -E 'not test(health_readiness)' || return 1
   else
     cargo test --workspace -- --ignored --skip health_readiness --test-threads=1 || return 1
   fi
