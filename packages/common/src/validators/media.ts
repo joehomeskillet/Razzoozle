@@ -7,7 +7,10 @@ export const mediaUploadValidator = z.object({
   filename: z.string().min(1).max(200),
   dataUrl: z
     .string()
-    .regex(/^data:(?:image|audio)\//, "errors:media.invalidDataUrl"),
+    .regex(
+      /^data:(?:image\/(?:png|jpeg|webp)|audio\/(?:mpeg|mp3|wav|ogg));base64,/,
+      "errors:media.invalidDataUrl",
+    ),
   category: z.enum(MEDIA_CATEGORIES).optional(),
 })
 

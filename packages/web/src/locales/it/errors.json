@@ -122,6 +122,7 @@
     "title": "Qualcosa è andato storto"
   },
   "theme": {
+    "invalidAppTitle": "Il titolo dell’app deve contenere al massimo 40 caratteri.",
     "imageTooLarge": "L'immagine è troppo grande (max 8 MB)",
     "uploadFailed": "Impossibile caricare l'immagine",
     "saveFailed": "Impossibile salvare il design",
@@ -134,7 +135,7 @@
   },
   "media": {
     "tooLarge": "L’immagine è troppo grande. Massimo 8 MB.",
-    "invalidDataUrl": "Questo formato di immagine non è supportato.",
+    "invalidDataUrl": "Questo formato multimediale non è supportato.",
     "invalidUrl": "Questa sorgente immagine non è valida.",
     "notFound": "Media non trovato.",
     "invalidCategory": "Categoria di media non valida."
@@ -236,6 +237,7 @@
   "results": {
     "bulkEmpty": "Nessun risultato selezionato.",
     "bulkTooMany": "Troppi risultati in una volta (max. 200).",
-    "bulkFailed": "Eliminazione multipla non riuscita."
+    "bulkFailed": "Eliminazione multipla non riuscita.",
+    "notFound": "Risultato non trovato."
   }
 }

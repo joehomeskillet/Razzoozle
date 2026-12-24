@@ -351,8 +351,10 @@ pub async fn get_students(
         chrono::DateTime<chrono::Utc>,
         Option<String>,
         Option<String>,
+        Option<chrono::NaiveDate>,
     )> = match sqlx::query_as(
-        "SELECT s.id, s.display_name, s.created_at, s.first_name, s.last_name FROM students s \
+        "SELECT s.id, s.display_name, s.created_at, s.first_name, s.last_name, s.birthdate \
+         FROM students s \
          INNER JOIN class_students cs ON s.id = cs.student_id \
          INNER JOIN classes c ON cs.class_id = c.id \
          WHERE cs.class_id = $1 AND ($2::bigint IS NULL OR c.owner_id = $2) \
@@ -371,15 +373,18 @@ pub async fn get_students(
     };
 
     rows.into_iter()
-        .map(|(id, display_name, created_at, first_name, last_name)| {
-            serde_json::json!({
-                "id": id,
-                "displayName": display_name,
-                "firstName": first_name,
-                "lastName": last_name,
-                "createdAt": created_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-            })
-        })
+        .map(
+            |(id, display_name, created_at, first_name, last_name, birthdate)| {
+                serde_json::json!({
+                    "id": id,
+                    "displayName": display_name,
+                    "firstName": first_name,
+                    "lastName": last_name,
+                    "birthdate": birthdate.map(|d| d.format("%Y-%m-%d").to_string()),
+                    "createdAt": created_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                })
+            },
+        )
         .collect()
 }
 
@@ -463,27 +468,39 @@ pub async fn remove_student(
     }
 }
 
+/// How `update_student` treats `students.birthdate`.
+/// `Keep` leaves the column alone. `Clear` writes NULL. `Set` writes the date.
+/// Callers that omit the field must pass `Keep`. The socket handler is the
+/// place that maps a missing JSON key to `Keep`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BirthdatePatch {
+    Keep,
+    Clear,
+    Set(chrono::NaiveDate),
+}
+
 /// Update a student's display name and log to audit table.
-/// Each of `display_name_opt`, `first_name_opt`, `last_name_opt`, `birthdate_opt`
-/// is independently optional — `None` means "not touched by this update", the
-/// same COALESCE contract `birthdate_opt` already had. In particular,
-/// `last_name` is now gated on whether `last_name_opt` itself was passed, not
+/// Each of `display_name_opt`, `first_name_opt`, `last_name_opt` is
+/// independently optional — `None` means "not touched by this update".
+/// `last_name` is gated on whether `last_name_opt` itself was passed, not
 /// on `first_name_opt` (previously a caller sending only a new first name
 /// silently wiped last_name to NULL). `last_name_opt = Some("")` still means
 /// "explicitly clear the last name" (same convention as `create_student`).
+/// `birthdate` uses [`BirthdatePatch`]: `Keep` is unchanged, `Clear` writes
+/// NULL (a plain NULL bind cannot, because the old COALESCE kept the column).
 /// `display_name` is recomputed from the FINAL first/last name whenever the
 /// caller does not supply an explicit `display_name_opt` override, so it can
 /// never go stale relative to the columns it summarizes.
-/// Returns Ok(rows_affected): 0 = not found / not owned.
+/// Returns the persisted student details, or None if missing or not owned.
 pub async fn update_student(
     pool: &Option<PgPool>,
     student_id: i64,
     display_name_opt: Option<&str>,
     first_name_opt: Option<&str>,
     last_name_opt: Option<&str>,
-    birthdate_opt: Option<chrono::NaiveDate>,
+    birthdate: BirthdatePatch,
     me: Option<i64>,
-) -> Result<u64, String> {
+) -> Result<Option<serde_json::Value>, String> {
     let pool = match pool {
         Some(p) => p,
         None => return Err("no database configured".to_string()),
@@ -495,7 +512,7 @@ pub async fn update_student(
     // recompute display_name from the FINAL (new-or-kept) name parts below.
     let old_row: Option<(String, Option<String>, Option<String>)> = match sqlx::query_as(
         "SELECT display_name, first_name, last_name FROM students \
-         WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)",
+         WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) FOR UPDATE",
     )
     .bind(student_id)
     .bind(me)
@@ -513,7 +530,7 @@ pub async fn update_student(
         Some(row) => row,
         None => {
             let _ = tx.rollback().await;
-            return Ok(0); // Not found or not owned
+            return Ok(None); // Not found or not owned
         }
     };
 
@@ -522,7 +539,7 @@ pub async fn update_student(
     // actual SQL gate — independent of first_name_opt.
     let last_name_provided = last_name_opt.is_some();
     let final_last: Option<String> = match last_name_opt {
-        Some(l) if l.is_empty() => None,
+        Some(l) if l.trim().is_empty() => None,
         Some(l) => Some(l.trim().to_string()),
         None => old_last_name.clone(),
     };
@@ -542,26 +559,31 @@ pub async fn update_student(
         },
     };
 
-    // Update student. birthdate_opt=None means "not provided in this update" —
-    // COALESCE keeps the existing value (same pattern as first_name).
     // last_name is only touched when last_name_provided (i.e. the caller
     // actually passed last_name_opt), never merely because first_name_opt
-    // was passed.
-    let result = match sqlx::query(
+    // was passed. birthdate is touched only for Clear and Set.
+    let (birthdate_touch, birthdate_value) = match birthdate {
+        BirthdatePatch::Keep => (false, None),
+        BirthdatePatch::Clear => (true, None),
+        BirthdatePatch::Set(d) => (true, Some(d)),
+    };
+    let updated: (Option<String>, Option<String>, Option<chrono::NaiveDate>) = match sqlx::query_as(
         "UPDATE students SET display_name = $1, \
          first_name = COALESCE($2, first_name), \
          last_name = CASE WHEN $3 THEN $4 ELSE last_name END, \
-         birthdate = COALESCE($5, birthdate) \
-         WHERE id = $6 AND ($7::bigint IS NULL OR owner_id = $7)",
+         birthdate = CASE WHEN $5 THEN $6 ELSE birthdate END \
+         WHERE id = $7 AND ($8::bigint IS NULL OR owner_id = $8) \
+         RETURNING first_name, last_name, birthdate",
     )
     .bind(&display_name)
     .bind(first_name_opt)
     .bind(last_name_provided)
     .bind(&final_last)
-    .bind(birthdate_opt)
+    .bind(birthdate_touch)
+    .bind(birthdate_value)
     .bind(student_id)
     .bind(me)
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await
     {
         Ok(res) => res,
@@ -591,7 +613,14 @@ pub async fn update_student(
     }
 
     tx.commit().await.map_err(|e| e.to_string())?;
-    Ok(result.rows_affected())
+    let (first_name, last_name, birthdate) = updated;
+    Ok(Some(serde_json::json!({
+        "id": student_id,
+        "displayName": display_name,
+        "firstName": first_name,
+        "lastName": last_name,
+        "birthdate": birthdate.map(|date| date.format("%Y-%m-%d").to_string()),
+    })))
 }
 
 /// Move a student from one class to another (idempotent insertion to class_students).
@@ -941,11 +970,17 @@ mod tests {
         assert!(super::delete_class(&None, 1, Some(1)).await.is_err());
         assert!(super::add_student(&None, 1, "Student", 1).await.is_err());
         assert!(super::remove_student(&None, 1, Some(1)).await.is_err());
-        assert!(
-            super::update_student(&None, 1, Some("Updated"), None, None, None, Some(1))
-                .await
-                .is_err()
-        );
+        assert!(super::update_student(
+            &None,
+            1,
+            Some("Updated"),
+            None,
+            None,
+            super::BirthdatePatch::Keep,
+            Some(1),
+        )
+        .await
+        .is_err());
         assert!(
             super::create_student(&None, "Student", "", &[], 1, Some(1), None, "1234")
                 .await

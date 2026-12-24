@@ -179,7 +179,7 @@ export interface UpdateStudentPayload {
   firstName?: string | null;
   lastName?: string | null;
   classIds?: number[];
-  birthdate?: string;
+  birthdate?: string | null;
 }
 
 export interface AllStudentsData {
@@ -678,8 +678,8 @@ export interface ServerToClientEvents {
   [EVENTS.CLASS.DELETE_SUCCESS]: (_data: { id: number }) => void
   [EVENTS.CLASS.STUDENT_ADDED]: (_student: { id: number; displayName: string; classId: number }) => void
   [EVENTS.CLASS.STUDENT_REMOVED]: (_data: { studentId: number }) => void
-  [EVENTS.CLASS.STUDENT_UPDATED]: (_data: { id: number; displayName: string; firstName?: string | null; lastName?: string | null }) => void
-  [EVENTS.CLASS.STUDENTS_DATA]: (_data: { classId: number; students: Array<{ id: number; displayName: string; firstName?: string | null; lastName?: string | null }> }) => void
+  [EVENTS.CLASS.STUDENT_UPDATED]: (_data: { id: number; displayName: string; firstName?: string | null; lastName?: string | null; birthdate: string | null }) => void
+  [EVENTS.CLASS.STUDENTS_DATA]: (_data: { classId: number; students: Array<{ id: number; displayName: string; firstName?: string | null; lastName?: string | null; birthdate: string | null }> }) => void
   [EVENTS.CLASS.ERROR]: (_message: string) => void
   [EVENTS.CLASS.STUDENT_MOVED]: (_data: { studentId: number; classId: number; joinedAt: string }) => void
   [EVENTS.CLASS.REMOVED_FROM_CLASS]: (_data: { studentId: number; classId: number; studentDeleted: boolean }) => void
