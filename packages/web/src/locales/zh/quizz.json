@@ -293,5 +293,13 @@
       "decimals": "小数位数"
     }
   },
-  "selectSlideLabel": "选择幻灯片 {{index}}"
+  "selectSlideLabel": "选择幻灯片 {{index}}",
+  "reorderSlide": {
+    "instructions": "按空格键拿起幻灯片。用方向键移动，按空格键放下，或按 Esc 键取消。",
+    "pickedUp": "已拿起第 {{index}} 张幻灯片。",
+    "moved": "已将幻灯片移到第 {{index}} 位。",
+    "dropped": "已将幻灯片放在第 {{index}} 位。",
+    "cancelled": "已取消移动。幻灯片仍在第 {{index}} 位。",
+    "outside": "幻灯片已移出列表。"
+  }
 }

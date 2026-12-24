@@ -293,5 +293,13 @@
       "decimals": "Decimal Places"
     }
   },
-  "selectSlideLabel": "Select slide {{index}}"
+  "selectSlideLabel": "Select slide {{index}}",
+  "reorderSlide": {
+    "instructions": "Press Space to pick up the slide. Use the arrow keys to move it. Press Space to drop it or Escape to cancel.",
+    "pickedUp": "Picked up slide {{index}}.",
+    "moved": "Moved slide to position {{index}}.",
+    "dropped": "Dropped slide at position {{index}}.",
+    "cancelled": "Move cancelled. The slide remains at position {{index}}.",
+    "outside": "The slide is outside the slide rail."
+  }
 }
