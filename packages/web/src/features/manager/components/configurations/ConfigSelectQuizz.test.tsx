@@ -401,18 +401,12 @@ describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", 
     const optionsSection = html.slice(
       html.indexOf('data-testid="play-options-btn"'),
     )
-    const optionsTitle = /title="([^"]+)"/.exec(optionsButton ?? "")?.[1]
     const optionsAria = /aria-label="([^"]+)"/.exec(optionsButton ?? "")?.[1]
     const optionsTooltip = /<span aria-hidden="true"[^>]*>([^<]+)<\/span>/.exec(
       optionsSection,
     )?.[1]
-    expect(optionsTitle).toBeTruthy()
     expect(optionsAria).toBeTruthy()
-    expect(optionsTitle).toBe(optionsAria)
-    expect(optionsTooltip).toBeTruthy()
-    if (optionsTitle !== undefined) {
-      expect(optionsTooltip).toContain(optionsTitle)
-    }
+    expect(optionsTooltip).toBe(optionsAria)
 
     expect(html.indexOf("play-copy-btn")).toBeGreaterThan(-1)
     expect(html.indexOf("play-options-btn")).toBeGreaterThan(-1)
@@ -508,7 +502,6 @@ describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", 
     expect(optionsMatch).toContain('aria-expanded="false"')
     expect(optionsMatch).toContain('aria-haspopup="dialog"')
     expect(optionsMatch).toContain('aria-controls="play-options-panel"')
-    expect(optionsMatch).toMatch(/title="[^"]+"/)
     expect(optionsMatch).toMatch(/aria-label="[^"]+"/)
   })
 

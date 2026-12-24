@@ -61,10 +61,10 @@ const designedHint = (html: string) => {
 }
 
 describe("IconBarButton", () => {
-  it("renders aria-label and title from action.label", () => {
+  it("renders aria-label without a native title tooltip", () => {
     const html = render(<IconBarButton action={baseAction} />)
     expect(html).toContain('aria-label="Auto-Modus"')
-    expect(html).toContain('title="Auto-Modus"')
+    expect(html).not.toContain("title=")
   })
 
   it("renders type=button so onClick fires on real click", () => {
@@ -264,7 +264,7 @@ describe("IconBarButton", () => {
     expectCanonicalFocus(html)
   })
 
-  it("links an accessible disabled reason without relying on title", () => {
+  it("links an accessible disabled reason without a native title tooltip", () => {
     const html = render(
       <IconBarButton
         action={{
@@ -281,7 +281,7 @@ describe("IconBarButton", () => {
     expect(html).toContain("sr-only")
     expect(html).toContain("Zuerst ein Quiz auswählen")
     expect(html).toContain('aria-label="Auto-Modus"')
-    expect(html).toContain('title="Zuerst ein Quiz auswählen"')
+    expect(html).not.toContain("title=")
   })
 
   it("does not add aria-describedby without a disabled reason", () => {
@@ -312,7 +312,6 @@ describe("IconBarButton", () => {
   ] as const)("renders supported %s icon without losing a11y", (iconName) => {
     const html = render(<IconBarButton action={{ ...baseAction, iconName }} />)
     expect(html).toContain('aria-label="Auto-Modus"')
-    expect(html).toContain('title="Auto-Modus"')
     expect(html).toContain('aria-hidden="true"')
   })
 })

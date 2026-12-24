@@ -355,11 +355,6 @@ export function IconBarButton({
       aria-controls={action.popup?.controls}
       aria-expanded={action.popup?.expanded}
       aria-describedby={describedBy}
-      title={
-        action.disabled && action.disabledReason
-          ? action.disabledReason
-          : action.label
-      }
       data-action-key={action.key}
       data-testid={action.testId ?? `icon-bar-button-${action.key}`}
       className={clsx(
