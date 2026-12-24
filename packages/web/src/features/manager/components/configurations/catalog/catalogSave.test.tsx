@@ -211,7 +211,12 @@ describe("saving a catalog question", () => {
 
     it("finishes the save if the catalog has the entry", () => {
       fire(CATALOG.DATA, [
-        { ...entry, id: "winterschlaf", ...emitted(CATALOG.ADD)[0] },
+        {
+          ...entry,
+          id: "winterschlaf",
+          addedAt: new Date().toISOString(),
+          ...emitted(CATALOG.ADD)[0],
+        },
       ])
 
       expect(isOpen()).toBe(false)
@@ -221,6 +226,24 @@ describe("saving a catalog question", () => {
       expect(emitted(LABEL.ASSIGN)).toEqual([
         { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
       ])
+    })
+
+    it("leaves an older entry with the same question alone", () => {
+      fire(CATALOG.DATA, [
+        {
+          ...entry,
+          id: "winterschlaf",
+          addedAt: "2026-01-01T00:00:00.000Z",
+          ...emitted(CATALOG.ADD)[0],
+        },
+      ])
+
+      expect(isOpen()).toBe(true)
+      expect(emitted(LABEL.ASSIGN)).toEqual([])
+      expect(toast.success).not.toHaveBeenCalled()
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        "errors:catalog.saveFailed",
+      )
     })
 
     it("reports the failure and can be repeated if it does not", () => {

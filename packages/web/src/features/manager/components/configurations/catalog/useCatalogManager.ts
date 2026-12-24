@@ -14,7 +14,7 @@ import type {
   CatalogModalMode,
   CatalogSaveRequest,
 } from "./types"
-import { useCatalogRecheck } from "./useCatalogSave"
+import { type SentCatalogSave, useCatalogRecheck } from "./useCatalogSave"
 
 export type CatalogScope = "own" | "global" | "all"
 
@@ -37,7 +37,7 @@ export const useCatalogManager = () => {
   const [editingEntry, setEditingEntry] = useState<CatalogEntry | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   // The ref locks a second click synchronously, the state disables the dialog.
-  const pendingSaveRef = useRef<CatalogSaveRequest | null>(null)
+  const pendingSaveRef = useRef<(CatalogSaveRequest & SentCatalogSave) | null>(null)
   const [saving, setSaving] = useState(false)
   // Deletions waiting for a list that no longer contains them.
   const deletingRef = useRef<Set<string>>(new Set())
@@ -59,7 +59,7 @@ export const useCatalogManager = () => {
       return false
     }
 
-    pendingSaveRef.current = request
+    pendingSaveRef.current = { ...request, sentAt: Date.now() }
     setSaving(true)
 
     return true
@@ -172,7 +172,7 @@ export const useCatalogManager = () => {
   useEvent(EVENTS.CATALOG.ADD_SUCCESS, confirmSave)
 
   useCatalogRecheck(
-    () => pendingSaveRef.current?.question,
+    () => pendingSaveRef.current ?? undefined,
     (entry) => {
       if (entry) {
         confirmSave(entry)

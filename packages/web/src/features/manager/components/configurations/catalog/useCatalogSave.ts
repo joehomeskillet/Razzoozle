@@ -27,19 +27,31 @@ const canonical = (value: unknown) =>
       : part,
   )
 
+export interface SentCatalogSave {
+  question: Question
+  /** Date.now() when the ADD was sent. */
+  sentAt: number
+}
+
 /**
  * The server answers on the connection that asked, so the reply to an ADD is
  * lost with it although the entry may exist. After reconnecting, look the sent
  * question up in the catalog and report the entry, or undefined if it is
  * missing. Until then the save stays unconfirmed: repeating it could create a
  * duplicate.
+ *
+ * The catalog may hold the same question several times, so equal content alone
+ * proves nothing: the entry must also be new since the request was sent.
  */
 export const useCatalogRecheck = (
-  getSent: () => Question | undefined,
+  getSent: () => SentCatalogSave | undefined,
   onResult: (_entry: CatalogEntry | undefined) => void,
 ) => {
   const { socket, isConnected } = useSocket()
   const replyLostRef = useRef(false)
+  // Entries seen before the request. They rule out an older copy even if this
+  // device's clock is behind the server, which stamps addedAt.
+  const knownIdsRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
     if (!isConnected) {
@@ -50,16 +62,37 @@ export const useCatalogRecheck = (
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [isConnected])
 
+  useEvent(EVENTS.CATALOG.ADD_SUCCESS, ({ id }) => {
+    knownIdsRef.current.add(id)
+  })
+
   useEvent(EVENTS.CATALOG.DATA, (entries) => {
     const sent = getSent()
 
-    if (!replyLostRef.current || !sent) {
+    if (!sent) {
+      knownIdsRef.current = new Set(entries.map((entry) => entry.id))
+
+      return
+    }
+
+    if (!replyLostRef.current) {
       return
     }
 
     replyLostRef.current = false
-    const key = canonical(sent)
-    onResult(entries.find((entry) => canonical(entry.question) === key))
+    const key = canonical(sent.question)
+    const saved = entries.find(
+      (entry) =>
+        Date.parse(entry.addedAt) >= sent.sentAt &&
+        !knownIdsRef.current.has(entry.id) &&
+        canonical(entry.question) === key,
+    )
+
+    if (saved) {
+      knownIdsRef.current.add(saved.id)
+    }
+
+    onResult(saved)
   })
 }
 
@@ -73,9 +106,11 @@ export const useCatalogSave = (onSaved: (_id: string) => void) => {
   const { t } = useTranslation()
   const [saving, setSaving] = useState(false)
   const queueRef = useRef<CatalogSaveItem[]>([])
+  const sentAtRef = useRef(0)
   const savedCountRef = useRef(0)
 
   const send = () => {
+    sentAtRef.current = Date.now()
     socket.emit(EVENTS.CATALOG.ADD, {
       question: queueRef.current[0].question,
       source: "editor",
@@ -141,7 +176,11 @@ export const useCatalogSave = (onSaved: (_id: string) => void) => {
   })
 
   useCatalogRecheck(
-    () => queueRef.current[0]?.question,
+    () =>
+      queueRef.current[0] && {
+        question: queueRef.current[0].question,
+        sentAt: sentAtRef.current,
+      },
     (entry) => (entry ? confirm() : reject("errors:catalog.saveFailed")),
   )
 
