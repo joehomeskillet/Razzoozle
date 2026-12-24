@@ -76,7 +76,7 @@ export function SequencingBoard({
               disabled={disabled}
               {...(isSolo && { "data-testid": `solo-sequencing-placed-${chip.id}` })}
               className={clsx(
-                "inline-flex min-h-11 items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] sm:px-4 sm:py-3 md:text-lg",
+                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] sm:px-4 sm:py-3 md:text-lg",
                 ANSWERS_COLORS[idx % ANSWERS_COLORS.length],
                 !disabled && PRESS_FEEDBACK,
                 disabled && "cursor-not-allowed",
@@ -108,7 +108,7 @@ export function SequencingBoard({
               disabled={disabled}
               data-testid={isSolo ? `solo-sequencing-bank-${chip.id}` : `sequencing-item-${idx}`}
               className={clsx(
-                "inline-flex min-h-11 items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] sm:px-4 sm:py-3 md:text-lg",
+                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] sm:px-4 sm:py-3 md:text-lg",
                 ANSWERS_COLORS[idx % ANSWERS_COLORS.length],
                 !disabled && PRESS_FEEDBACK,
                 disabled && "cursor-not-allowed opacity-40 grayscale",
@@ -126,8 +126,9 @@ export function SequencingBoard({
       {/* Submit button */}
       <div
         data-testid="answer-actions"
-        // Negative margins cancel the padding: the bar adds no height of its own.
-        className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 bg-field-cream px-4 pt-2 pb-1"
+        // Negative margins cancel the padding; below sm it also restores the 12px
+        // gap to the board that the tighter gap-2 there takes away.
+        className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 bg-field-cream px-4 pt-3 pb-1 sm:pt-2"
       >
         <button
           type="button"

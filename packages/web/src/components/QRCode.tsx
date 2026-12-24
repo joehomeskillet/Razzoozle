@@ -1,4 +1,5 @@
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import clsx from "clsx"
 import QRCodeStyling, { type Options } from "qr-code-styling"
 import { useEffect, useMemo, useRef } from "react"
 
@@ -63,8 +64,9 @@ const QRCode = ({ value, size, className }: Props) => {
   return (
     <div
       ref={ref}
-      className={className}
-      style={{ width: size, height: size }}
+      className={clsx("[&>svg]:block [&>svg]:h-auto [&>svg]:w-full", className)}
+      // `size` is the upper bound: narrow containers scale the code down.
+      style={{ width: size, maxWidth: "100%", height: "auto", aspectRatio: 1 }}
     />
   )
 }
