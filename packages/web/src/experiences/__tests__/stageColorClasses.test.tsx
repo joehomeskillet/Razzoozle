@@ -88,10 +88,14 @@ beforeAll(async () => {
   })
 })
 
+/** The markup with class names as written: React escapes their quotes. */
+const markupOf = (element: ReactElement) =>
+  renderToStaticMarkup(element).replaceAll("&#x27;", "'")
+
 /** Classes without a rule, or whose rule reads a variable nobody defines. */
 function ineffectiveClasses(element: ReactElement): string[] {
   const classes = new Set(
-    [...renderToStaticMarkup(element).matchAll(/class="([^"]*)"/g)].flatMap(
+    [...markupOf(element).matchAll(/class="([^"]*)"/g)].flatMap(
       (match) => match[1]!.split(/\s+/),
     ),
   )
@@ -176,7 +180,7 @@ const deepSeaStatus = (
 
 /** Classes of the element with this test id. */
 function classesOf(element: ReactElement, testId: string): string {
-  const html = renderToStaticMarkup(element)
+  const html = markupOf(element)
   const match = new RegExp(`data-testid="${testId}"[^>]*class="([^"]*)"`).exec(
     html,
   )
@@ -227,10 +231,24 @@ describe("stage color classes in the built CSS", () => {
     ).toBeGreaterThanOrEqual(4.5)
   })
 
+  it("shows the Pyramid final-stretch icon with any themed accent", () => {
+    const icon = /data-testid="pyramid-team-final-stretch-t-1"[^>]*><svg[^>]*class="([^"]*)"/.exec(
+      markupOf(pyramidHud),
+    )![1]!
+    const pill = classesOf(pyramidHud, "pyramid-team-card-t-1")
+    const whiteAccent = { "--color-accent": "#ffffff" }
+    expect(
+      pixiContrastRatio(
+        effectiveColor(icon, "color", whiteAccent),
+        effectiveColor(pill, "background-color", whiteAccent),
+      ),
+    ).toBeGreaterThanOrEqual(3)
+  })
+
   it("shows the Deep-Sea progress with any themed accent", () => {
     const track = classesOf(deepSeaStatus, "deep-sea-player-status-progress-bar")
     const fill = /role="progressbar"[^>]*><div class="([^"]*)"/.exec(
-      renderToStaticMarkup(deepSeaStatus),
+      markupOf(deepSeaStatus),
     )![1]!
     const whiteAccent = { "--color-accent": "#ffffff" }
     expect(
@@ -243,15 +261,34 @@ describe("stage color classes in the built CSS", () => {
 })
 
 describe("stage numerals", () => {
-  it("Pyramid rank row uses Rubik with tabular, slashed-zero numerals", () => {
-    const rules = classesOf(pyramidHud, "pyramid-team-card-t-1")
+  const declared = (classNames: string, prop: string) =>
+    classNames
       .split(/\s+/)
       .flatMap((name) => classRules.get(name) ?? [])
-    const valueOf = (prop: string) =>
-      rules.find((rule) => rule.prop === prop)?.value
+      .filter((rule) => rule.prop === prop)
+      .map((rule) => rule.value)
 
-    expect(valueOf("font-family")).toBe("var(--font-display)")
+  it("Pyramid rank row uses Rubik with tabular numerals", () => {
+    const pill = classesOf(pyramidHud, "pyramid-team-card-t-1")
+
+    expect(declared(pill, "font-family")).toEqual(["var(--font-display)"])
     expect(rootTokens.get("--font-display")).toContain("Rubik Variable")
-    expect(valueOf("font-variant-numeric")).toBe("tabular-nums slashed-zero")
+    expect(declared(pill, "--tw-numeric-spacing")).toEqual(["tabular-nums"])
+  })
+
+  it("Pyramid rank row draws a slash onto every zero", () => {
+    // lastRatio 1 renders "100%".
+    const zeros = [
+      ...markupOf(pyramidHud).matchAll(
+        /<span data-slashed-zero="true" class="([^"]*)">0<\/span>/g,
+      ),
+    ]
+
+    expect(zeros).toHaveLength(2)
+    for (const [, classes] of zeros) {
+      expect(declared(classes!, "position")).toEqual(["relative", "absolute"])
+      // Rubik ships this glyph; it has no OpenType "zero" feature.
+      expect(declared(classes!, "--tw-content").join()).toMatch(/\\2044|\u2044/)
+    }
   })
 })

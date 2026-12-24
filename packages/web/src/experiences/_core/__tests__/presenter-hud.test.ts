@@ -117,6 +117,14 @@ describe("createDeepSeaHudEntries", () => {
     expect(entries[0]!.progress).toBeUndefined()
   })
 
+  it("keeps the 0 % everyone has at the start of the race", () => {
+    const entries = createDeepSeaHudEntries([
+      { id: "p1", name: "Player", rank: 1, score: 0, progress: 0 },
+    ])
+
+    expect(entries[0]).toMatchObject({ score: 0, progress: 0 })
+  })
+
   it("sorts players by rank ascending", () => {
     const players = [
       { id: "p1", name: "Third", rank: 3 },
@@ -154,6 +162,7 @@ function mountDeepSeaHud(
   width: number,
   height: number,
   scoreOf: (index: number) => number = () => 12_345,
+  progress = 0.5,
 ) {
   const scene = new Container()
   fitScene(scene, width, height)
@@ -173,7 +182,7 @@ function mountDeepSeaHud(
         name,
         rank: index + 1,
         score: scoreOf(index),
-        progress: 0.5,
+        progress,
       })),
     ),
   )
@@ -185,6 +194,16 @@ function mountDeepSeaHud(
 /** The texts of one HUD item: a name is one text, a number one per digit. */
 function textsOf(item: Container): RenderedText[] {
   return (item.children.length > 0 ? item.children : [item]) as RenderedText[]
+}
+
+const isZeroSlash = (text: Container) => text.label === "hud-zero-slash"
+
+/** What a HUD item reads, without the slashes drawn onto its zeros. */
+function contentOf(item: Container): string {
+  return textsOf(item)
+    .filter((text) => !isZeroSlash(text))
+    .map((text) => text.text)
+    .join("")
 }
 
 /** Screen-space box of a HUD item, including the scene and HUD transforms. */
@@ -269,9 +288,9 @@ describe("PresenterHud on screen", () => {
   it("keeps digits in equal cells when the score changes", () => {
     const digitCentres = (score: number) => {
       const { items } = mountDeepSeaHud(1920, 1080, () => score)
-      return textsOf(items.getChildByLabel("hud-score-progress-Ben")!).map(
-        (text) => text.x + text.width / 2,
-      )
+      return textsOf(items.getChildByLabel("hud-score-progress-Ben")!)
+        .filter((text) => !isZeroSlash(text))
+        .map((text) => text.x + text.width / 2)
     }
 
     const narrow = digitCentres(11_111)
@@ -281,23 +300,76 @@ describe("PresenterHud on screen", () => {
     })
   })
 
-  it("draws text only after Rubik has loaded", async () => {
-    let finishLoading = () => {}
-    vi.stubGlobal("document", {
-      createElement: () => ({ getContext: () => ({}) }),
-      fonts: {
-        load: () =>
-          new Promise<void>((resolve) => {
-            finishLoading = resolve
-          }),
-      },
-    })
-    const { items } = mountDeepSeaHud(1920, 1080)
-    expect(items.children).toHaveLength(0)
+  it("puts a slash in the centre of every zero", () => {
+    const { items } = mountDeepSeaHud(1920, 1080, () => 1_050)
+    const texts = textsOf(items.getChildByLabel("hud-score-progress-Ben")!)
+    const centresOf = (matches: (text: RenderedText) => boolean) =>
+      texts.filter(matches).map((text) => text.x + text.width / 2)
 
-    finishLoading()
-    await Promise.resolve()
-    expect(items.children).toHaveLength(12)
+    const zeros = centresOf((text) => text.text === "0")
+    const slashes = centresOf(isZeroSlash)
+    expect(zeros).toHaveLength(3) // "1050 · 50%"
+    expect(slashes).toHaveLength(3)
+    slashes.forEach((centre, index) => {
+      expect(centre).toBeCloseTo(zeros[index]!, 5)
+    })
+    // Without the spaces Pixi crops and shifts the overhanging glyph.
+    for (const slash of texts.filter(isZeroSlash)) {
+      expect(slash.text).toBe(" \u2044 ")
+    }
+  })
+
+  it("shows score and progress at the start of the race", () => {
+    const { items } = mountDeepSeaHud(1920, 1080, () => 0, 0)
+
+    expect(contentOf(items.getChildByLabel("hud-score-progress-Ben")!)).toBe(
+      "0 · 0%",
+    )
+  })
+
+  describe("while Rubik is loading", () => {
+    const fontsOf = (items: Container) => [
+      ...new Set(
+        items.children.flatMap((item) =>
+          textsOf(item).map((text) => text.style.fontFamily),
+        ),
+      ),
+    ]
+    const mountWithFontLoading = () => {
+      let resolve = () => {}
+      let reject = () => {}
+      const loading = new Promise<void>((onLoad, onError) => {
+        resolve = onLoad
+        reject = () => onError(new Error("offline"))
+      })
+      vi.stubGlobal("document", {
+        createElement: () => ({ getContext: () => ({}) }),
+        fonts: { load: () => loading },
+      })
+      const { items } = mountDeepSeaHud(1920, 1080)
+      return { loading, resolve, reject, items }
+    }
+
+    it("shows the standings in the fallback font, then in Rubik", async () => {
+      const { loading, resolve, items } = mountWithFontLoading()
+      expect(items.children).toHaveLength(12)
+      expect(contentOf(items.getChildByLabel("hud-name-Ben")!)).toBe("Ben")
+      expect(fontsOf(items)).toEqual(["sans-serif"])
+
+      resolve()
+      await loading
+      expect(items.children).toHaveLength(12)
+      expect(fontsOf(items)).toEqual(["Rubik Variable, sans-serif"])
+    })
+
+    it("keeps the fallback font when Rubik fails", async () => {
+      const { loading, reject, items } = mountWithFontLoading()
+      reject()
+      await loading.catch(() => {})
+
+      expect(items.children).toHaveLength(12)
+      expect(fontsOf(items)).toEqual(["sans-serif"])
+    })
   })
 
   it("follows a resize on the next rendered frame", () => {

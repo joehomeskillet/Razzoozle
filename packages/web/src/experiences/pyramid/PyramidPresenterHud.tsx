@@ -143,6 +143,26 @@ export function deriveHotStreakTeamIds(
   return hot
 }
 
+/**
+ * Rubik has no OpenType `zero` feature, so `slashed-zero` has no effect on it.
+ * Each zero carries Rubik's fraction slash (as tall as the digits) instead;
+ * as generated content it stays out of the text.
+ */
+const Numerals = ({ children }: { children: string }) =>
+  children.split(/(0)/).map((part, index) =>
+    part === "0" ? (
+      <span
+        key={index}
+        data-slashed-zero
+        className="relative inline-block after:absolute after:top-0 after:left-1/2 after:-translate-x-1/2 after:content-['\2044']"
+      >
+        0
+      </span>
+    ) : (
+      part
+    ),
+  )
+
 interface PyramidTeamRankRowProps {
   teams: ReadonlyArray<PyramidTeamState>
   stepCount: number
@@ -248,7 +268,7 @@ const PyramidTeamRankRow = ({
             data-hot-streak={isHotStreak ? "true" : "false"}
             data-final-stretch={isFinalStretch ? "true" : "false"}
             aria-label={cardAria}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-1 font-display text-lg font-semibold text-[var(--game-fg)] [font-variant-numeric:tabular-nums_slashed-zero]"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-1 font-display text-lg font-semibold text-[var(--game-fg)] tabular-nums"
           >
             <span className="sr-only">{progressAria}</span>
             {ratioAria ? <span className="sr-only">{ratioAria}</span> : null}
@@ -259,7 +279,7 @@ const PyramidTeamRankRow = ({
               <span className="sr-only">{finalStretchAria}</span>
             ) : null}
             <span aria-hidden="true" className="font-bold">
-              {`#${team.rank}`}
+              <Numerals>{`#${team.rank}`}</Numerals>
             </span>
             <span aria-hidden="true">{team.name}</span>
             {isHotStreak ? (
@@ -278,13 +298,13 @@ const PyramidTeamRankRow = ({
               >
                 <Sparkles
                   size={16}
-                  className="text-accent"
+                  className="text-[var(--game-fg)]"
                   strokeWidth={2.5}
                 />
               </span>
             ) : null}
             <span aria-hidden="true" className="opacity-70">
-              {`${safeStep}/${safeStepCount}`}
+              <Numerals>{`${safeStep}/${safeStepCount}`}</Numerals>
             </span>
             {ratioPercent !== null ? (
               <span
@@ -292,7 +312,7 @@ const PyramidTeamRankRow = ({
                 data-testid={`pyramid-team-ratio-${team.teamId}`}
                 className="opacity-70"
               >
-                {`${ratioPercent}%`}
+                <Numerals>{`${ratioPercent}%`}</Numerals>
               </span>
             ) : null}
           </li>

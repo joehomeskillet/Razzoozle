@@ -77,9 +77,16 @@ const CHIP_PADDING = 10
 const CHIP_LINE_INSET = 5
 /** Smallest size that stays legible from the back of a classroom. */
 const FONT_SIZE = 18
-const FONT_FAMILY = "Rubik Variable, sans-serif"
+const FALLBACK_FONT = "sans-serif"
+const FONT_FAMILY = `Rubik Variable, ${FALLBACK_FONT}`
 /** Covers the latin and latin-ext files, so names like "Ayşe" are ready too. */
 const FONT_SAMPLE = "aş"
+/**
+ * Fraction slash: as tall as the digits, so centred on a zero it gives the
+ * slashed zero of design.md §4. Rubik has no OpenType `zero` feature. The
+ * slash overhangs its advance; the spaces keep Pixi from cropping or shifting it.
+ */
+const ZERO_SLASH = " \u2044 "
 
 /**
  * Screen inset in CSS px, mirroring the `--experience-safe-left/top` defaults
@@ -174,7 +181,7 @@ export class PresenterHud {
   private parentTransform = new Matrix()
   /** Width available to the chip row, in chip units. */
   private rowWidth = 0
-  private fontReady = false
+  private fontFamily = FONT_FAMILY
 
   constructor(config: PresenterHudConfig) {
     this.config = config
@@ -194,14 +201,15 @@ export class PresenterHud {
     this.root.onRender = () => {
       if (this.placeRoot()) this.draw()
     }
-    this.awaitFont()
+    this.loadFont()
   }
 
   /**
-   * Canvas text does not wait for a webfont, and Pixi caches the fallback
-   * metrics it measured. So text is drawn only once Rubik is loaded (or failed).
+   * Canvas text does not follow a webfont swap by itself, so the standings
+   * start in the fallback font and are redrawn once Rubik is there. Naming
+   * Rubik earlier would make Pixi cache the fallback metrics under its name.
    */
-  private awaitFont(): void {
+  private loadFont(): void {
     const loading =
       typeof document === "undefined"
         ? undefined
@@ -209,15 +217,17 @@ export class PresenterHud {
             `${FONT_SIZE}px "Rubik Variable"`,
             FONT_SAMPLE,
           )
-    if (!loading) {
-      this.fontReady = true
-      return
-    }
-    const onSettled = () => {
-      this.fontReady = true
-      if (!this.root.destroyed) this.draw()
-    }
-    loading.then(onSettled, onSettled)
+    if (!loading) return
+    this.fontFamily = FALLBACK_FONT
+    loading.then(
+      () => {
+        this.fontFamily = FONT_FAMILY
+        if (!this.root.destroyed) this.draw()
+      },
+      () => {
+        // Rubik is unavailable: the fallback font stays.
+      },
+    )
   }
 
   /**
@@ -310,7 +320,7 @@ export class PresenterHud {
       (this.rowWidth - CHIP_GAP * (columns - 1)) / columns,
     )
     // Skip text when no real canvas 2d (node / vitest DOM shim) — pills still draw.
-    const withText = this.fontReady && canRenderHudText()
+    const withText = canRenderHudText()
     const digitWidth = withText ? this.measureDigitWidth() : 0
     entries.forEach((entry, index) => {
       const x = (index % columns) * (chipWidth + CHIP_GAP)
@@ -387,8 +397,9 @@ export class PresenterHud {
   }
 
   /**
-   * Canvas text has no `font-variant-numeric`, so tabular numerals (design.md
-   * §4) are laid out here: every digit sits centred in a cell of equal width.
+   * Canvas text has no `font-variant-numeric`, so tabular, slashed-zero
+   * numerals (design.md §4) are laid out here: every digit sits centred in a
+   * cell of equal width, and a zero gets its slash on top.
    */
   private addNumber(
     label: string,
@@ -404,9 +415,15 @@ export class PresenterHud {
       const text = this.createText(part, fill)
       const cell = /\d/.test(part) ? digitWidth : text.width
       text.x = width + (cell - text.width) / 2
+      node.addChild(text)
+      if (part === "0") {
+        const slash = this.createText(ZERO_SLASH, fill)
+        slash.label = "hud-zero-slash"
+        slash.x = width + (cell - slash.width) / 2
+        node.addChild(slash)
+      }
       width += cell
       height = Math.max(height, text.height)
-      node.addChild(text)
     }
     this.textContainer.addChild(node)
     return { node, width, height }
@@ -423,7 +440,7 @@ export class PresenterHud {
       style: {
         fontSize: FONT_SIZE,
         fontWeight,
-        fontFamily: FONT_FAMILY,
+        fontFamily: this.fontFamily,
         fill,
         wordWrap: false,
       },
@@ -491,7 +508,11 @@ export function createDeepSeaHudEntries(
       label: player.name,
       value: player.rank,
       id: player.id,
-      progress: player.progress ? Math.round(player.progress * 100) : undefined,
+      // 0 is a real value: everyone starts the race there.
+      progress:
+        player.progress === undefined
+          ? undefined
+          : Math.round(player.progress * 100),
       score: player.score,
     }))
     .sort((a, b) => a.value - b.value) // Sort by rank ascending
