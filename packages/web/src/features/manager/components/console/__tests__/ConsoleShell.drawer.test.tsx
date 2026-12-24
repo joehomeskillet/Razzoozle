@@ -173,6 +173,25 @@ describe("ConsoleShell mobile drawer keyboard navigation", () => {
   })
 })
 
+describe("ConsoleShell roving tab stop", () => {
+  const tabStops = (html: string) =>
+    [...html.matchAll(/<button[^>]*role="tab"[^>]*tabindex="0"[^>]*id="([^"]*)"/g)].map(
+      (match) => match[1].split("-tab-")[1],
+    )
+
+  it.each([
+    ["mobile drawer", false, "results", "results"],
+    ["mobile drawer without an active entry", false, "profile", "play"],
+    // Drawer content is stubbed as always open, so desktop renders both lists.
+    ["desktop tabs without an active entry", true, "profile", "play"],
+  ])("keeps one entry of the %s reachable", (_name, desktop, active, stop) => {
+    isDesktop = desktop
+    const stops = tabStops(renderToStaticMarkup(shell(active)))
+
+    expect(stops).toEqual(desktop ? [stop, stop] : [stop])
+  })
+})
+
 describe("ConsoleShell portals", () => {
   const classesOf = (html: string, testId: string) =>
     new RegExp(`data-testid="${testId}" class="([^"]*)"`)

@@ -1,0 +1,336 @@
+// Browser checks for the manager console primitives: keyboard paths, portal
+// theming and touch targets. These need real focus, layout and hit testing,
+// which the node-only Vitest setup cannot provide.
+//
+// Needs no running twin: the harness page is bundled in memory and served
+// through request interception.
+import { expect, test, type Locator, type Page } from "@playwright/test"
+import path from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
+
+const ORIGIN = "http://localhost:4199"
+const PHONE = { width: 375, height: 667 }
+const DESKTOP = { width: 1280, height: 800 }
+const CONSOLE_PRIMARY = "rgb(124, 58, 237)"
+const MIN_TARGET = 44
+
+const e2eDir = path.dirname(fileURLToPath(import.meta.url))
+const webDir = path.resolve(e2eDir, "../packages/web")
+
+const files = new Map<string, string | Uint8Array>()
+let html = ""
+
+const CONTENT_TYPES: Record<string, string> = {
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".svg": "image/svg+xml",
+}
+
+test.beforeAll(async () => {
+  test.setTimeout(300_000)
+  // Vite and Tailwind are dependencies of packages/web, not of e2e.
+  const fromWeb = (file: string) =>
+    import(pathToFileURL(path.join(webDir, "node_modules", file)).href)
+  const { build } = await fromWeb("vite/dist/node/index.js")
+  const { default: tailwindcss } = await fromWeb(
+    "@tailwindcss/vite/dist/index.mjs",
+  )
+
+  const result = await build({
+    configFile: false,
+    root: webDir,
+    logLevel: "error",
+    plugins: [tailwindcss()],
+    define: { __APP_VERSION__: '"e2e"' },
+    resolve: {
+      alias: {
+        "@razzoozle/web": path.join(webDir, "src"),
+        "@razzoozle/common": path.resolve(webDir, "../common/src"),
+      },
+      // The harness lives outside packages/web, so resolve these from there.
+      dedupe: ["react", "react-dom", "@tanstack/react-router"],
+    },
+    build: {
+      write: false,
+      copyPublicDir: false,
+      minify: false,
+      target: "esnext",
+      rollupOptions: { input: path.join(e2eDir, "fixtures/console-harness.tsx") },
+    },
+  })
+
+  let head = ""
+  for (const file of [result].flat().flatMap((bundle) => bundle.output)) {
+    files.set(`/${file.fileName}`, file.type === "chunk" ? file.code : file.source)
+    if (file.type === "chunk" && file.isEntry) {
+      head += `<script type="module" src="/${file.fileName}"></script>`
+      for (const css of file.viteMetadata?.importedCss ?? []) {
+        head += `<link rel="stylesheet" href="/${css}">`
+      }
+    }
+  }
+  html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">${head}</head><body><div id="root"></div></body></html>`
+})
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.addInitScript(() => localStorage.setItem("i18nextLng", "en"))
+  await page.route(`${ORIGIN}/**`, (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname.startsWith("/manager/")) {
+      return route.fulfill({ contentType: "text/html", body: html })
+    }
+    const file = files.get(pathname)
+    if (file === undefined) return route.fulfill({ status: 404, body: "" })
+    return route.fulfill({
+      contentType:
+        CONTENT_TYPES[path.extname(pathname)] ?? "application/octet-stream",
+      body: typeof file === "string" ? file : Buffer.from(file),
+    })
+  })
+})
+
+const openTab = async (page: Page, tab: string, viewport = PHONE) => {
+  await page.setViewportSize(viewport)
+  await page.goto(`${ORIGIN}/manager/config/${tab}`)
+  await expect(page.getByRole("tabpanel")).toBeVisible()
+}
+
+const serverEvent = (page: Page, event: string, payload: unknown) =>
+  page.evaluate(
+    ([name, data]) =>
+      (
+        window as unknown as {
+          serverEvent: (_name: unknown, _data: unknown) => void
+        }
+      ).serverEvent(name, data),
+    [event, payload] as const,
+  )
+
+const expectConsoleTheme = async (content: Locator) => {
+  await expect(content).toBeVisible()
+  await expect(content).toHaveCSS("border-top-left-radius", "16px")
+  expect(
+    await content.evaluate((el) =>
+      getComputedStyle(el).getPropertyValue("--color-primary").trim(),
+    ),
+  ).toBe("#7c3aed")
+}
+
+const expectFocusRing = async (control: Locator) => {
+  await expect(control).toBeFocused()
+  await expect(control).toHaveCSS("outline-style", "solid")
+  await expect(control).toHaveCSS("outline-width", "2px")
+  await expect(control).toHaveCSS("outline-color", CONSOLE_PRIMARY)
+}
+
+const expectTouchTarget = async (control: Locator) => {
+  await control.scrollIntoViewIfNeeded()
+  const box = (await control.boundingBox())!
+  expect(box.height, String(control)).toBeGreaterThanOrEqual(MIN_TARGET)
+  expect(box.width, String(control)).toBeGreaterThanOrEqual(MIN_TARGET)
+}
+
+// Clicks just inside the top and bottom edge of the 44px target, i.e. outside
+// the painted track, and expects each click to flip the switch.
+const expectSwitchTogglesAtEdges = async (page: Page, control: Locator) => {
+  await control.evaluate((el) => el.scrollIntoView({ block: "center" }))
+  const box = (await control.boundingBox())!
+  expect(box.height).toBeLessThan(MIN_TARGET)
+  const centerY = box.y + box.height / 2
+
+  for (const offset of [1 - MIN_TARGET / 2, MIN_TARGET / 2 - 1]) {
+    // Server-backed toggles are disabled until their optimistic write settles.
+    await expect(control).toBeEnabled({ timeout: 15_000 })
+    const before = await control.getAttribute("aria-checked")
+    await page.mouse.click(box.x + box.width / 2, centerY + offset)
+    await expect(control).toHaveAttribute(
+      "aria-checked",
+      before === "true" ? "false" : "true",
+    )
+    // Toggling can add or remove rows below; the switch itself must not move.
+    expect((await control.boundingBox())!.y).toBeCloseTo(box.y, 0)
+  }
+}
+
+test.describe("keyboard", () => {
+  test("reaches every drawer entry from the profile", async ({ page }) => {
+    await openTab(page, "profile")
+    await page.getByRole("button", { name: "Open navigation" }).focus()
+    await page.keyboard.press("Enter")
+
+    const drawer = page.getByRole("dialog")
+    const tabs = drawer.getByRole("tab")
+    await expect(drawer.getByRole("button", { name: "Close" })).toBeFocused()
+
+    await page.keyboard.press("Tab")
+    await expectFocusRing(tabs.first())
+    const count = await tabs.count()
+    for (let index = 1; index < count; index++) {
+      await page.keyboard.press("ArrowDown")
+      await expect(tabs.nth(index)).toBeFocused()
+    }
+
+    await page.keyboard.press("Home")
+    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press("Enter")
+    await expect(drawer).toBeHidden()
+    await expect(page).toHaveURL(/\/manager\/config\/running$/)
+  })
+
+  test("reaches the desktop tabs from the profile", async ({ page }) => {
+    await openTab(page, "profile", DESKTOP)
+    const tabs = page.locator("header").first().getByRole("tab")
+
+    await page.locator("header").first().getByRole("button").first().focus()
+    await page.keyboard.press("Tab")
+    await expect(tabs.first()).toBeFocused()
+    await page.keyboard.press("ArrowRight")
+    await expect(tabs.nth(1)).toBeFocused()
+    await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true")
+  })
+
+  test("moves through the quiz row menu with a visible ring", async ({
+    page,
+  }) => {
+    await openTab(page, "quiz")
+    const trigger = page.getByRole("button", { name: "More options" })
+    await trigger.focus()
+    await page.keyboard.press("Enter")
+
+    const items = page.getByRole("menuitem")
+    const last = (await items.count()) - 1
+    await expectFocusRing(items.first())
+    await page.keyboard.press("ArrowDown")
+    await expectFocusRing(items.nth(1))
+    await page.keyboard.press("End")
+    await expect(items.nth(last)).toBeFocused()
+    await page.keyboard.press("ArrowDown")
+    await expect(items.first()).toBeFocused()
+    await page.keyboard.press("ArrowUp")
+    await expect(items.nth(last)).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(trigger).toBeFocused()
+  })
+
+  test("shows the focus ring on both skeleton editors", async ({ page }) => {
+    await openTab(page, "dev")
+    for (const placeholder of [/Custom CSS/, /Custom JS/]) {
+      const editor = page.getByPlaceholder(placeholder)
+      await editor.focus()
+      await expectFocusRing(editor)
+    }
+  })
+})
+
+test.describe("game theme stays out of the console", () => {
+  test("delete confirmation", async ({ page }) => {
+    await openTab(page, "quiz")
+    await page.getByRole("button", { name: "More options" }).focus()
+    await page.keyboard.press("Enter")
+    await page.keyboard.press("End")
+    await page.keyboard.press("Enter")
+
+    const dialog = page.getByRole("alertdialog")
+    await expectConsoleTheme(dialog)
+    await page.keyboard.press("Tab")
+    await expectFocusRing(dialog.getByRole("button").last())
+  })
+
+  test("result dialog", async ({ page }) => {
+    await openTab(page, "results")
+    await serverEvent(page, "results:data", {
+      id: "result-1",
+      subject: "Result one",
+      date: "2026-01-01T10:00:00.000Z",
+      players: [{ username: "Ada", points: 100, rank: 1 }],
+      questions: [],
+    })
+    await expectConsoleTheme(page.getByRole("dialog"))
+  })
+
+  test("catalog label select", async ({ page }) => {
+    await openTab(page, "catalog")
+    await serverEvent(page, "label:data", {
+      labels: [{ id: 1, name: "Maths", color: "blue" }],
+    })
+    await serverEvent(page, "catalog:data", [
+      {
+        id: "entry-1",
+        addedAt: "2026-01-01T10:00:00.000Z",
+        question: { type: "choice", question: "One plus one?", answers: [] },
+      },
+    ])
+    await page.getByRole("combobox", { name: "Assign label" }).click()
+    await expectConsoleTheme(page.getByRole("listbox"))
+  })
+
+  test("active marker", async ({ page }) => {
+    await openTab(page, "profile")
+    const active = page.locator("header").first().locator('[aria-current="page"]')
+    const pinned = await page.locator("section.console-shell").evaluate((shell) => {
+      const probe = shell.appendChild(document.createElement("i"))
+      probe.style.cssText =
+        "background: var(--accent-tint); color: var(--accent-contrast)"
+      const { backgroundColor, color } = getComputedStyle(probe)
+      probe.remove()
+      return { backgroundColor, color }
+    })
+
+    await expect(active).toHaveCSS("background-color", pinned.backgroundColor)
+    await expect(active).toHaveCSS("color", pinned.color)
+  })
+
+  test("console shell pins its radius, the theme preview does not", async ({
+    page,
+  }) => {
+    await openTab(page, "design")
+    await expect(page.locator("section.console-shell")).toHaveCSS(
+      "border-top-left-radius",
+      "16px",
+    )
+    await expect(
+      page
+        .getByRole("heading", { name: "Preview", exact: true })
+        .locator("xpath=ancestor::div[contains(@class, 'isolate')]"),
+    ).toHaveCSS("border-top-left-radius", "0px")
+  })
+})
+
+test.describe("44px touch targets on a phone", () => {
+  test("logo and profile form", async ({ page }) => {
+    await openTab(page, "profile")
+    await expectTouchTarget(
+      page.locator("header").first().getByRole("button", { name: "Play" }),
+    )
+    await serverEvent(page, "user:externalProviders", {
+      providers: [{ id: "openai", label: "OpenAI" }],
+    })
+    await serverEvent(page, "user:aiKeyStatus", { openai: true })
+
+    const panel = page.getByRole("tabpanel")
+    await expect(panel.getByRole("button")).toHaveCount(2)
+    for (const control of [
+      ...(await panel.getByRole("button").all()),
+      ...(await panel.locator("input").all()),
+    ]) {
+      await expectTouchTarget(control)
+    }
+  })
+
+  test("animated background switch", async ({ page }) => {
+    await openTab(page, "design")
+    await expectSwitchTogglesAtEdges(
+      page,
+      page.locator("#anim-bg-auth-toggle"),
+    )
+  })
+
+  test("settings toggle", async ({ page }) => {
+    await openTab(page, "gamemode")
+    await expectSwitchTogglesAtEdges(
+      page,
+      page.getByRole("tabpanel").getByRole("switch").first(),
+    )
+  })
+})

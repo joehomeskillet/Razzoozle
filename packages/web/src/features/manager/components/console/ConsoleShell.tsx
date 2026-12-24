@@ -286,6 +286,14 @@ const ConsoleShell = ({
     [topTabs, activeKey],
   )
 
+  // Roving tabindex entry points. A section without a tab of its own (profile;
+  // admin destinations on desktop) leaves no active tab, so the first one takes
+  // the tab stop. Otherwise the whole tablist drops out of the tab order.
+  const drawerTabStop = orderedNav.some((item) => item.key === activeKey)
+    ? activeKey
+    : orderedNav[0]?.key
+  const topTabStop = activeInTopTabs ? activeKey : topTabs[0]?.key
+
   // ── Mobile Drawer roving tablist (vertical) — unchanged ──────────────────
   const focusItemAt = useCallback(
     (index: number) => {
@@ -415,6 +423,7 @@ const ConsoleShell = ({
               label={item.label}
               count={item.count}
               active={item.key === activeKey}
+              tabIndex={item.key === drawerTabStop ? 0 : -1}
               orientation="vertical"
               className="w-full"
               onClick={() => onItemSelect(item.key)}
@@ -524,6 +533,7 @@ const ConsoleShell = ({
                     label={item.label}
                     count={item.count}
                     active={item.key === activeKey}
+                    tabIndex={item.key === topTabStop ? 0 : -1}
                     orientation="horizontal"
                     onClick={() => onSelect(item.key)}
                   />

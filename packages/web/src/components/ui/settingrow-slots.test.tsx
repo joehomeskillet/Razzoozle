@@ -543,7 +543,8 @@ describe("ToggleField — Settings Grid Layout", () => {
   })
 })
 
-describe("ToggleField — Accessible name, label and hit area", () => {
+// The 44px hit area needs real layout: see e2e/console-primitives.spec.ts.
+describe("ToggleField — Accessible name and label", () => {
   const attr = (tag: string | undefined, name: string) =>
     new RegExp(` ${name}="([^"]*)"`).exec(tag ?? "")?.[1]
 
@@ -597,21 +598,6 @@ describe("ToggleField — Accessible name, label and hit area", () => {
     expect(markup).toContain(
       `<span id="${reasonId}" class="sr-only">Admin access required</span>`,
     )
-  })
-
-  it("extends the 28px track to a 44px touch target", async () => {
-    const { button } = parse(
-      await renderToggleField({
-        label: "Dark Mode",
-        checked: false,
-        onChange: () => {},
-      }),
-    )
-    const classes = attr(button, "class")?.split(" ")
-
-    expect(classes).toContain("h-7")
-    expect(classes).toContain("before:absolute")
-    expect(classes).toContain("before:-inset-y-2")
   })
 })
 
