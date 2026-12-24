@@ -43,6 +43,8 @@
   --color-secondary: #2e1065;
   --color-accent: #ff9900;
   --radius-theme: 16px;
+  /* :root derives this from the themed --state-wrong. White text: 4.54:1. */
+  --danger-bg: #d73d3d;
   --accent-tint: color-mix(in srgb, var(--color-primary), white 88%);
   --accent-contrast: color-mix(
     in srgb,

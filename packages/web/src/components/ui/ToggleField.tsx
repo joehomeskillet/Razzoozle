@@ -26,7 +26,7 @@ export interface ToggleFieldProps {
     text: string
     tone: "success" | "error" | "pending"
   }
-  /** Reason shown in tooltip/aria when disabled. */
+  /** Reason shown next to the switch (and announced with it) when disabled. */
   disabledReason?: string
   /** Row container ID for aria-describedby chaining. */
   id?: string
@@ -106,7 +106,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
           )}
         </label>
 
-        <div className={clsx("flex min-h-11 flex-1 items-center", isInteractionDisabled && "opacity-50")}>
+        <div className="flex min-h-11 flex-1 items-center gap-3">
           <button
             id={switchId}
             type="button"
@@ -123,6 +123,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
               "before:absolute before:inset-x-0 before:-inset-y-2",
               "transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
               cursorClass,
+              isInteractionDisabled && "opacity-50",
               checked ? "bg-[var(--color-primary)]" : "bg-[var(--surface-5)]"
             )}
           >
@@ -134,7 +135,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
             />
           </button>
           {reasonId && (
-            <span id={reasonId} className="sr-only">
+            <span id={reasonId} className="text-xs text-[var(--ink-subtle)]">
               {disabledReason}
             </span>
           )}

@@ -31,12 +31,18 @@ const data = {
   submissions: [],
   devMode: true,
   klassenEnabled: true,
+  endScreenModes: "full",
 } as ManagerConfig
 
 useManagerStore.setState({ role: "admin", username: "admin", config: data })
 
-// A light primary and square corners: the console must follow neither.
-const theme = { ...DEFAULT_THEME, colorPrimary: "#facc15", radius: 0 }
+// Light colors and square corners: the console must follow none of them.
+const theme = {
+  ...DEFAULT_THEME,
+  colorPrimary: "#facc15",
+  stateColors: { ...DEFAULT_THEME.stateColors, wrong: "#ffffff" },
+  radius: 0,
+}
 useThemeStore.setState({ theme })
 applyTheme(theme)
 

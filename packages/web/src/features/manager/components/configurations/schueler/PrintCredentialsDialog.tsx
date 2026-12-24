@@ -1,4 +1,8 @@
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
+import {
+  popoverContentClass,
+  popoverItemClass,
+} from "@razzoozle/web/components/manager/popover"
 import Button from "@razzoozle/web/components/Button"
 import Radio from "@razzoozle/web/components/Radio"
 import { useTranslation } from "react-i18next"
@@ -131,7 +135,7 @@ const PrintCredentialsDialog = ({ open, onOpenChange }: PrintCredentialsDialogPr
             <Select.Root value={selectedClassId} onValueChange={setSelectedClassId}>
               <Select.Trigger
                 data-testid="print-dialog-class-select"
-                className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm"
               >
                 <Select.Value />
                 <ChevronDown className="size-4" />
@@ -139,14 +143,14 @@ const PrintCredentialsDialog = ({ open, onOpenChange }: PrintCredentialsDialogPr
               <Select.Portal>
                 <Select.Content
                   position="popper"
-                  className="z-50 min-w-40 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] shadow-lg"
+                  className={`z-50 min-w-40 overflow-hidden ${popoverContentClass}`}
                 >
                   <Select.Viewport className="p-1">
                     {classesWithStudents.map(c => (
                       <Select.Item
                         key={c.id}
                         value={String(c.id)}
-                        className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--surface-2)] cursor-pointer"
+                        className={`gap-2 ${popoverItemClass}`}
                       >
                         <Select.ItemText>{c.name}</Select.ItemText>
                         <Check className="size-4 ml-auto" />

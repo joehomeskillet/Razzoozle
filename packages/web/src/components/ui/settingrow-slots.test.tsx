@@ -584,7 +584,7 @@ describe("ToggleField — Accessible name and label", () => {
     expect(attr(button, "aria-labelledby")).toBe("dark-mode-title")
   })
 
-  it("describes a disabled switch with its reason, not only via title", async () => {
+  it("shows the reason next to a disabled switch and describes it", async () => {
     const markup = await renderToggleField({
       label: "Protected Setting",
       checked: false,
@@ -595,9 +595,13 @@ describe("ToggleField — Accessible name and label", () => {
     const reasonId = attr(parse(markup).button, "aria-describedby")
 
     expect(reasonId).toBeTruthy()
-    expect(markup).toContain(
-      `<span id="${reasonId}" class="sr-only">Admin access required</span>`,
-    )
+    const reason = new RegExp(
+      `<span id="${reasonId}" class="([^"]*)">Admin access required</span>`,
+    ).exec(markup)
+    expect(reason).not.toBeNull()
+    // Visible, and not dimmed along with the switch.
+    expect(reason?.[1]).not.toContain("sr-only")
+    expect(markup.match(/opacity-50/g)).toHaveLength(2)
   })
 })
 

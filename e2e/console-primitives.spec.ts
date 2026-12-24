@@ -131,6 +131,30 @@ const expectTouchTarget = async (control: Locator) => {
   expect(box.width, String(control)).toBeGreaterThanOrEqual(MIN_TARGET)
 }
 
+// WCAG contrast of the element's own text against its own opaque background.
+const contrastRatio = (control: Locator) =>
+  control.evaluate((el) => {
+    const context = document.createElement("canvas").getContext("2d")!
+    const luminance = (color: string) => {
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map(
+        (channel) => {
+          const value = channel / 255
+          return value <= 0.04045
+            ? value / 12.92
+            : ((value + 0.055) / 1.055) ** 2.4
+        },
+      )
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const { color, backgroundColor } = getComputedStyle(el)
+    const [dark, light] = [luminance(color), luminance(backgroundColor)].sort(
+      (a, b) => a - b,
+    )
+    return (light + 0.05) / (dark + 0.05)
+  })
+
 // Clicks just inside the top and bottom edge of the 44px target, i.e. outside
 // the painted track, and expects each click to flip the switch.
 const expectSwitchTogglesAtEdges = async (page: Page, control: Locator) => {
@@ -234,7 +258,33 @@ test.describe("game theme stays out of the console", () => {
     const dialog = page.getByRole("alertdialog")
     await expectConsoleTheme(dialog)
     await page.keyboard.press("Tab")
-    await expectFocusRing(dialog.getByRole("button").last())
+    const confirm = dialog.getByRole("button").last()
+    await expectFocusRing(confirm)
+    expect(await contrastRatio(confirm)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  test("class select in the print dialog", async ({ page }) => {
+    await openTab(page, "students")
+    const sendLists = async () => {
+      await serverEvent(page, "class:data", [
+        { id: 1, name: "Class 1a", createdAt: "2026-01-01T10:00:00.000Z" },
+      ])
+      await serverEvent(page, "class:allStudentsData", {
+        students: [
+          { id: 1, displayName: "Ada", classes: [{ id: 1, name: "Class 1a" }] },
+        ],
+      })
+    }
+    await sendLists()
+    await page.getByTestId("print-credentials-button").click()
+    // The dialog mounts with the first student and requests its own lists.
+    await sendLists()
+
+    const trigger = page.getByTestId("print-dialog-class-select")
+    await expectTouchTarget(trigger)
+    await trigger.click()
+    await expectConsoleTheme(page.getByRole("listbox"))
+    await expectTouchTarget(page.getByRole("option", { name: "Class 1a" }))
   })
 
   test("result dialog", async ({ page }) => {
@@ -324,6 +374,25 @@ test.describe("44px touch targets on a phone", () => {
       page,
       page.locator("#anim-bg-auth-toggle"),
     )
+  })
+
+  test("last active end screen shows why it is locked", async ({ page }) => {
+    await openTab(page, "gamemode")
+    const control = page.locator("#setting-end-screen-full-switch")
+    await expect(control).toBeDisabled()
+    await expect(control).toHaveAccessibleDescription(
+      /At least one end screen option must remain active\./,
+    )
+
+    const reason = page.getByText(
+      "At least one end screen option must remain active.",
+    )
+    await reason.scrollIntoViewIfNeeded()
+    const box = (await reason.boundingBox())!
+    // Readable text beside the switch, not a clipped screen-reader-only box.
+    expect(box.width).toBeGreaterThan(100)
+    expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width)
+    expect(box.x).toBeGreaterThan((await control.boundingBox())!.x)
   })
 
   test("settings toggle", async ({ page }) => {
