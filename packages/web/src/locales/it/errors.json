@@ -188,6 +188,8 @@
     "invalid": "La domanda è incompleta."
   },
   "class": {
+    "bulkEmpty": "Seleziona almeno una classe o uno studente.",
+    "bulkTooMany": "Seleziona al massimo 200 elementi alla volta.",
     "invalidName": "Nome della classe non valido",
     "createFailed": "Impossibile creare la classe. Potrebbe già esistere una classe con questo nome.",
     "invalidId": "ID classe non valido",

@@ -188,6 +188,8 @@
     "invalid": "The question is incomplete."
   },
   "class": {
+    "bulkEmpty": "Select at least one class or student.",
+    "bulkTooMany": "Select at most 200 entries at a time.",
     "invalidName": "Invalid class name",
     "createFailed": "Could not create the class. A class with this name may already exist.",
     "invalidId": "Invalid class ID",
