@@ -1,11 +1,22 @@
+import { EVENTS } from "@razzoozle/common/constants"
 import type { Player } from "@razzoozle/common/types/game"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import Room, { LOBBY_SLOTS } from "./Room"
 
+// Events to deliver to Room while it renders. The server renderer re-renders a
+// component that sets state during render, so this drives the real handlers
+// without a DOM. Each event is delivered once.
+const pendingEvents = vi.hoisted(() => new Map<string, unknown>())
+
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useEvent: vi.fn(),
+  useEvent: (event: string, callback: (payload: unknown) => void) => {
+    if (!pendingEvents.has(event)) return
+    const payload = pendingEvents.get(event)
+    pendingEvents.delete(event)
+    callback(payload)
+  },
   useSocket: () => ({ socket: { emit: vi.fn() } }),
 }))
 
@@ -62,6 +73,7 @@ const renderRoom = () =>
 
 describe("Room lobby layout and waiting state (AG-02)", () => {
   beforeEach(() => {
+    pendingEvents.clear()
     useManagerStore.getState().reset()
   })
 
@@ -89,6 +101,27 @@ describe("Room lobby layout and waiting state (AG-02)", () => {
     expect(html).toContain("game:playersJoined3")
   })
 
+  it("returns to the waiting state on the projector when the total drops to 0", () => {
+    useManagerStore.getState().setPlayers([makePlayer(1), makePlayer(2)])
+    // The projector never receives the host-only kick/remove events.
+    pendingEvents.set(EVENTS.GAME.TOTAL_PLAYERS, 0)
+
+    const html = renderRoom()
+
+    expect(pendingEvents.size).toBe(0)
+    expect(html).toContain("game:playersJoined0")
+    expect(html).toContain(WAITING_TEXT_KEY)
+    expect(html).not.toContain("roster-card-")
+  })
+
+  it("opens the QR dialog from a named native button", () => {
+    const html = renderRoom()
+    const trigger = /<button[^>]*aria-haspopup="dialog"[^>]*>/.exec(html)?.[0]
+
+    expect(trigger).toContain('type="button"')
+    expect(trigger).toContain('aria-label="game:enlargeQr"')
+  })
+
   it("renders the joined-player counter before the QR code container", () => {
     const html = renderRoom()
     const counterIndex = html.indexOf("game:playersJoined")
@@ -99,11 +132,17 @@ describe("Room lobby layout and waiting state (AG-02)", () => {
     expect(counterIndex).toBeLessThan(qrIndex)
   })
 
-  it("places every lobby avatar slot at top >= 22% to clear the toolbar", () => {
+  it("keeps every lobby avatar below a two-row toolbar at 1366x768", () => {
+    // Measured in the browser: roster card 106px high and centred on its slot,
+    // toolbar 128px high once it wraps to two rows.
+    const viewportHeight = 768
+    const cardHeight = 106
+    const toolbarBottom = 128
+
     expect(LOBBY_SLOTS.length).toBeGreaterThan(0)
     for (const slot of LOBBY_SLOTS) {
-      const topPercent = Number.parseFloat(slot.top)
-      expect(topPercent).toBeGreaterThanOrEqual(22)
+      const centre = (Number.parseFloat(slot.top) / 100) * viewportHeight
+      expect(centre - cardHeight / 2).toBeGreaterThanOrEqual(toolbarBottom)
     }
   })
 })

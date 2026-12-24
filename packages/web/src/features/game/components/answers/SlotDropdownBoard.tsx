@@ -140,7 +140,8 @@ export function SlotDropdownBoard({
 
       <div
         data-testid="answer-actions"
-        className="sticky bottom-0 z-10 -mx-4 flex justify-center bg-field-cream px-4 pt-2 pb-1"
+        // Negative margins cancel the padding: the bar adds no height of its own.
+        className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 flex justify-center bg-field-cream px-4 pt-2 pb-1"
       >
         <button
           type="button"

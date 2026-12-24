@@ -23,10 +23,10 @@ import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 export const LOBBY_SLOTS = [
-  { top: "22%", left: "8%" }, { top: "38%", left: "13%" }, { top: "54%", left: "7%" }, { top: "70%", left: "13%" }, { top: "86%", left: "9%" },
-  { top: "22%", left: "92%" }, { top: "38%", left: "87%" }, { top: "54%", left: "93%" }, { top: "70%", left: "87%" }, { top: "86%", left: "91%" },
+  { top: "24%", left: "8%" }, { top: "38%", left: "13%" }, { top: "54%", left: "7%" }, { top: "70%", left: "13%" }, { top: "86%", left: "9%" },
+  { top: "24%", left: "92%" }, { top: "38%", left: "87%" }, { top: "54%", left: "93%" }, { top: "70%", left: "87%" }, { top: "86%", left: "91%" },
   { top: "88%", left: "26%" }, { top: "92%", left: "42%" }, { top: "90%", left: "58%" }, { top: "92%", left: "74%" },
-  { top: "22%", left: "30%" }, { top: "22%", left: "70%" }, { top: "30%", left: "22%" }, { top: "30%", left: "78%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
+  { top: "24%", left: "30%" }, { top: "24%", left: "70%" }, { top: "30%", left: "22%" }, { top: "30%", left: "78%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
 ] as const
 
 interface Props {
@@ -61,6 +61,8 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
   // the join animation and removed ids exit.
   useEffect(() => {
     setPlayerList(players)
+    // The snapshot supersedes a total received before the reconnect.
+    setTotalPlayers(null)
   }, [players])
 
   useOnClickOutside({ ref: qrContentRef, handler: () => setQrOpen(false) })
@@ -89,6 +91,9 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
 
   useEvent(EVENTS.GAME.TOTAL_PLAYERS, (total) => {
     setTotalPlayers(total)
+    // Kick/remove events only reach the host socket. On the projector the total
+    // is the only signal that the room emptied, so drop its stale roster too.
+    if (total === 0) setPlayerList([])
   })
 
   const kickPlayer = (playerId: string) => {
@@ -113,9 +118,6 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
   const showTeamControls =
     playerList.some((p) => Boolean(p.teamId)) || teamsUnbalanced
   const displayedTotalPlayers = totalPlayers ?? playerList.length
-  const hasPlayers = playerList.length > 0 || (totalPlayers ?? 0) > 0
-
-  const handleCloseQrCode = () => setQrOpen(false)
 
   return (
     <section className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center px-2">
@@ -204,7 +206,7 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
               type="button"
               data-testid="balance-teams-btn"
               onClick={balanceTeams}
-              className="rounded-md bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-white shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              className="min-h-11 rounded-md bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-white shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             >
               {t("manager:balanceTeams")}
             </button>
@@ -213,18 +215,22 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
 
         <AlertDialog.Root open={qrOpen} onOpenChange={setQrOpen}>
           <AlertDialog.Trigger asChild>
-            <div className="group relative flex shrink-0 cursor-pointer rounded-xl bg-white p-3 shadow-sm">
+            <button
+              type="button"
+              aria-label={t("game:enlargeQr")}
+              className="group relative flex shrink-0 cursor-pointer rounded-xl bg-white p-3 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+            >
               <QRCode
                 className="h-auto w-auto"
                 size={200}
                 value={buildJoinUrl(inviteCode, webUrl)}
               />
-              <div className="absolute inset-0 flex items-center justify-center rounded-xl opacity-0 transition-opacity group-hover:opacity-100">
+              <div className="absolute inset-0 flex items-center justify-center rounded-xl opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                 <div className="rounded-md bg-black/80 p-2">
                   <Maximize2 className="size-6 text-white" />
                 </div>
               </div>
-            </div>
+            </button>
           </AlertDialog.Trigger>
 
           <AlertDialog.Portal>
@@ -236,12 +242,16 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
               <AlertDialog.Title className="sr-only">
                 {t("game:joinInstruction")}
               </AlertDialog.Title>
-              <button
-                onClick={handleCloseQrCode}
-                className="absolute -top-3 -right-3 rounded-full bg-white p-1.5 shadow-md hover:bg-gray-100"
-              >
-                <X className="size-6 text-gray-700" />
-              </button>
+              {/* Cancel (not a bare button) so Radix moves focus here on open. */}
+              <AlertDialog.Cancel asChild>
+                <button
+                  type="button"
+                  aria-label={t("common:close")}
+                  className="absolute -top-3 -right-3 flex size-11 items-center justify-center rounded-full bg-white shadow-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                >
+                  <X className="size-6 text-gray-700" aria-hidden />
+                </button>
+              </AlertDialog.Cancel>
               <QRCode
                 className="size-56 md:size-70 lg:size-95"
                 size={380}
@@ -255,7 +265,7 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
       {/* The presenter lobby always sits on the cream body backdrop, so the
           waiting headline reads in field ink — the previous --game-fg white
           was near-invisible on cream. */}
-      {!hasPlayers && (
+      {displayedTotalPlayers === 0 && (
         <h2 className="mb-4 text-4xl font-bold text-[color:var(--color-field-ink)]">
           {t(text)}
         </h2>
@@ -327,7 +337,7 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
               <AlertDialog.Cancel asChild>
                 <button
                   type="button"
-                  className="rounded-md bg-[var(--surface)] px-4 py-2 font-bold text-ink border border-[var(--border-hairline)] shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-500"
+                  className="min-h-11 rounded-md bg-[var(--surface)] px-4 py-2 font-bold text-ink border border-[var(--border-hairline)] shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-500"
                 >
                   {t("common:cancel")}
                 </button>
@@ -339,7 +349,7 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
                   onClick={() => {
                     if (kickTarget) kickPlayer(kickTarget.id)
                   }}
-                  className="rounded-md bg-[var(--state-wrong)] px-4 py-2 font-bold text-answer-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                  className="min-h-11 rounded-md bg-[var(--state-wrong)] px-4 py-2 font-bold text-answer-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
                 >
                   {t("manager:kickPlayer.confirm")}
                 </button>

@@ -142,6 +142,24 @@ describe("AnswerDistributionDisplay", () => {
     }
   })
 
+  it("renders the count outside the scaled bar so small shares never clip it", () => {
+    const html = renderToStaticMarkup(
+      <AnswerDistributionDisplay
+        answers={["A", "B"]}
+        responses={{ "0": 2, "1": 23 }}
+        percentages={{ "0": "8%", "1": "92%" }}
+      />,
+    )
+
+    const bars = html.match(/<div data-testid="distribution-bar-\d"[^>]*>.*?<\/div>/g)
+    expect(bars).toHaveLength(2)
+    for (const bar of bars!) {
+      expect(bar).toMatch(/><\/div>$/)
+    }
+    expect(html).toMatch(/>2<\/span>/)
+    expect(html).toMatch(/>23<\/span>/)
+  })
+
   it("caps desktop chart height at clamp(10rem,28vh,32rem) so two answer rows stay visible", () => {
     const html = renderToStaticMarkup(
       <AnswerDistributionDisplay

@@ -267,7 +267,8 @@ const AvatarPicker = ({ onDone }: Props) => {
       {onDone && (
         <div
           data-testid="answer-actions"
-          className="sticky bottom-0 z-10 flex w-full justify-center bg-[var(--surface)] py-2"
+          // Negative margins cancel the padding: the bar adds no height of its own.
+          className="sticky bottom-0 z-10 -my-2 flex w-full justify-center bg-[var(--surface)] py-2"
         >
           <Button
             variant="primary"

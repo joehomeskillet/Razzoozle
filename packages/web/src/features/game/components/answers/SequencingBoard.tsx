@@ -126,7 +126,8 @@ export function SequencingBoard({
       {/* Submit button */}
       <div
         data-testid="answer-actions"
-        className="sticky bottom-0 z-10 -mx-4 bg-field-cream px-4 pt-2 pb-1"
+        // Negative margins cancel the padding: the bar adds no height of its own.
+        className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 bg-field-cream px-4 pt-2 pb-1"
       >
         <button
           type="button"
@@ -134,7 +135,7 @@ export function SequencingBoard({
           disabled={disabled || !isComplete}
           data-testid={isSolo ? "solo-sequencing-submit" : "sequencing-submit"}
           className={clsx(
-            "min-h-11 w-full bg-[var(--color-primary)] rounded-[var(--radius-theme)] px-8 py-2.5 text-xl font-bold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] sm:py-3 lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
+            "min-h-11 w-full bg-[var(--color-primary)] rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
             !disabled && PRESS_FEEDBACK,
           )}
         >

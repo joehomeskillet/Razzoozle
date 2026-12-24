@@ -1,5 +1,6 @@
 {
   "correct": "¡Bien!",
+  "enlargeQr": "Ampliar el código QR",
   "gamePinLabel": "PIN del juego:",
   "hud": {
     "answers": "Respuestas",
