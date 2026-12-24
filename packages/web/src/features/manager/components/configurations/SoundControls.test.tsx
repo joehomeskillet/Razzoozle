@@ -208,4 +208,33 @@ describe("SoundControls copy and audio errors", () => {
     expect(text).toContain(playback)
     expect(text).not.toContain(i18n.translate("errors:theme.uploadFailed"))
   })
+
+  it("reports a failed audio read with the audio upload error", () => {
+    class FakeReader {
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      readAsDataURL(): void {
+        this.onerror?.()
+      }
+    }
+
+    const previous = globalThis.FileReader
+    globalThis.FileReader = FakeReader as unknown as typeof FileReader
+    try {
+      const view = renderSounds()
+      const input = findAll(view.render(), "input")[0]
+      if (!input?.onChange) throw new Error("missing file input")
+      input.onChange({
+        target: { files: [{ size: 1024 }], value: "clip.mp3" },
+      } as unknown as ChangeEvent<HTMLInputElement>)
+
+      const text = collectText(view.render())
+      const message = i18n.translate("errors:theme.audioUploadFailed")
+      expect(message).not.toBe("errors:theme.audioUploadFailed")
+      expect(text).toContain(message)
+      expect(text).not.toContain(i18n.translate("errors:theme.uploadFailed"))
+    } finally {
+      globalThis.FileReader = previous
+    }
+  })
 })

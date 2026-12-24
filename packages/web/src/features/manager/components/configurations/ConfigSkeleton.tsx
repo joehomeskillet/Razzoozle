@@ -13,10 +13,14 @@ import {
   RotateCcw,
   Upload,
 } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
+import {
+  captureDialogTrigger,
+  restoreDialogTrigger,
+} from "./restoreDialogTrigger"
 import { useSkeletonDrafts } from "./skeleton/useSkeletonDrafts"
 import { useSkeletonTransfer } from "./skeleton/useSkeletonTransfer"
 
@@ -47,6 +51,7 @@ const ConfigSkeleton = () => {
 
   const [confirmingJsSave, setConfirmingJsSave] = useState(false)
   const [confirmingReset, setConfirmingReset] = useState(false)
+  const resetTriggerRef = useRef<HTMLElement | null>(null)
 
   return (
     <div className="flex flex-col gap-6">
@@ -211,7 +216,10 @@ const ConfigSkeleton = () => {
             variant="danger"
             size="sm"
             disabled={resetting}
-            onClick={() => setConfirmingReset(true)}
+            onClick={() => {
+              resetTriggerRef.current = captureDialogTrigger()
+              setConfirmingReset(true)
+            }}
           >
             <RotateCcw className="mr-2 h-4 w-4" />
             {resetting
@@ -237,7 +245,11 @@ const ConfigSkeleton = () => {
 
       <AlertDialog
         open={confirmingReset}
-        onOpenChange={(open) => !open && setConfirmingReset(false)}
+        onOpenChange={(open) => {
+          if (open) return
+          setConfirmingReset(false)
+          restoreDialogTrigger(resetTriggerRef.current)
+        }}
         title={t("manager:skeleton.reset.title")}
         description={t("manager:skeleton.reset.confirm")}
         confirmLabel={t("manager:skeleton.reset.confirmLabel")}

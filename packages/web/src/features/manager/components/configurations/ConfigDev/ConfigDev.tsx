@@ -1,5 +1,9 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
+import {
+  captureDialogTrigger,
+  restoreDialogTrigger,
+} from "@razzoozle/web/features/manager/components/configurations/restoreDialogTrigger"
 import { SectionCard } from "@razzoozle/web/features/manager/components/console"
 import AnimatedCssEditor from "@razzoozle/web/features/manager/components/configurations/AnimatedCssEditor"
 import ConfigSkeleton from "@razzoozle/web/features/manager/components/configurations/ConfigSkeleton"
@@ -7,7 +11,7 @@ import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { Info, Sparkles } from "lucide-react"
-import { type ReactNode, useMemo, useState } from "react"
+import { type ReactNode, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import toast from "react-hot-toast"
 
@@ -52,6 +56,7 @@ const ConfigDev = () => {
     theme.backgrounds.animatedCss ?? "",
   )
   const [confirmingReset, setConfirmingReset] = useState(false)
+  const resetTriggerRef = useRef<HTMLElement | null>(null)
 
   const saveAnimatedCss = (css: string) => {
     setAnimatedCss(css)
@@ -158,7 +163,10 @@ const ConfigDev = () => {
             intent: "secondary",
             testId: "dev-reset-btn",
             label: t("manager:achievementsConfig.reset"),
-            onClick: () => setConfirmingReset(true),
+            onClick: () => {
+              resetTriggerRef.current = captureDialogTrigger()
+              setConfirmingReset(true)
+            },
           },
           {
             key: "dev-save",
@@ -179,7 +187,11 @@ const ConfigDev = () => {
 
       <AlertDialog
         open={confirmingReset}
-        onOpenChange={(open) => !open && setConfirmingReset(false)}
+        onOpenChange={(open) => {
+          if (open) return
+          setConfirmingReset(false)
+          restoreDialogTrigger(resetTriggerRef.current)
+        }}
         title={t("dev.animatedCss.resetTitle")}
         description={t("dev.animatedCss.resetDescription")}
         confirmLabel={t("dev.animatedCss.resetConfirm")}

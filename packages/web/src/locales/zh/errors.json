@@ -134,6 +134,7 @@
     "saveFailed": "无法保存设计",
     "audioTooLarge": "音频文件太大（最大 4 MB）",
     "audioPlaybackFailed": "无法播放该声音",
+    "audioUploadFailed": "音频文件上传失败",
     "invalidSlot": "无效的插槽",
     "invalidAudio": "不支持此音频格式（仅支持 MP3、WAV、OGG）",
     "invalidColor": "颜色值无效",

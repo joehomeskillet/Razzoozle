@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { EVENTS } from "@razzoozle/common/constants"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
@@ -58,13 +60,26 @@ vi.mock("react", async (importOriginal) => {
         },
       ]
     },
+    useRef<T>(initial: T) {
+      const state = mocks.state
+      if (!state) return react.useRef(initial)
+      const index = state.index++
+      if (!(index in state.values)) {
+        state.values[index] = { current: initial }
+      }
+      return state.values[index] as { current: T }
+    },
   }
 })
 
+const i18n = vi.hoisted(() => ({
+  t: (key: string, options?: { defaultValue?: string }) =>
+    options?.defaultValue ?? key,
+}))
+
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { defaultValue?: string }) =>
-      options?.defaultValue ?? key,
+    t: (key: string, options?: { defaultValue?: string }) => i18n.t(key, options),
   }),
 }))
 
@@ -228,5 +243,148 @@ describe("destructive resets wait for AlertDialog", () => {
         backgrounds: expect.objectContaining({ animatedCss: "" }),
       }),
     )
+  })
+})
+
+const RESET_COPY: Record<string, string[]> = {
+  de: ["Schwellenwerte", "Namen", "Beschreibungen", "Bonuspunkte", "Deaktivierte"],
+  en: ["Thresholds", "names", "descriptions", "bonus", "Disabled"],
+  es: ["umbrales", "nombres", "descripciones", "bonificación", "desactivados"],
+  fr: ["seuils", "noms", "descriptions", "bonus", "désactivés"],
+  it: ["Soglie", "nomi", "descrizioni", "bonus", "disattivati"],
+  zh: ["阈值", "名称", "描述", "奖励", "停用"],
+}
+
+function managerCopy(locale: string): { achievementsConfig: { resetDescription: string } } {
+  return JSON.parse(
+    readFileSync(
+      fileURLToPath(
+        new URL(`../../../../locales/${locale}/manager.json`, import.meta.url),
+      ),
+      "utf8",
+    ),
+  ) as { achievementsConfig: { resetDescription: string } }
+}
+
+function installTrigger(): { focus: ReturnType<typeof vi.fn>; restore: () => void } {
+  class TriggerElement {
+    isConnected = true
+    focus = vi.fn()
+  }
+
+  const previousDocument = globalThis.document
+  const previousElement = globalThis.HTMLElement
+  const trigger = new TriggerElement()
+  globalThis.HTMLElement = TriggerElement as unknown as typeof HTMLElement
+  globalThis.document = { activeElement: trigger } as unknown as Document
+
+  return {
+    focus: trigger.focus,
+    restore() {
+      globalThis.document = previousDocument
+      globalThis.HTMLElement = previousElement
+    },
+  }
+}
+
+async function flushFocusRestore(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+describe("reset dialogs return focus and name every consequence", () => {
+  beforeEach(() => {
+    mocks.emit.mockClear()
+    mocks.setTheme.mockClear()
+    i18n.t = (key: string, options?: { defaultValue?: string }) =>
+      options?.defaultValue ?? key
+  })
+
+  async function expectFocusOnDismiss(
+    render: () => ReactNode,
+    openDialog: (tree: ReactNode) => void,
+    title: string,
+  ) {
+    const closed = render()
+    const trigger = installTrigger()
+    try {
+      openDialog(closed)
+      trigger.restore()
+      const dialog = propsOf(render(), AlertDialog, (item) => item.title === title)
+      expect(dialog.open).toBe(true)
+      if (!dialog.onOpenChange) throw new Error("missing onOpenChange")
+      dialog.onOpenChange(false)
+      await flushFocusRestore()
+      expect(trigger.focus).toHaveBeenCalledTimes(1)
+      expect(mocks.emit).not.toHaveBeenCalled()
+      expect(mocks.setTheme).not.toHaveBeenCalled()
+    } finally {
+      trigger.restore()
+    }
+  }
+
+  it("returns focus when the skeleton reset dialog is dismissed", async () => {
+    const render = mount(() => ConfigSkeleton())
+    await expectFocusOnDismiss(
+      render,
+      (tree) => {
+        click(findAll(tree, Button).find((button) => button.variant === "danger")?.onClick)
+      },
+      "manager:skeleton.reset.title",
+    )
+  })
+
+  it("returns focus when the achievement reset dialog is dismissed", async () => {
+    const render = mount(() => ConfigAchievements())
+    await expectFocusOnDismiss(
+      render,
+      (tree) => {
+        propsOf(tree, ActionFooterCompact)
+          .actions.find((action) => action.key === "achievements-reset")
+          ?.onClick()
+      },
+      "manager:achievementsConfig.resetTitle",
+    )
+  })
+
+  it("returns focus when the animated-css reset dialog is dismissed", async () => {
+    const render = mount(() => ConfigDev())
+    await expectFocusOnDismiss(
+      render,
+      (tree) => {
+        propsOf(tree, ActionFooterCompact)
+          .actions.find((action) => action.key === "dev-reset")
+          ?.onClick()
+      },
+      "dev.animatedCss.resetTitle",
+    )
+  })
+
+  it("shows that reset re-enables achievements and overwrites bonuses", () => {
+    for (const [locale, markers] of Object.entries(RESET_COPY)) {
+      const description = managerCopy(locale).achievementsConfig.resetDescription
+      for (const marker of markers) {
+        expect(description, locale).toContain(marker)
+      }
+    }
+
+    const german = managerCopy("de").achievementsConfig.resetDescription
+    i18n.t = (key: string, options?: { defaultValue?: string }) =>
+      key === "manager:achievementsConfig.resetDescription"
+        ? german
+        : (options?.defaultValue ?? key)
+
+    const render = mount(() => ConfigAchievements())
+    let tree = render()
+    propsOf(tree, ActionFooterCompact)
+      .actions.find((action) => action.key === "achievements-reset")
+      ?.onClick()
+    tree = render()
+    expect(
+      propsOf(
+        tree,
+        AlertDialog,
+        (item) => item.title === "manager:achievementsConfig.resetTitle",
+      ).description,
+    ).toBe(german)
   })
 })

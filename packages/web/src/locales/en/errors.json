@@ -134,6 +134,7 @@
     "saveFailed": "Could not save the design",
     "audioTooLarge": "Audio file is too large (max 4 MB)",
     "audioPlaybackFailed": "Could not play this sound",
+    "audioUploadFailed": "Could not upload the audio file",
     "invalidSlot": "Invalid slot",
     "invalidAudio": "Unsupported audio format (MP3, WAV, OGG only)",
     "invalidColor": "Invalid color value",

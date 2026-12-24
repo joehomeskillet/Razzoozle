@@ -15,10 +15,14 @@ import {
   type RowState,
 } from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/types"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
+import {
+  captureDialogTrigger,
+  restoreDialogTrigger,
+} from "@razzoozle/web/features/manager/components/configurations/restoreDialogTrigger"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { AnimatePresence, useReducedMotion } from "motion/react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -78,6 +82,7 @@ const ConfigAchievements = () => {
   const [local, setLocal] = useState<LocalState>(buildInitial)
   const [saved, setSaved] = useState(false)
   const [confirmingReset, setConfirmingReset] = useState(false)
+  const resetTriggerRef = useRef<HTMLElement | null>(null)
 
   // Re-sync when server emits fresh config (emitConfig round-trip after save)
   useEffect(() => {
@@ -235,7 +240,10 @@ const ConfigAchievements = () => {
             intent: "secondary",
             testId: "achievements-reset-btn",
             label: t("manager:achievementsConfig.reset"),
-            onClick: () => setConfirmingReset(true),
+            onClick: () => {
+              resetTriggerRef.current = captureDialogTrigger()
+              setConfirmingReset(true)
+            },
           },
           {
             key: "achievements-save",
@@ -256,7 +264,11 @@ const ConfigAchievements = () => {
 
       <AlertDialog
         open={confirmingReset}
-        onOpenChange={(open) => !open && setConfirmingReset(false)}
+        onOpenChange={(open) => {
+          if (open) return
+          setConfirmingReset(false)
+          restoreDialogTrigger(resetTriggerRef.current)
+        }}
         title={t("manager:achievementsConfig.resetTitle")}
         description={t("manager:achievementsConfig.resetDescription")}
         confirmLabel={t("manager:achievementsConfig.reset")}

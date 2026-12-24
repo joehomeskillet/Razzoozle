@@ -119,7 +119,7 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
         })
       }
       reader.onerror = () => {
-        setSlotError(slot, t("errors:theme.uploadFailed"))
+        setSlotError(slot, t("errors:theme.audioUploadFailed"))
         setPendingSlot((current) => (current === slot ? null : current))
       }
       reader.readAsDataURL(file)
