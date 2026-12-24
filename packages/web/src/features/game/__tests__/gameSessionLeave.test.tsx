@@ -1,0 +1,446 @@
+// Leave/return behaviour of the three live-game routes (host, player, beamer):
+// what is sent to the server when a route is left or re-entered, and what the
+// user sees while waiting. Real routes, stores and session hooks; the socket,
+// router and presentation shell are stubbed. Node env + minimal DOM shim, same
+// approach as contexts/socket-context.test.tsx (no jsdom in this package).
+import { EVENTS } from "@razzoozle/common/constants"
+import { STATUS } from "@razzoozle/common/types/game/status"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import {
+  act,
+  type ComponentType,
+  createElement,
+  type ReactNode,
+  useEffect,
+} from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+type Handler = (...args: unknown[]) => void
+type BlockerOptions = {
+  shouldBlockFn: (args: { action: string }) => boolean
+  disabled: boolean
+}
+
+const h = vi.hoisted(() => {
+  const handlers = new Map<string, Set<(...args: unknown[]) => void>>()
+
+  return {
+    handlers,
+    socket: { connected: true, emit: vi.fn() },
+    navigate: vi.fn(),
+    toastError: vi.fn(),
+    blockerOptions: null as unknown,
+    blocker: { status: "idle" } as {
+      status: string
+      proceed?: () => void
+      reset?: () => void
+    },
+    playerDialog: null as null | { open?: boolean; onConfirm: () => void },
+    hostDialog: null as null | {
+      open: boolean
+      onOpenChange: (open: boolean) => void
+    },
+    hostConfirm: null as null | (() => void),
+    pinInput: null as null | { onChange: (value: string) => void },
+  }
+})
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: object) => options,
+  useNavigate: () => h.navigate,
+  useParams: () => ({ gameId: "game-a" }),
+  useSearch: () => ({}),
+  useBlocker: (options: unknown) => {
+    h.blockerOptions = options
+
+    return h.blocker
+  },
+}))
+
+vi.mock("react-i18next", () => {
+  const t = (key: string) => key
+
+  return { useTranslation: () => ({ t }) }
+})
+
+vi.mock("react-hot-toast", () => ({ default: { error: h.toastError } }))
+
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
+  socketClient: h.socket,
+  useSocket: () => ({ socket: h.socket, isConnected: h.socket.connected }),
+  useClockSync: () => {},
+  useEvent: (event: string, callback: Handler) => {
+    useEffect(() => {
+      const set = h.handlers.get(event) ?? new Set()
+      set.add(callback)
+      h.handlers.set(event, set)
+
+      return () => {
+        set.delete(callback)
+      }
+    }, [event, callback])
+  },
+}))
+
+vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
+  ...(await original<object>()),
+  GAME_STATE_COMPONENTS: { WAIT: () => null, FINISHED: () => null },
+  GAME_STATE_COMPONENTS_MANAGER: { SHOW_ROOM: () => null, FINISHED: () => null },
+}))
+
+vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
+  default: ({ children }: { children?: ReactNode }) => children,
+}))
+vi.mock("@razzoozle/web/features/game/components/PluginRenderSlot", () => ({
+  default: () => null,
+}))
+vi.mock(
+  "@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning",
+  () => ({ default: () => null }),
+)
+vi.mock("@razzoozle/web/components/Loader", () => ({
+  default: () => <i data-testid="loader" />,
+}))
+vi.mock("@razzoozle/web/components/AlertDialog", () => ({
+  default: (props: { open?: boolean; onConfirm: () => void }) => {
+    h.playerDialog = props
+
+    return null
+  },
+}))
+vi.mock("@razzoozle/web/components/PinInput", () => ({
+  default: (props: { onChange: (value: string) => void }) => {
+    h.pinInput = props
+
+    return null
+  },
+}))
+vi.mock("@radix-ui/react-alert-dialog", () => {
+  const Pass = ({ children }: { children?: ReactNode }) => children
+
+  return {
+    Root: ({
+      children,
+      ...props
+    }: {
+      children?: ReactNode
+      open: boolean
+      onOpenChange: (open: boolean) => void
+    }) => {
+      h.hostDialog = props
+
+      return children
+    },
+    Portal: Pass,
+    Overlay: () => null,
+    Content: Pass,
+    Title: Pass,
+    Description: Pass,
+    Cancel: Pass,
+    Action: ({ onClick }: { onClick: () => void }) => {
+      h.hostConfirm = onClick
+
+      return null
+    },
+  }
+})
+
+import { Route as DisplayRoute } from "@razzoozle/web/pages/display/play"
+import { Route as PlayerRoute } from "@razzoozle/web/pages/party/$gameId"
+import { Route as HostRoute } from "@razzoozle/web/pages/party/manager/$gameId"
+
+type TestRoute = {
+  component: ComponentType
+  onLeave?: (match: { params: object; search: object }) => void
+}
+const hostRoute = HostRoute as unknown as TestRoute
+const playerRoute = PlayerRoute as unknown as TestRoute
+const displayRoute = DisplayRoute as unknown as TestRoute
+
+type FakeNode = { children: FakeNode[]; textContent?: string } & Record<
+  string,
+  unknown
+>
+
+const createFakeDocument = () => {
+  const noop = () => {}
+  const createElementNode = (tag: string): FakeNode => {
+    const node: FakeNode = {
+      nodeType: 1,
+      nodeName: tag.toUpperCase(),
+      tagName: tag.toUpperCase(),
+      namespaceURI: "http://www.w3.org/1999/xhtml",
+      ownerDocument: doc,
+      style: {},
+      children: [],
+      appendChild: (child: FakeNode) => node.children.push(child),
+      insertBefore: (child: FakeNode) => node.children.unshift(child),
+      removeChild: (child: FakeNode) => {
+        node.children = node.children.filter((other) => other !== child)
+      },
+      addEventListener: noop,
+      removeEventListener: noop,
+      setAttribute: noop,
+      removeAttribute: noop,
+    }
+
+    return node
+  }
+  const doc: Record<string, unknown> = {
+    nodeType: 9,
+    activeElement: null,
+    createElement: createElementNode,
+    createTextNode: (text: string) => ({ nodeType: 3, textContent: text, children: [] }),
+    addEventListener: noop,
+    removeEventListener: noop,
+  }
+  doc.documentElement = createElementNode("html")
+  doc.body = createElementNode("body")
+
+  return doc as { createElement: typeof createElementNode }
+}
+
+const findNode = (node: FakeNode, tag: string): FakeNode | undefined =>
+  node.tagName === tag
+    ? node
+    : node.children.map((child) => findNode(child, tag)).find(Boolean)
+
+const allText = (node: FakeNode): string =>
+  [node.textContent ?? "", ...node.children.map(allText)].join(" ")
+
+const storage = () => {
+  const values = new Map<string, string>()
+
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  }
+}
+
+let root: Root
+let container: FakeNode
+let sessionStorage: ReturnType<typeof storage>
+
+const mount = (route: TestRoute) => {
+  act(() => {
+    root.render(createElement(route.component))
+  })
+}
+const receive = (event: string, ...args: unknown[]) => {
+  act(() => {
+    for (const handler of [...(h.handlers.get(event) ?? [])]) {
+      handler(...args)
+    }
+  })
+}
+const sent = (event: string) =>
+  h.socket.emit.mock.calls.filter(([name]) => name === event)
+const leave = (route: TestRoute) =>
+  route.onLeave?.({
+    params: { gameId: "game-a" },
+    search: { gameId: "game-a" },
+  })
+const blockerOptions = () => h.blockerOptions as BlockerOptions
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  const doc = createFakeDocument()
+  sessionStorage = storage()
+  vi.stubGlobal("document", doc)
+  vi.stubGlobal("window", {
+    document: doc,
+    sessionStorage,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    HTMLIFrameElement: function HTMLIFrameElement() {},
+    setInterval,
+    clearInterval,
+  })
+  vi.stubGlobal("localStorage", storage())
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  h.handlers.clear()
+  h.socket.connected = true
+  h.blocker = { status: "idle" }
+  h.playerDialog = null
+  h.hostDialog = null
+  usePlayerStore.getState().reset()
+  useManagerStore.setState({ status: null, gameId: null, config: null })
+  container = doc.createElement("div")
+  root = createRoot(container as unknown as HTMLElement)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  vi.clearAllMocks()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+describe("host route", () => {
+  const openRunningGame = () => {
+    useManagerStore.getState().setGameId("game-a")
+    useManagerStore
+      .getState()
+      .setStatus(STATUS.SHOW_ROOM, { text: "x", inviteCode: "123456" })
+    mount(hostRoute)
+  }
+
+  it("asks for the running game when entered on a live socket", () => {
+    mount(hostRoute)
+
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([
+      [EVENTS.MANAGER.RECONNECT, { gameId: "game-a" }],
+    ])
+    expect(allText(container)).toContain("common:connecting")
+  })
+
+  it("does not tell the server to leave when the route is merely left", () => {
+    openRunningGame()
+    leave(hostRoute)
+
+    expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
+  })
+
+  it("holds browser Back but lets in-app navigation through", () => {
+    openRunningGame()
+
+    expect(blockerOptions().disabled).toBe(false)
+    expect(blockerOptions().shouldBlockFn({ action: "BACK" })).toBe(true)
+    expect(blockerOptions().shouldBlockFn({ action: "PUSH" })).toBe(false)
+    expect(blockerOptions().shouldBlockFn({ action: "FORWARD" })).toBe(false)
+  })
+
+  it("stays in the game when the Back question is dismissed", () => {
+    h.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() }
+    openRunningGame()
+
+    expect(h.hostDialog?.open).toBe(true)
+    act(() => h.hostDialog?.onOpenChange(false))
+
+    expect(h.blocker.reset).toHaveBeenCalledOnce()
+    expect(h.blocker.proceed).not.toHaveBeenCalled()
+    expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
+  })
+
+  it("leaves once on confirmation and ignores the reset it caused", () => {
+    h.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() }
+    openRunningGame()
+    act(() => h.hostConfirm?.())
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")
+
+    expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([
+      [EVENTS.MANAGER.LEAVE, { gameId: "game-a" }],
+    ])
+    expect(h.blocker.proceed).toHaveBeenCalledOnce()
+    expect(h.toastError).not.toHaveBeenCalled()
+  })
+})
+
+describe("player route", () => {
+  const joinLobby = () => {
+    usePlayerStore.getState().setGameId("game-a")
+    usePlayerStore.getState().setStatus(STATUS.WAIT, { text: "x" })
+    mount(playerRoute)
+  }
+
+  it("does not announce a fresh join as a reconnect", () => {
+    joinLobby()
+
+    expect(sent(EVENTS.PLAYER.RECONNECT)).toEqual([])
+  })
+
+  it("asks before Back leaves the lobby", () => {
+    h.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() }
+    joinLobby()
+
+    expect(blockerOptions().disabled).toBe(false)
+    expect(h.playerDialog?.open).toBe(true)
+    h.playerDialog?.onConfirm()
+    expect(h.blocker.proceed).toHaveBeenCalledOnce()
+  })
+
+  it("re-registers instead of showing the old waiting room after leaving", () => {
+    joinLobby()
+    leave(playerRoute)
+    expect(sent(EVENTS.PLAYER.LEAVE)).toHaveLength(1)
+
+    act(() => root.unmount())
+    root = createRoot(container as unknown as HTMLElement)
+    mount(playerRoute)
+
+    expect(usePlayerStore.getState().status).toBeNull()
+    expect(sent(EVENTS.PLAYER.RECONNECT)).toHaveLength(1)
+  })
+
+  it("shows a loading state until the server answers", () => {
+    const html = renderToStaticMarkup(createElement(playerRoute.component))
+
+    expect(html).toContain('data-testid="loader"')
+    expect(html).toContain("common:connecting")
+  })
+
+  it("asks again on a slow answer instead of reporting the game as gone", () => {
+    mount(playerRoute)
+    act(() => vi.advanceTimersByTime(8000))
+
+    expect(sent(EVENTS.PLAYER.RECONNECT)).toHaveLength(2)
+    expect(h.navigate).not.toHaveBeenCalled()
+    expect(h.toastError).not.toHaveBeenCalled()
+  })
+
+  it("keeps a single timer across connects and none after unmount", () => {
+    mount(playerRoute)
+    receive("connect")
+    receive("connect")
+    expect(vi.getTimerCount()).toBe(1)
+
+    act(() => root.unmount())
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe("display route", () => {
+  const submitPin = (pin: string) => {
+    act(() => h.pinInput?.onChange(pin))
+    const form = findNode(container, "FORM") ?? {}
+    const props = Object.entries(form).find(([key]) =>
+      key.startsWith("__reactProps$"),
+    )?.[1] as
+      | { onSubmit: (event: { preventDefault: () => void }) => void }
+      | undefined
+    act(() => props?.onSubmit({ preventDefault: () => {} }))
+  }
+
+  it("shows a rejected PIN and joins with the next one", () => {
+    sessionStorage.setItem("display.pin", "111111")
+    mount(displayRoute)
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toEqual([
+      [EVENTS.DISPLAY.PIN_JOIN, { pin: "111111" }],
+    ])
+
+    receive(EVENTS.DISPLAY.PAIR_ERROR, "errors:game.notFound")
+    expect(allText(container)).toContain("errors:game.notFound")
+    expect(sessionStorage.getItem("display.pin")).toBeNull()
+
+    submitPin("222222")
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toHaveLength(2)
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN)[1]).toEqual([
+      EVENTS.DISPLAY.PIN_JOIN,
+      { pin: "222222" },
+    ])
+
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    expect(allText(container)).toContain("display:waitingForGame")
+  })
+
+  it("never ends the host's game when the beamer page is left", () => {
+    mount(displayRoute)
+    leave(displayRoute)
+
+    expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
+  })
+})

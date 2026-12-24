@@ -2,18 +2,19 @@ import {
   DISPLAY_HEARTBEAT_INTERVAL_MS,
   EVENTS,
 } from "@razzoozle/common/constants"
+import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
+import PinInput from "@razzoozle/web/components/PinInput"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import {
-  socketClient,
   useSocket,
   useEvent,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, useSearch } from "@tanstack/react-router"
-import { useEffect, useState, useRef } from "react"
+import { type FormEvent, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
 
@@ -36,28 +37,42 @@ const searchSchema = z.object({
   gameId: z.coerce.string().optional(),
 })
 
+const PIN_LENGTH = 6
+const PIN_STORAGE_KEY = "display.pin"
+
 const DisplayPlayPage = () => {
   const { gameId: gameIdParam } = useSearch({ from: "/display/play" })
   const { t } = useTranslation()
   const { socket, isConnected } = useSocket()
   const appTitle = useThemeStore((s) => s.theme.appTitle)
   const [gameId, setGameId] = useState<string | undefined>(gameIdParam)
-  const pinJoinSentRef = useRef(false)
+  // The PIN being joined with; null asks the operator to enter one.
+  const [pin, setPin] = useState<string | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : window.sessionStorage.getItem(PIN_STORAGE_KEY),
+  )
+  const [pinDraft, setPinDraft] = useState("")
+  const [pinError, setPinError] = useState<string | null>(null)
 
   // WP-6c: Handle PIN-based join (late-join path for E2E)
   useEffect(() => {
-    if (gameId) return // Already have gameId
-    if (!isConnected || pinJoinSentRef.current) return
-
-    const pinFromStorage = typeof window !== "undefined" 
-      ? window.sessionStorage.getItem("display.pin") 
-      : null
-
-    if (pinFromStorage) {
-      pinJoinSentRef.current = true
-      socket.emit(EVENTS.DISPLAY.PIN_JOIN, { pin: pinFromStorage })
+    if (!gameId && isConnected && pin) {
+      socket.emit(EVENTS.DISPLAY.PIN_JOIN, { pin })
     }
-  }, [isConnected, gameId, socket])
+  }, [isConnected, gameId, pin, socket])
+
+  const handlePinSubmit = (event: FormEvent) => {
+    event.preventDefault()
+
+    if (pinDraft.length !== PIN_LENGTH) {
+      return
+    }
+
+    window.sessionStorage.setItem(PIN_STORAGE_KEY, pinDraft)
+    setPinError(null)
+    setPin(pinDraft)
+  }
 
   // Best-effort fullscreen for the beamer (kiosk Chromium already covers this).
   useEffect(() => {
@@ -71,6 +86,18 @@ const DisplayPlayPage = () => {
     if (successGameId) {
       setGameId(successGameId)
     }
+  })
+
+  // A rejected PIN is dropped so the operator can enter another one.
+  useEvent(EVENTS.DISPLAY.PAIR_ERROR, (message) => {
+    if (gameId) {
+      return
+    }
+
+    window.sessionStorage.removeItem(PIN_STORAGE_KEY)
+    setPin(null)
+    setPinDraft("")
+    setPinError(message)
   })
 
   // WP-15 — once paired, the display heartbeats so the manager's live status
@@ -108,6 +135,33 @@ const DisplayPlayPage = () => {
   const isExperienceImmersive = Boolean(
     experienceTransition && experienceTransition.mode !== "classic",
   )
+
+  if (!gameId && !pin) {
+    return (
+      <form
+        onSubmit={handlePinSubmit}
+        className="flex h-full w-full flex-col items-center justify-center gap-[3vh] text-center"
+      >
+        <h1 className="text-[4vh] font-bold text-[color:var(--color-field-ink)]">
+          {t("game:pinLabel")}
+        </h1>
+        {pinError && (
+          <p role="alert" className="text-state-wrong text-[3vh] font-bold">
+            {t(pinError)}
+          </p>
+        )}
+        <PinInput
+          data-testid="display-pin-input"
+          value={pinDraft}
+          onChange={setPinDraft}
+          length={PIN_LENGTH}
+        />
+        <Button type="submit" disabled={pinDraft.length !== PIN_LENGTH}>
+          {t("common:submit")}
+        </Button>
+      </form>
+    )
+  }
 
   // Idle screen between pairing and the first status push. `status` (raw
   // game:status) is deliberately wire-excluded from the display room while
@@ -167,11 +221,4 @@ const DisplayPlayPage = () => {
 export const Route = createFileRoute("/display/play")({
   component: DisplayPlayPage,
   validateSearch: searchSchema,
-  onLeave: ({ search }) => {
-    const gameId = (search as { gameId?: string })?.gameId
-
-    if (gameId) {
-      socketClient.emit(EVENTS.MANAGER.LEAVE, { gameId })
-    }
-  },
 })

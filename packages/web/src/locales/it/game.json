@@ -301,6 +301,11 @@
     "assignment": "Compito"
   },
   "correctAnswer": "Corretto!",
+  "leave": {
+    "title": "Uscire davvero dalla partita?",
+    "description": "Lascerai la partita in corso. Nella lobby verrai rimosso dall'elenco.",
+    "confirm": "Esci"
+  },
   "classJoin": {
     "heading": "Scegli il tuo nome",
     "subheading": "Trovati nella lista della classe",
