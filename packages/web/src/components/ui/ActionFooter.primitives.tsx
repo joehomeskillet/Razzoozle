@@ -18,7 +18,7 @@ import {
   Upload,
   type LucideIcon,
 } from "lucide-react"
-import { Children, type ReactNode, useId } from "react"
+import { Children, type ReactNode, useEffect, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type {
   CompactActionIntent,
@@ -294,21 +294,20 @@ const ICON_BAR_INTENT_CLASSES: Record<CompactActionIntent, string> = {
 export interface IconBarButtonProps {
   action: CompactIconBarAction
   className?: string
-}
-
-/** Opens the designed hint without running the action.
- * ponytail: pins via DOM classes so a tap still shows it after focus drops.
- * A later render restores the closed className. Upgrade: useState.
- */
-function revealDisabledHint(target: HTMLButtonElement) {
-  target.focus()
-  const hint = target.querySelector(".bottom-full")
-  hint?.classList.add("visible", "opacity-100")
-  hint?.classList.remove("invisible", "opacity-0")
+  /** Hint visibility is owned by IconBarDock so only one hint is open. */
+  hintOpen?: boolean
+  onHintOpen?: (trigger: HTMLButtonElement) => void
+  onHintClose?: () => void
 }
 
 /** Single icon button — 44×44 touch target, token-driven active state. */
-export function IconBarButton({ action, className }: IconBarButtonProps) {
+export function IconBarButton({
+  action,
+  className,
+  hintOpen = false,
+  onHintOpen,
+  onHintClose,
+}: IconBarButtonProps) {
   const Icon = ICON_BAR_ICON_MAP[action.iconName]
   const intent = action.intent ?? "ghost"
   const disabledDescriptionId = `${useId()}-disabled-reason`
@@ -327,17 +326,23 @@ export function IconBarButton({ action, className }: IconBarButtonProps) {
         action.disabled
           ? (event) => {
               event.preventDefault()
-              revealDisabledHint(event.currentTarget)
+              onHintOpen?.(event.currentTarget)
             }
           : action.onClick
       }
-      onPointerDown={
-        action.disabled
-          ? (event) => {
-              revealDisabledHint(event.currentTarget)
-            }
-          : undefined
-      }
+      // Touch has no hover: a tap opens the hint through click instead.
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "touch") onHintOpen?.(event.currentTarget)
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType !== "touch") onHintClose?.()
+      }}
+      onFocus={(event) => {
+        if (action.disabled || event.currentTarget.matches(":focus-visible")) {
+          onHintOpen?.(event.currentTarget)
+        }
+      }}
+      onBlur={onHintClose}
       aria-label={action.label}
       aria-pressed={action.toggle ? action.active : undefined}
       aria-disabled={action.disabled || undefined}
@@ -353,7 +358,7 @@ export function IconBarButton({ action, className }: IconBarButtonProps) {
       data-action-key={action.key}
       data-testid={action.testId ?? `icon-bar-button-${action.key}`}
       className={clsx(
-        "group relative inline-flex h-11 w-11 items-center justify-center rounded-lg",
+        "relative inline-flex h-11 w-11 items-center justify-center rounded-lg",
         "transition-colors motion-reduce:transition-none",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
         action.disabled
@@ -372,14 +377,13 @@ export function IconBarButton({ action, className }: IconBarButtonProps) {
       <span
         aria-hidden="true"
         className={clsx(
-          "pointer-events-none absolute bottom-full left-1/2 mb-2 -translate-x-1/2",
-          "invisible z-10 rounded-[var(--radius-theme)] whitespace-nowrap",
+          // The dock sits at the right console edge, so the hint grows leftwards
+          // and wraps. Otherwise the shell's overflow-hidden cuts it off.
+          "pointer-events-none absolute right-0 bottom-full mb-2 w-max max-w-48",
+          "z-10 rounded-[var(--radius-theme)] text-left wrap-break-word",
           "border border-[var(--line)] bg-[var(--surface-2)] px-2 py-1 text-xs",
-          "text-[var(--ink)] opacity-0 transition-opacity motion-reduce:transition-none",
-          "group-hover:visible group-hover:opacity-100",
-          "group-focus-visible:visible group-focus-visible:opacity-100",
-          action.disabled &&
-            "group-focus:visible group-focus:opacity-100 group-active:visible group-active:opacity-100",
+          "text-[var(--ink)] transition-opacity motion-reduce:transition-none",
+          hintOpen ? "visible opacity-100" : "invisible opacity-0",
         )}
       >
         {hint}
@@ -405,6 +409,28 @@ export function IconBarDock({
   ariaLabel,
   className,
 }: IconBarDockProps) {
+  const [hint, setHint] = useState<{
+    key: string
+    trigger: HTMLButtonElement
+  } | null>(null)
+
+  useEffect(() => {
+    if (!hint) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setHint(null)
+    }
+    // iOS keeps focus where it was on an outside tap, so blur is not enough.
+    const closeOnOutsidePress = (event: PointerEvent) => {
+      if (!hint.trigger.contains(event.target as Node)) setHint(null)
+    }
+    document.addEventListener("keydown", closeOnEscape)
+    document.addEventListener("pointerdown", closeOnOutsidePress)
+    return () => {
+      document.removeEventListener("keydown", closeOnEscape)
+      document.removeEventListener("pointerdown", closeOnOutsidePress)
+    }
+  }, [hint])
+
   const primaryCount = actions.filter(
     (action) => action.intent === "primary",
   ).length
@@ -420,7 +446,15 @@ export function IconBarDock({
       className={clsx("flex items-center gap-1", className)}
     >
       {actions.map((a) => (
-        <IconBarButton key={a.key} action={a} />
+        <IconBarButton
+          key={a.key}
+          action={a}
+          hintOpen={hint?.key === a.key}
+          onHintOpen={(trigger) => setHint({ key: a.key, trigger })}
+          onHintClose={() =>
+            setHint((open) => (open?.key === a.key ? null : open))
+          }
+        />
       ))}
     </div>
   )

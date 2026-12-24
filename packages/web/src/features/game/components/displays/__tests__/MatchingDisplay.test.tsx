@@ -75,6 +75,17 @@ describe("MatchingDisplay", () => {
     expect(html).not.toContain(">Küken<")
   })
 
+  it("keeps a long unbreakable label inside the chip", () => {
+    const pair = `${"Donaudampfschifffahrt".repeat(6)} → Schiff`
+    const html = renderToStaticMarkup(
+      <MatchingDisplay correctMatches={["Schiff"]} correctAnswer={pair} />,
+    )
+    const chip = html.slice(html.lastIndexOf("<span"), html.indexOf(pair))
+
+    expect(chip).toContain("max-w-full")
+    expect(chip).toContain("wrap-anywhere")
+  })
+
   it("falls back to correctMatches when a label contains the pair separator", () => {
     const html = renderToStaticMarkup(
       <MatchingDisplay

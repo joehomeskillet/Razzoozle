@@ -23,7 +23,7 @@ const USERNAME_MAX_LENGTH = 20
 const GENERAL_JOIN_ERROR_KEY = "game:joinTimeout"
 const ERRORS_KEY = /^errors:[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/
 
-// ponytail: same two helpers live in SoloNameScreen. A shared module would be a new file outside this fix.
+// ponytail: SoloNameScreen has its own fieldErrorKey. A shared module would be a new file outside this fix.
 function fieldErrorKey(value: string): string | null {
   const trimmed = value.trim()
   if (trimmed.length === 0) return "game:usernameRequired"

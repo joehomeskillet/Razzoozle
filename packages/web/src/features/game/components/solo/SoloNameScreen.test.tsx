@@ -4,47 +4,11 @@ import { createRoot, type Root } from "react-dom/client"
 import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { EVENTS } from "@razzoozle/common/constants"
 import errorsDe from "../../../../locales/de/errors.json"
 import gameDe from "../../../../locales/de/game.json"
 
 const REQUIRED = gameDe.usernameRequired
 const TOO_SHORT = errorsDe.auth.usernameTooShort
-const DUPLICATE = errorsDe.game.duplicateName
-const GENERAL = gameDe.joinTimeout
-
-const socketHarness = vi.hoisted(() => {
-  const handlers = new Map<string, Set<(message: string) => void>>()
-  return {
-    fire(event: string, message: string) {
-      for (const cb of handlers.get(event) ?? []) cb(message)
-    },
-    reset() {
-      handlers.clear()
-    },
-    listen(event: string, cb: (message: string) => void) {
-      const set = handlers.get(event) ?? new Set<(message: string) => void>()
-      set.add(cb)
-      handlers.set(event, set)
-      return () => {
-        set.delete(cb)
-      }
-    },
-  }
-})
-
-vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
-  const React = await import("react")
-  return {
-    useSocket: () => ({ socket: { emit: vi.fn() } }),
-    useEvent: (event: string, callback: (message: string) => void) => {
-      React.useEffect(
-        () => socketHarness.listen(event, callback),
-        [event, callback],
-      )
-    },
-  }
-})
 
 import NameScreen from "./SoloNameScreen"
 
@@ -326,7 +290,6 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  socketHarness.reset()
   onStart.mockReset()
   const doc = createDocument()
   vi.stubGlobal("document", doc)
@@ -416,25 +379,31 @@ describe("SoloNameScreen", () => {
     expect(onStart).toHaveBeenCalledWith("Mias")
   })
 
-  it("translates an errors: key from game:errorMessage and falls back otherwise", () => {
+  it("updates a visible error while typing, from empty to too short to valid", () => {
+    mount(<NameScreen subject="Mathe" onStart={onStart} />)
+    typeName("M")
+    expect(errorNode()).toBeNull()
+
+    typeName("")
+    submit()
+    expectFieldError(REQUIRED)
+
+    typeName("Mia")
+    expectFieldError(TOO_SHORT)
+
+    typeName("Mias")
+    expect(errorNode()).toBeNull()
+    expect(inputNode().getAttribute("aria-invalid")).toBe("false")
+  })
+
+  it("validates locally without a socket connection", () => {
+    // No SocketProvider is mounted: solo, practice and assignment never log in
+    // through the socket, so a multiplayer error must not reach this field.
     mount(<NameScreen subject="Mathe" onStart={onStart} />)
     typeName("Mias")
     submit()
-    expect(onStart).toHaveBeenCalledWith("Mias")
     expect(errorNode()).toBeNull()
-
-    act(() => {
-      socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.duplicateName")
-    })
-    expectFieldError(DUPLICATE)
-    expect(errorNode()?.textContent).not.toBe(REQUIRED)
-
-    typeName("Mina")
-    submit()
-    act(() => {
-      socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "plain server text")
-    })
-    expectFieldError(GENERAL)
-    expect(errorNode()?.textContent).not.toBe(REQUIRED)
+    expect(onStart).toHaveBeenCalledTimes(1)
+    expect(onStart).toHaveBeenCalledWith("Mias")
   })
 })

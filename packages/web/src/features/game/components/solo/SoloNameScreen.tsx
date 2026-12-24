@@ -1,29 +1,20 @@
-import { EVENTS } from "@razzoozle/common/constants"
 import { motion, useReducedMotion } from "motion/react"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import Button from "@razzoozle/web/components/Button"
-import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 
 // ---------------------------------------------------------------------------
 // Name entry screen
 // ---------------------------------------------------------------------------
 
 const USERNAME_MIN_LENGTH = 4
-// Non-key server payloads. Not game:usernameRequired — that copy means the field was empty.
-const GENERAL_JOIN_ERROR_KEY = "game:joinTimeout"
-const ERRORS_KEY = /^errors:[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/
 
-// ponytail: same two helpers live in Username. A shared module would be a new file outside this fix.
+// ponytail: same helper lives in Username. A shared module would be a new file outside this fix.
 function fieldErrorKey(value: string): string | null {
   const trimmed = value.trim()
   if (trimmed.length === 0) return "game:usernameRequired"
   if (trimmed.length < USERNAME_MIN_LENGTH) return "errors:auth.usernameTooShort"
   return null
-}
-
-function serverErrorKey(message: string): string {
-  return ERRORS_KEY.test(message) ? message : GENERAL_JOIN_ERROR_KEY
 }
 
 interface NameScreenProps {
@@ -59,15 +50,10 @@ const NameScreen = ({ subject, onStart }: NameScreenProps) => {
 
   const handleInputChange = (value: string) => {
     setName(value)
-    if (value.trim().length >= USERNAME_MIN_LENGTH) {
-      setErrorKey(null)
+    if (errorKey) {
+      setErrorKey(fieldErrorKey(value))
     }
   }
-
-  useEvent(EVENTS.GAME.ERROR_MESSAGE, (message: string) => {
-    setErrorKey(serverErrorKey(message))
-    inputRef.current?.focus()
-  })
 
   return (
     <section className="relative flex min-h-dvh flex-col items-center justify-center">
@@ -109,7 +95,7 @@ const NameScreen = ({ subject, onStart }: NameScreenProps) => {
               className="w-full bg-gray-50 border-2 border-[var(--border-hairline)] text-[color:var(--color-field-ink)] placeholder-gray-500 focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/30 transition-all duration-300 rounded-2xl px-6 py-4 text-2xl text-center font-bold outline-none"
             />
             {errorKey && (
-              <p id="name-error" className="text-sm font-medium text-[var(--state-error)]">
+              <p id="name-error" className="text-sm font-medium text-state-wrong">
                 {t(errorKey)}
               </p>
             )}

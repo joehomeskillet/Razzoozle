@@ -137,6 +137,19 @@ describe("Result matching reveal", () => {
     expect(html).not.toContain(">Küken<")
   })
 
+  it("keeps a long unbreakable label inside the reveal chip", () => {
+    const pair = `${"Donaudampfschifffahrt".repeat(6)} → Schiff`
+    const html = renderResult({
+      correctMatches: ["Schiff"],
+      correctAnswer: pair,
+    })
+    const end = html.indexOf(pair)
+    const chip = html.slice(html.lastIndexOf("<div", end), end)
+
+    expect(chip).toContain("max-w-full")
+    expect(chip).toContain("wrap-anywhere")
+  })
+
   it("grades the player's targets against correctMatches, not the pair text", () => {
     answerState.submittedChunks = ["Fohlen", "Welpe", "Küken"]
 

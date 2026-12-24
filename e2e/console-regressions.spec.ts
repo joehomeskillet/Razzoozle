@@ -246,6 +246,73 @@ test("P47 shows why the start button is disabled", async ({ page }) => {
     .toBe(true)
 })
 
+test.describe("P47 on a 390 px touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  const reason = "Bitte wähle ein Quiz aus"
+  const hint = (page: Page, key: string) =>
+    page.locator(`button[data-action-key="${key}"] > span[aria-hidden="true"]`)
+
+  async function expectHintInsideConsole(target: Locator) {
+    await expect(target).toHaveText(reason)
+    await expect(target).toBeVisible()
+    const fits = await target.evaluate((node) => {
+      const shell = node.closest(".console-shell")!.getBoundingClientRect()
+      const box = node.getBoundingClientRect()
+      return (
+        node.scrollWidth <= node.clientWidth &&
+        box.left >= shell.left &&
+        box.right <= shell.right &&
+        box.top >= shell.top &&
+        box.bottom <= shell.bottom
+      )
+    })
+    expect(fits, "The console does not cut off the reason").toBe(true)
+  }
+
+  test.beforeEach(async ({ page }) => {
+    const quiz = `${prefix()} Winterquiz`
+    await consoleFixtures(page, { quizzes: [quiz] })
+    await page.goto(`${consolePath}/play`)
+    await expect(page.getByText(quiz, { exact: true })).toBeVisible()
+  })
+
+  test("shows one full reason per tap and closes it outside or with Escape", async ({
+    page,
+  }) => {
+    const start = page.locator('button[data-action-key="play-start"]')
+    await start.tap()
+    await expectHintInsideConsole(hint(page, "play-start"))
+
+    await page.locator('button[data-action-key="play-copy"]').tap()
+    await expectHintInsideConsole(hint(page, "play-copy"))
+    await expect(hint(page, "play-start")).toBeHidden()
+
+    await page.getByRole("heading", { level: 1 }).tap()
+    await expect(hint(page, "play-copy")).toBeHidden()
+
+    await start.tap()
+    await expect(hint(page, "play-start")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(hint(page, "play-start")).toBeHidden()
+  })
+
+  test("shows the full reason on keyboard focus and hides it on blur", async ({
+    page,
+  }) => {
+    await page.locator('button[data-action-key="play-options"]').focus()
+    await page.keyboard.press("Tab")
+    await expect(
+      page.locator('button[data-action-key="play-start"]'),
+    ).toBeFocused()
+    await expectHintInsideConsole(hint(page, "play-start"))
+    await expect(hint(page, "play-options")).toBeHidden()
+
+    await page.keyboard.press("Shift+Tab")
+    await expect(hint(page, "play-start")).toBeHidden()
+  })
+})
+
 test("P48 asks before copying a public result link", async ({ page }) => {
   const result = resultFixture(prefix())
   await consoleFixtures(page, { result })
