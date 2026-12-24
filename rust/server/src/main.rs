@@ -183,18 +183,22 @@ async fn start_server() {
                     _ = &mut stop_requested => break,
                     _ = interval.tick() => {}
                 }
-                if let Err(error) = state::snapshot::save_snapshot(&snapshot_registry).await {
-                    tracing::warn!("Failed to save snapshot: {}", error);
-                }
-                if result_pool.is_some()
+                let can_persist = result_pool.is_some()
                     && result_task
                         .as_ref()
-                        .is_none_or(tokio::task::JoinHandle::is_finished)
-                {
+                        .is_none_or(tokio::task::JoinHandle::is_finished);
+                let pending = match state::snapshot::save_snapshot(&snapshot_registry).await {
+                    Ok(pending) => pending,
+                    Err(error) => {
+                        tracing::warn!("Failed to save snapshot: {}", error);
+                        continue;
+                    }
+                };
+                if can_persist && !pending.is_empty() {
                     let registry = Arc::clone(&snapshot_registry);
                     let pool = result_pool.clone();
                     result_task = Some(tokio::spawn(async move {
-                        state::snapshot::persist_pending_results(&registry, &pool).await;
+                        state::snapshot::persist_pending_results(&registry, &pool, pending).await;
                     }));
                 }
             }
@@ -383,7 +387,7 @@ async fn start_server() {
         tracing::warn!("Snapshot task stopped unexpectedly: {}", error);
     }
     match state::snapshot::save_snapshot(&registry).await {
-        Ok(()) => info!("Final snapshot saved"),
+        Ok(_) => info!("Final snapshot saved"),
         Err(error) => tracing::warn!("Failed to save final snapshot: {}", error),
     }
     info!("Server shutdown complete");

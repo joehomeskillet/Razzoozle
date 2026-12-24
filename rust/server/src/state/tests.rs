@@ -967,17 +967,19 @@ async fn finished_result_retries_after_removal_and_restart_without_duplicates() 
         )
         .unwrap();
     let game = registry.get_game_by_id(&game_id).unwrap();
-    game.lock()
-        .unwrap()
-        .add_player("socket".into(), "player".into(), "Alice".into(), None)
-        .unwrap();
+    {
+        let mut game = game.lock().unwrap();
+        game.selected_modes.end_screen = Some(razzoozle_protocol::game::EndScreen::Private);
+        game.add_player("socket".into(), "player".into(), "Alice".into(), None)
+            .unwrap();
+    }
     let (_layer, io) = SocketIo::new_layer();
     io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
     crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, &None).await;
 
     let registry = tokio::sync::RwLock::new(registry);
-    snapshot::save_snapshot(&registry).await.unwrap();
-    snapshot::persist_pending_results(&registry, &Some(unavailable)).await;
+    let pending = snapshot::save_snapshot(&registry).await.unwrap();
+    snapshot::persist_pending_results(&registry, &Some(unavailable), pending).await;
     assert!(registry.read().await.result_outbox[&game_id].is_some());
     assert!(registry.write().await.remove_game(&game_id));
     snapshot::save_snapshot(&registry).await.unwrap();
@@ -988,9 +990,16 @@ async fn finished_result_retries_after_removal_and_restart_without_duplicates() 
     assert!(restarted.get_game_by_code(&invite_code).is_none());
     assert!(restarted.result_outbox[&game_id].is_some());
     let restarted = tokio::sync::RwLock::new(restarted);
-    snapshot::persist_pending_results(&restarted, &live_pool).await;
+    let pending = snapshot::save_snapshot(&restarted).await.unwrap();
+    snapshot::persist_pending_results(&restarted, &live_pool, pending).await;
     assert!(restarted.read().await.result_outbox.is_empty());
-    let saved = crate::db::get_result_by_id(&live_pool, &game_id, None)
+    let result_id: String = sqlx::query_scalar("SELECT id FROM game_results WHERE quiz_id = $1")
+        .bind(&quiz_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let public_lookup = crate::db::get_result_by_id(&live_pool, &game_id, None).await;
+    let saved = crate::db::get_result_by_id(&live_pool, &result_id, None)
         .await
         .unwrap();
     assert_eq!(
@@ -1003,10 +1012,11 @@ async fn finished_result_retries_after_removal_and_restart_without_duplicates() 
     replayed.load_snapshot().await;
     assert!(replayed.result_outbox[&game_id].is_some());
     let replayed = tokio::sync::RwLock::new(replayed);
-    snapshot::persist_pending_results(&replayed, &live_pool).await;
+    let pending = snapshot::save_snapshot(&replayed).await.unwrap();
+    snapshot::persist_pending_results(&replayed, &live_pool, pending).await;
     assert!(replayed.read().await.result_outbox.is_empty());
     assert_eq!(
-        crate::db::get_result_by_id(&live_pool, &game_id, None).await,
+        crate::db::get_result_by_id(&live_pool, &result_id, None).await,
         Some(saved)
     );
     let result_count: i64 =
@@ -1017,12 +1027,16 @@ async fn finished_result_retries_after_removal_and_restart_without_duplicates() 
             .unwrap();
     assert_eq!(result_count, 1);
 
-    assert!(crate::db::delete_result(&live_pool, &game_id, None).await);
+    assert!(crate::db::delete_result(&live_pool, &result_id, None).await);
     sqlx::query("DELETE FROM quizzes WHERE id = $1")
         .bind(&quiz_id)
         .execute(&pool)
         .await
         .unwrap();
+    assert!(
+        public_lookup.is_none(),
+        "the public game ID can read the private result"
+    );
 }
 
 #[tokio::test]

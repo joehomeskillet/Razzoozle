@@ -5,6 +5,7 @@ use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::RwLock;
 use tracing::{info, warn};
@@ -31,7 +32,8 @@ use tracing::{info, warn};
 // v13: questionOrderSeed + shuffledQuestionIndices (WP #476 seeded question shuffle).
 //     v1–v12 omit → None (no shuffle, natural question order).
 // v14: Durable pending results, including results for games removed from the registry.
-const SNAPSHOT_VERSION: u32 = 14;
+// v15: Independent result IDs. v14 pending writes receive a fresh ID on restore.
+const SNAPSHOT_VERSION: u32 = 15;
 
 /// Get the snapshot directory path. Uses CONFIG_PATH env var or falls back to relative path.
 pub fn snapshot_dir() -> PathBuf {
@@ -1015,8 +1017,10 @@ pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan>
 /// Save all in-flight games to disk. Filters out trivially-empty games (no players, not started).
 /// Atomic write via temp file + rename to prevent corruption on crash mid-write.
 /// Crash-guarded: a write failure logs a warning but never throws.
-pub async fn save_snapshot(registry: &RwLock<GameRegistry>) -> Result<(), String> {
-    let payload = {
+pub(crate) async fn save_snapshot(
+    registry: &RwLock<GameRegistry>,
+) -> Result<Vec<Arc<PendingGameResult>>, String> {
+    let (payload, pending_results) = {
         let mut registry = registry.write().await;
         let GameRegistry {
             games_by_id,
@@ -1031,15 +1035,17 @@ pub async fn save_snapshot(registry: &RwLock<GameRegistry>) -> Result<(), String
                 games.push(game_to_snapshot(&game));
             }
         }
-        serde_json::json!({
+        let pending_results: Vec<_> = result_outbox.values().filter_map(Clone::clone).collect();
+        let payload = serde_json::json!({
             "version": SNAPSHOT_VERSION,
             "savedAt": std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_millis())
                 .unwrap_or(0),
             "games": games,
-            "pendingResults": result_outbox.values().filter_map(Option::as_deref).collect::<Vec<_>>(),
-        })
+            "pendingResults": pending_results.iter().map(Arc::as_ref).collect::<Vec<_>>(),
+        });
+        (payload, pending_results)
     };
 
     let dir = snapshot_dir();
@@ -1059,25 +1065,16 @@ pub async fn save_snapshot(registry: &RwLock<GameRegistry>) -> Result<(), String
         .await
         .map_err(|e| format!("Failed to rename snapshot temp file: {}", e))?;
 
-    Ok(())
+    Ok(pending_results)
 }
 
-/// Retry each pending write once per pass. The caller runs at most one pass at
-/// a time so a database outage cannot stall periodic snapshots or shutdown.
+/// Retry each write from the saved snapshot once per pass. This keeps the
+/// result ID durable before any insert, including IDs assigned on v14 restore.
 pub(crate) async fn persist_pending_results(
     registry: &RwLock<GameRegistry>,
     pool: &Option<sqlx::PgPool>,
+    pending: Vec<Arc<PendingGameResult>>,
 ) {
-    if pool.is_none() {
-        return;
-    }
-    let pending: Vec<_> = registry
-        .read()
-        .await
-        .result_outbox
-        .values()
-        .filter_map(Clone::clone)
-        .collect();
     for result in pending {
         match tokio::time::timeout(Duration::from_secs(5), result.persist(pool)).await {
             Ok(Ok(())) => registry.write().await.acknowledge_result(&result.game_id),
@@ -1678,10 +1675,10 @@ mod tests {
         );
     }
 
-    /// R4: v14 checkpoints pending result writes alongside the game registry.
+    /// R4: v15 checkpoints independent result IDs alongside the game registry.
     #[test]
     fn test_snapshot_version() {
-        assert_eq!(SNAPSHOT_VERSION, 14);
+        assert_eq!(SNAPSHOT_VERSION, 15);
     }
 
     fn restore_single_game_from_envelope(envelope: &serde_json::Value) -> Game {

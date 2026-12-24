@@ -638,6 +638,9 @@ async fn run_lifecycle_from(
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PendingGameResult {
     pub(crate) game_id: String,
+    // This UUID is also the share capability. The game ID is sent to players.
+    #[serde(default = "uuid::Uuid::new_v4")]
+    result_id: uuid::Uuid,
     quiz_id: String,
     subject: String,
     date: chrono::DateTime<chrono::Utc>,
@@ -665,6 +668,7 @@ impl PendingGameResult {
         let (recap, questions) = payloads::build_recap_and_questions(&game.engine);
         Self {
             game_id: game.game_id.clone(),
+            result_id: uuid::Uuid::new_v4(),
             quiz_id: game.quiz_id.clone(),
             subject: game.engine.quiz.subject.clone(),
             date: chrono::Utc::now(),
@@ -676,9 +680,10 @@ impl PendingGameResult {
     }
 
     pub(crate) async fn persist(&self, pool: &Option<sqlx::PgPool>) -> Result<(), String> {
+        let result_id = self.result_id.to_string();
         let result = db::insert_result(
             pool,
-            &self.game_id,
+            &result_id,
             Some(&self.quiz_id),
             &self.subject,
             self.date,
@@ -692,10 +697,7 @@ impl PendingGameResult {
             Ok(_) => Ok(()),
             Err(error) => {
                 // An earlier attempt can have committed before its snapshot was acknowledged.
-                if db::get_result_by_id(pool, &self.game_id, None)
-                    .await
-                    .is_some()
-                {
+                if db::get_result_by_id(pool, &result_id, None).await.is_some() {
                     Ok(())
                 } else {
                     Err(error)
