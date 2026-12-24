@@ -293,5 +293,13 @@
       "decimals": "Dezimalstellen"
     }
   },
-  "selectSlideLabel": "Folie {{index}} auswählen"
+  "selectSlideLabel": "Folie {{index}} auswählen",
+  "reorderSlide": {
+    "instructions": "Drücke die Leertaste, um die Folie aufzunehmen. Verschiebe sie mit den Pfeiltasten. Drücke die Leertaste zum Ablegen oder Escape zum Abbrechen.",
+    "pickedUp": "Folie {{index}} aufgenommen.",
+    "moved": "Folie auf Position {{index}} verschoben.",
+    "dropped": "Folie auf Position {{index}} abgelegt.",
+    "cancelled": "Verschieben abgebrochen. Die Folie bleibt auf Position {{index}}.",
+    "outside": "Die Folie ist ausserhalb der Folienleiste."
+  }
 }

@@ -139,7 +139,12 @@ export interface GameResult {
 // Solo play / team mode contracts.
 export type SoloQuestion = Omit<
   Question,
-  "solutions" | "correct" | "acceptedAnswers" | "chunks"
+  | "solutions"
+  | "correct"
+  | "acceptedAnswers"
+  | "chunks"
+  | "items"
+  | "correctOrder"
 > & { shuffledChunks?: string[]; shuffledItems?: SequencingItem[] }
 
 export interface SoloCheckAnswerRequest {

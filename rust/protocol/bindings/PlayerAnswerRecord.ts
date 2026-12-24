@@ -6,7 +6,8 @@
  */
 export type PlayerAnswerRecord = { playerName: string, 
 /**
- * Single-choice answer index, or null for no answer / type-answer.
+ * Single-choice answer index or slider value (may be fractional), or null
+ * for no answer / type-answer.
  */
 answerId: number | null, 
 /**
