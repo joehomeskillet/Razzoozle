@@ -10,10 +10,7 @@ import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/Fl
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import PlayerFinalResults from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
 import type { FlowerBattleSeasonHudState } from "@razzoozle/web/experiences/flower-battle/flower-battle-scene.types"
-import {
-  type FlowerTeamView,
-  type TargetVoteSelection,
-} from "@razzoozle/web/features/game/components/player/flower-battle.types"
+import type { TargetVoteSelection } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 import { TARGETED_POWERUP_IDS } from "@razzoozle/web/features/game/components/player/hooks/useTargetTeamVote"
 import {
   socketClient,
@@ -63,14 +60,6 @@ const DeepSeaPlayerStatus = lazy(() =>
   import("@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus").then((m) => ({
     default: m.DeepSeaPlayerStatus,
   })),
-)
-
-const FLOWER_TEAM_VIEWS: FlowerTeamView[] = ["red", "blue", "green", "yellow"].map(
-  (name) => ({
-    name,
-    effects: [],
-    previousAttackerTeamId: undefined,
-  }),
 )
 
 /**
@@ -145,7 +134,6 @@ export const PlayerGamePage = () => {
   )
 
   const [endedMessage, setEndedMessage] = useState<string | null>(null)
-  const [flowerBattleTeams, setFlowerBattleTeams] = useState(FLOWER_TEAM_VIEWS)
   const [flowerBattleSeason, setFlowerBattleSeason] = useState<
     FlowerBattleSeasonHudState | undefined
   >(undefined)
@@ -276,13 +264,6 @@ export const PlayerGamePage = () => {
     if (!payload?.teams?.length) {
       return
     }
-    setFlowerBattleTeams(
-      payload.teams.map((team) => ({
-        name: team.name,
-        effects: team.effects.map((effect) => effect.kind),
-        previousAttackerTeamId: team.previousAttackerTeamId,
-      })),
-    )
     setFlowerBattleSeason(
       payload.season
         ? {
@@ -417,8 +398,8 @@ export const PlayerGamePage = () => {
     flowerBattlePlayerStatus,
   )
 
-    // Issue 1388: Server-side target window starts on POWERUP_SELECTED emit and
-  // runs for 5s independently of client phase (TARGET_VOTE_WINDOW_MS).
+  // Issue 1388: Server-side target window starts on POWERUP_SELECTED emit and
+  // runs independently of client phase (targetVote.deadlineAtServerMs).
   // Thus TargetTeamVote must mount whenever a targeted powerup selection exists,
   // regardless of whether we're in a gameplay phase or transiting between
   // questions. Non-targeted powerups (fertilizer, sunbeam, umbrella_shield)
@@ -499,8 +480,6 @@ export const PlayerGamePage = () => {
           <TargetTeamVote
             mode="flowerBattle"
             selection={targetVoteSelection}
-            teams={flowerBattleTeams}
-            ownTeamName={flowerBattlePlayerStatus.teamId ?? ""}
           />
         )}
       </GameWrapper>

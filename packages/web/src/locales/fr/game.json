@@ -445,7 +445,9 @@
       "submit": "Voter",
       "status": {
         "selected": "{{name}} sélectionné",
+        "sending": "Envoi…",
         "submitted": "Vote envoyé",
+        "rejected": "Vote refusé — réessaie",
         "expired": "Temps écoulé",
         "error": "Erreur de connexion — recharge la page"
       },
@@ -478,7 +480,9 @@
       "submit": "Confirmer",
       "status": {
         "selected": "{{name}} sélectionnée",
+        "sending": "Envoi…",
         "submitted": "Cible confirmée",
+        "rejected": "Cible refusée — réessaie",
         "expired": "Temps écoulé",
         "error": "Erreur de connexion — recharge la page"
       },

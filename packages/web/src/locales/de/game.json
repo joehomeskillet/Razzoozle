@@ -445,7 +445,9 @@
       "submit": "Abstimmen",
       "status": {
         "selected": "{{name}} ausgewählt",
+        "sending": "Wird gesendet…",
         "submitted": "Stimme abgegeben",
+        "rejected": "Stimme nicht angenommen — bitte versuche es nochmals",
         "expired": "Zeit abgelaufen",
         "error": "Verbindungsfehler — bitte lade die Seite neu"
       },
@@ -478,7 +480,9 @@
       "submit": "Bestätigen",
       "status": {
         "selected": "{{name}} ausgewählt",
+        "sending": "Wird gesendet…",
         "submitted": "Ziel bestätigt",
+        "rejected": "Ziel nicht angenommen — bitte versuche es nochmals",
         "expired": "Zeit abgelaufen",
         "error": "Verbindungsfehler — bitte lade die Seite neu"
       },

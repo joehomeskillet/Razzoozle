@@ -445,7 +445,9 @@
       "submit": "Votar",
       "status": {
         "selected": "{{name}} seleccionado",
+        "sending": "Enviando…",
         "submitted": "Voto enviado",
+        "rejected": "Voto no aceptado: inténtalo de nuevo",
         "expired": "Se acabó el tiempo",
         "error": "Error de conexión: vuelve a cargar la página"
       },
@@ -478,7 +480,9 @@
       "submit": "Confirmar",
       "status": {
         "selected": "{{name}} seleccionado",
+        "sending": "Enviando…",
         "submitted": "Objetivo confirmado",
+        "rejected": "Objetivo no aceptado: inténtalo de nuevo",
         "expired": "Se acabó el tiempo",
         "error": "Error de conexión: vuelve a cargar la página"
       },

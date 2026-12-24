@@ -445,7 +445,9 @@
       "submit": "Vota",
       "status": {
         "selected": "{{name}} selezionato",
+        "sending": "Invio in corso…",
         "submitted": "Voto inviato",
+        "rejected": "Voto non accettato — riprova",
         "expired": "Tempo scaduto",
         "error": "Errore di connessione — ricarica la pagina"
       },
@@ -478,7 +480,9 @@
       "submit": "Conferma",
       "status": {
         "selected": "{{name}} selezionata",
+        "sending": "Invio in corso…",
         "submitted": "Bersaglio confermato",
+        "rejected": "Bersaglio non accettato — riprova",
         "expired": "Tempo scaduto",
         "error": "Errore di connessione — ricarica la pagina"
       },

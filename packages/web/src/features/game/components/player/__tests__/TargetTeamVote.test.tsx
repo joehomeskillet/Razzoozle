@@ -1,6 +1,13 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import type {
+  FlowerBattlePlayerStatus,
+  PowerupApplied,
+  PowerupSelected,
+  PowerupTargetCandidate,
+  PowerupVoteAck,
+} from "@razzoozle/common/types/game/socket"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
-import { act, createElement } from "react"
+import { act, createElement, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { TARGETED_POWERUP_IDS } from "../hooks/useTargetTeamVote"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -11,10 +18,8 @@ import {
   type UseTargetTeamVoteResult,
 } from "../hooks/useTargetTeamVote"
 import {
-  filterVoteCandidates,
   TARGET_VOTE_WINDOW_MS,
   VOTE_CLOSE_DELAY_MS,
-  type FlowerTeamView,
   type TargetVoteSelection,
 } from "../flower-battle.types"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
@@ -25,29 +30,79 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-const { emitMock } = vi.hoisted(() => ({ emitMock: vi.fn() }))
+const { emitMock, ackHandlerRef, dialogRef } = vi.hoisted(() => ({
+  emitMock: vi.fn(),
+  ackHandlerRef: { current: null as ((_ack: PowerupVoteAck) => void) | null },
+  // Props of the mocked Radix Root/Content, so tests can press "Escape".
+  dialogRef: {
+    onOpenChange: null as ((_open: boolean) => void) | null,
+    onCloseAutoFocus: null as ((_event: Event) => void) | null,
+  },
+}))
 
 // The default socket-context value creates a real io() client on module
 // import; stub useSocket with a shared emitMock so the suite never opens a
 // real connection and the live emit path is assertable.
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({ socket: { emit: emitMock } }),
+  useEvent: (event: string, handler: (_ack: PowerupVoteAck) => void) => {
+    if (event === EVENTS.FLOWER_BATTLE.POWERUP_VOTE_ACK) {
+      ackHandlerRef.current = handler
+    }
+  },
 }))
 
+// Radix needs a real DOM; the mock keeps only the wiring this suite asserts.
+vi.mock("@radix-ui/react-alert-dialog", () => ({
+  Root: ({
+    children,
+    onOpenChange,
+  }: {
+    children?: ReactNode
+    onOpenChange: (_open: boolean) => void
+  }) => {
+    dialogRef.onOpenChange = onOpenChange
+    return children
+  },
+  Portal: ({ children }: { children?: ReactNode }) => children,
+  Overlay: () => null,
+  Content: ({
+    onCloseAutoFocus,
+  }: {
+    onCloseAutoFocus: (_event: Event) => void
+  }) => {
+    dialogRef.onCloseAutoFocus = onCloseAutoFocus
+    return null
+  },
+}))
+
+/** The server's answer to the vote emitted last. */
+const answerVote = (answer: Pick<PowerupVoteAck, "accepted" | "reason">) =>
+  act(() =>
+    ackHandlerRef.current?.({
+      ...answer,
+      battleRevision: "1",
+      clientMessageId: emitMock.mock.lastCall?.[1].clientMessageId as string,
+    }),
+  )
+
 const team = (
-  name: string,
-  overrides: Partial<FlowerTeamView> = {},
-): FlowerTeamView => ({
-  name,
-  effects: [],
-  previousAttackerTeamId: null,
+  teamId: string,
+  overrides: Partial<PowerupTargetCandidate> = {},
+): PowerupTargetCandidate => ({
+  teamId,
+  shielded: false,
+  selectable: true,
   ...overrides,
 })
 
-const activeSelection = (): TargetVoteSelection => ({
+const activeSelection = (
+  candidates = [team("red")],
+  deadlineAtServerMs = Date.now() + TARGET_VOTE_WINDOW_MS,
+): TargetVoteSelection => ({
   offerId: "offer-1",
   optionId: "acid_rain",
-  selectedAtServerMs: Date.now(),
+  targetVote: { deadlineAtServerMs, candidates },
 })
 
 // TargetTeamChips is the portal-free presentational half of TargetTeamVote
@@ -58,7 +113,7 @@ const activeSelection = (): TargetVoteSelection => ({
 // directly is how the actual vote markup gets real (non-attrappen) coverage.
 const noop = () => {}
 const renderChips = (
-  candidates: FlowerTeamView[],
+  candidates: PowerupTargetCandidate[],
   overrides: Partial<Parameters<typeof TargetTeamChips>[0]> = {},
 ) =>
   renderToStaticMarkup(
@@ -68,40 +123,15 @@ const renderChips = (
       statusMessage=""
       cooldownSec={5}
       totalSec={5}
-      isTeamShielded={() => false}
-      isTeamAntiRepeat={() => false}
-      isTeamDisabled={() => false}
       onSelect={noop}
       onSubmit={noop}
       {...overrides}
     />,
   )
 
-describe("filterVoteCandidates (WP-FLB-17 wire filtering)", () => {
-  it("excludes the voter's own team from the candidate list (hard literal)", () => {
-    const teams = [team("red"), team("blue"), team("green"), team("yellow")]
-
-    const result = filterVoteCandidates(teams, "blue")
-
-    expect(result.map((t) => t.name)).toEqual(["red", "green", "yellow"])
-  })
-
-  it("never returns the own team even if it appears multiple times", () => {
-    const teams = [team("red"), team("blue"), team("red")]
-
-    const result = filterVoteCandidates(teams, "red")
-
-    expect(result.map((t) => t.name)).toEqual(["blue"])
-  })
-})
-
 describe("TargetTeamChips (Player Client, WP-FLB-17)", () => {
-  it("renders chips only for the pre-filtered candidate teams (own team excluded upstream)", () => {
-    const candidates = filterVoteCandidates(
-      [team("red"), team("blue"), team("green"), team("yellow")],
-      "blue",
-    )
-    const html = renderChips(candidates)
+  it("renders one chip per candidate of the server's vote", () => {
+    const html = renderChips([team("red"), team("green"), team("yellow")])
 
     expect(html).toContain('data-testid="flb-target-option-red"')
     expect(html).toContain('data-testid="flb-target-option-green"')
@@ -111,11 +141,7 @@ describe("TargetTeamChips (Player Client, WP-FLB-17)", () => {
   })
 
   it("marks a shielded team visibly but keeps it selectable (not disabled)", () => {
-    const candidates = [team("red"), team("green")]
-    const html = renderChips(candidates, {
-      isTeamShielded: (t) => t.name === "green",
-      isTeamDisabled: () => false,
-    })
+    const html = renderChips([team("red"), team("green", { shielded: true })])
 
     expect(html).toContain('data-testid="target-team-green-shield"')
     expect(html).not.toContain('data-testid="target-team-red-shield"')
@@ -129,11 +155,7 @@ describe("TargetTeamChips (Player Client, WP-FLB-17)", () => {
   })
 
   it("disables the anti-repeat team and shows its reason text", () => {
-    const candidates = [team("red"), team("green")]
-    const html = renderChips(candidates, {
-      isTeamAntiRepeat: (t) => t.name === "green",
-      isTeamDisabled: (t) => t.name === "green",
-    })
+    const html = renderChips([team("red"), team("green", { selectable: false })])
 
     const greenTag = /<button[^>]*data-testid="flb-target-option-green"[^>]*>/.exec(html)?.[0]
     expect(greenTag).toContain('disabled=""')
@@ -146,7 +168,7 @@ describe("TargetTeamChips (Player Client, WP-FLB-17)", () => {
 
   it("locks every chip once voting is closed (submitted or expired)", () => {
     const candidates = [team("red"), team("green"), team("yellow")]
-    const html = renderChips(candidates, { isTeamDisabled: () => true })
+    const html = renderChips(candidates, { locked: true })
 
     const tags = html.match(/<button[^>]*data-testid="flb-target-option-[^"]+"[^>]*>/g)
     expect(tags?.length).toBe(3)
@@ -156,15 +178,23 @@ describe("TargetTeamChips (Player Client, WP-FLB-17)", () => {
   })
 
   it("tells an expired vote apart from a confirmed target", () => {
-    const html = renderChips([team("red")], {
-      expired: true,
-      isTeamDisabled: () => true,
-    })
+    const html = renderChips([team("red")], { expired: true })
     const submit = html.slice(html.indexOf('data-testid="flb-target-submit"'))
 
     expect(submit).toContain("targetVote.status.expired")
     expect(html).not.toContain("targetVote.status.submitted")
     expect(html).not.toContain("animate-spin")
+  })
+
+  it("shows the spinner only while the server has not answered", () => {
+    const pending = renderChips([team("red")], { pending: true })
+    expect(pending).toContain("animate-spin")
+    expect(pending).toContain("targetVote.status.sending")
+    expect(pending).not.toContain("targetVote.status.submitted")
+
+    const confirmed = renderChips([team("red")], { locked: true })
+    expect(confirmed).not.toContain("animate-spin")
+    expect(confirmed).toContain("targetVote.status.submitted")
   })
 
   it("renders the error visibly, outside the sr-only status region", () => {
@@ -192,8 +222,6 @@ describe("TargetTeamVote (Player Client, WP-FLB-17) — mode/selection gating", 
       <TargetTeamVote
         mode="classic"
         selection={activeSelection()}
-        teams={[team("red"), team("blue")]}
-        ownTeamName="blue"
       />,
     )
 
@@ -205,8 +233,6 @@ describe("TargetTeamVote (Player Client, WP-FLB-17) — mode/selection gating", 
       <TargetTeamVote
         mode="flowerBattle"
         selection={null}
-        teams={[team("red"), team("blue")]}
-        ownTeamName="blue"
       />,
     )
 
@@ -228,8 +254,6 @@ describe("TargetTeamVote (Player Client, WP-FLB-17) — mode/selection gating", 
       <TargetTeamVote
         mode="flowerBattle"
         selection={{ ...activeSelection(), optionId: "fertilizer" }}
-        teams={[team("red"), team("blue")]}
-        ownTeamName="blue"
       />,
     )
 
@@ -351,10 +375,7 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
   // Probe harness: same pattern as FlowerPowerupVote's mountVote — a headless
   // component that calls the hook and stashes its result on a ref, so
   // selectTeam/submit are reachable from the test body.
-  const mountHook = (
-    initialSelection = activeSelection(),
-    teams = [team("red"), team("blue")],
-  ) => {
+  const mountHook = (initialSelection = activeSelection()) => {
     const container = domDocument.createElement("div")
     domDocument.body.appendChild(container)
     const root = createRoot(container as unknown as HTMLElement)
@@ -364,8 +385,6 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
       resultRef.current = useTargetTeamVote({
         mode: "flowerBattle",
         selection,
-        teams,
-        ownTeamName: "blue",
       })
       return null
     }
@@ -412,7 +431,7 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
     vi.clearAllMocks()
   })
 
-  it("emits exactly one SUBMIT_POWERUP_TARGET_VOTE with { gameId, targetTeamId, playerToken }", () => {
+  it("emits exactly one SUBMIT_POWERUP_TARGET_VOTE with { gameId, targetTeamId, playerToken, clientMessageId }", () => {
     const mounted = mountHook()
 
     act(() => mounted.hook().selectTeam("red"))
@@ -425,8 +444,57 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
       gameId: "game-1",
       targetTeamId: "red",
       playerToken: "tok-abc",
+      clientMessageId: expect.any(String),
     })
-    expect(mounted.hook().locked).toBe(true)
+    mounted.unmount()
+  })
+
+  it("confirms the target only after the server accepted the vote", () => {
+    const mounted = mountHook()
+
+    act(() => mounted.hook().selectTeam("red"))
+    act(() => mounted.hook().submit())
+    expect(mounted.hook()).toMatchObject({ pending: true, locked: false })
+
+    act(() =>
+      ackHandlerRef.current?.({
+        clientMessageId: "someone-else",
+        accepted: true,
+        battleRevision: "1",
+      }),
+    )
+    expect(mounted.hook().locked).toBe(false)
+
+    answerVote({ accepted: true })
+    expect(mounted.hook()).toMatchObject({ pending: false, locked: true })
+    mounted.unmount()
+  })
+
+  it("reports a denied vote at the button and lets the player retry", () => {
+    const mounted = mountHook()
+
+    act(() => mounted.hook().selectTeam("red"))
+    act(() => mounted.hook().submit())
+    answerVote({ accepted: false, reason: "invalid_choice" })
+    expect(mounted.hook()).toMatchObject({
+      pending: false,
+      locked: false,
+      expired: false,
+      errorMessage: "game:flowerBattle.targetVote.status.rejected",
+    })
+
+    act(() => mounted.hook().submit())
+    expect(emitMock).toHaveBeenCalledTimes(2)
+    mounted.unmount()
+  })
+
+  it("shows a vote that reached the server too late as expired, never as confirmed", () => {
+    const mounted = mountHook()
+
+    act(() => mounted.hook().selectTeam("red"))
+    act(() => mounted.hook().submit())
+    answerVote({ accepted: false, reason: "vote_closed" })
+    expect(mounted.hook()).toMatchObject({ locked: false, expired: true })
     mounted.unmount()
   })
 
@@ -443,27 +511,19 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
     mounted.unmount()
   })
 
-  it("opens votable although selectedAtServerMs is long past (server sends the old offer deadline)", () => {
-    // Synced clock: only then is the server timestamp comparable at all.
+  it("counts down to the server deadline when the selection arrives late", () => {
+    // Synced clock; the event was two seconds on its way.
+    vi.useFakeTimers()
     useLowLatencyStore.getState().setOffset(Date.now() - performance.now(), 20)
-    const mounted = mountHook({
-      ...activeSelection(),
-      selectedAtServerMs: Date.now() - 30_000,
-    })
+    const mounted = mountHook(activeSelection(undefined, Date.now() + 10_000))
 
-    expect(mounted.hook()).toMatchObject({
-      isOpen: true,
-      locked: false,
-      expired: false,
-      cooldownSec: TARGET_VOTE_WINDOW_MS / 1000,
-    })
-    act(() => mounted.hook().selectTeam("red"))
-    act(() => mounted.hook().submit())
-    expect(emitMock).toHaveBeenCalledTimes(1)
+    expect(mounted.hook()).toMatchObject({ isOpen: true, cooldownSec: 10 })
+    act(() => void vi.advanceTimersByTime(10_250))
+    expect(mounted.hook().expired).toBe(true)
     mounted.unmount()
   })
 
-  it("expires without claiming a confirmed target, closes, and stays closed on a re-broadcast", () => {
+  it("expires without claiming a confirmed target, then closes until the next offer", () => {
     vi.useFakeTimers()
     const mounted = mountHook()
 
@@ -473,21 +533,18 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
     act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))
     expect(mounted.hook().isOpen).toBe(false)
 
-    // The server repeats POWERUP_SELECTED for a skipped target vote.
-    mounted.render(activeSelection())
-    expect(mounted.hook().isOpen).toBe(false)
-
     mounted.render({ ...activeSelection(), offerId: "offer-2" })
     expect(mounted.hook()).toMatchObject({ isOpen: true, expired: false })
     mounted.unmount()
   })
 
-  it("closes shortly after a submitted target", () => {
+  it("closes shortly after a confirmed target", () => {
     vi.useFakeTimers()
     const mounted = mountHook()
 
     act(() => mounted.hook().selectTeam("red"))
     act(() => mounted.hook().submit())
+    answerVote({ accepted: true })
     expect(mounted.hook()).toMatchObject({ isOpen: true, locked: true, expired: false })
 
     act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))
@@ -496,13 +553,152 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
   })
 
   it("does not open when anti-repeat blocks the only other team", () => {
-    const mounted = mountHook(activeSelection(), [
-      team("red", { previousAttackerTeamId: "blue" }),
-      team("blue"),
-    ])
+    const mounted = mountHook(activeSelection([team("red", { selectable: false })]))
 
     expect(mounted.hook().isOpen).toBe(false)
     mounted.unmount()
+  })
+
+  it("closes on Escape without a vote and hands the focus back to the game view", () => {
+    const container = domDocument.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+    const selection = activeSelection()
+    dialogRef.onOpenChange = null
+    const render = () =>
+      act(() =>
+        root.render(
+          createElement(TargetTeamVote, { mode: "flowerBattle", selection }),
+        ),
+      )
+    render()
+
+    act(() => dialogRef.onOpenChange?.(false))
+    dialogRef.onOpenChange = null
+    render()
+    expect(dialogRef.onOpenChange).toBeNull()
+    expect(emitMock).not.toHaveBeenCalled()
+
+    const focus = vi.fn()
+    const querySelector = vi.fn(() => ({ focus }))
+    vi.stubGlobal("document", { querySelector })
+    const preventDefault = vi.fn()
+    dialogRef.onCloseAutoFocus?.({ preventDefault } as unknown as Event)
+    expect(querySelector).toHaveBeenCalledWith('[data-audience="player"]')
+    expect(focus).toHaveBeenCalledOnce()
+    vi.stubGlobal("document", domDocument)
+    act(() => root.unmount())
+  })
+
+  // From the wire through the store into the hook, in a game of red and blue.
+  // SELECTED is the payload pinned by powerup_selected_target_vote_golden
+  // (rust/protocol/src/experience.rs), apart from the clock-dependent deadline.
+  describe("with server events in a two-team game", () => {
+    const selected = (
+      candidates: PowerupTargetCandidate[] | null,
+    ): PowerupSelected => ({
+      gameId: "game-1",
+      teamId: "red",
+      offerId: "offer-1",
+      optionIndex: 2,
+      optionId: "acid_rain",
+      selectedAtServerMs: 1_700_000_001_000,
+      ...(candidates && {
+        targetVote: {
+          deadlineAtServerMs: Date.now() + TARGET_VOTE_WINDOW_MS,
+          candidates,
+        },
+      }),
+    })
+    const blueFertilizer: PowerupApplied = {
+      gameId: "game-1",
+      sourceTeamId: "blue",
+      optionId: "fertilizer",
+      applied: { kind: "fertilizer", growthStage: 3 },
+    }
+
+    const mountPlayer = () => {
+      usePlayerStore.setState({
+        flowerBattlePlayerStatus: {
+          gameId: "game-1",
+          teamId: "red",
+        } as FlowerBattlePlayerStatus,
+      })
+      const root = createRoot(
+        domDocument.createElement("div") as unknown as HTMLElement,
+      )
+      const resultRef: { current: UseTargetTeamVoteResult | null } = {
+        current: null,
+      }
+      function Player() {
+        const { selection } = usePlayerStore().flowerBattlePowerup
+        resultRef.current = useTargetTeamVote({
+          mode: "flowerBattle",
+          selection: selection as TargetVoteSelection | null,
+        })
+        return null
+      }
+      act(() => root.render(createElement(Player)))
+      const store = usePlayerStore.getState()
+      return {
+        hook: () => resultRef.current,
+        select: (payload: PowerupSelected) =>
+          act(() =>
+            store.receiveFlowerBattlePowerupSelected(payload, "game-1", {
+              fallbackOfferId: null,
+              localSelectedAtServerMs: 0,
+            }),
+          ),
+        apply: (payload: PowerupApplied) =>
+          act(() => store.receiveFlowerBattlePowerupApplied(payload, "game-1")),
+        unmount: () => act(() => root.unmount()),
+      }
+    }
+
+    it("offers exactly the opponent the server lists", () => {
+      const player = mountPlayer()
+      player.select(selected([team("blue", { shielded: true })]))
+
+      expect(player.hook()).toMatchObject({
+        isOpen: true,
+        candidates: [{ teamId: "blue", shielded: true, selectable: true }],
+      })
+      player.unmount()
+    })
+
+    it("stays closed when the server opened no target vote", () => {
+      const player = mountPlayer()
+      player.select(selected(null))
+
+      expect(player.hook()?.isOpen).toBe(false)
+      player.unmount()
+    })
+
+    it("keeps the target vote open while the other team finishes its own power-up", () => {
+      const player = mountPlayer()
+      player.select(selected([team("blue")]))
+
+      player.apply(blueFertilizer)
+      expect(player.hook()?.isOpen).toBe(true)
+
+      player.apply({
+        gameId: "game-1",
+        sourceTeamId: "red",
+        optionId: "acid_rain",
+        targetTeamId: "blue",
+        applied: { kind: "restored_idempotent" },
+      })
+      expect(player.hook()?.isOpen).toBe(false)
+      player.unmount()
+    })
+
+    it("ends the countdown when the server closes the vote without a target", () => {
+      const player = mountPlayer()
+      player.select(selected([team("blue")]))
+      player.select(selected(null))
+
+      expect(player.hook()).toMatchObject({ isOpen: true, expired: true })
+      player.unmount()
+    })
   })
 })
 
@@ -537,13 +733,7 @@ describe("useTargetTeamVote hook (WP-16, Issue 1388)", () => {
     function TestHook() {
       resultRef.current = useTargetTeamVote({
         mode: "flowerBattle",
-        selection: {
-          offerId: "offer-1",
-          optionId: "acid_rain",
-          selectedAtServerMs: Date.now() + 10_000,
-        },
-        teams: [team("red"), team("blue")],
-        ownTeamName: "blue",
+        selection: activeSelection(),
       })
       return null
     }

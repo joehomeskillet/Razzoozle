@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import type { PowerupVoteAck } from "@razzoozle/common/types/game/socket"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { act, createElement, useEffect, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
@@ -22,8 +23,10 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-const { emitMock, cardsElementRef } = vi.hoisted(() => ({
+const { emitMock, ackHandlerRef, dialogRef, cardsElementRef } = vi.hoisted(() => ({
   emitMock: vi.fn(),
+  ackHandlerRef: { current: null as ((_ack: PowerupVoteAck) => void) | null },
+  dialogRef: { onOpenChange: null as ((_open: boolean) => void) | null },
   // The Content mock stashes the <FlowerPowerupVoteCards …/> element so the
   // emit tests can drive the real component's onSelect/onSubmit handlers.
   cardsElementRef: {
@@ -36,13 +39,37 @@ const { emitMock, cardsElementRef } = vi.hoisted(() => ({
 // real connection and the live emit path is assertable.
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({ socket: { emit: emitMock } }),
+  useEvent: (event: string, handler: (_ack: PowerupVoteAck) => void) => {
+    if (event === EVENTS.FLOWER_BATTLE.POWERUP_VOTE_ACK) {
+      ackHandlerRef.current = handler
+    }
+  },
 }))
+
+/** The server's answer to the vote emitted last. */
+const answerVote = (answer: Pick<PowerupVoteAck, "accepted" | "reason">) =>
+  act(() =>
+    ackHandlerRef.current?.({
+      ...answer,
+      battleRevision: "1",
+      clientMessageId: emitMock.mock.lastCall?.[1].clientMessageId as string,
+    }),
+  )
 
 // Portal-free pass-through: Content captures its Cards child element instead
 // of rendering it, so the whole mounted tree produces no DOM nodes (vitest
 // env is node) while the handlers stay reachable via the element's props.
 vi.mock("@radix-ui/react-alert-dialog", () => ({
-  Root: ({ children }: { children?: ReactNode }) => children,
+  Root: ({
+    children,
+    onOpenChange,
+  }: {
+    children?: ReactNode
+    onOpenChange: (_open: boolean) => void
+  }) => {
+    dialogRef.onOpenChange = onOpenChange
+    return children
+  },
   Portal: ({ children }: { children?: ReactNode }) => children,
   Overlay: () => null,
   Content: ({ children }: { children?: ReactNode }) => {
@@ -174,16 +201,24 @@ describe("FlowerPowerupVoteCards (Player Client, WP-FLB-16)", () => {
     expect(sunbeamCard.slice(0, 260)).toContain('aria-checked="true"')
   })
 
-  it("renders the submit button testid and a spinner once locked", () => {
+  it("renders the submit button testid and a spinner until the server answered", () => {
     const unsubmitted = renderCards(parsePowerupOptions("fertilizer,sunbeam,umbrella_shield"))
     expect(unsubmitted).toContain('data-testid="flb-powerup-submit"')
+
+    const pending = renderCards(parsePowerupOptions("fertilizer,sunbeam,umbrella_shield"), {
+      pending: true,
+      cardsDisabled: true,
+    })
+    expect(pending).toContain('data-testid="flb-powerup-submit"')
+    expect(pending).toContain("animate-spin")
+    expect(pending).not.toContain("powerupVote.status.submitted")
 
     const locked = renderCards(parsePowerupOptions("fertilizer,sunbeam,umbrella_shield"), {
       locked: true,
       cardsDisabled: true,
     })
-    expect(locked).toContain('data-testid="flb-powerup-submit"')
-    expect(locked).toContain("animate-spin")
+    expect(locked).not.toContain("animate-spin")
+    expect(locked).toContain("powerupVote.status.submitted")
   })
 
   it("shows its own text without a spinner when the time ran out unsubmitted", () => {
@@ -388,7 +423,7 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
     vi.clearAllMocks()
   })
 
-  it("emits exactly one SUBMIT_POWERUP_VOTE with { gameId, optionIndex, playerToken }", () => {
+  it("emits exactly one SUBMIT_POWERUP_VOTE with { gameId, optionIndex, playerToken, clientMessageId }", () => {
     const mounted = mountVote()
 
     act(() => mounted.cards().onSelect("sunbeam"))
@@ -401,8 +436,39 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
       gameId: "game-1",
       optionIndex: 1,
       playerToken: "tok-abc",
+      clientMessageId: expect.any(String),
     })
-    expect(mounted.cards().locked).toBe(true)
+    expect(mounted.cards()).toMatchObject({ pending: true, locked: false })
+
+    answerVote({ accepted: true })
+    expect(mounted.cards()).toMatchObject({ pending: false, locked: true })
+    mounted.unmount()
+  })
+
+  it("never shows a denied vote as submitted", () => {
+    const mounted = mountVote()
+
+    act(() => mounted.cards().onSelect("sunbeam"))
+    act(() => mounted.cards().onSubmit())
+    answerVote({ accepted: false, reason: "invalid_choice" })
+    expect(mounted.cards()).toMatchObject({
+      locked: false,
+      cardsDisabled: false,
+      errorMessage: "game:flowerBattle.powerupVote.status.rejected",
+    })
+
+    act(() => mounted.cards().onSubmit())
+    answerVote({ accepted: false, reason: "vote_closed" })
+    expect(mounted.cards()).toMatchObject({ locked: false, expired: true })
+    mounted.unmount()
+  })
+
+  it("closes on Escape without casting a vote", () => {
+    const mounted = mountVote()
+
+    act(() => dialogRef.onOpenChange?.(false))
+    expect(mounted.isOpen()).toBe(false)
+    expect(emitMock).not.toHaveBeenCalled()
     mounted.unmount()
   })
 
@@ -450,6 +516,7 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
 
     act(() => mounted.cards().onSelect("sunbeam"))
     act(() => mounted.cards().onSubmit())
+    answerVote({ accepted: true })
     expect(mounted.cards()).toMatchObject({ locked: true, expired: false })
 
     act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))

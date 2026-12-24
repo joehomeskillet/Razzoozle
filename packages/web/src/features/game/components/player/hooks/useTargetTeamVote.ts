@@ -1,16 +1,18 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import type { PowerupTargetCandidate } from "@razzoozle/common/types/game/socket"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
-  filterVoteCandidates,
   TARGET_VOTE_WINDOW_MS,
   VOTE_CLOSE_DELAY_MS,
-  type FlowerTeamView,
   type TargetTeamVoteProps,
 } from "../flower-battle.types"
+import { remainingSecondsUntil } from "../voteDialog"
+import { useVoteAck, VOTE_CLOSED_REASON } from "./useVoteAck"
 
 // Live: server handler rust/server/src/socket/player/powerup_vote.rs requires
 // the SEC-01 playerToken on the wire (TargetVotePayload).
@@ -30,12 +32,14 @@ export const TARGETED_POWERUP_IDS: readonly string[] = [
 const TARGET_VOTE_WINDOW_SEC = TARGET_VOTE_WINDOW_MS / 1000
 
 export interface UseTargetTeamVoteResult {
-  /** FlowerBattle mode + an active targeted selection with at least one selectable team, until the outcome was shown. */
+  /** FlowerBattle mode + an open target vote with at least one selectable team, until dismissed or the outcome was shown. */
   isOpen: boolean
-  /** All teams except the voter's own. */
-  candidates: FlowerTeamView[]
+  /** Every opposing team, as the server's vote lists them. */
+  candidates: PowerupTargetCandidate[]
   selectedTeam: string | null
-  /** Vote submitted. */
+  /** Vote sent, the server has not answered yet. */
+  pending: boolean
+  /** Vote accepted by the server. */
   locked: boolean
   /** Time ran out without a submitted vote. */
   expired: boolean
@@ -44,33 +48,32 @@ export interface UseTargetTeamVoteResult {
   statusMessage: string
   /** Visible error text, empty when there is none. */
   errorMessage: string
-  /** Umbrella-shielded — visibly marked but still selectable. */
-  isTeamShielded: (_team: FlowerTeamView) => boolean
-  /** Blocked by the anti-repeat rule specifically (independent of the vote-window lock), so the UI can show its own reason text. */
-  isTeamAntiRepeat: (_team: FlowerTeamView) => boolean
-  /** Locked/expired OR blocked by anti-repeat. */
-  isTeamDisabled: (_team: FlowerTeamView) => boolean
-  selectTeam: (_teamName: string) => void
+  selectTeam: (_teamId: string) => void
   submit: () => void
+  /** Closes the dialog without casting a vote. */
+  dismiss: () => void
 }
 
 /**
  * useTargetTeamVote — all state/timing/socket logic for {@link TargetTeamVote}
  * (WP #942), so the component itself stays a thin render layer under 400 LOC.
  *
- * Mirrors WP #941's FlowerPowerupVote countdown/exactly-once-submit pattern,
- * but counts TARGET_VOTE_WINDOW_MS from the arrival of the selection — the
- * typed POWERUP_SELECTED contract (common socket.ts) carries no deadline field.
+ * Mirrors WP #941's FlowerPowerupVote countdown/exactly-once-submit pattern.
+ * Deadline and candidates come from the server's vote (`selection.targetVote`).
  */
 export function useTargetTeamVote({
   mode,
   selection,
-  teams,
-  ownTeamName,
 }: TargetTeamVoteProps): UseTargetTeamVoteResult {
   const { t } = useTranslation()
   const { socket } = useSocket()
   const { gameId } = usePlayerStore()
+  const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
+  const clockOffsetRef = useRef(clockOffsetMs)
+
+  useEffect(() => {
+    clockOffsetRef.current = clockOffsetMs
+  }, [clockOffsetMs])
 
   // Zielgerichtete (offensive) Powerups verlangen eine Team-Wahl. locust_swarm
   // spiegelt acid_rain exakt (rust/engine/.../powerups/mod.rs:181) — fehlte hier,
@@ -80,23 +83,31 @@ export function useTargetTeamVote({
     !!selection &&
     TARGETED_POWERUP_IDS.includes(selection.optionId)
 
-  const candidates = filterVoteCandidates(teams, ownTeamName)
+  const deadlineMs = selection?.targetVote?.deadlineAtServerMs
+  const candidates = selection?.targetVote?.candidates ?? []
 
   const [selectedTeam, setSelectedTeam] = useState<string | null>(null)
   // Keyed by offer id, so a new selection never inherits the previous outcome.
-  const [submittedOfferId, setSubmittedOfferId] = useState<string | null>(null)
   const [expiredOfferId, setExpiredOfferId] = useState<string | null>(null)
   const [closedOfferId, setClosedOfferId] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState("")
   const [errorMessage, setErrorMessage] = useState("")
   const [cooldownSec, setCooldownSec] = useState(TARGET_VOTE_WINDOW_SEC)
-  // Guards the "exactly once" requirement even if the disabled button is
-  // somehow activated twice in the same tick (e.g. fast double-tap).
-  const votedOfferIdRef = useRef<string | null>(null)
 
-  const locked = !!selection && submittedOfferId === selection.offerId
+  const {
+    pending,
+    accepted: locked,
+    begin,
+  } = useVoteAck(selection?.offerId, (reason) => {
+    if (reason === VOTE_CLOSED_REASON) {
+      setExpiredOfferId(selection?.offerId ?? null)
+      return
+    }
+    setErrorMessage(t("game:flowerBattle.targetVote.status.rejected"))
+  })
   const expired = !!selection && !locked && expiredOfferId === selection.offerId
-  const chipsDisabled = locked || expired
+  const isOver = locked || expired
+  const chipsDisabled = pending || isOver
 
   // New selection opened: reset the vote UI.
   useEffect(() => {
@@ -105,19 +116,20 @@ export function useTargetTeamVote({
     setSelectedTeam(null)
     setStatusMessage("")
     setErrorMessage("")
-    votedOfferIdRef.current = null
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new offerId resets the vote; the full object churns every render.
   }, [selection?.offerId])
 
-  // Countdown from arrival. Locks the chips once time runs out — no late emit
-  // is possible after this. The server re-broadcasts a skipped selection under
-  // the same offerId; that must not reopen or restart the vote.
+  // Server-authoritative countdown, capped at the vote window since arrival.
+  // Locks the chips once time runs out — no late emit is possible after this.
   useEffect(() => {
-    if (!selection) return
+    if (!selection || deadlineMs === undefined) return
 
-    const deadline = monoNow() + TARGET_VOTE_WINDOW_MS
+    const windowEnd = monoNow() + TARGET_VOTE_WINDOW_MS
     const tick = () => {
-      const remaining = Math.max(0, Math.ceil((deadline - monoNow()) / 1000))
+      const remaining = Math.min(
+        remainingSecondsUntil(deadlineMs, clockOffsetRef.current),
+        remainingSecondsUntil(windowEnd, 0),
+      )
       setCooldownSec(remaining)
       if (remaining <= 0) {
         setExpiredOfferId(selection.offerId)
@@ -128,11 +140,11 @@ export function useTargetTeamVote({
     const id = setInterval(tick, 250)
     return () => clearInterval(id)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- only offerId is read; the full object churns every render.
-  }, [selection?.offerId])
+  }, [selection?.offerId, deadlineMs])
 
-  // Submitted or expired: show the outcome briefly, then uncover the game.
+  // Confirmed or expired: show the outcome briefly, then uncover the game.
   useEffect(() => {
-    if (!selection || !chipsDisabled) return
+    if (!selection || !isOver) return
 
     const id = setTimeout(
       () => setClosedOfferId(selection.offerId),
@@ -140,37 +152,23 @@ export function useTargetTeamVote({
     )
     return () => clearTimeout(id)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- only offerId is read; the full object churns every render.
-  }, [selection?.offerId, chipsDisabled])
-
-  const isTeamShielded = (team: FlowerTeamView): boolean =>
-    team.effects.includes("umbrella_shield")
-
-  // Anti-repeat: this candidate was hit by the voter's own team last time —
-  // blocked from being hit again back-to-back (rust/protocol FlowerBattleTeamState
-  // .previousAttackerTeamId, WP #931 domain rule). Exposed separately from
-  // isTeamDisabled so the UI can show the reason text specifically for this
-  // cause, not for a generic locked/expired chip.
-  const isTeamAntiRepeat = (team: FlowerTeamView): boolean =>
-    team.previousAttackerTeamId === ownTeamName
-
-  const isTeamDisabled = (team: FlowerTeamView): boolean =>
-    chipsDisabled || isTeamAntiRepeat(team)
+  }, [selection?.offerId, isOver])
 
   // Without a selectable team the dialog would be a dead end.
   const isOpen =
     isTargetedSelection &&
     closedOfferId !== selection.offerId &&
-    candidates.some((team) => !isTeamAntiRepeat(team))
+    candidates.some((team) => team.selectable)
 
-  const selectTeam = (teamName: string) => {
-    const team = candidates.find((candidate) => candidate.name === teamName)
-    if (!team || isTeamDisabled(team)) return
+  const selectTeam = (teamId: string) => {
+    const team = candidates.find((candidate) => candidate.teamId === teamId)
+    if (chipsDisabled || !team?.selectable) return
 
-    setSelectedTeam(teamName)
+    setSelectedTeam(teamId)
     setErrorMessage("")
     setStatusMessage(
       t("game:flowerBattle.targetVote.status.selected", {
-        name: t(`game:teams.${teamName}`, { defaultValue: teamName }),
+        name: t(`game:teams.${teamId}`, { defaultValue: teamId }),
       }),
     )
   }
@@ -198,11 +196,6 @@ export function useTargetTeamVote({
       return
     }
 
-    if (votedOfferIdRef.current === selection.offerId) {
-      console.warn("[TargetTeamVote] Submit blocked: exactly-once guard (offer already voted)")
-      return
-    }
-
     // SEC-01: required on the wire — same successJoin/localStorage pattern as
     // Answers.tsx. No token → no doomed emit, chips stay unlocked.
     const playerToken = localStorage.getItem(`player_token:${gameId}`)
@@ -212,15 +205,15 @@ export function useTargetTeamVote({
       return
     }
 
-    // All validations passed — mark as voted immediately to guard against
-    // double-submit (exactly-once requirement).
-    votedOfferIdRef.current = selection.offerId
-    setSubmittedOfferId(selection.offerId)
+    const clientMessageId = begin(selection.offerId)
+    if (!clientMessageId) {
+      console.warn("[TargetTeamVote] Submit blocked: exactly-once guard (offer already voted)")
+      return
+    }
     setErrorMessage("")
-    setStatusMessage(t("game:flowerBattle.targetVote.status.submitted"))
 
     if (TARGET_VOTE_HANDLER_LIVE) {
-      // Flat { gameId, targetTeamId, playerToken } — TargetVotePayload; the
+      // Flat { gameId, targetTeamId, playerToken, … } — TargetVotePayload; the
       // server re-derives the attacker team from the socket's own player.
       console.debug("[TargetTeamVote] Emitting SUBMIT_POWERUP_TARGET_VOTE", {
         gameId,
@@ -230,24 +223,26 @@ export function useTargetTeamVote({
         gameId,
         targetTeamId: selectedTeam,
         playerToken,
+        clientMessageId,
       })
     }
   }
+
+  const dismiss = () => setClosedOfferId(selection?.offerId ?? null)
 
   return {
     isOpen,
     candidates,
     selectedTeam,
+    pending,
     locked,
     expired,
     cooldownSec,
     totalSec: TARGET_VOTE_WINDOW_SEC,
     statusMessage,
     errorMessage,
-    isTeamShielded,
-    isTeamAntiRepeat,
-    isTeamDisabled,
     selectTeam,
     submit,
+    dismiss,
   }
 }

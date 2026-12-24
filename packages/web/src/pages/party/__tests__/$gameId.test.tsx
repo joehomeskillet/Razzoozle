@@ -29,6 +29,10 @@ type MockPowerupSelection = {
   offerId: string
   optionId: string
   selectedAtServerMs: number
+  targetVote?: {
+    deadlineAtServerMs: number
+    candidates: { teamId: string; shielded: boolean; selectable: boolean }[]
+  }
 }
 
 type PlayerStoreSlice = {
@@ -207,20 +211,20 @@ vi.mock("@razzoozle/web/features/game/components/player/TargetTeamVote", () => (
   default: ({
     mode,
     selection,
-    teams,
-    ownTeamName,
   }: {
     mode: string
-    selection?: { optionId: string } | null
-    teams?: unknown[]
-    ownTeamName?: string
+    selection?: {
+      optionId: string
+      targetVote?: { candidates: { teamId: string }[] }
+    } | null
   }) => (
     <div
       data-testid="target-team-vote"
       data-mode={mode}
       data-selection-option={selection?.optionId ?? ""}
-      data-teams-count={teams?.length ?? 0}
-      data-own-team={ownTeamName ?? ""}
+      data-candidates={
+        selection?.targetVote?.candidates.map((c) => c.teamId).join(",") ?? ""
+      }
     />
   ),
 }))
@@ -408,7 +412,6 @@ describe("PlayerGamePage power-up-vote mount gating (FLB-T5)", () => {
     expect(html).toContain('data-testid="flower-powerup-vote"')
     expect(html).toContain('data-offer-id="offer-1"')
     expect(html).toContain('data-testid="target-team-vote"')
-    expect(html).toContain('data-own-team="blue"')
   })
 
   it("passes a null targetVoteSelection for a garbled/unknown optionId, and the parsed PowerupType otherwise", () => {
@@ -716,7 +719,15 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
     playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
     playerStore.flowerBattlePowerup = {
       offer: null,
-      selection: { offerId: "o1", optionId: "acid_rain", selectedAtServerMs: 1 },
+      selection: {
+        offerId: "o1",
+        optionId: "acid_rain",
+        selectedAtServerMs: 1,
+        targetVote: {
+          deadlineAtServerMs: 2,
+          candidates: [{ teamId: "red", shielded: false, selectable: true }],
+        },
+      },
     }
     // Use a non-gameplay status: SHOW_START (pre-gameplay)
     setGameStatus(STATUS.SHOW_START, { time: 5, subject: "Quiz" })
@@ -728,6 +739,7 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
     // But TargetTeamVote SHOULD mount because selection exists
     expect(html).toContain('data-testid="target-team-vote"')
     expect(html).toContain('data-selection-option="acid_rain"')
+    expect(html).toContain('data-candidates="red"')
   })
 })
 

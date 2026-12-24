@@ -1,3 +1,4 @@
+import type { PowerupTargetVote } from "@razzoozle/common/types/game/socket"
 import type { ComponentType, SVGProps } from "react"
 import AcidRainIcon from "@razzoozle/web/experiences/flower-battle/assets/icons/AcidRainIcon"
 import FertilizerIcon from "@razzoozle/web/experiences/flower-battle/assets/icons/FertilizerIcon"
@@ -81,14 +82,12 @@ export interface FlowerPowerupVoteProps {
   offer: PowerupOfferView | null | undefined
 }
 
-// ---- WP #942: target-team vote (opens only for the acid_rain power-up) ----
+// ---- WP #942: target-team vote (opens only for targeted power-ups) ----
 
-// Vote window counted from the moment the selection reaches this client.
-// POWERUP_SELECTED carries no deadline, and its `selectedAtServerMs` is the
-// expired OFFER deadline (flower_battle_votes_tick.rs), not the emit time. The
-// server opens its 12s window (TARGET_VOTE_TIMEOUT_MS) right after emitting;
-// one second is held back so a last-moment vote still arrives in time.
-export const TARGET_VOTE_WINDOW_MS = 11_000
+// Mirrors the server's TARGET_VOTE_TIMEOUT_MS. Caps the countdown when no clock
+// sync has run, same as POWERUP_VOTE_WINDOW_MS; the deadline itself comes from
+// `targetVote.deadlineAtServerMs`.
+export const TARGET_VOTE_WINDOW_MS = 12_000
 
 // Mirrors the wire-relevant subset of rust/protocol/bindings/FlowerBattleTeamState.ts
 // (name/effects/previousAttackerTeamId only — hp/shield/sunPoints/members are
@@ -99,29 +98,22 @@ export interface FlowerTeamView {
   previousAttackerTeamId?: string | null
 }
 
-// Caller-supplied projection of the FLOWER_BATTLE.POWERUP_SELECTED broadcast.
-// Same "Props-getrieben" pattern as WP #941's PowerupOfferView: the server
-// handler/emitter for this event isn't live yet either, so the caller builds
-// this from whatever it has rather than this component owning a socket
-// subscription.
+// Caller-supplied projection of the FLOWER_BATTLE.POWERUP_SELECTED broadcast,
+// same "Props-getrieben" pattern as WP #941's PowerupOfferView.
 export interface TargetVoteSelection {
   /** Mirrors the resolved PowerupOffer.id this selection came from. */
   offerId: string
-  /** The power-up that was picked; this UI only opens for "acid_rain". */
+  /** The power-up that was picked; this UI only opens for targeted ones. */
   optionId: PowerupType
-  /** Server epoch ms of the resolved offer's deadline — not the emit time, so it must not anchor the target window. */
-  selectedAtServerMs: number
+  /** The server's open vote: its deadline and every opposing team. Absent when there is nothing to vote on. */
+  targetVote?: PowerupTargetVote
 }
 
 export interface TargetTeamVoteProps {
   /** Current experience mode; the vote UI only ever renders for "flowerBattle". */
   mode: string
-  /** The acid_rain selection awaiting a target vote, or null/undefined when none is active. */
+  /** The selection awaiting a target vote, or null/undefined when none is active. */
   selection: TargetVoteSelection | null | undefined
-  /** All teams' current public battle state. */
-  teams: FlowerTeamView[]
-  /** The voting player's own team name — excluded from the candidate chips. */
-  ownTeamName: string
 }
 
 // Pure so it's directly unit-testable with hard-literal team arrays (mirrors

@@ -2,10 +2,11 @@
 
 use crate::state::{get_now_ms, Game};
 use razzoozle_engine::flower_battle::{
-    apply_effects, offer_seed, powerup_requires_target, record_attack, OfferedEffect, VoteState,
-    VotingResult, OPTION_ACID_RAIN, OPTION_FERTILIZER, OPTION_LOCUST_SWARM, OPTION_SUNBEAM,
-    OPTION_UMBRELLA_SHIELD, TARGET_VOTE_TIMEOUT_MS,
+    apply_effects, offer_seed, powerup_requires_target, record_attack, validate_target_choice,
+    OfferedEffect, VoteState, VotingResult, OPTION_ACID_RAIN, OPTION_FERTILIZER,
+    OPTION_LOCUST_SWARM, OPTION_SUNBEAM, OPTION_UMBRELLA_SHIELD, TARGET_VOTE_TIMEOUT_MS,
 };
+use razzoozle_protocol::experience::{PowerupTargetCandidate, PowerupTargetVote};
 use socketioxide::SocketIo;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -85,6 +86,22 @@ fn evaluate_all_votes(
                     game_id, team_id, option_index, option_id
                 );
                 let offer_id = active_offer_id(game_id, game, &team_id);
+                let requires_target = powerup_requires_target(&option_id);
+                let candidates = if requires_target && allow_open_target {
+                    target_candidates(game, &team_id)
+                } else {
+                    vec![]
+                };
+                // Without a legal target nobody could vote: skip the window
+                // instead of making the whole class wait for it.
+                let target_vote =
+                    candidates
+                        .iter()
+                        .any(|c| c.selectable)
+                        .then(|| PowerupTargetVote {
+                            deadline_at_server_ms: get_now_ms() as i64 + TARGET_VOTE_TIMEOUT_MS,
+                            candidates,
+                        });
                 emit_powerup_selected(
                     io,
                     game_id,
@@ -93,11 +110,10 @@ fn evaluate_all_votes(
                     option_index,
                     &option_id,
                     force_ms,
+                    target_vote.clone(),
                 );
-                if powerup_requires_target(&option_id) {
-                    if allow_open_target {
-                        let candidates = other_team_ids(game, &team_id);
-                        let now = get_now_ms() as i64;
+                if requires_target {
+                    if let Some(open) = target_vote {
                         let seed = offer_seed(
                             game_id,
                             &team_id,
@@ -105,9 +121,9 @@ fn evaluate_all_votes(
                         );
                         let prev = game.flower_battle_previous_attacker.clone();
                         let target_vote = VoteState::new_target(
-                            now + TARGET_VOTE_TIMEOUT_MS,
+                            open.deadline_at_server_ms,
                             seed,
-                            candidates,
+                            open.candidates.into_iter().map(|c| c.team_id).collect(),
                             team_id.clone(),
                             prev,
                             option_id.clone(),
@@ -116,16 +132,11 @@ fn evaluate_all_votes(
                             .insert(team_id.clone(), target_vote);
                         opened_target = true;
                     } else {
-                        // No further transition possible without a target
-                        // window (already past it) — dead-end, close it out.
-                        emit_powerup_selected(
-                            io,
-                            game_id,
-                            &team_id,
-                            &offer_id,
-                            option_index,
-                            &option_id,
-                            force_ms,
+                        // No legal target, or already past the target window:
+                        // no further transition possible, close it out.
+                        info!(
+                            "FLB {} skipped (no target): gameId={} team={}",
+                            option_id, game_id, team_id
                         );
                         vote_closed = true;
                     }
@@ -172,6 +183,7 @@ fn evaluate_all_votes(
                     0,
                     OPTION_ACID_RAIN,
                     force_ms,
+                    None,
                 );
                 info!(
                     "FLB acid_rain skipped (no target): gameId={} team={}",
@@ -193,6 +205,29 @@ fn evaluate_all_votes(
     }
 
     opened_target
+}
+
+/// Every opposing team with the state the vote dialog needs. `selectable` uses
+/// the same rule the vote handler enforces.
+fn target_candidates(game: &Game, attacker: &str) -> Vec<PowerupTargetCandidate> {
+    other_team_ids(game, attacker)
+        .into_iter()
+        .map(|team_id| {
+            let previous = game
+                .flower_battle_previous_attacker
+                .get(&team_id)
+                .and_then(|p| p.as_deref());
+            PowerupTargetCandidate {
+                shielded: game
+                    .flower_battle_effects
+                    .effects_for(&team_id)
+                    .iter()
+                    .any(|e| e.is_umbrella_shield()),
+                selectable: validate_target_choice(attacker, &team_id, previous).is_ok(),
+                team_id,
+            }
+        })
+        .collect()
 }
 
 fn other_team_ids(game: &Game, attacker: &str) -> Vec<String> {
@@ -284,5 +319,122 @@ fn apply_and_emit(
                 game_id, acting_team, e
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use razzoozle_engine::flower_battle::VoteChoice;
+    use razzoozle_protocol::constants::flower_battle::{POWERUP_APPLIED, POWERUP_SELECTED};
+    use razzoozle_protocol::experience::FlowerBattleEffect;
+    use razzoozle_protocol::game::ExperienceMode;
+    use razzoozle_protocol::player::Player;
+    use razzoozle_protocol::quizz::Quizz;
+    use serde_json::{json, Value};
+
+    const GAME: &str = "flb-votes";
+
+    /// Red voted for acid rain, blue for fertilizer; both windows are over.
+    fn two_team_game() -> Game {
+        let mut game = Game::new(
+            GAME.into(),
+            "PIN".into(),
+            "mgr".into(),
+            "qz".into(),
+            Quizz {
+                subject: "FLB".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            },
+        );
+        game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
+        for (team, option) in [("red", OPTION_ACID_RAIN), ("blue", OPTION_FERTILIZER)] {
+            game.players.push(Player {
+                id: format!("s-{team}"),
+                client_id: format!("c-{team}"),
+                connected: true,
+                username: team.into(),
+                points: 0,
+                streak: 0,
+                player_token: None,
+                is_bot: None,
+                avatar: None,
+                achievements: None,
+                team_id: Some(team.into()),
+                identifier_hash: None,
+            });
+            let mut vote = VoteState::new_powerup(1_000, 1, vec![option.into()], team);
+            vote.vote(format!("c-{team}"), VoteChoice::PowerupOption(0), 500)
+                .unwrap();
+            game.flower_battle_votes.insert(team.into(), vote);
+        }
+        game
+    }
+
+    /// Runs the first evaluation pass and returns its flag plus the wire events.
+    async fn evaluate_on_wire(game: &mut Game) -> (bool, Vec<(String, Value)>) {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        socket.join(GAME).unwrap();
+        let opened = evaluate_all_votes(&io, game, GAME, true);
+        let mut events = vec![];
+        while events
+            .iter()
+            .filter(|(name, _)| name == POWERUP_SELECTED || name == POWERUP_APPLIED)
+            .count()
+            < 3
+        {
+            events.extend(client.poll_events().await);
+        }
+        server.abort();
+        (opened, events)
+    }
+
+    fn selected_by_red(events: &[(String, Value)]) -> &Value {
+        &events
+            .iter()
+            .find(|(name, p)| name == POWERUP_SELECTED && p["teamId"] == "red")
+            .expect("red selection on the wire")
+            .1
+    }
+
+    #[tokio::test]
+    async fn target_vote_reaches_clients_with_its_real_deadline_and_candidates() {
+        let mut game = two_team_game();
+        game.flower_battle_effects
+            .push_effect("blue", FlowerBattleEffect::umbrella_shield(1));
+
+        let (opened, events) = evaluate_on_wire(&mut game).await;
+
+        assert!(opened);
+        let vote = &game.flower_battle_votes["red"];
+        assert_eq!(
+            selected_by_red(&events)["targetVote"],
+            json!({
+                "deadlineAtServerMs": vote.deadline_ms,
+                "candidates": [{ "teamId": "blue", "shielded": true, "selectable": true }]
+            })
+        );
+        assert!(vote.deadline_ms > get_now_ms() as i64);
+        // Blue finishes in the same pass while red's vote stays open.
+        let applied = events
+            .iter()
+            .find(|(name, _)| name == POWERUP_APPLIED)
+            .unwrap();
+        assert_eq!(applied.1["sourceTeamId"], "blue");
+    }
+
+    #[tokio::test]
+    async fn no_target_vote_opens_when_the_only_opponent_is_blocked() {
+        let mut game = two_team_game();
+        record_attack(&mut game.flower_battle_previous_attacker, "blue", "red");
+
+        let (opened, events) = evaluate_on_wire(&mut game).await;
+
+        assert!(!opened, "nobody could vote, so the class must not wait");
+        assert!(!game.flower_battle_votes.contains_key("red"));
+        assert!(selected_by_red(&events).get("targetVote").is_none());
     }
 }

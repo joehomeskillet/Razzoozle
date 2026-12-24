@@ -445,7 +445,9 @@
       "submit": "Vote",
       "status": {
         "selected": "{{name}} selected",
+        "sending": "Sending…",
         "submitted": "Vote submitted",
+        "rejected": "Vote not accepted — please try again",
         "expired": "Time's up",
         "error": "Connection error — please reload the page"
       },
@@ -478,7 +480,9 @@
       "submit": "Confirm",
       "status": {
         "selected": "{{name}} selected",
+        "sending": "Sending…",
         "submitted": "Target confirmed",
+        "rejected": "Target not accepted — please try again",
         "expired": "Time's up",
         "error": "Connection error — please reload the page"
       },
