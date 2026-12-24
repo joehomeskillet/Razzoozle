@@ -13,6 +13,7 @@ import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socke
 import CatalogPickerModal from "@razzoozle/web/features/quizz/components/CatalogPickerModal"
 import QuizzEditorCard from "@razzoozle/web/features/quizz/components/QuizzEditorCard"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import useScreenSize from "@razzoozle/web/hooks/useScreenSize"
 import clsx from "clsx"
@@ -38,10 +39,10 @@ const QuizzEditorSidebar = () => {
     currentQuestion,
     setCurrentIndex,
     addQuestion,
+    insertQuestions,
     removeQuestion,
     removeQuestions,
     reorderQuestions,
-    updateQuestion,
     themeId,
   } = useQuizzEditor()
   const { socket } = useSocket()
@@ -171,10 +172,7 @@ const QuizzEditorSidebar = () => {
   }
 
   const handlePick = (question: Question) => {
-    const newIndex = questions.length
-
-    addQuestion()
-    updateQuestion(newIndex, question)
+    insertQuestions(questions.length, [projectQuestionForSave(question)])
     toast.success(t("manager:catalog.insertSuccess"))
   }
 

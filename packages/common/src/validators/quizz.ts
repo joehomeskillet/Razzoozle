@@ -52,7 +52,6 @@ export const questionValidator = z
     media: questionMediaValidator.optional(),
     answers: z
       .array(z.string().min(1, "errors:quizz.answerEmpty"))
-      .min(2, "errors:quizz.tooFewAnswers")
       .max(4, "errors:quizz.tooManyAnswers")
       .optional(),
     // Lenient at the base (an empty array is allowed here) so the per-type
@@ -107,13 +106,46 @@ export const questionValidator = z
     leftItems: z.array(matchingItemValidator).optional(),
     // Drop-pin: click zones on media (relative 0–1 rects)
     hotspots: z.array(hotspotValidator).optional(),
+    // "image" is the picture. Absent or "frame" is a legacy zone on the letterbox.
+    hotspotSpace: z.enum(["image", "frame"]).optional(),
   })
   .superRefine((q, ctx) => {
+    const checksAnswerCount =
+      q.type == null ||
+      q.type === "choice" ||
+      q.type === "boolean" ||
+      q.type === "poll" ||
+      q.type === "multiple-select" ||
+      q.type === "word-cloud" ||
+      q.type === "brainstorm"
+    if (
+      q.answers &&
+      q.type !== "micro-lesson" &&
+      q.answers.length < 2 &&
+      !checksAnswerCount
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "errors:quizz.tooFewAnswers",
+        path: ["answers"],
+      })
+    }
+
     if (q.type === "slider") {
       if (q.min == null || q.max == null || q.correct == null) {
         ctx.addIssue({ code: "custom", message: "errors:quizz.sliderMissing" })
 
         return
+      }
+
+      const whole = (value: number) => Number.isFinite(value) && Number.isInteger(value)
+      if (
+        !whole(q.min) ||
+        !whole(q.max) ||
+        !whole(q.correct) ||
+        (q.step != null && !whole(q.step))
+      ) {
+        ctx.addIssue({ code: "custom", message: "errors:quizz.sliderInteger" })
       }
 
       if (q.min >= q.max) {
@@ -160,7 +192,30 @@ export const questionValidator = z
         })
       }
     } else if (q.type === "mathematik") {
-      // Mathematik: numeric answer with tolerance (permissive stub for now)
+      if (q.correct == null || !Number.isFinite(q.correct)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.matheCorrect",
+          path: ["correct"],
+        })
+      }
+      if (q.tolerance == null || !Number.isFinite(q.tolerance) || q.tolerance < 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.matheTolerance",
+          path: ["tolerance"],
+        })
+      }
+      if (
+        q.decimals != null &&
+        (!Number.isInteger(q.decimals) || q.decimals < 0 || q.decimals > 6)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.matheDecimals",
+          path: ["decimals"],
+        })
+      }
     } else if (q.type === "wortarten") {
       // Wortarten: parts of speech tagging (permissive stub for now)
     } else if (q.type === "sequencing") {
@@ -253,9 +308,17 @@ export const questionValidator = z
       if (!q.answers || q.answers.length < 2) {
         ctx.addIssue({ code: "custom", message: "errors:quizz.tooFewAnswers" })
       }
-    } else if (q.type === "confidence" || q.type === "micro-lesson") {
-      // Confidence / micro-lesson: unscored, no extra fields required today
-      // (permissive stub, same pattern as mathematik/wortarten above).
+    } else if (q.type === "confidence") {
+      // Confidence is unscored and may be saved without answer lines.
+    } else if (q.type === "micro-lesson") {
+      const lines = (q.answers ?? []).filter((line) => line.trim() !== "")
+      if (lines.length < 1) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.microLessonEmpty",
+          path: ["answers"],
+        })
+      }
     } else {
       if (!q.answers || q.answers.length < 2) {
         ctx.addIssue({ code: "custom", message: "errors:quizz.tooFewAnswers" })

@@ -453,7 +453,7 @@ describe("getClearedNonEmptyFields — Characterization Matrix", () => {
   it("returns fields that are undefined in patch AND non-empty in current", () => {
     const current = {
       answers: ["a", "b"],
-      solutions: [0],
+      solutions: [1],
       min: 10,
     }
     const patch: Partial<Question> = {
@@ -508,7 +508,8 @@ describe("getClearedNonEmptyFields — Characterization Matrix", () => {
     const cleared = getClearedNonEmptyFields(current, patch)
 
     expect(cleared).not.toContain("answers")
-    expect(cleared).toContain("solutions")
+    // solutions [0] is the untouched choice default on a question without a type.
+    expect(cleared).not.toContain("solutions")
     expect(cleared).not.toContain("items")
   })
 

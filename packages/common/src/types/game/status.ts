@@ -77,6 +77,8 @@ export interface CommonStatusDataMap {
     slotOptions?: string[][]
     // Matching: label + options only (correctIndex stripped).
     matchItems?: Array<{ label: string; options: string[] }>
+    // Drop-pin coordinate space. Absent means a legacy zone on the letterbox.
+    hotspotSpace?: "image" | "frame"
     // Low-latency mode: server-authoritative timing anchors. All OPTIONAL —
     // absent in normal mode and ignored by old clients. Client uses these only
     // to drive the countdown/UI (never for scoring — scoring is server-side).

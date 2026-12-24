@@ -2,9 +2,10 @@ import clsx from "clsx"
 import { useCallback, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
-  frameClientToImageNorm,
-  imageNormBoxToFrame,
+  pinBoxToFrame,
+  pinPointFromClient,
   useObjectContainBox,
+  type PinSpace,
 } from "./imageContain"
 import type { AnswerViewProps } from "./types"
 
@@ -15,6 +16,8 @@ export type HotspotImageProps = AnswerViewProps<PinPoint | null> & {
   /** Reveal-only: correct zones */
   hotspots?: Array<{ x: number; y: number; w: number; h: number }>
   showZones?: boolean
+  /** Saved coordinate space. Absent callers stay on the legacy frame. */
+  coordSpace?: PinSpace
 }
 
 /**
@@ -30,29 +33,31 @@ export function HotspotImage({
   imageUrl,
   hotspots,
   showZones = false,
+  coordSpace = "frame",
 }: HotspotImageProps) {
   const { t } = useTranslation()
   const isSolo = testIdPrefix === "solo-"
   const boxRef = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState(false)
-  const { content, ready, measure } = useObjectContainBox(boxRef, imageUrl)
+  const { content, frame, ready, measure } = useObjectContainBox(boxRef, imageUrl)
 
   const place = useCallback(
     (clientX: number, clientY: number) => {
-      const frame = boxRef.current
-      const img = frame?.querySelector("img")
-      if (disabled || !frame || !img || !ready) return
-      const point = frameClientToImageNorm(
+      const box = boxRef.current
+      const img = box?.querySelector("img")
+      if (disabled || !box || !img || !ready) return
+      const point = pinPointFromClient(
+        coordSpace,
         clientX,
         clientY,
-        frame.getBoundingClientRect(),
+        box.getBoundingClientRect(),
         img.naturalWidth,
         img.naturalHeight,
       )
       if (!point) return
       onChange(point)
     },
-    [disabled, onChange, ready],
+    [coordSpace, disabled, onChange, ready],
   )
 
   return (
@@ -97,7 +102,7 @@ export function HotspotImage({
         {showZones &&
           ready &&
           hotspots?.map((h, i) => {
-            const box = imageNormBoxToFrame(content, h)
+            const box = pinBoxToFrame(coordSpace, content, frame, h)
             return (
               <div
                 key={i}
@@ -121,8 +126,8 @@ export function HotspotImage({
               feedback == null && "bg-[var(--color-primary)]",
             )}
             style={{
-              left: imageNormBoxToFrame(content, value).left,
-              top: imageNormBoxToFrame(content, value).top,
+              left: pinBoxToFrame(coordSpace, content, frame, value).left,
+              top: pinBoxToFrame(coordSpace, content, frame, value).top,
             }}
             data-testid={isSolo ? "solo-hotspot-pin" : "hotspot-pin"}
           />

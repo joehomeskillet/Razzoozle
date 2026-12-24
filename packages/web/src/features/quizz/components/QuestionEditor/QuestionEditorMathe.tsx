@@ -1,6 +1,9 @@
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+
+/** Stored when the draft is not a number. -1 is outside 0–6, so Zod and Rust reject it. */
+const REJECT_DECIMALS = -1
 
 export type MatheFieldError = "required" | "negative" | "range" | null
 
@@ -16,7 +19,7 @@ export function parseMatheCorrect(raw: string): {
   return { value, error: null }
 }
 
-/** Tolerance is required and must be >= 0. */
+/** Tolerance is required and must be >= 0. A negative draft is stored so save cannot drop it. */
 export function parseMatheTolerance(raw: string): {
   value: number | undefined
   error: MatheFieldError
@@ -25,7 +28,7 @@ export function parseMatheTolerance(raw: string): {
   if (trimmed === "") return { value: undefined, error: "required" }
   const value = Number(trimmed)
   if (!Number.isFinite(value)) return { value: undefined, error: "required" }
-  if (value < 0) return { value: undefined, error: "negative" }
+  if (value < 0) return { value, error: "negative" }
   return { value, error: null }
 }
 
@@ -36,10 +39,10 @@ export function parseMatheDecimals(raw: string): {
 } {
   const trimmed = raw.trim()
   if (trimmed === "") return { value: undefined, error: null }
-  if (!/^\d+$/.test(trimmed)) return { value: undefined, error: "range" }
+  if (!/^\d+$/.test(trimmed)) return { value: REJECT_DECIMALS, error: "range" }
   const value = Number(trimmed)
   if (!Number.isInteger(value) || value < 0 || value > 6) {
-    return { value: undefined, error: "range" }
+    return { value, error: "range" }
   }
   return { value, error: null }
 }
@@ -57,12 +60,33 @@ const QuestionEditorMathe = () => {
   const [decimalsText, setDecimalsText] = useState(
     fieldText(currentQuestion.decimals),
   )
+  const echoed = useRef({
+    correct: currentQuestion.correct,
+    tolerance: currentQuestion.tolerance,
+    decimals: currentQuestion.decimals,
+  })
+
+  useEffect(() => {
+    if (!Object.is(currentQuestion.correct, echoed.current.correct)) {
+      echoed.current.correct = currentQuestion.correct
+      setCorrectText(fieldText(currentQuestion.correct))
+    }
+    if (!Object.is(currentQuestion.tolerance, echoed.current.tolerance)) {
+      echoed.current.tolerance = currentQuestion.tolerance
+      setToleranceText(fieldText(currentQuestion.tolerance))
+    }
+    if (!Object.is(currentQuestion.decimals, echoed.current.decimals)) {
+      echoed.current.decimals = currentQuestion.decimals
+      setDecimalsText(fieldText(currentQuestion.decimals))
+    }
+  }, [currentQuestion.correct, currentQuestion.tolerance, currentQuestion.decimals])
 
   const correct = parseMatheCorrect(correctText)
   const tolerance = parseMatheTolerance(toleranceText)
   const decimals = parseMatheDecimals(decimalsText)
 
   const write = (field: "correct" | "tolerance" | "decimals", value: number | undefined) => {
+    echoed.current[field] = value
     updateQuestion(currentIndex, { [field]: value })
   }
 

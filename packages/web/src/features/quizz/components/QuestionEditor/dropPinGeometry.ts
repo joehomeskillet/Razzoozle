@@ -29,16 +29,18 @@ export function resizeZone(
   dx: number,
   dy: number,
 ): Hotspot {
+  const east = zone.x + zone.w
+  const south = zone.y + zone.h
   let { x, y, w, h } = zone
-  if (handle.includes("e")) w += dx
-  if (handle.includes("s")) h += dy
+  if (handle.includes("e")) w = Math.max(MIN_ZONE, w + dx)
+  if (handle.includes("s")) h = Math.max(MIN_ZONE, h + dy)
   if (handle.includes("w")) {
-    x += dx
-    w -= dx
+    w = Math.max(MIN_ZONE, zone.w - dx)
+    x = east - w
   }
   if (handle.includes("n")) {
-    y += dy
-    h -= dy
+    h = Math.max(MIN_ZONE, zone.h - dy)
+    y = south - h
   }
   return clampZone({ x, y, w, h })
 }
@@ -89,6 +91,12 @@ export function zoneFromPoints(
   })
 }
 
+/** Replace the unsaved placeholder only. A stored zone, even at 0.25, stays. */
+export function zonesAfterDraw(persisted: Hotspot[], drawn: Hotspot): Hotspot[] {
+  if (persisted.length === 0) return [drawn]
+  return [...persisted, drawn]
+}
+
 export function isDefaultZone(zone: Hotspot): boolean {
   return (
     zone.x === DEFAULT_ZONE.x &&
@@ -106,15 +114,16 @@ export function hitTestZone(
   coarse: boolean,
 ): { index: number; handle: ResizeHandle | "move" } | null {
   if (imageWidthPx <= 0 || imageHeightPx <= 0) return null
-  const edgeX = (coarse ? 24 : 8) / imageWidthPx
-  const edgeY = (coarse ? 24 : 8) / imageHeightPx
-  const cornerX = (coarse ? 24 : 12) / imageWidthPx
-  const cornerY = (coarse ? 24 : 12) / imageHeightPx
 
   for (let index = zones.length - 1; index >= 0; index -= 1) {
     const zone = zones[index]
     if (!zone) continue
     const { x, y, w, h } = zone
+    // Cap the touch slop so a zone narrower than the handle still has a centre to drag.
+    const edgeX = Math.min((coarse ? 24 : 8) / imageWidthPx, w / 3)
+    const edgeY = Math.min((coarse ? 24 : 8) / imageHeightPx, h / 3)
+    const cornerX = Math.min((coarse ? 24 : 12) / imageWidthPx, w / 3)
+    const cornerY = Math.min((coarse ? 24 : 12) / imageHeightPx, h / 3)
     if (
       point.x < x - cornerX ||
       point.y < y - cornerY ||

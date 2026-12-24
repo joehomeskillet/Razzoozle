@@ -1,6 +1,7 @@
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS } from "@razzoozle/common/constants"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
+import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { quizzValidator } from "@razzoozle/common/validators/quizz"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
@@ -81,7 +82,9 @@ const QuizzEditorHeader = ({ templateMode }: QuizzEditorHeaderProps) => {
     // Trim unfilled answer slots (editor defaults to four) before validation AND
     // before emit so a 2–3 answer question doesn't trip errors:quizz.answerEmpty
     // here or on the server's re-validation.
-    const trimmedQuestions = questions.map(dropEmptyAnswers)
+    const trimmedQuestions = questions.map((question) =>
+      dropEmptyAnswers(projectQuestionForSave(question)),
+    )
     const result = quizzValidator.safeParse({
       subject,
       questions: trimmedQuestions,

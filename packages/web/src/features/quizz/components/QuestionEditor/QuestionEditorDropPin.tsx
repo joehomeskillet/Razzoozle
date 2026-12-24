@@ -1,8 +1,9 @@
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import {
-  frameClientToImageNorm,
-  imageNormBoxToFrame,
+  pinBoxToFrame,
+  pinPointFromClient,
   useObjectContainBox,
+  type PinSpace,
 } from "@razzoozle/web/features/game/components/answers/imageContain"
 import { Minus, Plus } from "lucide-react"
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
@@ -10,11 +11,11 @@ import { useTranslation } from "react-i18next"
 import {
   clampZone,
   hitTestZone,
-  isDefaultZone,
   moveZone,
   nudgeZone,
   resizeZone,
   zoneFromPoints,
+  zonesAfterDraw,
   type Hotspot,
   type ResizeHandle,
 } from "./dropPinGeometry"
@@ -65,10 +66,10 @@ const QuestionEditorDropPin = () => {
   const { t } = useTranslation("quizz")
   const frameRef = useRef<HTMLDivElement>(null)
   const mediaUrl = currentQuestion.media?.url
-  const { content, ready, measure } = useObjectContainBox(frameRef, mediaUrl ?? "")
-  const stored: Hotspot[] = currentQuestion.hotspots?.length
-    ? currentQuestion.hotspots
-    : [defaultZone()]
+  const { content, frame, ready, measure } = useObjectContainBox(frameRef, mediaUrl ?? "")
+  const space: PinSpace = currentQuestion.hotspotSpace === "image" ? "image" : "frame"
+  const persisted = currentQuestion.hotspots ?? []
+  const stored: Hotspot[] = persisted.length ? persisted : [defaultZone()]
   const [live, setLive] = useState<Hotspot[] | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [selected, setSelected] = useState(0)
@@ -83,7 +84,8 @@ const QuestionEditorDropPin = () => {
     const el = frameRef.current
     const img = el?.querySelector("img")
     if (!el || !img) return null
-    return frameClientToImageNorm(
+    return pinPointFromClient(
+      space,
       event.clientX,
       event.clientY,
       el.getBoundingClientRect(),
@@ -92,12 +94,7 @@ const QuestionEditorDropPin = () => {
     )
   }
 
-  const placeDrawn = (drawn: Hotspot): Hotspot[] => {
-    if (stored.length === 1 && stored[0] && isDefaultZone(stored[0])) {
-      return [drawn]
-    }
-    return [...stored, drawn]
-  }
+  const placeDrawn = (drawn: Hotspot): Hotspot[] => zonesAfterDraw(persisted, drawn)
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag) return
@@ -202,14 +199,10 @@ const QuestionEditorDropPin = () => {
             const point = pointFromEvent(event)
             if (!point) return
             frameRef.current?.setPointerCapture(event.pointerId)
+            const hitW = space === "image" ? content.width : frame.width
+            const hitH = space === "image" ? content.height : frame.height
             const hit = ready
-              ? hitTestZone(
-                  zones,
-                  point,
-                  content.width,
-                  content.height,
-                  event.pointerType === "touch",
-                )
+              ? hitTestZone(zones, point, hitW, hitH, event.pointerType === "touch")
               : null
             const origin = hit ? zones[hit.index] : undefined
             if (hit && origin) {
@@ -238,7 +231,7 @@ const QuestionEditorDropPin = () => {
           />
           {ready &&
             zones.map((zone, index) => {
-              const box = imageNormBoxToFrame(content, zone)
+              const box = pinBoxToFrame(space, content, frame, zone)
               const active = selected === index
               return (
                 <div

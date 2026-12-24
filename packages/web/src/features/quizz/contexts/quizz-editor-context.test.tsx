@@ -8,6 +8,7 @@ import { act, type ComponentProps } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { planVokabelReplacement } from "../components/QuestionEditor/QuestionEditorVokabel"
 import { QuizzEditorProvider, useQuizzEditor } from "./quizz-editor-context"
 
 type InitialData = ComponentProps<typeof QuizzEditorProvider>["initialData"]
@@ -213,6 +214,27 @@ describe("replaceQuestionWithMany", () => {
     )
 
     expect(editor.currentQuestion.question).toBe("C")
+  })
+
+  it("replaces a vocabulary list without overwriting the next question", () => {
+    mount(quizz("A", "Liste", "B"))
+    const before = editor.questions
+    const plan = planVokabelReplacement(
+      before[1]!.id,
+      [
+        { word: "Hund", translation: "chien" },
+        { word: "Katze", translation: "chat" },
+      ],
+      "word-to-translation",
+      { cooldown: 5, time: 20 },
+    )
+    expect(plan).not.toBeNull()
+    act(() => editor.replaceQuestionWithMany(plan!.id, plan!.questions))
+    expect(titles()).toEqual(["A", "Hund", "Katze", "B"])
+    expect(editor.questions[0]!.id).toBe(before[0]!.id)
+    expect(editor.questions[3]!.id).toBe(before[2]!.id)
+    expect(editor.questions[1]!.type).toBe("type-answer")
+    expect(editor.questions[2]!.acceptedAnswers).toEqual(["chat"])
   })
 
   it("ignores an empty list and unknown ids", () => {

@@ -36,6 +36,7 @@ interface CurrentQuestion {
   disabledTokens?: number[]
   tolerance?: number
   decimals?: number
+  hotspotSpace?: "image" | "frame"
   question?: string
 }
 
@@ -67,6 +68,7 @@ const TYPE_FIELDS = [
   "disabledTokens",
   "tolerance",
   "decimals",
+  "hotspotSpace",
 ] as const
 
 type TypeField = (typeof TYPE_FIELDS)[number]
@@ -106,7 +108,13 @@ function clearedTypeFields(): Record<TypeField, undefined> {
     disabledTokens: undefined,
     tolerance: undefined,
     decimals: undefined,
+    hotspotSpace: undefined,
   }
+}
+
+/** Whole number, or the fallback. Type changes must not copy a decimal slider. */
+function wholeOr(value: number | undefined, fallback: number): number {
+  return typeof value === "number" && Number.isInteger(value) ? value : fallback
 }
 
 function booleanSolutions(current: CurrentQuestion): number[] {
@@ -128,15 +136,23 @@ function specificFields(
         answers: [...labels],
         solutions: booleanSolutions(current),
       }
-    case "slider":
+    case "slider": {
+      const min = wholeOr(current.min, 0)
+      let max = wholeOr(current.max, 100)
+      if (max <= min) max = min + 1
+      let step = wholeOr(current.step, 1)
+      if (step <= 0) step = 1
+      let correct = wholeOr(current.correct, 50)
+      if (correct < min || correct > max) correct = min
       return {
         type: "slider",
-        min: current.min ?? 0,
-        max: current.max ?? 100,
-        correct: current.correct ?? 50,
-        step: current.step ?? 1,
+        min,
+        max,
+        correct,
+        step,
         unit: current.unit ?? "",
       }
+    }
     case "poll":
     case "word-cloud":
     case "brainstorm":
@@ -193,6 +209,8 @@ function specificFields(
       return {
         type: "drop-pin",
         hotspots: [{ x: 0.25, y: 0.25, w: 0.25, h: 0.25 }],
+        // New zones are drawn on the image. Absent means a legacy frame zone.
+        hotspotSpace: "image",
       }
     case "confidence":
       return { type: "confidence", bonus: undefined }
@@ -276,7 +294,8 @@ export function getClearedNonEmptyFields(
   patch: Partial<Question>,
   options?: TypePatchOptions,
 ): string[] {
-  const seed = current.type ? projectType({}, current.type, options) : null
+  // A new question has no type yet. It is the choice default, including solutions [0].
+  const seed = projectType({}, current.type ?? "choice", options)
   const cleared: string[] = []
 
   for (const key of Object.keys(patch)) {
@@ -290,4 +309,55 @@ export function getClearedNonEmptyFields(
   }
 
   return cleared
+}
+
+/** Fields that may remain on a saved question of this type. Missing type is choice. */
+const ALLOWED_BY_TYPE: Record<string, readonly TypeField[]> = {
+  choice: ["answers", "solutions"],
+  boolean: ["answers", "solutions"],
+  slider: ["min", "max", "correct", "step", "unit"],
+  poll: ["answers"],
+  "word-cloud": ["answers"],
+  brainstorm: ["answers"],
+  "micro-lesson": ["answers"],
+  confidence: [],
+  "multiple-select": ["answers", "solutions"],
+  "type-answer": ["acceptedAnswers", "matchMode"],
+  "sentence-builder": ["chunks"],
+  sequencing: ["items", "correctOrder"],
+  mathematik: ["correct", "tolerance", "decimals"],
+  wortarten: ["sentence", "tokens", "posSet", "disabledTokens", "solutions"],
+  "fill-blank": ["segments", "slots"],
+  matching: ["leftItems"],
+  "drop-pin": ["hotspots", "hotspotSpace"],
+  vokabelliste: [],
+}
+
+/**
+ * Copy of a question that keeps shared fields and only the target type's fields.
+ * Catalog insert, AI apply and save all use this so hidden leftovers cannot block Zod.
+ */
+export function projectQuestionForSave<T extends object>(question: T): T {
+  const record = question as Record<string, unknown>
+  const type = typeof record.type === "string" ? record.type : "choice"
+  const allowed = new Set<string>(ALLOWED_BY_TYPE[type] ?? ALLOWED_BY_TYPE.choice)
+  const next: Record<string, unknown> = { ...record }
+  for (const key of TYPE_FIELDS) {
+    if (!allowed.has(key)) delete next[key]
+  }
+  return next as T
+}
+
+/**
+ * Merge patch for an existing editor question. Disallowed type fields are
+ * explicit undefined so a shallow merge drops them. The editor id is kept.
+ */
+export function projectQuestionForMerge(question: object): Partial<Question> {
+  const projected = projectQuestionForSave(question) as Record<string, unknown>
+  const patch: Record<string, unknown> = { ...projected }
+  delete patch.id
+  for (const key of TYPE_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(projected, key)) patch[key] = undefined
+  }
+  return patch
 }

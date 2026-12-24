@@ -7,6 +7,10 @@
 use razzoozle_protocol::quizz::{Question, QuestionType};
 use serde_json::Value;
 
+fn is_whole(n: f64) -> bool {
+    n.is_finite() && n.fract() == 0.0
+}
+
 /// Validate a question payload against the Node `questionValidator` contract.
 ///
 /// On failure returns the first matching i18n key (e.g. `errors:quizz.questionEmpty`).
@@ -37,14 +41,16 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
         return Err("errors:quizz.invalidPayload");
     }
 
-    // answers (when present): non-empty items, 2–4 length
+    // answers (when present): non-empty items, 2–4 length.
+    // A micro-lesson may keep a single content line.
+    let micro = matches!(question.r#type, Some(QuestionType::MicroLesson));
     if let Some(ref answers) = question.answers {
         for a in answers {
             if a.is_empty() {
                 return Err("errors:quizz.answerEmpty");
             }
         }
-        if answers.len() < 2 {
+        if !micro && answers.len() < 2 {
             return Err("errors:quizz.tooFewAnswers");
         }
         if answers.len() > 4 {
@@ -97,6 +103,14 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
                 (Some(min), Some(max), Some(correct)) => (min, max, correct),
                 _ => return Err("errors:quizz.sliderMissing"),
             };
+            if !is_whole(min) || !is_whole(max) || !is_whole(correct) {
+                return Err("errors:quizz.sliderInteger");
+            }
+            if let Some(step) = question.step {
+                if !is_whole(step) || step <= 0.0 {
+                    return Err("errors:quizz.sliderInteger");
+                }
+            }
             if min >= max {
                 return Err("errors:quizz.sliderRange");
             }
@@ -282,9 +296,18 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
                 return Err("errors:quizz.tooFewAnswers");
             }
         }
-        Some(QuestionType::Confidence) | Some(QuestionType::MicroLesson) => {
-            // Confidence / micro-lesson: unscored, no extra fields required
-            // (permissive stub, same pattern as mathematik/wortarten).
+        Some(QuestionType::Confidence) => {
+            // Confidence is unscored and may be saved without answer lines.
+        }
+        Some(QuestionType::MicroLesson) => {
+            let filled = question
+                .answers
+                .as_ref()
+                .map(|answers| answers.iter().filter(|line| !line.trim().is_empty()).count())
+                .unwrap_or(0);
+            if filled < 1 {
+                return Err("errors:quizz.microLessonEmpty");
+            }
         }
         // choice / boolean / None → default
         _ => {
@@ -664,6 +687,7 @@ mod tests {
         let q = json!({
             "question": "Watch this lesson",
             "type": "micro-lesson",
+            "answers": ["One line"],
             "cooldown": 5,
             "time": 60
         });
@@ -671,13 +695,31 @@ mod tests {
     }
 
     #[test]
-    fn micro_lesson_permissive() {
+    fn micro_lesson_requires_a_line() {
         let q = json!({
             "question": "Watch this lesson",
             "type": "micro-lesson",
             "cooldown": 5,
             "time": 60
         });
-        assert!(validate_question(&q).is_ok());
+        assert_eq!(
+            validate_question(&q),
+            Err("errors:quizz.microLessonEmpty")
+        );
+    }
+
+    #[test]
+    fn slider_rejects_decimal() {
+        let q = json!({
+            "question": "Pick a number",
+            "type": "slider",
+            "min": 0,
+            "max": 5,
+            "correct": 2.5,
+            "step": 0.5,
+            "cooldown": 5,
+            "time": 20
+        });
+        assert_eq!(validate_question(&q), Err("errors:quizz.sliderInteger"));
     }
 }

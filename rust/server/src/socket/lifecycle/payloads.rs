@@ -83,6 +83,7 @@ pub(crate) fn build_select_answer_data(
                 })
                 .collect()
         }),
+        hotspot_space: question.hotspot_space.clone(),
     }
 }
 

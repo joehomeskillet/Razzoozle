@@ -114,7 +114,12 @@
     "slotCorrectIndex": "Indice dell'opzione corretta non valido",
     "dropPinMediaRequired": "Immagine obbligatoria",
     "dropPinMinHotspots": "Serve almeno una zona",
-    "dropPinHotspotBounds": "La zona esce dall'immagine"
+    "dropPinHotspotBounds": "La zona esce dall'immagine",
+    "sliderInteger": "Il cursore accetta solo numeri interi",
+    "microLessonEmpty": "Una micro-lezione richiede almeno una riga di testo",
+    "matheCorrect": "Inserisci una risposta corretta valida",
+    "matheTolerance": "La tolleranza deve essere 0 o maggiore",
+    "matheDecimals": "I decimali devono essere compresi tra 0 e 6"
   },
   "route": {
     "back": "Torna alla home",

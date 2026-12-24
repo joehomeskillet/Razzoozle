@@ -119,7 +119,12 @@
     "slotCorrectIndex": "正确选项索引无效",
     "dropPinMediaRequired": "需要图片",
     "dropPinMinHotspots": "至少需要一个区域",
-    "dropPinHotspotBounds": "区域超出图片范围"
+    "dropPinHotspotBounds": "区域超出图片范围",
+    "sliderInteger": "滑块只能使用整数",
+    "microLessonEmpty": "微课至少需要一行文字",
+    "matheCorrect": "请填写有效的正确答案",
+    "matheTolerance": "容差必须大于或等于 0",
+    "matheDecimals": "小数位数必须在 0 到 6 之间"
   },
   "route": {
     "back": "返回首页",

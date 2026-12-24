@@ -14,7 +14,7 @@ import QuestionEditorMathe from "@razzoozle/web/features/quizz/components/Questi
 import QuestionEditorWortarten from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorWortarten"
 import QuestionEditorVokabel from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorVokabel"
 import { motion, useReducedMotion } from "motion/react"
-import { type ReactNode, useEffect } from "react"
+import { type ReactNode, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 const UNTITLED_SUBJECT = "Untitled Quizz"
@@ -33,6 +33,57 @@ export function nextDefaultSubject(
   const title = translated.trim()
   if (!title || title === "defaultTitle" || title === UNTITLED_SUBJECT) return null
   return title
+}
+
+const PRISTINE_QUESTION = {
+  question: "",
+  answers: ["", "", "", ""],
+  solutions: [0],
+  cooldown: 5,
+  time: 20,
+}
+
+/** True only for the untouched English seed the editor context creates. */
+export function isPristineEnglishSeed(snapshot: string): boolean {
+  try {
+    const parsed = JSON.parse(snapshot) as {
+      subject?: unknown
+      themeId?: unknown
+      questions?: unknown[]
+    }
+    return (
+      parsed.subject === UNTITLED_SUBJECT &&
+      parsed.themeId === "" &&
+      Array.isArray(parsed.questions) &&
+      parsed.questions.length === 1 &&
+      JSON.stringify(parsed.questions[0]) === JSON.stringify(PRISTINE_QUESTION)
+    )
+  } catch {
+    return false
+  }
+}
+
+export type SeedTitlePlan =
+  | { action: "wait" }
+  | { action: "seal" }
+  | { action: "localize"; title: string; snapshot: string }
+
+/**
+ * Localize the English seed once, and only while the quiz is still that seed.
+ * A teacher edit or a saved quiz is sealed: the title and the saved baseline stay.
+ * Waiting for a translation does not seal, so a later locale can still apply.
+ */
+export function planSeedTitle(
+  snapshot: string,
+  quizzId: string | null,
+  translated: string,
+): SeedTitlePlan {
+  if (quizzId != null || !isPristineEnglishSeed(snapshot)) return { action: "seal" }
+  const title = nextDefaultSubject(UNTITLED_SUBJECT, null, translated)
+  if (!title) return { action: "wait" }
+  const parsed = JSON.parse(snapshot) as { subject: string }
+  parsed.subject = title
+  return { action: "localize", title, snapshot: JSON.stringify(parsed) }
 }
 
 type QuestionTypeKey = QuestionType | "vokabelliste"
@@ -88,18 +139,20 @@ const QuestionEditor = ({ excludeTypes }: QuestionEditorProps) => {
   const { currentQuestion, quizzId, subject, setSubject, markSaved, createSnapshot } =
     useQuizzEditor()
   const { t } = useTranslation("quizz")
+  const seedSealed = useRef(false)
 
   useEffect(() => {
-    const title = nextDefaultSubject(
-      subject,
+    if (seedSealed.current) return
+    const plan = planSeedTitle(
+      createSnapshot(),
       quizzId,
       t("defaultTitle", { defaultValue: UNTITLED_SUBJECT }),
     )
-    if (!title) return
-    setSubject(title)
-    const parsed = JSON.parse(createSnapshot()) as { subject: string }
-    parsed.subject = title
-    markSaved({ snapshot: JSON.stringify(parsed) })
+    if (plan.action === "wait") return
+    seedSealed.current = true
+    if (plan.action === "seal") return
+    setSubject(plan.title)
+    markSaved({ snapshot: plan.snapshot })
   }, [subject, quizzId, t, setSubject, createSnapshot, markSaved])
 
   const isSlider = currentQuestion.type === "slider"

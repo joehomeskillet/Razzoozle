@@ -119,7 +119,12 @@
     "slotCorrectIndex": "Richtige Option ist ungültig",
     "dropPinMediaRequired": "Bild erforderlich",
     "dropPinMinHotspots": "Mindestens eine Zone",
-    "dropPinHotspotBounds": "Zone liegt außerhalb des Bildes"
+    "dropPinHotspotBounds": "Zone liegt außerhalb des Bildes",
+    "sliderInteger": "Schieberegler nur mit ganzen Zahlen",
+    "microLessonEmpty": "Eine Mikro-Lektion braucht mindestens eine Textzeile",
+    "matheCorrect": "Die Mathematikfrage braucht eine gültige Lösung",
+    "matheTolerance": "Die Toleranz muss 0 oder grösser sein",
+    "matheDecimals": "Die Dezimalstellen müssen zwischen 0 und 6 liegen"
   },
   "route": {
     "back": "Zurück zur Startseite",

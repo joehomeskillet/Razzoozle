@@ -15,7 +15,7 @@
 // (blank) slot is dropped, not remapped to a wrong answer — if that empties the
 // solution set the validator surfaces `noSolution`, which is correct.
 export const dropEmptyAnswers = <
-  T extends { answers?: string[]; solutions?: number[] },
+  T extends { type?: string; answers?: string[]; solutions?: number[] },
 >(
   question: T,
 ): T => {
@@ -35,9 +35,10 @@ export const dropEmptyAnswers = <
     }
   })
 
-  // Nothing to trim (no blanks), or too few real answers — leave it to the
-  // validator to report honestly.
-  if (kept.length === answers.length || kept.length < 2) {
+  // Nothing to trim, or fewer real answers than the type allows — leave it so
+  // the validator can report tooFewAnswers. A micro-lesson may keep one line.
+  const minKept = question.type === "micro-lesson" ? 1 : 2
+  if (kept.length === answers.length || kept.length < minKept) {
     return question
   }
 

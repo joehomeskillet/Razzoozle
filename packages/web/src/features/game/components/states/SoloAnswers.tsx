@@ -490,6 +490,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           disabled={submitted}
           testIdPrefix="solo-"
           imageUrl={question.media!.url}
+          coordSpace={question.hotspotSpace === "image" ? "image" : "frame"}
           feedback={resultReady ? { correct: lastResult.correct } : undefined}
         />
       ) : isFillBlank || isMatching ? (

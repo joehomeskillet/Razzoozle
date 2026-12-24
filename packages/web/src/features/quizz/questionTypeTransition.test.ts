@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest"
-import { buildTypePatch, getClearedNonEmptyFields } from "./questionTypeTransition"
+import {
+  buildTypePatch,
+  getClearedNonEmptyFields,
+  projectQuestionForMerge,
+  projectQuestionForSave,
+} from "./questionTypeTransition"
 import type { Question } from "@razzoozle/common/types/game"
 
 /**
@@ -352,7 +357,7 @@ describe("getClearedNonEmptyFields", () => {
   it("should identify fields being cleared to undefined", () => {
     const current = {
       answers: ["a", "b"],
-      solutions: [0],
+      solutions: [1],
       min: 10,
       max: 100,
     }
@@ -431,7 +436,7 @@ describe("getClearedNonEmptyFields", () => {
   it("should work with sequencing patch", () => {
     const current = {
       answers: ["a", "b"],
-      solutions: [0],
+      solutions: [1],
       items: [{ id: "1", label: "Item 1" }],
       correctOrder: ["1"],
     }
@@ -494,7 +499,7 @@ describe("getClearedNonEmptyFields", () => {
     // Semantics: ["Berlin", ""] has content in first entry → non-empty
     const current = {
       answers: ["Berlin", ""],
-      solutions: [0],
+      solutions: [1],
     }
     const patch: Partial<Question> = {
       type: "confidence",
@@ -625,3 +630,82 @@ describe("getClearedNonEmptyFields", () => {
     const patch = buildTypePatch(current, "choice")
     expect(getClearedNonEmptyFields(current, patch)).toContain("hotspots")
   })
+
+describe("save projection and fresh questions", () => {
+  it("does not warn when the real default question becomes a slider", () => {
+    const current = {
+      question: "",
+      answers: ["", "", "", ""],
+      solutions: [0],
+      cooldown: 5,
+      time: 20,
+    }
+    const patch = buildTypePatch(current, "slider")
+    expect(getClearedNonEmptyFields(current, patch)).toEqual([])
+  })
+
+  it("does not copy a decimal mathematic answer onto a slider", () => {
+    const patch = buildTypePatch(
+      { type: "mathematik", min: 0, max: 5, correct: 2.5, step: 0.5 },
+      "slider",
+    )
+    expect(patch.step).toBe(1)
+    expect(patch.correct).not.toBe(2.5)
+    expect(Number.isInteger(patch.min)).toBe(true)
+    expect(Number.isInteger(patch.max)).toBe(true)
+    expect(Number.isInteger(patch.correct)).toBe(true)
+    expect(Number.isInteger(patch.step)).toBe(true)
+  })
+
+  it("marks a new drop-pin zone as image space", () => {
+    const patch = buildTypePatch({ type: "choice" }, "drop-pin")
+    expect(patch.hotspotSpace).toBe("image")
+  })
+
+  it("strips fields the target type cannot save and keeps wortarten solutions", () => {
+    const choice = projectQuestionForSave({
+      type: "choice" as const,
+      question: "Q",
+      answers: ["a", "b"],
+      solutions: [0],
+      chunks: ["", ""],
+      acceptedAnswers: [""],
+      leftItems: [{ label: "", options: ["", ""], correctIndex: 0 }],
+      cooldown: 5,
+      time: 20,
+    })
+    expect(choice.answers).toEqual(["a", "b"])
+    expect(choice.chunks).toBeUndefined()
+    expect(choice.acceptedAnswers).toBeUndefined()
+    expect(choice.leftItems).toBeUndefined()
+
+    const wortarten = projectQuestionForSave({
+      type: "wortarten" as const,
+      question: "Q",
+      sentence: "Der Hund",
+      tokens: ["Der", "Hund"],
+      solutions: [0, 1],
+      answers: ["", "", "", ""],
+      cooldown: 5,
+      time: 20,
+    })
+    expect(wortarten.solutions).toEqual([0, 1])
+    expect(wortarten.answers).toBeUndefined()
+  })
+
+  it("clears disallowed fields on an AI merge without replacing the editor id", () => {
+    const patch = projectQuestionForMerge({
+      id: "incoming",
+      type: "type-answer",
+      question: "Hauptstadt?",
+      acceptedAnswers: ["Bern"],
+      matchMode: "normalized",
+      cooldown: 5,
+      time: 20,
+    })
+    expect("id" in patch).toBe(false)
+    expect(patch.acceptedAnswers).toEqual(["Bern"])
+    expect(patch.answers).toBeUndefined()
+    expect(patch.chunks).toBeUndefined()
+  })
+})

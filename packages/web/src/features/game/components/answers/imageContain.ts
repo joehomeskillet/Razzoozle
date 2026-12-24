@@ -52,6 +52,55 @@ export function frameClientToImageNorm(
   return { x: x / content.width, y: y / content.height }
 }
 
+export type PinSpace = "image" | "frame"
+
+/** Pointer position in frame space. Letterbox clicks count; they are outside the picture. */
+export function frameClientToFrameNorm(
+  clientX: number,
+  clientY: number,
+  frame: FrameRect,
+): { x: number; y: number } | null {
+  if (!(frame.width > 0 && frame.height > 0)) return null
+  const x = (clientX - frame.left) / frame.width
+  const y = (clientY - frame.top) / frame.height
+  if (x < 0 || y < 0 || x > 1 || y > 1) return null
+  return { x, y }
+}
+
+/**
+ * Pointer position in the coordinate space the question was saved with.
+ * "image" ignores the letterbox. "frame" is the legacy 16:9 box.
+ */
+export function pinPointFromClient(
+  space: PinSpace,
+  clientX: number,
+  clientY: number,
+  frame: FrameRect,
+  imageW: number,
+  imageH: number,
+): { x: number; y: number } | null {
+  if (space === "frame") return frameClientToFrameNorm(clientX, clientY, frame)
+  return frameClientToImageNorm(clientX, clientY, frame, imageW, imageH)
+}
+
+/** Draw a saved zone in the same space it was authored. */
+export function pinBoxToFrame(
+  space: PinSpace,
+  content: ContentRect,
+  frame: { width: number; height: number },
+  box: { x: number; y: number; w?: number; h?: number },
+): { left: number; top: number; width: number; height: number } {
+  if (space === "frame") {
+    return {
+      left: box.x * frame.width,
+      top: box.y * frame.height,
+      width: (box.w ?? 0) * frame.width,
+      height: (box.h ?? 0) * frame.height,
+    }
+  }
+  return imageNormBoxToFrame(content, box)
+}
+
 /** Place a normalized image rectangle back into frame pixels. */
 export function imageNormBoxToFrame(
   content: ContentRect,
@@ -97,6 +146,7 @@ export function useObjectContainBox(
 
   return {
     content,
+    frame: { width: box.fw, height: box.fh },
     ready: content.width > 0 && content.height > 0,
     measure,
   }

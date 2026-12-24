@@ -119,7 +119,12 @@
     "slotCorrectIndex": "Correct option index is invalid",
     "dropPinMediaRequired": "Image required",
     "dropPinMinHotspots": "At least one zone required",
-    "dropPinHotspotBounds": "Zone is outside the image"
+    "dropPinHotspotBounds": "Zone is outside the image",
+    "sliderInteger": "Slider values must be whole numbers",
+    "microLessonEmpty": "A micro-lesson needs at least one line of text",
+    "matheCorrect": "Enter a valid correct answer",
+    "matheTolerance": "Tolerance must be 0 or greater",
+    "matheDecimals": "Decimal places must be from 0 to 6"
   },
   "route": {
     "back": "Go back home",

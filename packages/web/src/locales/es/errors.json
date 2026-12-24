@@ -114,7 +114,12 @@
     "slotCorrectIndex": "El índice de la opción correcta no es válido",
     "dropPinMediaRequired": "Imagen requerida",
     "dropPinMinHotspots": "Se requiere al menos una zona",
-    "dropPinHotspotBounds": "La zona está fuera de la imagen"
+    "dropPinHotspotBounds": "La zona está fuera de la imagen",
+    "sliderInteger": "El control deslizante solo admite números enteros",
+    "microLessonEmpty": "Una microlección necesita al menos una línea de texto",
+    "matheCorrect": "Introduce una respuesta correcta válida",
+    "matheTolerance": "La tolerancia debe ser 0 o mayor",
+    "matheDecimals": "Los decimales deben estar entre 0 y 6"
   },
   "route": {
     "back": "Volver al inicio",
