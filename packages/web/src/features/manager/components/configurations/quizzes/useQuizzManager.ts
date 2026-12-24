@@ -1,10 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import type { Quizz } from "@razzoozle/common/types/game"
+import type { Quizz, QuizzWithId } from "@razzoozle/common/types/game"
 import { quizzValidator } from "@razzoozle/common/validators/quizz"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useNavigate } from "@tanstack/react-router"
 import { type ChangeEvent, useMemo, useRef, useState } from "react"
@@ -16,18 +13,15 @@ import { downloadQuizzJson } from "./downloadQuizzJson"
 import { prepareCsvImport, type CsvImportPreview } from "./importQuizzFile"
 import type { SortKey } from "./types"
 
-type QuizzRequest =
-  | { type: "delete" | "duplicate" | "export"; id: string }
-  | { type: "archive"; id: string; archived: boolean }
-  | { type: "import" }
-
 export const useQuizzManager = () => {
   const { quizz } = useConfig()
   const { socket } = useSocket()
   const navigate = useNavigate()
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const { enqueue, resolve, reject } = useAckQueue<QuizzRequest>()
   const { t } = useTranslation()
+  const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR, (message) =>
+    toast.error(t(message)),
+  )
   const [showArchived, setShowArchived] = useState(false)
   const [search, setSearch] = useState("")
   const [sortKey, setSortKey] = useState<SortKey>("name-asc")
@@ -82,44 +76,6 @@ export const useQuizzManager = () => {
     }
   }, [quizz, search, sortKey])
 
-  useEvent(EVENTS.QUIZZ.ERROR, (message) => {
-    if (!reject(message)) toast.error(t(message))
-  })
-
-  useEvent(EVENTS.QUIZZ.DELETE_SUCCESS, ({ id }) => {
-    resolve((request) => request.type === "delete" && request.id === id)
-  })
-
-  useEvent(EVENTS.QUIZZ.DUPLICATE_SUCCESS, ({ sourceId }) => {
-    resolve((request) => request.type === "duplicate" && request.id === sourceId)
-  })
-
-  useEvent(EVENTS.QUIZZ.SAVE_SUCCESS, () => {
-    resolve((request) => request.type === "import")
-  })
-
-  // Archiving has no reply of its own; the refreshed config carries the flag.
-  useEvent(EVENTS.MANAGER.CONFIG, (config) => {
-    resolve(
-      (request) =>
-        request.type === "archive" &&
-        config.quizz.some(
-          (item) =>
-            item.id === request.id &&
-            Boolean(item.archived) === request.archived,
-        ),
-    )
-  })
-
-  // The editor uses QUIZZ.DATA too, so only the requested export downloads.
-  useEvent(EVENTS.QUIZZ.DATA, (data) => {
-    if (
-      resolve((request) => request.type === "export" && request.id === data.id)
-    ) {
-      downloadQuizzJson(data)
-    }
-  })
-
   const notify = (successKey: string) => (summary: AckSummary) => {
     if (summary.error) toast.error(describeBatch(t, summary))
     else if (summary.ok > 1) toast.success(describeBatch(t, summary))
@@ -129,22 +85,35 @@ export const useQuizzManager = () => {
   const deleteQuizz = (ids: string[]) =>
     enqueue(
       ids.map((id) => ({
-        key: { type: "delete", id },
         send: () => socket.emit(EVENTS.QUIZZ.DELETE, id),
+        replies: {
+          [EVENTS.QUIZZ.DELETE_SUCCESS]: (deleted) => deleted.id === id,
+        },
       })),
       notify("manager:quizz.deleted"),
     )
 
-  const handleExport = (id: string) =>
+  const handleExport = (id: string) => {
+    let exported: QuizzWithId | null = null
     enqueue(
       [
         {
-          key: { type: "export", id },
           send: () => socket.emit(EVENTS.QUIZZ.GET, id),
+          replies: {
+            [EVENTS.QUIZZ.DATA]: (data) => {
+              if (data.id !== id) return false
+              exported = data
+              return true
+            },
+          },
         },
       ],
-      notify("manager:quizz.exported"),
+      (summary) => {
+        if (!summary.error && exported) downloadQuizzJson(exported)
+        notify("manager:quizz.exported")(summary)
+      },
     )
+  }
 
   const handleBulkDelete = (ids: string[]) => {
     deleteQuizz(ids)
@@ -169,8 +138,10 @@ export const useQuizzManager = () => {
     enqueue(
       [
         {
-          key: { type: "duplicate", id },
           send: () => socket.emit(EVENTS.QUIZZ.DUPLICATE, id),
+          replies: {
+            [EVENTS.QUIZZ.DUPLICATE_SUCCESS]: ({ sourceId }) => sourceId === id,
+          },
         },
       ],
       notify("manager:quizz.duplicated"),
@@ -182,8 +153,15 @@ export const useQuizzManager = () => {
     enqueue(
       [
         {
-          key: { type: "archive", id, archived },
           send: () => socket.emit(EVENTS.QUIZZ.SET_ARCHIVED, { id, archived }),
+          // No reply of its own; the refreshed config carries the flag.
+          replies: {
+            [EVENTS.MANAGER.CONFIG]: (config) =>
+              config.quizz.some(
+                (item) =>
+                  item.id === id && Boolean(item.archived) === archived,
+              ),
+          },
         },
       ],
       notify(
@@ -197,8 +175,10 @@ export const useQuizzManager = () => {
     enqueue(
       [
         {
-          key: { type: "import" },
           send: () => socket.emit(EVENTS.QUIZZ.SAVE, imported),
+          // Names only the new id, which this side does not know yet.
+          replies: { [EVENTS.QUIZZ.SAVE_SUCCESS]: () => true },
+          anonymous: true,
         },
       ],
       notify("manager:quizz.imported"),

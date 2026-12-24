@@ -104,7 +104,8 @@
       "emptyFile": "Le fichier est vide.",
       "missingHeaders": "Les colonnes question, answer1, answer2 et correctIndex sont requises.",
       "unclosedQuote": "Un guillemet n’est pas fermé. Rien n’a été lu à partir d’ici.",
-      "invalidCorrectIndex": "correctIndex doit désigner une réponse remplie (0 = answer1).",
+      "textAfterQuote": "Du texte suit un guillemet fermant.",
+      "invalidCorrectIndex": "correctIndex doit désigner une réponse remplie. Seules les réponses remplies sont comptées, à partir de 0.",
       "invalidField": "Valeur non valide dans « {{field}} »."
     }
   },

@@ -104,7 +104,8 @@
       "emptyFile": "文件为空。",
       "missingHeaders": "需要 question、answer1、answer2 和 correctIndex 列。",
       "unclosedQuote": "有引号未闭合。从此处起的内容均未读取。",
-      "invalidCorrectIndex": "correctIndex 必须指向已填写的答案（0 = answer1）。",
+      "textAfterQuote": "右引号后还有其他文本。",
+      "invalidCorrectIndex": "correctIndex 必须指向已填写的答案。只计算已填写的答案，从 0 开始。",
       "invalidField": "“{{field}}”中的值无效。"
     }
   },

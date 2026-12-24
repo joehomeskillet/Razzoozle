@@ -1,10 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import type { ClientToServerEvents } from "@razzoozle/common/types/game/socket"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -30,7 +27,8 @@ interface UseOptimisticConfigToggleOptions<K extends keyof GameConfigPatch> {
 /**
  * Optimistic toggle for `manager:setGameConfig`. The server confirms with a
  * `manager:config` echo that carries the new value. An error, a timeout or a
- * disconnect puts the previous value back.
+ * disconnect puts the previous value back. Toggles save one after the other,
+ * because `manager:errorMessage` does not say which of them failed.
  */
 export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
   value,
@@ -41,15 +39,7 @@ export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
 }: UseOptimisticConfigToggleOptions<K>) => {
   const { socket } = useSocket()
   const { t } = useTranslation()
-  const { busy: saving, enqueue, resolve, reject } =
-    useAckQueue<NonNullable<GameConfigPatch[K]>>()
-
-  useEvent(EVENTS.MANAGER.CONFIG, (config) => {
-    resolve((next) => config[patchKey as keyof ManagerConfig] === next)
-  })
-  useEvent(EVENTS.MANAGER.ERROR_MESSAGE, (message) => {
-    reject(message)
-  })
+  const { busy: saving, enqueue } = useAckQueue(EVENTS.MANAGER.ERROR_MESSAGE)
 
   const commit = (next: NonNullable<GameConfigPatch[K]>) => {
     if (saving) return
@@ -63,11 +53,14 @@ export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
     enqueue(
       [
         {
-          key: next,
           send: () =>
             socket.emit(EVENTS.MANAGER.SET_GAME_CONFIG, {
               [patchKey]: next,
             } as GameConfigPatch),
+          replies: {
+            [EVENTS.MANAGER.CONFIG]: (config) =>
+              config[patchKey as keyof ManagerConfig] === next,
+          },
         },
       ],
       ({ error }) => {

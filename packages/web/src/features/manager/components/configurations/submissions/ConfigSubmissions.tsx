@@ -21,11 +21,11 @@ import { useCallback, useEffect, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
-import { useAckQueue } from "../useAckQueue"
+import { type AckRequest, useAckQueue } from "../useAckQueue"
 import { SubmissionCard } from "./SubmissionCard"
 import { SubmitLinkCard } from "./SubmitLinkCard"
 
-interface ModerationRequest {
+interface ModerationResult {
   id: string
   status: SubmissionStatus
   /** Set for an edit: the text the refreshed list must show. */
@@ -35,7 +35,6 @@ interface ModerationRequest {
 const ConfigSubmissions = () => {
   const { socket, isConnected } = useSocket()
   const selectTab = useSelectConsoleTab()
-  const { busy, enqueue, resolve, reject } = useAckQueue<ModerationRequest>()
   const { submissions, quizz: quizzList } = useConfig()
   const [statusFilter, setStatusFilter] = useState<SubmissionStatus>("pending")
   const [approvingId, setApprovingId] = useState<string | null>(null)
@@ -54,6 +53,10 @@ const ConfigSubmissions = () => {
   // existing socket contract; the config-context list is meta-only (text).
   const [full, setFull] = useState<Submission[]>([])
   const { t } = useTranslation()
+  const { busy, enqueue } = useAckQueue(
+    EVENTS.MANAGER.SUBMISSION_ERROR,
+    (message) => toast.error(t(message)),
+  )
   const reducedMotion = useReducedMotion()
 
   // Request the full submissions on mount and after a reconnect; refresh after any moderation action
@@ -73,30 +76,28 @@ const ConfigSubmissions = () => {
     }, []),
   )
 
-  useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message) => {
-    if (!reject(message)) toast.error(t(message))
-  })
-
   // Moderation has no reply of its own; the refreshed config shows the result.
-  useEvent(EVENTS.MANAGER.CONFIG, (config) => {
-    resolve((request) =>
-      config.submissions.some(
-        (s) =>
-          s.id === request.id &&
-          s.status === request.status &&
-          (request.question === undefined || s.question === request.question),
-      ),
-    )
-  })
-
   // Panels stay open until the server confirms, so a failure loses no input.
   const moderate = (
-    key: ModerationRequest,
+    expected: ModerationResult,
     send: () => void,
     onSuccess: () => void,
   ) => {
     if (busy) return
-    enqueue([{ key, send }], ({ error }) => {
+    const request: AckRequest = {
+      send,
+      replies: {
+        [EVENTS.MANAGER.CONFIG]: (config) =>
+          config.submissions.some(
+            (s) =>
+              s.id === expected.id &&
+              s.status === expected.status &&
+              (expected.question === undefined ||
+                s.question === expected.question),
+          ),
+      },
+    }
+    enqueue([request], ({ error }) => {
       if (error) {
         toast.error(t(error))
         return

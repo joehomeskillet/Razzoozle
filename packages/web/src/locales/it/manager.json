@@ -84,7 +84,8 @@
       "emptyFile": "Il file è vuoto.",
       "missingHeaders": "Servono le colonne question, answer1, answer2 e correctIndex.",
       "unclosedQuote": "Una virgoletta non viene chiusa. Da qui in poi non è stato letto nulla.",
-      "invalidCorrectIndex": "correctIndex deve indicare una risposta compilata (0 = answer1).",
+      "textAfterQuote": "Dopo una virgoletta di chiusura c’è altro testo.",
+      "invalidCorrectIndex": "correctIndex deve indicare una risposta compilata. Si contano solo le risposte compilate, a partire da 0.",
       "invalidField": "Valore non valido in «{{field}}»."
     }
   },

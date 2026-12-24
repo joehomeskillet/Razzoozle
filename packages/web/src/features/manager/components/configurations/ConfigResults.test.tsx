@@ -4,7 +4,15 @@ import { act } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import ConfigResults from "./ConfigResults"
-import { mount, reply, resetHarness, sent, setConnected, toast } from "./testHarness"
+import {
+  mount,
+  reply,
+  resetHarness,
+  sent,
+  setConnected,
+  toast,
+  unmount,
+} from "./testHarness"
 
 const ui = vi.hoisted(() => ({
   toggleAll: () => {},
@@ -111,13 +119,41 @@ it("unlocks the delete button on a disconnect", async () => {
   expect(toast.error).toHaveBeenCalledOnce()
 })
 
-it("reports a single delete only once the list lacks the result", async () => {
+it("reports a single delete only after a reply that names the result", async () => {
   await act(async () => ui.rowActions.find(({ key }) => key === "delete")?.onClick())
   await act(async () => ui.dialogs["manager:result.delete"]())
-  expect(sent(EVENTS.RESULTS.DELETE)).toEqual(["r249"])
+  expect(sent(EVENTS.RESULTS.BULK_DELETE)).toEqual([{ ids: ["r249"] }])
 
-  await reply(EVENTS.MANAGER.CONFIG, { results })
+  // A failed read on the server looks like an empty list.
+  await reply(EVENTS.MANAGER.CONFIG, { results: [] })
+  await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ["r1"], failed: [] })
   expect(toast.success).not.toHaveBeenCalled()
-  await reply(EVENTS.MANAGER.CONFIG, { results: results.slice(0, 249) })
+
+  await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ["r249"], failed: [] })
   expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:result.deleted")
+})
+
+it("reports a single delete the server refuses", async () => {
+  await act(async () => ui.rowActions.find(({ key }) => key === "delete")?.onClick())
+  await act(async () => ui.dialogs["manager:result.delete"]())
+  await reply(EVENTS.RESULTS.BULK_DELETED, {
+    succeeded: [],
+    failed: [{ id: "r249", reason: "not_found" }],
+  })
+  await reply(EVENTS.MANAGER.CONFIG, { results: [] })
+
+  expect(toast.success).not.toHaveBeenCalled()
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:results.notFound")
+})
+
+it("deletes the second block and reports the outcome after the tab is left", async () => {
+  await deleteAll()
+  await unmount()
+  await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ids(0, 200), failed: [] })
+  expect(sent(EVENTS.RESULTS.BULK_DELETE)).toHaveLength(2)
+  await reply(EVENTS.MANAGER.ERROR_MESSAGE, "errors:results.bulkFailed")
+
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+    "manager:bulk.resultSucceeded=200 · manager:bulk.resultFailed=50 · errors:results.bulkFailed",
+  )
 })

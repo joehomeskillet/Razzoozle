@@ -12,7 +12,16 @@ import { vi } from "vitest"
 const handlers = new Map<string, Set<(value: unknown) => void>>()
 const listeners = new Set<() => void>()
 
-export const io = { emit: vi.fn(), connected: true }
+const listen = (event: string, callback: (value: unknown) => void) => {
+  const callbacks = handlers.get(event) ?? new Set()
+  handlers.set(event, callbacks)
+  callbacks.add(callback)
+  return () => {
+    callbacks.delete(callback)
+  }
+}
+
+export const io = { emit: vi.fn(), on: listen, connected: true }
 export const reconnect = vi.fn()
 export const toast = { success: vi.fn(), error: vi.fn() }
 
@@ -29,14 +38,7 @@ export const socketContext = {
     ),
   }),
   useEvent: (event: string, callback: (value: unknown) => void) => {
-    useEffect(() => {
-      const callbacks = handlers.get(event) ?? new Set()
-      handlers.set(event, callbacks)
-      callbacks.add(callback)
-      return () => {
-        callbacks.delete(callback)
-      }
-    }, [event, callback])
+    useEffect(() => listen(event, callback), [event, callback])
   },
 }
 
@@ -51,11 +53,13 @@ export const reply = (event: string, value?: unknown) =>
     for (const handler of [...(handlers.get(event) ?? [])]) handler(value)
   })
 
-export const setConnected = (connected: boolean) =>
-  act(async () => {
-    io.connected = connected
+export const setConnected = async (connected: boolean) => {
+  io.connected = connected
+  await reply(connected ? "connect" : "disconnect")
+  await act(async () => {
     for (const notify of listeners) notify()
   })
+}
 
 /** Payloads emitted for one event, in order. */
 export const sent = (event: string): unknown[] =>
@@ -94,6 +98,8 @@ export const unmount = async () => {
 
 export const resetHarness = async () => {
   if (root) await unmount()
+  // Ends what the shared request queues still wait for.
+  await setConnected(false)
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.clearAllMocks()

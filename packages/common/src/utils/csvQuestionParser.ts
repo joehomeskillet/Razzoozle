@@ -12,6 +12,7 @@ export type CsvErrorCode =
   | "emptyFile"
   | "missingHeaders"
   | "unclosedQuote"
+  | "textAfterQuote"
   | "emptyQuestion"
   | "tooFewAnswers"
   | "invalidCorrectIndex"
@@ -31,6 +32,8 @@ export interface ParseResult {
 interface CsvRecord {
   line: number
   cells: string[]
+  /** A closing quote is followed by more text, so the cells are unreliable. */
+  malformed: boolean
 }
 
 /** Splits into records. Quoted cells may hold the delimiter, "" and newlines. */
@@ -39,14 +42,24 @@ function parseRecords(source: string, delimiter: string) {
   let cell = ""
   let cells: string[] = []
   let inQuotes = false
+  let quoteClosed = false
+  let malformed = false
   let line = 1
   let recordLine = 1
 
-  const endRecord = () => {
+  const endCell = () => {
     cells.push(cell.trim())
-    if (cells.some(Boolean)) records.push({ line: recordLine, cells })
     cell = ""
+    quoteClosed = false
+  }
+
+  const endRecord = () => {
+    endCell()
+    if (malformed || cells.some(Boolean)) {
+      records.push({ line: recordLine, cells, malformed })
+    }
     cells = []
+    malformed = false
   }
 
   for (let i = 0; i < source.length; i++) {
@@ -61,18 +74,20 @@ function parseRecords(source: string, delimiter: string) {
         i += 1
       } else {
         inQuotes = false
+        quoteClosed = true
       }
-    } else if (char === '"' && cell.trim() === "") {
-      // Only a quote at the start of a cell opens it: 'Was heisst "Haus"?' is text.
-      inQuotes = true
-      cell = ""
     } else if (char === delimiter) {
-      cells.push(cell.trim())
-      cell = ""
+      endCell()
     } else if (char === "\n") {
       endRecord()
       line += 1
       recordLine = line
+    } else if (quoteClosed) {
+      if (char.trim()) malformed = true
+    } else if (char === '"' && cell.trim() === "") {
+      // Only a quote at the start of a cell opens it: 'Was heisst "Haus"?' is text.
+      inQuotes = true
+      cell = ""
     } else {
       cell += char
     }
@@ -83,6 +98,12 @@ function parseRecords(source: string, delimiter: string) {
 
   return { records, unclosedQuoteLine: null }
 }
+
+const textAfterQuote = (line: number): CsvRowError => ({
+  line,
+  code: "textAfterQuote",
+  message: "Text after a closing quote",
+})
 
 export function parseQuestionCsv(csvText: string): ParseResult {
   const questions: ParsedQuestionRow[] = []
@@ -108,6 +129,10 @@ export function parseQuestionCsv(csvText: string): ParseResult {
       errors.push({ line: 0, code: "emptyFile", message: "CSV file is empty" })
     }
     return { questions, errors }
+  }
+
+  if (headerRecord.malformed) {
+    return { questions, errors: [textAfterQuote(headerRecord.line)] }
   }
 
   const header = headerRecord.cells.map((cell) => cell.toLowerCase())
@@ -136,6 +161,11 @@ export function parseQuestionCsv(csvText: string): ParseResult {
   const typeIdx = header.indexOf("type")
 
   for (const record of records.slice(1)) {
+    if (record.malformed) {
+      errors.push(textAfterQuote(record.line))
+      continue
+    }
+
     const cols = record.cells
     const questionText = cols[qIdx]
 
@@ -144,8 +174,9 @@ export function parseQuestionCsv(csvText: string): ParseResult {
       continue
     }
 
-    const answerCells = [a1Idx, a2Idx, a3Idx, a4Idx].map((idx) => cols[idx] ?? "")
-    const answers = answerCells.filter(Boolean)
+    const answers = [a1Idx, a2Idx, a3Idx, a4Idx]
+      .map((idx) => cols[idx] ?? "")
+      .filter(Boolean)
 
     if (answers.length < 2) {
       errors.push({
@@ -156,10 +187,10 @@ export function parseQuestionCsv(csvText: string): ParseResult {
       continue
     }
 
-    // correctIndex counts the answer columns, so an empty one must not shift it.
+    // correctIndex counts the filled answers and skips empty answer columns.
     const correctCell = cols[correctIdx] ?? ""
-    const correctColumn = /^\d+$/.test(correctCell) ? Number(correctCell) : -1
-    if (!answerCells[correctColumn]) {
+    const correctAnswerIndex = /^\d+$/.test(correctCell) ? Number(correctCell) : -1
+    if (!answers[correctAnswerIndex]) {
       errors.push({
         line: record.line,
         code: "invalidCorrectIndex",
@@ -174,7 +205,7 @@ export function parseQuestionCsv(csvText: string): ParseResult {
       line: record.line,
       question: questionText,
       answers,
-      correctAnswerIndex: answerCells.slice(0, correctColumn).filter(Boolean).length,
+      correctAnswerIndex,
       timeLimitSeconds: timeCell ? Number(timeCell) : 30,
       type: cols[typeIdx] || "choice",
     })

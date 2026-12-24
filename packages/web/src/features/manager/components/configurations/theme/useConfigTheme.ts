@@ -32,11 +32,6 @@ import { useTranslation } from "react-i18next"
 import { useAckQueue } from "../useAckQueue"
 import { MAX_UPLOAD_BYTES } from "./constants"
 
-type ThemeRequest =
-  | { type: "upload"; slot: ThemeSlot }
-  | { type: "deleteTemplate"; id: string }
-  | { type: "save" | "saveTemplate" }
-
 // Matches the media upload: reading and sending 8 MB outlasts a normal reply.
 const UPLOAD_TIMEOUT_MS = 60_000
 
@@ -48,7 +43,14 @@ export const useConfigTheme = () => {
   // The draft as last saved. Same key order as `draft`, so JSON compares them.
   const [savedDraft, setSavedDraft] = useState(draft)
   const isDirty = JSON.stringify(draft) !== JSON.stringify(savedDraft)
-  const { enqueue, resolve, reject } = useAckQueue<ThemeRequest>()
+  const { enqueue, reject } = useAckQueue(
+    EVENTS.MANAGER.THEME_ERROR,
+    (message) => toast.error(t(message)),
+  )
+  const { enqueue: enqueueTemplate } = useAckQueue(
+    EVENTS.THEME_TEMPLATE.ERROR,
+    (message) => toast.error(t(message)),
+  )
   // The single slot whose upload is currently in flight (one at a time).
   const [pendingSlot, setPendingSlot] = useState<ThemeSlot | null>(null)
   const channelRef = useRef<BroadcastChannel | null>(null)
@@ -116,17 +118,11 @@ export const useConfigTheme = () => {
         ? { ...prev, logo: path }
         : { ...prev, backgrounds: { ...prev.backgrounds, [slot]: path } },
     )
-    resolve((request) => request.type === "upload" && request.slot === slot)
   })
 
   useEvent(EVENTS.MANAGER.SET_THEME_SUCCESS, (saved) => {
     setTheme(saved)
     applyTheme(saved)
-    resolve((request) => request.type === "save")
-  })
-
-  useEvent(EVENTS.MANAGER.THEME_ERROR, (message) => {
-    if (!reject(message)) toast.error(t(message))
   })
 
   // Request the saved templates once on mount.
@@ -163,23 +159,7 @@ export const useConfigTheme = () => {
     postThemeDraft(channelRef.current, draft)
   }, [draft])
 
-  useEvent(EVENTS.THEME_TEMPLATE.DATA, (next) => {
-    setTemplates(next)
-    // A delete has no reply of its own; the refreshed list lacks the template.
-    resolve(
-      (request) =>
-        request.type === "deleteTemplate" &&
-        !next.some((template) => template.id === request.id),
-    )
-  })
-
-  useEvent(EVENTS.THEME_TEMPLATE.SAVE_SUCCESS, () => {
-    resolve((request) => request.type === "saveTemplate")
-  })
-
-  useEvent(EVENTS.THEME_TEMPLATE.ERROR, (message) => {
-    if (!reject(message)) toast.error(t(message))
-  })
+  useEvent(EVENTS.THEME_TEMPLATE.DATA, setTemplates)
 
   // ColorPickerField hands back the hex string directly (not a change event).
   const setColorValue =
@@ -235,7 +215,17 @@ export const useConfigTheme = () => {
     }
 
     enqueue(
-      [{ key: { type: "upload", slot }, timeoutMs: UPLOAD_TIMEOUT_MS, send }],
+      [
+        {
+          send,
+          replies: {
+            [EVENTS.MANAGER.BACKGROUND_UPLOADED]: (uploaded) =>
+              uploaded.slot === slot,
+          },
+          anonymous: true,
+          timeoutMs: UPLOAD_TIMEOUT_MS,
+        },
+      ],
       ({ error }) => {
         setPendingSlot((current) => (current === slot ? null : current))
         setSlotError(slot, error)
@@ -270,8 +260,9 @@ export const useConfigTheme = () => {
     enqueue(
       [
         {
-          key: { type: "save" },
           send: () => socket.emit(EVENTS.MANAGER.SET_THEME, draft),
+          replies: { [EVENTS.MANAGER.SET_THEME_SUCCESS]: () => true },
+          anonymous: true,
         },
       ],
       ({ error }) => {
@@ -287,11 +278,12 @@ export const useConfigTheme = () => {
   const handleReset = () => preview({ ...DEFAULT_THEME })
 
   const saveTemplate = (template: { name: string; theme: unknown }) =>
-    enqueue(
+    enqueueTemplate(
       [
         {
-          key: { type: "saveTemplate" },
           send: () => socket.emit(EVENTS.THEME_TEMPLATE.SAVE, template),
+          replies: { [EVENTS.THEME_TEMPLATE.SAVE_SUCCESS]: () => true },
+          anonymous: true,
         },
       ],
       ({ error }) => {
@@ -405,11 +397,15 @@ export const useConfigTheme = () => {
     }
 
     const id = pendingDeleteId
-    enqueue(
+    enqueueTemplate(
       [
         {
-          key: { type: "deleteTemplate", id },
           send: () => socket.emit(EVENTS.THEME_TEMPLATE.DELETE, { id }),
+          // No reply of its own; the refreshed list lacks the template.
+          replies: {
+            [EVENTS.THEME_TEMPLATE.DATA]: (next) =>
+              !next.some((template) => template.id === id),
+          },
         },
       ],
       toastError,

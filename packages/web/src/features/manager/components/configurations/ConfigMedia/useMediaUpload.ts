@@ -1,9 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { MediaCategory } from "@razzoozle/common/constants"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { type ChangeEvent, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -22,11 +19,9 @@ const UPLOAD_TIMEOUT_MS = 60_000
 // neutral "generated" library bucket only when nothing else is selected.
 const UPLOAD_CATEGORY: MediaCategory = "generated"
 
-export type MediaRequest = { type: "upload" } | { type: "delete"; id: string }
-
 export const useMediaUpload = (
   requestMedia: () => void,
-  { enqueue, resolve, reject }: ReturnType<typeof useAckQueue<MediaRequest>>,
+  { enqueue, reject }: ReturnType<typeof useAckQueue>,
 ) => {
   const { socket } = useSocket()
   const { t } = useTranslation()
@@ -75,23 +70,32 @@ export const useMediaUpload = (
 
     setBatches((count) => count + 1)
     enqueue(
-      accepted.map((file) => ({
-        key: { type: "upload" },
-        timeoutMs: UPLOAD_TIMEOUT_MS,
-        send: () => sendFile(file),
-      })),
+      accepted.map((file) => {
+        let stored = false
+
+        return {
+          send: () => sendFile(file),
+          // The server refreshes the list right after the confirmation. That
+          // list must have arrived before the next request is sent.
+          replies: {
+            [EVENTS.MEDIA.UPLOAD_SUCCESS]: () => {
+              stored = true
+              return false
+            },
+            [EVENTS.MEDIA.DATA]: () => stored,
+          },
+          anonymous: true,
+          timeoutMs: UPLOAD_TIMEOUT_MS,
+        }
+      }),
       (summary) => {
         setBatches((count) => count - 1)
+        requestMedia()
         if (summary.error) toast.error(describeBatch(t, summary))
         else toast.success(t("manager:media.uploaded"))
       },
     )
   }
-
-  useEvent(EVENTS.MEDIA.UPLOAD_SUCCESS, () => {
-    requestMedia()
-    resolve((request) => request.type === "upload")
-  })
 
   const openFilePicker = () => fileInputRef.current?.click()
 

@@ -983,7 +983,11 @@ export interface ClientToServerEvents {
     _payload?: { scope?: "own" | "global" | "all" },
   ) => void
   [EVENTS.MEDIA.UPLOAD]: (_payload: unknown) => void
-  [EVENTS.MEDIA.DELETE]: (_payload: { id: string }) => void
+  // The scope applies to the refreshed list the server answers with.
+  [EVENTS.MEDIA.DELETE]: (_payload: {
+    id: string
+    scope?: "own" | "global" | "all"
+  }) => void
 
   // Per-user external AI credentials (client -> server, require_user — every
   // user manages only their own keys, never admin-only).

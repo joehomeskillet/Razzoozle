@@ -98,6 +98,29 @@ Wie viel ist 2+2?,3,4,,,1,15,choice`
     ])
   })
 
+  it("rejects a row with text after a closing quote and keeps the others", () => {
+    const csv = `question,answer1,answer2,correctIndex
+"Frage"x,Ja,Nein,0
+"Er sagt "Hallo, Welt"",Ja,Nein,0
+"Gut?" ,"Ja",Nein,0`
+    const res = parseQuestionCsv(csv)
+
+    expect(res.questions.map(({ question }) => question)).toEqual(["Gut?"])
+    expect(res.errors.map(({ line, code }) => [line, code])).toEqual([
+      [2, "textAfterQuote"],
+      [3, "textAfterQuote"],
+    ])
+  })
+
+  it("reports text after a closing quote in the header", () => {
+    const res = parseQuestionCsv('"question"x,answer1,answer2,correctIndex\nA?,Ja,Nein,0')
+
+    expect(res.questions).toEqual([])
+    expect(res.errors).toEqual([
+      expect.objectContaining({ line: 1, code: "textAfterQuote" }),
+    ])
+  })
+
   it("reports an unclosed quote at its line and keeps the rows before it", () => {
     const csv = `question,answer1,answer2,correctIndex
 Gut?,Ja,Nein,0
@@ -111,16 +134,16 @@ Verschluckt?,Ja,Nein,0`
     ])
   })
 
-  it("counts correctIndex by answer column when one is empty", () => {
-    const csv = `question,answer1,answer2,answer3,correctIndex
-Dritte?,A,,C,2
-Leere?,A,,C,1
-Kaputt?,A,B,C,1x`
+  it("counts correctIndex by filled answer when a column is empty", () => {
+    const csv = `question,answer1,answer2,answer3,answer4,correctIndex
+Vierte?,A,B,,D,2
+Zu hoch?,A,B,,D,3
+Kaputt?,A,B,C,,1x`
     const res = parseQuestionCsv(csv)
 
     expect(res.questions).toHaveLength(1)
-    expect(res.questions[0]?.answers).toEqual(["A", "C"])
-    expect(res.questions[0]?.correctAnswerIndex).toBe(1)
+    expect(res.questions[0]?.answers).toEqual(["A", "B", "D"])
+    expect(res.questions[0]?.correctAnswerIndex).toBe(2)
     expect(res.errors.map(({ line, code }) => [line, code])).toEqual([
       [3, "invalidCorrectIndex"],
       [4, "invalidCorrectIndex"],

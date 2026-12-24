@@ -110,11 +110,77 @@ describe("quiz actions wait for the server", () => {
     expect(toast.success).toHaveBeenCalledWith("manager:quizz.archivedToast")
   })
 
-  it("still sends the rest of a bulk delete when the tab is left", async () => {
+  it("finishes a bulk delete and reports its failures after the tab is left", async () => {
     const manager = await mountHook(useQuizzManager)
     await act(async () => manager().handleBulkDelete(["a", "b", "c"]))
     await unmount()
+    expect(sent(EVENTS.QUIZZ.DELETE)).toEqual(["a"])
+
+    await reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "a" })
+    await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound")
     expect(sent(EVENTS.QUIZZ.DELETE)).toEqual(["a", "b", "c"])
+    expect(toast.error).not.toHaveBeenCalled()
+
+    await reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "c" })
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "manager:bulk.resultSucceeded=2 · manager:bulk.resultFailed=1 · errors:quizz.notFound",
+    )
+  })
+
+  it("queues a new action behind the bulk delete of the previous visit", async () => {
+    const before = await mountHook(useQuizzManager)
+    await act(async () => before().handleBulkDelete(["a", "b"]))
+    await unmount()
+    const manager = await mountHook(useQuizzManager)
+    await act(async () => manager().handleArchived("x", true))
+    expect(sent(EVENTS.QUIZZ.SET_ARCHIVED)).toEqual([])
+
+    await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound")
+    await reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "b" })
+    expect(sent(EVENTS.QUIZZ.SET_ARCHIVED)).toEqual([{ id: "x", archived: true }])
+    expect(toast.error).toHaveBeenCalledOnce()
+  })
+
+  it("does not confirm an import with the late reply to a timed-out one", async () => {
+    const quiz = (subject: string) =>
+      new File(
+        [`question,answer1,answer2,correctIndex\n${subject}?,Ja,Nein,0`],
+        `${subject}.csv`,
+        { type: "text/csv" },
+      )
+    const manager = await mountHook(useQuizzManager)
+    await importFile(manager, quiz("A"))
+    vi.useFakeTimers()
+    await act(async () => manager().confirmImport())
+    await act(async () => vi.advanceTimersByTime(8000))
+    vi.useRealTimers()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.timeout")
+
+    await importFile(manager, quiz("B"))
+    await act(async () => manager().confirmImport())
+    expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(2)
+    await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "a" })
+    expect(toast.success).not.toHaveBeenCalled()
+    await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "b" })
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.imported")
+  })
+
+  it("does not confirm an import after a timeout when only one reply arrives", async () => {
+    const manager = await mountHook(useQuizzManager)
+    const file = () =>
+      new File(["question,answer1,answer2,correctIndex\nA?,Ja,Nein,0"], "A.csv", {
+        type: "text/csv",
+      })
+    for (const attempt of [1, 2]) {
+      await importFile(manager, file())
+      vi.useFakeTimers()
+      await act(async () => manager().confirmImport())
+      if (attempt === 2) await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "a" })
+      await act(async () => vi.advanceTimersByTime(8000))
+      vi.useRealTimers()
+    }
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledTimes(2)
   })
 
   it("previews a CSV and saves it only after the confirmation", async () => {

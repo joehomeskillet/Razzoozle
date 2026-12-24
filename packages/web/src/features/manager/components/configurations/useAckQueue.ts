@@ -1,13 +1,43 @@
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { EVENTS } from "@razzoozle/common/constants"
+import type { ServerToClientEvents } from "@razzoozle/common/types/game/socket"
+import {
+  type SocketContextValue,
+  useEvent,
+  useSocket,
+} from "@razzoozle/web/features/game/contexts/socket-context"
 import type { TFunction } from "i18next"
 import { useEffect, useState } from "react"
 
 const ACK_TIMEOUT_MS = 8000
 
-export interface AckRequest<Key> {
-  /** What the server's reply is matched against. */
-  key: Key
+type ServerEvent = keyof ServerToClientEvents
+
+/** The events that carry a refusal. None of them names the refused request. */
+type ErrorEvent =
+  | typeof EVENTS.MANAGER.ERROR_MESSAGE
+  | typeof EVENTS.MANAGER.SUBMISSION_ERROR
+  | typeof EVENTS.MANAGER.THEME_ERROR
+  | typeof EVENTS.MEDIA.ERROR
+  | typeof EVENTS.QUIZZ.ERROR
+  | typeof EVENTS.THEME_TEMPLATE.ERROR
+
+/** True confirms the request, a string fails it with that i18n key. */
+type Verdict = boolean | string
+
+export interface AckRequest {
   send: () => void
+  /**
+   * Judges the server events that may answer this request. The error event
+   * fails it unless it is listed here.
+   */
+  replies: {
+    [E in ServerEvent]?: (data: Parameters<ServerToClientEvents[E]>[0]) => Verdict
+  }
+  /**
+   * The reply does not tell this request from another one of its kind. A reply
+   * that an earlier, timed-out request still waits for then confirms nothing.
+   */
+  anonymous?: boolean
   timeoutMs?: number
 }
 
@@ -18,27 +48,52 @@ export interface AckSummary {
   error: string | null
 }
 
-interface Job<Key> extends AckRequest<Key> {
+interface EnqueueOptions {
+  /** Runs right after the current request instead of at the end. */
+  next?: boolean
+}
+
+interface Job extends AckRequest {
   settle: (error: string | null) => void
 }
+
+const judge = (job: Job | undefined, event: ServerEvent, data: unknown) =>
+  (job?.replies[event] as ((data: unknown) => Verdict) | undefined)?.(data) ??
+  false
 
 /**
  * Sends one request at a time and waits for its reply. The server's error
  * events name no request, so only the running request can be the failed one.
  */
-export const createAckQueue = <Key>(onBusy: (busy: boolean) => void) => {
-  let jobs: Job<Key>[] = []
+const createAckQueue = (errorEvent: ErrorEvent) => {
+  let socket: SocketContextValue["socket"] | undefined
+  let jobs: Job[] = []
+  // Timed out on this connection. Their replies may still arrive.
+  let overdue: Job[] = []
   let timer: ReturnType<typeof setTimeout> | undefined
+  let errorClaimed = false
+  const listening = new Set<ServerEvent>()
+
+  const listen = (event: ServerEvent, listener: (data: unknown) => void) => {
+    if (listening.has(event)) return
+    listening.add(event)
+    const on = socket?.on.bind(socket) as
+      | ((event: ServerEvent, listener: (data: unknown) => void) => void)
+      | undefined
+    on?.(event, listener)
+  }
 
   const startNext = () => {
     clearTimeout(timer)
-    onBusy(jobs.length > 0)
     const job = jobs[0]
     if (!job) return
-    timer = setTimeout(
-      () => failAll("errors:connection.timeout"),
-      job.timeoutMs ?? ACK_TIMEOUT_MS,
-    )
+    for (const event of Object.keys(job.replies) as ServerEvent[]) {
+      listen(event, (data) => handleReply(event, data))
+    }
+    timer = setTimeout(() => {
+      overdue.push(job)
+      failAll("errors:connection.timeout")
+    }, job.timeoutMs ?? ACK_TIMEOUT_MS)
     job.send()
   }
 
@@ -55,10 +110,49 @@ export const createAckQueue = <Key>(onBusy: (busy: boolean) => void) => {
     for (const job of dropped) job.settle(error)
   }
 
+  const handleReply = (event: ServerEvent, data: unknown) => {
+    const running = jobs[0]
+    const late = overdue.find((job) => judge(job, event, data) !== false)
+    if (late) {
+      overdue = overdue.filter((job) => job !== late)
+      if (running?.anonymous) return
+    }
+    const verdict = judge(running, event, data)
+    if (verdict) finish(verdict === true ? null : verdict)
+  }
+
+  const handleError = (error: unknown) => {
+    const running = jobs[0]
+    errorClaimed = running !== undefined
+    if (!running) return
+    const verdict = running.replies[errorEvent]
+      ? judge(running, errorEvent, error)
+      : (error as string)
+    if (!verdict) return
+    // It may be the late refusal of a timed-out request. Then the running one
+    // is still to be answered.
+    if (running.anonymous && overdue.length > 0) overdue.push(running)
+    finish(verdict === true ? null : verdict)
+  }
+
   return {
+    /** Listens for as long as the page lives, so a tab change loses no reply. */
+    attach: (connection: SocketContextValue["socket"]) => {
+      if (socket) return
+      socket = connection
+      listen(errorEvent, handleError)
+      listen(EVENTS.MANAGER.UNAUTHORIZED, () =>
+        failAll("errors:class.unauthorized"),
+      )
+      connection.on("disconnect", () => {
+        overdue = []
+        failAll("errors:connection.interrupted")
+      })
+    },
     enqueue: (
-      requests: AckRequest<Key>[],
+      requests: AckRequest[],
       onSettled: (summary: AckSummary) => void,
+      { next = false }: EnqueueOptions = {},
     ) => {
       const summary: AckSummary = { ok: 0, failed: 0, error: null }
       const settle = (error: string | null) => {
@@ -70,49 +164,51 @@ export const createAckQueue = <Key>(onBusy: (busy: boolean) => void) => {
         }
         if (summary.ok + summary.failed === requests.length) onSettled(summary)
       }
+      const added = requests.map((request) => ({ ...request, settle }))
       const idle = jobs.length === 0
-      jobs.push(...requests.map((request) => ({ ...request, settle })))
+      jobs.splice(next ? 1 : jobs.length, 0, ...added)
       if (idle) startNext()
     },
-    /** Confirms the running request if it matches. */
-    resolve: (matches: (key: Key) => boolean): boolean => {
-      if (!jobs[0] || !matches(jobs[0].key)) return false
-      finish(null)
-      return true
+    /** Fails the running request. */
+    reject: (error: string) => {
+      if (jobs.length > 0) finish(error)
     },
-    /** Fails the running request. False when none is running. */
-    reject: (error: string): boolean => {
-      if (!jobs[0]) return false
-      finish(error)
-      return true
-    },
-    failAll,
-    /** Stops waiting, and optionally still sends what is queued. */
-    dispose: (sendQueued: boolean) => {
-      clearTimeout(timer)
-      const queued = jobs.slice(1)
-      jobs = []
-      if (sendQueued) for (const job of queued) job.send()
-    },
+    /** Whether the latest error event failed a request of this queue. */
+    claimedError: () => errorClaimed,
   }
 }
 
-export const useAckQueue = <Key>() => {
-  const { socket, isConnected } = useSocket()
-  const [busy, setBusy] = useState(false)
-  const [queue] = useState(() => createAckQueue<Key>(setBusy))
+const queues = new Map<ErrorEvent, ReturnType<typeof createAckQueue>>()
 
-  useEffect(() => {
-    if (!isConnected) queue.failAll("errors:connection.interrupted")
-  }, [isConnected, queue])
+const queueFor = (errorEvent: ErrorEvent) => {
+  const queue = queues.get(errorEvent) ?? createAckQueue(errorEvent)
+  queues.set(errorEvent, queue)
+  return queue
+}
 
-  // Leaving the tab must not cut a confirmed bulk action short. After a logout
-  // the socket is closed, and a request queued now would run in the next session.
-  useEffect(() => () => queue.dispose(socket.connected), [queue, socket])
+/**
+ * All callers with the same error event share one queue. It outlives the
+ * component: requests go on after a tab change and still report their result.
+ */
+export const useAckQueue = (
+  errorEvent: ErrorEvent,
+  onOtherError?: (message: string) => void,
+) => {
+  const { socket } = useSocket()
+  const queue = queueFor(errorEvent)
+  // Unsettled batches of this component.
+  const [pending, setPending] = useState(0)
 
-  const enqueue: typeof queue.enqueue = (requests, onSettled) => {
+  useEffect(() => queue.attach(socket), [queue, socket])
+
+  // Bound after the queue's own listener, which has decided by then.
+  useEvent(errorEvent, (message) => {
+    if (!queue.claimedError()) onOtherError?.(message)
+  })
+
+  const enqueue: typeof queue.enqueue = (requests, onSettled, options) => {
     if (requests.length === 0) return
-    if (!isConnected) {
+    if (!socket.connected) {
       onSettled({
         ok: 0,
         failed: requests.length,
@@ -120,10 +216,18 @@ export const useAckQueue = <Key>() => {
       })
       return
     }
-    queue.enqueue(requests, onSettled)
+    setPending((count) => count + 1)
+    queue.enqueue(
+      requests,
+      (summary) => {
+        setPending((count) => count - 1)
+        onSettled(summary)
+      },
+      options,
+    )
   }
 
-  return { busy, enqueue, resolve: queue.resolve, reject: queue.reject }
+  return { busy: pending > 0, enqueue, reject: queue.reject }
 }
 
 export const describeBatch = (

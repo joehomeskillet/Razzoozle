@@ -27,7 +27,7 @@ import {
   X,
 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -36,12 +36,12 @@ import { MANAGER_MEDIA_ACCEPT } from "./acceptedMedia"
 import MediaCard from "./MediaCard"
 import { useMediaDragDrop } from "./useMediaDragDrop"
 import { useMediaSelection } from "./useMediaSelection"
-import { type MediaRequest, useMediaUpload } from "./useMediaUpload"
+import { useMediaUpload } from "./useMediaUpload"
 
 type MediaScope = "own" | "global" | "all"
 
 const ConfigMedia = () => {
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { t } = useTranslation()
   const reducedMotion = useReducedMotion()
   const config = useConfig()
@@ -57,16 +57,40 @@ const ConfigMedia = () => {
   const [scope, setScope] = useState<MediaScope>("all")
   const [labelFilter, setLabelFilter] = useState<number | null>(null)
 
-  const requestMedia = useCallback(() => {
-    socket.emit(EVENTS.MEDIA.LIST, { scope })
-  }, [socket, scope])
+  // Lists, uploads and deletes share one queue. They are all answered with
+  // MEDIA.DATA, so a filtered list must never arrive while a delete waits.
+  const queue = useAckQueue(EVENTS.MEDIA.ERROR, (message) =>
+    toast.error(t(message)),
+  )
+
+  const requestMedia = () => {
+    let list: MediaMeta[] = []
+    queue.enqueue(
+      [
+        {
+          send: () => socket.emit(EVENTS.MEDIA.LIST, { scope }),
+          replies: {
+            [EVENTS.MEDIA.DATA]: (data) => {
+              list = data
+              return true
+            },
+          },
+          anonymous: true,
+        },
+      ],
+      ({ error }) => {
+        if (!error) setItems(list)
+        // A lost connection has its own notice, and the list reloads after it.
+        else if (socket.connected) toast.error(t(error))
+      },
+      { next: true },
+    )
+  }
 
   useEffect(() => {
-    requestMedia()
-  }, [requestMedia])
-
-  // One queue for uploads and deletes, because both fail with MEDIA.ERROR.
-  const queue = useAckQueue<MediaRequest>()
+    if (isConnected) requestMedia()
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new filter or connection reloads the list
+  }, [isConnected, scope])
 
   const {
     enqueueFiles,
@@ -84,31 +108,29 @@ const ConfigMedia = () => {
     handleDrop,
   } = useMediaDragDrop(enqueueFiles)
 
-  useEvent(
-    EVENTS.MEDIA.DATA,
-    (next) => {
-      setItems(next)
-      // A delete has no reply of its own; the refreshed list lacks the item.
-      queue.resolve(
-        (request) =>
-          request.type === "delete" &&
-          !next.some((item) => item.id === request.id),
-      )
-    },
-  )
-
-  useEvent(EVENTS.MEDIA.ERROR, (message) => {
-    if (!queue.reject(message)) toast.error(t(message))
-  })
-
   const deleteMedia = (ids: string[]) =>
     queue.enqueue(
-      ids.map((id) => ({
-        key: { type: "delete", id },
-        send: () => socket.emit(EVENTS.MEDIA.DELETE, { id }),
-      })),
+      ids.map((id) => {
+        let refusal: string | null = null
+
+        return {
+          // The scope makes the server answer with the unfiltered list. Only
+          // there does a missing id mean that the item is gone.
+          send: () => socket.emit(EVENTS.MEDIA.DELETE, { id, scope: "all" }),
+          replies: {
+            [EVENTS.MEDIA.ERROR]: (message) => {
+              if (message !== "errors:media.notFound") return message
+              // This refusal is followed by a list, which confirms nothing.
+              refusal = message
+              return false
+            },
+            [EVENTS.MEDIA.DATA]: (list) =>
+              refusal ?? !list.some((item) => item.id === id),
+          },
+          anonymous: true,
+        }
+      }),
       (summary) => {
-        // The server's own refresh ignores the active scope filter.
         requestMedia()
         if (summary.error) toast.error(describeBatch(t, summary))
         else toast.success(describeBatch(t, summary))
@@ -116,14 +138,11 @@ const ConfigMedia = () => {
     )
 
   // On label:assigned for media, refetch the media list
-  useEvent(
-    EVENTS.LABEL.ASSIGNED,
-    useCallback((data: { entityType: string }) => {
-      if (data.entityType === "media") {
-        requestMedia()
-      }
-    }, [requestMedia]),
-  )
+  useEvent(EVENTS.LABEL.ASSIGNED, (data) => {
+    if (data.entityType === "media") {
+      requestMedia()
+    }
+  })
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()

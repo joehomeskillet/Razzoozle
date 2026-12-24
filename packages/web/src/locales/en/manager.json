@@ -104,7 +104,8 @@
       "emptyFile": "The file is empty.",
       "missingHeaders": "The columns question, answer1, answer2 and correctIndex are required.",
       "unclosedQuote": "A quotation mark is never closed. Nothing was read from here on.",
-      "invalidCorrectIndex": "correctIndex must point to a filled-in answer (0 = answer1).",
+      "textAfterQuote": "There is more text after a closing quotation mark.",
+      "invalidCorrectIndex": "correctIndex must point to a filled-in answer. Only filled-in answers are counted, starting at 0.",
       "invalidField": "Invalid value in “{{field}}”."
     }
   },

@@ -12,7 +12,7 @@ import {
   toast,
 } from "../testHarness"
 import { useAckQueue } from "../useAckQueue"
-import { type MediaRequest, useMediaUpload } from "./useMediaUpload"
+import { useMediaUpload } from "./useMediaUpload"
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("../testHarness")).socketContext)
 vi.mock("react-i18next", async () => (await import("../testHarness")).i18n)
@@ -20,7 +20,7 @@ vi.mock("react-hot-toast", async () => ({ default: (await import("../testHarness
 
 afterEach(resetHarness)
 
-const useUpload = () => useMediaUpload(vi.fn(), useAckQueue<MediaRequest>())
+const useUpload = () => useMediaUpload(vi.fn(), useAckQueue(EVENTS.MEDIA.ERROR))
 const upload = async (media: () => ReturnType<typeof useUpload>, ...files: File[]) => {
   vi.stubGlobal("FileReader", FakeFileReader)
   await act(async () => {
@@ -37,6 +37,7 @@ it("sends only formats the server accepts", async () => {
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:media.unsupported")
   expect(sent(EVENTS.MEDIA.UPLOAD)).toEqual([expect.objectContaining({ filename: "a.png" })])
   await reply(EVENTS.MEDIA.UPLOAD_SUCCESS)
+  await reply(EVENTS.MEDIA.DATA, [])
   expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:media.uploaded")
   expect(media().uploading).toBe(false)
 })

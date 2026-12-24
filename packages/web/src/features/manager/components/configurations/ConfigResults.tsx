@@ -25,11 +25,11 @@ import { useConfig } from "@razzoozle/web/features/manager/contexts/config-conte
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { BarChart3, SearchX, Share2, Trash2 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
-import { describeBatch, useAckQueue } from "./useAckQueue"
+import { type AckSummary, describeBatch, useAckQueue } from "./useAckQueue"
 
 const formatDate = (iso: string) => {
   const d = new Date(iso)
@@ -46,8 +46,6 @@ const formatDate = (iso: string) => {
 
 // The server rejects larger results:bulkDelete requests.
 const BULK_LIMIT = 200
-
-type ResultRequest = { type: "delete"; id: string } | { type: "bulk" }
 
 const localDateKey = (iso: string) => {
   const d = new Date(iso)
@@ -69,16 +67,14 @@ const ConfigResults = () => {
   } | null>(null)
   const [bulkConfirm, setBulkConfirm] = useState(false)
   const [typeConfirmValue, setTypeConfirmValue] = useState("")
-  // Rows the server reported as deleted in the running bulk action.
-  const bulkDeletedRef = useRef(0)
-  const {
-    busy: bulkProcessing,
-    enqueue,
-    resolve,
-    reject,
-  } = useAckQueue<ResultRequest>()
   const { t } = useTranslation()
   const reducedMotion = useReducedMotion()
+  const { busy: bulkProcessing, enqueue } = useAckQueue(
+    EVENTS.MANAGER.ERROR_MESSAGE,
+    (message) => {
+      if (message.startsWith("errors:results.")) toast.error(t(message))
+    },
+  )
 
   const filteredResults = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -102,28 +98,40 @@ const ConfigResults = () => {
     useCallback((data) => setSelectedResult(data), []),
   )
 
-  useEvent(EVENTS.RESULTS.BULK_DELETED, ({ succeeded }) => {
-    bulkDeletedRef.current += succeeded.length
-    resolve((request) => request.type === "bulk")
-  })
-
-  // A single delete has no reply of its own; the refreshed list lacks the row.
-  useEvent(EVENTS.MANAGER.CONFIG, (config) => {
-    resolve(
-      (request) =>
-        request.type === "delete" &&
-        !config.results.some((result) => result.id === request.id),
-    )
-  })
-
-  useEvent(EVENTS.MANAGER.ERROR_MESSAGE, (message) => {
-    if (!reject(message) && message.startsWith("errors:results.")) {
-      toast.error(t(message))
-    }
-  })
-
   const handleOpen = (id: string) => () => {
     socket.emit(EVENTS.RESULTS.GET, id)
+  }
+
+  // Single deletes use results:bulkDelete too: only its reply names the ids. A
+  // refreshed list proves nothing, because a failed read arrives as an empty one.
+  const deleteResults = (
+    ids: string[],
+    onSettled: (summary: AckSummary) => void,
+  ) => {
+    const chunks: string[][] = []
+    for (let start = 0; start < ids.length; start += BULK_LIMIT) {
+      chunks.push(ids.slice(start, start + BULK_LIMIT))
+    }
+
+    // Rows the server reported as deleted, per block.
+    const deleted = chunks.map(() => 0)
+    enqueue(
+      chunks.map((chunk, index) => ({
+        send: () => socket.emit(EVENTS.RESULTS.BULK_DELETE, { ids: chunk }),
+        replies: {
+          [EVENTS.RESULTS.BULK_DELETED]: ({ succeeded, failed }) => {
+            const answered = [...succeeded, ...failed.map(({ id }) => id)]
+            if (!answered.includes(chunk[0])) return false
+            deleted[index] = succeeded.length
+            return true
+          },
+        },
+      })),
+      ({ error }) => {
+        const ok = deleted.reduce((sum, count) => sum + count, 0)
+        onSettled({ ok, failed: ids.length - ok, error })
+      },
+    )
   }
 
   const handleDelete = () => {
@@ -131,19 +139,10 @@ const ConfigResults = () => {
       return
     }
 
-    const { id } = pendingDelete
-    enqueue(
-      [
-        {
-          key: { type: "delete", id },
-          send: () => socket.emit(EVENTS.RESULTS.DELETE, id),
-        },
-      ],
-      ({ error }) => {
-        if (error) toast.error(t(error))
-        else toast.success(t("manager:result.deleted"))
-      },
-    )
+    deleteResults([pendingDelete.id], ({ failed, error }) => {
+      if (failed > 0) toast.error(t(error ?? "errors:results.notFound"))
+      else toast.success(t("manager:result.deleted"))
+    })
     setPendingDelete(null)
   }
 
@@ -151,30 +150,16 @@ const ConfigResults = () => {
     const ids = Array.from(selection.selected)
     if (ids.length === 0 || bulkProcessing) return
 
-    const chunks: string[][] = []
-    for (let start = 0; start < ids.length; start += BULK_LIMIT) {
-      chunks.push(ids.slice(start, start + BULK_LIMIT))
-    }
-
-    bulkDeletedRef.current = 0
-    enqueue(
-      chunks.map((chunk) => ({
-        key: { type: "bulk" },
-        send: () => socket.emit(EVENTS.RESULTS.BULK_DELETE, { ids: chunk }),
-      })),
-      ({ error }) => {
-        const ok = bulkDeletedRef.current
-        const failed = ids.length - ok
-        const message = describeBatch(t, { ok, failed, error })
-        if (failed > 0) {
-          // Deleted rows leave the selection with the refreshed list.
-          toast.error(message)
-          return
-        }
-        toast.success(message)
-        selection.clear()
-      },
-    )
+    deleteResults(ids, (summary) => {
+      const message = describeBatch(t, summary)
+      if (summary.failed > 0) {
+        // Deleted rows leave the selection with the refreshed list.
+        toast.error(message)
+        return
+      }
+      toast.success(message)
+      selection.clear()
+    })
     setBulkConfirm(false)
     setTypeConfirmValue("")
   }

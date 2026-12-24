@@ -27,6 +27,7 @@ const PARSER_MESSAGES: Record<CsvErrorCode, string> = {
   emptyFile: "manager:quizz.csv.emptyFile",
   missingHeaders: "manager:quizz.csv.missingHeaders",
   unclosedQuote: "manager:quizz.csv.unclosedQuote",
+  textAfterQuote: "manager:quizz.csv.textAfterQuote",
   emptyQuestion: "errors:quizz.questionEmpty",
   tooFewAnswers: "errors:quizz.tooFewAnswers",
   invalidCorrectIndex: "manager:quizz.csv.invalidCorrectIndex",

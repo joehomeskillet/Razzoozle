@@ -59,3 +59,34 @@ it("does not switch while offline", async () => {
   expect(sent(EVENTS.MANAGER.SET_GAME_CONFIG)).toEqual([])
   expect(toggle()).toMatchObject({ value: false, saving: false })
 })
+
+it("fails only the toggle the server refused when two are switched at once", async () => {
+  const useBoth = () => {
+    const [locked, setLocked] = useState(false)
+    const teamMode = useTeamMode()
+    const joinLocked = useOptimisticConfigToggle({
+      value: locked,
+      setValue: setLocked,
+      patchKey: "joinLocked",
+      toastMessage: () => "locked",
+    })
+    return { teamMode, joinLocked: { value: locked, ...joinLocked } }
+  }
+  const toggles = await mountHook(useBoth)
+  await act(async () => {
+    toggles().teamMode.commit(true)
+    toggles().joinLocked.commit(true)
+  })
+  expect(sent(EVENTS.MANAGER.SET_GAME_CONFIG)).toEqual([{ teamMode: true }])
+  expect(toggles().joinLocked).toMatchObject({ value: true, saving: true })
+
+  await reply(EVENTS.MANAGER.ERROR_MESSAGE, "errors:manager.saveFailed")
+  expect(toggles().teamMode).toMatchObject({ value: false, saving: false })
+  expect(toggles().joinLocked).toMatchObject({ value: true, saving: true })
+  expect(sent(EVENTS.MANAGER.SET_GAME_CONFIG)).toHaveLength(2)
+
+  await reply(EVENTS.MANAGER.CONFIG, { teamMode: false, joinLocked: true })
+  expect(toggles().joinLocked).toMatchObject({ value: true, saving: false })
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith("locked")
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:manager.saveFailed")
+})
