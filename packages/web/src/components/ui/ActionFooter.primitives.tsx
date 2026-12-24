@@ -296,6 +296,17 @@ export interface IconBarButtonProps {
   className?: string
 }
 
+/** Opens the designed hint without running the action.
+ * ponytail: pins via DOM classes so a tap still shows it after focus drops.
+ * A later render restores the closed className. Upgrade: useState.
+ */
+function revealDisabledHint(target: HTMLButtonElement) {
+  target.focus()
+  const hint = target.querySelector(".bottom-full")
+  hint?.classList.add("visible", "opacity-100")
+  hint?.classList.remove("invisible", "opacity-0")
+}
+
 /** Single icon button — 44×44 touch target, token-driven active state. */
 export function IconBarButton({ action, className }: IconBarButtonProps) {
   const Icon = ICON_BAR_ICON_MAP[action.iconName]
@@ -304,14 +315,29 @@ export function IconBarButton({ action, className }: IconBarButtonProps) {
   const popupTriggerId = action.popup?.controls
     ? `${action.popup.controls}-trigger`
     : undefined
-  const describedBy =
-    action.disabled && action.disabledReason ? disabledDescriptionId : undefined
+  const hasDisabledReason = Boolean(action.disabled && action.disabledReason)
+  const describedBy = hasDisabledReason ? disabledDescriptionId : undefined
+  const hint = hasDisabledReason ? action.disabledReason : action.label
 
   return (
     <button
       type="button"
       id={popupTriggerId}
-      onClick={action.disabled ? undefined : action.onClick}
+      onClick={
+        action.disabled
+          ? (event) => {
+              event.preventDefault()
+              revealDisabledHint(event.currentTarget)
+            }
+          : action.onClick
+      }
+      onPointerDown={
+        action.disabled
+          ? (event) => {
+              revealDisabledHint(event.currentTarget)
+            }
+          : undefined
+      }
       aria-label={action.label}
       aria-pressed={action.toggle ? action.active : undefined}
       aria-disabled={action.disabled || undefined}
@@ -331,14 +357,18 @@ export function IconBarButton({ action, className }: IconBarButtonProps) {
         "transition-colors motion-reduce:transition-none",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
         action.disabled
-          ? "cursor-not-allowed text-[var(--ink-muted)] opacity-50"
+          ? "cursor-not-allowed border border-dashed border-current text-[var(--ink-muted)]"
           : action.active
             ? "bg-[var(--accent-contrast)] text-[var(--surface)]"
             : ICON_BAR_INTENT_CLASSES[intent],
         className,
       )}
     >
-      <Icon className="size-5" aria-hidden strokeWidth={2} />
+      <Icon
+        className={clsx("size-5", action.disabled && "opacity-50")}
+        aria-hidden
+        strokeWidth={2}
+      />
       <span
         aria-hidden="true"
         className={clsx(
@@ -348,9 +378,11 @@ export function IconBarButton({ action, className }: IconBarButtonProps) {
           "text-[var(--ink)] opacity-0 transition-opacity motion-reduce:transition-none",
           "group-hover:visible group-hover:opacity-100",
           "group-focus-visible:visible group-focus-visible:opacity-100",
+          action.disabled &&
+            "group-focus:visible group-focus:opacity-100 group-active:visible group-active:opacity-100",
         )}
       >
-        {action.label}
+        {hint}
       </span>
       {describedBy && (
         <span id={describedBy} className="sr-only">
