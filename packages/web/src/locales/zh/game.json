@@ -183,6 +183,7 @@
     "unbalanced": "队伍不均衡"
   },
   "solo": {
+    "anonymousName": "匿名",
     "play": "单人游玩",
     "yourScore": "你的得分",
     "soloLeaderboard": "排行榜",

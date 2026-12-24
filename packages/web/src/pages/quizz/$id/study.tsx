@@ -4,7 +4,7 @@
 import Loader from "@razzoozle/web/components/Loader"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 
 type StudyQuestion = {
@@ -26,15 +26,20 @@ const StudyPage = () => {
   const [subject, setSubject] = useState("")
   const [questions, setQuestions] = useState<StudyQuestion[]>([])
   const [index, setIndex] = useState(0)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<"statusError" | "networkError" | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let cancelled = false
+    setLoading(true)
+    setError(null)
     ;(async () => {
       try {
         const res = await fetch(`/api/quizz/${id}/study`)
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        if (!res.ok) {
+          if (!cancelled) setError("statusError")
+          return
+        }
         const data = (await res.json()) as {
           subject: string
           questions: StudyQuestion[]
@@ -42,13 +47,12 @@ const StudyPage = () => {
         if (!cancelled) {
           setSubject(data.subject)
           setQuestions(data.questions ?? [])
-          setLoading(false)
+          setIndex(0)
         }
-      } catch (e) {
-        if (!cancelled) {
-          setError(e instanceof Error ? e.message : "load failed")
-          setLoading(false)
-        }
+      } catch {
+        if (!cancelled) setError("networkError")
+      } finally {
+        if (!cancelled) setLoading(false)
       }
     })()
     return () => {
@@ -59,15 +63,15 @@ const StudyPage = () => {
   if (loading) return <Loader />
   if (error) {
     return (
-      <div className="p-6 text-center text-red-600" data-testid="study-error">
-        {error}
+      <div className="p-6 text-center text-field-ink" data-testid="study-error" role="alert">
+        {t(`errors:game.${error}`)}
       </div>
     )
   }
   const q = questions[index]
   if (!q) {
     return (
-      <div className="p-6 text-center" data-testid="study-empty">
+      <div className="p-6 text-center text-field-ink" data-testid="study-empty">
         {t("game:study.empty", { defaultValue: "No questions" })}
       </div>
     )
@@ -91,11 +95,12 @@ const StudyPage = () => {
   return (
     <div
       className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-4 p-4"
+      style={{ "--game-fg": "var(--color-field-ink)", color: "var(--game-fg)" } as CSSProperties}
       data-testid="study-page"
     >
       <header className="flex items-center justify-between gap-2">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--game-fg)]/60">
+          <p className="text-xs font-semibold uppercase tracking-wide opacity-60">
             {t("game:study.badge", { defaultValue: "Study" })}
           </p>
           <h1 className="text-lg font-bold">{subject}</h1>
@@ -105,11 +110,11 @@ const StudyPage = () => {
           className="min-h-11 rounded-lg border px-3 text-sm"
           onClick={() => void navigate({ to: "/" as never })}
         >
-          {t("common:back", { defaultValue: "Home" })}
+          {t("common:home")}
         </button>
       </header>
 
-      <p className="text-sm text-[color:var(--game-fg)]/70" data-testid="study-progress">
+      <p className="text-sm opacity-70" data-testid="study-progress">
         {t("game:study.progress", {
           defaultValue: "Question {{n}} of {{total}}",
           n: index + 1,
@@ -135,7 +140,7 @@ const StudyPage = () => {
                   key={i}
                   className={
                     ok
-                      ? "rounded-lg border border-green-500 bg-green-50 px-3 py-2"
+                      ? "rounded-lg border border-state-correct bg-state-correct-soft px-3 py-2"
                       : "rounded-lg border px-3 py-2"
                   }
                   data-testid={`study-answer-${i}`}
@@ -146,12 +151,12 @@ const StudyPage = () => {
             })}
           </ul>
         )}
-        <div className="mt-4 rounded-lg bg-[var(--color-primary)]/10 p-3 text-sm">
+        <div className="mt-4 rounded-lg bg-primary/10 p-3 text-sm">
           <p className="font-semibold">
             {t("game:study.correctAnswer", { defaultValue: "Correct answer" })}
           </p>
           <p data-testid="study-correct">{correctLabels}</p>
-          <p className="mt-2 text-[color:var(--game-fg)]/70">
+          <p className="mt-2 opacity-70">
             {q.explanation ??
               t("game:study.noExplanation", {
                 defaultValue: "No explanation available",
@@ -173,7 +178,7 @@ const StudyPage = () => {
         <button
           type="button"
           disabled={index >= questions.length - 1}
-          className="min-h-12 flex-1 rounded-xl bg-[var(--color-primary)] text-white disabled:opacity-40"
+          className="min-h-12 flex-1 rounded-xl bg-primary text-white disabled:opacity-40"
           onClick={() => setIndex((i) => Math.min(questions.length - 1, i + 1))}
           data-testid="study-next"
         >

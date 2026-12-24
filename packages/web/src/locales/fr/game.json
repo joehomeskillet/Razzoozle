@@ -183,6 +183,7 @@
     "unbalanced": "Équipes déséquilibrées"
   },
   "solo": {
+    "anonymousName": "Anonyme",
     "play": "Jouer en solo",
     "yourScore": "Ton score",
     "soloLeaderboard": "Classement",

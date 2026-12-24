@@ -187,6 +187,7 @@
     "unbalanced": "Teams unbalanced"
   },
   "solo": {
+    "anonymousName": "Anonymous",
     "play": "Play Solo",
     "yourScore": "Your Score",
     "soloLeaderboard": "Leaderboard",

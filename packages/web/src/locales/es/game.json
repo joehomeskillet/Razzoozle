@@ -187,6 +187,7 @@
     "unbalanced": "Equipos desequilibrados"
   },
   "solo": {
+    "anonymousName": "Anónimo",
     "play": "Jugar solo",
     "yourScore": "Tu puntuación",
     "soloLeaderboard": "Clasificación",

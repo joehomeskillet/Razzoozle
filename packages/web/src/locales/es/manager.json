@@ -306,6 +306,10 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "Contraste",
+      "fail": "Contraste bajo"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "Sonido de Fertilizante (Batalla Floral)",
@@ -549,7 +553,9 @@
     "bulkSelected": "{{count}} seleccionados",
     "bulkDelete": "Eliminar",
     "bulkDeleteTitle": "Eliminar preguntas",
-    "bulkDeleteConfirm": "Se eliminarán permanentemente del catálogo {{count}} preguntas seleccionadas."
+    "bulkDeleteConfirm": "Se eliminarán permanentemente del catálogo {{count}} preguntas seleccionadas.",
+    "savedCount": "{{count}} preguntas guardadas en el catálogo",
+    "discardDescription": "Se perderán tus cambios en esta pregunta."
   },
   "ai": {
     "title": "Ajustes de IA",
@@ -615,7 +621,8 @@
         "noQuestion": "(Sin pregunta)",
         "emptyAnswer": "(vacío)",
         "apply": "Aplicar",
-        "discard": "Descartar"
+        "discard": "Descartar",
+        "typeChanged": "El tipo de pregunta ha cambiado. Descarta la propuesta y vuelve a generarla."
       },
       "distractorsCountValue": "Respuestas: {{count}}"
     },

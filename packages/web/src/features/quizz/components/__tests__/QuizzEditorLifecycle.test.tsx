@@ -21,6 +21,7 @@ const io = vi.hoisted(() => ({
   connected: true,
   toast: { success: vi.fn(), error: vi.fn() },
   updateTemplate: vi.fn(),
+  reload: vi.fn(),
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
@@ -91,8 +92,9 @@ const createTestRouter = (paths: string[], initialIndex?: number) => {
   const list = createRoute({
     getParentRoute: () => rootRoute, path: "manager/config/$tab", component: () => <p>Quiz list</p>,
   })
+  const login = createRoute({ getParentRoute: () => rootRoute, path: "manager" })
   return createRouter({
-    routeTree: rootRoute.addChildren([layout.addChildren([index, detail]), list]),
+    routeTree: rootRoute.addChildren([layout.addChildren([index, detail]), list, login]),
     history: createMemoryHistory({ initialEntries: paths, initialIndex }),
     isServer: false,
   })
@@ -157,6 +159,7 @@ beforeEach(() => {
   })
   Object.assign(doc.defaultView, {
     setTimeout, clearTimeout,
+    location: { reload: io.reload },
     addEventListener: (event: string, callback: typeof keyboard) => {
       if (event === "keydown") keyboard = callback
     },
@@ -187,9 +190,22 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it("requires a title before saving a new quiz", async () => {
+  Object.assign(document, { getElementById: () => null })
+  await mount("/manager/quizz/")
+  act(() => editor.updateQuestion(0, question))
+  act(pressSave)
+
+  expect(io.toast.error).toHaveBeenCalledWith("errors:quizz.subjectEmpty")
+  expect(io.emit.mock.calls.map(([event]) => event)).not.toContain(EVENTS.QUIZZ.SAVE)
+})
+
 it("replaces the new URL, retains edits made during the save, and then updates the same quiz", async () => {
   await mount("/manager/config/quiz", "/manager/quizz/")
-  act(() => editor.updateQuestion(0, question))
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, question)
+  })
   const questionId = editor.currentQuestion.id
   act(() => { pressSave(); pressSave() })
   expect(io.emit.mock.calls.filter(([event]) => event === EVENTS.QUIZZ.SAVE)).toHaveLength(1)
@@ -260,6 +276,57 @@ it("keeps the editor when the connection drops and retries on an older server", 
   act(() => connection(true))
   act(pressSave)
   expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.UPDATE, expect.objectContaining({ subject: "Offline change" }))
+})
+
+it("unlocks an unauthorized save and keeps the draft when login navigation is blocked", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
+  act(() => editor.setSubject("Unsaved edit"))
+  act(pressSave)
+
+  await act(async () => reply(EVENTS.MANAGER.UNAUTHORIZED, undefined))
+  expect(io.toast.error).toHaveBeenCalledWith("quizz:editor.saveUnauthorized")
+  expect(router.state.location.pathname).toBe("/manager/quizz/quiz-1")
+  expect(editor.isDirty).toBe(true)
+  io.emit.mockClear()
+  act(() => click("common:save"))
+  expect(io.emit).toHaveBeenCalledOnce()
+  expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.UPDATE, expect.objectContaining({ subject: "Unsaved edit", expectedUpdatedAt: "v1" }))
+})
+
+it("keeps the latest draft before reloading after a missing save reply", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  Object.assign(window, { setTimeout, clearTimeout })
+
+  act(() => editor.setSubject("Sent edit"))
+  act(pressSave)
+  act(() => { vi.advanceTimersByTime(15_000) })
+  act(() => editor.setSubject("Latest edit"))
+  const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", "quiz-1"])
+  const originalSetItem = localStorage.setItem
+  act(() => {
+    localStorage.setItem = () => { throw new Error("storage unavailable") }
+    click("quizz:editor.reload")
+  })
+  expect(io.reload).not.toHaveBeenCalled()
+  expect(io.toast.error).toHaveBeenCalledWith("quizz:editor.draftPersistFailed")
+  expect(editor.subject).toBe("Latest edit")
+
+  localStorage.setItem = originalSetItem
+  io.reload.mockImplementationOnce(() => {
+    expect(JSON.parse(localStorage.getItem(key) ?? "null")).toMatchObject({ subject: "Latest edit", updatedAt: "v1" })
+  })
+  act(() => click("quizz:editor.reload"))
+  expect(io.reload).toHaveBeenCalledOnce()
+
+  act(() => root.render(null))
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v2" }))
+  act(() => click("quizz:editor.restoreDraft"))
+  act(pressSave)
+  expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.UPDATE, expect.objectContaining({ subject: "Latest edit", expectedUpdatedAt: "v1" }))
 })
 
 it("blocks navigation until changes are discarded through the leave dialog", async () => {

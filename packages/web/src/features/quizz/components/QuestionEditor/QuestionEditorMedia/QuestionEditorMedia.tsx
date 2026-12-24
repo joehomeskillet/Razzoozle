@@ -16,11 +16,19 @@ const QuestionEditorMedia = () => {
   const questionMedia = currentQuestion.media
   const { t } = useTranslation()
   const [pickerOpen, setPickerOpen] = useState(false)
+  // A typed URL is only a draft until its media type is chosen, so a half-done
+  // or cleared input never ends up in the question. Bound to the question id.
+  const [urlDraft, setUrlDraft] = useState({ questionId: "", url: "" })
+  const mediaUrl =
+    urlDraft.questionId === currentQuestion.id
+      ? urlDraft.url
+      : (questionMedia?.url ?? "")
 
   const {
     fileInputRef,
     aiPrompt,
     setAiPrompt,
+    busy,
     generating,
     uploading,
     enhancedPrompt,
@@ -41,14 +49,11 @@ const QuestionEditorMedia = () => {
   }
 
   const hadnleChangeMediaType = (type: QuestionMediaType) => () => {
-    // questionMedia?.url is undefined until a URL has been typed/pasted into
-    // the empty-state input. Defaulting it to "" here guarantees the parsed
-    // value always matches the validator's z.string() field, so a missing URL
-    // hits the friendly, translated "invalidMediaUrl" message below instead of
-    // zod's untranslated built-in "expected string, received undefined" text.
+    // mediaUrl is "" without input, so a missing URL hits the translated
+    // "invalidMediaUrl" message instead of zod's built-in type error.
     const result = questionMediaValidator.safeParse({
       type,
-      url: questionMedia?.url ?? "",
+      url: mediaUrl.trim(),
     })
 
     if (!result.success) {
@@ -58,6 +63,7 @@ const QuestionEditorMedia = () => {
     }
 
     updateQuestion(currentIndex, { media: result.data })
+    setUrlDraft({ questionId: "", url: "" })
   }
 
   const handleRemoveMedia = () => {
@@ -66,12 +72,17 @@ const QuestionEditorMedia = () => {
     }
 
     updateQuestion(currentIndex, { media: undefined })
+    setUrlDraft({ questionId: "", url: "" })
   }
 
   const handleChangeMedia = (e: ChangeEvent<HTMLInputElement>) => {
-    updateQuestion(currentIndex, {
-      media: { url: e.target.value },
-    })
+    setUrlDraft({ questionId: currentQuestion.id, url: e.target.value })
+
+    // Older questions may still hold a URL without a type; editing it turns it
+    // into a draft as well.
+    if (questionMedia) {
+      updateQuestion(currentIndex, { media: undefined })
+    }
   }
 
   return (
@@ -89,8 +100,9 @@ const QuestionEditorMedia = () => {
 
       {!questionMedia?.type && (
         <MediaEmptyCard
-          questionMedia={questionMedia}
+          mediaUrl={mediaUrl}
           isManager={isManager}
+          busy={busy}
           uploading={uploading}
           generating={generating}
           enhancing={enhancing}
@@ -108,6 +120,7 @@ const QuestionEditorMedia = () => {
 
       {questionMedia?.type && (
         <MediaEditPanel
+          busy={busy}
           canEditImage={canEditImage}
           editPrompt={editPrompt}
           setEditPrompt={setEditPrompt}

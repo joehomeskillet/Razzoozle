@@ -28,7 +28,7 @@ use razzoozle_protocol::experience::{
     ExperiencePayload, ExperiencePhase, ExperienceTransition, FinalResultsProjection,
     GameResultPlayerProjection, TerminalViewKind,
 };
-use razzoozle_protocol::game::ExperienceMode;
+use razzoozle_protocol::game::{EndScreen, ExperienceMode};
 use razzoozle_protocol::status::{FinishedData, GameStatus};
 use socketioxide::{extract::SocketRef, SocketIo};
 use std::sync::atomic::Ordering;
@@ -234,10 +234,8 @@ fn cache_final_results(game: &mut Game) {
 
 /// Personalized terminal replay for one authenticated, connected human player.
 ///
-/// Raw `FINISHED` remains player-private and carries only that player's recap;
-/// the paired `game:experience` envelope is the cached safe projection with
-/// `playerRank` filled. Building the transition with `bump_revision = false`
-/// keeps initial direct sends and reconnect replay on the display revision.
+/// Both player payloads use the full standings to compute the player's rank.
+/// Initial delivery and reconnect share the same projection and display revision.
 pub(crate) fn build_player_finale_replay(
     game: &Game,
     client_id: &str,
@@ -253,17 +251,31 @@ pub(crate) fn build_player_finale_replay(
         return None;
     }
 
-    let GameStatus::Finished(finished) = game.last_manager_game_status()? else {
+    let GameStatus::Finished(mut finished) = game.last_manager_game_status()? else {
         return None;
     };
     // The safe results projection is cached from this exact ordered `top`
     // list. Deriving the player's rank from it keeps `playerRank` aligned with
     // `displayResults`, including any non-human leaderboard entries.
-    let rank = finished
+    let (index, own) = finished
         .top
         .iter()
-        .position(|player| player.client_id == client_id)
-        .map(|index| index as i32 + 1)?;
+        .enumerate()
+        .find(|(_, player)| player.client_id == client_id)?;
+    let rank = index as i32 + 1;
+    let private_result =
+        (finished.end_screen == Some(EndScreen::Private)).then(|| GameResultPlayerProjection {
+            username: own.username.clone(),
+            points: own.points,
+            rank,
+        });
+    if private_result.is_some() {
+        finished.top.retain(|player| player.client_id == client_id);
+        finished.team_standings = None;
+    }
+    for player in &mut finished.top {
+        player.identifier_hash = None;
+    }
     let player_recap = game
         .engine
         .build_player_recap(client_id)
@@ -284,7 +296,21 @@ pub(crate) fn build_player_finale_replay(
         .unwrap_or(ExperienceMode::Classic);
     let mut transition =
         build_experience_transition(game, mode, ExperiencePhase::GameComplete, false);
-    transition.results_projection.as_mut()?.player_rank = Some(rank);
+    let projection = transition.results_projection.as_mut()?;
+    projection.player_rank = Some(rank);
+    if let Some(result) = private_result {
+        projection.display_results = vec![result];
+        projection.team_standings = None;
+        match &mut transition.payload {
+            ExperiencePayload::Classic => {}
+            ExperiencePayload::Pyramid(payload) => payload.team_steps.clear(),
+            ExperiencePayload::DeepSea(payload) => payload.players.clear(),
+            ExperiencePayload::FlowerBattle(payload) => {
+                payload.state.teams.clear();
+                payload.state.powerups.clear();
+            }
+        }
+    }
     Some((personalized_status, transition))
 }
 
@@ -1139,11 +1165,12 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn finished_broadcast_sends_each_real_player_personalized_safe_terminal_wire() {
-        for mode in [
-            ExperienceMode::Classic,
-            ExperienceMode::FlowerBattle,
-            ExperienceMode::PyramidClimb,
-            ExperienceMode::DeepSeaEscape,
+        for (mode, private) in [
+            (ExperienceMode::Classic, false),
+            (ExperienceMode::Classic, true),
+            (ExperienceMode::FlowerBattle, true),
+            (ExperienceMode::PyramidClimb, true),
+            (ExperienceMode::DeepSeaEscape, true),
         ] {
             let game_id = format!("g-player-finale-{mode:?}");
             let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
@@ -1159,6 +1186,7 @@ pub(crate) mod tests {
             ];
             for (player, socket) in players.iter_mut().zip(&sockets) {
                 player.id = socket.id.to_string();
+                player.identifier_hash = Some("internal-student-id".into());
             }
             players[2].is_bot = Some(true);
             players[3].connected = false;
@@ -1166,6 +1194,9 @@ pub(crate) mod tests {
             let mut game = flower_game(GamePhase::Finished);
             game.game_id.clone_from(&game_id);
             game.selected_modes.experience_mode = Some(mode);
+            if private {
+                game.selected_modes.end_screen = Some(razzoozle_protocol::game::EndScreen::Private);
+            }
             game.players.clone_from(&players);
             game.engine.players = players;
             let game_ref = Arc::new(Mutex::new(game));
@@ -1202,6 +1233,26 @@ pub(crate) mod tests {
                     .expect("direct player game:experience terminal transition");
                 assert_eq!(terminal["terminalView"], "final_results");
                 assert_eq!(terminal["resultsProjection"]["playerRank"], expected_rank);
+                let top = status["data"]["top"].as_array().unwrap();
+                assert!(top.iter().all(|row| row.get("identifierHash").is_none()));
+                let display_results = terminal["resultsProjection"]["displayResults"]
+                    .as_array()
+                    .unwrap();
+                if private {
+                    let username = ["Bob", "Alice"][client_index];
+                    assert_eq!(top.len(), 1);
+                    assert_eq!(top[0]["username"], username);
+                    assert_eq!(display_results.len(), 1);
+                    assert_eq!(display_results[0]["username"], username);
+                    assert_eq!(display_results[0]["rank"], expected_rank);
+                    assert!(status["data"].get("teamStandings").is_none());
+                    assert!(terminal["resultsProjection"].get("teamStandings").is_none());
+                    let other = ["Alice", "Bob"][client_index];
+                    assert!(!terminal.to_string().contains(other));
+                } else {
+                    assert_eq!(top.len(), 4);
+                    assert_eq!(display_results.len(), 4);
+                }
                 let wire = terminal.to_string();
                 for forbidden in ["subject", "top", "recap", "autoMode", "endScreen"] {
                     assert!(
