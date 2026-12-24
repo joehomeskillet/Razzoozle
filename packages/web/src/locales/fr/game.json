@@ -267,6 +267,7 @@
     "podiumCue": "Et maintenant : le podium",
     "advance": "Suivant",
     "awardsTitle": "Récompenses",
+    "awardProgress": "Récompense {{current}} sur {{total}}",
     "resume": "Reprendre",
     "pause": "Pause"
   },

@@ -267,6 +267,7 @@
     "podiumCue": "现在：领奖台",
     "advance": "下一个",
     "awardsTitle": "奖项",
+    "awardProgress": "第 {{current}} 个奖项，共 {{total}} 个",
     "resume": "继续",
     "pause": "暂停"
   },
