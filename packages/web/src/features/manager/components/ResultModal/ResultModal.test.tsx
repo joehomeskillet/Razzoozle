@@ -39,6 +39,26 @@ const makeResult = (players: number, answered: number): GameResult => {
   }
 }
 
+const makeFreeTextResult = (): GameResult => {
+  const result = makeResult(2, 2)
+
+  return {
+    ...result,
+    questions: [
+      {
+        ...result.questions[0],
+        type: "type-answer",
+        acceptedAnswers: ["Bern"],
+        playerAnswers: ["Bern", "Basel"].map((answerText, i) => ({
+          playerName: `P${i}`,
+          answerId: 0,
+          answerText,
+        })),
+      },
+    ],
+  }
+}
+
 const render = (result: GameResult, children: ReactNode) =>
   renderToStaticMarkup(
     <RadixDialog.Root open>
@@ -70,6 +90,26 @@ describe("ResultModalAnswers distribution", () => {
     expect(barWidths(html)).toEqual(["100%", "0%", "0%"])
   })
 
+  it("pairs every check and cross with its status fill", () => {
+    const choice = render(makeResult(10, 2), <ResultModalAnswers />)
+    const freeText = render(makeFreeTextResult(), <ResultModalAnswers />)
+
+    for (const html of [choice, freeText]) {
+      const icons = [...html.matchAll(/<svg[^>]*class="([^"]+)"/g)]
+        .map((match) => match[1])
+        .filter((classes) => classes.includes("text-status-"))
+
+      expect(icons.some((c) => c.includes("text-status-online-text"))).toBe(true)
+      expect(icons.some((c) => c.includes("text-status-offline-text"))).toBe(true)
+
+      for (const classes of icons) {
+        const tone = /text-status-(online|offline)-text/.exec(classes)?.[1]
+
+        expect(classes.split(" ")).toContain(`bg-status-${tone}-bg`)
+      }
+    }
+  })
+
   it("renders no game-stage answer or state colors", () => {
     const html = render(makeResult(10, 2), <ResultModalAnswers />)
 
@@ -78,15 +118,20 @@ describe("ResultModalAnswers distribution", () => {
 })
 
 describe("ResultModalHeader", () => {
-  it("keeps the close button in the title row, outside the wrapping toolbar", () => {
+  // Layout and focus order are checked in the browser: e2e/result-modal.spec.ts.
+  it("offers close first, then each toolbar action as its own button", () => {
     const html = render(makeResult(2, 1), <ResultModalHeader />)
-    const toolbar = html.slice(html.indexOf("</h2>"), html.indexOf("</div><button"))
+    const labels = [...html.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map(
+      (match) => match[1],
+    )
 
-    expect(toolbar).toContain("manager:result.export.csv")
-    expect(toolbar).toContain("manager:aria.exportQuestionsCsv")
-    expect(toolbar).toContain("manager:result.export.json")
-    expect(toolbar).toContain("manager:result.aria.nextQuestion")
-    expect(toolbar).not.toContain("manager:result.aria.close")
-    expect(html).toContain("manager:result.aria.close")
+    expect(labels).toEqual([
+      "manager:result.aria.close",
+      "manager:result.export.csv",
+      "manager:aria.exportQuestionsCsv",
+      "manager:result.export.json",
+      "manager:result.aria.prevQuestion",
+      "manager:result.aria.nextQuestion",
+    ])
   })
 })

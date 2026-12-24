@@ -62,9 +62,9 @@ const ResultModalHeader = () => {
   }
 
   return (
-    // Below sm the toolbar wraps onto its own full-width row, so the title and
-    // the close button always keep their place in the first row.
-    <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-[var(--line)] px-5 py-1 sm:flex-nowrap sm:py-3">
+    // Title and close button share the first row, the toolbar gets its own row.
+    // Same order in the DOM and on screen, so the focus never jumps back up.
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-[var(--line)] px-5 py-1">
       <RadixDialog.Title asChild>
         <h2
           id={RESULT_MODAL_TITLE_ID}
@@ -73,11 +73,23 @@ const ResultModalHeader = () => {
           {result.subject}
         </h2>
       </RadixDialog.Title>
-      <div className="order-last flex w-full items-center sm:order-none sm:w-auto sm:shrink-0 sm:gap-1">
+      {/* Radix Close closes the dialog (→ onOpenChange → onClose); no manual
+          onClick needed. */}
+      <RadixDialog.Close asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t("manager:result.aria.close")}
+          className="shrink-0"
+        >
+          <X className="size-5" />
+        </Button>
+      </RadixDialog.Close>
+      <div className="flex w-full items-center sm:gap-1">
         {/* Whitespace-nowrap keeps the "1 von 5" counter on one line; the
             separator string already carries its own spaces, so we don't add
             extra ones. */}
-        <span className="mr-auto text-sm whitespace-nowrap text-[var(--ink-faint)] tabular-nums sm:mr-0">
+        <span className="mr-auto text-sm whitespace-nowrap text-[var(--ink-faint)] tabular-nums">
           {questionIndex + 1}
           {t("manager:result.paginationOf")}
           {total}
@@ -130,18 +142,6 @@ const ResultModalHeader = () => {
           <ChevronRight className="size-5" />
         </Button>
       </div>
-      {/* Radix Close closes the dialog (→ onOpenChange → onClose); no manual
-          onClick needed. */}
-      <RadixDialog.Close asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t("manager:result.aria.close")}
-          className="shrink-0"
-        >
-          <X className="size-5" />
-        </Button>
-      </RadixDialog.Close>
     </div>
   )
 }

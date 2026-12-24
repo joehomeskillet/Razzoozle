@@ -39,10 +39,15 @@ const ResultModal = ({ result, onClose }: Props) => (
       >
         <ResultModalProvider result={result} onClose={onClose}>
           <ResultModalHeader />
-          <ResultModalAnswers />
-          <ResultModalStats />
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <ResultModalTable />
+          {/* One scroll owner for the whole body: a long answer list must never
+              squeeze the player table out of the dialog. */}
+          <div className="console-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <ResultModalAnswers />
+            <ResultModalStats />
+            {/* On phones only the table may scroll sideways, never the answers. */}
+            <div className="console-scroll max-sm:overflow-x-auto max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
+              <ResultModalTable />
+            </div>
           </div>
         </ResultModalProvider>
       </RadixDialog.Content>

@@ -170,9 +170,9 @@ const ResultModalAnswers = () => {
                 className="flex items-center gap-3 rounded-lg border border-[var(--line)] px-3 py-2"
               >
                 {isMatch ? (
-                  <Check className="size-4 shrink-0 text-status-online-text" />
+                  <Check className="size-5 shrink-0 rounded-full bg-status-online-bg p-0.5 text-status-online-text" />
                 ) : (
-                  <X className="size-4 shrink-0 text-status-offline-text" />
+                  <X className="size-5 shrink-0 rounded-full bg-status-offline-bg p-0.5 text-status-offline-text" />
                 )}
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--ink)]">
                   {display}
@@ -243,9 +243,9 @@ const ResultModalAnswers = () => {
                   {!isUnscored && (
                     <div className="shrink-0">
                       {row.isCorrect ? (
-                        <Check className="size-5 text-status-online-text" />
+                        <Check className="size-5 rounded-full bg-status-online-bg p-0.5 text-status-online-text" />
                       ) : (
-                        <X className="size-5 text-status-offline-text" />
+                        <X className="size-5 rounded-full bg-status-offline-bg p-0.5 text-status-offline-text" />
                       )}
                     </div>
                   )}
