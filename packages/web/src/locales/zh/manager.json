@@ -445,6 +445,7 @@
     "codePlaceholder": "ABC123",
     "codeLabel": "配对码",
     "pair": "配对",
+    "openHere": "在此设备上打开",
     "paired": "显示屏已配对",
     "step1": "将树莓派或投影仪连接到互联网并打开 razzoozle.joelduss.xyz/display —— 大屏幕会显示一个配对码。",
     "step3": "你的手机仍是遥控器：开始、下一题和自动模式都在这里操控。",

@@ -233,6 +233,7 @@
     "howto": "Apri razzoozle.joelduss.xyz/display sul proiettore e inserisci qui il codice mostrato.",
     "codePlaceholder": "ABC123",
     "pair": "Abbina",
+    "openHere": "Apri su questo dispositivo",
     "paired": "Schermo abbinato",
     "step1": "Collega il Pi o il proiettore a internet e apri razzoozle.joelduss.xyz/display — lo schermo grande mostra un codice di abbinamento.",
     "step3": "Il telefono resta il telecomando: avvio, avanti e modalità automatica si controllano da qui.",

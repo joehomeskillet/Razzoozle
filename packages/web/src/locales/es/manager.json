@@ -253,6 +253,7 @@
     "codeLabel": "Código de vinculación",
     "codePlaceholder": "ABC123",
     "pair": "Vincular",
+    "openHere": "Abrir en este dispositivo",
     "paired": "Pantalla vinculada",
     "step1": "Conecta la Pi o el proyector a internet y abre razzoozle.joelduss.xyz/display — la pantalla grande muestra un código de vinculación.",
     "step3": "Tu teléfono sigue siendo el mando: iniciar, siguiente y modo automático se controlan desde aquí.",

@@ -1,4 +1,4 @@
-// Leave/return behaviour of the three live-game routes (host, player, beamer):
+// Leave/return behaviour of the live-game routes (host, player, beamer, satellite):
 // what is sent to the server when a route is left or re-entered, and what the
 // user sees while waiting. Real routes, stores and session hooks; the socket,
 // router and presentation shell are stubbed. Node env + minimal DOM shim, same
@@ -154,6 +154,7 @@ vi.mock("@radix-ui/react-alert-dialog", () => {
 import { Route as DisplayRoute } from "@razzoozle/web/pages/display/play"
 import { Route as PlayerRoute } from "@razzoozle/web/pages/party/$gameId"
 import { Route as HostRoute } from "@razzoozle/web/pages/party/manager/$gameId"
+import { Route as SatelliteRoute } from "@razzoozle/web/pages/satellite/$gameId"
 
 type TestRoute = {
   component: ComponentType
@@ -162,6 +163,7 @@ type TestRoute = {
 const hostRoute = HostRoute as unknown as TestRoute
 const playerRoute = PlayerRoute as unknown as TestRoute
 const displayRoute = DisplayRoute as unknown as TestRoute
+const satelliteRoute = SatelliteRoute as unknown as TestRoute
 
 type FakeNode = { children: FakeNode[]; textContent?: string } & Record<
   string,
@@ -257,6 +259,7 @@ beforeEach(() => {
   vi.stubGlobal("window", {
     document: doc,
     sessionStorage,
+    location: { hash: "" },
     addEventListener: () => {},
     removeEventListener: () => {},
     HTMLIFrameElement: function HTMLIFrameElement() {},
@@ -484,6 +487,87 @@ describe("display route", () => {
   it("never ends the host's game when the beamer page is left", () => {
     mount(displayRoute)
     leave(displayRoute)
+
+    expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
+  })
+})
+
+describe("satellite route", () => {
+  const openWithPin = () => {
+    window.location.hash = "#pin=123456"
+    mount(satelliteRoute)
+  }
+
+  it("pairs itself with the PIN and never asks for the host session", () => {
+    openWithPin()
+
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toEqual([
+      [EVENTS.DISPLAY.PIN_JOIN, { pin: "123456" }],
+    ])
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([])
+    expect(allText(container)).toContain("display:waitingForGame")
+  })
+
+  it("pairs again after every reconnect", () => {
+    openWithPin()
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    receive("connect")
+
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toHaveLength(2)
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([])
+  })
+
+  it("reports itself to the host once paired and then every 10s", () => {
+    openWithPin()
+    expect(sent(EVENTS.DISPLAY.PING)).toEqual([])
+
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    expect(sent(EVENTS.DISPLAY.PING)).toHaveLength(1)
+    expect(sent(EVENTS.DISPLAY.PING)[0]?.[1]).toMatchObject({
+      gameId: "game-a",
+    })
+
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(sent(EVENTS.DISPLAY.PING)).toHaveLength(2)
+  })
+
+  it("keeps the token kiosk on MANAGER.RECONNECT", () => {
+    mount(satelliteRoute)
+
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([
+      [EVENTS.MANAGER.RECONNECT, { gameId: "game-a" }],
+    ])
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toEqual([])
+  })
+
+  it("waits instead of crashing when the server withholds the status data", () => {
+    mount(satelliteRoute)
+    receive(EVENTS.MANAGER.SUCCESS_RECONNECT, {
+      gameId: "game-a",
+      status: { name: STATUS.SHOW_ROOM },
+      players: [],
+      currentQuestion: { current: 1, total: 3 },
+    })
+
+    expect(allText(container)).toContain("display:waitingForGame")
+  })
+
+  it.each([
+    ["the PIN is rejected", EVENTS.DISPLAY.PAIR_ERROR],
+    ["the token is rejected", EVENTS.MANAGER.UNAUTHORIZED],
+  ])("offers a new pairing code when %s", (_case, event) => {
+    mount(satelliteRoute)
+    receive(event, "errors:game.notFound")
+
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({
+      to: "/display",
+      replace: true,
+    })
+  })
+
+  it("never ends the host's game when the satellite page is left", () => {
+    openWithPin()
+    leave(satelliteRoute)
 
     expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
   })

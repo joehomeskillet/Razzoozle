@@ -1,26 +1,33 @@
-import { EVENTS } from "@razzoozle/common/constants"
+import {
+  DISPLAY_HEARTBEAT_INTERVAL_MS,
+  EVENTS,
+} from "@razzoozle/common/constants"
+import Loader from "@razzoozle/web/components/Loader"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
-import { socketClient } from "@razzoozle/web/features/game/contexts/socket-context"
+import {
+  useEvent,
+  useSocket,
+} from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
-import { createFileRoute, useParams } from "@tanstack/react-router"
-import { useEffect } from "react"
+import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
+import { useEffect, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { z } from "zod"
 
 // The satellite is a display-only "kiosk" client: a Raspberry Pi wired to a
 // beamer/TV renders this route fullscreen, while the real manager drives the
 // game from their phone. Auth is NOT enforced at the route level (this route is
-// intentionally outside the (auth) layout); instead the satellite authenticates
-// over socket.io using a token carried in the handshake (the canonical
-// `SATELLITE_TOKEN_HEADER`/storage-key live in socket-context).
+// intentionally outside the (auth) layout). It never uses a manager session:
 //
-// WP #959 — satellite auth now works via two paths:
-// 1. If the manager is logged in on a different tab, the sessionToken is shared
-//    via localStorage and automatically included in the socket handshake by
-//    socket-context.tsx. The satellite then authenticates as a manager and joins
-//    display:{gameId} to receive the experience envelope.
-// 2. If a satelliteToken is configured (Prod kiosk), it is also passed in the
-//    handshake and provides a fallback authentication path.
+// 1. `#pin=<game PIN>` — the host's "Satellit" button opens this link. The page
+//    pairs itself as a display (DISPLAY.PIN_JOIN), again on every reconnect.
+// 2. A configured satelliteToken (kiosk URL or VITE_SATELLITE_TOKEN), sent in
+//    the socket handshake by socket-context.tsx.
+//
+// Without a valid credential the page falls back to `/display`, which shows a
+// fresh pairing code.
 
 const searchSchema = z.object({
   // `?satellite=true` signals that route-level auth is intentionally skipped;
@@ -32,8 +39,20 @@ const searchSchema = z.object({
   token: z.coerce.string().optional(),
 })
 
+// The PIN stays in the fragment (never sent to the server) so a reload pairs again.
+const readPin = (): string | null =>
+  typeof window === "undefined"
+    ? null
+    : new URLSearchParams(window.location.hash.slice(1)).get("pin")
+
 export function SatelliteManagerPage() {
   const { gameId: gameIdParam } = useParams({ from: "/satellite/$gameId" })
+  const navigate = useNavigate()
+  const { socket } = useSocket()
+  const { t } = useTranslation()
+  const appTitle = useThemeStore((s) => s.theme.appTitle)
+  const [pin] = useState(readPin)
+  const [pairedGameId, setPairedGameId] = useState<string | null>(null)
 
   // Drive the TV into fullscreen on the Pi's kiosk browser. Best-effort: some
   // browsers require a user gesture, but Chromium kiosk mode (--kiosk) already
@@ -44,14 +63,55 @@ export function SatelliteManagerPage() {
     })
   }, [])
 
-  // WP #959 — fire MANAGER.RECONNECT on SPA mount when the socket is already
-  // connected (manager→satellite nav never re-fires `connect`, so without this
-  // the 939B envelope resend never runs and the garden stays empty). Server joins
-  // display:{gameId} + resends experience. Auth is now handled by the global
-  // socket-context.tsx handshake (sessionToken via localStorage for cross-tab
-  // scenarios, plus optional satelliteToken fallback).
+  const joinByPin = () => {
+    if (pin) {
+      socket.emit(EVENTS.DISPLAY.PIN_JOIN, { pin })
+    }
+  }
+
+  // Already connected on mount: `connect` will not fire again.
+  useEffect(() => {
+    if (pin && socket.connected) {
+      socket.emit(EVENTS.DISPLAY.PIN_JOIN, { pin })
+    }
+  }, [pin, socket])
+
+  useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, ({ gameId }) => {
+    setPairedGameId(gameId)
+  })
+
+  // Heartbeat: keeps this screen listed as online for the host.
+  useEffect(() => {
+    if (!pairedGameId) {
+      return
+    }
+
+    const name =
+      appTitle?.trim() || t("display:defaultName", { defaultValue: "Beamer" })
+    const ping = () => {
+      socket.emit(EVENTS.DISPLAY.PING, { gameId: pairedGameId, name })
+    }
+
+    ping()
+    const id = setInterval(ping, DISPLAY_HEARTBEAT_INTERVAL_MS)
+
+    return () => clearInterval(id)
+  }, [socket, pairedGameId, appTitle, t])
+
+  // Rejected PIN or token: offer a fresh pairing code instead of a dead screen.
+  const pairAgain = () => {
+    navigate({ to: "/display", replace: true })
+  }
+
+  useEvent(EVENTS.DISPLAY.PAIR_ERROR, pairAgain)
+  useEvent(EVENTS.MANAGER.UNAUTHORIZED, pairAgain)
+
+  // A PIN-paired display must not send MANAGER.RECONNECT, hence no gameId. The
+  // token kiosk needs it on SPA mount too, where `connect` never re-fires
+  // (WP 959): the server then joins display:{gameId} and resends the envelope.
   const { status, CurrentComponent, experienceTransition } =
-    useManagerGameSession(gameIdParam, {
+    useManagerGameSession(pin ? undefined : gameIdParam, {
+      onConnect: joinByPin,
       reconnectIfConnected: true,
     })
 
@@ -75,9 +135,20 @@ export function SatelliteManagerPage() {
     >
       {experienceTransition ? (
         <ExperienceDisplay data={experienceTransition} />
-      ) : (
-        status &&
+      ) : status?.data ? (
         CurrentComponent && <CurrentComponent data={status.data as never} />
+      ) : (
+        <div
+          role="status"
+          className="flex flex-1 flex-col items-center justify-center gap-[3vh] text-center"
+        >
+          <Loader className="h-[12vh]" />
+          <p className="text-[3vh] font-bold text-[color:var(--color-field-ink)]">
+            {t("display:waitingForGame", {
+              defaultValue: "Waiting for the game to start…",
+            })}
+          </p>
+        </div>
       )}
     </GameWrapper>
   )
@@ -86,7 +157,4 @@ export function SatelliteManagerPage() {
 export const Route = createFileRoute("/satellite/$gameId")({
   component: SatelliteManagerPage,
   validateSearch: searchSchema,
-  onLeave: ({ params: { gameId } }) => {
-    socketClient.emit(EVENTS.MANAGER.LEAVE, { gameId })
-  },
 })
