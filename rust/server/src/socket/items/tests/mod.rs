@@ -90,6 +90,11 @@ impl PollingSocketClient {
     }
 
     async fn emit(&self, event: &str, payload: serde_json::Value) {
+        self.send_event(event, payload).await;
+        tokio::time::sleep(Duration::from_millis(75)).await;
+    }
+
+    async fn send_event(&self, event: &str, payload: serde_json::Value) {
         let packet = serde_json::json!([event, payload]);
         let response = self
             .http
@@ -100,7 +105,6 @@ impl PollingSocketClient {
             .await
             .unwrap();
         assert!(response.status().is_success());
-        tokio::time::sleep(Duration::from_millis(75)).await;
     }
 
     async fn poll_events(&self) -> Vec<(String, serde_json::Value)> {
@@ -195,3 +199,4 @@ mod authz;
 mod item_result;
 mod push_down;
 mod skip;
+mod slider_answer;
