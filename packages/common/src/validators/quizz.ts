@@ -1,15 +1,38 @@
 import { MEDIA_TYPES, QUESTION_TYPES } from "@razzoozle/common/constants"
 import { z } from "zod"
 
+const I32_MIN = -2147483648
+const I32_MAX = 2147483647
+
+const i32Int = (rangeMessage = "errors:quizz.integerOutOfRange") =>
+  z
+    .number({ error: "errors:quizz.invalidPayload" })
+    .int("errors:quizz.invalidPayload")
+    .min(I32_MIN, rangeMessage)
+    .max(I32_MAX, rangeMessage)
+
+const nonNegI32 = (negMessage: string) => i32Int().min(0, negMessage)
+
+const nonEmptyTrimmed = (message: string) =>
+  z
+    .string({ error: "errors:quizz.invalidPayload" })
+    .refine((value) => value.trim().length > 0, message)
+
+const finiteNumber = z
+  .number({ error: "errors:quizz.invalidPayload" })
+  .refine((value) => Number.isFinite(value), "errors:quizz.invalidPayload")
+
 export const questionMediaValidator = z.object({
   type: z
-    .enum([MEDIA_TYPES.IMAGE, MEDIA_TYPES.VIDEO, MEDIA_TYPES.AUDIO])
+    .enum([MEDIA_TYPES.IMAGE, MEDIA_TYPES.VIDEO, MEDIA_TYPES.AUDIO], {
+      error: "errors:quizz.invalidMediaType",
+    })
     .optional(),
   // Accept an absolute external URL OR a site-relative app asset path
   // (/media, /theme). AI-generated and uploaded media are stored relative
   // (e.g. "/media/gen-<id>.webp"), which z.url() wrongly rejected.
   url: z
-    .string()
+    .string({ error: "errors:quizz.invalidMediaUrl" })
     .min(1, "errors:quizz.invalidMediaUrl")
     .refine(
       (value) =>
@@ -20,38 +43,65 @@ export const questionMediaValidator = z.object({
 })
 
 export const sequencingItemValidator = z.object({
-  id: z.string().min(1),
-  label: z.string().min(1),
+  id: nonEmptyTrimmed("errors:quizz.sequencingItemIdEmpty"),
+  label: nonEmptyTrimmed("errors:quizz.sequencingItemLabelEmpty"),
 })
 
 // Fill-blank / matching shared slot: option list + correct option index.
 // Transport: answerText = JSON.stringify(selectedIndices: number[])
 export const slotValidator = z.object({
-  options: z.array(z.string()).min(2).max(12),
-  correctIndex: z.number().int().min(0),
+  options: z
+    .array(nonEmptyTrimmed("errors:quizz.slotOptionEmpty"), {
+      error: "errors:quizz.invalidPayload",
+    })
+    .min(2, "errors:quizz.slotTooFewOptions")
+    .max(12, "errors:quizz.slotTooManyOptions"),
+  correctIndex: nonNegI32("errors:quizz.slotCorrectIndex"),
 })
 
 export const matchingItemValidator = z.object({
-  label: z.string().min(1),
-  options: z.array(z.string()).min(2).max(12),
-  correctIndex: z.number().int().min(0),
+  label: nonEmptyTrimmed("errors:quizz.matchingLabelEmpty"),
+  options: z
+    .array(nonEmptyTrimmed("errors:quizz.slotOptionEmpty"), {
+      error: "errors:quizz.invalidPayload",
+    })
+    .min(2, "errors:quizz.slotTooFewOptions")
+    .max(12, "errors:quizz.slotTooManyOptions"),
+  correctIndex: nonNegI32("errors:quizz.slotCorrectIndex"),
 })
 
 // Drop-pin: relative [0–1] rectangle zones on QuestionMedia.
 export const hotspotValidator = z.object({
-  x: z.number().min(0).max(1),
-  y: z.number().min(0).max(1),
-  w: z.number().min(0.01).max(1),
-  h: z.number().min(0.01).max(1),
+  x: finiteNumber
+    .min(0, "errors:quizz.dropPinHotspotBounds")
+    .max(1, "errors:quizz.dropPinHotspotBounds"),
+  y: finiteNumber
+    .min(0, "errors:quizz.dropPinHotspotBounds")
+    .max(1, "errors:quizz.dropPinHotspotBounds"),
+  w: finiteNumber
+    .min(0.01, "errors:quizz.dropPinHotspotSize")
+    .max(1, "errors:quizz.dropPinHotspotBounds"),
+  h: finiteNumber
+    .min(0.01, "errors:quizz.dropPinHotspotSize")
+    .max(1, "errors:quizz.dropPinHotspotBounds"),
 })
 
 export const questionValidator = z
   .object({
-    question: z.string().min(1, "errors:quizz.questionEmpty"),
-    type: z.enum(QUESTION_TYPES).optional(),
+    question: z
+      .string({ error: "errors:quizz.invalidPayload" })
+      .min(1, "errors:quizz.questionEmpty"),
+    type: z
+      .enum(QUESTION_TYPES, { error: "errors:quizz.invalidPayload" })
+      .optional(),
     media: questionMediaValidator.optional(),
     answers: z
-      .array(z.string().min(1, "errors:quizz.answerEmpty"))
+      .array(
+        z
+          .string({ error: "errors:quizz.invalidPayload" })
+          .min(1, "errors:quizz.answerEmpty"),
+        { error: "errors:quizz.invalidPayload" },
+      )
       .min(2, "errors:quizz.tooFewAnswers")
       .max(4, "errors:quizz.tooManyAnswers")
       .optional(),
@@ -60,87 +110,186 @@ export const questionValidator = z
     // question with no correct answer marked gets "noSolution", not Zod's raw
     // "Too small: expected array to have >=1 items".
     solutions: z
-      .union([z.number().int().min(0), z.array(z.number().int().min(0))])
+      .union(
+        [
+          z.number({ error: "errors:quizz.invalidPayload" }),
+          z.array(z.number({ error: "errors:quizz.invalidPayload" }), {
+            error: "errors:quizz.invalidPayload",
+          }),
+        ],
+        { error: "errors:quizz.invalidPayload" },
+      )
       .transform((v) => (Array.isArray(v) ? v : [v]))
+      .pipe(z.array(nonNegI32("errors:quizz.invalidSolutionIndex")))
       .optional(),
     // Slider
-    min: z.number().optional(),
-    max: z.number().optional(),
-    correct: z.number().optional(),
-    step: z.number().positive().optional(),
-    unit: z.string().optional(),
+    min: finiteNumber.optional(),
+    max: finiteNumber.optional(),
+    correct: finiteNumber.optional(),
+    step: finiteNumber.positive("errors:quizz.sliderStepPositive").optional(),
+    unit: z.string({ error: "errors:quizz.invalidPayload" }).optional(),
     // Sentence-builder: word chunks in correct order.
     chunks: z
-      .array(z.string().min(1, "errors:quizz.chunkEmpty").max(40, "errors:quizz.chunkTooLong"))
-      .min(2)
-      .max(16)
+      .array(
+        z
+          .string({ error: "errors:quizz.invalidPayload" })
+          .min(1, "errors:quizz.chunkEmpty")
+          .max(40, "errors:quizz.chunkTooLong"),
+        { error: "errors:quizz.invalidPayload" },
+      )
+      .min(2, "errors:quizz.tooFewChunks")
+      .max(16, "errors:quizz.tooManyChunks")
       .optional(),
-    cooldown: z.number().int().min(3).max(15),
-    time: z.number().int().min(5).max(120),
-    practice: z.boolean().optional(),
-    bonus: z.boolean().optional(),
-    submittedBy: z.string().optional(),
+    cooldown: i32Int()
+      .min(3, "errors:quizz.cooldownRange")
+      .max(15, "errors:quizz.cooldownRange"),
+    time: i32Int()
+      .min(5, "errors:quizz.timeRange")
+      .max(120, "errors:quizz.timeRange"),
+    practice: z.boolean({ error: "errors:quizz.invalidPayload" }).optional(),
+    bonus: z.boolean({ error: "errors:quizz.invalidPayload" }).optional(),
+    submittedBy: z.string({ error: "errors:quizz.invalidPayload" }).optional(),
     // Type-answer: free-text accepted answers + how they're compared.
     // Lenient at the base; the type-answer branch of the superRefine enforces
     // the >=1 requirement with the friendly "acceptedAnswersMin" message.
     acceptedAnswers: z
-      .array(z.string().min(1).max(200))
-      .max(20)
+      .array(
+        z
+          .string({ error: "errors:quizz.invalidPayload" })
+          .max(200, "errors:quizz.acceptedAnswerTooLong")
+          .refine(
+            (value) => value.trim().length > 0,
+            "errors:quizz.acceptedAnswerEmpty",
+          ),
+        { error: "errors:quizz.invalidPayload" },
+      )
+      .max(20, "errors:quizz.acceptedAnswersMax")
       .optional(),
-    matchMode: z.enum(["exact", "normalized", "fuzzy"]).optional(),
+    matchMode: z
+      .enum(["exact", "normalized", "fuzzy"], {
+        error: "errors:quizz.invalidMatchMode",
+      })
+      .optional(),
     // Mathematik: numeric answer with tolerance
-    tolerance: z.number().optional(),
-    decimals: z.number().int().optional(),
+    tolerance: finiteNumber.optional(),
+    decimals: i32Int().optional(),
     // Wortarten: parts of speech tagging
-    sentence: z.string().optional(),
-    tokens: z.array(z.string()).optional(),
-    posSet: z.array(z.string()).optional(),
-    disabledTokens: z.array(z.number().int().nonnegative()).optional(),
+    sentence: z.string({ error: "errors:quizz.invalidPayload" }).optional(),
+    tokens: z
+      .array(z.string({ error: "errors:quizz.invalidPayload" }), {
+        error: "errors:quizz.invalidPayload",
+      })
+      .optional(),
+    posSet: z
+      .array(z.string({ error: "errors:quizz.invalidPayload" }), {
+        error: "errors:quizz.invalidPayload",
+      })
+      .optional(),
+    disabledTokens: z
+      .array(nonNegI32("errors:quizz.invalidDisabledToken"), {
+        error: "errors:quizz.invalidPayload",
+      })
+      .optional(),
     // Sequencing: items to reorder + correct order
-    items: z.array(sequencingItemValidator).optional(),
-    correctOrder: z.array(z.string()).optional(),
+    items: z
+      .array(sequencingItemValidator, {
+        error: "errors:quizz.invalidPayload",
+      })
+      .optional(),
+    correctOrder: z
+      .array(z.string({ error: "errors:quizz.invalidPayload" }), {
+        error: "errors:quizz.invalidPayload",
+      })
+      .optional(),
     // Fill-blank: text segments around slots (length === slots.length + 1).
     // segments[i] is text before slot i; segments[slots.length] is trailing text.
-    segments: z.array(z.string()).optional(),
-    slots: z.array(slotValidator).optional(),
+    segments: z
+      .array(z.string({ error: "errors:quizz.invalidPayload" }), {
+        error: "errors:quizz.invalidPayload",
+      })
+      .optional(),
+    slots: z
+      .array(slotValidator, { error: "errors:quizz.invalidPayload" })
+      .optional(),
     // Matching: left label + dropdown options (one slot per left item).
-    leftItems: z.array(matchingItemValidator).optional(),
+    leftItems: z
+      .array(matchingItemValidator, { error: "errors:quizz.invalidPayload" })
+      .optional(),
     // Drop-pin: click zones on media (relative 0–1 rects)
-    hotspots: z.array(hotspotValidator).optional(),
+    hotspots: z
+      .array(hotspotValidator, { error: "errors:quizz.invalidPayload" })
+      .optional(),
   })
   .superRefine((q, ctx) => {
+    const checkAnswerSolutions = (minSolutions: number, minKey: string) => {
+      if (!q.answers || q.answers.length < 2) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.tooFewAnswers",
+          path: ["answers"],
+        })
+      }
+
+      if (!q.solutions || q.solutions.length < minSolutions) {
+        ctx.addIssue({
+          code: "custom",
+          message: minKey,
+          path: ["solutions"],
+        })
+      } else if (q.answers) {
+        const answerCount = q.answers.length
+        q.solutions.forEach((sol, i) => {
+          if (sol < 0 || sol >= answerCount) {
+            ctx.addIssue({
+              code: "custom",
+              message: "errors:quizz.invalidSolutionIndex",
+              path: ["solutions", i],
+            })
+          }
+        })
+      }
+    }
+
     if (q.type === "slider") {
       if (q.min == null || q.max == null || q.correct == null) {
-        ctx.addIssue({ code: "custom", message: "errors:quizz.sliderMissing" })
+        const missingField =
+          q.min == null ? "min" : q.max == null ? "max" : "correct"
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.sliderMissing",
+          path: [missingField],
+        })
 
         return
       }
 
       if (q.min >= q.max) {
-        ctx.addIssue({ code: "custom", message: "errors:quizz.sliderRange" })
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.sliderRange",
+          path: ["min"],
+        })
       }
 
       if (q.correct < q.min || q.correct > q.max) {
-        ctx.addIssue({ code: "custom", message: "errors:quizz.sliderCorrect" })
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.sliderCorrect",
+          path: ["correct"],
+        })
       }
     } else if (q.type === "poll") {
       // Opinion vote: needs answers, no correct solution.
       if (!q.answers || q.answers.length < 2) {
-        ctx.addIssue({ code: "custom", message: "errors:quizz.tooFewAnswers" })
-      }
-    } else if (q.type === "multiple-select") {
-      // Needs >=2 answers and >=2 correct solutions.
-      if (!q.answers || q.answers.length < 2) {
-        ctx.addIssue({ code: "custom", message: "errors:quizz.tooFewAnswers" })
-      }
-
-      if (!q.solutions || q.solutions.length < 2) {
         ctx.addIssue({
           code: "custom",
-          message: "errors:quizz.solutionsMin2",
-          path: ["solutions"],
+          message: "errors:quizz.tooFewAnswers",
+          path: ["answers"],
         })
       }
+    } else if (q.type === "multiple-select") {
+      // Needs >=2 answers and >=2 correct solutions with valid indices.
+      checkAnswerSolutions(2, "errors:quizz.solutionsMin2")
     } else if (q.type === "type-answer") {
       // Free-text: needs >=1 accepted answer; answers/solutions not required.
       if (!q.acceptedAnswers || q.acceptedAnswers.length < 1) {
@@ -160,22 +309,151 @@ export const questionValidator = z
         })
       }
     } else if (q.type === "mathematik") {
-      // Mathematik: numeric answer with tolerance (permissive stub for now)
+      if (q.correct == null) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.mathematikCorrectMissing",
+          path: ["correct"],
+        })
+      }
+      if (q.tolerance == null) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.mathematikToleranceMissing",
+          path: ["tolerance"],
+        })
+      } else if (q.tolerance < 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.mathematikToleranceNegative",
+          path: ["tolerance"],
+        })
+      }
+      if (q.decimals != null && (q.decimals < 0 || q.decimals > 6)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.mathematikDecimalsRange",
+          path: ["decimals"],
+        })
+      }
     } else if (q.type === "wortarten") {
-      // Wortarten: parts of speech tagging (permissive stub for now)
+      if (!q.sentence || q.sentence.trim().length === 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.sentenceEmpty",
+          path: ["sentence"],
+        })
+      }
+      if (!q.tokens || q.tokens.length === 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.wortartenTokensEmpty",
+          path: ["tokens"],
+        })
+      } else {
+        if (q.tokens.length > 100) {
+          ctx.addIssue({
+            code: "custom",
+            message: "errors:quizz.wortartenTooManyTokens",
+            path: ["tokens"],
+          })
+        }
+        q.tokens.forEach((token, i) => {
+          if (token.trim().length === 0) {
+            ctx.addIssue({
+              code: "custom",
+              message: "errors:quizz.wortartenTokenEmpty",
+              path: ["tokens", i],
+            })
+          }
+        })
+        if (q.solutions && q.solutions.length !== q.tokens.length) {
+          ctx.addIssue({
+            code: "custom",
+            message: "errors:quizz.wortartenSolutionsLength",
+            path: ["solutions"],
+          })
+        }
+        if (q.disabledTokens) {
+          const tokenCount = q.tokens.length
+          q.disabledTokens.forEach((idx, i) => {
+            if (idx < 0 || idx >= tokenCount) {
+              ctx.addIssue({
+                code: "custom",
+                message: "errors:quizz.invalidDisabledToken",
+                path: ["disabledTokens", i],
+              })
+            }
+          })
+        }
+      }
+      if (!q.posSet || q.posSet.length === 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.wortartenPosSetEmpty",
+          path: ["posSet"],
+        })
+      } else {
+        q.posSet.forEach((pos, i) => {
+          if (pos.trim().length === 0) {
+            ctx.addIssue({
+              code: "custom",
+              message: "errors:quizz.wortartenPosEmpty",
+              path: ["posSet", i],
+            })
+          }
+        })
+        if (q.solutions) {
+          const posCount = q.posSet.length
+          q.solutions.forEach((sol, i) => {
+            if (sol < 0 || sol >= posCount) {
+              ctx.addIssue({
+                code: "custom",
+                message: "errors:quizz.invalidSolutionIndex",
+                path: ["solutions", i],
+              })
+            }
+          })
+        }
+      }
     } else if (q.type === "sequencing") {
       if (!q.items || q.items.length < 2) {
         ctx.addIssue({
           code: "custom",
-          message: "errors:quizz.invalidPayload",
+          message: "errors:quizz.sequencingMinItems",
           path: ["items"],
         })
-      } else if (!q.correctOrder || q.correctOrder.length !== q.items.length) {
-        ctx.addIssue({
-          code: "custom",
-          message: "errors:quizz.invalidPayload",
-          path: ["correctOrder"],
+      } else {
+        const itemIds = new Set<string>()
+        q.items.forEach((item, i) => {
+          if (itemIds.has(item.id)) {
+            ctx.addIssue({
+              code: "custom",
+              message: "errors:quizz.sequencingDuplicateItemId",
+              path: ["items", i, "id"],
+            })
+          }
+          itemIds.add(item.id)
         })
+        if (!q.correctOrder || q.correctOrder.length !== q.items.length) {
+          ctx.addIssue({
+            code: "custom",
+            message: "errors:quizz.sequencingOrderInvalid",
+            path: ["correctOrder"],
+          })
+        } else {
+          const seenOrder = new Set<string>()
+          q.correctOrder.forEach((id, i) => {
+            if (!itemIds.has(id) || seenOrder.has(id)) {
+              ctx.addIssue({
+                code: "custom",
+                message: "errors:quizz.sequencingOrderInvalid",
+                path: ["correctOrder", i],
+              })
+            }
+            seenOrder.add(id)
+          })
+        }
       }
     } else if (q.type === "fill-blank") {
       // Fill-blank: >=1 slot; segments length must be slots.length + 1 when both set.
@@ -209,6 +487,12 @@ export const questionValidator = z
           code: "custom",
           message: "errors:quizz.dropPinMediaRequired",
           path: ["media"],
+        })
+      } else if (q.media.type !== MEDIA_TYPES.IMAGE) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.dropPinMediaRequired",
+          path: ["media", "type"],
         })
       }
       if (!q.hotspots || q.hotspots.length < 1) {
@@ -251,29 +535,34 @@ export const questionValidator = z
       // Word cloud / brainstorm: unscored collection formats, same shape as
       // poll — need seed answers, no correct solution required.
       if (!q.answers || q.answers.length < 2) {
-        ctx.addIssue({ code: "custom", message: "errors:quizz.tooFewAnswers" })
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.tooFewAnswers",
+          path: ["answers"],
+        })
       }
     } else if (q.type === "confidence" || q.type === "micro-lesson") {
-      // Confidence / micro-lesson: unscored, no extra fields required today
-      // (permissive stub, same pattern as mathematik/wortarten above).
+      // Confidence / micro-lesson: unscored, no extra fields required today.
     } else {
-      if (!q.answers || q.answers.length < 2) {
-        ctx.addIssue({ code: "custom", message: "errors:quizz.tooFewAnswers" })
-      }
-
-      if (!q.solutions || q.solutions.length < 1) {
-        ctx.addIssue({ code: "custom", message: "errors:quizz.noSolution" })
-      }
+      // Choice / boolean / unspecified: allow >=1 solution (existing data compat).
+      checkAnswerSolutions(1, "errors:quizz.noSolution")
     }
   })
 
 export const quizzValidator = z.object({
-  subject: z.string().min(1, "errors:quizz.subjectEmpty"),
-  questions: z.array(questionValidator).min(1, "errors:quizz.noQuestions"),
+  subject: z
+    .string({ error: "errors:quizz.invalidPayload" })
+    .min(1, "errors:quizz.subjectEmpty"),
+  questions: z
+    .array(questionValidator, { error: "errors:quizz.invalidPayload" })
+    .min(1, "errors:quizz.noQuestions"),
   // Archived quizzes stay on disk + remain editable, but are hidden from the
   // "play" list. Optional so every pre-existing quizz.json validates unchanged.
-  archived: z.boolean().optional(),
+  archived: z.boolean({ error: "errors:quizz.invalidPayload" }).optional(),
   // References a theme-template id; absent/"" = global theme. Optional so every
   // pre-existing quizz.json validates unchanged (back-compat).
-  themeId: z.string().max(80).optional(),
+  themeId: z
+    .string({ error: "errors:quizz.invalidPayload" })
+    .max(80, "errors:quizz.themeIdTooLong")
+    .optional(),
 })
