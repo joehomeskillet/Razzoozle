@@ -667,7 +667,9 @@ const Answers = ({
       },
     })
 
-    setSubmittedChunks(placedChunks.map((item) => item.text))
+    // SHOW_RESULT compares these with correctOrder item ids. Labels are resolved
+    // later by sequencingLabel; storing the visible text makes every card wrong.
+    setSubmittedChunks(placedChunks.map((item) => item.id))
 
     armAckPending(clientMessageId)
   }
