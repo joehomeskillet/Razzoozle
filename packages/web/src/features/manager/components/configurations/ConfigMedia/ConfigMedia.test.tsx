@@ -70,7 +70,7 @@ vi.mock("../labels/useLabelManager", () => ({
 
 // Mock useMediaUpload hook to control uploading state.
 vi.mock("./useMediaUpload", () => ({
-  useMediaUpload: (requestMedia: () => void) => ({
+  useMediaUpload: () => ({
     enqueueFiles: vi.fn(),
     fileInputRef: { current: null },
     handleUpload: vi.fn(),

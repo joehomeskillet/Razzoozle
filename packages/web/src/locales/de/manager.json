@@ -835,6 +835,8 @@
     "deleted": "Klasse gelöscht",
     "none": "Noch keine Klassen erstellt",
     "pleaseCreate": "Bitte erstelle zuerst eine Klasse",
+    "noResults": "Keine passenden Klassen",
+    "resetFilters": "Filter zurücksetzen",
     "search": "Klasse suchen",
     "searchPlaceholder": "Nach Klasse oder Schüler suchen …",
     "classNamePlaceholder": "Klassenname",

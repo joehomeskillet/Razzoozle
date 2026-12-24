@@ -23,7 +23,7 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { PyramidTeamState } from "@razzoozle/common/types/game/experience"
+import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { FlowerTeamView } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 import {
@@ -41,7 +41,7 @@ import {
 // ---------------------------------------------------------------------------
 
 type PlayerStoreStateMock = {
-  player: { id: string; username: string } | null
+  player: { username: string } | null
   gameId: string | null
   pyramidPlayerStatus: {
     gameId: string
@@ -50,11 +50,7 @@ type PlayerStoreStateMock = {
     rank: number
     score: number
   } | null
-  experienceTransition: {
-    mode: string
-    phase: string
-    payload?: { data?: { teamSteps?: PyramidTeamState[] } }
-  } | null
+  experienceTransition: ExperienceTransition | null
 }
 
 type SocketHandler = (_payload: Record<string, unknown>) => void
@@ -118,6 +114,7 @@ vi.mock("react-hot-toast", () => ({
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({
+    clientId: "p-1",
     socket: { emit: mocks.emitMock, on: mocks.onMock, off: mocks.offMock },
   }),
 }))
@@ -248,8 +245,9 @@ const pushDownDescriptor = () => {
 }
 
 describe("isItemPhaseOpen (phase gate)", () => {
-  it("opens the buttons exactly on 'select_answer'", () => {
-    expect(isItemPhaseOpen(PYRAMID_PHASE_SELECT_ANSWER)).toBe(true)
+  it("opens the buttons exactly on 'question'", () => {
+    expect(PYRAMID_PHASE_SELECT_ANSWER).toBe("question")
+    expect(isItemPhaseOpen("question")).toBe(true)
   })
 
   it("rejects every other phase string", () => {
@@ -262,6 +260,7 @@ describe("isItemPhaseOpen (phase gate)", () => {
       "paused",
       "",
       "SELECT_ANSWER",
+      "select_answer",
       "Select_Answer",
       "select-answer",
     ]) {
@@ -568,7 +567,7 @@ const setPlayerStoreState = (next: Partial<PlayerStoreStateMock>) => {
 
 const setupPyramidContext = () => {
   setPlayerStoreState({
-    player: { id: "p-1", username: "Tester" },
+    player: { username: "Tester" },
     gameId: "game-1",
     pyramidPlayerStatus: {
       gameId: "game-1",
@@ -579,9 +578,12 @@ const setupPyramidContext = () => {
     },
     experienceTransition: {
       mode: "pyramidClimb",
-      phase: "select_answer",
+      phase: "question",
       payload: {
+        mode: "pyramid",
         data: {
+          stepCount: 10,
+          background: { seed: "0", recipeVersion: 1 },
           teamSteps: [
             {
               teamId: "red",
@@ -664,7 +666,7 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
 
   it("mounts skip + push-down buttons when pyramid status + select_answer phase are set", () => {
     setupPyramidContext()
-    const mounted = mountButtons({ phase: "select_answer" })
+    const mounted = mountButtons({ phase: "question" })
 
     expect(mounted.container.querySelector('[data-testid="pyramid-item-buttons"]')).not.toBeNull()
     expect(mounted.container.querySelector('[data-testid="pyramid-item-btn-skip"]')).not.toBeNull()
@@ -676,14 +678,14 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
 
   it("does NOT render the picker overlay initially (showPicker=false)", () => {
     setupPyramidContext()
-    const mounted = mountButtons({ phase: "select_answer" })
+    const mounted = mountButtons({ phase: "question" })
     expect(mounted.container.querySelector('[data-testid="pyramid-item-target-picker"]')).toBeNull()
     mounted.unmount()
   })
 
   it("opens the picker when push-down is tapped and closes it after a candidate is picked", () => {
     setupPyramidContext()
-    const mounted = mountButtons({ phase: "select_answer" })
+    const mounted = mountButtons({ phase: "question" })
 
     mounted.click("pyramid-item-btn-push-down")
     expect(mounted.container.querySelector('[data-testid="pyramid-item-target-picker"]')).not.toBeNull()
@@ -696,7 +698,7 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
 
   it("emits player:item:apply with targetTeamId after a picker selection", () => {
     setupPyramidContext()
-    const mounted = mountButtons({ phase: "select_answer" })
+    const mounted = mountButtons({ phase: "question" })
 
     mounted.click("pyramid-item-btn-push-down")
     mounted.click("pyramid-item-target-picker-option-red")
@@ -714,7 +716,7 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
 
   it("filters out the player's own team from picker candidates (teamCandidate.name = teamId)", () => {
     setupPyramidContext()
-    const mounted = mountButtons({ phase: "select_answer" })
+    const mounted = mountButtons({ phase: "question" })
 
     mounted.click("pyramid-item-btn-push-down")
     const picker = mounted.container.querySelector(
@@ -731,7 +733,7 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
 
   it("shows a success toast on successful push-down apply", () => {
     setupPyramidContext()
-    const mounted = mountButtons({ phase: "select_answer" })
+    const mounted = mountButtons({ phase: "question" })
 
     mounted.click("pyramid-item-btn-push-down")
     mounted.click("pyramid-item-target-picker-option-green")
@@ -747,7 +749,7 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
 
   it("skip button applies immediately — emits without opening the picker", () => {
     setupPyramidContext()
-    const mounted = mountButtons({ phase: "select_answer" })
+    const mounted = mountButtons({ phase: "question" })
 
     mounted.click("pyramid-item-btn-skip")
 
@@ -769,7 +771,7 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     setupPyramidContext()
     vi.stubGlobal("localStorage", { getItem: () => null })
 
-    const mounted = mountButtons({ phase: "select_answer" })
+    const mounted = mountButtons({ phase: "question" })
     mounted.click("pyramid-item-btn-skip")
 
     expect(emitMock).not.toHaveBeenCalled()
@@ -794,7 +796,7 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
   it("renders nothing when pyramidPlayerStatus is null (non-pyramid game)", () => {
     // Leave pyramidPlayerStatus null.
     setPlayerStoreState({ pyramidPlayerStatus: null })
-    const mounted = mountButtons({ phase: "select_answer" })
+    const mounted = mountButtons({ phase: "question" })
 
     expect(mounted.container.querySelector('[data-testid="pyramid-item-buttons"]')).toBeNull()
     expect(emitMock).not.toHaveBeenCalled()
@@ -845,7 +847,7 @@ describe("D1 deny toast + inventory rollback", () => {
 
   it("rolls back inventory and shows a deny toast when the server rejects the apply", () => {
     setupPyramidContext()
-    const mounted = mountButtons({ phase: "select_answer" })
+    const mounted = mountButtons({ phase: "question" })
 
     mounted.click("pyramid-item-btn-skip")
     expect(emitMock).toHaveBeenCalledTimes(1)
@@ -866,7 +868,7 @@ describe("D1 deny toast + inventory rollback", () => {
 
   it("does not roll back or toast when the server accepts the apply", () => {
     setupPyramidContext()
-    const mounted = mountButtons({ phase: "select_answer" })
+    const mounted = mountButtons({ phase: "question" })
 
     mounted.click("pyramid-item-btn-skip")
 

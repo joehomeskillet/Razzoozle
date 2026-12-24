@@ -280,7 +280,7 @@ describe("sharkView", () => {
     )
 
     expect(sprite).toBeDefined()
-    expect(textures).toContain(sprite.texture)
+    expect(textures).toContain(sprite?.texture)
 
     shark.destroy()
   })

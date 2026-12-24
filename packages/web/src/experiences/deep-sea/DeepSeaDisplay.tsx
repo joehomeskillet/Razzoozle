@@ -94,10 +94,9 @@ const attachTrench: ExperienceAttachFn<
 }
 
 export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
-  const players: DeepSeaPlayerState[] = data.payload?.data?.players ?? []
-  const isFinalStretch: boolean = data.payload?.data?.isFinalStretch ?? false
-  const background: DeepSeaBackground =
-    data.payload?.data?.background ?? DEFAULT_DEEP_SEA_BACKGROUND
+  const race = data.payload?.mode === "deepSea" ? data.payload.data : undefined
+  const players: DeepSeaPlayerState[] = race?.players ?? []
+  const background = race?.background ?? DEFAULT_DEEP_SEA_BACKGROUND
 
   // Background ambient loop — under the cue sounds, respects global mute.
   useSceneAmbient("/sounds/ambient/deepsea-ambient.mp3")
@@ -111,14 +110,15 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
 
   const [tickingSeconds, setTickingSeconds] = useState<number | undefined>(undefined)
 
+  const { phaseDurationMs, phaseStartedAtServerMs } = data
   useEffect(() => {
     // Only tick if we have a valid duration and phase start time
     if (
-      data.phaseDurationMs == null ||
-      !Number.isFinite(data.phaseDurationMs) ||
-      data.phaseDurationMs < 0 ||
-      data.phaseStartedAtServerMs == null ||
-      !Number.isFinite(data.phaseStartedAtServerMs) ||
+      phaseDurationMs == null ||
+      !Number.isFinite(phaseDurationMs) ||
+      phaseDurationMs < 0 ||
+      phaseStartedAtServerMs == null ||
+      !Number.isFinite(phaseStartedAtServerMs) ||
       prefersReducedMotion
     ) {
       setTickingSeconds(undefined)
@@ -128,7 +128,7 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
     // Calculate and update remaining seconds
     const updateCountdown = () => {
       const now = Date.now()
-      const endTime = data.phaseStartedAtServerMs + data.phaseDurationMs
+      const endTime = phaseStartedAtServerMs + phaseDurationMs
       const remainingMs = Math.max(0, endTime - now)
       const remainingSeconds = Math.round(remainingMs / 1000)
       setTickingSeconds(remainingSeconds)
@@ -141,7 +141,7 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
     const interval = setInterval(updateCountdown, 100)
 
     return () => clearInterval(interval)
-  }, [data.phaseDurationMs, data.phaseStartedAtServerMs, prefersReducedMotion])
+  }, [phaseDurationMs, phaseStartedAtServerMs, prefersReducedMotion])
 
   const countdown =
     tickingSeconds != null

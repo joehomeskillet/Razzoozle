@@ -173,7 +173,22 @@
     "allTokensDisabledError": "Au moins un mot doit être actif"
   },
   "editor": {
-    "testPlay": "Test"
+    "testPlay": "Test",
+    "offline": "Connexion interrompue. Vos modifications sont conservées.",
+    "saveInterrupted": "L’enregistrement a été interrompu. Vérifiez la version enregistrée après la reconnexion.",
+    "saveTimeout": "Confirmation de l’enregistrement en attente. Vous pouvez continuer à modifier le quiz.",
+    "loadError": "Impossible de charger le quiz.",
+    "saveFailed": "Impossible d’enregistrer le quiz.",
+    "invalidField": "Vérifiez la valeur de ce champ.",
+    "draftFound": "Brouillon local du {{date}}",
+    "restoreDraft": "Restaurer",
+    "conflictTitle": "Ce quiz a été modifié ailleurs",
+    "conflictDescription": "Rechargez la dernière version ou remplacez-la par vos modifications.",
+    "reload": "Recharger",
+    "overwrite": "Remplacer quand même",
+    "testDirty": "L’essai ouvre la version enregistrée. Enregistrez d’abord pour tester vos modifications.",
+    "templateDirty": "Le modèle utilise la version enregistrée. Enregistrez d’abord pour inclure vos modifications.",
+    "useSaved": "Utiliser la version enregistrée"
   },
   "sequencing": {
     "itemsLabel": "Éléments à trier",

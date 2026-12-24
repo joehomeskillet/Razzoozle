@@ -183,13 +183,10 @@ export const EVENTS = {
     UPDATE: "quizz:update",
     UPDATE_SUCCESS: "quizz:updateSuccess",
     DELETE: "quizz:delete",
-    // Correlated ack for DELETE. Payload `{ id }`. Success is not implied by
-    // the following manager:config refresh.
     DELETE_SUCCESS: "quizz:deleteSuccess",
     // Server-side copy: reads a quizz by id and saves it under a new id with a
     // "(Kopie)"-suffixed subject, then re-emits config so the list refreshes.
     DUPLICATE: "quizz:duplicate",
-    // Correlated ack for DUPLICATE. Payload `{ id, sourceId }`.
     DUPLICATE_SUCCESS: "quizz:duplicateSuccess",
     // Archive toggle: hides a quizz from the play list without deleting it.
     // Payload { id, archived }. Server flips the flag + re-emits config.
@@ -666,13 +663,11 @@ export const SOUND_SLOTS = [
   "flowerFertilizer",
   "flowerSunbeam",
   "flowerAcidRain",
-  // WP-33a: Finale fanfare for game completion.
-  "finaleFanfare",
 ] as const
 
 export type SoundSlot = (typeof SOUND_SLOTS)[number]
 
-export const SOUND_DEFAULTS: Record<SoundSlot, string> = {
+export const SOUND_DEFAULTS = {
   answersMusic: "/sounds/answersMusic.mp3",
   answersSound: "/sounds/answersSound.mp3",
   podiumThree: "/sounds/three.mp3",
@@ -689,8 +684,9 @@ export const SOUND_DEFAULTS: Record<SoundSlot, string> = {
   flowerFertilizer: "/sounds/flowerFertilizer.mp3",
   flowerSunbeam: "/sounds/flowerSunbeam.mp3",
   flowerAcidRain: "/sounds/flowerAcidRain.mp3",
+  // WP-33a: Bundled finale cue, outside the configurable theme slots.
   finaleFanfare: "/sounds/finaleFanfare.mp3",
-}
+} satisfies Record<SoundSlot | "finaleFanfare", string>
 
 // ---- Scoring / timing tuning (server imports these in a later phase) -------
 export const FIRST_CORRECT_BONUS = 100

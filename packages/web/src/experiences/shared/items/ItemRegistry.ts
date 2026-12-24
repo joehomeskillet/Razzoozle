@@ -22,7 +22,6 @@
 import type { ItemTypeId } from "@razzoozle/common/types/game/socket"
 
 import {
-  findItemDescriptor,
   inventoryKey,
   parseInventoryKey,
   type InventoryMap,
@@ -34,16 +33,10 @@ import {
  * materialises every known item so `count(id)` is a guaranteed O(1)
  * lookup even for items the player never receives in the future.
  */
-export const INITIAL_INVENTORY = (): ItemInventory => {
-  const inventory = {} as ItemInventory
-  for (const descriptor of [
-    findItemDescriptor("skip"),
-    findItemDescriptor("push-down"),
-  ]) {
-    if (descriptor) inventory[descriptor.id] = 0
-  }
-  return inventory
-}
+export const INITIAL_INVENTORY = (): ItemInventory => ({
+  skip: 0,
+  "push-down": 0,
+})
 
 /**
  * Grant the skeleton starting budget (1× skip + 1× push-down). Kept as

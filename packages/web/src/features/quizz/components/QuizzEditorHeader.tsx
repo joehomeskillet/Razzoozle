@@ -9,435 +9,434 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
+import Select from "@razzoozle/web/components/Select"
+import OverflowMenu from "@razzoozle/web/components/manager/OverflowMenu"
+import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import {
   createTemplate,
   updateTemplate,
   type TemplateMeta,
-  type TemplateWriteBody,
 } from "@razzoozle/web/lib/templatesApi"
-import { useNavigate } from "@tanstack/react-router"
+import { useBlocker, useNavigate } from "@tanstack/react-router"
 import clsx from "clsx"
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react"
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 import { useReducedMotion } from "motion/react"
-import { Play } from "lucide-react"
+import { ChevronDown, CopyPlus, LogOut, Play } from "lucide-react"
 
 const SUBJECT_INPUT_ID = "quizz-subject-input"
 const SUBJECT_ERROR_ID = "quizz-subject-error"
+const SAVE_TIMEOUT_MS = 15_000
 
-interface QuizzEditorHeaderProps {
+export interface QuizzEditorHeaderProps {
   templateMode?: {
     templateId: string
     meta: TemplateMeta
   }
+  onCreated?: (id: string) => void
+  onReload?: () => void
 }
 
-const QuizzEditorHeader = ({ templateMode }: QuizzEditorHeaderProps) => {
+export interface EditorFieldIssue {
+  questionId: string
+  path: PropertyKey[]
+  message: string
+}
+
+export const EditorFeedbackContext = createContext<{
+  setIssue: (issue: EditorFieldIssue | null) => void
+  clearDraft: (saved?: boolean) => void
+  draftVersion: string | null | undefined
+  draftOffered: boolean
+}>({ setIssue: () => {}, clearDraft: () => {}, draftVersion: undefined, draftOffered: false })
+
+interface SaveRequest {
+  kind: "create" | "update" | "template"
+  id: string | null
+  subject: string
+  snapshot: string
+  timer: number
+  proceed?: () => void
+}
+
+interface SavedQuiz {
+  id: string
+  updatedAt?: string
+}
+
+const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHeaderProps) => {
   const {
-    quizzId,
-    subject,
-    setSubject,
-    themeId,
-    setThemeId,
-    questions,
-    setCurrentIndex,
-    isDirty,
-    markSaved,
+    quizzId, updatedAt, subject, setSubject, themeId, setThemeId,
+    questions, setCurrentIndex, isDirty, createSnapshot, markSaved,
   } = useQuizzEditor()
-  const { themeTemplates } = useConfig()
-  const { socket } = useSocket()
+  const { setIssue, clearDraft, draftVersion, draftOffered } = useContext(EditorFeedbackContext)
+  const themeTemplates = useManagerStore((state) => state.config?.themeTemplates)
+  const role = useManagerStore((state) => state.role)
+  const { socket, isConnected } = useSocket()
   const navigate = useNavigate()
-  const { t } = useTranslation("quizz")
+  const { t, i18n } = useTranslation("quizz")
   const shouldReduceMotion = useReducedMotion()
-  const { role } = useManagerStore()
+  const blocker = useBlocker({
+    shouldBlockFn: ({ current, next }) => isDirty && current.pathname !== next.pathname,
+    enableBeforeUnload: isDirty,
+    withResolver: true,
+  })
 
-  const [isSaving, setIsSaving] = useState(false)
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "unconfirmed">("idle")
   const [subjectError, setSubjectError] = useState<string | null>(null)
-  // Open state of the "unsaved changes" confirm-on-leave dialog.
-  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false)
-  // When true, the next successful save should also navigate away (used by the
-  // "Speichern" branch of the leave dialog).
-  const leaveAfterSaveRef = useRef(false)
+  const [dialog, setDialog] = useState<"conflict" | "test" | "template" | null>(null)
+  const pending = useRef<SaveRequest | null>(null)
+  const latestSnapshot = useRef(createSnapshot)
+  const savedSubject = useRef(subject)
 
-  const handleChangeSubject = (e: ChangeEvent<HTMLInputElement>) => {
-    setSubject(e.target.value)
+  useLayoutEffect(() => {
+    latestSnapshot.current = createSnapshot
+  }, [createSnapshot])
 
-    if (subjectError) {
-      setSubjectError(null)
-    }
-  }
+  const clearPending = useCallback(() => {
+    if (pending.current) window.clearTimeout(pending.current.timer)
+    pending.current = null
+  }, [])
 
-  const handleSave = useCallback(() => {
-    if (isSaving) {
-      return
-    }
+  useEffect(() => clearPending, [clearPending])
 
-    setSubjectError(null)
-
-    // Trim unfilled answer slots (editor defaults to four) before validation AND
-    // before emit so a 2–3 answer question doesn't trip errors:quizz.answerEmpty
-    // here or on the server's re-validation.
-    const trimmedQuestions = questions.map(dropEmptyAnswers)
-    const result = quizzValidator.safeParse({
-      subject,
-      questions: trimmedQuestions,
-    })
-
-    if (!result.success) {
-      const firstIssue = result.error.issues[0]
-      const { path } = firstIssue
-
-      if (path[0] === "subject") {
-        setSubjectError(firstIssue.message)
-        document.getElementById(SUBJECT_INPUT_ID)?.focus()
-      } else if (path[0] === "questions" && typeof path[1] === "number") {
-        // Jump to the first question that failed so its field is visible.
-        setCurrentIndex(path[1])
-      }
-
-      toast.error(t(firstIssue.message))
-
-      // Validation failed: cancel any pending leave-after-save intent so the
-      // user stays in the editor to fix the error.
-      leaveAfterSaveRef.current = false
-
-      return
-    }
-
-    setIsSaving(true)
-
-    // Template mode: use REST API instead of socket
-    if (templateMode) {
-      const body: TemplateWriteBody = {
-        name: templateMode.meta.name,
-        category: templateMode.meta.category,
-        description: templateMode.meta.description,
-        tags: templateMode.meta.tags,
-        questions: trimmedQuestions,
-      }
-
-      updateTemplate(templateMode.templateId, body)
-        .then(() => {
-          markSaved()
-          toast.success(t("manager:templates.saved"))
-          const shouldLeave = leaveAfterSaveRef.current
-          leaveAfterSaveRef.current = false
-          if (shouldLeave) {
-            navigate({ to: "/manager/config" })
-          }
-        })
-        .catch((error) => {
-          const message = error instanceof Error ? error.message : t("manager:templates.saveError")
-          toast.error(message)
-          leaveAfterSaveRef.current = false
-        })
-        .finally(() => {
-          setIsSaving(false)
-        })
-      return
-    }
-
-    // Normal socket mode
-    const themeFields = themeId ? { themeId } : {}
-
-    if (quizzId) {
-      socket.emit(EVENTS.QUIZZ.UPDATE, {
-        id: quizzId,
-        subject,
-        questions: trimmedQuestions,
-        ...themeFields,
-      })
+  const failSave = (message: string) => {
+    clearPending()
+    setSaveStatus("idle")
+    blocker.reset?.()
+    if (message === "errors:quizz.conflict") {
+      setDialog("conflict")
     } else {
-      socket.emit(EVENTS.QUIZZ.SAVE, {
-        subject,
-        questions: trimmedQuestions,
-        ...themeFields,
-      })
+      toast.error(t(i18n.exists(message) ? message : "quizz:editor.saveFailed"))
     }
-  }, [isSaving, subject, questions, themeId, quizzId, socket, setCurrentIndex, t, templateMode, markSaved, navigate])
+  }
 
-  // Navigate to the manager target unless a save-then-leave is already pending.
-  const handleExit = () => {
-    if (isDirty) {
-      setLeaveDialogOpen(true)
+  const completeSave = (request: SaveRequest, data?: SavedQuiz) => {
+    if (pending.current !== request) return
+    const unchangedSinceSend = request.snapshot === latestSnapshot.current()
+    clearPending()
+    setSaveStatus("idle")
+    clearDraft(true)
+    savedSubject.current = request.subject
+    markSaved({ ...data, snapshot: request.snapshot })
+    toast.success(t({
+      template: "manager:templates.saved",
+      create: "quizz:quizzSaved",
+      update: "quizz:quizzUpdated",
+    }[request.kind]))
+
+    if (request.proceed && unchangedSinceSend) {
+      request.proceed()
+    } else {
+      blocker.reset?.()
+      if (request.kind === "create" && data) onCreated?.(data.id)
+    }
+  }
+
+  const handleSave = (proceed?: () => void, overwrite = false) => {
+    if (!isConnected || pending.current || draftOffered) return
+
+    setDialog(null)
+    setSubjectError(null)
+    setIssue(null)
+
+    const trimmedQuestions = questions.map(dropEmptyAnswers)
+    const result = quizzValidator.safeParse({ subject, questions: trimmedQuestions, themeId })
+    if (!result.success) {
+      blocker.reset?.()
+      const { path, message } = result.error.issues[0]
+      const translated = t(i18n.exists(message) ? message : "quizz:editor.invalidField")
+      if (path[0] === "subject") {
+        setSubjectError(translated)
+      } else if (path[0] === "questions" && typeof path[1] === "number") {
+        const index = path[1]
+        const question = questions[index]
+        const fieldPath = path.slice(2)
+        if (!fieldPath.length) {
+          const field = ({
+            "errors:quizz.sliderMissing": question.min == null ? "min" : question.max == null ? "max" : "correct",
+            "errors:quizz.sliderRange": "max",
+            "errors:quizz.sliderCorrect": "correct",
+            "errors:quizz.tooFewAnswers": "answers",
+            "errors:quizz.noSolution": "solutions",
+          } as Record<string, string>)[message] ?? "question"
+          fieldPath.push(field)
+        }
+        if (fieldPath[0] === "answers" && fieldPath.length === 1) {
+          const empty = question.answers?.findIndex((answer) => !answer.trim()) ?? -1
+          if (empty >= 0) fieldPath.push(empty)
+        }
+        setCurrentIndex(index)
+        setIssue({ questionId: question.id, path: fieldPath, message: translated })
+      }
+      toast.error(translated)
       return
     }
 
-    navigate({ to: "/manager" })
-  }
-
-  // "Speichern" branch of the leave dialog: save, then leave once the
-  // save-success event re-baselines and fires the navigate below.
-  const handleSaveAndLeave = () => {
-    setLeaveDialogOpen(false)
-    leaveAfterSaveRef.current = true
-    handleSave()
-  }
-
-  // "Verwerfen" branch: drop unsaved changes and leave immediately.
-  const handleDiscardAndLeave = () => {
-    setLeaveDialogOpen(false)
-    leaveAfterSaveRef.current = false
-    navigate({ to: "/manager" })
-  }
-
-  const onSaveSettled = useCallback(() => {
-    markSaved()
-
-    // Clear the leave-after-save intent now that the save has landed. The
-    // navigate (if any) reads leaveAfterSaveRef BEFORE this resets it.
-    leaveAfterSaveRef.current = false
-  }, [markSaved])
-
-  useEvent(EVENTS.QUIZZ.SAVE_SUCCESS, () => {
-    if (templateMode) return
-    setIsSaving(false)
-    // Read the leave intent before onSaveSettled() clears it: only the Save
-    // button / leave-dialog set it, so Ctrl+S saves and STAYS in the editor.
-    const shouldLeave = leaveAfterSaveRef.current
-    onSaveSettled()
-    toast.success(t("quizz:quizzSaved"))
-    if (shouldLeave) {
-      navigate({ to: "/manager/config" })
+    const request: SaveRequest = {
+      kind: templateMode ? "template" : quizzId ? "update" : "create",
+      id: quizzId,
+      subject,
+      snapshot: createSnapshot(),
+      proceed,
+      timer: window.setTimeout(() => {
+        // Socket replies have no request ID. Keep the sent snapshot until its result arrives.
+        request.proceed = undefined
+        blocker.reset?.()
+        setSaveStatus("unconfirmed")
+      }, SAVE_TIMEOUT_MS),
     }
-  })
+    pending.current = request
+    setSaveStatus("saving")
 
-  useEvent(EVENTS.QUIZZ.UPDATE_SUCCESS, (_data) => {
-    if (templateMode) return
-    setIsSaving(false)
-    const shouldLeave = leaveAfterSaveRef.current
-    onSaveSettled()
-    toast.success(t("quizz:quizzUpdated"))
-    if (shouldLeave) {
-      navigate({ to: "/manager/config" })
+    if (templateMode) {
+      const { category, description, tags } = templateMode.meta
+      updateTemplate(templateMode.templateId, {
+        name: subject, category, description, tags, questions: trimmedQuestions,
+      })
+        .then(() => completeSave(request))
+        .catch(() => {
+          if (pending.current === request) failSave("manager:templates.saveError")
+        })
+      return
     }
-  })
 
+    const payload = { subject, questions: trimmedQuestions, ...(themeId ? { themeId } : {}) }
+    const expectedUpdatedAt = draftVersion === undefined ? updatedAt : draftVersion
+    if (quizzId) {
+      const update = {
+        ...payload,
+        id: quizzId,
+        ...(!overwrite && expectedUpdatedAt ? { expectedUpdatedAt } : {}),
+      }
+      socket.emit(EVENTS.QUIZZ.UPDATE, update)
+    } else {
+      socket.emit(EVENTS.QUIZZ.SAVE, payload)
+    }
+  }
+
+  useEvent(EVENTS.QUIZZ.SAVE_SUCCESS, (data: SavedQuiz) => {
+    const request = pending.current
+    if (request?.kind === "create") completeSave(request, data)
+  })
+  useEvent(EVENTS.QUIZZ.UPDATE_SUCCESS, (data: SavedQuiz) => {
+    const request = pending.current
+    if (request?.kind === "update" && data.id === request.id) completeSave(request, data)
+  })
   useEvent(EVENTS.QUIZZ.ERROR, (message) => {
-    if (templateMode) return
-    setIsSaving(false)
-    leaveAfterSaveRef.current = false
-    toast.error(t(message))
+    if (pending.current && pending.current.kind !== "template") failSave(message)
   })
 
-  // Ctrl/Cmd+S saves WITHOUT leaving the editor (it never sets
-  // leaveAfterSaveRef, so the success handler skips the navigate) and
-  // suppresses the browser's own "save page" dialog.
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
-        e.preventDefault()
-        handleSave()
+    if (!isConnected && pending.current && pending.current.kind !== "template") {
+      failSave("quizz:editor.saveInterrupted")
+    }
+  })
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault()
+        if (!dialog && blocker.status === "idle") handleSave()
       }
     }
-
     window.addEventListener("keydown", onKeyDown)
-
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [handleSave])
+  })
 
-  // Warn on hard navigation / tab close while there are unsaved changes.
   useEffect(() => {
-    if (!isDirty) {
-      return
-    }
+    if (subjectError) document.getElementById(SUBJECT_INPUT_ID)?.focus()
+  }, [subjectError])
 
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      // Legacy compatibility — some browsers require returnValue to be set.
-      e.returnValue = ""
-    }
+  const handleExit = () => {
+    void navigate({ to: "/manager/config/$tab", params: { tab: "quiz" } })
+  }
 
-    window.addEventListener("beforeunload", onBeforeUnload)
-
-    return () => window.removeEventListener("beforeunload", onBeforeUnload)
-  }, [isDirty])
+  const openTestPlay = () => {
+    if (quizzId) window.open(`/quizz/${encodeURIComponent(quizzId)}/solo`, "_blank", "noopener,noreferrer")
+  }
 
   const handleTestPlay = () => {
-    if (quizzId) {
-      window.open(`/quizz/${quizzId}/solo`, "_blank", "noopener,noreferrer")
-    }
+    if (isDirty) setDialog("test")
+    else openTestPlay()
   }
 
-  const handleSaveAsTemplate = async () => {
+  const saveAsTemplate = async () => {
     if (!quizzId) return
-
     try {
       await createTemplate({
-        name: subject,
-        category: "custom",
-        description: "",
-        tags: [],
-        questions: [],
-        fromQuizId: quizzId,
+        name: savedSubject.current, category: "custom", description: "", tags: [],
+        questions: [], fromQuizId: quizzId,
       })
       toast.success(t("manager:templates.saved"))
-    } catch (error) {
-      const message = error instanceof Error ? error.message : t("manager:templates.saveError")
-      toast.error(message)
+    } catch {
+      toast.error(t("manager:templates.saveError"))
     }
   }
 
+  const saveDisabled = !isConnected || saveStatus !== "idle" || draftOffered
+  const isSaving = saveStatus === "saving"
+  const actions: ListRowAction[] = []
+  if (!templateMode && quizzId) {
+    actions.push({ key: "editor-test-play", icon: Play, label: t("quizz:editor.testPlay"), onClick: handleTestPlay })
+    if (role === "admin") actions.push({
+      key: "editor-save-template-btn",
+      icon: CopyPlus,
+      label: t("manager:templates.saveAsTemplate"),
+      onClick: () => isDirty ? setDialog("template") : void saveAsTemplate(),
+      disabled: saveDisabled,
+    })
+  }
+  actions.push({ key: "editor-exit", icon: LogOut, label: t("common:exit"), onClick: handleExit })
+  const leaveOpen = blocker.status === "blocked" && !pending.current?.proceed
+
   return (
-    <header className="z-20 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-gray-200 bg-gradient-to-r from-[var(--accent-tint)] to-white px-4 py-3 shadow-sm sm:px-6">
+    <header className="z-20 flex shrink-0 flex-wrap items-start gap-2 border-b border-[var(--line)] bg-[var(--surface-2)] px-2 py-2 sm:gap-4 sm:px-4">
       <div className="flex min-w-0 flex-1 flex-col">
         <Input
           id={SUBJECT_INPUT_ID}
           variant="sm"
           className="min-h-11 w-full max-w-xs"
           value={subject}
-          onChange={handleChangeSubject}
+          onChange={(event) => {
+            setSubject(event.target.value)
+            setSubjectError(null)
+          }}
           placeholder={t("quizz:titleQuizzPlaceholder")}
           aria-label={t("quizz:subjectInputLabel")}
           aria-invalid={subjectError ? true : undefined}
-          aria-errormessage={subjectError ? SUBJECT_ERROR_ID : undefined}
+          aria-describedby={subjectError ? SUBJECT_ERROR_ID : undefined}
         />
         {subjectError && (
-          <span
-            id={SUBJECT_ERROR_ID}
-            className="mt-0.5 text-xs font-semibold text-red-500"
-          >
-            {t(subjectError)}
+          <span id={SUBJECT_ERROR_ID} className="text-xs font-semibold text-state-wrong">
+            {subjectError}
           </span>
         )}
 
-        <label className="mt-1 flex items-center gap-2 text-xs font-medium text-gray-600">
-          {t("quizz:themePicker.label")}
-          <select
-            value={themeId}
-            onChange={(e) => setThemeId(e.target.value)}
-            className="min-h-9 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-          >
-            <option value="">{t("quizz:themePicker.global")}</option>
-            {(themeTemplates ?? []).map((tpl) => (
-              <option key={tpl.id} value={tpl.id}>
-                {tpl.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!templateMode && (
+          <label className="mt-1 flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--ink-muted)] sm:flex-row sm:items-center">
+            {t("quizz:themePicker.label")}
+            <span className="relative w-full min-w-0 max-w-xs sm:w-auto">
+              <Select
+                value={themeId}
+                onChange={(event) => setThemeId(event.target.value)}
+                className="w-full max-w-full appearance-none truncate rounded-lg pl-2 pr-9 text-sm sm:w-full"
+              >
+                <option value="">{t("quizz:themePicker.global")}</option>
+                {(themeTemplates ?? []).map((theme) => (
+                  <option key={theme.id} value={theme.id}>{theme.name}</option>
+                ))}
+                {themeId && !themeTemplates?.some((theme) => theme.id === themeId) && (
+                  <option value={themeId}>{themeId}</option>
+                )}
+              </Select>
+              <ChevronDown aria-hidden className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2" />
+            </span>
+          </label>
+        )}
       </div>
 
-      <div className="flex shrink-0 gap-2">
-        {quizzId && (
-          <Button
-            size="sm"
-            className="focus-visible:outline-primary min-h-11 bg-gray-100 px-4 font-semibold text-gray-700 hover:bg-gray-200"
-            onClick={handleTestPlay}
-            title={t("quizz:editor.testPlay", {
-              defaultValue: "Probe spielen",
-            })}
-            aria-label={t("quizz:editor.testPlay", {
-              defaultValue: "Probe spielen",
-            })}
-          >
-            <Play className="size-5" />
-            {t("quizz:editor.testPlay", {
-              defaultValue: "Probe spielen",
-            })}
-          </Button>
-        )}
-        {!templateMode && quizzId && role === "admin" && (
-          <Button
-            size="sm"
-            className="focus-visible:outline-primary min-h-11 bg-gray-100 px-4 font-semibold text-gray-700 hover:bg-gray-200"
-            onClick={handleSaveAsTemplate}
-            data-testid="editor-save-template-btn"
-          >
-            {t("manager:templates.saveAsTemplate")}
-          </Button>
-        )}
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <div className="lg:hidden">
+          <OverflowMenu actions={actions} />
+        </div>
+        <div className="hidden gap-2 lg:flex">
+          {actions.map(({ key, label, onClick, disabled }) => (
+            <Button key={key} size="sm" variant="secondary" className="min-h-11" data-testid={key} onClick={onClick} disabled={disabled}>
+              {label}
+            </Button>
+          ))}
+        </div>
         <Button
           size="sm"
-          className="focus-visible:outline-primary min-h-11 bg-gray-100 px-4 font-semibold text-gray-700 hover:bg-gray-200"
-          onClick={handleExit}
-        >
-          {t("common:exit")}
-        </Button>
-        <Button
-          size="sm"
-          className="relative min-h-11 px-4"
-          onClick={() => {
-            // Explicit Save button preserves save-and-close: set the leave
-            // intent so the success handler navigates to /manager/config.
-            leaveAfterSaveRef.current = true
-            handleSave()
-          }}
-          disabled={isSaving}
+          className="relative min-h-11 min-w-11"
+          onClick={() => handleSave()}
+          disabled={saveDisabled}
           aria-busy={isSaving}
         >
-          {isSaving && <Loader className="size-5 text-white" />}
+          {isSaving && <Loader className="size-4" />}
           {t("common:save")}
           {isDirty && (
             <span
               role="status"
-              aria-label={t("manager:editor.unsavedChanges", {
-                defaultValue: "Ungespeicherte Änderungen",
-              })}
-              title={t("manager:editor.unsavedChanges", {
-                defaultValue: "Ungespeicherte Änderungen",
-              })}
-              className={clsx(
-                "absolute -top-1 -right-1 size-3 rounded-full bg-amber-400 ring-2 ring-white",
-                !shouldReduceMotion && "animate-pulse",
-              )}
+              aria-label={t("manager:editor.unsavedChanges")}
+              title={t("manager:editor.unsavedChanges")}
+              className={clsx("absolute -top-1 -right-1 size-3 rounded-full bg-status-pending-text", !shouldReduceMotion && "animate-pulse")}
             />
           )}
         </Button>
       </div>
 
+      {saveStatus === "unconfirmed" && (
+        <p role="status" className="basis-full rounded-lg bg-status-pending-bg px-2 py-1 text-xs text-status-pending-text">
+          {t("quizz:editor.saveTimeout")}
+        </p>
+      )}
+
       <RadixAlertDialog.Root
-        open={leaveDialogOpen}
-        onOpenChange={setLeaveDialogOpen}
+        open={leaveOpen || dialog !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            blocker.reset?.()
+            setDialog(null)
+          }
+        }}
       >
         <RadixAlertDialog.Portal>
-          <RadixAlertDialog.Overlay
-            className={clsx(
-              "fixed inset-0 z-50 bg-black/40",
-              !shouldReduceMotion && "data-[state=open]:animate-fade-in",
-            )}
-          />
-
-          <RadixAlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-xl bg-white p-6 shadow-xl">
-            <RadixAlertDialog.Title className="text-lg font-semibold text-gray-900">
-              {t("manager:editor.leaveTitle", {
-                defaultValue: "Ungespeicherte Änderungen",
-              })}
+          <RadixAlertDialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
+          <RadixAlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-[var(--surface)] p-5 shadow-xl">
+            <RadixAlertDialog.Title className="text-lg font-semibold text-[var(--ink)]">
+              {t(dialog === "conflict" ? "quizz:editor.conflictTitle" : "manager:editor.leaveTitle")}
             </RadixAlertDialog.Title>
-
-            <RadixAlertDialog.Description className="mt-2 text-gray-500">
-              {t("manager:editor.leaveDescription", {
-                defaultValue:
-                  "Du hast Änderungen, die noch nicht gespeichert wurden. Möchtest du sie speichern, bevor du das Quiz verlässt?",
-              })}
+            <RadixAlertDialog.Description className="mt-2 text-[var(--ink-muted)]">
+              {t(dialog === "conflict" ? "quizz:editor.conflictDescription" :
+                dialog === "test" ? "quizz:editor.testDirty" :
+                dialog === "template" ? "quizz:editor.templateDirty" : "manager:editor.leaveDescription")}
             </RadixAlertDialog.Description>
 
             <div className="mt-6 flex flex-wrap justify-end gap-2">
               <RadixAlertDialog.Cancel asChild>
-                <Button variant="secondary" className="min-h-11">
-                  {t("common:cancel")}
-                </Button>
+                <Button variant="secondary">{t("common:cancel")}</Button>
               </RadixAlertDialog.Cancel>
-
-              <Button
-                variant="danger"
-                className="min-h-11"
-                onClick={handleDiscardAndLeave}
-              >
-                {t("manager:editor.discard", { defaultValue: "Verwerfen" })}
-              </Button>
-
-              <Button
-                variant="primary"
-                className="min-h-11"
-                onClick={handleSaveAndLeave}
-              >
-                {t("common:save")}
-              </Button>
+              {dialog === "conflict" ? (
+                <>
+                  <Button variant="secondary" disabled={saveDisabled} onClick={() => {
+                    clearDraft()
+                    onReload?.()
+                  }}>
+                    {t("quizz:editor.reload")}
+                  </Button>
+                  <Button disabled={saveDisabled} onClick={() => handleSave(undefined, true)}>
+                    {t("quizz:editor.overwrite")}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {leaveOpen && (
+                    <Button variant="danger" onClick={() => {
+                      clearDraft()
+                      blocker.proceed?.()
+                    }}>
+                      {t("manager:editor.discard")}
+                    </Button>
+                  )}
+                  {(dialog === "test" || dialog === "template") && (
+                    <Button variant="secondary" onClick={() => {
+                      if (dialog === "test") openTestPlay()
+                      else void saveAsTemplate()
+                      setDialog(null)
+                    }}>
+                      {t("quizz:editor.useSaved")}
+                    </Button>
+                  )}
+                  <Button disabled={saveDisabled} onClick={() => handleSave(leaveOpen ? blocker.proceed : undefined)}>
+                    {t("common:save")}
+                  </Button>
+                </>
+              )}
             </div>
           </RadixAlertDialog.Content>
         </RadixAlertDialog.Portal>
