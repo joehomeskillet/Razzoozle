@@ -176,9 +176,7 @@ export const useQuizzManager = () => {
       [
         {
           send: () => socket.emit(EVENTS.QUIZZ.SAVE, imported),
-          // Names only the new id, which this side does not know yet.
           replies: { [EVENTS.QUIZZ.SAVE_SUCCESS]: () => true },
-          anonymous: true,
         },
       ],
       notify("manager:quizz.imported"),

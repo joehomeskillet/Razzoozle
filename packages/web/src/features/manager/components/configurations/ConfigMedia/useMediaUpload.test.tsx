@@ -42,6 +42,36 @@ it("sends only formats the server accepts", async () => {
   expect(media().uploading).toBe(false)
 })
 
+it("stops reading a file whose upload has already failed", async () => {
+  const readers: { onload: () => void; onerror: () => void; abort: () => void }[] = []
+  const media = await mountHook(useUpload)
+  vi.stubGlobal("FileReader", class {
+    result = "data:image/png;base64,"
+    onload = () => undefined
+    onerror = () => undefined
+    abort = vi.fn()
+    constructor() {
+      readers.push(this)
+    }
+    readAsDataURL() {}
+  })
+  await act(async () => media().enqueueFiles([png("old.png")]))
+  await setConnected(false)
+  await setConnected(true)
+  await act(async () => media().enqueueFiles([png("new.png")]))
+  expect(readers[0].abort).toHaveBeenCalled()
+
+  // The old read ends while the new file is under way.
+  await act(async () => readers[0].onload())
+  await act(async () => readers[0].onerror())
+  expect(sent(EVENTS.MEDIA.UPLOAD)).toEqual([])
+  expect(media().uploading).toBe(true)
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.interrupted")
+
+  await act(async () => readers[1].onload())
+  expect(sent(EVENTS.MEDIA.UPLOAD)).toEqual([expect.objectContaining({ filename: "new.png" })])
+})
+
 it("releases the upload button when the connection drops", async () => {
   const media = await mountHook(useUpload)
   await upload(media, png("a.png"), png("b.png"))

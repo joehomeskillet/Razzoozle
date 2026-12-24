@@ -29,11 +29,8 @@ import { useBlocker } from "@tanstack/react-router"
 import { type ChangeEvent, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
-import { useAckQueue } from "../useAckQueue"
+import { sendFile, UPLOAD_TIMEOUT_MS, useAckQueue } from "../useAckQueue"
 import { MAX_UPLOAD_BYTES } from "./constants"
-
-// Matches the media upload: reading and sending 8 MB outlasts a normal reply.
-const UPLOAD_TIMEOUT_MS = 60_000
 
 export const useConfigTheme = () => {
   const { socket } = useSocket()
@@ -43,7 +40,7 @@ export const useConfigTheme = () => {
   // The draft as last saved. Same key order as `draft`, so JSON compares them.
   const [savedDraft, setSavedDraft] = useState(draft)
   const isDirty = JSON.stringify(draft) !== JSON.stringify(savedDraft)
-  const { enqueue, reject } = useAckQueue(
+  const { enqueue } = useAckQueue(
     EVENTS.MANAGER.THEME_ERROR,
     (message) => toast.error(t(message)),
   )
@@ -198,31 +195,16 @@ export const useConfigTheme = () => {
     setSlotError(slot, null)
     setPendingSlot(slot)
 
-    const send = () => {
-      const reader = new FileReader()
-      reader.onload = () => {
-        // The queue has already failed this upload if the connection is gone.
-        if (!socket.connected) return
-        socket.emit(EVENTS.MANAGER.UPLOAD_BACKGROUND, {
-          slot,
-          dataUrl: reader.result as string,
-        })
-      }
-      reader.onerror = () => {
-        reject("errors:theme.uploadFailed")
-      }
-      reader.readAsDataURL(file)
-    }
-
     enqueue(
       [
         {
-          send,
+          send: sendFile(file, "errors:theme.uploadFailed", (dataUrl) =>
+            socket.emit(EVENTS.MANAGER.UPLOAD_BACKGROUND, { slot, dataUrl }),
+          ),
           replies: {
             [EVENTS.MANAGER.BACKGROUND_UPLOADED]: (uploaded) =>
               uploaded.slot === slot,
           },
-          anonymous: true,
           timeoutMs: UPLOAD_TIMEOUT_MS,
         },
       ],
@@ -262,7 +244,6 @@ export const useConfigTheme = () => {
         {
           send: () => socket.emit(EVENTS.MANAGER.SET_THEME, draft),
           replies: { [EVENTS.MANAGER.SET_THEME_SUCCESS]: () => true },
-          anonymous: true,
         },
       ],
       ({ error }) => {
@@ -283,7 +264,6 @@ export const useConfigTheme = () => {
         {
           send: () => socket.emit(EVENTS.THEME_TEMPLATE.SAVE, template),
           replies: { [EVENTS.THEME_TEMPLATE.SAVE_SUCCESS]: () => true },
-          anonymous: true,
         },
       ],
       ({ error }) => {

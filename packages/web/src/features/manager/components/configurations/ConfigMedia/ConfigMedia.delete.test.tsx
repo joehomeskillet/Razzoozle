@@ -64,6 +64,7 @@ const media = (id: string) => ({
 })
 const [own, shared] = [media("own"), media("shared")]
 const remove = (id: string) => act(async () => ui.cards[id]())
+const showOwn = () => act(async () => ui.filters["manager:media.scope.own"]())
 const showGlobal = () => act(async () => ui.filters["manager:media.scope.global"]())
 
 beforeEach(async () => {
@@ -103,6 +104,25 @@ it("sends a delete only after the running filter change is answered", async () =
   await reply(EVENTS.MEDIA.DATA, [shared])
   expect(sent(EVENTS.MEDIA.DELETE)).toHaveLength(1)
   expect(toast.success).not.toHaveBeenCalled()
+})
+
+it("shows only the list of the filter that is still selected", async () => {
+  const foreign = media("foreign")
+  await showOwn()
+  await showGlobal()
+  await showOwn()
+  await showGlobal()
+  // The first click is under way. The others share one request.
+  expect(sent(EVENTS.MEDIA.LIST)).toEqual([{ scope: "all" }, { scope: "own" }])
+
+  ui.cards = {}
+  await reply(EVENTS.MEDIA.DATA, [own])
+  expect(Object.keys(ui.cards)).not.toEqual(["own"])
+  expect(sent(EVENTS.MEDIA.LIST).slice(2)).toEqual([{ scope: "global" }])
+  ui.cards = {}
+  await reply(EVENTS.MEDIA.DATA, [foreign])
+  expect(Object.keys(ui.cards)).toEqual(["foreign"])
+  expect(sent(EVENTS.MEDIA.LIST)).toHaveLength(3)
 })
 
 it("fails a missing item once its list has arrived", async () => {

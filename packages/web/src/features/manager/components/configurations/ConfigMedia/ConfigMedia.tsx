@@ -27,7 +27,7 @@ import {
   X,
 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -63,22 +63,39 @@ const ConfigMedia = () => {
     toast.error(t(message)),
   )
 
+  // The filter shown right now, for lists that are sent or answered later.
+  const latestScope = useRef(scope)
+  latestScope.current = scope
+  const listWaiting = useRef(false)
+
   const requestMedia = () => {
+    // A list that still waits asks for the latest filter once it is sent.
+    if (listWaiting.current) return
+    listWaiting.current = true
+    let sent = false
+    let requested = scope
     let list: MediaMeta[] = []
     queue.enqueue(
       [
         {
-          send: () => socket.emit(EVENTS.MEDIA.LIST, { scope }),
+          send: () => {
+            sent = true
+            listWaiting.current = false
+            requested = latestScope.current
+            socket.emit(EVENTS.MEDIA.LIST, { scope: requested })
+          },
           replies: {
             [EVENTS.MEDIA.DATA]: (data) => {
               list = data
               return true
             },
           },
-          anonymous: true,
         },
       ],
       ({ error }) => {
+        // Only a list that was never sent still counts as waiting here.
+        if (!sent) listWaiting.current = false
+        if (requested !== latestScope.current) return
         if (!error) setItems(list)
         // A lost connection has its own notice, and the list reloads after it.
         else if (socket.connected) toast.error(t(error))
@@ -127,7 +144,6 @@ const ConfigMedia = () => {
             [EVENTS.MEDIA.DATA]: (list) =>
               refusal ?? !list.some((item) => item.id === id),
           },
-          anonymous: true,
         }
       }),
       (summary) => {

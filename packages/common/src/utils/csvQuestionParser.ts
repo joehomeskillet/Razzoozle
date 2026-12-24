@@ -46,6 +46,7 @@ function parseRecords(source: string, delimiter: string) {
   let malformed = false
   let line = 1
   let recordLine = 1
+  let recordStart = 0
 
   const endCell = () => {
     cells.push(cell.trim())
@@ -53,9 +54,10 @@ function parseRecords(source: string, delimiter: string) {
     quoteClosed = false
   }
 
-  const endRecord = () => {
+  const endRecord = (end: number) => {
     endCell()
-    if (malformed || cells.some(Boolean)) {
+    // A row of empty cells is still a record. Only a blank line is none.
+    if (source.slice(recordStart, end).trim()) {
       records.push({ line: recordLine, cells, malformed })
     }
     cells = []
@@ -79,9 +81,10 @@ function parseRecords(source: string, delimiter: string) {
     } else if (char === delimiter) {
       endCell()
     } else if (char === "\n") {
-      endRecord()
+      endRecord(i)
       line += 1
       recordLine = line
+      recordStart = i + 1
     } else if (quoteClosed) {
       if (char.trim()) malformed = true
     } else if (char === '"' && cell.trim() === "") {
@@ -94,7 +97,7 @@ function parseRecords(source: string, delimiter: string) {
   }
 
   if (inQuotes) return { records, unclosedQuoteLine: recordLine }
-  endRecord()
+  endRecord(source.length)
 
   return { records, unclosedQuoteLine: null }
 }

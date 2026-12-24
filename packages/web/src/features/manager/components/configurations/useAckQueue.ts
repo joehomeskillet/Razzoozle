@@ -9,6 +9,8 @@ import type { TFunction } from "i18next"
 import { useEffect, useState } from "react"
 
 const ACK_TIMEOUT_MS = 8000
+/** Reading, sending and storing up to 8 MB outlasts a normal reply. */
+export const UPLOAD_TIMEOUT_MS = 60_000
 
 type ServerEvent = keyof ServerToClientEvents
 
@@ -24,8 +26,15 @@ type ErrorEvent =
 /** True confirms the request, a string fails it with that i18n key. */
 type Verdict = boolean | string
 
+interface Attempt {
+  /** Aborted as soon as the request is over, however it ended. */
+  signal: AbortSignal
+  /** Fails this request, and does nothing once it is over. */
+  fail: (error: string) => void
+}
+
 export interface AckRequest {
-  send: () => void
+  send: (attempt: Attempt) => void
   /**
    * Judges the server events that may answer this request. The error event
    * fails it unless it is listed here.
@@ -33,12 +42,12 @@ export interface AckRequest {
   replies: {
     [E in ServerEvent]?: (data: Parameters<ServerToClientEvents[E]>[0]) => Verdict
   }
-  /**
-   * The reply does not tell this request from another one of its kind. A reply
-   * that an earlier, timed-out request still waits for then confirms nothing.
-   */
-  anonymous?: boolean
   timeoutMs?: number
+  /**
+   * Hears how a timed-out request ended after all: null for a confirmation,
+   * else the error. "errors:connection.interrupted" means it stays unknown.
+   */
+  onLate?: (error: string | null) => void
 }
 
 export interface AckSummary {
@@ -54,22 +63,30 @@ interface EnqueueOptions {
 }
 
 interface Job extends AckRequest {
+  /** Shared by the requests of one enqueue() call. */
+  batch: AckSummary
+  over: AbortController
   settle: (error: string | null) => void
 }
 
-const judge = (job: Job | undefined, event: ServerEvent, data: unknown) =>
-  (job?.replies[event] as ((data: unknown) => Verdict) | undefined)?.(data) ??
+const judge = (job: Job, event: ServerEvent, data: unknown) =>
+  (job.replies[event] as ((data: unknown) => Verdict) | undefined)?.(data) ??
   false
 
 /**
- * Sends one request at a time and waits for its reply. The server's error
- * events name no request, so only the running request can be the failed one.
+ * Sends one request at a time and waits for its reply. The server's replies
+ * and errors name no request, so only one may be open per connection. After a
+ * timeout the next request therefore goes out on a new connection, where the
+ * late reply to the old one can no longer arrive.
  */
 const createAckQueue = (errorEvent: ErrorEvent) => {
   let socket: SocketContextValue["socket"] | undefined
-  let jobs: Job[] = []
-  // Timed out on this connection. Their replies may still arrive.
-  let overdue: Job[] = []
+  let reconnect: SocketContextValue["reconnect"] | undefined
+  let running: Job | undefined
+  let waiting: Job[] = []
+  // Timed out on this connection. Its reply may still arrive.
+  let overdue: Job | undefined
+  let renewing = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let errorClaimed = false
   const listening = new Set<ServerEvent>()
@@ -83,70 +100,117 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
     on?.(event, listener)
   }
 
+  const dropOverdue = () => {
+    const job = overdue
+    overdue = undefined
+    job?.onLate?.("errors:connection.interrupted")
+  }
+
+  const renewConnection = () => {
+    renewing = true
+    timer = setTimeout(() => {
+      renewing = false
+      failAll("errors:connection.offline")
+    }, ACK_TIMEOUT_MS)
+    reconnect?.()
+    dropOverdue()
+  }
+
   const startNext = () => {
-    clearTimeout(timer)
-    const job = jobs[0]
+    if (running || renewing) return
+    if (overdue && waiting.length > 0) {
+      renewConnection()
+      return
+    }
+    const job = waiting.shift()
     if (!job) return
+    running = job
     for (const event of Object.keys(job.replies) as ServerEvent[]) {
       listen(event, (data) => handleReply(event, data))
     }
     timer = setTimeout(() => {
-      overdue.push(job)
-      failAll("errors:connection.timeout")
+      overdue = job
+      const rest = waiting.filter(({ batch }) => batch === job.batch)
+      waiting = waiting.filter(({ batch }) => batch !== job.batch)
+      finish("errors:connection.timeout", rest)
     }, job.timeoutMs ?? ACK_TIMEOUT_MS)
-    job.send()
+    job.send({
+      signal: job.over.signal,
+      fail: (error) => {
+        if (running === job) finish(error)
+      },
+    })
   }
 
-  const finish = (error: string | null) => {
-    const job = jobs.shift()
+  /** Ends the running request, and `others` that wait, with one result. */
+  const finish = (error: string | null, others: Job[] = []) => {
+    clearTimeout(timer)
+    const ended = running ? [running, ...others] : others
+    running = undefined
+    for (const job of ended) {
+      job.over.abort()
+      job.settle(error)
+    }
     startNext()
-    job?.settle(error)
   }
 
   const failAll = (error: string) => {
-    const dropped = jobs
-    jobs = []
-    startNext()
-    for (const job of dropped) job.settle(error)
+    const others = waiting
+    waiting = []
+    finish(error, others)
   }
 
   const handleReply = (event: ServerEvent, data: unknown) => {
-    const running = jobs[0]
-    const late = overdue.find((job) => judge(job, event, data) !== false)
-    if (late) {
-      overdue = overdue.filter((job) => job !== late)
-      if (running?.anonymous) return
-    }
-    const verdict = judge(running, event, data)
-    if (verdict) finish(verdict === true ? null : verdict)
+    const job = running ?? overdue
+    // Without onLate nobody needs the reply, and the next request reconnects.
+    if (!job || (job === overdue && !job.onLate)) return
+    const verdict = judge(job, event, data)
+    if (verdict) conclude(job, verdict === true ? null : verdict)
   }
 
   const handleError = (error: unknown) => {
-    const running = jobs[0]
-    errorClaimed = running !== undefined
-    if (!running) return
-    const verdict = running.replies[errorEvent]
-      ? judge(running, errorEvent, error)
+    const job = running ?? (overdue?.onLate && overdue)
+    errorClaimed = job !== undefined
+    if (!job) return
+    const verdict = job.replies[errorEvent]
+      ? judge(job, errorEvent, error)
       : (error as string)
-    if (!verdict) return
-    // It may be the late refusal of a timed-out request. Then the running one
-    // is still to be answered.
-    if (running.anonymous && overdue.length > 0) overdue.push(running)
-    finish(verdict === true ? null : verdict)
+    if (verdict) conclude(job, verdict === true ? null : verdict)
+  }
+
+  const conclude = (job: Job, error: string | null) => {
+    if (job === running) {
+      finish(error)
+      return
+    }
+    overdue = undefined
+    job.onLate?.(error)
   }
 
   return {
     /** Listens for as long as the page lives, so a tab change loses no reply. */
-    attach: (connection: SocketContextValue["socket"]) => {
+    attach: (
+      connection: SocketContextValue["socket"],
+      renew: SocketContextValue["reconnect"],
+    ) => {
       if (socket) return
       socket = connection
+      reconnect = renew
       listen(errorEvent, handleError)
-      listen(EVENTS.MANAGER.UNAUTHORIZED, () =>
-        failAll("errors:class.unauthorized"),
-      )
+      listen(EVENTS.MANAGER.UNAUTHORIZED, () => {
+        overdue?.onLate?.("errors:class.unauthorized")
+        failAll("errors:class.unauthorized")
+      })
       connection.on("disconnect", () => {
-        overdue = []
+        if (renewing) return
+        dropOverdue()
         failAll("errors:connection.interrupted")
+      })
+      connection.on("connect", () => {
+        if (!renewing) return
+        renewing = false
+        clearTimeout(timer)
+        startNext()
       })
     },
     enqueue: (
@@ -154,26 +218,26 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
       onSettled: (summary: AckSummary) => void,
       { next = false }: EnqueueOptions = {},
     ) => {
-      const summary: AckSummary = { ok: 0, failed: 0, error: null }
+      const batch: AckSummary = { ok: 0, failed: 0, error: null }
       const settle = (error: string | null) => {
         if (error) {
-          summary.failed += 1
-          summary.error ??= error
+          batch.failed += 1
+          batch.error ??= error
         } else {
-          summary.ok += 1
+          batch.ok += 1
         }
-        if (summary.ok + summary.failed === requests.length) onSettled(summary)
+        if (batch.ok + batch.failed === requests.length) onSettled(batch)
       }
-      const added = requests.map((request) => ({ ...request, settle }))
-      const idle = jobs.length === 0
-      jobs.splice(next ? 1 : jobs.length, 0, ...added)
-      if (idle) startNext()
+      const added = requests.map((request) => ({
+        ...request,
+        batch,
+        over: new AbortController(),
+        settle,
+      }))
+      waiting = next ? [...added, ...waiting] : [...waiting, ...added]
+      startNext()
     },
-    /** Fails the running request. */
-    reject: (error: string) => {
-      if (jobs.length > 0) finish(error)
-    },
-    /** Whether the latest error event failed a request of this queue. */
+    /** Whether the latest error event was the answer to a request in here. */
     claimedError: () => errorClaimed,
   }
 }
@@ -194,12 +258,15 @@ export const useAckQueue = (
   errorEvent: ErrorEvent,
   onOtherError?: (message: string) => void,
 ) => {
-  const { socket } = useSocket()
+  const { socket, reconnect } = useSocket()
   const queue = queueFor(errorEvent)
   // Unsettled batches of this component.
   const [pending, setPending] = useState(0)
 
-  useEffect(() => queue.attach(socket), [queue, socket])
+  useEffect(
+    () => queue.attach(socket, reconnect),
+    [queue, socket, reconnect],
+  )
 
   // Bound after the queue's own listener, which has decided by then.
   useEvent(errorEvent, (message) => {
@@ -227,8 +294,28 @@ export const useAckQueue = (
     )
   }
 
-  return { busy: pending > 0, enqueue, reject: queue.reject }
+  return { busy: pending > 0, enqueue }
 }
+
+/**
+ * A `send` that reads the file first. The reader stops with its request, so a
+ * read that outlives a timeout or a disconnect neither uploads nor fails.
+ */
+export const sendFile =
+  (
+    file: File,
+    readError: string,
+    upload: (dataUrl: string) => void,
+  ): AckRequest["send"] =>
+  ({ signal, fail }) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (!signal.aborted) upload(reader.result as string)
+    }
+    reader.onerror = () => fail(readError)
+    signal.addEventListener("abort", () => reader.abort())
+    reader.readAsDataURL(file)
+  }
 
 export const describeBatch = (
   t: TFunction,

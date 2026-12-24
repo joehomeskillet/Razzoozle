@@ -1,8 +1,10 @@
-import { EVENTS } from "@razzoozle/common/constants"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import Button from "@razzoozle/web/components/Button"
 import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import {
+  revokeSession,
+  useSocket,
+} from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ConfigAI from "@razzoozle/web/features/manager/components/configurations/ConfigAI"
 import ConfigAchievements from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements"
@@ -371,7 +373,7 @@ interface ConsoleBodyProps {
 // count for the "Vorschläge" badge.
 const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
   const { logout, reset } = useManagerStore()
-  const { socket, reconnect } = useSocket()
+  const { reconnect } = useSocket()
   const navigate = useNavigate()
   const { t } = useTranslation()
   const { submissions, devMode, klassenEnabled } = useConfig()
@@ -387,7 +389,8 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
   const allowedTabs = tabs.filter((tab) => isTabAllowed(tab, gateOpts))
 
   const handleLogout = () => {
-    socket.emit(EVENTS.MANAGER.LOGOUT)
+    const { token } = useManagerStore.getState()
+    if (token) revokeSession(token)
     logout()
     reset()
     // The open connection stays signed in on the server. The new one carries

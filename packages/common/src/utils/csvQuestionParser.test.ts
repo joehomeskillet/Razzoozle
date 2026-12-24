@@ -98,6 +98,17 @@ Wie viel ist 2+2?,3,4,,,1,15,choice`
     ])
   })
 
+  it("reports a row of empty cells and skips only blank lines", () => {
+    const csv = 'question,answer1,answer2,correctIndex\nA?,Ja,Nein,0\n,,,\n  \n\nB?,Ja,Nein,1\n"",,,\n'
+    const res = parseQuestionCsv(csv)
+
+    expect(res.questions.map(({ line }) => line)).toEqual([2, 6])
+    expect(res.errors.map(({ line, code }) => [line, code])).toEqual([
+      [3, "emptyQuestion"],
+      [7, "emptyQuestion"],
+    ])
+  })
+
   it("rejects a row with text after a closing quote and keeps the others", () => {
     const csv = `question,answer1,answer2,correctIndex
 "Frage"x,Ja,Nein,0

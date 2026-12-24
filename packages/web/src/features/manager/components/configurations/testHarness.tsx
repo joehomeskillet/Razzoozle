@@ -22,7 +22,13 @@ const listen = (event: string, callback: (value: unknown) => void) => {
 }
 
 export const io = { emit: vi.fn(), on: listen, connected: true }
-export const reconnect = vi.fn()
+/** Drops the connection. The test brings it back with setConnected(true). */
+export const reconnect = vi.fn(() => {
+  io.connected = false
+  for (const handler of [...(handlers.get("disconnect") ?? [])]) {
+    handler("io client disconnect")
+  }
+})
 export const toast = { success: vi.fn(), error: vi.fn() }
 
 export const socketContext = {
@@ -78,6 +84,7 @@ export const mount = async (node: ReactNode) => {
   const container: DomElement = doc.createElement("div")
   root = createRoot(container as unknown as HTMLElement)
   await act(async () => root?.render(node))
+  return container
 }
 
 /** Mounts a hook and returns a getter for its latest result. */

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   FakeFileReader,
   mountHook,
+  reconnect,
   reply,
   resetHarness,
   sent,
@@ -141,7 +142,7 @@ describe("quiz actions wait for the server", () => {
     expect(toast.error).toHaveBeenCalledOnce()
   })
 
-  it("does not confirm an import with the late reply to a timed-out one", async () => {
+  it("retries a timed-out import on a new connection, where one reply confirms it", async () => {
     const quiz = (subject: string) =>
       new File(
         [`question,answer1,answer2,correctIndex\n${subject}?,Ja,Nein,0`],
@@ -155,32 +156,48 @@ describe("quiz actions wait for the server", () => {
     await act(async () => vi.advanceTimersByTime(8000))
     vi.useRealTimers()
     expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.timeout")
+    expect(reconnect).not.toHaveBeenCalled()
 
+    // The late reply to A comes before B and confirms nothing.
+    await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "a" })
     await importFile(manager, quiz("B"))
     await act(async () => manager().confirmImport())
+    expect(reconnect).toHaveBeenCalledOnce()
+    expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(1)
+
+    await setConnected(true)
     expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(2)
-    await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "a" })
     expect(toast.success).not.toHaveBeenCalled()
     await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "b" })
     expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.imported")
+    expect(toast.error).toHaveBeenCalledOnce()
   })
 
-  it("does not confirm an import after a timeout when only one reply arrives", async () => {
+  it("sends what waited behind a timed-out action on the new connection", async () => {
     const manager = await mountHook(useQuizzManager)
-    const file = () =>
-      new File(["question,answer1,answer2,correctIndex\nA?,Ja,Nein,0"], "A.csv", {
-        type: "text/csv",
-      })
-    for (const attempt of [1, 2]) {
-      await importFile(manager, file())
-      vi.useFakeTimers()
-      await act(async () => manager().confirmImport())
-      if (attempt === 2) await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "a" })
-      await act(async () => vi.advanceTimersByTime(8000))
-      vi.useRealTimers()
-    }
-    expect(toast.success).not.toHaveBeenCalled()
-    expect(toast.error).toHaveBeenCalledTimes(2)
+    vi.useFakeTimers()
+    await act(async () => manager().handleBulkDelete(["a", "b"]))
+    await act(async () => manager().handleArchived("x", true))
+    await act(async () => vi.advanceTimersByTime(8000))
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "manager:bulk.resultFailed=2 · errors:connection.timeout",
+    )
+    expect(sent(EVENTS.QUIZZ.SET_ARCHIVED)).toEqual([])
+
+    await setConnected(true)
+    expect(sent(EVENTS.QUIZZ.DELETE)).toEqual(["a"])
+    expect(sent(EVENTS.QUIZZ.SET_ARCHIVED)).toEqual([{ id: "x", archived: true }])
+  })
+
+  it("gives up when the new connection does not come", async () => {
+    const manager = await mountHook(useQuizzManager)
+    vi.useFakeTimers()
+    await act(async () => manager().handleExport("a"))
+    await act(async () => vi.advanceTimersByTime(8000))
+    await act(async () => manager().handleExport("b"))
+    await act(async () => vi.advanceTimersByTime(8000))
+    expect(sent(EVENTS.QUIZZ.GET)).toEqual(["a"])
+    expect(toast.error).toHaveBeenLastCalledWith("errors:connection.offline")
   })
 
   it("previews a CSV and saves it only after the confirmation", async () => {

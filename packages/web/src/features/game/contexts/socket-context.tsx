@@ -333,6 +333,24 @@ export const socketClient: TypedSocket = io("/", {
     : {}),
 })
 
+/**
+ * Revokes a session on the server. The server revokes the token a connection
+ * was opened with, so this uses a connection of its own: the main one may have
+ * dropped, and its next handshake carries no token any more. A lost connection
+ * is retried. The server closes this one after the revocation.
+ */
+export const revokeSession = (sessionToken: string) => {
+  const revoker: TypedSocket = io("/", {
+    path: socketPath,
+    forceNew: true,
+    reconnectionDelayMax: 5000,
+    auth: { clientId: uuid(), sessionToken } satisfies SocketAuthPayload,
+  })
+  revoker.on("connect", () => {
+    revoker.emit(EVENTS.MANAGER.LOGOUT)
+  })
+}
+
 // Number of consecutive failed connect/reconnect attempts before we surface the
 // "connection lost" notice. A single dropped frame on flaky wifi recovers within
 // one retry, so we wait for a few in a row to avoid flashing the banner on every
