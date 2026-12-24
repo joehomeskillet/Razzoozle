@@ -1,22 +1,11 @@
-import { EVENTS } from "@razzoozle/common/constants"
 import type { Player } from "@razzoozle/common/types/game"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import Room from "./Room"
 
-// Events to deliver to Room while it renders. The server renderer re-renders a
-// component that sets state during render, so this drives the real handlers
-// without a DOM. Each event is delivered once.
-const pendingEvents = vi.hoisted(() => new Map<string, unknown>())
-
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useEvent: (event: string, callback: (payload: unknown) => void) => {
-    if (!pendingEvents.has(event)) return
-    const payload = pendingEvents.get(event)
-    pendingEvents.delete(event)
-    callback(payload)
-  },
+  useEvent: () => {},
   useSocket: () => ({ socket: { emit: vi.fn() } }),
 }))
 
@@ -73,7 +62,6 @@ const renderRoom = () =>
 
 describe("Room lobby layout and waiting state (AG-02)", () => {
   beforeEach(() => {
-    pendingEvents.clear()
     useManagerStore.getState().reset()
   })
 
@@ -101,14 +89,12 @@ describe("Room lobby layout and waiting state (AG-02)", () => {
     expect(html).toContain("game:playersJoined3")
   })
 
-  it("returns to the waiting state on the projector when the total drops to 0", () => {
+  it("opens in the waiting state when the room emptied before it was shown", () => {
     useManagerStore.getState().setPlayers([makePlayer(1), makePlayer(2)])
-    // The projector never receives the host-only kick/remove events.
-    pendingEvents.set(EVENTS.GAME.TOTAL_PLAYERS, 0)
+    useManagerStore.getState().setTotalPlayers(0)
 
     const html = renderRoom()
 
-    expect(pendingEvents.size).toBe(0)
     expect(html).toContain("game:playersJoined0")
     expect(html).toContain(WAITING_TEXT_KEY)
     expect(html).not.toContain("roster-card-")

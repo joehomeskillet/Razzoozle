@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
+import deCommon from "../../locales/de/common.json" with { type: "json" }
 import deGame from "../../locales/de/game.json" with { type: "json" }
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
@@ -49,13 +50,16 @@ test.beforeAll(async () => {
           import { createElement } from "react"
           import { createRoot } from "react-dom/client"
           import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
+          import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
           import Answers from "@razzoozle/web/features/game/components/states/Answers"
           import Responses from "@razzoozle/web/features/game/components/states/Responses"
           import Room from "@razzoozle/web/features/game/components/states/Room"
+          import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
           import Wait from "@razzoozle/web/features/game/components/states/Wait"
           import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
           import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
           import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
+          import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
           import i18n from "@razzoozle/web/i18n"
 
           const noop = () => {}
@@ -72,20 +76,55 @@ test.beforeAll(async () => {
             SHOW_ROOM: Room,
             WAIT: Wait,
           }
-          window.renderStage = async ({ status, data, manager, players = [] }) => {
+          // Same props as pages/quizz/$id/solo.tsx, pages/display/play.tsx (beamer)
+          // and pages/party (host, player).
+          const stage = ({ status, data, manager, beamer }) => {
+            if (status === "SOLO") {
+              return createElement(
+                SoloShell,
+                {
+                  questionCurrent: 1,
+                  questionTotal: 6,
+                  playerName: "Lena",
+                  totalPoints: 0,
+                  phaseKey: 0,
+                  variant: "solo",
+                },
+                createElement(SoloAnswers, { quizzId: "quiz-1", question: data }),
+              )
+            }
+            const content = createElement(screens[status], { data })
+            if (beamer) {
+              return createElement(
+                "div",
+                { className: "display-kiosk cream-field relative h-dvh w-dvw overflow-hidden" },
+                createElement(
+                  "div",
+                  { className: "display-stage h-full w-full" },
+                  createElement(
+                    GameWrapper,
+                    { statusName: status, manager: true, managerKioskFullBleed: true, controls: false },
+                    content,
+                  ),
+                ),
+              )
+            }
+            return createElement(
+              GameWrapper,
+              { statusName: status, manager, onNext: noop, onBack: manager ? noop : undefined },
+              content,
+            )
+          }
+          window.renderStage = async (options) => {
+            const { status, players = [] } = options
             await i18n.changeLanguage("de")
             useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players })
             usePlayerStore.setState({ gameId: "game-1", player: { username: "Lena", points: 0 } })
             useQuestionStore.setState({
               questionStates: status === "SHOW_ROOM" || status === "WAIT" ? null : { current: 1, total: 6 },
             })
-            createRoot(document.getElementById("root")).render(
-              createElement(
-                GameWrapper,
-                { statusName: status, manager, onNext: noop, onBack: manager ? noop : undefined },
-                createElement(screens[status], { data }),
-              ),
-            )
+            useSoloStore.setState({ phase: "answering", lastResult: null })
+            createRoot(document.getElementById("root")).render(stage(options))
             await document.fonts.ready
           }
         `
@@ -107,9 +146,11 @@ test.beforeAll(async () => {
 })
 
 interface Stage {
-  status: "SELECT_ANSWER" | "SHOW_RESPONSES" | "SHOW_ROOM" | "WAIT"
+  status: "SELECT_ANSWER" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT"
   data: unknown
   manager?: boolean
+  /** Paired display: full bleed, without the presenter toolbar. */
+  beamer?: boolean
   players?: unknown[]
 }
 
@@ -194,43 +235,50 @@ const STAGE_VIEWPORTS = [
   { width: 1920, height: 1080 },
 ]
 const PHONE = { width: 375, height: 667 }
+const PLAYER_VIEWPORTS = [PHONE, { width: 390, height: 844 }, { width: 440, height: 956 }]
 
 for (const viewport of STAGE_VIEWPORTS) {
   const size = `${viewport.width}x${viewport.height}`
 
-  test(`reveal keeps all answer cards and vote counts visible at ${size}`, async ({ page }) => {
-    await openStage(page, viewport, {
-      status: "SHOW_RESPONSES",
-      manager: true,
-      data: {
-        question:
-          "Welcher der folgenden Planeten unseres Sonnensystems hat die meisten bekannten Monde und zugleich ein gut sichtbares Ringsystem?",
-        answers: ["Merkur", "Saturn", "Mars", "Venus"],
-        responses: { 0: 2, 1: 21, 2: 1, 3: 1 },
-        solutions: [1],
-        type: "choice",
-      },
-    })
-    const view = page.getByTestId("responses-view")
-    const cards = view.getByRole("button")
-    await expect(cards).toHaveCount(4)
-    // The question really takes two lines.
-    const heading = view.getByRole("heading")
-    const lineHeight = await heading.evaluate((el) =>
-      Number.parseFloat(getComputedStyle(el).lineHeight),
-    )
-    expect((await box(heading)).height).toBeGreaterThan(lineHeight * 1.5)
-    await shoot(page, `ag01/aufloesung-${size}`)
+  for (const screen of ["host", "beamer"]) {
+    test(`${screen} reveal keeps all answer cards and vote counts visible at ${size}`, async ({ page }) => {
+      await openStage(page, viewport, {
+        status: "SHOW_RESPONSES",
+        manager: screen === "host",
+        beamer: screen === "beamer",
+        data: {
+          question:
+            "Welcher der folgenden Planeten unseres Sonnensystems hat die meisten bekannten Monde und zugleich ein gut sichtbares Ringsystem?",
+          answers: ["Merkur", "Saturn", "Mars", "Venus"],
+          // 8, 84, 4 and 4 percent: three of the four bars are short.
+          responses: { 0: 2, 1: 21, 2: 1, 3: 1 },
+          solutions: [1],
+          type: "choice",
+        },
+      })
+      const view = page.getByTestId("responses-view")
+      const cards = view.getByRole("button")
+      await expect(cards).toHaveCount(4)
+      // The question really takes two lines.
+      const heading = view.getByRole("heading")
+      const lineHeight = await heading.evaluate((el) =>
+        Number.parseFloat(getComputedStyle(el).lineHeight),
+      )
+      expect((await box(heading)).height).toBeGreaterThan(lineHeight * 1.5)
+      await shoot(page, `ag01/aufloesung-${screen}-${size}`)
 
-    expect(await hiddenEdges(cards)).toEqual([])
-    const counts = page.locator(
-      ':has(> [data-testid^="distribution-bar-"]) > span > span:last-child',
-    )
-    await expect(counts).toHaveText(["2", "21", "1", "1"])
-    expect(await hiddenEdges(counts)).toEqual([])
-    const toolbar = await box(page.getByTestId("presenter-toolbar"))
-    expect((await box(heading)).y).toBeGreaterThanOrEqual(toolbar.bottom)
-  })
+      expect(await hiddenEdges(cards)).toEqual([])
+      const counts = page.locator(
+        ':has(> [data-testid^="distribution-bar-"]) > span > span:last-child',
+      )
+      await expect(counts).toHaveText(["2", "21", "1", "1"])
+      expect(await hiddenEdges(counts)).toEqual([])
+      const toolbar = page.getByTestId("presenter-toolbar")
+      await expect(toolbar).toHaveCount(screen === "host" ? 1 : 0)
+      const top = screen === "host" ? (await box(toolbar)).bottom : 0
+      expect((await box(heading)).y).toBeGreaterThanOrEqual(top)
+    })
+  }
 
   test(`lobby keeps logo, PIN, counter and QR visible at ${size}`, async ({ page }) => {
     await openStage(page, viewport, {
@@ -294,15 +342,25 @@ for (const viewport of STAGE_VIEWPORTS) {
 for (const viewport of [PHONE, STAGE_VIEWPORTS[0]]) {
   const size = `${viewport.width}x${viewport.height}`
 
-  test(`enlarged QR code and its close button fit the dialog at ${size}`, async ({ page }) => {
+  test(`enlarged QR code works by keyboard and fits the dialog at ${size}`, async ({ page }) => {
     await openStage(page, viewport, {
       status: "SHOW_ROOM",
       manager: true,
       data: { text: "game:waitingForPlayers", inviteCode: "123456" },
     })
-    await page.getByRole("button", { name: deGame.enlargeQr }).click()
+    const trigger = page.getByRole("button", { name: deGame.enlargeQr })
+    await expect(trigger).toBeVisible()
+    const hasFocus = () => trigger.evaluate((el) => el === document.activeElement)
+    // The presenter toolbar comes first in the tab order.
+    for (let i = 0; i < 30 && !(await hasFocus()); i += 1) {
+      await page.keyboard.press("Tab")
+    }
+    await expect(trigger).toBeFocused()
+    await page.keyboard.press("Enter")
+
     const dialog = page.getByRole("alertdialog")
-    const close = dialog.getByRole("button")
+    const close = dialog.getByRole("button", { name: deCommon.close, exact: true })
+    await expect(close).toBeFocused()
     const code = dialog.locator("svg[viewBox^='0 0 380']")
     await expect(code).toBeVisible()
     await shoot(page, `ag02/qr-dialog-${size}`)
@@ -323,85 +381,146 @@ for (const viewport of [PHONE, STAGE_VIEWPORTS[0]]) {
     expect(closeBox.height).toBeGreaterThanOrEqual(44)
     expect(closeBox.bottom).toBeLessThanOrEqual((await box(code)).y)
 
-    await close.click()
+    await page.keyboard.press("Enter")
     await expect(dialog).toBeHidden()
+    await expect(trigger).toBeFocused()
   })
 }
 
-/** Submit fully visible above the name bar without scrolling, 12px below the board. */
-async function expectReachableSubmit(page: Page, submit: Locator, above: Locator) {
-  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+const MODES = ["live", "solo"] as const
+
+/** Open an answer board as a live player or in the solo run. */
+const openBoard = (
+  page: Page,
+  viewport: Viewport,
+  mode: (typeof MODES)[number],
+  question: object,
+) =>
+  openStage(page, viewport, {
+    status: mode === "solo" ? "SOLO" : "SELECT_ANSWER",
+    data: { time: 30, totalPlayer: 3, ...question },
+  })
+
+/** Total scroll offset of the page and every scroll container around the board. */
+const scrollOffset = (inner: Locator) =>
+  inner.evaluate((el) => {
+    let offset = 0
+    for (let node = el.parentElement; node; node = node.parentElement) {
+      offset += node.scrollTop
+    }
+    return offset
+  })
+
+/**
+ * The live board has to fit without scrolling. SoloAnswers gives the question the
+ * whole content area and puts the board below it, so solo is measured at the end.
+ */
+const scrollToBoard = async (mode: (typeof MODES)[number], inner: Locator) => {
+  if (mode === "live") {
+    expect(await scrollOffset(inner)).toBe(0)
+    return
+  }
+  await inner.evaluate((el) => {
+    for (let node = el.parentElement; node; node = node.parentElement) {
+      node.scrollTop = node.scrollHeight
+    }
+  })
+}
+
+/**
+ * Submit fully visible above the name bar, 12px below the board and as tall as it
+ * was before it moved into the sticky action row.
+ */
+async function expectReachableSubmit(
+  page: Page,
+  submit: Locator,
+  above: Locator,
+  height: number,
+) {
   expect(await hiddenEdges(submit)).toEqual([])
   const button = await box(submit)
-  expect(button.bottom).toBeLessThanOrEqual(
-    (await box(page.getByTestId("player-footer"))).y,
-  )
+  expect(button.height).toBeCloseTo(height, 0)
+  const nameBar = page.getByText("Lena", { exact: true }).locator("..")
+  expect(button.bottom).toBeLessThanOrEqual((await box(nameBar)).y)
   expect(button.y - (await box(above)).bottom).toBeCloseTo(12, 0)
 }
 
-test("sequencing with four items fits a 375x667 phone", async ({ page }) => {
-  await openStage(page, PHONE, {
-    status: "SELECT_ANSWER",
-    data: {
-      question: "Ordne die Zahlen der Grösse nach.",
-      type: "sequencing",
-      time: 30,
-      totalPlayer: 3,
-      shuffledItems: ["3", "1", "4", "2"].map((label) => ({ id: label, label })),
-    },
+for (const mode of MODES) {
+  const prefix = mode === "solo" ? "solo-" : ""
+
+  test(`answer buttons are named by letter and answer text (${mode})`, async ({ page }) => {
+    await openBoard(page, PHONE, mode, {
+      question: "Welche Stadt liegt an der Aare?",
+      type: "choice",
+      answers: ["Basel", "**Bern** am Fluss"],
+    })
+    await expect(
+      page.getByRole("button", { name: "B Bern am Fluss", exact: true }),
+    ).toBeVisible()
   })
-  const submit = page.getByTestId("sequencing-submit")
-  const bank = page.getByText(deGame.sequencing.itemBank, { exact: true }).locator("..")
-  const chips = page.getByRole("button", { name: /hinzufügen$|entfernen$/ })
-  const expectTouchTargets = async () => {
-    await expect(chips).toHaveCount(4)
-    for (const chip of await chips.all()) {
-      const rect = await box(chip)
-      expect(rect.width).toBeGreaterThanOrEqual(44)
-      expect(rect.height).toBeGreaterThanOrEqual(44)
-    }
-    expect(await hiddenEdges(chips)).toEqual([])
+
+  for (const viewport of PLAYER_VIEWPORTS) {
+    const size = `${viewport.width}x${viewport.height}`
+
+    test(`sequencing with four items fits a ${size} phone (${mode})`, async ({ page }) => {
+      await openBoard(page, viewport, mode, {
+        question: "Ordne die Zahlen der Grösse nach.",
+        type: "sequencing",
+        shuffledItems: ["3", "1", "4", "2"].map((label) => ({ id: label, label })),
+      })
+      const submit = page.getByTestId(`${prefix}sequencing-submit`)
+      const bank = page.getByText(deGame.sequencing.itemBank, { exact: true }).locator("..")
+      const chips = page.getByRole("button", { name: /hinzufügen$|entfernen$/ })
+      const expectTouchTargets = async () => {
+        await expect(chips).toHaveCount(4)
+        for (const chip of await chips.all()) {
+          const rect = await box(chip)
+          expect(rect.width).toBeGreaterThanOrEqual(44)
+          expect(rect.height).toBeGreaterThanOrEqual(44)
+        }
+        expect(await hiddenEdges(chips)).toEqual([])
+      }
+
+      await expect(submit).toBeVisible()
+      await scrollToBoard(mode, submit)
+      await shoot(page, `ag03/reihenfolge-${mode}-${size}`)
+      await expectTouchTargets()
+      await expectReachableSubmit(page, submit, bank, 52)
+
+      for (const label of ["1", "2", "3", "4"]) {
+        await page.getByRole("button", { name: `${label} hinzufügen` }).click()
+      }
+      await expect(submit).toBeEnabled()
+      await scrollToBoard(mode, submit)
+      await shoot(page, `ag03/reihenfolge-gelegt-${mode}-${size}`)
+      await expectTouchTargets()
+      await expectReachableSubmit(page, submit, bank, 52)
+    })
+
+    test(`matching with three pairs fits a ${size} phone (${mode})`, async ({ page }) => {
+      const options = ["Bern", "Paris", "Rom"]
+      const pairs = ["Schweiz", "Frankreich", "Italien"].map((label) => ({ label, options }))
+      await openBoard(page, viewport, mode, {
+        question: "Ordne jedem Land die Hauptstadt zu.",
+        type: "matching",
+        ...(mode === "solo" ? { leftItems: pairs } : { matchItems: pairs }),
+      })
+      const submit = page.getByTestId(`${prefix}slot-submit`)
+      const board = page.getByTestId(`${prefix}slot-board`)
+      const slots = board.getByRole("combobox")
+      await expect(slots).toHaveCount(3)
+      for (const [i, option] of options.entries()) {
+        await slots.nth(i).selectOption({ label: option })
+      }
+      await expect(submit).toBeEnabled()
+      await scrollToBoard(mode, submit)
+      await shoot(page, `ag03/zuordnen-${mode}-${size}`)
+
+      expect(await hiddenEdges(slots)).toEqual([])
+      await expectReachableSubmit(page, submit, board, 48)
+    })
   }
-
-  await expect(submit).toBeVisible()
-  await shoot(page, "ag03/reihenfolge-375x667")
-  await expectTouchTargets()
-  await expectReachableSubmit(page, submit, bank)
-
-  for (const label of ["1", "2", "3", "4"]) {
-    await page.getByRole("button", { name: `${label} hinzufügen` }).click()
-  }
-  await expect(submit).toBeEnabled()
-  await shoot(page, "ag03/reihenfolge-gelegt-375x667")
-  await expectTouchTargets()
-  await expectReachableSubmit(page, submit, bank)
-})
-
-test("matching with three pairs fits a 375x667 phone", async ({ page }) => {
-  const options = ["Bern", "Paris", "Rom"]
-  await openStage(page, PHONE, {
-    status: "SELECT_ANSWER",
-    data: {
-      question: "Ordne jedem Land die Hauptstadt zu.",
-      type: "matching",
-      time: 30,
-      totalPlayer: 3,
-      matchItems: ["Schweiz", "Frankreich", "Italien"].map((label) => ({ label, options })),
-    },
-  })
-  const submit = page.getByTestId("slot-submit")
-  const board = page.getByTestId("slot-board")
-  const slots = board.getByRole("combobox")
-  await expect(slots).toHaveCount(3)
-  for (const [i, option] of options.entries()) {
-    await slots.nth(i).selectOption({ label: option })
-  }
-  await expect(submit).toBeEnabled()
-  await shoot(page, "ag03/zuordnen-375x667")
-
-  expect(await hiddenEdges(slots)).toEqual([])
-  await expectReachableSubmit(page, submit, board)
-})
+}
 
 test("avatar picker shows the upload hint on a 375x667 phone", async ({ page }) => {
   await openStage(page, PHONE, {

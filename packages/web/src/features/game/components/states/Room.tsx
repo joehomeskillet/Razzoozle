@@ -39,9 +39,8 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
   const { socket } = useSocket()
   // Host override aware (desktop/relay) — falls back to window.location.origin.
   const webUrl = resolveJoinBase()
-  const { players } = useManagerStore()
+  const { players, totalPlayers } = useManagerStore()
   const [playerList, setPlayerList] = useState<Player[]>(players)
-  const [totalPlayers, setTotalPlayers] = useState<number | null>(null)
   const [qrOpen, setQrOpen] = useState(false)
   // Single shared kick dialog — the targeted player (null = closed). Mounting one
   // dialog subtree instead of one per roster card keeps a ~200-player lobby light.
@@ -63,17 +62,11 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
   // Subscribed directly instead of via an effect on `players`: that effect would
   // run after a socket event that arrived later and undo it.
   useEffect(() => {
-    const applySnapshot = (roster: Player[]) => {
-      setPlayerList(roster)
-      // The snapshot supersedes a total received before the reconnect.
-      setTotalPlayers(null)
-    }
-
-    applySnapshot(useManagerStore.getState().players)
+    setPlayerList(useManagerStore.getState().players)
 
     return useManagerStore.subscribe((state, previous) => {
       if (state.players !== previous.players) {
-        applySnapshot(state.players)
+        setPlayerList(state.players)
       }
     })
   }, [])
@@ -100,13 +93,6 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
 
   useEvent(EVENTS.MANAGER.PLAYER_RECONNECTED, ({ id, oldId }) => {
     setPlayerList((prev) => prev.map((p) => p.id === oldId ? { ...p, id } : p))
-  })
-
-  useEvent(EVENTS.GAME.TOTAL_PLAYERS, (total) => {
-    setTotalPlayers(total)
-    // Kick/remove events only reach the host socket. On the projector the total
-    // is the only signal that the room emptied, so drop its stale roster too.
-    if (total === 0) setPlayerList([])
   })
 
   const kickPlayer = (playerId: string) => {
