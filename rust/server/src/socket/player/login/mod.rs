@@ -1,4 +1,5 @@
 use super::HandlerCtx;
+use crate::socket::SocketOps;
 use crate::state::socket_role;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
@@ -113,6 +114,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
         let client_id = ctx.client_id.clone();
         let io_handle = ctx.io.clone();
         let db_pool = ctx.db_pool.clone();
+        let ops = SocketOps::of(socket);
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let registry = registry.clone();
@@ -121,7 +123,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
             let io_handle = io_handle.clone();
             let db_pool = db_pool.clone();
 
-            tokio::spawn(async move {
+            ops.spawn(async move {
                 let game_id_opt = payload.get("gameId").and_then(|v| v.as_str());
                 let data = payload.get("data");
                 let username_opt = data

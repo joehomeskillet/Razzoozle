@@ -266,6 +266,14 @@ fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
                     &serde_json::json!({ "name": name, "data": data }),
                 )
                 .ok();
+            // The Classic finale reaches displays as a transition, not a status.
+            if game.final_results_projection.is_some() {
+                let transition =
+                    status_emit::build_current_experience_transition(game, ExperienceMode::Classic);
+                socket
+                    .emit(constants::experience::TRANSITION, &transition)
+                    .ok();
+            }
         }
     }
 }
@@ -412,6 +420,22 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                         pairing_reg.remove_code(&code_clone);
                     }
 
+                    // Claim Display role before joining any room or sending any
+                    // game state — fail-closed on conflict (WP-23, SEC-HIGH)
+                    if let Err(held_role) = socket_role::try_claim(
+                        &pairing_data.socket_id,
+                        socket_role::VerifiedRole::Display,
+                    ) {
+                        warn!(
+                            "display role conflict: socketId={} held_role={:?} requested=Display",
+                            pairing_data.socket_id, held_role
+                        );
+                        socket
+                            .emit(constants::display::PAIR_ERROR, "errors:auth.roleConflict")
+                            .ok();
+                        return;
+                    }
+
                     // Join display socket to game room
                     display_socket.join(game_id_clone.clone()).ok();
                     let display_room = format!("display:{}", game_id_clone);
@@ -426,21 +450,6 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                             &serde_json::json!({ "gameId": game_id_clone }),
                         )
                         .ok();
-
-                    // Claim Display role — fail-closed on conflict (WP-23, SEC-HIGH)
-                    if let Err(held_role) = socket_role::try_claim(
-                        &pairing_data.socket_id,
-                        socket_role::VerifiedRole::Display,
-                    ) {
-                        warn!(
-                            "display role conflict: socketId={} held_role={:?} requested=Display",
-                            pairing_data.socket_id, held_role
-                        );
-                        socket
-                            .emit(constants::display::PAIR_ERROR, "errors:auth.roleConflict")
-                            .ok();
-                        return;
-                    }
 
                     // Emit PAIR_SUCCESS to requester socket after role claim succeeds
                     socket
@@ -537,20 +546,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                 game.game_id.clone()
                             };
 
-                            socket.join(game_id.clone()).ok();
-                            let display_room = format!("display:{}", game_id);
-                            socket.join(display_room).ok();
-
-                            emit_join_snapshot(&socket, &game_ref.lock().unwrap());
-
-                            socket
-                                .emit(
-                                    constants::display::PAIR_SUCCESS,
-                                    &serde_json::json!({ "gameId": game_id }),
-                                )
-                                .ok();
-
-                            // Claim Display role — fail-closed on conflict (WP-23, SEC-HIGH)
+                            // Claim Display role before joining any room or sending
+                            // any game state — fail-closed on conflict (WP-23, SEC-HIGH)
                             if let Err(held_role) = socket_role::try_claim(
                                 &socket_id,
                                 socket_role::VerifiedRole::Display,
@@ -567,6 +564,19 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                     .ok();
                                 return;
                             }
+
+                            socket.join(game_id.clone()).ok();
+                            let display_room = format!("display:{}", game_id);
+                            socket.join(display_room).ok();
+
+                            emit_join_snapshot(&socket, &game_ref.lock().unwrap());
+
+                            socket
+                                .emit(
+                                    constants::display::PAIR_SUCCESS,
+                                    &serde_json::json!({ "gameId": game_id }),
+                                )
+                                .ok();
 
                             let display_name = clamp_name(None);
                             {
@@ -719,16 +729,20 @@ mod tests {
     }
 
     /// Joining by PIN and by pairing code must hydrate a Classic display with the
-    /// same status, and both must refresh the manager's display list.
+    /// status the displays already in the room are showing, and both must refresh
+    /// the manager's display list.
     #[tokio::test]
     async fn pin_join_and_code_pairing_send_the_same_classic_snapshot() {
         use crate::socket::status_emit::tests::PollingSocketClient;
         use crate::state::{GameRegistry, QuizFixture};
-        use razzoozle_protocol::status::{GameStatus, ShowLeaderboardData, ShowQuestionData};
+        use razzoozle_engine::state::GamePhase;
+        use razzoozle_protocol::status::{
+            FinishedData, GameStatus, ShowLeaderboardData, ShowQuestionData,
+        };
         use std::sync::Arc;
         use tokio::sync::RwLock;
 
-        let room_wide = GameStatus::ShowQuestion(ShowQuestionData {
+        let question = GameStatus::ShowQuestion(ShowQuestionData {
             question: "What is 2+2?".into(),
             answers: None,
             display_order: None,
@@ -736,26 +750,48 @@ mod tests {
             cooldown: 0,
             submitted_by: None,
         });
-        // Only the manager socket ever receives the leaderboard.
-        let manager_only = GameStatus::ShowLeaderboard(ShowLeaderboardData {
+        let leaderboard = GameStatus::ShowLeaderboard(ShowLeaderboardData {
             old_leaderboard: vec![],
             leaderboard: vec![],
             team_standings: None,
             auto_advance_ms: None,
             round_recap: None,
         });
+        let finished = GameStatus::Finished(FinishedData {
+            subject: "Subject".into(),
+            top: vec![],
+            rank: None,
+            team_standings: None,
+            recap: None,
+            auto_mode: None,
+            end_screen: None,
+        });
+        let wait = serde_json::json!({
+            "name": "WAIT",
+            "data": { "text": "game:waitingForPlayers" }
+        });
+        let as_json = |status: &GameStatus| serde_json::to_value(status).unwrap();
+        // (statuses sent so far, true = room-wide / false = manager only; expected)
         let cases = [
-            (&room_wide, serde_json::to_value(&room_wide).unwrap()),
+            (vec![(true, &question)], as_json(&question)),
+            // A resumed leaderboard goes to the whole room.
             (
-                &manager_only,
-                serde_json::json!({
-                    "name": "WAIT",
-                    "data": { "text": "game:waitingForPlayers" }
-                }),
+                vec![(true, &question), (true, &leaderboard)],
+                as_json(&leaderboard),
+            ),
+            // A regular leaderboard goes to the manager alone.
+            (
+                vec![(true, &question), (false, &leaderboard)],
+                as_json(&question),
+            ),
+            (vec![(false, &leaderboard)], wait),
+            (
+                vec![(true, &question), (false, &finished)],
+                as_json(&question),
             ),
         ];
 
-        for (recorded, expected) in cases {
+        for (sent, expected) in cases {
             let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
             let quiz = QuizFixture::load().expect("fixture quiz");
             let mut registry = GameRegistry::new(&None, quiz.clone()).await;
@@ -771,12 +807,16 @@ mod tests {
                     None,
                 )
                 .unwrap();
-            registry
-                .get_game_by_id(&game_id)
-                .unwrap()
-                .lock()
-                .unwrap()
-                .record_last_manager_status(recorded);
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            game_ref.lock().unwrap().engine.phase = GamePhase::ShowQuestion;
+            for &(room_wide, status) in &sent {
+                if room_wide {
+                    status_emit::broadcast_status(&io, &game_ref, &game_id, status);
+                } else {
+                    status_emit::send_status_to_manager(&io, &game_ref, &game_id, status);
+                }
+            }
+            let is_finished = matches!(sent.last(), Some((_, GameStatus::Finished(_))));
             let registry = Arc::new(RwLock::new(registry));
             for socket in &sockets {
                 register(
@@ -801,6 +841,13 @@ mod tests {
                 .await;
             let by_pin = wait_for(&clients[1], constants::display::PAIR_SUCCESS).await;
             assert_eq!(payload(&by_pin, constants::game::STATUS), Some(&expected));
+            // The finale reaches displays as a transition.
+            assert_eq!(
+                payload(&by_pin, constants::experience::TRANSITION).map(|t| &t["phase"]),
+                is_finished
+                    .then(|| serde_json::json!("game_complete"))
+                    .as_ref()
+            );
 
             let on_manager = wait_for(&clients[0], constants::display::STATUS).await;
             let list = payload(&on_manager, constants::display::STATUS).unwrap();
@@ -829,5 +876,92 @@ mod tests {
             }
             server.abort();
         }
+    }
+
+    /// A socket that already holds another role is refused by PIN and by code
+    /// before it joins a room or receives any game state.
+    #[tokio::test]
+    async fn role_conflict_is_refused_before_joining_or_hydrating() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::state::{GameRegistry, QuizFixture};
+        use std::sync::Arc;
+        use tokio::sync::RwLock;
+
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+        let quiz = QuizFixture::load().expect("fixture quiz");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(HashMap::from([("test-quiz".to_string(), quiz)]));
+        let (game_id, invite_code, _) = registry
+            .create_game(
+                sockets[0].id.to_string(),
+                Some("test-quiz".to_string()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+        let registry = Arc::new(RwLock::new(registry));
+        for socket in &sockets {
+            register(
+                socket,
+                HandlerCtx {
+                    registry: registry.clone(),
+                    io: io.clone(),
+                    client_id: "test-client".into(),
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+        }
+        for socket in &sockets[1..] {
+            socket_role::try_claim(&socket.id.to_string(), socket_role::VerifiedRole::Player)
+                .unwrap();
+        }
+        let refused = vec![(
+            constants::display::PAIR_ERROR.to_string(),
+            serde_json::json!("errors:auth.roleConflict"),
+        )];
+
+        clients[1]
+            .emit(
+                constants::display::PIN_JOIN,
+                serde_json::json!({ "pin": invite_code }),
+            )
+            .await;
+        assert_eq!(
+            wait_for(&clients[1], constants::display::PAIR_ERROR).await,
+            refused
+        );
+
+        clients[2]
+            .emit(constants::display::REGISTER, serde_json::json!({}))
+            .await;
+        let registered = wait_for(&clients[2], constants::display::REGISTERED).await;
+        let code = &payload(&registered, constants::display::REGISTERED).unwrap()["code"];
+        clients[0]
+            .emit(
+                constants::display::PAIR,
+                serde_json::json!({ "code": code, "gameId": game_id }),
+            )
+            .await;
+        assert_eq!(
+            wait_for(&clients[0], constants::display::PAIR_ERROR).await,
+            refused
+        );
+        for (client, socket) in clients.iter().zip(&sockets).skip(1) {
+            socket.emit("test:sentinel", &true).unwrap();
+            assert_eq!(
+                wait_for(client, "test:sentinel").await,
+                vec![("test:sentinel".to_string(), serde_json::json!(true))],
+                "a refused display receives nothing else"
+            );
+            assert!(socket.rooms().unwrap().is_empty());
+            socket_role::release(&socket.id.to_string());
+        }
+        server.abort();
     }
 }

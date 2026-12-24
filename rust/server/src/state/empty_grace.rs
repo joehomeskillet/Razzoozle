@@ -45,11 +45,7 @@ impl GameRegistry {
             let game = Self::lock_game_recover(game_ref);
             let phase = game.engine.phase;
             let running = phase != GamePhase::ShowRoom && phase != GamePhase::Finished;
-            let has_live_player = game
-                .players
-                .iter()
-                .any(|p| p.connected && p.is_bot != Some(true));
-            if running && has_live_player {
+            if running && game.has_connected_humans() {
                 still_live.push(empty.game_id.clone());
                 continue;
             }

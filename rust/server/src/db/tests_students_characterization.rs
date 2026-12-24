@@ -13,6 +13,7 @@
 //! Requires a live Postgres database (`DATABASE_URL`). Ignored by default so
 //! `cargo test` / `rust/gate.sh` stay green without a DB.
 //! Run with: `cargo test -- --ignored --test-threads=1` (DATABASE_URL set).
+//! Such a run fails if the database is missing or unreachable.
 
 #[cfg(test)]
 mod tests {
@@ -26,13 +27,15 @@ mod tests {
         DB_ISOLATION_LOCK.lock().await
     }
 
-    async fn get_test_pool() -> Option<sqlx::PgPool> {
-        let db_url = std::env::var("DATABASE_URL").ok()?;
+    /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
+    /// A missing or unreachable database must fail instead of passing unasserted.
+    async fn get_test_pool() -> sqlx::PgPool {
+        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
         PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .ok()
+            .expect("DATABASE_URL must point to a reachable test database")
     }
 
     async fn cleanup(pool: &sqlx::PgPool, tag: &str) {
@@ -59,27 +62,15 @@ mod tests {
             .await;
     }
 
-    /// Pool + Option<pool> + a fresh owner user, prefixed by `tag`. None if no DATABASE_URL.
-    async fn ready(tag: &str) -> Option<(sqlx::PgPool, Option<sqlx::PgPool>, i64)> {
-        let pool = get_test_pool().await?;
+    /// Pool + Option<pool> + a fresh owner user, prefixed by `tag`.
+    async fn ready(tag: &str) -> (sqlx::PgPool, Option<sqlx::PgPool>, i64) {
+        let pool = get_test_pool().await;
         cleanup(&pool, tag).await;
         let opt = Some(pool.clone());
         let owner = create_user(&pool, &format!("{tag}_owner"), "pass123", "user")
             .await
             .expect("create_user");
-        Some((pool, opt, owner))
-    }
-
-    macro_rules! ready_or_skip {
-        ($tag:expr) => {
-            match ready($tag).await {
-                Some(v) => v,
-                None => {
-                    eprintln!("Skipping: DATABASE_URL not set");
-                    return;
-                }
-            }
-        };
+        (pool, opt, owner)
     }
 
     async fn count_membership(pool: &sqlx::PgPool, student_id: i64, class_id: i64) -> i64 {
@@ -103,7 +94,7 @@ mod tests {
     #[ignore]
     async fn test_add_student_invalid_class_id_leaks_raw_db_error() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_addstudent");
+        let (pool, opt, owner) = ready("test_cc_addstudent").await;
 
         let err = add_student(&opt, 9_999_999_999, "test_cc_addstudent_s1", owner)
             .await
@@ -122,7 +113,7 @@ mod tests {
     #[ignore]
     async fn test_get_students_includes_inactive_students() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_getstudents");
+        let (pool, opt, owner) = ready("test_cc_getstudents").await;
         let class_id = create_class(&opt, "test_cc_getstudents_class", owner)
             .await
             .unwrap();
@@ -150,7 +141,7 @@ mod tests {
     #[ignore]
     async fn test_students_for_class_orders_alphabetically() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_sfc");
+        let (pool, opt, owner) = ready("test_cc_sfc").await;
         let class_id = create_class(&opt, "test_cc_sfc_class", owner)
             .await
             .unwrap();
@@ -175,7 +166,7 @@ mod tests {
     #[ignore]
     async fn test_admin_host_roster_and_pins_follow_bound_class() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, teacher) = ready_or_skip!("test_r5b_cls");
+        let (pool, opt, teacher) = ready("test_r5b_cls").await;
         let admin = create_user(&pool, "test_r5b_cls_admin", "pass123", "admin")
             .await
             .expect("admin user");
@@ -252,7 +243,7 @@ mod tests {
     #[ignore]
     async fn test_remove_student_missing_id_is_ok_zero() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_rmstudent");
+        let (pool, opt, owner) = ready("test_cc_rmstudent").await;
 
         assert_eq!(
             remove_student(&opt, 9_999_999_999, Some(owner))
@@ -278,7 +269,7 @@ mod tests {
     #[ignore]
     async fn test_update_student_first_name_only_preserves_last_name() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_updstudent");
+        let (pool, opt, owner) = ready("test_cc_updstudent").await;
         let student_id = create_student(
             &opt,
             "test_cc_updstudent_First",
@@ -336,7 +327,7 @@ mod tests {
     #[ignore]
     async fn test_update_student_birthdate_preserved_and_wrong_owner_noop() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_updbday");
+        let (pool, opt, owner) = ready("test_cc_updbday").await;
         let bday = chrono::NaiveDate::from_ymd_opt(2015, 6, 1).unwrap();
         let student_id = create_student(
             &opt,
@@ -424,7 +415,7 @@ mod tests {
     #[ignore]
     async fn test_move_student_to_class_idempotent_and_owner_checked() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_movestudent");
+        let (pool, opt, owner) = ready("test_cc_movestudent").await;
         let class_id = create_class(&opt, "test_cc_movestudent_class", owner)
             .await
             .unwrap();
@@ -474,7 +465,7 @@ mod tests {
     #[ignore]
     async fn test_remove_student_from_class_no_longer_orphan_deletes() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_rmfromclass");
+        let (pool, opt, owner) = ready("test_cc_rmfromclass").await;
         let class_id = create_class(&opt, "test_cc_rmfromclass_class", owner)
             .await
             .unwrap();
@@ -520,7 +511,7 @@ mod tests {
     #[ignore]
     async fn test_get_student_classes_scoped_silently_and_ordered() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_studclasses");
+        let (pool, opt, owner) = ready("test_cc_studclasses").await;
         let c1 = create_class(&opt, "test_cc_studclasses_c1", owner)
             .await
             .unwrap();
@@ -571,7 +562,7 @@ mod tests {
     #[ignore]
     async fn test_list_all_students_dedupes_multi_class_membership() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_listall");
+        let (pool, opt, owner) = ready("test_cc_listall").await;
         let c1 = create_class(&opt, "test_cc_listall_c1", owner)
             .await
             .unwrap();
@@ -612,7 +603,7 @@ mod tests {
     #[ignore]
     async fn test_can_manage_student_admin_owner_and_stranger() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_canmanage");
+        let (pool, opt, owner) = ready("test_cc_canmanage").await;
         let student_id = create_student(
             &opt,
             "test_cc_canmanage_s1",
@@ -645,7 +636,7 @@ mod tests {
     #[ignore]
     async fn test_create_student_partial_class_ownership_aborts_entirely() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_createstud_partial");
+        let (pool, opt, owner) = ready("test_cc_createstud_partial").await;
         let mine = create_class(&opt, "test_cc_createstud_partial_mine", owner)
             .await
             .unwrap();
@@ -692,7 +683,7 @@ mod tests {
     #[ignore]
     async fn test_create_student_empty_last_name_and_no_classes() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_createstud_empty");
+        let (pool, opt, owner) = ready("test_cc_createstud_empty").await;
         let student_id = create_student(
             &opt,
             "test_cc_createstud_empty_X",
@@ -740,7 +731,7 @@ mod tests {
     #[ignore]
     async fn test_get_class_pins_coalesces_null_and_owner_scoped() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_classpins");
+        let (pool, opt, owner) = ready("test_cc_classpins").await;
         let class_id = create_class(&opt, "test_cc_classpins_class", owner)
             .await
             .unwrap();
@@ -771,7 +762,7 @@ mod tests {
     #[ignore]
     async fn test_class_pin_get_set_permission_asymmetry() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_pinasym");
+        let (pool, opt, owner) = ready("test_cc_pinasym").await;
         let student_id = create_student(
             &opt,
             "test_cc_pinasym_s1",

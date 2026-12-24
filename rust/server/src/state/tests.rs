@@ -1313,6 +1313,9 @@ async fn test_evict_running_abandoned_game_with_stale_last_activity() {
         .unwrap();
         game.engine.start().unwrap();
         game.engine.phase = GamePhase::SelectAnswer;
+        game.players[0].connected = false;
+        // Bots stay `connected` for the whole game and must not keep it alive.
+        game.players.push(test_bot_player("bot-client-1"));
         // Mark as stale (>5 min old)
         game.last_activity_ms = 0;
     }
@@ -1391,10 +1394,10 @@ async fn test_dont_evict_running_game_with_fresh_activity() {
 // ever reaching the reaper.
 
 #[tokio::test]
-async fn test_evict_running_abandoned_even_with_connected_players() {
-    // W1-1b: RUNNING game with dead manager + stale activity should be evicted
-    // even if players are still connected (new logic overrides has_connected_players).
-    // Should be RED on origin/main — fix not yet implemented.
+async fn test_evict_running_abandoned_only_after_last_player_disconnects() {
+    // A host who closes the tab during the manual leaderboard phase leaves a
+    // stale RUNNING game with a dead manager. It must survive while a real
+    // player is connected and be evicted a full TTL after the last disconnect.
     let quiz = test_quiz();
     let mut registry = GameRegistry::new(&None, quiz.clone()).await;
     seed_quiz(&mut registry, "test-quiz", quiz);
@@ -1430,23 +1433,44 @@ async fn test_evict_running_abandoned_even_with_connected_players() {
         )
         .unwrap();
         game.engine.start().unwrap();
-        game.engine.phase = GamePhase::SelectAnswer;
-        // Mark as stale
+        game.engine.phase = GamePhase::ShowLeaderboard;
+        // Mark as stale; both players are connected (default from add_player)
         game.last_activity_ms = 0;
-        // Both players still connected (default from add_player)
-        assert!(
-            game.has_connected_players(),
-            "setup: should have connected players"
-        );
     }
+    registry.index_player_socket("player-socket-1".to_string(), game_id.clone());
+    registry.index_player_socket("player-socket-2".to_string(), game_id.clone());
+    let make_stale = |registry: &GameRegistry| {
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        game_ref.lock().unwrap().last_activity_ms = 0;
+    };
 
     let io = make_socket_io();
     registry.evict_stale_games(&io);
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "two connected players keep the game"
+    );
 
+    registry.mark_player_disconnected("player-socket-1", false);
+    make_stale(&registry);
+    registry.evict_stale_games(&io);
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "one connected player still keeps the game"
+    );
+
+    registry.mark_player_disconnected("player-socket-2", false);
+    registry.evict_stale_games(&io);
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "the idle clock restarts at the last sweep with a connected player"
+    );
+
+    make_stale(&registry);
+    registry.evict_stale_games(&io);
     assert!(
         registry.get_game_by_id(&game_id).is_none(),
-        "RUNNING game with dead manager and stale activity should be evicted \
-         even if players are still connected (new eviction logic override)"
+        "with nobody connected the stale game is evicted"
     );
 }
 

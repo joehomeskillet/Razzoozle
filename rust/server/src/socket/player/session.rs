@@ -6,6 +6,7 @@ use crate::socket::lifecycle::flower_battle_emit::{
 use crate::socket::manager::game_flow::deep_sea_display::player_status_for_reconnect as deep_sea_status_for_reconnect;
 use crate::socket::manager::game_flow::pyramid_display::player_status_for_reconnect as pyramid_status_for_reconnect;
 use crate::socket::status_emit::build_player_finale_replay;
+use crate::socket::SocketOps;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::player::{GameUpdateQuestion, PlayerReconnectInfo, PlayerSuccessReconnect};
 use serde_json;
@@ -16,13 +17,14 @@ pub(super) fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
         let registry = ctx.registry.clone();
         let io_handle = ctx.io.clone();
         let socket_id = socket.id.to_string();
+        let ops = SocketOps::of(socket);
 
         move |_socket: SocketRef, Data::<serde_json::Value>(_payload)| {
             let registry = registry.clone();
             let io_handle = io_handle.clone();
             let socket_id = socket_id.clone();
 
-            tokio::spawn(async move {
+            ops.spawn(async move {
                 // #3: mark_player_disconnected is already phase-aware (lobby =
                 // hard-remove, started = keep the slot + mark disconnected) —
                 // exactly the split Node's handlePlayerLeave implements
@@ -271,6 +273,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
         let io_handle = ctx.io.clone();
         let socket_id = socket.id.to_string();
         let client_id = ctx.client_id.clone();
+        let ops = SocketOps::of(socket);
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let registry = registry.clone();
@@ -278,7 +281,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
             let socket_id = socket_id.clone();
             let client_id = client_id.clone();
 
-            tokio::spawn(async move {
+            ops.spawn(async move {
                 let game_id_opt = payload.get("gameId").and_then(|v| v.as_str());
                 let player_token_opt = payload.get("playerToken").and_then(|v| v.as_str());
 
@@ -822,6 +825,128 @@ mod tests {
                 client.poll_events().await,
                 vec![(constants::game::RESET.into(), serde_json::json!(expected))]
             );
+        }
+        server.abort();
+    }
+
+    /// Login, leave, reconnect and disconnect of one socket must run in arrival
+    /// order even when an earlier one is still busy. A gate at the head of the
+    /// queue stands in for the busy one, so the test does not depend on timing.
+    #[tokio::test]
+    async fn roster_operations_of_one_socket_run_in_arrival_order() {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(std::collections::HashMap::from([(
+            "test-quiz".to_string(),
+            quiz,
+        )]));
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let token = game_ref
+            .lock()
+            .unwrap()
+            .add_player(
+                socket.id.to_string(),
+                "client-alice".into(),
+                "Alice".into(),
+                None,
+            )
+            .unwrap()
+            .player_token;
+        registry.index_player_socket(socket.id.to_string(), game_id.clone());
+        socket.join(game_id.clone()).unwrap();
+        let ctx = HandlerCtx {
+            registry: Arc::new(RwLock::new(registry)),
+            io: io.clone(),
+            client_id: "client-alice".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+        crate::socket::player::register(&socket, ctx.clone());
+        crate::socket::game::register(&socket, ctx);
+        // Its reply proves that every event sent before it was dispatched.
+        socket.on("test:ping", |socket: SocketRef| {
+            socket.emit("test:pong", &true).ok();
+        });
+        let pong = vec![("test:pong".to_string(), serde_json::json!(true))];
+        let ops = SocketOps::of(&socket);
+        let close_gate = || {
+            let gate = Arc::new(tokio::sync::Notify::new());
+            let wait = gate.clone();
+            ops.spawn(async move { wait.notified().await });
+            gate
+        };
+
+        // Back and forward in quick succession: the leave removes the player, so
+        // the reconnect right behind it must be refused.
+        let gate = close_gate();
+        client
+            .emit(
+                constants::player::LEAVE,
+                serde_json::json!({ "gameId": game_id }),
+            )
+            .await;
+        client
+            .emit(
+                constants::player::RECONNECT,
+                serde_json::json!({ "gameId": game_id, "playerToken": token }),
+            )
+            .await;
+        client.emit("test:ping", serde_json::json!({})).await;
+        assert_eq!(client.poll_events().await, pong);
+        assert_eq!(game_ref.lock().unwrap().players.len(), 1);
+        gate.notify_one();
+        let mut events = Vec::new();
+        while events.len() < 2 {
+            events.extend(client.poll_events().await);
+        }
+        assert_eq!(
+            events,
+            vec![
+                (constants::game::TOTAL_PLAYERS.into(), serde_json::json!(0)),
+                (
+                    constants::game::RESET.into(),
+                    serde_json::json!("errors:game.playerNotFound")
+                ),
+            ]
+        );
+        assert!(game_ref.lock().unwrap().players.is_empty());
+
+        // A disconnect during a login must not leave a player marked connected.
+        let gate = close_gate();
+        client
+            .emit(
+                constants::player::LOGIN,
+                serde_json::json!({ "gameId": game_id, "data": { "username": "Alice" } }),
+            )
+            .await;
+        client.emit("test:ping", serde_json::json!({})).await;
+        assert_eq!(client.poll_events().await, pong);
+        assert!(game_ref.lock().unwrap().players.is_empty());
+        socket.clone().disconnect().unwrap();
+        gate.notify_one();
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+        ops.spawn(async move {
+            done_tx.send(()).ok();
+        });
+        done_rx.await.unwrap();
+        {
+            let game = game_ref.lock().unwrap();
+            assert_eq!(game.players.len(), 1);
+            assert!(!game.players[0].connected);
         }
         server.abort();
     }

@@ -168,6 +168,9 @@ pub struct Game {
     // Last status broadcast to the manager room (mirrors Node's lastBroadcastStatus),
     // replayed on manager:reconnect so status.data is not an empty object.
     pub last_manager_status: Option<(Status, serde_json::Value)>,
+    // Last status broadcast to the whole room, displays included. Differs from
+    // last_manager_status while the manager alone holds a newer status.
+    pub last_display_status: Option<(Status, serde_json::Value)>,
     /// Current terminal presentation and its safe, precomputed results payload.
     /// Cached once from manager FINISHED so view navigation never reconstructs
     /// or exposes the richer FinishedData wire value.
@@ -380,6 +383,7 @@ impl Game {
             paused: false,
             paused_state: None,
             last_manager_status: None,
+            last_display_status: None,
             terminal_view: None,
             final_results_projection: None,
             experience_revision: AtomicI32::new(0),
@@ -496,23 +500,14 @@ impl Game {
         )
     }
 
-    /// `game:status` for a display that joins a Classic game. Replays only what
-    /// the whole room has already received. Reveal, leaderboard and finale go to
-    /// the manager socket alone, so a display (a PIN is enough to become one)
-    /// gets the neutral WAIT screen until the next room-wide status.
+    /// `game:status` for a display that joins a Classic game: the status the
+    /// displays already in the room are showing. A status that went to the
+    /// manager alone is never replayed, since a PIN is enough to become a display.
     pub fn display_join_status(&self) -> (String, serde_json::Value) {
-        let room_wide = match &self.last_manager_status {
-            Some((status, _)) => !matches!(
-                status,
-                Status::ShowResponses
-                    | Status::ShowResult
-                    | Status::ShowRoundRecap
-                    | Status::ShowLeaderboard
-                    | Status::Finished
-            ),
-            None => self.engine.phase == GamePhase::ShowRoom,
-        };
-        if room_wide {
+        if let Some((status, data)) = &self.last_display_status {
+            return (Self::status_wire_name(status), data.clone());
+        }
+        if self.engine.phase == GamePhase::ShowRoom {
             return self.manager_reconnect_status();
         }
         (
@@ -620,6 +615,14 @@ impl Game {
     /// actually abandoned.
     pub fn has_connected_players(&self) -> bool {
         self.players.iter().any(|p| p.connected)
+    }
+
+    /// Like [`Self::has_connected_players`] without bots, which count as
+    /// connected for the whole game and must not keep it alive on their own.
+    pub fn has_connected_humans(&self) -> bool {
+        self.players
+            .iter()
+            .any(|p| p.connected && p.is_bot != Some(true))
     }
 
     /// #477: resolved per-game player cap — the configured value if one was

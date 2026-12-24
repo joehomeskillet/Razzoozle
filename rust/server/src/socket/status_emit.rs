@@ -516,6 +516,7 @@ pub fn broadcast_status(
             }
         }
     } else {
+        game.last_display_status = game.last_manager_status.clone();
         io.to(game_id.to_string())
             .emit(constants::game::STATUS, status)
             .ok();
