@@ -6,15 +6,16 @@ import {
   choice,
   cleanup,
   click,
-  connection,
   emitted,
   find,
   findAll,
   fire,
   perform,
   render,
+  setConnected,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { QuestionTypeSelector } from "@razzoozle/web/features/quizz/components/QuestionTypeSelector"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -23,7 +24,10 @@ import { CatalogQuestionModal } from "./CatalogQuestionModal"
 import { useCatalogManager } from "./useCatalogManager"
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
-const dialog = vi.hoisted(() => ({ onOpenChange: (_open: boolean) => {} }))
+const dialog = vi.hoisted(() => ({
+  modal: undefined as boolean | undefined,
+  onOpenChange: (_open: boolean) => {},
+}))
 
 vi.mock("react-hot-toast", () => ({ default: toast }))
 vi.mock(
@@ -54,17 +58,22 @@ vi.mock("@razzoozle/web/components/labels/LabelChip", () => ({
 vi.mock("@radix-ui/react-dialog", () => ({
   Root: ({
     children,
+    modal = true,
     onOpenChange,
   }: {
     children: ReactNode
+    modal?: boolean
     onOpenChange: (_open: boolean) => void
   }) => {
+    dialog.modal = modal
     dialog.onOpenChange = onOpenChange
 
     return children
   },
   Content: ({ children }: { children: ReactNode }) => (
-    <div data-dialog>{children}</div>
+    <div role="dialog" data-dialog>
+      {children}
+    </div>
   ),
   Title: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
 }))
@@ -78,7 +87,7 @@ vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
   default: () => {
     modalEditor = useQuizzEditor()
 
-    return null
+    return <QuestionTypeSelector currentType="choice" onTypeChange={vi.fn()} />
   },
 }))
 
@@ -172,14 +181,59 @@ describe("saving a catalog question", () => {
     expect(isOpen()).toBe(true)
 
     save()
-    connection.isConnected = false
-    perform(() => manager.setSearch("x"))
-    connection.isConnected = true
-    perform(() => manager.setSearch(""))
+    setConnected(false, () => manager.setSearch("x"))
+    setConnected(true, () => manager.setSearch(""))
     expect(toast.error).toHaveBeenCalledTimes(2)
 
     save()
     expect(emitted(CATALOG.UPDATE)).toHaveLength(3)
+  })
+
+  describe("when the reply to a new entry is lost with the connection", () => {
+    beforeEach(() => {
+      perform(() => manager.openAddModal())
+      perform(() =>
+        modalEditor.updateQuestion(0, {
+          question: "Winterschlaf?",
+          answers: ["Igel", "Fuchs"],
+        }),
+      )
+      toggleLabel()
+      save()
+      setConnected(false, () => manager.setSearch("x"))
+      setConnected(true, () => manager.setSearch(""))
+      save()
+
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(emitted(CATALOG.ADD)).toHaveLength(1)
+      expect(emitted(CATALOG.LIST).at(-1)).toEqual({ scope: "own" })
+    })
+
+    it("finishes the save if the catalog has the entry", () => {
+      fire(CATALOG.DATA, [
+        { ...entry, id: "winterschlaf", ...emitted(CATALOG.ADD)[0] },
+      ])
+
+      expect(isOpen()).toBe(false)
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+        "manager:catalog.saved",
+      )
+      expect(emitted(LABEL.ASSIGN)).toEqual([
+        { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
+      ])
+    })
+
+    it("reports the failure and can be repeated if it does not", () => {
+      fire(CATALOG.DATA, [entry])
+
+      expect(isOpen()).toBe(true)
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        "errors:catalog.saveFailed",
+      )
+
+      save()
+      expect(emitted(CATALOG.ADD)).toHaveLength(2)
+    })
   })
 
   it("keeps the dialog open while the request is running", () => {
@@ -189,6 +243,18 @@ describe("saving a catalog question", () => {
     escape()
 
     expect(isOpen()).toBe(true)
+  })
+})
+
+describe("focus", () => {
+  it("is trapped, with the type list inside the dialog", () => {
+    perform(() => manager.openAddModal())
+    expect(dialog.modal).toBe(true)
+
+    click(find((p) => p["data-testid"] === "question-type-trigger"))
+
+    // findAll only sees the rendered tree, not a portal to <body>.
+    expect(findAll((p) => p.role === "listbox")).toHaveLength(1)
   })
 })
 

@@ -142,8 +142,9 @@ export function QuestionTypeSelector({
   }
 
   const handleOptionSelect = (typeId: QuestionTypeKey) => {
-    onTypeChange(typeId)
     setIsOpen(false)
+    triggerRef.current?.focus()
+    onTypeChange(typeId)
   }
 
   return (
@@ -205,7 +206,7 @@ export function QuestionTypeSelector({
               klassenEnabled={klassenEnabled}
             />
           </div>,
-          document.body,
+          triggerRef.current?.closest('[role="dialog"], dialog') ?? document.body,
         )}
     </div>
   )
