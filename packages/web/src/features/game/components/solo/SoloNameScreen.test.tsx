@@ -71,6 +71,11 @@ type DomNode = {
   removeEventListener: () => void
   remove: () => void
   textContent: string
+  defaultValue?: string
+  type?: string
+  name?: string
+  checked?: boolean
+  defaultChecked?: boolean
 }
 
 type DomDocument = {
@@ -84,6 +89,8 @@ type DomDocument = {
   createElementNS: (ns: string, tag: string) => DomNode
   createTextNode: (text: string) => DomNode
   createComment: (text: string) => DomNode
+  addEventListener: () => void
+  removeEventListener: () => void
 }
 
 type DomWindow = {
@@ -137,17 +144,17 @@ function createTextNode(text: string, owner: DomDocument, nodeType: number): Dom
     addEventListener() {},
     removeEventListener() {},
     remove() {},
+    get textContent() {
+      return value
+    },
+    set textContent(next: string) {
+      value = next ?? ""
+    },
   } as DomNode
   Object.defineProperty(node, "nodeValue", {
     get: () => value,
     set: (next: string) => {
       value = next
-    },
-  })
-  Object.defineProperty(node, "textContent", {
-    get: () => value,
-    set: (next: string) => {
-      value = next ?? ""
     },
   })
   return node
@@ -213,6 +220,14 @@ function createElement(tag: string, owner: DomDocument): DomNode {
     remove() {
       node.parentNode?.removeChild(node)
     },
+    get textContent() {
+      if (children.length === 0) return storedText
+      return children.map((child) => child.textContent ?? "").join("")
+    },
+    set textContent(next: string) {
+      storedText = next ?? ""
+      children.splice(0, children.length)
+    },
   } as DomNode
   Object.defineProperty(node, "firstChild", {
     get: () => children[0] ?? null,
@@ -220,21 +235,12 @@ function createElement(tag: string, owner: DomDocument): DomNode {
   Object.defineProperty(node, "lastChild", {
     get: () => children[children.length - 1] ?? null,
   })
-  Object.defineProperty(node, "textContent", {
-    get() {
-      if (children.length === 0) return storedText
-      return children.map((child) => child.textContent ?? "").join("")
-    },
-    set(next: string) {
-      storedText = next ?? ""
-      children.splice(0, children.length)
-    },
-  })
   return node
 }
 
 function createDocument(): DomDocument {
   const win = {
+    document: null!,
     HTMLElement: class HTMLElement {},
     Element: class Element {},
     Node: class Node {},
@@ -258,6 +264,12 @@ function createDocument(): DomDocument {
     visibilityState: "visible",
     activeElement: null,
     defaultView: win,
+    body: null!,
+    documentElement: null!,
+    createElement: (_tag: string): DomNode => null!,
+    createElementNS: (_ns: string, _tag: string): DomNode => null!,
+    createTextNode: (_text: string): DomNode => null!,
+    createComment: (_text: string): DomNode => null!,
     addEventListener() {},
     removeEventListener() {},
   } as DomDocument
