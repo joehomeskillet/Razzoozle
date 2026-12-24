@@ -1,6 +1,7 @@
 // e2e/result-modal.spec.ts — console result dialog on phone widths.
-// Renders the real dialog through packages/web/result-modal-preview.html, so it
-// needs a Vite dev server as E2E_BASE_URL, but no game server.
+// Renders the real dialog through packages/web/result-modal-preview.html. Runs
+// with playwright.preview.config.ts, which starts the Vite dev server it needs;
+// no game server.
 import { expect, test, type Locator, type Page } from "@playwright/test"
 
 test.use({ locale: "de-DE" })
@@ -30,6 +31,17 @@ const expectInside = async (inner: Locator, outer: Locator) => {
   expect(a.x + a.width).toBeLessThanOrEqual(b.x + b.width)
   expect(a.y).toBeGreaterThanOrEqual(b.y)
   expect(a.y + a.height).toBeLessThanOrEqual(b.y + b.height)
+}
+
+// Scroll like a user: wheel over the answer list, not scrollIntoView.
+const wheelToEnd = async (page: Page, dialog: Locator) => {
+  await dialog.getByText("Antwort 5", { exact: true }).first().hover()
+  await page.mouse.wheel(0, 10_000)
+  // Not 1: the row ends on a fractional pixel at the clipped dialog edge. Its
+  // first cell, because the row itself may be wider than the dialog.
+  await expect(
+    dialog.getByRole("row").last().getByRole("cell").first(),
+  ).toBeInViewport({ ratio: 0.95 })
 }
 
 for (const viewport of [
@@ -69,14 +81,7 @@ for (const viewport of [
       const closeBefore = await box(close)
       const names = dialog.getByRole("switch")
 
-      // Scroll like a user: wheel over the answer list, not scrollIntoView.
-      await dialog.getByText("Antwort 5", { exact: true }).first().hover()
-      await page.mouse.wheel(0, 10_000)
-
-      const lastRow = dialog.getByRole("row").last()
-      // Not 1: the row ends on a fractional pixel at the clipped dialog edge.
-      await expect(lastRow).toBeInViewport({ ratio: 0.95 })
-
+      await wheelToEnd(page, dialog)
       await names.click()
       await expect(names).toBeChecked()
       await expect(dialog.getByRole("cell", { name: "Person 18" })).toBeVisible()
@@ -85,23 +90,66 @@ for (const viewport of [
       expect(await box(close)).toEqual(closeBefore)
     })
 
-    test("the dialog body never scrolls sideways", async ({ page }) => {
+    test("the column titles stay visible above the last row", async ({
+      page,
+    }) => {
       const dialog = await openDialog(page)
+      await wheelToEnd(page, dialog)
 
-      for (const next of [false, true]) {
-        if (next) {
-          await dialog.getByRole("button", { name: "Nächste Frage" }).click()
-          await expect(dialog.getByText("Welche Farbe")).toBeVisible()
-        }
+      const title = dialog.getByRole("columnheader").first()
+      await expect(title).toBeInViewport({ ratio: 0.95 })
+      expect((await box(title)).y).toBeLessThan(
+        (await box(dialog.getByRole("row").last())).y,
+      )
+    })
 
-        const overflowing = await dialog.evaluate((node) =>
-          [node, ...node.children]
-            .filter((el) => el.scrollWidth > el.clientWidth)
-            .map((el) => `${el.className}: ${el.scrollWidth} > ${el.clientWidth}`),
-        )
+    test("a table wider than the dialog scrolls without moving the answers", async ({
+      page,
+    }) => {
+      const dialog = await openDialog(page)
+      const names = dialog.getByRole("switch")
+      const question = dialog.getByText("Hauptstadt der Schweiz")
 
-        expect(overflowing).toEqual([])
-      }
+      await names.click()
+      await expect(
+        dialog.getByRole("cell", { name: "Maximilianahuber2026" }),
+      ).toBeVisible()
+      await dialog.getByText("Antwort 1", { exact: true }).first().hover()
+      const questionX = (await box(question)).x
+
+      await page.mouse.wheel(10_000, 0)
+
+      const points = dialog.getByRole("columnheader").last()
+      await expect
+        .poll(async () => {
+          const [a, b] = [await box(points), await box(dialog)]
+
+          return a.x + a.width - (b.x + b.width)
+        })
+        .toBeLessThan(1)
+      // Within a pixel: sticky positions are rounded to device pixels.
+      expect(Math.abs((await box(question)).x - questionX)).toBeLessThan(1)
+    })
+
+    test("the next question starts at the top and keeps the focus on the button", async ({
+      page,
+    }) => {
+      const dialog = await openDialog(page)
+      const next = dialog.getByRole("button", { name: "Nächste Frage" })
+      await wheelToEnd(page, dialog)
+
+      await next.click()
+
+      await expect(dialog.getByText("Welche Farbe")).toBeInViewport({ ratio: 1 })
+      await expect(next).toBeFocused()
+
+      // The last question: the button has nowhere to go but keeps the focus.
+      await next.click()
+      await expect(dialog.getByText("Welche Zahl")).toBeInViewport({ ratio: 1 })
+      await expect(next).toHaveAttribute("aria-disabled", "true")
+      await expect(next).toBeFocused()
+      await page.keyboard.press("Enter")
+      await expect(dialog.getByText("Welche Zahl")).toBeVisible()
     })
 
     test("Tab moves through the header from top left to bottom right", async ({
@@ -113,8 +161,8 @@ for (const viewport of [
 
       await expect(buttons.first()).toBeFocused()
 
-      // Close, three exports, next question ("previous" is disabled).
-      for (let i = 0; i < 5; i++) {
+      // Close, three exports, previous and next question.
+      for (let i = 0; i < 6; i++) {
         const { x, y } = await box(page.locator(":focus"))
         visited.push({ x: Math.round(x), y: Math.round(y) })
         await page.keyboard.press("Tab")

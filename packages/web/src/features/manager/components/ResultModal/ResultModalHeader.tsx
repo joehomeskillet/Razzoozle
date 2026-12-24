@@ -123,12 +123,16 @@ const ResultModalHeader = () => {
         >
           <FileJson className="size-5" />
         </Button>
+        {/* aria-disabled, not disabled: a disabled button drops the focus when
+            it is used to reach the first or last question. goPrev and goNext
+            already stop there. */}
         <Button
           variant="ghost"
           size="icon"
           aria-label={t("manager:result.aria.prevQuestion")}
-          disabled={questionIndex === 0}
+          aria-disabled={questionIndex === 0}
           onClick={goPrev}
+          className="aria-disabled:cursor-not-allowed aria-disabled:bg-transparent aria-disabled:opacity-60"
         >
           <ChevronLeft className="size-5" />
         </Button>
@@ -136,8 +140,9 @@ const ResultModalHeader = () => {
           variant="ghost"
           size="icon"
           aria-label={t("manager:result.aria.nextQuestion")}
-          disabled={questionIndex === total - 1}
+          aria-disabled={questionIndex === total - 1}
           onClick={goNext}
+          className="aria-disabled:cursor-not-allowed aria-disabled:bg-transparent aria-disabled:opacity-60"
         >
           <ChevronRight className="size-5" />
         </Button>

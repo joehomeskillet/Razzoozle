@@ -1,8 +1,8 @@
 /**
  * Dev-only preview of the console result dialog with a crowded quiz result.
  * Open via Vite: /result-modal-preview.html — question 1 is a free-text question
- * with 18 different answers, question 2 a choice question. Used by
- * e2e/result-modal.spec.ts.
+ * with 18 different answers, questions 2 and 3 are choice questions. The first
+ * name uses all 20 allowed characters. Used by e2e/result-modal.spec.ts.
  */
 
 import type { GameResult } from "@razzoozle/common/types/game"
@@ -14,7 +14,9 @@ import "../i18n"
 import ResultModal from "../features/manager/components/ResultModal"
 
 const PLAYER_COUNT = 18
-const names = Array.from({ length: PLAYER_COUNT }, (_, i) => `Person ${i + 1}`)
+const names = Array.from({ length: PLAYER_COUNT }, (_, i) =>
+  i === 0 ? "Maximilianahuber2026" : `Person ${i + 1}`,
+)
 
 const result: GameResult = {
   id: "result-modal-preview",
@@ -45,6 +47,18 @@ const result: GameResult = {
       time: 20,
       answers: ["Blau", "Grün", "Rot", "Gelb"],
       solutions: [0],
+      playerAnswers: names.map((playerName, i) => ({
+        playerName,
+        answerId: i % 4,
+      })),
+    },
+    {
+      question: "Welche Zahl ist gerade?",
+      type: "choice",
+      cooldown: 3,
+      time: 20,
+      answers: ["Eins", "Zwei", "Drei", "Fünf"],
+      solutions: [1],
       playerAnswers: names.map((playerName, i) => ({
         playerName,
         answerId: i % 4,
