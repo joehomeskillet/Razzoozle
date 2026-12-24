@@ -1,19 +1,21 @@
 /**
- * A Tailwind class whose token is not registered in index.css produces no CSS
- * and fails silently: the surface is transparent, the text inherits. These
- * tests render the real components and compile their classes with the real
- * index.css, so an unmapped class shows up by name.
+ * A Tailwind class whose token is not registered in index.css produces no CSS,
+ * and a class that reads an undefined variable has no effect. Both fail
+ * silently: the surface is transparent, the text inherits. These tests render
+ * the real components and look their classes up in the CSS of a production
+ * build, source scan included.
  */
-import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
+import tailwindcss from "@tailwindcss/vite"
 import type { ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { compile } from "tailwindcss"
-import { describe, expect, it, vi } from "vitest"
+import { build } from "vite"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 
 import { DeepSeaPlayerStatus } from "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus"
 
+import { pixiContrastRatio } from "../_core/presenter-hud"
 import { PyramidPresenterHud } from "../pyramid/PyramidPresenterHud"
 
 vi.mock("react-i18next", () => ({
@@ -21,81 +23,235 @@ vi.mock("react-i18next", () => ({
 }))
 vi.mock("motion/react", () => ({ useReducedMotion: () => false }))
 
-async function classesWithoutCss(element: ReactElement): Promise<string[]> {
-  const require = createRequire(import.meta.url)
-  const indexCss = fileURLToPath(new URL("../../index.css", import.meta.url))
-  const compiler = await compile(readFileSync(indexCss, "utf8"), {
-    loadStylesheet: async (id, base) => {
-      const path = require.resolve(`${id}/index.css`)
-      return { path, base, content: readFileSync(path, "utf8") }
-    },
-    loadModule: async (id, base) => ({
-      path: id,
-      base,
-      module: (await import(/* @vite-ignore */ id)).default,
-    }),
-  })
+/** The part of PostCSS (a dependency of Vite) this test reads. */
+interface CssParent {
+  type: string
+  selector?: string
+  parent?: CssParent
+}
+interface CssDeclaration {
+  prop: string
+  value: string
+  parent: CssParent
+}
+interface Postcss {
+  parse(css: string): {
+    walkDecls(visit: (declaration: CssDeclaration) => void): void
+  }
+}
 
-  const html = renderToStaticMarkup(element)
+/** Declarations per class, in cascade order. */
+const classRules = new Map<
+  string,
+  { order: number; prop: string; value: string }[]
+>()
+const rootTokens = new Map<string, string>()
+
+async function buildStylesheet(): Promise<string> {
+  const root = fileURLToPath(new URL("../../../", import.meta.url))
+  const result = await build({
+    root,
+    configFile: false,
+    logLevel: "silent",
+    plugins: [tailwindcss()],
+    build: {
+      write: false,
+      rollupOptions: { input: `${root}src/index.css` },
+    },
+  })
+  if (!("output" in result)) throw new Error("expected a single build output")
+  const sheet = result.output.find((file) => file.fileName.endsWith(".css"))
+  if (sheet?.type !== "asset") throw new Error("the build emitted no CSS")
+  return String(sheet.source)
+}
+
+beforeAll(async () => {
+  const fromVite = createRequire(
+    createRequire(import.meta.url).resolve("vite"),
+  )
+  const postcss = fromVite("postcss") as Postcss
+  let order = 0
+  postcss.parse(await buildStylesheet()).walkDecls(({ prop, value, parent }) => {
+    order += 1
+    for (const selector of parent.selector?.split(/(?<!\\),/) ?? []) {
+      if (selector === ":root" && prop.startsWith("--")) {
+        rootTokens.set(prop, value)
+      }
+      // ":where(.space-y-2 > …)" styles children but is still that class's rule.
+      const name = /^(?::where\()?\.((?:\\.|[\w-])+)/.exec(selector)?.[1]
+      if (!name) continue
+      const key = name.replace(/\\(.)/g, "$1")
+      const rules = classRules.get(key) ?? []
+      rules.push({ order, prop, value })
+      classRules.set(key, rules)
+    }
+  })
+})
+
+/** Classes without a rule, or whose rule reads a variable nobody defines. */
+function ineffectiveClasses(element: ReactElement): string[] {
   const classes = new Set(
-    [...html.matchAll(/class="([^"]*)"/g)].flatMap((match) =>
-      match[1]!.split(/\s+/),
+    [...renderToStaticMarkup(element).matchAll(/class="([^"]*)"/g)].flatMap(
+      (match) => match[1]!.split(/\s+/),
     ),
   )
-  // `build` accumulates: a class without a rule leaves the output unchanged.
-  let css = compiler.build([])
   return [...classes].filter((name) => {
     // lucide-react adds its own marker classes to every icon.
     if (!name || name.startsWith("lucide")) return false
-    const next = compiler.build([name])
-    const missing = next === css
-    css = next
-    return missing
+    const rules = classRules.get(name)
+    if (!rules) return true
+    // Tailwind registers --tw-* itself; var(--x, …) brings its own fallback.
+    return rules.some(({ value }) =>
+      [...value.matchAll(/var\((--(?!tw-)[\w-]+)\)/g)].some(
+        (match) => !rootTokens.has(match[1]!),
+      ),
+    )
   })
 }
 
-describe("stage color classes", () => {
-  it("reports a class whose token is not registered", async () => {
+/** The color an element with these classes gets, as 0xrrggbb. */
+function effectiveColor(
+  classNames: string,
+  prop: string,
+  overrides: Record<string, string> = {},
+): number {
+  // Every cream game shell sets the ink (design.md §3).
+  const tokens = new Map([
+    ...rootTokens,
+    ["--game-fg", rootTokens.get("--color-field-ink")!] as const,
+    ...Object.entries(overrides),
+  ])
+  let value =
+    classNames
+      .split(/\s+/)
+      .flatMap((name) => classRules.get(name) ?? [])
+      .filter((rule) => rule.prop === prop)
+      .sort((a, b) => a.order - b.order)
+      .at(-1)?.value ?? "unset"
+  for (
+    let match = /^var\((--[\w-]+)\)$/.exec(value);
+    match;
+    match = /^var\((--[\w-]+)\)$/.exec(value)
+  ) {
+    value = tokens.get(match[1]!) ?? "undefined token"
+  }
+  const hex = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(value)?.[1]
+  if (!hex) throw new Error(`${prop} of "${classNames}" is ${value}`)
+  return parseInt(hex.length === 3 ? hex.replace(/./g, "$&$&") : hex, 16)
+}
+
+const pyramidHud = (
+  <PyramidPresenterHud
+    teams={[
+      {
+        teamId: "t-1",
+        name: "Jaguar",
+        rank: 1,
+        score: 10,
+        step: 4,
+        delta: 1,
+        answeredCount: 5,
+        memberCount: 3,
+        lastRatio: 1,
+      },
+    ]}
+    stepCount={9}
+    isFinalStretch
+  />
+)
+const deepSeaStatus = (
+  <DeepSeaPlayerStatus
+    playerState={{
+      playerId: "p-1",
+      name: "Finn",
+      avatar: "fish-01",
+      rank: 3,
+      score: 150,
+      streak: 2,
+      answered: true,
+      progress: 0.65,
+    }}
+  />
+)
+
+/** Classes of the element with this test id. */
+function classesOf(element: ReactElement, testId: string): string {
+  const html = renderToStaticMarkup(element)
+  const match = new RegExp(`data-testid="${testId}"[^>]*class="([^"]*)"`).exec(
+    html,
+  )
+  if (!match) throw new Error(`${testId} is not rendered with classes`)
+  return match[1]!
+}
+
+describe("stage color classes in the built CSS", () => {
+  it("reports a class without a rule", () => {
     expect(
-      await classesWithoutCss(<i className="bg-surface text-accent flex" />),
+      ineffectiveClasses(<i className="bg-surface text-accent flex" />),
     ).toEqual(["bg-surface"])
   })
 
-  it("Pyramid rank row uses only mapped classes", async () => {
-    const team = {
-      teamId: "t-1",
-      name: "Jaguar",
-      rank: 1,
-      score: 10,
-      step: 4,
-      delta: 1,
-      answeredCount: 5,
-      memberCount: 3,
-      lastRatio: 1,
+  it("reports a class whose token is undefined", () => {
+    const surface = rootTokens.get("--surface")!
+    rootTokens.delete("--surface")
+    try {
+      expect(ineffectiveClasses(pyramidHud)).toEqual(["bg-[var(--surface)]"])
+    } finally {
+      rootTokens.set("--surface", surface)
     }
-    expect(
-      await classesWithoutCss(
-        <PyramidPresenterHud teams={[team]} stepCount={9} isFinalStretch />,
-      ),
-    ).toEqual([])
   })
 
-  it("Deep-Sea player status uses only mapped classes", async () => {
+  it.each([
+    ["Pyramid rank row", pyramidHud],
+    ["Deep-Sea player status", deepSeaStatus],
+  ])("%s uses only effective classes", (_name, element) => {
+    expect(ineffectiveClasses(element)).toEqual([])
+  })
+
+  it.each([
+    ["Pyramid team pill", pyramidHud, "pyramid-team-card-t-1"],
+    ["Deep-Sea rank pill", deepSeaStatus, "deep-sea-player-status-rank-pill"],
+    ["Deep-Sea score pill", deepSeaStatus, "deep-sea-player-status-score-pill"],
+    [
+      "Deep-Sea streak pill",
+      deepSeaStatus,
+      "deep-sea-player-status-streak-pill",
+    ],
+  ])("%s has a surface its text is readable on", (_name, element, testId) => {
+    const classes = classesOf(element, testId)
     expect(
-      await classesWithoutCss(
-        <DeepSeaPlayerStatus
-          playerState={{
-            playerId: "p-1",
-            name: "Finn",
-            avatar: "fish-01",
-            rank: 3,
-            score: 150,
-            streak: 2,
-            answered: true,
-            progress: 0.65,
-          }}
-        />,
+      pixiContrastRatio(
+        effectiveColor(classes, "color"),
+        effectiveColor(classes, "background-color"),
       ),
-    ).toEqual([])
+    ).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it("shows the Deep-Sea progress with any themed accent", () => {
+    const track = classesOf(deepSeaStatus, "deep-sea-player-status-progress-bar")
+    const fill = /role="progressbar"[^>]*><div class="([^"]*)"/.exec(
+      renderToStaticMarkup(deepSeaStatus),
+    )![1]!
+    const whiteAccent = { "--color-accent": "#ffffff" }
+    expect(
+      pixiContrastRatio(
+        effectiveColor(fill, "background-color", whiteAccent),
+        effectiveColor(track, "background-color", whiteAccent),
+      ),
+    ).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe("stage numerals", () => {
+  it("Pyramid rank row uses Rubik with tabular, slashed-zero numerals", () => {
+    const rules = classesOf(pyramidHud, "pyramid-team-card-t-1")
+      .split(/\s+/)
+      .flatMap((name) => classRules.get(name) ?? [])
+    const valueOf = (prop: string) =>
+      rules.find((rule) => rule.prop === prop)?.value
+
+    expect(valueOf("font-family")).toBe("var(--font-display)")
+    expect(rootTokens.get("--font-display")).toContain("Rubik Variable")
+    expect(valueOf("font-variant-numeric")).toBe("tabular-nums slashed-zero")
   })
 })

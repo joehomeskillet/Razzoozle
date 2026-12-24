@@ -78,10 +78,10 @@ const resolveView = (playerState: DeepSeaPlayerState | undefined, playerStatus: 
 
 /**
  * Shared non-interactive pill chip — icon + short text.
- * tabular-nums so rank/score counts don't shift width digit-to-digit (design-excellence Typography).
+ * Tabular numerals so rank/score counts don't shift width digit-to-digit (design-excellence Typography).
  */
 const CHIP_BASE =
-  "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums"
+  "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold [font-variant-numeric:tabular-nums_slashed-zero]"
 const CHIP_CLASS = `${CHIP_BASE} border border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--game-fg)]`
 
 /**
@@ -143,7 +143,7 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
         </div>
       )}
 
-      {/* Progress bar */}
+      {/* Progress bar — ink on surface, because a themed accent can match the track. */}
       <div
         data-testid="deep-sea-player-status-progress-bar"
         className="h-2 w-full overflow-hidden rounded-full border border-[var(--border-hairline)] bg-[var(--surface)]"
@@ -153,7 +153,7 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
         aria-valuemax={100}
       >
         <div
-          className="h-full bg-accent transition-all duration-300 ease-out"
+          className="h-full bg-[var(--game-fg)] transition-all duration-300 ease-out"
           style={{ width: `${view.progress * 100}%` }}
           aria-hidden="true"
         />

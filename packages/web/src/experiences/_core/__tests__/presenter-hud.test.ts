@@ -28,7 +28,9 @@ vi.mock("pixi.js", async (importOriginal) => {
       this.style = options.style
     }
     override get width() {
-      return this.text.length * this.style.fontSize * 0.55
+      // Like Rubik, the default "1" is narrower than the other digits.
+      const ones = this.text.split("1").length - 1
+      return (this.text.length - ones * 0.3) * this.style.fontSize * 0.55
     }
     override get height() {
       return this.style.fontSize * 1.2
@@ -146,7 +148,13 @@ function fitScene(scene: Container, width: number, height: number): void {
   scene.position.set(fit.offsetX, fit.offsetY)
 }
 
-function mountDeepSeaHud(width: number, height: number) {
+const NAMES = ["Maximiliane-Charlotte von Hohenberg", "Ben", "Cleo", "Dana"]
+
+function mountDeepSeaHud(
+  width: number,
+  height: number,
+  scoreOf: (index: number) => number = () => 12_345,
+) {
   const scene = new Container()
   fitScene(scene, width, height)
   const hud = new PresenterHud({
@@ -160,32 +168,43 @@ function mountDeepSeaHud(width: number, height: number) {
   hud.mount(scene)
   hud.update(
     createDeepSeaHudEntries(
-      ["Maximiliane-Charlotte von Hohenberg", "Ben", "Cleo", "Dana"].map(
-        (name, index) => ({
-          id: name,
-          name,
-          rank: index + 1,
-          score: 12_345,
-          progress: 0.5,
-        }),
-      ),
+      NAMES.map((name, index) => ({
+        id: name,
+        name,
+        rank: index + 1,
+        score: scoreOf(index),
+        progress: 0.5,
+      })),
     ),
   )
   const chips = scene.getChildByLabel("presenter-hud-graphics", true)!
-  const texts = scene.getChildByLabel("presenter-hud-text", true)!
-    .children as RenderedText[]
-  return { scene, root: scene.children[0]!, chips, texts }
+  const items = scene.getChildByLabel("presenter-hud-text", true)!
+  return { scene, root: scene.children[0]!, chips, items }
 }
 
-/** Screen-space box of a text, including the scene and HUD transforms. */
-function screenBox(text: RenderedText) {
-  const { a: scale, tx, ty } = text.getGlobalTransform()
+/** The texts of one HUD item: a name is one text, a number one per digit. */
+function textsOf(item: Container): RenderedText[] {
+  return (item.children.length > 0 ? item.children : [item]) as RenderedText[]
+}
+
+/** Screen-space box of a HUD item, including the scene and HUD transforms. */
+function screenBox(item: Container) {
+  const boxes = textsOf(item).map((text) => {
+    const { a: scale, tx, ty } = text.getGlobalTransform()
+    return {
+      left: tx,
+      right: tx + text.width * scale,
+      top: ty,
+      bottom: ty + text.height * scale,
+      fontSize: text.style.fontSize * scale,
+    }
+  })
   return {
-    left: tx,
-    right: tx + text.width * scale,
-    top: ty,
-    bottom: ty + text.height * scale,
-    fontSize: text.style.fontSize * scale,
+    left: Math.min(...boxes.map((box) => box.left)),
+    right: Math.max(...boxes.map((box) => box.right)),
+    top: Math.min(...boxes.map((box) => box.top)),
+    bottom: Math.max(...boxes.map((box) => box.bottom)),
+    fontSize: Math.min(...boxes.map((box) => box.fontSize)),
   }
 }
 
@@ -206,7 +225,7 @@ describe("PresenterHud on screen", () => {
     [1024, 768],
     [3840, 2160],
   ])("keeps every chip visible and readable at %ix%i", (width, height) => {
-    const { chips, texts } = mountDeepSeaHud(width, height)
+    const { chips, items } = mountDeepSeaHud(width, height)
 
     const bounds = chips.getBounds()
     expect(bounds.minX).toBeGreaterThanOrEqual(0)
@@ -215,36 +234,70 @@ describe("PresenterHud on screen", () => {
     expect(bounds.minY).toBeGreaterThanOrEqual(75)
 
     // Name, rank and "score · percent" for each of the four players.
-    expect(texts).toHaveLength(12)
-    for (const text of texts) {
-      const box = screenBox(text)
+    expect(items.children).toHaveLength(12)
+    for (const item of items.children) {
+      const box = screenBox(item)
       expect(box.left).toBeGreaterThanOrEqual(0)
       expect(box.right).toBeLessThanOrEqual(width)
       expect(box.fontSize).toBeGreaterThanOrEqual(17.99)
-      expect(text.style.fontFamily).toContain("Rubik Variable")
-      expect(
-        pixiContrastRatio(text.style.fill, WATER_MID),
-      ).toBeGreaterThanOrEqual(4.5)
+      for (const text of textsOf(item)) {
+        expect(text.style.fontFamily).toContain("Rubik Variable")
+        expect(
+          pixiContrastRatio(text.style.fill, WATER_MID),
+        ).toBeGreaterThanOrEqual(4.5)
+      }
     }
   })
 
   it("shortens long names instead of running into the score", () => {
-    const { texts } = mountDeepSeaHud(1024, 768)
-    const name = texts.find((text) => text.label.startsWith("hud-name-Max"))!
-    const detail = texts.find((text) =>
-      text.label.startsWith("hud-score-progress-Max"),
-    )!
+    const { items } = mountDeepSeaHud(1024, 768)
+    const name = items.getChildByLabel(/^hud-name-Max/) as RenderedText
+    const detail = items.getChildByLabel(/^hud-score-progress-Max/)!
 
     expect(name.text).toMatch(/^Max.*…$/)
     expect(screenBox(name).right).toBeLessThan(screenBox(detail).left)
   })
 
   it("stacks rank and score without overlap", () => {
-    const { texts } = mountDeepSeaHud(1366, 768)
-    const rank = texts.find((text) => text.label === "hud-value-Ben")!
-    const detail = texts.find((text) => text.label === "hud-score-progress-Ben")!
+    const { items } = mountDeepSeaHud(1366, 768)
+    const rank = items.getChildByLabel("hud-value-Ben")!
+    const detail = items.getChildByLabel("hud-score-progress-Ben")!
 
     expect(screenBox(rank).bottom).toBeLessThanOrEqual(screenBox(detail).top)
+  })
+
+  it("keeps digits in equal cells when the score changes", () => {
+    const digitCentres = (score: number) => {
+      const { items } = mountDeepSeaHud(1920, 1080, () => score)
+      return textsOf(items.getChildByLabel("hud-score-progress-Ben")!).map(
+        (text) => text.x + text.width / 2,
+      )
+    }
+
+    const narrow = digitCentres(11_111)
+    expect(narrow).toHaveLength(9) // "11111", " · ", "50", "%"
+    digitCentres(80_808).forEach((centre, index) => {
+      expect(centre).toBeCloseTo(narrow[index]!, 5)
+    })
+  })
+
+  it("draws text only after Rubik has loaded", async () => {
+    let finishLoading = () => {}
+    vi.stubGlobal("document", {
+      createElement: () => ({ getContext: () => ({}) }),
+      fonts: {
+        load: () =>
+          new Promise<void>((resolve) => {
+            finishLoading = resolve
+          }),
+      },
+    })
+    const { items } = mountDeepSeaHud(1920, 1080)
+    expect(items.children).toHaveLength(0)
+
+    finishLoading()
+    await Promise.resolve()
+    expect(items.children).toHaveLength(12)
   })
 
   it("follows a resize on the next rendered frame", () => {

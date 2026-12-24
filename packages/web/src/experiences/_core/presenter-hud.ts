@@ -78,6 +78,8 @@ const CHIP_LINE_INSET = 5
 /** Smallest size that stays legible from the back of a classroom. */
 const FONT_SIZE = 18
 const FONT_FAMILY = "Rubik Variable, sans-serif"
+/** Covers the latin and latin-ext files, so names like "Ayşe" are ready too. */
+const FONT_SAMPLE = "aş"
 
 /**
  * Screen inset in CSS px, mirroring the `--experience-safe-left/top` defaults
@@ -172,6 +174,7 @@ export class PresenterHud {
   private parentTransform = new Matrix()
   /** Width available to the chip row, in chip units. */
   private rowWidth = 0
+  private fontReady = false
 
   constructor(config: PresenterHudConfig) {
     this.config = config
@@ -191,6 +194,30 @@ export class PresenterHud {
     this.root.onRender = () => {
       if (this.placeRoot()) this.draw()
     }
+    this.awaitFont()
+  }
+
+  /**
+   * Canvas text does not wait for a webfont, and Pixi caches the fallback
+   * metrics it measured. So text is drawn only once Rubik is loaded (or failed).
+   */
+  private awaitFont(): void {
+    const loading =
+      typeof document === "undefined"
+        ? undefined
+        : document.fonts?.load(
+            `${FONT_SIZE}px "Rubik Variable"`,
+            FONT_SAMPLE,
+          )
+    if (!loading) {
+      this.fontReady = true
+      return
+    }
+    const onSettled = () => {
+      this.fontReady = true
+      if (!this.root.destroyed) this.draw()
+    }
+    loading.then(onSettled, onSettled)
   }
 
   /**
@@ -264,7 +291,9 @@ export class PresenterHud {
   /** Redraw all chips; they wrap once they would get narrower than the minimum. */
   private draw(): void {
     this.graphics.clear()
-    for (const text of this.textContainer.removeChildren()) text.destroy()
+    for (const child of this.textContainer.removeChildren()) {
+      child.destroy({ children: true })
+    }
 
     const entries = this.lastEntries.slice(0, this.config.maxEntries ?? 4)
     if (entries.length === 0) return
@@ -281,12 +310,13 @@ export class PresenterHud {
       (this.rowWidth - CHIP_GAP * (columns - 1)) / columns,
     )
     // Skip text when no real canvas 2d (node / vitest DOM shim) — pills still draw.
-    const withText = canRenderHudText()
+    const withText = this.fontReady && canRenderHudText()
+    const digitWidth = withText ? this.measureDigitWidth() : 0
     entries.forEach((entry, index) => {
       const x = (index % columns) * (chipWidth + CHIP_GAP)
       const y = Math.floor(index / columns) * (CHIP_HEIGHT + CHIP_GAP)
       this.drawChipBackground(x, y, chipWidth)
-      if (withText) this.drawChipText(entry, x, y, chipWidth)
+      if (withText) this.drawChipText(entry, x, y, chipWidth, digitWidth)
     })
   }
 
@@ -308,49 +338,87 @@ export class PresenterHud {
    * Left: team/player name, shortened to the free width.
    * Right: value (rank/stage), plus "score · percent" below it when provided.
    */
-  private drawChipText(entry: HudEntry, x: number, y: number, w: number): void {
+  private drawChipText(
+    entry: HudEntry,
+    x: number,
+    y: number,
+    w: number,
+    digitWidth: number,
+  ): void {
     const right = x + w - CHIP_PADDING
-    const value = this.addText(
+    const value = this.addNumber(
       `hud-value-${entry.label}`,
       String(entry.value),
       this.textColor,
+      digitWidth,
     )
-    value.x = right - value.width
-    value.y = y + (CHIP_HEIGHT - value.height) / 2
+    value.node.x = right - value.width
+    value.node.y = y + (CHIP_HEIGHT - value.height) / 2
     let rightColumnWidth = value.width
 
     // Secondary line (Deep-Sea only), one step behind the primary (#1380).
     if (entry.score !== undefined && entry.progress !== undefined) {
-      const detail = this.addText(
+      const detail = this.addNumber(
         `hud-score-progress-${entry.label}`,
         `${Math.round(entry.score)} · ${Math.round(entry.progress)}%`,
         this.secondaryTextColor,
+        digitWidth,
       )
-      value.y = y + CHIP_LINE_INSET
-      detail.x = right - detail.width
-      detail.y = y + CHIP_HEIGHT - CHIP_LINE_INSET - detail.height
+      value.node.y = y + CHIP_LINE_INSET
+      detail.node.x = right - detail.width
+      detail.node.y = y + CHIP_HEIGHT - CHIP_LINE_INSET - detail.height
       rightColumnWidth = Math.max(rightColumnWidth, detail.width)
     }
 
-    const name = this.addText(
-      `hud-name-${entry.label}`,
-      entry.label,
-      this.textColor,
-      "600",
-    )
+    const name = this.createText(entry.label, this.textColor, "600")
+    name.label = `hud-name-${entry.label}`
+    this.textContainer.addChild(name)
     fitText(name, w - 3 * CHIP_PADDING - rightColumnWidth)
     name.x = x + CHIP_PADDING
     name.y = y + (CHIP_HEIGHT - name.height) / 2
   }
 
-  private addText(
+  /** Rubik's tabular digits all share the advance of its zero. */
+  private measureDigitWidth(): number {
+    const zero = this.createText("0", this.textColor)
+    const { width } = zero
+    zero.destroy()
+    return width
+  }
+
+  /**
+   * Canvas text has no `font-variant-numeric`, so tabular numerals (design.md
+   * §4) are laid out here: every digit sits centred in a cell of equal width.
+   */
+  private addNumber(
     label: string,
+    content: string,
+    fill: number,
+    digitWidth: number,
+  ): { node: Container; width: number; height: number } {
+    const node = new Container()
+    node.label = label
+    let width = 0
+    let height = 0
+    for (const part of content.match(/\d|\D+/g) ?? []) {
+      const text = this.createText(part, fill)
+      const cell = /\d/.test(part) ? digitWidth : text.width
+      text.x = width + (cell - text.width) / 2
+      width += cell
+      height = Math.max(height, text.height)
+      node.addChild(text)
+    }
+    this.textContainer.addChild(node)
+    return { node, width, height }
+  }
+
+  private createText(
     content: string,
     fill: number,
     fontWeight: "400" | "600" = "400",
   ): Text {
     // Pixi v8: Text takes a single options object, not (string, style).
-    const text = new Text({
+    return new Text({
       text: content,
       style: {
         fontSize: FONT_SIZE,
@@ -360,9 +428,6 @@ export class PresenterHud {
         wordWrap: false,
       },
     })
-    text.label = label
-    this.textContainer.addChild(text)
-    return text
   }
 
   /**

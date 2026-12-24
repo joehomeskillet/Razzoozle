@@ -248,7 +248,7 @@ const PyramidTeamRankRow = ({
             data-hot-streak={isHotStreak ? "true" : "false"}
             data-final-stretch={isFinalStretch ? "true" : "false"}
             aria-label={cardAria}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-1 text-lg font-semibold text-[var(--game-fg)]"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-1 font-display text-lg font-semibold text-[var(--game-fg)] [font-variant-numeric:tabular-nums_slashed-zero]"
           >
             <span className="sr-only">{progressAria}</span>
             {ratioAria ? <span className="sr-only">{ratioAria}</span> : null}
@@ -258,7 +258,7 @@ const PyramidTeamRankRow = ({
             {finalStretchAria ? (
               <span className="sr-only">{finalStretchAria}</span>
             ) : null}
-            <span aria-hidden="true" className="font-bold tabular-nums">
+            <span aria-hidden="true" className="font-bold">
               {`#${team.rank}`}
             </span>
             <span aria-hidden="true">{team.name}</span>
@@ -283,14 +283,14 @@ const PyramidTeamRankRow = ({
                 />
               </span>
             ) : null}
-            <span aria-hidden="true" className="opacity-70 tabular-nums">
+            <span aria-hidden="true" className="opacity-70">
               {`${safeStep}/${safeStepCount}`}
             </span>
             {ratioPercent !== null ? (
               <span
                 aria-hidden="true"
                 data-testid={`pyramid-team-ratio-${team.teamId}`}
-                className="opacity-70 tabular-nums"
+                className="opacity-70"
               >
                 {`${ratioPercent}%`}
               </span>
