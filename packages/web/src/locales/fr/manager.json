@@ -291,6 +291,10 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "Contraste",
+      "fail": "Contraste faible"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "Son Engrais (Bataille des Fleurs)",

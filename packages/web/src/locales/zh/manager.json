@@ -480,6 +480,10 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "对比度",
+      "fail": "对比度过低"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "肥料声效（花卉战役）",

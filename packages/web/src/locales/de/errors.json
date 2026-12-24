@@ -1,4 +1,10 @@
 {
+  "assignment": {
+    "notFound": "Aufgabe nicht gefunden",
+    "closed": "Diese Aufgabe ist geschlossen",
+    "networkLoad": "Die Aufgabe konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
+    "quizMismatch": "Dieser Aufgabenlink verweist auf das falsche Quiz."
+  },
   "auth": {
     "invalidInviteCode": "Ungültiger Einladungscode",
     "usernameTooLong": "Der Benutzername darf nicht mehr als 20 Zeichen haben",

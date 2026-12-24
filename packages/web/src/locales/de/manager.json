@@ -480,6 +480,10 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "Kontrast",
+      "fail": "Kontrast schwach"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "Dünger-Sound (Blüten-Battle)",

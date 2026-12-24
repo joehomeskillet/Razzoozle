@@ -1,4 +1,10 @@
 {
+  "assignment": {
+    "notFound": "Devoir introuvable",
+    "closed": "Ce devoir est clos",
+    "networkLoad": "Impossible de charger le devoir. Vérifie ta connexion et réessaie.",
+    "quizMismatch": "Le lien de ce devoir renvoie au mauvais quiz."
+  },
   "auth": {
     "invalidInviteCode": "Code d'invitation invalide",
     "usernameTooLong": "Le pseudo ne peut pas dépasser 20 caractères",

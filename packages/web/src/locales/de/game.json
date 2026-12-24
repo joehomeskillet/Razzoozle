@@ -187,6 +187,7 @@
     "unbalanced": "Teams unausgeglichen"
   },
   "solo": {
+    "anonymousName": "Anonym",
     "play": "Solo spielen",
     "yourScore": "Dein Ergebnis",
     "soloLeaderboard": "Bestenliste",

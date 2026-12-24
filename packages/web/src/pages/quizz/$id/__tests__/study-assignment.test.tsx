@@ -1,0 +1,162 @@
+import i18next from "i18next"
+import { ok } from "node:assert/strict"
+import type { ReactNode } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
+import {
+  createDomDocument,
+  flushAct,
+  type DomElement,
+} from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
+import common from "@razzoozle/web/locales/en/common.json"
+import errors from "@razzoozle/web/locales/en/errors.json"
+import game from "@razzoozle/web/locales/en/game.json"
+import { Route as AssignmentRoute } from "../assignment.$assignmentId"
+import StudyPage from "../study"
+
+const AssignmentPage = AssignmentRoute.options.component!
+const i18n = i18next.createInstance()
+const fetchMock = vi.fn<typeof fetch>()
+const nameScreen = vi.fn<(props: { onStart: (name: string) => void }) => null>()
+const answersScreen = vi.fn<(props: { quizzId: string }) => null>()
+const updatePoints = vi.fn()
+let params: { id: string; assignmentId: string }
+let container: DomElement
+let root: Root
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: unknown) => ({ options }),
+  useNavigate: () => vi.fn(),
+  useParams: () => params,
+}))
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: i18n.t }) }))
+vi.mock("motion/react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("motion/react")>(),
+  motion: { div: ({ children }: { children: ReactNode }) => <div>{children}</div> },
+}))
+vi.mock("@razzoozle/web/features/game/stores/player", () => ({
+  usePlayerStore: () => ({ updatePoints }),
+}))
+vi.mock("@razzoozle/web/features/game/components/solo/SoloNameScreen", () => ({
+  default: (props: { onStart: (name: string) => void }) => nameScreen(props),
+}))
+vi.mock("@razzoozle/web/features/game/components/solo/SoloShell", () => ({
+  default: ({ children }: { children: ReactNode }) => <>{children}</>,
+}))
+vi.mock("@razzoozle/web/features/game/components/states/SoloAnswers", () => ({
+  default: (props: { quizzId: string }) => answersScreen(props),
+}))
+vi.mock("@razzoozle/web/features/game/components/states/Question", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/game/components/ScoreToast", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/game/components/SoloRewardToast", () => ({ default: () => null }))
+
+function readText(element: DomElement): string {
+  return [
+    (element as DomElement & { textContent?: string }).textContent ?? "",
+    ...element.children.map((child) => readText(child as DomElement)),
+  ].join(" ")
+}
+
+beforeAll(async () => {
+  await i18n.init({ lng: "en", resources: { en: { common, errors, game } } })
+})
+
+beforeEach(() => {
+  params = { id: "quiz-a", assignmentId: "assignment-a" }
+  fetchMock.mockReset()
+  nameScreen.mockClear()
+  answersScreen.mockClear()
+  const document = createDomDocument()
+  Object.assign(document, {
+    createElementNS: (_namespace: string, tag: string) => document.createElement(tag),
+  })
+  vi.stubGlobal("document", document)
+  vi.stubGlobal("window", document.defaultView)
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  vi.stubGlobal("fetch", fetchMock)
+  container = document.createElement("div")
+  root = createRoot(container as unknown as HTMLElement)
+})
+
+afterEach(async () => {
+  await flushAct(() => root.unmount())
+  vi.unstubAllGlobals()
+})
+
+it.each([
+  [() => Promise.resolve(new Response(null, { status: 503 })), "Failed to load the quiz."],
+  [() => Promise.reject(new Error("socket hang up")), "Network error while loading the quiz."],
+] as const)("shows a localized study load error (%#)", async (response, message) => {
+  fetchMock.mockImplementation(response)
+
+  await flushAct(() => root.render(<StudyPage />))
+
+  expect(readText(container)).toContain(message)
+})
+
+it("sets the game foreground to the ink token on the study page", async () => {
+  fetchMock.mockResolvedValue(Response.json({ subject: "Demo", questions: [{ question: "Why?" }] }))
+  const setProperty = vi.fn()
+  const document = container.ownerDocument
+  const createElement = document.createElement
+  document.createElement = (tag) => {
+    const element = createElement(tag)
+    element.style.setProperty = setProperty
+    return element
+  }
+
+  await flushAct(() => root.render(<StudyPage />))
+
+  expect(setProperty).toHaveBeenCalledWith("--game-fg", "var(--color-field-ink)")
+})
+
+it("rejects a mismatched assignment link and loads the quiz when the URL is corrected", async () => {
+  params.id = "wrong-quiz"
+  const assignment = { id: "assignment-a", quizzId: "quiz-a" }
+  fetchMock
+    .mockResolvedValueOnce(Response.json(assignment))
+    .mockResolvedValueOnce(Response.json(assignment))
+    .mockResolvedValueOnce(Response.json({ subject: "Demo", questions: [] }))
+
+  await flushAct(() => root.render(<AssignmentPage />))
+
+  expect(readText(container)).toContain("This assignment link points to the wrong quiz.")
+  expect(fetchMock.mock.calls).toEqual([["/api/assignment/assignment-a"]])
+
+  params.id = "quiz-a"
+  await flushAct(() => root.render(<AssignmentPage />))
+
+  expect(fetchMock).toHaveBeenLastCalledWith("/api/quizz/quiz-a/solo")
+  expect(nameScreen).toHaveBeenCalled()
+})
+
+it("loads, checks and submits using the assignment quiz ID", async () => {
+  fetchMock
+    .mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a" }))
+    .mockResolvedValueOnce(Response.json({ subject: "Demo", questions: [{ question: "Why?" }] }))
+    .mockResolvedValueOnce(Response.json({ correct: true, points: 100 }))
+    .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
+
+  await flushAct(() => root.render(<AssignmentPage />))
+  await flushAct(() => nameScreen.mock.lastCall![0].onStart("  "))
+  await flushAct(() => useSoloStore.setState({ phase: "answering" }))
+  const { quizzId } = answersScreen.mock.lastCall![0]
+  await flushAct(() => useSoloStore.getState().submitAnswer(quizzId, { answerId: 0 }))
+  await flushAct(() => useSoloStore.getState().nextQuestion())
+
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    "/api/assignment/assignment-a",
+    "/api/quizz/quiz-a/solo",
+    "/api/quizz/quiz-a/check-answer",
+    "/api/quizz/quiz-a/solo-score",
+  ])
+  const body = fetchMock.mock.lastCall?.[1]?.body
+  ok(typeof body === "string")
+  expect(JSON.parse(body)).toMatchObject({
+    assignmentId: "assignment-a",
+    playerName: "Anonymous",
+    answers: [{ questionIndex: 0, answerId: 0 }],
+  })
+})

@@ -291,6 +291,10 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "Contrasto",
+      "fail": "Contrasto basso"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "Suono Fertilizzante (Battaglia dei Fiori)",
