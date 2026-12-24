@@ -8,9 +8,24 @@ export interface ParsedQuestionRow {
   line: number
 }
 
+export type CsvErrorCode =
+  | "emptyFile"
+  | "missingHeaders"
+  | "unclosedQuote"
+  | "emptyQuestion"
+  | "tooFewAnswers"
+  | "invalidCorrectIndex"
+
+export interface CsvRowError {
+  /** 1-based line of the record in the original file, 0 for an empty file. */
+  line: number
+  code: CsvErrorCode
+  message: string
+}
+
 export interface ParseResult {
   questions: ParsedQuestionRow[]
-  errors: Array<{ line: number; message: string }>
+  errors: CsvRowError[]
 }
 
 interface CsvRecord {
@@ -18,34 +33,8 @@ interface CsvRecord {
   cells: string[]
 }
 
-function detectDelimiter(headerLine: string): "," | ";" {
-  let commas = 0
-  let semis = 0
-  let inQuotes = false
-
-  for (let i = 0; i < headerLine.length; i++) {
-    const char = headerLine[i]
-
-    if (char === '"') {
-      if (inQuotes && headerLine[i + 1] === '"') {
-        i += 1
-        continue
-      }
-      inQuotes = !inQuotes
-      continue
-    }
-
-    if (inQuotes) continue
-    if (char === ",") commas += 1
-    else if (char === ";") semis += 1
-  }
-
-  return semis > commas ? ";" : ","
-}
-
-/** Split records on comma or semicolon. Quotes may contain the delimiter and newlines. */
-function parseRecords(csvText: string, delimiter: "," | ";"): CsvRecord[] {
-  const source = csvText.replace(/^\uFEFF/, "")
+/** Splits into records. Quoted cells may hold the delimiter, "" and newlines. */
+function parseRecords(source: string, delimiter: string) {
   const records: CsvRecord[] = []
   let cell = ""
   let cells: string[] = []
@@ -53,13 +42,10 @@ function parseRecords(csvText: string, delimiter: "," | ";"): CsvRecord[] {
   let line = 1
   let recordLine = 1
 
-  const pushRecord = () => {
+  const endRecord = () => {
     cells.push(cell.trim())
+    if (cells.some(Boolean)) records.push({ line: recordLine, cells })
     cell = ""
-    const blank = cells.every((value) => value === "")
-    if (!blank) {
-      records.push({ line: recordLine, cells })
-    }
     cells = []
   }
 
@@ -67,83 +53,61 @@ function parseRecords(csvText: string, delimiter: "," | ";"): CsvRecord[] {
     const char = source[i]
 
     if (inQuotes) {
-      if (char === '"') {
-        if (source[i + 1] === '"') {
-          cell += '"'
-          i += 1
-        } else {
-          inQuotes = false
-        }
-      } else {
-        if (char === "\n") line += 1
+      if (char === "\n") line += 1
+      if (char !== '"') {
         cell += char
+      } else if (source[i + 1] === '"') {
+        cell += '"'
+        i += 1
+      } else {
+        inQuotes = false
       }
-      continue
-    }
-
-    if (char === '"') {
+    } else if (char === '"' && cell.trim() === "") {
+      // Only a quote at the start of a cell opens it: 'Was heisst "Haus"?' is text.
       inQuotes = true
-      continue
-    }
-
-    if (char === delimiter) {
+      cell = ""
+    } else if (char === delimiter) {
       cells.push(cell.trim())
       cell = ""
-      continue
-    }
-
-    if (char === "\n" || char === "\r") {
-      pushRecord()
-      if (char === "\r" && source[i + 1] === "\n") i += 1
+    } else if (char === "\n") {
+      endRecord()
       line += 1
       recordLine = line
-      continue
-    }
-
-    cell += char
-  }
-
-  if (cell.length > 0 || cells.length > 0) {
-    pushRecord()
-  }
-
-  return records
-}
-
-function firstPhysicalLine(csvText: string): string {
-  const source = csvText.replace(/^\uFEFF/, "")
-  let inQuotes = false
-  let end = source.length
-
-  for (let i = 0; i < source.length; i++) {
-    const char = source[i]
-    if (char === '"') {
-      if (inQuotes && source[i + 1] === '"') {
-        i += 1
-        continue
-      }
-      inQuotes = !inQuotes
-      continue
-    }
-    if (!inQuotes && (char === "\n" || char === "\r")) {
-      end = i
-      break
+    } else {
+      cell += char
     }
   }
 
-  return source.slice(0, end)
+  if (inQuotes) return { records, unclosedQuoteLine: recordLine }
+  endRecord()
+
+  return { records, unclosedQuoteLine: null }
 }
 
 export function parseQuestionCsv(csvText: string): ParseResult {
   const questions: ParsedQuestionRow[] = []
-  const errors: Array<{ line: number; message: string }> = []
-  const headerLine = firstPhysicalLine(csvText)
-  const delimiter = detectDelimiter(headerLine)
-  const records = parseRecords(csvText, delimiter)
+  const errors: CsvRowError[] = []
+  const source = csvText.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n")
+  const firstLine = source.trimStart().split("\n", 1)[0]
+  // Excel writes semicolons in locales with a decimal comma.
+  const delimiter =
+    firstLine.split(";").length > firstLine.split(",").length ? ";" : ","
+  const { records, unclosedQuoteLine } = parseRecords(source, delimiter)
+
+  if (unclosedQuoteLine !== null) {
+    errors.push({
+      line: unclosedQuoteLine,
+      code: "unclosedQuote",
+      message: "Unclosed quote",
+    })
+  }
 
   const headerRecord = records[0]
   if (!headerRecord) {
-    return { questions: [], errors: [{ line: 0, message: "CSV file is empty" }] }
+    if (errors.length === 0) {
+      errors.push({ line: 0, code: "emptyFile", message: "CSV file is empty" })
+    }
+    return { questions, errors }
   }
 
   const header = headerRecord.cells.map((cell) => cell.toLowerCase())
@@ -158,6 +122,7 @@ export function parseQuestionCsv(csvText: string): ParseResult {
       errors: [
         {
           line: headerRecord.line,
+          code: "missingHeaders",
           message:
             "Missing required headers: question, answer1, answer2, correctIndex",
         },
@@ -175,45 +140,43 @@ export function parseQuestionCsv(csvText: string): ParseResult {
     const questionText = cols[qIdx]
 
     if (!questionText) {
-      errors.push({ line: record.line, message: "Empty question text" })
+      errors.push({ line: record.line, code: "emptyQuestion", message: "Empty question text" })
       continue
     }
 
-    const answers: string[] = []
-    if (cols[a1Idx]) answers.push(cols[a1Idx])
-    if (cols[a2Idx]) answers.push(cols[a2Idx])
-    if (a3Idx !== -1 && cols[a3Idx]) answers.push(cols[a3Idx])
-    if (a4Idx !== -1 && cols[a4Idx]) answers.push(cols[a4Idx])
+    const answerCells = [a1Idx, a2Idx, a3Idx, a4Idx].map((idx) => cols[idx] ?? "")
+    const answers = answerCells.filter(Boolean)
 
     if (answers.length < 2) {
-      errors.push({ line: record.line, message: "At least 2 answers required" })
-      continue
-    }
-
-    const parsedCorrect = parseInt(cols[correctIdx] ?? "", 10)
-    if (
-      Number.isNaN(parsedCorrect) ||
-      parsedCorrect < 0 ||
-      parsedCorrect >= answers.length
-    ) {
       errors.push({
         line: record.line,
-        message: `Invalid correctIndex: ${cols[correctIdx] ?? ""}`,
+        code: "tooFewAnswers",
+        message: "At least 2 answers required",
       })
       continue
     }
 
-    const timeRaw = timeIdx !== -1 ? cols[timeIdx] : ""
-    const timeLimit = timeRaw ? parseInt(timeRaw, 10) : 30
-    const qType = typeIdx !== -1 && cols[typeIdx] ? cols[typeIdx] : "choice"
+    // correctIndex counts the answer columns, so an empty one must not shift it.
+    const correctCell = cols[correctIdx] ?? ""
+    const correctColumn = /^\d+$/.test(correctCell) ? Number(correctCell) : -1
+    if (!answerCells[correctColumn]) {
+      errors.push({
+        line: record.line,
+        code: "invalidCorrectIndex",
+        message: `Invalid correctIndex: ${correctCell}`,
+      })
+      continue
+    }
+
+    const timeCell = cols[timeIdx]
 
     questions.push({
       line: record.line,
       question: questionText,
       answers,
-      correctAnswerIndex: parsedCorrect,
-      timeLimitSeconds: timeLimit,
-      type: qType,
+      correctAnswerIndex: answerCells.slice(0, correctColumn).filter(Boolean).length,
+      timeLimitSeconds: timeCell ? Number(timeCell) : 30,
+      type: cols[typeIdx] || "choice",
     })
   }
 

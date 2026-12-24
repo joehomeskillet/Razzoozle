@@ -791,7 +791,7 @@ const ConfigGameMode = () => {
                       : undefined
                   }
                   pending={endScreenToggle.saving && pendingEndScreenMode === mode}
-                  statusMessage={pendingEndScreenMode === mode ? pendingStatus(true) : undefined}
+                  statusMessage={pendingEndScreenMode === mode ? pendingStatus(endScreenToggle.saving) : undefined}
                 />
               )
             })}

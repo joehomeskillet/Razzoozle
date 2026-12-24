@@ -36,7 +36,7 @@
     "duplicated": "Quiz duplicato",
     "export": "Esporta «{{name}}» come JSON",
     "exported": "Quiz esportato come JSON",
-    "import": "Importa quiz da JSON",
+    "import": "Importa quiz da JSON o CSV",
     "none": "Nessun quiz creato ancora",
     "notFound": "Nessun quiz trovato",
     "pleaseCreate": "Per favore crea prima un quiz",
@@ -71,7 +71,22 @@
     "selectQuiz": "Seleziona «{{name}}»",
     "moreActions": "Altre opzioni",
     "intro": "Crea, modifica e organizza i quiz.",
-    "readError": "Impossibile leggere il file"
+    "readError": "Impossibile leggere il file",
+    "imported": "Quiz importato",
+    "csv": {
+      "title": "Controlla importazione CSV",
+      "ready_one": "{{count}} domanda verrà importata.",
+      "ready_other": "{{count}} domande verranno importate.",
+      "skipped_one": "{{count}} riga verrà saltata:",
+      "skipped_other": "{{count}} righe verranno saltate:",
+      "line": "Riga {{line}}",
+      "confirm": "Importa",
+      "emptyFile": "Il file è vuoto.",
+      "missingHeaders": "Servono le colonne question, answer1, answer2 e correctIndex.",
+      "unclosedQuote": "Una virgoletta non viene chiusa. Da qui in poi non è stato letto nulla.",
+      "invalidCorrectIndex": "correctIndex deve indicare una risposta compilata (0 = answer1).",
+      "invalidField": "Valore non valido in «{{field}}»."
+    }
   },
   "result": {
     "delete": "Elimina risultato",
@@ -378,7 +393,8 @@
       "imageUploaded": "Image uploaded",
       "saved": "Theme saved"
     },
-    "upload": "Upload"
+    "upload": "Upload",
+    "leaveDescription": "Le modifiche al design non sono salvate e andranno perse se esci."
   },
   "submissions": {
     "empty": "Nessuna proposta in sospeso.",
@@ -426,7 +442,10 @@
       "other": "Altro"
     },
     "submitLinkUnavailable": "Non ancora disponibile — il tuo link personale sarà attivato presto.",
-    "intro": "Esamina le domande inviate e approvane."
+    "intro": "Esamina le domande inviate e approvane.",
+    "approved": "Proposta approvata",
+    "rejected": "Proposta rifiutata",
+    "edited": "Proposta salvata"
   },
   "media": {
     "title": "Libreria multimediale",
@@ -485,7 +504,8 @@
       "count": "Utilizzato in 1 domanda",
       "count_other": "Utilizzato in {{count}} domande"
     },
-    "usageBadge": "{{count}}×"
+    "usageBadge": "{{count}}×",
+    "unsupported": "{{name}}: formato non supportato (PNG, JPEG, WebP, MP3, WAV, OGG)"
   },
   "catalog": {
     "title": "Catalogo delle domande",

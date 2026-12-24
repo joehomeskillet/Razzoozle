@@ -22,13 +22,14 @@ import {
 } from "@razzoozle/web/features/manager/components/console/listMotion"
 import ResultModal from "@razzoozle/web/features/manager/components/ResultModal"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
-import { chunkResultIds } from "./resultsBulk"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { BarChart3, SearchX, Share2, Trash2 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+
+import { describeBatch, useAckQueue } from "./useAckQueue"
 
 const formatDate = (iso: string) => {
   const d = new Date(iso)
@@ -43,7 +44,10 @@ const formatDate = (iso: string) => {
   })}`
 }
 
-const BULK_ACK_MS = 8000
+// The server rejects larger results:bulkDelete requests.
+const BULK_LIMIT = 200
+
+type ResultRequest = { type: "delete"; id: string } | { type: "bulk" }
 
 const localDateKey = (iso: string) => {
   const d = new Date(iso)
@@ -64,12 +68,15 @@ const ConfigResults = () => {
     subject: string
   } | null>(null)
   const [bulkConfirm, setBulkConfirm] = useState(false)
-  const [bulkProcessing, setBulkProcessing] = useState(false)
   const [typeConfirmValue, setTypeConfirmValue] = useState("")
-  const bulkLeftRef = useRef(0)
-  const bulkOpRef = useRef(0)
-  const bulkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const bulkTallyRef = useRef({ ok: 0, failed: 0 })
+  // Rows the server reported as deleted in the running bulk action.
+  const bulkDeletedRef = useRef(0)
+  const {
+    busy: bulkProcessing,
+    enqueue,
+    resolve,
+    reject,
+  } = useAckQueue<ResultRequest>()
   const { t } = useTranslation()
   const reducedMotion = useReducedMotion()
 
@@ -95,92 +102,23 @@ const ConfigResults = () => {
     useCallback((data) => setSelectedResult(data), []),
   )
 
-  // Socket listener for bulk delete completion. Decoupled from selection via
-  // useCallback (only t in deps) to avoid re-registration on every filter change.
-  const stopBulk = useCallback(() => {
-    if (bulkTimerRef.current !== null) {
-      clearTimeout(bulkTimerRef.current)
-      bulkTimerRef.current = null
-    }
-    bulkLeftRef.current = 0
-    setBulkProcessing(false)
-    setBulkConfirm(false)
-    setTypeConfirmValue("")
-  }, [])
+  useEvent(EVENTS.RESULTS.BULK_DELETED, ({ succeeded }) => {
+    bulkDeletedRef.current += succeeded.length
+    resolve((request) => request.type === "bulk")
+  })
 
-  const failBulk = useCallback(
-    (message: string) => {
-      if (bulkLeftRef.current <= 0) return
-      bulkOpRef.current += 1
-      stopBulk()
-      toast.error(t(message))
-    },
-    [stopBulk, t],
-  )
+  // A single delete has no reply of its own; the refreshed list lacks the row.
+  useEvent(EVENTS.MANAGER.CONFIG, (config) => {
+    resolve(
+      (request) =>
+        request.type === "delete" &&
+        !config.results.some((result) => result.id === request.id),
+    )
+  })
 
-  const armBulkTimer = useCallback(
-    (op: number) => {
-      if (bulkTimerRef.current !== null) {
-        clearTimeout(bulkTimerRef.current)
-      }
-      bulkTimerRef.current = setTimeout(() => {
-        if (bulkOpRef.current !== op || bulkLeftRef.current <= 0) return
-        failBulk("errors:results.bulkFailed")
-      }, BULK_ACK_MS)
-    },
-    [failBulk],
-  )
-
-  useEffect(() => {
-    return () => {
-      if (bulkTimerRef.current !== null) {
-        clearTimeout(bulkTimerRef.current)
-      }
-    }
-  }, [])
-
-  useEvent(
-    EVENTS.MANAGER.ERROR_MESSAGE,
-    useCallback(
-      (message: string) => {
-        failBulk(message)
-      },
-      [failBulk],
-    ),
-  )
-
-  useEvent(
-    EVENTS.RESULTS.BULK_DELETED,
-    useCallback(
-      (data: { succeeded: string[]; failed: Array<{ id: string; reason: string }> }) => {
-        if (bulkLeftRef.current <= 0) return
-
-        bulkTallyRef.current.ok += data.succeeded.length
-        bulkTallyRef.current.failed += data.failed.length
-        bulkLeftRef.current -= 1
-
-        if (bulkLeftRef.current > 0) {
-          armBulkTimer(bulkOpRef.current)
-          return
-        }
-
-        const succeeded = bulkTallyRef.current.ok
-        const failed = bulkTallyRef.current.failed
-        let message = ""
-        if (succeeded > 0) {
-          message += t("manager:bulk.resultSucceeded", { count: succeeded })
-        }
-        if (failed > 0) {
-          message += (message ? ", " : "") + t("manager:bulk.resultFailed", { count: failed })
-        }
-
-        stopBulk()
-        selection.clear()
-        toast.success(message || t("manager:bulk.resultCompleted"))
-      },
-      [armBulkTimer, selection, stopBulk, t],
-    ),
-  )
+  useEvent(EVENTS.MANAGER.ERROR_MESSAGE, (message) => {
+    if (!reject(message)) toast.error(t(message))
+  })
 
   const handleOpen = (id: string) => () => {
     socket.emit(EVENTS.RESULTS.GET, id)
@@ -191,25 +129,52 @@ const ConfigResults = () => {
       return
     }
 
-    socket.emit(EVENTS.RESULTS.DELETE, pendingDelete.id)
-    toast.success(t("manager:result.deleted"))
+    const { id } = pendingDelete
+    enqueue(
+      [
+        {
+          key: { type: "delete", id },
+          send: () => socket.emit(EVENTS.RESULTS.DELETE, id),
+        },
+      ],
+      ({ error }) => {
+        if (error) toast.error(t(error))
+        else toast.success(t("manager:result.deleted"))
+      },
+    )
     setPendingDelete(null)
   }
 
   const handleBulkDelete = () => {
-    if (selection.selected.size === 0 || bulkProcessing) return
+    const ids = Array.from(selection.selected)
+    if (ids.length === 0 || bulkProcessing) return
 
-    const chunks = chunkResultIds(Array.from(selection.selected))
-    if (chunks.length === 0) return
-
-    bulkTallyRef.current = { ok: 0, failed: 0 }
-    bulkLeftRef.current = chunks.length
-    bulkOpRef.current += 1
-    setBulkProcessing(true)
-    for (const ids of chunks) {
-      socket.emit(EVENTS.RESULTS.BULK_DELETE, { ids })
+    const chunks: string[][] = []
+    for (let start = 0; start < ids.length; start += BULK_LIMIT) {
+      chunks.push(ids.slice(start, start + BULK_LIMIT))
     }
-    armBulkTimer(bulkOpRef.current)
+
+    bulkDeletedRef.current = 0
+    enqueue(
+      chunks.map((chunk) => ({
+        key: { type: "bulk" },
+        send: () => socket.emit(EVENTS.RESULTS.BULK_DELETE, { ids: chunk }),
+      })),
+      ({ error }) => {
+        const ok = bulkDeletedRef.current
+        const failed = ids.length - ok
+        const message = describeBatch(t, { ok, failed, error })
+        if (failed > 0) {
+          // Deleted rows leave the selection with the refreshed list.
+          toast.error(message)
+          return
+        }
+        toast.success(message)
+        selection.clear()
+      },
+    )
+    setBulkConfirm(false)
+    setTypeConfirmValue("")
   }
 
   const handleShare = (id: string) => async () => {

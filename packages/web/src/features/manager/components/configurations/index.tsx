@@ -370,8 +370,9 @@ interface ConsoleBodyProps {
 // Inner body lives under ConfigProvider so it can read the live submissions
 // count for the "Vorschläge" badge.
 const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
-  const { logout } = useManagerStore()
-  const { socket } = useSocket()
+  const { logout, reset } = useManagerStore()
+  const { socket, reconnect } = useSocket()
+  const navigate = useNavigate()
   const { t } = useTranslation()
   const { submissions, devMode, klassenEnabled } = useConfig()
   const { role } = useManagerStore()
@@ -388,6 +389,11 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
   const handleLogout = () => {
     socket.emit(EVENTS.MANAGER.LOGOUT)
     logout()
+    reset()
+    // The open connection stays signed in on the server. The new one carries
+    // no token.
+    reconnect()
+    void navigate({ to: "/manager" })
   }
 
   const nav: ConsoleNavItem[] = allowedTabs

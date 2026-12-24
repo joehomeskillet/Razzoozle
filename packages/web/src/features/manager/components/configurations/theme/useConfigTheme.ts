@@ -13,6 +13,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { setTokenColor } from "@razzoozle/web/features/manager/utils/setTokenColor"
 import { applyTheme } from "@razzoozle/web/features/theme/apply"
 import {
@@ -24,21 +25,32 @@ import {
   THEME_PREVIEW_WINDOW_NAME,
 } from "@razzoozle/web/features/theme/preview-channel"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import { useBlocker } from "@tanstack/react-router"
 import { type ChangeEvent, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
-import { MAX_UPLOAD_BYTES, type ThemeAction } from "./constants"
+import { useAckQueue } from "../useAckQueue"
+import { MAX_UPLOAD_BYTES } from "./constants"
+
+type ThemeRequest =
+  | { type: "upload"; slot: ThemeSlot }
+  | { type: "deleteTemplate"; id: string }
+  | { type: "save" | "saveTemplate" }
+
+// Matches the media upload: reading and sending 8 MB outlasts a normal reply.
+const UPLOAD_TIMEOUT_MS = 60_000
 
 export const useConfigTheme = () => {
   const { socket } = useSocket()
   const { theme, setTheme } = useThemeStore()
   const { t } = useTranslation()
   const [draft, setDraft] = useState<Theme>({ ...DEFAULT_THEME, ...theme })
+  // The draft as last saved. Same key order as `draft`, so JSON compares them.
+  const [savedDraft, setSavedDraft] = useState(draft)
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(savedDraft)
+  const { enqueue, resolve, reject } = useAckQueue<ThemeRequest>()
   // The single slot whose upload is currently in flight (one at a time).
   const [pendingSlot, setPendingSlot] = useState<ThemeSlot | null>(null)
-  // The theme operation currently awaiting a server response, used to route a
-  // context-free THEME_ERROR to the right handler / pending-state cleanup.
-  const pendingActionRef = useRef<ThemeAction | null>(null)
   const channelRef = useRef<BroadcastChannel | null>(null)
   const previewWindowRef = useRef<Window | null>(null)
   // Latest draft, read inside the channel message listener to avoid a stale closure.
@@ -81,39 +93,40 @@ export const useConfigTheme = () => {
       sounds: { ...prev.sounds, [slot]: value },
     }))
 
+  const leaveBlocker = useBlocker({
+    // Logout clears the token first and must not be held back.
+    shouldBlockFn: ({ current, next }) =>
+      isDirty &&
+      current.pathname !== next.pathname &&
+      useManagerStore.getState().token !== null,
+    enableBeforeUnload: isDirty,
+    withResolver: true,
+  })
+
+  // preview() paints the whole app, so leaving must bring the saved theme back.
+  useEffect(() => () => applyTheme(useThemeStore.getState().theme), [])
+
+  const toastError = ({ error }: { error: string | null }) => {
+    if (error) toast.error(t(error))
+  }
+
   useEvent(EVENTS.MANAGER.BACKGROUND_UPLOADED, ({ slot, path }) => {
-    pendingActionRef.current = null
-    setPendingSlot((current) => (current === slot ? null : current))
-    setSlotError(slot, null)
     setDraft((prev) =>
       slot === "logo"
         ? { ...prev, logo: path }
         : { ...prev, backgrounds: { ...prev.backgrounds, [slot]: path } },
     )
-    toast.success(t("manager:theme.toast.imageUploaded"))
+    resolve((request) => request.type === "upload" && request.slot === slot)
   })
 
   useEvent(EVENTS.MANAGER.SET_THEME_SUCCESS, (saved) => {
-    pendingActionRef.current = null
     setTheme(saved)
     applyTheme(saved)
-    toast.success(t("manager:theme.toast.saved"))
+    resolve((request) => request.type === "save")
   })
 
   useEvent(EVENTS.MANAGER.THEME_ERROR, (message) => {
-    // THEME_ERROR carries no slot/context. Route by the action we kicked off:
-    // an upload failure attaches inline to its slot; everything else toasts.
-    const action = pendingActionRef.current
-    pendingActionRef.current = null
-
-    if (action === "upload" && pendingSlot) {
-      setSlotError(pendingSlot, message)
-      setPendingSlot(null)
-
-      return
-    }
-
-    toast.error(message)
+    if (!reject(message)) toast.error(t(message))
   })
 
   // Request the saved templates once on mount.
@@ -150,17 +163,22 @@ export const useConfigTheme = () => {
     postThemeDraft(channelRef.current, draft)
   }, [draft])
 
-  useEvent(EVENTS.THEME_TEMPLATE.DATA, setTemplates)
+  useEvent(EVENTS.THEME_TEMPLATE.DATA, (next) => {
+    setTemplates(next)
+    // A delete has no reply of its own; the refreshed list lacks the template.
+    resolve(
+      (request) =>
+        request.type === "deleteTemplate" &&
+        !next.some((template) => template.id === request.id),
+    )
+  })
 
   useEvent(EVENTS.THEME_TEMPLATE.SAVE_SUCCESS, () => {
-    pendingActionRef.current = null
-    toast.success(t("manager:theme.templates.saved"))
-    setTemplateName("")
+    resolve((request) => request.type === "saveTemplate")
   })
 
   useEvent(EVENTS.THEME_TEMPLATE.ERROR, (message) => {
-    pendingActionRef.current = null
-    toast.error(t(message))
+    if (!reject(message)) toast.error(t(message))
   })
 
   // ColorPickerField hands back the hex string directly (not a change event).
@@ -199,21 +217,31 @@ export const useConfigTheme = () => {
 
     setSlotError(slot, null)
     setPendingSlot(slot)
-    pendingActionRef.current = "upload"
 
-    const reader = new FileReader()
-    reader.onload = () => {
-      socket.emit(EVENTS.MANAGER.UPLOAD_BACKGROUND, {
-        slot,
-        dataUrl: reader.result as string,
-      })
+    const send = () => {
+      const reader = new FileReader()
+      reader.onload = () => {
+        // The queue has already failed this upload if the connection is gone.
+        if (!socket.connected) return
+        socket.emit(EVENTS.MANAGER.UPLOAD_BACKGROUND, {
+          slot,
+          dataUrl: reader.result as string,
+        })
+      }
+      reader.onerror = () => {
+        reject("errors:theme.uploadFailed")
+      }
+      reader.readAsDataURL(file)
     }
-    reader.onerror = () => {
-      setSlotError(slot, "errors:theme.uploadFailed")
-      setPendingSlot((current) => (current === slot ? null : current))
-      pendingActionRef.current = null
-    }
-    reader.readAsDataURL(file)
+
+    enqueue(
+      [{ key: { type: "upload", slot }, timeoutMs: UPLOAD_TIMEOUT_MS, send }],
+      ({ error }) => {
+        setPendingSlot((current) => (current === slot ? null : current))
+        setSlotError(slot, error)
+        if (!error) toast.success(t("manager:theme.toast.imageUploaded"))
+      },
+    )
   }
 
   const clearBackground = (slot: BackgroundSlot) => () =>
@@ -238,11 +266,43 @@ export const useConfigTheme = () => {
     postThemeDraft(channelRef.current, draft)
   }
 
-  const handleSave = () => {
-    pendingActionRef.current = "save"
-    socket.emit(EVENTS.MANAGER.SET_THEME, draft)
-  }
+  const handleSave = () =>
+    enqueue(
+      [
+        {
+          key: { type: "save" },
+          send: () => socket.emit(EVENTS.MANAGER.SET_THEME, draft),
+        },
+      ],
+      ({ error }) => {
+        if (error) {
+          toast.error(t(error))
+          return
+        }
+        setSavedDraft(draft)
+        toast.success(t("manager:theme.toast.saved"))
+      },
+    )
+
   const handleReset = () => preview({ ...DEFAULT_THEME })
+
+  const saveTemplate = (template: { name: string; theme: unknown }) =>
+    enqueue(
+      [
+        {
+          key: { type: "saveTemplate" },
+          send: () => socket.emit(EVENTS.THEME_TEMPLATE.SAVE, template),
+        },
+      ],
+      ({ error }) => {
+        if (error) {
+          toast.error(t(error))
+          return
+        }
+        toast.success(t("manager:theme.templates.saved"))
+        setTemplateName("")
+      },
+    )
 
   const handleSaveTemplate = () => {
     const name = templateName.trim()
@@ -251,8 +311,7 @@ export const useConfigTheme = () => {
       return
     }
 
-    pendingActionRef.current = "template"
-    socket.emit(EVENTS.THEME_TEMPLATE.SAVE, { name, theme: draft })
+    saveTemplate({ name, theme: draft })
   }
 
   // Load a template into the editor so the admin can preview + save it.
@@ -324,8 +383,7 @@ export const useConfigTheme = () => {
           ? parsed.name.trim()
           : file.name.replace(/\.json$/i, "")
 
-      pendingActionRef.current = "template"
-      socket.emit(EVENTS.THEME_TEMPLATE.SAVE, { name, theme: parsed.theme })
+      saveTemplate({ name, theme: parsed.theme })
     }
 
     reader.onerror = () => {
@@ -346,11 +404,21 @@ export const useConfigTheme = () => {
       return
     }
 
-    socket.emit(EVENTS.THEME_TEMPLATE.DELETE, { id: pendingDeleteId })
+    const id = pendingDeleteId
+    enqueue(
+      [
+        {
+          key: { type: "deleteTemplate", id },
+          send: () => socket.emit(EVENTS.THEME_TEMPLATE.DELETE, { id }),
+        },
+      ],
+      toastError,
+    )
     setPendingDeleteId(null)
   }
 
   return {
+    leaveBlocker,
     draft,
     setDraft,
     pendingSlot,

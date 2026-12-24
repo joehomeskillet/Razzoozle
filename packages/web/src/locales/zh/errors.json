@@ -46,7 +46,8 @@
     "invalidPassword": "密码无效",
     "passwordNotConfigured": "尚未配置主持人密码",
     "simModeDisabled": "服务器未启用模拟模式",
-    "simWindowOpen": "你只能在大厅或题目之间添加机器人，不能在题目进行时添加"
+    "simWindowOpen": "你只能在大厅或题目之间添加机器人，不能在题目进行时添加",
+    "saveFailed": "无法保存该设置"
   },
   "notFound": {
     "back": "返回首页",
@@ -137,14 +138,27 @@
     "invalidAudio": "不支持此音频格式（仅支持 MP3、WAV、OGG）",
     "invalidColor": "颜色值无效",
     "invalidImage": "不支持此图片格式",
-    "invalidAsset": "资源路径无效"
+    "invalidAsset": "资源路径无效",
+    "invalidStyle": "样式无效",
+    "missingColorPrimary": "缺少主色",
+    "missingColorSecondary": "缺少背景色",
+    "invalidAnswerColors": "答案颜色无效",
+    "missingAnswerColors": "缺少答案颜色",
+    "invalidRadius": "圆角半径无效",
+    "invalidScrim": "遮罩值无效",
+    "invalidAppTitle": "应用标题最多 40 个字符",
+    "invalidLogo": "徽标无效",
+    "invalidShowBranding": "页脚设置无效",
+    "invalidBackgrounds": "背景无效"
   },
   "media": {
     "tooLarge": "图片太大。最大 8 MB。",
     "invalidDataUrl": "不支持此图片格式。",
     "invalidUrl": "此图片来源无效。",
     "notFound": "未找到媒体。",
-    "invalidCategory": "媒体分类无效。"
+    "invalidCategory": "媒体分类无效。",
+    "saveFailed": "无法保存媒体。",
+    "invalidId": "媒体 ID 无效。"
   },
   "plugin": {
     "notFound": "未找到插件",
@@ -179,7 +193,11 @@
     "imageGenFailed": "无法创建 AI 图片。请稍后再试。",
     "promptInvalid": "图片描述无效。请调整后重试。",
     "promptRejected": "图片描述被拒绝。请重新措辞。",
-    "saveFailed": "无法保存建议。请稍后再试。"
+    "saveFailed": "无法保存建议。请稍后再试。",
+    "invalidId": "建议 ID 无效。",
+    "invalidQuestion": "题目无效。",
+    "reasonTooLong": "理由最多 500 个字符。",
+    "invalidCategory": "分类无效。"
   },
   "catalog": {
     "notFound": "未找到题库中的题目。",
@@ -228,7 +246,10 @@
   },
   "connection": {
     "lost": "连接已断开 —— 正在尝试重新连接",
-    "restored": "连接已恢复"
+    "restored": "连接已恢复",
+    "timeout": "服务器没有响应。请检查当前状态。",
+    "interrupted": "连接已中断。重新连接后请检查当前状态。",
+    "offline": "没有连接。请在重新连接后再试。"
   },
   "label": {
     "nameExists": "已存在同名标签。",

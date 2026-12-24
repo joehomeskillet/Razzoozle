@@ -46,7 +46,8 @@
     "invalidPassword": "Invalid password",
     "passwordNotConfigured": "Manager password is not configured",
     "simModeDisabled": "Simulation mode is not enabled on the server",
-    "simWindowOpen": "You can only add bots in the lobby or between questions, not while a question is open"
+    "simWindowOpen": "You can only add bots in the lobby or between questions, not while a question is open",
+    "saveFailed": "The setting could not be saved"
   },
   "notFound": {
     "back": "Go back home",
@@ -137,14 +138,27 @@
     "invalidAudio": "Unsupported audio format (MP3, WAV, OGG only)",
     "invalidColor": "Invalid color value",
     "invalidImage": "This image format is not supported",
-    "invalidAsset": "Invalid asset path"
+    "invalidAsset": "Invalid asset path",
+    "invalidStyle": "Invalid style",
+    "missingColorPrimary": "The primary color is missing",
+    "missingColorSecondary": "The background color is missing",
+    "invalidAnswerColors": "The answer colors are invalid",
+    "missingAnswerColors": "The answer colors are missing",
+    "invalidRadius": "Invalid corner radius",
+    "invalidScrim": "Invalid dimming value",
+    "invalidAppTitle": "The app title can have at most 40 characters",
+    "invalidLogo": "The logo is invalid",
+    "invalidShowBranding": "Invalid footer setting",
+    "invalidBackgrounds": "The backgrounds are invalid"
   },
   "media": {
     "tooLarge": "The image is too large. Maximum 8 MB.",
     "invalidDataUrl": "This image format is not supported.",
     "invalidUrl": "This image source is invalid.",
     "notFound": "Media not found.",
-    "invalidCategory": "Invalid media category."
+    "invalidCategory": "Invalid media category.",
+    "saveFailed": "The media file could not be saved.",
+    "invalidId": "Invalid media ID."
   },
   "plugin": {
     "notFound": "Plugin not found",
@@ -179,7 +193,11 @@
     "imageGenFailed": "The AI image could not be created. Please try again later.",
     "promptInvalid": "The image description is invalid. Please adjust it.",
     "promptRejected": "The image description was rejected. Please rephrase it.",
-    "saveFailed": "The suggestion could not be saved. Please try again later."
+    "saveFailed": "The suggestion could not be saved. Please try again later.",
+    "invalidId": "Invalid submission ID.",
+    "invalidQuestion": "The question is invalid.",
+    "reasonTooLong": "The reason can have at most 500 characters.",
+    "invalidCategory": "Invalid category."
   },
   "catalog": {
     "notFound": "Catalog question not found.",
@@ -228,7 +246,10 @@
   },
   "connection": {
     "lost": "Connection lost — trying to reconnect",
-    "restored": "Connection restored"
+    "restored": "Connection restored",
+    "timeout": "The server did not respond. Check the current state.",
+    "interrupted": "Connection interrupted. Check the current state after reconnecting.",
+    "offline": "No connection. Try again after reconnecting."
   },
   "label": {
     "nameExists": "A label with this name already exists.",

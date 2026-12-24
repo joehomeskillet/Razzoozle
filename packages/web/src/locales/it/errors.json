@@ -41,7 +41,8 @@
     "invalidPassword": "Password non valida",
     "passwordNotConfigured": "La password del gestore non è configurata",
     "simModeDisabled": "La modalità simulazione non è attivata sul server",
-    "simWindowOpen": "Puoi aggiungere bot solo nella lobby o tra una domanda e l'altra, non mentre una domanda è aperta"
+    "simWindowOpen": "Puoi aggiungere bot solo nella lobby o tra una domanda e l'altra, non mentre una domanda è aperta",
+    "saveFailed": "Impossibile salvare l’impostazione"
   },
   "notFound": {
     "back": "Torna alla home",
@@ -132,14 +133,27 @@
     "invalidAudio": "Formato audio non supportato (solo MP3, WAV, OGG)",
     "invalidColor": "Valore di colore non valido",
     "invalidImage": "Questo formato di immagine non è supportato",
-    "invalidAsset": "Percorso della risorsa non valido"
+    "invalidAsset": "Percorso della risorsa non valido",
+    "invalidStyle": "Stile non valido",
+    "missingColorPrimary": "Manca il colore primario",
+    "missingColorSecondary": "Manca il colore di sfondo",
+    "invalidAnswerColors": "I colori delle risposte non sono validi",
+    "missingAnswerColors": "Mancano i colori delle risposte",
+    "invalidRadius": "Raggio degli angoli non valido",
+    "invalidScrim": "Valore di oscuramento non valido",
+    "invalidAppTitle": "Il titolo dell’app può avere al massimo 40 caratteri",
+    "invalidLogo": "Il logo non è valido",
+    "invalidShowBranding": "Impostazione del piè di pagina non valida",
+    "invalidBackgrounds": "Gli sfondi non sono validi"
   },
   "media": {
     "tooLarge": "L’immagine è troppo grande. Massimo 8 MB.",
     "invalidDataUrl": "Questo formato di immagine non è supportato.",
     "invalidUrl": "Questa sorgente immagine non è valida.",
     "notFound": "Media non trovato.",
-    "invalidCategory": "Categoria di media non valida."
+    "invalidCategory": "Categoria di media non valida.",
+    "saveFailed": "Impossibile salvare il file multimediale.",
+    "invalidId": "ID del file multimediale non valido."
   },
   "plugin": {
     "notFound": "Plugin non trovato",
@@ -174,7 +188,11 @@
     "imageGenFailed": "Impossibile creare l’immagine IA. Riprova più tardi.",
     "promptInvalid": "La descrizione dell’immagine non è valida. Modificala.",
     "promptRejected": "La descrizione dell’immagine è stata rifiutata. Riformulala.",
-    "saveFailed": "Impossibile salvare la proposta. Riprova più tardi."
+    "saveFailed": "Impossibile salvare la proposta. Riprova più tardi.",
+    "invalidId": "ID della proposta non valido.",
+    "invalidQuestion": "La domanda non è valida.",
+    "reasonTooLong": "La motivazione può avere al massimo 500 caratteri.",
+    "invalidCategory": "Categoria non valida."
   },
   "display": {
     "invalidCode": "Codice di abbinamento non valido o scaduto",
@@ -228,7 +246,10 @@
   },
   "connection": {
     "lost": "Connessione persa — tentativo di riconnessione",
-    "restored": "Connessione ripristinata"
+    "restored": "Connessione ripristinata",
+    "timeout": "Il server non ha risposto. Controlla lo stato attuale.",
+    "interrupted": "Connessione interrotta. Controlla lo stato attuale dopo la riconnessione.",
+    "offline": "Nessuna connessione. Riprova dopo la riconnessione."
   },
   "label": {
     "nameExists": "Un'etichetta con questo nome esiste già.",

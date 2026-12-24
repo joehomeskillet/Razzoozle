@@ -70,6 +70,7 @@ const noop = () => undefined
 
 vi.mock("./useConfigTheme", () => ({
   useConfigTheme: () => ({
+    leaveBlocker: { status: "idle" },
     draft: DEFAULT_THEME,
     setDraft: noop,
     pendingSlot: null,

@@ -56,7 +56,7 @@
     "export": "Exporter « {{name}} » au format JSON",
     "exported": "Quiz exporté en JSON",
     "edit": "Modifier « {{name}} »",
-    "import": "Importer un quizz (JSON)",
+    "import": "Importer un quizz (JSON ou CSV)",
     "invalidJson": "Fichier JSON invalide ou incomplet",
     "none": "Aucun quizz créé",
     "notFound": "Aucun quizz trouvé",
@@ -90,7 +90,22 @@
     "selectQuiz": "Sélectionner « {{name}} »",
     "moreActions": "Plus d'options",
     "intro": "Crée, modifie et organise des quiz.",
-    "readError": "Impossible de lire le fichier"
+    "readError": "Impossible de lire le fichier",
+    "imported": "Quizz importé",
+    "csv": {
+      "title": "Vérifier l’import CSV",
+      "ready_one": "{{count}} question sera importée.",
+      "ready_other": "{{count}} questions seront importées.",
+      "skipped_one": "{{count}} ligne sera ignorée :",
+      "skipped_other": "{{count}} lignes seront ignorées :",
+      "line": "Ligne {{line}}",
+      "confirm": "Importer",
+      "emptyFile": "Le fichier est vide.",
+      "missingHeaders": "Les colonnes question, answer1, answer2 et correctIndex sont requises.",
+      "unclosedQuote": "Un guillemet n’est pas fermé. Rien n’a été lu à partir d’ici.",
+      "invalidCorrectIndex": "correctIndex doit désigner une réponse remplie (0 = answer1).",
+      "invalidField": "Valeur non valide dans « {{field}} »."
+    }
   },
   "result": {
     "aria": {
@@ -378,7 +393,8 @@
       "imageUploaded": "Image uploaded",
       "saved": "Theme saved"
     },
-    "upload": "Upload"
+    "upload": "Upload",
+    "leaveDescription": "Tes modifications du design ne sont pas enregistrées et seront perdues si tu quittes."
   },
   "submissions": {
     "empty": "Aucune proposition en attente.",
@@ -426,7 +442,10 @@
       "other": "Autre"
     },
     "submitLinkUnavailable": "Pas encore disponible — votre lien personnel sera activé bientôt.",
-    "intro": "Vérifie les questions proposées et valide-les."
+    "intro": "Vérifie les questions proposées et valide-les.",
+    "approved": "Proposition approuvée",
+    "rejected": "Proposition refusée",
+    "edited": "Proposition enregistrée"
   },
   "media": {
     "title": "Bibliothèque de médias",
@@ -485,7 +504,8 @@
       "count": "Utilisé dans 1 question",
       "count_other": "Utilisé dans {{count}} questions"
     },
-    "usageBadge": "{{count}}×"
+    "usageBadge": "{{count}}×",
+    "unsupported": "{{name}} : format non pris en charge (PNG, JPEG, WebP, MP3, WAV, OGG)"
   },
   "catalog": {
     "title": "Catalogue de questions",

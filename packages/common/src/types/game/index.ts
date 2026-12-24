@@ -80,11 +80,7 @@ export type Question = z.infer<typeof questionValidator>
 
 export type Quizz = z.infer<typeof quizzValidator>
 
-export type QuizzWithId = Quizz & {
-  id: string
-  /** Present when the server sends it. Older servers omit it. */
-  updatedAt?: string
-}
+export type QuizzWithId = Quizz & { id: string }
 
 export interface QuizzMeta {
   id: string

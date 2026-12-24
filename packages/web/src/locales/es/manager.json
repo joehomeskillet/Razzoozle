@@ -56,7 +56,7 @@
     "export": "Exportar «{{name}}» como JSON",
     "exported": "Cuestionario exportado como JSON",
     "edit": "Editar «{{name}}»",
-    "import": "Importar cuestionario desde JSON",
+    "import": "Importar cuestionario desde JSON o CSV",
     "invalidJson": "Archivo JSON inválido o incompleto",
     "none": "Aún no se ha creado ningún cuestionario",
     "notFound": "No se encontró ningún cuestionario",
@@ -90,7 +90,22 @@
     "selectQuiz": "Seleccionar «{{name}}»",
     "moreActions": "Más opciones",
     "intro": "Crea, edita y organiza cuestionarios.",
-    "readError": "No se pudo leer el archivo"
+    "readError": "No se pudo leer el archivo",
+    "imported": "Cuestionario importado",
+    "csv": {
+      "title": "Revisar importación CSV",
+      "ready_one": "Se importará {{count}} pregunta.",
+      "ready_other": "Se importarán {{count}} preguntas.",
+      "skipped_one": "Se omitirá {{count}} línea:",
+      "skipped_other": "Se omitirán {{count}} líneas:",
+      "line": "Línea {{line}}",
+      "confirm": "Importar",
+      "emptyFile": "El archivo está vacío.",
+      "missingHeaders": "Se necesitan las columnas question, answer1, answer2 y correctIndex.",
+      "unclosedQuote": "Hay unas comillas sin cerrar. No se ha leído nada a partir de aquí.",
+      "invalidCorrectIndex": "correctIndex debe indicar una respuesta rellenada (0 = answer1).",
+      "invalidField": "Valor no válido en «{{field}}»."
+    }
   },
   "result": {
     "aria": {
@@ -378,7 +393,8 @@
       "imageUploaded": "Image uploaded",
       "saved": "Theme saved"
     },
-    "upload": "Upload"
+    "upload": "Upload",
+    "leaveDescription": "Los cambios del diseño no están guardados y se perderán si sales."
   },
   "submissions": {
     "empty": "No hay sugerencias pendientes.",
@@ -426,7 +442,10 @@
       "other": "Otros"
     },
     "submitLinkUnavailable": "No disponible aún — tu enlace personal se activará pronto.",
-    "intro": "Revisa las preguntas enviadas y apruébalas."
+    "intro": "Revisa las preguntas enviadas y apruébalas.",
+    "approved": "Propuesta aprobada",
+    "rejected": "Propuesta rechazada",
+    "edited": "Propuesta guardada"
   },
   "media": {
     "title": "Biblioteca de medios",
@@ -485,7 +504,8 @@
       "count": "Se utiliza en 1 pregunta",
       "count_other": "Se utiliza en {{count}} preguntas"
     },
-    "usageBadge": "{{count}}×"
+    "usageBadge": "{{count}}×",
+    "unsupported": "{{name}}: formato no compatible (PNG, JPEG, WebP, MP3, WAV, OGG)"
   },
   "catalog": {
     "title": "Catálogo de preguntas",

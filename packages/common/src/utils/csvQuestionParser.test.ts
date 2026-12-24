@@ -86,4 +86,44 @@ Wie viel ist 2+2?,3,4,,,1,15,choice`
     expect(res.errors[0]?.line).toBe(3)
     expect(res.errors[0]?.message).toContain("Empty question text")
   })
+
+  it("keeps quotes inside an unquoted cell and newlines inside a quoted one", () => {
+    const csv = 'question,answer1,answer2,correctIndex\r\nWas heisst "Haus"?,house,"two\r\nlines",1\r\n,A,B,0'
+    const res = parseQuestionCsv(csv)
+
+    expect(res.questions[0]?.question).toBe('Was heisst "Haus"?')
+    expect(res.questions[0]?.answers).toEqual(["house", "two\nlines"])
+    expect(res.errors).toEqual([
+      expect.objectContaining({ line: 4, code: "emptyQuestion" }),
+    ])
+  })
+
+  it("reports an unclosed quote at its line and keeps the rows before it", () => {
+    const csv = `question,answer1,answer2,correctIndex
+Gut?,Ja,Nein,0
+"Offen?,Ja,Nein,0
+Verschluckt?,Ja,Nein,0`
+    const res = parseQuestionCsv(csv)
+
+    expect(res.questions).toHaveLength(1)
+    expect(res.errors).toEqual([
+      expect.objectContaining({ line: 3, code: "unclosedQuote" }),
+    ])
+  })
+
+  it("counts correctIndex by answer column when one is empty", () => {
+    const csv = `question,answer1,answer2,answer3,correctIndex
+Dritte?,A,,C,2
+Leere?,A,,C,1
+Kaputt?,A,B,C,1x`
+    const res = parseQuestionCsv(csv)
+
+    expect(res.questions).toHaveLength(1)
+    expect(res.questions[0]?.answers).toEqual(["A", "C"])
+    expect(res.questions[0]?.correctAnswerIndex).toBe(1)
+    expect(res.errors.map(({ line, code }) => [line, code])).toEqual([
+      [3, "invalidCorrectIndex"],
+      [4, "invalidCorrectIndex"],
+    ])
+  })
 })

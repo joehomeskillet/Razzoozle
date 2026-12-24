@@ -28,13 +28,15 @@ import {
 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
 import { useCallback, useEffect, useMemo, useState } from "react"
+import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
+import { describeBatch, useAckQueue } from "../useAckQueue"
 import { MANAGER_MEDIA_ACCEPT } from "./acceptedMedia"
 import MediaCard from "./MediaCard"
 import { useMediaDragDrop } from "./useMediaDragDrop"
 import { useMediaSelection } from "./useMediaSelection"
-import { useMediaUpload } from "./useMediaUpload"
+import { type MediaRequest, useMediaUpload } from "./useMediaUpload"
 
 type MediaScope = "own" | "global" | "all"
 
@@ -63,13 +65,16 @@ const ConfigMedia = () => {
     requestMedia()
   }, [requestMedia])
 
+  // One queue for uploads and deletes, because both fail with MEDIA.ERROR.
+  const queue = useAckQueue<MediaRequest>()
+
   const {
     enqueueFiles,
     fileInputRef,
     handleUpload,
     openFilePicker,
     uploading,
-  } = useMediaUpload(requestMedia)
+  } = useMediaUpload(requestMedia, queue)
 
   const {
     dragActive,
@@ -81,10 +86,34 @@ const ConfigMedia = () => {
 
   useEvent(
     EVENTS.MEDIA.DATA,
-    useCallback((next: MediaMeta[]) => {
+    (next) => {
       setItems(next)
-    }, []),
+      // A delete has no reply of its own; the refreshed list lacks the item.
+      queue.resolve(
+        (request) =>
+          request.type === "delete" &&
+          !next.some((item) => item.id === request.id),
+      )
+    },
   )
+
+  useEvent(EVENTS.MEDIA.ERROR, (message) => {
+    if (!queue.reject(message)) toast.error(t(message))
+  })
+
+  const deleteMedia = (ids: string[]) =>
+    queue.enqueue(
+      ids.map((id) => ({
+        key: { type: "delete", id },
+        send: () => socket.emit(EVENTS.MEDIA.DELETE, { id }),
+      })),
+      (summary) => {
+        // The server's own refresh ignores the active scope filter.
+        requestMedia()
+        if (summary.error) toast.error(describeBatch(t, summary))
+        else toast.success(describeBatch(t, summary))
+      },
+    )
 
   // On label:assigned for media, refetch the media list
   useEvent(
@@ -121,7 +150,7 @@ const ConfigMedia = () => {
     selected,
     selectionActive,
     setBulkDeleteOpen,
-  } = useMediaSelection({ filtered, items, requestMedia })
+  } = useMediaSelection({ filtered, items, deleteMedia })
 
   // Compute bulk delete warning: check if any selected item has usage
   const bulkDeleteWarning = useMemo(() => {
@@ -148,9 +177,7 @@ const ConfigMedia = () => {
     setLabelFilter(null)
   }
 
-  const handleDelete = (id: string) => {
-    socket.emit(EVENTS.MEDIA.DELETE, { id })
-  }
+  const handleDelete = (id: string) => deleteMedia([id])
 
   const sourceFilters: Array<{
     key: "all" | MediaMeta["source"]

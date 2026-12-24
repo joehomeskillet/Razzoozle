@@ -14,16 +14,28 @@ import {
 import { EmptyState } from "@razzoozle/web/features/manager/components/console"
 import { listContainerMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
+import { useSelectConsoleTab } from "@razzoozle/web/features/manager/contexts/select-console-tab"
 import { CheckCircle2, Filter, Inbox, XCircle } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
 import { useCallback, useEffect, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+
+import { useAckQueue } from "../useAckQueue"
 import { SubmissionCard } from "./SubmissionCard"
 import { SubmitLinkCard } from "./SubmitLinkCard"
 
+interface ModerationRequest {
+  id: string
+  status: SubmissionStatus
+  /** Set for an edit: the text the refreshed list must show. */
+  question?: string
+}
+
 const ConfigSubmissions = () => {
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
+  const selectTab = useSelectConsoleTab()
+  const { busy, enqueue, resolve, reject } = useAckQueue<ModerationRequest>()
   const { submissions, quizz: quizzList } = useConfig()
   const [statusFilter, setStatusFilter] = useState<SubmissionStatus>("pending")
   const [approvingId, setApprovingId] = useState<string | null>(null)
@@ -44,15 +56,15 @@ const ConfigSubmissions = () => {
   const { t } = useTranslation()
   const reducedMotion = useReducedMotion()
 
-  // Request the full submissions on mount; refresh after any moderation action
+  // Request the full submissions on mount and after a reconnect; refresh after any moderation action
   // so a just-approved/rejected/edited question drops out of the preview cache.
   const requestFull = useCallback(() => {
     socket.emit(EVENTS.MANAGER.LIST_SUBMISSIONS)
   }, [socket])
 
   useEffect(() => {
-    requestFull()
-  }, [requestFull])
+    if (isConnected) requestFull()
+  }, [isConnected, requestFull])
 
   useEvent(
     EVENTS.MANAGER.SUBMISSIONS_DATA,
@@ -61,16 +73,38 @@ const ConfigSubmissions = () => {
     }, []),
   )
 
-  // ponytail: success is optimistic; failures now surface via SUBMISSION_ERROR
-  useEvent(
-    EVENTS.MANAGER.SUBMISSION_ERROR,
-    useCallback(
-      (msg: string) => {
-        toast.error(t(msg, { defaultValue: msg }))
-      },
-      [t],
-    ),
-  )
+  useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message) => {
+    if (!reject(message)) toast.error(t(message))
+  })
+
+  // Moderation has no reply of its own; the refreshed config shows the result.
+  useEvent(EVENTS.MANAGER.CONFIG, (config) => {
+    resolve((request) =>
+      config.submissions.some(
+        (s) =>
+          s.id === request.id &&
+          s.status === request.status &&
+          (request.question === undefined || s.question === request.question),
+      ),
+    )
+  })
+
+  // Panels stay open until the server confirms, so a failure loses no input.
+  const moderate = (
+    key: ModerationRequest,
+    send: () => void,
+    onSuccess: () => void,
+  ) => {
+    if (busy) return
+    enqueue([{ key, send }], ({ error }) => {
+      if (error) {
+        toast.error(t(error))
+        return
+      }
+      onSuccess()
+      requestFull()
+    })
+  }
 
   const fullById = (id: string) => full.find((s) => s.id === id)?.question
   // WP-17 — the meta list (config-context) omits category/rejectionReason; read
@@ -110,23 +144,23 @@ const ConfigSubmissions = () => {
     setApprovingId((current) => (current === id ? null : id))
   }
 
-  const handleApprove = (id: string, quizzId: string) => () => {
-    socket.emit(EVENTS.MANAGER.APPROVE_SUBMISSION, { id, quizzId })
-    setApprovingId(null)
-    setApproveToCatalog(false)
-    setPreviewId(null)
-    requestFull()
-    toast.success(t("manager:submissions.approve"))
-  }
+  const approve = (id: string, target: { quizzId: string } | { toCatalog: true }) =>
+    moderate(
+      { id, status: "approved" },
+      () => socket.emit(EVENTS.MANAGER.APPROVE_SUBMISSION, { id, ...target }),
+      () => {
+        setApprovingId(null)
+        setApproveToCatalog(false)
+        setPreviewId(null)
+        toast.success(t("manager:submissions.approved"))
+      },
+    )
 
-  const handleApproveToCatalog = (id: string) => () => {
-    socket.emit(EVENTS.MANAGER.APPROVE_SUBMISSION, { id, toCatalog: true })
-    setApprovingId(null)
-    setApproveToCatalog(false)
-    setPreviewId(null)
-    requestFull()
-    toast.success(t("manager:submissions.approve"))
-  }
+  const handleApprove = (id: string, quizzId: string) => () =>
+    approve(id, { quizzId })
+
+  const handleApproveToCatalog = (id: string) => () =>
+    approve(id, { toCatalog: true })
 
   const handleOpenEdit = (id: string, question: string) => () => {
     setApprovingId(null)
@@ -156,15 +190,22 @@ const ConfigSubmissions = () => {
     const fullQuestion = fullById(id)
 
     if (!fullQuestion) {
+      toast.error(t("errors:submission.notFound"))
       return
     }
 
-    socket.emit(EVENTS.MANAGER.EDIT_SUBMISSION, {
-      id,
-      question: { ...fullQuestion, question: trimmed },
-    })
-    setEditingId(null)
-    requestFull()
+    moderate(
+      { id, status: "pending", question: trimmed },
+      () =>
+        socket.emit(EVENTS.MANAGER.EDIT_SUBMISSION, {
+          id,
+          question: { ...fullQuestion, question: trimmed },
+        }),
+      () => {
+        setEditingId(null)
+        toast.success(t("manager:submissions.edited"))
+      },
+    )
   }
 
   const handleCancelEdit = () => {
@@ -190,17 +231,20 @@ const ConfigSubmissions = () => {
     const trimmed = rejectReason.trim()
     // WP-17 — only attach optional fields when set so an empty form never
     // overwrites a previously-recorded reason/category with a blank value.
-    socket.emit(EVENTS.MANAGER.REJECT_SUBMISSION, {
-      id,
-      ...(trimmed ? { reason: trimmed } : {}),
-      ...(rejectCategory ? { category: rejectCategory } : {}),
-    })
-    setRejectingId(null)
-    setRejectReason("")
-    setRejectCategory("")
-    setPreviewId(null)
-    requestFull()
-    toast.success(t("manager:submissions.reject"))
+    moderate(
+      { id, status: "rejected" },
+      () =>
+        socket.emit(EVENTS.MANAGER.REJECT_SUBMISSION, {
+          id,
+          ...(trimmed ? { reason: trimmed } : {}),
+          ...(rejectCategory ? { category: rejectCategory } : {}),
+        }),
+      () => {
+        handleCancelReject()
+        setPreviewId(null)
+        toast.success(t("manager:submissions.rejected"))
+      },
+    )
   }
 
   const handleTogglePreview = (id: string) => () => {
@@ -222,10 +266,7 @@ const ConfigSubmissions = () => {
             hint={t("manager:submissions.empty")}
             action={{
               label: t("manager:tabs.catalog"),
-              onClick: () =>
-                window.dispatchEvent(
-                  new CustomEvent("manager:config-tab", { detail: "catalog" }),
-                ),
+              onClick: () => selectTab("catalog"),
             }}
           />
 
@@ -295,6 +336,7 @@ const ConfigSubmissions = () => {
               s={s}
               index={index}
               reducedMotion={reducedMotion}
+              busy={busy}
               previewId={previewId}
               editingId={editingId}
               editValue={editValue}

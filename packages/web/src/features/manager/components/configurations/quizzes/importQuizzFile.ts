@@ -1,105 +1,78 @@
-import { QUESTION_TYPES, type QuestionType } from "@razzoozle/common/constants"
 import type { Quizz } from "@razzoozle/common/types/game"
 import {
+  type CsvErrorCode,
   parseQuestionCsv,
-  type ParsedQuestionRow,
 } from "@razzoozle/common/utils/csvQuestionParser"
-import {
-  questionValidator,
-  quizzValidator,
-} from "@razzoozle/common/validators/quizz"
-
-export interface ImportRowError {
-  line: number
-  message: string
-}
-
-export interface CsvImportPreview {
-  quizz: Quizz | null
-  errors: ImportRowError[]
-  validCount: number
-}
+import { questionValidator } from "@razzoozle/common/validators/quizz"
 
 const DEFAULT_COOLDOWN = 5
 const DEFAULT_TIME = 30
 
-function isQuestionType(value: string | undefined): value is QuestionType {
-  return (
-    value != null && (QUESTION_TYPES as readonly string[]).includes(value)
-  )
+export interface ImportRowError {
+  /** 1-based line in the file. */
+  line: number
+  /** i18n key. */
+  message: string
+  /** CSV column the validator rejected. */
+  field: string
 }
 
-function clampTime(value: number | undefined): number {
-  if (value == null || !Number.isFinite(value)) return DEFAULT_TIME
-  return Math.min(120, Math.max(5, Math.round(value)))
+export interface CsvImportPreview {
+  /** The valid rows as a quiz, or null when there are none. */
+  quizz: Quizz | null
+  errors: ImportRowError[]
 }
 
-function rowToQuestion(row: ParsedQuestionRow): unknown {
-  return {
-    question: row.question,
-    type: row.type,
-    answers: row.answers,
-    solutions: [row.correctAnswerIndex],
-    time: clampTime(row.timeLimitSeconds),
-    cooldown: DEFAULT_COOLDOWN,
-  }
+const PARSER_MESSAGES: Record<CsvErrorCode, string> = {
+  emptyFile: "manager:quizz.csv.emptyFile",
+  missingHeaders: "manager:quizz.csv.missingHeaders",
+  unclosedQuote: "manager:quizz.csv.unclosedQuote",
+  emptyQuestion: "errors:quizz.questionEmpty",
+  tooFewAnswers: "errors:quizz.tooFewAnswers",
+  invalidCorrectIndex: "manager:quizz.csv.invalidCorrectIndex",
 }
 
-/**
- * Turn a teacher CSV into a quiz the existing quizz validator accepts.
- * Row errors keep the original file line. Valid rows go through questionValidator.
- */
-export function prepareCsvImport(
+/** Turns a CSV into a quiz. Every row goes through the editor's validator. */
+export const prepareCsvImport = (
   subject: string,
   csvText: string,
-): CsvImportPreview {
+): CsvImportPreview => {
   const parsed = parseQuestionCsv(csvText)
-  const errors: ImportRowError[] = [...parsed.errors]
+  const errors: ImportRowError[] = parsed.errors.map(({ line, code }) => ({
+    line,
+    message: PARSER_MESSAGES[code],
+    field: "",
+  }))
   const questions: Quizz["questions"] = []
 
   for (const row of parsed.questions) {
-    if (!isQuestionType(row.type)) {
-      errors.push({
-        line: row.line,
-        message: `Unknown question type: ${row.type ?? ""}`,
-      })
+    const result = questionValidator.safeParse({
+      question: row.question,
+      type: row.type,
+      answers: row.answers,
+      solutions: [row.correctAnswerIndex],
+      time: row.timeLimitSeconds ?? DEFAULT_TIME,
+      cooldown: DEFAULT_COOLDOWN,
+    })
+
+    if (result.success) {
+      questions.push(result.data)
       continue
     }
 
-    const result = questionValidator.safeParse(rowToQuestion(row))
-    if (!result.success) {
-      errors.push({
-        line: row.line,
-        message: result.error.issues[0]?.message ?? "errors:quizz.failedToSave",
-      })
-      continue
-    }
-
-    questions.push(result.data)
+    const { message, path } = result.error.issues[0]
+    const field = String(path[0] ?? "type")
+    errors.push({
+      line: row.line,
+      message: message.startsWith("errors:")
+        ? message
+        : "manager:quizz.csv.invalidField",
+      field: field === "time" ? "timeLimit" : field,
+    })
   }
 
-  if (questions.length === 0) {
-    return { quizz: null, errors, validCount: 0 }
+  return {
+    quizz: questions.length > 0 ? { subject, questions } : null,
+    errors: errors.sort((a, b) => a.line - b.line),
   }
-
-  const quizz = quizzValidator.safeParse({ subject, questions })
-  if (!quizz.success) {
-    return {
-      quizz: null,
-      errors: [
-        ...errors,
-        {
-          line: 0,
-          message: quizz.error.issues[0]?.message ?? "errors:quizz.failedToSave",
-        },
-      ],
-      validCount: questions.length,
-    }
-  }
-
-  return { quizz: quizz.data, errors, validCount: questions.length }
-}
-
-export function subjectFromImportFilename(name: string): string {
-  return name.trim().replace(/\.(csv|json)$/i, "").trim()
 }

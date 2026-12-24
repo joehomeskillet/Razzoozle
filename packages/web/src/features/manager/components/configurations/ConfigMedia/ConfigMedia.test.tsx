@@ -4,6 +4,7 @@
 
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
+import { MANAGER_MEDIA_ACCEPT } from "./acceptedMedia"
 import ConfigMedia from "./ConfigMedia"
 
 // Mock react-dom createPortal to render children inline for SSR.

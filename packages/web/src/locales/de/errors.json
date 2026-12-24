@@ -46,7 +46,8 @@
     "invalidPassword": "Ungültiges Passwort",
     "passwordNotConfigured": "Manager-Passwort ist nicht konfiguriert",
     "simModeDisabled": "Der Simulationsmodus ist auf dem Server nicht aktiviert",
-    "simWindowOpen": "Du kannst Bots nur in der Lobby oder zwischen Fragen hinzufügen, nicht während eine Frage offen ist"
+    "simWindowOpen": "Du kannst Bots nur in der Lobby oder zwischen Fragen hinzufügen, nicht während eine Frage offen ist",
+    "saveFailed": "Die Einstellung konnte nicht gespeichert werden"
   },
   "notFound": {
     "back": "Zurück zur Startseite",
@@ -137,14 +138,27 @@
     "invalidAudio": "Audioformat wird nicht unterstützt (nur MP3, WAV, OGG)",
     "invalidColor": "Ungültiger Farbwert",
     "invalidImage": "Dieses Bildformat wird nicht unterstützt",
-    "invalidAsset": "Ungültiger Asset-Pfad"
+    "invalidAsset": "Ungültiger Asset-Pfad",
+    "invalidStyle": "Ungültiger Stil",
+    "missingColorPrimary": "Die Primärfarbe fehlt",
+    "missingColorSecondary": "Die Hintergrundfarbe fehlt",
+    "invalidAnswerColors": "Die Antwortfarben sind ungültig",
+    "missingAnswerColors": "Die Antwortfarben fehlen",
+    "invalidRadius": "Ungültiger Eckenradius",
+    "invalidScrim": "Ungültiger Wert für die Abdunklung",
+    "invalidAppTitle": "Der App-Titel darf höchstens 40 Zeichen haben",
+    "invalidLogo": "Das Logo ist ungültig",
+    "invalidShowBranding": "Ungültige Angabe zur Fusszeile",
+    "invalidBackgrounds": "Die Hintergründe sind ungültig"
   },
   "media": {
     "tooLarge": "Das Bild ist zu groß. Maximal 8 MB.",
     "invalidDataUrl": "Dieses Bildformat wird nicht unterstützt.",
     "invalidUrl": "Diese Bildquelle ist ungültig.",
     "notFound": "Medium nicht gefunden.",
-    "invalidCategory": "Ungültige Medienkategorie."
+    "invalidCategory": "Ungültige Medienkategorie.",
+    "saveFailed": "Das Medium konnte nicht gespeichert werden.",
+    "invalidId": "Ungültige Medien-ID."
   },
   "plugin": {
     "notFound": "Plugin nicht gefunden",
@@ -179,7 +193,11 @@
     "imageGenFailed": "Das KI-Bild konnte nicht erstellt werden. Bitte später erneut.",
     "promptInvalid": "Die Bildbeschreibung ist ungültig. Bitte passe sie an.",
     "promptRejected": "Die Bildbeschreibung wurde abgelehnt. Bitte formuliere sie anders.",
-    "saveFailed": "Der Vorschlag konnte nicht gespeichert werden. Bitte später erneut."
+    "saveFailed": "Der Vorschlag konnte nicht gespeichert werden. Bitte später erneut.",
+    "invalidId": "Ungültige Vorschlags-ID.",
+    "invalidQuestion": "Die Frage ist ungültig.",
+    "reasonTooLong": "Die Begründung darf höchstens 500 Zeichen haben.",
+    "invalidCategory": "Ungültige Kategorie."
   },
   "catalog": {
     "notFound": "Katalog-Frage nicht gefunden.",
@@ -228,7 +246,10 @@
   },
   "connection": {
     "lost": "Verbindung verloren — versuche neu zu verbinden",
-    "restored": "Verbindung wiederhergestellt"
+    "restored": "Verbindung wiederhergestellt",
+    "timeout": "Der Server hat nicht geantwortet. Prüfe den aktuellen Stand.",
+    "interrupted": "Verbindung unterbrochen. Prüfe nach dem Verbinden den aktuellen Stand.",
+    "offline": "Keine Verbindung. Versuche es nach dem Verbinden erneut."
   },
   "label": {
     "nameExists": "Ein Fach mit diesem Namen existiert bereits.",

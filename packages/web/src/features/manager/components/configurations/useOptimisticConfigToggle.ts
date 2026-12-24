@@ -5,23 +5,17 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
-import {
-  settleConfigToggle,
-  type TogglePending,
-} from "./configToggleAck"
-
-const CONFIG_ACK_MS = 8000
+import { useAckQueue } from "./useAckQueue"
 
 type GameConfigPatch = Parameters<
   ClientToServerEvents[typeof EVENTS.MANAGER.SET_GAME_CONFIG]
 >[0]
 
 interface UseOptimisticConfigToggleOptions<K extends keyof GameConfigPatch> {
-  /** Current persisted value, used to roll back a failed save. */
+  /** Current value, restored when the save fails. */
   value: NonNullable<GameConfigPatch[K]>
   /** Local state setter for the persisted value (e.g. a `useState` setter). */
   setValue: (next: NonNullable<GameConfigPatch[K]>) => void
@@ -29,14 +23,14 @@ interface UseOptimisticConfigToggleOptions<K extends keyof GameConfigPatch> {
   patchKey: K
   /** Success toast text for the value just committed. */
   toastMessage: (next: NonNullable<GameConfigPatch[K]>) => string
-  /** Optional extra effect run before the socket emit (e.g. a localStorage mirror). */
+  /** Optional extra effect run with every value shown (e.g. a localStorage mirror). */
   sideEffect?: (next: NonNullable<GameConfigPatch[K]>) => void
 }
 
 /**
- * Optimistic toggle for `manager:setGameConfig`. The success toast waits for
- * the `manager:config` echo. `manager:errorMessage` or a timeout rolls the
- * value back. The server has no per-field ack.
+ * Optimistic toggle for `manager:setGameConfig`. The server confirms with a
+ * `manager:config` echo that carries the new value. An error, a timeout or a
+ * disconnect puts the previous value back.
  */
 export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
   value,
@@ -47,102 +41,44 @@ export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
 }: UseOptimisticConfigToggleOptions<K>) => {
   const { socket } = useSocket()
   const { t } = useTranslation()
-  const [saving, setSaving] = useState(false)
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pendingRef = useRef<TogglePending<NonNullable<GameConfigPatch[K]>> | null>(
-    null,
-  )
-  const valueRef = useRef(value)
-  const patchKeyRef = useRef(patchKey)
-  const toastMessageRef = useRef(toastMessage)
-  const sideEffectRef = useRef(sideEffect)
-  const tRef = useRef(t)
+  const { busy: saving, enqueue, resolve, reject } =
+    useAckQueue<NonNullable<GameConfigPatch[K]>>()
 
-  if (!pendingRef.current) {
-    valueRef.current = value
-  }
-  patchKeyRef.current = patchKey
-  toastMessageRef.current = toastMessage
-  sideEffectRef.current = sideEffect
-  tRef.current = t
-
-  const clearTimer = () => {
-    if (timeoutRef.current !== null) {
-      clearTimeout(timeoutRef.current)
-      timeoutRef.current = null
-    }
-  }
-
-  const revert = useCallback((message: string) => {
-    const pending = pendingRef.current
-    if (!pending) return
-    pendingRef.current = null
-    clearTimer()
-    setSaving(false)
-    valueRef.current = pending.previous
-    setValue(pending.previous)
-    sideEffectRef.current?.(pending.previous)
-    toast.error(tRef.current(message))
-  }, [setValue])
-
-  const armTimer = useCallback(() => {
-    clearTimer()
-    timeoutRef.current = setTimeout(() => {
-      revert("errors:manager.saveFailed")
-    }, CONFIG_ACK_MS)
-  }, [revert])
-
-  useEffect(() => {
-    return () => {
-      clearTimer()
-    }
-  }, [])
-
-  useEvent(
-    EVENTS.MANAGER.CONFIG,
-    useCallback(
-      (data: ManagerConfig) => {
-        const pending = pendingRef.current
-        const key = patchKeyRef.current as keyof ManagerConfig
-        const settlement = settleConfigToggle(pending, {
-          type: "config",
-          value: data[key],
-        })
-        if (settlement !== "saved" || !pending) return
-        pendingRef.current = null
-        clearTimer()
-        setSaving(false)
-        toast.success(toastMessageRef.current(pending.next))
-      },
-      [],
-    ),
-  )
-
-  useEvent(
-    EVENTS.MANAGER.ERROR_MESSAGE,
-    useCallback(
-      (message: string) => {
-        if (!pendingRef.current) return
-        revert(message)
-      },
-      [revert],
-    ),
-  )
+  useEvent(EVENTS.MANAGER.CONFIG, (config) => {
+    resolve((next) => config[patchKey as keyof ManagerConfig] === next)
+  })
+  useEvent(EVENTS.MANAGER.ERROR_MESSAGE, (message) => {
+    reject(message)
+  })
 
   const commit = (next: NonNullable<GameConfigPatch[K]>) => {
-    // A second click before the echo must roll back to the last confirmed value,
-    // not to the optimistic one already sitting in `value`.
-    const previous = pendingRef.current?.previous ?? valueRef.current
-    pendingRef.current = { next, previous }
-    setValue(next)
-    setSaving(true)
-    sideEffect?.(next)
+    if (saving) return
 
-    socket.emit(EVENTS.MANAGER.SET_GAME_CONFIG, {
-      [patchKey]: next,
-    } as GameConfigPatch)
+    const show = (shown: NonNullable<GameConfigPatch[K]>) => {
+      setValue(shown)
+      sideEffect?.(shown)
+    }
 
-    armTimer()
+    show(next)
+    enqueue(
+      [
+        {
+          key: next,
+          send: () =>
+            socket.emit(EVENTS.MANAGER.SET_GAME_CONFIG, {
+              [patchKey]: next,
+            } as GameConfigPatch),
+        },
+      ],
+      ({ error }) => {
+        if (error) {
+          show(value)
+          toast.error(t(error))
+        } else {
+          toast.success(toastMessage(next))
+        }
+      },
+    )
   }
 
   return { saving, commit }

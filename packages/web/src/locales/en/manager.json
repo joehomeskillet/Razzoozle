@@ -55,7 +55,7 @@
     "duplicated": "Quiz duplicated",
     "export": "Export “{{name}}” as JSON",
     "exported": "Quiz exported as JSON",
-    "import": "Import quiz from JSON",
+    "import": "Import quiz from JSON or CSV",
     "none": "No quiz created yet",
     "notFound": "No quiz found",
     "pleaseCreate": "Please create a quiz first",
@@ -90,7 +90,22 @@
     "selectQuiz": "Select “{{name}}”",
     "moreActions": "More options",
     "intro": "Create, edit and organise quizzes.",
-    "readError": "Could not read file"
+    "readError": "Could not read file",
+    "imported": "Quiz imported",
+    "csv": {
+      "title": "Check CSV import",
+      "ready_one": "{{count}} question will be imported.",
+      "ready_other": "{{count}} questions will be imported.",
+      "skipped_one": "{{count}} line will be skipped:",
+      "skipped_other": "{{count}} lines will be skipped:",
+      "line": "Line {{line}}",
+      "confirm": "Import",
+      "emptyFile": "The file is empty.",
+      "missingHeaders": "The columns question, answer1, answer2 and correctIndex are required.",
+      "unclosedQuote": "A quotation mark is never closed. Nothing was read from here on.",
+      "invalidCorrectIndex": "correctIndex must point to a filled-in answer (0 = answer1).",
+      "invalidField": "Invalid value in “{{field}}”."
+    }
   },
   "result": {
     "delete": "Delete result",
@@ -303,7 +318,8 @@
       "count": "Used in 1 question",
       "count_other": "Used in {{count}} questions"
     },
-    "usageBadge": "{{count}}×"
+    "usageBadge": "{{count}}×",
+    "unsupported": "{{name}}: unsupported format (PNG, JPEG, WebP, MP3, WAV, OGG)"
   },
   "catalog": {
     "title": "Question catalog",
@@ -567,7 +583,8 @@
       "imageUploaded": "Image uploaded",
       "saved": "Theme saved"
     },
-    "upload": "Upload"
+    "upload": "Upload",
+    "leaveDescription": "Your design changes are not saved and will be lost if you leave."
   },
   "submissions": {
     "empty": "No pending suggestions.",
@@ -615,7 +632,10 @@
       "other": "Other"
     },
     "submitLinkUnavailable": "Not yet available — your personal link will be activated soon.",
-    "intro": "Review submitted questions and approve them."
+    "intro": "Review submitted questions and approve them.",
+    "approved": "Submission approved",
+    "rejected": "Submission rejected",
+    "edited": "Submission saved"
   },
   "selectQuizz": {
     "copySoloLink": "Copy solo link",
