@@ -17,6 +17,7 @@ import {
   rowShellBase,
   rowShellDensity,
   rowTitleClass,
+  rowTitleSlotClass,
   type ListRowDensity,
 } from "./rowStyles"
 
@@ -105,7 +106,9 @@ const ListRow = ({
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className={rowTitleClass}>{title}</span>
+        <span className={rowTitleSlotClass}>
+          <span className={rowTitleClass}>{title}</span>
+        </span>
         {meta &&
           (typeof meta === "string" ? (
             <span className={clsx("truncate", rowMetaClass)}>{meta}</span>
@@ -132,7 +135,10 @@ const ListRow = ({
       )}
       data-state={expanded === undefined ? undefined : expanded ? "expanded" : "collapsed"}
     >
-      <div className="flex min-h-11 items-center gap-3">
+      {/* Below sm the body keeps a readable minimum width; if the actions do not
+          fit beside it, they move to their own line (design.md D13). The gap must
+          exceed the 8px the clickable body's -m-2 reaches below its line. */}
+      <div className="flex min-h-11 items-center gap-3 max-sm:flex-wrap max-sm:gap-y-3">
         {selection}
         {onClick ? (
           <button
@@ -141,14 +147,15 @@ const ListRow = ({
             aria-label={bodyLabel}
             disabled={disabled}
             className={clsx(
-              "-m-2 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left transition-colors",
+              // 1rem wider than the plain body: -m-2/p-2 take it back.
+              "-m-2 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left transition-colors max-sm:min-w-40",
               rowBodyFocusState,
             )}
           >
             {body}
           </button>
         ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-3">{body}</div>
+          <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:min-w-36">{body}</div>
         )}
 
         {((actions && actions.length > 0) || overflow) && (

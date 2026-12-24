@@ -25,6 +25,7 @@ vi.mock("react-hot-toast", () => ({
 
 const mockedEmit = vi.fn()
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
+  useEvent: vi.fn(),
   useSocket: () => ({ socket: { emit: mockedEmit } }),
 }))
 

@@ -55,16 +55,24 @@ fn register_set_game_config(socket: &SocketRef, ctx: HandlerCtx) {
 
             tokio::spawn(async move {
                 // Global row (games_config id = 1), including managerPassword.
-                // Teachers have no field of their own on this event.
-                let _user = match ctx.require_admin().await {
-                    Some(user) => user,
+                match ctx.require_user().await {
+                    Some(user) if user.role == "admin" => {}
+                    Some(_) => {
+                        socket
+                            .emit(
+                                constants::manager::ERROR_MESSAGE,
+                                "errors:manager.gameConfigAdminRequired",
+                            )
+                            .ok();
+                        return;
+                    }
                     None => {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
                         return;
                     }
-                };
+                }
 
                 // Validate and filter the payload: accept specific fields
                 let mut patch = serde_json::json!({});

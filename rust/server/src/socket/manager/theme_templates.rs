@@ -180,7 +180,10 @@ fn register_theme_template_save(socket: &SocketRef, ctx: HandlerCtx) {
                             .ok();
                     }
                     Err(e) => {
-                        socket.emit(constants::theme_template::ERROR, &e).ok();
+                        tracing::error!("theme template save failed: {}", e);
+                        socket
+                            .emit(constants::theme_template::ERROR, "errors:theme.saveFailed")
+                            .ok();
                     }
                 }
             });
@@ -240,7 +243,13 @@ fn register_theme_template_delete(socket: &SocketRef, ctx: HandlerCtx) {
                             .ok();
                     }
                     Err(e) => {
-                        socket.emit(constants::theme_template::ERROR, &e).ok();
+                        tracing::error!("theme template delete failed: {}", e);
+                        socket
+                            .emit(
+                                constants::theme_template::ERROR,
+                                "errors:themeTemplate.deleteFailed",
+                            )
+                            .ok();
                     }
                 }
             });

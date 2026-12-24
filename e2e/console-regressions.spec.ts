@@ -3,7 +3,6 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
   answerField,
   button,
-  cleanCatalog,
   login,
   questionField,
   quizListPath,
@@ -16,8 +15,7 @@ const websocket = /\/(?:socket\.io|ws)\/?\?.*transport=websocket/
 const technicalSaveError =
   /error returned from database|safe_id_check|unsupported Unicode escape sequence/i
 const catalogSaved = "Frage im Katalog gespeichert"
-const catalogSaveFailed =
-  /^(?:Frage nicht gespeichert\. Deine Eingaben bleiben erhalten\.|Frage konnte nicht im Katalog gespeichert werden\.)$/
+const catalogSaveFailed = "Frage konnte nicht im Katalog gespeichert werden."
 const prefix = () => `CX09-${randomUUID().slice(0, 8)}`
 
 test.use({ trace: "off", screenshot: "off", video: "off" })
@@ -147,10 +145,26 @@ async function openCatalogForm(page: Page, prompt: string) {
   return form
 }
 
+async function removeCatalogQuestion(page: Page, prompt: string) {
+  const panel = await searchCatalog(page, prompt)
+  const row = panel.getByTestId(/^catalog-row-/).filter({
+    has: page.getByText(prompt, { exact: true }),
+  })
+  await row
+    .getByRole("button", { name: "Aus Katalog entfernen", exact: true })
+    .click()
+  const confirm = page.getByRole("alertdialog", {
+    name: "Aus Katalog entfernen",
+    exact: true,
+  })
+  await confirm.getByRole("button", { name: "Löschen", exact: true }).click()
+  await expect(row).toHaveCount(0)
+}
+
 function saveStatus(page: Page) {
   return page.getByRole("status").filter({
     hasText: new RegExp(
-      `${catalogSaved}|${technicalSaveError.source}|${catalogSaveFailed.source}`,
+      `Frage .*gespeichert|${technicalSaveError.source}`,
       "i",
     ),
   })
@@ -162,21 +176,23 @@ test("P44 persists a catalog question containing an umlaut", async ({
   const prompt = `${prefix()} Welches Tier hält Winterschlaf?`
   const form = await openCatalogForm(page, prompt)
   await form.getByRole("button", { name: "Speichern", exact: true }).click()
-  const status = saveStatus(page)
-  await expect(
-    status,
-    "The catalog reports the outcome of saving",
-  ).toBeVisible()
-  expect(
-    await status.innerText(),
-    "The umlaut question saves successfully",
-  ).toBe(catalogSaved)
+  let saved = false
   try {
+    const status = saveStatus(page)
+    await expect(
+      status,
+      "The catalog reports the outcome of saving",
+    ).toBeVisible()
+    const message = await status.innerText()
+    saved = message === catalogSaved
+    expect(message, "The umlaut question saves successfully").toBe(catalogSaved)
     await expect(form).toBeHidden()
     const panel = await searchCatalog(page, prompt)
     await expect(panel.getByText(prompt, { exact: true })).toBeVisible()
   } finally {
-    await cleanCatalog(page, prompt)
+    if (saved || (await form.isHidden())) {
+      await removeCatalogQuestion(page, prompt)
+    }
   }
 })
 
@@ -190,30 +206,36 @@ test("P46 translates a catalog save failure and preserves the input", async ({
   await tag.fill("Winter\u0000Frage")
   await expect(tag).toHaveValue("Winter\u0000Frage")
   await form.getByRole("button", { name: "Speichern", exact: true }).click()
-  const status = saveStatus(page)
-  await expect(
-    status,
-    "The catalog reports the outcome of the rejected save",
-  ).toBeVisible()
-  const message = await status.innerText()
-  if (message === catalogSaved) await cleanCatalog(page, prompt)
-  expect(
-    message,
-    "The save failure is translated without database details",
-  ).toMatch(catalogSaveFailed)
-  await expect(form).toBeVisible()
-  await expect(questionField(page)).toHaveValue(prompt)
-  await expect(tag).toHaveValue("Winter\u0000Frage")
+  let saved = false
+  try {
+    const status = saveStatus(page)
+    await expect(
+      status,
+      "The catalog reports the outcome of the rejected save",
+    ).toBeVisible()
+    const message = await status.innerText()
+    saved = message === catalogSaved
+    expect
+      .soft(message, "The save failure is translated without database details")
+      .toBe(catalogSaveFailed)
+    await expect(form).toBeVisible()
+    await expect(questionField(page)).toHaveValue(prompt)
+    await expect(tag).toHaveValue("Winter\u0000Frage")
+  } finally {
+    if (saved || (await form.isHidden())) {
+      await removeCatalogQuestion(page, prompt)
+    }
+  }
 })
 
 test("P47 shows why the start button is disabled", async ({ page }) => {
   const quiz = `${prefix()} Winterquiz`
   await consoleFixtures(page, { quizzes: [quiz] })
   await page.goto(`${consolePath}/play`)
-  await expect(page.getByText(quiz, { exact: true })).toBeVisible()
-  const start = page.getByRole("button", {
-    name: /^(Spiel starten|Zum Warteraum)$/,
+  await expect(page.getByText(quiz, { exact: true })).toBeVisible({
+    timeout: 30_000,
   })
+  const start = page.locator('button[data-action-key="play-start"]')
   await expect(start).toBeDisabled()
   await start.hover()
   await expect
@@ -226,9 +248,16 @@ test("P47 shows why the start button is disabled", async ({ page }) => {
           nodes.some((node) => {
             const box = node.getBoundingClientRect()
             return (
-              getComputedStyle(node).visibility === "visible" &&
+              node.checkVisibility({
+                opacityProperty: true,
+                visibilityProperty: true,
+              }) &&
               box.width > 1 &&
-              box.height > 1
+              box.height > 1 &&
+              box.left >= 0 &&
+              box.right <= innerWidth &&
+              box.top >= 0 &&
+              box.bottom <= innerHeight
             )
           }),
         )
@@ -276,6 +305,8 @@ test("P48 asks before copying a public result link", async ({ page }) => {
     .click()
   await expect.poll(clipboard).toBe(new URL(`/r/${result.id}`, page.url()).href)
   await expect(page.getByText("Link kopiert", { exact: true })).toBeVisible()
+  await expect(dialog).toBeHidden()
+  await expect(share).toBeFocused()
 })
 
 test("P49 previews five quiz titles and counts the remaining selection", async ({
@@ -289,7 +320,9 @@ test("P49 previews five quiz titles and counts the remaining selection", async (
   await consoleFixtures(page, { quizzes })
   await page.goto(quizListPath)
   await expect(
-    page.getByRole("checkbox", { name: /“ auswählen$/ }),
+    page.getByRole("checkbox", {
+      name: new RegExp(`${id} Quiz [1-7].* auswählen$`),
+    }),
   ).toHaveCount(7)
   await page
     .getByRole("checkbox", { name: "Alle auswählen", exact: true })
@@ -318,7 +351,10 @@ test("P25/P26 names the total and sorts result rows by descending total points",
   const waitForSocket = await consoleFixtures(page, { result })
   await page.goto(`${consolePath}/results`)
   await waitForSocket()
-  await button(page, `Ergebnis für „${result.subject}" öffnen`).click()
+  await page
+    .getByRole("button", { name: /^Ergebnis für .+ öffnen$/ })
+    .filter({ has: page.getByText(result.subject, { exact: true }) })
+    .click()
   const table = page.getByRole("table")
   await expect(table).toBeVisible()
   const headers = table.getByRole("columnheader")
@@ -347,15 +383,19 @@ test("P53 explains unavailable AI keys without exposing the variable name", asyn
   try {
     await page.goto(`${consolePath}/profile`)
     const notice = page.getByText(
-      /Eigene Schlüssel sind auf dieser Instanz nicht eingerichtet|AI_KEY_ENCRYPTION_KEY/,
-    )
-    await expect(
-      notice,
-      "The profile explains that own keys are unavailable",
-    ).toBeVisible()
-    expect(await notice.innerText()).toBe(
       "Eigene Schlüssel sind auf dieser Instanz nicht eingerichtet. Du musst nichts tun.",
+      { exact: true },
     )
+    const rawError = page.getByText(/AI_KEY_ENCRYPTION_KEY/)
+    await expect(
+      notice.or(rawError).first(),
+      "The profile reports that own keys are unavailable",
+    ).toBeVisible()
+    expect(
+      await rawError.count(),
+      "The profile leaks no environment variable name",
+    ).toBe(0)
+    await expect(notice).toBeVisible()
   } finally {
     // The profile heading contains the login name. Exclude it from error snapshots.
     await page.close()
@@ -365,18 +405,27 @@ test("P53 explains unavailable AI keys without exposing the variable name", asyn
 async function expectTitleFits(title: Locator) {
   await expect(title).toBeVisible()
   await title.scrollIntoViewIfNeeded()
-  const fits = await title.evaluate((node) => {
+  const fits = await title.evaluate(async (node) => {
+    await document.fonts.ready
     const text = node.lastChild
-    if (!(text instanceof Text)) return false
+    if (
+      !(text instanceof Text) ||
+      !node.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+    ) {
+      return false
+    }
     const suffix = document.createRange()
     suffix.setStart(text, text.length - 2)
     suffix.setEnd(text, text.length)
     const textBox = suffix.getBoundingClientRect()
     const titleBox = node.getBoundingClientRect()
     return (
+      textBox.width > 0 &&
+      textBox.height > 0 &&
       textBox.right <= Math.min(titleBox.right, innerWidth) + 1 &&
       textBox.left >= Math.max(0, titleBox.left) - 1 &&
-      textBox.bottom <= titleBox.bottom + 1
+      textBox.top >= Math.max(0, titleBox.top) - 1 &&
+      textBox.bottom <= Math.min(titleBox.bottom, innerHeight) + 1
     )
   })
   expect

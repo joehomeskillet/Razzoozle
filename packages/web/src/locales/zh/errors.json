@@ -52,6 +52,7 @@
   },
   "manager": {
     "failedToReadConfig": "读取游戏配置失败",
+    "gameConfigAdminRequired": "只有管理员可以更改全局游戏设置。",
     "invalidPassword": "密码无效",
     "passwordNotConfigured": "尚未配置主持人密码",
     "simModeDisabled": "服务器未启用模拟模式",
@@ -230,6 +231,8 @@
     "invalid": "该题目不完整。"
   },
   "class": {
+    "bulkEmpty": "请至少选择一个班级或一名学生。",
+    "bulkTooMany": "每次最多可选择 200 项。",
     "invalidName": "班级名称无效",
     "createFailed": "无法创建班级。可能已存在同名班级。",
     "invalidId": "班级ID无效",
@@ -251,9 +254,7 @@
     "regenPinFailed": "无法生成新的登录码",
     "classNotOwned": "该班级不属于你或已不存在",
     "cannotManageStudent": "你无权管理该学生",
-    "birthdateInFuture": "出生日期不能是未来的日期。",
-    "bulkEmpty": "未选择任何条目。",
-    "bulkTooMany": "一次选择的条目过多。"
+    "birthdateInFuture": "出生日期不能是未来的日期。"
   },
   "ai": {
     "notConfigured": "尚未配置 AI 提供商。",

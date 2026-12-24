@@ -2,15 +2,11 @@ import { EVENTS } from "@razzoozle/common/constants"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import LabelChip from "@razzoozle/web/components/labels/LabelChip"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEditor"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useLabelManager } from "@razzoozle/web/features/manager/components/configurations/labels/useLabelManager"
-import { useCallback } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 import type { CatalogQuestionFormProps } from "./types"
@@ -52,16 +48,19 @@ export const CatalogQuestionForm = ({
       return
     }
 
-    if (!onSaveStart(mode)) {
+    const entryId = mode === "edit" ? editingEntry?.id : undefined
+    const labelIds = labelsChanged ? selectedLabelIds : undefined
+
+    if (!onSaveStart({ entryId, question, labelIds })) {
       return
     }
 
     const tags = parseTags(tagsValue)
     const payloadTags = tags.length > 0 ? tags : undefined
 
-    if (mode === "edit" && editingEntry) {
+    if (entryId !== undefined) {
       socket.emit(EVENTS.CATALOG.UPDATE, {
-        id: editingEntry.id,
+        id: entryId,
         question,
         tags: payloadTags,
       })
@@ -75,26 +74,6 @@ export const CatalogQuestionForm = ({
       source: "manual",
     })
   }
-
-  // Assign the drafted labels once the entry itself is saved. Only ADD answers
-  // with an id; UPDATE confirms the entry being edited.
-  useEvent(
-    EVENTS.CATALOG.ADD_SUCCESS,
-    useCallback(
-      (payload: { id: string }) => {
-        const entryId = mode === "edit" ? editingEntry?.id : payload?.id
-
-        if (labelsChanged && entryId) {
-          socket.emit(EVENTS.LABEL.ASSIGN, {
-            entityType: "catalog",
-            entityId: String(entryId),
-            labelIds: selectedLabelIds,
-          })
-        }
-      },
-      [mode, editingEntry, labelsChanged, selectedLabelIds, socket],
-    ),
-  )
 
   return (
     <>
