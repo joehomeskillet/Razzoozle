@@ -22,37 +22,16 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     register_theme_revision_restore(socket, ctx);
 }
 
-/// Normalize a string to a safe ID slug: lowercase, replace spaces with hyphens,
-/// remove non-alphanumeric except hyphens, and append a random 8-character suffix.
+/// Normalize a template name to a safe ASCII id slug and append a random
+/// 8-character suffix.
 fn normalize_filename(s: &str) -> String {
-    let slug = s
-        .to_lowercase()
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() {
-                c
-            } else if c == ' ' {
-                '-'
-            } else {
-                '-'
-            }
-        })
-        .collect::<String>()
-        .split('-')
-        .filter(|seg| !seg.is_empty())
-        .collect::<Vec<&str>>()
-        .join("-")
-        .chars()
-        .take(10)
-        .collect::<String>();
-
     let short_id = Uuid::new_v4()
         .to_string()
         .chars()
         .take(8)
         .collect::<String>();
 
-    format!("{}-{}", slug, short_id)
+    format!("{}-{}", db::ascii_slug(s, 10, "theme"), short_id)
 }
 
 fn register_theme_template_list(socket: &SocketRef, ctx: HandlerCtx) {
@@ -201,7 +180,10 @@ fn register_theme_template_save(socket: &SocketRef, ctx: HandlerCtx) {
                             .ok();
                     }
                     Err(e) => {
-                        socket.emit(constants::theme_template::ERROR, &e).ok();
+                        tracing::error!("theme template save failed: {}", e);
+                        socket
+                            .emit(constants::theme_template::ERROR, "errors:theme.saveFailed")
+                            .ok();
                     }
                 }
             });
@@ -261,7 +243,13 @@ fn register_theme_template_delete(socket: &SocketRef, ctx: HandlerCtx) {
                             .ok();
                     }
                     Err(e) => {
-                        socket.emit(constants::theme_template::ERROR, &e).ok();
+                        tracing::error!("theme template delete failed: {}", e);
+                        socket
+                            .emit(
+                                constants::theme_template::ERROR,
+                                "errors:themeTemplate.deleteFailed",
+                            )
+                            .ok();
                     }
                 }
             });
@@ -384,4 +372,23 @@ fn register_theme_revision_restore(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_filename;
+    use crate::socket::manager::plugins::is_generic_safe_id;
+
+    #[test]
+    fn template_ids_are_ascii() {
+        for (name, prefix) in [
+            ("Übung", "uebung-"),
+            ("Élève", "eleve-"),
+            ("地理", "theme-"),
+        ] {
+            let id = normalize_filename(name);
+            assert!(id.starts_with(prefix), "{id}");
+            assert!(is_generic_safe_id(&id), "{id}");
+        }
+    }
 }

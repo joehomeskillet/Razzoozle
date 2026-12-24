@@ -70,7 +70,8 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
     const switchId = `${baseId}-switch`
     const descId = description ? `${baseId}-desc` : undefined
     const statusId = statusMessage ? `${baseId}-status` : undefined
-    const reasonId = disabled && disabledReason ? `${baseId}-reason` : undefined
+    const activeReason = disabled ? disabledReason : undefined
+    const reasonId = activeReason ? `${baseId}-reason` : undefined
     const describedBy = clsx(descId, statusId, reasonId)
 
     const isInteractionDisabled = disabled || pending
@@ -84,7 +85,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
           className
         )}
         id={id}
-        title={disabled && disabledReason ? disabledReason : undefined}
+        title={activeReason || undefined}
       >
         {/* Row 1: Label (col 1) + Toggle Control (col 2) */}
         <label
@@ -120,7 +121,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
             className={clsx(
               "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full",
               // Extends the 28px track to a 44px touch target (D8).
-              "before:absolute before:inset-x-0 before:-inset-y-2",
+              "before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']",
               "transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
               cursorClass,
               isInteractionDisabled && "opacity-50",
@@ -136,7 +137,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
           </button>
           {reasonId && (
             <span id={reasonId} className="text-xs text-[var(--ink-subtle)]">
-              {disabledReason}
+              {activeReason}
             </span>
           )}
         </div>

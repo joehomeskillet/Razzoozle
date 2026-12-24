@@ -53,11 +53,12 @@ export function WordCloudDisplay({
       {!disabled && onSubmitWord && (
         <form
           onSubmit={handleWordSubmit}
-          className="flex w-full items-center gap-3"
+          className="flex w-full flex-col gap-3 sm:flex-row sm:items-center"
           data-testid={`${testIdPrefix}word-cloud-form`}
         >
-          <div className="flex-1 min-w-0">
+          <div className="min-w-0 flex-1">
             <Input
+              className="w-full"
               type="text"
               value={newWord}
               onChange={(e) => setNewWord(e.target.value)}
@@ -69,6 +70,7 @@ export function WordCloudDisplay({
             />
           </div>
           <Button
+            className="w-full sm:w-auto sm:shrink-0"
             type="submit"
             variant="primary"
             disabled={disabled || !newWord.trim()}

@@ -3,21 +3,13 @@ import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { EmojiPinSetEntry } from "@razzoozle/common/types/game/socket"
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
+import { splitGraphemes } from "@razzoozle/web/utils/splitGraphemes"
 
 interface Props {
   value: string[]
   onChange: (next: string[]) => void
   error?: string
   disabled?: boolean
-}
-
-// Grapheme-aware splitting: handles multi-codepoint emoji (e.g., "🕷️")
-const splitGraphemes = (value: string): string[] => {
-  if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
-    const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" })
-    return Array.from(segmenter.segment(value), (s) => s.segment)
-  }
-  return Array.from(value)
 }
 
 const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
@@ -51,10 +43,17 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
     fetchEmojiSet()
   }, [])
 
-  // Filter emoji based on search query (by German label)
-  const filteredEmoji = emojiSet.filter((entry) =>
-    entry.label.toLowerCase().includes(searchQuery.toLowerCase()),
-  )
+  // Keep the wire symbol and legacy search alias alongside the translated name.
+  const query = searchQuery.trim().toLowerCase()
+  const filteredEmoji = activeSlot === null ? [] : emojiSet
+    .map(({ emoji, label }) => ({
+      emoji,
+      label,
+      name: t(`game:emojiPin.names.${emoji}`, { defaultValue: label }),
+    }))
+    .filter(({ emoji, label, name }) =>
+      name.toLowerCase().includes(query) || label.toLowerCase().includes(query) || emoji.includes(query),
+    )
 
   const handleSlotClick = (index: number) => {
     if (disabled) return
@@ -265,9 +264,10 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
             role="button"
             aria-pressed={activeSlot === i}
             aria-label={t("game:emojiPin.slotAria", {
-              defaultValue: "PIN slot {{slot}} of 4: {{emoji}}",
               slot: i + 1,
-              emoji: value[i] || "empty",
+              emoji: value[i]
+                ? t(`game:emojiPin.names.${value[i]}`, { defaultValue: value[i] })
+                : t("game:emojiPin.emptySlot"),
             })}
             aria-invalid={!!error}
             aria-describedby={error ? "emoji-pin-error" : undefined}
@@ -304,9 +304,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
           ref={pickerRef}
           className="absolute z-50 mt-2 w-80 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]"
           role="combobox"
-          aria-label={t("game:emojiPin.pickerLabel", {
-            defaultValue: "Emoji picker",
-          })}
+          aria-label={t("game:emojiPin.pickerLabel")}
           aria-expanded={activeSlot !== null}
         >
           {/* Search input */}
@@ -314,13 +312,11 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
             <input
               ref={searchInputRef}
               type="text"
-              placeholder={t("game:emojiPin.searchPlaceholder", {
-                defaultValue: "Search by name...",
-              })}
+              placeholder={t("game:emojiPin.searchPlaceholder")}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={handleSearchKeyDown}
-              className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              className="min-h-11 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               autoComplete="off"
             />
           </div>
@@ -346,7 +342,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
                 >
                   <span className="text-2xl">{entry.emoji}</span>
                   <span className="text-sm text-[var(--ink-muted)]">
-                    {entry.label}
+                    {entry.name}
                   </span>
                 </div>
               ))

@@ -291,13 +291,14 @@ fn register_disconnect(socket: &SocketRef, ctx: HandlerCtx) {
     let registry = ctx.registry.clone();
     let io_handle = ctx.io.clone();
     let socket_id = socket.id.to_string();
+    let ops = super::SocketOps::of(socket);
 
     socket.on_disconnect(move |_: SocketRef| {
         let registry = registry.clone();
         let io_handle = io_handle.clone();
         let socket_id = socket_id.clone();
 
-        tokio::spawn(async move {
+        ops.spawn(async move {
             socket_role::release(&socket_id);
             let removed_player = {
                 let mut registry = registry.write().await;

@@ -4,7 +4,7 @@
 // 1. Backward compatibility: all components render without new props.
 // 2. restartBadge: Badge renders with design-system tokens.
 // 3. statusMessage: role="status", aria-live="polite", aria-describedby, tone-based colors.
-// 4. disabledReason: title attribute on disabled row.
+// 4. disabledReason: title attribute and visible text on disabled row.
 // 5. ActionFooter dirty: accessible unsaved-changes indicator (no global opacity).
 // 6. Grid layout: sm:grid-cols-[15rem_minmax(0,1fr)] on both LabelRow and ToggleField.
 // 7. Description/status spacers: aria-hidden spacer in grid col 1; description/status in col 2.
@@ -574,6 +574,7 @@ describe("ToggleField — Accessible name and label", () => {
     const { label, button } = parse(
       await renderToggleField({
         label: "Dark Mode",
+        description: "Help",
         checked: false,
         onChange: () => {},
         id: "dark-mode",
@@ -582,6 +583,7 @@ describe("ToggleField — Accessible name and label", () => {
 
     expect(attr(label, "id")).toBe("dark-mode-title")
     expect(attr(button, "aria-labelledby")).toBe("dark-mode-title")
+    expect(attr(button, "aria-describedby")).toBe("dark-mode-desc")
   })
 
   it("shows the reason next to a disabled switch and describes it", async () => {
@@ -602,6 +604,16 @@ describe("ToggleField — Accessible name and label", () => {
     // Visible, and not dimmed along with the switch.
     expect(reason?.[1]).not.toContain("sr-only")
     expect(markup.match(/opacity-50/g)).toHaveLength(2)
+  })
+
+  it("omits the disabled reason for an enabled switch", async () => {
+    const markup = await renderToggleField({
+      label: "Protected Setting",
+      checked: false,
+      onChange: () => {},
+      disabledReason: "Admin access required",
+    })
+    expect(markup).not.toContain("Admin access required")
   })
 })
 

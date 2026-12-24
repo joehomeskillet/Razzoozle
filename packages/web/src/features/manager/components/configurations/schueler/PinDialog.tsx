@@ -1,5 +1,6 @@
 import Button from "@razzoozle/web/components/Button"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
+import { splitGraphemes } from "@razzoozle/web/utils/splitGraphemes"
 import { RefreshCw } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import type { PinView } from "./useSchuelerManager"
@@ -10,21 +11,8 @@ interface PinDialogProps {
   onRequestRegen: (studentId: number) => void
 }
 
-// Some emoji in the PIN set are multi-codepoint (base + U+FE0F variation
-// selector, e.g. "🕷️" or "✈️"), so splitting the joined `pin` string by
-// Unicode code point (Array.from) fragments those into extra tiles. Split by
-// grapheme cluster instead when Intl.Segmenter is available; Array.from is
-// the last-resort fallback for engines without it.
-const splitGraphemes = (value: string): string[] => {
-  if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
-    const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" })
-    return Array.from(segmenter.segment(value), (s) => s.segment)
-  }
-  return Array.from(value)
-}
-
 // PinDialog — read-only display of a student's 4-emoji login code (the pin
-// string is the 4 emoji joined; labels are the matching German words). Shown
+// string is the 4 emoji joined; server labels are used as a fallback). Shown
 // right after creating a student and whenever a teacher clicks "PIN" on an
 // existing row. Never rendered inside a list row — only here, on demand.
 const PinDialog = ({ data, onClose, onRequestRegen }: PinDialogProps) => {
@@ -51,20 +39,23 @@ const PinDialog = ({ data, onClose, onRequestRegen }: PinDialogProps) => {
       </p>
 
       <div className="mt-6 grid grid-cols-4 gap-3">
-        {emojis.map((emoji, i) => (
-          <div key={i} className="flex flex-col items-center gap-1.5">
-            <div
-              role="img"
-              aria-label={data.labels[i] ?? emoji}
-              className="flex size-16 min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] text-5xl text-[var(--ink)]"
-            >
-              {emoji}
+        {emojis.map((emoji, i) => {
+          const label = t(`game:emojiPin.names.${emoji}`, { defaultValue: data.labels[i] || emoji })
+          return (
+            <div key={i} className="flex flex-col items-center gap-1.5">
+              <div
+                role="img"
+                aria-label={label}
+                className="flex size-16 min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] text-5xl text-[var(--ink)]"
+              >
+                {emoji}
+              </div>
+              <span className="text-center text-xs font-medium text-[var(--ink-subtle)]">
+                {label}
+              </span>
             </div>
-            <span className="text-center text-xs font-medium text-[var(--ink-subtle)]">
-              {data.labels[i]}
-            </span>
-          </div>
-        ))}
+          )
+        })}
       </div>
 
       <div className="mt-6 flex items-center justify-between gap-2">

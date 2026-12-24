@@ -21,7 +21,8 @@
       "revealAnswer": "Afficher la réponse",
       "subtractTime": "Retirer 10 secondes",
       "addTime": "Ajouter 10 secondes"
-    }
+    },
+    "actionFooter": "Actions de la page"
   },
   "configurationsTitle": "Configurations",
   "kickPlayer": {
@@ -60,15 +61,15 @@
     "invalidJson": "Fichier JSON invalide ou incomplet",
     "none": "Aucun quizz créé",
     "notFound": "Aucun quizz trouvé",
-    "pleaseCreate": "Veuillez d'abord créer un quizz",
-    "pleaseSelect": "Veuillez sélectionner un quizz",
+    "pleaseCreate": "Crée d’abord un quizz",
+    "pleaseSelect": "Sélectionne un quizz",
     "startGame": "Démarrer la partie",
     "archive": "Archiver",
     "unarchive": "Restaurer",
     "archived": "Archivé",
     "archivedSection": "Archive",
     "archivedHint": "Les quizz archivés sont masqués de la liste de jeu, mais conservés et toujours modifiables.",
-    "archivedToast": "Quizz archivé",
+    "archivedToast": "Quizz archivé. Tu le trouves en bas de la liste, sous « Archive ».",
     "unarchivedToast": "Quizz restauré",
     "showArchived": "Afficher l'archive",
     "hideArchived": "Masquer l'archive",
@@ -102,7 +103,7 @@
     "deleteConfirm": "Supprimer le résultat \"{{name}}\" ? Cette action est irréversible.",
     "deleted": "Résultat supprimé",
     "noAnswer": "Sans réponse",
-    "none": "Aucun résultat pour l'instant, terminez une partie pour voir les rapports",
+    "none": "Aucun résultat pour l’instant, termine une partie pour voir les rapports",
     "emptyHeadline": "Aucun résultat pour l'instant",
     "open": "Ouvrir le résultat de \"{{name}}\"",
     "paginationOf": " sur ",
@@ -153,7 +154,7 @@
     "bulkDeleteWarning": "Cette action est irréversible.",
     "bulkDeleteFilterHint": "Filtre actif : {{filter}}",
     "confirmAllPhrase": "TOUT SUPPRIMER",
-    "typeToConfirm": "Tapez {{phrase}} pour confirmer"
+    "typeToConfirm": "Tape {{phrase}} pour confirmer"
   },
   "tabs": {
     "play": "Jouer",
@@ -250,18 +251,18 @@
     "title": "Écran satellite",
     "codeLabel": "Code d'association",
     "description": "Branche un Raspberry Pi ou un PC-vidéoprojecteur comme grand écran. Le satellite affiche la vue hôte (salon, questions, résultats) sur le grand écran, pendant que tu pilotes toute la partie depuis ton téléphone. Pas besoin d'ordinateur portable.",
-    "howto": "Ouvre razzoozle.joelduss.xyz/display sur le vidéoprojecteur et saisis ici le code qui s'affiche.",
+    "howto": "Ouvre sur le vidéoprojecteur l’adresse de cette page, mais remplace /party et tout ce qui suit par /display. Saisis ici le code qui s’affiche.",
     "codePlaceholder": "ABC123",
     "pair": "Associer",
     "paired": "Écran associé",
-    "step1": "Connecte le Pi ou le vidéoprojecteur à internet et ouvre razzoozle.joelduss.xyz/display — le grand écran affiche un code d'association.",
+    "step1": "Connecte le Pi ou le vidéoprojecteur à internet. Ouvres-y l’adresse de cette console, mais remplace /manager et tout ce qui suit par /display — le grand écran affiche alors un code d’association.",
     "step3": "Ton téléphone reste la télécommande : démarrer, suivant et le mode auto se pilotent d'ici.",
     "hint": "L'association n'est possible qu'avec une partie en cours — le code a besoin de la partie active et de ton mot de passe manager.",
     "step1Result": "Le grand écran affiche alors un code à 6 chiffres comme « ABC123 ».",
     "step2Enter": "Lance une partie et touche « Satellite » en haut de l’en-tête du jeu. Saisis-y le code affiché sur le grand écran.",
     "step2Result": "Touche « Associer » pour tester la connexion. Si ça marche, « Écran associé » apparaît.",
     "troubleCode": "« Code invalide ou expiré » : le code est incorrect ou trop ancien (il n’est valable que 5 minutes). Recharge la page /display sur le grand écran — elle affiche alors un nouveau code — et saisis-le exactement comme indiqué.",
-    "troubleNotConnected": "« Écran non connecté » : le vidéoprojecteur ou le Pi a perdu la connexion. Vérifie qu’il est toujours en ligne et recharge la page /display. Sur ton propre réseau, un pare-feu peut bloquer ; il faut alors ouvrir les ports pour razzoozle.joelduss.xyz.",
+    "troubleNotConnected": "« Écran non connecté » : le vidéoprojecteur ou le Pi a perdu la connexion. Vérifie qu’il est toujours en ligne et recharge la page /display. Sur ton propre réseau, un pare-feu peut bloquer ; il faut alors ouvrir les ports pour le serveur Razzoozle.",
     "troubleGame": "« Partie introuvable » ou « Mot de passe invalide » : l’association ne fonctionne que tant que ta partie est en cours et que tu es connecté en tant qu’hôte. Relance la partie ou reconnecte-toi, puis réessaie aussitôt.",
     "troubleTitle": "Si l’association ne fonctionne pas"
   },
@@ -291,94 +292,98 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "Contraste",
+      "fail": "Contraste faible"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "Son Engrais (Bataille des Fleurs)",
         "flowerSunbeam": "Son Rayon de Soleil (Bataille des Fleurs)",
         "flowerAcidRain": "Son Pluie Acide (Bataille des Fleurs)"
       },
-      "custom": "Custom sound",
-      "default": "Default",
-      "description": "Sound slots for game events.",
-      "reset": "Reset",
-      "test": "Test",
-      "title": "Sounds",
+      "custom": "Son personnalisé",
+      "default": "Par défaut",
+      "description": "Emplacements sonores pour les événements du jeu.",
+      "reset": "Réinitialiser",
+      "test": "Tester",
+      "title": "Sons",
       "toast": {
-        "uploaded": "Sound uploaded"
+        "uploaded": "Son importé"
       },
-      "upload": "Upload"
+      "upload": "Importer"
     },
-    "title": "Theme",
-    "intro": "Customize the look and feel of your quiz.",
-    "default": "Default",
-    "branding": "Branding",
-    "appTitle": "App title",
+    "title": "Apparence",
+    "intro": "Personnalise l’apparence de ton quizz.",
+    "default": "Par défaut",
+    "branding": "Identité visuelle",
+    "appTitle": "Titre de l’application",
     "logo": "Logo",
-    "backgrounds": "Backgrounds",
-    "uiColors": "UI colors",
+    "backgrounds": "Arrière-plans",
+    "uiColors": "Couleurs de l’interface",
     "colors": {
-      "primary": "Primary",
-      "background": "Background",
+      "primary": "Couleur principale",
+      "background": "Arrière-plan",
       "accent": "Accent",
-      "text": "Text"
+      "text": "Texte"
     },
-    "answerColors": "Answer colors",
-    "contrastNote": "Contrast automatically adjusts for readability.",
-    "showFooter": "Show footer",
+    "answerColors": "Couleurs des réponses",
+    "contrastNote": "Le contraste s’adapte automatiquement pour une bonne lisibilité.",
+    "showFooter": "Afficher le pied de page",
     "preview": {
-      "openWindow": "Open preview window",
-      "join": "Join",
-      "leaderboard": "Leaderboard",
+      "openWindow": "Ouvrir la fenêtre d’aperçu",
+      "join": "Rejoindre",
+      "leaderboard": "Classement",
       "question": "Question",
-      "title": "Preview"
+      "title": "Aperçu"
     },
     "templates": {
-      "delete": "Delete template",
-      "apply": "Apply",
-      "edit": "Edit",
-      "emptyHeadline": "No templates yet",
-      "export": "Export",
-      "import": "Import",
-      "namePrompt": "Template name",
-      "none": "No templates available",
-      "save": "Save",
-      "title": "Templates",
-      "saved": "Template saved"
+      "delete": "Supprimer le modèle",
+      "apply": "Appliquer",
+      "edit": "Modifier",
+      "emptyHeadline": "Pas encore de modèles",
+      "export": "Exporter",
+      "import": "Importer",
+      "namePrompt": "Nom du modèle",
+      "none": "Aucun modèle disponible",
+      "save": "Enregistrer",
+      "title": "Modèles",
+      "saved": "Modèle enregistré"
     },
     "animatedBg": {
-      "color": "Background color",
+      "color": "Couleur d’arrière-plan",
       "mode": {
-        "animated": "Animated",
-        "wallpaper": "Wallpaper"
+        "animated": "Animé",
+        "wallpaper": "Image de fond"
       },
-      "title": "Animated background",
-      "toggle": "Toggle animation",
-      "wallpaper": "Wallpaper image",
+      "title": "Arrière-plan animé",
+      "toggle": "Activer ou désactiver l’animation",
+      "wallpaper": "Image de fond",
       "css": {
-        "description": "Custom CSS for the animated background. Saving applies the current theme.",
-        "placeholder": "/* CSS here */",
-        "title": "Animated CSS"
+        "description": "CSS personnalisé pour l’arrière-plan animé. Enregistrer applique l’apparence actuelle.",
+        "placeholder": "/* CSS ici */",
+        "title": "CSS d’animation"
       },
-      "iconCount": "Icons",
-      "intensity": "Intensity",
-      "speed": "Speed",
+      "iconCount": "Icônes",
+      "intensity": "Intensité",
+      "speed": "Vitesse",
       "slot": {
-        "auth": "Start / join",
-        "managerGame": "Host screen",
-        "playerGame": "Player phone"
+        "auth": "Accueil / rejoindre une partie",
+        "managerGame": "Écran de l’hôte",
+        "playerGame": "Téléphone du joueur"
       }
     },
     "animation": {
-      "description": "Animation settings for the player display.",
-      "previewLabel": "Preview",
-      "replay": "Replay",
+      "description": "Réglages d’animation pour l’affichage des joueurs.",
+      "previewLabel": "Aperçu",
+      "replay": "Rejouer",
       "title": "Animation"
     },
     "toast": {
-      "imageUploaded": "Image uploaded",
-      "saved": "Theme saved"
+      "imageUploaded": "Image importée",
+      "saved": "Apparence enregistrée"
     },
-    "upload": "Upload"
+    "upload": "Importer"
   },
   "submissions": {
     "empty": "Aucune proposition en attente.",
@@ -425,7 +430,7 @@
       "technology": "Technologie",
       "other": "Autre"
     },
-    "submitLinkUnavailable": "Pas encore disponible — votre lien personnel sera activé bientôt.",
+    "submitLinkUnavailable": "Pas encore disponible — ton lien personnel sera activé bientôt.",
     "intro": "Vérifie les questions proposées et valide-les."
   },
   "media": {
@@ -468,11 +473,11 @@
       "deleteConfirm": "Supprimer vraiment {{count}} médias ?",
       "toggle": "Sélectionner {{name}}"
     },
-    "dropHint": "Déposez les fichiers ici pour les envoyer",
+    "dropHint": "Dépose les fichiers ici pour les envoyer",
     "details": "Détails",
     "scope": {
       "own": "Personnelles",
-      "global": "Global",
+      "global": "Pour tous les enseignants",
       "all": "Toutes",
       "label": "Visibilité"
     },
@@ -520,7 +525,7 @@
     "approveToCatalogHint": "Place la question approuvée dans le catalogue plutôt que directement dans un quizz.",
     "scope": {
       "own": "Personnelles",
-      "global": "Global",
+      "global": "Pour tous les enseignants",
       "all": "Toutes",
       "label": "Visibilité"
     },
@@ -529,7 +534,9 @@
     "bulkSelected": "{{count}} sélectionnés",
     "bulkDelete": "Supprimer",
     "bulkDeleteTitle": "Supprimer les questions",
-    "bulkDeleteConfirm": "{{count}} questions sélectionnées seront définitivement retirées du catalogue."
+    "bulkDeleteConfirm": "{{count}} questions sélectionnées seront définitivement retirées du catalogue.",
+    "savedCount": "{{count}} questions enregistrées dans le catalogue",
+    "discardDescription": "Tes modifications de cette question seront perdues."
   },
   "ai": {
     "title": "Paramètres IA",
@@ -595,7 +602,8 @@
         "noQuestion": "(Pas de question)",
         "emptyAnswer": "(vide)",
         "apply": "Appliquer",
-        "discard": "Ignorer"
+        "discard": "Ignorer",
+        "typeChanged": "Le type de question a changé entre-temps. Ignore la proposition et génère-la à nouveau."
       },
       "distractorsCountValue": "Réponses : {{count}}"
     },
@@ -635,7 +643,7 @@
     "intro": "Choisis un quiz et lance une partie.",
     "optionsTitle": "Options du jeu",
     "applyOptions": "Appliquer les options",
-    "optionsActivateHint": "Les réglages prennent effet en cliquant sur « Démarrer la partie ».",
+    "optionsActivateHint": "Les réglages s’appliquent dès que tu ouvres le salon.",
     "discardChangesDialog": {
       "title": "Ignorer les modifications ?",
       "description": "Tu as modifié des options qui n'ont pas encore été appliquées. Veux-tu les enregistrer ?",
@@ -673,7 +681,7 @@
       "previewPlaceholder": "Aperçu à venir",
       "teamsRequiredHint": "Ce mode fonctionne mieux avec au moins deux équipes.",
       "skippedQuestions": "{{count}} questions ne peuvent pas être utilisées dans ce mode et seront ignorées",
-      "lockedHint": "Verrouillé — activez-le dans l'onglet Mode, sous Modes d'expérience."
+      "lockedHint": "Verrouillé — active-le dans l'onglet Mode, sous Modes d'expérience."
     }
   },
   "gameMode": {
@@ -692,7 +700,7 @@
     "klassenEnabled": "Mode classe activé",
     "klassenDisabled": "Mode classe désactivé",
     "endScreenTitle": "Options d'Écran Final",
-    "endScreenDescription": "Sélectionnez les options d'écran final disponibles pour l'enseignant.",
+    "endScreenDescription": "Sélectionne les options d'écran final disponibles pour l'enseignant.",
     "endScreenModesUpdated": "Options d'écran final mises à jour",
     "lobbyTitle": "Verrouillage du Vestibule",
     "lobbyDescription": "Lorsque cette option est activée, les nouveaux joueurs ne peuvent plus rejoindre le vestibule. Les joueurs existants et leurs reconnexions ne sont pas affectés.",
@@ -703,7 +711,7 @@
     "randomizeAnswersEnabled": "Les réponses seront mélangées",
     "randomizeAnswersDisabled": "Ordre des réponses fixe",
     "scoringTitle": "Notation",
-    "scoringDescription": "Choisissez comment les points sont calculés. La vitesse tient compte du temps de réponse, la précision ne compte que les réponses correctes ou incorrectes.",
+    "scoringDescription": "Choisis comment les points sont calculés. La vitesse tient compte du temps de réponse, la précision ne compte que les réponses correctes ou incorrectes.",
     "speedMode": "Vitesse",
     "accuracyMode": "Précision",
     "endScreenMode": {
@@ -723,7 +731,7 @@
     "endScreenModeDescription": {
       "full": "Affiche le classement complet à la fin du jeu.",
       "top3": "Affiche uniquement les trois meilleurs à la fin du jeu.",
-      "private": "Les résultats sont visibles uniquement par l'enseignant."
+      "private": "À la fin, les enfants ne voient aucun classement sur leur appareil. Il reste visible sur ton écran et au vidéoprojecteur."
     },
     "endScreenMinOneActive": "Au moins une option d'écran de fin doit rester active.",
     "experienceModesTitle": "Modes d'expérience",
@@ -794,7 +802,7 @@
     "playerName": "Joueur {{rank}}"
   },
   "runningGames": {
-    "description": "Gérez les parties actuellement actives.",
+    "description": "Gère les parties actuellement actives.",
     "refresh": "Actualiser",
     "emptyHeadline": "Aucune partie en cours",
     "emptyHint": "Dès que tu lances une partie, elle apparaîtra ici.",
@@ -823,10 +831,10 @@
   "classes": {
     "create": "Créer une classe",
     "createTitle": "Créer une classe",
-    "createDescription": "Entrez un nom pour la nouvelle classe.",
+    "createDescription": "Saisis un nom pour la nouvelle classe.",
     "created": "Classe créée",
     "editTitle": "Renommer la classe",
-    "editDescription": "Entrez un nouveau nom pour la classe.",
+    "editDescription": "Saisis un nouveau nom pour la classe.",
     "editClass": "Modifier la classe",
     "updated": "Classe mise à jour",
     "deleteClass": "Supprimer la classe",
@@ -834,7 +842,7 @@
     "deleteConfirm": "Vraiment supprimer la classe « {{name}} » ? Les affectations sont retirées ; les comptes élèves et les résultats sont conservés.",
     "deleted": "Classe supprimée",
     "none": "Aucune classe créée pour le moment",
-    "pleaseCreate": "Veuillez d'abord créer une classe",
+    "pleaseCreate": "Crée d'abord une classe",
     "noResults": "Aucune classe correspondante",
     "resetFilters": "Réinitialiser les filtres",
     "search": "Rechercher une classe",
@@ -845,11 +853,11 @@
     "studentAdded": "Élève ajouté",
     "editStudent": "Modifier l'élève",
     "editStudentTitle": "Changer le nom de l'élève",
-    "editStudentDescription": "Entrez un nouveau nom pour l'élève.",
+    "editStudentDescription": "Saisis un nouveau nom pour l'élève.",
     "studentUpdated": "Élève mis à jour",
     "deleteStudent": "Supprimer l'élève",
     "deleteStudentTitle": "Supprimer l'élève",
-    "deleteStudentConfirm": "Voulez-vous vraiment supprimer \"{{name}}\" de la classe?",
+    "deleteStudentConfirm": "Veux-tu vraiment retirer \"{{name}}\" de la classe ?",
     "studentRemoved": "Élève supprimé",
     "noStudents": "Pas d'élèves dans cette classe",
     "errorEmptyName": "Le nom ne peut pas être vide",
@@ -891,7 +899,7 @@
     "passwordLabel": "Mot de passe",
     "roleLabel": "Rôle",
     "emptyHeadline": "Aucun utilisateur pour l'instant",
-    "empty": "Créez le premier compte ci-dessus.",
+    "empty": "Crée le premier compte ci-dessus.",
     "active": "Actif",
     "disabledStatus": "Désactivé",
     "disabled": "Utilisateur désactivé",
@@ -904,7 +912,7 @@
     "passwordRequired": "Mot de passe requis",
     "passwordReset": "Mot de passe réinitialisé",
     "resetFailed": "Réinitialisation échouée",
-    "enterNewPassword": "Entrez le nouveau mot de passe",
+    "enterNewPassword": "Saisis le nouveau mot de passe",
     "role": {
       "user": "Utilisateur",
       "admin": "Administrateur",
@@ -914,7 +922,7 @@
     "delete": "Supprimer",
     "deleteConfirmTitle": "Supprimer l'utilisateur ?",
     "deleteConfirmDescription": "{{name}} sera supprimé définitivement. Cette action ne peut pas être annulée.",
-    "deleteConfirmCascade": "Attention : Tous les cours et élèves de cet enseignant seront également supprimés.",
+    "deleteConfirmCascade": "Attention : toutes les classes et tous les élèves de cet enseignant seront également supprimés.",
     "deleted": "{{name}} a été supprimé",
     "deleteFailed": "Échec de la suppression",
     "cannot_modify_own_account": "Tu ne peux pas modifier ton propre compte",
@@ -939,10 +947,10 @@
     "passwordPlaceholder": "Au moins 6 caractères"
   },
   "profile": {
-    "intro": "Votre profil et vos paramètres personnels.",
+    "intro": "Ton profil et tes paramètres personnels.",
     "changePassword": {
       "title": "Modifier le mot de passe",
-      "description": "Modifiez votre mot de passe pour sécuriser votre compte.",
+      "description": "Modifie ton mot de passe pour sécuriser ton compte.",
       "current": "Mot de passe actuel",
       "new": "Nouveau mot de passe",
       "confirm": "Confirmer le mot de passe",
@@ -956,7 +964,7 @@
     },
     "aiKeys": {
       "title": "Fournisseurs d'IA personnalisés",
-      "description": "Configurez votre propre clé API pour la génération d'IA. Sans votre propre clé, la valeur par défaut de l'instance sera utilisée si elle est disponible. Une clé stockée ne sera jamais affichée à nouveau.",
+      "description": "Configure ta propre clé API pour la génération d'IA. Sans ta propre clé, la valeur par défaut de l'instance sera utilisée si elle est disponible. Une clé stockée ne sera jamais affichée à nouveau.",
       "configured": "Clé personnalisée configurée",
       "notConfigured": "Aucune clé personnalisée",
       "inputLabel": "Clé API pour {{label}}",
@@ -970,8 +978,8 @@
   },
   "schueler": {
     "title": "Gestion des Élèves",
-    "description": "Gérez les élèves dans les classes et consultez leurs résultats de jeu en un coup d'œil.",
-    "empty": "Aucun élève créé pour l'instant. Ajoutez des élèves dans la gestion des classes.",
+    "description": "Gère les élèves de toutes les classes et consulte leurs résultats de jeu en un coup d’œil.",
+    "empty": "Aucun élève pour l’instant. Crée le premier avec le bouton plus en bas à droite.",
     "create": "Créer un élève",
     "createTitle": "Créer un élève",
     "createDescription": "Crée un nouvel élève et affecte-le éventuellement à une ou plusieurs classes tout de suite.",
@@ -1013,6 +1021,11 @@
     "selectFiltered": "Sélectionner tous les élèves filtrés",
     "printCredentials": "Imprimer les identifiants",
     "printDialogTitle": "Imprimer les identifiants",
+    "printSummaryTitle": "Codes de connexion des élèves",
+    "printName": "Nom",
+    "printStatus": "Statut",
+    "printQrAria": "Code QR de connexion : {{url}}",
+    "printQrError": "Impossible de générer le code QR.",
     "printScopeActiveOnly": "Élèves actifs uniquement",
     "printScopeAll": "Tous les élèves",
     "printScopeSelected": "Sélection actuelle",
@@ -1026,13 +1039,13 @@
   },
   "labels": {
     "title": "Étiquettes",
-    "description": "Définissez des étiquettes globales (matières) pour organiser les quiz, les médias et les entrées de catalogue.",
-    "emptyState": "Aucune étiquette définie pour l'instant. Créez votre première étiquette avec le bouton ci-dessous.",
+    "description": "Définis des étiquettes globales (matières) pour organiser les quiz, les médias et les entrées de catalogue.",
+    "emptyState": "Aucune étiquette définie pour l'instant. Crée ta première étiquette avec le bouton ci-dessous.",
     "create": "Créer une étiquette",
     "namePlaceholder": "Nom de l'étiquette",
     "colorLabel": "Couleur",
     "deleteTitle": "Supprimer l'étiquette",
-    "deleteConfirm": "Êtes-vous sûr de vouloir supprimer \"{{name}}\"? L'étiquette sera supprimée de tous les quiz, médias et entrées de catalogue.",
+    "deleteConfirm": "Veux-tu vraiment supprimer \"{{name}}\" ? L'étiquette sera supprimée de tous les quiz, médias et entrées de catalogue.",
     "filterAll": "Tous",
     "assignTitle": "Attribuer une étiquette",
     "noLabels": "Aucune étiquette disponible",
@@ -1073,11 +1086,11 @@
     },
     "js": {
       "confirmTitle": "Enregistrer JavaScript?",
-      "confirm": "Ce code s'exécutera sur chaque appareil connecté. Enregistrez uniquement du code de confiance.",
+      "confirm": "Ce code s'exécutera sur chaque appareil connecté. Enregistre uniquement du code de confiance.",
       "title": "Substitution JavaScript",
       "description": "JavaScript libre exécuté sur chaque appareil connecté.",
       "placeholder": "// console.log(window.razzoozle.theme)",
-      "warning": "⚠ Ce JavaScript s'exécute sur chaque appareil du joueur — collez uniquement du code de confiance (risque de XSS stocké).",
+      "warning": "⚠ Ce JavaScript s'exécute sur chaque appareil du joueur — colle uniquement du code de confiance (risque de XSS stocké).",
       "save": "Enregistrer JavaScript"
     },
     "transfer": {
@@ -1129,40 +1142,40 @@
   "templates": {
     "title": "Modèles",
     "use": "Utiliser",
-    "open": "A partir du Modele",
-    "dialogTitle": "Choisir un Modele",
-    "searchPlaceholder": "Rechercher des modeles",
+    "open": "À partir d’un modèle",
+    "dialogTitle": "Choisir un modèle",
+    "searchPlaceholder": "Rechercher des modèles",
     "allCategories": "Tous",
     "questionCount_one": "{{count}} question",
     "questionCount_other": "{{count}} questions",
     "empty": {
-      "title": "Pas encore de modeles",
-      "body": "Creez un modele pour demarrer des quiz plus rapidement."
+      "title": "Pas encore de modèles",
+      "body": "Crée un modèle pour démarrer des quiz plus rapidement."
     },
-    "noMatches": "Aucun modele ne correspond a votre recherche.",
-    "loading": "Chargement des modeles",
-    "loadError": "Impossible de charger les modeles.",
+    "noMatches": "Aucun modèle ne correspond à ta recherche.",
+    "loading": "Chargement des modèles",
+    "loadError": "Impossible de charger les modèles.",
     "edit": "Modifier",
     "delete": "Supprimer",
-    "create": "Nouveau Modele",
-    "saveAsTemplate": "Enregistrer comme Modele",
+    "create": "Nouveau modèle",
+    "saveAsTemplate": "Enregistrer comme modèle",
     "form": {
       "name": "Nom",
-      "category": "Categorie",
+      "category": "Catégorie",
       "description": "Description",
       "tags": "Tags",
-      "tagsHint": "Separes par des virgules"
+      "tagsHint": "Séparés par des virgules"
     },
     "deleteConfirm": {
-      "title": "Supprimer le modele?",
-      "body": "Le modele sera supprime de maniere permanente. Cette action ne peut pas etre annulee.",
+      "title": "Supprimer le modèle ?",
+      "body": "Le modèle sera supprimé de manière permanente. Cette action ne peut pas être annulée.",
       "confirm": "Supprimer"
     },
-    "saved": "Modele enregistre",
-    "deleted": "Modele supprime",
-    "createError": "Impossible de creer le modele.",
-    "saveError": "Impossible d'enregistrer le modele.",
-    "deleteError": "Impossible de supprimer le modele."
+    "saved": "Modèle enregistré",
+    "deleted": "Modèle supprimé",
+    "createError": "Impossible de créer le modèle.",
+    "saveError": "Impossible d'enregistrer le modèle.",
+    "deleteError": "Impossible de supprimer le modèle."
   },
   "balanceTeams": "Équilibrer les équipes",
   "startWarning": {
@@ -1170,7 +1183,7 @@
     "teamSetupIncomplete": "Ce mode recommande au moins deux équipes. La répartition actuelle des équipes est incomplète.",
     "confirmAnyway": "Démarrer quand même",
     "unscoredFiltered": "Certaines questions seront ignorées dans ce mode.",
-    "seasonMinEligibleNotMet": "Le mode Season nécessite au moins 4 questions évaluées — ce quiz n'en a que {{count}}."
+    "seasonMinEligibleNotMet": "Le mode saisons nécessite au moins 4 questions évaluées — ce quiz n'en a que {{count}}."
   },
   "cap": {
     "title": "Limite de participants",
@@ -1179,5 +1192,8 @@
     "custom": "Personnalisé"
   },
   "showLeaderboard": "Classement général",
-  "backToFinale": "Retour"
+  "backToFinale": "Retour",
+  "actionFooter": {
+    "options": "Options"
+  }
 }

@@ -2,18 +2,15 @@ import { EVENTS } from "@razzoozle/common/constants"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import LabelChip from "@razzoozle/web/components/labels/LabelChip"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEditor"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useLabelManager } from "@razzoozle/web/features/manager/components/configurations/labels/useLabelManager"
-import { useCallback } from "react"
+import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 import type { CatalogQuestionFormProps } from "./types"
-import { parseTags } from "./utils"
+import { parseTags, prepareCatalogQuestion } from "./utils"
 
 export const CatalogQuestionForm = ({
   mode,
@@ -22,7 +19,9 @@ export const CatalogQuestionForm = ({
   onTagsChange,
   onClose,
   onSaveStart,
-  selectedLabelIds = [],
+  saving,
+  selectedLabelIds,
+  labelsChanged,
   onLabelIdsChange,
 }: CatalogQuestionFormProps) => {
   const { currentQuestion } = useQuizzEditor()
@@ -31,33 +30,37 @@ export const CatalogQuestionForm = ({
   const { labels } = useLabelManager()
   const klassenEnabled = useManagerStore((s) => s.config?.klassenEnabled ?? false)
 
+  // Labels stay a draft until the entry is saved, so "cancel" discards them too.
   const handleLabelToggle = (labelId: number) => {
-    const newIds = selectedLabelIds.includes(labelId)
-      ? selectedLabelIds.filter((id) => id !== labelId)
-      : [...selectedLabelIds, labelId]
-    onLabelIdsChange?.(newIds)
-
-    // Existing entry: assign immediately (mirrors Media/Classes pattern) instead
-    // of waiting for form save. New entries have no id yet — see handleSave.
-    if (klassenEnabled && mode === "edit" && editingEntry?.id) {
-      socket.emit(EVENTS.LABEL.ASSIGN, {
-        entityType: "catalog",
-        entityId: editingEntry.id,
-        labelIds: newIds,
-      })
-    }
+    onLabelIdsChange(
+      selectedLabelIds.includes(labelId)
+        ? selectedLabelIds.filter((id) => id !== labelId)
+        : [...selectedLabelIds, labelId],
+    )
   }
 
   const handleSave = () => {
-    const { id: _id, ...question } = currentQuestion
+    const { question, error } = prepareCatalogQuestion(currentQuestion)
+
+    if (error !== undefined) {
+      toast.error(t(error))
+
+      return
+    }
+
+    const entryId = mode === "edit" ? editingEntry?.id : undefined
+    const labelIds = labelsChanged ? selectedLabelIds : undefined
+
+    if (!onSaveStart({ entryId, question, labelIds })) {
+      return
+    }
+
     const tags = parseTags(tagsValue)
     const payloadTags = tags.length > 0 ? tags : undefined
 
-    onSaveStart(mode)
-
-    if (mode === "edit" && editingEntry) {
+    if (entryId !== undefined) {
       socket.emit(EVENTS.CATALOG.UPDATE, {
-        id: editingEntry.id,
+        id: entryId,
         question,
         tags: payloadTags,
       })
@@ -72,26 +75,13 @@ export const CatalogQuestionForm = ({
     })
   }
 
-  // Assign pre-selected labels when add-mode succeeds and receives the new ID
-  useEvent(
-    EVENTS.CATALOG.ADD_SUCCESS,
-    useCallback(
-      (payload: { id: string }) => {
-        if (mode === "add" && selectedLabelIds.length > 0 && payload?.id) {
-          socket.emit(EVENTS.LABEL.ASSIGN, {
-            entityType: "catalog",
-            entityId: String(payload.id),
-            labelIds: selectedLabelIds,
-          })
-        }
-      },
-      [mode, selectedLabelIds, socket],
-    ),
-  )
-
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col bg-[var(--surface-2)]">
+      {/* Inert while saving: later edits would be lost when the dialog closes. */}
+      <div
+        inert={saving}
+        className="flex min-h-0 flex-1 flex-col bg-[var(--surface-2)]"
+      >
         <div className="flex min-h-0 flex-1 flex-col">
           <QuestionEditor excludeTypes={["vokabelliste"]} />
         </div>
@@ -156,10 +146,21 @@ export const CatalogQuestionForm = ({
       </div>
 
       <footer className="flex shrink-0 justify-end gap-2 border-t border-[var(--line)] bg-[var(--surface)] px-4 py-3 sm:px-6">
-        <Button type="button" variant="secondary" onClick={onClose}>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={onClose}
+          disabled={saving}
+        >
           {t("common:cancel")}
         </Button>
-        <Button type="button" variant="primary" onClick={handleSave}>
+        <Button
+          type="button"
+          variant="primary"
+          onClick={handleSave}
+          disabled={saving}
+          aria-busy={saving}
+        >
           {t("common:save")}
         </Button>
       </footer>

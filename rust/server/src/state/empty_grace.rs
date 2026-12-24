@@ -26,11 +26,16 @@ impl GameRegistry {
     }
 
     /// Periodic cleanup: RESET + remove games that stayed empty past their grace window.
+    ///
+    /// A running game whose host has left is not idle while real players are
+    /// still connected. The deadline restarts instead of deleting that game.
+    /// Bots always count as connected, so they must not keep a game alive.
     pub fn cleanup_empty_games(&mut self, io: &SocketIo) {
         let now = get_now_ms();
 
         let mut to_reset_and_remove: Vec<String> = Vec::new();
         let mut orphans: Vec<String> = Vec::new();
+        let mut still_live: Vec<String> = Vec::new();
 
         for empty in &self.empty_games {
             let Some(game_ref) = self.games_by_id.get(&empty.game_id) else {
@@ -38,7 +43,13 @@ impl GameRegistry {
                 continue;
             };
             let game = Self::lock_game_recover(game_ref);
-            let started = game.engine.phase != GamePhase::ShowRoom;
+            let phase = game.engine.phase;
+            let running = phase != GamePhase::ShowRoom && phase != GamePhase::Finished;
+            if running && game.has_connected_humans() {
+                still_live.push(empty.game_id.clone());
+                continue;
+            }
+            let started = phase != GamePhase::ShowRoom;
             let grace_ms = if started {
                 EMPTY_GAME_GRACE_MS
             } else {
@@ -46,6 +57,12 @@ impl GameRegistry {
             };
             if now.saturating_sub(empty.marked_at_ms) > grace_ms {
                 to_reset_and_remove.push(empty.game_id.clone());
+            }
+        }
+
+        for game_id in &still_live {
+            if let Some(entry) = self.empty_games.iter_mut().find(|e| &e.game_id == game_id) {
+                entry.marked_at_ms = now;
             }
         }
 

@@ -11,7 +11,7 @@ import QuizzEditorHeader, {
 import QuizzEditorSidebar from "@razzoozle/web/features/quizz/components/QuizzEditorSidebar"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
-import { useEffect, useId, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 // Side-effect: defines `--accent-tint` / `--accent-contrast`, the derived theme
 // tokens the header band + active type pills consume. Shared with the console.
@@ -92,6 +92,21 @@ const QuizzEditorShell = (props: QuizzEditorHeaderProps) => {
     }
   }
 
+  const persistDraft = useCallback(() => {
+    const stored = {
+      ...JSON.parse(snapshot),
+      savedAt: Date.now(),
+      updatedAt: draftVersion === undefined ? updatedAt : draftVersion,
+    }
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(stored))
+      writtenKey.current = storageKey
+      return true
+    } catch {
+      return false
+    }
+  }, [snapshot, storageKey, updatedAt, draftVersion])
+
   useEffect(() => {
     if (offeredDraft) return
     if (!isDirty) {
@@ -106,28 +121,15 @@ const QuizzEditorShell = (props: QuizzEditorHeaderProps) => {
       return
     }
 
-    const persist = () => {
-      const stored = {
-        ...JSON.parse(snapshot),
-        savedAt: Date.now(),
-        updatedAt: draftVersion === undefined ? updatedAt : draftVersion,
-      }
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(stored))
-        writtenKey.current = storageKey
-      } catch {
-        // The editor remains usable when storage is blocked or full.
-      }
-    }
-    const timer = window.setTimeout(persist, 400)
+    const timer = window.setTimeout(persistDraft, 400)
     const cancel = () => {
       window.clearTimeout(timer)
-      window.removeEventListener("pagehide", persist)
+      window.removeEventListener("pagehide", persistDraft)
     }
     discardCurrent.current = cancel
-    window.addEventListener("pagehide", persist)
+    window.addEventListener("pagehide", persistDraft)
     return cancel
-  }, [storageKey, isDirty, offeredDraft, snapshot, updatedAt, draftVersion, saveCount])
+  }, [storageKey, isDirty, offeredDraft, persistDraft, saveCount])
 
   const restoreDraft = () => {
     if (!offeredDraft) return
@@ -211,7 +213,7 @@ const QuizzEditorShell = (props: QuizzEditorHeaderProps) => {
           .console-shell pins --accent-tint and related tokens for the Quiz
           Editor's derived theme colors (active type selector, header band). */}
       <div className="console-shell relative z-10 m-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface-2)] shadow-lg sm:m-3 2xl:mx-auto 2xl:w-full 2xl:max-w-[110rem]">
-        <EditorFeedbackContext.Provider value={{ setIssue, clearDraft, draftVersion, draftOffered: !!offeredDraft }}>
+        <EditorFeedbackContext.Provider value={{ setIssue, clearDraft, persistDraft, draftVersion, draftOffered: !!offeredDraft }}>
           <div className="relative z-20 shrink-0" inert={!!offeredDraft}>
             <QuizzEditorHeader {...props} />
           </div>

@@ -8,7 +8,9 @@ use razzoozle_protocol::experience::{
 use razzoozle_protocol::game::SelectedModes;
 use razzoozle_protocol::player::{ItemTypeId, Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
-use razzoozle_protocol::status::{GameStatus, RoundRecapAward, ShowResultData, Status};
+use razzoozle_protocol::status::{
+    FinishedData, GameStatus, RoundRecapAward, ShowResultData, Status,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicI32;
@@ -19,6 +21,15 @@ use tracing::warn;
 use uuid::Uuid;
 
 use super::{get_now_ms, GAME_EVICTION_TTL_MS};
+use crate::socket::lifecycle::flower_battle_emit::migrate_socket_keyed_cache as rekey;
+
+fn new_player_token() -> String {
+    const URLSAFE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut rng = rand::thread_rng();
+    (0..43)
+        .map(|_| URLSAFE[rng.gen_range(0..URLSAFE.len())] as char)
+        .collect()
+}
 
 /// Server-authoritative PyramidClimb inventory for one real player.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,6 +179,9 @@ pub struct Game {
     // Last status broadcast to the manager room (mirrors Node's lastBroadcastStatus),
     // replayed on manager:reconnect so status.data is not an empty object.
     pub last_manager_status: Option<(Status, serde_json::Value)>,
+    // Last status broadcast to the whole room, displays included. Differs from
+    // last_manager_status while the manager alone holds a newer status.
+    pub last_display_status: Option<(Status, serde_json::Value)>,
     /// Current terminal presentation and its safe, precomputed results payload.
     /// Cached once from manager FINISHED so view navigation never reconstructs
     /// or exposes the richer FinishedData wire value.
@@ -380,6 +394,7 @@ impl Game {
             paused: false,
             paused_state: None,
             last_manager_status: None,
+            last_display_status: None,
             terminal_view: None,
             final_results_projection: None,
             experience_revision: AtomicI32::new(0),
@@ -496,6 +511,59 @@ impl Game {
         )
     }
 
+    /// `game:status` for a display that joins a Classic game: the status the
+    /// displays already in the room are showing. A status that went to the
+    /// manager alone is never replayed, since a PIN is enough to become a display.
+    /// The finale is the exception: displays get it as a results projection, and
+    /// a late one needs that projection as a status to render the podium.
+    pub fn display_join_status(&self) -> (String, serde_json::Value) {
+        if let Some(finished) = self.display_finished_data() {
+            return ("FINISHED".to_string(), serde_json::json!(finished));
+        }
+        if let Some((status, data)) = &self.last_display_status {
+            return (Self::status_wire_name(status), data.clone());
+        }
+        if self.engine.phase == GamePhase::ShowRoom {
+            return self.manager_reconnect_status();
+        }
+        (
+            "WAIT".to_string(),
+            serde_json::json!({ "text": "game:waitingForPlayers" }),
+        )
+    }
+
+    /// FINISHED payload built only from what displays already received in the
+    /// results projection: no client ids, student ids, avatars or recap.
+    fn display_finished_data(&self) -> Option<FinishedData> {
+        let results = self.final_results_projection.as_ref()?;
+        Some(FinishedData {
+            subject: self.engine.quiz.subject.clone(),
+            top: results
+                .display_results
+                .iter()
+                .map(|result| Player {
+                    id: String::new(),
+                    client_id: String::new(),
+                    connected: true,
+                    username: result.username.clone(),
+                    points: result.points,
+                    streak: 0,
+                    player_token: None,
+                    is_bot: None,
+                    avatar: None,
+                    achievements: None,
+                    team_id: None,
+                    identifier_hash: None,
+                })
+                .collect(),
+            rank: None,
+            team_standings: results.team_standings.clone(),
+            recap: None,
+            auto_mode: None,
+            end_screen: self.selected_modes.end_screen,
+        })
+    }
+
     /// Status block for player:successReconnect — replay a recorded status when
     /// available; otherwise preserve the player phase fallback (ShowRoom = WAIT).
     pub fn player_reconnect_status(&self) -> (String, serde_json::Value) {
@@ -597,6 +665,14 @@ impl Game {
         self.players.iter().any(|p| p.connected)
     }
 
+    /// Like [`Self::has_connected_players`] without bots, which count as
+    /// connected for the whole game and must not keep it alive on their own.
+    pub fn has_connected_humans(&self) -> bool {
+        self.players
+            .iter()
+            .any(|p| p.connected && p.is_bot != Some(true))
+    }
+
     /// #477: resolved per-game player cap — the configured value if one was
     /// set (already clamped to MAX_PLAYERS_PER_GAME by resolve_player_cap),
     /// otherwise the hard ceiling.
@@ -648,6 +724,71 @@ impl Game {
         Some(old_socket_id)
     }
 
+    /// Hand a student's disconnected slot to the browser they just signed in
+    /// from, keeping score, team and answers. The caller has checked the PIN.
+    /// The old browser's token stops working, so only one of them can play.
+    /// `None` when the student has no slot, is still connected, or this browser
+    /// already plays as somebody else. Returns the player and the old socket id.
+    pub fn resume_student_slot(
+        &mut self,
+        student_id: i64,
+        client_id: &str,
+        socket_id: &str,
+    ) -> Option<(Player, String)> {
+        let student = Some(student_id.to_string());
+        if self
+            .players
+            .iter()
+            .any(|p| p.identifier_hash == student && p.connected)
+        {
+            return None;
+        }
+        let idx = self
+            .players
+            .iter()
+            .position(|p| p.identifier_hash == student)?;
+        let old_client_id = self.players[idx].client_id.clone();
+        let old_socket_id = self.players[idx].id.clone();
+        if old_client_id != client_id && self.players.iter().any(|p| p.client_id == client_id) {
+            return None;
+        }
+
+        self.engine.rename_client(&old_client_id, client_id);
+        rekey(&mut self.player_item_inventories, &old_client_id, client_id);
+        rekey(
+            &mut self.pyramid_skipped_question_by_player,
+            &old_client_id,
+            client_id,
+        );
+        rekey(
+            &mut self.pyramid_confidence_votes,
+            &old_client_id,
+            client_id,
+        );
+        for vote in self.flower_battle_votes.values_mut() {
+            rekey(&mut vote.votes, &old_client_id, client_id);
+        }
+        rekey(&mut self.last_show_result_data, &old_socket_id, socket_id);
+
+        let token = new_player_token();
+        self.players[idx].client_id = client_id.to_string();
+        let mut resumed = None;
+        // The engine copy comes last: it holds the authoritative points.
+        for player in self
+            .players
+            .iter_mut()
+            .chain(&mut self.engine.players)
+            .filter(|p| p.client_id == client_id)
+        {
+            player.id = socket_id.to_string();
+            player.connected = true;
+            player.player_token = Some(token.clone());
+            resumed = Some(player.clone());
+        }
+        self.touch();
+        resumed.map(|player| (player, old_socket_id))
+    }
+
     /// Add a player to the game and return their player data.
     /// Rejects a clientId that's already connected (parity with Node's
     /// player-manager.ts join(): `findByClientId` dup-guard —
@@ -664,12 +805,6 @@ impl Game {
             return Err("errors:game.playerAlreadyConnected");
         }
 
-        let mut rng = rand::thread_rng();
-        const URLSAFE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-        let player_token_str: String = (0..43)
-            .map(|_| URLSAFE[rng.gen_range(0..URLSAFE.len())] as char)
-            .collect();
-
         let player = Player {
             id: socket_id,
             client_id: client_id.clone(),
@@ -678,7 +813,7 @@ impl Game {
             points: 0,
             streak: 0,
             is_bot: None,
-            player_token: Some(player_token_str),
+            player_token: Some(new_player_token()),
             avatar,
             achievements: None,
             team_id: None,

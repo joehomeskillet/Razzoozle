@@ -1,0 +1,158 @@
+import type { Player, Superlative } from "@razzoozle/common/types/game"
+import {
+  createDomDocument,
+  type DomElement,
+} from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import enGame from "@razzoozle/web/locales/en/game.json"
+import { createInstance } from "i18next"
+import { act, type ReactNode } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { I18nextProvider } from "react-i18next"
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
+import RecapSequence from "./RecapSequence"
+import Leaderboard from "./states/Leaderboard"
+import Prepared from "./states/Prepared"
+
+vi.mock("motion/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("motion/react")>()
+  const { createElement } = await import("react")
+  const element = (tag: string) => ({
+    animate: _animate, exit: _exit, initial: _initial, layout: _layout,
+    transition: _transition, variants: _variants, ...props
+  }: Record<string, unknown>) => createElement(tag, props)
+
+  return {
+    ...actual,
+    AnimatePresence: ({ children }: { children: ReactNode }) => children,
+    motion: { div: element("div"), h2: element("h2"), section: element("section"),
+      span: element("span"), svg: element("svg") },
+    useReducedMotion: () => true,
+  }
+})
+
+vi.mock("@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService", () => ({
+  fireFeedback: vi.fn(),
+}))
+
+vi.mock("./AnimatedPoints", () => ({
+  default: ({ to }: { to: number }) => <span>{to}</span>,
+}))
+
+const i18n = createInstance()
+let root: Root
+let container: DomElement
+
+beforeAll(async () => {
+  await i18n.init({ lng: "en", resources: { en: { game: enGame } } })
+})
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ achievements: [] }),
+  }))
+  const doc = createDomDocument()
+  const createElement = doc.createElement
+  Object.assign(doc, {
+    createTextNode: (nodeValue: string) => ({ nodeValue, nodeType: 3, parentNode: null }),
+    createElementNS: (_namespace: string, tag: string) => createElement(tag),
+    createElement: (tag: string) => Object.assign(createElement(tag), {
+      insertBefore(this: DomElement, child: DomElement, sibling: DomElement) {
+        child.parentNode?.removeChild(child)
+        child.parentNode = this
+        this.children.splice(this.children.indexOf(sibling), 0, child)
+      },
+    }),
+  })
+  vi.stubGlobal("document", doc)
+  vi.stubGlobal("window", doc.defaultView)
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  container = doc.createElement("div")
+  root = createRoot(container as unknown as HTMLElement)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+function render(child: ReactNode) {
+  return act(async () => root.render(<I18nextProvider i18n={i18n}>{child}</I18nextProvider>))
+}
+
+function find(root: DomElement, attribute: string, value: string): DomElement | undefined {
+  if (root.getAttribute(attribute) === value) return root
+  return root.children
+    .filter((node): node is DomElement => (node as DomElement).nodeType === 1)
+    .map((node) => find(node, attribute, value))
+    .find(Boolean)
+}
+
+function textOf(node: unknown): string {
+  if (!node) return ""
+  const { textContent, nodeValue, children } = node as {
+    textContent?: string
+    nodeValue?: string
+    children?: unknown[]
+  }
+  return textContent || nodeValue || children?.map(textOf).join("") || ""
+}
+
+it("shows the current places and both directions after the leaderboard reorders", async () => {
+  const player = (username: string): Player => ({
+    id: username, clientId: username, username, connected: true, points: 100, streak: 0,
+  })
+  const oldLeaderboard = [player("Ada"), player("Bo"), player("Cy")]
+  const leaderboard = [oldLeaderboard[2], oldLeaderboard[1], oldLeaderboard[0]]
+  await render(<Leaderboard data={{ oldLeaderboard, leaderboard }} />)
+  const row = (name: string) => find(container, "data-testid", `leaderboard-row-${name}`)!
+
+  expect(textOf(row("Ada"))).toContain("Place 1")
+  expect(textOf(row("Cy"))).toContain("Place 3")
+  expect(textOf(find(row("Ada"), "aria-hidden", "true"))).toBe("1")
+  expect(find(row("Cy"), "role", "status")).toBeUndefined()
+
+  act(() => vi.advanceTimersByTime(800))
+
+  expect(textOf(row("Cy"))).toContain("Place 1")
+  expect(textOf(row("Ada"))).toContain("Place 3")
+  expect(textOf(find(row("Ada"), "aria-hidden", "true"))).toBe("3")
+  expect(textOf(find(row("Cy"), "aria-label", "2 up"))).toContain("▲2")
+  expect(textOf(find(row("Ada"), "aria-label", "2 down"))).toContain("▼2")
+  expect(find(row("Bo"), "role", "status")).toBeUndefined()
+})
+
+it.each(["choice", "sentence-builder", "sequencing"] as const)(
+  "renders the %s preview on a white hairline panel",
+  async (type) => {
+    await render(<Prepared data={{ type, questionNumber: 3, totalAnswers: 4 }} />)
+    const section = container.children[0] as DomElement
+    const [heading, preview] = section.children as DomElement[]
+
+    expect(textOf(heading)).toBe("Question #3")
+    expect(preview.getAttribute("class")?.split(" ")).toEqual(expect.arrayContaining([
+      "bg-white", "border-[var(--border-hairline)]", "shadow-[var(--shadow-flat)]",
+    ]))
+  },
+)
+
+it("updates the visible and announced award counter until the final cue", async () => {
+  const superlatives: Superlative[] = [
+    { key: "fastest_finger", winnerName: "Ada", value: 2500 },
+    { key: "most_correct", winnerName: "Bo", value: 8 },
+  ]
+  await render(<RecapSequence superlatives={superlatives} autoAdvanceMs={1000} />)
+
+  expect(textOf(container)).toContain("1 / 2")
+  expect(textOf(container)).toContain("Award 1 of 2")
+
+  act(() => vi.advanceTimersByTime(1000))
+  expect(textOf(container)).toContain("2 / 2")
+  expect(textOf(container)).toContain("Award 2 of 2")
+
+  act(() => vi.advanceTimersByTime(1000))
+  expect(textOf(container)).not.toContain("2 / 2")
+  expect(textOf(container)).toContain(enGame.recap.podiumCue)
+})

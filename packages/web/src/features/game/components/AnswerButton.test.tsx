@@ -1,0 +1,50 @@
+import Markdown from "@razzoozle/web/components/Markdown"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it, vi } from "vitest"
+import AnswerButton from "./AnswerButton"
+
+const classOf = (html: string) => /<button[^>]*class="([^"]*)"/.exec(html)![1]
+
+describe("AnswerButton", () => {
+  it("is named by letter and Markdown answer text, not by the letter alone", () => {
+    const html = renderToStaticMarkup(
+      <AnswerButton colorIndex={1}>
+        <Markdown>{"**Bern** am Fluss"}</Markdown>
+      </AnswerButton>,
+    )
+
+    // An aria-label on the button would replace the rendered answer text.
+    expect(/<button[^>]*>/.exec(html)![0]).not.toContain("aria-label")
+    expect(html).toContain('role="img" aria-label="B"')
+    expect(html).toContain("<strong>Bern</strong> am Fluss")
+  })
+
+  it("keeps the letter in the name when a caller only passes a label", () => {
+    const html = renderToStaticMarkup(
+      <AnswerButton label="C">
+        <Markdown>Basel</Markdown>
+      </AnswerButton>,
+    )
+
+    expect(html).toContain('role="img" aria-label="C"')
+    expect(html).not.toContain("<svg")
+  })
+
+  it("limits the height-dependent padding to the stage reveal", () => {
+    const tappable = renderToStaticMarkup(
+      <AnswerButton colorIndex={0} onClick={vi.fn()}>
+        A
+      </AnswerButton>,
+    )
+    const reveal = renderToStaticMarkup(
+      <AnswerButton colorIndex={0} correct>
+        A
+      </AnswerButton>,
+    )
+
+    expect(classOf(tappable)).toContain("lg:py-10")
+    expect(classOf(tappable)).not.toContain("vh")
+    expect(classOf(reveal)).toContain("lg:py-[clamp(0.75rem,2vh,2.5rem)]")
+    expect(classOf(reveal)).not.toContain("lg:py-10")
+  })
+})
