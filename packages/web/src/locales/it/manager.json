@@ -363,7 +363,7 @@
       "intensity": "Intensità",
       "speed": "Velocità",
       "slot": {
-        "auth": "Inizio / accesso",
+        "auth": "Inizio / partecipa a una partita",
         "managerGame": "Schermo dell’host",
         "playerGame": "Telefono del giocatore"
       }
