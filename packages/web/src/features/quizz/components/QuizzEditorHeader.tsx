@@ -1,6 +1,6 @@
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS } from "@razzoozle/common/constants"
-import type { Question } from "@razzoozle/common/types/game"
+import type { Question, QuizzWithId } from "@razzoozle/common/types/game"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
 import { quizzValidator } from "@razzoozle/common/validators/quizz"
 import Button from "@razzoozle/web/components/Button"
@@ -22,7 +22,8 @@ import {
 } from "@razzoozle/web/lib/templatesApi"
 import { useBlocker, useNavigate } from "@tanstack/react-router"
 import {
-  createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject,
+  createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState,
+  type RefObject,
 } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -40,7 +41,14 @@ export interface QuizzEditorHeaderProps {
   }
   onCreated?: (id: string) => void
   onReload?: () => void
+  draftGuard?: RefObject<DraftGuard | null>
 }
+
+/**
+ * Called when the session has ended: stops the open save and stores unsaved
+ * edits. False if that failed, null if the reply belongs to another editor.
+ */
+export type DraftGuard = (requestId?: string) => boolean | null
 
 export interface EditorFieldIssue {
   questionId: string
@@ -72,6 +80,8 @@ interface SaveRequest {
   requestId: string
   subject: string
   snapshot: string
+  /** Set for updates: the sent quiz in the form contentOf() gives a loaded one. */
+  content?: string
   timer: number
   send: () => void
   proceed?: () => void
@@ -79,6 +89,8 @@ interface SaveRequest {
   interrupted?: boolean
   /** An earlier create is repeated first; the current state follows as an update. */
   followUp?: boolean
+  /** The server reported a conflict; its current state has been requested. */
+  comparing?: boolean
 }
 
 interface SavedQuiz {
@@ -91,7 +103,11 @@ interface SavedQuiz {
 const answers = (request: SaveRequest, requestId?: string) =>
   requestId === undefined || requestId === request.requestId
 
-const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHeaderProps) => {
+// Parsing drops editor-only fields and gives both sides the same key order.
+const contentOf = ({ subject, questions, themeId }: Pick<QuizzWithId, "subject" | "questions" | "themeId">) =>
+  JSON.stringify(quizzValidator.safeParse({ subject, questions, themeId: themeId || undefined }).data)
+
+const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: QuizzEditorHeaderProps) => {
   const {
     quizzId, updatedAt, subject, setSubject, themeId, setThemeId,
     questions, setCurrentIndex, isDirty, createSnapshot, markSaved,
@@ -154,7 +170,10 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
     const unchangedSinceSend = request.snapshot === latestSnapshot.current()
     clearPending()
     setSaveStatus("idle")
-    if (request.kind === "create") unconfirmedCreate.current = null
+    if (request.kind === "create") {
+      unconfirmedCreate.current = null
+      setDeletedId(null)
+    }
     clearDraft(true)
     savedSubject.current = request.subject
     markSaved({ id: data?.id, updatedAt: data?.updatedAt, snapshot: request.snapshot })
@@ -179,6 +198,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
 
   const transmit = (request: SaveRequest) => {
     request.interrupted = false
+    request.comparing = false
     request.timer = window.setTimeout(() => {
       request.proceed = undefined
       blocker.reset?.()
@@ -255,6 +275,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
       requestId,
       subject: sent.subject,
       snapshot: resumed?.snapshot ?? current,
+      content: updating ? contentOf(payload) : undefined,
       timer: 0,
       proceed,
       followUp: !!resumed && resumed.snapshot !== current,
@@ -300,20 +321,35 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
   })
   useEvent(EVENTS.QUIZZ.ERROR, (message: string, requestId?: string) => {
     const request = pending.current
-    if (request && request.kind !== "template" && answers(request, requestId)) failSave(message)
+    if (!request || request.kind === "template" || !answers(request, requestId)) return
+    if (request.comparing) {
+      // The comparison itself failed, so the reported conflict stands.
+      failSave("errors:quizz.conflict")
+    } else if (message === "errors:quizz.conflict" && request.id) {
+      // An earlier attempt may have been stored although its reply got lost.
+      request.comparing = true
+      socket.emit(EVENTS.QUIZZ.GET, request.id)
+    } else {
+      failSave(message)
+    }
   })
-  // The route leaves for the login page; the draft has to be stored by then.
-  useEvent(EVENTS.MANAGER.UNAUTHORIZED, (data?: { requestId?: string }) => {
-    if (templateMode) return
+  useEvent(EVENTS.QUIZZ.DATA, (data: QuizzWithId & { updatedAt?: string }) => {
     const request = pending.current
-    if (request && answers(request, data?.requestId)) {
-      clearPending()
-      setSaveStatus("idle")
-    }
+    if (!request?.comparing || data.id !== request.id) return
+    if (contentOf(data) === request.content) completeSave(request, { id: data.id, updatedAt: data.updatedAt })
+    else failSave("errors:quizz.conflict")
+  })
+
+  useImperativeHandle(draftGuard, () => (requestId) => {
+    const request = pending.current
+    if (requestId !== undefined && requestId !== request?.requestId) return null
+    clearPending()
+    setSaveStatus("idle")
     blocker.reset?.()
-    if (request || isDirty) {
-      toast.error(t(persistDraft() ? "quizz:editor.sessionExpired" : "quizz:editor.draftPersistFailed"))
-    }
+    if (!request && !isDirty) return true
+    const stored = persistDraft()
+    toast.error(t(stored ? "quizz:editor.sessionExpired" : "quizz:editor.draftPersistFailed"))
+    return stored || !isDirty
   })
 
   const interrupt = (request: SaveRequest) => {

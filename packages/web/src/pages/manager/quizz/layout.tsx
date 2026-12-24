@@ -7,11 +7,21 @@ import {
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { createFileRoute, useMatch, useNavigate, useRouter } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"
+import type { DraftGuard } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
+import type { StoredDraft } from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
 import { QuizEditorSession } from "./$quizzId"
 
 export const Route = createFileRoute("/manager/quizz")({
   component: RouteComponent,
 })
+
+interface EditorEntry {
+  requestedId?: string
+  initialId?: string
+  revision: number
+  createdId?: string
+  openDraft?: StoredDraft
+}
 
 function RouteComponent() {
   const { socket, isConnected } = useSocket()
@@ -23,15 +33,17 @@ function RouteComponent() {
     shouldThrow: false,
     select: (match) => match.params.quizzId,
   })
-  const [entry, setEntry] = useState({ requestedId, initialId: requestedId, revision: 0, createdId: undefined as string | undefined })
+  const [entry, setEntry] = useState<EditorEntry>({ requestedId, initialId: requestedId, revision: 0 })
   const [expired, setExpired] = useState<{ draftSafe: boolean } | null>(null)
-  const draftGuard = useRef<(() => boolean) | null>(null)
+  const draftGuard = useRef<DraftGuard | null>(null)
 
   if (entry.requestedId !== requestedId) {
-    // The new quiz and its first canonical URL share one editor instance.
-    setEntry(entry.createdId && entry.createdId === requestedId
+    // The new quiz and its first canonical URL share one editor instance. So do
+    // a rescued draft and the URL for new quizzes.
+    const sameEditor = entry.createdId ? entry.createdId === requestedId : !!entry.openDraft && !requestedId
+    setEntry(sameEditor
       ? { ...entry, requestedId }
-      : { requestedId, initialId: requestedId, revision: entry.revision + 1, createdId: undefined })
+      : { requestedId, initialId: requestedId, revision: entry.revision + 1 })
   }
 
   useEffect(() => {
@@ -44,10 +56,19 @@ function RouteComponent() {
     setConfig(data)
   })
 
-  // Skip the leave dialog only if the editor could store its unsaved edits.
-  useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => {
-    setExpired({ draftSafe: draftGuard.current?.() ?? true })
+  // Skip the leave dialog only if the editor could store its unsaved edits. A
+  // late reply to a save of an editor that was already left changes nothing.
+  useEvent(EVENTS.MANAGER.UNAUTHORIZED, (data?: { requestId?: string }) => {
+    const requestId = data?.requestId
+    const draftSafe = draftGuard.current ? draftGuard.current(requestId) : requestId === undefined || null
+    if (draftSafe !== null) setExpired({ draftSafe })
   })
+
+  // At the URL for new quizzes, a reload or a new login finds the draft again.
+  const openDraftAsNew = (openDraft: StoredDraft) => {
+    setEntry((current) => ({ ...current, initialId: undefined, revision: current.revision + 1, openDraft }))
+    void navigate({ to: "/manager/quizz", replace: true, ignoreBlocker: true })
+  }
 
   const createdId = entry.createdId === entry.requestedId ? undefined : entry.createdId
   useEffect(() => {
@@ -86,12 +107,15 @@ function RouteComponent() {
     <QuizEditorSession
       key={entry.revision}
       initialId={entry.initialId}
+      openDraft={entry.openDraft}
+      onOpenDraft={openDraftAsNew}
       draftGuard={draftGuard}
       onCreated={(id) => setEntry((current) => ({ ...current, createdId: id }))}
       onReload={() => setEntry((current) => ({
         ...current,
         initialId: current.requestedId,
         revision: current.revision + 1,
+        openDraft: undefined,
       }))}
     />
   )

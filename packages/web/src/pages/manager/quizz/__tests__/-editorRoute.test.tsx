@@ -75,8 +75,18 @@ const installBrowser = (...paths: string[]) => {
   vi.stubGlobal("self", window)
   vi.stubGlobal("scrollTo", vi.fn())
   vi.stubGlobal("localStorage", storage)
-  vi.stubGlobal("sessionStorage", { getItem: () => "tab", setItem: vi.fn() })
-  return { paths: () => entries.map(({ path }) => path), current: () => entries[index].path }
+  return {
+    paths: () => entries.map(({ path }) => path),
+    current: () => entries[index].path,
+    // The page is gone afterwards; React does not unmount anything that could still write.
+    closePage: () => {
+      for (const listener of [...(listeners.get("pagehide") ?? [])]) listener()
+      const stored = [...items]
+      render(null)
+      items.clear()
+      for (const [key, value] of stored) items.set(key, value)
+    },
+  }
 }
 
 const settle = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 5) }) })
@@ -160,14 +170,24 @@ it("opens the local draft of a deleted quiz as a new quiz", async () => {
   expect(editor.quizzId).toBeNull()
   expect(editor.subject).toBe("Rescued")
   expect(editor.questions).toHaveLength(1)
+  await settle()
+  expect(browser.current()).toBe("/manager/quizz")
 
+  // The draft and its unconfirmed request survive a reload at the current URL.
   click(button("common:save"))
-  const [create] = emitted(EVENTS.QUIZZ.SAVE)
+  browser.closePage()
+  await mount()
+  click(button("quizz:editor.restoreDraft"))
+  expect(editor.subject).toBe("Rescued")
+  expect(localStorage.length).toBe(1)
+  click(button("common:save"))
+  const [create, repeated] = emitted(EVENTS.QUIZZ.SAVE)
   expect(create).toMatchObject({ subject: "Rescued" })
+  expect(repeated.requestId).toBe(create.requestId)
   expect(emitted(EVENTS.QUIZZ.UPDATE)).toEqual([])
   fire(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-2", updatedAt: "n1", requestId: create.requestId })
   await settle()
-  expect(browser.current()).toBe("/manager/quizz/quiz-2")
+  expect(browser.paths()).toEqual(["/manager/config/quiz", "/manager/quizz/quiz-2"])
   expect(localStorage.length).toBe(0)
 })
 

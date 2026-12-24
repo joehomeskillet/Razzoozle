@@ -12,9 +12,7 @@ import QuizzEditorHeader, {
 import QuizzEditorSidebar from "@razzoozle/web/features/quizz/components/QuizzEditorSidebar"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
-import {
-  useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type RefObject,
-} from "react"
+import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { v7 as uuid } from "uuid"
 // Side-effect: defines `--accent-tint` / `--accent-contrast`, the derived theme
@@ -27,9 +25,8 @@ interface EditorDraft {
   subject: string
   themeId: string
   questions: Question[]
-  /** The editor mount and browser tab that wrote the entry. Older entries have neither. */
+  /** The open editor this entry belongs to. Missing once that editor is closed. */
   instance?: string
-  tab?: string
   unconfirmedCreate?: UnconfirmedCreate | null
 }
 
@@ -41,28 +38,12 @@ export interface StoredDraft {
 interface QuizzEditorShellProps extends QuizzEditorHeaderProps {
   /** Take over this draft as a new quiz right away. */
   openDraft?: StoredDraft
-  /** Stores unsaved edits before a forced navigation; false if that failed. */
-  draftGuard?: RefObject<(() => boolean) | null>
 }
-
-const TAB_KEY = "razzoozle:editor-tab"
 
 // `draftId` keeps the drafts of several new quizzes apart. Entries from before
 // it existed end after the null quiz id.
 const draftKey = (username: string | null, mode: "quiz" | "template", quizzId: string | null, draftId?: string) =>
   JSON.stringify(["razzoozle:editor-draft", username, mode, quizzId, ...(draftId ? [draftId] : [])])
-
-const readTabId = () => {
-  try {
-    const stored = sessionStorage.getItem(TAB_KEY)
-    if (stored) return stored
-    const created = uuid()
-    sessionStorage.setItem(TAB_KEY, created)
-    return created
-  } catch {
-    return undefined
-  }
-}
 
 const readDraft = (key: string): EditorDraft | null => {
   try {
@@ -132,7 +113,7 @@ export const findDrafts = (username: string | null, quizzId: string | null, mode
  * Never puts gray/dark text directly on the page — all content lives on the
  * white surface; the cream body only frames it (matches /submit + the console).
  */
-const QuizzEditorShell = ({ openDraft, draftGuard, ...props }: QuizzEditorShellProps) => {
+const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   const { isConnected } = useSocket()
   const { t, i18n } = useTranslation()
   const username = useManagerStore((state) => state.username)
@@ -142,7 +123,6 @@ const QuizzEditorShell = ({ openDraft, draftGuard, ...props }: QuizzEditorShellP
   } = useQuizzEditor()
   const mode = props.templateMode ? "template" : "quiz"
   const [instance] = useState(() => uuid())
-  const [tab] = useState(readTabId)
   const storageKey = draftKey(username, mode, quizzId, quizzId ? undefined : instance)
   const [offeredDrafts, setOfferedDrafts] = useState(() => openDraft ? [] : findDrafts(username, quizzId, mode))
   const draftOffered = offeredDrafts.length > 0
@@ -171,16 +151,19 @@ const QuizzEditorShell = ({ openDraft, draftGuard, ...props }: QuizzEditorShellP
     }
   }
 
-  const persistDraft = useCallback(() => storeDraft(storageKey, {
+  const persistDraft = useCallback((open = true) => storeDraft(storageKey, {
     ...JSON.parse(snapshot),
     savedAt: Date.now(),
     updatedAt: draftVersion === undefined ? updatedAt : draftVersion,
-    instance,
-    tab,
+    instance: open ? instance : undefined,
     unconfirmedCreate: unconfirmedCreate.current,
-  }), [snapshot, storageKey, updatedAt, draftVersion, instance, tab])
+  }), [snapshot, storageKey, updatedAt, draftVersion, instance])
 
-  useImperativeHandle(draftGuard, () => () => !isDirty || persistDraft(), [isDirty, persistDraft])
+  // A closed editor gives up its entry, so that restoring may move it.
+  useEffect(() => () => {
+    const draft = readDraft(storageKey)
+    if (draft?.instance === instance) storeDraft(storageKey, { ...draft, instance: undefined })
+  }, [storageKey, instance])
 
   useEffect(() => {
     if (draftOffered) return
@@ -189,17 +172,24 @@ const QuizzEditorShell = ({ openDraft, draftGuard, ...props }: QuizzEditorShellP
       return
     }
 
-    const timer = window.setTimeout(persistDraft, 400)
+    const claim = () => { persistDraft() }
+    const release = () => { persistDraft(false) }
+    const timer = window.setTimeout(claim, 400)
     const cancel = () => {
       window.clearTimeout(timer)
-      window.removeEventListener("pagehide", persistDraft)
+      window.removeEventListener("pagehide", release)
+      window.removeEventListener("pageshow", claim)
     }
     discardCurrent.current = cancel
-    window.addEventListener("pagehide", persistDraft)
+    window.addEventListener("pagehide", release)
+    // The browser may bring the page back from its cache.
+    window.addEventListener("pageshow", claim)
     return cancel
   }, [isDirty, draftOffered, persistDraft, removeOwnDraft, saveCount])
 
-  const restoreDraft = ({ key, draft }: StoredDraft) => {
+  const restoreDraft = ({ key, draft: offered }: StoredDraft) => {
+    // Its editor may have changed or closed since the draft was offered.
+    const draft = readDraft(key) ?? offered
     setSubject(draft.subject)
     setThemeId(draft.themeId)
     insertQuestions(0, draft.questions)
@@ -208,9 +198,9 @@ const QuizzEditorShell = ({ openDraft, draftGuard, ...props }: QuizzEditorShellP
     setDraftVersion(draft.updatedAt)
     unconfirmedCreate.current = draft.unconfirmedCreate ?? null
     setOfferedDrafts([])
-    // Move the entry, but leave the original to another tab that may still use it.
-    const moved = storeDraft(storageKey, { ...draft, instance, tab })
-    if (moved && key !== storageKey && (!draft.instance || draft.tab === tab)) removeDraft(key)
+    // Move the entry, but leave the original to an editor that is still open.
+    const moved = storeDraft(storageKey, { ...draft, instance })
+    if (moved && key !== storageKey && !draft.instance) removeDraft(key)
   }
 
   const discardDraft = ({ key }: StoredDraft) => {

@@ -8,6 +8,7 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import type { DraftGuard } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
 import QuizzEditorShell, {
   findDrafts,
   type StoredDraft,
@@ -18,16 +19,17 @@ import { AlertCircle } from "lucide-react"
 import { useEffect, useState, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
 
-export const QuizEditorSession = ({ initialId, draftGuard, onCreated, onReload }: {
+export const QuizEditorSession = ({ initialId, openDraft, onOpenDraft, draftGuard, onCreated, onReload }: {
   initialId?: string
-  draftGuard: RefObject<(() => boolean) | null>
+  openDraft?: StoredDraft
+  onOpenDraft: (draft: StoredDraft) => void
+  draftGuard: RefObject<DraftGuard | null>
   onCreated: (id: string) => void
   onReload: () => void
 }) => {
   const { socket, isConnected } = useSocket()
   const [quizz, setQuizz] = useState<(QuizzWithId & { updatedAt?: string }) | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [openDraft, setOpenDraft] = useState<StoredDraft>()
   const username = useManagerStore((state) => state.username)
   const navigate = useNavigate()
   const { t } = useTranslation()
@@ -50,7 +52,7 @@ export const QuizEditorSession = ({ initialId, draftGuard, onCreated, onReload }
     return () => window.clearTimeout(timeout)
   }, [socket, initialId, isConnected, quizz, error])
 
-  if (initialId && !quizz && !openDraft) {
+  if (initialId && !quizz) {
     const lostDraft = error === "errors:quizz.notFound" ? findDrafts(username, initialId).at(0) : undefined
     return (
       <div className="flex h-svh flex-col items-center justify-center bg-[var(--surface-2)] p-4">
@@ -65,7 +67,7 @@ export const QuizEditorSession = ({ initialId, draftGuard, onCreated, onReload }
           />
         ) : <Loader className="max-h-23 text-[var(--ink-muted)]" />}
         {lostDraft && (
-          <Button variant="secondary" onClick={() => setOpenDraft(lostDraft)}>
+          <Button variant="secondary" onClick={() => onOpenDraft(lostDraft)}>
             {t("quizz:editor.openDraftAsNew")}
           </Button>
         )}
