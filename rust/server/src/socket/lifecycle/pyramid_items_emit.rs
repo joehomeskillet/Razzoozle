@@ -1,4 +1,5 @@
-//! PyramidClimb item grant emission (WP W2-A, pyr-collect-grant.md).
+//! PyramidClimb per-player emission: item grants (WP W2-A, pyr-collect-grant.md)
+//! and the personalized status behind the item buttons.
 //!
 //! Personalized S2C delivery of `player:item:granted` events following
 //! server-authoritative grant evaluation (pyramid_items.rs). Pattern mirrors
@@ -7,10 +8,31 @@
 
 use crate::state::Game;
 use razzoozle_protocol::constants;
-use razzoozle_protocol::player::PlayerItemGranted;
+use razzoozle_protocol::player::{Player, PlayerItemGranted};
 use socketioxide::SocketIo;
 
+use super::super::manager::game_flow::pyramid_display::player_status_for_reconnect;
 use super::super::manager::game_flow::pyramid_items::PyramidItemGrantEvent;
+
+/// Push `player:pyramidStatus` to every connected player's own socket.
+/// No-op outside PyramidClimb. Players never get the display's
+/// `game:experience`, so this is what tells their client about its team.
+pub fn emit_pyramid_player_statuses(io: &SocketIo, game_id: &str, game: &Game) {
+    for player in game.players.iter().filter(|player| player.connected) {
+        emit_pyramid_player_status(io, game_id, game, player);
+    }
+}
+
+/// Push `player:pyramidStatus` to one player's own socket. Callers hold the
+/// Game guard, so statuses reach the socket in the order of the state changes.
+pub fn emit_pyramid_player_status(io: &SocketIo, game_id: &str, game: &Game, player: &Player) {
+    let Some(status) = player_status_for_reconnect(game_id, game, player) else {
+        return;
+    };
+    if let Some(socket) = player.id.parse().ok().and_then(|sid| io.get_socket(sid)) {
+        socket.emit(constants::player::PYRAMID_STATUS, &status).ok();
+    }
+}
 
 /// Emit `player:item:granted` events to connected players on the winning teams.
 ///
@@ -31,21 +53,22 @@ pub fn emit_pyramid_item_grants(
 ) {
     for event in events {
         // Collect all connected players on the winning team.
-        let team_members: Vec<String> = game
-            .players
-            .iter()
-            .filter(|p| {
-                p.connected && p.team_id.as_deref().map(str::trim) == Some(event.team_id.as_str())
-            })
-            .filter_map(|p| p.id.parse::<uuid::Uuid>().ok().map(|_| p.id.clone()))
-            .collect();
+        let team_members = game.players.iter().filter(|p| {
+            p.connected && p.team_id.as_deref().map(str::trim) == Some(event.team_id.as_str())
+        });
 
-        for player_socket_id in team_members {
-            if let Some(socket) = io.get_socket(player_socket_id.parse().unwrap_or_default()) {
+        for player in team_members {
+            if let Some(socket) = player.id.parse().ok().and_then(|sid| io.get_socket(sid)) {
                 let payload = PlayerItemGranted {
                     game_id: game_id.to_string(),
                     item_id: event.item_id,
-                    new_count: event.new_count,
+                    // Members use their items on their own, so counts differ per player.
+                    new_count: game
+                        .player_item_inventories
+                        .get(&player.client_id)
+                        .copied()
+                        .unwrap_or_default()
+                        .count(event.item_id),
                     team_id: event.team_id.clone(),
                 };
                 socket.emit(constants::player::ITEM_GRANTED, &payload).ok();

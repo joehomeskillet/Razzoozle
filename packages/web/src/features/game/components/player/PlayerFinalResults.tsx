@@ -72,11 +72,19 @@ export default function PlayerFinalResults({ projection }: Props) {
             transition={reveal.spring}
           >
             {player.rank === 1 ? (
-              <Trophy className="size-5 text-brand-accent shrink-0" />
-            ) : player.rank === 2 ? (
-              <Award className="size-5 text-ink-subtle shrink-0" />
+              <Trophy
+                className={clsx(
+                  "size-5 shrink-0",
+                  projection.playerRank !== player.rank && "text-brand-accent",
+                )}
+              />
             ) : (
-              <Award className="size-5 text-ink-subtle shrink-0" />
+              <Award
+                className={clsx(
+                  "size-5 shrink-0",
+                  projection.playerRank !== player.rank && "text-ink-subtle",
+                )}
+              />
             )}
 
             <div className="flex-1 min-w-0">

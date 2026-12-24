@@ -982,6 +982,10 @@
     "stufenLabel": "Step"
   },
   "pyramid": {
+    "targetPicker": {
+      "selectingTarget": "Choose a target team",
+      "description": "Pick the team to push down one step."
+    },
     "confidence": {
       "title": "How sure is your team?",
       "description": "Stake low, medium, or high before the climb resolves.",

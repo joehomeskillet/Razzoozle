@@ -20,6 +20,7 @@
 //! Display emit does **not** require a connected manager socket.
 
 use crate::socket::lifecycle::flower_battle_emit::{self, is_flower_battle};
+use crate::socket::lifecycle::pyramid_items_emit::emit_pyramid_player_statuses;
 use crate::socket::manager::game_flow::{deep_sea_display, flower_battle_display, pyramid_display};
 use crate::state::{get_now_ms, Game};
 use razzoozle_engine::state::GamePhase;
@@ -366,7 +367,8 @@ fn emit_experience_to_display_room(
         .ok();
 }
 
-/// After `after_reveal_tick`: emit personalized-display `resolution` from post-tick state.
+/// After `after_reveal_tick`: emit personalized-display `resolution` from post-tick state,
+/// plus each PyramidClimb player's own status (no-op in other modes).
 /// No-op when Classic/None or when the tick already finished the game.
 pub fn emit_post_reveal_resolution(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, game_id: &str) {
     let game = game_ref.lock().unwrap();
@@ -381,6 +383,7 @@ pub fn emit_post_reveal_resolution(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, g
     // Keep snapshot build + sync socketioxide send under one Game guard.
     // Reconnect cannot capture old state and send it after this live revision.
     emit_experience_to_display_room(io, game_id, &transition);
+    emit_pyramid_player_statuses(io, game_id, &game);
 }
 
 /// Re-project an accepted Pyramid item immediately to Presenter/Display.
@@ -399,6 +402,8 @@ pub(crate) fn emit_pyramid_item_update(io: &SocketIo, game_ref: &Arc<Mutex<Game>
         true,
     );
     emit_experience_to_display_room(io, game_id, &transition);
+    // Steps changed: refresh every player's Push-Down targets.
+    emit_pyramid_player_statuses(io, game_id, &game);
 }
 
 /// Resume/reconnect phases for a live SHOW_RESULT window.
@@ -552,6 +557,15 @@ fn project_classic_round_status(
                 "roundRecap": data.round_recap,
             });
             Some((Status::ShowLeaderboard, projection))
+        }
+        GameStatus::Finished(_) => {
+            game.final_results_projection.as_ref()?;
+            let (_, mut data) = game.display_join_status();
+            // The join payload keeps an empty clientId for compatibility.
+            for row in data.get_mut("top")?.as_array_mut()? {
+                row.as_object_mut()?.remove("clientId");
+            }
+            Some((Status::Finished, data))
         }
         _ => None,
     }
@@ -1497,24 +1511,28 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn finished_status_emits_cached_final_projection_for_all_experience_modes() {
         for mode in [
-            ExperienceMode::PyramidClimb,
-            ExperienceMode::DeepSeaEscape,
-            ExperienceMode::FlowerBattle,
-            ExperienceMode::Classic,
+            Some(ExperienceMode::PyramidClimb),
+            Some(ExperienceMode::DeepSeaEscape),
+            Some(ExperienceMode::FlowerBattle),
+            Some(ExperienceMode::Classic),
+            None,
         ] {
             let game_id = format!("g-finale-{mode:?}");
-            let (client, io, socket, server) = PollingSocketClient::connect().await;
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
             let mut game = flower_game(GamePhase::Finished);
             game.game_id.clone_from(&game_id);
-            game.selected_modes.experience_mode = Some(mode);
+            game.manager_socket_id = sockets[0].id.to_string();
+            game.selected_modes.experience_mode = mode;
             let has_teams = matches!(
                 mode,
-                ExperienceMode::PyramidClimb | ExperienceMode::FlowerBattle
+                Some(ExperienceMode::PyramidClimb | ExperienceMode::FlowerBattle)
             );
+            let mut winner = final_result_player("Alice", 500, has_teams.then_some("red"));
+            winner.identifier_hash = Some("internal-student-id".into());
             let finished = GameStatus::Finished(FinishedData {
                 subject: "secret subject".into(),
                 top: vec![
-                    final_result_player("Alice", 500, has_teams.then_some("red")),
+                    winner,
                     final_result_player("Bob", 450, has_teams.then_some("blue")),
                 ],
                 rank: None,
@@ -1530,13 +1548,37 @@ pub(crate) mod tests {
                 end_screen: None,
             });
             let game_ref = Arc::new(Mutex::new(game));
-            socket.join(format!("display:{game_id}")).unwrap();
+            for socket in &sockets {
+                socket.join(format!("display:{game_id}")).unwrap();
+            }
 
             send_status_to_manager(&io, &game_ref, &game_id, &finished);
 
-            let events = client.poll_experience().await;
-            assert_eq!(events.len(), 1, "mode={mode:?}: {events:?}");
-            let event = &events[0];
+            let host_events = clients[0].poll_events().await;
+            assert_eq!(host_events.len(), 2, "mode={mode:?}: {host_events:?}");
+            assert_eq!(host_events[0].0, constants::game::STATUS);
+            assert_eq!(host_events[0].1, serde_json::json!(finished));
+            assert_eq!(host_events[1].0, constants::experience::TRANSITION);
+
+            let events = clients[1].poll_events().await;
+            if matches!(mode, None | Some(ExperienceMode::Classic)) {
+                assert_eq!(events.len(), 2, "mode={mode:?}: {events:?}");
+                let (name, status) = &events[0];
+                assert_eq!(name, constants::game::STATUS);
+                assert_eq!(status["name"], "FINISHED");
+                assert_eq!(status["data"]["top"][0]["username"], "Alice");
+                assert_eq!(status["data"]["top"][0]["points"], 500);
+                assert!(status["data"].get("recap").is_none());
+                for row in status["data"]["top"].as_array().unwrap() {
+                    assert!(row.get("clientId").is_none());
+                    assert!(row.get("identifierHash").is_none());
+                    assert_eq!(row["id"], "");
+                }
+            } else {
+                assert_eq!(events.len(), 1, "mode={mode:?}: {events:?}");
+            }
+            let (name, event) = events.last().unwrap();
+            assert_eq!(name, constants::experience::TRANSITION);
             assert_eq!(event["phase"], "game_complete", "mode={mode:?}");
             assert_eq!(event["terminalView"], "final_results", "mode={mode:?}");
             assert_eq!(

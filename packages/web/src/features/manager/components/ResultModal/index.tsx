@@ -4,7 +4,11 @@ import ResultModalAnswers from "@razzoozle/web/features/manager/components/Resul
 import ResultModalHeader from "@razzoozle/web/features/manager/components/ResultModal/ResultModalHeader"
 import ResultModalStats from "@razzoozle/web/features/manager/components/ResultModal/ResultModalStats"
 import ResultModalTable from "@razzoozle/web/features/manager/components/ResultModal/ResultModalTable"
-import { ResultModalProvider } from "@razzoozle/web/features/manager/contexts/result-modal-context"
+import {
+  ResultModalProvider,
+  useResultModal,
+} from "@razzoozle/web/features/manager/contexts/result-modal-context"
+import { useLayoutEffect, useRef } from "react"
 
 // The dialog title (`result.subject`) is rendered inside ResultModalHeader; this
 // shared id wires Radix's `aria-labelledby` to that heading.
@@ -13,6 +17,36 @@ export const RESULT_MODAL_TITLE_ID = "result-modal-title"
 interface Props {
   result: GameResult
   onClose: () => void
+}
+
+// One scroll owner for everything below the header, in both directions: a long
+// answer list never squeezes the player table out of the dialog, and the sticky
+// table head keeps working on phones, where the table can be wider than it.
+const ResultModalBody = () => {
+  const { questionIndex } = useResultModal()
+  const scrollerRef = useRef<HTMLDivElement>(null)
+
+  // The prev/next buttons sit outside the scroller, so a new question would
+  // otherwise open wherever the previous one was left.
+  useLayoutEffect(() => {
+    if (scrollerRef.current) {
+      scrollerRef.current.scrollTop = 0
+    }
+  }, [questionIndex])
+
+  return (
+    <div
+      ref={scrollerRef}
+      className="console-scroll min-h-0 flex-1 overflow-auto overscroll-contain"
+    >
+      {/* Stays put while a wide table is scrolled sideways. */}
+      <div className="sticky left-0">
+        <ResultModalAnswers />
+        <ResultModalStats />
+      </div>
+      <ResultModalTable />
+    </div>
+  )
 }
 
 // Radix gives us focus-trap, aria-modal, Escape-to-close, return-focus and
@@ -39,11 +73,7 @@ const ResultModal = ({ result, onClose }: Props) => (
       >
         <ResultModalProvider result={result} onClose={onClose}>
           <ResultModalHeader />
-          <ResultModalAnswers />
-          <ResultModalStats />
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <ResultModalTable />
-          </div>
+          <ResultModalBody />
         </ResultModalProvider>
       </RadixDialog.Content>
     </RadixDialog.Portal>
