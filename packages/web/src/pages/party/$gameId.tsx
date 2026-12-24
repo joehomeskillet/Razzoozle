@@ -20,6 +20,7 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePyramidPlayerStatusSync } from "@razzoozle/web/features/game/hooks/usePyramidPlayerStatusSync"
+import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
@@ -99,7 +100,7 @@ export const isFlowerBattleGameplay = (
 /** Exported for focused route-integration tests (WP-946-C3). */
 export const PlayerGamePage = () => {
   const navigate = useNavigate()
-  const { socket, isConnected } = useSocket()
+  const { socket, isConnected, clientId } = useSocket()
   const { gameId: gameIdParam } = useParams({ from: "/party/$gameId" })
   const {
     status,
@@ -190,6 +191,12 @@ export const PlayerGamePage = () => {
       setQuestionStates(currentQuestion)
       setAlreadyAnswered(gameIdParam, alreadyAnswered ?? false)
 
+      const itemCounts = pyramidPlayerStatus?.itemCounts
+      if (pyramidPlayerStatus?.gameId === gameIdParam && itemCounts) {
+        const { setCount } = useItemRegistryStore.getState()
+        setCount(gameIdParam, clientId, "skip", itemCounts.skip)
+        setCount(gameIdParam, clientId, "push-down", itemCounts.pushDown)
+      }
       hydrateFlowerBattlePlayerStatus(flowerBattlePlayerStatus, gameIdParam)
       hydratePyramidPlayerStatus(pyramidPlayerStatus, gameIdParam)
       hydrateDeepSeaPlayerStatus(deepSeaPlayerStatus, gameIdParam)
