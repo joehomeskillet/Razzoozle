@@ -183,7 +183,7 @@ test("04 browser Back asks before leaving a dirty editor", async ({
   fixture: { title },
 }) => {
   await page.goto(quizListPath)
-  await button(page, "Quiz erstellen").click()
+  await page.getByTestId("quizz-create-btn").click()
   await titleField(page).fill(title)
   await questionField(page).fill("Ungespeicherte Frage")
   const editorUrl = page.url()
@@ -392,7 +392,7 @@ test("11 vocabulary generation leaves the following question intact", async ({
   await expect
     .poll(() => socketReady, { message: "Editor socket upgrades to WebSocket" })
     .toBe(true)
-  await button(page, "Quiz erstellen").click()
+  await page.getByTestId("quizz-create-btn").click()
   await titleField(page).fill(title)
   await chooseType(page, "Vokabelliste")
   await button(page, "Frage hinzufügen").click()
