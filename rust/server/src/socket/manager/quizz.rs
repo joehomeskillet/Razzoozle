@@ -506,6 +506,9 @@ fn register_set_archived(socket: &SocketRef, ctx: HandlerCtx) {
 }
 
 #[cfg(test)]
+mod socket_contract_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;

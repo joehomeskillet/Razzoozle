@@ -1,0 +1,226 @@
+use super::register;
+use crate::db::users;
+use crate::socket::HandlerCtx;
+use crate::state::{GameRegistry, QuizFixture};
+use axum::body::{to_bytes, Body};
+use axum::http::{Method, Request, StatusCode};
+use axum::Router;
+use chrono::{DateTime, FixedOffset};
+use serde_json::{json, Value};
+use socketioxide::extract::{Data, SocketRef};
+use socketioxide::SocketIo;
+use sqlx::PgPool;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::RwLock;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+const POLLING: &str = "/socket.io/?EIO=4&transport=polling";
+
+async fn quiz_router(pool: Option<PgPool>) -> Router {
+    let (layer, io) = SocketIo::builder().build_layer();
+    let ctx = HandlerCtx {
+        registry: Arc::new(RwLock::new(
+            GameRegistry::new(&pool, QuizFixture::load().unwrap()).await,
+        )),
+        io: io.clone(),
+        client_id: "r1-quiz-contract".into(),
+        db_pool: pool,
+        session_token: None,
+        satellite_token: None,
+        user_cache: Arc::new(RwLock::new(None)),
+    };
+    io.ns("/", move |socket: SocketRef, Data(auth): Data<Value>| {
+        let ctx = HandlerCtx {
+            session_token: auth["sessionToken"].as_str().map(str::to_owned),
+            user_cache: Arc::new(RwLock::new(None)),
+            ..ctx.clone()
+        };
+        register(&socket, ctx);
+    });
+    Router::new().layer(layer)
+}
+
+async fn poll_request(router: &Router, method: Method, uri: &str, body: String) -> String {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "text/plain")
+        .body(Body::from(body))
+        .unwrap();
+    let response = tokio::time::timeout(Duration::from_secs(5), router.clone().oneshot(request))
+        .await
+        .expect("Socket.IO polling request timed out")
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+async fn connect(router: &Router, token: Option<&str>) -> String {
+    let open = poll_request(router, Method::GET, POLLING, String::new()).await;
+    let handshake: Value = serde_json::from_str(open.strip_prefix('0').unwrap()).unwrap();
+    let uri = format!("{POLLING}&sid={}", handshake["sid"].as_str().unwrap());
+    let auth = json!({ "sessionToken": token });
+    poll_request(router, Method::POST, &uri, format!("40{auth}")).await;
+    let connected = poll_request(router, Method::GET, &uri, String::new()).await;
+    assert!(connected.starts_with("40"), "Socket.IO connect failed");
+    uri
+}
+
+async fn quiz_event(router: &Router, uri: &str, event: &str, payload: Value) -> Value {
+    poll_request(
+        router,
+        Method::POST,
+        uri,
+        format!("42{}", json!([event, payload])),
+    )
+    .await;
+    loop {
+        let batch = poll_request(router, Method::GET, uri, String::new()).await;
+        for packet in batch.split('\x1e') {
+            if let Some(event_json) = packet.strip_prefix("42") {
+                let response: Value = serde_json::from_str(event_json).unwrap();
+                if response[0] != "manager:config" {
+                    return response;
+                }
+            }
+        }
+    }
+}
+
+fn revision(payload: &Value) -> DateTime<FixedOffset> {
+    DateTime::parse_from_rfc3339(payload["updatedAt"].as_str().unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn r1_quiz_socket_requires_session() {
+    let router = quiz_router(None).await;
+    let client = connect(&router, None).await;
+    let response = quiz_event(&router, &client, "quizz:delete", json!("missing")).await;
+    assert_eq!(response[0], "manager:unauthorized");
+}
+
+#[tokio::test]
+#[ignore = "requires R1 disposable PostgreSQL"]
+async fn r1_quiz_socket_emits_versioned_payloads_and_owner_errors() {
+    let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let router = quiz_router(Some(pool.clone())).await;
+    let fixture = Uuid::new_v4();
+    let mut clients = Vec::new();
+    let mut user_ids = Vec::new();
+    for (name, role) in [("owner", "user"), ("other", "user"), ("admin", "admin")] {
+        let username = format!("r1-{name}-{fixture}");
+        let id = users::create_user(&pool, &username, "test-only", role)
+            .await
+            .unwrap();
+        let token = users::mint_session(&pool, id, 1).await.unwrap();
+        clients.push(connect(&router, Some(&token)).await);
+        user_ids.push(id);
+    }
+    let [owner, other, admin] = clients.as_slice() else {
+        unreachable!()
+    };
+
+    let quiz = json!({
+        "subject": "Übung Brüche",
+        "questions": [{
+            "question": "2+2?", "answers": ["3", "4"], "solutions": 1,
+            "cooldown": 5, "time": 20
+        }]
+    });
+    let saved = quiz_event(&router, owner, "quizz:save", quiz.clone()).await;
+    assert_eq!(saved[0], "quizz:saveSuccess", "{saved}");
+    let id = saved[1]["id"].as_str().unwrap();
+    let saved_at = revision(&saved[1]);
+    assert_eq!(
+        saved,
+        json!(["quizz:saveSuccess", {
+            "id": id, "updatedAt": saved[1]["updatedAt"]
+        }])
+    );
+
+    let data = quiz_event(&router, owner, "quizz:get", json!(id)).await;
+    assert_eq!(data[0], "quizz:data", "{data}");
+    assert_eq!(data[1]["id"], id);
+    assert_eq!(data[1]["subject"], quiz["subject"]);
+    assert_eq!(data[1]["questions"][0]["solutions"], json!([1]));
+    assert_eq!(data[1]["updatedAt"], saved[1]["updatedAt"]);
+    assert_eq!(
+        quiz_event(&router, admin, "quizz:get", json!(id)).await,
+        data
+    );
+
+    let mut edit = quiz;
+    edit["id"] = json!(id);
+    edit["subject"] = json!("Neue Fassung");
+    edit["expectedUpdatedAt"] = data[1]["updatedAt"].clone();
+    let not_found = json!(["quizz:error", "errors:quizz.notFound"]);
+    for (event, payload) in [
+        ("quizz:get", json!(id)),
+        ("quizz:update", edit.clone()),
+        ("quizz:duplicate", json!(id)),
+        ("quizz:delete", json!(id)),
+    ] {
+        assert_eq!(
+            quiz_event(&router, other, event, payload).await,
+            not_found,
+            "{event}"
+        );
+    }
+
+    let updated = quiz_event(&router, owner, "quizz:update", edit.clone()).await;
+    assert_eq!(updated[0], "quizz:updateSuccess", "{updated}");
+    assert!(revision(&updated[1]) > saved_at);
+    assert_eq!(
+        updated,
+        json!(["quizz:updateSuccess", {
+            "id": id, "updatedAt": updated[1]["updatedAt"]
+        }])
+    );
+    edit["subject"] = json!("Veraltete Fassung");
+    assert_eq!(
+        quiz_event(&router, owner, "quizz:update", edit.clone()).await,
+        json!(["quizz:error", "errors:quizz.conflict"])
+    );
+    let data = quiz_event(&router, owner, "quizz:get", json!(id)).await;
+    assert_eq!(data[0], "quizz:data");
+    assert_eq!(data[1]["subject"], "Neue Fassung");
+    assert_eq!(data[1]["updatedAt"], updated[1]["updatedAt"]);
+
+    let duplicate = quiz_event(&router, owner, "quizz:duplicate", json!(id)).await;
+    assert_eq!(duplicate[0], "quizz:duplicateSuccess", "{duplicate}");
+    let copy = duplicate[1]["id"].as_str().unwrap();
+    assert_ne!(copy, id);
+    assert_eq!(
+        duplicate,
+        json!(["quizz:duplicateSuccess", { "id": copy, "sourceId": id }])
+    );
+    for quiz_id in [copy, id] {
+        assert_eq!(
+            quiz_event(&router, owner, "quizz:delete", json!(quiz_id)).await,
+            json!(["quizz:deleteSuccess", { "id": quiz_id }])
+        );
+    }
+    for event in ["quizz:delete", "quizz:duplicate", "quizz:get"] {
+        assert_eq!(
+            quiz_event(&router, owner, event, json!(id)).await,
+            not_found,
+            "{event}"
+        );
+    }
+    edit.as_object_mut().unwrap().remove("expectedUpdatedAt");
+    assert_eq!(
+        quiz_event(&router, owner, "quizz:update", edit).await,
+        not_found
+    );
+
+    sqlx::query("DELETE FROM users WHERE id = ANY($1)")
+        .bind(user_ids)
+        .execute(&pool)
+        .await
+        .unwrap();
+}
