@@ -38,10 +38,13 @@
       "rawLabel": "Ta saisie",
       "editPromptPlaceholder": "Décris la modification de l'image",
       "editButton": "Modifier l'image par texte",
-      "editing": "Modification en cours"
+      "editing": "Modification en cours",
+      "chooseTypeHint": "Choisis image, vidéo ou audio pour joindre le média.",
+      "targetGone": "La question liée à cette image n'existe plus. L'image n'a pas été appliquée."
     },
     "mediaUrlPlaceholder": "Entrez l'URL...",
-    "placeholder": "Commencez à écrire votre question..."
+    "placeholder": "Commencez à écrire votre question...",
+    "duplicateQuestion": "Dupliquer la question"
   },
   "quizzSaved": "Quizz enregistré avec succès",
   "quizzUpdated": "Quizz mis à jour avec succès",
@@ -173,7 +176,25 @@
     "allTokensDisabledError": "Au moins un mot doit être actif"
   },
   "editor": {
-    "testPlay": "Test"
+    "testPlay": "Test",
+    "offline": "Connexion interrompue. Vos modifications sont conservées.",
+    "saveInterrupted": "L’enregistrement a été interrompu. Vérifiez la version enregistrée après la reconnexion.",
+    "saveTimeout": "Le serveur n’a pas encore confirmé l’enregistrement. Rechargez l’éditeur pour pouvoir enregistrer à nouveau. Vos modifications seront conservées dans un brouillon local.",
+    "saveTimeoutCreate": "Avant d’enregistrer à nouveau, vérifiez dans la liste des quiz si le quiz a déjà été créé.",
+    "saveUnauthorized": "Impossible d’enregistrer. Reconnectez-vous.",
+    "draftPersistFailed": "Le brouillon n’a pas pu être enregistré localement. L’éditeur reste ouvert.",
+    "loadError": "Impossible de charger le quiz.",
+    "saveFailed": "Impossible d’enregistrer le quiz.",
+    "invalidField": "Vérifiez la valeur de ce champ.",
+    "draftFound": "Brouillon local du {{date}}",
+    "restoreDraft": "Restaurer",
+    "conflictTitle": "Ce quiz a été modifié ailleurs",
+    "conflictDescription": "Rechargez la dernière version ou remplacez-la par vos modifications.",
+    "reload": "Recharger",
+    "overwrite": "Remplacer quand même",
+    "testDirty": "L’essai ouvre la version enregistrée. Enregistrez d’abord pour tester vos modifications.",
+    "templateDirty": "Le modèle utilise la version enregistrée. Enregistrez d’abord pour inclure vos modifications.",
+    "useSaved": "Utiliser la version enregistrée"
   },
   "sequencing": {
     "itemsLabel": "Éléments à trier",
@@ -246,5 +267,6 @@
       "tolerance": "Tolérance",
       "decimals": "Décimales"
     }
-  }
+  },
+  "selectSlideLabel": "Sélectionner la diapositive {{index}}"
 }

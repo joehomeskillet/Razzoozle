@@ -58,7 +58,7 @@ export function createFlowerPuppetRig(
       const rawTimeMs = timeMs
       const normalizedTimeMs = Number.isFinite(rawTimeMs) ? rawTimeMs : 0
       const sway = computeFlowerRigIdleSway(normalizedTimeMs, idleSwayConfig)
-      const swayedPose = {
+      const swayedPose: typeof pose = {
         ...pose,
         localAngles: [
           pose.localAngles[0] + sway[0],

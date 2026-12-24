@@ -104,6 +104,52 @@ mod tests {
     }
 
     #[test]
+    fn unscored_rounds_leave_streaks_and_statistics_intact() {
+        let mut quiz = fixture_quizz();
+        let scored = quiz.questions[0].clone();
+        let mut practice = scored.clone();
+        practice.practice = Some(true);
+        quiz.questions = vec![scored.clone(), practice];
+        for kind in [
+            QuestionType::Poll,
+            QuestionType::WordCloud,
+            QuestionType::Brainstorm,
+            QuestionType::Confidence,
+            QuestionType::MicroLesson,
+        ] {
+            let mut question = scored.clone();
+            question.r#type = Some(kind);
+            quiz.questions.push(question);
+        }
+        quiz.questions
+            .extend([scored.clone(), quiz.questions[3].clone()]);
+
+        let mut state = GameState::new(
+            quiz,
+            vec![
+                make_player("player1", "Alice"),
+                make_player("player2", "Bob"),
+            ],
+        );
+        state.start().unwrap();
+        state.show_question(0).unwrap();
+        for index in 0..state.quiz.questions.len() {
+            advance_round(&mut state, 1, 0, 100, 200);
+            assert_eq!(state.players[0].streak, if index < 7 { 1 } else { 2 });
+            if index == 7 {
+                let result = state.result_for("player1").unwrap();
+                assert!(result.achievements.iter().any(|id| id == "participation"));
+            }
+            if index + 1 < state.quiz.questions.len() {
+                state.next_or_finish().unwrap();
+            }
+        }
+        assert_eq!(state.game_counters["player1"].answered, 2);
+        assert_eq!(state.recap_stats["player1"].answered, 2);
+        assert_eq!(state.question_stats.len(), 2);
+    }
+
+    #[test]
     fn illegal_transitions_are_rejected() {
         let quiz = fixture_quizz();
         let mut state = GameState::new(quiz, vec![make_player("player1", "Alice")]);

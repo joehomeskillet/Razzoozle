@@ -12,12 +12,10 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) => {
       if (opts && typeof opts === "object") {
-        let result = opts.defaultValue || key
-        if (typeof result === "string") {
-          Object.entries(opts).forEach(([k, v]) => {
-            result = result.replace(`{{${k}}}`, String(v))
-          })
-        }
+        let result = typeof opts.defaultValue === "string" ? opts.defaultValue : key
+        Object.entries(opts).forEach(([k, v]) => {
+          result = result.replace(`{{${k}}}`, String(v))
+        })
         return result
       }
       return key
@@ -68,7 +66,7 @@ describe("DeepSeaPresenterHud", () => {
     const html = renderToStaticMarkup(
       <DeepSeaPresenterHud
         players={mockPlayers}
-        countdown={{ secondsLeft: 30 }}
+        countdown={{ seconds: 30 }}
       />
     )
     expect(html).toContain("deep-sea-timer-slot")
@@ -181,7 +179,7 @@ describe("DeepSeaPresenterHud", () => {
       const html = renderToStaticMarkup(
         <DeepSeaPresenterHud
           players={mockPlayers}
-          countdown={{ secondsLeft: 45 }}
+          countdown={{ seconds: 45 }}
           answerCounter={{ answered: 2, total: 3 }}
           hideRankPills={true}
         />

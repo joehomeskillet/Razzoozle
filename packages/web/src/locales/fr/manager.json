@@ -21,7 +21,8 @@
       "revealAnswer": "Afficher la réponse",
       "subtractTime": "Retirer 10 secondes",
       "addTime": "Ajouter 10 secondes"
-    }
+    },
+    "actionFooter": "Actions de la page"
   },
   "configurationsTitle": "Configurations",
   "kickPlayer": {
@@ -291,6 +292,10 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "Contraste",
+      "fail": "Contraste faible"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "Son Engrais (Bataille des Fleurs)",
@@ -529,7 +534,9 @@
     "bulkSelected": "{{count}} sélectionnés",
     "bulkDelete": "Supprimer",
     "bulkDeleteTitle": "Supprimer les questions",
-    "bulkDeleteConfirm": "{{count}} questions sélectionnées seront définitivement retirées du catalogue."
+    "bulkDeleteConfirm": "{{count}} questions sélectionnées seront définitivement retirées du catalogue.",
+    "savedCount": "{{count}} questions enregistrées dans le catalogue",
+    "discardDescription": "Tes modifications de cette question seront perdues."
   },
   "ai": {
     "title": "Paramètres IA",
@@ -595,7 +602,8 @@
         "noQuestion": "(Pas de question)",
         "emptyAnswer": "(vide)",
         "apply": "Appliquer",
-        "discard": "Ignorer"
+        "discard": "Ignorer",
+        "typeChanged": "Le type de question a changé entre-temps. Ignore la proposition et génère-la à nouveau."
       },
       "distractorsCountValue": "Réponses : {{count}}"
     },
@@ -835,6 +843,8 @@
     "deleted": "Classe supprimée",
     "none": "Aucune classe créée pour le moment",
     "pleaseCreate": "Veuillez d'abord créer une classe",
+    "noResults": "Aucune classe correspondante",
+    "resetFilters": "Réinitialiser les filtres",
     "search": "Rechercher une classe",
     "searchPlaceholder": "Rechercher des classes ou des élèves …",
     "classNamePlaceholder": "Nom de la classe",
@@ -1011,6 +1021,11 @@
     "selectFiltered": "Sélectionner tous les élèves filtrés",
     "printCredentials": "Imprimer les identifiants",
     "printDialogTitle": "Imprimer les identifiants",
+    "printSummaryTitle": "Codes de connexion des élèves",
+    "printName": "Nom",
+    "printStatus": "Statut",
+    "printQrAria": "Code QR de connexion : {{url}}",
+    "printQrError": "Impossible de générer le code QR.",
     "printScopeActiveOnly": "Élèves actifs uniquement",
     "printScopeAll": "Tous les élèves",
     "printScopeSelected": "Sélection actuelle",
@@ -1177,5 +1192,8 @@
     "custom": "Personnalisé"
   },
   "showLeaderboard": "Classement général",
-  "backToFinale": "Retour"
+  "backToFinale": "Retour",
+  "actionFooter": {
+    "options": "Options"
+  }
 }

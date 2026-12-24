@@ -38,10 +38,13 @@
       "rawLabel": "Deine Eingabe",
       "editPromptPlaceholder": "Beschreibe die Änderung am Bild",
       "editButton": "Bild per Text ändern",
-      "editing": "Wird bearbeitet"
+      "editing": "Wird bearbeitet",
+      "chooseTypeHint": "Wähle Bild, Video oder Audio, um das Medium anzuhängen.",
+      "targetGone": "Die Frage zu diesem Bild gibt es nicht mehr. Das Bild wurde nicht übernommen."
     },
     "mediaUrlPlaceholder": "URL eingeben...",
-    "placeholder": "Beginne deine Frage zu tippen..."
+    "placeholder": "Beginne deine Frage zu tippen...",
+    "duplicateQuestion": "Frage duplizieren"
   },
   "quizzSaved": "Quiz erfolgreich gespeichert",
   "quizzUpdated": "Quiz erfolgreich aktualisiert",
@@ -173,7 +176,25 @@
     "allTokensDisabledError": "Mindestens ein Wort muss aktiv sein"
   },
   "editor": {
-    "testPlay": "Probe spielen"
+    "testPlay": "Probe spielen",
+    "offline": "Verbindung unterbrochen. Deine Eingaben bleiben erhalten.",
+    "saveInterrupted": "Speichern wurde unterbrochen. Prüfe nach dem Verbinden den gespeicherten Stand.",
+    "saveTimeout": "Der Server hat das Speichern noch nicht bestätigt. Lade den Editor neu, um wieder speichern zu können. Deine Änderungen bleiben als lokaler Entwurf erhalten.",
+    "saveTimeoutCreate": "Prüfe vor dem nächsten Speichern in der Quizliste, ob das Quiz bereits angelegt wurde.",
+    "saveUnauthorized": "Speichern nicht möglich. Melde dich erneut an.",
+    "draftPersistFailed": "Der Entwurf konnte lokal nicht gesichert werden. Der Editor bleibt geöffnet.",
+    "loadError": "Das Quiz konnte nicht geladen werden.",
+    "saveFailed": "Das Quiz konnte nicht gespeichert werden.",
+    "invalidField": "Prüfe den Wert in diesem Feld.",
+    "draftFound": "Lokaler Entwurf vom {{date}}",
+    "restoreDraft": "Wiederherstellen",
+    "conflictTitle": "Quiz wurde zwischenzeitlich geändert",
+    "conflictDescription": "Lade den aktuellen Stand oder überschreibe ihn mit deinen Änderungen.",
+    "reload": "Neu laden",
+    "overwrite": "Trotzdem überschreiben",
+    "testDirty": "Das Probespiel öffnet den gespeicherten Stand. Speichere zuerst, um deine Änderungen zu testen.",
+    "templateDirty": "Die Vorlage übernimmt den gespeicherten Stand. Speichere zuerst, um deine Änderungen zu übernehmen.",
+    "useSaved": "Gespeicherten Stand verwenden"
   },
   "sequencing": {
     "itemsLabel": "Elemente zum Sortieren",
@@ -246,5 +267,6 @@
       "tolerance": "Toleranz",
       "decimals": "Dezimalstellen"
     }
-  }
+  },
+  "selectSlideLabel": "Folie {{index}} auswählen"
 }

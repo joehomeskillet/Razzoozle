@@ -288,9 +288,14 @@
       "revealAnswer": "Mostra risposta",
       "subtractTime": "Sottrai 10 secondi",
       "addTime": "Aggiungi 10 secondi"
-    }
+    },
+    "actionFooter": "Azioni della pagina"
   },
   "theme": {
+    "contrast": {
+      "hint": "Contrasto",
+      "fail": "Contrasto basso"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "Suono Fertilizzante (Battaglia dei Fiori)",
@@ -529,7 +534,9 @@
     "bulkSelected": "{{count}} selezionati",
     "bulkDelete": "Elimina",
     "bulkDeleteTitle": "Elimina domande",
-    "bulkDeleteConfirm": "{{count}} domande selezionate verranno rimosse definitivamente dal catalogo."
+    "bulkDeleteConfirm": "{{count}} domande selezionate verranno rimosse definitivamente dal catalogo.",
+    "savedCount": "{{count}} domande salvate nel catalogo",
+    "discardDescription": "Le tue modifiche a questa domanda andranno perse."
   },
   "ai": {
     "title": "Impostazioni IA",
@@ -595,7 +602,8 @@
         "noQuestion": "(Nessuna domanda)",
         "emptyAnswer": "(vuoto)",
         "apply": "Applica",
-        "discard": "Scarta"
+        "discard": "Scarta",
+        "typeChanged": "Il tipo di domanda è cambiato. Scarta la proposta e generala di nuovo."
       },
       "distractorsCountValue": "Risposte: {{count}}"
     },
@@ -835,6 +843,8 @@
     "deleted": "Classe eliminata",
     "none": "Nessuna classe creata ancora",
     "pleaseCreate": "Crea prima una classe",
+    "noResults": "Nessuna classe corrispondente",
+    "resetFilters": "Reimposta filtri",
     "search": "Cerca classe",
     "searchPlaceholder": "Cerca classi o studenti …",
     "classNamePlaceholder": "Nome della classe",
@@ -1011,6 +1021,11 @@
     "selectFiltered": "Seleziona tutti gli alunni filtrati",
     "printCredentials": "Stampa credenziali",
     "printDialogTitle": "Stampa credenziali",
+    "printSummaryTitle": "Codici di accesso degli alunni",
+    "printName": "Nome",
+    "printStatus": "Stato",
+    "printQrAria": "Codice QR per accedere: {{url}}",
+    "printQrError": "Impossibile generare il codice QR.",
     "printScopeActiveOnly": "Solo alunni attivi",
     "printScopeAll": "Tutti gli alunni",
     "printScopeSelected": "Selezione corrente",
@@ -1177,5 +1192,8 @@
     "custom": "Personalizzato"
   },
   "showLeaderboard": "Classifica generale",
-  "backToFinale": "Indietro"
+  "backToFinale": "Indietro",
+  "actionFooter": {
+    "options": "Opzioni"
+  }
 }

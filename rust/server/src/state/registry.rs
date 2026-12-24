@@ -1,3 +1,6 @@
+use crate::socket::lifecycle::PendingGameResult;
+use rand::Rng;
+use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::quizz::Quizz;
 use sqlx::PgPool;
 use std::collections::HashMap;
@@ -33,6 +36,9 @@ pub struct GameRegistry {
     // behavior instead of losing correctness.
     pub(super) socket_to_game: HashMap<String, String>,
     pub(super) empty_games: Vec<EmptyGame>,
+    // Pending results survive game removal. A None entry marks a completed write
+    // for a game still in the registry, so later checkpoints cannot enqueue it again.
+    pub(super) result_outbox: HashMap<String, Option<Arc<PendingGameResult>>>,
 }
 
 impl GameRegistry {
@@ -96,14 +102,18 @@ impl GameRegistry {
             quizzes,
             socket_to_game: HashMap::new(),
             empty_games: Vec::new(),
+            result_outbox: HashMap::new(),
         }
     }
 
     /// Generate a 6-digit PIN code for the invite (matching Node.js validation).
-    fn generate_invite_code() -> String {
-        let mut rng = rand::thread_rng();
-        let pin: u32 = rand::Rng::gen_range(&mut rng, 100000..1000000);
-        pin.to_string()
+    pub(super) fn generate_invite_code(&self, mut draw: impl FnMut() -> u32) -> String {
+        loop {
+            let code = draw().to_string();
+            if !self.games_by_code.contains_key(&code) {
+                return code;
+            }
+        }
     }
 
     /// Validate username (parity with Node)
@@ -189,7 +199,8 @@ impl GameRegistry {
         }
 
         let game_id = Uuid::new_v4().to_string();
-        let invite_code = Self::generate_invite_code();
+        let mut rng = rand::thread_rng();
+        let invite_code = self.generate_invite_code(|| rng.gen_range(100_000..1_000_000));
 
         let mut game = Game::new(
             game_id.clone(),
@@ -394,12 +405,22 @@ impl GameRegistry {
     /// re-spawn their lifecycle tasks (BLOCKER #12).
     /// Crash-guarded: a snapshot load failure logs a warning but returns an empty Vec (never panics).
     pub async fn load_snapshot(&mut self) -> Vec<crate::state::snapshot::ResumePlan> {
-        let games = crate::state::snapshot::load_snapshot().await;
+        let snapshot = crate::state::snapshot::load_snapshot().await;
+        self.result_outbox.extend(
+            snapshot
+                .pending_results
+                .into_iter()
+                .map(|result| (result.game_id.clone(), Some(Arc::new(result)))),
+        );
 
         let mut plans = Vec::new();
-        for (game, plan) in games {
+        for (game, plan) in snapshot.games {
             let game_id = game.game_id.clone();
             let invite_code = game.invite_code.clone();
+            if game.engine.phase == GamePhase::Finished {
+                // Older terminal snapshots have no link to their random DB keys.
+                self.result_outbox.entry(game_id.clone()).or_insert(None);
+            }
             let game = Arc::new(Mutex::new(game));
 
             self.games_by_code.insert(invite_code, Arc::clone(&game));
@@ -418,12 +439,22 @@ impl GameRegistry {
         plans
     }
 
-    /// Save all in-flight games to disk. Crash-guarded: a write failure logs a warning but never throws.
-    pub async fn save_snapshot(&self) {
-        let games: Vec<_> = self.games_by_id.values().cloned().collect();
+    pub(super) fn queue_finished_result(
+        outbox: &mut HashMap<String, Option<Arc<PendingGameResult>>>,
+        game: &Game,
+    ) {
+        if game.engine.phase == GamePhase::Finished {
+            outbox
+                .entry(game.game_id.clone())
+                .or_insert_with(|| Some(Arc::new(PendingGameResult::from_game(game))));
+        }
+    }
 
-        if let Err(e) = crate::state::snapshot::save_snapshot(games).await {
-            tracing::warn!("Failed to save snapshot: {}", e);
+    pub(super) fn acknowledge_result(&mut self, game_id: &str) {
+        if self.games_by_id.contains_key(game_id) {
+            self.result_outbox.insert(game_id.to_owned(), None);
+        } else {
+            self.result_outbox.remove(game_id);
         }
     }
 }

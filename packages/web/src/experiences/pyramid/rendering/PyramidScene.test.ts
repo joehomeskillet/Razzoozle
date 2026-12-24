@@ -17,7 +17,7 @@ import {
   type PyramidPixiApplicationHandle,
 } from "./PyramidScene"
 import type { PyramidPalette } from "./pyramidPalette"
-import { PYRAMID_LAYER_LABELS, PYRAMID_LOGICAL_HEIGHT, PYRAMID_LOGICAL_WIDTH } from "./pyramidLayers"
+import { PYRAMID_LAYER_LABELS } from "./pyramidLayers"
 
 const TEST_PALETTE: PyramidPalette = {
   sky: 0x1a3d5c,
@@ -43,6 +43,9 @@ function team(overrides: Partial<PyramidTeamState> = {}): PyramidTeamState {
     teamId: "team-1",
     name: "Team 1",
     rank: 1,
+    score: 0,
+    answeredCount: 0,
+    memberCount: 1,
     step: 0,
     delta: 0,
     lastRatio: undefined,
@@ -289,7 +292,6 @@ describe("createPyramidScene", () => {
       stepCount: 10,
       background: BACKGROUND,
     })
-    const layersBefore = scene.root.children.slice()
 
     scene.updateSnapshot({
       teamSteps: [team({ teamId: "a", step: 2 })],

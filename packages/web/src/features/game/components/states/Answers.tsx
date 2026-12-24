@@ -81,7 +81,7 @@ const Answers = ({
   },
 }: Props) => {
   const { socket } = useSocket()
-  const { player, gameId } = usePlayerStore()
+  const { player, gameId, pyramidPlayerStatus, pyramidTeamSteps } = usePlayerStore()
   const muted = useSoundStore((s) => s.muted)
   const llActive = useLowLatencyStore((s) => s.active)
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
@@ -100,8 +100,8 @@ const Answers = ({
   )
   // PyramidClimb: show confidence wager UI on the answer screen (WP conf-1).
   const isPyramidClimb =
-    player?.pyramidPlayerStatus != null ||
-    (player?.pyramidTeamSteps != null && player.pyramidTeamSteps.length > 0)
+    pyramidPlayerStatus != null ||
+    (pyramidTeamSteps != null && pyramidTeamSteps.length > 0)
 
   // Low-latency mode is active for THIS question when the master flag is on and
   // the payload actually carried a server deadline to count down from.

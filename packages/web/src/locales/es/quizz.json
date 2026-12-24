@@ -38,10 +38,13 @@
       "rawLabel": "Tu entrada",
       "editPromptPlaceholder": "Describe el cambio en la imagen",
       "editButton": "Editar imagen con texto",
-      "editing": "Editando"
+      "editing": "Editando",
+      "chooseTypeHint": "Elige imagen, vídeo o audio para adjuntar el medio.",
+      "targetGone": "La pregunta de esta imagen ya no existe. La imagen no se ha aplicado."
     },
     "mediaUrlPlaceholder": "Introduce la URL...",
-    "placeholder": "Empieza a escribir tu pregunta..."
+    "placeholder": "Empieza a escribir tu pregunta...",
+    "duplicateQuestion": "Duplicar pregunta"
   },
   "quizzSaved": "Cuestionario guardado con éxito",
   "quizzUpdated": "Cuestionario actualizado con éxito",
@@ -173,7 +176,25 @@
     "allTokensDisabledError": "Debe haber al menos una palabra activa"
   },
   "editor": {
-    "testPlay": "Prueba"
+    "testPlay": "Prueba",
+    "offline": "Se perdió la conexión. Tus cambios se conservan.",
+    "saveInterrupted": "Se interrumpió el guardado. Comprueba la versión guardada al reconectar.",
+    "saveTimeout": "El servidor aún no ha confirmado el guardado. Recarga el editor para volver a guardar. Tus cambios se conservarán como borrador local.",
+    "saveTimeoutCreate": "Antes de volver a guardar, comprueba en la lista de cuestionarios si el cuestionario ya se ha creado.",
+    "saveUnauthorized": "No se puede guardar. Vuelve a iniciar sesión.",
+    "draftPersistFailed": "No se ha podido guardar el borrador localmente. El editor seguirá abierto.",
+    "loadError": "No se pudo cargar el cuestionario.",
+    "saveFailed": "No se pudo guardar el cuestionario.",
+    "invalidField": "Comprueba el valor de este campo.",
+    "draftFound": "Borrador local del {{date}}",
+    "restoreDraft": "Restaurar",
+    "conflictTitle": "El cuestionario se modificó en otro lugar",
+    "conflictDescription": "Vuelve a cargar la versión actual o sobrescríbela con tus cambios.",
+    "reload": "Volver a cargar",
+    "overwrite": "Sobrescribir de todos modos",
+    "testDirty": "La prueba abre la versión guardada. Guarda primero para probar tus cambios.",
+    "templateDirty": "La plantilla usa la versión guardada. Guarda primero para incluir tus cambios.",
+    "useSaved": "Usar la versión guardada"
   },
   "sequencing": {
     "itemsLabel": "Elementos para ordenar",
@@ -246,5 +267,6 @@
       "tolerance": "Tolerancia",
       "decimals": "Lugares Decimales"
     }
-  }
+  },
+  "selectSlideLabel": "Seleccionar diapositiva {{index}}"
 }

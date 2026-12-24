@@ -9,7 +9,6 @@
  */
 
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
-import Button from "@razzoozle/web/components/Button"
 import { TargetTeamChips } from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import { useTranslation } from "react-i18next"
 import { useState } from "react"
@@ -66,10 +65,6 @@ export function PyramidItemTargetPicker({
       onClose()
     }
   }
-
-  const noDisabledTeams = candidates.map(() => false)
-  const noShieldedTeams = candidates.map(() => false)
-  const noAntiRepeatTeams = candidates.map(() => false)
 
   if (!isOpen) {
     return null

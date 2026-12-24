@@ -18,7 +18,6 @@
 import {
   createFlowerPuppetRig,
   type FlowerPuppetRig,
-  type FlowerPuppetRigOptions,
 } from "./createFlowerPuppetRig"
 import type { FlowerRigPoints } from "./flower-rig.types"
 

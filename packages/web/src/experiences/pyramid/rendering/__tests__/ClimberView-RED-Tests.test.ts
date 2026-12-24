@@ -8,18 +8,13 @@
  * the corresponding changes to ClimberView.ts.
  */
 
-import { describe, it, expect, vi } from "vitest"
-import { Container, Graphics, Text, Texture } from "pixi.js"
+import { describe, it, expect } from "vitest"
+import { Container, Graphics, Texture } from "pixi.js"
 
-import { ClimberView, POSE_CONFIG } from "../ClimberView"
-import {
-  getMayaMaskedSpriteAlias,
-  getMayaMaskAlias,
-} from "../../assets/climber-figure-aliases"
+import { ClimberView } from "../ClimberView"
 import type { PyramidPalette } from "../pyramidPalette"
 
 const TEAM_RED = 0xdc2626
-const TEAM_BLUE = 0x2563eb
 const INK = 0x2b1a12
 
 const PALETTE: PyramidPalette = {
@@ -36,6 +31,7 @@ const PALETTE: PyramidPalette = {
   jade: 0x57c4a3,
   torch: 0xff7b3d,
   glyph: 0x7a4a2b,
+  ink: INK,
 }
 
 function findByLabel(root: Container, label: string): Container | undefined {
