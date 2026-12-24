@@ -75,6 +75,8 @@ function demoPlayers(playerCount: number, spread = false): DeepSeaPlayerState[] 
       name: `Fisch ${String(i).padStart(2, "0")}`,
       rank: i,
       score: 420 + (30 - i) * 10,
+      streak: 0,
+      answered: false,
       progress: spread ? i / playerCount : 0.42,
     })
   }
@@ -111,7 +113,7 @@ async function main(): Promise<void> {
   const raceMode = readRaceMode()
   status && (status.textContent = `init Pixi… players=${playerCount}`)
 
-  const { scene, dispose, prefersReducedMotion } =
+  const { scene, dispose } =
     await attachTrenchPixiApplication(canvas)
 
   // Debug handles for automated verification (read-only, dev-only) —

@@ -8,7 +8,7 @@
  * jsdom environment allows Pixi.js rendering for layer initialization.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { Container } from "pixi.js"
+import { Container, Graphics } from "pixi.js"
 
 import type { DeepSeaPlayerState, DeepSeaBackground } from "@razzoozle/common/types/game/experience"
 
@@ -17,7 +17,7 @@ vi.mock("@razzoozle/web/features/experience-kit/feedback/experienceFeedbackServi
 }))
 
 import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
-import { createTrenchScene, type TrenchScene, type TrenchPixiApplicationHandle, type TrenchSceneSnapshot } from "../TrenchScene"
+import { createTrenchScene, type TrenchPixiApplicationHandle, type TrenchSceneSnapshot } from "../TrenchScene"
 import type { DeepSeaPalette } from "../deepSeaPalette"
 
 class FakeTrenchPixiApp implements TrenchPixiApplicationHandle {
@@ -47,8 +47,8 @@ const MOCK_PALETTE: DeepSeaPalette = {
 
 function players(): DeepSeaPlayerState[] {
   return [
-    { playerId: "p1", name: "Player 1", progress: 50, lastCorrect: true, answered: 3, streak: 3, rank: 1 },
-    { playerId: "p2", name: "Player 2", progress: 30, lastCorrect: true, answered: 2, streak: 0, rank: 2 },
+    { playerId: "p1", name: "Player 1", progress: 0.5, lastCorrect: true, answered: true, streak: 3, rank: 1, score: 50 },
+    { playerId: "p2", name: "Player 2", progress: 0.3, lastCorrect: true, answered: true, streak: 0, rank: 2, score: 30 },
   ]
 }
 
@@ -94,6 +94,23 @@ describe("TrenchScene — game-end audio (WP dsgw-1)", () => {
     expect(fireFeedback).toHaveBeenCalledWith("game-win")
 
     scene.destroy()
+  })
+
+  it("keeps round-start and celebration effects visible in medium quality", () => {
+    const scene = createTrenchScene(new FakeTrenchPixiApp(), {
+      palette: MOCK_PALETTE,
+      quality: "medium",
+    })
+    try {
+      const particles = scene.root.getChildByLabel("layer-particles", true)
+      const effects = particles?.children.filter((child) => child instanceof Graphics)
+      const sparkles = effects?.filter((child) => child.label.startsWith("deepsea-celebration-sparkle-"))
+      expect(sparkles).toHaveLength(8)
+      expect(sparkles?.[0]?.fillStyle.color).toBe(0x4ddbff)
+      expect(effects?.filter((child) => child.label.startsWith("deepsea-roundstart-streak-"))).toHaveLength(4)
+    } finally {
+      scene.destroy()
+    }
   })
 
   it("does not throw when reducedMotion is false", () => {

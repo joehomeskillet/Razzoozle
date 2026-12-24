@@ -1,6 +1,5 @@
 // Unit tests for DeepSeaDisplay component.
 
-import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -83,7 +82,7 @@ describe("DeepSeaDisplay — Content-Free Display (static fallback, SSR)", () =>
         data={{
           mode: "deepSea",
           phase: "racing",
-          payload: { mode: "deepSea", data: {} },
+          payload: { mode: "deepSea", data: { players: [], background: { seed: "0", recipeVersion: 1 } } },
         }}
       />,
     )

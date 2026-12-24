@@ -78,7 +78,7 @@ describe("PyramidDisplay — Content-Free Display (static fallback, SSR)", () =>
         data={{
           mode: "pyramid",
           phase: "climbing",
-          payload: { mode: "pyramid", data: {} },
+          payload: { mode: "pyramid", data: { teamSteps: [], stepCount: 9, background: { seed: "0", recipeVersion: 1 } } },
         }}
       />,
     )

@@ -58,6 +58,7 @@ vi.mock("motion/react", () => ({
   },
 }))
 
+import type { ExperiencePayload } from "@razzoozle/common/types/game/experience"
 import { ExperienceDisplay } from "../ExperienceDisplay"
 
 // WP-899-B2 (hardening, follow-up): the mode-specific Display components
@@ -195,7 +196,7 @@ describe("ExperienceDisplay — Content-Free Display", () => {
           answered: 3,
           total: 10,
           payload: {
-            mode: "deepSeaEscape",
+            mode: "deepSea",
             data: {
               players: [],
               background: { seed: "1", recipeVersion: 1 },
@@ -218,7 +219,7 @@ describe("ExperienceDisplay — Content-Free Display", () => {
           answered: 2,
           total: 8,
           payload: {
-            mode: "pyramidClimb",
+            mode: "pyramid",
             data: {
               teamSteps: [],
               stepCount: 9,
@@ -237,13 +238,13 @@ describe("ExperienceDisplay — Content-Free Display", () => {
     const cases: ReadonlyArray<{
       mode: "pyramidClimb" | "deepSeaEscape" | "flowerBattle"
       testId: string
-      payload: { mode: string; data: Record<string, unknown> }
+      payload: ExperiencePayload
     }> = [
       {
         mode: "pyramidClimb",
         testId: "pyramid-display",
         payload: {
-          mode: "pyramidClimb",
+          mode: "pyramid",
           data: { teamSteps: [], stepCount: 9, background: { seed: "1", recipeVersion: 1 } },
         },
       },
@@ -251,7 +252,7 @@ describe("ExperienceDisplay — Content-Free Display", () => {
         mode: "deepSeaEscape",
         testId: "deep-sea-display",
         payload: {
-          mode: "deepSeaEscape",
+          mode: "deepSea",
           data: { players: [], background: { seed: "1", recipeVersion: 1 } },
         },
       },
@@ -303,7 +304,7 @@ describe("ExperienceDisplay — Content-Free Display", () => {
             displayResults: [],
           },
           payload: {
-            mode: "pyramidClimb",
+            mode: "pyramid",
             data: {
               teamSteps: [],
               stepCount: 9,
@@ -332,7 +333,7 @@ describe("ExperienceDisplay — Content-Free Display", () => {
             displayResults: [],
           },
           payload: {
-            mode: "pyramidClimb",
+            mode: "pyramid",
             data: {
               teamSteps: [],
               stepCount: 9,
@@ -357,7 +358,7 @@ describe("ExperienceDisplay — Content-Free Display", () => {
           answered: 5,
           total: 10,
           payload: {
-            mode: "pyramidClimb",
+            mode: "pyramid",
             data: {
               teamSteps: [],
               stepCount: 9,

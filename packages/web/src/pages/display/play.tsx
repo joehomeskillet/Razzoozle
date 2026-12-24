@@ -157,7 +157,7 @@ const DisplayPlayPage = () => {
           : experienceTransition.phase !== "game_complete") ? (
           <ExperienceDisplay data={experienceTransition} />
         ) : (
-          CurrentComponent && <CurrentComponent data={status.data as never} />
+          status && CurrentComponent && <CurrentComponent data={status.data as never} />
         )}
       </GameWrapper>
     </div>

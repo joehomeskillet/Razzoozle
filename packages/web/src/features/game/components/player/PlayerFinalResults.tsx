@@ -1,4 +1,4 @@
-import type { FinalResultsProjection } from "@razzoozle/protocol/bindings"
+import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import clsx from "clsx"
 import { Trophy, Award } from "lucide-react"
@@ -6,7 +6,7 @@ import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
-  projection: FinalResultsProjection
+  projection: NonNullable<ExperienceTransition["resultsProjection"]>
 }
 
 export default function PlayerFinalResults({ projection }: Props) {
