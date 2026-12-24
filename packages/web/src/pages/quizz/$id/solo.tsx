@@ -150,10 +150,8 @@ const SoloPlayPage = () => {
     finishedRef.current = false
     void loadQuiz(id, controller.signal)
     return () => {
-      controller.abort()
-      if (loadAbortRef.current === controller) {
-        loadAbortRef.current = null
-      }
+      loadAbortRef.current?.abort()
+      loadAbortRef.current = null
       reset()
     }
     // oxlint-disable-next-line

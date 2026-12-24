@@ -208,6 +208,31 @@ describe("useSoloStore.finishGame", () => {
     expect(useSoloStore.getState().leaderboard).toEqual([])
     expect(useSoloStore.getState().submitError).toBeNull()
   })
+
+  it("treats a 200 OK response with invalid JSON body as succeeded without setting submitError", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw new SyntaxError("Unexpected end of JSON input")
+      },
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({
+      quizzId: "quizz-1",
+      playerName: "Alex",
+      totalPoints: 100,
+      answers: [],
+      submitError: { kind: "network" },
+    })
+
+    await useSoloStore.getState().finishGame("quizz-1")
+
+    expect(useSoloStore.getState().submitError).toBeNull()
+    expect(useSoloStore.getState().isSubmittingScore).toBe(false)
+    expect(useSoloStore.getState().leaderboard).toEqual([])
+  })
 })
 
 describe("useSoloStore.loadQuiz stale-response guards", () => {

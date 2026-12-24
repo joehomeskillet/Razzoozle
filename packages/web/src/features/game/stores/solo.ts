@@ -524,10 +524,15 @@ export const useSoloStore = create<SoloState>((set, get) => ({
       })
       if (isStaleFinish()) return
       if (res.ok) {
-        const data = (await res.json()) as { leaderboard?: SoloScoreEntry[] }
+        // The server commits the solo_results row before serializing the
+        // leaderboard. A malformed/truncated 200 body must still count as
+        // submitted so a retry never inserts a duplicate row.
+        const data = (await res.json().catch(() => ({}))) as {
+          leaderboard?: SoloScoreEntry[]
+        } | null
         if (isStaleFinish()) return
         set({
-          ...(Array.isArray(data.leaderboard) ? { leaderboard: data.leaderboard } : {}),
+          ...(Array.isArray(data?.leaderboard) ? { leaderboard: data.leaderboard } : {}),
           submitError: null,
           isSubmittingScore: false,
         })
