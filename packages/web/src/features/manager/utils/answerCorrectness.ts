@@ -56,7 +56,8 @@ export const isAnswerCorrect = (
       (question.max - question.min) * 0.05,
     )
     if (question.correct != null) {
-      return Math.abs(pa.answerId - question.correct) <= threshold
+      // Same f64 margin as eval.rs: 0.4 - 0.3 is slightly larger than 0.1.
+      return Math.abs(pa.answerId - question.correct) <= threshold * (1 + 1e-6)
     }
   }
 

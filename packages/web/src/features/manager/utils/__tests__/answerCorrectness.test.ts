@@ -297,6 +297,19 @@ describe("isAnswerCorrect", () => {
       expect(isAnswerCorrect(question, pa)).toBe(true)
     })
 
+    it("accepts a decimal answer exactly one step away", () => {
+      const question = makeQuestion({
+        type: "slider",
+        min: 0,
+        max: 1,
+        step: 0.1,
+        correct: 0.3,
+      })
+      const pa: PlayerAnswerRecord = { playerName: "Player 1", answerId: 0.4 }
+
+      expect(isAnswerCorrect(question, pa)).toBe(true)
+    })
+
     it("returns false when answer exceeds threshold", () => {
       const question = makeQuestion({
         type: "slider",

@@ -24,6 +24,7 @@ import { HotspotImage, type PinPoint } from "@razzoozle/web/features/game/compon
 import { SequencingBoard } from "@razzoozle/web/features/game/components/answers/SequencingBoard"
 import type { SequencingItem } from "@razzoozle/web/features/game/components/answers/SequencingBoard"
 import SliderInput from "@razzoozle/web/features/game/components/answers/SliderInput"
+import { sliderMidpoint } from "@razzoozle/web/features/game/utils/slider"
 import TypeAnswerInput from "@razzoozle/web/features/game/components/answers/TypeAnswerInput"
 import WortartenPicker from "@razzoozle/web/features/game/components/answers/WortartenPicker"
 import { WordCloudDisplay } from "@razzoozle/web/features/game/components/answers/WordCloudDisplay"
@@ -141,7 +142,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   }
 
   const [sliderValue, setSliderValue] = useState(
-    isSlider ? Math.round(((question.min ?? 0) + (question.max ?? 100)) / 2) : 0,
+    isSlider ? sliderMidpoint(question.min ?? 0, question.max ?? 100, question.step) : 0,
   )
 
   // Sentence-builder: bank (shuffled chips) and placed (in tap order)

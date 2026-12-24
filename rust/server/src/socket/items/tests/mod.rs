@@ -195,3 +195,4 @@ mod authz;
 mod item_result;
 mod push_down;
 mod skip;
+mod slider_answer;

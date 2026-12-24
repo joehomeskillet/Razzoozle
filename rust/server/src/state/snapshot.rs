@@ -75,7 +75,10 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
             serde_json::json!({
                 "clientId": client_id,
                 "answerInput": {
-                    "answerKey": answer.answer_input.answer_key,
+                    "answerKey": answer
+                        .answer_input
+                        .answer_key
+                        .map(razzoozle_protocol::results_display::answer_number),
                     "answerKeys": &answer.answer_input.answer_keys,
                     "answerText": &answer.answer_input.answer_text,
                 },
@@ -638,10 +641,7 @@ fn game_from_snapshot_with_version(
                 answer_obj.get("responseTimeMs").and_then(|v| v.as_i64()),
             ) {
                 // Manually deserialize AnswerInput from JSON object
-                let answer_key = answer_input_obj
-                    .get("answerKey")
-                    .and_then(|v| v.as_i64())
-                    .map(|k| k as i32);
+                let answer_key = answer_input_obj.get("answerKey").and_then(|v| v.as_f64());
                 let answer_keys = answer_input_obj
                     .get("answerKeys")
                     .and_then(|v| v.as_array())
@@ -1500,7 +1500,7 @@ mod tests {
                 },
                 {
                     "clientId": "c2",
-                    "answerInput": {"answerKey": 0},
+                    "answerInput": {"answerKey": 0.5},
                     "responseTimeMs": 800
                 }
             ],
@@ -1526,6 +1526,19 @@ mod tests {
             restored.engine.current_answers.contains_key("c2"),
             "Answer from c2 missing"
         );
+
+        // Whole keys stay JSON integers, decimal slider values survive the roundtrip.
+        let key_of = |client_id: &str| {
+            game_to_snapshot(&restored)["currentAnswers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["clientId"] == client_id)
+                .unwrap()["answerInput"]["answerKey"]
+                .clone()
+        };
+        assert_eq!(key_of("c1"), serde_json::json!(1));
+        assert_eq!(key_of("c2"), serde_json::json!(0.5));
 
         // Verify answer order was restored
         assert_eq!(

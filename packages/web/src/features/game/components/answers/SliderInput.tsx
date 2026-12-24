@@ -1,5 +1,6 @@
 import type { AnswerViewProps } from "@razzoozle/web/features/game/components/answers/types"
 import SubmitButton from "@razzoozle/web/features/game/components/answers/SubmitButton"
+import { sliderMidpoint } from "@razzoozle/web/features/game/utils/slider"
 import { useTranslation } from "react-i18next"
 import clsx from "clsx"
 
@@ -23,7 +24,7 @@ export default function SliderInput({
   testIdPrefix = "",
 }: SliderInputProps) {
   const { t } = useTranslation()
-  const midpoint = min + Math.round((max - min) / 2)
+  const midpoint = sliderMidpoint(min, max, step)
 
   return (
     <div className="mx-auto mb-4 flex w-full max-w-2xl flex-col items-center gap-4 px-4">
