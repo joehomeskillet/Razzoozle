@@ -17,5 +17,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}"],
+    // Dynamic-import hooks exceed the 10s default when several suites share the host.
+    hookTimeout: 60_000,
   },
 })
