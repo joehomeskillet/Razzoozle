@@ -247,7 +247,11 @@ describe("saving to the catalog", () => {
     saveCurrent()
 
     expect(emitted(EVENTS.CATALOG.ADD)).toEqual([
-      { question: choice("A", ["x", "y"]), source: "editor" },
+      {
+        question: choice("A", ["x", "y"]),
+        source: "editor",
+        clientRef: expect.any(String),
+      },
     ])
     expect(toast.success).not.toHaveBeenCalled()
 
@@ -282,7 +286,12 @@ describe("saving to the catalog", () => {
 
     saveSelected()
     expect(emitted(EVENTS.CATALOG.ADD)).toHaveLength(1)
-    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "a" })
+    const [first] = emitted(EVENTS.CATALOG.ADD)
+    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "a", clientRef: first.clientRef })
+    const [, second] = emitted(EVENTS.CATALOG.ADD)
+    expect(second.clientRef).not.toBe(first.clientRef)
+    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "a", clientRef: first.clientRef })
+    expect(emitted(EVENTS.CATALOG.ADD)).toHaveLength(2)
     fire(EVENTS.CATALOG.ERROR, "errors:catalog.saveFailed")
     fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "c" })
 
@@ -317,7 +326,7 @@ describe("saving to the catalog", () => {
 
     // The database returns object keys in its own order.
     const stored = Object.fromEntries(Object.entries(choice("A")).reverse())
-    const addedAt = new Date().toISOString()
+    const addedAt = new Date(Date.now() - 60_000).toISOString()
     fire(EVENTS.CATALOG.DATA, [{ id: "a", question: stored, addedAt }])
     expect(selectedTitles()).toEqual(["B"])
     expect(
@@ -335,6 +344,12 @@ describe("saving to the catalog", () => {
 
   it("does not take an older entry with the same question for the new one", () => {
     mountEditor(<QuizzEditorSidebar />, [choice("A"), choice("A")])
+    const olderEntry = {
+      id: "a-2",
+      question: choice("A"),
+      addedAt: new Date(Date.now() + 60_000).toISOString(),
+    }
+    fire(EVENTS.CATALOG.DATA, [olderEntry])
     selectSlide(1)
     selectSlide(2)
     saveSelected()
@@ -349,7 +364,7 @@ describe("saving to the catalog", () => {
         question: choice("A"),
         addedAt: new Date(Date.now() + 60_000).toISOString(),
       },
-      { id: "a-2", question: choice("A"), addedAt: "2026-01-01T00:00:00.000Z" },
+      olderEntry,
     ])
 
     expect(toast.success).toHaveBeenCalledExactlyOnceWith(

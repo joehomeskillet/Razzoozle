@@ -37,7 +37,9 @@ export const useCatalogManager = () => {
   const [editingEntry, setEditingEntry] = useState<CatalogEntry | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   // The ref locks a second click synchronously, the state disables the dialog.
-  const pendingSaveRef = useRef<(CatalogSaveRequest & SentCatalogSave) | null>(null)
+  const pendingSaveRef = useRef<
+    (CatalogSaveRequest & { add?: SentCatalogSave }) | null
+  >(null)
   const [saving, setSaving] = useState(false)
   // Deletions waiting for a list that no longer contains them.
   const deletingRef = useRef<Set<string>>(new Set())
@@ -49,20 +51,32 @@ export const useCatalogManager = () => {
 
   const startSave = (request: CatalogSaveRequest) => {
     if (pendingSaveRef.current) {
-      return false
+      return
     }
 
     // Offline, the socket would hold the request back and send it later.
     if (!isConnected) {
       toast.error(t("errors:catalog.saveFailed"))
 
-      return false
+      return
     }
 
-    pendingSaveRef.current = { ...request, sentAt: Date.now() }
+    const { entryId, question, tags } = request
     setSaving(true)
 
-    return true
+    if (entryId === undefined) {
+      const add = beginAdd(question)
+      pendingSaveRef.current = { ...request, add }
+      socket.emit(EVENTS.CATALOG.ADD, {
+        question,
+        tags,
+        source: "manual",
+        clientRef: add.clientRef,
+      })
+    } else {
+      pendingSaveRef.current = request
+      socket.emit(EVENTS.CATALOG.UPDATE, { id: entryId, question, tags })
+    }
   }
 
   const settleSave = useCallback(() => {
@@ -136,10 +150,11 @@ export const useCatalogManager = () => {
   )
 
   const confirmSave = useCallback(
-    ({ id }: { id?: string }) => {
+    (id: string | undefined) => {
       const request = pendingSaveRef.current
+      const isAdd = request?.entryId === undefined
 
-      if (!request) {
+      if (!request || isAdd !== (id !== undefined)) {
         return
       }
 
@@ -157,11 +172,7 @@ export const useCatalogManager = () => {
       setModalOpen(false)
       setEditingEntry(null)
       toast.success(
-        t(
-          request.entryId === undefined
-            ? "manager:catalog.saved"
-            : "manager:catalog.updated",
-        ),
+        t(isAdd ? "manager:catalog.saved" : "manager:catalog.updated"),
       )
       settleSave()
       requestCatalog()
@@ -169,13 +180,11 @@ export const useCatalogManager = () => {
     [requestCatalog, settleSave, socket, t],
   )
 
-  useEvent(EVENTS.CATALOG.ADD_SUCCESS, confirmSave)
-
-  useCatalogRecheck(
-    () => pendingSaveRef.current ?? undefined,
+  const beginAdd = useCatalogRecheck(
+    () => pendingSaveRef.current?.add,
     (entry) => {
       if (entry) {
-        confirmSave(entry)
+        confirmSave(entry.id)
 
         return
       }
@@ -184,6 +193,7 @@ export const useCatalogManager = () => {
       toast.error(t("errors:catalog.saveFailed"))
       requestCatalog()
     },
+    confirmSave,
   )
 
   useEvent(
