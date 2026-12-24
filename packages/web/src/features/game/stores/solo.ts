@@ -59,7 +59,7 @@ export type SoloPhase =
 // rejection, trying again may succeed.
 export type SubmitErrorReason = "deadline" | "attemptLimit" | "other"
 export type SubmitError =
-  | { kind: "rejected"; reason: SubmitErrorReason }
+  | { kind: "rejected"; reason: SubmitErrorReason; status?: number }
   | { kind: "network" }
 
 export interface SoloQuestionResult {
@@ -105,6 +105,9 @@ interface SoloState {
   // answer) or never reached the server (retryable). null while idle and after
   // a successful submit. No dedicated setter — finishGame owns this field.
   submitError: SubmitError | null
+  // Guards against duplicate concurrent solo-score POSTs (e.g. double-clicking
+  // Retry) and drives disabled state on the retry button.
+  isSubmittingScore: boolean
   // Session preference: when true (default), the result screen auto-advances to
   // the next question (or finished screen) after a short delay. Toggling off
   // lets the player linger on the result; the manual Next/Finish button is
@@ -114,7 +117,7 @@ interface SoloState {
   // Actions
   setQuizzId: (id: string) => void
   setAssignmentId: (assignmentId: string | undefined) => void
-  loadQuiz: (id: string) => Promise<void>
+  loadQuiz: (id: string, signal?: AbortSignal) => Promise<void>
   setPlayerName: (name: string) => void
   startGame: () => void
   submitAnswer: (
@@ -144,8 +147,16 @@ const initialState = {
   leaderboard: [] as SoloScoreEntry[],
   error: null as string | null,
   submitError: null as SubmitError | null,
+  isSubmittingScore: false,
   autoAdvance: false,
 }
+
+// Monotonic run/load generation counter so stale async responses from an
+// earlier quiz or reset run can never overwrite newer state.
+let runSeq = 0
+// Guards against duplicate concurrent check-answer POSTs for the same question
+// within a run (e.g. rapid double-click or timer race).
+let inFlightSubmitKey: string | null = null
 
 // ---------------------------------------------------------------------------
 // sessionStorage persistence — a run survives an accidental reload/crash of
@@ -238,33 +249,75 @@ export const useSoloStore = create<SoloState>((set, get) => ({
 
   setAssignmentId: (assignmentId) => set({ assignmentId }),
 
-  loadQuiz: async (id: string) => {
+  loadQuiz: async (id: string, signal?: AbortSignal) => {
+    if (signal?.aborted) return
+    const myRunSeq = ++runSeq
+    inFlightSubmitKey = null
+
     // Resume a reload-surviving run for THIS quiz before hitting the network
     // — skips re-fetching (and, more importantly, skips wiping progress back
     // to zero) when there's a matching in-progress snapshot.
     const saved = loadSoloProgress(id)
     if (saved) {
+      // Reconstruct lastResult/lastAchievements from the persisted answer when
+      // resuming on the result screen so callers (e.g. practice.tsx, SoloAnswers)
+      // don't see phase="result" with lastResult=null and get stuck.
+      const resumedAnswer =
+        saved.phase === "result"
+          ? saved.answers.find((a) => a.questionIndex === saved.currentIndex) ?? null
+          : null
+      const resumedAchievements = Array.isArray(resumedAnswer?.achievements)
+        ? resumedAnswer.achievements
+        : []
+      const resumedPhase: SoloPhase =
+        saved.phase === "result" && !resumedAnswer ? "question" : saved.phase
       set({
         quizzId: id,
         subject: saved.subject,
         questions: saved.questions,
         currentIndex: saved.currentIndex,
-        phase: saved.phase,
+        phase: resumedPhase,
         playerName: saved.playerName,
         totalPoints: saved.totalPoints,
         streak: saved.streak,
         answers: saved.answers,
-        lastResult: null,
-        lastAchievements: [],
+        lastResult: resumedAnswer
+          ? {
+              correct: resumedAnswer.correct,
+              points: resumedAnswer.points,
+              ...(resumedAchievements.length > 0
+                ? { achievements: resumedAchievements }
+                : {}),
+              ...(resumedAnswer.poll !== undefined ? { poll: resumedAnswer.poll } : {}),
+            }
+          : null,
+        lastAchievements: resumedAchievements,
+        leaderboard: [],
         error: null,
+        submitError: null,
+        isSubmittingScore: false,
       })
       return
     }
-    set({ phase: "loading", error: null, quizzId: id })
+    set({
+      phase: "loading",
+      error: null,
+      quizzId: id,
+      leaderboard: [],
+      submitError: null,
+      isSubmittingScore: false,
+    })
+
+    const isStaleLoad = () =>
+      Boolean(signal?.aborted) || runSeq !== myRunSeq || get().quizzId !== id
+
     try {
-      const res = await fetch(`/api/quizz/${encodeURIComponent(id)}/solo`)
+      const url = `/api/quizz/${encodeURIComponent(id)}/solo`
+      const res = signal ? await fetch(url, { signal }) : await fetch(url)
+      if (isStaleLoad()) return
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
+        if (isStaleLoad()) return
         set({
           phase: "idle",
           error: (body as { error?: string }).error ?? "errors:game.statusError",
@@ -272,6 +325,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         return
       }
       const data = (await res.json()) as { subject: string; questions: SoloQuestion[] }
+      if (isStaleLoad()) return
       set({
         subject: data.subject,
         questions: data.questions,
@@ -281,10 +335,14 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         answers: [],
         lastResult: null,
         lastAchievements: [],
+        leaderboard: [],
+        submitError: null,
+        isSubmittingScore: false,
         phase: "name",
         error: null,
       })
     } catch {
+      if (isStaleLoad()) return
       set({ phase: "idle", error: "errors:game.networkError" })
     }
   },
@@ -301,7 +359,22 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     id: string,
     payload: { answerId?: number; answerIds?: number[]; answerText?: string },
   ) => {
-    const { currentIndex } = get()
+    const { currentIndex, quizzId: startQuizzId, phase, answers } = get()
+    if (startQuizzId !== null && startQuizzId !== id) return
+    if (phase !== "question" && phase !== "answering") return
+    if (answers.some((a) => a.questionIndex === currentIndex)) return
+
+    const myRunSeq = runSeq
+    const submitKey = `${myRunSeq}:${currentIndex}`
+    if (inFlightSubmitKey === submitKey) return
+    inFlightSubmitKey = submitKey
+
+    const isStaleAnswer = () =>
+      runSeq !== myRunSeq ||
+      get().quizzId !== startQuizzId ||
+      get().currentIndex !== currentIndex ||
+      get().phase !== "answering"
+
     set({ phase: "answering" })
     try {
       const res = await fetch(`/api/quizz/${encodeURIComponent(id)}/check-answer`, {
@@ -309,6 +382,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ questionIndex: currentIndex, ...payload }),
       })
+      if (isStaleAnswer()) return
       if (!res.ok) {
         // Still move on; treat as wrong — a wrong answer resets the streak.
         set((s) => ({
@@ -330,6 +404,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         return
       }
       const result = (await res.json()) as SoloCheckAnswerResponse
+      if (isStaleAnswer()) return
       set((s) => {
         // Poll responses: don't reset streak, don't add achievements, just show neutral feedback.
         if (result.poll) {
@@ -382,6 +457,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         }
       })
     } catch {
+      if (isStaleAnswer()) return
       set((s) => ({
         lastResult: { correct: false, points: 0 },
         lastAchievements: [],
@@ -398,6 +474,10 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         ],
         phase: "result",
       }))
+    } finally {
+      if (inFlightSubmitKey === submitKey) {
+        inFlightSubmitKey = null
+      }
     }
   },
 
@@ -423,10 +503,24 @@ export const useSoloStore = create<SoloState>((set, get) => ({
   toggleAutoAdvance: () => set((s) => ({ autoAdvance: !s.autoAdvance })),
 
   finishGame: async (id: string) => {
-    const { playerName, totalPoints, answers, assignmentId } = get()
+    const {
+      playerName,
+      totalPoints,
+      answers,
+      assignmentId,
+      quizzId: startQuizzId,
+      isSubmittingScore,
+    } = get()
+    if (startQuizzId !== null && startQuizzId !== id) return
+    if (isSubmittingScore) return
+
+    const myRunSeq = runSeq
+    const isStaleFinish = () =>
+      runSeq !== myRunSeq || get().quizzId !== startQuizzId
+
     // A new attempt clears any previous submit error (e.g. the retry button on
-    // the assignment page after a network failure).
-    set({ submitError: null })
+    // the solo/assignment page after a network failure).
+    set({ submitError: null, isSubmittingScore: true })
     try {
       const url = `/api/quizz/${encodeURIComponent(id)}/solo-score`
 
@@ -449,36 +543,61 @@ export const useSoloStore = create<SoloState>((set, get) => ({
           })),
         }),
       })
+      if (isStaleFinish()) return
       if (res.ok) {
-        const data = (await res.json()) as { leaderboard?: SoloScoreEntry[] }
-        if (Array.isArray(data.leaderboard)) {
-          set({ leaderboard: data.leaderboard })
-        }
+        // The server commits the solo_results row before serializing the
+        // leaderboard. A malformed/truncated 200 body must still count as
+        // submitted so a retry never inserts a duplicate row.
+        const data = (await res.json().catch(() => ({}))) as {
+          leaderboard?: SoloScoreEntry[]
+        } | null
+        if (isStaleFinish()) return
+        set({
+          ...(Array.isArray(data?.leaderboard) ? { leaderboard: data.leaderboard } : {}),
+          submitError: null,
+          isSubmittingScore: false,
+        })
       } else {
         // #471: a definitive server answer (403 deadline/attempt-limit from
         // rust/server/src/http/solo.rs). Axum renders the handler's
         // (StatusCode, String) as a plain-text body, so classify the text —
         // the page turns it into a localized reason instead of silently
         // showing the local result as if the submit had landed.
-        const bodyText = await res.text().catch(() => "")
+        const bodyText =
+          typeof res.text === "function" ? await res.text().catch(() => "") : ""
+        if (isStaleFinish()) return
         const lower = bodyText.toLowerCase()
         const reason: SubmitErrorReason = lower.includes("deadline")
           ? "deadline"
           : lower.includes("attempt")
             ? "attemptLimit"
             : "other"
-        set({ submitError: { kind: "rejected", reason } })
+        set({
+          submitError: {
+            kind: "rejected",
+            reason,
+            ...(typeof res.status === "number" ? { status: res.status } : {}),
+          },
+          isSubmittingScore: false,
+        })
       }
     } catch {
+      if (isStaleFinish()) return
       // #471: the request never got a server answer (offline, DNS, aborted).
       // Unlike a rejection, a retry may succeed — the page offers one.
-      set({ submitError: { kind: "network" } })
+      set({ submitError: { kind: "network" }, isSubmittingScore: false })
+    } finally {
+      if (!isStaleFinish() && get().isSubmittingScore) {
+        set({ isSubmittingScore: false })
+      }
     }
   },
 
   // Practice: same payload shape, never ranks (practice-score sink).
   finishPractice: async (id: string) => {
-    const { playerName, totalPoints, answers } = get()
+    const { playerName, totalPoints, answers, quizzId: startQuizzId } = get()
+    if (startQuizzId !== null && startQuizzId !== id) return
+    const myRunSeq = runSeq
     try {
       const url = `/api/quizz/${encodeURIComponent(id)}/practice-score`
       await fetch(url, {
@@ -496,6 +615,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
           })),
         }),
       })
+      if (runSeq !== myRunSeq || get().quizzId !== startQuizzId) return
       set({ leaderboard: [] })
     } catch {
       // non-fatal
@@ -503,6 +623,8 @@ export const useSoloStore = create<SoloState>((set, get) => ({
   },
 
   reset: () => {
+    runSeq += 1
+    inFlightSubmitKey = null
     clearSoloProgress()
     set(initialState)
   },

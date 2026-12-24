@@ -1,0 +1,336 @@
+import { createRoot } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  createDomDocument,
+  flushAct,
+} from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import type { SoloPhase, SubmitError } from "@razzoozle/web/features/game/stores/solo"
+
+let currentRouteId = "quiz-a"
+
+interface MockSoloStoreState {
+  quizzId: string | null
+  phase: SoloPhase
+  questions: unknown[]
+  currentIndex: number
+  subject: string
+  playerName: string
+  totalPoints: number
+  leaderboard: unknown[]
+  lastResult: null
+  lastAchievements: string[]
+  answers: unknown[]
+  error: string | null
+  submitError: SubmitError | null
+  isSubmittingScore: boolean
+  autoAdvance: boolean
+  loadQuiz: ReturnType<typeof vi.fn>
+  setPlayerName: ReturnType<typeof vi.fn>
+  startGame: ReturnType<typeof vi.fn>
+  nextQuestion: ReturnType<typeof vi.fn>
+  toggleAutoAdvance: ReturnType<typeof vi.fn>
+  finishGame: ReturnType<typeof vi.fn>
+  reset: ReturnType<typeof vi.fn>
+}
+
+const mockStore: MockSoloStoreState = {
+  quizzId: "quiz-a",
+  phase: "finished",
+  questions: [],
+  currentIndex: 0,
+  subject: "Demo Quiz",
+  playerName: "Alex",
+  totalPoints: 250,
+  leaderboard: [],
+  lastResult: null,
+  lastAchievements: [],
+  answers: [],
+  error: null,
+  submitError: null,
+  isSubmittingScore: false,
+  autoAdvance: false,
+  loadQuiz: vi.fn(),
+  setPlayerName: vi.fn(),
+  startGame: vi.fn(),
+  nextQuestion: vi.fn(),
+  toggleAutoAdvance: vi.fn(),
+  finishGame: vi.fn(),
+  reset: vi.fn(),
+}
+
+vi.mock("@razzoozle/web/features/game/stores/solo", () => ({
+  useSoloStore: () => mockStore,
+}))
+
+vi.mock("@razzoozle/web/features/game/stores/player", () => ({
+  usePlayerStore: () => ({ updatePoints: vi.fn() }),
+}))
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (opts: { component: React.ComponentType }) => opts,
+  useNavigate: () => vi.fn(),
+  useParams: () => ({ id: currentRouteId }),
+}))
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string) => key,
+  }),
+}))
+
+vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () => ({
+  default: ({ subject, totalPoints }: { subject: string; totalPoints: number }) => (
+    <div data-testid="finished-screen" data-subject={subject} data-points={totalPoints} />
+  ),
+}))
+
+import {
+  Route,
+  getSoloSubmitErrorContent,
+  shouldAutoSubmitSoloScore,
+} from "../solo"
+
+const SoloPlayPage = (Route as unknown as { component: React.ComponentType }).component
+
+beforeEach(() => {
+  currentRouteId = "quiz-a"
+  mockStore.quizzId = "quiz-a"
+  mockStore.phase = "finished"
+  mockStore.totalPoints = 250
+  mockStore.submitError = null
+  mockStore.isSubmittingScore = false
+  mockStore.loadQuiz.mockReset()
+  mockStore.finishGame.mockReset()
+  mockStore.reset.mockReset()
+})
+
+describe("shouldAutoSubmitSoloScore", () => {
+  it("submits once per quiz run and allows submitting again after switching quiz id", () => {
+    expect(
+      shouldAutoSubmitSoloScore({
+        phase: "finished",
+        quizzId: "quiz-a",
+        routeId: "quiz-a",
+        alreadyTriggered: false,
+      }),
+    ).toBe(true)
+
+    expect(
+      shouldAutoSubmitSoloScore({
+        phase: "finished",
+        quizzId: "quiz-a",
+        routeId: "quiz-a",
+        alreadyTriggered: true,
+      }),
+    ).toBe(false)
+
+    // After switching route to quiz-b, finishedRef is reset to false and quizzId matches quiz-b.
+    expect(
+      shouldAutoSubmitSoloScore({
+        phase: "finished",
+        quizzId: "quiz-b",
+        routeId: "quiz-b",
+        alreadyTriggered: false,
+      }),
+    ).toBe(true)
+  })
+
+  it("refuses to submit when store quizzId does not match the active route id", () => {
+    expect(
+      shouldAutoSubmitSoloScore({
+        phase: "finished",
+        quizzId: "quiz-a",
+        routeId: "quiz-b",
+        alreadyTriggered: false,
+      }),
+    ).toBe(false)
+
+    expect(
+      shouldAutoSubmitSoloScore({
+        phase: "finished",
+        quizzId: null,
+        routeId: "quiz-b",
+        alreadyTriggered: false,
+      }),
+    ).toBe(false)
+  })
+})
+
+describe("getSoloSubmitErrorContent & SoloPlayPage error banner", () => {
+  it("renders a clear error alert with retry button on network error", () => {
+    mockStore.submitError = { kind: "network" }
+    const html = renderToStaticMarkup(<SoloPlayPage />)
+
+    expect(html).toContain('data-testid="solo-score-submit-error"')
+    expect(html).toContain('role="alert"')
+    expect(html).toContain("errors:game.submitNetworkTitle")
+    expect(html).toContain("errors:game.submitNetworkMessage")
+    expect(html).toContain('data-testid="solo-score-retry"')
+    expect(html).toContain("errors:game.submitRetry")
+    expect(html).toContain('data-testid="finished-screen"')
+  })
+
+  it("allows retry on 429/503 rejections and blocks retry on 500, 4xx, deadline, or missing status", () => {
+    expect(
+      getSoloSubmitErrorContent({ kind: "rejected", reason: "other", status: 429 }),
+    ).toEqual({
+      titleKey: "errors:game.submitRejectedTitle",
+      messageKey: "errors:game.submitRejectedOther",
+      canRetry: true,
+    })
+
+    expect(
+      getSoloSubmitErrorContent({ kind: "rejected", reason: "other", status: 503 }),
+    ).toEqual({
+      titleKey: "errors:game.submitRejectedTitle",
+      messageKey: "errors:game.submitRejectedOther",
+      canRetry: true,
+    })
+
+    for (const status of [400, 403, 404, 500, 502, 504]) {
+      expect(
+        getSoloSubmitErrorContent({ kind: "rejected", reason: "other", status }),
+      ).toEqual({
+        titleKey: "errors:game.submitRejectedTitle",
+        messageKey: "errors:game.submitRejectedOther",
+        canRetry: false,
+      })
+    }
+
+    expect(getSoloSubmitErrorContent({ kind: "rejected", reason: "other" })).toEqual({
+      titleKey: "errors:game.submitRejectedTitle",
+      messageKey: "errors:game.submitRejectedOther",
+      canRetry: false,
+    })
+
+    mockStore.submitError = { kind: "rejected", reason: "other", status: 429 }
+    const html429 = renderToStaticMarkup(<SoloPlayPage />)
+    expect(html429).toContain('data-testid="solo-score-retry"')
+
+    mockStore.submitError = { kind: "rejected", reason: "other", status: 500 }
+    const html500 = renderToStaticMarkup(<SoloPlayPage />)
+    expect(html500).toContain("errors:game.submitRejectedTitle")
+    expect(html500).toContain("errors:game.submitRejectedOther")
+    expect(html500).not.toContain('data-testid="solo-score-retry"')
+
+    mockStore.submitError = { kind: "rejected", reason: "deadline", status: 403 }
+    const htmlDeadline = renderToStaticMarkup(<SoloPlayPage />)
+
+    expect(htmlDeadline).toContain("errors:game.submitRejectedTitle")
+    expect(htmlDeadline).toContain("errors:game.submitDeadlinePassed")
+    expect(htmlDeadline).not.toContain('data-testid="solo-score-retry"')
+  })
+
+  it("renders FinishedScreen without error banner when submitError is null", () => {
+    mockStore.submitError = null
+    const html = renderToStaticMarkup(<SoloPlayPage />)
+
+    expect(html).not.toContain('data-testid="solo-score-submit-error"')
+    expect(html).toContain('data-testid="finished-screen"')
+  })
+})
+
+describe("SoloPlayPage route switch score submission (mounted)", () => {
+  beforeEach(() => {
+    const domDocument = Object.assign(createDomDocument(), {
+      createElementNS(_ns: string, tag: string) {
+        return domDocument.createElement(tag)
+      },
+      createTextNode(text: string) {
+        return {
+          nodeType: 3,
+          nodeName: "#text",
+          nodeValue: text,
+          data: text,
+          parentNode: null as { removeChild?: (child: unknown) => void } | null,
+          ownerDocument: domDocument,
+          remove() {
+            this.parentNode?.removeChild?.(this)
+          },
+        }
+      },
+    })
+    vi.stubGlobal("document", domDocument)
+    vi.stubGlobal("window", domDocument.defaultView)
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("resets finishedRef on route id change so finishGame runs once per quiz with the matching id", async () => {
+    const domDocument = (globalThis as unknown as { document: ReturnType<typeof createDomDocument> })
+      .document
+    const container = domDocument.createElement("div")
+    domDocument.body.appendChild(container)
+    const root = createRoot(container as unknown as HTMLElement)
+
+    // 1. Mount on quiz-a in finished phase -> finishGame("quiz-a") fires once.
+    currentRouteId = "quiz-a"
+    mockStore.quizzId = "quiz-a"
+    mockStore.phase = "finished"
+
+    await flushAct(() => {
+      root.render(<SoloPlayPage />)
+    })
+
+    expect(mockStore.loadQuiz).toHaveBeenCalledTimes(1)
+    const firstSignal = mockStore.loadQuiz.mock.calls[0]?.[1] as AbortSignal
+    expect(mockStore.loadQuiz).toHaveBeenNthCalledWith(1, "quiz-a", firstSignal)
+    expect(firstSignal.aborted).toBe(false)
+    expect(mockStore.finishGame).toHaveBeenCalledTimes(1)
+    expect(mockStore.finishGame).toHaveBeenNthCalledWith(1, "quiz-a")
+
+    // 2. Re-render on quiz-a while still finished -> must not double-submit.
+    mockStore.totalPoints = 300
+    await flushAct(() => {
+      root.render(<SoloPlayPage />)
+    })
+    expect(mockStore.finishGame).toHaveBeenCalledTimes(1)
+
+    // 3. Switch route to quiz-b while staying mounted (store still briefly holds quiz-a finished).
+    currentRouteId = "quiz-b"
+    await flushAct(() => {
+      root.render(<SoloPlayPage />)
+    })
+
+    expect(firstSignal.aborted).toBe(true)
+    expect(mockStore.reset).toHaveBeenCalledTimes(1)
+    expect(mockStore.loadQuiz).toHaveBeenCalledTimes(2)
+    const secondSignal = mockStore.loadQuiz.mock.calls[1]?.[1] as AbortSignal
+    expect(mockStore.loadQuiz).toHaveBeenNthCalledWith(2, "quiz-b", secondSignal)
+    expect(secondSignal.aborted).toBe(false)
+    // Must not submit quiz-b while store still holds quiz-a's finished state.
+    expect(mockStore.finishGame).toHaveBeenCalledTimes(1)
+
+    // 4. quiz-b loads and transitions to finished -> finishGame("quiz-b") fires once.
+    mockStore.quizzId = "quiz-b"
+    mockStore.phase = "loading"
+    await flushAct(() => {
+      root.render(<SoloPlayPage />)
+    })
+    expect(mockStore.finishGame).toHaveBeenCalledTimes(1)
+
+    mockStore.phase = "finished"
+    await flushAct(() => {
+      root.render(<SoloPlayPage />)
+    })
+
+    expect(mockStore.finishGame).toHaveBeenCalledTimes(2)
+    expect(mockStore.finishGame).toHaveBeenNthCalledWith(2, "quiz-b")
+
+    // 5. Additional re-render of quiz-b while finished -> must not double-submit.
+    await flushAct(() => {
+      root.render(<SoloPlayPage />)
+    })
+    expect(mockStore.finishGame).toHaveBeenCalledTimes(2)
+
+    await flushAct(() => {
+      root.unmount()
+    })
+    expect(secondSignal.aborted).toBe(true)
+    expect(mockStore.reset).toHaveBeenCalledTimes(2)
+  })
+})
