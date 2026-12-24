@@ -1,5 +1,6 @@
 {
   "correct": "Bravo!",
+  "enlargeQr": "Ingrandisci il codice QR",
   "gamePinLabel": "PIN del gioco:",
   "hud": {
     "answers": "Hanno risposto",
@@ -85,6 +86,7 @@
     "previewUse": "Usa questo avatar",
     "previewSelected": "Avatar selezionato",
     "uploadHeading": "Carica la tua immagine",
+    "uploadHint": "Facoltativo. Tutta la classe vedrà la tua immagine.",
     "style": {
       "bottts": "Robot",
       "thumbs": "Pollici",
@@ -769,6 +771,10 @@
   "sequencing": {
     "correctOrder": "Ordine corretto",
     "yourOrder": "Il tuo ordine",
+    "tapHint": "Tocca le carte nell'ordine giusto.",
+    "itemBank": "Carte",
+    "removeItem": "Rimuovi {{label}}",
+    "addItem": "Aggiungi {{label}}",
     "submit": "Inviare"
   },
   "fillBlank": {

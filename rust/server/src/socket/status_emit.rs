@@ -29,7 +29,7 @@ use razzoozle_protocol::experience::{
     GameResultPlayerProjection, TerminalViewKind,
 };
 use razzoozle_protocol::game::{EndScreen, ExperienceMode};
-use razzoozle_protocol::status::{FinishedData, GameStatus};
+use razzoozle_protocol::status::{FinishedData, GameStatus, Status};
 use socketioxide::{extract::SocketRef, SocketIo};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -501,7 +501,10 @@ fn status_must_exclude_display_room(experience_mode: Option<ExperienceMode>) -> 
     experience_mode.is_some_and(|m| m != ExperienceMode::Classic)
 }
 
-fn project_classic_round_status(game: &Game, status: &GameStatus) -> Option<serde_json::Value> {
+fn project_classic_round_status(
+    game: &Game,
+    status: &GameStatus,
+) -> Option<(Status, serde_json::Value)> {
     if active_experience_mode(game).is_some() {
         return None;
     }
@@ -515,7 +518,7 @@ fn project_classic_round_status(game: &Game, status: &GameStatus) -> Option<serd
             ) {
                 data.text_responses = None;
             }
-            Some(serde_json::json!({ "name": "SHOW_RESPONSES", "data": data }))
+            Some((Status::ShowResponses, serde_json::json!(data)))
         }
         GameStatus::ShowLeaderboard(data) => {
             // The renderer matches old and new rows by ID to animate rank changes.
@@ -541,16 +544,14 @@ fn project_classic_round_status(game: &Game, status: &GameStatus) -> Option<serd
                     })
                     .collect()
             };
-            Some(serde_json::json!({
-                "name": "SHOW_LEADERBOARD",
-                "data": {
-                    "oldLeaderboard": rows(&data.old_leaderboard),
-                    "leaderboard": rows(&data.leaderboard),
-                    "teamStandings": data.team_standings,
-                    "autoAdvanceMs": data.auto_advance_ms,
-                    "roundRecap": data.round_recap,
-                },
-            }))
+            let projection = serde_json::json!({
+                "oldLeaderboard": rows(&data.old_leaderboard),
+                "leaderboard": rows(&data.leaderboard),
+                "teamStandings": data.team_standings,
+                "autoAdvanceMs": data.auto_advance_ms,
+                "roundRecap": data.round_recap,
+            });
+            Some((Status::ShowLeaderboard, projection))
         }
         _ => None,
     }
@@ -558,16 +559,19 @@ fn project_classic_round_status(game: &Game, status: &GameStatus) -> Option<serd
 
 fn emit_classic_display_status(
     io: &SocketIo,
+    game: &mut Game,
     game_id: &str,
     manager_socket: Option<&SocketRef>,
-    status: &serde_json::Value,
+    status: (Status, serde_json::Value),
 ) {
+    let wire = serde_json::json!({ "name": status.0, "data": status.1 });
+    game.last_display_status = Some(status);
     let display_room = format!("display:{game_id}");
     let displays = match manager_socket {
         Some(manager) => manager.to(display_room),
         None => io.to(display_room),
     };
-    displays.emit(constants::game::STATUS, status).ok();
+    displays.emit(constants::game::STATUS, &wire).ok();
 }
 
 /// Room-wide STATUS: record as manager's last status, then emit to the game room.
@@ -612,8 +616,14 @@ pub fn broadcast_status(
         if let Some(manager_socket) = &manager_socket {
             manager_socket.emit(constants::game::STATUS, status).ok();
         }
-        if let Some(display_status) = &display_status {
-            emit_classic_display_status(io, game_id, manager_socket.as_ref(), display_status);
+        if let Some(display_status) = display_status {
+            emit_classic_display_status(
+                io,
+                &mut game,
+                game_id,
+                manager_socket.as_ref(),
+                display_status,
+            );
         }
     } else {
         game.last_display_status = game.last_manager_status.clone();
@@ -915,7 +925,13 @@ pub fn send_status_to_manager(
     }
 
     if let Some(display_status) = project_classic_round_status(&game, status) {
-        emit_classic_display_status(io, game_id, manager_socket.as_ref(), &display_status);
+        emit_classic_display_status(
+            io,
+            &mut game,
+            game_id,
+            manager_socket.as_ref(),
+            display_status,
+        );
     }
 
     if let Some(transition) = transition {
@@ -1301,6 +1317,7 @@ pub(crate) mod tests {
         ] {
             game_ref.lock().unwrap().selected_modes.experience_mode = mode;
             send_status_to_manager(&io, &game_ref, game_id, &reveal);
+            let (reveal_name, reveal_data) = game_ref.lock().unwrap().display_join_status();
             send_status_to_manager(&io, &game_ref, game_id, &leaderboard);
             broadcast_status(&io, &game_ref, game_id, &leaderboard);
 
@@ -1329,6 +1346,10 @@ pub(crate) mod tests {
                     assert_eq!(statuses[0]["name"], "SHOW_RESPONSES");
                     assert_eq!(statuses[0]["data"]["acceptedAnswers"][0], "public solution");
                     assert!(statuses[0]["data"].get("textResponses").is_none());
+                    assert_eq!(
+                        statuses[0],
+                        serde_json::json!({ "name": reveal_name, "data": reveal_data })
+                    );
                     assert_eq!(statuses[1], statuses[2]);
                     assert_eq!(statuses[1]["name"], "SHOW_LEADERBOARD");
                     let data = &statuses[1]["data"];
