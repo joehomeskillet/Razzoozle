@@ -191,17 +191,16 @@ CREATE INDEX IF NOT EXISTS idx_class_memberships_user_id ON class_memberships(us
 CREATE INDEX IF NOT EXISTS idx_class_memberships_role ON class_memberships(role);
 
 -- ────────────────────────────────────────────────────────────────────────────
--- 11. Backfill class_memberships from existing class students
+-- 11. Student class memberships (retained in class_students)
 -- ────────────────────────────────────────────────────────────────────────────
--- Map each (class_id, student_id) pair to a 'student' role membership.
--- Filter out students with NULL class_id (leftover orphans from 014_class_students_junction).
--- Idempotent: ON CONFLICT DO NOTHING ensures safe re-application.
-
-INSERT INTO class_memberships (class_id, user_id, role, created_at)
-SELECT DISTINCT s.class_id, s.id, 'student', now()
-FROM students s
-WHERE s.class_id IS NOT NULL
-ON CONFLICT (class_id, user_id) DO NOTHING;
+-- Students are NOT rows in `users` — `students.id` and `users.id` are separate
+-- ID sequences, and student-to-class memberships already live in `class_students`
+-- (014_class_students_junction.sql). Do NOT backfill `students.id` into
+-- `class_memberships.user_id` (which references `users(id)`): doing so fails
+-- with a FK violation for student IDs without a matching user row and collides
+-- with unrelated user accounts when IDs happen to overlap.
+-- `class_memberships` is therefore populated only with genuine `users.id`
+-- principals (e.g. class owners in step 12, and future user-backed accounts).
 
 -- ────────────────────────────────────────────────────────────────────────────
 -- 12. Backfill class_memberships for class owners (teacher role)
