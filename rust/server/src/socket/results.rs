@@ -97,6 +97,10 @@ fn register_get(socket: &SocketRef, ctx: HandlerCtx) {
 
                 if let Some(result) = db::get_result_by_id(&ctx.db_pool, &id, me).await {
                     socket.emit(constants::results::DATA, &result).ok();
+                } else {
+                    socket
+                        .emit(constants::manager::ERROR_MESSAGE, "errors:results.notFound")
+                        .ok();
                 }
             });
         }

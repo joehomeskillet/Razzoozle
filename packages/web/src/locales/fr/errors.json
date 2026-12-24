@@ -38,6 +38,7 @@
   },
   "manager": {
     "failedToReadConfig": "Impossible de lire la configuration",
+    "gameConfigAdminRequired": "Seuls les administrateurs peuvent modifier les paramètres globaux du jeu.",
     "invalidPassword": "Mot de passe invalide",
     "passwordNotConfigured": "Mot de passe manager non configuré",
     "simModeDisabled": "Le mode simulation n'est pas activé sur le serveur",

@@ -43,6 +43,7 @@
   },
   "manager": {
     "failedToReadConfig": "读取游戏配置失败",
+    "gameConfigAdminRequired": "只有管理员可以更改全局游戏设置。",
     "invalidPassword": "密码无效",
     "passwordNotConfigured": "尚未配置主持人密码",
     "simModeDisabled": "服务器未启用模拟模式",
