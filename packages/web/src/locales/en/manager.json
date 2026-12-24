@@ -24,7 +24,8 @@
       "revealAnswer": "Reveal answer",
       "subtractTime": "Subtract 10 seconds",
       "addTime": "Add 10 seconds"
-    }
+    },
+    "actionFooter": "Page actions"
   },
   "kickPlayer": {
     "aria": "Remove {{name}} from the game",
@@ -1191,5 +1192,8 @@
     "custom": "Custom"
   },
   "showLeaderboard": "Overall standings",
-  "backToFinale": "Back"
+  "backToFinale": "Back",
+  "actionFooter": {
+    "options": "Options"
+  }
 }

@@ -21,7 +21,8 @@
       "revealAnswer": "Lösung anzeigen",
       "subtractTime": "10 Sekunden abziehen",
       "addTime": "10 Sekunden hinzufügen"
-    }
+    },
+    "actionFooter": "Seitenaktionen"
   },
   "configurationsTitle": "Konfigurationen",
   "kickPlayer": {
@@ -1191,5 +1192,8 @@
     "custom": "Benutzerdefiniert"
   },
   "showLeaderboard": "Gesamtrangliste",
-  "backToFinale": "Zurück"
+  "backToFinale": "Zurück",
+  "actionFooter": {
+    "options": "Optionen"
+  }
 }
