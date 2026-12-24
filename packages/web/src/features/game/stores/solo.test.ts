@@ -5,18 +5,33 @@
 // lands unlinked to its assignment. Stub the global fetch (vi.stubGlobal) per
 // case, same pattern as features/theme/apply.test.ts.
 
+import type { SoloQuestion } from "@razzoozle/common/types/game"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useSoloStore } from "./solo"
 
+function makeQuestion(text: string): SoloQuestion {
+  return {
+    question: text,
+    type: "choice",
+    answers: ["A", "B"],
+    time: 20,
+    cooldown: 3,
+  }
+}
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
-  useSoloStore.setState({
-    assignmentId: undefined,
-    playerName: "",
-    totalPoints: 0,
-    answers: [],
-    submitError: null,
-  })
+  useSoloStore.getState().reset()
 })
 
 describe("useSoloStore.finishGame", () => {
@@ -121,5 +136,224 @@ describe("useSoloStore.finishGame", () => {
     await useSoloStore.getState().finishGame("quizz-1")
 
     expect(useSoloStore.getState().submitError).toEqual({ kind: "network" })
+  })
+
+  it("ignores concurrent duplicate finishGame calls and allows retry after failure", async () => {
+    const first = createDeferred<Response>()
+    const fetchMock = vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          leaderboard: [{ playerName: "Alex", score: 100, answeredAt: "2026-01-01T00:00:00Z" }],
+        }),
+      })
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({
+      quizzId: "quizz-1",
+      playerName: "Alex",
+      totalPoints: 100,
+      answers: [],
+    })
+
+    const p1 = useSoloStore.getState().finishGame("quizz-1")
+    const p2 = useSoloStore.getState().finishGame("quizz-1")
+
+    // Second call while first is in-flight is ignored.
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(useSoloStore.getState().isSubmittingScore).toBe(true)
+
+    first.reject(new Error("offline"))
+    await Promise.all([p1, p2])
+
+    expect(useSoloStore.getState().isSubmittingScore).toBe(false)
+    expect(useSoloStore.getState().submitError).toEqual({ kind: "network" })
+
+    // Retry after failure succeeds and clears submitError.
+    await useSoloStore.getState().finishGame("quizz-1")
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(useSoloStore.getState().submitError).toBeNull()
+    expect(useSoloStore.getState().leaderboard).toHaveLength(1)
+  })
+
+  it("discards a late finishGame response after switching to another quiz", async () => {
+    const deferred = createDeferred<Response>()
+    const fetchMock = vi.fn().mockReturnValueOnce(deferred.promise)
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({
+      quizzId: "quiz-a",
+      playerName: "Alex",
+      totalPoints: 500,
+      answers: [],
+    })
+
+    const pendingFinish = useSoloStore.getState().finishGame("quiz-a")
+
+    // Switch to quiz B before A's score POST settles.
+    useSoloStore.getState().reset()
+    useSoloStore.setState({ quizzId: "quiz-b", phase: "name" })
+
+    deferred.resolve({
+      ok: true,
+      json: async () => ({
+        leaderboard: [{ playerName: "Alex", score: 500, answeredAt: "2026-01-01T00:00:00Z" }],
+      }),
+    } as unknown as Response)
+    await pendingFinish
+
+    expect(useSoloStore.getState().quizzId).toBe("quiz-b")
+    expect(useSoloStore.getState().leaderboard).toEqual([])
+    expect(useSoloStore.getState().submitError).toBeNull()
+  })
+})
+
+describe("useSoloStore.loadQuiz stale-response guards", () => {
+  it("does not let a late loadQuiz(A) response overwrite newer quiz B", async () => {
+    const deferredA = createDeferred<Response>()
+    const fetchMock = vi
+      .fn()
+      .mockReturnValueOnce(deferredA.promise)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          subject: "Subject B",
+          questions: [makeQuestion("Question B")],
+        }),
+      })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const loadA = useSoloStore.getState().loadQuiz("quiz-a")
+    const loadB = useSoloStore.getState().loadQuiz("quiz-b")
+    await loadB
+
+    expect(useSoloStore.getState().quizzId).toBe("quiz-b")
+    expect(useSoloStore.getState().subject).toBe("Subject B")
+    expect(useSoloStore.getState().questions[0]?.question).toBe("Question B")
+    expect(useSoloStore.getState().phase).toBe("name")
+
+    // Now A resolves late — must be ignored completely.
+    deferredA.resolve({
+      ok: true,
+      json: async () => ({
+        subject: "Subject A",
+        questions: [makeQuestion("Question A")],
+      }),
+    } as unknown as Response)
+    await loadA
+
+    expect(useSoloStore.getState().quizzId).toBe("quiz-b")
+    expect(useSoloStore.getState().subject).toBe("Subject B")
+    expect(useSoloStore.getState().questions[0]?.question).toBe("Question B")
+    expect(useSoloStore.getState().phase).toBe("name")
+  })
+
+  it("does not let a late loadQuiz(A) failure overwrite newer quiz B with an error", async () => {
+    const deferredA = createDeferred<Response>()
+    const fetchMock = vi
+      .fn()
+      .mockReturnValueOnce(deferredA.promise)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          subject: "Subject B",
+          questions: [makeQuestion("Question B")],
+        }),
+      })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const loadA = useSoloStore.getState().loadQuiz("quiz-a")
+    await useSoloStore.getState().loadQuiz("quiz-b")
+
+    deferredA.reject(new Error("late failure"))
+    await loadA
+
+    expect(useSoloStore.getState().quizzId).toBe("quiz-b")
+    expect(useSoloStore.getState().phase).toBe("name")
+    expect(useSoloStore.getState().error).toBeNull()
+  })
+
+  it("ignores loadQuiz rejection when aborted via AbortController", async () => {
+    const deferred = createDeferred<Response>()
+    const fetchMock = vi.fn().mockReturnValueOnce(deferred.promise)
+    vi.stubGlobal("fetch", fetchMock)
+
+    const controller = new AbortController()
+    const loadPromise = useSoloStore.getState().loadQuiz("quiz-a", controller.signal)
+    controller.abort()
+    deferred.reject(new DOMException("Aborted", "AbortError"))
+    await loadPromise
+
+    expect(useSoloStore.getState().error).toBeNull()
+  })
+})
+
+describe("useSoloStore.submitAnswer late-response and duplicate guards", () => {
+  it("ignores a late submitAnswer(A) response after switching to quiz B", async () => {
+    const deferredAnswer = createDeferred<Response>()
+    const fetchMock = vi.fn().mockReturnValueOnce(deferredAnswer.promise)
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({
+      quizzId: "quiz-a",
+      phase: "answering",
+      currentIndex: 0,
+      questions: [makeQuestion("Q1")],
+      answers: [],
+      totalPoints: 0,
+    })
+
+    const submitPromise = useSoloStore
+      .getState()
+      .submitAnswer("quiz-a", { answerId: 0 })
+
+    // Switch to quiz B before check-answer resolves.
+    useSoloStore.getState().reset()
+    useSoloStore.setState({
+      quizzId: "quiz-b",
+      phase: "name",
+      questions: [makeQuestion("QB1")],
+    })
+
+    deferredAnswer.resolve({
+      ok: true,
+      json: async () => ({ correct: true, points: 900 }),
+    } as unknown as Response)
+    await submitPromise
+
+    expect(useSoloStore.getState().quizzId).toBe("quiz-b")
+    expect(useSoloStore.getState().phase).toBe("name")
+    expect(useSoloStore.getState().totalPoints).toBe(0)
+    expect(useSoloStore.getState().answers).toEqual([])
+  })
+
+  it("prevents duplicate check-answer requests for the same question", async () => {
+    const deferred = createDeferred<Response>()
+    const fetchMock = vi.fn().mockReturnValueOnce(deferred.promise)
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({
+      quizzId: "quiz-a",
+      phase: "answering",
+      currentIndex: 0,
+      questions: [makeQuestion("Q1")],
+      answers: [],
+    })
+
+    const p1 = useSoloStore.getState().submitAnswer("quiz-a", { answerId: 0 })
+    const p2 = useSoloStore.getState().submitAnswer("quiz-a", { answerId: 1 })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    deferred.resolve({
+      ok: true,
+      json: async () => ({ correct: true, points: 500 }),
+    } as unknown as Response)
+    await Promise.all([p1, p2])
+
+    expect(useSoloStore.getState().answers).toHaveLength(1)
+    expect(useSoloStore.getState().totalPoints).toBe(500)
   })
 })

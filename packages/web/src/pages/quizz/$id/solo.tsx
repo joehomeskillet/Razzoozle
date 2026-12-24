@@ -15,12 +15,17 @@
 import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
 import SoloRewardToast from "@razzoozle/web/features/game/components/SoloRewardToast"
 import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
-import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
+import {
+  type SoloPhase,
+  type SubmitError,
+  useSoloStore,
+} from "@razzoozle/web/features/game/stores/solo"
 import Question from "@razzoozle/web/features/game/components/states/Question"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
+import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
 import NameScreen from "@razzoozle/web/features/game/components/solo/SoloNameScreen"
@@ -30,6 +35,72 @@ import {
   SoloAutoAdvance,
   SoloResultAutoAdvance,
 } from "@razzoozle/web/features/game/components/solo/SoloAutoAdvance"
+
+// ---------------------------------------------------------------------------
+// Pure guards & error mapping (exported for direct unit testing)
+// ---------------------------------------------------------------------------
+
+/**
+ * Decides whether entering the finished phase should automatically POST the
+ * solo score for the current route quiz `routeId`. Couples submission to both
+ * the matching store `quizzId` and the per-run trigger ref.
+ */
+export function shouldAutoSubmitSoloScore(params: {
+  phase: SoloPhase
+  quizzId: string | null
+  routeId: string
+  alreadyTriggered: boolean
+}): boolean {
+  return (
+    params.phase === "finished" &&
+    params.quizzId === params.routeId &&
+    !params.alreadyTriggered
+  )
+}
+
+export interface SoloSubmitErrorContent {
+  titleKey: string
+  messageKey: string
+  canRetry: boolean
+}
+
+/**
+ * Maps a score-POST failure to localized error copy and whether a manual
+ * retry should be offered.
+ */
+export function getSoloSubmitErrorContent(
+  submitError: SubmitError,
+): SoloSubmitErrorContent {
+  if (submitError.kind === "network") {
+    return {
+      titleKey: "errors:game.submitNetworkTitle",
+      messageKey: "errors:game.submitNetworkMessage",
+      canRetry: true,
+    }
+  }
+
+  if (submitError.reason === "deadline") {
+    return {
+      titleKey: "errors:game.submitRejectedTitle",
+      messageKey: "errors:game.submitDeadlinePassed",
+      canRetry: false,
+    }
+  }
+
+  if (submitError.reason === "attemptLimit") {
+    return {
+      titleKey: "errors:game.submitRejectedTitle",
+      messageKey: "errors:game.submitAttemptLimitReached",
+      canRetry: false,
+    }
+  }
+
+  return {
+    titleKey: "errors:game.submitRejectedTitle",
+    messageKey: "errors:game.submitRejectedOther",
+    canRetry: true,
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Main page component
@@ -42,6 +113,7 @@ const SoloPlayPage = () => {
   const { updatePoints } = usePlayerStore()
 
   const {
+    quizzId,
     phase,
     questions,
     currentIndex,
@@ -53,6 +125,8 @@ const SoloPlayPage = () => {
     lastAchievements,
     answers,
     error,
+    submitError,
+    isSubmittingScore,
     loadQuiz,
     setPlayerName,
     startGame,
@@ -63,26 +137,42 @@ const SoloPlayPage = () => {
     reset,
   } = useSoloStore()
 
-  // Track if finishGame has been called to avoid double-submit.
+  // Track if finishGame has been called for the current quiz run to avoid
+  // double-submit. Reset whenever the route quiz id changes or on replay.
   const finishedRef = useRef(false)
+  const loadAbortRef = useRef<AbortController | null>(null)
 
   // Load quiz on mount / when id changes.
   useEffect(() => {
-    void loadQuiz(id)
+    loadAbortRef.current?.abort()
+    const controller = new AbortController()
+    loadAbortRef.current = controller
+    finishedRef.current = false
+    void loadQuiz(id, controller.signal)
     return () => {
+      controller.abort()
+      if (loadAbortRef.current === controller) {
+        loadAbortRef.current = null
+      }
       reset()
     }
     // oxlint-disable-next-line
   }, [id])
 
-  // When phase transitions to "finished", POST the score once.
+  // When phase transitions to "finished" for the current quiz id, POST the score once.
   useEffect(() => {
-    if (phase === "finished" && !finishedRef.current) {
+    if (
+      shouldAutoSubmitSoloScore({
+        phase,
+        quizzId,
+        routeId: id,
+        alreadyTriggered: finishedRef.current,
+      })
+    ) {
       finishedRef.current = true
       void finishGame(id)
     }
-    // oxlint-disable-next-line
-  }, [phase])
+  }, [phase, id, quizzId, finishGame])
 
   // Keep the player store's point counter in sync for the bottom bar reference.
   useEffect(() => {
@@ -130,18 +220,56 @@ const SoloPlayPage = () => {
 
   // ---- Finished ----
   if (phase === "finished") {
+    const submitErrorContent = submitError
+      ? getSoloSubmitErrorContent(submitError)
+      : null
+
     return (
-      <FinishedScreen
-        subject={subject}
-        totalPoints={totalPoints}
-        leaderboard={leaderboard}
-        playerName={playerName}
-        answers={answers}
-        onReplay={() => {
-          finishedRef.current = false
-          void loadQuiz(id)
-        }}
-      />
+      <div className="flex min-h-dvh flex-col bg-field-cream">
+        {submitErrorContent && (
+          <div className="w-full px-4 pt-6">
+            <div
+              role="alert"
+              data-testid="solo-score-submit-error"
+              className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-2xl border border-state-wrong bg-status-offline-bg px-4 py-3 text-status-offline-text shadow-sm sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="text-left">
+                <p className="font-bold">{t(submitErrorContent.titleKey)}</p>
+                <p className="text-sm">{t(submitErrorContent.messageKey)}</p>
+              </div>
+              {submitErrorContent.canRetry && (
+                <Button
+                  data-testid="solo-score-retry"
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  disabled={isSubmittingScore}
+                  onClick={() => {
+                    void finishGame(id)
+                  }}
+                >
+                  {t("errors:game.submitRetry")}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+        <FinishedScreen
+          subject={subject}
+          totalPoints={totalPoints}
+          leaderboard={leaderboard}
+          playerName={playerName}
+          answers={answers}
+          onReplay={() => {
+            loadAbortRef.current?.abort()
+            const controller = new AbortController()
+            loadAbortRef.current = controller
+            finishedRef.current = false
+            reset()
+            void loadQuiz(id, controller.signal)
+          }}
+        />
+      </div>
     )
   }
 
@@ -198,7 +326,7 @@ const SoloPlayPage = () => {
 
         {(phase === "answering" || phase === "result") && (
           <SoloAnswers
-            key={currentIndex}
+            key={`${id}-${currentIndex}`}
             quizzId={id}
             question={currentQuestion}
           />
