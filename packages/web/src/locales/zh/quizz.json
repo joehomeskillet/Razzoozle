@@ -15,7 +15,8 @@
       "questionDisplayHint": "答案出现前的时间（{{min}}–{{max}} 秒）。",
       "timings": "时间设置",
       "rangeMin": "至少 {{min}} 秒。",
-      "rangeMax": "最多 {{max}} 秒。"
+      "rangeMax": "最多 {{max}} 秒。",
+      "wholeSeconds": "请输入整数秒。"
     },
     "deleteQuestion": "删除题目",
     "deleteQuestionConfirm": "确定要删除这道题目吗？",

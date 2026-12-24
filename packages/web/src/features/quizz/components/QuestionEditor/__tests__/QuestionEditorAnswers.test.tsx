@@ -1,5 +1,6 @@
 import type { Question } from "@razzoozle/common/types/game"
-import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { QuizzEditorProvider, useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import errorsDe from "@razzoozle/web/locales/de/errors.json"
 import quizzDe from "@razzoozle/web/locales/de/quizz.json"
 import { createInstance } from "i18next"
 import { act, type ReactElement } from "react"
@@ -22,6 +23,7 @@ function createTestDom() {
     const children: any[] = []
     const attrs = new Map<string, string>()
     const listeners = new Map<string, ListenerEntry[]>()
+    let ownText = ""
 
     const node: any = {
       nodeType,
@@ -50,7 +52,19 @@ function createTestDom() {
         return idx > 0 ? siblings[idx - 1] : null
       },
       className: "",
-      textContent: "",
+      get textContent(): string {
+        return children.length ? children.map((child) => child.textContent).join("") : ownText
+      },
+      set textContent(value: string) {
+        ownText = value
+        children.splice(0)
+      },
+      get firstElementChild() {
+        return children.find((child) => child.nodeType === 1)
+      },
+      get childElementCount() {
+        return children.filter((child) => child.nodeType === 1).length
+      },
       value: "",
       checked: false,
       disabled: false,
@@ -208,6 +222,7 @@ function createTestDom() {
     if (selector === "label") return el.tagName === "LABEL"
     if (selector === "p") return el.tagName === "P"
     if (selector === "select") return el.tagName === "SELECT"
+    if (selector === "span") return el.tagName === "SPAN"
     if (selector.startsWith("[") && selector.endsWith("]")) {
       const inner = selector.slice(1, -1)
       const [attr, val] = inner.split("=")
@@ -296,8 +311,8 @@ const createI18n = async () => {
   await i18n.init({
     lng: "de",
     fallbackLng: "de",
-    ns: ["quizz"],
-    resources: { de: { quizz: quizzDe } },
+    ns: ["quizz", "errors"],
+    resources: { de: { quizz: quizzDe, errors: errorsDe } },
   })
   return i18n
 }
@@ -455,6 +470,31 @@ describe("QuestionEditorAnswers", () => {
     expect(container.querySelectorAll('[role="status"]')).toHaveLength(0)
   })
 
+  it("can repair a legacy boolean with an extra answer selected", async () => {
+    await mountEditor(
+      {
+        type: "boolean",
+        question: "Erde ist rund?",
+        answers: ["Wahr", "Falsch", "Vielleicht"],
+        solutions: [1, 2],
+        cooldown: 5,
+        time: 20,
+      },
+      <QuestionEditorAnswers />,
+    )
+
+    const remove = container.querySelectorAll(`[aria-label="${quizzDe.removeAnswerCountLabel}"]`)[0]
+    const toggles = container.querySelectorAll("[aria-pressed]")
+    expect(toggles[2].disabled).toBe(true)
+    expect(remove.disabled).toBe(false)
+    act(() => remove.click())
+    expect(container.querySelectorAll("input").map((input: HTMLInputElement) => input.value))
+      .toEqual(["Wahr", "Falsch"])
+    expect(container.querySelectorAll("[aria-pressed]").map((button: HTMLButtonElement) =>
+      button.getAttribute("aria-pressed"))).toEqual(["false", "true"])
+    expect(remove.disabled).toBe(true)
+  })
+
   it("hides solution toggles for all unscored types and uses domain-specific labels", async () => {
     for (const type of ["poll", "word-cloud", "brainstorm", "micro-lesson"] as const) {
       const html = await renderSsr(
@@ -514,7 +554,12 @@ describe("QuestionEditorAnswers", () => {
     expect(mlHtml).toContain("Lektionstext")
   })
 
-  it("allows reducing micro-lesson to 1 line", async () => {
+  it("serializes a micro-lesson with exactly one non-empty answer after removal", async () => {
+    const capture = vi.fn()
+    function ReadSnapshot() {
+      const { createSnapshot } = useQuizzEditor()
+      return <button onClick={() => capture(JSON.parse(createSnapshot()).questions[0])}>Snapshot</button>
+    }
     await mountEditor(
       {
         type: "micro-lesson",
@@ -524,7 +569,7 @@ describe("QuestionEditorAnswers", () => {
         cooldown: 5,
         time: 20,
       },
-      <QuestionEditorAnswers />,
+      <><QuestionEditorAnswers /><ReadSnapshot /></>,
     )
 
     const removeBtn = container.querySelectorAll(
@@ -538,6 +583,12 @@ describe("QuestionEditorAnswers", () => {
 
     expect(container.querySelectorAll("input")).toHaveLength(1)
     expect(removeBtn.disabled).toBe(true)
+    act(() => container.querySelectorAll("button").at(-1).click())
+    expect(capture).toHaveBeenCalledWith(expect.objectContaining({
+      type: "micro-lesson",
+      answers: ["Erster Absatz"],
+      solutions: [],
+    }))
   })
 
   it("uses ink text, hairline border, 44px buttons, and avoids duplicating plain answer text", async () => {
@@ -557,14 +608,9 @@ describe("QuestionEditorAnswers", () => {
     expect(plainHtml).not.toContain("text-white")
     expect(plainHtml).toContain("border-[var(--border-hairline)]")
     expect(plainHtml).toContain("size-11")
-    expect(plainHtml).toContain("focus-within:outline-2")
+    expect(plainHtml).toContain("focus-visible:outline-2")
     expect(plainHtml).toContain("<svg")
 
-    // Plain text appears only in input value attribute (not duplicated as Markdown preview)
-    const plainMatches = plainHtml.match(/Einfacher Text/g) ?? []
-    expect(plainMatches).toHaveLength(1)
-
-    // Markdown text renders a preview alongside input
     expect(plainHtml).toContain("<strong>Fetter Text</strong>")
   })
 
@@ -606,33 +652,27 @@ describe("QuestionEditorAnswers", () => {
     expect(confidenceHtml).toBe("")
   })
 
-  it("does not duplicate plain text with # or brackets like #1 or C# in answer or title", async () => {
-    const answerHtml = await renderSsr(
+  it("hides plain rendered answers and titles while keeping formatted previews visible", async () => {
+    await mountEditor(
       {
         type: "choice",
-        question: "Frage #1",
-        answers: ["C#", "[A]"],
+        question: "Titel__Teil",
+        answers: ["foo__bar", "**Fetter Text**", "C# und [A]"],
         solutions: [0],
         cooldown: 5,
         time: 20,
       },
-      <QuestionEditorAnswers />,
+      <><QuestionEditorTitle /><QuestionEditorAnswers /></>,
     )
-    expect(answerHtml.match(/C#/g) ?? []).toHaveLength(1)
-    expect(answerHtml.match(/\[A\]/g) ?? []).toHaveLength(1)
-
-    const titleHtml = await renderSsr(
-      {
-        type: "choice",
-        question: "Frage #1",
-        answers: ["A", "B"],
-        solutions: [0],
-        cooldown: 5,
-        time: 20,
-      },
-      <QuestionEditorTitle />,
-    )
-    expect(titleHtml.match(/Frage #1/g) ?? []).toHaveLength(1)
+    const previews = container.querySelectorAll("span")
+      .filter((span: HTMLElement) => ["Titel__Teil", "foo__bar", "Fetter Text", "C# und [A]"].includes(span.textContent ?? ""))
+    expect(previews.map((span: HTMLElement) => [span.textContent, (span.parentNode as HTMLElement).hidden]))
+      .toEqual([
+        ["Titel__Teil", true],
+        ["foo__bar", true],
+        ["Fetter Text", false],
+        ["C# und [A]", true],
+      ])
   })
 })
 

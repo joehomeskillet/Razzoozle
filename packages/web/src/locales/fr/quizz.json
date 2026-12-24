@@ -15,7 +15,8 @@
       "questionDisplayHint": "Délai avant l'apparition des réponses ({{min}}–{{max}} s).",
       "timings": "Durées",
       "rangeMin": "Au moins {{min}} secondes.",
-      "rangeMax": "Au plus {{max}} secondes."
+      "rangeMax": "Au plus {{max}} secondes.",
+      "wholeSeconds": "Saisissez un nombre entier de secondes."
     },
     "deleteQuestion": "Supprimer la question",
     "deleteQuestionConfirm": "Êtes-vous sûr de vouloir supprimer cette question ?",

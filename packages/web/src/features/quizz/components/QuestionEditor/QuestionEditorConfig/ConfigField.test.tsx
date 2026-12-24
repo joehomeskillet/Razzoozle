@@ -306,7 +306,10 @@ describe("ConfigField + ConfigNumberInput + ConfigSection", () => {
     expect(h3Match?.[1]).toBe(sectionMatch?.[1])
   })
 
-  it("sets aria-invalid and appends validation error id to aria-describedby on out-of-range input", async () => {
+  it.each([
+    ["1", "Mindestens 3 Sekunden."],
+    ["5.5", quizzDe.question.config.wholeSeconds],
+  ])("describes invalid input %s without committing it", async (raw, message) => {
     const i18n = await createI18n()
     const onChange = vi.fn()
     act(() => {
@@ -326,21 +329,22 @@ describe("ConfigField + ConfigNumberInput + ConfigSection", () => {
     expect(initialDescribedBy).toBeTruthy()
     expect(input.getAttribute("aria-invalid")).toBeNull()
 
-    // Enter out-of-range value (1 < min 3) via prototype setter so React's value tracker detects the change
+    // Use the prototype setter so React's value tracker detects the change.
     act(() => {
       input.focus()
       Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set?.call(
         input,
-        "1",
+        raw,
       )
       input.dispatchEvent({ type: "input", bubbles: true })
       input.dispatchEvent({ type: "change", bubbles: true })
-      input.dispatchEvent({ type: "keyup", key: "1", bubbles: true })
+      input.dispatchEvent({ type: "keyup", bubbles: true })
     })
 
     expect(input.getAttribute("aria-invalid")).toBe("true")
     const alerts = container.querySelectorAll('[role="alert"]')
     expect(alerts).toHaveLength(1)
+    expect(alerts[0].textContent).toBe(message)
     const alertId = alerts[0].getAttribute("id")
     const errorDescribedBy = input.getAttribute("aria-describedby").split(" ")
     expect(errorDescribedBy).toContain(initialDescribedBy)

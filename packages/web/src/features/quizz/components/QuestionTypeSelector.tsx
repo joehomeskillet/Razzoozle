@@ -33,24 +33,19 @@ export interface QuestionTypeSelectorProps {
 
 const POPOVER_GAP = 8
 const POPOVER_VIEWPORT_PAD = 8
-const OVERLAY_MIN_WIDTH = 240 // px: Mindestbreite damit Inhalte lesbar bleiben (ca. 20 chars @ 12px)
+const INITIAL_OVERLAY_STYLE: CSSProperties = { position: "fixed", visibility: "hidden" }
 
 /**
  * Calculate fixed position for the dropdown overlay, with flip-above logic.
- * Overlay-Breite wird an triggerRect.width gekoppelt (mit MIN_WIDTH- und Viewport-Constraint).
+ * The overlay fits the trigger column and stays within the viewport.
  */
 function positionDropdown(
   triggerRect: DOMRect,
   contentRect: { width: number; height: number },
 ): CSSProperties {
-  const maxViewportWidth = Math.max(
-    0,
-    window.innerWidth - POPOVER_VIEWPORT_PAD * 2,
-  )
-  const overlayWidth = Math.min(
-    Math.max(triggerRect.width, OVERLAY_MIN_WIDTH),
-    maxViewportWidth,
-  )
+  const viewportRight = window.innerWidth - POPOVER_VIEWPORT_PAD
+  const left = Math.min(viewportRight, Math.max(POPOVER_VIEWPORT_PAD, triggerRect.left))
+  const width = Math.max(0, Math.min(viewportRight, triggerRect.right) - left)
 
   const spaceBelow = window.innerHeight - triggerRect.bottom - POPOVER_GAP
   const placeAbove =
@@ -60,14 +55,10 @@ function positionDropdown(
     ? triggerRect.top - contentRect.height - POPOVER_GAP
     : triggerRect.bottom + POPOVER_GAP
 
-  let left = triggerRect.left
-  const maxLeft = window.innerWidth - overlayWidth - POPOVER_VIEWPORT_PAD
-  left = Math.max(POPOVER_VIEWPORT_PAD, Math.min(left, maxLeft))
-
   const maxTop = window.innerHeight - contentRect.height - POPOVER_VIEWPORT_PAD
   top = Math.max(POPOVER_VIEWPORT_PAD, Math.min(top, maxTop))
 
-  return { position: "fixed", top, left, zIndex: 50, width: overlayWidth }
+  return { position: "fixed", top, left, zIndex: 50, width }
 }
 
 function getListboxOptions(
@@ -109,13 +100,7 @@ export function QuestionTypeSelector({
     "selected",
   )
   const [isOpen, setIsOpen] = useState(false)
-  const [style, setStyle] = useState<CSSProperties>({
-    position: "fixed",
-    top: -9999,
-    left: -9999,
-    zIndex: 50,
-    visibility: "hidden",
-  })
+  const [style, setStyle] = useState(INITIAL_OVERLAY_STYLE)
 
   // Get the current type's metadata for the trigger display
   const currentTypeMeta = TYPE_META.find((t) => t.id === currentType)
@@ -153,11 +138,11 @@ export function QuestionTypeSelector({
     focusOption(targetOption)
   }
 
-  // Move focus into the listbox when it opens
-  useEffect(() => {
-    if (!isOpen) return
+  // Focus after the positioning render has made the options visible.
+  useLayoutEffect(() => {
+    if (!isOpen || style.visibility !== "visible") return
     focusTargetInOverlay(pendingFocusTargetRef.current)
-  }, [isOpen])
+  }, [isOpen, style.visibility])
 
   // Capture-phase Escape handler so closing the dropdown never closes an outer modal
   useEffect(() => {
@@ -206,6 +191,7 @@ export function QuestionTypeSelector({
     if (isOpen) {
       focusTargetInOverlay(mode)
     } else {
+      setStyle(INITIAL_OVERLAY_STYLE)
       setIsOpen(true)
     }
   }
@@ -348,17 +334,18 @@ export function QuestionTypeSelector({
           rowShellDensity.compact,
           "flex items-center justify-between gap-3",
           "transition-colors",
-          isOpen ? rowSelectedState : clsx(rowRestState, rowHoverState, rowFocusState),
+          rowFocusState,
+          isOpen ? rowSelectedState : clsx(rowRestState, rowHoverState),
         )}
       >
-        <div className="flex min-w-0 items-center gap-3">
+        <span className="flex min-w-0 items-center gap-3">
           {CurrentTypeIcon && (
             <CurrentTypeIcon className="size-4 shrink-0 text-[var(--ink-muted)]" />
           )}
           <span className="truncate text-sm font-medium text-[var(--ink)]">
             {currentTypeMeta && t(currentTypeMeta.labelKey)}
           </span>
-        </div>
+        </span>
         <ChevronDown
           className={clsx(
             "size-4 shrink-0 text-[var(--ink-muted)] transition-transform",
@@ -378,7 +365,7 @@ export function QuestionTypeSelector({
             data-testid="question-type-list"
             style={style}
             onKeyDown={handleOverlayKeyDown}
-            className="console-shell console-scroll max-h-96 overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--surface)] shadow-lg"
+            className="console-shell console-scroll max-h-96 overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--surface-4)] p-1 shadow-lg"
           >
             <QuestionTypeDropdownList
               currentType={currentType}
@@ -387,7 +374,7 @@ export function QuestionTypeSelector({
               klassenEnabled={klassenEnabled}
             />
           </div>,
-          document.body,
+          triggerRef.current?.closest('[role="dialog"], dialog') ?? document.body,
         )}
     </div>
   )

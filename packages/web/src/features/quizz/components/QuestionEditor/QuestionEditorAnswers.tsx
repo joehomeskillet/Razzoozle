@@ -9,6 +9,7 @@ import clsx from "clsx"
 import { Check, Minus, Plus } from "lucide-react"
 import { useId } from "react"
 import { useTranslation } from "react-i18next"
+import { syncMarkdownPreview } from "./QuestionEditorTitle"
 
 /** Non-color shape differentiator matching AnswerButton (design.md guardrail #3). */
 const AnswerShapeIcon = ({ index }: { index: number }) => {
@@ -30,28 +31,28 @@ const AnswerShapeIcon = ({ index }: { index: number }) => {
   )
 }
 
-const INLINE_MARKDOWN_RE =
-  /(\*\*|__|~~|`[^`]+`|\[[^\]]+\]\([^)]+\)|(?:^|[^\w*])\*[^\s*]|(?:^|[^\w_])_[^\s_])/
-
 const QuestionEditorAnswers = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
-  const { t } = useTranslation("quizz")
+  const { t } = useTranslation(["quizz", "errors"])
   const baseId = useId()
   const multiSelectHintId = `${baseId}-multiselect-hint`
 
   const questionType = currentQuestion.type
   const isConfidence = questionType === "confidence"
   const isMicroLesson = questionType === "micro-lesson"
+  const isBoolean = questionType === "boolean"
+  const storedAnswers = currentQuestion.answers ?? []
 
-  if (isConfidence || (!isMicroLesson && !currentQuestion.answers)) {
+  if (isConfidence || (!isMicroLesson && !isBoolean && !currentQuestion.answers)) {
     return null
   }
 
-  const answers = currentQuestion.answers ?? [""]
+  const answers = isBoolean && storedAnswers.length < 2
+    ? [storedAnswers[0] ?? "", ""]
+    : storedAnswers.length ? storedAnswers : [""]
   const solutions = currentQuestion.solutions ?? []
 
   const isUnscored = isUnscoredQuestionType(questionType)
-  const isBoolean = questionType === "boolean"
   const isSingleSolution = !questionType || questionType === "choice" || isBoolean
   const isMultiSelect = questionType === "multiple-select"
   const isWordCloud = questionType === "word-cloud"
@@ -116,19 +117,18 @@ const QuestionEditorAnswers = () => {
   }
 
   const removeAnswer = () => {
-    if (isBoolean || answers.length <= minAnswers) {
+    if (answers.length <= minAnswers) {
       return
     }
 
     const next = answers.slice(0, -1)
-    const maxIndex = next.length - 1
-    const nextSolution = solutions.filter((s) => s <= maxIndex)
+    const nextSolution = solutions.filter((s) => s >= 0 && s < next.length)
 
     updateQuestion(currentIndex, {
       answers: next,
       solutions: isUnscored
         ? []
-        : nextSolution.length > 0
+        : isBoolean || nextSolution.length > 0
           ? nextSolution
           : [0],
     })
@@ -166,7 +166,7 @@ const QuestionEditorAnswers = () => {
           <button
             type="button"
             onClick={removeAnswer}
-            disabled={isBoolean || answers.length <= minAnswers}
+            disabled={answers.length <= minAnswers}
             aria-label={removeCountAriaLabel}
             className="flex size-11 items-center justify-center rounded-lg bg-[var(--surface-4)] text-[var(--ink-medium)] transition-colors hover:bg-[var(--surface-5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -192,15 +192,12 @@ const QuestionEditorAnswers = () => {
             : ANSWERS_LABELS[i % ANSWERS_LABELS.length]
           const inputId = `${baseId}-answer-${i}`
           const inputLabel = getInputAriaLabel(label)
-          // Only show the rendered preview when the text actually contains
-          // inline markdown so plain text (incl. "C#" or "#1") isn't duplicated.
-          const hasMarkdown = INLINE_MARKDOWN_RE.test(answer)
 
           return (
             <div
               key={i}
               className={clsx(
-                "flex flex-wrap items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-4 py-4 shadow-[var(--shadow-flat)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-primary)]",
+                "flex flex-wrap items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-4 py-4 shadow-[var(--shadow-flat)]",
                 ANSWERS_COLORS[i % ANSWERS_COLORS.length],
               )}
             >
@@ -211,27 +208,37 @@ const QuestionEditorAnswers = () => {
                 <AnswerShapeIcon index={i} />
                 <span>{label}</span>
               </span>
-              <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
-                <label htmlFor={inputId} className="sr-only">
-                  {inputLabel}
-                </label>
-                <input
-                  id={inputId}
-                  className="min-h-11 w-full border-0 bg-transparent p-0 font-semibold text-answer-text placeholder:text-answer-text/80 outline-none focus:ring-0"
-                  placeholder={inputPlaceholder}
-                  value={answer}
-                  onChange={(e) => updateAnswer(i, e.target.value)}
-                />
+              <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <label htmlFor={inputId} className="sr-only">
+                    {inputLabel}
+                  </label>
+                  <input
+                    id={inputId}
+                    aria-label={inputLabel}
+                    className="peer min-h-11 min-w-11 w-full rounded-lg border-0 bg-transparent p-0 font-semibold text-answer-text placeholder:text-answer-text/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                    placeholder={inputPlaceholder}
+                    value={answer}
+                    onChange={(e) => updateAnswer(i, e.target.value)}
+                  />
+                  {/* Editor feedback owns the accessible description. */}
+                  {answer.trim() === "" && (
+                    <p aria-hidden="true" className="hidden text-sm font-medium text-answer-text peer-aria-invalid:block">
+                      {t("errors:quizz.answerEmpty")}
+                    </p>
+                  )}
+                </div>
                 {!isUnscored && (
                   <button
                     type="button"
                     onClick={() => toggleSolution(i)}
+                    disabled={isBoolean && i >= maxAnswers}
                     aria-pressed={isSelected}
                     aria-label={t("quizz:markAnswerCorrectLabel", { label })}
                     aria-describedby={
                       showMultiSelectHint ? multiSelectHintId : undefined
                     }
-                    className="flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                    className="flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-40"
                   >
                     <span
                       aria-hidden="true"
@@ -247,8 +254,12 @@ const QuestionEditorAnswers = () => {
                   </button>
                 )}
               </div>
-              {answer.trim() !== "" && hasMarkdown && (
-                <div className="basis-full text-sm text-answer-text/80">
+              {answer.trim() !== "" && (
+                <div
+                  hidden
+                  ref={(preview) => syncMarkdownPreview(preview, answer)}
+                  className="basis-full text-sm text-answer-text"
+                >
                   <Markdown>{answer}</Markdown>
                 </div>
               )}

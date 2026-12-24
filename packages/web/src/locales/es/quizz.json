@@ -15,7 +15,8 @@
       "questionDisplayHint": "Tiempo antes de que aparezcan las respuestas ({{min}}–{{max}} s).",
       "timings": "Tiempos",
       "rangeMin": "Al menos {{min}} segundos.",
-      "rangeMax": "Como máximo {{max}} segundos."
+      "rangeMax": "Como máximo {{max}} segundos.",
+      "wholeSeconds": "Introduce un número entero de segundos."
     },
     "deleteQuestion": "Eliminar pregunta",
     "deleteQuestionConfirm": "¿Estás seguro de que quieres eliminar esta pregunta?",

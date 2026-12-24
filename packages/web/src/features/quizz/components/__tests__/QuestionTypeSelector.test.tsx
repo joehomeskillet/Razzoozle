@@ -330,6 +330,8 @@ function createListboxTestDom() {
 
   const matchesSelector = (el: any, selector: string): boolean => {
     if (el.nodeType !== 1) return false
+    if (selector === '[role="dialog"]') return el.getAttribute("role") === "dialog"
+    if (selector === "dialog") return el.tagName === "DIALOG"
     if (selector === '[role="option"]:not([disabled])') {
       return el.getAttribute("role") === "option" && !el.disabled
     }
@@ -441,7 +443,18 @@ function createListboxTestDom() {
         if (target === node) return true
         return children.some((c) => c.contains?.(target))
       },
+      closest(selector: string) {
+        let current = node
+        while (current && current.nodeType === 1) {
+          if (selector.split(", ").some((part) => matchesSelector(current, part))) return current
+          current = current.parentNode
+        }
+        return null
+      },
       focus() {
+        for (let current = node; current; current = current.parentNode) {
+          if (current.style?.visibility === "hidden") return
+        }
         doc.activeElement = node
       },
       scrollIntoView() {},
@@ -608,6 +621,7 @@ describe("QuestionTypeSelector (Keyboard Listbox & Focus Restoration)", () => {
     vi.stubGlobal("window", win)
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     container = doc.createElement("div")
+    container.setAttribute("role", "dialog")
     doc.body.appendChild(container)
     root = createRoot(container)
   })
@@ -656,7 +670,7 @@ describe("QuestionTypeSelector (Keyboard Listbox & Focus Restoration)", () => {
       trigger.click()
     })
 
-    const list = doc.body.querySelectorAll('[data-testid="question-type-list"]')[0]
+    const list = container.querySelectorAll('[data-testid="question-type-list"]')[0]
     expect(list).toBeTruthy()
     const options = list.querySelectorAll('[role="option"]:not([disabled])')
     expect(options).toHaveLength(15)

@@ -36,7 +36,8 @@ const ConfigNumberInput = ({
   const hasValue = input !== "" && !isNaN(num)
   const belowMin = hasValue && min !== undefined && num < min
   const aboveMax = hasValue && max !== undefined && num > max
-  const isInvalid = belowMin || aboveMax
+  const notInteger = hasValue && !Number.isInteger(num)
+  const isInvalid = belowMin || aboveMax || notInteger
 
   const hint = belowMin
     ? t("quizz:question.config.rangeMin", {
@@ -48,23 +49,22 @@ const ConfigNumberInput = ({
           defaultValue: "Höchstens {{max}} Sekunden.",
           max,
         })
-      : null
+      : notInteger
+        ? t("quizz:question.config.wholeSeconds")
+        : null
 
   const describedBy =
     [field?.descriptionId, hint ? hintId : undefined, externalDescribedBy]
       .filter(Boolean)
       .join(" ") || undefined
 
-  // While typing we KEEP the raw value (even out of range) so the range hint
-  // stays visible instead of flashing for a single frame. Only in-range edits
-  // propagate live; the clamp happens on blur (handleBlur), which also re-syncs
-  // the input to the committed value.
+  // Keep the raw input visible while typing. Only valid seconds propagate.
   const handleChange = (raw: string) => {
     setInput(raw)
 
     const parsed = Number(raw)
 
-    if (raw === "" || isNaN(parsed)) {
+    if (raw === "" || !Number.isInteger(parsed)) {
       return
     }
 
@@ -85,7 +85,7 @@ const ConfigNumberInput = ({
   const handleBlur = () => {
     const parsed = Number(input)
 
-    if (input === "" || isNaN(parsed)) {
+    if (input === "" || !Number.isInteger(parsed)) {
       setInput(String(value))
 
       return
@@ -108,6 +108,7 @@ const ConfigNumberInput = ({
         type="number"
         min={min}
         max={max}
+        step={1}
         value={input}
         aria-label={ariaLabel}
         aria-invalid={isInvalid || undefined}
