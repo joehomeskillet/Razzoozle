@@ -1,3 +1,4 @@
+import { ShapeIcon } from "@razzoozle/web/features/game/components/AnswerButton"
 import {
   answerColor,
   answerLabel,
@@ -25,7 +26,7 @@ export function AnswerDistributionDisplay({
 
   return (
     <motion.div
-      className={`mt-8 grid h-40 w-full max-w-3xl items-end gap-4 px-2 lg:h-[clamp(16rem,45vh,32rem)]`}
+      className={`mt-8 grid h-40 w-full max-w-3xl items-end gap-4 px-2 lg:h-[clamp(10rem,28vh,32rem)]`}
       style={{ gridTemplateColumns: `repeat(${answers.length}, 1fr)` }}
       variants={reveal.container()}
       initial="hidden"
@@ -38,10 +39,14 @@ export function AnswerDistributionDisplay({
           transition={reveal.spring}
           className="flex h-full flex-col justify-end gap-2"
         >
-          {/* Answer letter makes each bar identifiable without relying on
-              color alone (color-blind safe). */}
-          <span className="text-center text-xl font-bold text-[color:var(--game-fg)] drop-shadow-md lg:text-[clamp(1.25rem,3vh,2.5rem)]">
-            {answerLabel(key)}
+          {/* Answer shape + letter make each bar identifiable without relying
+              on color alone (color-blind safe). */}
+          <span className="flex items-center justify-center gap-1.5 text-center text-xl font-bold text-[color:var(--game-fg)] drop-shadow-md lg:gap-2 lg:text-[clamp(1.25rem,3vh,2.5rem)]">
+            <ShapeIcon
+              colorIndex={key}
+              className="size-4 shrink-0 sm:size-5 lg:size-[clamp(1.125rem,2.6vh,2.25rem)]"
+            />
+            <span>{answerLabel(key)}</span>
           </span>
           <div
             className={clsx(
