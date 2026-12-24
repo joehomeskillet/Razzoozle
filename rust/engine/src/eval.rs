@@ -190,9 +190,13 @@ pub fn evaluate_answer(question: &Question, answer: &AnswerInput) -> EvalResult 
                 let tolerance = step.max(range * SLIDER_TOLERANCE_FRACTION);
                 // Decimal steps are inexact in f64 (0.4 - 0.3 > 0.1): without the margin a
                 // value exactly one step away would be rejected. The rounding error grows
-                // with the operands, not with the step.
-                let margin =
+                // with the operands, not with the step, so it is capped below half a step:
+                // it must never reach the next value on the grid.
+                let mut margin =
                     2.0 * f64::EPSILON * (answer_val.abs() + correct_val.abs() + tolerance);
+                if step > 0.0 {
+                    margin = margin.min(step * 0.45);
+                }
                 let within = dist <= tolerance + margin;
 
                 return EvalResult {
@@ -639,6 +643,13 @@ mod tests {
         let score = |value| slider_result(1e9, 1e9 + 0.001, 0.0001, 1000000000.0001, value);
         assert!(score(1000000000.0002).correct);
         assert!(!score(1000000000.0003).correct);
+    }
+
+    #[test]
+    fn slider_rejects_two_steps_at_the_limit_of_f64() {
+        let score = |offset| slider_result(1e15, 1e15 + 2.0, 0.125, 1e15, 1e15 + offset);
+        assert!(score(0.125).correct);
+        assert!(!score(0.25).correct);
     }
 
     #[test]

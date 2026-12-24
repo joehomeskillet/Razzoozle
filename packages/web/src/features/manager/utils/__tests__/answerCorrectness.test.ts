@@ -327,6 +327,23 @@ describe("isAnswerCorrect", () => {
       expect(isAnswerCorrect(question, answer(1000000000.0003))).toBe(false)
     })
 
+    it("rejects two steps at the limit of f64 precision", () => {
+      const question = makeQuestion({
+        type: "slider",
+        min: 1e15,
+        max: 1e15 + 2,
+        step: 0.125,
+        correct: 1e15,
+      })
+      const answer = (answerId: number): PlayerAnswerRecord => ({
+        playerName: "Player 1",
+        answerId,
+      })
+
+      expect(isAnswerCorrect(question, answer(1e15 + 0.125))).toBe(true)
+      expect(isAnswerCorrect(question, answer(1e15 + 0.25))).toBe(false)
+    })
+
     it("returns false when answer exceeds threshold", () => {
       const question = makeQuestion({
         type: "slider",

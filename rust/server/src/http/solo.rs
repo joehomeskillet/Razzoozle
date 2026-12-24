@@ -797,15 +797,10 @@ pub async fn handle_solo_score(
         max_attempts = metadata.get("maxAttempts").and_then(|v| v.as_i64());
     }
 
-    // Generate unique ID: format!("{}-{}", quiz_id, uuid12)
-    let uuid12 = uuid::Uuid::new_v4().to_string().replace("-", "")[0..12].to_string();
-    let result_id = format!("{}-{}", quiz_id, uuid12);
-
     // Token consumption, attempt limit and INSERT are one transaction.
     let outcome = store_solo_result(
         pool,
         &SoloResult {
-            id: &result_id,
             quiz_id: &quiz_id,
             player_name: &payload.player_name,
             score: final_score,

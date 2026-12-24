@@ -412,29 +412,55 @@ pub async fn handle_get_assignment_results(
         ));
     }
 
-    // Fetch solo_results for this assignment
-    let results: Vec<(String, i32, chrono::DateTime<chrono::Utc>, Option<String>)> = sqlx::query_as(
-        "SELECT player_name, score, answered_at, assignment_id FROM solo_results WHERE assignment_id = $1"
+    // Fetch solo_results for this assignment. playerName is freely chosen; the
+    // verified student comes from the token session named in the result id
+    // (see store_solo_result) and is only shown here, never in the leaderboard.
+    #[allow(clippy::type_complexity)]
+    let results: Vec<(
+        String,
+        i32,
+        chrono::DateTime<chrono::Utc>,
+        Option<String>,
+        Option<i64>,
+        Option<String>,
+    )> = sqlx::query_as(
+        "SELECT r.player_name, r.score, r.answered_at, r.assignment_id, st.id, st.display_name \
+         FROM solo_results r \
+         LEFT JOIN solo_sessions s \
+           ON s.assignment_id = r.assignment_id AND r.id = r.quiz_id || '-s' || s.id \
+         LEFT JOIN students st ON st.id = s.student_id \
+         WHERE r.assignment_id = $1",
     )
     .bind(&id)
     .fetch_all(pool)
     .await
-    .map_err(|e| json_error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Database error: {}", e)))?;
+    .map_err(|e| {
+        json_error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Database error: {}", e),
+        )
+    })?;
 
     // Convert to entry JSON format
     let results = results
         .into_iter()
-        .map(|(player_name, score, answered_at, assignment_id)| {
-            let mut entry = serde_json::json!({
-                "playerName": player_name,
-                "score": score,
-                "answeredAt": answered_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-            });
-            if let Some(aid) = assignment_id {
-                entry["assignmentId"] = serde_json::Value::String(aid);
-            }
-            entry
-        })
+        .map(
+            |(player_name, score, answered_at, assignment_id, student_id, student_name)| {
+                let mut entry = serde_json::json!({
+                    "playerName": player_name,
+                    "score": score,
+                    "answeredAt": answered_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                });
+                if let Some(aid) = assignment_id {
+                    entry["assignmentId"] = serde_json::Value::String(aid);
+                }
+                if let (Some(id), Some(name)) = (student_id, student_name) {
+                    entry["studentId"] = id.into();
+                    entry["studentName"] = name.into();
+                }
+                entry
+            },
+        )
         .collect();
 
     Ok(Json(GetAssignmentResultsResponse { results }))

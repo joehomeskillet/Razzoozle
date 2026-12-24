@@ -5,12 +5,13 @@
 //! refused before the fixture deletes its rows.
 //! Run with: `cargo test tests_solo_score -- --ignored --test-threads=1`.
 
+use super::assignments::{handle_get_assignment_results, GetAssignmentResultsResponse};
 use super::solo::{handle_solo_score, SoloScoreRequest, SoloScoreResponse};
 use super::AppState;
 use crate::db::pins::{create_solo_session, store_solo_result, SoloResult, SoloSubmitOutcome};
 use crate::state::GameRegistry;
 use axum::extract::{ConnectInfo, Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::Json;
 use razzoozle_protocol::quizz::Quizz;
 use serde_json::json;
@@ -31,6 +32,7 @@ type SubmitResult = Result<Json<SoloScoreResponse>, (StatusCode, String)>;
 struct Fixture {
     pool: sqlx::PgPool,
     state: AppState,
+    owner: i64,
     student_a: i64,
     student_b: i64,
 }
@@ -85,7 +87,13 @@ impl Fixture {
             .await
             .unwrap();
         }
-        let owner = crate::db::users::create_user(&pool, OWNER, "irrelevant-pw", "user")
+        let owner = crate::db::users::create_user(&pool, OWNER, "irrelevant-pw", "lehrkraft")
+            .await
+            .unwrap();
+        sqlx::query("UPDATE assignments SET owner_id = $1 WHERE id = ANY($2)")
+            .bind(owner)
+            .bind([LIMITED, OPEN])
+            .execute(&pool)
             .await
             .unwrap();
         let class_id: i64 = sqlx::query_scalar(
@@ -132,6 +140,7 @@ impl Fixture {
                 io: socketioxide::SocketIo::builder().build_layer().1,
             },
             pool,
+            owner,
             student_a: students[0],
             student_b: students[1],
         }
@@ -273,13 +282,12 @@ async fn attempt_limit_counts_per_student() {
 async fn failed_insert_leaves_the_token_usable() {
     let fx = Fixture::new().await;
     fx.mint("tok-retry", LIMITED, fx.student_a).await;
-    let store = |id: &'static str| {
+    let store = |player_name: String| {
         let pool = fx.pool.clone();
         async move {
             let result = SoloResult {
-                id,
                 quiz_id: QUIZ_X,
-                player_name: "P",
+                player_name: &player_name,
                 score: 0,
                 answered_at: chrono::Utc::now(),
                 assignment_id: Some(LIMITED),
@@ -287,13 +295,10 @@ async fn failed_insert_leaves_the_token_usable() {
             store_solo_result(&pool, &result, Some("tok-retry"), Some(1)).await
         }
     };
-    // Violates the safe_id domain, so the INSERT itself fails.
-    assert!(store("not a safe id").await.is_err());
+    // Exceeds varchar(100), so the INSERT itself fails.
+    assert!(store("P".repeat(101)).await.is_err());
     assert_eq!(fx.unused_tokens().await, 1);
-    assert_eq!(
-        store("test_solo_score_r1").await,
-        Ok(SoloSubmitOutcome::Stored)
-    );
+    assert_eq!(store("P".to_string()).await, Ok(SoloSubmitOutcome::Stored));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -329,36 +334,37 @@ async fn parallel_submissions_cannot_exceed_the_limit() {
     assert_eq!((fx.result_count().await, fx.unused_tokens().await), (2, 3));
 }
 
+/// The leaderboard answers every submitter, so it must not reveal who is behind
+/// a token. Only the teacher's results name the verified student.
 #[tokio::test]
 #[ignore]
-async fn token_result_is_stored_under_the_student_name() {
+async fn only_the_teacher_sees_the_student_behind_a_token() {
     let fx = Fixture::new().await;
     fx.mint("tok-name", OPEN, fx.student_a).await;
-    let names = |result: SubmitResult| {
-        let Json(response) = result.unwrap();
-        let mut names: Vec<String> = response
-            .leaderboard
-            .into_iter()
-            .map(|entry| entry.player_name)
-            .collect();
-        names.sort();
-        names
-    };
-    let with_token = fx.submit(QUIZ_X, Some(OPEN), Some("tok-name")).await;
-    assert_eq!(names(with_token), [STUDENT_A]);
-    // Without a token the submitted name stays.
-    let anonymous = fx.submit(QUIZ_X, Some(OPEN), None).await;
-    assert_eq!(names(anonymous), ["P", STUDENT_A]);
+    for token in [Some("tok-name"), None] {
+        let Json(response) = fx.submit(QUIZ_X, Some(OPEN), token).await.unwrap();
+        assert!(response.leaderboard.iter().all(|e| e.player_name == "P"));
+        let body = serde_json::to_string(&response).unwrap();
+        assert!(!body.contains(STUDENT_A), "roster name leaked: {body}");
+    }
 
-    // display_name is unbounded, player_name is not.
-    sqlx::query("UPDATE students SET display_name = repeat('ä', 150) WHERE id = $1")
-        .bind(fx.student_b)
-        .execute(&fx.pool)
+    let session = crate::db::users::mint_session(&fx.pool, fx.owner, 1)
         .await
         .unwrap();
-    fx.mint("tok-long", OPEN, fx.student_b).await;
-    let long = names(fx.submit(QUIZ_X, Some(OPEN), Some("tok-long")).await);
-    assert!(long.contains(&"ä".repeat(100)));
+    let mut headers = HeaderMap::new();
+    headers.insert("x-manager-token", session.parse().unwrap());
+    let Json(GetAssignmentResultsResponse { results }) =
+        handle_get_assignment_results(headers, Path(OPEN.to_string()), State(fx.state.clone()))
+            .await
+            .unwrap();
+    assert_eq!(results.len(), 2);
+    assert!(results.iter().all(|r| r["playerName"] == "P"));
+    let (verified, anonymous): (Vec<_>, Vec<_>) =
+        results.iter().partition(|r| r.get("studentId").is_some());
+    assert_eq!((verified.len(), anonymous.len()), (1, 1));
+    assert_eq!(verified[0]["studentId"], fx.student_a);
+    assert_eq!(verified[0]["studentName"], STUDENT_A);
+    assert!(anonymous[0].get("studentName").is_none());
 }
 
 /// A tokenless submission must not count past a token submission in flight.

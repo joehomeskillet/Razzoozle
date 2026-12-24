@@ -951,7 +951,7 @@ const Answers = ({
           disabled={submitted}
           min={min ?? 0}
           max={max ?? 100}
-          step={step ?? 1}
+          step={step}
           unit={unit}
           testIdPrefix=""
         />

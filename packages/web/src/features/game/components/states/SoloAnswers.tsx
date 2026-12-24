@@ -546,7 +546,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             disabled={submitted}
             min={question.min ?? 0}
             max={question.max ?? 100}
-            step={question.step ?? 1}
+            step={question.step}
             unit={question.unit}
             feedback={resultReady ? { correct: lastResult.correct } : undefined}
             testIdPrefix="solo-"

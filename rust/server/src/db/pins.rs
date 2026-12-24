@@ -147,9 +147,9 @@ fn attempt_limit_reached(attempt_count: i64, max_attempts: i64) -> bool {
 
 /// One row for `solo_results`.
 pub struct SoloResult<'a> {
-    pub id: &'a str,
     pub quiz_id: &'a str,
-    /// Replaced by the student's display name when a token is submitted.
+    /// Chosen by the player and shown in the public leaderboard, so it never
+    /// carries the roster name behind a token.
     pub player_name: &'a str,
     pub score: i32,
     pub answered_at: chrono::DateTime<chrono::Utc>,
@@ -169,7 +169,9 @@ pub enum SoloSubmitOutcome {
 /// transaction: a failed or rejected submission leaves the token usable.
 ///
 /// - With a token: it must belong to `result.assignment_id`; `max_attempts`
-///   counts the attempts of that student only.
+///   counts the attempts of that student only. The result id
+///   `{quiz_id}-s{solo_sessions.id}` ties the row to the verified student for
+///   the teacher's view (see `handle_get_assignment_results`).
 /// - Without a token (still allowed, #858): `max_attempts` counts every result
 ///   of the assignment.
 ///
@@ -191,17 +193,15 @@ pub async fn store_solo_result(
         advisory_lock(&mut tx, assignment_id).await?;
     }
 
-    let mut student_name = None;
+    let mut session_id = None;
     let prior_attempts: i64 = if let Some(token) = student_token {
         let token_hash = hash_student_token(token);
         // A missing assignment_id binds NULL and never matches (fail-closed).
-        // solo_results.player_name is varchar(100), students.display_name is unbounded.
-        let student: Option<(i64, String)> = sqlx::query_as(
+        let session: Option<(i64, i64)> = sqlx::query_as(
             "UPDATE solo_sessions
              SET used = true, consumed_at = now()
              WHERE token_hash = $1 AND assignment_id = $2 AND used = false AND expires_at > now()
-             RETURNING student_id,
-                 (SELECT left(display_name, 100) FROM students WHERE id = student_id)",
+             RETURNING id, student_id",
         )
         .bind(&token_hash)
         .bind(result.assignment_id)
@@ -209,11 +209,10 @@ pub async fn store_solo_result(
         .await
         .map_err(|e| format!("Failed to consume solo session: {}", e))?;
 
-        let (Some((student_id, name)), Some(assignment_id)) = (student, result.assignment_id)
-        else {
+        let (Some((id, student_id)), Some(assignment_id)) = (session, result.assignment_id) else {
             return Ok(SoloSubmitOutcome::InvalidToken);
         };
-        student_name = Some(name);
+        session_id = Some(id);
 
         if max_attempts.is_some() {
             // Same lock key as create_solo_session: serializes with token minting.
@@ -249,13 +248,21 @@ pub async fn store_solo_result(
         return Ok(SoloSubmitOutcome::LimitReached);
     }
 
+    // "s" is no hex digit: a random id can never look like a session id.
+    let result_id = match session_id {
+        Some(id) => format!("{}-s{}", result.quiz_id, id),
+        None => {
+            let uuid = uuid::Uuid::new_v4().simple().to_string();
+            format!("{}-{}", result.quiz_id, &uuid[..12])
+        }
+    };
     sqlx::query(
         "INSERT INTO solo_results (id, quiz_id, player_name, score, answered_at, assignment_id) \
          VALUES ($1, $2, $3, $4, $5, $6)",
     )
-    .bind(result.id)
+    .bind(result_id)
     .bind(result.quiz_id)
-    .bind(student_name.as_deref().unwrap_or(result.player_name))
+    .bind(result.player_name)
     .bind(result.score)
     .bind(result.answered_at)
     .bind(result.assignment_id)

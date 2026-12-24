@@ -57,11 +57,14 @@ export const isAnswerCorrect = (
     )
     if (question.correct != null) {
       // Same f64 margin as eval.rs: 0.4 - 0.3 is slightly larger than 0.1, and
-      // the error grows with the operands.
-      const margin =
+      // the error grows with the operands. Capped below half a step so that it
+      // never reaches the next value on the grid.
+      const margin = Math.min(
         2 *
-        Number.EPSILON *
-        (Math.abs(pa.answerId) + Math.abs(question.correct) + threshold)
+          Number.EPSILON *
+          (Math.abs(pa.answerId) + Math.abs(question.correct) + threshold),
+        question.step ? question.step * 0.45 : Infinity,
+      )
 
       return Math.abs(pa.answerId - question.correct) <= threshold + margin
     }
