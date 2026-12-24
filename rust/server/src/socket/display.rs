@@ -771,7 +771,7 @@ mod tests {
         use crate::state::{GameRegistry, QuizFixture};
         use razzoozle_engine::state::GamePhase;
         use razzoozle_protocol::status::{
-            FinishedData, GameStatus, ShowLeaderboardData, ShowQuestionData,
+            FinishedData, GameStatus, ShowLeaderboardData, ShowQuestionData, ShowRoundRecapData,
         };
         use std::sync::Arc;
         use tokio::sync::RwLock;
@@ -784,13 +784,6 @@ mod tests {
             cooldown: 0,
             submitted_by: None,
         });
-        let leaderboard = GameStatus::ShowLeaderboard(ShowLeaderboardData {
-            old_leaderboard: vec![],
-            leaderboard: vec![],
-            team_standings: None,
-            auto_advance_ms: None,
-            round_recap: None,
-        });
         let fixture = QuizFixture::load().expect("fixture quiz");
         let subject = fixture.subject.clone();
         let mut winner =
@@ -799,6 +792,29 @@ mod tests {
                 .unwrap();
         winner.points = 300;
         winner.identifier_hash = Some("4711".into());
+        let leaderboard = GameStatus::ShowLeaderboard(ShowLeaderboardData {
+            old_leaderboard: vec![],
+            leaderboard: vec![winner.clone()],
+            team_standings: None,
+            auto_advance_ms: None,
+            round_recap: None,
+        });
+        let display_leaderboard = serde_json::json!({
+            "name": "SHOW_LEADERBOARD",
+            "data": {
+                "oldLeaderboard": [],
+                "leaderboard": [{
+                    "id": "0", "username": "Alice", "points": 300, "streak": 0,
+                    "avatar": null, "achievements": null
+                }],
+                "teamStandings": null,
+                "autoAdvanceMs": null,
+                "roundRecap": null
+            }
+        });
+        let recap = GameStatus::ShowRoundRecap(ShowRoundRecapData {
+            round_recap: vec![],
+        });
         let finished = GameStatus::Finished(FinishedData {
             subject: "Subject".into(),
             top: vec![winner],
@@ -832,17 +848,15 @@ mod tests {
         // (statuses sent so far, true = room-wide / false = manager only; expected)
         let cases = [
             (vec![(true, &question)], as_json(&question)),
-            // A resumed leaderboard goes to the whole room.
             (
                 vec![(true, &question), (true, &leaderboard)],
-                as_json(&leaderboard),
+                display_leaderboard.clone(),
             ),
-            // A regular leaderboard goes to the manager alone.
             (
                 vec![(true, &question), (false, &leaderboard)],
-                as_json(&question),
+                display_leaderboard,
             ),
-            (vec![(false, &leaderboard)], wait),
+            (vec![(false, &recap)], wait),
             (vec![(true, &question), (false, &finished)], podium),
         ];
 
