@@ -253,14 +253,35 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
     let average_guess = if is_slider && !slider_values.is_empty() {
         // Round to the precision of the step: 1 → whole numbers, 0.25 → two decimals.
         let average = slider_values.iter().sum::<f64>() / slider_values.len() as f64;
-        Some(question.step.map_or(average, |step| {
-            let decimals = step
+        let decimal_places = |value: f64| {
+            value
                 .to_string()
                 .split_once('.')
-                .map_or(0, |(_, fraction)| fraction.len());
-            let factor = 10f64.powi(decimals as i32);
-            (average * factor).round() / factor
-        }))
+                .map_or(0, |(_, fraction)| fraction.len() as i32)
+        };
+        let decimals = question.step.map_or_else(
+            || {
+                // Match sliderDefaultStep and the default bounds of the web input.
+                let min = question.min.unwrap_or(0.0);
+                let max = question.max.unwrap_or(100.0);
+                let range_decimals = if max > min {
+                    (-((max - min) / 10.0).log10()).ceil() as i32
+                } else {
+                    0
+                };
+                decimal_places(min)
+                    .max(decimal_places(max))
+                    .max(range_decimals)
+            },
+            decimal_places,
+        );
+        let factor = 10f64.powi(decimals);
+        let scaled = average * factor;
+        Some(if scaled.is_finite() {
+            scaled.round() / factor
+        } else {
+            average
+        })
     } else {
         None
     };
@@ -779,29 +800,50 @@ mod tests {
     }
 
     #[test]
-    fn manager_show_responses_keeps_fractional_average_without_explicit_step() {
-        let mut game = game_with_quiz(
-            r#"{"subject":"S","questions":[{"question":"How much?","type":"slider","min":0,"max":0.5,"correct":0.4,"cooldown":7,"time":22}]}"#,
-        );
-        game.engine.start().unwrap();
-        game.engine.show_question(0).unwrap();
-        game.engine.open_answers().unwrap();
-        game.engine
-            .record_answer_input(
-                "client-1",
-                razzoozle_engine::eval::AnswerInput {
-                    answer_key: Some(0.4),
-                    answer_keys: None,
-                    answer_text: None,
-                },
-            )
-            .unwrap();
-        game.engine.reveal(ScoringMode::Speed).unwrap();
+    fn manager_show_responses_rounds_average_without_explicit_step() {
+        for (min, max, values, expected) in [
+            (0.0, 100.0, [33.0, 33.0, 34.0], 33.0),
+            (0.0, 0.5, [0.37, 0.37, 0.4], 0.38),
+            (0.25, 100.25, [33.25, 33.25, 34.25], 33.58),
+        ] {
+            let mut game = game_with_quiz(
+                r#"{"subject":"S","questions":[{"question":"How much?","type":"slider","cooldown":7,"time":22}]}"#,
+            );
+            let question = &mut game.engine.quiz.questions[0];
+            question.min = Some(min);
+            question.max = Some(max);
+            question.correct = Some(values[0]);
+            for client_id in ["client-2", "client-3"] {
+                game.add_player(
+                    format!("socket-{client_id}"),
+                    client_id.into(),
+                    client_id.into(),
+                    None,
+                )
+                .unwrap();
+            }
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            for (client_id, value) in ["client-1", "client-2", "client-3"].into_iter().zip(values) {
+                game.engine
+                    .record_answer_input(
+                        client_id,
+                        razzoozle_engine::eval::AnswerInput {
+                            answer_key: Some(value),
+                            answer_keys: None,
+                            answer_text: None,
+                        },
+                    )
+                    .unwrap();
+            }
+            game.engine.reveal(ScoringMode::Speed).unwrap();
 
-        let GameStatus::ShowResponses(data) = build_manager_show_responses(&game) else {
-            panic!("expected ShowResponses");
-        };
-        assert_eq!(data.average_guess, Some(0.4));
+            let GameStatus::ShowResponses(data) = build_manager_show_responses(&game) else {
+                panic!("expected ShowResponses");
+            };
+            assert_eq!(data.average_guess, Some(expected), "range {min}..{max}");
+        }
     }
 
     /// WP-H gap 2 regression: sentence-builder SHOW_RESULT must reveal the
