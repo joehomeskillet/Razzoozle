@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client"
 import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { EVENTS } from "@razzoozle/common/constants"
+import { socketClient } from "@razzoozle/web/features/game/contexts/socket-context"
 import errorsDe from "../../../../locales/de/errors.json"
 import gameDe from "../../../../locales/de/game.json"
 
@@ -396,10 +398,10 @@ describe("SoloNameScreen", () => {
     expect(inputNode().getAttribute("aria-invalid")).toBe("false")
   })
 
-  it("validates locally without a socket connection", () => {
-    // No SocketProvider is mounted: solo, practice and assignment never log in
-    // through the socket, so a multiplayer error must not reach this field.
+  it("validates locally and ignores multiplayer errors on the socket", () => {
+    // Solo, practice and assignment never log in through the socket.
     mount(<NameScreen subject="Mathe" onStart={onStart} />)
+    expect(socketClient.listeners(EVENTS.GAME.ERROR_MESSAGE)).toHaveLength(0)
     typeName("Mias")
     submit()
     expect(errorNode()).toBeNull()

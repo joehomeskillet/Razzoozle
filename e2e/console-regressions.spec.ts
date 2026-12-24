@@ -272,6 +272,8 @@ test.describe("P47 on a 390 px touch screen", () => {
 
   test.beforeEach(async ({ page }) => {
     const quiz = `${prefix()} Winterquiz`
+    // The console slides in otherwise and a forced tap would not wait for it.
+    await page.emulateMedia({ reducedMotion: "reduce" })
     await consoleFixtures(page, { quizzes: [quiz] })
     await page.goto(`${consolePath}/play`)
     await expect(page.getByText(quiz, { exact: true })).toBeVisible()
@@ -280,18 +282,20 @@ test.describe("P47 on a 390 px touch screen", () => {
   test("shows one full reason per tap and closes it outside or with Escape", async ({
     page,
   }) => {
-    const start = page.locator('button[data-action-key="play-start"]')
-    await start.tap()
+    // Playwright waits for enabled targets; aria-disabled needs force to be tapped.
+    const tap = (key: string) =>
+      page.locator(`button[data-action-key="${key}"]`).tap({ force: true })
+    await tap("play-start")
     await expectHintInsideConsole(hint(page, "play-start"))
 
-    await page.locator('button[data-action-key="play-copy"]').tap()
+    await tap("play-copy")
     await expectHintInsideConsole(hint(page, "play-copy"))
     await expect(hint(page, "play-start")).toBeHidden()
 
     await page.getByRole("heading", { level: 1 }).tap()
     await expect(hint(page, "play-copy")).toBeHidden()
 
-    await start.tap()
+    await tap("play-start")
     await expect(hint(page, "play-start")).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(hint(page, "play-start")).toBeHidden()
