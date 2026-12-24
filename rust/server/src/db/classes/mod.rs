@@ -296,7 +296,12 @@ pub async fn add_student(
 
 /// Minimal roster row for Wave-1 live join (no PIN, no extra PII).
 
-/// Wave-1 §B: students in `class_id` scoped to `owner_id` (class.owner_id).
+/// Students of the bound `class_id` for a live klassen game.
+///
+/// `owner_id` is the game host, not the class owner. The host may be an admin
+/// who opened a teacher's class. Rows are always this class only: a host who
+/// is neither that class's owner nor an admin gets nothing, and another
+/// class id cannot see these students.
 /// Returns `[{id, displayName}]` shape via `ClassStudentBrief` — never PIN.
 pub async fn students_for_class(
     pool: &Option<PgPool>,
@@ -312,7 +317,10 @@ pub async fn students_for_class(
         "SELECT s.id, s.display_name FROM students s \
          INNER JOIN class_students cs ON s.id = cs.student_id \
          INNER JOIN classes c ON cs.class_id = c.id \
-         WHERE cs.class_id = $1 AND c.owner_id = $2 \
+         WHERE cs.class_id = $1 \
+           AND (c.owner_id = $2 OR EXISTS ( \
+             SELECT 1 FROM users u WHERE u.id = $2 AND u.role = 'admin' \
+           )) \
          ORDER BY s.display_name ASC",
     )
     .bind(class_id)

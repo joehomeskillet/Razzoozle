@@ -198,7 +198,8 @@ pub async fn validate_student_pin(
 
 /// Wave-1 §B: Fetch students in a class WITH stored PINs for klassen login validation.
 /// Returns (id, display_name, stored_pin, active) tuples. PINs are required for credential checking.
-/// Scoped to class_id + owner_id (class.owner_id) for authorization.
+/// `owner_id` is the game host. The class owner matches directly; an admin host
+/// may open a class they do not own. The predicate never leaves `class_id`.
 /// Includes inactive students so callers can reject with the same shape as wrong PIN.
 pub async fn students_with_pins(
     pool: &Option<PgPool>,
@@ -214,7 +215,10 @@ pub async fn students_with_pins(
         "SELECT s.id, s.display_name, COALESCE(s.pin, ''), s.active FROM students s \
          INNER JOIN class_students cs ON s.id = cs.student_id \
          INNER JOIN classes c ON cs.class_id = c.id \
-         WHERE cs.class_id = $1 AND c.owner_id = $2 \
+         WHERE cs.class_id = $1 \
+           AND (c.owner_id = $2 OR EXISTS ( \
+             SELECT 1 FROM users u WHERE u.id = $2 AND u.role = 'admin' \
+           )) \
          ORDER BY s.display_name ASC",
     )
     .bind(class_id)

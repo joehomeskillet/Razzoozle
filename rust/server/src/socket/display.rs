@@ -2,7 +2,7 @@
 
 use super::HandlerCtx;
 use crate::socket::status_emit;
-use crate::state::socket_role;
+use crate::state::{socket_role, Game};
 use lazy_static::lazy_static;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
@@ -242,6 +242,34 @@ fn broadcast_status(
     });
 }
 
+/// Late-join hydration (WP-6): send the current game state to a display that has
+/// just joined, by code or by PIN. The display's mount gate waits for a status or
+/// an experience transition; without one it stays on the idle spinner until the
+/// next phase. Experience modes get only the content-free transition.
+fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
+    match game.selected_modes.experience_mode {
+        Some(mode) if mode != ExperienceMode::Classic => {
+            let transition = status_emit::build_current_experience_transition(game, mode);
+            socket
+                .emit(constants::experience::TRANSITION, &transition)
+                .ok();
+            info!(
+                "display:latejoin sent game:experience hydration gameId={} mode={:?}",
+                game.game_id, mode
+            );
+        }
+        _ => {
+            let (name, data) = game.display_join_status();
+            socket
+                .emit(
+                    constants::game::STATUS,
+                    &serde_json::json!({ "name": name, "data": data }),
+                )
+                .ok();
+        }
+    }
+}
+
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     // Handle DISPLAY.REGISTER — register a display and get a pairing code
     socket.on(constants::display::REGISTER, {
@@ -389,30 +417,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     let display_room = format!("display:{}", game_id_clone);
                     display_socket.join(display_room).ok();
 
-                    // WP-6 (SYMPTOM A): Late-join hydration — emit current game:experience state
-                    // to display joining mid-game. This hydrates the Display component's mount gate
-                    // which waits for either status OR experienceTransition. Without this, displays
-                    // joining at Q4+ stay stuck on "Waiting for the game to start…" forever.
-                    {
-                        let game = game_ref.lock().unwrap();
-                        // Only emit if an experience mode is active; Classic plays game:status
-                        if let Some(mode) = game.selected_modes.experience_mode {
-                            if mode != ExperienceMode::Classic {
-                                // Build the current game:experience transition from live state
-                                let transition = status_emit::build_current_experience_transition(
-                                    &game,
-                                    mode,
-                                );
-                                display_socket
-                                    .emit(constants::experience::TRANSITION, &transition)
-                                    .ok();
-                                info!(
-                                    "display:latejoin sent game:experience hydration gameId={} mode={:?}",
-                                    game_id_clone, mode
-                                );
-                            }
-                        }
-                    }
+                    emit_join_snapshot(&display_socket, &game_ref.lock().unwrap());
 
                     // Emit PAIR_SUCCESS to display
                     display_socket
@@ -432,10 +437,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                             pairing_data.socket_id, held_role
                         );
                         socket
-                            .emit(
-                                constants::display::PAIR_ERROR,
-                                "errors:auth.roleConflict",
-                            )
+                            .emit(constants::display::PAIR_ERROR, "errors:auth.roleConflict")
                             .ok();
                         return;
                     }
@@ -507,9 +509,13 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     // WP-6c: Display joins a running game directly by PIN, bypassing the pairing code flow.
     socket.on(constants::display::PIN_JOIN, {
         let registry = ctx.registry.clone();
+        let io = ctx.io.clone();
+        let db_pool = ctx.db_pool.clone();
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let registry_clone = registry.clone();
+            let io_clone = io.clone();
+            let db_pool_clone = db_pool.clone();
             let pin_opt = payload
                 .get("pin")
                 .and_then(|v| v.as_str())
@@ -535,24 +541,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                             let display_room = format!("display:{}", game_id);
                             socket.join(display_room).ok();
 
-                            {
-                                let game = game_ref.lock().unwrap();
-                                if let Some(mode) = game.selected_modes.experience_mode {
-                                    if mode != ExperienceMode::Classic {
-                                        let transition = status_emit::build_current_experience_transition(
-                                            &game,
-                                            mode,
-                                        );
-                                        socket
-                                            .emit(constants::experience::TRANSITION, &transition)
-                                            .ok();
-                                        info!(
-                                            "display:latejoin sent game:experience hydration gameId={} mode={:?}",
-                                            game_id, mode
-                                        );
-                                    }
-                                }
-                            }
+                            emit_join_snapshot(&socket, &game_ref.lock().unwrap());
 
                             socket
                                 .emit(
@@ -584,10 +573,14 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                 let mut pairing_reg = PAIRING_REGISTRY.lock().unwrap();
                                 pairing_reg.register_display(
                                     socket_id,
-                                    game_id,
+                                    game_id.clone(),
                                     display_name,
                                 );
                             }
+
+                            // Same display-list snapshot the code-pairing path sends
+                            // after the display is registered.
+                            broadcast_status(io_clone, registry_clone, game_id, db_pool_clone);
                         }
                         None => {
                             socket
@@ -698,5 +691,143 @@ mod tests {
         // This test validates error handling for the E2E scenario where a display
         // is given a stale or incorrect PIN.
         assert_eq!(constants::display::PAIR_ERROR, "display:pairError");
+    }
+
+    /// Poll until `event` arrives; packets of one handler may span several polls.
+    async fn wait_for(
+        client: &crate::socket::status_emit::tests::PollingSocketClient,
+        event: &str,
+    ) -> Vec<(String, serde_json::Value)> {
+        let mut seen = Vec::new();
+        for _ in 0..10 {
+            seen.extend(client.poll_events().await);
+            if seen.iter().any(|(name, _)| name == event) {
+                return seen;
+            }
+        }
+        panic!("{event} never arrived: {seen:?}");
+    }
+
+    fn payload<'a>(
+        events: &'a [(String, serde_json::Value)],
+        event: &str,
+    ) -> Option<&'a serde_json::Value> {
+        events
+            .iter()
+            .find(|(name, _)| name == event)
+            .map(|(_, payload)| payload)
+    }
+
+    /// Joining by PIN and by pairing code must hydrate a Classic display with the
+    /// same status, and both must refresh the manager's display list.
+    #[tokio::test]
+    async fn pin_join_and_code_pairing_send_the_same_classic_snapshot() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::state::{GameRegistry, QuizFixture};
+        use razzoozle_protocol::status::{GameStatus, ShowLeaderboardData, ShowQuestionData};
+        use std::sync::Arc;
+        use tokio::sync::RwLock;
+
+        let room_wide = GameStatus::ShowQuestion(ShowQuestionData {
+            question: "What is 2+2?".into(),
+            answers: None,
+            display_order: None,
+            media: None,
+            cooldown: 0,
+            submitted_by: None,
+        });
+        // Only the manager socket ever receives the leaderboard.
+        let manager_only = GameStatus::ShowLeaderboard(ShowLeaderboardData {
+            old_leaderboard: vec![],
+            leaderboard: vec![],
+            team_standings: None,
+            auto_advance_ms: None,
+            round_recap: None,
+        });
+        let cases = [
+            (&room_wide, serde_json::to_value(&room_wide).unwrap()),
+            (
+                &manager_only,
+                serde_json::json!({
+                    "name": "WAIT",
+                    "data": { "text": "game:waitingForPlayers" }
+                }),
+            ),
+        ];
+
+        for (recorded, expected) in cases {
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+            let quiz = QuizFixture::load().expect("fixture quiz");
+            let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+            registry.reload_quizzes(HashMap::from([("test-quiz".to_string(), quiz)]));
+            let (game_id, invite_code, _) = registry
+                .create_game(
+                    sockets[0].id.to_string(),
+                    Some("test-quiz".to_string()),
+                    "manager-client".into(),
+                    None,
+                    false,
+                    serde_json::json!({"enabled": false, "clockSync": true}),
+                    None,
+                )
+                .unwrap();
+            registry
+                .get_game_by_id(&game_id)
+                .unwrap()
+                .lock()
+                .unwrap()
+                .record_last_manager_status(recorded);
+            let registry = Arc::new(RwLock::new(registry));
+            for socket in &sockets {
+                register(
+                    socket,
+                    HandlerCtx {
+                        registry: registry.clone(),
+                        io: io.clone(),
+                        client_id: "test-client".into(),
+                        db_pool: None,
+                        session_token: None,
+                        satellite_token: None,
+                        user_cache: Arc::new(RwLock::new(None)),
+                    },
+                );
+            }
+
+            clients[1]
+                .emit(
+                    constants::display::PIN_JOIN,
+                    serde_json::json!({ "pin": invite_code }),
+                )
+                .await;
+            let by_pin = wait_for(&clients[1], constants::display::PAIR_SUCCESS).await;
+            assert_eq!(payload(&by_pin, constants::game::STATUS), Some(&expected));
+
+            let on_manager = wait_for(&clients[0], constants::display::STATUS).await;
+            let list = payload(&on_manager, constants::display::STATUS).unwrap();
+            assert_eq!(list["displays"][0]["socketId"], sockets[1].id.to_string());
+
+            clients[2]
+                .emit(constants::display::REGISTER, serde_json::json!({}))
+                .await;
+            let registered = wait_for(&clients[2], constants::display::REGISTERED).await;
+            let code = &payload(&registered, constants::display::REGISTERED).unwrap()["code"];
+            clients[0]
+                .emit(
+                    constants::display::PAIR,
+                    serde_json::json!({ "code": code, "gameId": game_id }),
+                )
+                .await;
+            let by_code = wait_for(&clients[2], constants::display::PAIR_SUCCESS).await;
+            assert_eq!(payload(&by_code, constants::game::STATUS), Some(&expected));
+
+            for socket in &sockets {
+                socket_role::release(&socket.id.to_string());
+                PAIRING_REGISTRY
+                    .lock()
+                    .unwrap()
+                    .remove_display(&socket.id.to_string());
+            }
+            server.abort();
+        }
     }
 }

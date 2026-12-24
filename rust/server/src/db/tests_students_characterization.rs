@@ -168,6 +168,82 @@ mod tests {
         cleanup(&pool, "test_cc_sfc").await;
     }
 
+    /// An admin may open a teacher's class. Roster and PIN login then key off
+    /// that class, not the admin's user id. A non-owner who is not an admin
+    /// still sees nothing, and another class is not included.
+    #[tokio::test]
+    #[ignore]
+    async fn test_admin_host_roster_and_pins_follow_bound_class() {
+        let _lock = lock_db_isolation().await;
+        let (pool, opt, teacher) = ready_or_skip!("test_r5b_cls");
+        let admin = create_user(&pool, "test_r5b_cls_admin", "pass123", "admin")
+            .await
+            .expect("admin user");
+        let stranger = create_user(&pool, "test_r5b_cls_stranger", "pass123", "user")
+            .await
+            .expect("stranger user");
+        let class_id = create_class(&opt, "test_r5b_cls_class", teacher)
+            .await
+            .unwrap();
+        let other_class = create_class(&opt, "test_r5b_cls_other", teacher)
+            .await
+            .unwrap();
+        let student_id = add_student(&opt, class_id, "test_r5b_cls_s1", teacher)
+            .await
+            .unwrap();
+        let other_student = add_student(&opt, other_class, "test_r5b_cls_s2", teacher)
+            .await
+            .unwrap();
+        assert_eq!(
+            class_set_student_pin(&opt, student_id, "1234", Some(teacher))
+                .await
+                .unwrap(),
+            1
+        );
+
+        let roster = students_for_class(&opt, class_id, admin).await;
+        assert!(
+            roster.iter().any(|row| row.id == student_id),
+            "admin host must see the bound class roster, got {roster:?}"
+        );
+        assert!(
+            roster.iter().all(|row| row.id != other_student),
+            "bound class must not include another class"
+        );
+        assert!(
+            students_for_class(&opt, class_id, stranger)
+                .await
+                .is_empty(),
+            "a non-owner who is not an admin must not read the class"
+        );
+        assert!(
+            students_for_class(&opt, class_id, teacher)
+                .await
+                .iter()
+                .any(|row| row.id == student_id),
+            "the class owner still sees the roster"
+        );
+
+        let pins = crate::db::pins::students_with_pins(&opt, class_id, admin).await;
+        assert!(
+            pins.iter()
+                .any(|(id, _, pin, active)| *id == student_id && pin == "1234" && *active),
+            "admin host must validate PINs of the bound class, got {pins:?}"
+        );
+        assert!(
+            pins.iter().all(|(id, _, _, _)| *id != other_student),
+            "PIN lookup must not leave the bound class"
+        );
+        assert!(
+            crate::db::pins::students_with_pins(&opt, class_id, stranger)
+                .await
+                .is_empty(),
+            "a stranger must not read PINs"
+        );
+
+        cleanup(&pool, "test_r5b_cls").await;
+    }
+
     // ── remove_student ───────────────────────────────────────────────────────
 
     /// A missing student id is Ok(0), never an Err — for both a scoped owner

@@ -496,6 +496,31 @@ impl Game {
         )
     }
 
+    /// `game:status` for a display that joins a Classic game. Replays only what
+    /// the whole room has already received. Reveal, leaderboard and finale go to
+    /// the manager socket alone, so a display (a PIN is enough to become one)
+    /// gets the neutral WAIT screen until the next room-wide status.
+    pub fn display_join_status(&self) -> (String, serde_json::Value) {
+        let room_wide = match &self.last_manager_status {
+            Some((status, _)) => !matches!(
+                status,
+                Status::ShowResponses
+                    | Status::ShowResult
+                    | Status::ShowRoundRecap
+                    | Status::ShowLeaderboard
+                    | Status::Finished
+            ),
+            None => self.engine.phase == GamePhase::ShowRoom,
+        };
+        if room_wide {
+            return self.manager_reconnect_status();
+        }
+        (
+            "WAIT".to_string(),
+            serde_json::json!({ "text": "game:waitingForPlayers" }),
+        )
+    }
+
     /// Status block for player:successReconnect — replay a recorded status when
     /// available; otherwise preserve the player phase fallback (ShowRoom = WAIT).
     pub fn player_reconnect_status(&self) -> (String, serde_json::Value) {

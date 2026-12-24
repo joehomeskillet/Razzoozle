@@ -532,6 +532,11 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                             .emit(constants::game::RESET, "errors:game.notFound")
                             .ok();
                     }
+                } else {
+                    // Every reconnect gets an answer: success or RESET.
+                    socket
+                        .emit(constants::game::RESET, "errors:game.notFound")
+                        .ok();
                 }
             });
         }
@@ -739,5 +744,85 @@ mod tests {
 
             server.abort();
         }
+    }
+
+    /// A player who left the lobby keeps the socket and possibly the old view.
+    /// Every player:reconnect must then be answered with a RESET, never silence.
+    #[tokio::test]
+    async fn reconnect_after_lobby_removal_is_answered_with_reset() {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(std::collections::HashMap::from([(
+            "test-quiz".to_string(),
+            quiz,
+        )]));
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let token = game_ref
+            .lock()
+            .unwrap()
+            .add_player(
+                socket.id.to_string(),
+                "client-alice".into(),
+                "Alice".into(),
+                None,
+            )
+            .unwrap()
+            .player_token;
+        registry.index_player_socket(socket.id.to_string(), game_id.clone());
+        socket.join(game_id.clone()).unwrap();
+        let ctx = HandlerCtx {
+            registry: Arc::new(RwLock::new(registry)),
+            io: io.clone(),
+            client_id: "client-alice".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+        register_leave(&socket, ctx.clone());
+        register_reconnect(&socket, ctx);
+
+        client
+            .emit(
+                constants::player::LEAVE,
+                serde_json::json!({ "gameId": game_id }),
+            )
+            .await;
+        assert_eq!(
+            client.poll_events().await,
+            vec![(constants::game::TOTAL_PLAYERS.into(), serde_json::json!(0))]
+        );
+        assert!(game_ref.lock().unwrap().players.is_empty());
+
+        for (payload, expected) in [
+            (
+                serde_json::json!({ "gameId": game_id, "playerToken": token }),
+                "errors:game.playerNotFound",
+            ),
+            (
+                serde_json::json!({ "gameId": game_id }),
+                "errors:game.playerNotFound",
+            ),
+            (serde_json::json!({}), "errors:game.notFound"),
+        ] {
+            client.emit(constants::player::RECONNECT, payload).await;
+            assert_eq!(
+                client.poll_events().await,
+                vec![(constants::game::RESET.into(), serde_json::json!(expected))]
+            );
+        }
+        server.abort();
     }
 }

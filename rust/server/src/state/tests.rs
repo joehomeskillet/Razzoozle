@@ -597,6 +597,115 @@ async fn test_empty_grace_mark_reactivate_cleanup() {
     );
 }
 
+fn expire_empty_mark(registry: &mut GameRegistry, game_id: &str) {
+    for entry in &mut registry.empty_games {
+        if entry.game_id == game_id {
+            entry.marked_at_ms = 0;
+        }
+    }
+}
+
+#[tokio::test]
+async fn empty_grace_keeps_running_game_while_players_are_connected() {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+
+    let (game_id, _, _) = registry
+        .create_game(
+            "manager-socket".to_string(),
+            Some("test-quiz".to_string()),
+            "manager-client".to_string(),
+            None,
+            false,
+            serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
+        )
+        .unwrap();
+
+    {
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let mut game = game_ref.lock().unwrap();
+        game.add_player(
+            "player-socket".to_string(),
+            "player-client".to_string(),
+            "Alice".to_string(),
+            None,
+        )
+        .unwrap();
+        game.engine.start().unwrap();
+        assert!(game.has_connected_players());
+    }
+
+    registry.mark_game_as_empty(game_id.clone());
+    expire_empty_mark(&mut registry, &game_id);
+
+    let io = make_socket_io();
+    registry.cleanup_empty_games(&io);
+
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "running game with a connected player must survive the idle deadline"
+    );
+    let marked_at = registry
+        .empty_games
+        .iter()
+        .find(|entry| entry.game_id == game_id)
+        .expect("live game stays parked until it is actually idle")
+        .marked_at_ms;
+    assert!(
+        get_now_ms().saturating_sub(marked_at) < 10_000,
+        "idle clock restarts while players are connected"
+    );
+}
+
+#[tokio::test]
+async fn empty_grace_removes_running_game_when_only_bots_are_connected() {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+
+    let (game_id, _, _) = registry
+        .create_game(
+            "manager-socket".to_string(),
+            Some("test-quiz".to_string()),
+            "manager-client".to_string(),
+            None,
+            false,
+            serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
+        )
+        .unwrap();
+
+    {
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let mut game = game_ref.lock().unwrap();
+        game.add_player(
+            "player-socket".to_string(),
+            "player-client".to_string(),
+            "Alice".to_string(),
+            None,
+        )
+        .unwrap();
+        game.engine.start().unwrap();
+        game.players[0].connected = false;
+        // Bots stay `connected` for the whole game.
+        game.players.push(test_bot_player("bot-client-1"));
+        assert!(game.has_connected_players());
+    }
+
+    registry.mark_game_as_empty(game_id.clone());
+    expire_empty_mark(&mut registry, &game_id);
+
+    let io = make_socket_io();
+    registry.cleanup_empty_games(&io);
+
+    assert!(
+        registry.get_game_by_id(&game_id).is_none(),
+        "a running game with no connected real player is removed after the deadline"
+    );
+}
+
 #[test]
 fn test_manager_reconnect_records_status_roundtrip() {
     let quiz = test_quiz();
