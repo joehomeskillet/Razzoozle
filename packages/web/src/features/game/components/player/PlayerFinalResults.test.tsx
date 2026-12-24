@@ -83,7 +83,7 @@ describe("PlayerFinalResults", () => {
     expect(html).not.toContain("Frank")
   })
 
-  it("hebt die eigene Zeile mit Token-Klasse hervor", async () => {
+  it("hebt nur die eigene Zeile hervor, lesbar auch bei hellem Primär-Theme", async () => {
     const html = await renderPlayer({
       playerRank: 2,
       displayResults: [
@@ -91,7 +91,13 @@ describe("PlayerFinalResults", () => {
         { username: "Bob", points: 450, rank: 2 },
       ],
     })
-    expect(html).toContain("bg-primary")
+    const own = html.split('aria-current="true"')
+    expect(own).toHaveLength(2)
+    expect(own[0]).toContain("Alice")
+    expect(own[1]).toContain("Bob")
+    // White text needs the default violet; the primary color is themeable.
+    expect(html).not.toContain("text-white")
+    expect(html).not.toContain("bg-primary")
   })
 
   it("begrenzt die Liste nach endScreen und verbirgt sie bei private", async () => {
@@ -132,7 +138,6 @@ describe("PlayerFinalResults", () => {
       playerRank: 1,
       displayResults: [{ username: "Alice", points: 500, rank: 1 }],
     })
-    expect(html).toContain("bg-primary")
     expect(html).toContain("text-field-ink")
     expect(html).not.toMatch(/#[0-9a-fA-F]{6}\b/)
   })

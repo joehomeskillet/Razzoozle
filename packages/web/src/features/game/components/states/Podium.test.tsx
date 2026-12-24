@@ -81,7 +81,7 @@ const base: Finished = {
 }
 
 const render = (data: Partial<Finished> = {}) =>
-  renderToStaticMarkup(<Podium data={{ ...base, ...data }} />)
+  renderToStaticMarkup(<Podium stickers data={{ ...base, ...data }} />)
 
 describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
   it("renders the podium structure without throwing (react-confetti's lazy+Suspense pattern is gone)", () => {

@@ -42,6 +42,8 @@ export function shouldFireGameWinCelebration(
 
 interface Props {
   data: ManagerStatusDataMap["FINISHED"]
+  /** Host only: beamer and satellite are pure displays without controls. */
+  stickers?: boolean
 }
 
 /** ManagerRecap is discriminated from PlayerRecap by the `superlatives` array. */
@@ -388,6 +390,7 @@ interface SingleWinnerProps {
   subject: string
   autoMode: boolean
   apparition: number
+  showSticker: boolean
   reveal: ReturnType<typeof useReveal>
 }
 
@@ -396,6 +399,7 @@ const SingleWinner = ({
   subject,
   autoMode,
   apparition,
+  showSticker,
   reveal,
 }: SingleWinnerProps) => {
   const { t } = useTranslation()
@@ -434,7 +438,7 @@ const SingleWinner = ({
         isRevealed={apparition >= 3}
       />
 
-      {apparition >= 4 && (
+      {showSticker && (
         <PodiumStickerButton
           rank={1}
           name={p.username}
@@ -449,6 +453,7 @@ const SingleWinner = ({
 
 const Podium = ({
   data: { subject, top: allPlayers, teamStandings, recap, autoMode, endScreen },
+  stickers = false,
 }: Props) => {
   // W1-M3b: "top3" mode caps the podium at the top 3 players. "full" and
   // "private" are unchanged here — the manager always sees the full result
@@ -470,6 +475,7 @@ const Podium = ({
     !recapPending,
     reveal.reduced,
   )
+  const showSticker = stickers && apparition >= 4
 
   // Host toggle Podium <-> Gesamtrangliste. Handled here rather than in the
   // routes so the podium stays mounted and does not replay on the way back.
@@ -565,6 +571,7 @@ const Podium = ({
               subject={subject}
               autoMode={autoMode ?? false}
               apparition={apparition}
+              showSticker={showSticker}
               reveal={reveal}
             />
           ) : (
@@ -624,7 +631,7 @@ const Podium = ({
                         autoMode={autoMode}
                         isRevealed={apparition >= 2}
                       />
-                      {apparition >= 4 && (
+                      {showSticker && (
                         <PodiumStickerButton
                           rank={rankOf[1]}
                           name={topThree[1].username}
@@ -685,7 +692,7 @@ const Podium = ({
                       autoMode={autoMode}
                       isRevealed={apparition >= 3}
                     />
-                    {apparition >= 4 && (
+                    {showSticker && (
                       <PodiumStickerButton
                         rank={rankOf[0]}
                         name={topThree[0].username}
@@ -744,7 +751,7 @@ const Podium = ({
                         autoMode={autoMode}
                         isRevealed={apparition >= 1}
                       />
-                      {apparition >= 4 && (
+                      {showSticker && (
                         <PodiumStickerButton
                           rank={rankOf[2]}
                           name={topThree[2].username}

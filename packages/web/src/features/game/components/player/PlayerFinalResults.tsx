@@ -41,7 +41,7 @@ export default function PlayerFinalResults({
       {/* Personal rank display */}
       {projection.playerRank && (
         <motion.div
-          className="bg-primary mb-6 rounded-xl px-4 py-4 text-white"
+          className="border-primary text-field-ink mb-6 rounded-xl border-2 bg-[var(--surface)] px-4 py-4"
           variants={reveal.item()}
           transition={reveal.spring}
         >
@@ -76,11 +76,14 @@ export default function PlayerFinalResults({
           {standings.map((player) => (
             <motion.div
               key={`${player.rank}-${player.username}`}
+              aria-current={projection.playerRank === player.rank || undefined}
+              // The primary fill is themeable and may be light, so the own row
+              // stands out by an ink border instead of white text on a fill.
               className={clsx(
-                "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2",
+                "text-field-ink flex min-h-11 items-center gap-3 rounded-lg bg-[var(--surface)] px-3 py-2",
                 projection.playerRank === player.rank
-                  ? "bg-primary text-white"
-                  : "text-field-ink border border-[var(--border-hairline)] bg-white",
+                  ? "border-field-ink border-2"
+                  : "border border-[var(--border-hairline)]",
               )}
               variants={reveal.item()}
               transition={reveal.spring}
@@ -92,38 +95,13 @@ export default function PlayerFinalResults({
               )}
 
               <div className="min-w-0 flex-1">
-                <p
-                  className={clsx(
-                    "truncate font-medium",
-                    projection.playerRank === player.rank
-                      ? "text-white"
-                      : "text-field-ink",
-                  )}
-                >
-                  {player.username}
-                </p>
-                <p
-                  className={clsx(
-                    "text-xs",
-                    projection.playerRank === player.rank
-                      ? "opacity-90"
-                      : "opacity-70",
-                  )}
-                >
+                <p className="truncate font-medium">{player.username}</p>
+                <p className="text-xs opacity-70">
                   {t("finalResults.points", { count: player.points })}
                 </p>
               </div>
 
-              <p
-                className={clsx(
-                  "shrink-0 text-sm font-bold",
-                  projection.playerRank === player.rank
-                    ? "text-white"
-                    : "text-field-ink",
-                )}
-              >
-                #{player.rank}
-              </p>
+              <p className="shrink-0 text-sm font-bold">#{player.rank}</p>
             </motion.div>
           ))}
         </motion.div>

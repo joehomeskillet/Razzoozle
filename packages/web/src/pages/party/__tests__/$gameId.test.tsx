@@ -899,15 +899,8 @@ describe("PlayerGamePage end screen", () => {
     playerStore.flowerBattlePowerup = { offer: null, selection: null }
   })
 
-  it("leaves classic games to PlayerFinished alone (the extra block pushed it off screen)", () => {
-    playerStore.experienceTransition = finale("classic")
-    setGameStatus(STATUS.FINISHED, { endScreen: "full" })
-
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).toContain('data-testid="state-FINISHED"')
-    expect(html).not.toContain('data-testid="finale-container"')
-  })
+  // Classic games: see "player end screen" in pages/__tests__/finale.test.tsx,
+  // which renders the real PlayerFinished instead of the stub used here.
 
   it.each(["flowerBattle", "pyramidClimb", "deepSeaEscape"])(
     "adds the standings in %s and respects endScreen=private",

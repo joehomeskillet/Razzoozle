@@ -7,6 +7,7 @@ import { ExperienceDisplay } from "@razzoozle/web/features/game/components/displ
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useBackConfirmation } from "@razzoozle/web/features/game/hooks/useBackConfirmation"
+import Podium from "@razzoozle/web/features/game/components/states/Podium"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ExperienceStartWarning from "@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning"
@@ -278,7 +279,12 @@ const ManagerGamePage = () => {
         ) : experienceTransition ? (
           <ExperienceDisplay data={experienceTransition} />
         ) : (
-          CurrentComponent && <CurrentComponent data={status.data as never} />
+          CurrentComponent && (
+            <CurrentComponent
+              {...(CurrentComponent === Podium ? { stickers: true } : {})}
+              data={status.data as never}
+            />
+          )
         )}
 
         <AlertDialog.Root
