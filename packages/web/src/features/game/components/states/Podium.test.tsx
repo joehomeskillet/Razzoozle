@@ -35,6 +35,8 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
+const motionPref = vi.hoisted(() => ({ reduced: false }))
+
 vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
   useReveal: () => ({
     container: () => ({}),
@@ -42,7 +44,7 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
     spring: {},
     snap: {},
     pop: () => ({}),
-    reduced: false,
+    reduced: motionPref.reduced,
   }),
 }))
 
@@ -88,6 +90,19 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
     expect(html).toContain("Alice")
     expect(html).toContain("Bob")
     expect(html).toContain("Cleo")
+  })
+
+  it("skips the staged reveal under reduced motion: the podium is complete at once", () => {
+    // The sticker buttons only mount at the last reveal step.
+    const lastStep = "game:recap.sticker.create"
+    expect(render()).not.toContain(lastStep)
+
+    motionPref.reduced = true
+    try {
+      expect(render()).toContain(lastStep)
+    } finally {
+      motionPref.reduced = false
+    }
   })
 
   it("renders the single-winner layout without throwing", () => {

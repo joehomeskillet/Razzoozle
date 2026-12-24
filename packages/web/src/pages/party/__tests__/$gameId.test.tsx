@@ -12,6 +12,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
+import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
 import type { Status } from "@razzoozle/common/types/game/status"
 import { STATUS } from "@razzoozle/common/types/game/status"
@@ -50,7 +51,7 @@ type PlayerStoreSlice = {
   receiveFlowerBattlePowerupApplied: ReturnType<typeof vi.fn>
   pyramidPlayerStatus: { gameId: string; currentStep: number; maxStep: number } | null
   pyramidStepCount: number | null
-  experienceTransition: { mode?: string; phase?: string } | null
+  experienceTransition: Partial<ExperienceTransition> | null
 }
 
 const playerStore: PlayerStoreSlice = {
@@ -826,6 +827,60 @@ describe("PlayerGamePage PyramidItemButtons mount gating (B4-B5)", () => {
     const html = renderToStaticMarkup(<PlayerGamePage />)
 
     expect(html).not.toContain('data-testid="pyramid-item-buttons"')
+  })
+})
+
+describe("PlayerGamePage end screen", () => {
+  const finale = (mode: string) => ({
+    mode,
+    phase: "game_complete",
+    terminalView: "final_results" as const,
+    resultsProjection: {
+      playerRank: 2,
+      displayResults: [
+        { username: "Fuchs", points: 2103, rank: 1 },
+        { username: "Ada", points: 1850, rank: 2 },
+      ],
+    },
+  })
+
+  beforeEach(() => {
+    playerStore.flowerBattlePlayerStatus = null
+    playerStore.pyramidPlayerStatus = null
+    playerStore.flowerBattlePowerup = { offer: null, selection: null }
+  })
+
+  it("leaves classic games to PlayerFinished alone (the extra block pushed it off screen)", () => {
+    playerStore.experienceTransition = finale("classic")
+    setGameStatus(STATUS.FINISHED, { endScreen: "full" })
+
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+
+    expect(html).toContain('data-testid="state-FINISHED"')
+    expect(html).not.toContain('data-testid="finale-container"')
+  })
+
+  it.each(["flowerBattle", "pyramidClimb", "deepSeaEscape"])(
+    "adds the standings in %s and respects endScreen=private",
+    (mode) => {
+      playerStore.experienceTransition = finale(mode)
+      setGameStatus(STATUS.FINISHED, { endScreen: "full" })
+      const full = renderToStaticMarkup(<PlayerGamePage />)
+      expect(full).toContain('data-testid="finale-container"')
+      expect(full).toContain("Fuchs")
+
+      setGameStatus(STATUS.FINISHED, { endScreen: "private" })
+      expect(renderToStaticMarkup(<PlayerGamePage />)).not.toContain("Fuchs")
+    },
+  )
+
+  it("does not carry an old finale into the next game", () => {
+    playerStore.experienceTransition = finale("flowerBattle")
+    setGameStatus(STATUS.SHOW_START, { time: 3, subject: "Quiz" })
+
+    expect(renderToStaticMarkup(<PlayerGamePage />)).not.toContain(
+      'data-testid="finale-container"',
+    )
   })
 })
 

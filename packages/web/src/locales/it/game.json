@@ -582,6 +582,7 @@
   "finalResults": {
     "yourRank": "Tuo rank",
     "standings": "Risultati finali",
+    "overall": "Classifica generale",
     "points_one": "{{count}} punto",
     "points_other": "{{count}} punti"
   }

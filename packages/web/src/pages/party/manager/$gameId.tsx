@@ -1,6 +1,7 @@
 import * as AlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import Button from "@razzoozle/web/components/Button"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import {
@@ -202,35 +203,40 @@ const ManagerGamePage = () => {
         // FB-HUD4: flower-battle wants the flow toolbar visible AND the canvas
         // full-bleed (no cream gap between them). Decouples the two from
         // the immersive layout so the chips stay normal-looking.
+        // At the finale there is no canvas left; the toolbar would cover the
+        // heading of the results.
         fullBleedCanvas={
-          experienceTransition?.mode === "flowerBattle"
+          experienceTransition?.mode === "flowerBattle" && !terminalView
         }
         onNext={handleSkip}
         // Exit (LogOut) button opens the confirm dialog instead of leaving
         // immediately; performExit runs after the host confirms.
         onBack={() => setConfirmExit(true)}
+        // WP-FIN-SHELL: Toggle Finale <-> Gesamtrangliste on game complete.
+        // Server toggelt (toggle_terminal_view), "Zurück" kommt ohne erneute
+        // Animation (bump_revision: false).
+        toolbarAction={
+          isGameComplete && (
+            <Button
+              variant="primary"
+              size="sm"
+              className="min-h-11"
+              onClick={handleShowLeaderboard}
+            >
+              {isInLeaderboard
+                ? t("manager:backToFinale", { defaultValue: "Zurück" })
+                : t("manager:showLeaderboard", {
+                    defaultValue: "Gesamtrangliste",
+                  })}
+            </Button>
+          )
+        }
         manager
       >
         <AutoAdvanceCountdown ms={autoAdvanceMs} />
         {/* E-11rev/E-12rev soft start gates (experience modes, WP #879). */}
         <ExperienceStartWarning gameId={gameId} />
         
-        {/* WP-FIN-SHELL: Toggle Finale <-> Gesamtrangliste on game complete.
-            Server toggelt (toggle_terminal_view), "Zurück" kommt ohne erneute
-            Animation (bump_revision: false). */}
-        {isGameComplete && (
-          <button
-            onClick={handleShowLeaderboard}
-            className="pointer-events-auto absolute top-6 right-6 z-40 min-h-11 rounded-[var(--radius-theme)] bg-brand-primary px-4 py-2 text-base font-semibold text-white hover:bg-brand-primary/90"
-          >
-            {isInLeaderboard
-              ? t("manager:backToFinale", { defaultValue: "Zurück" })
-              : t("manager:showLeaderboard", {
-                  defaultValue: "Gesamtrangliste",
-                })}
-          </button>
-        )}
-
         {/* WP #1357: SHOW_ROUND_RECAP is a manager-only interstitial that must render
             CurrentComponent (recap page) even when experienceTransition exists. */}
         {status?.name === STATUS.SHOW_ROUND_RECAP ? (

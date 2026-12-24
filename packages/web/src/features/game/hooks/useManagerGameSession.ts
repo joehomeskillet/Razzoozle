@@ -1,5 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
+import { STATUS } from "@razzoozle/common/types/game/status"
 import {
   useEvent,
   useSocket,
@@ -110,5 +111,15 @@ export const useManagerGameSession = (
       ? GAME_STATE_COMPONENTS_MANAGER[status.name]
       : null
 
-  return { status, CurrentComponent, experienceTransition }
+  // At FINISHED the server also sends classic games a terminal envelope. The host
+  // holds the richer FINISHED status, so CurrentComponent (Podium) keeps the
+  // stage; only screens without that status (beamer, satellite) need the envelope.
+  const hasOwnPodium =
+    experienceTransition?.mode === "classic" && status?.name === STATUS.FINISHED
+
+  return {
+    status,
+    CurrentComponent,
+    experienceTransition: hasOwnPodium ? null : experienceTransition,
+  }
 }

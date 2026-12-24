@@ -29,7 +29,10 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
   }),
 }))
 
-const renderPlayer = async (projection: FinalResultsProjection) => {
+const renderPlayer = async (
+  projection: FinalResultsProjection,
+  endScreen?: "full" | "top3" | "private",
+) => {
   const i18n = createInstance()
   await i18n.init({
     lng: "de",
@@ -39,7 +42,7 @@ const renderPlayer = async (projection: FinalResultsProjection) => {
   })
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <PlayerFinalResults projection={projection} />
+      <PlayerFinalResults projection={projection} endScreen={endScreen} />
     </I18nextProvider>,
   )
 }
@@ -88,7 +91,29 @@ describe("PlayerFinalResults", () => {
         { username: "Bob", points: 450, rank: 2 },
       ],
     })
-    expect(html).toContain("bg-brand-primary")
+    expect(html).toContain("bg-primary")
+  })
+
+  it("begrenzt die Liste nach endScreen und verbirgt sie bei private", async () => {
+    const projection: FinalResultsProjection = {
+      playerRank: 4,
+      displayResults: ["Alice", "Bob", "Charlie", "David"].map(
+        (username, index) => ({
+          username,
+          points: 500 - index,
+          rank: index + 1,
+        }),
+      ),
+    }
+
+    const top3 = await renderPlayer(projection, "top3")
+    expect(top3).toContain("Charlie")
+    expect(top3).not.toContain("David")
+
+    const own = await renderPlayer(projection, "private")
+    expect(own).toContain("Deine Platzierung")
+    expect(own).not.toContain("Alice")
+    expect(own).not.toContain("Endergebnisse")
   })
 
   it("pluralisiert Punkte über echte i18n", async () => {
@@ -107,8 +132,8 @@ describe("PlayerFinalResults", () => {
       playerRank: 1,
       displayResults: [{ username: "Alice", points: 500, rank: 1 }],
     })
-    expect(html).toContain("bg-brand-primary")
-    expect(html).toContain("text-ink")
+    expect(html).toContain("bg-primary")
+    expect(html).toContain("text-field-ink")
     expect(html).not.toMatch(/#[0-9a-fA-F]{6}\b/)
   })
 

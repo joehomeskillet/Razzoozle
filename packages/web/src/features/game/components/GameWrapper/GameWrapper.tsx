@@ -61,6 +61,8 @@ type Props = PropsWithChildren & {
   hidePlayerTopbar?: boolean
   onNext?: () => void
   onBack?: () => void
+  /** Extra phase action, rendered next to the exit button in the flow toolbar. */
+  toolbarAction?: ReactNode
   manager?: boolean
   controls?: boolean
   /**
@@ -92,6 +94,7 @@ const GameWrapper = ({
   hidePlayerTopbar = false,
   onNext,
   onBack,
+  toolbarAction,
   manager,
   controls = true,
   managerKioskFullBleed = false,
@@ -445,6 +448,7 @@ const GameWrapper = ({
                           {t(next)}
                         </Button>
                       )}
+                    {toolbarAction}
                     {onBack && (
                       <Button
                         variant="secondary"

@@ -1,3 +1,4 @@
+import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { FinalResultsProjection } from "@razzoozle/protocol/bindings"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import clsx from "clsx"
@@ -7,9 +8,16 @@ import { useTranslation } from "react-i18next"
 
 interface Props {
   projection: FinalResultsProjection
+  /** "private" keeps the public ranking off the player's screen, "top3" caps it. */
+  endScreen?: CommonStatusDataMap["FINISHED"]["endScreen"]
 }
 
-export default function PlayerFinalResults({ projection }: Props) {
+const STANDINGS_LIMIT = { full: 5, top3: 3, private: 0 } as const
+
+export default function PlayerFinalResults({
+  projection,
+  endScreen = "full",
+}: Props) {
   const { t } = useTranslation("game")
   const reveal = useReveal()
 
@@ -17,10 +25,15 @@ export default function PlayerFinalResults({ projection }: Props) {
     return null
   }
 
+  const standings = projection.displayResults.slice(
+    0,
+    STANDINGS_LIMIT[endScreen],
+  )
+
   return (
     <motion.section
       data-testid="finale-container"
-      className="mt-6 w-full max-w-sm"
+      className="mx-auto mt-6 w-full max-w-md shrink-0 px-4"
       variants={reveal.container()}
       initial="hidden"
       animate="visible"
@@ -28,7 +41,7 @@ export default function PlayerFinalResults({ projection }: Props) {
       {/* Personal rank display */}
       {projection.playerRank && (
         <motion.div
-          className="mb-6 rounded-xl bg-brand-primary px-4 py-4 text-white"
+          className="bg-primary mb-6 rounded-xl px-4 py-4 text-white"
           variants={reveal.item()}
           transition={reveal.spring}
         >
@@ -45,76 +58,76 @@ export default function PlayerFinalResults({ projection }: Props) {
       )}
 
       {/* Results list */}
-      <motion.div
-        className="flex flex-col gap-2"
-        variants={reveal.container()}
-        initial="hidden"
-        animate="visible"
-      >
-        <motion.h3
-          className="mb-2 text-lg font-bold text-ink"
-          variants={reveal.item()}
-          transition={reveal.spring}
+      {standings.length > 0 && (
+        <motion.div
+          className="flex flex-col gap-2"
+          variants={reveal.container()}
+          initial="hidden"
+          animate="visible"
         >
-          {t("finalResults.standings")}
-        </motion.h3>
-
-        {projection.displayResults.slice(0, 5).map((player) => (
-          <motion.div
-            key={`${player.rank}-${player.username}`}
-            className={clsx(
-              "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2",
-              projection.playerRank === player.rank
-                ? "bg-brand-primary text-white"
-                : "bg-surface-2 text-ink",
-            )}
+          <motion.h3
+            className="text-field-ink mb-2 text-lg font-bold"
             variants={reveal.item()}
             transition={reveal.spring}
           >
-            {player.rank === 1 ? (
-              <Trophy className="size-5 text-brand-accent shrink-0" />
-            ) : player.rank === 2 ? (
-              <Award className="size-5 text-ink-subtle shrink-0" />
-            ) : (
-              <Award className="size-5 text-ink-subtle shrink-0" />
-            )}
+            {t("finalResults.standings")}
+          </motion.h3>
 
-            <div className="flex-1 min-w-0">
+          {standings.map((player) => (
+            <motion.div
+              key={`${player.rank}-${player.username}`}
+              className={clsx(
+                "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2",
+                projection.playerRank === player.rank
+                  ? "bg-primary text-white"
+                  : "text-field-ink border border-[var(--border-hairline)] bg-white",
+              )}
+              variants={reveal.item()}
+              transition={reveal.spring}
+            >
+              {player.rank === 1 ? (
+                <Trophy className="text-tier-gold size-5 shrink-0" />
+              ) : (
+                <Award className="size-5 shrink-0 opacity-70" />
+              )}
+
+              <div className="min-w-0 flex-1">
+                <p
+                  className={clsx(
+                    "truncate font-medium",
+                    projection.playerRank === player.rank
+                      ? "text-white"
+                      : "text-field-ink",
+                  )}
+                >
+                  {player.username}
+                </p>
+                <p
+                  className={clsx(
+                    "text-xs",
+                    projection.playerRank === player.rank
+                      ? "opacity-90"
+                      : "opacity-70",
+                  )}
+                >
+                  {t("finalResults.points", { count: player.points })}
+                </p>
+              </div>
+
               <p
                 className={clsx(
-                  "truncate font-medium",
+                  "shrink-0 text-sm font-bold",
                   projection.playerRank === player.rank
                     ? "text-white"
-                    : "text-ink",
+                    : "text-field-ink",
                 )}
               >
-                {player.username}
+                #{player.rank}
               </p>
-              <p
-                className={clsx(
-                  "text-xs",
-                  projection.playerRank === player.rank
-                    ? "opacity-90"
-                    : "text-ink-subtle",
-                )}
-              >
-                {t("finalResults.points", { count: player.points })}
-              </p>
-            </div>
-
-            <p
-              className={clsx(
-                "text-sm font-bold shrink-0",
-                projection.playerRank === player.rank
-                  ? "text-white"
-                  : "text-ink",
-              )}
-            >
-              #{player.rank}
-            </p>
-          </motion.div>
-        ))}
-      </motion.div>
+            </motion.div>
+          ))}
+        </motion.div>
+      )}
     </motion.section>
   )
 }

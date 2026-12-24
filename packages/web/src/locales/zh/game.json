@@ -582,6 +582,7 @@
   "finalResults": {
     "yourRank": "你的排名",
     "standings": "最终结果",
+    "overall": "总排行榜",
     "points_one": "{{count}} 分",
     "points_other": "{{count}} 分"
   }

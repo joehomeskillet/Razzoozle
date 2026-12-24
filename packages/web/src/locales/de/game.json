@@ -582,6 +582,7 @@
   "finalResults": {
     "yourRank": "Deine Platzierung",
     "standings": "Endergebnisse",
+    "overall": "Gesamtrangliste",
     "points_one": "{{count}} Punkt",
     "points_other": "{{count}} Punkte"
   }

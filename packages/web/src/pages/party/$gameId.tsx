@@ -1,5 +1,8 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import { STATUS } from "@razzoozle/common/types/game/status"
+import {
+  STATUS,
+  type CommonStatusDataMap,
+} from "@razzoozle/common/types/game/status"
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
 import Ended from "@razzoozle/web/features/game/components/states/Ended"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
@@ -399,11 +402,18 @@ export const PlayerGamePage = () => {
           />
         </Suspense>
       )}
-      {experienceTransition?.terminalView === "final_results" && experienceTransition?.resultsProjection && (
-        <div className="flex h-full w-full flex-col items-center justify-center">
-          <PlayerFinalResults projection={experienceTransition.resultsProjection} />
-        </div>
-      )}
+      {/* Experience modes only: classic games get the same envelope, but
+          PlayerFinished below already is their complete end screen. */}
+      {status.name === STATUS.FINISHED &&
+        experienceTransition?.resultsProjection &&
+        experienceTransition.mode !== "classic" && (
+          <PlayerFinalResults
+            projection={experienceTransition.resultsProjection}
+            endScreen={
+              (status.data as CommonStatusDataMap["FINISHED"]).endScreen
+            }
+          />
+        )}
       {CurrentComponent && (
         <CurrentComponent
           {...(CurrentComponent === Result ? { audience: "player" } : {})}
