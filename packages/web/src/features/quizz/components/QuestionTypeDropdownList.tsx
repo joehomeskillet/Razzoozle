@@ -54,11 +54,14 @@ export function QuestionTypeDropdownList({
   return (
     <>
       {typesByCategory.map((category) => (
-        <div key={category.id}>
-          {/* Category Group */}
+        <div
+          key={category.id}
+          role="group"
+          aria-label={t(category.labelKey)}
+        >
+          {/* Category Heading */}
           <div
-            role="group"
-            aria-label={t(category.labelKey)}
+            aria-hidden="true"
             className="sticky top-0 bg-[var(--surface-2)] px-4 py-2"
           >
             <div className="text-xs font-semibold text-[var(--ink-subtle)]">
@@ -78,17 +81,19 @@ export function QuestionTypeDropdownList({
                   type="button"
                   role="option"
                   aria-selected={isSelected}
+                  tabIndex={isSelected ? 0 : -1}
                   data-testid={`question-type-option-${type.id}`}
                   onClick={() => onSelect(type.id)}
                   className={clsx(
                     dropdownRowShell,
-                    "w-full",
+                    "min-h-11 w-full",
                     rowShellDensity.compact,
-                    "flex items-center gap-3 text-left px-4 py-2",
-                    "transition-colors",
+                    "flex items-center gap-3 px-4 py-2 text-left",
+                    "focus-visible:relative focus-visible:z-10 focus-visible:outline-2",
+                    rowFocusState,
                     isSelected
                       ? rowSelectedState
-                      : clsx(rowRestState, rowHoverState, rowFocusState),
+                      : clsx(rowRestState, rowHoverState),
                   )}
                 >
                   <Icon className="size-4 shrink-0 text-[var(--ink-muted)]" />

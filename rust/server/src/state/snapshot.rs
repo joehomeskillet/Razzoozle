@@ -82,7 +82,10 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
             serde_json::json!({
                 "clientId": client_id,
                 "answerInput": {
-                    "answerKey": answer.answer_input.answer_key,
+                    "answerKey": answer
+                        .answer_input
+                        .answer_key
+                        .map(razzoozle_protocol::results_display::answer_number),
                     "answerKeys": &answer.answer_input.answer_keys,
                     "answerText": &answer.answer_input.answer_text,
                 },
@@ -127,7 +130,7 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         })
         .collect::<Vec<_>>();
 
-    serde_json::json!({
+    let mut snapshot = serde_json::json!({
         "gameId": game.game_id,
         "inviteCode": game.invite_code,
         "managerClientId": game.manager_client_id,
@@ -220,7 +223,13 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         "questionOrderSeed": game.question_order_seed,
         "shuffledQuestionIndices": &game.shuffled_question_indices,
         "snapshotInstanceId": &game.snapshot_instance_id,
-    })
+    });
+    // Last status the displays received, for late display joins. Set separately:
+    // the json! literal above is at the macro recursion limit.
+    if let Some((status, data)) = &game.last_display_status {
+        snapshot["lastDisplayStatus"] = serde_json::json!({ "name": status, "data": data });
+    }
+    snapshot
 }
 
 fn flower_battle_offers_to_json(
@@ -560,6 +569,11 @@ fn game_from_snapshot_with_version(
         if let Some(token) = player_tokens.get(&player.id) {
             player.player_token = Some(token.clone());
         }
+        // No socket survives a restart. A slot restored as connected would keep
+        // the game from ever being reaped; player:reconnect sets it again.
+        if player.is_bot != Some(true) {
+            player.connected = false;
+        }
     }
 
     // Create the engine with the restored quiz and players
@@ -645,10 +659,7 @@ fn game_from_snapshot_with_version(
                 answer_obj.get("responseTimeMs").and_then(|v| v.as_i64()),
             ) {
                 // Manually deserialize AnswerInput from JSON object
-                let answer_key = answer_input_obj
-                    .get("answerKey")
-                    .and_then(|v| v.as_i64())
-                    .map(|k| k as i32);
+                let answer_key = answer_input_obj.get("answerKey").and_then(|v| v.as_f64());
                 let answer_keys = answer_input_obj
                     .get("answerKeys")
                     .and_then(|v| v.as_array())
@@ -850,6 +861,7 @@ fn game_from_snapshot_with_version(
         paused: false,
         paused_state: None,
         last_manager_status: None,
+        last_display_status: None,
         terminal_view: snap
             .get("terminalView")
             .and_then(|value| serde_json::from_value(value.clone()).ok()),
@@ -932,6 +944,13 @@ fn game_from_snapshot_with_version(
         if let (Some(name_val), Some(data)) = (status_obj.get("name"), status_obj.get("data")) {
             if let Ok(status) = serde_json::from_value(name_val.clone()) {
                 game.last_manager_status = Some((status, data.clone()));
+            }
+        }
+    }
+    if let Some(status_obj) = snap.get("lastDisplayStatus") {
+        if let (Some(name_val), Some(data)) = (status_obj.get("name"), status_obj.get("data")) {
+            if let Ok(status) = serde_json::from_value(name_val.clone()) {
+                game.last_display_status = Some((status, data.clone()));
             }
         }
     }
@@ -1552,7 +1571,7 @@ mod tests {
                 },
                 {
                     "clientId": "c2",
-                    "answerInput": {"answerKey": 0},
+                    "answerInput": {"answerKey": 0.5},
                     "responseTimeMs": 800
                 }
             ],
@@ -1578,6 +1597,19 @@ mod tests {
             restored.engine.current_answers.contains_key("c2"),
             "Answer from c2 missing"
         );
+
+        // Whole keys stay JSON integers, decimal slider values survive the roundtrip.
+        let key_of = |client_id: &str| {
+            game_to_snapshot(&restored)["currentAnswers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["clientId"] == client_id)
+                .unwrap()["answerInput"]["answerKey"]
+                .clone()
+        };
+        assert_eq!(key_of("c1"), serde_json::json!(1));
+        assert_eq!(key_of("c2"), serde_json::json!(0.5));
 
         // Verify answer order was restored
         assert_eq!(
@@ -1695,6 +1727,35 @@ mod tests {
             .expect("snapshot envelope game");
 
         game_from_snapshot_with_version(game, version).expect("restore game from envelope")
+    }
+
+    /// After a restart no socket is alive, and a late display must still get the
+    /// status the room saw last rather than the manager's.
+    #[test]
+    fn restore_disconnects_players_and_keeps_last_display_status() {
+        use razzoozle_protocol::status::Status;
+        let mut game = Game::new(
+            "game-restore".into(),
+            "RESTOR".into(),
+            "mgr".into(),
+            "quiz".into(),
+            crate::state::QuizFixture::load().expect("fixture quiz loads"),
+        );
+        game.add_player("socket-1".into(), "client-1".into(), "Alice".into(), None)
+            .unwrap();
+        let question = serde_json::json!({ "question": "Q" });
+        game.last_display_status = Some((Status::ShowQuestion, question.clone()));
+        game.last_manager_status = Some((Status::ShowLeaderboard, serde_json::json!({})));
+
+        let restored = game_from_snapshot(&game_to_snapshot(&game)).expect("restores");
+
+        assert_eq!(restored.players.len(), 1);
+        assert!(!restored.has_connected_humans());
+        assert!(!restored.engine.players[0].connected);
+        assert_eq!(
+            restored.display_join_status(),
+            ("SHOW_QUESTION".to_string(), question)
+        );
     }
 
     #[test]

@@ -4,11 +4,7 @@ import {
 } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
 import { Check, X } from "lucide-react"
-import {
-  Children,
-  type ButtonHTMLAttributes,
-  type PropsWithChildren,
-} from "react"
+import type { ButtonHTMLAttributes, PropsWithChildren } from "react"
 
 /**
  * Kahoot-style filled shape, mapped by answer color index (modulo-safe):
@@ -17,7 +13,13 @@ import {
  * tile's `var(--answer-text)` and stays legible on every answer color in the
  * flat cream theme.
  */
-const ShapeIcon = ({ colorIndex }: { colorIndex: number }) => {
+export const ShapeIcon = ({
+  colorIndex,
+  className = "size-4 drop-shadow-sm sm:size-5 md:size-6 lg:size-9",
+}: {
+  colorIndex: number
+  className?: string
+}) => {
   const shape = colorIndex % 4
   // viewBox 0 0 24 24, filled, slight inset so the shape reads as a solid badge.
   const path = (() => {
@@ -39,7 +41,7 @@ const ShapeIcon = ({ colorIndex }: { colorIndex: number }) => {
       fill="currentColor"
       aria-hidden="true"
       focusable="false"
-      className="size-4 drop-shadow-sm sm:size-5 md:size-6 lg:size-9"
+      className={className}
     >
       {path}
     </svg>
@@ -71,20 +73,15 @@ const AnswerButton = ({
   const resolvedLabel =
     label ?? (colorIndex !== undefined ? answerLabel(colorIndex) : undefined)
 
-  // Build an accessible label that always includes the answer letter (when
-  // known) plus the answer text, so the shape icon never carries meaning alone.
-  const childText = Children.toArray(children)
-    .filter((child) => typeof child === "string" || typeof child === "number")
-    .join(" ")
-    .trim()
-  const ariaLabel =
-    [resolvedLabel, childText].filter(Boolean).join(": ") || undefined
-
   return (
+    // No aria-label here: it would replace the rendered (Markdown) answer text.
+    // The button is named by its content, "<letter> <answer text>".
     <button
-      aria-label={ariaLabel}
       className={clsx(
-        "relative flex items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-3 text-left sm:py-5 lg:gap-6 lg:px-8 lg:py-10",
+        "relative flex items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-3 text-left sm:py-5 lg:gap-6 lg:px-8",
+        // Tiles without a tap handler are the stage reveal: they share the
+        // viewport with the chart, so their padding follows the window height.
+        otherProps.onClick ? "lg:py-10" : "lg:py-[clamp(0.75rem,2vh,2.5rem)]",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
         // Reveal (correct defined) overrides the answer-tile color with the
         // design state tokens: correct -> green, wrong -> red. Ink label
@@ -98,9 +95,17 @@ const AnswerButton = ({
       )}
       {...otherProps}
     >
-      {colorIndex !== undefined && (
-        <span className="flex size-5 shrink-0 items-center justify-center sm:size-7 md:size-8 lg:size-14">
-          <ShapeIcon colorIndex={colorIndex} />
+      {resolvedLabel !== undefined && (
+        <span
+          role="img"
+          aria-label={resolvedLabel}
+          className={
+            colorIndex === undefined
+              ? "sr-only"
+              : "flex size-5 shrink-0 items-center justify-center sm:size-7 md:size-8 lg:size-14"
+          }
+        >
+          {colorIndex !== undefined && <ShapeIcon colorIndex={colorIndex} />}
         </span>
       )}
       <p className="w-full flex-1 text-sm break-words drop-shadow-md md:text-lg lg:text-[clamp(1.25rem,2.8vh,2.5rem)]">

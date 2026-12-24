@@ -30,7 +30,7 @@ import {
 
 interface AssignmentErrorScreenProps {
   title: string
-  message: string
+  message?: string
   onRetry?: () => void
   retryLabel?: string
 }
@@ -45,15 +45,16 @@ const AssignmentErrorScreen = ({
   const navigate = useNavigate()
 
   return (
-    <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-color-field-cream px-6 text-center">
+    <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream px-6 text-center">
       <motion.div
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.3 }}
         className="flex flex-col items-center gap-3"
+        role="alert"
       >
-        <h1 className="text-3xl font-bold text-[color:var(--color-field-ink)]">{title}</h1>
-        <p className="max-w-md text-lg text-[color:var(--color-field-ink)]/70">{message}</p>
+        <h1 className="text-3xl font-bold text-field-ink">{title}</h1>
+        {message && <p className="max-w-md text-lg text-field-ink/70">{message}</p>}
       </motion.div>
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row">
@@ -71,7 +72,7 @@ const AssignmentErrorScreen = ({
           onClick={() => navigate({ to: "/" })}
           className="rounded-xl bg-white px-6 py-3 font-bold text-black transition-all hover:bg-gray-100 active:scale-95"
         >
-          {t("common:home", { defaultValue: "Zur Startseite" })}
+          {t("common:home")}
         </button>
       </div>
     </section>
@@ -82,6 +83,11 @@ const AssignmentErrorScreen = ({
 // Main assignment play page
 // ─────────────────────────────────────────────────────────────────────────
 
+type AssignmentLoad = { routeQuizId: string; routeAssignmentId: string } & (
+  | { quizzId: string }
+  | { error: "notFound" | "closed" | "networkLoad" | "quizMismatch" }
+)
+
 const AssignmentPlayPage = () => {
   const { id, assignmentId } = useParams({
     from: "/quizz/$id/assignment/$assignmentId",
@@ -90,10 +96,11 @@ const AssignmentPlayPage = () => {
   const navigate = useNavigate()
   const { updatePoints } = usePlayerStore()
 
-  const [assignmentStatus, setAssignmentStatus] = useState<
-    "loading" | "valid" | "closed" | "error"
-  >("loading")
-  const [assignmentError, setAssignmentError] = useState<string>("")
+  const [loaded, setLoaded] = useState<AssignmentLoad | null>(null)
+  const assignment = loaded?.routeQuizId === id && loaded.routeAssignmentId === assignmentId
+    ? loaded
+    : null
+  const quizzId = assignment && "quizzId" in assignment ? assignment.quizzId : null
 
   const {
     phase,
@@ -124,6 +131,7 @@ const AssignmentPlayPage = () => {
   // 1. Load and validate assignment
   useEffect(() => {
     let cancelled = false
+    const route = { routeQuizId: id, routeAssignmentId: assignmentId }
 
     const loadAssignment = async () => {
       try {
@@ -132,12 +140,8 @@ const AssignmentPlayPage = () => {
         )
         if (!res.ok) {
           if (!cancelled) {
-            setAssignmentStatus("error")
-            setAssignmentError(
-              t("assignment:error.notFound", {
-                defaultValue: "Aufgabe nicht gefunden",
-              }),
-            )
+            const error = res.status === 400 || res.status === 404 ? "notFound" : "networkLoad"
+            setLoaded({ ...route, error })
           }
           return
         }
@@ -148,35 +152,22 @@ const AssignmentPlayPage = () => {
           deadline?: number
         }
 
-        // Check deadline
-        if (
-          assignment.deadline &&
-          assignment.deadline < Date.now()
-        ) {
-          if (!cancelled) {
-            setAssignmentStatus("closed")
-            setAssignmentError(
-              t("assignment:error.closed", {
-                defaultValue: "Diese Aufgabe ist geschlossen",
-              }),
-            )
-          }
+        if (cancelled) return
+        if (assignment.quizzId !== id) {
+          setLoaded({ ...route, error: "quizMismatch" })
+          return
+        }
+        if (assignment.deadline && assignment.deadline < Date.now()) {
+          setLoaded({ ...route, error: "closed" })
           return
         }
 
-        if (!cancelled) {
-          setAssignmentStatus("valid")
-          setAssignmentId(assignmentId)
-          void loadQuiz(assignment.quizzId)
-        }
+        setAssignmentId(assignment.id)
+        void loadQuiz(assignment.quizzId)
+        setLoaded({ ...route, quizzId: assignment.quizzId })
       } catch (err) {
         if (!cancelled) {
-          setAssignmentStatus("error")
-          setAssignmentError(
-            t("assignment:error.networkLoad", {
-              defaultValue: "Netzwerkfehler beim Laden der Aufgabe",
-            }),
-          )
+          setLoaded({ ...route, error: "networkLoad" })
           console.error("Assignment load error:", err)
         }
       }
@@ -186,19 +177,18 @@ const AssignmentPlayPage = () => {
 
     return () => {
       cancelled = true
+      finishedRef.current = false
       reset()
     }
-    // oxlint-disable-next-line
-  }, [assignmentId])
+  }, [assignmentId, id, loadQuiz, reset, setAssignmentId])
 
   // 2. When phase = "finished", submit score with assignmentId
   useEffect(() => {
-    if (phase === "finished" && !finishedRef.current) {
+    if (quizzId !== null && phase === "finished" && !finishedRef.current) {
       finishedRef.current = true
-      void finishGame(id)
+      void finishGame(quizzId)
     }
-    // oxlint-disable-next-line
-  }, [phase])
+  }, [phase, quizzId, finishGame])
 
   // 3. Keep player store points in sync
   useEffect(() => {
@@ -206,11 +196,11 @@ const AssignmentPlayPage = () => {
   }, [totalPoints, updatePoints])
 
   // ─ Loading state
-  if (assignmentStatus === "loading") {
+  if (!assignment) {
     return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-color-field-cream">
+      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream">
         <Loader className="h-20" />
-        <p className="text-xl font-bold text-[color:var(--color-field-ink)]">
+        <p className="text-xl font-bold text-field-ink">
           {t("common:connecting")}
         </p>
       </section>
@@ -218,26 +208,15 @@ const AssignmentPlayPage = () => {
   }
 
   // ─ Assignment closed or error
-  if (assignmentStatus === "closed" || assignmentStatus === "error") {
-    return (
-      <AssignmentErrorScreen
-        title={assignmentStatus === "closed" ? t(
-          "assignment:error.closed",
-          { defaultValue: "Diese Aufgabe ist geschlossen" },
-        ) : t(
-          "assignment:error.notFound",
-          { defaultValue: "Aufgabe nicht gefunden" },
-        )}
-        message={assignmentError}
-      />
-    )
+  if ("error" in assignment) {
+    return <AssignmentErrorScreen title={t(`errors:assignment.${assignment.error}`)} />
   }
 
   // ─ Solo quiz error
   if (error) {
     return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-color-field-cream px-6 text-center">
-        <p className="text-2xl font-bold text-[color:var(--color-field-ink)]">{error}</p>
+      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream px-6 text-center">
+        <p className="text-2xl font-bold text-field-ink">{t(error)}</p>
         <button
           type="button"
           onClick={() => navigate({ to: "/" })}
@@ -252,9 +231,9 @@ const AssignmentPlayPage = () => {
   // ─ Solo quiz loading
   if (phase === "idle" || phase === "loading") {
     return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-color-field-cream">
+      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream">
         <Loader className="h-20" />
-        <p className="text-xl font-bold text-[color:var(--color-field-ink)]">{t("common:connecting")}</p>
+        <p className="text-xl font-bold text-field-ink">{t("common:connecting")}</p>
       </section>
     )
   }
@@ -265,7 +244,7 @@ const AssignmentPlayPage = () => {
       <NameScreen
         subject={subject}
         onStart={(name) => {
-          setPlayerName(name.trim() || "Anonym")
+          setPlayerName(name.trim() || t("game:solo.anonymousName"))
           startGame()
         }}
       />
@@ -303,7 +282,7 @@ const AssignmentPlayPage = () => {
         <AssignmentErrorScreen
           title={title}
           message={message}
-          onRetry={submitError.kind === "network" ? () => void finishGame(id) : undefined}
+          onRetry={submitError.kind === "network" ? () => void finishGame(assignment.quizzId) : undefined}
           retryLabel={t("errors:game.submitRetry", { defaultValue: "Erneut senden" })}
         />
       )
@@ -318,7 +297,7 @@ const AssignmentPlayPage = () => {
         answers={answers}
         onReplay={() => {
           finishedRef.current = false
-          void loadQuiz(id)
+          void loadQuiz(assignment.quizzId)
         }}
       />
     )
@@ -369,7 +348,7 @@ const AssignmentPlayPage = () => {
         {(phase === "answering" || phase === "result") && (
           <SoloAnswers
             key={currentIndex}
-            quizzId={id}
+            quizzId={assignment.quizzId}
             question={currentQuestion}
           />
         )}

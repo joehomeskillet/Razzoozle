@@ -1,6 +1,6 @@
 //! MANAGER.MEDIA — media library handlers
 
-use super::super::HandlerCtx;
+use super::HandlerCtx;
 use crate::db;
 use crate::state::safe_asset_id;
 use chrono::Utc;
@@ -8,8 +8,10 @@ use image::codecs::webp::WebPEncoder;
 use image::io::Reader as ImageReader;
 use image::ColorType;
 use razzoozle_protocol::constants;
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{Data, SocketRef, TryData};
 use std::io::Cursor;
+use std::sync::Arc;
+use tokio::sync::Mutex;
 use uuid::Uuid;
 
 mod files;
@@ -50,19 +52,24 @@ pub fn to_webp(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
 }
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
-    register_list(socket, ctx.clone());
-    register_upload(socket, ctx.clone());
-    register_delete(socket, ctx);
+    // Serialize requests for this list through mutation and refresh.
+    let scope = Arc::new(Mutex::new("all"));
+    register_list(socket, ctx.clone(), scope.clone());
+    register_upload(socket, ctx.clone(), scope.clone());
+    register_delete(socket, ctx, scope);
 }
 
-fn register_list(socket: &SocketRef, ctx: HandlerCtx) {
+fn register_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static str>>) {
     socket.on(constants::media::LIST, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<Option<serde_json::Value>>(payload)| {
+        // TryData runs when the client emits no payload. Data<Option<Value>> does not.
+        move |socket: SocketRef, TryData(payload): TryData<serde_json::Value>| {
             let ctx = ctx.clone();
+            let scope = scope.clone();
 
             tokio::spawn(async move {
+                let mut scope = scope.lock().await;
                 // Check auth: verify manager is logged in
                 let user = match ctx.require_user().await {
                     Some(user) => user,
@@ -77,28 +84,29 @@ fn register_list(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(user.user_id)
                 };
 
-                // Extract optional scope from payload
-                let scope = payload
-                    .as_ref()
-                    .and_then(|p| p.get("scope"))
-                    .and_then(|v| v.as_str());
+                // Picker requests without a scope leave the manager filter intact.
+                let requested_scope = payload.as_ref().ok().and_then(super::list_scope);
+                if let Some(requested) = requested_scope {
+                    *scope = requested;
+                }
 
-                // Query media assets from the shared DB and emit the list.
-                let media_list = db::get_media_list(&ctx.db_pool, me, scope).await;
+                let media_list = db::get_media_list(&ctx.db_pool, me, requested_scope).await;
                 socket.emit(constants::media::DATA, &media_list).ok();
             });
         }
     });
 }
 
-fn register_upload(socket: &SocketRef, ctx: HandlerCtx) {
+fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static str>>) {
     socket.on(constants::media::UPLOAD, {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
+            let scope = scope.clone();
 
             tokio::spawn(async move {
+                let mut scope = scope.lock().await;
                 // Check auth
                 let user = match ctx.require_user().await {
                     Some(user) => user,
@@ -112,6 +120,9 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx) {
                 } else {
                     Some(user.user_id)
                 };
+                if let Some(requested) = super::list_scope(&payload) {
+                    *scope = requested;
+                }
 
                 // Validate payload (Zod-like validator). Returns first error message.
                 let (filename, data_url, category) =
@@ -142,7 +153,7 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx) {
                         }
                     };
 
-                // Images are transcoded to WebP (parity with Node toWebp); audio/video stay raw.
+                // Images are transcoded to WebP (parity with Node toWebp). Audio stays raw.
                 // Wrap in spawn_blocking to avoid starving the tokio worker pool on large uploads.
                 let (write_buffer, size, width, height) = if inferred_type == "image" {
                     let buffer_clone = buffer.clone();
@@ -231,7 +242,7 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx) {
                 {
                     Ok(_) => {
                         socket.emit(constants::media::UPLOAD_SUCCESS, &()).ok();
-                        let media_list = db::get_media_list(&ctx.db_pool, me, None).await;
+                        let media_list = db::get_media_list(&ctx.db_pool, me, Some(*scope)).await;
                         socket.emit(constants::media::DATA, &media_list).ok();
                     }
                     Err(e) => {
@@ -243,14 +254,16 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx) {
     });
 }
 
-fn register_delete(socket: &SocketRef, ctx: HandlerCtx) {
+fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static str>>) {
     socket.on(constants::media::DELETE, {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
+            let scope = scope.clone();
 
             tokio::spawn(async move {
+                let mut scope = scope.lock().await;
                 // Check auth
                 let user = match ctx.require_user().await {
                     Some(user) => user,
@@ -264,6 +277,9 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx) {
                 } else {
                     Some(user.user_id)
                 };
+                if let Some(requested) = super::list_scope(&payload) {
+                    *scope = requested;
+                }
 
                 // Validate payload (Zod-like validator). Returns first error message or the ID.
                 let id = match validate::validate_delete_payload(&payload) {
@@ -284,7 +300,11 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx) {
                 let media_entry = match files::get_media_asset_by_id(&ctx.db_pool, id, me).await {
                     Some(entry) => entry,
                     None => {
-                        socket.emit(constants::manager::UNAUTHORIZED, &()).ok();
+                        socket
+                            .emit(constants::media::ERROR, "errors:media.notFound")
+                            .ok();
+                        let media_list = db::get_media_list(&ctx.db_pool, me, Some(*scope)).await;
+                        socket.emit(constants::media::DATA, &media_list).ok();
                         return;
                     }
                 };
@@ -331,12 +351,15 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx) {
 
                 // Delete from database (owner-scoped)
                 if !db::delete_media_asset(&ctx.db_pool, id, me).await {
-                    socket.emit(constants::manager::UNAUTHORIZED, &()).ok();
+                    socket
+                        .emit(constants::media::ERROR, "errors:media.notFound")
+                        .ok();
+                    let media_list = db::get_media_list(&ctx.db_pool, me, Some(*scope)).await;
+                    socket.emit(constants::media::DATA, &media_list).ok();
                     return;
                 }
 
-                // Emit updated list
-                let media_list = db::get_media_list(&ctx.db_pool, me, None).await;
+                let media_list = db::get_media_list(&ctx.db_pool, me, Some(*scope)).await;
                 socket.emit(constants::media::DATA, &media_list).ok();
             });
         }

@@ -40,6 +40,12 @@ export const socketContextMock = {
   },
 }
 
+/** Drop or restore the connection; the re-render makes hooks notice. */
+export const setConnected = (isConnected: boolean, rerender: () => void) => {
+  connection.isConnected = isConnected
+  act(rerender)
+}
+
 /** Deliver a server event. */
 export const fire = (event: string, ...args: unknown[]) =>
   act(() => [...(handlers.get(event) ?? [])].forEach((h) => h(...args)))
@@ -142,6 +148,20 @@ export const setupDom = () => {
 
       return append(child)
     }
+    // Only the [role="..."] part of a selector is needed.
+    el.closest = (selector: string) => {
+      const role = /\[role="(.+?)"\]/.exec(selector)?.[1]
+      let node: DomElement | null = el as unknown as DomElement
+
+      while (node && node.getAttribute("role") !== role) {
+        node = node.parentNode
+      }
+
+      return node
+    }
+    el.getBoundingClientRect = () => ({
+      top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0,
+    })
 
     return el
   }

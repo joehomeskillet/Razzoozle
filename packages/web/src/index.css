@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./tokens.generated.css";
 @plugin "@tailwindcss/forms";
 
 @theme {
@@ -11,7 +12,9 @@
   /* Ink/Surface/Line Mapping (Manager-neutral gray consolidation, T-0 contract)
      text-gray-500→text-ink-subtle | text-gray-900→text-ink | text-gray-700→text-ink-muted | text-gray-600→text-ink-medium | text-gray-400→text-ink-faint | text-gray-800→text-ink
      bg-gray-50→bg-surface-2 | bg-gray-100→bg-surface-3 | bg-gray-200→bg-surface-4 | bg-gray-300→bg-surface-5
-     border-gray-200/300→border-line | divide-gray-200→divide-line | ring-white/80→ring-selected
+     border-gray-200/300→border-line | divide-gray-200→divide-line
+     A utility only exists for a token in the --color-* namespace; the mapping
+     lives in the `@theme inline` block below.
      Edge cases (<1%, batch-WP decides): text-gray-100/300, bg-gray-400/900, border-gray-100
      Coverage: 390/411 (94.9%) */
 
@@ -34,8 +37,6 @@
   --color-answer-3: var(--answer-3);
   --color-answer-4: var(--answer-4);
   --color-answer-text: var(--answer-text);
-  --color-field-cream: var(--color-field-cream);
-  --color-field-ink: var(--color-field-ink);
   --color-accent-tint: var(--accent-tint);
   --color-accent-contrast: var(--accent-contrast);
 
@@ -133,6 +134,34 @@
   --color-status-pending-text: var(--status-pending-text);
 }
 
+/* Utility names for tokens declared without the --color-* prefix. `inline` makes
+   the utility read the token itself, so scoped overrides (.console-shell) apply. */
+@theme inline {
+  --color-brand-primary: var(--color-primary);
+  --color-brand-accent: var(--color-accent);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-medium: var(--ink-medium);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-ink-faint: var(--ink-faint);
+  --color-surface: var(--surface);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-surface-4: var(--surface-4);
+  --color-surface-5: var(--surface-5);
+  --color-line: var(--line);
+  --color-hairline: var(--border-hairline);
+}
+
+/* Front-of-house field → bg-field-cream / text-field-ink. The values are static
+   :root defaults in tokens.generated.css (design.tokens.json, pnpm tokens:build);
+   `reference` names the utilities without declaring the properties again. */
+@theme reference inline {
+  --color-field-cream: var(--color-field-cream);
+  --color-field-ink: var(--color-field-ink);
+}
+
 /* Defaults overridden at runtime by the theme (features/theme/apply.ts). */
 :root {
   --answer-1: #e69f00;
@@ -147,11 +176,10 @@
   /* Front-of-house cream field + flat-surface tokens (Wave 1). Overridable at
      runtime by a served theme (see apply.ts), defaults live here. */
   --surface: #FFFFFF;
+  --surface-1: var(--surface);
   --surface-cream: #F4F1EA;
   --border-hairline: #E2DDD2;
   --shadow-flat: 0 1px 2px rgba(20,18,43,.06),0 8px 24px rgba(20,18,43,.07);
-  --color-field-cream: #F4F1EA;
-  --color-field-ink: #0E1120;
   --accent-contrast-text: #0E1120;
 
   /* Teams — base set at runtime by applyTheme; ring/text derived. */

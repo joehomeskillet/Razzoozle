@@ -21,13 +21,14 @@
       "revealAnswer": "Lösung anzeigen",
       "subtractTime": "10 Sekunden abziehen",
       "addTime": "10 Sekunden hinzufügen"
-    }
+    },
+    "actionFooter": "Seitenaktionen"
   },
   "configurationsTitle": "Konfigurationen",
   "kickPlayer": {
     "aria": "{{name}} aus dem Spiel entfernen",
     "title": "Spieler entfernen?",
-    "description": "Möchtest du „{{name}}\" wirklich aus dem Spiel entfernen?",
+    "description": "Möchtest du «{{name}}» wirklich aus dem Spiel entfernen?",
     "confirm": "Entfernen"
   },
   "logout": "Abmelden",
@@ -49,13 +50,13 @@
   "quizz": {
     "create": "Quiz erstellen",
     "delete": "Quiz löschen",
-    "deleteConfirm": "Möchtest du \"{{name}}\" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
+    "deleteConfirm": "Möchtest du «{{name}}» wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
     "deleted": "Quiz gelöscht",
-    "duplicate": "„{{name}}\" duplizieren",
+    "duplicate": "«{{name}}» duplizieren",
     "duplicated": "Quiz dupliziert",
-    "edit": "„{{name}}\" bearbeiten",
+    "edit": "«{{name}}» bearbeiten",
     "import": "Quiz aus JSON importieren",
-    "export": "„{{name}}“ als JSON exportieren",
+    "export": "«{{name}}» als JSON exportieren",
     "exported": "Quiz als JSON exportiert",
     "invalidJson": "Ungültige oder unvollständige JSON-Datei",
     "none": "Noch kein Quiz erstellt",
@@ -68,7 +69,7 @@
     "archived": "Archiviert",
     "archivedSection": "Archiv",
     "archivedHint": "Archivierte Quizze sind aus der Spielauswahl ausgeblendet, bleiben aber erhalten und bearbeitbar.",
-    "archivedToast": "Quiz archiviert",
+    "archivedToast": "Quiz archiviert. Du findest es unten in der Liste unter «Archiv».",
     "unarchivedToast": "Quiz wiederhergestellt",
     "showArchived": "Archiv anzeigen",
     "hideArchived": "Archiv ausblenden",
@@ -81,25 +82,25 @@
     "noResults": "Keine Treffer",
     "noResultsHint": "Passe deinen Suchbegriff an.",
     "duplicateTitle": "Quiz duplizieren",
-    "duplicateConfirm": "Eine Kopie von „{{name}}“ wird mit dem Zusatz „(Kopie)“ erstellt.",
+    "duplicateConfirm": "Eine Kopie von «{{name}}» wird mit dem Zusatz «(Kopie)» erstellt.",
     "duplicateAction": "Duplizieren",
     "bulkSelected": "{{count}} ausgewählt",
     "bulkDelete": "Löschen",
     "bulkDeleteTitle": "Quizze löschen",
     "bulkDeleteConfirm": "{{count}} ausgewählte Quizze werden dauerhaft gelöscht.",
-    "selectQuiz": "„{{name}}“ auswählen",
+    "selectQuiz": "«{{name}}» auswählen",
     "moreActions": "Weitere Optionen",
     "intro": "Quizze erstellen, bearbeiten und organisieren.",
     "readError": "Datei konnte nicht gelesen werden"
   },
   "result": {
     "delete": "Ergebnis löschen",
-    "deleteConfirm": "Ergebnis für \"{{name}}\" löschen? Dies kann nicht rückgängig gemacht werden.",
+    "deleteConfirm": "Ergebnis für «{{name}}» löschen? Dies kann nicht rückgängig gemacht werden.",
     "deleted": "Ergebnis gelöscht",
     "noAnswer": "Keine Antwort",
     "none": "Noch keine Ergebnisse, beende ein Spiel, um Berichte hier zu sehen",
     "emptyHeadline": "Noch keine Ergebnisse",
-    "open": "Ergebnis für „{{name}}\" öffnen",
+    "open": "Ergebnis für «{{name}}» öffnen",
     "paginationOf": " von ",
     "searchPlaceholder": "Ergebnisse durchsuchen",
     "dateFilter": "Nach Datum filtern",
@@ -131,7 +132,7 @@
     "aria": {
       "prevQuestion": "Vorherige Frage",
       "nextQuestion": "Nächste Frage",
-      "close": "Schließen"
+      "close": "Schliessen"
     },
     "slider": {
       "correctAnswer": "Richtige Antwort:",
@@ -290,7 +291,7 @@
     "details": "Details",
     "scope": {
       "own": "Eigene",
-      "global": "Global",
+      "global": "Für alle Lehrpersonen",
       "all": "Alle",
       "label": "Sichtbarkeit"
     },
@@ -338,12 +339,12 @@
     "approveToCatalogHint": "Genehmigte Frage in den Katalog legen, nicht direkt in ein Quiz.",
     "scope": {
       "own": "Eigene",
-      "global": "Global",
+      "global": "Für alle Lehrpersonen",
       "all": "Alle",
       "label": "Sichtbarkeit"
     },
-    "selectEntry": "„{{name}}“ auswählen",
-    "editEntry": "„{{name}}“ bearbeiten",
+    "selectEntry": "«{{name}}» auswählen",
+    "editEntry": "«{{name}}» bearbeiten",
     "bulkSelected": "{{count}} ausgewählt",
     "bulkDelete": "Löschen",
     "bulkDeleteTitle": "Fragen löschen",
@@ -408,7 +409,7 @@
       "countValue": "Fragen: {{count}}",
       "help": {
         "aria": "Hilfe zu den KI-Funktionen",
-        "text": "„Frage aus Thema“ erzeugt eine komplette Frage mit Antworten. „Distraktoren“ füllt leere Antwortfelder mit plausiblen falschen Optionen. Du siehst immer zuerst eine Vorschau und entscheidest mit „Übernehmen“ oder „Verwerfen“."
+        "text": "«Frage aus Thema» erzeugt eine komplette Frage mit Antworten. «Distraktoren» füllt leere Antwortfelder mit plausiblen falschen Optionen. Du siehst immer zuerst eine Vorschau und entscheidest mit «Übernehmen» oder «Verwerfen»."
       },
       "preview": {
         "label": "Vorschau",
@@ -441,19 +442,19 @@
   "satellite": {
     "title": "Satelliten-Anzeige",
     "description": "Schliess einen Raspberry Pi oder einen Beamer-PC als grosse Anzeige an. Der Satellit zeigt die Host-Ansicht (Lobby, Fragen, Resultate) auf dem grossen Bildschirm – gesteuert wird das Spiel komplett von deinem Handy. Du brauchst keinen Laptop am Fest.",
-    "howto": "Öffne razzoozle.joelduss.xyz/display auf dem Beamer und gib hier den Code ein, der dort angezeigt wird.",
+    "howto": "Öffne auf dem Beamer die Adresse dieser Seite, ersetze darin aber /party und alles danach durch /display. Gib den Code, der dort erscheint, hier ein.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Kopplungscode",
     "pair": "Koppeln",
     "paired": "Anzeige gekoppelt",
-    "step1": "Verbinde den Pi oder Beamer mit dem Internet und öffne razzoozle.joelduss.xyz/display – der grosse Bildschirm zeigt einen Kopplungs-Code.",
+    "step1": "Verbinde den Pi oder Beamer mit dem Internet. Öffne dort die Adresse dieser Konsole, ersetze darin aber /manager und alles danach durch /display – der grosse Bildschirm zeigt dann einen Kopplungs-Code.",
     "step3": "Dein Handy bleibt die Fernbedienung: Starten, Weiter und Auto-Modus steuerst du von hier.",
     "hint": "Die Kopplung ist erst möglich, sobald ein Spiel läuft – der Code braucht das laufende Spiel und dein Manager-Passwort.",
     "step1Result": "Du siehst dann auf dem grossen Bildschirm einen 6-stelligen Code wie «ABC123».",
     "step2Enter": "Starte ein Spiel und tippe oben im Spielkopf auf «Satellit». Gib dort den Code ein, der auf dem grossen Bildschirm steht.",
     "step2Result": "Tippe auf «Koppeln», um die Verbindung zu testen. Klappt es, erscheint «Anzeige gekoppelt».",
     "troubleCode": "«Ungültiger oder abgelaufener Code»: Der Code stimmt nicht oder ist zu alt (er gilt nur 5 Minuten). Lade die /display-Seite auf dem grossen Bildschirm neu – sie zeigt dann einen frischen Code – und tippe ihn genau so ab, wie er dort steht.",
-    "troubleNotConnected": "«Anzeige nicht verbunden»: Der Beamer oder Pi hat die Verbindung verloren. Prüfe, ob er noch im Internet ist, und lade die /display-Seite neu. Bei einem eigenen Netzwerk kann eine Firewall blockieren – dann müssen die Ports für razzoozle.joelduss.xyz freigegeben sein.",
+    "troubleNotConnected": "«Anzeige nicht verbunden»: Der Beamer oder Pi hat die Verbindung verloren. Prüfe, ob er noch im Internet ist, und lade die /display-Seite neu. Bei einem eigenen Netzwerk kann eine Firewall blockieren – dann müssen die Ports für den Razzoozle-Server freigegeben sein.",
     "troubleGame": "«Spiel nicht gefunden» oder «Passwort ungültig»: Die Kopplung geht nur, solange dein Spiel läuft und du als Spielleiter angemeldet bist. Starte das Spiel neu oder melde dich erneut an und versuche es dann gleich noch einmal.",
     "troubleTitle": "Wenn die Kopplung nicht klappt"
   },
@@ -483,11 +484,15 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "Kontrast",
+      "fail": "Kontrast schwach"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "Dünger-Sound (Blüten-Battle)",
-        "flowerSunbeam": "Sonnenstahl-Sound (Blüten-Battle)",
-        "flowerAcidRain": "Saueregen-Sound (Blüten-Battle)"
+        "flowerSunbeam": "Sonnenstrahl-Sound (Blüten-Battle)",
+        "flowerAcidRain": "Saurer-Regen-Sound (Blüten-Battle)"
       },
       "custom": "Eigener Sound",
       "default": "Standard",
@@ -516,7 +521,7 @@
     },
     "answerColors": "Antwortfarben",
     "contrastNote": "Der Kontrast wird automatisch für gute Lesbarkeit angepasst.",
-    "showFooter": "Fußzeile anzeigen",
+    "showFooter": "Fusszeile anzeigen",
     "preview": {
       "openWindow": "Vorschau-Fenster öffnen",
       "join": "Beitreten",
@@ -580,7 +585,7 @@
     "edit": "Bearbeiten",
     "preview": "Vorschau",
     "hidePreview": "Vorschau ausblenden",
-    "selectQuizz": "Quizz auswählen",
+    "selectQuizz": "Quiz auswählen",
     "submitLinkHint": "Öffentlicher Einreichungs-Link",
     "copyLink": "Link kopieren",
     "confirmReject": "Diesen Vorschlag wirklich ablehnen?",
@@ -638,7 +643,7 @@
     "intro": "Wähle ein Quiz und starte ein Spiel.",
     "optionsTitle": "Spieloptionen",
     "applyOptions": "Optionen übernehmen",
-    "optionsActivateHint": "Einstellungen werden beim Klick auf „Spiel starten“ aktiv.",
+    "optionsActivateHint": "Die Einstellungen gelten, sobald du den Warteraum öffnest.",
     "discardChangesDialog": {
       "title": "Änderungen verwerfen?",
       "description": "Du hast Optionen geändert, die noch nicht übernommen wurden. Möchtest du sie speichern?",
@@ -676,7 +681,7 @@
       "previewPlaceholder": "Vorschau folgt",
       "teamsRequiredHint": "Dieser Modus funktioniert am besten mit mindestens zwei Teams.",
       "skippedQuestions": "{{count}} Fragen können in diesem Modus nicht verwendet werden und werden übersprungen",
-      "lockedHint": "Gesperrt — im Tab „Modus“ unter „Experience-Modi“ freischalten."
+      "lockedHint": "Gesperrt — im Tab «Modus» unter «Experience-Modi» freischalten."
     }
   },
   "achievementsConfig": {
@@ -719,7 +724,7 @@
     "klassenEnabled": "Klassen-Modus verfügbar",
     "klassenDisabled": "Klassen-Modus deaktiviert",
     "endScreenTitle": "Endbildschirm-Optionen",
-    "endScreenDescription": "Wählen Sie, welche Endbildschirm-Anzeigeoptionen für die Lehrperson verfügbar sein sollen.",
+    "endScreenDescription": "Wähle aus, welche Endbildschirm-Optionen für die Lehrperson verfügbar sein sollen.",
     "endScreenModesUpdated": "Endbildschirm-Optionen aktualisiert",
     "lobbyTitle": "Lobby-Sperre",
     "lobbyDescription": "Wenn aktiviert, können neue Spieler nicht mehr der Lobby beitreten. Bestehende Spieler und deren Wiederverbindungen sind nicht betroffen.",
@@ -750,7 +755,7 @@
     "endScreenModeDescription": {
       "full": "Zeigt am Spielende die komplette Rangliste.",
       "top3": "Zeigt am Spielende nur die besten drei.",
-      "private": "Ergebnisse sind nur für die Lehrperson sichtbar."
+      "private": "Die Kinder sehen am Schluss auf ihrem Gerät keine Rangliste. Auf deinem Bildschirm und am Beamer bleibt sie sichtbar."
     },
     "endScreenMinOneActive": "Mindestens eine Endbildschirm-Option muss aktiv bleiben.",
     "experienceModesTitle": "Experience-Modi",
@@ -810,7 +815,7 @@
     "hostOffline": "Host offline",
     "takeOver": "Übernehmen",
     "end": "Beenden",
-    "endConfirm": "Soll das Spiel „{{name}}“ wirklich beendet werden?",
+    "endConfirm": "Soll das Spiel «{{name}}» wirklich beendet werden?",
     "ended": "Spiel beendet.",
     "goToPlayTab": "Zum Spielen-Tab"
   },
@@ -834,7 +839,7 @@
     "updated": "Klasse aktualisiert",
     "deleteClass": "Klasse löschen",
     "deleteTitle": "Klasse löschen",
-    "deleteConfirm": "Möchtest du die Klasse \"{{name}}\" wirklich löschen? Die Zuordnungen werden entfernt; Schülerkonten und Ergebnisse bleiben erhalten.",
+    "deleteConfirm": "Möchtest du die Klasse «{{name}}» wirklich löschen? Die Zuordnungen werden entfernt; Schülerkonten und Ergebnisse bleiben erhalten.",
     "deleted": "Klasse gelöscht",
     "none": "Noch keine Klassen erstellt",
     "pleaseCreate": "Bitte erstelle zuerst eine Klasse",
@@ -853,7 +858,7 @@
     "studentUpdated": "Schüler aktualisiert",
     "deleteStudent": "Schüler entfernen",
     "deleteStudentTitle": "Schüler entfernen",
-    "deleteStudentConfirm": "Möchtest du \"{{name}}\" wirklich aus der Klasse entfernen?",
+    "deleteStudentConfirm": "Möchtest du «{{name}}» wirklich aus der Klasse entfernen?",
     "studentRemoved": "Schüler entfernt",
     "noStudents": "Keine Schüler in dieser Klasse",
     "errorEmptyName": "Der Name darf nicht leer sein",
@@ -861,7 +866,7 @@
     "pickerSearchPlaceholder": "Schüler suchen …",
     "pickerEmpty": "Noch keine Schüler vorhanden. Lege neue Schüler in der Schülerverwaltung an.",
     "pickerAlreadyIn": "Bereits in dieser Klasse",
-    "pickerHint": "Wähle Schüler aus, die der Klasse \"{{className}}\" hinzugefügt werden sollen.",
+    "pickerHint": "Wähle Schüler aus, die der Klasse «{{className}}» hinzugefügt werden sollen.",
     "pickerNoResults": "Keine Schüler gefunden",
     "intro": "Klassen und Schülerzuordnungen verwalten.",
     "statusActive": "Aktiv",
@@ -973,8 +978,8 @@
   },
   "schueler": {
     "title": "Schülerverwaltung",
-    "description": "Verwalte Schüler klassenübergreifend und sehe deren Spielergebnisse im Überblick.",
-    "empty": "Noch keine Schüler erfasst. Lege Schüler in der Klassenverwaltung an.",
+    "description": "Verwalte Schüler klassenübergreifend und sieh ihre Spielergebnisse im Überblick.",
+    "empty": "Noch keine Schüler erfasst. Lege mit dem Plus unten rechts den ersten Schüler an.",
     "create": "Schüler anlegen",
     "createTitle": "Schüler anlegen",
     "createDescription": "Lege einen neuen Schüler an und weise ihn optional direkt einer oder mehreren Klassen zu.",
@@ -992,10 +997,10 @@
     "regenerated": "Neuer Code generiert",
     "addToClass": "Klasse hinzufügen",
     "removeFromClassTitle": "Aus Klasse entfernen",
-    "removeFromClassConfirm": "Möchtest du \"{{name}}\" wirklich aus der Klasse \"{{className}}\" entfernen?",
+    "removeFromClassConfirm": "Möchtest du «{{name}}» wirklich aus der Klasse «{{className}}» entfernen?",
     "removedFromClass": "Aus der Klasse entfernt",
     "deleteTitle": "Schüler löschen",
-    "deleteConfirm": "Möchtest du \"{{name}}\" wirklich endgültig löschen? Alle Klassen-Zuordnungen gehen dabei verloren.",
+    "deleteConfirm": "Möchtest du «{{name}}» wirklich endgültig löschen? Alle Klassen-Zuordnungen gehen dabei verloren.",
     "deleted": "Schüler gelöscht",
     "search": "Schüler suchen",
     "searchPlaceholder": "Nach Name oder Klasse suchen …",
@@ -1016,6 +1021,11 @@
     "selectFiltered": "Alle gefilterten Schüler auswählen",
     "printCredentials": "Zugangsdaten drucken",
     "printDialogTitle": "Zugangsdaten drucken",
+    "printSummaryTitle": "Zugangscodes der Schüler",
+    "printName": "Name",
+    "printStatus": "Status",
+    "printQrAria": "QR-Code zur Anmeldung: {{url}}",
+    "printQrError": "Der QR-Code konnte nicht erstellt werden.",
     "printScopeActiveOnly": "Nur aktive Schüler",
     "printScopeAll": "Alle Schüler",
     "printScopeSelected": "Aktuell ausgewählte",
@@ -1029,30 +1039,30 @@
   },
   "labels": {
     "title": "Fächerverwaltung",
-    "description": "Definiere globale Fächer (Labels) zur Kategor­isierung von Quizzen, Medien und Katalogeinträgen.",
+    "description": "Definiere globale Fächer zur Kategorisierung von Quizzen, Medien und Katalogeinträgen.",
     "emptyState": "Noch keine Fächer definiert. Erstelle dein erstes Fach mit dem Button unten.",
     "create": "Fach erstellen",
     "namePlaceholder": "Name des Fachs",
     "colorLabel": "Farbe",
     "deleteTitle": "Fach löschen",
-    "deleteConfirm": "Möchtest du \"{{name}}\" wirklich löschen? Das Fach wird von allen Quizzen, Medien und Katalogeinträgen entfernt.",
+    "deleteConfirm": "Möchtest du «{{name}}» wirklich löschen? Das Fach wird von allen Quizzen, Medien und Katalogeinträgen entfernt.",
     "filterAll": "Alle",
     "assignTitle": "Fach zuweisen",
     "noLabels": "Keine Fächer verfügbar",
-    "editTitle": "Label bearbeiten",
+    "editTitle": "Fach bearbeiten",
     "update": "Speichern",
-    "assignLabel": "Label zuweisen",
+    "assignLabel": "Fach zuweisen",
     "addLabel": "+ Fach",
     "errors": {
       "generic": "Aktion fehlgeschlagen",
-      "name_exists": "Ein Label mit diesem Namen existiert bereits",
-      "create_failed": "Label konnte nicht erstellt werden",
-      "update_failed": "Label konnte nicht aktualisiert werden",
-      "not_found": "Label nicht gefunden",
-      "delete_failed": "Label konnte nicht gelöscht werden",
+      "name_exists": "Ein Fach mit diesem Namen existiert bereits",
+      "create_failed": "Fach konnte nicht erstellt werden",
+      "update_failed": "Fach konnte nicht aktualisiert werden",
+      "not_found": "Fach nicht gefunden",
+      "delete_failed": "Fach konnte nicht gelöscht werden",
       "invalid_entity_type": "Ungültiger Entity-Typ",
       "entity_id_required": "Entity-ID erforderlich",
-      "invalid_label_ids": "Ungültige Label-IDs",
+      "invalid_label_ids": "Ungültige Fach-IDs",
       "klassen_enabled_required": "Klassen-Modus erforderlich"
     },
     "colors": {
@@ -1108,7 +1118,7 @@
       "imported": "Skeleton importiert",
       "exportFailed": "Export fehlgeschlagen: {{message}}",
       "importFailed": "Import fehlgeschlagen: {{message}}",
-      "tooLarge": "Datei zu groß (max. 512 KB)"
+      "tooLarge": "Datei zu gross (max. 512 KB)"
     }
   },
   "bulk": {
@@ -1173,7 +1183,7 @@
     "teamSetupIncomplete": "Für diesen Modus werden mindestens zwei Teams empfohlen. Die aktuelle Team-Aufteilung ist unvollständig.",
     "confirmAnyway": "Trotzdem starten",
     "unscoredFiltered": "Einige Fragen werden in diesem Modus übersprungen.",
-    "seasonMinEligibleNotMet": "Season-Modus braucht mindestens 4 gewertete Fragen — dieses Quiz hat nur {{count}}."
+    "seasonMinEligibleNotMet": "Der Jahreszeiten-Modus braucht mindestens 4 gewertete Fragen — dieses Quiz hat nur {{count}}."
   },
   "cap": {
     "title": "Teilnehmer-Limit",
@@ -1182,5 +1192,8 @@
     "custom": "Benutzerdefiniert"
   },
   "showLeaderboard": "Gesamtrangliste",
-  "backToFinale": "Zurück"
+  "backToFinale": "Zurück",
+  "actionFooter": {
+    "options": "Optionen"
+  }
 }

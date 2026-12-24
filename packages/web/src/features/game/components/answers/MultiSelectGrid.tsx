@@ -8,6 +8,7 @@ import {
   ANSWERS_LABELS,
 } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
+import { Check } from "lucide-react"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
@@ -64,13 +65,26 @@ export default function MultiSelectGrid({
       <p className="text-center text-sm font-medium text-[color:var(--game-fg)]/80">
         {t("quizz:multipleSelect.selectHint")}
       </p>
-      <div className="grid w-full grid-cols-2 gap-1 text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]">
+      <div className="grid w-full grid-cols-2 gap-(--game-space-2) text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]">
         {renderOrder.map((key: number, index: number) => {
           const answer = answers[key]
           const isPicked = value.includes(key)
+          const selectionRing = isPicked && "ring-2 ring-(--game-fg)"
           const tileLayout = clsx(
             isBoolean ? "min-h-20" : "min-h-14 md:min-h-16",
             renderOrder.length === 3 && index === 2 && "col-span-2",
+          )
+          const tileContent = (
+            <>
+              <Markdown>{answer || ""}</Markdown>
+              {isPicked && (!isSolo || !feedback) && (
+                <Check
+                  aria-hidden="true"
+                  className="ml-2 inline-block size-5 align-middle"
+                  strokeWidth={3}
+                />
+              )}
+            </>
           )
 
           if (isSolo) {
@@ -93,20 +107,19 @@ export default function MultiSelectGrid({
                   colorIndex={key}
                   correct={feedback && isPicked ? feedback.correct : undefined}
                   aria-pressed={isPicked}
-                  aria-selected={isPicked}
                   className={clsx(
                     "w-full break-words hyphens-auto",
                     !reveal.reduced &&
                       !disabled &&
-                      "transition-transform hover:scale-[1.02] hover:ring-4 hover:ring-white/40",
+                      "transition-transform hover:scale-[1.02]",
                     disabled && !isPicked && "opacity-40",
-                    isPicked && "ring-4 ring-[var(--ring-selected)]",
+                    selectionRing,
                   )}
                   label={ANSWERS_LABELS[key]}
                   disabled={disabled}
                   onClick={handleToggle(key)}
                 >
-                  <Markdown>{answer || ""}</Markdown>
+                  {tileContent}
                 </AnswerButton>
               </motion.div>
             )
@@ -117,20 +130,19 @@ export default function MultiSelectGrid({
               data-testid={getTileTestId(key)}
               key={key}
               aria-pressed={isPicked}
-              aria-selected={isPicked}
               className={clsx(
                 tileLayout,
                 "break-words hyphens-auto",
                 ANSWERS_COLORS[key],
                 !disabled && PRESS_FEEDBACK,
                 disabled && !isPicked && "opacity-40",
-                isPicked && "ring-4 ring-[var(--ring-selected)]",
+                selectionRing,
               )}
               label={ANSWERS_LABELS[key]}
               disabled={disabled}
               onClick={handleToggle(key)}
             >
-              <Markdown>{answer || ""}</Markdown>
+              {tileContent}
             </AnswerButton>
           )
         })}
