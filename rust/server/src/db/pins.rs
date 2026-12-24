@@ -1,6 +1,16 @@
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
+// Aliases shared with the teacher's result query.
+pub(crate) const SOLO_RESULT_SESSION_MATCH: &str = "r.assignment_id = s.assignment_id AND (
+    r.id = r.quiz_id || '-s' || s.id OR r.id ~ ('^run-[0-9a-f]{32}-s' || s.id || '$')
+)";
+
+pub(crate) const STUDENT_IN_ASSIGNMENT_SCOPE: &str = "(st.owner_id = a.owner_id OR EXISTS (
+    SELECT 1 FROM class_students cs JOIN classes c ON c.id = cs.class_id
+    WHERE cs.student_id = st.id AND c.owner_id = a.owner_id
+))";
+
 /// Hash a student assignment token for lookup. Token hash is stored in
 /// solo_sessions.token_hash; the raw plaintext is never persisted (ADR §4.4).
 /// Deterministic SHA-256 → lowercase hex, matches SQL migration 027 forward-hash.
@@ -21,7 +31,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 ///
 /// Returns:
 /// - Ok(Some(id)): token created successfully; id for audit trail
-/// - Ok(None): attempt limit exceeded (fail-closed, no token created)
+/// - Ok(None): attempt limit exceeded or student outside the assignment roster
 /// - Err: database error
 ///
 /// Atomicity (WP-3c, ADR §4.4):
@@ -40,27 +50,7 @@ pub async fn create_solo_session(
 ) -> Result<Option<i64>, String> {
     let token_hash = hash_student_token(token);
 
-    // Case 1: No limit enforcement (backward compatible, unlimited attempts)
-    if max_attempts.is_none() {
-        let id: i64 = sqlx::query_scalar(
-            "INSERT INTO solo_sessions (token_hash, assignment_id, student_id, expires_at, used, created_at)
-             VALUES ($1, $2, $3, now() + INTERVAL '1 minute' * $4, false, now())
-             RETURNING id",
-        )
-        .bind(&token_hash)
-        .bind(assignment_id)
-        .bind(student_id)
-        .bind(ttl_minutes)
-        .fetch_one(pool)
-        .await
-        .map_err(|e| format!("Failed to create solo session: {}", e))?;
-
-        return Ok(Some(id));
-    }
-
-    // Case 2: Limit enforcement with advisory lock for atomicity
-    let max = max_attempts.unwrap();
-    if max <= 0 {
+    if max_attempts.is_some_and(|max| max <= 0) {
         return Err("invalid_limit".to_string());
     }
 
@@ -78,40 +68,28 @@ pub async fn create_solo_session(
         .await
         .map_err(|e| format!("Failed to begin transaction: {}", e))?;
 
-    // Advisory lock ensures only one transaction per (assignment_id, student_id) at a time
-    advisory_lock(&mut tx, &lock_key).await?;
-
-    // Check attempt count within locked transaction. Submitted attempts (used)
-    // count as well as open tokens, otherwise every submission would free a slot.
-    let current_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM solo_sessions
-         WHERE assignment_id = $1 AND student_id = $2 AND (used = true OR expires_at > now())",
-    )
-    .bind(assignment_id)
-    .bind(student_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(|e| format!("Failed to check attempt count: {}", e))?;
-
-    // Limit exceeded: return None without inserting
-    if current_count >= max as i64 {
-        tx.rollback()
-            .await
-            .map_err(|e| format!("Failed to rollback transaction: {}", e))?;
-        return Ok(None);
+    if let Some(max) = max_attempts {
+        advisory_lock(&mut tx, &lock_key).await?;
+        let current_count =
+            count_student_attempts(&mut tx, assignment_id, student_id, true).await?;
+        if current_count >= i64::from(max) {
+            return Ok(None);
+        }
     }
 
-    // Insert within the locked transaction (atomic)
-    let id: i64 = sqlx::query_scalar(
+    // Recheck roster membership at INSERT, even if it changed after PIN validation.
+    let id = sqlx::query_scalar(&format!(
         "INSERT INTO solo_sessions (token_hash, assignment_id, student_id, expires_at, used, created_at)
-         VALUES ($1, $2, $3, now() + INTERVAL '1 minute' * $4, false, now())
-         RETURNING id",
-    )
+         SELECT $1, a.id, st.id, now() + INTERVAL '1 minute' * $4, false, now()
+         FROM students st JOIN assignments a ON a.id = $2
+         WHERE st.id = $3 AND st.active AND {STUDENT_IN_ASSIGNMENT_SCOPE}
+         RETURNING id"
+    ))
     .bind(&token_hash)
     .bind(assignment_id)
     .bind(student_id)
     .bind(ttl_minutes)
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(|e| format!("Failed to insert solo session: {}", e))?;
 
@@ -119,7 +97,7 @@ pub async fn create_solo_session(
         .await
         .map_err(|e| format!("Failed to commit transaction: {}", e))?;
 
-    Ok(Some(id))
+    Ok(id)
 }
 
 /// Serializes transactions that share `key` until commit/rollback.
@@ -133,6 +111,29 @@ async fn advisory_lock(
         .await
         .map(|_| ())
         .map_err(|e| format!("Failed to acquire advisory lock: {}", e))
+}
+
+/// Consumed legacy sessions without results do not count. Only minting
+/// reserves slots for unused, unexpired tokens.
+async fn count_student_attempts(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    assignment_id: &str,
+    student_id: i64,
+    reserve_open_tokens: bool,
+) -> Result<i64, String> {
+    sqlx::query_scalar(&format!(
+        "SELECT COUNT(*) FROM solo_sessions s
+         WHERE s.assignment_id = $1 AND s.student_id = $2 AND (
+            ($3 AND NOT s.used AND s.expires_at > now()) OR
+            EXISTS (SELECT 1 FROM solo_results r WHERE {SOLO_RESULT_SESSION_MATCH})
+         )"
+    ))
+    .bind(assignment_id)
+    .bind(student_id)
+    .bind(reserve_open_tokens)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(|e| format!("Failed to count attempts: {}", e))
 }
 
 /// #471: true if `attempt_count` prior submissions already exhaust
@@ -154,6 +155,7 @@ pub struct SoloResult<'a> {
     pub score: i32,
     pub answered_at: chrono::DateTime<chrono::Utc>,
     pub assignment_id: Option<&'a str>,
+    pub submission_id: Option<uuid::Uuid>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -163,6 +165,8 @@ pub enum SoloSubmitOutcome {
     /// (deliberately not distinguished: no oracle).
     InvalidToken,
     LimitReached,
+    DeadlinePassed,
+    SubmissionConflict,
 }
 
 /// Store a solo result. Token consumption, attempt limit and INSERT share one
@@ -170,7 +174,7 @@ pub enum SoloSubmitOutcome {
 ///
 /// - With a token: it must belong to `result.assignment_id`; `max_attempts`
 ///   counts the attempts of that student only. The result id
-///   `{quiz_id}-s{solo_sessions.id}` ties the row to the verified student for
+///   suffix `-s{solo_sessions.id}` ties the row to the verified student for
 ///   the teacher's view (see `handle_get_assignment_results`).
 /// - Without a token (still allowed, #858): `max_attempts` counts every result
 ///   of the assignment.
@@ -183,6 +187,7 @@ pub async fn store_solo_result(
     result: &SoloResult<'_>,
     student_token: Option<&str>,
     max_attempts: Option<i64>,
+    past_deadline: bool,
 ) -> Result<SoloSubmitOutcome, String> {
     let mut tx = pool
         .begin()
@@ -193,69 +198,93 @@ pub async fn store_solo_result(
         advisory_lock(&mut tx, assignment_id).await?;
     }
 
-    let mut session_id = None;
-    let prior_attempts: i64 = if let Some(token) = student_token {
+    let session = if let Some(token) = student_token {
         let token_hash = hash_student_token(token);
         // A missing assignment_id binds NULL and never matches (fail-closed).
-        let session: Option<(i64, i64)> = sqlx::query_as(
-            "UPDATE solo_sessions
-             SET used = true, consumed_at = now()
-             WHERE token_hash = $1 AND assignment_id = $2 AND used = false AND expires_at > now()
-             RETURNING id, student_id",
+        let session: Option<(i64, i64, bool)> = sqlx::query_as(
+            "SELECT id, student_id, NOT used AND expires_at > now()
+             FROM solo_sessions WHERE token_hash = $1 AND assignment_id = $2 FOR UPDATE",
         )
         .bind(&token_hash)
         .bind(result.assignment_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(|e| format!("Failed to consume solo session: {}", e))?;
+        .map_err(|e| format!("Failed to load solo session: {}", e))?;
 
-        let (Some((id, student_id)), Some(assignment_id)) = (session, result.assignment_id) else {
+        let Some(session) = session else {
             return Ok(SoloSubmitOutcome::InvalidToken);
         };
-        session_id = Some(id);
-
-        if max_attempts.is_some() {
-            // Same lock key as create_solo_session: serializes with token minting.
-            advisory_lock(&mut tx, &format!("{}:{}", assignment_id, student_id)).await?;
-            sqlx::query_scalar(
-                "SELECT COUNT(*) FROM solo_sessions
-                 WHERE assignment_id = $1 AND student_id = $2 AND used = true AND token_hash <> $3",
-            )
-            .bind(assignment_id)
-            .bind(student_id)
-            .bind(&token_hash)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(|e| format!("Failed to count attempts: {}", e))?
-        } else {
-            0
-        }
-    } else if let (Some(assignment_id), Some(_)) = (result.assignment_id, max_attempts) {
-        sqlx::query_scalar("SELECT COUNT(*) FROM solo_results WHERE assignment_id = $1")
-            .bind(assignment_id)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(|e| format!("Failed to count attempts: {}", e))?
+        Some(session)
     } else {
-        0
+        None
     };
 
-    if max_attempts.is_some_and(|max| attempt_limit_reached(prior_attempts, max)) {
-        // Undoes the token consumption above.
-        tx.rollback()
-            .await
-            .map_err(|e| format!("Failed to rollback transaction: {}", e))?;
-        return Ok(SoloSubmitOutcome::LimitReached);
-    }
-
-    // "s" is no hex digit: a random id can never look like a session id.
-    let result_id = match session_id {
-        Some(id) => format!("{}-s{}", result.quiz_id, id),
-        None => {
+    let result_id = match (result.submission_id, session) {
+        (Some(id), Some((session_id, _, _))) => format!("run-{}-s{session_id}", id.simple()),
+        (Some(id), None) => format!("run-{}", id.simple()),
+        (None, Some((id, _, _))) => format!("{}-s{id}", result.quiz_id),
+        (None, None) => {
             let uuid = uuid::Uuid::new_v4().simple().to_string();
             format!("{}-{}", result.quiz_id, &uuid[..12])
         }
     };
+
+    if result.submission_id.is_some() {
+        // A retry must see the committed result before checking deadline or limits.
+        advisory_lock(&mut tx, &format!("solo-result:{result_id}")).await?;
+        let same_scope: Option<bool> = sqlx::query_scalar(
+            "SELECT quiz_id IS NOT DISTINCT FROM $2 AND assignment_id IS NOT DISTINCT FROM $3
+             FROM solo_results WHERE id = $1",
+        )
+        .bind(&result_id)
+        .bind(result.quiz_id)
+        .bind(result.assignment_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| format!("Failed to find prior submission: {}", e))?;
+        if let Some(same_scope) = same_scope {
+            return Ok(if same_scope {
+                SoloSubmitOutcome::Stored
+            } else {
+                SoloSubmitOutcome::SubmissionConflict
+            });
+        }
+    }
+
+    if past_deadline {
+        return Ok(SoloSubmitOutcome::DeadlinePassed);
+    }
+    if session.is_some_and(|(_, _, usable)| !usable) {
+        return Ok(SoloSubmitOutcome::InvalidToken);
+    }
+
+    let prior_attempts = match (result.assignment_id, max_attempts, session) {
+        (Some(assignment_id), Some(_), Some((_, student_id, _))) => {
+            // Same lock key as create_solo_session: serializes with token minting.
+            advisory_lock(&mut tx, &format!("{}:{}", assignment_id, student_id)).await?;
+            count_student_attempts(&mut tx, assignment_id, student_id, false).await?
+        }
+        (Some(assignment_id), Some(_), None) => {
+            sqlx::query_scalar("SELECT COUNT(*) FROM solo_results WHERE assignment_id = $1")
+                .bind(assignment_id)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(|e| format!("Failed to count attempts: {}", e))?
+        }
+        _ => 0,
+    };
+
+    if max_attempts.is_some_and(|max| attempt_limit_reached(prior_attempts, max)) {
+        return Ok(SoloSubmitOutcome::LimitReached);
+    }
+
+    if let Some((id, _, _)) = session {
+        sqlx::query("UPDATE solo_sessions SET used = true, consumed_at = now() WHERE id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| format!("Failed to consume solo session: {}", e))?;
+    }
     sqlx::query(
         "INSERT INTO solo_results (id, quiz_id, player_name, score, answered_at, assignment_id) \
          VALUES ($1, $2, $3, $4, $5, $6)",
@@ -278,7 +307,7 @@ pub async fn store_solo_result(
 }
 
 /// Validate a student's PIN against the stored value.
-/// Returns true if PIN is valid, the student is active, AND the assignment exists.
+/// Requires an active student in the assignment owner's roster.
 /// Inactive students return Ok(false) — same shape as wrong PIN (no info leak).
 /// Returns Err with constant-shape error (no oracle which check failed).
 pub async fn validate_student_pin(
@@ -287,27 +316,17 @@ pub async fn validate_student_pin(
     student_id: i64,
     pin: &str,
 ) -> Result<bool, String> {
-    let row: Option<(Option<String>, bool)> =
-        sqlx::query_as("SELECT pin, active FROM students WHERE id = $1")
-            .bind(student_id)
-            .fetch_optional(pool)
-            .await
-            .map_err(|_| "validation_failed".to_string())?;
+    let stored: Option<Option<String>> = sqlx::query_scalar(&format!(
+        "SELECT st.pin FROM students st JOIN assignments a ON a.id = $1
+         WHERE st.id = $2 AND st.active AND {STUDENT_IN_ASSIGNMENT_SCOPE}"
+    ))
+    .bind(assignment_id)
+    .bind(student_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|_| "validation_failed".to_string())?;
 
-    let assignment_exists =
-        sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM assignments WHERE id = $1)")
-            .bind(assignment_id)
-            .fetch_one(pool)
-            .await
-            .map_err(|_| "validation_failed".to_string())?;
-
-    match (row, assignment_exists) {
-        (Some((Some(stored), true)), true) => Ok(stored == pin),
-        // Inactive student: same shape as wrong PIN (Ok(false)), no oracle.
-        (Some((_, false)), true) => Ok(false),
-        (Some((None, true)), true) => Ok(false),
-        _ => Err("validation_failed".to_string()),
-    }
+    Ok(stored.flatten().as_deref() == Some(pin))
 }
 
 /// Wave-1 §B: Fetch students in a class WITH stored PINs for klassen login validation.

@@ -252,14 +252,15 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
 
     let average_guess = if is_slider && !slider_values.is_empty() {
         // Round to the precision of the step: 1 → whole numbers, 0.25 → two decimals.
-        let decimals = question.step.map_or(0, |step| {
-            step.to_string()
-                .split_once('.')
-                .map_or(0, |(_, fraction)| fraction.len())
-        });
-        let factor = 10f64.powi(decimals as i32);
         let average = slider_values.iter().sum::<f64>() / slider_values.len() as f64;
-        Some((average * factor).round() / factor)
+        Some(question.step.map_or(average, |step| {
+            let decimals = step
+                .to_string()
+                .split_once('.')
+                .map_or(0, |(_, fraction)| fraction.len());
+            let factor = 10f64.powi(decimals as i32);
+            (average * factor).round() / factor
+        }))
     } else {
         None
     };
@@ -775,6 +776,32 @@ mod tests {
             game.engine.questions_history[0].player_answers[0].answer_id,
             Some(2.5)
         );
+    }
+
+    #[test]
+    fn manager_show_responses_keeps_fractional_average_without_explicit_step() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"S","questions":[{"question":"How much?","type":"slider","min":0,"max":0.5,"correct":0.4,"cooldown":7,"time":22}]}"#,
+        );
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer_input(
+                "client-1",
+                razzoozle_engine::eval::AnswerInput {
+                    answer_key: Some(0.4),
+                    answer_keys: None,
+                    answer_text: None,
+                },
+            )
+            .unwrap();
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+
+        let GameStatus::ShowResponses(data) = build_manager_show_responses(&game) else {
+            panic!("expected ShowResponses");
+        };
+        assert_eq!(data.average_guess, Some(0.4));
     }
 
     /// WP-H gap 2 regression: sentence-builder SHOW_RESULT must reveal the

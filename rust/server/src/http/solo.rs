@@ -60,7 +60,7 @@ fn shuffled_sequencing_items(items: &[SequencingItem]) -> Vec<SequencingItem> {
         .into_iter()
         .enumerate()
         .map(|(position, item)| SequencingItem {
-            id: position.to_string(),
+            id: format!("v1:{position}"),
             label: item.label.clone(),
         })
         .collect();
@@ -68,13 +68,32 @@ fn shuffled_sequencing_items(items: &[SequencingItem]) -> Vec<SequencingItem> {
     wire
 }
 
-/// Maps a submitted JSON array of wire ids back to the stored item ids.
+/// Maps v1 wire ids to stored ids. Old rounds sent stored ids directly;
+/// the interim R3 format used untagged numeric positions.
 fn sequencing_answer_from_wire(items: &[SequencingItem], answer_text: &str) -> Option<String> {
-    let wire = sequencing_wire_items(items);
-    let ids = serde_json::from_str::<Vec<String>>(answer_text)
-        .ok()?
+    let ids: Vec<String> = serde_json::from_str(answer_text).ok()?;
+    if let Some(original) = ids
         .iter()
-        .map(|id| Some(wire.get(id.parse::<usize>().ok()?)?.id.as_str()))
+        .map(|id| id.strip_prefix("v0:"))
+        .collect::<Option<Vec<_>>>()
+    {
+        return serde_json::to_string(&original).ok();
+    }
+    let versioned = ids.iter().all(|id| id.starts_with("v1:"));
+    if !versioned && ids.iter().all(|id| items.iter().any(|item| item.id == *id)) {
+        return Some(answer_text.to_string());
+    }
+    let wire = sequencing_wire_items(items);
+    let ids = ids
+        .iter()
+        .map(|id| {
+            let position = if versioned {
+                id.strip_prefix("v1:")?
+            } else {
+                id
+            };
+            Some(wire.get(position.parse::<usize>().ok()?)?.id.as_str())
+        })
         .collect::<Option<Vec<&str>>>()?;
     serde_json::to_string(&ids).ok()
 }
@@ -210,6 +229,8 @@ pub struct SoloScoreRequest {
     pub assignment_id: Option<String>,
     #[serde(rename = "studentToken")]
     pub student_token: Option<String>,
+    #[serde(rename = "submissionId")]
+    pub submission_id: Option<uuid::Uuid>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -759,6 +780,7 @@ pub async fn handle_solo_score(
     // The assignment must exist AND belong to this quiz; both misses answer the
     // same 404, otherwise results of quiz Y could be filed under quiz X.
     let mut max_attempts = None;
+    let mut past_deadline = false;
     if let Some(ref assignment_id) = payload.assignment_id {
         let metadata: Option<serde_json::Value> =
             sqlx::query_scalar("SELECT metadata FROM assignments WHERE id = $1 AND quiz_id = $2")
@@ -781,18 +803,10 @@ pub async fn handle_solo_score(
             return Err((StatusCode::NOT_FOUND, "Assignment not found".to_string()));
         };
 
-        if let Some(deadline) = metadata.get("deadline").and_then(|v| v.as_i64()) {
-            if deadline_passed(deadline, now.timestamp_millis()) {
-                warn!(
-                    "solo_score: submission after deadline for assignment {}",
-                    assignment_id
-                );
-                return Err((
-                    StatusCode::FORBIDDEN,
-                    "Assignment deadline has passed".to_string(),
-                ));
-            }
-        }
+        past_deadline = metadata
+            .get("deadline")
+            .and_then(|v| v.as_i64())
+            .is_some_and(|deadline| deadline_passed(deadline, now.timestamp_millis()));
 
         max_attempts = metadata.get("maxAttempts").and_then(|v| v.as_i64());
     }
@@ -806,9 +820,11 @@ pub async fn handle_solo_score(
             score: final_score,
             answered_at: now,
             assignment_id: payload.assignment_id.as_deref(),
+            submission_id: payload.submission_id,
         },
         payload.student_token.as_deref(),
         max_attempts,
+        past_deadline,
     )
     .await
     .map_err(|e| {
@@ -821,6 +837,18 @@ pub async fn handle_solo_score(
 
     match outcome {
         SoloSubmitOutcome::Stored => {}
+        SoloSubmitOutcome::DeadlinePassed => {
+            return Err((
+                StatusCode::FORBIDDEN,
+                "Assignment deadline has passed".to_string(),
+            ));
+        }
+        SoloSubmitOutcome::SubmissionConflict => {
+            return Err((
+                StatusCode::CONFLICT,
+                "Submission ID is already in use".to_string(),
+            ));
+        }
         SoloSubmitOutcome::InvalidToken => {
             warn!("solo_score: student token not valid for this assignment");
             return Err((
@@ -1010,6 +1038,26 @@ mod tests {
         ids.swap(0, 1);
         assert_eq!(submit(&ids), 0);
         assert_eq!(submit(&["9", "x"]), 0);
+    }
+
+    #[test]
+    fn resumed_solo_sequencing_round_scores_stored_ids() {
+        let quiz = sequencing_quiz();
+        for ids in [
+            ["item-0", "item-1", "item-2", "item-3"],
+            ["v0:item-0", "v0:item-1", "v0:item-2", "v0:item-3"],
+            ["2", "1", "0", "3"],
+        ] {
+            let payload: SoloScoreRequest = serde_json::from_value(serde_json::json!({
+                "playerName": "Alex",
+                "answers": [{
+                    "questionIndex": 0,
+                    "answerText": serde_json::to_string(&ids).unwrap()
+                }]
+            }))
+            .unwrap();
+            assert_eq!(compute_solo_score(&quiz, payload.answers.as_deref()), 1000);
+        }
     }
 
     #[tokio::test]
