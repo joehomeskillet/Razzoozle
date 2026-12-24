@@ -230,11 +230,11 @@
   "satellite": {
     "title": "Schermo satellite",
     "description": "Collega un Raspberry Pi o un PC con proiettore come schermo grande. Il satellite mostra la vista host (sala, domande, risultati) sullo schermo grande, mentre tu controlli tutto il gioco dal telefono. Nessun laptop necessario.",
-    "howto": "Apri sul proiettore la pagina iniziale di Razzoozle con /display alla fine dell’indirizzo e inserisci qui il codice mostrato.",
+    "howto": "Apri sul proiettore l’indirizzo di questa pagina, ma sostituisci /party e tutto ciò che segue con /display. Inserisci qui il codice mostrato.",
     "codePlaceholder": "ABC123",
     "pair": "Abbina",
     "paired": "Schermo abbinato",
-    "step1": "Collega il Pi o il proiettore a internet e apri la pagina iniziale di Razzoozle con /display alla fine dell’indirizzo — lo schermo grande mostra un codice di abbinamento.",
+    "step1": "Collega il Pi o il proiettore a internet. Apri lì l’indirizzo di questa console, ma sostituisci /manager e tutto ciò che segue con /display — lo schermo grande mostra allora un codice di abbinamento.",
     "step3": "Il telefono resta il telecomando: avvio, avanti e modalità automatica si controllano da qui.",
     "hint": "L’abbinamento funziona solo con una partita in corso — il codice richiede la partita attiva e la tua password da manager.",
     "codeLabel": "Codice di abbinamento",
