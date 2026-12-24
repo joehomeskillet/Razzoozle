@@ -228,7 +228,10 @@ mod tests {
         assert!(!is_undefined_table_error(&sqlx::Error::RowNotFound));
     }
 
-    async fn setup_isolated_schema(schema: &str) -> Option<(PgPool, PgPool)> {
+    async fn setup_isolated_schema_with_search_path(
+        schema: &str,
+        include_public: bool,
+    ) -> Option<(PgPool, PgPool)> {
         let db_url = std::env::var("DATABASE_URL").ok()?;
         let admin_pool = PgPoolOptions::new()
             .max_connections(1)
@@ -245,13 +248,17 @@ mod tests {
             .await
             .expect("create isolated test schema");
 
-        let schema_owned = schema.to_string();
+        let search_path = if include_public {
+            format!("{schema}, public")
+        } else {
+            schema.to_string()
+        };
         let schema_pool = PgPoolOptions::new()
             .max_connections(1)
             .after_connect(move |conn, _meta| {
-                let s = schema_owned.clone();
+                let sp = search_path.clone();
                 Box::pin(async move {
-                    sqlx::query(&format!("SET search_path TO {s}"))
+                    sqlx::query(&format!("SET search_path TO {sp}"))
                         .execute(conn)
                         .await?;
                     Ok(())
@@ -262,6 +269,10 @@ mod tests {
             .expect("connect isolated schema pool");
 
         Some((admin_pool, schema_pool))
+    }
+
+    async fn setup_isolated_schema(schema: &str) -> Option<(PgPool, PgPool)> {
+        setup_isolated_schema_with_search_path(schema, false).await
     }
 
     async fn teardown_isolated_schema(admin_pool: &PgPool, schema: &str) {
@@ -426,6 +437,101 @@ mod tests {
             .expect("complete ledger status");
         assert_eq!(status, MigrationStatus::Complete);
         assert!(check_migrations_applied(&schema_pool).await.is_ok());
+
+        schema_pool.close().await;
+        teardown_isolated_schema(&admin_pool, schema).await;
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn test_migration_025_upgrade_skips_student_ids_in_class_memberships() {
+        let schema = "test_mig_025_upgrade";
+        let Some((admin_pool, schema_pool)) =
+            setup_isolated_schema_with_search_path(schema, true).await
+        else {
+            return;
+        };
+
+        // 1. Apply embedded migrations 001..=024 (pre-025 state).
+        let mut up_to_24 = sqlx::migrate!("../../db/migrations/");
+        up_to_24.migrations = std::borrow::Cow::Owned(
+            up_to_24
+                .migrations
+                .iter()
+                .filter(|m| m.version <= 24)
+                .cloned()
+                .collect(),
+        );
+        up_to_24
+            .run(&schema_pool)
+            .await
+            .expect("apply migrations 001..=024");
+
+        // 2. Seed pre-025 data:
+        //    - teacher (user id=10) owning class (id=1)
+        //    - unrelated user (user id=99) colliding with a student's ID
+        //    - student id=99 (ID collision with unrelated user)
+        //    - student id=500 (foreign ID absent from users)
+        sqlx::query(
+            "INSERT INTO users (id, username, password_hash, role) VALUES
+             (10, 'teacher_r6', 'hash10', 'lehrkraft'),
+             (99, 'unrelated_user', 'hash99', 'user')",
+        )
+        .execute(&schema_pool)
+        .await
+        .expect("insert users");
+
+        sqlx::query("INSERT INTO classes (id, owner_id, name) VALUES (1, 10, 'Klasse 1A')")
+            .execute(&schema_pool)
+            .await
+            .expect("insert class");
+
+        sqlx::query(
+            "INSERT INTO students (id, class_id, owner_id, display_name) VALUES
+             (99, 1, 10, 'Schueler Gleichstand'),
+             (500, 1, 10, 'Schueler Fremde ID')",
+        )
+        .execute(&schema_pool)
+        .await
+        .expect("insert students");
+
+        sqlx::query(
+            "INSERT INTO class_students (class_id, student_id) VALUES
+             (1, 99),
+             (1, 500)
+             ON CONFLICT (class_id, student_id) DO NOTHING",
+        )
+        .execute(&schema_pool)
+        .await
+        .expect("insert class_students");
+
+        // 3. Apply remaining embedded migrations 025..=027.
+        sqlx::migrate!("../../db/migrations/")
+            .run(&schema_pool)
+            .await
+            .expect("apply migrations 025..=027");
+
+        // 4. Verify class_memberships contains ONLY the teacher owner (no student rows,
+        //    and no colliding user_id=99), while class_students keeps both students.
+        let memberships: Vec<(i64, i64, String)> = sqlx::query_as(
+            "SELECT class_id, user_id, role FROM class_memberships ORDER BY user_id",
+        )
+        .fetch_all(&schema_pool)
+        .await
+        .expect("query class_memberships");
+        assert_eq!(memberships, vec![(1, 10, "teacher".to_string())]);
+
+        let student_links: Vec<(i64, i64)> =
+            sqlx::query_as("SELECT class_id, student_id FROM class_students ORDER BY student_id")
+                .fetch_all(&schema_pool)
+                .await
+                .expect("query class_students");
+        assert_eq!(student_links, vec![(1, 99), (1, 500)]);
+
+        let status = get_migration_status(&schema_pool)
+            .await
+            .expect("post-upgrade migration status");
+        assert_eq!(status, MigrationStatus::Complete);
 
         schema_pool.close().await;
         teardown_isolated_schema(&admin_pool, schema).await;

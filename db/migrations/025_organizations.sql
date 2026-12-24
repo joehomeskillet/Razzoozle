@@ -49,7 +49,9 @@ DO $$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM information_schema.table_constraints
-    WHERE table_name = 'quizzes' AND constraint_name = 'quizzes_organization_id_fkey'
+    WHERE table_schema = current_schema()
+      AND table_name = 'quizzes'
+      AND constraint_name = 'quizzes_organization_id_fkey'
   ) THEN
     NULL; -- Foreign key already exists, skip
   ELSE
@@ -71,7 +73,9 @@ DO $$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM information_schema.table_constraints
-    WHERE table_name = 'users' AND constraint_name = 'users_organization_id_fkey'
+    WHERE table_schema = current_schema()
+      AND table_name = 'users'
+      AND constraint_name = 'users_organization_id_fkey'
   ) THEN
     NULL; -- Foreign key already exists, skip
   ELSE
@@ -93,7 +97,9 @@ DO $$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM information_schema.table_constraints
-    WHERE table_name = 'classes' AND constraint_name = 'classes_organization_id_fkey'
+    WHERE table_schema = current_schema()
+      AND table_name = 'classes'
+      AND constraint_name = 'classes_organization_id_fkey'
   ) THEN
     NULL; -- Foreign key already exists, skip
   ELSE
