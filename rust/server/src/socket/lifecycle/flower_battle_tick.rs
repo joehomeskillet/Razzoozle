@@ -19,7 +19,7 @@
 //! Seed itself never includes wall clock (`powerups/mod.rs` determinism contract);
 //! only the deadline uses wall time so clients share one vote window.
 
-use crate::state::{get_now_ms, Game};
+use crate::state::{get_now_ms, Game, GameRegistry};
 use razzoozle_engine::eval;
 use razzoozle_engine::flower_battle::{
     accumulate_dormant_growth, advance_season_weather, apply_finale_dormant_growth,
@@ -34,12 +34,14 @@ use razzoozle_engine::team_vote::compute_team_standings;
 use socketioxide::SocketIo;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use tokio::sync::RwLock;
 use tracing::{info, warn};
 
 use super::flower_battle_emit::{
     emit_flb_snapshot, emit_game_completed, emit_player_statuses, emit_powerup_offered,
     emit_round_resolved, is_flower_battle,
 };
+use super::save_finished_result;
 
 // Vote resolve lives in flower_battle_votes_tick (L-03/L-04).
 pub use super::flower_battle_votes_tick::resolve_votes_before_reveal;
@@ -54,9 +56,9 @@ pub async fn after_reveal_tick(
     io: &SocketIo,
     game_ref: &Arc<Mutex<Game>>,
     game_id: &str,
-    db_pool: &Option<sqlx::PgPool>,
+    registry: Option<&RwLock<GameRegistry>>,
 ) -> bool {
-    let outcome = {
+    {
         let mut game = game_ref.lock().unwrap();
         if !is_flower_battle(&game) {
             return false;
@@ -107,34 +109,37 @@ pub async fn after_reveal_tick(
                     mark_victory_resolved(&mut game.flower_battle_effects);
                     game.flower_battle_winner_team_ids = Some(winner_team_ids.clone());
                     game.engine.phase = GamePhase::Finished;
-                    emit_game_completed(io, game_id, winner_team_ids);
-                    emit_flb_snapshot(io, game_id, &game);
-                    info!(
-                        "FLB early finish: gameId={} winners={:?}",
-                        game_id, winner_team_ids
-                    );
                 }
             }
         }
-        // Emit only after the full outcome mutation. The payload must observe
-        // consumed sun, current effects, victory, and every tied winner.
-        emit_player_statuses(io, game_id, &mut game);
-        outcome
-    };
-
-    // Only actually finish the game if victory was marked as resolved (early finish enabled OR last question).
-    if let ModeOutcome::Completed { .. } = outcome {
-        let should_finish_now = {
-            let game_locked = game_ref.lock().unwrap();
-            game_locked.flower_battle_effects.victory_resolved
-        }; // Lock released here before await
-
-        if should_finish_now {
-            finish_once(io, game_ref, game_id, db_pool).await;
-            return true;
+        // Victory is resolved only by an early finish or on the last question.
+        if !game.flower_battle_effects.victory_resolved {
+            // Emit only after the full outcome mutation. The payload must
+            // observe consumed sun and current effects.
+            emit_player_statuses(io, game_id, &mut game);
+            return false;
         }
     }
-    false
+
+    // The winner events below already reveal the result, so save it first.
+    save_finished_result(registry, game_id).await;
+    {
+        let mut game = game_ref.lock().unwrap();
+        let winner_team_ids = game
+            .flower_battle_winner_team_ids
+            .clone()
+            .unwrap_or_default();
+        emit_game_completed(io, game_id, &winner_team_ids);
+        emit_flb_snapshot(io, game_id, &game);
+        info!(
+            "FLB early finish: gameId={} winners={:?}",
+            game_id, winner_team_ids
+        );
+        // The payload must observe victory and every tied winner.
+        emit_player_statuses(io, game_id, &mut game);
+    }
+    finish_once(io, game_ref, game_id, registry).await;
+    true
 }
 
 /// Growth + sun points from real answer data (L-05). Uses eval base_factor.
@@ -390,9 +395,9 @@ pub async fn finish_once(
     io: &SocketIo,
     game_ref: &Arc<Mutex<Game>>,
     game_id: &str,
-    db_pool: &Option<sqlx::PgPool>,
+    registry: Option<&RwLock<GameRegistry>>,
 ) {
-    super::finish_and_broadcast(io, game_ref, game_id, db_pool).await;
+    super::finish_and_broadcast(io, game_ref, game_id, registry).await;
 }
 
 #[cfg(test)]
@@ -510,7 +515,7 @@ mod tests {
         let game_id = game.game_id.clone();
         let game_ref = Arc::new(Mutex::new(game));
 
-        let early = after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+        let early = after_reveal_tick(&io, &game_ref, &game_id, None).await;
         assert!(early, "stage-10 finish must short-circuit lifecycle");
 
         let game = game_ref.lock().unwrap();
@@ -566,7 +571,7 @@ mod tests {
         let game_id = game.game_id.clone();
         let game_ref = Arc::new(Mutex::new(game));
 
-        let early = after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+        let early = after_reveal_tick(&io, &game_ref, &game_id, None).await;
         assert!(early);
 
         let game = game_ref.lock().unwrap();
@@ -743,7 +748,7 @@ mod tests {
         let game_id = game.game_id.clone();
         let game_ref = Arc::new(Mutex::new(game));
 
-        let first = after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+        let first = after_reveal_tick(&io, &game_ref, &game_id, None).await;
         assert!(!first);
 
         let (
@@ -792,7 +797,7 @@ mod tests {
             )
         };
 
-        let second = after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+        let second = after_reveal_tick(&io, &game_ref, &game_id, None).await;
         assert!(!second);
 
         let game = game_ref.lock().unwrap();
@@ -912,7 +917,7 @@ mod tests {
         let game_id = game.game_id.clone();
         let game_ref = Arc::new(Mutex::new(game));
 
-        after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+        after_reveal_tick(&io, &game_ref, &game_id, None).await;
 
         let game = game_ref.lock().unwrap();
         // The only scored round was Summer — but it is also the LAST round,
@@ -975,7 +980,7 @@ mod tests {
         let game_id = game.game_id.clone();
         let game_ref = Arc::new(Mutex::new(game));
 
-        after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+        after_reveal_tick(&io, &game_ref, &game_id, None).await;
 
         let game = game_ref.lock().unwrap();
         // Single Winter round, correct fast answer, no sunbeam -> suppressed once.
@@ -1035,7 +1040,7 @@ mod tests {
 
         // Call after_reveal_tick. With EARLY_FINISH_ENABLED=false and not on last question,
         // the game should NOT finish early.
-        let did_finish_early = after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+        let did_finish_early = after_reveal_tick(&io, &game_ref, &game_id, None).await;
 
         let game = game_ref.lock().unwrap();
 
@@ -1093,7 +1098,7 @@ mod tests {
         let game_ref = Arc::new(Mutex::new(game));
 
         // Call after_reveal_tick. On the final question with stage 10, game MUST finish.
-        let did_finish_early = after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+        let did_finish_early = after_reveal_tick(&io, &game_ref, &game_id, None).await;
 
         let game = game_ref.lock().unwrap();
 

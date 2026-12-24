@@ -1418,7 +1418,7 @@ pub(crate) mod tests {
             game.engine.players = players;
             let game_ref = Arc::new(Mutex::new(game));
 
-            crate::socket::lifecycle::finish_and_broadcast(&io, &game_ref, &game_id, &None).await;
+            crate::socket::lifecycle::finish_and_broadcast(&io, &game_ref, &game_id, None).await;
 
             sockets[2].emit("test:sentinel", &true).unwrap();
             sockets[3].emit("test:sentinel", &true).unwrap();

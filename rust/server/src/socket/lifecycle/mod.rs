@@ -280,10 +280,9 @@ pub async fn run_game_lifecycle(
     io: SocketIo,
     registry: Arc<RwLock<GameRegistry>>,
     game_id: String,
-    db_pool: Option<sqlx::PgPool>,
 ) {
     // Fresh start: run the 3-2-1 intro, then play from question 0.
-    run_lifecycle_from(io, registry, game_id, db_pool, 0, true).await;
+    run_lifecycle_from(io, registry, game_id, 0, true).await;
 }
 
 /// Shared driver behind BOTH the fresh start (`run_game_lifecycle`: 3-2-1 intro,
@@ -295,7 +294,6 @@ async fn run_lifecycle_from(
     io: SocketIo,
     registry: Arc<RwLock<GameRegistry>>,
     game_id: String,
-    db_pool: Option<sqlx::PgPool>,
     start_index: usize,
     run_intro: bool,
 ) {
@@ -427,10 +425,11 @@ async fn run_lifecycle_from(
 
         let should_finish = match game_mode {
             Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle) => {
-                flower_battle_tick::after_reveal_tick(&io, &game_ref, &game_id, &db_pool).await
+                flower_battle_tick::after_reveal_tick(&io, &game_ref, &game_id, Some(&registry))
+                    .await
             }
             Some(razzoozle_protocol::game::ExperienceMode::DeepSeaEscape) => {
-                deep_sea_tick::after_reveal_tick(&io, &game_ref, &game_id, &db_pool).await
+                deep_sea_tick::after_reveal_tick(&io, &game_ref, &game_id, Some(&registry)).await
             }
             _ => false,
         };
@@ -563,7 +562,7 @@ async fn run_lifecycle_from(
                     &mut game,
                 );
             }
-            flower_battle_tick::finish_once(&io, &game_ref, &game_id, &db_pool).await;
+            flower_battle_tick::finish_once(&io, &game_ref, &game_id, Some(&registry)).await;
             return;
         }
 
@@ -611,7 +610,7 @@ async fn run_lifecycle_from(
 
         match next_phase {
             Ok(GamePhase::Finished) => {
-                flower_battle_tick::finish_once(&io, &game_ref, &game_id, &db_pool).await;
+                flower_battle_tick::finish_once(&io, &game_ref, &game_id, Some(&registry)).await;
                 return;
             }
             Ok(GamePhase::ShowQuestion) => {
@@ -707,6 +706,20 @@ impl PendingGameResult {
     }
 }
 
+/// Save the finished game and its pending result to disk. Runs before anything
+/// final is shown: the periodic snapshot can be seconds old, and a crash would
+/// otherwise reopen the last question and lose the result players already saw.
+/// A failed write is only logged. The periodic snapshot retries it.
+pub(crate) async fn save_finished_result(registry: Option<&RwLock<GameRegistry>>, game_id: &str) {
+    let Some(registry) = registry else { return };
+    if let Err(error) = crate::state::snapshot::save_snapshot(registry).await {
+        warn!(
+            "Failed to save the result before the finale: gameId={}: {}",
+            game_id, error
+        );
+    }
+}
+
 /// Broadcast FINISHED to the manager and every
 /// player (personalized rank + own recap). Reached from both FINISHED sites in
 /// the loop (leaderboard_view on the last round, and next_or_finish) and from
@@ -720,9 +733,18 @@ pub(crate) async fn finish_and_broadcast(
     io: &SocketIo,
     game_ref: &Arc<Mutex<Game>>,
     game_id: &str,
-    _db_pool: &Option<sqlx::PgPool>,
+    registry: Option<&RwLock<GameRegistry>>,
 ) {
-    // The snapshot worker persists terminal games independently of the broadcast.
+    {
+        let mut game = game_ref.lock().unwrap();
+        if !game.finish_broadcast_done {
+            game.engine.phase = GamePhase::Finished;
+        }
+    }
+    // Saved while the broadcast is still pending, so a restart repeats it. The
+    // snapshot worker moves the saved result to the database.
+    save_finished_result(registry, game_id).await;
+
     {
         let mut game = game_ref.lock().unwrap();
         if game.finish_broadcast_done {
@@ -733,7 +755,6 @@ pub(crate) async fn finish_and_broadcast(
             return;
         }
         game.finish_broadcast_done = true;
-        game.engine.phase = GamePhase::Finished;
     }
 
     info!("Game finished: gameId={}", game_id);
@@ -778,11 +799,11 @@ pub async fn resume_game_lifecycle(
     io: SocketIo,
     registry: Arc<RwLock<GameRegistry>>,
     plan: crate::state::snapshot::ResumePlan,
-    db_pool: Option<sqlx::PgPool>,
 ) {
     if plan.finish_now {
-        // Post-reveal on the last question: the game is effectively over —
-        // drive straight to FINISHED instead of re-opening/double-counting it.
+        // Post-reveal on the last question, or finished without a broadcast on
+        // record: the game is effectively over — drive straight to FINISHED
+        // instead of re-opening/double-counting it.
         let game_ref = {
             let reg = registry.read().await;
             match reg.get_game_by_id(&plan.game_id) {
@@ -798,7 +819,7 @@ pub async fn resume_game_lifecycle(
             "Resuming restored game straight to FINISHED (post-reveal on last question): gameId={}",
             plan.game_id
         );
-        flower_battle_tick::finish_once(&io, &game_ref, &plan.game_id, &db_pool).await;
+        flower_battle_tick::finish_once(&io, &game_ref, &plan.game_id, Some(&registry)).await;
         return;
     }
 
@@ -806,7 +827,7 @@ pub async fn resume_game_lifecycle(
         "Resuming restored game lifecycle: gameId={}, startIndex={}",
         plan.game_id, plan.start_index
     );
-    run_lifecycle_from(io, registry, plan.game_id, db_pool, plan.start_index, false).await;
+    run_lifecycle_from(io, registry, plan.game_id, plan.start_index, false).await;
 }
 
 #[cfg(test)]

@@ -110,7 +110,7 @@ mod tests {
 
         // Call after_reveal_tick: this should call generate_offers_after_growth()
         // which will see red's 4 sun points, trigger an offer, and set expires_at.
-        after_reveal_tick(&io, &game_ref, &game_id, &None).await;
+        after_reveal_tick(&io, &game_ref, &game_id, None).await;
 
         let g = game_ref.lock().unwrap();
 

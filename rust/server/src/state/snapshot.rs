@@ -986,7 +986,10 @@ pub struct ResumePlan {
 /// PAST it to the next question — or finish, when it was the last one, to avoid
 /// re-revealing and double-counting it.
 ///
-/// Lobby (WAIT) / FINISHED / unknown → `None` (no lifecycle to resume).
+/// FINISHED with the broadcast still pending → repeat the finale. The result was
+/// saved first, and the crash came before the broadcast was on record.
+///
+/// Lobby (WAIT) / other FINISHED / unknown → `None` (no lifecycle to resume).
 pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan> {
     let game_id = snap.get("gameId")?.as_str()?.to_string();
     let started = snap
@@ -1029,9 +1032,21 @@ pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan>
                 })
             }
         }
+        // Older snapshots without the flag stay as they are.
+        "FINISHED" if snap.get("finishBroadcastDone") == Some(&serde_json::json!(false)) => {
+            Some(ResumePlan {
+                game_id,
+                start_index: index,
+                finish_now: true,
+            })
+        }
         _ => None,
     }
 }
+
+/// Held from reading the games until the rename. An older state must not replace
+/// a newer file, and all writers share one temp file.
+static SNAPSHOT_WRITE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Save all in-flight games to disk. Filters out trivially-empty games (no players, not started).
 /// Atomic write via temp file + rename to prevent corruption on crash mid-write.
@@ -1039,6 +1054,7 @@ pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan>
 pub(crate) async fn save_snapshot(
     registry: &RwLock<GameRegistry>,
 ) -> Result<Vec<Arc<PendingGameResult>>, String> {
+    let _write_guard = SNAPSHOT_WRITE_LOCK.lock().await;
     let (payload, pending_results) = {
         let mut registry = registry.write().await;
         let GameRegistry {
@@ -1472,6 +1488,20 @@ mod tests {
         assert_eq!(
             resume_plan_from_snapshot(&snap("FINISHED", 2, 3, true)),
             None
+        );
+
+        // Finished, but saved before the broadcast → only the finale is repeated.
+        let mut finished = snap("FINISHED", 2, 3, true);
+        finished["finishBroadcastDone"] = serde_json::json!(true);
+        assert_eq!(resume_plan_from_snapshot(&finished), None);
+        finished["finishBroadcastDone"] = serde_json::json!(false);
+        assert_eq!(
+            resume_plan_from_snapshot(&finished),
+            Some(ResumePlan {
+                game_id: "game-1".into(),
+                start_index: 2,
+                finish_now: true
+            })
         );
 
         // Pre-reveal → replay the current question (start_index == index).

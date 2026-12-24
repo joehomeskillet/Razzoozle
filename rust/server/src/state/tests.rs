@@ -19,7 +19,7 @@ lazy_static::lazy_static! {
 /// Guard that isolates snapshot tests by redirecting CONFIG_PATH to a unique temporary directory.
 /// Each test invocation gets its own snapshot file, preventing parallel test interference.
 /// Acquires a mutex to serialize CONFIG_PATH mutations across all tests.
-struct ConfigPathGuard {
+pub(crate) struct ConfigPathGuard {
     _lock: std::sync::MutexGuard<'static, ()>,
     prev_config_path: Option<String>,
 }
@@ -27,7 +27,7 @@ struct ConfigPathGuard {
 impl ConfigPathGuard {
     /// Create a new guard that redirects CONFIG_PATH to a unique test directory.
     /// Serializes with other tests via mutex to prevent CONFIG_PATH races.
-    fn acquire() -> std::io::Result<Self> {
+    pub(crate) fn acquire() -> std::io::Result<Self> {
         // Acquire lock FIRST, before any env operations
         let _lock = TEST_CONFIG_PATH_LOCK.lock().unwrap();
 
@@ -1166,6 +1166,129 @@ async fn colliding_invite_codes_never_replace_another_game() {
 }
 
 #[tokio::test]
+async fn finale_and_result_survive_a_crash_right_after_the_last_reveal() {
+    use razzoozle_protocol::game::ExperienceMode;
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let quiz = test_quiz();
+    let last_question = quiz.questions.len() - 1;
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz.clone());
+    let (game_id, _, _) = registry
+        .create_game(
+            "manager".into(),
+            Some("test-quiz".into()),
+            "host".into(),
+            None,
+            false,
+            serde_json::Value::Null,
+            None,
+        )
+        .unwrap();
+    let game = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game.lock().unwrap();
+        game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
+        game.add_player("socket".into(), "player".into(), "Alice".into(), None)
+            .unwrap();
+        for player in game.players.iter_mut() {
+            player.team_id = Some("blue".into());
+        }
+        game.engine.players = game.players.clone();
+        game.flower_battle_effects.set_stage("blue", 10);
+        game.engine.start().unwrap();
+        game.engine.show_question(last_question).unwrap();
+        game.engine.open_answers().unwrap();
+    }
+
+    // The last periodic snapshot caught the open question. None follows it.
+    let registry = tokio::sync::RwLock::new(registry);
+    snapshot::save_snapshot(&registry).await.unwrap();
+    game.lock().unwrap().engine.players[0].points = 700;
+    let io = make_socket_io();
+    assert!(
+        crate::socket::lifecycle::flower_battle_tick::after_reveal_tick(
+            &io,
+            &game,
+            &game_id,
+            Some(&registry),
+        )
+        .await
+    );
+    assert!(game.lock().unwrap().finish_broadcast_done);
+
+    let mut restarted = GameRegistry::new(&None, quiz).await;
+    let mut plans = restarted.load_snapshot().await;
+    let pending = restarted
+        .result_outbox
+        .get(&game_id)
+        .and_then(Option::as_ref)
+        .expect("the shown result must be on disk before the finale");
+    assert_eq!(
+        serde_json::to_value(pending.as_ref()).unwrap()["players"],
+        serde_json::json!([{"username": "Alice", "points": 700, "rank": 1}])
+    );
+
+    // The restart repeats the finale and does not reopen the last question.
+    let plan = plans.pop().expect("the finale must be repeated");
+    assert!(plan.finish_now);
+    let restarted = Arc::new(tokio::sync::RwLock::new(restarted));
+    crate::socket::lifecycle::resume_game_lifecycle(io, Arc::clone(&restarted), plan).await;
+    let game = restarted.read().await.get_game_by_id(&game_id).unwrap();
+    let game = game.lock().unwrap();
+    assert_eq!(game.engine.phase, GamePhase::Finished);
+    assert!(game.finish_broadcast_done);
+    assert!(game.final_results_projection.is_some());
+}
+
+#[tokio::test]
+async fn concurrent_snapshots_do_not_break_each_other() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let registry = tokio::sync::RwLock::new(GameRegistry::new(&None, test_quiz()).await);
+    for _ in 0..20 {
+        let (first, second, third) = tokio::join!(
+            snapshot::save_snapshot(&registry),
+            snapshot::save_snapshot(&registry),
+            snapshot::save_snapshot(&registry),
+        );
+        first.unwrap();
+        second.unwrap();
+        third.unwrap();
+    }
+}
+
+/// Throwaway databases this destructive test may use: the migrated lane
+/// databases and the one from scripts/test-postgres-harness.sh.
+fn is_disposable_test_db(options: &sqlx::postgres::PgConnectOptions) -> bool {
+    const LANE_DATABASES: [&str; 9] = [
+        "rzz_int", "rzz_r1", "rzz_r2", "rzz_r3", "rzz_r4", "rzz_r5a", "rzz_r5b", "rzz_r6", "rzz_x4",
+    ];
+    options.get_host() == "127.0.0.1"
+        && options.get_socket().is_none()
+        && match (options.get_port(), options.get_database()) {
+            (55439, Some(database)) => LANE_DATABASES.contains(&database),
+            (54321, Some(database)) => database == "testdb",
+            _ => false,
+        }
+}
+
+#[test]
+fn only_known_throwaway_databases_are_accepted() {
+    let accepted = |url: &str| is_disposable_test_db(&url.parse().unwrap());
+    assert!(accepted("postgres://u:p@127.0.0.1:55439/rzz_int"));
+    assert!(accepted("postgres://u:p@127.0.0.1:54321/testdb"));
+    for url in [
+        "postgres://u:p@127.0.0.1:55439/razzoozle",
+        "postgres://u:p@127.0.0.1:54321/rzz_int",
+        "postgres://u:p@127.0.0.1:5432/testdb",
+        "postgres://u:p@127.0.0.1:5433/rzz_int",
+        "postgres://u:p@db.example.org:55439/rzz_int",
+        "postgres://u:p@127.0.0.1:55439/rzz_int?host=/run/postgresql",
+    ] {
+        assert!(!accepted(url), "{url} must be rejected");
+    }
+}
+
+#[tokio::test]
 #[ignore = "requires the migrated R4 disposable PostgreSQL database"]
 async fn finished_result_retries_after_removal_and_restart_without_duplicates() {
     let _guard = ConfigPathGuard::acquire().unwrap();
@@ -1173,9 +1296,10 @@ async fn finished_result_retries_after_removal_and_restart_without_duplicates() 
         .expect("R4 disposable DATABASE_URL required")
         .parse()
         .unwrap();
-    // Local throwaway databases only (gate harness or a lane database), never 5432.
-    assert_eq!(options.get_host(), "127.0.0.1");
-    assert_ne!(options.get_port(), 5432);
+    assert!(
+        is_disposable_test_db(&options),
+        "DATABASE_URL is not a known throwaway test database"
+    );
     let pool = sqlx::postgres::PgPoolOptions::new()
         .connect_with(options.clone())
         .await
@@ -1213,9 +1337,14 @@ async fn finished_result_retries_after_removal_and_restart_without_duplicates() 
     }
     let (_layer, io) = SocketIo::new_layer();
     io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
-    crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, &None).await;
-
     let registry = tokio::sync::RwLock::new(registry);
+    crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, Some(&registry)).await;
+
+    // A crash right after the finale, before any periodic snapshot.
+    let mut crashed = GameRegistry::new(&None, quiz.clone()).await;
+    crashed.load_snapshot().await;
+    assert!(crashed.result_outbox[&game_id].is_some());
+
     let pending = snapshot::save_snapshot(&registry).await.unwrap();
     snapshot::persist_pending_results(&registry, &Some(unavailable), pending).await;
     assert!(registry.read().await.result_outbox[&game_id].is_some());

@@ -9,6 +9,8 @@ use crate::state::{Game, QuizFixture};
 /// ran — instead of hanging forever right after the reveal.
 #[tokio::test(start_paused = true)]
 async fn lifecycle_continues_past_reveal_to_leaderboard_and_finishes() {
+    // Finishing writes the snapshot, so keep it out of the real config folder.
+    let _guard = crate::state::tests::ConfigPathGuard::acquire().unwrap();
     let quiz = QuizFixture::load().expect("fixture quiz loads");
     let mut registry = GameRegistry::new(&None, quiz.clone()).await;
     let mut quizzes = std::collections::HashMap::new();
@@ -56,7 +58,7 @@ async fn lifecycle_continues_past_reveal_to_leaderboard_and_finishes() {
     // fast-forwards while every task is parked on a timer.
     let outcome = tokio::time::timeout(
         Duration::from_secs(120),
-        run_game_lifecycle(io, registry, game_id.clone(), None),
+        run_game_lifecycle(io, registry, game_id.clone()),
     )
     .await;
 
@@ -374,7 +376,7 @@ async fn resume_reopens_restored_question_not_index_zero() {
         start_index: 1,
         finish_now: false,
     };
-    let handle = tokio::spawn(resume_game_lifecycle(io, registry, plan, None));
+    let handle = tokio::spawn(resume_game_lifecycle(io, registry, plan));
 
     // Advance past ONE question's open (2s prepared) + answer window (fixture
     // time = 10s); the manual result dwell (3600s) then parks it at index 1.
@@ -480,6 +482,8 @@ async fn last_question_show_leaderboard_lost_wakeup_repro_and_fix() {
 /// real `run_game_lifecycle` arm ordering end to end.
 #[tokio::test(start_paused = true)]
 async fn manual_mode_single_abort_per_dwell_reaches_finished() {
+    // Finishing writes the snapshot, so keep it out of the real config folder.
+    let _guard = crate::state::tests::ConfigPathGuard::acquire().unwrap();
     let quiz = QuizFixture::load().expect("fixture quiz loads");
     let mut registry = GameRegistry::new(&None, quiz.clone()).await;
     let mut quizzes = std::collections::HashMap::new();
@@ -548,7 +552,7 @@ async fn manual_mode_single_abort_per_dwell_reaches_finished() {
 
     let outcome = tokio::time::timeout(
         Duration::from_secs(120),
-        run_game_lifecycle(io, registry, game_id.clone(), None),
+        run_game_lifecycle(io, registry, game_id.clone()),
     )
     .await;
     assert!(
