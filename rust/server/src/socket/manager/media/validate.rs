@@ -3,7 +3,9 @@ use regex::Regex;
 
 lazy_static! {
     static ref DATA_URL_REGEX: Regex = Regex::new(r"^data:([^;,]+);base64,(.+)$").unwrap();
-    static ref DATA_URL_VALIDATOR_REGEX: Regex = Regex::new(r"^data:(?:image|audio)\/").unwrap();
+    static ref DATA_URL_VALIDATOR_REGEX: Regex =
+        Regex::new(r"^data:(?:image/(?:png|jpeg|webp)|audio/(?:mpeg|mp3|wav|ogg));base64,")
+            .unwrap();
 }
 
 /// Validate upload payload and return (filename, dataUrl, category) or error message.
@@ -18,7 +20,7 @@ pub(super) fn validate_upload_payload(
         None => return Err("errors:media.invalidDataUrl".to_string()),
     };
 
-    // Validate dataUrl: required, string, regex /^data:(?:image|audio)\/
+    // Match the common media upload validator before decoding bytes.
     let data_url = match payload.get("dataUrl").and_then(|v| v.as_str()) {
         Some(d) if DATA_URL_VALIDATOR_REGEX.is_match(d) => d,
         Some(_) => return Err("errors:media.invalidDataUrl".to_string()),
@@ -111,15 +113,38 @@ pub(super) fn extension_for_mime(mime: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{extension_for_mime, infer_type_and_validate_mime};
+    use super::validate_upload_payload;
+    use serde_json::json;
 
     #[test]
-    fn r5a_video_mime_is_rejected() {
-        let err = infer_type_and_validate_mime("video/mp4", None).unwrap_err();
-        assert_eq!(err, "errors:media.invalidDataUrl");
-        assert_eq!(extension_for_mime("video/mp4"), ".bin");
-        let (kind, category) = infer_type_and_validate_mime("audio/mpeg", None).unwrap();
-        assert_eq!(kind, "audio");
-        assert_eq!(category, "audio");
+    fn r5a_upload_validator_rejects_unsupported_mime_types() {
+        for mime in ["video/mp4", "image/gif", "audio/flac"] {
+            assert_eq!(
+                validate_upload_payload(&json!({
+                    "filename": "asset",
+                    "dataUrl": format!("data:{mime};base64,YQ=="),
+                })),
+                Err("errors:media.invalidDataUrl".to_owned()),
+                "{mime}"
+            );
+        }
+        for mime in [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "audio/mpeg",
+            "audio/mp3",
+            "audio/wav",
+            "audio/ogg",
+        ] {
+            assert!(
+                validate_upload_payload(&json!({
+                    "filename": "asset",
+                    "dataUrl": format!("data:{mime};base64,YQ=="),
+                }))
+                .is_ok(),
+                "{mime}"
+            );
+        }
     }
 }

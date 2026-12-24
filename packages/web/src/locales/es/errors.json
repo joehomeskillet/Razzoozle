@@ -47,6 +47,7 @@
   },
   "manager": {
     "failedToReadConfig": "Error al leer la configuración del juego",
+    "gameConfigAdminRequired": "Solo los administradores pueden cambiar la configuración global del juego.",
     "invalidPassword": "Contraseña incorrecta",
     "passwordNotConfigured": "La contraseña del administrador no está configurada",
     "simModeDisabled": "El modo de simulación no está activado en el servidor",
@@ -263,6 +264,8 @@
     "invalid": "La pregunta está incompleta."
   },
   "class": {
+    "bulkEmpty": "Selecciona al menos una clase o un estudiante.",
+    "bulkTooMany": "Selecciona como máximo 200 elementos a la vez.",
     "invalidName": "Nombre de clase no válido",
     "createFailed": "No se pudo crear la clase. Puede que ya exista una clase con este nombre.",
     "invalidId": "ID de clase no válido",

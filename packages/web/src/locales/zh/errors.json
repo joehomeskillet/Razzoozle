@@ -52,6 +52,7 @@
   },
   "manager": {
     "failedToReadConfig": "读取游戏配置失败",
+    "gameConfigAdminRequired": "只有管理员可以更改全局游戏设置。",
     "invalidPassword": "密码无效",
     "passwordNotConfigured": "尚未配置主持人密码",
     "simModeDisabled": "服务器未启用模拟模式",
@@ -263,6 +264,8 @@
     "invalid": "该题目不完整。"
   },
   "class": {
+    "bulkEmpty": "请至少选择一个班级或一名学生。",
+    "bulkTooMany": "每次最多可选择 200 项。",
     "invalidName": "班级名称无效",
     "createFailed": "无法创建班级。可能已存在同名班级。",
     "invalidId": "班级ID无效",

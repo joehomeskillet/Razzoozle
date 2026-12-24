@@ -9,7 +9,6 @@ import {
   choice,
   cleanup,
   click,
-  connection,
   editor,
   emitted,
   find,
@@ -18,6 +17,7 @@ import {
   focused,
   mountEditor,
   perform,
+  setConnected,
   setupDom,
 } from "./editorHarness"
 
@@ -295,19 +295,67 @@ describe("saving to the catalog", () => {
     expect(selectedTitles()).toEqual(["B"])
   })
 
-  it("releases the button when the connection drops", () => {
+  const loseReply = () => {
+    setConnected(false, () => editor.setSubject("neu"))
+    // Unconfirmed: neither reported nor sent a second time.
+    saveCurrent()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(emitted(EVENTS.CATALOG.LIST)).toEqual([])
+
+    setConnected(true, () => editor.setSubject("neuer"))
+    saveCurrent()
+    expect(emitted(EVENTS.CATALOG.ADD)).toHaveLength(1)
+    expect(emitted(EVENTS.CATALOG.LIST)).toEqual([{ scope: "own" }])
+  }
+
+  it("finds the entry in the catalog when only the reply was lost", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A"), choice("B")])
+    selectSlide(1)
+    selectSlide(2)
+    saveSelected()
+    loseReply()
+
+    // The database returns object keys in its own order.
+    const stored = Object.fromEntries(Object.entries(choice("A")).reverse())
+    fire(EVENTS.CATALOG.DATA, [{ id: "a", question: stored }])
+    expect(selectedTitles()).toEqual(["B"])
+    expect(
+      emitted(EVENTS.CATALOG.ADD).map(({ question }) => question.question),
+    ).toEqual(["A", "B"])
+
+    // A later list does not confirm the running request.
+    fire(EVENTS.CATALOG.DATA, [])
+    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "b" })
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "manager:catalog.savedCount 2",
+    )
+  })
+
+  it("can be repeated when the lost request never arrived", () => {
     mountEditor(<QuizzEditorSidebar />, [choice("A")])
     saveCurrent()
+    loseReply()
 
-    connection.isConnected = false
-    perform(() => editor.setSubject("neu"))
-    connection.isConnected = true
-    perform(() => editor.setSubject("neuer"))
+    fire(EVENTS.CATALOG.DATA, [{ id: "b", question: choice("B") }])
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "quizz:slideLabel 1: errors:catalog.saveFailed",
+    )
 
+    saveCurrent()
+    expect(emitted(EVENTS.CATALOG.ADD)).toHaveLength(2)
+  })
+
+  it("sends nothing while offline", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A")])
+    setConnected(false, () => editor.setSubject("neu"))
+
+    saveCurrent()
+
+    expect(emitted(EVENTS.CATALOG.ADD)).toEqual([])
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       "errors:catalog.saveFailed",
     )
-    saveCurrent()
-    expect(emitted(EVENTS.CATALOG.ADD)).toHaveLength(2)
   })
 })

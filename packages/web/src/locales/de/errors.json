@@ -52,6 +52,7 @@
   },
   "manager": {
     "failedToReadConfig": "Spielkonfiguration konnte nicht gelesen werden",
+    "gameConfigAdminRequired": "Nur Admins können die globale Spielkonfiguration ändern.",
     "invalidPassword": "Ungültiges Passwort",
     "passwordNotConfigured": "Manager-Passwort ist nicht konfiguriert",
     "simModeDisabled": "Der Simulationsmodus ist auf dem Server nicht aktiviert",
@@ -263,6 +264,8 @@
     "invalid": "Die Frage ist unvollständig."
   },
   "class": {
+    "bulkEmpty": "Bitte wähle mindestens eine Klasse oder einen Schüler aus.",
+    "bulkTooMany": "Wähle höchstens 200 Einträge auf einmal aus.",
     "invalidName": "Ungültiger Klassenname",
     "createFailed": "Klasse konnte nicht erstellt werden. Möglicherweise existiert bereits eine Klasse mit diesem Namen.",
     "invalidId": "Ungültige Klassen-ID",

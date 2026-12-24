@@ -6,9 +6,11 @@
 use crate::db::users::AuthUser;
 use crate::state::GameRegistry;
 use socketioxide::{extract::SocketRef, SocketIo};
-use std::sync::Arc;
+use std::future::Future;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tokio::sync::RwLock;
+use tokio::task::JoinHandle;
 
 /// Cache time-to-live: how long a cached user session remains valid before re-validation.
 /// In production: 30 seconds balances security against DB load (sessions are revoked infrequently).
@@ -87,6 +89,37 @@ impl HandlerCtx {
         self.require_user()
             .await
             .and_then(|u| if u.role == "admin" { Some(u) } else { None })
+    }
+}
+
+/// Runs the roster operations of one socket (login, leave, reconnect, disconnect)
+/// one after another in arrival order. As independent tasks they could overtake
+/// each other, e.g. a reconnect could find a player that a leave is about to remove.
+#[derive(Clone, Default)]
+pub struct SocketOps(Arc<Mutex<Option<JoinHandle<()>>>>);
+
+impl SocketOps {
+    /// The queue shared by all handlers of `socket`. Call it while registering
+    /// handlers: registration is sequential, so exactly one queue is created.
+    pub fn of(socket: &SocketRef) -> Self {
+        if let Some(ops) = socket.extensions.get::<Self>() {
+            return ops;
+        }
+        let ops = Self::default();
+        socket.extensions.insert(ops.clone());
+        ops
+    }
+
+    pub fn spawn(&self, op: impl Future<Output = ()> + Send + 'static) {
+        let mut last = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let previous = last.take();
+        *last = Some(tokio::spawn(async move {
+            if let Some(previous) = previous {
+                // A panicked predecessor must not block the ones after it.
+                previous.await.ok();
+            }
+            op.await;
+        }));
     }
 }
 
