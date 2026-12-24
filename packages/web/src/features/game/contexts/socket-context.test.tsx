@@ -233,7 +233,10 @@ class TestChannel {
   static instances: TestChannel[] = []
   listeners = new Set<(event: { data: unknown }) => void>()
 
-  constructor(public name: string) {
+  name: string
+
+  constructor(name: string) {
+    this.name = name
     TestChannel.instances.push(this)
   }
 
