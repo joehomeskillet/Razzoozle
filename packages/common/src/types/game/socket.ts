@@ -404,7 +404,7 @@ export interface PyramidPlayerStatus {
   answeredCount: number
   memberCount: number
   itemCounts: PyramidItemCounts
-  /** Teams this player may push down (ids only, own team excluded). */
+  /** Teams this player may push down now (ids only: above step 0, not the own team). */
   targetTeamIds: string[]
 }
 

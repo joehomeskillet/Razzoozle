@@ -704,12 +704,21 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     mounted.unmount()
   })
 
-  it("shows a success toast on successful push-down apply", () => {
+  it("shows the push-down success toast only once the server accepts", () => {
     setupPyramidContext()
     const mounted = mountButtons({ phase: "SELECT_ANSWER" })
 
     mounted.click("pyramid-item-btn-push-down")
     mounted.click("pyramid-item-target-picker-option-green")
+    expect(toastSuccessMock).not.toHaveBeenCalled()
+
+    act(() => {
+      emitServerEvent(EVENTS.PLAYER.ITEM_RESULT, {
+        accepted: true,
+        itemId: "push-down",
+        targetTeamId: "green",
+      })
+    })
 
     expect(toastSuccessMock).toHaveBeenCalledTimes(1)
     const message = toastSuccessMock.mock.calls[0]?.[0]
@@ -853,6 +862,7 @@ describe("D1 deny toast + inventory rollback", () => {
 
     expect(restoreMock).not.toHaveBeenCalled()
     expect(toastErrorMock).not.toHaveBeenCalled()
+    expect(toastSuccessMock).not.toHaveBeenCalled()
 
     mounted.unmount()
   })

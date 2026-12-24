@@ -139,7 +139,6 @@ export function PyramidItemButtons({
   // renders, which would otherwise change the hook count and crash React).
   const [showPicker, setShowPicker] = useState(false)
   const [pendingItemId, setPendingItemId] = useState<ItemTypeId | null>(null)
-  const { t } = useTranslation()
 
   const isPyramid = pyramidPlayerStatus != null
   const phaseOpen = isItemPhaseOpen(phase)
@@ -200,21 +199,6 @@ export function PyramidItemButtons({
       playerToken,
       targetTeamId: targetTeamName,
     })
-
-    // D4: success feedback for the target-based apply (mirrors the D1 deny
-    // toast pattern). Skip's immediate-apply path stays silent — it never
-    // opens the picker, so there is nothing to confirm.
-    const appliedDescriptor = ITEM_DESCRIPTORS.find(
-      (d) => d.id === pendingItemId,
-    )
-    if (appliedDescriptor) {
-      toast.success(
-        t("game:pyramid.item.applied", {
-          defaultValue: `${appliedDescriptor.label} applied!`,
-          item: appliedDescriptor.label,
-        }),
-      )
-    }
 
     setShowPicker(false)
     setPendingItemId(null)
@@ -290,10 +274,11 @@ function useItemResultListener(
     const handleItemResult = ({ accepted, itemId }: PlayerItemResult) => {
       if (itemId !== "skip" && itemId !== "push-down") return
 
+      const descriptor = ITEM_DESCRIPTORS.find((d) => d.id === itemId)
+
       if (!accepted) {
         // Server denied — rollback the optimistic decrement and show feedback
         restore(gameId, playerId, itemId)
-        const descriptor = ITEM_DESCRIPTORS.find((d) => d.id === itemId)
         if (descriptor) {
           toast.error(
             t("game:pyramid.item.denied", {
@@ -302,9 +287,16 @@ function useItemResultListener(
             }),
           )
         }
+      } else if (descriptor?.requiresTarget) {
+        // D4: the inventory was already decremented optimistically. Skip stays
+        // silent, its confirmation is the switch to the waiting screen.
+        toast.success(
+          t("game:pyramid.item.applied", {
+            defaultValue: `${descriptor.label} applied!`,
+            item: descriptor.label,
+          }),
+        )
       }
-      // Accepted case: inventory already decremented optimistically,
-      // and server has now confirmed it. No action needed.
     }
 
     socket.on(EVENTS.PLAYER.ITEM_RESULT, handleItemResult)

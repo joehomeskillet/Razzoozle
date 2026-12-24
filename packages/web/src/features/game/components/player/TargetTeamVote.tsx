@@ -8,8 +8,9 @@ import { useTranslation } from "react-i18next"
 import type { FlowerTeamView, TargetTeamVoteProps } from "./flower-battle.types"
 import { useTargetTeamVote } from "./hooks/useTargetTeamVote"
 
-const TITLE_ID = "target-team-vote-title"
-const DESCRIPTION_ID = "target-team-vote-description"
+// Rendered by TargetTeamChips, referenced by the dialog around it.
+export const TARGET_TEAM_TITLE_ID = "target-team-vote-title"
+export const TARGET_TEAM_DESCRIPTION_ID = "target-team-vote-description"
 
 export interface TargetTeamChipsProps {
   candidates: FlowerTeamView[]
@@ -72,13 +73,13 @@ export function TargetTeamChips({
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <h2 id={TITLE_ID} className="text-lg font-bold text-ink">
+        <h2 id={TARGET_TEAM_TITLE_ID} className="text-lg font-bold text-ink">
           {t("game:flowerBattle.targetVote.title")}
         </h2>
         <CircularTimer seconds={cooldownSec} total={totalSec || 1} size={48} />
       </div>
 
-      <p id={DESCRIPTION_ID} className="mt-1 text-sm text-ink-subtle">
+      <p id={TARGET_TEAM_DESCRIPTION_ID} className="mt-1 text-sm text-ink-subtle">
         {description ?? t("game:flowerBattle.targetVote.description")}
       </p>
 
@@ -221,8 +222,8 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
 
         <RadixAlertDialog.Content
           data-testid="flb-target-vote"
-          aria-labelledby={TITLE_ID}
-          aria-describedby={DESCRIPTION_ID}
+          aria-labelledby={TARGET_TEAM_TITLE_ID}
+          aria-describedby={TARGET_TEAM_DESCRIPTION_ID}
           className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
         >
           <TargetTeamChips

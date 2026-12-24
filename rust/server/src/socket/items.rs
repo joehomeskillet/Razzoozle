@@ -9,6 +9,7 @@
 //!     { accepted, item_id, target_team_id? }
 //!     Emitted to the requesting socket on BOTH success and denial.
 //!
+use super::lifecycle::pyramid_items_emit::emit_pyramid_player_status;
 use super::HandlerCtx;
 use crate::state::Game;
 use razzoozle_engine::state::GamePhase;
@@ -201,6 +202,12 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                             reason
                         );
                         emit_item_result(&socket, false, payload.item_id, target_team_id);
+                        // The client acted on stale data: hand it the current counts and targets.
+                        let game = game_ref.lock().unwrap();
+                        if let Some(player) = game.players.iter().find(|p| p.client_id == client_id)
+                        {
+                            emit_pyramid_player_status(&io, &game_id, &game, player);
+                        }
                         return;
                     }
                 };

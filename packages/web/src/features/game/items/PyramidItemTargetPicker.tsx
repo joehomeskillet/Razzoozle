@@ -10,13 +10,14 @@
 
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import Button from "@razzoozle/web/components/Button"
-import { TargetTeamChips } from "@razzoozle/web/features/game/components/player/TargetTeamVote"
+import {
+  TARGET_TEAM_DESCRIPTION_ID,
+  TARGET_TEAM_TITLE_ID,
+  TargetTeamChips,
+} from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import { useTranslation } from "react-i18next"
 import { useState } from "react"
 import type { FlowerTeamView } from "@razzoozle/web/features/game/components/player/flower-battle.types"
-
-const TITLE_ID = "pyramid-item-target-title"
-const DESCRIPTION_ID = "pyramid-item-target-description"
 
 export interface PyramidItemTargetPickerProps {
   /** Whether the picker modal is open. */
@@ -78,8 +79,8 @@ export function PyramidItemTargetPicker({
 
         <RadixAlertDialog.Content
           data-testid="pyramid-item-target-picker"
-          aria-labelledby={TITLE_ID}
-          aria-describedby={DESCRIPTION_ID}
+          aria-labelledby={TARGET_TEAM_TITLE_ID}
+          aria-describedby={TARGET_TEAM_DESCRIPTION_ID}
           className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
         >
           <TargetTeamChips

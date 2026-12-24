@@ -786,7 +786,8 @@ pub struct PyramidPayload {
 /// the receiving player's own `team_id` — never a guessed/first team (pattern:
 /// `FlowerBattlePlayerStatus`). No `name` field: pyramid teams have no
 /// separate display name, `PyramidTeamState.name` already equals `team_id`.
-/// No `revision`: every status is a full snapshot on one ordered socket.
+/// No `revision`: every status is a full snapshot, built and sent under one Game
+/// guard on both paths, so the ordered socket delivers them oldest to newest.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -806,8 +807,9 @@ pub struct PyramidPlayerStatus {
     pub answered_count: i32,
     pub member_count: i32,
     pub item_counts: PyramidItemCounts,
-    /// Teams this player may push down, sorted by id. Ids only: the standings
-    /// of other teams stay on the display. Empty without an own team.
+    /// Teams this player may push down now (above step 0, own team excluded),
+    /// sorted by id. Ids only: the standings of other teams stay on the
+    /// display. Empty without an own team.
     pub target_team_ids: Vec<String>,
 }
 

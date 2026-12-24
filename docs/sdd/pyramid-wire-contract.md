@@ -486,10 +486,14 @@ Wire constant: `player:item:granted` (`constants::player::ITEM_GRANTED`).
 
 Players never receive `game:experience` during the game (that envelope carries all standings and belongs to the display). Their client learns about its own team from `PyramidPlayerStatus`, sent to each connected player's own socket:
 
-- right before every `SELECT_ANSWER` (this makes the item buttons usable), and
-- after every post-reveal `resolution` (own step and granted items are up to date).
+- right before every `SELECT_ANSWER` (this makes the item buttons usable),
+- after every accepted Push-Down (the possible targets changed),
+- after every post-reveal `resolution` (own step and granted items are up to date), and
+- to the acting player only, after a refused `player:item:apply`.
 
-The same payload is part of `player:successReconnect`. It has the player's own team row, `itemCounts`, and additively `targetTeamIds: string[]`: the teams the player may push down, sorted by id, own team excluded, empty without an own team. No steps, scores or ranks of other teams.
+The same payload is part of `player:successReconnect`. It has the player's own team row, `itemCounts`, and additively `targetTeamIds: string[]`: the teams the server would accept as a Push-Down target right now (above step 0, own team excluded), sorted by id, empty without an own team. No steps, scores or ranks of other teams.
+
+There is no `revision`: the live event and the reconnect payload are both built and sent under the same Game guard, so an older inventory cannot reach a socket after a newer one.
 
 Wire constant: `constants::player::PYRAMID_STATUS`.
 

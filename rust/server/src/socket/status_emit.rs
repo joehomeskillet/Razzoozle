@@ -402,6 +402,8 @@ pub(crate) fn emit_pyramid_item_update(io: &SocketIo, game_ref: &Arc<Mutex<Game>
         true,
     );
     emit_experience_to_display_room(io, game_id, &transition);
+    // Steps changed: refresh every player's Push-Down targets.
+    emit_pyramid_player_statuses(io, game_id, &game);
 }
 
 /// Resume/reconnect phases for a live SHOW_RESULT window.

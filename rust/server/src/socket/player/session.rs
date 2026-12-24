@@ -409,16 +409,8 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                         &reconnecting_player,
                                     );
 
-                                // Same pattern for PyramidClimb (WP-1306/pyws-1): stateless,
-                                // so no `&mut` needed — no revision counter to reserve.
-                                let pyramid_player_status = pyramid_status_for_reconnect(
-                                    &game_id_ret,
-                                    &game,
-                                    &reconnecting_player,
-                                );
-
-                                // Same pattern for DeepSeaEscape (WP-1307/dsws-1): also
-                                // stateless, keyed by client_id instead of team_id.
+                                // Same pattern for DeepSeaEscape (WP-1307/dsws-1): stateless,
+                                // so no `&mut` needed; keyed by client_id instead of team_id.
                                 let deep_sea_player_status = deep_sea_status_for_reconnect(
                                     &game_id_ret,
                                     &game,
@@ -439,7 +431,6 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                     already_answered,
                                     total_players,
                                     flower_battle_player_status,
-                                    pyramid_player_status,
                                     deep_sea_player_status,
                                 )
                             })
@@ -457,7 +448,6 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                             already_answered,
                             total_players,
                             flower_battle_player_status,
-                            pyramid_player_status,
                             deep_sea_player_status,
                         )) = update_result
                         {
@@ -469,36 +459,48 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                 registry
                                     .index_player_socket(socket_id.clone(), game_id_ret.clone());
                             }
-                            let (status, terminal_transition) = {
-                                let game = game_ref.lock().unwrap();
-                                personalize_finished_reconnect(&game, &socket_id, status)
-                            };
 
                             // Join the room
                             socket.join(game_id_ret.clone());
 
                             // Emit reconnect success with full player state (parity with Node)
-                            let reconnect_payload = PlayerSuccessReconnect {
-                                game_id: game_id_ret.clone(),
-                                status,
-                                player: PlayerReconnectInfo { username, points },
-                                current_question: GameUpdateQuestion {
-                                    current: current_question_index + 1,
-                                    total: total_questions,
-                                },
-                                already_answered,
-                                flower_battle_player_status,
-                                pyramid_player_status,
-                                deep_sea_player_status,
-                            };
-                            socket
-                                .emit(constants::player::SUCCESS_RECONNECT, &reconnect_payload)
-                                .ok();
-                            if let Some(transition) = terminal_transition {
+                            let reconnect_payload = {
+                                let game = game_ref.lock().unwrap();
+                                let (status, terminal_transition) =
+                                    personalize_finished_reconnect(&game, &socket_id, status);
+                                // Built and sent under one Game guard, like every live
+                                // `player:pyramidStatus`. An older inventory can therefore
+                                // never reach this socket after a newer one.
+                                let pyramid_player_status = game
+                                    .players
+                                    .iter()
+                                    .find(|player| player.id == socket_id)
+                                    .and_then(|player| {
+                                        pyramid_status_for_reconnect(&game_id_ret, &game, player)
+                                    });
+                                let reconnect_payload = PlayerSuccessReconnect {
+                                    game_id: game_id_ret.clone(),
+                                    status,
+                                    player: PlayerReconnectInfo { username, points },
+                                    current_question: GameUpdateQuestion {
+                                        current: current_question_index + 1,
+                                        total: total_questions,
+                                    },
+                                    already_answered,
+                                    flower_battle_player_status,
+                                    pyramid_player_status,
+                                    deep_sea_player_status,
+                                };
                                 socket
-                                    .emit(constants::experience::TRANSITION, &transition)
+                                    .emit(constants::player::SUCCESS_RECONNECT, &reconnect_payload)
                                     .ok();
-                            }
+                                if let Some(transition) = terminal_transition {
+                                    socket
+                                        .emit(constants::experience::TRANSITION, &transition)
+                                        .ok();
+                                }
+                                reconnect_payload
+                            };
 
                             // Notify manager of player reconnect (Node game-reconnect.ts:134)
                             if let Ok(sid) = manager_socket_id.parse() {
@@ -549,6 +551,94 @@ mod tests {
     use razzoozle_protocol::status::{FinishedData, GameStatus, TeamStanding};
     use std::sync::Arc;
     use tokio::sync::RwLock;
+
+    /// A grant between the state migration and the reconnect payload must not be
+    /// overwritten on the client by an older inventory.
+    #[tokio::test]
+    async fn reconnect_never_sends_an_older_pyramid_inventory_after_a_newer_one() {
+        use crate::socket::lifecycle::pyramid_items_emit::emit_pyramid_player_statuses;
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _invite_code, _host_token) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let token = {
+            let mut game = game_ref.lock().unwrap();
+            game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+            let player = game
+                .add_player("old-socket".into(), "client-a".into(), "Ada".into(), None)
+                .unwrap();
+            game.players[0].team_id = Some("red".into());
+            game.engine.players[0].team_id = Some("red".into());
+            player.player_token.unwrap()
+        };
+        let registry = Arc::new(RwLock::new(registry));
+        register_reconnect(
+            &socket,
+            HandlerCtx {
+                registry: registry.clone(),
+                io: io.clone(),
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+
+        // The held read guard stops the handler at its registry write, after it
+        // moved the player to the new socket and before it sends the payload.
+        let blocked = registry.read().await;
+        client
+            .emit(
+                constants::player::RECONNECT,
+                serde_json::json!({ "gameId": game_id, "playerToken": token }),
+            )
+            .await;
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while game_ref.lock().unwrap().players[0].id != socket.id.to_string() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("handler migrates the socket id");
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.player_item_inventories
+                .entry("client-a".into())
+                .or_default()
+                .skip = 3;
+            emit_pyramid_player_statuses(&io, &game_id, &game);
+        }
+        drop(blocked);
+
+        let mut skips = Vec::new();
+        while skips.len() < 2 {
+            for (event, payload) in client.poll_events().await {
+                if event == constants::player::PYRAMID_STATUS {
+                    skips.push(("live", payload["itemCounts"]["skip"].clone()));
+                } else if event == constants::player::SUCCESS_RECONNECT {
+                    let counts = &payload["pyramidPlayerStatus"]["itemCounts"];
+                    skips.push(("reconnect", counts["skip"].clone()));
+                }
+            }
+        }
+        assert_eq!(skips, [("live", 3.into()), ("reconnect", 3.into())]);
+
+        server.abort();
+    }
 
     #[tokio::test]
     async fn finished_player_reconnect_wire_is_personalized_and_replays_safe_terminal() {
