@@ -228,16 +228,18 @@ mod tests {
         assert!(!is_undefined_table_error(&sqlx::Error::RowNotFound));
     }
 
+    /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
+    /// A missing or unreachable database must fail instead of passing unasserted.
     async fn setup_isolated_schema_with_search_path(
         schema: &str,
         include_public: bool,
-    ) -> Option<(PgPool, PgPool)> {
-        let db_url = std::env::var("DATABASE_URL").ok()?;
+    ) -> (PgPool, PgPool) {
+        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
         let admin_pool = PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .ok()?;
+            .expect("DATABASE_URL must point to a reachable test database");
 
         sqlx::query(&format!("DROP SCHEMA IF EXISTS {schema} CASCADE"))
             .execute(&admin_pool)
@@ -268,10 +270,10 @@ mod tests {
             .await
             .expect("connect isolated schema pool");
 
-        Some((admin_pool, schema_pool))
+        (admin_pool, schema_pool)
     }
 
-    async fn setup_isolated_schema(schema: &str) -> Option<(PgPool, PgPool)> {
+    async fn setup_isolated_schema(schema: &str) -> (PgPool, PgPool) {
         setup_isolated_schema_with_search_path(schema, false).await
     }
 
@@ -301,9 +303,7 @@ mod tests {
     #[ignore]
     async fn test_empty_db_without_ledger_is_uninitialized_and_readyz_returns_503() {
         let schema = "test_mig_empty_db";
-        let Some((admin_pool, schema_pool)) = setup_isolated_schema(schema).await else {
-            return;
-        };
+        let (admin_pool, schema_pool) = setup_isolated_schema(schema).await;
 
         let status = get_migration_status(&schema_pool)
             .await
@@ -338,9 +338,7 @@ mod tests {
     #[ignore]
     async fn test_legacy_presqlx_baseline_without_ledger_is_ready() {
         let schema = "test_mig_presqlx";
-        let Some((admin_pool, schema_pool)) = setup_isolated_schema(schema).await else {
-            return;
-        };
+        let (admin_pool, schema_pool) = setup_isolated_schema(schema).await;
 
         for table in LEGACY_BASELINE_TABLES {
             sqlx::query(&format!("CREATE TABLE {table} (id BIGINT PRIMARY KEY)"))
@@ -382,9 +380,7 @@ mod tests {
     #[ignore]
     async fn test_incomplete_and_complete_ledger_readiness() {
         let schema = "test_mig_ledger";
-        let Some((admin_pool, schema_pool)) = setup_isolated_schema(schema).await else {
-            return;
-        };
+        let (admin_pool, schema_pool) = setup_isolated_schema(schema).await;
 
         sqlx::query(
             "CREATE TABLE _sqlx_migrations (
@@ -446,11 +442,7 @@ mod tests {
     #[ignore]
     async fn test_migration_025_upgrade_skips_student_ids_in_class_memberships() {
         let schema = "test_mig_025_upgrade";
-        let Some((admin_pool, schema_pool)) =
-            setup_isolated_schema_with_search_path(schema, true).await
-        else {
-            return;
-        };
+        let (admin_pool, schema_pool) = setup_isolated_schema_with_search_path(schema, true).await;
 
         // 1. Apply embedded migrations 001..=024 (pre-025 state).
         let mut up_to_24 = sqlx::migrate!("../../db/migrations/");

@@ -46,7 +46,9 @@ fi
 # --- 1b. DB integration tests (#[ignore]) via test-postgres-harness.sh --------
 # Runs all DB-backed #[ignore] tests against an ephemeral Postgres container
 # with migrations applied, keeping deliberately red REL-023 tests separate.
-# If Docker is unavailable, emit a visible warning rather than failing silently.
+# If Docker is unavailable, warn and repeat it in the final verdict, so a GO
+# never reads as if these tests had run.
+db_skipped=""
 HARNESS="$REPO_ROOT/scripts/test-postgres-harness.sh"
 run_db_ignored_tests() {
   export DATABASE_URL="$TEST_DATABASE_URL"
@@ -66,11 +68,15 @@ if [[ -f "$HARNESS" ]] && command -v docker >/dev/null 2>&1 && docker info >/dev
     else
       say "NO-GO: DB ignored-test suite failed"; fail=1
     fi
+    if bash "$REPO_ROOT/scripts/__tests__/test-postgres-harness.test.sh"; then say "ok: parallel Postgres harness runs"
+    else say "NO-GO: parallel Postgres harness runs failed"; fail=1; fi
   else
-    say "warning: postgres:16.4-alpine image unavailable (offline/no pull) — skipping DB ignored-test run"
+    db_skipped="postgres:16.4-alpine image unavailable (offline/no pull)"
+    say "warning: $db_skipped — skipping DB ignored-test run"
   fi
 else
-  say "warning: docker or test-postgres-harness.sh unavailable — skipping DB ignored-test run"
+  db_skipped="docker or test-postgres-harness.sh unavailable"
+  say "warning: $db_skipped — skipping DB ignored-test run"
 fi
 
 # --- 2. anti-regression feature markers (each shipped batch leaves a fingerprint)
@@ -172,5 +178,6 @@ if [[ -f "$GATE_SCRIPT" ]]; then
 fi
 
 # --- verdict ------------------------------------------------------------------
+[[ -n "$db_skipped" ]] && say "SKIPPED: DB ignored-test suite did NOT run — $db_skipped"
 if [[ "$fail" -eq 0 ]]; then say "GO ✅ (build+tests run, all batch markers intact)"; exit 0
 else say "GATE FAILED ❌ — DISCARD worker output (drop the worktree, or git checkout HEAD -- rust/server/src)"; exit 1; fi

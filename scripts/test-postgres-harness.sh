@@ -26,7 +26,7 @@ CONTAINER_NAME="${HARNESS_ID}-db"
 POSTGRES_USER="testuser"
 POSTGRES_PASSWORD="testpass"
 POSTGRES_DB="testdb"
-POSTGRES_PORT="54321"  # Avoid 5432 (prod) and any local dev instance
+POSTGRES_PORT=""  # Free port assigned by Docker in setup_test_db (parallel runs must not collide)
 
 # Will be exported by setup_test_db
 TEST_DATABASE_URL=""
@@ -52,9 +52,16 @@ setup_test_db() {
     -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
     -e POSTGRES_DB="$POSTGRES_DB" \
     -e PGDATA=/var/lib/postgresql/data/pgdata \
-    -p "127.0.0.1:${POSTGRES_PORT}:5432" \
+    -p "127.0.0.1::5432" \
     postgres:16.4-alpine \
     >/dev/null
+
+  POSTGRES_PORT="$(docker port "$CONTAINER_NAME" 5432/tcp)"
+  POSTGRES_PORT="${POSTGRES_PORT##*:}"
+  if [[ -z "$POSTGRES_PORT" ]]; then
+    printf 'Error: Docker assigned no host port to the PostgreSQL container\n' >&2
+    exit 1
+  fi
 
   printf '[harness] waiting for PostgreSQL to be ready...\n' >&2
   local retries=30

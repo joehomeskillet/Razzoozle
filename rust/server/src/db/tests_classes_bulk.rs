@@ -20,14 +20,15 @@ mod tests {
         DB_ISOLATION_LOCK.lock().await
     }
 
-    /// Pool from DATABASE_URL, or None if unset / unreachable.
-    async fn get_test_pool() -> Option<sqlx::PgPool> {
-        let db_url = std::env::var("DATABASE_URL").ok()?;
+    /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
+    /// A missing or unreachable database must fail instead of passing unasserted.
+    async fn get_test_pool() -> sqlx::PgPool {
+        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
         PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .ok()
+            .expect("DATABASE_URL must point to a reachable test database")
     }
 
     /// Scoped cleanup for Group 1 fixtures (display_name / class name / owner user).
@@ -180,13 +181,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_set_student_active_idempotent() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
         cleanup_test_fixtures(&pool).await;
@@ -276,13 +271,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_set_student_active_not_found() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
         cleanup_test_fixtures(&pool).await;
@@ -320,13 +309,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_set_student_active_dedupe() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
         cleanup_test_fixtures(&pool).await;
@@ -399,13 +382,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_set_student_active_owner_scope_reject() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
         cleanup_test_fixtures(&pool).await;
@@ -491,13 +468,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_delete_students_cascade() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
         cleanup_delete_fixtures(&pool).await;
@@ -569,13 +540,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_delete_students_student_retained_class_nulled() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
         cleanup_delete_fixtures(&pool).await;
@@ -653,13 +618,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_assign_students_already_member_skipped() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
         cleanup_assign_fixtures(&pool).await;
@@ -734,13 +693,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_assign_students_no_duplicate_rows() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
         cleanup_assign_fixtures(&pool).await;
@@ -860,13 +813,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_remove_students_idempotent() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
         cleanup_remove_fixtures(&pool).await;
@@ -976,13 +923,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_validate_student_pin_inactive_returns_false() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
         cleanup_pin_fixtures(&pool).await;
@@ -1042,13 +983,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_validate_student_pin_active_correct_pin_returns_true() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
         cleanup_pin_fixtures(&pool).await;

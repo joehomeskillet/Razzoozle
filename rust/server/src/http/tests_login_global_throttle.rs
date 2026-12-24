@@ -36,15 +36,15 @@ mod tests {
     use crate::http::AppState;
     use crate::state::{GameRegistry, QuizFixture};
 
-    /// Helper to get a database pool from the DATABASE_URL env var.
-    /// Returns None if DATABASE_URL is not set or connection fails.
-    async fn get_test_pool() -> Option<sqlx::PgPool> {
-        let db_url = std::env::var("DATABASE_URL").ok()?;
+    /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
+    /// A missing or unreachable database must fail instead of passing unasserted.
+    async fn get_test_pool() -> sqlx::PgPool {
+        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
         PgPoolOptions::new()
             .max_connections(10)
             .connect(&db_url)
             .await
-            .ok()
+            .expect("DATABASE_URL must point to a reachable test database")
     }
 
     /// Helper to clean up test users after each test.
@@ -54,7 +54,7 @@ mod tests {
             .await;
     }
 
-    /// Test that demonstrates the global throttle DoS vulnerability.
+    /// Regression test for the global throttle DoS vulnerability (issue #705).
     ///
     /// EXPECTED BEHAVIOR (per-client throttle):
     /// - Client A makes 11+ failed login attempts
@@ -69,14 +69,8 @@ mod tests {
     /// - This is a DoS: attacker locks out all users
     #[tokio::test]
     #[ignore] // Ignore by default; run only when DATABASE_URL is set
-    async fn global_throttle_allows_dos_attacker_to_lock_out_all_users() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+    async fn login_throttle_locks_out_attacker_but_not_other_clients() {
+        let pool = get_test_pool().await;
 
         // Clean up any prior test data
         cleanup_test_users(&pool).await;
@@ -159,13 +153,10 @@ mod tests {
                 eprintln!("  Client A with correct password: DENIED (throttled, as expected)");
             }
             Ok(_) => {
-                eprintln!("  Client A with correct password: SUCCEEDED (unexpected!)");
+                panic!("Client A must be throttled after 11 failures, but the login succeeded");
             }
             Err((code, msg)) => {
-                eprintln!(
-                    "  Client A with correct password: Error {:?} - {}",
-                    code, msg
-                );
+                panic!("Unexpected error for client A: {:?} - {}", code, msg);
             }
         }
 

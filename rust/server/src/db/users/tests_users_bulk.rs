@@ -17,15 +17,15 @@ mod tests {
         DB_ISOLATION_LOCK.lock().await
     }
 
-    /// Helper to get a database pool from the DATABASE_URL env var.
-    /// Returns None if DATABASE_URL is not set or connection fails.
-    async fn get_test_pool() -> Option<sqlx::PgPool> {
-        let db_url = std::env::var("DATABASE_URL").ok()?;
+    /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
+    /// A missing or unreachable database must fail instead of passing unasserted.
+    async fn get_test_pool() -> sqlx::PgPool {
+        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
         PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .ok()
+            .expect("DATABASE_URL must point to a reachable test database")
     }
 
     /// Helper to clean up test fixtures after each test.
@@ -37,7 +37,7 @@ mod tests {
         )
         .execute(pool)
         .await;
-        let _ = sqlx::query("DELETE FROM quizzes WHERE id LIKE 'test_q_%'")
+        let _ = sqlx::query("DELETE FROM quizzes WHERE id LIKE 'test_bulk_q_%'")
             .execute(pool)
             .await;
     }
@@ -86,13 +86,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_deactivate_skips_self_target() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -155,13 +149,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_deactivate_blocks_last_active_admin() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -251,13 +239,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_deactivate_multiple_ids_mixed_outcomes() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -344,13 +326,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_deactivate_deduplicates_ids() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -409,13 +385,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_deactivate_all_not_found() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -473,13 +443,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_delete_skips_self_and_last_admin() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -561,13 +525,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_delete_deletes_regular_users_when_admins_remain() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -664,13 +622,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_delete_cascades_sessions() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -775,13 +727,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_activate_idempotent() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -851,13 +797,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_activate_not_found() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -908,13 +848,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_deactivate_user_guarded_last_admin_blocks() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -957,13 +891,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_deactivate_user_guarded_allows_with_multiple_admins() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -1004,13 +932,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_deactivate_user_guarded_idempotent_when_already_inactive() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -1047,13 +969,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_deactivate_user_guarded_not_found() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -1077,13 +993,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_delete_quiz_owner_set_null() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
 
@@ -1106,7 +1016,7 @@ mod tests {
         .await
         .expect("Failed to create quiz owner user");
 
-        let quiz_id = format!("test_q_{}", id2);
+        let quiz_id = format!("test_bulk_q_{}", id2);
         sqlx::query(
             "INSERT INTO quizzes (id, subject, questions, owner_id) \
              VALUES ($1, $2, '[]'::jsonb, $3)",

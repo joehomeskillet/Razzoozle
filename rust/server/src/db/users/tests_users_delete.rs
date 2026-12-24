@@ -7,23 +7,26 @@ mod tests {
     use super::super::*;
     use sqlx::postgres::PgPoolOptions;
 
-    /// Helper to get a database pool from the DATABASE_URL env var.
-    /// Returns None if DATABASE_URL is not set or connection fails.
-    async fn get_test_pool() -> Option<sqlx::PgPool> {
-        let db_url = std::env::var("DATABASE_URL").ok()?;
+    /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
+    /// A missing or unreachable database must fail instead of passing unasserted.
+    async fn get_test_pool() -> sqlx::PgPool {
+        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
         PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .ok()
+            .expect("DATABASE_URL must point to a reachable test database")
     }
 
-    /// Helper to clean up test fixtures after each test.
-    /// Deletes all users created by tests (username starting with "test_").
+    /// Deletes exactly the users this module creates; a broad `test_%` pattern
+    /// would also remove fixtures of other test modules.
     async fn cleanup_test_users(pool: &sqlx::PgPool) {
-        let _ = sqlx::query("DELETE FROM users WHERE username LIKE 'test_%'")
-            .execute(pool)
-            .await;
+        let _ = sqlx::query(
+            "DELETE FROM users WHERE username IN ('test_active_admin', \
+             'test_inactive_admin', 'test_regular_user', 'test_another_admin')",
+        )
+        .execute(pool)
+        .await;
     }
 
     // ── Database-dependent tests (require DATABASE_URL) ────────────────────
@@ -31,13 +34,7 @@ mod tests {
     #[tokio::test]
     #[ignore] // Ignore by default; run only when DATABASE_URL is set
     async fn count_active_admins_filters_correctly() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         // Clean up any prior test data
         cleanup_test_users(&pool).await;
