@@ -1,4 +1,4 @@
-import type { Question, QuestionMediaType } from "@razzoozle/common/types/game"
+import type { QuestionMediaType } from "@razzoozle/common/types/game"
 import Button from "@razzoozle/web/components/Button"
 import Card from "@razzoozle/web/components/Card"
 import Input from "@razzoozle/web/components/Input"
@@ -17,8 +17,11 @@ import type { ChangeEvent, Dispatch, SetStateAction } from "react"
 import { useTranslation } from "react-i18next"
 
 interface MediaEmptyCardProps {
-  questionMedia: Question["media"]
+  /** URL typed so far; not attached to the question before a type is chosen. */
+  mediaUrl: string
   isManager: boolean
+  /** A media request is running, possibly for another question. */
+  busy: boolean
   uploading: boolean
   generating: boolean
   enhancing: boolean
@@ -34,8 +37,9 @@ interface MediaEmptyCardProps {
 }
 
 const MediaEmptyCard = ({
-  questionMedia,
+  mediaUrl,
   isManager,
+  busy,
   uploading,
   generating,
   enhancing,
@@ -61,9 +65,14 @@ const MediaEmptyCard = ({
         variant="sm"
         className="w-full max-w-md"
         placeholder={t("quizz:question.mediaUrlPlaceholder")}
-        value={questionMedia?.url ?? ""}
+        value={mediaUrl}
         onChange={handleChangeMedia}
       />
+      {mediaUrl.trim() && (
+        <p role="status" className="text-sm text-[var(--ink-medium)]">
+          {t("quizz:question.media.chooseTypeHint")}
+        </p>
+      )}
       <div className="flex flex-wrap justify-center gap-2">
         <Button
           variant="secondary"
@@ -100,6 +109,7 @@ const MediaEmptyCard = ({
           */}
           {isManager && (
             <Button
+              id="media-picker-trigger"
               variant="secondary"
               size="sm"
               className="min-h-11"
@@ -120,7 +130,7 @@ const MediaEmptyCard = ({
             size="sm"
             className="min-h-11"
             onClick={handleUploadClick}
-            disabled={uploading}
+            disabled={busy}
             classNameContent="gap-1.5"
           >
             {uploading ? (
@@ -173,7 +183,7 @@ const MediaEmptyCard = ({
             size="sm"
             className="min-h-11"
             onClick={handleEnhance}
-            disabled={enhancing || !aiPrompt.trim()}
+            disabled={busy || !aiPrompt.trim()}
             classNameContent="gap-1.5"
           >
             {enhancing ? (
@@ -195,7 +205,7 @@ const MediaEmptyCard = ({
             size="sm"
             className="min-h-11"
             onClick={handleGenerate}
-            disabled={generating || !aiPrompt.trim()}
+            disabled={busy || !aiPrompt.trim()}
           >
             <div className="flex items-center gap-1.5">
               {generating ? (

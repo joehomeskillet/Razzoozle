@@ -347,7 +347,9 @@
     "bulkSelected": "{{count}} ausgewählt",
     "bulkDelete": "Löschen",
     "bulkDeleteTitle": "Fragen löschen",
-    "bulkDeleteConfirm": "{{count}} ausgewählte Fragen werden dauerhaft aus dem Katalog entfernt."
+    "bulkDeleteConfirm": "{{count}} ausgewählte Fragen werden dauerhaft aus dem Katalog entfernt.",
+    "savedCount": "{{count}} Fragen im Katalog gespeichert",
+    "discardDescription": "Deine Änderungen an dieser Frage gehen verloren."
   },
   "ai": {
     "title": "KI-Einstellungen",
@@ -413,7 +415,8 @@
         "noQuestion": "(Keine Fragestellung)",
         "emptyAnswer": "(leer)",
         "apply": "Übernehmen",
-        "discard": "Verwerfen"
+        "discard": "Verwerfen",
+        "typeChanged": "Der Fragetyp wurde inzwischen geändert. Verwirf den Vorschlag und erzeuge ihn neu."
       },
       "distractorsCountValue": "Antworten: {{count}}"
     },

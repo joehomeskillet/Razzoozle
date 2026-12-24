@@ -162,7 +162,8 @@
     "missingManifest": "Nel pacchetto dello skeleton manca il file skeleton.json"
   },
   "themeTemplate": {
-    "notFound": "Modello di design non trovato"
+    "notFound": "Modello di design non trovato",
+    "deleteFailed": "Impossibile eliminare il modello di design"
   },
   "submission": {
     "rateLimited": "Hai inviato troppe domande. Aspetta un attimo.",
@@ -220,7 +221,8 @@
     "rateLimited": "Troppe richieste all'IA. Attendi un momento.",
     "testFailed": "Impossibile connettersi al provider IA.",
     "saveFailed": "Impossibile salvare le impostazioni IA.",
-    "unsupported": "Questa funzione non è supportata dal provider selezionato."
+    "unsupported": "Questa funzione non è supportata dal provider selezionato.",
+    "unsupportedType": "L'IA non può generare domande di questo tipo."
   },
   "back": "Torna alla home",
   "detail": {

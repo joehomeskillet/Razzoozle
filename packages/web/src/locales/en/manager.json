@@ -347,7 +347,9 @@
     "bulkSelected": "{{count}} selected",
     "bulkDelete": "Delete",
     "bulkDeleteTitle": "Delete questions",
-    "bulkDeleteConfirm": "{{count}} selected questions will be permanently removed from the catalog."
+    "bulkDeleteConfirm": "{{count}} selected questions will be permanently removed from the catalog.",
+    "savedCount": "{{count}} questions saved to the catalog",
+    "discardDescription": "Your changes to this question will be lost."
   },
   "ai": {
     "title": "AI settings",
@@ -413,7 +415,8 @@
         "noQuestion": "(No question)",
         "emptyAnswer": "(empty)",
         "apply": "Apply",
-        "discard": "Discard"
+        "discard": "Discard",
+        "typeChanged": "The question type has changed since. Discard the suggestion and generate it again."
       },
       "distractorsCountValue": "Answers: {{count}}"
     },

@@ -20,6 +20,7 @@ import {
   QuizzEditorProvider,
   useQuizzEditor,
 } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { TYPE_META, type QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
 import QuestionMarksField from "@razzoozle/web/features/submission/QuestionMarksField"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import logoMark from "@razzoozle/web/assets/logo-mark.svg"
@@ -38,6 +39,26 @@ import {
   QUESTION_SECTION_ID,
   resolveInvalidTarget,
 } from "./submitValidation"
+
+// Types this page has inputs for. Everything else is hidden from the selector,
+// including types added later.
+const SUBMITTABLE_TYPES: readonly QuestionTypeKey[] = [
+  "choice",
+  "boolean",
+  "multiple-select",
+  "poll",
+  "word-cloud",
+  "brainstorm",
+  "confidence",
+  "micro-lesson",
+  "slider",
+  "type-answer",
+  "sentence-builder",
+]
+
+const EXCLUDED_TYPES = TYPE_META.map((meta) => meta.id).filter(
+  (id) => !SUBMITTABLE_TYPES.includes(id),
+)
 
 interface SubmitInnerProps {
   onReset: () => void
@@ -305,7 +326,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
 
             <RevealSection index={4} label={t("submit:form.section.settings")}>
               <div className="rounded-2xl bg-white p-4 shadow-sm [&>aside]:m-0 [&>aside]:w-full [&>aside]:overflow-visible [&>aside]:rounded-none [&>aside]:bg-transparent [&>aside]:p-0 [&>aside]:shadow-none">
-                <QuestionEditorConfig />
+                <QuestionEditorConfig excludeTypes={EXCLUDED_TYPES} />
               </div>
             </RevealSection>
 

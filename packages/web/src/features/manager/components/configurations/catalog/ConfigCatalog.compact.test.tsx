@@ -74,7 +74,8 @@ vi.mock("../catalog/useCatalogManager", () => ({
     },
     handleBulkDelete: vi.fn(),
     handleLabelAssign: vi.fn(),
-    setPendingOp: vi.fn(),
+    startSave: vi.fn(),
+    saving: false,
   }),
 }))
 
