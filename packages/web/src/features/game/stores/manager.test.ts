@@ -48,6 +48,21 @@ describe("useManagerStore", () => {
     vi.unstubAllGlobals()
   })
 
+  it("removes the token older builds left in localStorage", async () => {
+    const removeItem = vi.fn()
+    vi.stubGlobal("window", {
+      sessionStorage: {
+        getItem: () => JSON.stringify({ token: "tab-token", role: "admin" }),
+      },
+      localStorage: { removeItem },
+    })
+    vi.resetModules()
+    const fresh = await import("./manager")
+
+    expect(removeItem.mock.calls).toEqual([["razzoozle_auth_state"]])
+    expect(fresh.useManagerStore.getState().token).toBe("tab-token")
+  })
+
   describe("reset()", () => {
     it("resets game state while preserving auth", () => {
       const store = useManagerStore.getState()

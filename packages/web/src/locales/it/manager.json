@@ -233,6 +233,7 @@
     "howto": "Apri sul proiettore l’indirizzo di questa pagina, ma sostituisci /party e tutto ciò che segue con /display. Inserisci qui il codice mostrato.",
     "codePlaceholder": "ABC123",
     "pair": "Abbina",
+    "openHere": "Apri su questo dispositivo",
     "paired": "Schermo abbinato",
     "step1": "Collega il Pi o il proiettore a internet. Apri lì l’indirizzo di questa console, ma sostituisci /manager e tutto ciò che segue con /display — lo schermo grande mostra allora un codice di abbinamento.",
     "step3": "Il telefono resta il telecomando: avvio, avanti e modalità automatica si controllano da qui.",

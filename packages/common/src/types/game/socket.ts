@@ -851,7 +851,9 @@ export interface ClientToServerEvents {
     gameId: string
   }) => void
   [EVENTS.DISPLAY.DISCONNECT]: (_data: { code: string }) => void
-  [EVENTS.DISPLAY.PIN_JOIN]: (_data: { pin: string }) => void
+  // gameId: the game the display expects behind the PIN. PINs are reused, so an
+  // old satellite link may name a different game.
+  [EVENTS.DISPLAY.PIN_JOIN]: (_data: { pin: string; gameId?: string }) => void
   // WP-15 — display heartbeat (C2S). name optional; clamped server-side.
   [EVENTS.DISPLAY.PING]: (_data: { gameId: string; name?: string }) => void
 
