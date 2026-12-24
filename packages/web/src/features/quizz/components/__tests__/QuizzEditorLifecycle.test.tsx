@@ -200,6 +200,20 @@ it("requires a title before saving a new quiz", async () => {
   expect(io.emit.mock.calls.map(([event]) => event)).not.toContain(EVENTS.QUIZZ.SAVE)
 })
 
+it("saves a micro-lesson with a single filled line", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, { ...question, type: "micro-lesson", answers: ["One line", ""], solutions: [] })
+  })
+  act(pressSave)
+
+  expect(io.toast.error).not.toHaveBeenCalled()
+  expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.SAVE, expect.objectContaining({
+    questions: [expect.objectContaining({ type: "micro-lesson", answers: ["One line"], solutions: [] })],
+  }))
+})
+
 it("replaces the new URL, retains edits made during the save, and then updates the same quiz", async () => {
   await mount("/manager/config/quiz", "/manager/quizz/")
   act(() => {

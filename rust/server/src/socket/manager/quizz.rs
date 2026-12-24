@@ -130,7 +130,6 @@ fn register_save(socket: &SocketRef, ctx: HandlerCtx) {
                 // Validate the quizz payload: {subject: string, questions: Question[], oldId?: string}
                 let subject = payload.get("subject").and_then(|v| v.as_str());
                 let questions = payload.get("questions").and_then(|v| v.as_array());
-                let theme_id = payload.get("themeId").and_then(|v| v.as_str());
                 let old_id = payload.get("oldId").and_then(|v| v.as_str());
 
                 match (subject, questions) {
@@ -138,12 +137,15 @@ fn register_save(socket: &SocketRef, ctx: HandlerCtx) {
                         let mut questions_json = serde_json::Value::Array(qs.clone());
 
                         // Validate each question with full questionValidator
-                        if let Err(e) = validate_questions(&mut questions_json)
-                            .and_then(|()| validation::validate_theme_id(theme_id))
+                        let theme_id = match validate_questions(&mut questions_json)
+                            .and_then(|()| validation::validate_theme_id(&payload))
                         {
-                            socket.emit(constants::quizz::ERROR, e).ok();
-                            return;
-                        }
+                            Ok(theme_id) => theme_id,
+                            Err(e) => {
+                                socket.emit(constants::quizz::ERROR, e).ok();
+                                return;
+                            }
+                        };
 
                         // Generate id from subject via normalize_filename
                         let id = normalize_filename(subj);
@@ -159,7 +161,7 @@ fn register_save(socket: &SocketRef, ctx: HandlerCtx) {
                             &id,
                             subj,
                             questions_json,
-                            theme_id.map(|s| s.to_string()),
+                            theme_id,
                             Some(user.user_id),
                         )
                         .await
@@ -228,7 +230,6 @@ fn register_update(socket: &SocketRef, ctx: HandlerCtx) {
                 let id = payload.get("id").and_then(|v| v.as_str());
                 let subject = payload.get("subject").and_then(|v| v.as_str());
                 let questions = payload.get("questions").and_then(|v| v.as_array());
-                let theme_id = payload.get("themeId").and_then(|v| v.as_str());
                 let expected_updated_at = match payload.get("expectedUpdatedAt") {
                     Some(serde_json::Value::String(expected)) => Some(expected.as_str()),
                     None => None,
@@ -247,12 +248,15 @@ fn register_update(socket: &SocketRef, ctx: HandlerCtx) {
                         let mut questions_json = serde_json::Value::Array(qs.clone());
 
                         // Validate questions against full questionValidator
-                        if let Err(e) = validate_questions(&mut questions_json)
-                            .and_then(|()| validation::validate_theme_id(theme_id))
+                        let theme_id = match validate_questions(&mut questions_json)
+                            .and_then(|()| validation::validate_theme_id(&payload))
                         {
-                            socket.emit(constants::quizz::ERROR, e).ok();
-                            return;
-                        }
+                            Ok(theme_id) => theme_id,
+                            Err(e) => {
+                                socket.emit(constants::quizz::ERROR, e).ok();
+                                return;
+                            }
+                        };
 
                         if safe_asset_id(quiz_id).is_err() {
                             socket
@@ -266,7 +270,7 @@ fn register_update(socket: &SocketRef, ctx: HandlerCtx) {
                             quiz_id,
                             subj,
                             questions_json,
-                            theme_id.map(|s| s.to_string()),
+                            theme_id,
                             me,
                             expected_updated_at,
                         )

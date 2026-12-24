@@ -1373,5 +1373,170 @@
       "cooldown": 5,
       "time": 20
     }
+  },
+  {
+    "name": "slider solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Guess",
+      "type": "slider",
+      "min": 0,
+      "max": 10,
+      "correct": 5,
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "type-answer solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Capital?",
+      "type": "type-answer",
+      "acceptedAnswers": ["Bern"],
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "sentence-builder solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Order",
+      "type": "sentence-builder",
+      "chunks": ["a", "b"],
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "mathematik solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "2+2?",
+      "type": "mathematik",
+      "correct": 4,
+      "tolerance": 0,
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "sequencing solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Order",
+      "type": "sequencing",
+      "items": [
+        {
+          "id": "a",
+          "label": "A"
+        },
+        {
+          "id": "b",
+          "label": "B"
+        }
+      ],
+      "correctOrder": ["a", "b"],
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "fill-blank solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Gap",
+      "type": "fill-blank",
+      "slots": [
+        {
+          "options": ["a", "b"],
+          "correctIndex": 0
+        }
+      ],
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "matching solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Match",
+      "type": "matching",
+      "leftItems": [
+        {
+          "label": "L",
+          "options": ["a", "b"],
+          "correctIndex": 0
+        }
+      ],
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "drop-pin solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Pin",
+      "type": "drop-pin",
+      "media": {
+        "type": "image",
+        "url": "/media/map.png"
+      },
+      "hotspots": [
+        {
+          "x": 0.1,
+          "y": 0.1,
+          "w": 0.2,
+          "h": 0.2
+        }
+      ],
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "confidence solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Sure?",
+      "type": "confidence",
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "slider with empty solutions accepted",
+    "valid": true,
+    "question": {
+      "question": "Guess",
+      "type": "slider",
+      "min": 0,
+      "max": 10,
+      "correct": 5,
+      "cooldown": 5,
+      "time": 20,
+      "solutions": []
+    }
   }
 ]

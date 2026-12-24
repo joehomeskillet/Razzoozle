@@ -285,6 +285,18 @@ async fn r2_quiz_socket_persists_the_normalized_questions_and_limits_theme_id() 
             "{event}"
         );
     }
+    for theme_id in [json!(42), json!(null)] {
+        quiz["themeId"] = theme_id;
+        for event in ["quizz:save", "quizz:update"] {
+            assert_eq!(
+                quiz_event(&router, &owner, event, quiz.clone()).await,
+                json!(["quizz:error", "errors:quizz.invalidPayload"]),
+                "{event}"
+            );
+        }
+    }
+    let data = quiz_event(&router, &owner, "quizz:get", id.clone()).await;
+    assert_eq!(data[1]["themeId"], "ä".repeat(80), "{data}");
 
     let deleted = quiz_event(&router, &owner, "quizz:delete", id).await;
     assert_eq!(deleted[0], "quizz:deleteSuccess");

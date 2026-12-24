@@ -311,22 +311,14 @@ const buildQuestionValidator = (strict: boolean) => {
       }
 
       // Every given solution must point at an existing answer (writes only).
-      const checkSolutionBounds = (): boolean => {
-        const answerCount = q.answers?.length ?? 0
-        const outOfBounds = strict
+      // Wortarten solutions point into posSet and are checked in that branch.
+      const answerCount = q.answers?.length ?? 0
+      const outOfBounds =
+        strict && q.type !== "wortarten"
           ? (q.solutions ?? []).flatMap((sol, i) =>
               sol >= answerCount ? [i] : [],
             )
           : []
-        for (const i of outOfBounds) {
-          ctx.addIssue({
-            code: "custom",
-            message: "errors:quizz.invalidSolutionIndex",
-            path: ["solutions", i],
-          })
-        }
-        return outOfBounds.length === 0
-      }
 
       const checkAnswerSolutions = (
         minSolutions: number,
@@ -348,7 +340,7 @@ const buildQuestionValidator = (strict: boolean) => {
             path: ["solutions"],
           })
         } else if (
-          checkSolutionBounds() &&
+          outOfBounds.length === 0 &&
           requireDistinct &&
           new Set(q.solutions).size < minSolutions
         ) {
@@ -660,13 +652,18 @@ const buildQuestionValidator = (strict: boolean) => {
             path: ["answers"],
           })
         }
-        checkSolutionBounds()
-      } else if (q.type === "confidence" || q.type === "micro-lesson") {
-        // Unscored: no extra fields required.
-        checkSolutionBounds()
-      } else {
+      } else if (q.type !== "confidence" && q.type !== "micro-lesson") {
         // Choice / boolean / unspecified: allow >=1 solution (existing data compat).
+        // Confidence and micro-lesson are unscored and need no extra fields.
         checkAnswerSolutions(1, "errors:quizz.noSolution", false)
+      }
+
+      for (const i of outOfBounds) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.invalidSolutionIndex",
+          path: ["solutions", i],
+        })
       }
     })
 }

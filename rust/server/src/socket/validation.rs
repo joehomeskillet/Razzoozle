@@ -289,12 +289,18 @@ pub fn validate_and_normalize_question(q: &mut Value) -> Result<(), &'static str
     validate_parsed_question(&question)
 }
 
-/// `quizzValidator.themeId`: at most 80 Unicode scalar values.
-pub fn validate_theme_id(theme_id: Option<&str>) -> Result<(), &'static str> {
+/// `quizzValidator.themeId` of a quiz payload: optional string of at most 80
+/// Unicode scalar values. A wrong type (`null` included) is an error, not a missing field.
+pub fn validate_theme_id(quiz: &Value) -> Result<Option<String>, &'static str> {
+    let Some(theme_id) = quiz.get("themeId") else {
+        return Ok(None);
+    };
+    let theme_id = theme_id.as_str().ok_or(INVALID_PAYLOAD)?;
     require(
-        theme_id.is_none_or(|id| id.chars().count() <= 80),
+        theme_id.chars().count() <= 80,
         "errors:quizz.themeIdTooLong",
-    )
+    )?;
+    Ok(Some(theme_id.to_string()))
 }
 
 fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
@@ -634,19 +640,20 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
             if question.answers.is_none() {
                 return Err("errors:quizz.tooFewAnswers");
             }
-            validate_solution_bounds(question)?;
         }
-        Some(QuestionType::Confidence | QuestionType::MicroLesson) => {
-            // Unscored: no extra fields required.
-            validate_solution_bounds(question)?;
-        }
+        // Unscored: no extra fields required.
+        Some(QuestionType::Confidence | QuestionType::MicroLesson) => {}
         // choice / boolean / None → default (allows >=1 solution for existing data compat)
         _ => {
             validate_answer_solutions(&question, 1, "errors:quizz.noSolution")?;
         }
     }
 
-    Ok(())
+    // Wortarten solutions point into posSet and are checked in that branch.
+    if matches!(question.r#type, Some(QuestionType::Wortarten)) {
+        return Ok(());
+    }
+    validate_solution_bounds(question)
 }
 
 /// Absolute http(s) URL or site-relative `/media/` / `/theme/` path (no `..`).
