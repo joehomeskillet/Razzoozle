@@ -163,13 +163,30 @@ mod tests {
         let _lock = lock_db_isolation().await;
         let (pool, opt, owner) = ready("test_cc_rmstudent").await;
 
+        // The admin path deletes any student, so the missing id must be one of our own:
+        // a fixed id could belong to a foreign student.
+        let missing_id = create_student(
+            &opt,
+            "test_cc_rmstudent_s1",
+            "",
+            &[],
+            owner,
+            Some(owner),
+            None,
+            "1234",
+        )
+        .await
+        .unwrap();
         assert_eq!(
-            remove_student(&opt, 9_999_999_999, Some(owner))
-                .await
-                .unwrap(),
+            remove_student(&opt, missing_id, Some(owner)).await.unwrap(),
+            1
+        );
+
+        assert_eq!(
+            remove_student(&opt, missing_id, Some(owner)).await.unwrap(),
             0
         );
-        assert_eq!(remove_student(&opt, 9_999_999_999, None).await.unwrap(), 0);
+        assert_eq!(remove_student(&opt, missing_id, None).await.unwrap(), 0);
 
         cleanup(&pool, &[owner]).await;
     }

@@ -114,7 +114,10 @@ mod tests {
             );
         }
 
-        let attacker_login = login_from(&app_state, attacker, &username, password).await;
+        // A new connection of the same client: other source port, same address.
+        let attacker_reconnected = SocketAddr::new(attacker.ip(), 40003);
+        let attacker_login =
+            login_from(&app_state, attacker_reconnected, &username, password).await;
         let victim_login = login_from(&app_state, victim, &username, password).await;
 
         // Clean up before asserting, so a failure leaves no user behind.
@@ -127,7 +130,7 @@ mod tests {
         assert_eq!(
             attacker_login.err().map(|(code, _)| code),
             Some(StatusCode::UNAUTHORIZED),
-            "the attacker must be throttled even with the correct password"
+            "the attacker must be throttled on any port, even with the correct password"
         );
         let victim_login = victim_login
             .expect("a client from another address must not be locked out by the attacker");

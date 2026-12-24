@@ -7,9 +7,13 @@
 #   - the server crate or its tests do not compile
 #   - any shipped-batch FEATURE MARKER disappeared (= a worker reverted prior work)
 #   - main.rs shrank below the known-good floor (= wholesale rewrite / mass deletion)
-#   - the DB integration tests fail or cannot run (Docker with postgres:16.4-alpine)
+#   - the DB integration tests fail or cannot run (Docker with postgres:16.4-alpine,
+#     or a provided test database, see below)
 #
 # Usage: bash rust/gate.sh   (from repo root or rust/)
+#        RUST_GATE_DATABASE_URL=postgres://... bash rust/gate.sh
+#          runs the DB tests against this throwaway database instead of a container.
+#          DATABASE_URL is deliberately ignored: it may point to a real database.
 # NOTE: -e is deliberately OMITTED — this gate must run ALL checks and accumulate
 # `fail`, not abort on the first non-matching grep. -uo pipefail stay on.
 set -uo pipefail
@@ -47,8 +51,8 @@ fi
 # --- 1b. DB integration tests (#[ignore]) via test-postgres-harness.sh --------
 # Runs all DB-backed #[ignore] tests against an ephemeral Postgres container
 # with migrations applied, keeping deliberately red REL-023 tests separate.
-# These tests are mandatory: without Docker or the Postgres image the gate fails
-# and repeats the reason in the final verdict.
+# These tests are mandatory: without RUST_GATE_DATABASE_URL, Docker or the Postgres
+# image the gate fails and repeats the reason in the final verdict.
 db_missing=""
 HARNESS="$REPO_ROOT/scripts/test-postgres-harness.sh"
 run_db_ignored_tests() {
@@ -62,7 +66,14 @@ run_db_ignored_tests() {
   say "info: deliberately red tests (REL-023: health_readiness) kept separate and non-blocking"
 }
 
-if [[ -f "$HARNESS" ]] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+if [[ -n "${RUST_GATE_DATABASE_URL:-}" ]]; then
+  if ( TEST_DATABASE_URL="$RUST_GATE_DATABASE_URL" run_db_ignored_tests ); then
+    say "ok: DB ignored-test suite green (provided test database)"
+  else
+    say "NO-GO: DB ignored-test suite failed (provided test database)"; fail=1
+  fi
+  say "info: parallel Postgres harness test NOT run (RUST_GATE_DATABASE_URL is set)"
+elif [[ -f "$HARNESS" ]] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   if docker image inspect postgres:16.4-alpine >/dev/null 2>&1 || docker pull -q postgres:16.4-alpine >/dev/null 2>&1; then
     if ( source "$HARNESS" && with_test_db run_db_ignored_tests ); then
       say "ok: DB ignored-test suite green (ephemeral Postgres)"

@@ -203,7 +203,7 @@ pub async fn check_migrations_applied(pool: &PgPool) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
@@ -231,7 +231,7 @@ mod tests {
     /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
     /// A missing or unreachable database must fail instead of passing unasserted.
     /// Callers pass a per-run unique schema name, so teardown only drops its own.
-    async fn setup_isolated_schema_with_search_path(
+    pub(crate) async fn setup_isolated_schema_with_search_path(
         schema: &str,
         include_public: bool,
     ) -> (PgPool, PgPool) {
@@ -274,7 +274,7 @@ mod tests {
         setup_isolated_schema_with_search_path(schema, false).await
     }
 
-    async fn teardown_isolated_schema(admin_pool: &PgPool, schema: &str) {
+    pub(crate) async fn teardown_isolated_schema(admin_pool: &PgPool, schema: &str) {
         let _ = sqlx::query(&format!("DROP SCHEMA IF EXISTS {schema} CASCADE"))
             .execute(admin_pool)
             .await;

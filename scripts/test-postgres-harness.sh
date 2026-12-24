@@ -20,9 +20,7 @@
 
 set -euo pipefail
 
-# Unique prefix to avoid collisions if multiple tests run simultaneously
-HARNESS_ID="razzoozle-test-$(date +%s)-$$"
-CONTAINER_NAME="${HARNESS_ID}-db"
+CONTAINER_ID=""  # Set by setup_test_db only once Docker has created our container
 POSTGRES_USER="testuser"
 POSTGRES_PASSWORD="testpass"
 POSTGRES_DB="testdb"
@@ -33,30 +31,34 @@ TEST_DATABASE_URL=""
 
 # Cleanup function to be called on exit (or manually)
 cleanup_test_db() {
-  if [[ -n "${CONTAINER_NAME:-}" ]]; then
-    printf '[harness] cleaning up container: %s\n' "$CONTAINER_NAME" >&2
-    docker rm -f "$CONTAINER_NAME" 2>/dev/null || true
+  if [[ -n "$CONTAINER_ID" ]]; then
+    printf '[harness] cleaning up container: %s\n' "$CONTAINER_ID" >&2
+    docker rm -f "$CONTAINER_ID" >/dev/null 2>&1 || true
+    CONTAINER_ID=""
   fi
 }
 
 # Start an ephemeral PostgreSQL container
 # Does NOT set a trap; caller is responsible for cleanup
 setup_test_db() {
-  printf '[harness] starting PostgreSQL container: %s\n' "$CONTAINER_NAME" >&2
+  # Random per start: $$ and the clock are identical in parallel subshells of one shell.
+  local container_name
+  container_name="razzoozle-test-$(mktemp -u XXXXXXXXXX)-db"
+  printf '[harness] starting PostgreSQL container: %s\n' "$container_name" >&2
 
-  docker run \
+  # Explicit exit: callers may run this in an `if`, where errexit is off.
+  CONTAINER_ID="$(docker run \
     --rm \
-    --name "$CONTAINER_NAME" \
+    --name "$container_name" \
     --detach \
     -e POSTGRES_USER="$POSTGRES_USER" \
     -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
     -e POSTGRES_DB="$POSTGRES_DB" \
     -e PGDATA=/var/lib/postgresql/data/pgdata \
     -p "127.0.0.1::5432" \
-    postgres:16.4-alpine \
-    >/dev/null
+    postgres:16.4-alpine)" || exit 1
 
-  POSTGRES_PORT="$(docker port "$CONTAINER_NAME" 5432/tcp)"
+  POSTGRES_PORT="$(docker port "$CONTAINER_ID" 5432/tcp)"
   POSTGRES_PORT="${POSTGRES_PORT##*:}"
   if [[ -z "$POSTGRES_PORT" ]]; then
     printf 'Error: Docker assigned no host port to the PostgreSQL container\n' >&2
@@ -66,7 +68,7 @@ setup_test_db() {
   printf '[harness] waiting for PostgreSQL to be ready...\n' >&2
   local retries=30
   while ((retries > 0)); do
-    if docker exec "$CONTAINER_NAME" pg_isready -h 127.0.0.1 -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
+    if docker exec "$CONTAINER_ID" pg_isready -h 127.0.0.1 -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
       printf '[harness] PostgreSQL is ready\n' >&2
       break
     fi
