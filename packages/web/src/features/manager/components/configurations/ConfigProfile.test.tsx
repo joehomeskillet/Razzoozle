@@ -175,21 +175,49 @@ describe("ConfigProfile personal AI keys", () => {
 
   it("shows why the fields are disabled and avoids an error toast when keys are unavailable", async () => {
     mountProfile()
+    await ack(EVENTS.USER.GET_AI_KEY_STATUS, { status: { external: true } })
+    removeButton()?.onClick?.({} as never)
     receive(EVENTS.AI.ERROR, "errors:ai.userKeysUnavailable")
-    await ack(EVENTS.USER.GET_AI_KEY_STATUS, {
+    await ack(EVENTS.USER.DELETE_AI_KEY, {
       error: "errors:ai.userKeysUnavailable",
     })
 
-    expect(
-      findProps(
-        profile(),
-        "p",
-        (props) => props.children === "manager:profile.aiKeys.unavailable",
-      ),
-    ).toBeDefined()
-    expect(keyInput()?.disabled).toBe(true)
-    expect(saveButton()?.disabled).toBe(true)
+    const hint = findProps(
+      profile(),
+      "p",
+      (props) =>
+        props.role === "status" &&
+        props.children === "manager:profile.aiKeys.unavailable",
+    )
+    expect(hint?.id).toBeTruthy()
+    for (const control of [keyInput(), saveButton(), removeButton()]) {
+      expect(control?.disabled).toBe(true)
+      expect(control?.["aria-describedby"]).toBe(hint?.id)
+    }
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it("keeps the configured status and draft when a delayed status precedes a failed rotation", async () => {
+    mountProfile()
+    await ack(EVENTS.USER.GET_AI_KEY_STATUS, { status: { external: true } })
+    expect(configuredStatus()).toBeDefined()
+    typeKey()
+    saveButton()?.onClick?.({} as never)
+
+    receive(EVENTS.USER.AI_KEY_STATUS, { external: true })
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(saveButton()?.disabled).toBe(true)
+    await ack(EVENTS.USER.SET_AI_KEY, {
+      error: "errors:ai.userKeyOperationFailed",
+    })
+
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "errors:ai.userKeyOperationFailed",
+    )
+    expect(keyInput()?.value).toBe("test-api-key")
+    expect(configuredStatus()).toBeDefined()
+    expect(saveButton()?.disabled).toBe(false)
   })
 
   it("waits for the request acknowledgement before showing save success or clearing the input", async () => {

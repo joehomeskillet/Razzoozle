@@ -9,6 +9,7 @@ import { io, type Socket } from "socket.io-client"
 
 type Viewport = { width: number; height: number }
 type EndScreen = "full" | "top3" | "private"
+type ExperienceMode = "classic" | "pyramid_climb" | "deep_sea_escape" | "flower_battle"
 
 export interface LiveGame {
   host: Page
@@ -103,7 +104,11 @@ const button = (page: Page, name: string) =>
 
 export async function openLiveGame(
   host: Page,
-  options: { questions: readonly object[]; endScreen?: EndScreen },
+  options: {
+    questions: readonly object[]
+    endScreen?: EndScreen
+    experienceMode?: ExperienceMode
+  },
 ): Promise<LiveGame> {
   const { baseURL, username, password } = demoEnvironment()
   const sessionToken = await login(host, baseURL, username, password)
@@ -219,8 +224,11 @@ export async function openLiveGame(
     const experience = optionPanel.getByRole("combobox", {
       name: /^(Experience-Modus|Spielwelt)$/,
     })
-    if (await experience.isEnabled())
-      await experience.selectOption({ label: "Klassisch" })
+    const experienceMode = options.experienceMode ?? "classic"
+    if (experienceMode !== "classic" || (await experience.isEnabled())) {
+      await experience.selectOption(experienceMode)
+      await expect(experience).toHaveValue(experienceMode)
+    }
     for (const mode of ["play-team-mode", "play-klassen-mode"]) {
       const off = optionPanel
         .getByTestId(mode)

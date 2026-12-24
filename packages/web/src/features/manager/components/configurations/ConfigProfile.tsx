@@ -18,7 +18,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { CheckCircle2, KeyRound, Lock, Trash2, XCircle } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -48,6 +48,7 @@ const ConfigProfile = () => {
   const [keyStatus, setKeyStatus] = useState<Record<string, boolean> | null>(null)
   const [keyInputs, setKeyInputs] = useState<Record<string, string>>({})
   const [keysUnavailable, setKeysUnavailable] = useState(false)
+  const keyAvailabilityHintId = useId()
   const [keyChangePending, setKeyChangePending] = useState(false)
   const pendingKeyChange = useRef<symbol | null>(null)
 
@@ -102,6 +103,9 @@ const ConfigProfile = () => {
 
   const keyControlsDisabled =
     !isConnected || keyStatus === null || keysUnavailable || keyChangePending
+  const keyControlsDescription = keysUnavailable
+    ? keyAvailabilityHintId
+    : undefined
   const keyInputFor = (providerId: string) =>
     Object.hasOwn(keyInputs, providerId) ? (keyInputs[providerId] ?? "") : ""
 
@@ -270,7 +274,11 @@ const ConfigProfile = () => {
         description={t("manager:profile.aiKeys.description")}
       >
         {keysUnavailable && (
-          <p role="status" className="mb-3 text-sm text-ink">
+          <p
+            id={keyAvailabilityHintId}
+            role="status"
+            className="mb-3 text-sm text-ink"
+          >
             {t("manager:profile.aiKeys.unavailable")}
           </p>
         )}
@@ -330,6 +338,7 @@ const ConfigProfile = () => {
                       autoComplete="off"
                       variant="sm"
                       disabled={keyControlsDisabled}
+                      aria-describedby={keyControlsDescription}
                       value={input}
                       placeholder={t("manager:ai.apiKeyPlaceholder")}
                       onChange={(event) =>
@@ -344,6 +353,7 @@ const ConfigProfile = () => {
                       type="button"
                       onClick={() => void changeKey(provider.id, input.trim())}
                       disabled={keyControlsDisabled || !input.trim()}
+                      aria-describedby={keyControlsDescription}
                     >
                       {t("manager:ai.saveKey")}
                     </Button>
@@ -353,6 +363,7 @@ const ConfigProfile = () => {
                         variant="secondary"
                         onClick={() => void changeKey(provider.id)}
                         disabled={keyControlsDisabled}
+                        aria-describedby={keyControlsDescription}
                       >
                         <Trash2 className="size-4" aria-hidden />
                         {t("manager:profile.aiKeys.remove")}

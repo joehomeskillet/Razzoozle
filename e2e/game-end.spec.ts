@@ -1,5 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import { joinLivePlayer, openLiveGame, playToEnd } from "./helpers/live-game"
+import {
+  answerLiveQuestion,
+  joinLivePlayer,
+  openLiveGame,
+  playToEnd,
+  startLiveGame,
+} from "./helpers/live-game"
 
 const questions = [
   {
@@ -25,7 +31,7 @@ const phones = [
 test.use({
   locale: "de-CH",
   viewport: { width: 1366, height: 768 },
-  contextOptions: { reducedMotion: "reduce" },
+  reducedMotion: "no-preference",
   trace: "off",
   screenshot: "off",
   video: "off",
@@ -45,6 +51,25 @@ test("classic finale shows the podium, readable results and exit confirmation", 
 }) => {
   const game = await openLiveGame(host, { questions, endScreen: "full" })
   try {
+    const podium = host.getByTestId("podium")
+    const documentRoot = host.locator("html")
+    await host.evaluate(() => {
+      const countHeadingAnimation = (event: AnimationEvent) => {
+        if (
+          event.target instanceof HTMLElement &&
+          event.target.matches('[data-testid="podium"] > h2')
+        ) {
+          const root = document.documentElement
+          const counter = `data-podium-${event.type}`
+          root.setAttribute(
+            counter,
+            String(Number(root.getAttribute(counter)) + 1),
+          )
+        }
+      }
+      document.addEventListener("animationstart", countHeadingAnimation)
+      document.addEventListener("animationend", countHeadingAnimation)
+    })
     const players = await Promise.all(
       phones.map((phone) => joinLivePlayer(browser, game, phone)),
     )
@@ -56,14 +81,17 @@ test("classic finale shows the podium, readable results and exit confirmation", 
     ])
 
     await test.step("P2/P13: the host sees the classic podium", async () => {
-      const podium = host.getByTestId("podium")
       await expect
         .soft(podium, "Classic mode has a podium after the last question")
         .toBeVisible({ timeout: 15_000 })
+      await expect
+        .soft(documentRoot, "The first podium entrance plays to completion")
+        .toHaveAttribute("data-podium-animationend", "1", { timeout: 15_000 })
     })
+    const winner = podium.getByText(phones[0].name, { exact: true })
 
     for (const [index, player] of players.entries()) {
-      const { name, viewport } = phones[index]
+      const { viewport } = phones[index]
       await test.step(`P1/P15: rank and points fit on ${viewport.width}×${viewport.height}`, async () => {
         const result = personalResult(player, game.title)
         await expect(result).toBeVisible()
@@ -79,25 +107,6 @@ test("classic finale shows the podium, readable results and exit confirmation", 
             "Personal points are in the initial viewport",
           )
           .toBeInViewport({ ratio: 1, timeout: 2_000 })
-      })
-
-      await test.step(`P5: ${name}'s row has a visible surface`, async () => {
-        const classicList = player
-          .getByRole("heading", { name: "Top 3", exact: true })
-          .locator("..")
-        const standings = player
-          .getByTestId("finale-container")
-          .or(classicList)
-          .first()
-        const ownRow = standings
-          .getByText(name, { exact: true })
-          .locator("../..")
-        await expect.soft(ownRow).toBeVisible()
-        await expect
-          .soft(ownRow, "Own ranking row has a painted background")
-          .not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)", {
-            timeout: 2_000,
-          })
       })
     }
 
@@ -121,6 +130,7 @@ test("classic finale shows the podium, readable results and exit confirmation", 
     })
 
     await test.step("P14: Gesamtrangliste lists rank, name and points instead of JSON", async () => {
+      await expect.soft(winner).toHaveCSS("opacity", "1", { timeout: 15_000 })
       await host
         .getByRole("button", { name: "Gesamtrangliste", exact: true })
         .click()
@@ -144,6 +154,77 @@ test("classic finale shows the podium, readable results and exit confirmation", 
             .toBeAttached()
       }
     })
+
+    await test.step("P14: Zurück restores the podium without replaying its entrance", async () => {
+      await host.getByRole("button", { name: "Zurück", exact: true }).click()
+      await expect(podium).toBeVisible({ timeout: 15_000 })
+      // Animation events are delivered on a rendering frame after the DOM update.
+      await host.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+          }),
+      )
+      await expect(documentRoot).toHaveAttribute(
+        "data-podium-animationstart",
+        "1",
+      )
+      await expect(winner, "The winning name returns already revealed").toHaveCSS(
+        "opacity",
+        "1",
+        { timeout: 1_500 },
+      )
+    })
+  } finally {
+    await game.cleanup()
+  }
+})
+
+test("Deep Sea finale gives each player's own standings row an opaque surface", async ({
+  page: host,
+  browser,
+}) => {
+  const game = await openLiveGame(host, {
+    questions,
+    experienceMode: "deep_sea_escape",
+  })
+  try {
+    const players = await Promise.all(
+      phones.map((phone) => joinLivePlayer(browser, game, phone)),
+    )
+    await startLiveGame(game)
+    await expect(host.getByTestId("deep-sea-display")).toBeVisible()
+    await Promise.all(
+      players.map((player, index) =>
+        answerLiveQuestion(player, index === 0 ? "Vier" : "Drei"),
+      ),
+    )
+    const next = host
+      .getByTestId("next-btn")
+      .and(host.getByRole("button", { name: "Weiter", exact: true }))
+    await next.click({ timeout: 25_000 })
+    game.finalAdvanceSent = true
+
+    for (const [index, player] of players.entries()) {
+      const { name, viewport } = phones[index]
+      await test.step(`P5: own standings row at ${viewport.width}×${viewport.height}`, async () => {
+        const ownRow = player
+          .getByTestId("finale-container")
+          .getByText(name, { exact: true })
+          .locator("../..")
+        await expect(ownRow).toBeVisible({ timeout: 15_000 })
+        await expect(ownRow).toHaveCSS("opacity", "1")
+        const alpha = await ownRow.evaluate((row) => {
+          const canvas = document.createElement("canvas")
+          canvas.width = canvas.height = 1
+          const context = canvas.getContext("2d")!
+          context.fillStyle = getComputedStyle(row).backgroundColor
+          context.fillRect(0, 0, 1, 1)
+          return context.getImageData(0, 0, 1, 1).data[3]
+        })
+        expect(alpha, "The background of the player's row is fully opaque").toBe(255)
+      })
+    }
   } finally {
     await game.cleanup()
   }

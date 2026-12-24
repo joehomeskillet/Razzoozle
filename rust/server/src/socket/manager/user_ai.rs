@@ -27,9 +27,8 @@ fn emit_key_status(
     match result {
         Ok(status) => {
             // Preserve the status event and send its request-specific acknowledgement afterwards.
-            if socket.emit(constants::user::AI_KEY_STATUS, &status).is_ok() {
-                ack.send(&json!({ "status": status })).ok();
-            }
+            socket.emit(constants::user::AI_KEY_STATUS, &status).ok();
+            ack.send(&json!({ "status": status })).ok();
             if changed {
                 socket
                     .emit(
@@ -65,6 +64,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(user) => user,
                     None => {
                         socket.emit(constants::manager::UNAUTHORIZED, &"").ok();
+                        ack.send(&json!({ "error": USER_KEY_OPERATION_FAILED }))
+                            .ok();
                         return;
                     }
                 };
@@ -97,6 +98,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(user) => user,
                     None => {
                         socket.emit(constants::manager::UNAUTHORIZED, &"").ok();
+                        ack.send(&json!({ "error": USER_KEY_OPERATION_FAILED }))
+                            .ok();
                         return;
                     }
                 };
@@ -121,6 +124,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(user) => user,
                     None => {
                         socket.emit(constants::manager::UNAUTHORIZED, &"").ok();
+                        ack.send(&json!({ "error": USER_KEY_OPERATION_FAILED }))
+                            .ok();
                         return;
                     }
                 };
@@ -198,4 +203,82 @@ fn validate_delete_ai_key(payload: &Value) -> Result<&str, &'static str> {
         .map_err(|_| "errors:ai.invalidUserKeyProvider")?;
 
     Ok(provider_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::{GameRegistry, QuizFixture};
+    use axum::{
+        body::{to_bytes, Body},
+        http::{Method, Request, StatusCode},
+        Router,
+    };
+    use socketioxide::SocketIo;
+    use std::{sync::Arc, time::Duration};
+    use tokio::sync::RwLock;
+    use tower::ServiceExt;
+
+    async fn poll(router: &Router, method: Method, uri: &str, body: String) -> String {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "text/plain")
+            .body(Body::from(body))
+            .unwrap();
+        let response =
+            tokio::time::timeout(Duration::from_secs(5), router.clone().oneshot(request))
+                .await
+                .expect("Socket.IO polling request timed out")
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn unauthenticated_key_requests_emit_unauthorized_and_acknowledge_the_error() {
+        let (layer, io) = SocketIo::builder().build_layer();
+        let ctx = HandlerCtx {
+            registry: Arc::new(RwLock::new(
+                GameRegistry::new(&None, QuizFixture::load().unwrap()).await,
+            )),
+            io: io.clone(),
+            client_id: "test-user-ai".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+        io.ns("/", move |socket: SocketRef| register(&socket, ctx.clone()));
+        let router = Router::new().layer(layer);
+        let polling = "/socket.io/?EIO=4&transport=polling";
+        let open = poll(&router, Method::GET, polling, String::new()).await;
+        let handshake: Value = serde_json::from_str(open.strip_prefix('0').unwrap()).unwrap();
+        let uri = format!("{polling}&sid={}", handshake["sid"].as_str().unwrap());
+        poll(&router, Method::POST, &uri, "40".into()).await;
+        assert!(poll(&router, Method::GET, &uri, String::new())
+            .await
+            .starts_with("40"));
+
+        for event in [
+            json!([constants::user::SET_AI_KEY, {"providerId": "test", "key": "placeholder"}]),
+            json!([constants::user::GET_AI_KEY_STATUS]),
+            json!([constants::user::DELETE_AI_KEY, {"providerId": "test"}]),
+        ] {
+            poll(&router, Method::POST, &uri, format!("421{event}")).await;
+            let expected_ack = json!([{ "error": USER_KEY_OPERATION_FAILED }]);
+            let expected_event = json!([constants::manager::UNAUTHORIZED, ""]);
+            let first = poll(&router, Method::GET, &uri, String::new()).await;
+            assert_eq!(
+                first.split('\x1e').next().unwrap(),
+                format!("42{expected_event}")
+            );
+            let reply = match first.split_once('\x1e') {
+                Some((_, reply)) => reply.to_owned(),
+                None => poll(&router, Method::GET, &uri, String::new()).await,
+            };
+            assert_eq!(reply, format!("431{expected_ack}"));
+        }
+    }
 }

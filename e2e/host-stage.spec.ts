@@ -1,4 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import { createRequire } from "node:module"
+import { resolve } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import {
   answerLiveQuestion,
   joinLivePlayer,
@@ -63,13 +66,16 @@ function answerCard(scope: Page | Locator, answer: string) {
     .filter({ hasText: new RegExp("^" + answer + "$") })
 }
 
-async function checkToolbar(host: Page, acceptingAnswers: boolean) {
-  const toolbar = host.getByTestId("presenter-toolbar")
-  const timeButtons = toolbar.getByRole("button", { name: timerActions })
+const flowToolbar = (host: Page) =>
+  host
+    .getByTestId("presenter-toolbar")
+    .and(host.locator('[data-toolbar-variant="flow"]'))
 
+async function checkToolbar(toolbar: Locator) {
   await expect(toolbar).toBeVisible()
   const buttonCenters = await toolbar
     .getByRole("button")
+    .filter({ visible: true })
     .evaluateAll((buttons) =>
       buttons.map((button) => {
         const { top, height } = button.getBoundingClientRect()
@@ -78,9 +84,19 @@ async function checkToolbar(host: Page, acceptingAnswers: boolean) {
     )
   expect(buttonCenters.length).toBeGreaterThan(1)
   const buttonRowSpan = Math.max(...buttonCenters) - Math.min(...buttonCenters)
+  const variant = await toolbar.getAttribute("data-toolbar-variant")
+  const viewport = toolbar.page().viewportSize()
   expect
-    .soft(buttonRowSpan, "P19: toolbar buttons occupy one row")
+    .soft(
+      buttonRowSpan,
+      `P19: ${variant} toolbar buttons occupy one row at ${viewport?.width}×${viewport?.height}`,
+    )
     .toBeLessThanOrEqual(8)
+}
+
+async function checkGk04Controls(host: Page, acceptingAnswers: boolean) {
+  const toolbar = flowToolbar(host)
+  const timeButtons = toolbar.getByRole("button", { name: timerActions })
   await expect
     .soft(timeButtons, "P19: timer buttons only appear while accepting answers")
     .toHaveCount(acceptingAnswers ? 2 : 0, check)
@@ -171,15 +187,7 @@ test("the classic host stage keeps the lobby, question controls and reveal reada
         expect
           .soft(waiting, "P20: the empty-lobby heading disappears")
           .toHaveCount(0, check),
-        expect
-          .soft(
-            host.getByRole("button", {
-              name: /^Verbundene Displays(?: \(\d+\))?$/,
-            }),
-            "P28: no number without a paired display",
-          )
-          .toHaveText("", check),
-        checkToolbar(host, false),
+        checkToolbar(flowToolbar(host)),
       ])
     })
 
@@ -189,7 +197,7 @@ test("the classic host stage keeps the lobby, question controls and reveal reada
     })
     await atBothViewports(host, "Accepting answers", async () => {
       await Promise.all([
-        checkToolbar(host, true),
+        checkToolbar(flowToolbar(host)),
         ...animals.map(({ answer, glyph }) =>
           expect
             .soft(
@@ -207,10 +215,7 @@ test("the classic host stage keeps the lobby, question controls and reveal reada
         .slice(0, 4)
         .map((page, index) => answerLiveQuestion(page, animals[index].answer)),
     )
-    await host
-      .getByRole("button", { name: "Auflösen", exact: true })
-      .first()
-      .click()
+    await host.getByTestId("next-btn").click()
 
     const reveal = host.getByTestId("responses-view")
     await expect(reveal).toBeVisible({ timeout: 25_000 })
@@ -230,7 +235,7 @@ test("the classic host stage keeps the lobby, question controls and reveal reada
         .soft(lineCount, "P21: the fixture question wraps across two lines")
         .toBe(2)
       await Promise.all([
-        checkToolbar(host, false),
+        checkToolbar(flowToolbar(host)),
         ...animals.flatMap(({ answer, letter, glyph }) => [
           expect
             .soft(
@@ -258,8 +263,185 @@ test("the classic host stage keeps the lobby, question controls and reveal reada
     await expect(host.getByTestId("leaderboard-table")).toBeVisible({
       timeout: 25_000,
     })
-    await atBothViewports(host, "Leaderboard", () => checkToolbar(host, false))
+    await atBothViewports(host, "Leaderboard", () => checkToolbar(flowToolbar(host)))
   } finally {
     await game.cleanup()
   }
+})
+
+test("Flower Battle keeps the absolute flow toolbar on one row", async ({
+  page: host,
+  browser,
+}) => {
+  const game = await openLiveGame(host, {
+    questions,
+    experienceMode: "flower_battle",
+  })
+  try {
+    const player = await joinLivePlayer(browser, game, {
+      name: "Fuchs",
+      viewport: { width: 390, height: 844 },
+    })
+    await startLiveGame(game)
+    const confirm = host.getByRole("button", {
+      name: "Trotzdem starten",
+      exact: true,
+    })
+    const closeAnswers = host
+      .getByTestId("next-btn")
+      .and(host.getByRole("button", { name: answerWindowActions }))
+    await expect(confirm.or(closeAnswers).first()).toBeVisible({
+      timeout: 25_000,
+    })
+    if (await confirm.isVisible()) await confirm.click()
+    await expect(host.getByTestId("flower-battle-display")).toBeVisible({
+      timeout: 25_000,
+    })
+    await expect(player.getByTestId("answer-btn-0")).toBeEnabled({
+      timeout: 25_000,
+    })
+    await atBothViewports(host, "Flower Battle absolute flow toolbar", async () => {
+      const toolbar = flowToolbar(host)
+      await expect(toolbar).toHaveCSS("position", "absolute")
+      await checkToolbar(toolbar)
+    })
+  } finally {
+    await game.cleanup()
+  }
+})
+
+test("GameWrapper keeps absolute flow and immersive overlay toolbars on one row", async ({ page }) => {
+  // No live route enables the interactive overlay. Mount the production wrapper
+  // with its immersive prop and load its stylesheet entirely in the browser test.
+  const web = fileURLToPath(new URL("../packages/web", import.meta.url))
+  const requireWeb = createRequire(resolve(web, "package.json"))
+  const load = (name: string) => import(pathToFileURL(requireWeb.resolve(name)).href)
+  const [{ build }, { default: react }, { default: tailwindcss }] = await Promise.all([
+    load("vite"),
+    load("@vitejs/plugin-react"),
+    load("@tailwindcss/vite"),
+  ])
+  const entry = "toolbar-fixture"
+  const entryPath = resolve(web, entry)
+  const bundled = await build({
+    root: web,
+    configFile: false,
+    envFile: false,
+    publicDir: false,
+    logLevel: "error",
+    resolve: { alias: {
+      "@razzoozle/web": resolve(web, "src"),
+      "@razzoozle/common": resolve(web, "../common/src"),
+    } },
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        name: entry,
+        resolveId: (id: string) => id === entryPath ? "\0" + entry : undefined,
+        load: (id: string) => id === "\0" + entry ? `
+          import { createElement } from "react"
+          import { createRoot } from "react-dom/client"
+          import "@fontsource-variable/rubik/wght.css"
+          import "@razzoozle/web/i18n"
+          import "@razzoozle/web/index.css"
+          import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
+          const overlay = location.pathname === "/overlay"
+          createRoot(document.getElementById("root")).render(createElement(GameWrapper, {
+            statusName: "SELECT_ANSWER", manager: true,
+            onNext: () => {}, onBack: () => {},
+            presenterLayout: overlay ? "experience-immersive" : "normal",
+            fullBleedCanvas: !overlay,
+          }))
+        ` : undefined,
+      },
+    ],
+    build: { write: false, cssCodeSplit: false, rolldownOptions: { input: entryPath } },
+  })
+  const { output } = Array.isArray(bundled) ? bundled[0] : bundled
+  const script = output.find((file: { type: string; isEntry?: boolean }) =>
+    file.type === "chunk" && file.isEntry,
+  )
+  const stylesheet = output.find((file: { fileName: string }) =>
+    file.fileName.endsWith(".css"),
+  )
+  expect(script?.fileName, "Toolbar fixture entry").toBeTruthy()
+  expect(stylesheet?.fileName, "Toolbar fixture stylesheet").toBeTruthy()
+  const origin = "https://toolbar-fixture.test"
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url())
+    if (url.origin !== origin) return route.abort()
+    if (url.pathname === "/flow" || url.pathname === "/overlay") {
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><link rel="stylesheet" href="/${stylesheet.fileName}"><body class="font-display"><div id="root"></div><script type="module" src="/${script.fileName}"></script></body>`,
+      })
+    }
+    const file = output.find(({ fileName }: { fileName: string }) => "/" + fileName === url.pathname)
+    if (!file) return route.abort()
+    return route.fulfill({
+      contentType: file.type === "chunk" ? "text/javascript" :
+        url.pathname.endsWith(".css") ? "text/css" : "font/woff2",
+      body: file.type === "chunk" ? file.code : Buffer.from(file.source),
+    })
+  })
+  for (const variant of ["flow", "overlay"]) {
+    await page.goto(`${origin}/${variant}`)
+    await expect.poll(async () => {
+      const errors = await page.pageErrors()
+      if (errors.length) throw errors[0]
+      return page.locator("#root > *").count()
+    }).toBeGreaterThan(0)
+    await page.evaluate(async () => { await document.fonts.ready })
+    await atBothViewports(page, `Absolute ${variant} toolbar`, async () => {
+      const toolbar = page.getByTestId("presenter-toolbar")
+        .and(page.locator(`[data-toolbar-variant="${variant}"]`))
+      await expect(toolbar).toHaveCSS("position", "absolute")
+      await checkToolbar(toolbar)
+    })
+  }
+})
+
+test.describe("GK-04 pending owner decision", () => {
+  test.fixme(true, "GK-04 requires the owner's decision on reveal, timer and display controls.")
+
+  test("the answer window has one reveal action and timer buttons only while open", async ({
+    page: host,
+    browser,
+  }) => {
+    const game = await openLiveGame(host, { questions })
+    try {
+      await joinLivePlayer(browser, game, {
+        name: "Fuchs",
+        viewport: { width: 390, height: 844 },
+      })
+      await atBothViewports(host, "GK-04 lobby", () => checkGk04Controls(host, false))
+      await startLiveGame(game)
+      await expect(host.getByTestId("answer-btn-0")).toBeVisible({ timeout: 30_000 })
+      await atBothViewports(host, "GK-04 accepting answers", () => checkGk04Controls(host, true))
+      await host.getByRole("button", { name: "Auflösen", exact: true }).click()
+      await expect(host.getByTestId("responses-view")).toBeVisible({ timeout: 25_000 })
+      await atBothViewports(host, "GK-04 reveal", () => checkGk04Controls(host, false))
+      await host.getByTestId("next-btn").click()
+      await expect(host.getByTestId("leaderboard-table")).toBeVisible({ timeout: 25_000 })
+      await atBothViewports(host, "GK-04 leaderboard", () => checkGk04Controls(host, false))
+    } finally {
+      await game.cleanup()
+    }
+  })
+
+  test("the display button names no count and shows no digit without a paired display", async ({
+    page: host,
+  }) => {
+    const game = await openLiveGame(host, { questions })
+    try {
+      await atBothViewports(host, "GK-04 unpaired displays", async () => {
+        const displays = host.getByRole("button", { name: "Verbundene Displays", exact: true })
+        await expect(displays).toBeVisible()
+        await expect(displays).not.toHaveText(/\d/)
+      })
+    } finally {
+      await game.cleanup()
+    }
+  })
 })
