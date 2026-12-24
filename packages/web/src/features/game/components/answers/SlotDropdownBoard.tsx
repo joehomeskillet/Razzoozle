@@ -51,7 +51,7 @@ export function SlotDropdownBoard({
     onChange(next)
   }
 
-  const renderSelect = (slotIdx: number, options: string[]) => (
+  const renderSelect = (slotIdx: number, options: string[], fillRow = false) => (
     <select
       key={`slot-${slotIdx}`}
       value={value[slotIdx] ?? ""}
@@ -67,7 +67,8 @@ export function SlotDropdownBoard({
           : `slot-select-${slotIdx}`
       }
       className={clsx(
-        "min-h-11 min-w-[8rem] rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2 text-base font-medium text-[color:var(--game-fg)] shadow-[var(--shadow-flat)]",
+        "min-h-11 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2 text-base font-medium text-[color:var(--game-fg)] shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+        fillRow ? "min-w-0 flex-1" : "min-w-[8rem]",
         disabled && "cursor-not-allowed opacity-70",
         feedback?.correct && "border-[var(--state-correct)]",
         feedback && !feedback.correct && "border-[var(--state-wrong)]",
@@ -95,11 +96,11 @@ export function SlotDropdownBoard({
   return (
     <div
       className={clsx(
-        "mx-auto mb-4 flex w-full max-w-4xl flex-col gap-[var(--game-space-3)] px-4",
+        "mx-auto mb-2 flex w-full max-w-4xl flex-col gap-2 px-4 sm:mb-4 sm:gap-[var(--game-space-3)]",
       )}
     >
       <div
-        className={clsx(ANSWER_TILE_SURFACE, "flex flex-col gap-3 p-4")}
+        className={clsx(ANSWER_TILE_SURFACE, "flex flex-col gap-2 p-2.5 sm:gap-3 sm:p-4")}
         data-testid={isSolo ? "solo-slot-board" : "slot-board"}
       >
         {segments && segments.length > 0 ? (
@@ -116,14 +117,14 @@ export function SlotDropdownBoard({
           slotOptions.map((options, i) => (
             <div
               key={i}
-              className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3"
+              className="flex items-center justify-between gap-2 sm:gap-3"
             >
               {labels?.[i] != null && (
-                <span className="min-w-[6rem] text-sm font-semibold text-[color:var(--game-fg)]">
+                <span className="min-w-[5.5rem] shrink-0 text-sm font-semibold text-[color:var(--game-fg)]">
                   {labels[i]}
                 </span>
               )}
-              {renderSelect(i, options)}
+              {renderSelect(i, options, true)}
             </div>
           ))
         )}
@@ -137,20 +138,25 @@ export function SlotDropdownBoard({
         </p>
       )}
 
-      <button
-        type="button"
-        disabled={disabled || !allFilled}
-        onClick={onSubmit}
-        data-testid={isSolo ? "solo-slot-submit" : "slot-submit"}
-        className={clsx(
-          "mx-auto min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold text-white shadow-[var(--shadow-flat)]",
-          allFilled && !disabled
-            ? "bg-[var(--color-primary)] active:scale-[0.98]"
-            : "cursor-not-allowed bg-[var(--color-primary)]/40",
-        )}
+      <div
+        data-testid="answer-actions"
+        className="sticky bottom-0 z-10 -mx-4 flex justify-center bg-color-field-cream px-4 pt-2 pb-1"
       >
-        {t("game:submitAnswer", { defaultValue: "Submit" })}
-      </button>
+        <button
+          type="button"
+          disabled={disabled || !allFilled}
+          onClick={onSubmit}
+          data-testid={isSolo ? "solo-slot-submit" : "slot-submit"}
+          className={clsx(
+            "min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold text-white shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+            allFilled && !disabled
+              ? "bg-[var(--color-primary)] active:scale-[0.98]"
+              : "cursor-not-allowed bg-[var(--color-primary)]/40",
+          )}
+        >
+          {t("game:submitAnswer", { defaultValue: "Submit" })}
+        </button>
+      </div>
     </div>
   )
 }

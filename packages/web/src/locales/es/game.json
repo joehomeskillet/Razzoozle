@@ -99,6 +99,7 @@
     "previewUse": "Usar este avatar",
     "previewSelected": "Avatar seleccionado",
     "uploadHeading": "Sube tu propia imagen",
+    "uploadHint": "Opcional. Toda la clase verá tu imagen.",
     "style": {
       "bottts": "Robots",
       "thumbs": "Pulgares",
@@ -355,6 +356,10 @@
   "sequencing": {
     "correctOrder": "Orden correcto",
     "yourOrder": "Tu orden",
+    "tapHint": "Toca las tarjetas en el orden correcto.",
+    "itemBank": "Tarjetas",
+    "removeItem": "Quitar {{label}}",
+    "addItem": "Añadir {{label}}",
     "submit": "Enviar"
   },
   "fillBlank": {
