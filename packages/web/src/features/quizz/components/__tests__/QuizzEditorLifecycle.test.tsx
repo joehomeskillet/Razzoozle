@@ -190,9 +190,22 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it("requires a title before saving a new quiz", async () => {
+  Object.assign(document, { getElementById: () => null })
+  await mount("/manager/quizz/")
+  act(() => editor.updateQuestion(0, question))
+  act(pressSave)
+
+  expect(io.toast.error).toHaveBeenCalledWith("errors:quizz.subjectEmpty")
+  expect(io.emit.mock.calls.map(([event]) => event)).not.toContain(EVENTS.QUIZZ.SAVE)
+})
+
 it("replaces the new URL, retains edits made during the save, and then updates the same quiz", async () => {
   await mount("/manager/config/quiz", "/manager/quizz/")
-  act(() => editor.updateQuestion(0, question))
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, question)
+  })
   const questionId = editor.currentQuestion.id
   act(() => { pressSave(); pressSave() })
   expect(io.emit.mock.calls.filter(([event]) => event === EVENTS.QUIZZ.SAVE)).toHaveLength(1)
