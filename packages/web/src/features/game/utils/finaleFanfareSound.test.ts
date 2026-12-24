@@ -47,8 +47,8 @@ describe("finaleFanfareSound", () => {
     vi.resetModules()
   })
 
-  it("should have finaleFanfare in SOUND_SLOTS", () => {
-    expect(constants.SOUND_SLOTS).toContain("finaleFanfare")
+  it("keeps the bundled finale fanfare out of configurable sound slots", () => {
+    expect(constants.SOUND_SLOTS).not.toContain("finaleFanfare")
   })
 
   it("should have finaleFanfare mapping in SOUND_DEFAULTS", () => {
