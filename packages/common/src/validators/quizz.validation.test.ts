@@ -377,6 +377,64 @@ describe("questionValidator & quizzValidator - field paths", () => {
     }
   })
 
+  it("lists legacy submissions and catalog entries via MCP config-store while writes stay strict", async () => {
+    const question = {
+      question: "Legacy gap",
+      type: "fill-blank",
+      slots: [{ options: ["ok", ""], correctIndex: 0 }],
+      cooldown: 5,
+      time: 20,
+    }
+    const tempConfig = mkdtempSync(join(tmpdir(), "rzz-mcp-records-"))
+    const prevEnv = process.env.RAHOOT_CONFIG
+    try {
+      mkdirSync(join(tempConfig, "submissions"))
+      mkdirSync(join(tempConfig, "catalog"))
+      writeFileSync(
+        join(tempConfig, "submissions", "legacy.json"),
+        JSON.stringify({
+          id: "legacy",
+          submittedBy: "Anna",
+          submittedAt: "2026-01-01T00:00:00.000Z",
+          status: "pending",
+          question,
+        }),
+      )
+      writeFileSync(
+        join(tempConfig, "catalog", "legacy.json"),
+        JSON.stringify({ question }),
+      )
+
+      process.env.RAHOOT_CONFIG = tempConfig
+      vi.resetModules()
+      const configStore = (await import(
+        /* @vite-ignore */ join(repoRoot, "packages/mcp/src/config-store.ts")
+      )) as {
+        getSubmissions: () => Array<{ id: string }>
+        getSubmissionById: (id: string) => { id: string } | null
+        getCatalog: () => Array<{ id: string }>
+        getCatalogById: (id: string) => { id: string } | null
+        saveCatalogEntry: (payload: unknown) => unknown
+      }
+
+      expect(configStore.getSubmissions().map((s) => s.id)).toEqual(["legacy"])
+      expect(configStore.getSubmissionById("legacy")?.id).toBe("legacy")
+      expect(configStore.getCatalog().map((c) => c.id)).toEqual(["legacy"])
+      expect(configStore.getCatalogById("legacy")?.id).toBe("legacy")
+      expect(() => configStore.saveCatalogEntry({ question })).toThrow(
+        "errors:quizz.slotOptionEmpty",
+      )
+    } finally {
+      if (prevEnv === undefined) {
+        delete process.env.RAHOOT_CONFIG
+      } else {
+        process.env.RAHOOT_CONFIG = prevEnv
+      }
+      vi.resetModules()
+      rmSync(tempConfig, { recursive: true, force: true })
+    }
+  })
+
   it("accepts raw JSON integral float tokens like decimals: 6.0 and counts Unicode scalar values", () => {
     const parsed = JSON.parse(
       '{"question":"Math","type":"mathematik","correct":4,"tolerance":0.1,"decimals":6.0,"cooldown":5.0,"time":20.0}',

@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import i18next from "i18next"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import deErrors from "../locales/de/errors.json"
+import deManager from "../locales/de/manager.json"
 import {
   createQuizFromTemplate,
   createTemplate,
@@ -10,18 +10,12 @@ import {
   updateTemplate,
 } from "./templatesApi"
 
-const here = dirname(fileURLToPath(import.meta.url))
-const deErrors = JSON.parse(
-  readFileSync(join(here, "../locales/de/errors.json"), "utf8"),
-) as { quizz: Record<string, string> }
-
-const translateDe = (key: string): string => {
-  if (key.startsWith("errors:quizz.")) {
-    const subKey = key.slice("errors:quizz.".length)
-    return deErrors.quizz[subKey] ?? key
-  }
-  return key
-}
+const i18n = i18next.createInstance()
+await i18n.init({
+  lng: "de",
+  resources: { de: { errors: deErrors, manager: deManager } },
+})
+const translateDe = (keys: string[]): string => i18n.t(keys)
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -81,5 +75,23 @@ describe("templatesApi error key preservation and localization", () => {
         questions: [],
       }),
     ).rejects.toMatchObject({ key: "errors:quizz.sliderStepPositive" })
+  })
+
+  it.each([
+    ["plain API text", 404, "Template not found"],
+    ["an empty body", 401, ""],
+    ["a key without translation", 400, "errors:quizz.doesNotExist"],
+  ])("shows the localized fallback for %s", async (_name, status, body) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: false, status, text: async () => body }),
+    )
+
+    const caught = await createQuizFromTemplate("tpl-bad").catch(
+      (err: unknown) => err,
+    )
+    expect(
+      formatTemplateApiError(caught, translateDe, "manager:templates.loadError"),
+    ).toBe(deManager.templates.loadError)
   })
 })

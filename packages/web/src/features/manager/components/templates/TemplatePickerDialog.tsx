@@ -168,7 +168,9 @@ const TemplatePickerDialog = ({
         <EmptyState
           icon={LayoutTemplate}
           headline={t("manager:templates.loadError")}
-          hint={error}
+          hint={
+            error === t("manager:templates.loadError") ? undefined : error
+          }
           action={{ label: "Erneut versuchen", onClick: handleRetry }}
           className="mt-6"
         />

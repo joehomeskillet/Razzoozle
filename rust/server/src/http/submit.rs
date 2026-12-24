@@ -68,9 +68,8 @@ pub async fn handle_submit(
         return Err((StatusCode::BAD_REQUEST, "Invalid submission".to_string()));
     }
 
-    if let Err(_key) = validation::validate_and_normalize_question(&mut question) {
-        return Err((StatusCode::BAD_REQUEST, "Invalid question".to_string()));
-    }
+    validation::validate_and_normalize_question(&mut question)
+        .map_err(|key| (StatusCode::BAD_REQUEST, key.to_string()))?;
 
     if db::count_pending_submissions(&db_pool).await >= 200 {
         return Err((StatusCode::TOO_MANY_REQUESTS, "Queue full".to_string()));
@@ -118,5 +117,54 @@ fn slug_id(text: &str) -> String {
         Uuid::new_v4().simple().to_string()
     } else {
         s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[tokio::test]
+    #[ignore = "requires R2 disposable PostgreSQL"]
+    async fn r2_submit_returns_the_key_of_the_invalid_field() {
+        let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+        let name = format!("r2-submit-{}", Uuid::new_v4());
+        let user_id = db::users::create_user(&pool, &name, "test-only", "user")
+            .await
+            .unwrap();
+        let db_pool = Some(pool.clone());
+        let token = db::users::get_submit_token(&db_pool, user_id)
+            .await
+            .unwrap();
+
+        let result = handle_submit(
+            Path(token),
+            State(db_pool),
+            Json(SubmitRequest {
+                submitted_by: "Anna".into(),
+                question: json!({
+                    "question": "Guess?", "type": "slider", "min": 0, "max": 10,
+                    "correct": 5, "step": 0, "cooldown": 5, "time": 20
+                }),
+                category: None,
+            }),
+        )
+        .await;
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            result.unwrap_err(),
+            (
+                StatusCode::BAD_REQUEST,
+                "errors:quizz.sliderStepPositive".to_string()
+            )
+        );
     }
 }

@@ -41,20 +41,20 @@ export class TemplateApiError extends Error {
   }
 }
 
-/** Resolve a caught template API error to a localized message via `t`. */
+/**
+ * Localized message for a caught template API error. Raw API text is English and
+ * never shown; without a translated `errors:*` key the fallback applies.
+ */
 export const formatTemplateApiError = (
   err: unknown,
-  t: (key: string) => string,
+  t: (keys: string[]) => string,
   fallbackKey: string,
-): string => {
-  if (err instanceof TemplateApiError && err.key) {
-    return t(err.key)
-  }
-  if (err instanceof Error && err.message) {
-    return err.message.startsWith("errors:") ? t(err.message) : err.message
-  }
-  return t(fallbackKey)
-}
+): string =>
+  t(
+    err instanceof TemplateApiError && err.key
+      ? [err.key, fallbackKey]
+      : [fallbackKey],
+  )
 
 const throwTemplateApiError = async (
   response: Response,
