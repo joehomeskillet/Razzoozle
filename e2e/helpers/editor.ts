@@ -11,6 +11,8 @@ export const titleField = (page: Page) =>
   page.getByRole("textbox", { name: "Quizz-Titel", exact: true })
 export const questionField = (page: Page) =>
   page.getByRole("textbox", { name: "Frage", exact: true })
+const quizSearchField = (page: Page) =>
+  page.getByRole("textbox", { name: "Quiz suchen", exact: true })
 export const answerField = (page: Page, letter: string) =>
   page.getByRole("textbox", { name: `Antwort ${letter}`, exact: true })
 export const slide = (page: Page, index: number) =>
@@ -95,9 +97,7 @@ export async function saveQuiz(page: Page) {
 
 export async function searchQuizzes(page: Page, title: string) {
   await page.goto(quizListPath)
-  await page
-    .getByRole("textbox", { name: "Quiz suchen", exact: true })
-    .fill(title)
+  await quizSearchField(page).fill(title)
 }
 
 export async function openSavedQuiz(page: Page, title: string) {
@@ -111,7 +111,12 @@ export async function showArchive(page: Page) {
 }
 
 export async function cleanQuizzes(page: Page, title: string) {
-  await searchQuizzes(page, title)
+  await page.goto(quizListPath)
+  const search = quizSearchField(page)
+  const empty = page.getByText("Noch kein Quiz erstellt", { exact: true })
+  await search.or(empty).waitFor({ state: "visible" })
+  if (await empty.isVisible()) return
+  await search.fill(title)
   const archive = button(page, "Archiv anzeigen")
   if (await archive.isVisible()) await archive.click()
 

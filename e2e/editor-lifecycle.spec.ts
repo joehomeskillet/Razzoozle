@@ -81,6 +81,37 @@ const test = base.extend<{
 test.use({ trace: "off", screenshot: "off", video: "off" })
 test.setTimeout(45_000)
 
+base("cleanup accepts an empty quiz list", async ({ page }) => {
+  await login(page)
+  // Keep the test browser on polling and present an empty quiz list to it.
+  await page.routeWebSocket(/\/(?:socket\.io|ws)\/?\?/, (socket) =>
+    socket.close(),
+  )
+  await page.route(
+    /\/(?:socket\.io|ws)\/?\?.*transport=polling/,
+    async (route) => {
+      if (route.request().method() !== "GET") return route.continue()
+
+      const response = await route.fetch()
+      const packets = (await response.text()).split("\x1e").map((packet) => {
+        if (!packet.startsWith('42["manager:config",')) return packet
+        const [event, config] = JSON.parse(packet.slice(2))
+        return `42${JSON.stringify([event, { ...config, quizz: [] }])}`
+      })
+      await route.fulfill({ response, body: packets.join("\x1e") })
+    },
+  )
+
+  try {
+    await cleanQuizzes(page, `T1-${randomUUID()}`)
+    await expect(
+      page.getByText("Noch kein Quiz erstellt", { exact: true }),
+    ).toBeVisible()
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" })
+  }
+})
+
 test("01 saves and reopens Übung Brüche", async ({
   page,
   fixture: { title },
@@ -278,9 +309,7 @@ test("09 deleting one slide keeps the other selected questions", async ({
   await slide(page, 4).click({ modifiers: ["Control"] })
   await expect(slide(page, 2)).toHaveAttribute("aria-pressed", "true")
   await expect(slide(page, 4)).toHaveAttribute("aria-pressed", "true")
-  await slide(page, 1)
-    .getByRole("button", { name: "Frage löschen", exact: true })
-    .click()
+  await button(page, "Frage löschen").first().click()
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Löschen", exact: true })
