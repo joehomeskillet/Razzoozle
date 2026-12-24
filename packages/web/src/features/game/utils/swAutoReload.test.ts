@@ -151,28 +151,31 @@ describe("initSwAutoReload", () => {
     expect(reloadMock).toHaveBeenCalledTimes(1)
     expect(sessionStore.get(RELOAD_ONCE_KEY)).toBe("1.0.0-test")
   })
-  it("defers reload during an active question then reloads on transition", async () => {
-    setupGlobals({})
-    h.playerStatus = { name: "SHOW_QUESTION" }
-    h.managerStatus = null
-    const { initSwAutoReload } = await import("./swAutoReload")
+  it.each(["SHOW_QUESTION", "SELECT_ANSWER"])(
+    "defers reload during %s then reloads on transition",
+    async (name) => {
+      setupGlobals({})
+      h.playerStatus = { name }
+      h.managerStatus = null
+      const { initSwAutoReload } = await import("./swAutoReload")
 
-    initSwAutoReload()
-    fireControllerChange()
+      initSwAutoReload()
+      fireControllerChange()
 
-    // Active question — reload must be deferred, and a store subscription armed.
-    expect(reloadMock).not.toHaveBeenCalled()
-    expect(h.subs.length).toBeGreaterThan(0)
+      // Active question — reload must be deferred, and a store subscription armed.
+      expect(reloadMock).not.toHaveBeenCalled()
+      expect(h.subs.length).toBeGreaterThan(0)
 
-    // Status leaves the active phase; replaying the subscriptions fires the
-    // pending reload exactly once (the one-shot `done` guard prevents repeats).
-    h.playerStatus = { name: "SHOW_LEADERBOARD" }
-    for (const cb of h.subs) {
-      cb()
-    }
+      // Status leaves the active phase; replaying the subscriptions fires the
+      // pending reload exactly once (the one-shot `done` guard prevents repeats).
+      h.playerStatus = { name: "SHOW_LEADERBOARD" }
+      for (const cb of h.subs) {
+        cb()
+      }
 
-    expect(reloadMock).toHaveBeenCalledTimes(1)
-  })
+      expect(reloadMock).toHaveBeenCalledTimes(1)
+    },
+  )
   it("probes for SW updates on init", async () => {
     setupGlobals({})
     const { initSwAutoReload } = await import("./swAutoReload")
