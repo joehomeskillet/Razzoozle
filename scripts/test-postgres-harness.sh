@@ -59,7 +59,7 @@ setup_test_db() {
   printf '[harness] waiting for PostgreSQL to be ready...\n' >&2
   local retries=30
   while ((retries > 0)); do
-    if docker exec "$CONTAINER_NAME" pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
+    if docker exec "$CONTAINER_NAME" pg_isready -h 127.0.0.1 -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
       printf '[harness] PostgreSQL is ready\n' >&2
       break
     fi

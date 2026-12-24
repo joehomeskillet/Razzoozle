@@ -597,6 +597,244 @@ async fn test_empty_grace_mark_reactivate_cleanup() {
     );
 }
 
+fn expire_empty_mark(registry: &mut GameRegistry, game_id: &str) {
+    for entry in &mut registry.empty_games {
+        if entry.game_id == game_id {
+            entry.marked_at_ms = 0;
+        }
+    }
+}
+
+#[tokio::test]
+async fn empty_grace_keeps_running_game_while_players_are_connected() {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+
+    let (game_id, _, _) = registry
+        .create_game(
+            "manager-socket".to_string(),
+            Some("test-quiz".to_string()),
+            "manager-client".to_string(),
+            None,
+            false,
+            serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
+        )
+        .unwrap();
+
+    {
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let mut game = game_ref.lock().unwrap();
+        game.add_player(
+            "player-socket".to_string(),
+            "player-client".to_string(),
+            "Alice".to_string(),
+            None,
+        )
+        .unwrap();
+        game.engine.start().unwrap();
+        assert!(game.has_connected_players());
+    }
+
+    registry.mark_game_as_empty(game_id.clone());
+    expire_empty_mark(&mut registry, &game_id);
+
+    let io = make_socket_io();
+    registry.cleanup_empty_games(&io);
+
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "running game with a connected player must survive the idle deadline"
+    );
+    let marked_at = registry
+        .empty_games
+        .iter()
+        .find(|entry| entry.game_id == game_id)
+        .expect("live game stays parked until it is actually idle")
+        .marked_at_ms;
+    assert!(
+        get_now_ms().saturating_sub(marked_at) < 10_000,
+        "idle clock restarts while players are connected"
+    );
+}
+
+/// The last player leaves between two sweeps, long after the host did and long
+/// after the last recorded activity. Both deadlines start at that moment.
+#[tokio::test]
+async fn idle_deadlines_start_when_the_last_player_disconnects() {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+    let (game_id, _, _) = registry
+        .create_game(
+            "manager-socket".to_string(),
+            Some("test-quiz".to_string()),
+            "manager-client".to_string(),
+            None,
+            false,
+            serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
+        )
+        .unwrap();
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        for name in ["first", "last"] {
+            game.add_player(format!("{name}-socket"), name.into(), name.into(), None)
+                .unwrap();
+        }
+        game.engine.start().unwrap();
+        game.players.push(test_bot_player("bot-client-1"));
+        game.last_activity_ms = 0;
+    }
+    registry.mark_game_as_empty(game_id.clone());
+    expire_empty_mark(&mut registry, &game_id);
+    let io = make_socket_io();
+
+    registry.mark_player_disconnected("first-socket", false);
+    assert_eq!(
+        game_ref.lock().unwrap().last_activity_ms,
+        0,
+        "somebody is still playing"
+    );
+
+    registry.mark_player_disconnected("last-socket", false);
+    registry.evict_stale_games(&io);
+    registry.cleanup_empty_games(&io);
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "the last player left only just now"
+    );
+
+    // A repeated leave of a gone player must not extend the deadline.
+    expire_empty_mark(&mut registry, &game_id);
+    registry.mark_player_disconnected("last-socket", false);
+    registry.cleanup_empty_games(&io);
+    assert!(registry.get_game_by_id(&game_id).is_none());
+}
+
+/// After a restart every slot is disconnected. A student who signs in from
+/// another browser gets their slot back with everything tied to it.
+#[test]
+fn student_slot_moves_to_the_new_browser_with_all_its_state() {
+    let mut game = Game::new(
+        "game-resume".into(),
+        "RESUME".into(),
+        "mgr".into(),
+        "quiz".into(),
+        test_quiz(),
+    );
+    for (name, student) in [("anna", "7"), ("ben", "8")] {
+        game.add_player(format!("{name}-socket"), name.into(), name.into(), None)
+            .unwrap();
+        for player in game.players.iter_mut().chain(&mut game.engine.players) {
+            if player.client_id == name {
+                player.identifier_hash = Some(student.into());
+                player.team_id = Some("red".into());
+                player.points = 500;
+            }
+        }
+    }
+    game.engine.phase = GamePhase::SelectAnswer;
+    game.engine
+        .record_answer("anna", Some(0), None, None)
+        .unwrap();
+    game.engine
+        .recap_stats
+        .insert("anna".into(), Default::default());
+    game.player_item_inventories.get_mut("anna").unwrap().skip = 0;
+
+    assert!(
+        game.resume_student_slot(7, "tablet", "new-socket")
+            .is_none(),
+        "a connected student keeps the slot"
+    );
+    let mut game = snapshot::game_from_snapshot(&snapshot::game_to_snapshot(&game)).unwrap();
+    let old_token = game.players[0].player_token.clone();
+    assert!(
+        game.resume_student_slot(7, "ben", "new-socket").is_none(),
+        "this browser already plays as another student"
+    );
+    assert!(game
+        .resume_student_slot(9, "tablet", "new-socket")
+        .is_none());
+
+    let (player, old_socket) = game.resume_student_slot(7, "tablet", "new-socket").unwrap();
+
+    assert_eq!(old_socket, "anna-socket");
+    assert_eq!(
+        (player.points, player.team_id.as_deref()),
+        (500, Some("red"))
+    );
+    assert_eq!(game.players.len(), 2);
+    for slot in [&game.players[0], &game.engine.players[0]] {
+        assert_eq!(slot.client_id, "tablet");
+        assert_eq!(slot.id, "new-socket");
+        assert_eq!(slot.points, 500);
+        assert!(slot.connected);
+        assert_eq!(slot.player_token, player.player_token);
+        assert_ne!(slot.player_token, old_token);
+    }
+    assert!(!game.players[1].connected);
+    assert!(game.engine.current_answers.contains_key("tablet"));
+    assert_eq!(game.engine.answer_order, vec!["tablet"]);
+    assert!(game.engine.recap_stats.contains_key("tablet"));
+    assert_eq!(game.player_item_inventories["tablet"].skip, 0);
+    let state = format!("{game:?}");
+    assert!(
+        !state.contains("\"anna\": "),
+        "nothing stays under the old id"
+    );
+}
+
+#[tokio::test]
+async fn empty_grace_removes_running_game_when_only_bots_are_connected() {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+
+    let (game_id, _, _) = registry
+        .create_game(
+            "manager-socket".to_string(),
+            Some("test-quiz".to_string()),
+            "manager-client".to_string(),
+            None,
+            false,
+            serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
+        )
+        .unwrap();
+
+    {
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let mut game = game_ref.lock().unwrap();
+        game.add_player(
+            "player-socket".to_string(),
+            "player-client".to_string(),
+            "Alice".to_string(),
+            None,
+        )
+        .unwrap();
+        game.engine.start().unwrap();
+        game.players[0].connected = false;
+        // Bots stay `connected` for the whole game.
+        game.players.push(test_bot_player("bot-client-1"));
+        assert!(game.has_connected_players());
+    }
+
+    registry.mark_game_as_empty(game_id.clone());
+    expire_empty_mark(&mut registry, &game_id);
+
+    let io = make_socket_io();
+    registry.cleanup_empty_games(&io);
+
+    assert!(
+        registry.get_game_by_id(&game_id).is_none(),
+        "a running game with no connected real player is removed after the deadline"
+    );
+}
+
 #[test]
 fn test_manager_reconnect_records_status_roundtrip() {
     let quiz = test_quiz();
@@ -858,7 +1096,8 @@ async fn test_load_snapshot_restores_games_by_invite_code() {
     assert!(registry.get_game_by_code(&invite_code).is_some());
     assert!(registry.get_game_by_id(&game_id).is_some());
 
-    registry.save_snapshot().await;
+    let registry = tokio::sync::RwLock::new(registry);
+    snapshot::save_snapshot(&registry).await.unwrap();
 
     let mut fresh_registry = GameRegistry::new(&None, test_quiz()).await;
     fresh_registry.load_snapshot().await;
@@ -870,6 +1109,171 @@ async fn test_load_snapshot_restores_games_by_invite_code() {
     assert!(
         fresh_registry.get_game_by_id(&game_id).is_some(),
         "Restored game should be findable by game_id"
+    );
+
+    assert!(registry.write().await.remove_game(&game_id));
+    snapshot::save_snapshot(&registry).await.unwrap();
+    let mut restarted = GameRegistry::new(&None, test_quiz()).await;
+    assert!(restarted.load_snapshot().await.is_empty());
+    assert!(restarted.get_game_by_id(&game_id).is_none());
+    assert!(restarted.get_game_by_code(&invite_code).is_none());
+}
+
+#[tokio::test]
+async fn colliding_invite_codes_never_replace_another_game() {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz.clone());
+    let older = Arc::new(Mutex::new(Game::new(
+        "older".into(),
+        "123456".into(),
+        "older-manager".into(),
+        "test-quiz".into(),
+        quiz.clone(),
+    )));
+    registry
+        .games_by_id
+        .insert("older".into(), Arc::clone(&older));
+    registry.games_by_code.insert("123456".into(), older);
+
+    let mut draws = [123_456, 654_321].into_iter();
+    assert_eq!(
+        registry.generate_invite_code(|| draws.next().unwrap()),
+        "654321"
+    );
+
+    // An older snapshot can have two games with the same PIN.
+    let newer = Arc::new(Mutex::new(Game::new(
+        "newer".into(),
+        "123456".into(),
+        "newer-manager".into(),
+        "test-quiz".into(),
+        quiz,
+    )));
+    registry
+        .games_by_id
+        .insert("newer".into(), Arc::clone(&newer));
+    registry
+        .games_by_code
+        .insert("123456".into(), Arc::clone(&newer));
+    assert!(registry.remove_game("older"));
+    assert!(Arc::ptr_eq(
+        &registry.get_game_by_code("123456").unwrap(),
+        &newer
+    ));
+    assert!(registry.remove_game("newer"));
+    assert!(registry.get_game_by_code("123456").is_none());
+}
+
+#[tokio::test]
+#[ignore = "requires the migrated R4 disposable PostgreSQL database"]
+async fn finished_result_retries_after_removal_and_restart_without_duplicates() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let options: sqlx::postgres::PgConnectOptions = std::env::var("DATABASE_URL")
+        .expect("R4 disposable DATABASE_URL required")
+        .parse()
+        .unwrap();
+    assert_eq!(options.get_host(), "127.0.0.1");
+    assert_eq!(options.get_port(), 55439);
+    assert_eq!(options.get_database(), Some("rzz_r4"));
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect_with(options.clone())
+        .await
+        .unwrap();
+    let unavailable = sqlx::postgres::PgPoolOptions::new().connect_lazy_with(options);
+    unavailable.close().await;
+
+    let quiz = test_quiz();
+    let quiz_id = uuid::Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO quizzes (id, subject) VALUES ($1, $2)")
+        .bind(&quiz_id)
+        .bind(&quiz.subject)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, &quiz_id, quiz.clone());
+    let (game_id, invite_code, _) = registry
+        .create_game(
+            "manager".into(),
+            Some(quiz_id.clone()),
+            "host".into(),
+            None,
+            false,
+            serde_json::Value::Null,
+            None,
+        )
+        .unwrap();
+    let game = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game.lock().unwrap();
+        game.selected_modes.end_screen = Some(razzoozle_protocol::game::EndScreen::Private);
+        game.add_player("socket".into(), "player".into(), "Alice".into(), None)
+            .unwrap();
+    }
+    let (_layer, io) = SocketIo::new_layer();
+    io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+    crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, &None).await;
+
+    let registry = tokio::sync::RwLock::new(registry);
+    let pending = snapshot::save_snapshot(&registry).await.unwrap();
+    snapshot::persist_pending_results(&registry, &Some(unavailable), pending).await;
+    assert!(registry.read().await.result_outbox[&game_id].is_some());
+    assert!(registry.write().await.remove_game(&game_id));
+    snapshot::save_snapshot(&registry).await.unwrap();
+
+    let live_pool = Some(pool.clone());
+    let mut restarted = GameRegistry::new(&None, quiz.clone()).await;
+    restarted.load_snapshot().await;
+    assert!(restarted.get_game_by_code(&invite_code).is_none());
+    assert!(restarted.result_outbox[&game_id].is_some());
+    let restarted = tokio::sync::RwLock::new(restarted);
+    let pending = snapshot::save_snapshot(&restarted).await.unwrap();
+    snapshot::persist_pending_results(&restarted, &live_pool, pending).await;
+    assert!(restarted.read().await.result_outbox.is_empty());
+    let result_id: String = sqlx::query_scalar("SELECT id FROM game_results WHERE quiz_id = $1")
+        .bind(&quiz_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let public_lookup = crate::db::get_result_by_id(&live_pool, &game_id, None).await;
+    let saved = crate::db::get_result_by_id(&live_pool, &result_id, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        saved["players"],
+        serde_json::json!([{"username": "Alice", "points": 0, "rank": 1}])
+    );
+
+    // A crash after commit can leave the already inserted result in the last snapshot.
+    let mut replayed = GameRegistry::new(&None, quiz).await;
+    replayed.load_snapshot().await;
+    assert!(replayed.result_outbox[&game_id].is_some());
+    let replayed = tokio::sync::RwLock::new(replayed);
+    let pending = snapshot::save_snapshot(&replayed).await.unwrap();
+    snapshot::persist_pending_results(&replayed, &live_pool, pending).await;
+    assert!(replayed.read().await.result_outbox.is_empty());
+    assert_eq!(
+        crate::db::get_result_by_id(&live_pool, &result_id, None).await,
+        Some(saved)
+    );
+    let result_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM game_results WHERE quiz_id = $1")
+            .bind(&quiz_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(result_count, 1);
+
+    assert!(crate::db::delete_result(&live_pool, &result_id, None).await);
+    sqlx::query("DELETE FROM quizzes WHERE id = $1")
+        .bind(&quiz_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        public_lookup.is_none(),
+        "the public game ID can read the private result"
     );
 }
 
@@ -1204,6 +1608,9 @@ async fn test_evict_running_abandoned_game_with_stale_last_activity() {
         .unwrap();
         game.engine.start().unwrap();
         game.engine.phase = GamePhase::SelectAnswer;
+        game.players[0].connected = false;
+        // Bots stay `connected` for the whole game and must not keep it alive.
+        game.players.push(test_bot_player("bot-client-1"));
         // Mark as stale (>5 min old)
         game.last_activity_ms = 0;
     }
@@ -1282,10 +1689,10 @@ async fn test_dont_evict_running_game_with_fresh_activity() {
 // ever reaching the reaper.
 
 #[tokio::test]
-async fn test_evict_running_abandoned_even_with_connected_players() {
-    // W1-1b: RUNNING game with dead manager + stale activity should be evicted
-    // even if players are still connected (new logic overrides has_connected_players).
-    // Should be RED on origin/main — fix not yet implemented.
+async fn test_evict_running_abandoned_only_after_last_player_disconnects() {
+    // A host who closes the tab during the manual leaderboard phase leaves a
+    // stale RUNNING game with a dead manager. It must survive while a real
+    // player is connected and be evicted a full TTL after the last disconnect.
     let quiz = test_quiz();
     let mut registry = GameRegistry::new(&None, quiz.clone()).await;
     seed_quiz(&mut registry, "test-quiz", quiz);
@@ -1321,23 +1728,44 @@ async fn test_evict_running_abandoned_even_with_connected_players() {
         )
         .unwrap();
         game.engine.start().unwrap();
-        game.engine.phase = GamePhase::SelectAnswer;
-        // Mark as stale
+        game.engine.phase = GamePhase::ShowLeaderboard;
+        // Mark as stale; both players are connected (default from add_player)
         game.last_activity_ms = 0;
-        // Both players still connected (default from add_player)
-        assert!(
-            game.has_connected_players(),
-            "setup: should have connected players"
-        );
     }
+    registry.index_player_socket("player-socket-1".to_string(), game_id.clone());
+    registry.index_player_socket("player-socket-2".to_string(), game_id.clone());
+    let make_stale = |registry: &GameRegistry| {
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        game_ref.lock().unwrap().last_activity_ms = 0;
+    };
 
     let io = make_socket_io();
     registry.evict_stale_games(&io);
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "two connected players keep the game"
+    );
 
+    registry.mark_player_disconnected("player-socket-1", false);
+    make_stale(&registry);
+    registry.evict_stale_games(&io);
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "one connected player still keeps the game"
+    );
+
+    registry.mark_player_disconnected("player-socket-2", false);
+    registry.evict_stale_games(&io);
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "the idle clock restarts at the last sweep with a connected player"
+    );
+
+    make_stale(&registry);
+    registry.evict_stale_games(&io);
     assert!(
         registry.get_game_by_id(&game_id).is_none(),
-        "RUNNING game with dead manager and stale activity should be evicted \
-         even if players are still connected (new eviction logic override)"
+        "with nobody connected the stale game is evicted"
     );
 }
 

@@ -103,7 +103,12 @@ mod tests {
     }
 
     /// Minimal quiz + assignment so `validate_student_pin` can pass the assignment gate.
-    async fn ensure_assignment(pool: &sqlx::PgPool, assignment_id: &str, quiz_id: &str) {
+    async fn ensure_assignment(
+        pool: &sqlx::PgPool,
+        assignment_id: &str,
+        quiz_id: &str,
+        owner_id: i64,
+    ) {
         sqlx::query(
             "INSERT INTO quizzes (id, subject, questions) VALUES ($1, 'pin-test', '[]'::jsonb) \
              ON CONFLICT (id) DO NOTHING",
@@ -114,12 +119,13 @@ mod tests {
         .expect("Failed to insert test quiz");
 
         sqlx::query(
-            "INSERT INTO assignments (id, quiz_id, assigned_to, assigned_at, metadata, version) \
-             VALUES ($1, $2, NULL, now(), '{}'::jsonb, 0) \
-             ON CONFLICT (id) DO NOTHING",
+            "INSERT INTO assignments (id, quiz_id, assigned_at, owner_id) \
+             VALUES ($1, $2, now(), $3) \
+             ON CONFLICT (id) DO UPDATE SET owner_id = EXCLUDED.owner_id",
         )
         .bind(assignment_id)
         .bind(quiz_id)
+        .bind(owner_id)
         .execute(pool)
         .await
         .expect("Failed to insert test assignment");
@@ -1024,7 +1030,13 @@ mod tests {
         assert_eq!(stored_pin, PLAIN_PIN, "stored pin must match create input");
 
         let assignment_id = "test_validate_pin_inactive_asgn";
-        ensure_assignment(&pool, assignment_id, "test_validate_pin_inactive_quiz").await;
+        ensure_assignment(
+            &pool,
+            assignment_id,
+            "test_validate_pin_inactive_quiz",
+            owner_id,
+        )
+        .await;
 
         let result = validate_student_pin(&pool, assignment_id, student_id, &stored_pin)
             .await
@@ -1085,7 +1097,13 @@ mod tests {
         assert_eq!(stored_pin, PLAIN_PIN);
 
         let assignment_id = "test_validate_pin_active_asgn";
-        ensure_assignment(&pool, assignment_id, "test_validate_pin_active_quiz").await;
+        ensure_assignment(
+            &pool,
+            assignment_id,
+            "test_validate_pin_active_quiz",
+            owner_id,
+        )
+        .await;
 
         let result = validate_student_pin(&pool, assignment_id, student_id, &stored_pin)
             .await

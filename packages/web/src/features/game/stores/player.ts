@@ -174,7 +174,8 @@ interface PlayerStore<T> {
    * omits fields.
    */
   receiveFlowerBattlePowerupSelected: (
-    _payload: PowerupSelected,
+    _payload: Omit<PowerupSelected, "offerId" | "selectedAtServerMs"> &
+      Partial<Pick<PowerupSelected, "offerId" | "selectedAtServerMs">>,
     _routeGameId: string,
     _anchors: FlowerBattlePowerupSelectedAnchors,
   ) => void
@@ -592,10 +593,10 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
 
   receivePyramidExperienceTransition: (transition) =>
     set((state) => {
-      if (transition.mode !== "pyramidClimb") {
+      if (transition.mode !== "pyramidClimb" || transition.payload?.mode !== "pyramid") {
         return state
       }
-      const data = transition.payload?.data
+      const { data } = transition.payload
       if (!data?.teamSteps || typeof data.stepCount !== "number") {
         return state
       }

@@ -129,7 +129,10 @@ const ConfigAI = () => {
       (message: string) => {
         setTesting(false)
         setGenerating(false)
-        toast.error(t(message))
+        const key = message.startsWith("errors:ai.saveFailed:")
+          ? "errors:ai.saveFailed"
+          : message
+        toast.error(t(key))
       },
       [t],
     ),

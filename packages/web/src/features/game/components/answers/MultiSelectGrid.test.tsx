@@ -75,24 +75,37 @@ describe("MultiSelectGrid — Parity RED Characterization (Issue #319 / WP #435)
   })
 
   describe("RED Parity Failures (Target behavior to be fixed in WP #436 / #319)", () => {
-    test("1. Selected tiles expose explicit ARIA selection state (aria-selected='true' or aria-pressed='true')", () => {
-      const html = renderToStaticMarkup(
-        <MultiSelectGrid
-          value={[1]}
-          disabled={false}
-          onChange={() => {}}
-          onSubmit={() => {}}
-          answers={defaultAnswers}
-        />
-      )
-      // Tile 1 (Option B, answer-btn-1) is selected. It MUST have aria-selected="true" or aria-pressed="true"
-      const tile1Match = /<button[^>]*data-testid="answer-btn-1"[^>]*>/.exec(html)
-      expect(tile1Match).toBeTruthy()
-      const tile1Tag = tile1Match![0]
-      
-      const hasAriaSelected = tile1Tag.includes('aria-selected="true"') || tile1Tag.includes('aria-pressed="true"')
-      expect(hasAriaSelected).toBe(true)
-    })
+    test.each(["", "solo-"] as const)(
+      "shows a checkmark on each pressed tile (%j prefix)",
+      (testIdPrefix) => {
+        const html = renderToStaticMarkup(
+          <MultiSelectGrid
+            value={[1, 2]}
+            disabled={false}
+            onChange={() => {}}
+            onSubmit={() => {}}
+            answers={defaultAnswers}
+            testIdPrefix={testIdPrefix}
+          />,
+        )
+
+        const pressed = html.match(
+          /<button[^>]*aria-pressed="true"[^>]*>.*?<\/button>/g,
+        )
+        const unpressed = html.match(
+          /<button[^>]*aria-pressed="false"[^>]*>.*?<\/button>/g,
+        )
+        expect(pressed).toHaveLength(2)
+        expect(unpressed).toHaveLength(2)
+        for (const tile of pressed ?? []) {
+          expect(tile).toContain("lucide-check")
+        }
+        for (const tile of unpressed ?? []) {
+          expect(tile).not.toContain("lucide-check")
+        }
+        expect(html).not.toContain("aria-selected")
+      },
+    )
 
     test("2. Disabled state maintains selected emphasis (ring) and dims ONLY unselected tiles", () => {
       const html = renderToStaticMarkup(
@@ -110,8 +123,7 @@ describe("MultiSelectGrid — Parity RED Characterization (Issue #319 / WP #435)
       expect(tile0Match).toBeTruthy()
       const tile0Tag = tile0Match![0]
 
-      // Selected tile must have ring-selected
-      expect(tile0Tag).toContain("ring-[var(--ring-selected)]")
+      expect(tile0Tag).toContain("ring-(--game-fg)")
       // Selected tile must NOT be dimmed with opacity-50 or opacity-40
       expect(tile0Tag).not.toContain("opacity-50")
       expect(tile0Tag).not.toContain("opacity-40")

@@ -142,11 +142,11 @@ const attachPyramid: ExperienceAttachFn<
 }
 
 export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
-  const teamSteps: PyramidTeamState[] = data.payload?.data?.teamSteps ?? []
-  const stepCount: number = data.payload?.data?.stepCount ?? 0
-  const isFinalStretch: boolean = data.payload?.data?.isFinalStretch ?? false
-  const background: PyramidBackground =
-    data.payload?.data?.background ?? DEFAULT_PYRAMID_BACKGROUND
+  const climb = data.payload?.mode === "pyramid" ? data.payload.data : undefined
+  const teamSteps: PyramidTeamState[] = climb?.teamSteps ?? []
+  const stepCount = climb?.stepCount ?? 0
+  const isFinalStretch = climb?.isFinalStretch ?? false
+  const background = climb?.background ?? DEFAULT_PYRAMID_BACKGROUND
 
   // Background ambient loop — under the cue sounds, respects global mute.
   useSceneAmbient("/sounds/ambient/pyramid-ambient.mp3")

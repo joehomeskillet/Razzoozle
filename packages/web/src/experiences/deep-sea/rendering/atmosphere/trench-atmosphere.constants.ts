@@ -10,7 +10,7 @@
  * 4 sub-systems.
  */
 
-import type { QualityCounts } from "../../../_core/atmosphere"
+type TrenchQualityCounts = Readonly<Record<TrenchRenderQuality, number>>
 
 export type TrenchRenderQuality = "high" | "medium" | "low" | "static"
 
@@ -19,7 +19,7 @@ export type TrenchRenderQuality = "high" | "medium" | "low" | "static"
  * ─────────────────────────────────────────────────────────────── */
 
 /** Fixed bubble pool size per quality tier. */
-export const BUBBLE_COUNTS: QualityCounts = {
+export const BUBBLE_COUNTS: TrenchQualityCounts = {
   high: 24,
   medium: 16,
   low: 8,
@@ -48,7 +48,7 @@ export const BUBBLE_SEED = 424242
  * ─────────────────────────────────────────────────────────────── */
 
 /** Drifting plankton particles (small luminescent specs). */
-export const PLANKTON_COUNTS: QualityCounts = {
+export const PLANKTON_COUNTS: TrenchQualityCounts = {
   high: 20,
   medium: 12,
   low: 6,
@@ -74,7 +74,7 @@ export const PLANKTON_SEED = 111111
  * ─────────────────────────────────────────────────────────────── */
 
 /** Wandering light rays filtering down from above. */
-export const LIGHT_RAY_COUNTS: QualityCounts = {
+export const LIGHT_RAY_COUNTS: TrenchQualityCounts = {
   high: 12,
   medium: 8,
   low: 4,
@@ -98,7 +98,7 @@ export const LIGHT_RAY_SEED = 222222
  * ─────────────────────────────────────────────────────────────── */
 
 /** Tall kelp swaying with the current (visual only, no collision). */
-export const KELP_COUNTS: QualityCounts = {
+export const KELP_COUNTS: TrenchQualityCounts = {
   high: 6,
   medium: 4,
   low: 2,

@@ -92,7 +92,7 @@ export function createBirdsController(opts: {
       slot.data.speedX = opts.random.next() < 0.5 ? -BIRDS_SPEED : BIRDS_SPEED
       slot.data.bobPhase = opts.random.range(0, Math.PI * 2)
       slot.data.wingSwapAtMs = opts.random.range(BIRDS_WING_SWAP_MIN, BIRDS_WING_SWAP_MAX)
-      slot.data.wingsUp = opts.random.next() < 0.5
+      slot.data.wingsUp = opts.random.next() < 0.5 ? 1 : 0
       slot.data.wingElapsedMs = 0
       slot.data.spawnDelayMs = opts.random.range(BIRDS_SPAWN_DELAY_MIN, BIRDS_SPAWN_DELAY_MAX)
     },
@@ -136,10 +136,10 @@ export function createBirdsController(opts: {
         // Wing flap timing
         const wingElapsed = (slot.data.wingElapsedMs ?? 0) + dt * 1000
         const wingSwapInterval = (slot.data.wingSwapAtMs ?? BIRDS_WING_SWAP_MIN)
-        let wingsUp = slot.data.wingsUp ?? false
+        let wingsUp = slot.data.wingsUp === 1
         if (wingElapsed >= wingSwapInterval) {
           wingsUp = !wingsUp
-          slot.data.wingsUp = wingsUp
+          slot.data.wingsUp = wingsUp ? 1 : 0
           slot.data.wingElapsedMs = 0
         } else {
           slot.data.wingElapsedMs = wingElapsed

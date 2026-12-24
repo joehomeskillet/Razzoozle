@@ -24,7 +24,8 @@
       "revealAnswer": "显示答案",
       "subtractTime": "减去 10 秒",
       "addTime": "增加 10 秒"
-    }
+    },
+    "actionFooter": "页面操作"
   },
   "kickPlayer": {
     "aria": "将 {{name}} 移出游戏",
@@ -68,7 +69,7 @@
     "archived": "已归档",
     "archivedSection": "归档",
     "archivedHint": "已归档的测验会从游玩列表中隐藏，但仍会保留且可以编辑。",
-    "archivedToast": "测验已归档",
+    "archivedToast": "测验已归档。你可以在列表底部的“归档”中找到它。",
     "unarchivedToast": "测验已恢复",
     "showArchived": "显示归档",
     "hideArchived": "隐藏归档",
@@ -290,7 +291,7 @@
     "details": "详情",
     "scope": {
       "own": "我的",
-      "global": "全局",
+      "global": "面向所有教师",
       "all": "所有",
       "label": "可见性"
     },
@@ -338,7 +339,7 @@
     "approveToCatalogHint": "将批准的题目放入题库，而不是直接放入测验。",
     "scope": {
       "own": "我的",
-      "global": "全局",
+      "global": "面向所有教师",
       "all": "所有",
       "label": "可见性"
     },
@@ -441,19 +442,19 @@
   "satellite": {
     "title": "卫星显示屏",
     "description": "将树莓派或投影仪电脑作为大屏幕接入。卫星屏会在大屏幕上显示主持人视图（大厅、题目、结果），而你只需用手机操控整局游戏。聚会时无需笔记本电脑。",
-    "howto": "在投影仪上打开 razzoozle.joelduss.xyz/display，并输入此处显示的代码。",
+    "howto": "在投影仪上打开本页面的网址，但要把 /party 及其后的所有内容替换为 /display，然后在此处输入那里显示的代码。",
     "codePlaceholder": "ABC123",
     "codeLabel": "配对码",
     "pair": "配对",
     "paired": "显示屏已配对",
-    "step1": "将树莓派或投影仪连接到互联网并打开 razzoozle.joelduss.xyz/display —— 大屏幕会显示一个配对码。",
+    "step1": "将树莓派或投影仪连接到互联网，在上面打开本控制台的网址，但要把 /manager 及其后的所有内容替换为 /display —— 大屏幕随后会显示一个配对码。",
     "step3": "你的手机仍是遥控器：开始、下一题和自动模式都在这里操控。",
     "hint": "只有在游戏运行时才能配对 —— 配对码需要实时进行的游戏和你的主持人密码。",
     "step1Result": "随后大屏幕会显示一个 6 位代码，例如「ABC123」。",
     "step2Enter": "开始一局游戏，然后点击游戏顶栏顶部的「卫星屏」。在那里输入大屏幕上显示的代码。",
     "step2Result": "点击「配对」来测试连接。如果成功，会出现「显示屏已配对」。",
     "troubleCode": "「代码无效或已过期」：代码错误或太旧（仅在 5 分钟内有效）。在大屏幕上重新加载 /display 页面 —— 它会显示一个新代码 —— 然后照着原样准确输入。",
-    "troubleNotConnected": "「显示屏未连接」：投影仪或树莓派失去了连接。请检查它是否仍在线，并重新加载 /display 页面。在你自己的网络中，防火墙可能会阻挡它 —— 此时必须为 razzoozle.joelduss.xyz 开放相应端口。",
+    "troubleNotConnected": "「显示屏未连接」：投影仪或树莓派失去了连接。请检查它是否仍在线，并重新加载 /display 页面。在你自己的网络中，防火墙可能会阻挡它 —— 此时必须为 Razzoozle 服务器 开放相应端口。",
     "troubleGame": "「未找到游戏」或「密码无效」：只有在你的游戏运行中且你已以主持人身份登录时才能配对。请重启游戏或重新登录，然后立即再试一次。",
     "troubleTitle": "如果配对不成功"
   },
@@ -483,94 +484,98 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "对比度",
+      "fail": "对比度过低"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "肥料声效（花卉战役）",
         "flowerSunbeam": "阳光束声效（花卉战役）",
         "flowerAcidRain": "酸雨声效（花卉战役）"
       },
-      "custom": "Custom sound",
-      "default": "Default",
-      "description": "Sound slots for game events.",
-      "reset": "Reset",
-      "test": "Test",
-      "title": "Sounds",
+      "custom": "自定义音效",
+      "default": "默认",
+      "description": "游戏事件的音效位。",
+      "reset": "重置",
+      "test": "试听",
+      "title": "音效",
       "toast": {
-        "uploaded": "Sound uploaded"
+        "uploaded": "音效已上传"
       },
-      "upload": "Upload"
+      "upload": "上传"
     },
-    "title": "Theme",
-    "intro": "Customize the look and feel of your quiz.",
-    "default": "Default",
-    "branding": "Branding",
-    "appTitle": "App title",
-    "logo": "Logo",
-    "backgrounds": "Backgrounds",
-    "uiColors": "UI colors",
+    "title": "设计",
+    "intro": "自定义你的测验外观。",
+    "default": "默认",
+    "branding": "品牌",
+    "appTitle": "应用标题",
+    "logo": "徽标",
+    "backgrounds": "背景",
+    "uiColors": "界面颜色",
     "colors": {
-      "primary": "Primary",
-      "background": "Background",
-      "accent": "Accent",
-      "text": "Text"
+      "primary": "主色",
+      "background": "背景",
+      "accent": "强调色",
+      "text": "文字"
     },
-    "answerColors": "Answer colors",
-    "contrastNote": "Contrast automatically adjusts for readability.",
-    "showFooter": "Show footer",
+    "answerColors": "答案颜色",
+    "contrastNote": "对比度会自动调整，以保证清晰易读。",
+    "showFooter": "显示页脚",
     "preview": {
-      "openWindow": "Open preview window",
-      "join": "Join",
-      "leaderboard": "Leaderboard",
-      "question": "Question",
-      "title": "Preview"
+      "openWindow": "打开预览窗口",
+      "join": "加入",
+      "leaderboard": "排行榜",
+      "question": "题目",
+      "title": "预览"
     },
     "templates": {
-      "delete": "Delete template",
-      "apply": "Apply",
-      "edit": "Edit",
-      "emptyHeadline": "No templates yet",
-      "export": "Export",
-      "import": "Import",
-      "namePrompt": "Template name",
-      "none": "No templates available",
-      "save": "Save",
-      "title": "Templates",
-      "saved": "Template saved"
+      "delete": "删除模板",
+      "apply": "应用",
+      "edit": "编辑",
+      "emptyHeadline": "还没有模板",
+      "export": "导出",
+      "import": "导入",
+      "namePrompt": "模板名称",
+      "none": "没有可用模板",
+      "save": "保存",
+      "title": "模板",
+      "saved": "模板已保存"
     },
     "animatedBg": {
-      "color": "Background color",
+      "color": "背景颜色",
       "mode": {
-        "animated": "Animated",
-        "wallpaper": "Wallpaper"
+        "animated": "动画",
+        "wallpaper": "壁纸"
       },
-      "title": "Animated background",
-      "toggle": "Toggle animation",
-      "wallpaper": "Wallpaper image",
+      "title": "动画背景",
+      "toggle": "切换动画",
+      "wallpaper": "壁纸图片",
       "css": {
-        "description": "Custom CSS for the animated background. Saving applies the current theme.",
-        "placeholder": "/* CSS here */",
-        "title": "Animated CSS"
+        "description": "动画背景的自定义 CSS。保存会应用当前设计。",
+        "placeholder": "/* 在此输入 CSS */",
+        "title": "动画 CSS"
       },
-      "iconCount": "Icons",
-      "intensity": "Intensity",
-      "speed": "Speed",
+      "iconCount": "图标",
+      "intensity": "强度",
+      "speed": "速度",
       "slot": {
-        "auth": "Start / join",
-        "managerGame": "Host screen",
-        "playerGame": "Player phone"
+        "auth": "开始 / 加入",
+        "managerGame": "主持人屏幕",
+        "playerGame": "玩家手机"
       }
     },
     "animation": {
-      "description": "Animation settings for the player display.",
-      "previewLabel": "Preview",
-      "replay": "Replay",
-      "title": "Animation"
+      "description": "玩家显示画面的动画设置。",
+      "previewLabel": "预览",
+      "replay": "重新播放",
+      "title": "动画"
     },
     "toast": {
-      "imageUploaded": "Image uploaded",
-      "saved": "Theme saved"
+      "imageUploaded": "图片已上传",
+      "saved": "设计已保存"
     },
-    "upload": "Upload"
+    "upload": "上传"
   },
   "submissions": {
     "empty": "没有待处理的建议。",
@@ -617,7 +622,7 @@
       "technology": "科技",
       "other": "其他"
     },
-    "submitLinkUnavailable": "暂不可用 — 您的个人链接即将激活。",
+    "submitLinkUnavailable": "暂不可用 — 你的个人链接即将激活。",
     "intro": "审核提交的题目并予以通过。"
   },
   "selectQuizz": {
@@ -638,7 +643,7 @@
     "intro": "选择一个测验并开始游戏。",
     "optionsTitle": "游戏选项",
     "applyOptions": "应用选项",
-    "optionsActivateHint": "设置将在点击“开始游戏”时生效。",
+    "optionsActivateHint": "打开等候厅后，设置即会生效。",
     "discardChangesDialog": {
       "title": "放弃更改？",
       "description": "你修改了尚未应用的选项。要保存它们吗？",
@@ -695,7 +700,7 @@
     "klassenEnabled": "班级模式已启用",
     "klassenDisabled": "班级模式已禁用",
     "endScreenTitle": "结束画面选项",
-    "endScreenDescription": "选择教师可用的终端屏幕显示选项。",
+    "endScreenDescription": "选择教师可用的结束画面选项。",
     "endScreenModesUpdated": "结束画面选项已更新",
     "lobbyTitle": "大厅锁定",
     "lobbyDescription": "启用后，新玩家无法再加入大厅。现有玩家及其重新连接不受影响。",
@@ -726,7 +731,7 @@
     "endScreenModeDescription": {
       "full": "在游戏结束时显示完整排行榜。",
       "top3": "在游戏结束时仅显示前三名。",
-      "private": "结果仅对教师可见。"
+      "private": "游戏结束时，学生的设备上不显示排行榜。你的屏幕和投影仪上仍会显示。"
     },
     "endScreenMinOneActive": "至少一个结束画面选项必须保持激活。",
     "experienceModesTitle": "体验模式",
@@ -812,7 +817,7 @@
     "end": "结束",
     "endConfirm": "确定要结束游戏 \"{{name}}\" 吗？",
     "ended": "游戏已结束。",
-    "goToPlayTab": "转到播放标签页"
+    "goToPlayTab": "转到“游玩”标签页"
   },
   "auto": {
     "nextIn": "{{seconds}} 秒后继续",
@@ -838,6 +843,8 @@
     "deleted": "班级已删除",
     "none": "尚未创建班级",
     "pleaseCreate": "请先创建一个班级",
+    "noResults": "没有匹配的班级",
+    "resetFilters": "重置筛选条件",
     "search": "搜索班级",
     "searchPlaceholder": "搜索班级或学生 …",
     "classNamePlaceholder": "班级名称",
@@ -940,10 +947,10 @@
     "passwordPlaceholder": "至少 6 个字符"
   },
   "profile": {
-    "intro": "您的个人资料和设置",
+    "intro": "你的个人资料和设置",
     "changePassword": {
       "title": "修改密码",
-      "description": "修改您的密码以保护您的账户。",
+      "description": "修改你的密码以保护你的账户。",
       "current": "当前密码",
       "new": "新密码",
       "confirm": "确认密码",
@@ -957,7 +964,7 @@
     },
     "aiKeys": {
       "title": "自定义 AI 提供商",
-      "description": "设置您自己的 API 密钥用于 AI 生成。如果您没有自己的密钥，将使用实例默认值（如果可用）。存储的密钥永远不会再次显示。",
+      "description": "设置你自己的 API 密钥用于 AI 生成。如果你没有自己的密钥，将使用实例默认值（如果可用）。存储的密钥永远不会再次显示。",
       "configured": "已配置自定义密钥",
       "notConfigured": "未配置自定义密钥",
       "inputLabel": "{{label}} 的 API 密钥",
@@ -972,7 +979,7 @@
   "schueler": {
     "title": "学生管理",
     "description": "跨班级管理学生，一览他们的游戏成绩。",
-    "empty": "暂无学生。请在班级管理中添加学生。",
+    "empty": "还没有学生。点击右下角的加号添加第一名学生。",
     "create": "创建学生",
     "createTitle": "创建学生",
     "createDescription": "创建一名新学生，并可选择立即将其分配到一个或多个班级。",
@@ -1014,6 +1021,11 @@
     "selectFiltered": "选择全部筛选后的学生",
     "printCredentials": "打印登录信息",
     "printDialogTitle": "打印登录信息",
+    "printSummaryTitle": "学生登录码",
+    "printName": "姓名",
+    "printStatus": "状态",
+    "printQrAria": "登录二维码：{{url}}",
+    "printQrError": "无法生成二维码。",
     "printScopeActiveOnly": "仅启用中的学生",
     "printScopeAll": "全部学生",
     "printScopeSelected": "当前所选",
@@ -1028,12 +1040,12 @@
   "labels": {
     "title": "标签",
     "description": "定义全局标签（科目）以组织测验、媒体和目录条目。",
-    "emptyState": "尚未定义任何标签。使用下方按钮创建您的第一个标签。",
+    "emptyState": "尚未定义任何标签。使用下方按钮创建你的第一个标签。",
     "create": "创建标签",
     "namePlaceholder": "标签名称",
     "colorLabel": "颜色",
     "deleteTitle": "删除标签",
-    "deleteConfirm": "您确定要删除\"{{name}}\"吗？该标签将从所有测验、媒体和目录条目中删除。",
+    "deleteConfirm": "你确定要删除\"{{name}}\"吗？该标签将从所有测验、媒体和目录条目中删除。",
     "filterAll": "全部",
     "assignTitle": "分配标签",
     "noLabels": "没有可用标签",
@@ -1139,7 +1151,7 @@
       "title": "还没有模板",
       "body": "创建一个模板以便更快地开始测验。"
     },
-    "noMatches": "没有模板与您的搜索相匹配。",
+    "noMatches": "没有模板与你的搜索相匹配。",
     "loading": "正在加载模板",
     "loadError": "无法加载模板。",
     "edit": "编辑",
@@ -1171,7 +1183,7 @@
     "teamSetupIncomplete": "此模式建议至少两个队伍。当前的队伍分配尚不完整。",
     "confirmAnyway": "仍要开始",
     "unscoredFiltered": "此模式下部分问题将被跳过。",
-    "seasonMinEligibleNotMet": "Season 模式至少需要4个评分问题 — 本测验只有 {{count}} 个。"
+    "seasonMinEligibleNotMet": "季节模式至少需要4个评分问题 — 本测验只有 {{count}} 个。"
   },
   "cap": {
     "title": "参与人数上限",
@@ -1180,5 +1192,8 @@
     "custom": "自定义"
   },
   "showLeaderboard": "总排行榜",
-  "backToFinale": "返回"
+  "backToFinale": "返回",
+  "actionFooter": {
+    "options": "选项"
+  }
 }

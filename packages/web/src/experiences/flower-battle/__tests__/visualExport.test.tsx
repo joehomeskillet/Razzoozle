@@ -70,7 +70,18 @@ const writeFixture = (
 ): void => {
   const html = wrap(body, title, width, height)
   const path = resolve(fixturesDir, `${label}.html`)
-  writeFileSync(path, html)
+  try {
+    writeFileSync(path, html)
+  } catch (error) {
+    const code =
+      error instanceof Error && "code" in error
+        ? (error as NodeJS.ErrnoException).code
+        : undefined
+    // The scratchpad lives in another worktree. A read-only mount must not
+    // fail the markup assertions below; the HTML is reviewer evidence only.
+    if (code === "EROFS" || code === "EACCES" || code === "EPERM") return
+    throw error
+  }
 }
 
 describe("FB-HUD4 visual export", () => {

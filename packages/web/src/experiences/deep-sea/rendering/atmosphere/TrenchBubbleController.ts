@@ -10,12 +10,11 @@
 import { Graphics } from "pixi.js"
 import type { Container } from "pixi.js"
 
-import { createSeededRandom, type SeededRandom } from "../../../_core/random"
+import { createSeededRandom } from "../../../_core/random"
 import type { DeepSeaPalette } from "../deepSeaPalette"
 import type { TrenchRenderQuality } from "./trench-atmosphere.constants"
 import {
   BUBBLE_ALPHA,
-  BUBBLE_BURST_DURATION_MS,
   BUBBLE_COUNTS,
   BUBBLE_RADIUS_MAX,
   BUBBLE_RADIUS_MIN,
@@ -99,26 +98,6 @@ function updateBubbles(
   }
 }
 
-function createBubbleBurster(
-  bubbles: Bubble[],
-  palette: DeepSeaPalette,
-  seed: number,
-): (x: number, y: number) => void {
-  const rng = createSeededRandom(seed + BUBBLE_SEED + 1000)
-
-  return (x: number, y: number) => {
-    for (let i = 0; i < Math.min(3, bubbles.length); i += 1) {
-      const idx = rng.rangeInt(0, bubbles.length)
-      const b = bubbles[idx]!
-      if (b && b.burstT <= 0) {
-        b.gfx.x = x
-        b.gfx.y = y
-        b.burstT = BUBBLE_BURST_DURATION_MS
-      }
-    }
-  }
-}
-
 function createOvertakeBurster(
   bubbles: Bubble[],
   seed: number,
@@ -156,7 +135,6 @@ export function createBubbleController(
     options.seed,
   )
 
-  const burster = createBubbleBurster(bubbles, options.palette, options.seed)
   const overtakeBurster = createOvertakeBurster(bubbles, options.seed)
   let elapsedMs = 0
   let destroyed = false

@@ -5,7 +5,7 @@ import {
 } from "@razzoozle/common/achievements"
 import { EVENTS } from "@razzoozle/common/constants"
 import { TIER_ORDER } from "@razzoozle/web/features/game/utils/achievements"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import BadgeRow from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/BadgeRow"
 import TierHeader from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/TierHeader"
@@ -17,9 +17,11 @@ import {
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { AnimatePresence, useReducedMotion } from "motion/react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+
+const ACHIEVEMENTS_SAVE_TOAST_ID = "achievements-config-save"
 
 // ---------------------------------------------------------------------------
 // Main component
@@ -76,11 +78,25 @@ const ConfigAchievements = () => {
 
   const [local, setLocal] = useState<LocalState>(buildInitial)
   const [saved, setSaved] = useState(false)
+  const resetDraft = useRef<{ defaults: LocalState; draft: LocalState } | null>(null)
 
   // Re-sync when server emits fresh config (emitConfig round-trip after save)
   useEffect(() => {
+    resetDraft.current = null
     setLocal(buildInitial())
   }, [buildInitial])
+
+  useEvent(EVENTS.MANAGER.ERROR_MESSAGE, (message) => {
+    if (message !== "errors:manager.saveFailed") return
+
+    const reset = resetDraft.current
+    resetDraft.current = null
+    if (reset) {
+      setLocal((current) => current === reset.defaults ? reset.draft : current)
+    }
+    setSaved(false)
+    toast.error(t(message), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
+  })
 
   // Calculate isDirty: true if local state differs from server (buildInitial)
   const isDirty = useMemo(
@@ -125,11 +141,12 @@ const ConfigAchievements = () => {
       config: buildConfigPatch(local),
     })
     setSaved(true)
-    toast.success(t("manager:achievementsConfig.saved"))
+    toast.success(t("manager:achievementsConfig.saved"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
   }
 
   const handleReset = () => {
     const defaults = buildDefaults()
+    resetDraft.current = { defaults, draft: resetDraft.current?.draft ?? local }
     setLocal(defaults)
     setSaved(false)
     socket.emit(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG, {
@@ -137,6 +154,7 @@ const ConfigAchievements = () => {
     })
     toast.success(
       t("manager:achievementsConfig.resetDone"),
+      { id: ACHIEVEMENTS_SAVE_TOAST_ID },
     )
   }
 

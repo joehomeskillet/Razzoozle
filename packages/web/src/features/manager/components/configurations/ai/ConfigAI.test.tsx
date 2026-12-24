@@ -7,6 +7,7 @@
 
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ReactNode } from "react"
+import toast from "react-hot-toast"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
@@ -19,6 +20,7 @@ const state = vi.hoisted(() => ({
   register: vi.fn(() => () => undefined),
   initialSettings: null as AISettingsPublic | null,
   fired: false,
+  onError: undefined as ((message: string) => void) | undefined,
 }))
 
 vi.mock("react-dom", async () => {
@@ -44,7 +46,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({
     socket: { emit: state.emit, on: vi.fn(), off: vi.fn() },
   }),
-  useEvent: (event: string, callback: (payload: AISettingsPublic) => void) => {
+  useEvent: (event: string, callback: (payload: AISettingsPublic | string) => void) => {
     // Drive the SETTINGS event synchronously inside the render pass so the
     // form replaces the empty state without a real ws. Fire only once to
     // avoid the React-blessed "derive state during render" loop: the first
@@ -57,6 +59,9 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
     ) {
       state.fired = true
       callback(state.initialSettings)
+    }
+    if (event === EVENTS.AI.ERROR) {
+      state.onError = callback
     }
   },
 }))
@@ -128,12 +133,20 @@ describe("ConfigAI — Save button in action footer", () => {
     state.register.mockReset().mockReturnValue(() => undefined)
     state.initialSettings = null
     state.fired = false
+    state.onError = undefined
+    vi.mocked(toast.error).mockClear()
   })
 
   it("renders the EmptyState before the SETTINGS event arrives", () => {
     const html = renderAIEmpty()
     expect(html).toContain("manager:ai.title")
     expect(html).not.toContain('data-testid="config-ai-save-btn"')
+  })
+
+  it("translates settings save errors without displaying the server detail", () => {
+    renderAI()
+    state.onError?.("errors:ai.saveFailed: permission denied")
+    expect(toast.error).toHaveBeenCalledWith("errors:ai.saveFailed")
   })
 
   it("renders a Save button using the existing ai.save i18n key", () => {

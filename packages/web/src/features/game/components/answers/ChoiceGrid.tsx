@@ -1,10 +1,7 @@
 import Markdown from "@razzoozle/web/components/Markdown"
 import AnswerButton from "@razzoozle/web/features/game/components/AnswerButton"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
-import {
-  ANSWERS_COLORS,
-  ANSWERS_LABELS,
-} from "@razzoozle/web/features/game/utils/answers"
+import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
 import { motion } from "motion/react"
 import type { AnswerViewProps } from "./types"
@@ -103,10 +100,10 @@ export default function ChoiceGrid({
           <AnswerButton
             data-testid={`answer-btn-${key}`}
             key={key}
+            colorIndex={key}
             className={clsx(
               tileLayout,
               "break-words hyphens-auto",
-              ANSWERS_COLORS[key],
               !disabled && PRESS_FEEDBACK,
               disabled && value !== null && value !== key && "opacity-40",
               disabled && isPicked && "ring-4 ring-[var(--ring-selected)]",

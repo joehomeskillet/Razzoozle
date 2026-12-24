@@ -174,7 +174,7 @@ describe("seasonMinEligibleNotMet exact wording (E-12rev)", () => {
     const rendered = template.replace("{{count}}", "3")
 
     expect(rendered).toBe(
-      "Season-Modus braucht mindestens 4 gewertete Fragen — dieses Quiz hat nur 3.",
+      "Der Jahreszeiten-Modus braucht mindestens 4 gewertete Fragen — dieses Quiz hat nur 3.",
     )
   })
 

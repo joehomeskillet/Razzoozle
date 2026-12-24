@@ -27,10 +27,8 @@ import {
   type ExperienceHudProps,
 } from "../shared/hud/ExperienceHud"
 import { AnswerCounter } from "../shared/hud/AnswerCounter"
-import {
-  CountdownDisplay,
-  type CountdownDisplayProps,
-} from "../shared/hud/CountdownDisplay"
+import { CountdownDisplay } from "../shared/hud/CountdownDisplay"
+import { PhaseIndicator } from "../shared/hud/PhaseIndicator"
 import { StatusBanner } from "../shared/hud/StatusBanner"
 
 const safeInt = (value: number, fallback = 0): number => {
@@ -273,6 +271,7 @@ export const DeepSeaPresenterHud = ({
   isFinalStretch,
   countdown,
   answerCounter,
+  phaseIndicator,
   statusBanner,
   variant = "overlay",
   className = "",
@@ -280,7 +279,7 @@ export const DeepSeaPresenterHud = ({
   ...experienceHudProps
 }: DeepSeaPresenterHudProps) => {
   const { t } = useTranslation("experience_hud")
-  const showBottomHud = Boolean(countdown || answerCounter)
+  const showBottomHud = Boolean(phaseIndicator || countdown || answerCounter)
   const showRankRow = !hideRankPills && players.length > 0
   const regionLabel = t("hud.regionLabel", {
     defaultValue: "Deep-Sea presenter HUD",
@@ -293,7 +292,7 @@ export const DeepSeaPresenterHud = ({
         data-hud-variant="overlay"
         role="region"
         aria-label={regionLabel}
-        className={`relative h-full w-full bg-transparent ${className}`.trim()}
+        className={`pointer-events-none relative h-full w-full bg-transparent ${className}`.trim()}
       >
         {showRankRow ? (
           <div
@@ -333,16 +332,19 @@ export const DeepSeaPresenterHud = ({
         {showBottomHud ? (
           <div
             data-testid="deep-sea-bottom-hud"
-            className="pointer-events-none absolute z-20 flex items-end justify-between gap-2 sm:gap-3"
+            className="pointer-events-none absolute z-20 grid grid-cols-3 items-end gap-2 sm:gap-3"
             style={{
               right: "var(--experience-safe-right, 0.75rem)",
               bottom: "var(--experience-safe-bottom-pad, 0.75rem)",
               left: "var(--experience-safe-left, 0.75rem)",
             }}
           >
+            <div className="pointer-events-auto flex items-end">
+              {phaseIndicator ? <PhaseIndicator {...phaseIndicator} /> : null}
+            </div>
             <div
               data-testid="deep-sea-timer-slot"
-              className="pointer-events-auto flex flex-1 items-end justify-center"
+              className="pointer-events-auto flex items-end justify-center"
             >
               {countdown ? <CountdownDisplay {...countdown} /> : null}
             </div>
@@ -376,6 +378,7 @@ export const DeepSeaPresenterHud = ({
         {...experienceHudProps}
         answerCounter={answerCounter}
         countdown={countdown}
+        phaseIndicator={phaseIndicator}
         statusBanner={statusBanner}
         className="shrink-0"
       />

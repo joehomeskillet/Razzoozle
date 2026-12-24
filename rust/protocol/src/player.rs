@@ -236,8 +236,14 @@ pub struct MetricsHealthSnapshot {
 /// Data container holding all answer submission fields.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlayerSelectedAnswerData {
-    #[serde(rename = "answerKey", skip_serializing_if = "Option::is_none")]
-    pub answer_key: Option<i32>,
+    /// Option index, or the slider value (may be fractional).
+    #[serde(
+        rename = "answerKey",
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::results_display::serialize_answer_number"
+    )]
+    pub answer_key: Option<f64>,
     #[serde(rename = "answerKeys", skip_serializing_if = "Option::is_none")]
     pub answer_keys: Option<Vec<i32>>,
     #[serde(rename = "answerText", skip_serializing_if = "Option::is_none")]
@@ -451,7 +457,7 @@ mod tests {
         let payload = PlayerSelectedAnswer {
             game_id: "g123".to_string(),
             data: PlayerSelectedAnswerData {
-                answer_key: Some(1),
+                answer_key: Some(1.0),
                 answer_keys: Some(vec![0, 2]),
                 answer_text: Some("typed answer".to_string()),
                 client_message_id: Some("msg-456".to_string()),
@@ -486,7 +492,7 @@ mod tests {
         let payload: PlayerSelectedAnswer = serde_json::from_value(legacy_json).unwrap();
 
         assert_eq!(payload.game_id, "g456");
-        assert_eq!(payload.data.answer_key, Some(2));
+        assert_eq!(payload.data.answer_key, Some(2.0));
         assert_eq!(payload.data.answer_text, Some("old client".to_string()));
         assert_eq!(payload.data.client_message_id, None);
         assert_eq!(payload.data.player_token, None);
@@ -497,7 +503,7 @@ mod tests {
         let payload = PlayerSelectedAnswer {
             game_id: "g789".to_string(),
             data: PlayerSelectedAnswerData {
-                answer_key: Some(0),
+                answer_key: Some(0.0),
                 answer_keys: None,
                 answer_text: None,
                 client_message_id: None,

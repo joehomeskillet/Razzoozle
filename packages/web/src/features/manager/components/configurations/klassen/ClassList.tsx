@@ -17,6 +17,7 @@ import {
   GraduationCap,
   Plus,
   Power,
+  SearchX,
   SquarePen,
   Trash2,
 } from "lucide-react"
@@ -26,13 +27,7 @@ import { useLabelManager } from "../labels/useLabelManager"
 import Button from "@razzoozle/web/components/Button"
 
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
-
-interface Student {
-  id: number
-  displayName: string
-  createdAt?: string
-  birthdate?: string | null
-}
+import type { Student } from "./useClassManager"
 
 interface Class {
   id: number
@@ -51,14 +46,11 @@ interface ClassListProps {
   onToggleSelect?: (id: number) => void
   onToggleSingleAction?: (id: number, action: 'activate' | 'deactivate') => void
   onCreateClass: () => void
+  onResetFilters?: () => void
   onEditClass: (classObj: { id: number; name: string }) => void
   onDeleteClass: (classObj: { id: number; name: string }) => void
   onAddStudent: (classId: number) => void
-  onEditStudent: (student: {
-    id: number
-    displayName: string
-    birthdate?: string | null
-  }) => void
+  onEditStudent: (student: Student) => void
   onDeleteStudent: (student: { id: number; displayName: string }) => void
   onFetchStudents?: (classId: number) => void
   onAssignLabels?: (classId: number, labelIds: number[]) => void
@@ -70,6 +62,7 @@ const ClassList = ({
   onToggleSelect,
   onToggleSingleAction,
   onCreateClass,
+  onResetFilters,
   onEditClass,
   onDeleteClass,
   onAddStudent,
@@ -87,13 +80,12 @@ const ClassList = ({
     return (
       <div className="flex flex-1 flex-col justify-center">
         <EmptyState
-          icon={GraduationCap}
-          headline={t("manager:classes.none")}
-          hint={t("manager:classes.pleaseCreate")}
-          action={{
-            label: t("manager:classes.create"),
-            onClick: onCreateClass,
-          }}
+          icon={onResetFilters ? SearchX : GraduationCap}
+          headline={t(onResetFilters ? "manager:classes.noResults" : "manager:classes.none")}
+          hint={onResetFilters ? undefined : t("manager:classes.pleaseCreate")}
+          action={onResetFilters
+            ? { label: t("manager:classes.resetFilters"), onClick: onResetFilters }
+            : { label: t("manager:classes.create"), onClick: onCreateClass }}
         />
       </div>
     )
@@ -276,12 +268,7 @@ const ClassList = ({
                               key: "edit",
                               icon: SquarePen,
                               label: t("manager:classes.editStudent"),
-                              onClick: () =>
-                                onEditStudent({
-                                  id: student.id,
-                                  displayName: student.displayName,
-                                  birthdate: student.birthdate,
-                                }),
+                              onClick: () => onEditStudent(student),
                             },
                             {
                               key: "delete",

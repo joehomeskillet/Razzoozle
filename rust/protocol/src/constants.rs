@@ -164,7 +164,9 @@ pub mod quizz {
     pub const UPDATE: &str = "quizz:update";
     pub const UPDATE_SUCCESS: &str = "quizz:updateSuccess";
     pub const DELETE: &str = "quizz:delete";
+    pub const DELETE_SUCCESS: &str = "quizz:deleteSuccess";
     pub const DUPLICATE: &str = "quizz:duplicate";
+    pub const DUPLICATE_SUCCESS: &str = "quizz:duplicateSuccess";
     pub const SET_ARCHIVED: &str = "quizz:setArchived";
     pub const ERROR: &str = "quizz:error";
 }

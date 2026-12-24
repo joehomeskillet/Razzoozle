@@ -24,7 +24,8 @@
       "revealAnswer": "Reveal answer",
       "subtractTime": "Subtract 10 seconds",
       "addTime": "Add 10 seconds"
-    }
+    },
+    "actionFooter": "Page actions"
   },
   "kickPlayer": {
     "aria": "Remove {{name}} from the game",
@@ -68,7 +69,7 @@
     "archived": "Archived",
     "archivedSection": "Archive",
     "archivedHint": "Archived quizzes are hidden from the play list but kept and still editable.",
-    "archivedToast": "Quiz archived",
+    "archivedToast": "Quiz archived. You can find it at the bottom of the list under “Archive”.",
     "unarchivedToast": "Quiz restored",
     "showArchived": "Show archive",
     "hideArchived": "Hide archive",
@@ -290,7 +291,7 @@
     "details": "Details",
     "scope": {
       "own": "Own",
-      "global": "Global",
+      "global": "For all teachers",
       "all": "All",
       "label": "Visibility"
     },
@@ -338,7 +339,7 @@
     "approveToCatalogHint": "Put the approved question into the catalog rather than directly into a quiz.",
     "scope": {
       "own": "Own",
-      "global": "Global",
+      "global": "For all teachers",
       "all": "All",
       "label": "Visibility"
     },
@@ -441,19 +442,19 @@
   "satellite": {
     "title": "Satellite Display",
     "description": "Attach a Raspberry Pi or a beamer PC as a big screen. The satellite shows the host view (lobby, questions, results) on the big screen, while you drive the whole game from your phone. No laptop needed at the party.",
-    "howto": "Open razzoozle.joelduss.xyz/display on the beamer and enter the code it shows here.",
+    "howto": "On the projector, open the address of this page, but replace /party and everything after it with /display. Enter the code it shows here.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Pairing code",
     "pair": "Pair",
     "paired": "Display paired",
-    "step1": "Connect the Pi or beamer to the internet and open razzoozle.joelduss.xyz/display — the big screen shows a pairing code.",
+    "step1": "Connect the Pi or projector to the internet. Open the address of this console there, but replace /manager and everything after it with /display — the big screen then shows a pairing code.",
     "step3": "Your phone stays the remote: start, next and auto-mode are all driven from here.",
     "hint": "Pairing only works once a game is running — the code needs the live game and your manager password.",
     "step1Result": "The big screen then shows a 6-digit code like «ABC123».",
     "step2Enter": "Start a game and tap «Satellite» at the top of the game header. Enter the code shown on the big screen there.",
     "step2Result": "Tap «Pair» to test the connection. If it works, «Display paired» appears.",
     "troubleCode": "«Invalid or expired code»: The code is wrong or too old (it is valid for only 5 minutes). Reload the /display page on the big screen — it then shows a fresh code — and type it exactly as shown.",
-    "troubleNotConnected": "«Display not connected»: The projector or Pi lost the connection. Check that it is still online and reload the /display page. On your own network a firewall may block it — then the ports for razzoozle.joelduss.xyz must be opened.",
+    "troubleNotConnected": "«Display not connected»: The projector or Pi lost the connection. Check that it is still online and reload the /display page. On your own network a firewall may block it — then the ports for the Razzoozle server must be opened.",
     "troubleGame": "«Game not found» or «Invalid password»: Pairing only works while your game is running and you are signed in as the host. Restart the game or sign in again, then try once more right away.",
     "troubleTitle": "If pairing doesn’t work"
   },
@@ -483,6 +484,10 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "Contrast",
+      "fail": "Low contrast"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "Fertilizer Sound (Flower Battle)",
@@ -638,7 +643,7 @@
     "intro": "Pick a quiz and start a game.",
     "optionsTitle": "Game options",
     "applyOptions": "Apply options",
-    "optionsActivateHint": "Settings take effect once you click “Start game”.",
+    "optionsActivateHint": "The settings apply as soon as you open the lobby.",
     "discardChangesDialog": {
       "title": "Discard changes?",
       "description": "You changed options that have not been applied yet. Do you want to save them?",
@@ -726,7 +731,7 @@
     "endScreenModeDescription": {
       "full": "Shows the full leaderboard at the end of the game.",
       "top3": "Shows only the top three at the end of the game.",
-      "private": "Results are visible to the teacher only."
+      "private": "At the end, students see no leaderboard on their devices. It stays visible on your screen and on the projector."
     },
     "endScreenMinOneActive": "At least one end screen option must remain active.",
     "experienceModesTitle": "Experience modes",
@@ -868,6 +873,8 @@
     "deleted": "Class deleted",
     "none": "No classes created yet",
     "pleaseCreate": "Please create a class first",
+    "noResults": "No matching classes",
+    "resetFilters": "Reset filters",
     "search": "Search class",
     "searchPlaceholder": "Search classes or students …",
     "classNamePlaceholder": "Class name",
@@ -971,8 +978,8 @@
   },
   "schueler": {
     "title": "Student Management",
-    "description": "Manage students across classes and view their game results at a glance.",
-    "empty": "No students created yet. Add students in the class management.",
+    "description": "Manage students across classes and see their game results at a glance.",
+    "empty": "No students yet. Add the first student with the plus button at the bottom right.",
     "create": "Create student",
     "createTitle": "Create student",
     "createDescription": "Create a new student and optionally assign them to one or more classes right away.",
@@ -1014,6 +1021,11 @@
     "selectFiltered": "Select all filtered students",
     "printCredentials": "Print credentials",
     "printDialogTitle": "Print credentials",
+    "printSummaryTitle": "Student login codes",
+    "printName": "Name",
+    "printStatus": "Status",
+    "printQrAria": "Login QR code: {{url}}",
+    "printQrError": "Could not generate the QR code.",
     "printScopeActiveOnly": "Active students only",
     "printScopeAll": "All students",
     "printScopeSelected": "Currently selected",
@@ -1180,5 +1192,8 @@
     "custom": "Custom"
   },
   "showLeaderboard": "Overall standings",
-  "backToFinale": "Back"
+  "backToFinale": "Back",
+  "actionFooter": {
+    "options": "Options"
+  }
 }

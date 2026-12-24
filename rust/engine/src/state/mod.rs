@@ -16,6 +16,15 @@ pub use accum::*;
 mod achievement_awards;
 mod recap;
 pub use achievement_awards::*;
+
+fn is_scored_question(question: &Question) -> bool {
+    question.practice != Some(true)
+        && !question
+            .r#type
+            .as_ref()
+            .is_some_and(QuestionType::is_unscored)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GamePhase {
     ShowRoom,
@@ -259,6 +268,23 @@ impl GameState {
         answer_keys: Option<Vec<i32>>,
         answer_text: Option<String>,
     ) -> Result<(), GameError> {
+        self.record_answer_input(
+            client_id,
+            AnswerInput {
+                answer_key: answer_key.map(f64::from),
+                answer_keys,
+                answer_text,
+            },
+        )
+    }
+
+    /// Records an answer as submitted. Only sliders keep a fractional
+    /// `answer_key`; for every other type it is an option index.
+    pub fn record_answer_input(
+        &mut self,
+        client_id: &str,
+        mut answer_input: AnswerInput,
+    ) -> Result<(), GameError> {
         if self.phase != GamePhase::SelectAnswer {
             return Err(GameError::InvalidTransition {
                 from: self.phase,
@@ -287,18 +313,19 @@ impl GameState {
             question_type,
             Some(QuestionType::TypeAnswer) | Some(QuestionType::SentenceBuilder)
         );
-        let trimmed_text_is_empty = answer_text
+        let trimmed_text_is_empty = answer_input
+            .answer_text
             .as_deref()
             .map(str::trim)
             .unwrap_or("")
             .is_empty();
 
-        if is_multi_select && answer_keys.is_none() {
+        if is_multi_select && answer_input.answer_keys.is_none() {
             return Err(GameError::InvalidAnswerShape {
                 client_id: client_id.to_string(),
             });
         }
-        if !is_multi_select && answer_keys.is_some() {
+        if !is_multi_select && answer_input.answer_keys.is_some() {
             return Err(GameError::InvalidAnswerShape {
                 client_id: client_id.to_string(),
             });
@@ -309,15 +336,15 @@ impl GameState {
             });
         }
 
+        if question_type != Some(QuestionType::Slider) {
+            answer_input.answer_key = answer_input.answer_index().map(f64::from);
+        }
+
         let response_time_ms = self.clock_ms - self.question_opened_at_ms;
         self.current_answers.insert(
             client_id.to_string(),
             Answer {
-                answer_input: AnswerInput {
-                    answer_key,
-                    answer_keys,
-                    answer_text,
-                },
+                answer_input,
                 response_time_ms,
             },
         );
@@ -336,22 +363,9 @@ impl GameState {
         self.scoring_mode = scoring_mode;
         let question = self.current_question().clone();
 
-        // WP-H gap 3 root cause: a question only counts toward scoring/streak/
-        // achievements/recap when it is neither practice NOR poll (Node parity:
-        // scorePlayerAnswer's isPoll early-return leaves points/streak
-        // untouched, achievement-awards.ts's `aScored = !isPoll && !practice`
-        // gates the counter/recap fold, and results-stats.ts's
-        // totalScoredQuestions/lastScoredIndex both filter out poll too).
-        // Missing the poll half of this gate here force-reset player.streak to
-        // 0 on every poll round and inflated totalScored/questionStats counts,
-        // silently swallowing the streak_5/perfect_round/perfect_game
-        // achievements for anyone who crossed a poll question mid-streak.
-        let is_scored_question =
-            question.practice != Some(true) && question.r#type != Some(QuestionType::Poll);
+        let scored = is_scored_question(&question);
 
-        // Gate first_correct calculation on practice+poll (matches Node's
-        // `!isPoll && !question.practice`, results-stats.ts:168).
-        let first_correct_id = if is_scored_question {
+        let first_correct_id = if scored {
             self.answer_order
                 .iter()
                 .find(|client_id| {
@@ -390,7 +404,7 @@ impl GameState {
             let answered = answer.is_some();
             let streak_before = player.streak;
 
-            let mut points = if let Some(answer) = answer {
+            let mut points = if let Some(answer) = answer.filter(|_| scored) {
                 calculate_points(
                     correct,
                     base_factor,
@@ -409,11 +423,7 @@ impl GameState {
                 points = apply_first_correct_bonus(points, base_factor);
             }
 
-            // WP-H gap 3: gate on is_scored_question (practice AND poll excluded)
-            // instead of practice alone — a poll round must leave points/streak
-            // fully untouched (Node parity: scorePlayerAnswer's isPoll early
-            // return never mutates `player`).
-            if is_scored_question {
+            if scored {
                 player.points += points;
                 player.streak = if correct { streak_before + 1 } else { 0 };
             }
@@ -457,9 +467,9 @@ impl GameState {
             });
 
         // === N4 recap/question fold (begin) ===
-        // Only fold for scored (non-practice, non-poll) rounds (Node parity:
+        // Only fold for scored rounds (Node parity:
         // achievement-awards.ts gates this fold on `row.aScored`, WP-H gap 3).
-        if is_scored_question {
+        if scored {
             // Compute rank_after map (from PRE-bonus points — N3 bonus fold runs after)
             let mut rank_after_vec: Vec<(String, i32)> = self
                 .players
@@ -576,7 +586,7 @@ impl GameState {
                 award_rows.push(AwardRow {
                     client_id: result.client_id.clone(),
                     is_bot: player.is_bot == Some(true),
-                    scored: is_scored_question,
+                    scored,
                     is_correct: result.correct,
                     base_factor: {
                         self.current_answers
@@ -619,28 +629,14 @@ impl GameState {
         // Stable sort DESC by points_after (they should already be in this order, but ensure it)
         award_rows.sort_by(|a, b| b.points_after.cmp(&a.points_after));
 
-        // Calculate metadata. Node parity (results-stats.ts:107-118): scored
-        // excludes BOTH poll and practice questions, and isLastScoredRound
-        // anchors on the LAST scored question's index — not the quiz's literal
-        // last index — so a trailing poll/practice question never blocks
-        // participation/perfect_game from firing on the true final round.
-        let total_scored = self
-            .quiz
-            .questions
+        // Trailing unscored rounds must not suppress final-round achievements.
+        let questions = &self.quiz.questions;
+        let total_scored = questions.iter().filter(|q| is_scored_question(q)).count() as i32;
+        let is_last_scored =
+            questions.iter().rposition(is_scored_question) == Some(self.current_question_index);
+        let has_prior = questions[..self.current_question_index]
             .iter()
-            .filter(|q| q.practice != Some(true) && q.r#type != Some(QuestionType::Poll))
-            .count() as i32;
-        let last_scored_index: i32 = self
-            .quiz
-            .questions
-            .iter()
-            .enumerate()
-            .filter(|(_, q)| q.practice != Some(true) && q.r#type != Some(QuestionType::Poll))
-            .map(|(idx, _)| idx as i32)
-            .next_back()
-            .unwrap_or(-1);
-        let is_last_scored = self.current_question_index as i32 == last_scored_index;
-        let has_prior = self.current_question_index > 0;
+            .any(is_scored_question);
 
         // Compute achievements (Pass A: unlocks, Pass B: bonus)
         let (unlocked_by_client, bonus_by_client) = compute_achievement_awards(
@@ -781,6 +777,34 @@ impl GameState {
     /// in that situation would be rejected by its own phase guard.
     pub fn current_show_question_data(&self) -> ShowQuestionData {
         self.build_show_question_data()
+    }
+
+    /// Move everything keyed by one player's client id to another id, so the
+    /// player keeps score, answers and statistics after changing the browser.
+    pub fn rename_client(&mut self, old: &str, new: &str) {
+        fn rekey<V>(map: &mut HashMap<String, V>, old: &str, new: &str) {
+            if let Some(value) = map.remove(old) {
+                map.insert(new.to_string(), value);
+            }
+        }
+        rekey(&mut self.current_answers, old, new);
+        rekey(&mut self.last_round_rank_before, old, new);
+        rekey(&mut self.game_counters, old, new);
+        rekey(&mut self.recap_stats, old, new);
+        let ids = self
+            .players
+            .iter_mut()
+            .chain(&mut self.old_leaderboard)
+            .map(|player| &mut player.client_id)
+            .chain(
+                self.last_round_results
+                    .iter_mut()
+                    .map(|result| &mut result.client_id),
+            )
+            .chain(&mut self.answer_order);
+        for id in ids.filter(|id| id.as_str() == old) {
+            *id = new.to_string();
+        }
     }
 
     pub fn result_for(&self, client_id: &str) -> Option<&RoundResult> {

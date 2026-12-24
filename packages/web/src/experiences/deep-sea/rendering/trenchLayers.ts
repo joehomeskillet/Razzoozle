@@ -429,7 +429,7 @@ function paintSeafloorDecor(
 export function buildFarRockLayer(
   palette: DeepSeaPalette,
   sectionIndex: number = 0,
-  sectionWidth: number = SECTION_WIDTH,
+  _sectionWidth: number = SECTION_WIDTH,
   terrainTextures?: Texture[],
   decorTextures?: Texture[],
 ): Container {

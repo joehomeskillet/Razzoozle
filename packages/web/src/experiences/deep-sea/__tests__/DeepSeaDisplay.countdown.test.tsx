@@ -3,12 +3,10 @@
  * Verifies that the countdown calculates remaining time from phaseStartedAtServerMs + phaseDurationMs
  */
 import { describe, it, expect } from "vitest"
-import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 
 describe("DeepSeaDisplay countdown (WP-TIMER-1)", () => {
   it("should calculate remaining seconds correctly", () => {
     const now = Date.now()
-    const sixSecondsLater = now + 6000
     
     // Simulate phaseStartedAtServerMs pointing to 'now' with 6s duration
     const phaseStartedAtServerMs = now
@@ -39,7 +37,6 @@ describe("DeepSeaDisplay countdown (WP-TIMER-1)", () => {
     // Both phases share the same start time (now)
     const phaseStartedAtServerMs = now
     const phaseDurationMs = 6000 // For AnswersLocked
-    const resolutionDuration = 0  // WP-TIMER-1: Resolution returns 0
     
     // AnswersLocked at start: 6 seconds
     const endTimeAnswers = phaseStartedAtServerMs + phaseDurationMs

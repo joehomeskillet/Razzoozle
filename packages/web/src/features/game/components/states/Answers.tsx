@@ -11,6 +11,7 @@ import MultiSelectGrid from "@razzoozle/web/features/game/components/answers/Mul
 import { SequencingBoard, type SequencingBoardValue } from "@razzoozle/web/features/game/components/answers/SequencingBoard"
 import SentenceBuilderBoard from "@razzoozle/web/features/game/components/answers/SentenceBuilderBoard"
 import SliderInput from "@razzoozle/web/features/game/components/answers/SliderInput"
+import { sliderMidpoint } from "@razzoozle/web/features/game/utils/slider"
 import TypeAnswerInput from "@razzoozle/web/features/game/components/answers/TypeAnswerInput"
 import WortartenPicker from "@razzoozle/web/features/game/components/answers/WortartenPicker"
 import { SlotDropdownBoard, type SlotSelections } from "@razzoozle/web/features/game/components/answers/SlotDropdownBoard"
@@ -80,7 +81,7 @@ const Answers = ({
   },
 }: Props) => {
   const { socket } = useSocket()
-  const { player, gameId } = usePlayerStore()
+  const { player, gameId, pyramidPlayerStatus, pyramidTeamSteps } = usePlayerStore()
   const muted = useSoundStore((s) => s.muted)
   const llActive = useLowLatencyStore((s) => s.active)
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
@@ -99,8 +100,8 @@ const Answers = ({
   )
   // PyramidClimb: show confidence wager UI on the answer screen (WP conf-1).
   const isPyramidClimb =
-    player?.pyramidPlayerStatus != null ||
-    (player?.pyramidTeamSteps != null && player.pyramidTeamSteps.length > 0)
+    pyramidPlayerStatus != null ||
+    (pyramidTeamSteps != null && pyramidTeamSteps.length > 0)
 
   // Low-latency mode is active for THIS question when the master flag is on and
   // the payload actually carried a server deadline to count down from.
@@ -134,7 +135,7 @@ const Answers = ({
   const [totalAnswer, setTotalAnswer] = useState(0)
   const [sliderValue, setSliderValue] = useState(
     type === "slider" && min != null && max != null
-      ? Math.round((min + max) / 2)
+      ? sliderMidpoint(min, max, step)
       : 0,
   )
   // `submitted` covers slider (today's behaviour) AND, in low-latency mode,
@@ -950,7 +951,7 @@ const Answers = ({
           disabled={submitted}
           min={min ?? 0}
           max={max ?? 100}
-          step={step ?? 1}
+          step={step}
           unit={unit}
           testIdPrefix=""
         />

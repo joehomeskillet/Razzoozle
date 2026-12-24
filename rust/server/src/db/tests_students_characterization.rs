@@ -13,6 +13,7 @@
 //! Requires a live Postgres database (`DATABASE_URL`). Ignored by default so
 //! `cargo test` / `rust/gate.sh` stay green without a DB.
 //! Run with: `cargo test -- --ignored --test-threads=1` (DATABASE_URL set).
+//! Such a run fails if the database is missing or unreachable.
 
 #[cfg(test)]
 mod tests {
@@ -26,13 +27,15 @@ mod tests {
         DB_ISOLATION_LOCK.lock().await
     }
 
-    async fn get_test_pool() -> Option<sqlx::PgPool> {
-        let db_url = std::env::var("DATABASE_URL").ok()?;
+    /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
+    /// A missing or unreachable database must fail instead of passing unasserted.
+    async fn get_test_pool() -> sqlx::PgPool {
+        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
         PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .ok()
+            .expect("DATABASE_URL must point to a reachable test database")
     }
 
     async fn cleanup(pool: &sqlx::PgPool, tag: &str) {
@@ -59,27 +62,15 @@ mod tests {
             .await;
     }
 
-    /// Pool + Option<pool> + a fresh owner user, prefixed by `tag`. None if no DATABASE_URL.
-    async fn ready(tag: &str) -> Option<(sqlx::PgPool, Option<sqlx::PgPool>, i64)> {
-        let pool = get_test_pool().await?;
+    /// Pool + Option<pool> + a fresh owner user, prefixed by `tag`.
+    async fn ready(tag: &str) -> (sqlx::PgPool, Option<sqlx::PgPool>, i64) {
+        let pool = get_test_pool().await;
         cleanup(&pool, tag).await;
         let opt = Some(pool.clone());
         let owner = create_user(&pool, &format!("{tag}_owner"), "pass123", "user")
             .await
             .expect("create_user");
-        Some((pool, opt, owner))
-    }
-
-    macro_rules! ready_or_skip {
-        ($tag:expr) => {
-            match ready($tag).await {
-                Some(v) => v,
-                None => {
-                    eprintln!("Skipping: DATABASE_URL not set");
-                    return;
-                }
-            }
-        };
+        (pool, opt, owner)
     }
 
     async fn count_membership(pool: &sqlx::PgPool, student_id: i64, class_id: i64) -> i64 {
@@ -103,7 +94,7 @@ mod tests {
     #[ignore]
     async fn test_add_student_invalid_class_id_leaks_raw_db_error() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_addstudent");
+        let (pool, opt, owner) = ready("test_cc_addstudent").await;
 
         let err = add_student(&opt, 9_999_999_999, "test_cc_addstudent_s1", owner)
             .await
@@ -122,7 +113,7 @@ mod tests {
     #[ignore]
     async fn test_get_students_includes_inactive_students() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_getstudents");
+        let (pool, opt, owner) = ready("test_cc_getstudents").await;
         let class_id = create_class(&opt, "test_cc_getstudents_class", owner)
             .await
             .unwrap();
@@ -150,7 +141,7 @@ mod tests {
     #[ignore]
     async fn test_students_for_class_orders_alphabetically() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_sfc");
+        let (pool, opt, owner) = ready("test_cc_sfc").await;
         let class_id = create_class(&opt, "test_cc_sfc_class", owner)
             .await
             .unwrap();
@@ -168,6 +159,196 @@ mod tests {
         cleanup(&pool, "test_cc_sfc").await;
     }
 
+    /// An admin may open a teacher's class. Roster and PIN login then key off
+    /// that class, not the admin's user id. A non-owner who is not an admin
+    /// still sees nothing, and another class is not included.
+    #[tokio::test]
+    #[ignore]
+    async fn test_admin_host_roster_and_pins_follow_bound_class() {
+        let _lock = lock_db_isolation().await;
+        let (pool, opt, teacher) = ready("test_r5b_cls").await;
+        let admin = create_user(&pool, "test_r5b_cls_admin", "pass123", "admin")
+            .await
+            .expect("admin user");
+        let stranger = create_user(&pool, "test_r5b_cls_stranger", "pass123", "user")
+            .await
+            .expect("stranger user");
+        let class_id = create_class(&opt, "test_r5b_cls_class", teacher)
+            .await
+            .unwrap();
+        let other_class = create_class(&opt, "test_r5b_cls_other", teacher)
+            .await
+            .unwrap();
+        let student_id = add_student(&opt, class_id, "test_r5b_cls_s1", teacher)
+            .await
+            .unwrap();
+        let other_student = add_student(&opt, other_class, "test_r5b_cls_s2", teacher)
+            .await
+            .unwrap();
+        assert_eq!(
+            class_set_student_pin(&opt, student_id, "1234", Some(teacher))
+                .await
+                .unwrap(),
+            1
+        );
+
+        let roster = students_for_class(&opt, class_id, admin).await;
+        assert!(
+            roster.iter().any(|row| row.id == student_id),
+            "admin host must see the bound class roster, got {roster:?}"
+        );
+        assert!(
+            roster.iter().all(|row| row.id != other_student),
+            "bound class must not include another class"
+        );
+        assert!(
+            students_for_class(&opt, class_id, stranger)
+                .await
+                .is_empty(),
+            "a non-owner who is not an admin must not read the class"
+        );
+        assert!(
+            students_for_class(&opt, class_id, teacher)
+                .await
+                .iter()
+                .any(|row| row.id == student_id),
+            "the class owner still sees the roster"
+        );
+
+        let pins = crate::db::pins::students_with_pins(&opt, class_id, admin).await;
+        assert!(
+            pins.iter()
+                .any(|(id, _, pin, active)| *id == student_id && pin == "1234" && *active),
+            "admin host must validate PINs of the bound class, got {pins:?}"
+        );
+        assert!(
+            pins.iter().all(|(id, _, _, _)| *id != other_student),
+            "PIN lookup must not leave the bound class"
+        );
+        assert!(
+            crate::db::pins::students_with_pins(&opt, class_id, stranger)
+                .await
+                .is_empty(),
+            "a stranger must not read PINs"
+        );
+
+        cleanup(&pool, "test_r5b_cls").await;
+    }
+
+    /// After a server restart a student signs in from another browser. The PIN
+    /// gives them their stored slot back instead of a second one at zero points.
+    #[tokio::test]
+    #[ignore]
+    async fn test_pin_login_after_restart_resumes_the_students_slot() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::state::{snapshot, GameRegistry, QuizFixture};
+        use razzoozle_engine::state::GamePhase;
+        use razzoozle_protocol::constants;
+        use std::sync::Arc;
+        use tokio::sync::RwLock;
+
+        let _lock = lock_db_isolation().await;
+        let (pool, opt, teacher) = ready("test_r5b_resume").await;
+        let class_id = create_class(&opt, "test_r5b_resume_class", teacher)
+            .await
+            .unwrap();
+        let student_id = add_student(&opt, class_id, "test_r5b_resume_s1", teacher)
+            .await
+            .unwrap();
+        class_set_student_pin(&opt, student_id, "1234", Some(teacher))
+            .await
+            .unwrap();
+
+        let quiz = QuizFixture::load().expect("fixture quiz");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(std::collections::HashMap::from([(
+            "test-quiz".to_string(),
+            quiz,
+        )]));
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                Some(teacher),
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.class_id = Some(class_id);
+            game.add_player("old-socket".into(), "old-browser".into(), "S1".into(), None)
+                .unwrap();
+            game.players[0].identifier_hash = Some(student_id.to_string());
+            game.players[0].points = 700;
+            game.engine.phase = GamePhase::ShowLeaderboard;
+            let restarted = snapshot::game_from_snapshot(&snapshot::game_to_snapshot(&game));
+            *game = restarted.expect("restores");
+        }
+
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let registry = Arc::new(RwLock::new(registry));
+        for (index, socket) in sockets.iter().enumerate() {
+            crate::socket::player::register(
+                socket,
+                crate::socket::HandlerCtx {
+                    registry: registry.clone(),
+                    io: io.clone(),
+                    client_id: format!("test_r5b_resume_browser_{index}"),
+                    db_pool: opt.clone(),
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+        }
+        let login = serde_json::json!({
+            "gameId": game_id,
+            "data": {
+                "username": "Student One",
+                "studentId": student_id,
+                "emojiPin": ["1", "2", "3", "4"]
+            }
+        });
+
+        clients[0]
+            .emit(constants::player::LOGIN, login.clone())
+            .await;
+        let events = clients[0].poll_events().await;
+        assert!(
+            events
+                .iter()
+                .any(|(name, _)| name == constants::game::SUCCESS_JOIN),
+            "{events:?}"
+        );
+        {
+            let game = game_ref.lock().unwrap();
+            assert_eq!(game.players.len(), 1, "no second slot");
+            assert_eq!(game.players[0].points, 700);
+            assert_eq!(game.players[0].id, sockets[0].id.to_string());
+            assert!(game.players[0].connected);
+        }
+
+        clients[1].emit(constants::player::LOGIN, login).await;
+        assert_eq!(
+            clients[1].poll_events().await,
+            vec![(
+                constants::game::ERROR_MESSAGE.to_string(),
+                serde_json::json!("errors:game.alreadyJoined")
+            )],
+            "the slot is taken again"
+        );
+
+        for socket in &sockets {
+            crate::state::socket_role::release(&socket.id.to_string());
+        }
+        server.abort();
+        cleanup(&pool, "test_r5b_resume").await;
+    }
+
     // ── remove_student ───────────────────────────────────────────────────────
 
     /// A missing student id is Ok(0), never an Err — for both a scoped owner
@@ -176,7 +357,7 @@ mod tests {
     #[ignore]
     async fn test_remove_student_missing_id_is_ok_zero() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_rmstudent");
+        let (pool, opt, owner) = ready("test_cc_rmstudent").await;
 
         assert_eq!(
             remove_student(&opt, 9_999_999_999, Some(owner))
@@ -202,7 +383,7 @@ mod tests {
     #[ignore]
     async fn test_update_student_first_name_only_preserves_last_name() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_updstudent");
+        let (pool, opt, owner) = ready("test_cc_updstudent").await;
         let student_id = create_student(
             &opt,
             "test_cc_updstudent_First",
@@ -216,18 +397,19 @@ mod tests {
         .await
         .unwrap();
 
-        let rows = update_student(
+        let updated = update_student(
             &opt,
             student_id,
             None,
             Some("Newfirst"),
             None,
-            None,
+            BirthdatePatch::Keep,
             Some(owner),
         )
         .await
+        .unwrap()
         .unwrap();
-        assert_eq!(rows, 1);
+        assert_eq!(updated["firstName"], "Newfirst");
 
         let row: (String, Option<String>, Option<String>) = sqlx::query_as(
             "SELECT display_name, first_name, last_name FROM students WHERE id = $1",
@@ -254,13 +436,13 @@ mod tests {
         cleanup(&pool, "test_cc_updstudent").await;
     }
 
-    /// `birthdate = None` means "unchanged" (COALESCE keeps the stored value);
-    /// a non-owner update is a silent Ok(0) with no audit row inserted.
+    /// `BirthdatePatch::Keep` means "unchanged"; a non-owner update is a silent
+    /// Ok(None) with no audit row inserted.
     #[tokio::test]
     #[ignore]
     async fn test_update_student_birthdate_preserved_and_wrong_owner_noop() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_updbday");
+        let (pool, opt, owner) = ready("test_cc_updbday").await;
         let bday = chrono::NaiveDate::from_ymd_opt(2015, 6, 1).unwrap();
         let student_id = create_student(
             &opt,
@@ -281,7 +463,7 @@ mod tests {
             Some("Renamed"),
             None,
             None,
-            None,
+            BirthdatePatch::Keep,
             Some(owner),
         )
         .await
@@ -314,12 +496,12 @@ mod tests {
                 Some("Hijacked"),
                 None,
                 None,
-                None,
+                BirthdatePatch::Keep,
                 Some(wrong_owner)
             )
             .await
             .unwrap(),
-            0,
+            None,
             "non-owner update is a silent no-op"
         );
         let after_audit: i64 = sqlx::query_as::<_, (i64,)>(
@@ -348,7 +530,7 @@ mod tests {
     #[ignore]
     async fn test_move_student_to_class_idempotent_and_owner_checked() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_movestudent");
+        let (pool, opt, owner) = ready("test_cc_movestudent").await;
         let class_id = create_class(&opt, "test_cc_movestudent_class", owner)
             .await
             .unwrap();
@@ -398,7 +580,7 @@ mod tests {
     #[ignore]
     async fn test_remove_student_from_class_no_longer_orphan_deletes() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_rmfromclass");
+        let (pool, opt, owner) = ready("test_cc_rmfromclass").await;
         let class_id = create_class(&opt, "test_cc_rmfromclass_class", owner)
             .await
             .unwrap();
@@ -444,7 +626,7 @@ mod tests {
     #[ignore]
     async fn test_get_student_classes_scoped_silently_and_ordered() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_studclasses");
+        let (pool, opt, owner) = ready("test_cc_studclasses").await;
         let c1 = create_class(&opt, "test_cc_studclasses_c1", owner)
             .await
             .unwrap();
@@ -495,7 +677,7 @@ mod tests {
     #[ignore]
     async fn test_list_all_students_dedupes_multi_class_membership() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_listall");
+        let (pool, opt, owner) = ready("test_cc_listall").await;
         let c1 = create_class(&opt, "test_cc_listall_c1", owner)
             .await
             .unwrap();
@@ -536,7 +718,7 @@ mod tests {
     #[ignore]
     async fn test_can_manage_student_admin_owner_and_stranger() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_canmanage");
+        let (pool, opt, owner) = ready("test_cc_canmanage").await;
         let student_id = create_student(
             &opt,
             "test_cc_canmanage_s1",
@@ -569,7 +751,7 @@ mod tests {
     #[ignore]
     async fn test_create_student_partial_class_ownership_aborts_entirely() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_createstud_partial");
+        let (pool, opt, owner) = ready("test_cc_createstud_partial").await;
         let mine = create_class(&opt, "test_cc_createstud_partial_mine", owner)
             .await
             .unwrap();
@@ -616,7 +798,7 @@ mod tests {
     #[ignore]
     async fn test_create_student_empty_last_name_and_no_classes() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_createstud_empty");
+        let (pool, opt, owner) = ready("test_cc_createstud_empty").await;
         let student_id = create_student(
             &opt,
             "test_cc_createstud_empty_X",
@@ -664,7 +846,7 @@ mod tests {
     #[ignore]
     async fn test_get_class_pins_coalesces_null_and_owner_scoped() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_classpins");
+        let (pool, opt, owner) = ready("test_cc_classpins").await;
         let class_id = create_class(&opt, "test_cc_classpins_class", owner)
             .await
             .unwrap();
@@ -695,7 +877,7 @@ mod tests {
     #[ignore]
     async fn test_class_pin_get_set_permission_asymmetry() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_cc_pinasym");
+        let (pool, opt, owner) = ready("test_cc_pinasym").await;
         let student_id = create_student(
             &opt,
             "test_cc_pinasym_s1",
@@ -724,5 +906,97 @@ mod tests {
         );
 
         cleanup(&pool, "test_cc_pinasym").await;
+    }
+
+    /// Empty last name and BirthdatePatch::Clear remove the stored values.
+    /// get_students must return birthdate (string or null), which the old SELECT omitted.
+    #[tokio::test]
+    #[ignore]
+    async fn r5a_clear_last_name_and_birthdate_and_list_includes_birthdate() {
+        let _lock = lock_db_isolation().await;
+        let (pool, opt, owner) = ready("test_r5a_bday").await;
+        let class_id = create_class(&opt, "test_r5a_bday_class", owner)
+            .await
+            .unwrap();
+        let bday = chrono::NaiveDate::from_ymd_opt(2014, 3, 2).unwrap();
+        let student_id = create_student(
+            &opt,
+            "test_r5a_bday_s",
+            "Nachname",
+            &[class_id],
+            owner,
+            Some(owner),
+            Some(bday),
+            "1234",
+        )
+        .await
+        .unwrap();
+
+        let listed = get_students(&opt, class_id, Some(owner)).await;
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0]["birthdate"], "2014-03-02");
+
+        let updated = update_student(
+            &opt,
+            student_id,
+            Some("test_r5a_bday_s"),
+            Some("test_r5a_bday_s"),
+            Some(""),
+            BirthdatePatch::Clear,
+            Some(owner),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(updated["lastName"], serde_json::Value::Null);
+        assert_eq!(updated["birthdate"], serde_json::Value::Null);
+
+        let stored: (Option<String>, Option<chrono::NaiveDate>) =
+            sqlx::query_as("SELECT last_name, birthdate FROM students WHERE id = $1")
+                .bind(student_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(stored.0.is_none(), "empty last name clears the column");
+        assert!(stored.1.is_none(), "BirthdatePatch::Clear nulls birthdate");
+
+        let listed = get_students(&opt, class_id, Some(owner)).await;
+        assert!(
+            listed[0].get("birthdate").is_some(),
+            "birthdate key is always present"
+        );
+        assert!(listed[0]["birthdate"].is_null());
+
+        update_student(
+            &opt,
+            student_id,
+            None,
+            None,
+            None,
+            BirthdatePatch::Set(bday),
+            Some(owner),
+        )
+        .await
+        .unwrap();
+        update_student(
+            &opt,
+            student_id,
+            None,
+            None,
+            None,
+            BirthdatePatch::Keep,
+            Some(owner),
+        )
+        .await
+        .unwrap();
+        let kept: (Option<chrono::NaiveDate>,) =
+            sqlx::query_as("SELECT birthdate FROM students WHERE id = $1")
+                .bind(student_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(kept.0, Some(bday), "Keep leaves a date that was just set");
+
+        cleanup(&pool, "test_r5a_bday").await;
     }
 }

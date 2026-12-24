@@ -1,4 +1,5 @@
 use super::HandlerCtx;
+use razzoozle_engine::eval::AnswerInput;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::status::{GameStatus, WaitData};
@@ -33,8 +34,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
 
                 let answer_key_opt = data_obj
                     .and_then(|v| v.get("answerKey"))
-                    .and_then(|v| v.as_i64())
-                    .map(|v| v as i32);
+                    .and_then(|v| v.as_f64());
 
                 let answer_keys_opt = data_obj
                     .and_then(|v| v.get("answerKeys"))
@@ -134,11 +134,13 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 return;
                             }
 
-                            let result = game.engine.record_answer(
+                            let result = game.engine.record_answer_input(
                                 &client_id,
-                                answer_key_opt,
-                                answer_keys_opt,
-                                answer_text_opt,
+                                AnswerInput {
+                                    answer_key: answer_key_opt,
+                                    answer_keys: answer_keys_opt,
+                                    answer_text: answer_text_opt,
+                                },
                             );
 
                             // Touch activity on successful answer
