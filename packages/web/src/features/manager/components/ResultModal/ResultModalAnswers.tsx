@@ -2,10 +2,7 @@ import { isUnscoredQuestionType, MEDIA_TYPES } from "@razzoozle/common/constants
 import type { QuestionMedia } from "@razzoozle/common/types/game"
 import Markdown from "@razzoozle/web/components/Markdown"
 import Badge from "@razzoozle/web/components/manager/Badge"
-import {
-  answerColor,
-  answerLabel,
-} from "@razzoozle/web/features/game/utils/answers"
+import { answerLabel } from "@razzoozle/web/features/game/utils/answers"
 import {
   matchAnswer,
   normalizeText,
@@ -19,7 +16,6 @@ interface AnswerRow {
   label: string
   count: number
   isCorrect: boolean
-  color: string | null
   answerLabel: string | null
 }
 
@@ -29,14 +25,14 @@ const MediaPreview = ({ media }: { media?: QuestionMedia }) => {
       <img
         src={media.url}
         alt=""
-        className="h-16 w-auto rounded-lg object-contain md:h-full"
+        className="h-12 w-auto rounded-lg object-contain md:h-full"
       />
     )
   }
 
   if (media?.type === MEDIA_TYPES.VIDEO) {
     return (
-      <div className="flex h-16 w-24 items-center justify-center rounded-lg bg-[var(--surface-4)] md:h-38 md:w-full">
+      <div className="flex h-12 w-24 items-center justify-center rounded-lg bg-[var(--surface-4)] md:h-38 md:w-full">
         <Video className="size-6 text-[var(--ink-faint)] md:size-10" />
       </div>
     )
@@ -44,14 +40,16 @@ const MediaPreview = ({ media }: { media?: QuestionMedia }) => {
 
   if (media?.type === MEDIA_TYPES.AUDIO) {
     return (
-      <div className="flex h-16 w-24 items-center justify-center rounded-lg bg-[var(--surface-4)] md:h-38 md:w-full">
+      <div className="flex h-12 w-24 items-center justify-center rounded-lg bg-[var(--surface-4)] md:h-38 md:w-full">
         <Music className="size-6 text-[var(--ink-faint)] md:size-10" />
       </div>
     )
   }
 
+  // No media: the placeholder only fills the desktop side column; on small
+  // screens it would take the height the player table needs.
   return (
-    <div className="flex h-16 w-24 items-center justify-center rounded-lg bg-[var(--surface-4)] md:h-38 md:w-full">
+    <div className="hidden items-center justify-center rounded-lg bg-[var(--surface-4)] md:flex md:h-38 md:w-full">
       <ImageOff className="size-6 text-[var(--ink-faint)] md:size-10" />
     </div>
   )
@@ -61,7 +59,10 @@ const ResultModalAnswers = () => {
   const { questionResult, totalPlayers, answeredCount, maxAnswerCount } = useResultModal()
   const { t } = useTranslation()
 
-  const noAnswerCount = totalPlayers - answeredCount
+  // Clamped: a player who left the roster can still have an answer on record.
+  const noAnswerCount = Math.max(0, totalPlayers - answeredCount)
+  // Bars are relative to the longest row, which can be the "no answer" one.
+  const maxRowCount = Math.max(maxAnswerCount, noAnswerCount)
   const isUnscored = isUnscoredQuestionType(questionResult.type)
   const isSlider = questionResult.type === "slider"
   const isTypeAnswer = questionResult.type === "type-answer"
@@ -120,21 +121,19 @@ const ResultModalAnswers = () => {
         (pa) => pa.answerIds?.includes(ai) ?? pa.answerId === ai,
       ).length,
       isCorrect: (questionResult.solutions ?? []).includes(ai),
-      color: answerColor(ai),
       answerLabel: answerLabel(ai),
     })),
     {
       label: t("manager:result.noAnswer"),
       count: noAnswerCount,
       isCorrect: false,
-      color: null,
       answerLabel: null,
     },
   ]
 
   return (
     <div className="flex flex-col border-b border-[var(--line)] md:flex-row">
-      <div className="flex shrink-0 flex-row items-center gap-4 border-b border-[var(--line)] bg-[var(--surface-2)] p-4 md:w-66 md:flex-col md:justify-center md:border-r md:border-b-0">
+      <div className="flex shrink-0 flex-row items-center gap-4 border-b border-[var(--line)] bg-[var(--surface-2)] px-4 py-2 md:w-66 md:flex-col md:justify-center md:border-r md:border-b-0 md:py-4">
         <MediaPreview media={questionResult.media} />
         <div className="flex items-center gap-1.5 text-xs text-[var(--ink-subtle)]">
           <Clock className="size-3.5" />
@@ -171,9 +170,9 @@ const ResultModalAnswers = () => {
                 className="flex items-center gap-3 rounded-lg border border-[var(--line)] px-3 py-2"
               >
                 {isMatch ? (
-                  <Check className="size-4 shrink-0 text-[var(--state-correct)]" />
+                  <Check className="size-4 shrink-0 text-status-online-text" />
                 ) : (
-                  <X className="size-4 shrink-0 text-[var(--state-wrong)]" />
+                  <X className="size-4 shrink-0 text-status-offline-text" />
                 )}
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--ink)]">
                   {display}
@@ -213,24 +212,18 @@ const ResultModalAnswers = () => {
           </div>
         ) : (
           rows.map((row, i) => {
-            const proportion = maxAnswerCount > 0 ? row.count / maxAnswerCount : 0
-            const barFillPercent = Math.round(proportion * 100)
+            const barFillPercent = Math.round((row.count / maxRowCount) * 100)
             const barColor = row.isCorrect
-              ? "bg-[var(--state-correct-soft)]"
-              : row.color
-                ? `${row.color} opacity-60`
-                : "bg-[var(--ink-faint)] opacity-20"
+              ? "bg-status-online-text"
+              : row.answerLabel
+                ? "bg-[var(--ink-subtle)]"
+                : "bg-[var(--ink-faint)]"
 
             return (
               <div key={i} className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-3">
-                  {row.color && row.answerLabel ? (
-                    <div
-                      className={clsx(
-                        "flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-bold text-white"  /* token-ok: answer-badge-white-on-color */,
-                        row.color,
-                      )}
-                    >
+                  {row.answerLabel ? (
+                    <div className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-4)] text-xs font-bold text-[var(--ink)]">
                       {row.answerLabel}
                     </div>
                   ) : (
@@ -241,7 +234,7 @@ const ResultModalAnswers = () => {
 
                   <span
                     className={clsx("min-w-0 flex-1 truncate text-sm font-medium", {
-                      "text-[var(--ink-faint)]": !row.color,
+                      "text-[var(--ink-faint)]": !row.answerLabel,
                     })}
                   >
                     <Markdown>{row.label}</Markdown>
@@ -250,14 +243,9 @@ const ResultModalAnswers = () => {
                   {!isUnscored && (
                     <div className="shrink-0">
                       {row.isCorrect ? (
-                        <Check className="size-5 text-[var(--state-correct)]" />
+                        <Check className="size-5 text-status-online-text" />
                       ) : (
-                        <X
-                          className={clsx(
-                            "size-5",
-                            row.color ? "text-[var(--state-wrong)]" : "text-[var(--state-wrong)]",
-                          )}
-                        />
+                        <X className="size-5 text-status-offline-text" />
                       )}
                     </div>
                   )}
