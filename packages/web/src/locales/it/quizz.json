@@ -169,7 +169,7 @@
       "Präposition": "Preposizione",
       "Konjunktion": "Congiunzione"
     },
-    "selectLabel": "Selezionare parte del discorso",
+    "selectLabel": "Seleziona parte del discorso",
     "tapHint": "Tocca ogni parola per selezionare la sua parte del discorso",
     "disableTokenLabel": "Disabilita parola",
     "enableTokenLabel": "Abilita parola",
@@ -197,14 +197,14 @@
     "useSaved": "Usa la versione salvata"
   },
   "sequencing": {
-    "itemsLabel": "Elementi da ordinare",
+    "itemsLabel": "Elementi nell’ordine corretto",
     "newItemPlaceholder": "Digita un nuovo elemento...",
     "itemPlaceholder": "Testo dell'elemento",
     "addItem": "Aggiungi elemento",
     "moveUp": "Sposta su",
     "moveDown": "Sposta giù",
     "removeItem": "Rimuovi elemento",
-    "preview": "I giocatori ordineranno questi elementi",
+    "preview": "I giocatori vedono questi elementi mescolati",
     "minItemsRequired": "Sono richiesti almeno 2 elementi"
   },
   "fillBlank": {

@@ -50,7 +50,7 @@
   "quizzUpdated": "Quiz erfolgreich aktualisiert",
   "reorderSlideLabel": "Folie {{index}} verschieben",
   "slideLabel": "Folie {{index}}",
-  "subjectInputLabel": "Quizz-Titel",
+  "subjectInputLabel": "Quiz-Titel",
   "titleQuizzPlaceholder": "Quiz-Titel...",
   "type": {
     "choice": "Auswahl",
@@ -158,7 +158,7 @@
     "sentencePlaceholder": "Gib den Satz für die Wortart-Bestimmung ein...",
     "tokenizeButton": "In Wörter zerlegen",
     "tokensLabel": "Wörter und Wortarten",
-    "noTokensHint": "Klicke auf „In Wörter zerlegen“, um die Wörter zu erzeugen.",
+    "noTokensHint": "Klicke auf «In Wörter zerlegen», um die Wörter zu erzeugen.",
     "pos": {
       "Nomen": "Nomen",
       "Verb": "Verb",
@@ -169,7 +169,7 @@
       "Präposition": "Präposition",
       "Konjunktion": "Konjunktion"
     },
-    "selectLabel": "Part-of-Speech wählen",
+    "selectLabel": "Wortart wählen",
     "tapHint": "Tippe jedes Wort, um seine Wortart zu wählen",
     "disableTokenLabel": "Wort deaktivieren",
     "enableTokenLabel": "Wort aktivieren",
@@ -197,14 +197,14 @@
     "useSaved": "Gespeicherten Stand verwenden"
   },
   "sequencing": {
-    "itemsLabel": "Elemente zum Sortieren",
+    "itemsLabel": "Elemente in der richtigen Reihenfolge",
     "newItemPlaceholder": "Neues Element eingeben…",
     "itemPlaceholder": "Element-Text",
     "addItem": "Element hinzufügen",
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
     "removeItem": "Element entfernen",
-    "preview": "Spieler ordnen diese Elemente",
+    "preview": "Spieler sehen diese Elemente gemischt",
     "minItemsRequired": "Mindestens 2 Elemente erforderlich"
   },
   "fillBlank": {
