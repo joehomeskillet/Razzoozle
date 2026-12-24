@@ -219,7 +219,14 @@
     "overwrite": "Sovrascrivi comunque",
     "testDirty": "La prova apre la versione salvata. Salva prima per provare le modifiche.",
     "templateDirty": "Il modello usa la versione salvata. Salva prima per includere le tue modifiche.",
-    "useSaved": "Usa la versione salvata"
+    "useSaved": "Usa la versione salvata",
+    "saveReconciling": "Connessione interrotta. Lo stato salvato verrà verificato dopo la riconnessione.",
+    "sessionExpired": "La tua sessione è scaduta. La bozza resta salvata su questo dispositivo. Accedi di nuovo.",
+    "deletedTitle": "Questo quiz è stato eliminato",
+    "deletedDescription": "Puoi salvare la tua versione come nuovo quiz.",
+    "saveAsNew": "Salva come nuovo quiz",
+    "openDraftAsNew": "Apri la bozza come nuovo quiz",
+    "startBlank": "Inizia da zero"
   },
   "sequencing": {
     "itemsLabel": "Elementi nell’ordine corretto",

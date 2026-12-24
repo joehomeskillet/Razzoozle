@@ -219,7 +219,14 @@
     "overwrite": "Remplacer quand même",
     "testDirty": "L’essai ouvre la version enregistrée. Enregistrez d’abord pour tester vos modifications.",
     "templateDirty": "Le modèle utilise la version enregistrée. Enregistrez d’abord pour inclure vos modifications.",
-    "useSaved": "Utiliser la version enregistrée"
+    "useSaved": "Utiliser la version enregistrée",
+    "saveReconciling": "Connexion interrompue. L’état enregistré sera vérifié après la reconnexion.",
+    "sessionExpired": "Votre session a expiré. Votre brouillon reste enregistré sur cet appareil. Reconnectez-vous.",
+    "deletedTitle": "Ce quiz a été supprimé",
+    "deletedDescription": "Vous pouvez enregistrer votre version comme nouveau quiz.",
+    "saveAsNew": "Enregistrer comme nouveau quiz",
+    "openDraftAsNew": "Ouvrir le brouillon comme nouveau quiz",
+    "startBlank": "Commencer à vide"
   },
   "sequencing": {
     "itemsLabel": "Éléments dans le bon ordre",

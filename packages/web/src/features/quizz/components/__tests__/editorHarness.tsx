@@ -148,6 +148,11 @@ export const setupDom = () => {
 
       return append(child)
     }
+    // React reads the options of a select while it mounts.
+    if (tag === "select") {
+      Object.defineProperty(el, "options", { get: () => el.children })
+    }
+
     // Only the [role="..."] part of a selector is needed.
     el.closest = (selector: string) => {
       const role = /\[role="(.+?)"\]/.exec(selector)?.[1]
