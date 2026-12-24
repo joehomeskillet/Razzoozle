@@ -102,6 +102,8 @@
     ]
   },
   "quizz": {
+    "conflict": "此测验已被修改。请重新加载后再继续。",
+    "invalidPayload": "测验数据无效。",
     "answerEmpty": "答案不能为空",
     "failedToDelete": "删除测验失败",
     "failedToSave": "测验不完整，请确保所有题目都有标题且至少有一个正确答案",

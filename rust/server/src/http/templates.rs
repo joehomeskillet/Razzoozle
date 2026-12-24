@@ -5,13 +5,13 @@ use axum::{
     http::{HeaderMap, StatusCode},
     Json,
 };
-use razzoozle_protocol::quizz::Quizz;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
 
-use super::{get_config_path, AppState};
+use super::{AppState, RATE_LIMITER};
+use crate::db;
 use crate::state::safe_asset_id;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -71,6 +71,7 @@ fn templates_dir() -> PathBuf {
     for c in [
         PathBuf::from("config/templates"),
         PathBuf::from("../config/templates"),
+        PathBuf::from("../../config/templates"),
     ] {
         if c.is_dir() {
             return c;
@@ -84,23 +85,27 @@ fn load_template_file(path: &std::path::Path) -> Option<Value> {
     serde_json::from_str(&raw).ok()
 }
 
-/// Slugify a name: lowercase, replace non-alphanumeric with `-`, trim to 50 chars (UTF-8 safe).
+/// Generate a safe template filename stem.
 fn slugify_id(name: &str) -> String {
-    name.to_lowercase()
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect::<String>()
-        .chars()
-        .take(50)
-        .collect::<String>()
-        .trim_matches('-')
-        .to_string()
+    let slug = db::quiz_slug(name, 50);
+    if safe_asset_id(&slug).is_ok() {
+        slug
+    } else {
+        format!("quiz-{slug}")
+    }
+}
+
+/// Find next available template ID by checking for collisions on disk.
+fn next_template_id(dir: &std::path::Path, base: &str) -> String {
+    let mut attempt = base.to_string();
+    let mut counter = 1;
+
+    while dir.join(format!("{}.json", attempt)).exists() {
+        attempt = format!("{}-{}", base, counter);
+        counter += 1;
+    }
+
+    attempt
 }
 
 pub async fn handle_list_templates() -> Result<Json<Vec<TemplateMeta>>, (StatusCode, String)> {
@@ -253,6 +258,23 @@ fn validate_template_questions(questions: &mut [Value]) -> Result<(), (StatusCod
     Ok(())
 }
 
+/// Validated, normalized questions of a stored template, ready to persist as a quiz.
+fn quiz_questions_from_template(template: &Value) -> Result<Value, (StatusCode, String)> {
+    let mut questions = template
+        .get("questions")
+        .and_then(|q| q.as_array())
+        .cloned()
+        .unwrap_or_default();
+    if questions.is_empty() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "errors:quizz.noQuestions".to_string(),
+        ));
+    }
+    validate_template_questions(&mut questions)?;
+    Ok(Value::Array(questions))
+}
+
 fn create_template_in_dir(
     dir: &std::path::Path,
     mut body: TemplateWriteBody,
@@ -260,20 +282,14 @@ fn create_template_in_dir(
     validate_template_questions(&mut body.questions)?;
 
     // Generate ID from name
-    let base_id = slugify_id(&body.name);
-    if base_id.is_empty() {
+    if body.name.trim().is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
-            "Template name cannot be empty or contain only special characters".to_string(),
+            "errors:quizz.subjectEmpty".to_string(),
         ));
     }
-    let mut attempt = base_id.clone();
-    let mut counter = 1;
-    while dir.join(format!("{}.json", attempt)).exists() {
-        attempt = format!("{}-{}", base_id, counter);
-        counter += 1;
-    }
-    let id = attempt;
+    let base_id = slugify_id(&body.name);
+    let id = next_template_id(dir, &base_id);
 
     // Build template object
     let template = serde_json::json!({
@@ -439,73 +455,52 @@ pub struct CreateFromTemplateBody {
 }
 
 pub async fn handle_create_from_template(
+    headers: HeaderMap,
     State(state): State<AppState>,
     Json(body): Json<CreateFromTemplateBody>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let tpl_dir = templates_dir();
-    let cfg_dir = PathBuf::from(get_config_path());
-    create_quiz_from_template_in_dirs(&tpl_dir, &cfg_dir, &state.registry, body).await
-}
-
-async fn create_quiz_from_template_in_dirs(
-    tpl_dir: &std::path::Path,
-    cfg_dir: &std::path::Path,
-    registry: &tokio::sync::RwLock<crate::state::GameRegistry>,
-    body: CreateFromTemplateBody,
-) -> Result<Json<Value>, (StatusCode, String)> {
+    let user = crate::auth::ensure_manager_user(&headers, &state.db_pool)
+        .await
+        .ok_or_else(|| (StatusCode::UNAUTHORIZED, String::new()))?;
+    if !RATE_LIMITER.check_game_create_rate(&format!("template-create:{}", user.user_id)) {
+        return Err((StatusCode::TOO_MANY_REQUESTS, String::new()));
+    }
     safe_asset_id(&body.template_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    let path = tpl_dir.join(format!("{}.json", body.template_id));
+    let path = templates_dir().join(format!("{}.json", body.template_id));
     let tpl = load_template_file(&path)
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Template not found".to_string()))?;
-    let mut questions = tpl
-        .get("questions")
-        .cloned()
-        .unwrap_or_else(|| Value::Array(vec![]));
-    crate::socket::validation::validate_questions(&mut questions)
-        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    let questions = quiz_questions_from_template(&tpl).inspect_err(|(_, key)| {
+        tracing::warn!(template_id = body.template_id, %key, "Invalid quiz template questions");
+    })?;
     let name = tpl
         .get("name")
         .and_then(|x| x.as_str())
         .unwrap_or("Template");
     let subject = body.subject.unwrap_or_else(|| format!("(Vorlage: {name})"));
-    let millis = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
-    let new_id = format!("tpl-{}-{:x}", body.template_id, millis);
+    let new_id = format!(
+        "tpl-{}-{}",
+        slugify_id(&body.template_id),
+        uuid::Uuid::new_v4().simple()
+    );
 
-    let quiz = Quizz {
-        subject: subject.clone(),
-        questions: serde_json::from_value(questions.clone()).map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Failed to build quiz from template: {e}"),
-            )
-        })?,
-        archived: Some(false),
-        theme_id: None,
-    };
-    let serialized = serde_json::to_string_pretty(&quiz).map_err(|e| {
+    db::create_quiz(
+        &state.db_pool,
+        &new_id,
+        &subject,
+        questions.clone(),
+        None,
+        Some(user.user_id),
+    )
+    .await
+    .map_err(|e| {
+        tracing::warn!(quiz_id = new_id, %e, "Failed to save quiz from template");
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to serialize quiz: {e}"),
-        )
-    })?;
-    let quiz_dir = cfg_dir.join("quizz");
-    fs::create_dir_all(&quiz_dir).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to create quiz directory: {e}"),
-        )
-    })?;
-    fs::write(quiz_dir.join(format!("{new_id}.json")), serialized).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to write quiz: {e}"),
+            "errors:quizz.failedToSave".to_string(),
         )
     })?;
 
-    registry.write().await.quizzes.insert(new_id.clone(), quiz);
+    db::refresh_quiz(&state.db_pool, &state.registry, &new_id).await;
 
     Ok(Json(serde_json::json!({
         "id": new_id,
@@ -519,8 +514,9 @@ async fn create_quiz_from_template_in_dirs(
 mod tests {
     use super::super::AppState;
     use super::{
-        handle_create_template, handle_delete_template, handle_update_template, load_template_file,
-        slugify_id, templates_dir, TemplateCreateBody, TemplateWriteBody,
+        handle_create_from_template, handle_create_template, handle_delete_template,
+        handle_update_template, load_template_file, slugify_id, templates_dir,
+        CreateFromTemplateBody, TemplateCreateBody, TemplateWriteBody,
     };
     use crate::state::{safe_asset_id, GameRegistry};
     use axum::extract::State;
@@ -631,6 +627,20 @@ mod tests {
         assert_eq!(result, "upper-case-name", "Should lowercase all caps");
     }
 
+    #[test]
+    fn test_slugify_id_transliterates_or_uses_ascii_fallback() {
+        for (title, expected) in [
+            ("Übung Brüche", "uebung-brueche"),
+            ("Élève", "eleve"),
+            ("地理", "quiz"),
+            ("U\u{308}bung", "uebung"),
+        ] {
+            let slug = slugify_id(title);
+            assert_eq!(slug, expected);
+            safe_asset_id(&slug).unwrap();
+        }
+    }
+
     // ── Test: slugify_id replaces non-alphanumeric with dash ─────────────────
     #[test]
     fn test_slugify_id_special_chars() {
@@ -721,14 +731,88 @@ mod tests {
         // Test ignored due to tempfile dependency
     }
 
-    // ── Test: empty name rejected ─────────────────────────────────────────────
+    // ── Test: empty slug uses a safe fallback ───────────────────────────────────
     #[test]
-    fn test_empty_template_name_rejected() {
-        let result = slugify_id("@#$%");
-        assert!(
-            result.is_empty() || result.trim_matches('-').is_empty(),
-            "Special-chars-only name should slugify to empty or dashes"
-        );
+    fn test_empty_template_slug_falls_back_to_quiz() {
+        assert_eq!(slugify_id("@#$%"), "quiz");
+    }
+
+    #[tokio::test]
+    async fn r1_create_from_template_requires_a_session() {
+        let result = handle_create_from_template(
+            empty_headers(),
+            State(make_test_app_state().await),
+            axum::Json(CreateFromTemplateBody {
+                template_id: "tpl-boolean-mathematik".to_string(),
+                subject: None,
+            }),
+        )
+        .await;
+        assert_eq!(result.unwrap_err().0, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires R1 disposable PostgreSQL"]
+    async fn r1_template_route_persists_for_authenticated_owner() {
+        use crate::db::{self, users};
+
+        let pool = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+        let user_id = users::create_user(
+            &pool,
+            &format!("r1-{}", uuid::Uuid::new_v4()),
+            "test-only",
+            "user",
+        )
+        .await
+        .unwrap();
+        let session = users::mint_session(&pool, user_id, 1).await.unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert("x-manager-token", session.parse().unwrap());
+        let mut state = make_test_app_state().await;
+        state.db_pool = Some(pool.clone());
+
+        for _ in 0..10 {
+            let axum::Json(created) = handle_create_from_template(
+                headers.clone(),
+                State(state.clone()),
+                axum::Json(CreateFromTemplateBody {
+                    template_id: "tpl-boolean-mathematik".into(),
+                    subject: Some("Élève 地理".into()),
+                }),
+            )
+            .await
+            .unwrap();
+            let id = created["id"].as_str().unwrap();
+            safe_asset_id(id).unwrap();
+            let (quiz, _) = db::get_quiz(&state.db_pool, id, Some(user_id))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(quiz.subject, "Élève 地理");
+            assert!(!quiz.questions.is_empty());
+            assert_eq!(state.registry.read().await.get_quiz_by_id(id), Some(quiz));
+            db::delete_quiz(&state.db_pool, id, Some(user_id))
+                .await
+                .unwrap();
+        }
+
+        let limited = handle_create_from_template(
+            headers,
+            State(state),
+            axum::Json(CreateFromTemplateBody {
+                template_id: "tpl-boolean-mathematik".into(),
+                subject: None,
+            }),
+        )
+        .await;
+        assert_eq!(limited.unwrap_err().0, StatusCode::TOO_MANY_REQUESTS);
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 
     // ── Test: handle_create_template forbids non-admin (403) ─────────────────
@@ -807,153 +891,50 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn test_create_from_template_rejects_invalid_slider_step() {
-        let state = make_test_app_state().await;
-        let uniq = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let base_dir = std::env::temp_dir().join(format!("rzz-tpl-test-{uniq}"));
-        let tpl_dir = base_dir.join("templates");
-        let cfg_dir = base_dir.join("config");
-        std::fs::create_dir_all(&tpl_dir).unwrap();
-
-        let bad_tpl = serde_json::json!({
-            "id": "tpl-bad-slider",
-            "name": "Bad Slider",
-            "category": "math",
-            "questions": [{
-                "question": "Guess?",
-                "type": "slider",
-                "min": 0,
-                "max": 10,
-                "correct": 5,
-                "step": 0,
-                "cooldown": 5,
-                "time": 20
-            }]
-        });
-        std::fs::write(
-            tpl_dir.join("tpl-bad-slider.json"),
-            serde_json::to_string(&bad_tpl).unwrap(),
-        )
-        .unwrap();
-
-        let err = super::create_quiz_from_template_in_dirs(
-            &tpl_dir,
-            &cfg_dir,
-            &state.registry,
-            super::CreateFromTemplateBody {
-                template_id: "tpl-bad-slider".to_string(),
-                subject: Some("Should Fail".to_string()),
-            },
-        )
-        .await
-        .unwrap_err();
-
-        let _ = std::fs::remove_dir_all(&base_dir);
-        assert_eq!(err.0, StatusCode::BAD_REQUEST);
-        assert_eq!(err.1, "errors:quizz.sliderStepPositive");
-    }
-
-    #[tokio::test]
-    async fn test_create_from_template_validates_and_normalizes_solutions() {
-        let state = make_test_app_state().await;
-        let uniq = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let base_dir = std::env::temp_dir().join(format!("rzz-tpl-ok-{uniq}"));
-        let tpl_dir = base_dir.join("templates");
-        let cfg_dir = base_dir.join("config");
-        std::fs::create_dir_all(&tpl_dir).unwrap();
-
-        let ok_tpl = serde_json::json!({
-            "id": "tpl-scalar-sol",
-            "name": "Scalar Solution",
-            "category": "math",
-            "questions": [{
-                "question": "2+2?",
-                "type": "choice",
-                "answers": ["3", "4"],
-                "solutions": 1,
-                "cooldown": 5,
-                "time": 20
-            }]
-        });
-        std::fs::write(
-            tpl_dir.join("tpl-scalar-sol.json"),
-            serde_json::to_string(&ok_tpl).unwrap(),
-        )
-        .unwrap();
-
-        let res = super::create_quiz_from_template_in_dirs(
-            &tpl_dir,
-            &cfg_dir,
-            &state.registry,
-            super::CreateFromTemplateBody {
-                template_id: "tpl-scalar-sol".to_string(),
-                subject: Some("Scalar Normalized".to_string()),
-            },
-        )
-        .await
-        .expect("valid template should succeed");
-
-        let new_id = res.0["id"].as_str().unwrap().to_string();
-        let saved_questions = res.0["questions"].as_array().unwrap();
-        assert_eq!(saved_questions[0]["solutions"], serde_json::json!([1]));
-        assert!(state.registry.read().await.quizzes.contains_key(&new_id));
-        let _ = std::fs::remove_dir_all(&base_dir);
-    }
-
-    #[tokio::test]
-    async fn test_all_bundled_templates_create_quiz_succeeds() {
-        let tpl_dir =
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/templates");
-        let entries: Vec<_> = std::fs::read_dir(&tpl_dir)
-            .expect("templates_dir should exist")
-            .flatten()
-            .filter(|e| e.path().extension().and_then(|x| x.to_str()) == Some("json"))
-            .collect();
-        assert!(
-            entries.len() >= 8,
-            "expected at least 8 bundled templates, found {}",
-            entries.len()
-        );
-
-        let state = make_test_app_state().await;
-        let uniq = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let cfg_dir = std::env::temp_dir().join(format!("rzz-tpl-all-{uniq}"));
-
-        for entry in entries {
-            let tpl_id = entry
-                .path()
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap()
-                .to_string();
-            let res = super::create_quiz_from_template_in_dirs(
-                &tpl_dir,
-                &cfg_dir,
-                &state.registry,
-                super::CreateFromTemplateBody {
-                    template_id: tpl_id.clone(),
-                    subject: None,
-                },
+    #[test]
+    fn test_quiz_from_template_validates_and_normalizes_questions() {
+        let slider = |step: i32| {
+            serde_json::json!({ "questions": [{
+                "question": "Guess?", "type": "slider", "min": 0, "max": 10,
+                "correct": 5, "step": step, "cooldown": 5.0, "time": 20
+            }]})
+        };
+        assert_eq!(
+            super::quiz_questions_from_template(&slider(0)).unwrap_err(),
+            (
+                StatusCode::BAD_REQUEST,
+                "errors:quizz.sliderStepPositive".to_string()
             )
-            .await;
-            assert!(
-                res.is_ok(),
-                "bundled template '{}' failed create-from: {:?}",
-                tpl_id,
-                res.err()
-            );
+        );
+        assert_eq!(
+            super::quiz_questions_from_template(&slider(1)).unwrap()[0]["cooldown"].as_i64(),
+            Some(5)
+        );
+        assert_eq!(
+            super::quiz_questions_from_template(&serde_json::json!({}))
+                .unwrap_err()
+                .1,
+            "errors:quizz.noQuestions"
+        );
+    }
+
+    #[test]
+    fn test_all_bundled_templates_can_become_quizzes() {
+        let dir =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/templates");
+        let mut checked = 0;
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("json") {
+                continue;
+            }
+            let template = load_template_file(&path).unwrap();
+            if let Err(error) = super::quiz_questions_from_template(&template) {
+                panic!("{}: {error:?}", path.display());
+            }
+            checked += 1;
         }
-        let _ = std::fs::remove_dir_all(&cfg_dir);
+        assert!(checked >= 8, "found only {checked} bundled templates");
     }
 
     #[test]

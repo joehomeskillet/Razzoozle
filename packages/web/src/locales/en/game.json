@@ -301,6 +301,11 @@
     "assignment": "Assignment"
   },
   "correctAnswer": "Correct!",
+  "leave": {
+    "title": "Really leave the game?",
+    "description": "You will leave the current round. In the lobby this removes you from the list.",
+    "confirm": "Leave"
+  },
   "classJoin": {
     "heading": "Choose your name",
     "subheading": "Find yourself on the class list",

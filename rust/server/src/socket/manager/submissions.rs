@@ -256,55 +256,28 @@ fn register_approve_submission(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 // Validate before append (Node updateQuizz runs quizzValidator)
-                if let Err(key) =
-                    validation::validate_and_normalize_question(&mut question_to_append)
-                {
+                db::normalize_question(&mut question_to_append);
+                if let Err(key) = validation::validate_question(&question_to_append) {
                     socket.emit(constants::manager::SUBMISSION_ERROR, key).ok();
                     return;
                 }
 
-                // Append question to quiz (owner-scoped)
-                match db::append_question_to_quiz(&ctx.db_pool, &quiz_id, &question_to_append, me)
-                    .await
+                // Approve and append atomically, scoped to the owner of both rows.
+                match db::append_question_to_quiz(
+                    &ctx.db_pool,
+                    &quiz_id,
+                    &id,
+                    &question_to_append,
+                    me,
+                )
+                .await
                 {
-                    Ok(n) if n > 0 => {
-                        // Update submission status to "approved" (owner-scoped)
-                        let patch = serde_json::json!({ "status": "approved" });
-                        match db::update_submission(&ctx.db_pool, &id, &patch, me).await {
-                            Ok(n) if n > 0 => {
-                                // Reload quiz registry and emit config
-                                {
-                                    let quizzes = db::get_quizzes(&ctx.db_pool, None).await;
-                                    let mut registry = ctx.registry.write().await;
-                                    registry.reload_quizzes(quizzes);
-                                }
-
-                                config_helper::build_and_emit_config(&socket, &ctx).await;
-                            }
-                            Ok(_) => {
-                                socket
-                                    .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                                    .ok();
-                            }
-                            Err(e) => {
-                                socket.emit(constants::manager::SUBMISSION_ERROR, &e).ok();
-                            }
-                        }
-                    }
-                    Ok(_) => {
-                        // Not found or not owned quiz
-                        socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                            .ok();
+                    Ok(()) => {
+                        db::refresh_quiz(&ctx.db_pool, &ctx.registry, &quiz_id).await;
+                        config_helper::build_and_emit_config(&socket, &ctx).await;
                     }
                     Err(e) => {
-                        // Node maps missing quiz to errors:submission.quizzNotFound
-                        let msg = if e.contains("not found") || e.contains("notFound") {
-                            "errors:submission.quizzNotFound".to_string()
-                        } else {
-                            e
-                        };
-                        socket.emit(constants::manager::SUBMISSION_ERROR, &msg).ok();
+                        socket.emit(constants::manager::SUBMISSION_ERROR, &e).ok();
                     }
                 }
             });

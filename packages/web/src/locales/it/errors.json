@@ -97,6 +97,8 @@
     ]
   },
   "quizz": {
+    "conflict": "Il quiz è stato modificato. Ricaricalo prima di continuare.",
+    "invalidPayload": "I dati del quiz non sono validi.",
     "answerEmpty": "Una risposta non può essere vuota",
     "failedToDelete": "Impossibile eliminare il quiz",
     "failedToSave": "Il quiz è incompleto, assicurati che tutte le domande abbiano un titolo e almeno una risposta corretta",

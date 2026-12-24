@@ -865,6 +865,8 @@
     "deleted": "Class deleted",
     "none": "No classes created yet",
     "pleaseCreate": "Please create a class first",
+    "noResults": "No matching classes",
+    "resetFilters": "Reset filters",
     "search": "Search class",
     "searchPlaceholder": "Search classes or students …",
     "classNamePlaceholder": "Class name",

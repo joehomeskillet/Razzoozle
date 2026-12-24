@@ -96,7 +96,6 @@ describe("FlowerPuppetAnimationController", () => {
       
       controller.setStage(6)
       controller.update(0)
-      const pointsAtNewStage = controller.getPoints()
       
       controller.update(100)
       const pointsAt400 = controller.getPoints()
@@ -168,7 +167,6 @@ describe("FlowerPuppetAnimationController", () => {
         reducedMotion: true,
       })
       controller.update(500)
-      const beforeDestroy = controller.getPoints()
       
       controller.destroy()
       const afterDestroy = controller.getPoints()

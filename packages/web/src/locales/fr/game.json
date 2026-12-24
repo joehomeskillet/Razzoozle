@@ -301,6 +301,11 @@
     "assignment": "Devoir"
   },
   "correctAnswer": "Correct !",
+  "leave": {
+    "title": "Vraiment quitter la partie ?",
+    "description": "Tu vas quitter la manche en cours. Dans le salon, tu seras retiré de la liste.",
+    "confirm": "Quitter"
+  },
   "classJoin": {
     "heading": "Choisis ton nom",
     "subheading": "Trouve-toi dans la liste de la classe",

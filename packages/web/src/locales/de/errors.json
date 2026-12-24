@@ -102,6 +102,8 @@
     ]
   },
   "quizz": {
+    "conflict": "Dieses Quiz wurde inzwischen geändert. Lade es neu, bevor du weiterarbeitest.",
+    "invalidPayload": "Die Quizdaten sind ungültig.",
     "answerEmpty": "Eine Antwort darf nicht leer sein",
     "failedToDelete": "Quiz konnte nicht gelöscht werden",
     "failedToSave": "Quiz ist unvollständig, stelle sicher, dass alle Fragen einen Titel und mindestens eine richtige Antwort haben",

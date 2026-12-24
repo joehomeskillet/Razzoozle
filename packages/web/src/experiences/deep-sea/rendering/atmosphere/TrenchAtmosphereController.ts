@@ -20,7 +20,6 @@ import { Container } from "pixi.js"
 
 import {
   createNoopAtmosphere,
-  type AtmosphereController,
   type ExperienceAtmosphere,
 } from "../../../_core/atmosphere"
 import type { DeepSeaPalette } from "../deepSeaPalette"
@@ -28,8 +27,6 @@ import type { TrenchRenderQuality } from "./trench-atmosphere.constants"
 import {
   DEFAULT_ATMOSPHERE_SEED,
   DELTA_CLAMP_MS,
-  TRENCH_LOGICAL_HEIGHT,
-  TRENCH_LOGICAL_WIDTH,
 } from "./trench-atmosphere.constants"
 import { createBubbleController } from "./TrenchBubbleController"
 import { createPlanktonController } from "./TrenchPlanktonController"

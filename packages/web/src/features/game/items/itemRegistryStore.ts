@@ -29,7 +29,7 @@ import {
   type ConsumeResult,
   type GrantResult,
 } from "@razzoozle/web/experiences/shared/items/ItemRegistry"
-import type { InventoryMap } from "@razzoozle/web/experiences/shared/items/itemTypes"
+import { inventoryKey, type InventoryMap } from "@razzoozle/web/experiences/shared/items/itemTypes"
 
 interface ItemRegistryStore {
   /** Source of truth for every per-(gameId, playerId) row. */
@@ -139,9 +139,8 @@ export const useItemRegistryStore = create<ItemRegistryStore>((set, get) => ({
   },
 
   setCount: (gameId, playerId, itemId, count) => {
-    const current = get().inventories
-    const inventories = new Map(current)
-    const key = `${gameId}:${playerId}`
+    const inventories = new Map(ensureInventory(get().inventories, gameId, playerId))
+    const key = inventoryKey(gameId, playerId)
     const inventory = inventories.get(key)
     if (inventory) {
       const next = { ...inventory, [itemId]: Math.max(0, count) }

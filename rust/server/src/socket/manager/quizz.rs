@@ -1,7 +1,7 @@
 //! QUIZZ handlers — load, save, delete, duplicate, and archive quiz operations
 //!
-//! quizz:get — read one quiz for the manager editor (auth-gated)
-//! quizz:save — create/update a quiz (auth-gated, upserts to DB, reloads registry)
+//! quizz:get — read one quiz for the manager editor (owner or admin)
+//! quizz:save — create a quiz and refresh its registry entry
 //! quizz:delete — remove a quiz from DB (auth-gated)
 //! quizz:duplicate — copy quiz with new id + "(Kopie)" suffix
 //! quizz:setArchived — toggle archived flag
@@ -15,30 +15,9 @@ use razzoozle_protocol::constants;
 use socketioxide::extract::{Data, SocketRef};
 use uuid::Uuid;
 
-/// Normalize a string to a safe ID slug: lowercase, replace spaces with hyphens,
-/// remove non-alphanumeric except hyphens, and append a random 8-character suffix.
-/// Matches Node's normalizeFilename behavior (packages/socket/src/utils/game.ts:43-56).
+/// Normalize a title to a safe ID slug and append a random 8-character suffix.
 fn normalize_filename(s: &str) -> String {
-    let slug = s
-        .to_lowercase()
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() {
-                c
-            } else if c == ' ' {
-                '-'
-            } else {
-                '-'
-            }
-        })
-        .collect::<String>()
-        .split('-')
-        .filter(|seg| !seg.is_empty())
-        .collect::<Vec<&str>>()
-        .join("-")
-        .chars()
-        .take(10)
-        .collect::<String>();
+    let slug = db::quiz_slug(&s.replace('_', "-"), 10);
 
     let short_id = Uuid::new_v4()
         .to_string()
@@ -51,14 +30,15 @@ fn normalize_filename(s: &str) -> String {
 
 /// Validate each question in a questions array with full `validate_question` parity.
 /// Emits the specific i18n key from the first failing question.
-fn validate_questions(questions_json: &serde_json::Value) -> Result<(), &'static str> {
+fn validate_questions(questions_json: &mut serde_json::Value) -> Result<(), &'static str> {
     let arr = questions_json
-        .as_array()
+        .as_array_mut()
         .ok_or("errors:quizz.invalidPayload")?;
     if arr.is_empty() {
         return Err("errors:quizz.noQuestions");
     }
     for q in arr {
+        db::normalize_question(q);
         validation::validate_question(q)?;
     }
     Ok(())
@@ -81,7 +61,7 @@ fn register_get(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
-                let _user = match ctx.require_user().await {
+                let user = match ctx.require_user().await {
                     Some(user) => user,
                     None => {
                         socket
@@ -91,14 +71,15 @@ fn register_get(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                let registry = ctx.registry.read().await;
-                match registry.get_quiz_by_id(&id) {
-                    Some(quiz) => {
+                let me = (user.role != "admin").then_some(user.user_id);
+                match db::get_quiz(&ctx.db_pool, &id, me).await {
+                    Ok(Some((quiz, updated_at))) => {
                         // themeId/archived only present when Some (not null) — Node parity
                         let mut payload = serde_json::json!({
                             "id": id,
                             "subject": quiz.subject,
                             "questions": quiz.questions,
+                            "updatedAt": updated_at,
                         });
                         if let Some(obj) = payload.as_object_mut() {
                             if let Some(archived) = quiz.archived {
@@ -110,7 +91,13 @@ fn register_get(socket: &SocketRef, ctx: HandlerCtx) {
                         }
                         socket.emit(constants::quizz::DATA, &payload).ok();
                     }
-                    None => {
+                    Ok(None) => {
+                        socket
+                            .emit(constants::quizz::ERROR, "errors:quizz.notFound")
+                            .ok();
+                    }
+                    Err(error) => {
+                        tracing::warn!(quiz_id = id, %error, "Failed to load quiz for editor");
                         socket
                             .emit(constants::quizz::ERROR, "errors:quizz.notFound")
                             .ok();
@@ -148,10 +135,12 @@ fn register_save(socket: &SocketRef, ctx: HandlerCtx) {
 
                 match (subject, questions) {
                     (Some(subj), Some(qs)) if !subj.is_empty() && !qs.is_empty() => {
-                        let questions_json = payload.get("questions").cloned().unwrap_or(serde_json::json!([]));
+                        let mut questions_json = serde_json::Value::Array(qs.clone());
 
                         // Validate each question with full questionValidator
-                        if let Err(e) = validate_questions(&questions_json) {
+                        if let Err(e) = validate_questions(&mut questions_json)
+                            .and_then(|()| validation::validate_theme_id(theme_id))
+                        {
                             socket.emit(constants::quizz::ERROR, e).ok();
                             return;
                         }
@@ -165,18 +154,17 @@ fn register_save(socket: &SocketRef, ctx: HandlerCtx) {
                             return;
                         }
 
-                        match db::upsert_quiz(
+                        match db::create_quiz(
                             &ctx.db_pool,
                             &id,
                             subj,
                             questions_json,
                             theme_id.map(|s| s.to_string()),
                             Some(user.user_id),
-                            me,
                         )
                         .await
                         {
-                            Ok(n) if n > 0 => {
+                            Ok(updated_at) => {
                                 // Carry quiz_labels to new ID on rename (AFTER confirmed save):
                                 // Check caller owns the old quiz before carrying over (IDOR protection)
                                 if let Some(old) = old_id {
@@ -191,24 +179,15 @@ fn register_save(socket: &SocketRef, ctx: HandlerCtx) {
                                     }
                                 }
 
-                                // Reload registry from DB (unfiltered — runtime needs all quizzes)
-                                {
-                                    let quizzes = db::get_quizzes(&ctx.db_pool, None).await;
-                                    let mut registry = ctx.registry.write().await;
-                                    registry.reload_quizzes(quizzes);
-                                }
+                                db::refresh_quiz(&ctx.db_pool, &ctx.registry, &id).await;
 
-                                let response = serde_json::json!({ "id": id });
+                                let response = serde_json::json!({ "id": id, "updatedAt": updated_at });
                                 socket.emit(constants::quizz::SAVE_SUCCESS, &response).ok();
                                 config_helper::build_and_emit_config(&socket, &ctx).await;
                             }
-                            Ok(_) => {
-                                socket
-                                    .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                                    .ok();
-                            }
                             Err(e) => {
-                                socket.emit(constants::quizz::ERROR, &e).ok();
+                                tracing::warn!(quiz_id = id, %e, "Failed to save quiz");
+                                socket.emit(constants::quizz::ERROR, "errors:quizz.failedToSave").ok();
                             }
                         }
                     }
@@ -250,67 +229,72 @@ fn register_update(socket: &SocketRef, ctx: HandlerCtx) {
                 let subject = payload.get("subject").and_then(|v| v.as_str());
                 let questions = payload.get("questions").and_then(|v| v.as_array());
                 let theme_id = payload.get("themeId").and_then(|v| v.as_str());
+                let expected_updated_at = match payload.get("expectedUpdatedAt") {
+                    Some(serde_json::Value::String(expected)) => Some(expected.as_str()),
+                    None => None,
+                    Some(_) => {
+                        socket
+                            .emit(constants::quizz::ERROR, "errors:quizz.invalidPayload")
+                            .ok();
+                        return;
+                    }
+                };
 
                 match (id, subject, questions) {
                     (Some(quiz_id), Some(subj), Some(qs))
                         if !quiz_id.is_empty() && !subj.is_empty() && !qs.is_empty() =>
                     {
-                        let questions_json = payload
-                            .get("questions")
-                            .cloned()
-                            .unwrap_or(serde_json::json!([]));
+                        let mut questions_json = serde_json::Value::Array(qs.clone());
 
                         // Validate questions against full questionValidator
-                        if let Err(e) = validate_questions(&questions_json) {
+                        if let Err(e) = validate_questions(&mut questions_json)
+                            .and_then(|()| validation::validate_theme_id(theme_id))
+                        {
                             socket.emit(constants::quizz::ERROR, e).ok();
                             return;
                         }
 
-                        if let Err(e) = safe_asset_id(quiz_id) {
-                            socket.emit(constants::quizz::ERROR, &e).ok();
-                            return;
-                        }
-
-                        // Verify quiz exists before upsert — do not resurrect deleted ids
-                        if !db::quiz_exists(&ctx.db_pool, quiz_id, me).await {
+                        if safe_asset_id(quiz_id).is_err() {
                             socket
                                 .emit(constants::quizz::ERROR, "errors:quizz.notFound")
                                 .ok();
                             return;
                         }
 
-                        match db::upsert_quiz(
+                        match db::update_quiz(
                             &ctx.db_pool,
                             quiz_id,
                             subj,
                             questions_json,
                             theme_id.map(|s| s.to_string()),
-                            Some(user.user_id),
                             me,
+                            expected_updated_at,
                         )
                         .await
                         {
-                            Ok(n) if n > 0 => {
-                                // Reload registry from DB so a live game uses the edited quiz
-                                {
-                                    let quizzes = db::get_quizzes(&ctx.db_pool, None).await;
-                                    let mut registry = ctx.registry.write().await;
-                                    registry.reload_quizzes(quizzes);
-                                }
+                            Ok(updated_at) => {
+                                db::refresh_quiz(&ctx.db_pool, &ctx.registry, quiz_id).await;
 
-                                let response = serde_json::json!({ "id": quiz_id });
+                                let response =
+                                    serde_json::json!({ "id": quiz_id, "updatedAt": updated_at });
                                 socket
                                     .emit(constants::quizz::UPDATE_SUCCESS, &response)
                                     .ok();
                                 config_helper::build_and_emit_config(&socket, &ctx).await;
                             }
-                            Ok(_) => {
-                                socket
-                                    .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                                    .ok();
+                            Err(e)
+                                if matches!(
+                                    e.as_str(),
+                                    "errors:quizz.notFound" | "errors:quizz.conflict"
+                                ) =>
+                            {
+                                socket.emit(constants::quizz::ERROR, &e).ok();
                             }
                             Err(e) => {
-                                socket.emit(constants::quizz::ERROR, &e).ok();
+                                tracing::warn!(quiz_id, %e, "Failed to update quiz");
+                                socket
+                                    .emit(constants::quizz::ERROR, "errors:quizz.failedToUpdate")
+                                    .ok();
                             }
                         }
                     }
@@ -348,25 +332,27 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(user.user_id)
                 };
 
-                if let Err(e) = safe_asset_id(&id) {
-                    socket.emit(constants::quizz::ERROR, &e).ok();
+                if safe_asset_id(&id).is_err() {
+                    socket
+                        .emit(constants::quizz::ERROR, "errors:quizz.notFound")
+                        .ok();
                     return;
                 }
 
                 match db::delete_quiz(&ctx.db_pool, &id, me).await {
                     Ok(n) if n > 0 => {
-                        // Reload registry from DB
-                        {
-                            let quizzes = db::get_quizzes(&ctx.db_pool, None).await;
-                            let mut registry = ctx.registry.write().await;
-                            registry.reload_quizzes(quizzes);
-                        }
-
+                        db::refresh_quiz(&ctx.db_pool, &ctx.registry, &id).await;
+                        socket
+                            .emit(
+                                constants::quizz::DELETE_SUCCESS,
+                                &serde_json::json!({ "id": id }),
+                            )
+                            .ok();
                         config_helper::build_and_emit_config(&socket, &ctx).await;
                     }
                     Ok(_) => {
                         socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .emit(constants::quizz::ERROR, "errors:quizz.notFound")
                             .ok();
                     }
                     Err(_) => {
@@ -404,16 +390,10 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(user.user_id)
                 };
 
-                // Read source quiz from registry
-                let source_quiz = {
-                    let registry = ctx.registry.read().await;
-                    registry.get_quiz_by_id(&source_id)
-                };
-
-                match source_quiz {
-                    Some(quiz) => {
+                match db::get_quiz(&ctx.db_pool, &source_id, me).await {
+                    Ok(Some((quiz, _))) => {
                         let new_subject = format!("{} (Kopie)", quiz.subject);
-                        let new_id = normalize_filename(&new_subject);
+                        let new_id = normalize_filename(&quiz.subject);
 
                         // Validate the new id is safe
                         if let Err(e) = safe_asset_id(&new_id) {
@@ -422,37 +402,29 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
                         }
 
                         // Re-validate the source questions before duplicating
-                        let questions_json =
+                        let mut questions_json =
                             serde_json::to_value(&quiz.questions).unwrap_or(serde_json::json!([]));
-                        if validate_questions(&questions_json).is_err() {
+                        if validate_questions(&mut questions_json).is_err() {
                             socket
                                 .emit(constants::quizz::ERROR, "errors:quizz.failedToSave")
                                 .ok();
                             return;
                         }
 
-                        // Preserve archived flag from source (Node saveQuizz keeps rest fields)
-                        let archived = quiz.archived.unwrap_or(false);
-
                         match db::duplicate_quiz(
                             &ctx.db_pool,
                             &source_id,
                             &new_id,
                             &new_subject,
-                            archived,
                             me,
                             Some(user.user_id),
                         )
                         .await
                         {
-                            Ok(_) => {
-                                // Reload registry from DB
-                                {
-                                    let quizzes = db::get_quizzes(&ctx.db_pool, None).await;
-                                    let mut registry = ctx.registry.write().await;
-                                    registry.reload_quizzes(quizzes);
-                                }
-
+                            Ok(id) => {
+                                db::refresh_quiz(&ctx.db_pool, &ctx.registry, &id).await;
+                                let response = serde_json::json!({ "id": id, "sourceId": source_id });
+                                socket.emit(constants::quizz::DUPLICATE_SUCCESS, &response).ok();
                                 config_helper::build_and_emit_config(&socket, &ctx).await;
                             }
                             Err(e) => {
@@ -460,10 +432,14 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
                             }
                         }
                     }
-                    None => {
+                    Ok(None) => {
                         socket
                             .emit(constants::quizz::ERROR, "errors:quizz.notFound")
                             .ok();
+                    }
+                    Err(error) => {
+                        tracing::warn!(quiz_id = source_id, %error, "Failed to read quiz to duplicate");
+                        socket.emit(constants::quizz::ERROR, "errors:quizz.failedToSave").ok();
                     }
                 }
             });
@@ -500,25 +476,21 @@ fn register_set_archived(socket: &SocketRef, ctx: HandlerCtx) {
 
                 match (id, archived) {
                     (Some(id_str), Some(arch)) => {
-                        if let Err(e) = safe_asset_id(id_str) {
-                            socket.emit(constants::quizz::ERROR, &e).ok();
+                        if safe_asset_id(id_str).is_err() {
+                            socket
+                                .emit(constants::quizz::ERROR, "errors:quizz.notFound")
+                                .ok();
                             return;
                         }
 
                         match db::update_quiz_archived(&ctx.db_pool, id_str, arch, me).await {
                             Ok(n) if n > 0 => {
-                                // Reload registry from DB
-                                {
-                                    let quizzes = db::get_quizzes(&ctx.db_pool, None).await;
-                                    let mut registry = ctx.registry.write().await;
-                                    registry.reload_quizzes(quizzes);
-                                }
-
+                                db::refresh_quiz(&ctx.db_pool, &ctx.registry, id_str).await;
                                 config_helper::build_and_emit_config(&socket, &ctx).await;
                             }
                             Ok(_) => {
                                 socket
-                                    .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                                    .emit(constants::quizz::ERROR, "errors:quizz.notFound")
                                     .ok();
                             }
                             Err(e) => {
@@ -535,4 +507,36 @@ fn register_set_archived(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod socket_contract_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn r1_quiz_ids_are_ascii_and_have_a_slug() {
+        for (subject, prefix) in [
+            ("Übung Brüche", "uebung-bru-"),
+            ("Élève", "eleve-"),
+            ("地理", "quiz-"),
+        ] {
+            let id = normalize_filename(subject);
+            safe_asset_id(&id).unwrap();
+            assert_eq!(id.strip_prefix(prefix).unwrap().len(), 8);
+        }
+    }
+
+    #[test]
+    fn r1_quiz_write_validation_normalizes_scalar_solutions() {
+        let mut questions = json!([{
+            "question": "2+2?", "answers": ["3", "4"], "solutions": 1,
+            "cooldown": 5, "time": 20
+        }]);
+        validate_questions(&mut questions).unwrap();
+        assert_eq!(questions[0]["solutions"], json!([1]));
+    }
 }

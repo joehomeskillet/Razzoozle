@@ -17,7 +17,7 @@ import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEnt
 
 import ClassList from "./ClassList"
 import StudentPicker from "./StudentPicker"
-import { useClassManager } from "./useClassManager"
+import { useClassManager, type Student } from "./useClassManager"
 
 // Matches the server's UTC "not in the future" check (see class:updateStudent).
 const todayIso = new Date().toISOString().slice(0, 10)
@@ -25,6 +25,7 @@ const todayIso = new Date().toISOString().slice(0, 10)
 const ConfigKlassen = () => {
   const {
     classes,
+    hasClasses,
     allStudents,
     search,
     setSearch,
@@ -40,9 +41,9 @@ const ConfigKlassen = () => {
     handleUpdateStudent,
     handleFetchStudents,
     handleAssignLabels,
-  } = useClassManager({ onBulkSettled: () => bulkSettleRef.current() })
+  } = useClassManager({ onBulkSettled: (success) => bulkSettleRef.current(success) })
 
-  const bulkSettleRef = useRef<() => void>(() => {})
+  const bulkSettleRef = useRef<(success: boolean) => void>(() => {})
   const { socket } = useSocket()
   const { t } = useTranslation()
 
@@ -67,15 +68,15 @@ const ConfigKlassen = () => {
   const [pendingBulkAction, setPendingBulkAction] = useState<'activate' | 'deactivate' | 'delete' | null>(null)
   const [bulkOperationLoading, setBulkOperationLoading] = useState(false)
 
-  // Settled bulk op (BULK_ACTIVE_SET / BULK_DELETED) → reset loading, clear
-  // selection, close the confirm dialog (#288). Assigned every render so the
-  // ref-forwarded callback always sees the latest states.
-  bulkSettleRef.current = () => {
+  // Keep the selection on error so the action can be retried. Clear it and
+  // close the confirm dialog on success (#288).
+  bulkSettleRef.current = (success) => {
     setBulkOperationLoading(false)
-    selection.clear()
-    setPendingBulkAction(null)
+    if (success) {
+      selection.clear()
+      setPendingBulkAction(null)
+    }
   }
-  bulkSettleRef.current = () => { setBulkOperationLoading(false); selection.clear(); setPendingBulkAction(null) }
 
   // Dialog states
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
@@ -91,13 +92,7 @@ const ConfigKlassen = () => {
     classes.find((c) => c.id === pickerClassId)?.name ?? ""
 
   const [isEditStudentDialogOpen, setIsEditStudentDialogOpen] = useState(false)
-  const [editingStudent, setEditingStudent] = useState<{
-    id: number
-    displayName: string
-    firstName?: string
-    lastName?: string
-    birthdate?: string | null
-  } | null>(null)
+  const [editingStudent, setEditingStudent] = useState<Student | null>(null)
 
   // Form states
   const [createName, setCreateName] = useState("")
@@ -122,13 +117,7 @@ const ConfigKlassen = () => {
     setIsPickerOpen(true)
   }
 
-  const handleOpenEditStudentDialog = (student: {
-    id: number
-    displayName: string
-    firstName?: string
-    lastName?: string
-    birthdate?: string | null
-  }) => {
+  const handleOpenEditStudentDialog = (student: Student) => {
     setEditingStudent(student)
     if (student.firstName) {
       setEditStudentFirstName(student.firstName)
@@ -207,7 +196,7 @@ const ConfigKlassen = () => {
         />
       </div>
 
-      {classes.length > 0 && (
+      {hasClasses && (
         <div className="mb-4 flex shrink-0">
           <SearchField
             id="classes-search"
@@ -220,7 +209,7 @@ const ConfigKlassen = () => {
         </div>
       )}
 
-      {filteredByStatus.length > 0 && (
+      {hasClasses && (
         <div className="mb-4 flex shrink-0 flex-wrap gap-2">
           <FilterPill
             active={statusFilter === 'all'}
@@ -303,6 +292,10 @@ const ConfigKlassen = () => {
           })
         }}
         onCreateClass={handleOpenCreateDialog}
+        onResetFilters={hasClasses ? () => {
+          setSearch("")
+          setStatusFilter("all")
+        } : undefined}
         onEditClass={handleOpenEditDialog}
         onDeleteClass={(classObj) => setPendingDeleteClass(classObj)}
         onAddStudent={handleOpenPicker}
@@ -501,8 +494,8 @@ const ConfigKlassen = () => {
                 handleUpdateStudent(
                   editingStudent.id,
                   editStudentFirstName,
-                  editStudentLastName || undefined,
-                  editStudentBirthdate || undefined,
+                  editStudentLastName,
+                  editStudentBirthdate || (editingStudent.birthdate === undefined ? undefined : null),
                 )
                 setIsEditStudentDialogOpen(false)
               }

@@ -4,7 +4,9 @@
 //! Returns `Result<(), &'static str>` where `Err` is an i18n key
 //! (`errors:quizz.*`) matching the Node/Zod messages.
 
+use crate::db;
 use razzoozle_protocol::quizz::{Question, QuestionType};
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -31,122 +33,192 @@ fn is_blank(s: &str) -> bool {
     s.chars().all(is_js_whitespace)
 }
 
-fn check_null_fields(obj: &serde_json::Map<String, Value>) -> Result<(), &'static str> {
-    const OPTIONAL_FIELDS: &[&str] = &[
-        "type",
-        "media",
-        "answers",
-        "solutions",
-        "min",
-        "max",
+const INVALID_PAYLOAD: &str = "errors:quizz.invalidPayload";
+
+fn require(ok: bool, error: &'static str) -> Result<(), &'static str> {
+    ok.then_some(()).ok_or(error)
+}
+
+fn check_i32(value: &Value, error: &'static str) -> Result<(), &'static str> {
+    let number = value.as_f64().filter(|n| n.fract() == 0.0).ok_or(error)?;
+    require(
+        (i32::MIN as f64..=i32::MAX as f64).contains(&number),
+        "errors:quizz.integerOutOfRange",
+    )
+}
+
+fn check_strings(
+    value: Option<&Value>,
+    list_error: &'static str,
+    item_error: &'static str,
+) -> Result<(), &'static str> {
+    let Some(value) = value else { return Ok(()) };
+    let items = value.as_array().ok_or(list_error)?;
+    require(items.iter().all(Value::is_string), item_error)
+}
+
+/// Objects of an optional list field; a missing field yields no objects.
+fn objects<'a>(
+    value: Option<&'a Value>,
+    list_error: &'static str,
+) -> Result<Vec<&'a serde_json::Map<String, Value>>, &'static str> {
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    let items = value.as_array().ok_or(list_error)?;
+    items
+        .iter()
+        .map(|item| item.as_object().ok_or(INVALID_PAYLOAD))
+        .collect()
+}
+
+/// JSON types per field, as in the Zod base schema. A known field with a wrong type
+/// (`null` included) reports the key of that field instead of `invalidPayload`.
+fn check_field_types(question: &Value) -> Result<(), &'static str> {
+    const NULL: &Value = &Value::Null;
+    let q = question.as_object().ok_or(INVALID_PAYLOAD)?;
+    let check =
+        |key: &str, ok: fn(&Value) -> bool, error| require(q.get(key).is_none_or(ok), error);
+
+    require(
+        q.get("question").is_some_and(Value::is_string),
+        "errors:quizz.questionEmpty",
+    )?;
+    check("type", Value::is_string, INVALID_PAYLOAD)?;
+    if let Some(media) = q.get("media") {
+        let media = media.as_object().ok_or(INVALID_PAYLOAD)?;
+        require(
+            media.get("type").is_none_or(Value::is_string),
+            "errors:quizz.invalidMediaType",
+        )?;
+        require(
+            media.get("url").is_some_and(Value::is_string),
+            "errors:quizz.invalidMediaUrl",
+        )?;
+    }
+    check("min", Value::is_number, "errors:quizz.sliderMissing")?;
+    check("max", Value::is_number, "errors:quizz.sliderMissing")?;
+    check(
         "correct",
-        "step",
-        "unit",
-        "chunks",
-        "practice",
-        "bonus",
-        "submittedBy",
-        "acceptedAnswers",
+        Value::is_number,
+        "errors:quizz.mathematikCorrectMissing",
+    )?;
+    check("step", Value::is_number, "errors:quizz.sliderStepPositive")?;
+    check(
         "tolerance",
-        "decimals",
-        "sentence",
-        "tokens",
-        "posSet",
-        "disabledTokens",
-        "items",
-        "correctOrder",
-        "segments",
-        "slots",
-        "leftItems",
-        "hotspots",
-    ];
-    if matches!(obj.get("matchMode"), Some(Value::Null)) {
-        return Err("errors:quizz.invalidMatchMode");
+        Value::is_number,
+        "errors:quizz.mathematikToleranceMissing",
+    )?;
+    check("unit", Value::is_string, INVALID_PAYLOAD)?;
+    check("submittedBy", Value::is_string, INVALID_PAYLOAD)?;
+    check("practice", Value::is_boolean, INVALID_PAYLOAD)?;
+    check("bonus", Value::is_boolean, INVALID_PAYLOAD)?;
+    check(
+        "matchMode",
+        Value::is_string,
+        "errors:quizz.invalidMatchMode",
+    )?;
+    check("sentence", Value::is_string, "errors:quizz.sentenceEmpty")?;
+
+    check_i32(
+        q.get("cooldown").unwrap_or(NULL),
+        "errors:quizz.cooldownRange",
+    )?;
+    check_i32(q.get("time").unwrap_or(NULL), "errors:quizz.timeRange")?;
+    if let Some(decimals) = q.get("decimals") {
+        check_i32(decimals, "errors:quizz.mathematikDecimalsRange")?;
     }
-    for key in OPTIONAL_FIELDS {
-        if matches!(obj.get(*key), Some(Value::Null)) {
-            return Err("errors:quizz.invalidPayload");
+    for (key, error) in [
+        ("solutions", "errors:quizz.invalidSolutionIndex"),
+        ("disabledTokens", "errors:quizz.invalidDisabledToken"),
+    ] {
+        if let Some(indices) = q.get(key) {
+            for index in indices.as_array().ok_or(error)? {
+                check_i32(index, error)?;
+            }
         }
     }
-    if let Some(Value::Object(media)) = obj.get("media") {
-        if matches!(media.get("type"), Some(Value::Null)) {
-            return Err("errors:quizz.invalidMediaType");
-        }
-        if matches!(media.get("url"), Some(Value::Null)) {
-            return Err("errors:quizz.invalidMediaUrl");
+
+    for (key, list_error, item_error) in [
+        (
+            "answers",
+            "errors:quizz.tooFewAnswers",
+            "errors:quizz.answerEmpty",
+        ),
+        (
+            "chunks",
+            "errors:quizz.tooFewChunks",
+            "errors:quizz.chunkEmpty",
+        ),
+        (
+            "acceptedAnswers",
+            "errors:quizz.acceptedAnswersMin",
+            "errors:quizz.acceptedAnswerEmpty",
+        ),
+        (
+            "tokens",
+            "errors:quizz.wortartenTokensEmpty",
+            "errors:quizz.wortartenTokenEmpty",
+        ),
+        (
+            "posSet",
+            "errors:quizz.wortartenPosSetEmpty",
+            "errors:quizz.wortartenPosEmpty",
+        ),
+        (
+            "correctOrder",
+            "errors:quizz.sequencingOrderInvalid",
+            "errors:quizz.sequencingOrderInvalid",
+        ),
+        (
+            "segments",
+            "errors:quizz.fillBlankSegmentCount",
+            "errors:quizz.fillBlankSegmentCount",
+        ),
+    ] {
+        check_strings(q.get(key), list_error, item_error)?;
+    }
+
+    for item in objects(q.get("items"), "errors:quizz.sequencingMinItems")? {
+        require(
+            item.get("id").is_some_and(Value::is_string),
+            "errors:quizz.sequencingItemIdEmpty",
+        )?;
+        require(
+            item.get("label").is_some_and(Value::is_string),
+            "errors:quizz.sequencingItemLabelEmpty",
+        )?;
+    }
+    let slots = objects(q.get("slots"), "errors:quizz.fillBlankMinSlots")?;
+    let left_items = objects(q.get("leftItems"), "errors:quizz.matchingMinItems")?;
+    for item in &left_items {
+        require(
+            item.get("label").is_some_and(Value::is_string),
+            "errors:quizz.matchingLabelEmpty",
+        )?;
+    }
+    for slot in slots.iter().chain(&left_items) {
+        check_strings(
+            Some(slot.get("options").unwrap_or(NULL)),
+            "errors:quizz.slotTooFewOptions",
+            "errors:quizz.slotOptionEmpty",
+        )?;
+        check_i32(
+            slot.get("correctIndex").unwrap_or(NULL),
+            "errors:quizz.slotCorrectIndex",
+        )?;
+    }
+    for zone in objects(q.get("hotspots"), "errors:quizz.dropPinMinHotspots")? {
+        for (key, error) in [
+            ("x", "errors:quizz.dropPinHotspotBounds"),
+            ("y", "errors:quizz.dropPinHotspotBounds"),
+            ("w", "errors:quizz.dropPinHotspotSize"),
+            ("h", "errors:quizz.dropPinHotspotSize"),
+        ] {
+            require(zone.get(key).is_some_and(Value::is_number), error)?;
         }
     }
     Ok(())
-}
-
-fn is_out_of_i32_range(v: &Value) -> bool {
-    if let Some(n) = v.as_i64() {
-        return n < i32::MIN as i64 || n > i32::MAX as i64;
-    }
-    if let Some(n) = v.as_u64() {
-        return n > i32::MAX as u64;
-    }
-    if let Some(f) = v.as_f64() {
-        return f.fract() == 0.0 && (f < i32::MIN as f64 || f > i32::MAX as f64);
-    }
-    false
-}
-
-fn classify_serde_failure(normalized: &Value) -> &'static str {
-    let Some(obj) = normalized.as_object() else {
-        return "errors:quizz.invalidPayload";
-    };
-
-    if let Some(media_val) = obj.get("media") {
-        if let Some(media_obj) = media_val.as_object() {
-            if let Some(t) = media_obj.get("type") {
-                if !matches!(t.as_str(), Some("image" | "video" | "audio")) {
-                    return "errors:quizz.invalidMediaType";
-                }
-            }
-            if !media_obj.get("url").is_some_and(|u| u.is_string()) {
-                return "errors:quizz.invalidMediaUrl";
-            }
-        } else {
-            return "errors:quizz.invalidPayload";
-        }
-    }
-
-    if let Some(mode) = obj.get("matchMode") {
-        if !mode.is_string() {
-            return "errors:quizz.invalidMatchMode";
-        }
-    }
-
-    for key in ["decimals", "cooldown", "time"] {
-        if let Some(v) = obj.get(key) {
-            if is_out_of_i32_range(v) {
-                return "errors:quizz.integerOutOfRange";
-            }
-        }
-    }
-
-    for array_key in ["solutions", "disabledTokens"] {
-        if let Some(arr) = obj.get(array_key).and_then(|v| v.as_array()) {
-            if arr.iter().any(is_out_of_i32_range) {
-                return "errors:quizz.integerOutOfRange";
-            }
-        }
-    }
-
-    for slot_array_key in ["slots", "leftItems"] {
-        if let Some(arr) = obj.get(slot_array_key).and_then(|v| v.as_array()) {
-            for item in arr {
-                if let Some(idx) = item.get("correctIndex") {
-                    if is_out_of_i32_range(idx) {
-                        return "errors:quizz.integerOutOfRange";
-                    }
-                }
-            }
-        }
-    }
-
-    "errors:quizz.invalidPayload"
 }
 
 fn validate_slot_base(options: &[String], correct_index: i32) -> Result<(), &'static str> {
@@ -167,6 +239,16 @@ fn validate_slot_base(options: &[String], correct_index: i32) -> Result<(), &'st
     Ok(())
 }
 
+/// Every given solution must point at an existing answer.
+fn validate_solution_bounds(question: &Question) -> Result<(), &'static str> {
+    let answer_len = question.answers.as_ref().map_or(0, Vec::len);
+    let in_bounds = |&index: &i32| usize::try_from(index).is_ok_and(|i| i < answer_len);
+    require(
+        question.solutions.iter().flatten().all(in_bounds),
+        "errors:quizz.invalidSolutionIndex",
+    )
+}
+
 fn validate_answer_solutions(
     question: &Question,
     min_solutions: usize,
@@ -182,11 +264,7 @@ fn validate_answer_solutions(
     if solutions.len() < min_solutions {
         return Err(min_key);
     }
-    for &sol in solutions {
-        if sol < 0 || (sol as usize) >= answer_len {
-            return Err("errors:quizz.invalidSolutionIndex");
-        }
-    }
+    validate_solution_bounds(question)?;
     if min_solutions > 1 {
         let unique: HashSet<i32> = solutions.iter().copied().collect();
         if unique.len() < min_solutions {
@@ -200,83 +278,23 @@ fn validate_answer_solutions(
 ///
 /// On failure returns the first matching i18n key (e.g. `errors:quizz.questionEmpty`).
 pub fn validate_question(q: &Value) -> Result<(), &'static str> {
-    let mut normalized = q.clone();
-    validate_and_normalize_question(&mut normalized)
+    validate_and_normalize_question(&mut q.clone())
 }
 
-fn normalize_i32_value(v: &mut Value) {
-    if let Some(f) = v.as_f64() {
-        if v.as_i64().is_none()
-            && v.as_u64().is_none()
-            && f.is_finite()
-            && f.fract() == 0.0
-            && f >= i32::MIN as f64
-            && f <= i32::MAX as f64
-        {
-            *v = Value::Number(serde_json::Number::from(f as i64));
-        }
-    }
-}
-
-fn normalize_integer_fields(obj: &mut serde_json::Map<String, Value>) {
-    for key in ["decimals", "cooldown", "time"] {
-        if let Some(v) = obj.get_mut(key) {
-            normalize_i32_value(v);
-        }
-    }
-    for array_key in ["solutions", "disabledTokens"] {
-        if let Some(arr) = obj.get_mut(array_key).and_then(|v| v.as_array_mut()) {
-            for item in arr.iter_mut() {
-                normalize_i32_value(item);
-            }
-        }
-    }
-    for slot_array_key in ["slots", "leftItems"] {
-        if let Some(arr) = obj.get_mut(slot_array_key).and_then(|v| v.as_array_mut()) {
-            for item in arr.iter_mut() {
-                if let Some(idx) = item.as_object_mut().and_then(|m| m.get_mut("correctIndex")) {
-                    normalize_i32_value(idx);
-                }
-            }
-        }
-    }
-}
-
-/// Validate a question payload and normalize it in place (e.g. scalar `solutions` → `[n]`,
-/// integral floats like `6.0` on i32 fields → `6`) so the persisted JSON matches `Question`
-/// deserialization.
+/// Validate a question and leave it in the normalized form that must be persisted.
 pub fn validate_and_normalize_question(q: &mut Value) -> Result<(), &'static str> {
-    let mut normalized = q.clone();
-    if let Some(obj) = normalized.as_object_mut() {
-        check_null_fields(obj)?;
-        if let Some(sol) = obj.get("solutions").cloned() {
-            if sol.is_number() {
-                obj.insert("solutions".to_string(), serde_json::json!([sol]));
-            }
-        }
-        normalize_integer_fields(obj);
-    }
-
-    let question: Question = serde_json::from_value(normalized.clone())
-        .map_err(|_| classify_serde_failure(&normalized))?;
-
-    validate_parsed_question(&question)?;
-    *q = normalized;
-    Ok(())
+    db::normalize_question(q);
+    check_field_types(q)?;
+    let question = Question::deserialize(&*q).map_err(|_| INVALID_PAYLOAD)?;
+    validate_parsed_question(&question)
 }
 
-/// Validate and normalize every question in a JSON array (`quizzValidator.questions`).
-pub fn validate_questions(questions_json: &mut Value) -> Result<(), &'static str> {
-    let arr = questions_json
-        .as_array_mut()
-        .ok_or("errors:quizz.invalidPayload")?;
-    if arr.is_empty() {
-        return Err("errors:quizz.noQuestions");
-    }
-    for q in arr.iter_mut() {
-        validate_and_normalize_question(q)?;
-    }
-    Ok(())
+/// `quizzValidator.themeId`: at most 80 Unicode scalar values.
+pub fn validate_theme_id(theme_id: Option<&str>) -> Result<(), &'static str> {
+    require(
+        theme_id.is_none_or(|id| id.chars().count() <= 80),
+        "errors:quizz.themeIdTooLong",
+    )
 }
 
 fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
@@ -297,14 +315,18 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
         }
     }
 
-    // answers (when present): non-empty items, 2–4 length
+    // answers (when present): non-empty items, 2–4 length (a micro-lesson may have one line)
     if let Some(ref answers) = question.answers {
         for a in answers {
             if a.is_empty() {
                 return Err("errors:quizz.answerEmpty");
             }
         }
-        if answers.len() < 2 {
+        let min_answers = match question.r#type {
+            Some(QuestionType::MicroLesson) => 1,
+            _ => 2,
+        };
+        if answers.len() < min_answers {
             return Err("errors:quizz.tooFewAnswers");
         }
         if answers.len() > 4 {
@@ -448,12 +470,6 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
             }
             if correct < min || correct > max {
                 return Err("errors:quizz.sliderCorrect");
-            }
-        }
-        Some(QuestionType::Poll) => {
-            // Opinion vote: needs answers, no correct solution.
-            if question.answers.as_ref().map(|a| a.len()).unwrap_or(0) < 2 {
-                return Err("errors:quizz.tooFewAnswers");
             }
         }
         Some(QuestionType::MultipleSelect) => {
@@ -613,15 +629,16 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
                 }
             }
         }
-        Some(QuestionType::WordCloud) | Some(QuestionType::Brainstorm) => {
-            // Word cloud / brainstorm: unscored collection formats, same shape as poll
-            // — need seed answers, no correct solution required.
-            if question.answers.as_ref().map(|a| a.len()).unwrap_or(0) < 2 {
+        Some(QuestionType::Poll | QuestionType::WordCloud | QuestionType::Brainstorm) => {
+            // Unscored formats: need (seed) answers; solutions are optional.
+            if question.answers.is_none() {
                 return Err("errors:quizz.tooFewAnswers");
             }
+            validate_solution_bounds(question)?;
         }
-        Some(QuestionType::Confidence) | Some(QuestionType::MicroLesson) => {
-            // Confidence / micro-lesson: unscored, no extra fields required
+        Some(QuestionType::Confidence | QuestionType::MicroLesson) => {
+            // Unscored: no extra fields required.
+            validate_solution_bounds(question)?;
         }
         // choice / boolean / None → default (allows >=1 solution for existing data compat)
         _ => {
@@ -639,19 +656,19 @@ fn is_valid_media_url(url: &str) -> bool {
     }
     // Node: /^https?:\/\/\S+$/ — at least one non-whitespace char after scheme
     if let Some(rest) = url.strip_prefix("https://") {
-        return !rest.is_empty() && !rest.chars().any(|c| c.is_whitespace());
+        return !rest.is_empty() && !rest.chars().any(is_js_whitespace);
     }
     if let Some(rest) = url.strip_prefix("http://") {
-        return !rest.is_empty() && !rest.chars().any(|c| c.is_whitespace());
+        return !rest.is_empty() && !rest.chars().any(is_js_whitespace);
     }
     if url.contains("..") {
         return false;
     }
     if let Some(rest) = url.strip_prefix("/media/") {
-        return !rest.is_empty() && !rest.chars().any(|c| c.is_whitespace());
+        return !rest.is_empty() && !rest.chars().any(is_js_whitespace);
     }
     if let Some(rest) = url.strip_prefix("/theme/") {
-        return !rest.is_empty() && !rest.chars().any(|c| c.is_whitespace());
+        return !rest.is_empty() && !rest.chars().any(is_js_whitespace);
     }
     false
 }
@@ -1103,7 +1120,7 @@ mod tests {
         let mut non_int_q: Value = serde_json::from_str(non_integral_raw).expect("valid raw json");
         assert_eq!(
             validate_and_normalize_question(&mut non_int_q),
-            Err("errors:quizz.invalidPayload")
+            Err("errors:quizz.mathematikDecimalsRange")
         );
     }
 }

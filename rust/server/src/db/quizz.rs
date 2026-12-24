@@ -1,5 +1,80 @@
+use chrono::{DateTime, Utc};
 use razzoozle_protocol::quizz::{Question, Quizz};
+use serde_json::Value;
 use sqlx::PgPool;
+use tokio::sync::{Mutex, RwLock};
+
+use crate::state::GameRegistry;
+
+pub fn quiz_slug(title: &str, max_len: usize) -> String {
+    let german = title
+        .to_lowercase()
+        .replace('ä', "ae")
+        .replace('ö', "oe")
+        .replace('ü', "ue")
+        .replace("a\u{308}", "ae")
+        .replace("o\u{308}", "oe")
+        .replace("u\u{308}", "ue")
+        .replace('ß', "ss");
+    let ascii = razzoozle_engine::eval::normalize_text(&german)
+        .replace(|c: char| !c.is_ascii_alphanumeric() && c != '_', "-");
+    let slug = ascii
+        .split('-')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let slug = slug[..slug.len().min(max_len)].trim_end_matches('-');
+    if slug.is_empty() {
+        "quiz".into()
+    } else {
+        slug.into()
+    }
+}
+
+/// Bring a question into the shape `Question` deserializes from: scalar `solutions` → `[n]`,
+/// integral JSON floats like `6.0` on i32 fields → `6`.
+pub fn normalize_question(question: &mut Value) {
+    if let Some(solutions) = question
+        .get_mut("solutions")
+        .filter(|value| value.is_number())
+    {
+        *solutions = Value::Array(vec![solutions.take()]);
+    }
+    for key in ["decimals", "cooldown", "time"] {
+        question.get_mut(key).map(normalize_i32);
+    }
+    for key in ["solutions", "disabledTokens"] {
+        if let Some(indices) = question.get_mut(key).and_then(Value::as_array_mut) {
+            indices.iter_mut().for_each(normalize_i32);
+        }
+    }
+    for key in ["slots", "leftItems"] {
+        if let Some(slots) = question.get_mut(key).and_then(Value::as_array_mut) {
+            for slot in slots {
+                slot.get_mut("correctIndex").map(normalize_i32);
+            }
+        }
+    }
+}
+
+fn normalize_i32(value: &mut Value) {
+    if let Some(float) = value.as_f64().filter(|_| value.is_f64()) {
+        if float.fract() == 0.0 && (i32::MIN as f64..=i32::MAX as f64).contains(&float) {
+            *value = Value::from(float as i32);
+        }
+    }
+}
+
+pub fn normalize_quiz_questions(questions: &mut Value) {
+    if let Some(questions) = questions.as_array_mut() {
+        questions.iter_mut().for_each(normalize_question);
+    }
+}
+
+fn decode_questions(mut questions: Value) -> Result<Vec<Question>, serde_json::Error> {
+    normalize_quiz_questions(&mut questions);
+    serde_json::from_value(questions)
+}
 
 /// Load quizzes from the database, keyed by id.
 /// Returns a HashMap of (quiz_id -> Quizz).
@@ -40,7 +115,7 @@ pub async fn get_quizzes(
 
     for (id, subject, questions_json, archived, theme_id) in rows {
         // Deserialize questions from JSONB
-        let questions: Vec<Question> = match serde_json::from_value(questions_json) {
+        let questions = match decode_questions(questions_json) {
             Ok(q) => q,
             Err(e) => {
                 eprintln!("Failed to deserialize questions for quiz {}: {}", id, e);
@@ -59,6 +134,61 @@ pub async fn get_quizzes(
     }
 
     result
+}
+
+/// Fetch the editor content and its revision from the same owner-scoped row.
+pub async fn get_quiz(
+    pool: &Option<PgPool>,
+    id: &str,
+    me: Option<i64>,
+) -> Result<Option<(Quizz, DateTime<Utc>)>, String> {
+    let pool = pool.as_ref().ok_or("no database configured")?;
+    let row: Option<(String, Value, Option<bool>, Option<String>, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT subject, questions, archived, theme_id, COALESCE(updated_at, created_at, 'epoch') \
+         FROM quizzes WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)",
+    )
+    .bind(id)
+    .bind(me)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| error.to_string())?;
+
+    row.map(|(subject, questions, archived, theme_id, updated_at)| {
+        let questions = decode_questions(questions).map_err(|error| error.to_string())?;
+        Ok((
+            Quizz {
+                subject,
+                questions,
+                archived,
+                theme_id,
+            },
+            updated_at,
+        ))
+    })
+    .transpose()
+}
+
+pub async fn refresh_quiz(pool: &Option<PgPool>, registry: &RwLock<GameRegistry>, id: &str) {
+    // Serialize fetch and publication so concurrent mutations cannot republish an older snapshot.
+    static REFRESH: Mutex<()> = Mutex::const_new(());
+    let _refresh = REFRESH.lock().await;
+    let quiz = match get_quiz(pool, id, None).await {
+        Ok(quiz) => quiz,
+        Err(error) => {
+            tracing::warn!(quiz_id = id, %error, "Failed to refresh quiz registry entry");
+            return;
+        }
+    };
+
+    let mut registry = registry.write().await;
+    match quiz {
+        Some((quiz, _)) => {
+            registry.quizzes.insert(id.to_string(), quiz);
+        }
+        None => {
+            registry.quizzes.remove(id);
+        }
+    }
 }
 
 /// Load quiz metadata from the database (id, subject, archived, questionCount, labelIds).
@@ -110,46 +240,78 @@ pub async fn get_quizzes_meta(pool: &Option<PgPool>, me: Option<i64>) -> Vec<ser
     result
 }
 
-/// Upsert a quiz (create or update by id). Takes subject and questions as JSON.
-/// Returns Ok(rows_affected) on success (0 = conflict row not owned / no-op), or Err on failure.
-/// `owner_id` is stamped on INSERT; not overwritten on conflict (preserves original owner).
-/// `me`: None = admin/unguarded DO UPDATE; Some(id) = only update if owner_id matches.
-pub async fn upsert_quiz(
+/// Insert a new quiz without replacing an existing row on an ID collision.
+pub async fn create_quiz(
     pool: &Option<PgPool>,
     id: &str,
     subject: &str,
     questions: serde_json::Value,
     theme_id: Option<String>,
     owner_id: Option<i64>,
-    me: Option<i64>,
-) -> Result<u64, String> {
+) -> Result<DateTime<Utc>, String> {
     let pool = match pool {
         Some(p) => p,
         None => return Err("errors:quizz.failedToSave".to_string()),
     };
 
-    let result = sqlx::query(
+    sqlx::query_scalar(
         "INSERT INTO quizzes (id, subject, questions, archived, theme_id, owner_id) \
-         VALUES ($1, $2, $3, false, $4, $5) \
-         ON CONFLICT (id) DO UPDATE SET \
-             subject = EXCLUDED.subject, \
-             questions = EXCLUDED.questions, \
-             archived = false, \
-             theme_id = EXCLUDED.theme_id, \
-             updated_at = now() \
-         WHERE ($6::bigint IS NULL OR quizzes.owner_id = $6)",
+         VALUES ($1, $2, $3, false, $4, $5) RETURNING updated_at",
     )
     .bind(id)
     .bind(subject)
     .bind(questions)
-    .bind(theme_id.clone())
+    .bind(theme_id)
     .bind(owner_id)
+    .fetch_one(pool)
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Lock the owner-scoped row while checking its revision and updating it in place.
+pub async fn update_quiz(
+    pool: &Option<PgPool>,
+    id: &str,
+    subject: &str,
+    questions: Value,
+    theme_id: Option<String>,
+    me: Option<i64>,
+    expected_updated_at: Option<&str>,
+) -> Result<DateTime<Utc>, String> {
+    let pool = pool.as_ref().ok_or("no database configured")?;
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    let current: DateTime<Utc> = sqlx::query_scalar(
+        "SELECT COALESCE(updated_at, created_at, 'epoch') FROM quizzes \
+         WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) FOR UPDATE",
+    )
+    .bind(id)
     .bind(me)
-    .execute(pool)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?
+    .ok_or("errors:quizz.notFound")?;
+
+    if expected_updated_at
+        .is_some_and(|expected| expected.parse::<DateTime<Utc>>().ok() != Some(current))
+    {
+        return Err("errors:quizz.conflict".into());
+    }
+
+    let updated_at = sqlx::query_scalar(
+        "UPDATE quizzes SET subject = $2, questions = $3, theme_id = $4, \
+         updated_at = GREATEST(clock_timestamp(), $5::timestamptz + interval '1 microsecond') \
+         WHERE id = $1 RETURNING updated_at",
+    )
+    .bind(id)
+    .bind(subject)
+    .bind(questions)
+    .bind(theme_id)
+    .bind(current)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| e.to_string())?;
-
-    Ok(result.rows_affected())
+    tx.commit().await.map_err(|e| e.to_string())?;
+    Ok(updated_at)
 }
 
 /// Delete a quiz by id. Returns Ok(rows_affected): 0 = not found / not owned.
@@ -173,7 +335,7 @@ pub async fn delete_quiz(pool: &Option<PgPool>, id: &str, me: Option<i64>) -> Re
 
 /// Duplicate a quiz: read source by id, copy to new_id with modified subject.
 /// new_subject should be the original subject with " (Kopie)" appended (handled by caller).
-/// `archived` is preserved from the source (caller passes it after SELECT).
+/// `archived` is preserved from the source.
 /// `me` scopes the source SELECT; `owner_id` is stamped on the new row.
 /// Returns Ok(new_id) on success, or Err if source not found.
 pub async fn duplicate_quiz(
@@ -181,7 +343,6 @@ pub async fn duplicate_quiz(
     source_id: &str,
     new_id: &str,
     new_subject: &str,
-    archived: bool,
     me: Option<i64>,
     owner_id: Option<i64>,
 ) -> Result<String, String> {
@@ -190,9 +351,9 @@ pub async fn duplicate_quiz(
         None => return Err("errors:quizz.failedToSave".to_string()),
     };
 
-    // Fetch source quiz (including theme_id; archived comes from caller)
-    let source_row: Option<(serde_json::Value, Option<String>)> = sqlx::query_as(
-        "SELECT questions, theme_id FROM quizzes \
+    // Fetch source quiz (including theme_id and archived).
+    let source_row: Option<(Value, Option<String>, Option<bool>)> = sqlx::query_as(
+        "SELECT questions, theme_id, archived FROM quizzes \
              WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)",
     )
     .bind(source_id)
@@ -201,10 +362,11 @@ pub async fn duplicate_quiz(
     .await
     .map_err(|e| e.to_string())?;
 
-    let (questions, theme_id) = match source_row {
-        Some((q, t)) => (q, t),
+    let (mut questions, theme_id, archived) = match source_row {
+        Some(row) => row,
         None => return Err("errors:quizz.notFound".to_string()),
     };
+    normalize_quiz_questions(&mut questions);
 
     // Insert as new quiz (preserving theme_id + archived from source)
     sqlx::query(
@@ -214,31 +376,13 @@ pub async fn duplicate_quiz(
     .bind(new_id)
     .bind(new_subject)
     .bind(questions)
-    .bind(archived)
-    .bind(theme_id.clone())
+    .bind(archived.unwrap_or(false))
+    .bind(theme_id)
     .bind(owner_id)
     .execute(pool)
     .await
     .map(|_| new_id.to_string())
     .map_err(|e| e.to_string())
-}
-
-/// Return true if a quiz row with the given id exists (optionally owner-scoped).
-/// `me`: None = unfiltered (admin); Some(id) = only that owner's rows.
-pub async fn quiz_exists(pool: &Option<PgPool>, id: &str, me: Option<i64>) -> bool {
-    let pool = match pool {
-        Some(p) => p,
-        None => return false,
-    };
-
-    sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(SELECT 1 FROM quizzes WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2))",
-    )
-        .bind(id)
-        .bind(me)
-        .fetch_one(pool)
-        .await
-        .unwrap_or(false)
 }
 
 /// Update the archived flag on a quiz by id. Returns Ok(rows_affected): 0 = not found / not owned.
@@ -255,7 +399,8 @@ pub async fn update_quiz_archived(
     };
 
     let result = sqlx::query(
-        "UPDATE quizzes SET archived = $1, updated_at = now() \
+        "UPDATE quizzes SET archived = $1, \
+         updated_at = GREATEST(clock_timestamp(), COALESCE(updated_at, created_at, 'epoch') + interval '1 microsecond') \
          WHERE id = $2 AND ($3::bigint IS NULL OR owner_id = $3)",
     )
     .bind(archived)
@@ -268,55 +413,52 @@ pub async fn update_quiz_archived(
     Ok(result.rows_affected())
 }
 
-/// Append a question to a quiz. Reads the quiz, appends the question, and writes back.
-/// Returns Ok(rows_affected): 0 = not found / not owned.
+/// Approve a pending submission and append its question in one transaction.
 /// `me`: None = admin/unguarded; Some(id) = only that owner's rows.
 pub async fn append_question_to_quiz(
     pool: &Option<PgPool>,
     quiz_id: &str,
+    submission_id: &str,
     question: &serde_json::Value,
     me: Option<i64>,
-) -> Result<u64, String> {
-    let pool = match pool {
-        Some(p) => p,
-        None => return Err("no database configured".to_string()),
-    };
-
-    // Fetch current quiz (owner-scoped)
-    let row: Option<(serde_json::Value,)> = sqlx::query_as(
-        "SELECT questions FROM quizzes WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)",
-    )
-    .bind(quiz_id)
-    .bind(me)
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| e.to_string())?;
-
-    let mut questions = match row {
-        Some((qs,)) => match qs.as_array() {
-            Some(arr) => arr.clone(),
-            None => return Err("Invalid questions format".to_string()),
-        },
-        None => return Ok(0),
-    };
-
-    // Append the new question
-    questions.push(question.clone());
-
-    // Update the quiz (owner-scoped)
+) -> Result<(), String> {
+    let pool = pool.as_ref().ok_or("no database configured")?;
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    // Lock the quiz first, as deletion can also update its linked submissions.
     let result = sqlx::query(
-        "UPDATE quizzes SET questions = $1, updated_at = now() \
-         WHERE id = $2 AND ($3::bigint IS NULL OR owner_id = $3)",
+        "UPDATE quizzes SET questions = questions || $1::jsonb, \
+         updated_at = GREATEST(clock_timestamp(), COALESCE(updated_at, created_at, 'epoch') + interval '1 microsecond') \
+         WHERE id = $2 AND ($3::bigint IS NULL OR owner_id = $3) AND jsonb_typeof(questions) = 'array'",
     )
-    .bind(serde_json::json!(questions))
+    .bind(serde_json::json!([question]))
     .bind(quiz_id)
     .bind(me)
-    .execute(pool)
+    .execute(&mut *tx)
     .await
     .map_err(|e| e.to_string())?;
 
-    Ok(result.rows_affected())
+    if result.rows_affected() == 0 {
+        return Err("errors:submission.quizzNotFound".into());
+    }
+
+    let approval = sqlx::query(
+        "UPDATE submissions SET status = 'approved', updated_at = now() \
+         WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) AND status = 'pending'",
+    )
+    .bind(submission_id)
+    .bind(me)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?;
+
+    if approval.rows_affected() == 0 {
+        return Err("errors:submission.notFound".into());
+    }
+    tx.commit().await.map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+mod persistence_tests;
 
 /// Ownership guard predicate (unit-tested without a live DB).
 /// `me = None` (admin) always allows; otherwise row must belong to `me`.
@@ -353,81 +495,19 @@ mod tests {
     #[tokio::test]
     async fn mutation_without_pool_returns_err_or_zero() {
         // No DATABASE_URL / pool: mutations must not silently succeed.
-        assert!(upsert_quiz(
-            &None,
-            "x",
-            "s",
-            serde_json::json!([]),
-            None,
-            Some(1),
-            Some(1)
-        )
-        .await
-        .is_err());
+        assert!(
+            create_quiz(&None, "x", "s", serde_json::json!([]), None, Some(1))
+                .await
+                .is_err()
+        );
         assert!(delete_quiz(&None, "x", Some(1)).await.is_err());
         assert!(update_quiz_archived(&None, "x", true, Some(1))
             .await
             .is_err());
         assert!(
-            append_question_to_quiz(&None, "x", &serde_json::json!({}), Some(1))
+            append_question_to_quiz(&None, "x", "submission", &serde_json::json!({}), Some(1))
                 .await
                 .is_err()
         );
-    }
-
-    #[tokio::test]
-    #[ignore] // Requires DATABASE_URL
-    async fn scalar_solutions_normalized_roundtrip_save_and_load() {
-        let Ok(db_url) = std::env::var("DATABASE_URL") else {
-            eprintln!("Skipping: DATABASE_URL not set");
-            return;
-        };
-        let pool = sqlx::postgres::PgPoolOptions::new()
-            .max_connections(2)
-            .connect(&db_url)
-            .await
-            .expect("connect to DATABASE_URL");
-        let opt_pool = Some(pool);
-
-        let mut questions_json = serde_json::json!([{
-            "question": "Scalar solution roundtrip?",
-            "type": "choice",
-            "answers": ["A", "B"],
-            "solutions": 0,
-            "cooldown": 5,
-            "time": 20
-        }]);
-
-        crate::socket::validation::validate_questions(&mut questions_json)
-            .expect("validate_questions should normalize scalar solutions");
-        assert_eq!(questions_json[0]["solutions"], serde_json::json!([0]));
-
-        let quiz_id = format!(
-            "r2-scalar-sol-{}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        );
-        let inserted = upsert_quiz(
-            &opt_pool,
-            &quiz_id,
-            "Scalar Roundtrip",
-            questions_json,
-            None,
-            None,
-            None,
-        )
-        .await
-        .expect("upsert_quiz should succeed");
-        assert_eq!(inserted, 1);
-
-        let loaded = get_quizzes(&opt_pool, None).await;
-        let _ = delete_quiz(&opt_pool, &quiz_id, None).await;
-
-        let quiz = loaded
-            .get(&quiz_id)
-            .expect("quiz with normalized scalar solution must load back into registry");
-        assert_eq!(quiz.questions[0].solutions, Some(vec![0]));
     }
 }

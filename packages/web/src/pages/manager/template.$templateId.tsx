@@ -81,13 +81,14 @@ const TemplateEditPage = () => {
   if (template) {
     return (
       <QuizzEditorProvider
+        key={template.id}
         initialData={{
           id: template.id,
           subject: template.name,
           questions: template.questions,
         }}
       >
-        <QuizzEditorShell />
+        <QuizzEditorShell templateMode={{ templateId: template.id, meta: template }} />
       </QuizzEditorProvider>
     )
   }

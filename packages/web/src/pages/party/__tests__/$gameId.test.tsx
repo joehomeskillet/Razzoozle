@@ -15,6 +15,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
 import type { Status } from "@razzoozle/common/types/game/status"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
 
 // --- Controllable player store mock ----------------------------------------
 
@@ -31,6 +32,7 @@ type MockPowerupSelection = {
 }
 
 type PlayerStoreSlice = {
+  gameId: string
   status: MockGameStatus | null
   flowerBattlePlayerStatus: FlowerBattlePlayerStatusData | null
   flowerBattlePowerup: {
@@ -43,6 +45,8 @@ type PlayerStoreSlice = {
   setStatus: ReturnType<typeof vi.fn>
   reset: ReturnType<typeof vi.fn>
   hydrateFlowerBattlePlayerStatus: ReturnType<typeof vi.fn>
+  hydratePyramidPlayerStatus: ReturnType<typeof vi.fn>
+  hydrateDeepSeaPlayerStatus: ReturnType<typeof vi.fn>
   receiveFlowerBattlePlayerStatus: ReturnType<typeof vi.fn>
   clearFlowerBattlePlayerStatus: ReturnType<typeof vi.fn>
   receiveFlowerBattlePowerupOffered: ReturnType<typeof vi.fn>
@@ -54,6 +58,7 @@ type PlayerStoreSlice = {
 }
 
 const playerStore: PlayerStoreSlice = {
+  gameId: "game-a",
   status: null,
   flowerBattlePlayerStatus: null,
   flowerBattlePowerup: { offer: null, selection: null },
@@ -63,6 +68,8 @@ const playerStore: PlayerStoreSlice = {
   setStatus: vi.fn(),
   reset: vi.fn(),
   hydrateFlowerBattlePlayerStatus: vi.fn(),
+  hydratePyramidPlayerStatus: vi.fn(),
+  hydrateDeepSeaPlayerStatus: vi.fn(),
   receiveFlowerBattlePlayerStatus: vi.fn(),
   clearFlowerBattlePlayerStatus: vi.fn(),
   receiveFlowerBattlePowerupOffered: vi.fn(),
@@ -74,7 +81,8 @@ const playerStore: PlayerStoreSlice = {
 }
 
 vi.mock("@razzoozle/web/features/game/stores/player", () => ({
-  usePlayerStore: Object.assign(() => playerStore, {
+  usePlayerStore: Object.assign((select?: (_state: PlayerStoreSlice) => unknown) =>
+    select ? select(playerStore) : playerStore, {
     getState: () => playerStore,
   }),
 }))
@@ -101,6 +109,7 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: { component: unknown }) => opts,
   useNavigate: () => vi.fn(),
   useParams: () => ({ gameId: "game-a" }),
+  useBlocker: () => ({ status: "idle" }),
 }))
 
 const { socketEmit } = vi.hoisted(() => ({
@@ -109,7 +118,7 @@ const { socketEmit } = vi.hoisted(() => ({
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   socketClient: { emit: vi.fn() },
-  useSocket: () => ({ isConnected: true, socket: { emit: socketEmit } }),
+  useSocket: () => ({ clientId: "player-a", isConnected: true, socket: { emit: socketEmit } }),
   useEvent: vi.fn(),
   useClockSync: vi.fn(),
 }))
@@ -317,6 +326,46 @@ const handlerFor = (event: string) => {
   }
   return call[1] as (_payload: unknown) => void
 }
+
+it("uses the reconnect inventory to render Pyramid item buttons", async () => {
+  const { PyramidItemButtons } = await vi.importActual<
+    typeof import("@razzoozle/web/features/game/items/PyramidItemButtons")
+  >("@razzoozle/web/features/game/items/PyramidItemButtons")
+  const itemStore = useItemRegistryStore.getState()
+  const previousStatus = playerStore.pyramidPlayerStatus
+  const pyramidPlayerStatus = {
+    gameId: "game-a",
+    teamId: "blue",
+    stepCount: 9,
+    rank: 1,
+    score: 50,
+    step: 1,
+    delta: 0,
+    answeredCount: 1,
+    memberCount: 1,
+    itemCounts: { skip: 0, pushDown: 3 },
+  }
+
+  try {
+    vi.mocked(useEvent).mockClear()
+    renderToStaticMarkup(<PlayerGamePage />)
+    handlerFor(EVENTS.PLAYER.SUCCESS_RECONNECT)({
+      gameId: "game-a",
+      status: { name: STATUS.SELECT_ANSWER, data: {} },
+      player: { username: "Ada", points: 50 },
+      pyramidPlayerStatus,
+    })
+    playerStore.pyramidPlayerStatus = { ...pyramidPlayerStatus, currentStep: 1, maxStep: 9 }
+    itemStore.seedIfNeeded("game-a", "player-a")
+
+    const html = renderToStaticMarkup(<PyramidItemButtons phase="question" />)
+    expect(html).toMatch(/data-testid="pyramid-item-btn-skip"[^>]*data-count="0"[^>]* disabled=""/)
+    expect(html).toMatch(/data-testid="pyramid-item-btn-push-down"[^>]*data-count="3"[^>]*data-enabled="true"/)
+  } finally {
+    playerStore.pyramidPlayerStatus = previousStatus
+    useItemRegistryStore.setState({ inventories: itemStore.inventories })
+  }
+})
 
 describe("PlayerGamePage power-up-vote mount gating (FLB-T5)", () => {
   beforeEach(() => {

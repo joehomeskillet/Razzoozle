@@ -835,6 +835,8 @@
     "deleted": "班级已删除",
     "none": "尚未创建班级",
     "pleaseCreate": "请先创建一个班级",
+    "noResults": "没有匹配的班级",
+    "resetFilters": "重置筛选条件",
     "search": "搜索班级",
     "searchPlaceholder": "搜索班级或学生 …",
     "classNamePlaceholder": "班级名称",
