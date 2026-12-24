@@ -149,6 +149,7 @@ fn attempt_limit_reached(attempt_count: i64, max_attempts: i64) -> bool {
 pub struct SoloResult<'a> {
     pub id: &'a str,
     pub quiz_id: &'a str,
+    /// Replaced by the student's display name when a token is submitted.
     pub player_name: &'a str,
     pub score: i32,
     pub answered_at: chrono::DateTime<chrono::Utc>,
@@ -172,8 +173,9 @@ pub enum SoloSubmitOutcome {
 /// - Without a token (still allowed, #858): `max_attempts` counts every result
 ///   of the assignment.
 ///
-/// Both limits are checked under an advisory lock, so parallel submissions
-/// cannot all see the same count.
+/// Every submission to a limited assignment holds the assignment lock from
+/// before the count until commit, so submissions with and without a token
+/// cannot miss each other's result.
 pub async fn store_solo_result(
     pool: &PgPool,
     result: &SoloResult<'_>,
@@ -185,14 +187,21 @@ pub async fn store_solo_result(
         .await
         .map_err(|e| format!("Failed to begin transaction: {}", e))?;
 
+    if let (Some(assignment_id), Some(_)) = (result.assignment_id, max_attempts) {
+        advisory_lock(&mut tx, assignment_id).await?;
+    }
+
+    let mut student_name = None;
     let prior_attempts: i64 = if let Some(token) = student_token {
         let token_hash = hash_student_token(token);
         // A missing assignment_id binds NULL and never matches (fail-closed).
-        let student_id: Option<i64> = sqlx::query_scalar(
+        // solo_results.player_name is varchar(100), students.display_name is unbounded.
+        let student: Option<(i64, String)> = sqlx::query_as(
             "UPDATE solo_sessions
              SET used = true, consumed_at = now()
              WHERE token_hash = $1 AND assignment_id = $2 AND used = false AND expires_at > now()
-             RETURNING student_id",
+             RETURNING student_id,
+                 (SELECT left(display_name, 100) FROM students WHERE id = student_id)",
         )
         .bind(&token_hash)
         .bind(result.assignment_id)
@@ -200,12 +209,14 @@ pub async fn store_solo_result(
         .await
         .map_err(|e| format!("Failed to consume solo session: {}", e))?;
 
-        let (Some(student_id), Some(assignment_id)) = (student_id, result.assignment_id) else {
+        let (Some((student_id, name)), Some(assignment_id)) = (student, result.assignment_id)
+        else {
             return Ok(SoloSubmitOutcome::InvalidToken);
         };
+        student_name = Some(name);
 
         if max_attempts.is_some() {
-            // Same lock key as create_solo_session.
+            // Same lock key as create_solo_session: serializes with token minting.
             advisory_lock(&mut tx, &format!("{}:{}", assignment_id, student_id)).await?;
             sqlx::query_scalar(
                 "SELECT COUNT(*) FROM solo_sessions
@@ -221,7 +232,6 @@ pub async fn store_solo_result(
             0
         }
     } else if let (Some(assignment_id), Some(_)) = (result.assignment_id, max_attempts) {
-        advisory_lock(&mut tx, assignment_id).await?;
         sqlx::query_scalar("SELECT COUNT(*) FROM solo_results WHERE assignment_id = $1")
             .bind(assignment_id)
             .fetch_one(&mut *tx)
@@ -245,7 +255,7 @@ pub async fn store_solo_result(
     )
     .bind(result.id)
     .bind(result.quiz_id)
-    .bind(result.player_name)
+    .bind(student_name.as_deref().unwrap_or(result.player_name))
     .bind(result.score)
     .bind(result.answered_at)
     .bind(result.assignment_id)

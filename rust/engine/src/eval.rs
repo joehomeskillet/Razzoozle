@@ -189,8 +189,11 @@ pub fn evaluate_answer(question: &Question, answer: &AnswerInput) -> EvalResult 
                 let step = question.step.unwrap_or(0.0);
                 let tolerance = step.max(range * SLIDER_TOLERANCE_FRACTION);
                 // Decimal steps are inexact in f64 (0.4 - 0.3 > 0.1): without the margin a
-                // value exactly one step away would be rejected.
-                let within = dist <= tolerance * (1.0 + 1e-6);
+                // value exactly one step away would be rejected. The rounding error grows
+                // with the operands, not with the step.
+                let margin =
+                    2.0 * f64::EPSILON * (answer_val.abs() + correct_val.abs() + tolerance);
+                let within = dist <= tolerance + margin;
 
                 return EvalResult {
                     correct: within,
@@ -628,6 +631,14 @@ mod tests {
         // 0.4 - 0.3 is slightly larger than 0.1 in f64.
         assert!(slider_result(0.0, 1.0, 0.1, 0.3, 0.4).correct);
         assert!(!slider_result(0.0, 1.0, 0.1, 0.3, 0.5).correct);
+    }
+
+    #[test]
+    fn slider_accepts_neighbour_step_of_a_large_value() {
+        // The f64 distance between the two values is 0.0001000166.
+        let score = |value| slider_result(1e9, 1e9 + 0.001, 0.0001, 1000000000.0001, value);
+        assert!(score(1000000000.0002).correct);
+        assert!(!score(1000000000.0003).correct);
     }
 
     #[test]

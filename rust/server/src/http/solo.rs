@@ -99,6 +99,21 @@ fn solo_answer_input(
     }
 }
 
+/// Only a slider takes a fractional `answerId`; for every other type it is an
+/// option index.
+fn answer_id_is_valid(question: Option<&Question>, answer_id: Option<f64>) -> bool {
+    let is_slider = question.is_some_and(|q| q.r#type == Some(QuestionType::Slider));
+    is_slider
+        || answer_id.is_none()
+        || AnswerInput {
+            answer_key: answer_id,
+            answer_keys: None,
+            answer_text: None,
+        }
+        .answer_index()
+        .is_some()
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SoloQuestion {
     pub question: String,
@@ -357,6 +372,13 @@ pub async fn handle_check_answer(
     }
 
     let question = &quiz.questions[payload.question_index];
+
+    if !answer_id_is_valid(Some(question), payload.answer_id) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Answer id must be an integer".to_string(),
+        ));
+    }
 
     let answer_input = solo_answer_input(
         question,
@@ -669,8 +691,18 @@ pub async fn handle_solo_score(
             ));
         }
 
-        // Validate each answer's text length if present
+        // Validate each answer's id and text length if present
         for (idx, answer) in answers.iter().enumerate() {
+            let question = usize::try_from(answer.question_index)
+                .ok()
+                .and_then(|i| quiz.questions.get(i));
+            if !answer_id_is_valid(question, answer.answer_id) {
+                warn!("solo_score: answer[{}].id is not an option index", idx);
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    format!("Answer id at index {} must be an integer", idx),
+                ));
+            }
             if let Some(ref text) = answer.answer_text {
                 if text.len() > crate::state::SOLO_SCORE_ANSWER_TEXT_MAX {
                     warn!(
@@ -983,6 +1015,63 @@ mod tests {
         ids.swap(0, 1);
         assert_eq!(submit(&ids), 0);
         assert_eq!(submit(&["9", "x"]), 0);
+    }
+
+    #[tokio::test]
+    async fn fractional_answer_id_is_rejected_unless_slider() {
+        let mut slider = test_question(QuestionType::Slider);
+        slider.min = Some(0.0);
+        slider.max = Some(2.0);
+        slider.step = Some(0.5);
+        slider.correct = Some(1.5);
+        let mut quiz = test_quiz();
+        quiz.questions = vec![test_question(QuestionType::Choice), slider];
+        let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([("frac".to_string(), quiz)].into());
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: None,
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        };
+
+        // Without a database a submission that passes validation ends in a 500.
+        for (question_index, answer_id, check_status, score_status) in [
+            (0, 1.5, 400, 400),
+            (0, 1.0, 200, 500),
+            (1, 1.5, 200, 500),
+            (7, 1.5, 400, 400),
+        ] {
+            let check = handle_check_answer(
+                ConnectInfo(SocketAddr::from(([10, 77, 1, 1], 1))),
+                Path("frac".to_string()),
+                axum::extract::State(state.clone()),
+                Json(
+                    serde_json::from_value(serde_json::json!({
+                        "questionIndex": question_index, "answerId": answer_id
+                    }))
+                    .unwrap(),
+                ),
+            )
+            .await;
+            let status = check.map_or_else(|e| e.0, |_| StatusCode::OK);
+            assert_eq!(status, check_status, "check {question_index}/{answer_id}");
+
+            let score = handle_solo_score(
+                ConnectInfo(SocketAddr::from(([10, 77, 1, 2], 1))),
+                Path("frac".to_string()),
+                axum::extract::State(state.clone()),
+                Json(
+                    serde_json::from_value(serde_json::json!({
+                        "playerName": "A",
+                        "answers": [{"questionIndex": question_index, "answerId": answer_id}]
+                    }))
+                    .unwrap(),
+                ),
+            )
+            .await;
+            let status = score.map_or_else(|e| e.0, |_| StatusCode::OK);
+            assert_eq!(status, score_status, "score {question_index}/{answer_id}");
+        }
     }
 
     #[test]

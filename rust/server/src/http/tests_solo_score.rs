@@ -1,6 +1,8 @@
 //! DB tests for POST /api/quizz/:id/solo-score: assignment binding, student
 //! tokens and attempt limits.
-//! Requires a migrated Postgres test database (`DATABASE_URL`).
+//! Requires a migrated throwaway Postgres database (`DATABASE_URL`) named
+//! `testdb` (scripts/test-postgres-harness.sh) or `rzz_*`; any other name is
+//! refused before the fixture deletes its rows.
 //! Run with: `cargo test tests_solo_score -- --ignored --test-threads=1`.
 
 use super::solo::{handle_solo_score, SoloScoreRequest, SoloScoreResponse};
@@ -21,6 +23,8 @@ const QUIZ_X: &str = "test_solo_score_x";
 const QUIZ_Y: &str = "test_solo_score_y";
 const LIMITED: &str = "test_solo_score_limited";
 const OPEN: &str = "test_solo_score_open";
+const OWNER: &str = "test_solo_score_owner";
+const STUDENT_A: &str = "test_solo_score_a";
 
 type SubmitResult = Result<Json<SoloScoreResponse>, (StatusCode, String)>;
 
@@ -40,13 +44,28 @@ impl Fixture {
             .connect(&url)
             .await
             .expect("test DB reachable");
-        for sql in [
-            "DELETE FROM solo_results WHERE quiz_id LIKE 'test_solo_score_%'",
-            "DELETE FROM assignments WHERE id LIKE 'test_solo_score_%'",
-            "DELETE FROM quizzes WHERE id LIKE 'test_solo_score_%'",
-            "DELETE FROM users WHERE username LIKE 'test_solo_score_%'",
+        let database: String = sqlx::query_scalar("SELECT current_database()::text")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!(
+            is_throwaway_database(&database),
+            "refusing to delete fixture rows in database {database:?}"
+        );
+        for (sql, ids) in [
+            (
+                "DELETE FROM solo_results WHERE quiz_id = ANY($1)",
+                [QUIZ_X, QUIZ_Y].as_slice(),
+            ),
+            (
+                "DELETE FROM assignments WHERE id = ANY($1)",
+                &[LIMITED, OPEN],
+            ),
+            ("DELETE FROM quizzes WHERE id = ANY($1)", &[QUIZ_X, QUIZ_Y]),
+            // Cascades to the classes and students of the fixture.
+            ("DELETE FROM users WHERE username = ANY($1)", &[OWNER]),
         ] {
-            sqlx::query(sql).execute(&pool).await.unwrap();
+            sqlx::query(sql).bind(ids).execute(&pool).await.unwrap();
         }
         for quiz_id in [QUIZ_X, QUIZ_Y] {
             sqlx::query("INSERT INTO quizzes (id, subject, questions) VALUES ($1, 't', '[]')")
@@ -66,10 +85,9 @@ impl Fixture {
             .await
             .unwrap();
         }
-        let owner =
-            crate::db::users::create_user(&pool, "test_solo_score_owner", "irrelevant-pw", "user")
-                .await
-                .unwrap();
+        let owner = crate::db::users::create_user(&pool, OWNER, "irrelevant-pw", "user")
+            .await
+            .unwrap();
         let class_id: i64 = sqlx::query_scalar(
             "INSERT INTO classes (owner_id, name) VALUES ($1, 'test_solo_score') RETURNING id",
         )
@@ -78,7 +96,7 @@ impl Fixture {
         .await
         .unwrap();
         let mut students = Vec::new();
-        for name in ["test_solo_score_a", "test_solo_score_b"] {
+        for name in [STUDENT_A, "test_solo_score_b"] {
             let id: i64 = sqlx::query_scalar(
                 "INSERT INTO students (class_id, owner_id, display_name) VALUES ($1, $2, $3) RETURNING id",
             )
@@ -152,22 +170,34 @@ impl Fixture {
     }
 
     async fn result_count(&self) -> i64 {
-        sqlx::query_scalar(
-            "SELECT COUNT(*) FROM solo_results WHERE quiz_id LIKE 'test_solo_score_%'",
-        )
-        .fetch_one(&self.pool)
-        .await
-        .unwrap()
+        sqlx::query_scalar("SELECT COUNT(*) FROM solo_results WHERE quiz_id = ANY($1)")
+            .bind([QUIZ_X, QUIZ_Y])
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
     }
 
     async fn unused_tokens(&self) -> i64 {
         sqlx::query_scalar(
-            "SELECT COUNT(*) FROM solo_sessions WHERE assignment_id LIKE 'test_solo_score_%' AND NOT used",
+            "SELECT COUNT(*) FROM solo_sessions WHERE assignment_id = ANY($1) AND NOT used",
         )
+        .bind([LIMITED, OPEN])
         .fetch_one(&self.pool)
         .await
         .unwrap()
     }
+}
+
+fn is_throwaway_database(name: &str) -> bool {
+    name == "testdb" || name.starts_with("rzz_")
+}
+
+#[test]
+fn fixture_only_accepts_throwaway_databases() {
+    assert!(is_throwaway_database("testdb"));
+    assert!(is_throwaway_database("rzz_r3"));
+    assert!(!is_throwaway_database("razzoozle"));
+    assert!(!is_throwaway_database("postgres"));
 }
 
 fn error(result: SubmitResult) -> (StatusCode, String) {
@@ -297,4 +327,95 @@ async fn parallel_submissions_cannot_exceed_the_limit() {
         1
     );
     assert_eq!((fx.result_count().await, fx.unused_tokens().await), (2, 3));
+}
+
+#[tokio::test]
+#[ignore]
+async fn token_result_is_stored_under_the_student_name() {
+    let fx = Fixture::new().await;
+    fx.mint("tok-name", OPEN, fx.student_a).await;
+    let names = |result: SubmitResult| {
+        let Json(response) = result.unwrap();
+        let mut names: Vec<String> = response
+            .leaderboard
+            .into_iter()
+            .map(|entry| entry.player_name)
+            .collect();
+        names.sort();
+        names
+    };
+    let with_token = fx.submit(QUIZ_X, Some(OPEN), Some("tok-name")).await;
+    assert_eq!(names(with_token), [STUDENT_A]);
+    // Without a token the submitted name stays.
+    let anonymous = fx.submit(QUIZ_X, Some(OPEN), None).await;
+    assert_eq!(names(anonymous), ["P", STUDENT_A]);
+
+    // display_name is unbounded, player_name is not.
+    sqlx::query("UPDATE students SET display_name = repeat('ä', 150) WHERE id = $1")
+        .bind(fx.student_b)
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+    fx.mint("tok-long", OPEN, fx.student_b).await;
+    let long = names(fx.submit(QUIZ_X, Some(OPEN), Some("tok-long")).await);
+    assert!(long.contains(&"ä".repeat(100)));
+}
+
+/// A tokenless submission must not count past a token submission in flight.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore]
+async fn tokenless_submission_waits_for_a_token_submission_in_flight() {
+    let fx = Arc::new(Fixture::new().await);
+    fx.mint("tok-mixed", LIMITED, fx.student_a).await;
+
+    // Holding the session row stops the token submission midway.
+    let mut blocker = fx.pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM solo_sessions WHERE assignment_id = $1 FOR UPDATE")
+        .bind(LIMITED)
+        .execute(&mut *blocker)
+        .await
+        .unwrap();
+    let spawn = |token: Option<&'static str>| {
+        let fx = fx.clone();
+        tokio::spawn(async move { fx.submit(QUIZ_X, Some(LIMITED), token).await })
+    };
+    let blocked = |count: i64| {
+        let pool = fx.pool.clone();
+        async move {
+            let waiting: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            waiting >= count
+        }
+    };
+    let deadline = std::time::Duration::from_secs(10);
+    let pause = std::time::Duration::from_millis(10);
+
+    let with_token = spawn(Some("tok-mixed"));
+    tokio::time::timeout(deadline, async {
+        while !blocked(1).await {
+            tokio::time::sleep(pause).await;
+        }
+    })
+    .await
+    .expect("token submission must reach the held row");
+
+    let anonymous = spawn(None);
+    tokio::time::timeout(deadline, async {
+        while !anonymous.is_finished() && !blocked(2).await {
+            tokio::time::sleep(pause).await;
+        }
+    })
+    .await
+    .expect("tokenless submission must finish or wait");
+
+    blocker.rollback().await.unwrap();
+    assert!(with_token.await.unwrap().is_ok());
+    let rejected = error(anonymous.await.unwrap());
+    assert_eq!(rejected.1, "Maximum number of attempts reached");
+    assert_eq!(fx.result_count().await, 1);
 }
