@@ -19,6 +19,21 @@ import { useTranslation } from "react-i18next"
 
 const USERNAME_MIN_LENGTH = 4
 const USERNAME_MAX_LENGTH = 20
+// Non-key server payloads. Not game:usernameRequired — that copy means the field was empty.
+const GENERAL_JOIN_ERROR_KEY = "game:joinTimeout"
+const ERRORS_KEY = /^errors:[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/
+
+// ponytail: same two helpers live in SoloNameScreen. A shared module would be a new file outside this fix.
+function fieldErrorKey(value: string): string | null {
+  const trimmed = value.trim()
+  if (trimmed.length === 0) return "game:usernameRequired"
+  if (trimmed.length < USERNAME_MIN_LENGTH) return "errors:auth.usernameTooShort"
+  return null
+}
+
+function serverErrorKey(message: string): string {
+  return ERRORS_KEY.test(message) ? message : GENERAL_JOIN_ERROR_KEY
+}
 
 const Username = () => {
   const { socket } = useSocket()
@@ -28,7 +43,7 @@ const Username = () => {
 
   // Free-text flow state
   const [username, setUsername] = useState("")
-  const [error, setError] = useState(false)
+  const [errorKey, setErrorKey] = useState<string | null>(null)
   const [identifier, setIdentifier] = useState("")
   const [requireIdentifier, setRequireIdentifier] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -62,15 +77,15 @@ const Username = () => {
       return
     }
 
-    const trimmedUsername = username.trim()
-    if (!trimmedUsername || trimmedUsername.length < USERNAME_MIN_LENGTH) {
-      setError(true)
+    const validationError = fieldErrorKey(username)
+    if (validationError) {
+      setErrorKey(validationError)
       inputRef.current?.focus()
 
       return
     }
 
-    setError(false)
+    setErrorKey(null)
     const style =
       AVATAR_STYLES[Math.floor(Math.random() * AVATAR_STYLES.length)]!
     const seed =
@@ -167,7 +182,7 @@ const Username = () => {
     }
   })
 
-  useEvent(EVENTS.GAME.ERROR_MESSAGE, (_message: string) => {
+  useEvent(EVENTS.GAME.ERROR_MESSAGE, (message: string) => {
     if (klassen) {
       // For class mode, show the non-specific error message
       // A7: Keep name and PIN prefilled on retry
@@ -177,8 +192,8 @@ const Username = () => {
         })
       )
     } else {
-      // For free-text mode, show generic error
-      setError(true)
+      setErrorKey(serverErrorKey(message))
+      inputRef.current?.focus()
     }
   })
 
@@ -283,8 +298,8 @@ const Username = () => {
         onChange={(e) => {
           setUsername(e.target.value)
 
-          if (error) {
-            setError(false)
+          if (errorKey) {
+            setErrorKey(null)
           }
         }}
         onKeyDown={handleKeyDown}
@@ -293,15 +308,15 @@ const Username = () => {
         maxLength={USERNAME_MAX_LENGTH}
         autoComplete="nickname"
         autoCapitalize="words"
-        aria-invalid={error}
-        aria-describedby={error ? "username-error" : undefined}
+        aria-invalid={errorKey !== null}
+        aria-describedby={errorKey ? "username-error" : undefined}
       />
-      {error && (
+      {errorKey && (
         <p
           id="username-error"
           className="mt-2 text-sm font-semibold text-red-600"
         >
-          {t("game:usernameRequired")}
+          {t(errorKey)}
         </p>
       )}
       {requireIdentifier && (
