@@ -7,13 +7,34 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { ServerToClientEvents } from "@razzoozle/common/types/game/socket"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 
 import {
+  consumeSatelliteTokenRequest,
+  createSatelliteHandoffTicket,
   SocketContext,
+  SocketProvider,
   type SocketContextValue,
+  tokenFromSatelliteReply,
   useClockSync,
   useEvent,
 } from "./socket-context"
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, opts?: { defaultValue?: string }) =>
+      opts?.defaultValue ?? key,
+  }),
+}))
+
+vi.mock("react-hot-toast", () => ({
+  default: {
+    loading: () => {},
+    success: () => {},
+    error: () => {},
+    dismiss: () => {},
+  },
+}))
 
 type Listen = {
   on: (event: string, cb: (...args: unknown[]) => void) => Listen
@@ -202,5 +223,180 @@ describe("useEvent", () => {
     socket.emit("connect")
     expect(callback).toHaveBeenCalledTimes(1)
     expect(socket.listenerCount("connect")).toBe(0)
+  })
+})
+
+const HANDOFF_CHANNEL = "razzoozle-satellite-auth"
+const KNOWN_NONCE = "ab".repeat(16)
+
+class TestChannel {
+  static instances: TestChannel[] = []
+  listeners = new Set<(event: { data: unknown }) => void>()
+
+  constructor(public name: string) {
+    TestChannel.instances.push(this)
+  }
+
+  addEventListener(_type: string, fn: (event: { data: unknown }) => void) {
+    this.listeners.add(fn)
+  }
+
+  removeEventListener(_type: string, fn: (event: { data: unknown }) => void) {
+    this.listeners.delete(fn)
+  }
+
+  postMessage(data: unknown) {
+    for (const other of TestChannel.instances) {
+      if (other === this || other.name !== this.name) continue
+      for (const fn of other.listeners) fn({ data })
+    }
+  }
+
+  close() {
+    this.listeners.clear()
+  }
+}
+
+describe("satellite nonce handoff", () => {
+  const createdAt = 1_000_000
+  const nonce = "nonce-1"
+
+  it("replies to the matching nonce with that nonce and the current token", () => {
+    const ticket = createSatelliteHandoffTicket(nonce, createdAt)
+    const reply = consumeSatelliteTokenRequest(
+      ticket,
+      nonce,
+      createdAt + 1_000,
+      "live-token",
+    )
+    expect(reply).toEqual({
+      type: "satellite-token-response",
+      nonce,
+      token: "live-token",
+    })
+    expect(tokenFromSatelliteReply(reply, nonce)).toBe("live-token")
+    expect(tokenFromSatelliteReply(reply, "other-nonce")).toBeNull()
+  })
+
+  it("ignores a wrong nonce without consuming the ticket", () => {
+    const ticket = createSatelliteHandoffTicket(nonce, createdAt)
+    expect(
+      consumeSatelliteTokenRequest(ticket, "wrong", createdAt, "live-token"),
+    ).toBeNull()
+    expect(ticket.used).toBe(false)
+    expect(
+      consumeSatelliteTokenRequest(ticket, nonce, createdAt, "live-token")
+        ?.token,
+    ).toBe("live-token")
+  })
+
+  it("rejects the nonce 60s after it was created", () => {
+    const ticket = createSatelliteHandoffTicket(nonce, createdAt)
+    expect(
+      consumeSatelliteTokenRequest(
+        ticket,
+        nonce,
+        createdAt + 60_000,
+        "live-token",
+      ),
+    ).toBeNull()
+    expect(ticket.used).toBe(false)
+    const stillValid = createSatelliteHandoffTicket(nonce, createdAt)
+    expect(
+      consumeSatelliteTokenRequest(
+        stillValid,
+        nonce,
+        createdAt + 59_999,
+        "live-token",
+      ),
+    ).not.toBeNull()
+  })
+
+  it("rejects a nonce that was already used", () => {
+    const ticket = createSatelliteHandoffTicket(nonce, createdAt)
+    expect(
+      consumeSatelliteTokenRequest(ticket, nonce, createdAt, "first"),
+    ).toMatchObject({ token: "first" })
+    expect(
+      consumeSatelliteTokenRequest(ticket, nonce, createdAt, "second"),
+    ).toBeNull()
+  })
+
+  describe("SocketProvider", () => {
+    let now = 5_000_000
+    let root: ReturnType<typeof createRoot> | null = null
+
+    afterEach(() => {
+      act(() => {
+        root?.unmount()
+      })
+      root = null
+      TestChannel.instances = []
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    })
+
+    function mountManager() {
+      now = 5_000_000
+      vi.spyOn(Date, "now").mockImplementation(() => now)
+      vi.stubGlobal("BroadcastChannel", TestChannel)
+      vi.stubGlobal("crypto", {
+        getRandomValues: (arr: Uint8Array) => {
+          arr.fill(0xab)
+          return arr
+        },
+      })
+      TestChannel.instances = []
+      useManagerStore.setState({ token: null })
+      const doc = installDom()
+      const container = doc.createElement("div")
+      doc.body.appendChild(container)
+      root = createRoot(container as unknown as HTMLElement)
+      act(() => {
+        root?.render(<SocketProvider>{null}</SocketProvider>)
+      })
+    }
+
+    function ask(requestNonce: string): unknown[] {
+      const received: unknown[] = []
+      const satellite = new TestChannel(HANDOFF_CHANNEL)
+      satellite.addEventListener("message", (event) => {
+        received.push(event.data)
+      })
+      satellite.postMessage({ type: "get-satellite-token", nonce: requestNonce })
+      return received
+    }
+
+    it("reads the token after mount and echoes the requesting nonce", () => {
+      mountManager()
+      useManagerStore.setState({ token: "live-token" })
+      expect(ask(KNOWN_NONCE)).toEqual([
+        {
+          type: "satellite-token-response",
+          nonce: KNOWN_NONCE,
+          token: "live-token",
+        },
+      ])
+    })
+
+    it("stays silent for a wrong nonce", () => {
+      mountManager()
+      useManagerStore.setState({ token: "live-token" })
+      expect(ask("wrong-nonce")).toEqual([])
+    })
+
+    it("stays silent once 60s have passed since the nonce was created", () => {
+      mountManager()
+      useManagerStore.setState({ token: "live-token" })
+      now = 5_000_000 + 60_000
+      expect(ask(KNOWN_NONCE)).toEqual([])
+    })
+
+    it("answers once and ignores the second use of the same nonce", () => {
+      mountManager()
+      useManagerStore.setState({ token: "live-token" })
+      expect(ask(KNOWN_NONCE)).toHaveLength(1)
+      expect(ask(KNOWN_NONCE)).toEqual([])
+    })
   })
 })

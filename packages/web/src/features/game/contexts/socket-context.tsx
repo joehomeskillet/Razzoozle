@@ -38,9 +38,67 @@ const SATELLITE_TOKEN_HEADER = "X-Satellite-Token"
 // preventing unauthorized same-origin interception.
 const SATELLITE_BROADCAST_CHANNEL = "razzoozle-satellite-auth"
 
-// Time window (ms) for satellite handoff after manager tab load. After this,
-// the nonce expires and cannot be reused (one-shot window).
+// Time window (ms) after the nonce is created. After this the nonce expires
+// and cannot be reused (one-shot). The clock starts at creation, not at a
+// separate page-load timestamp.
 const SATELLITE_NONCE_VALIDITY_MS = 60000
+
+export interface SatelliteHandoffTicket {
+  nonce: string
+  createdAt: number
+  used: boolean
+}
+
+export interface SatelliteTokenReply {
+  type: "satellite-token-response"
+  nonce: string
+  token?: string
+}
+
+export function createSatelliteHandoffTicket(
+  nonce: string,
+  createdAt: number,
+): SatelliteHandoffTicket {
+  return { nonce, createdAt, used: false }
+}
+
+// Accept the request only when the nonce matches, is unused, and is still
+// inside the 60s window measured from `createdAt`. The token is whatever the
+// caller reads at reply time. The reply echoes the nonce so the satellite can
+// ignore answers meant for a different request.
+export function consumeSatelliteTokenRequest(
+  ticket: SatelliteHandoffTicket,
+  requestNonce: unknown,
+  now: number,
+  token: string | null | undefined,
+): SatelliteTokenReply | null {
+  if (typeof requestNonce !== "string" || requestNonce !== ticket.nonce) {
+    return null
+  }
+  if (ticket.used) return null
+  if (now - ticket.createdAt >= SATELLITE_NONCE_VALIDITY_MS) return null
+  ticket.used = true
+  return {
+    type: "satellite-token-response",
+    nonce: ticket.nonce,
+    token: token ? token : undefined,
+  }
+}
+
+// `null` means this message is not the answer to `expectedNonce` and must be
+// ignored. `undefined` means it is the answer, but it carried no token.
+export function tokenFromSatelliteReply(
+  data: unknown,
+  expectedNonce: string | undefined,
+): string | undefined | null {
+  if (!expectedNonce || !data || typeof data !== "object") return null
+  const msg = data as { type?: unknown; nonce?: unknown; token?: unknown }
+  if (msg.type !== "satellite-token-response") return null
+  if (msg.nonce !== expectedNonce) return null
+  return typeof msg.token === "string" && msg.token.length > 0
+    ? msg.token
+    : undefined
+}
 
 interface SatelliteAuth {
   /** Token to send in the handshake, or `undefined` for normal clients. */
@@ -131,11 +189,11 @@ const requestSatelliteTokenViaBroadcastChannel = (
     try {
       const channel = new BroadcastChannel(SATELLITE_BROADCAST_CHANNEL)
       const handleMessage = (event: MessageEvent) => {
-        if (event.data.type === "satellite-token-response") {
-          clearTimeout(timeout)
-          channel.close()
-          resolve(event.data.token)
-        }
+        const token = tokenFromSatelliteReply(event.data, nonce)
+        if (token === null) return
+        clearTimeout(timeout)
+        channel.close()
+        resolve(token)
       }
 
       channel.addEventListener("message", handleMessage)
@@ -318,12 +376,11 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   const tRef = useRef(t)
   tRef.current = t
 
-  // SEC-WP 964: Set up BroadcastChannel listener for nonce-authenticated
-  // satellite-manager handoff. Manager tab generates a one-time nonce on load,
-  // responds to satellite tab's token requests ONLY if the request includes the
-  // matching nonce, invalidates the nonce after first use, and expires the
-  // handoff window after 60 seconds (preventing unauthorized same-origin
-  // interception).
+  // SEC-WP 964: BroadcastChannel listener for the nonce handoff. The ticket's
+  // 60s window starts when the nonce is created. The reply echoes that nonce
+  // and the token is read from the store at reply time, so a login that
+  // happens after this provider mounts is still handed over. Requests with
+  // the wrong, expired, or already-used nonce are ignored.
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") {
       return
@@ -331,9 +388,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
 
     try {
       const channel = new BroadcastChannel(SATELLITE_BROADCAST_CHANNEL)
-      const store = useManagerStore.getState()
 
-      // Generate a cryptographically random one-time nonce for this manager session.
       const managerNonce =
         typeof crypto !== "undefined" && crypto.getRandomValues
           ? Array.from(crypto.getRandomValues(new Uint8Array(16)))
@@ -341,28 +396,17 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
               .join("")
           : uuid()
 
-      const managerLoadTime = Date.now()
-      let nonceUsed = false
+      const ticket = createSatelliteHandoffTicket(managerNonce, Date.now())
 
       const handleMessage = (event: MessageEvent) => {
-        if (event.data.type === "get-satellite-token") {
-          // Validate nonce: request must include the correct nonce, nonce must
-          // not have been used before (one-shot), and request must arrive within
-          // the validity window (60s from manager tab load).
-          const requestNonce = event.data.nonce
-          const isWithinWindow = Date.now() - managerLoadTime < SATELLITE_NONCE_VALIDITY_MS
-          const isNonceValid = requestNonce === managerNonce && !nonceUsed && isWithinWindow
-
-          if (isNonceValid) {
-            nonceUsed = true
-            // Manager tab responds with session token to authenticated satellite tab.
-            channel.postMessage({
-              type: "satellite-token-response",
-              token: store.token || undefined,
-            })
-          }
-          // Silently ignore requests with invalid/missing nonce or expired window.
-        }
+        const reply = consumeSatelliteTokenRequest(
+          ticket,
+          event.data?.nonce,
+          Date.now(),
+          useManagerStore.getState().token,
+        )
+        if (!reply) return
+        channel.postMessage(reply)
       }
 
       channel.addEventListener("message", handleMessage)
