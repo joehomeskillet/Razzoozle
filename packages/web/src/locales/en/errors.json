@@ -231,8 +231,8 @@
     "invalid": "The question is incomplete."
   },
   "class": {
-    "bulkEmpty": "Select at least one class or student.",
-    "bulkTooMany": "Select at most 200 entries at a time.",
+    "bulkEmpty": "No entries selected.",
+    "bulkTooMany": "Too many entries selected at once.",
     "invalidName": "Invalid class name",
     "createFailed": "Could not create the class. A class with this name may already exist.",
     "invalidId": "Invalid class ID",
@@ -254,9 +254,7 @@
     "regenPinFailed": "Could not generate a new code",
     "classNotOwned": "This class doesn't belong to you or no longer exists",
     "cannotManageStudent": "You are not allowed to manage this student",
-    "birthdateInFuture": "The date of birth cannot be in the future.",
-    "bulkEmpty": "No entries selected.",
-    "bulkTooMany": "Too many entries selected at once."
+    "birthdateInFuture": "The date of birth cannot be in the future."
   },
   "ai": {
     "notConfigured": "No AI provider configured.",

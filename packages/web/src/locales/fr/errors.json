@@ -231,8 +231,8 @@
     "invalid": "La question est incomplète."
   },
   "class": {
-    "bulkEmpty": "Sélectionne au moins une classe ou un élève.",
-    "bulkTooMany": "Sélectionne au maximum 200 éléments à la fois.",
+    "bulkEmpty": "Aucun élément sélectionné.",
+    "bulkTooMany": "Trop d’éléments ont été sélectionnés à la fois.",
     "invalidName": "Nom de classe invalide",
     "createFailed": "Impossible de créer la classe. Une classe portant ce nom existe peut-être déjà.",
     "invalidId": "ID de classe invalide",
@@ -254,9 +254,7 @@
     "regenPinFailed": "Impossible de générer un nouveau code",
     "classNotOwned": "Cette classe ne vous appartient pas ou n'existe plus",
     "cannotManageStudent": "Vous n'êtes pas autorisé à gérer cet élève",
-    "birthdateInFuture": "La date de naissance ne peut pas être dans le futur.",
-    "bulkEmpty": "Aucun élément sélectionné.",
-    "bulkTooMany": "Trop d’éléments ont été sélectionnés à la fois."
+    "birthdateInFuture": "La date de naissance ne peut pas être dans le futur."
   },
   "ai": {
     "notConfigured": "Aucun fournisseur d'IA configuré.",

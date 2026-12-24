@@ -914,7 +914,7 @@ mod tests {
     #[ignore]
     async fn r5a_clear_last_name_and_birthdate_and_list_includes_birthdate() {
         let _lock = lock_db_isolation().await;
-        let (pool, opt, owner) = ready_or_skip!("test_r5a_bday");
+        let (pool, opt, owner) = ready("test_r5a_bday").await;
         let class_id = create_class(&opt, "test_r5a_bday_class", owner)
             .await
             .unwrap();
