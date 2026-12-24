@@ -1173,9 +1173,9 @@ async fn finished_result_retries_after_removal_and_restart_without_duplicates() 
         .expect("R4 disposable DATABASE_URL required")
         .parse()
         .unwrap();
+    // Local throwaway databases only (gate harness or a lane database), never 5432.
     assert_eq!(options.get_host(), "127.0.0.1");
-    assert_eq!(options.get_port(), 55439);
-    assert_eq!(options.get_database(), Some("rzz_r4"));
+    assert_ne!(options.get_port(), 5432);
     let pool = sqlx::postgres::PgPoolOptions::new()
         .connect_with(options.clone())
         .await

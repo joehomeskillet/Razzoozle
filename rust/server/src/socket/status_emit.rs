@@ -556,12 +556,19 @@ fn project_classic_round_status(game: &Game, status: &GameStatus) -> Option<serd
     }
 }
 
+/// Send a projected status to the displays and record it, so that a display
+/// joining later is hydrated with exactly what the others received.
 fn emit_classic_display_status(
     io: &SocketIo,
+    game: &mut Game,
     game_id: &str,
     manager_socket: Option<&SocketRef>,
     status: &serde_json::Value,
 ) {
+    game.last_display_status = game
+        .last_manager_status
+        .as_ref()
+        .map(|(name, _)| (*name, status["data"].clone()));
     let display_room = format!("display:{game_id}");
     let displays = match manager_socket {
         Some(manager) => manager.to(display_room),
@@ -613,7 +620,13 @@ pub fn broadcast_status(
             manager_socket.emit(constants::game::STATUS, status).ok();
         }
         if let Some(display_status) = &display_status {
-            emit_classic_display_status(io, game_id, manager_socket.as_ref(), display_status);
+            emit_classic_display_status(
+                io,
+                &mut game,
+                game_id,
+                manager_socket.as_ref(),
+                display_status,
+            );
         }
     } else {
         game.last_display_status = game.last_manager_status.clone();
@@ -915,7 +928,13 @@ pub fn send_status_to_manager(
     }
 
     if let Some(display_status) = project_classic_round_status(&game, status) {
-        emit_classic_display_status(io, game_id, manager_socket.as_ref(), &display_status);
+        emit_classic_display_status(
+            io,
+            &mut game,
+            game_id,
+            manager_socket.as_ref(),
+            &display_status,
+        );
     }
 
     if let Some(transition) = transition {

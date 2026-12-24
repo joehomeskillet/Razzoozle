@@ -763,7 +763,7 @@ mod tests {
     }
 
     /// Joining by PIN and by pairing code must hydrate a Classic display with the
-    /// status the displays already in the room are showing, and both must refresh
+    /// status a display that was there all along is showing, and both must refresh
     /// the manager's display list.
     #[tokio::test]
     async fn pin_join_and_code_pairing_send_the_same_classic_snapshot() {
@@ -771,7 +771,7 @@ mod tests {
         use crate::state::{GameRegistry, QuizFixture};
         use razzoozle_engine::state::GamePhase;
         use razzoozle_protocol::status::{
-            FinishedData, GameStatus, ShowLeaderboardData, ShowQuestionData,
+            FinishedData, GameStatus, ShowLeaderboardData, ShowQuestionData, ShowRoundRecapData,
         };
         use std::sync::Arc;
         use tokio::sync::RwLock;
@@ -784,13 +784,6 @@ mod tests {
             cooldown: 0,
             submitted_by: None,
         });
-        let leaderboard = GameStatus::ShowLeaderboard(ShowLeaderboardData {
-            old_leaderboard: vec![],
-            leaderboard: vec![],
-            team_standings: None,
-            auto_advance_ms: None,
-            round_recap: None,
-        });
         let fixture = QuizFixture::load().expect("fixture quiz");
         let subject = fixture.subject.clone();
         let mut winner =
@@ -799,6 +792,31 @@ mod tests {
                 .unwrap();
         winner.points = 300;
         winner.identifier_hash = Some("4711".into());
+        let reveal: GameStatus = serde_json::from_value(serde_json::json!({
+            "name": "SHOW_RESPONSES",
+            "data": {
+                "question": "What is 2+2?",
+                "responses": {},
+                "solutions": [],
+                "answers": [],
+                "type": "type-answer",
+                "cooldown": 0,
+                "time": 20,
+                "acceptedAnswers": ["four"],
+                "textResponses": { "private submission": 1 }
+            }
+        }))
+        .unwrap();
+        let leaderboard = GameStatus::ShowLeaderboard(ShowLeaderboardData {
+            old_leaderboard: vec![winner.clone()],
+            leaderboard: vec![winner.clone()],
+            team_standings: None,
+            auto_advance_ms: None,
+            round_recap: None,
+        });
+        let round_recap = GameStatus::ShowRoundRecap(ShowRoundRecapData {
+            round_recap: vec![],
+        });
         let finished = GameStatus::Finished(FinishedData {
             subject: "Subject".into(),
             top: vec![winner],
@@ -828,26 +846,48 @@ mod tests {
             "name": "WAIT",
             "data": { "text": "game:waitingForPlayers" }
         });
-        let as_json = |status: &GameStatus| serde_json::to_value(status).unwrap();
-        // (statuses sent so far, true = room-wide / false = manager only; expected)
+        // (statuses sent so far, true = room-wide / false = manager path; status
+        // name shown; payload, unless it is what the display in the room received)
         let cases = [
-            (vec![(true, &question)], as_json(&question)),
+            (vec![(true, &question)], "SHOW_QUESTION", None),
+            (
+                vec![(true, &question), (false, &reveal)],
+                "SHOW_RESPONSES",
+                None,
+            ),
+            (
+                vec![(true, &question), (false, &leaderboard)],
+                "SHOW_LEADERBOARD",
+                None,
+            ),
             // A resumed leaderboard goes to the whole room.
             (
                 vec![(true, &question), (true, &leaderboard)],
-                as_json(&leaderboard),
+                "SHOW_LEADERBOARD",
+                None,
             ),
-            // A regular leaderboard goes to the manager alone.
+            // The next question replaces the recorded round result.
             (
-                vec![(true, &question), (false, &leaderboard)],
-                as_json(&question),
+                vec![(false, &leaderboard), (true, &question)],
+                "SHOW_QUESTION",
+                None,
             ),
-            (vec![(false, &leaderboard)], wait),
-            (vec![(true, &question), (false, &finished)], podium),
+            // The round recap goes to the manager alone.
+            (
+                vec![(true, &question), (false, &round_recap)],
+                "SHOW_QUESTION",
+                None,
+            ),
+            (vec![(false, &round_recap)], "WAIT", Some(wait)),
+            (
+                vec![(true, &question), (false, &finished)],
+                "FINISHED",
+                Some(podium),
+            ),
         ];
 
-        for (sent, expected) in cases {
-            let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+        for (sent, name, fixed) in cases {
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
             let quiz = QuizFixture::load().expect("fixture quiz");
             let mut registry = GameRegistry::new(&None, quiz.clone()).await;
             registry.reload_quizzes(HashMap::from([("test-quiz".to_string(), quiz)]));
@@ -864,12 +904,26 @@ mod tests {
                 .unwrap();
             let game_ref = registry.get_game_by_id(&game_id).unwrap();
             game_ref.lock().unwrap().engine.phase = GamePhase::ShowQuestion;
+            sockets[3].join(game_id.clone()).unwrap();
+            sockets[3].join(format!("display:{game_id}")).unwrap();
             for &(room_wide, status) in &sent {
                 if room_wide {
                     status_emit::broadcast_status(&io, &game_ref, &game_id, status);
                 } else {
                     status_emit::send_status_to_manager(&io, &game_ref, &game_id, status);
                 }
+            }
+            sockets[3].emit("test:sentinel", &true).unwrap();
+            let live = wait_for(&clients[3], "test:sentinel").await;
+            let expected = fixed.unwrap_or_else(|| {
+                let shown = live
+                    .iter()
+                    .rfind(|(event, _)| event == constants::game::STATUS);
+                shown.expect("live display status").1.clone()
+            });
+            assert_eq!(expected["name"], name);
+            for private in ["private submission", "4711", "client-a", "socket-a"] {
+                assert!(!expected.to_string().contains(private), "{expected}");
             }
             let is_finished = matches!(sent.last(), Some((_, GameStatus::Finished(_))));
             let registry = Arc::new(RwLock::new(registry));
@@ -933,7 +987,7 @@ mod tests {
 
             // The game view mounts after PAIR_SUCCESS and only then listens. It
             // reconnects without any token and must get the snapshot again.
-            for client in &clients[1..] {
+            for client in &clients[1..3] {
                 client
                     .emit(
                         constants::manager::RECONNECT,

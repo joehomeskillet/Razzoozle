@@ -179,8 +179,9 @@ pub struct Game {
     // Last status broadcast to the manager room (mirrors Node's lastBroadcastStatus),
     // replayed on manager:reconnect so status.data is not an empty object.
     pub last_manager_status: Option<(Status, serde_json::Value)>,
-    // Last status broadcast to the whole room, displays included. Differs from
-    // last_manager_status while the manager alone holds a newer status.
+    // Last status the displays received: room-wide as is, round results in their
+    // display projection. Differs from last_manager_status in both content and,
+    // while the manager alone holds a newer status, in the status itself.
     pub last_display_status: Option<(Status, serde_json::Value)>,
     /// Current terminal presentation and its safe, precomputed results payload.
     /// Cached once from manager FINISHED so view navigation never reconstructs
@@ -512,8 +513,9 @@ impl Game {
     }
 
     /// `game:status` for a display that joins a Classic game: the status the
-    /// displays already in the room are showing. A status that went to the
-    /// manager alone is never replayed, since a PIN is enough to become a display.
+    /// displays already in the room are showing, round results in the same
+    /// projection. The manager's own payload is never replayed, since a PIN is
+    /// enough to become a display.
     /// The finale is the exception: displays get it as a results projection, and
     /// a late one needs that projection as a status to render the podium.
     pub fn display_join_status(&self) -> (String, serde_json::Value) {
