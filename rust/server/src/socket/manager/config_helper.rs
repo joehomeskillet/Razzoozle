@@ -19,12 +19,10 @@ fn scope_me(user: &crate::db::users::AuthUser) -> Option<i64> {
 /// Build ManagerConfig from database and registry, then emit to the given socket.
 /// Called after successful auth AND after any quiz/config write operation.
 pub async fn build_and_emit_config(socket: &SocketRef, ctx: &HandlerCtx) {
-    // Prefer cached/resolved user for owner-scoping; if absent, unfiltered (legacy).
-    let user_opt = ctx.require_user().await;
-    let me = match user_opt {
-        Some(ref u) => scope_me(u),
-        None => None,
+    let Some(user) = ctx.require_user().await else {
+        return;
     };
+    let me = scope_me(&user);
 
     let quizz = build_quizz_with_ids(ctx, me).await;
     let media = db::get_media_list(&ctx.db_pool, me, None).await;
@@ -57,14 +55,9 @@ pub async fn build_and_emit_config(socket: &SocketRef, ctx: &HandlerCtx) {
     let dev_mode_on = std::env::var("RAZZOOLE_DEV").as_deref() == Ok("1");
 
     // Fetch submit_token for current user (non-admin users only)
-    let submit_token = if let Some(ref user) = user_opt {
-        if user.role != "admin" {
-            db::users::get_submit_token(&ctx.db_pool, user.user_id).await
-        } else {
-            None
-        }
-    } else {
-        None
+    let submit_token = match me {
+        Some(user_id) => db::users::get_submit_token(&ctx.db_pool, user_id).await,
+        None => None,
     };
 
     let payload = razzoozle_protocol::manager::ManagerConfig {
@@ -84,12 +77,7 @@ pub async fn build_and_emit_config(socket: &SocketRef, ctx: &HandlerCtx) {
         }),
         achievements: Some(serde_json::Value::Array(achievements)),
         dev_mode: Some(dev_mode_on),
-        dev_api_key: if dev_mode_on
-            && user_opt
-                .as_ref()
-                .map(|u| u.role == "admin")
-                .unwrap_or(false)
-        {
+        dev_api_key: if dev_mode_on && me.is_none() {
             match crate::config::resolve_secret("DEV_API_KEY") {
                 Ok(val) => val,
                 Err(crate::config::SecretError::Conflict(v)) => {
