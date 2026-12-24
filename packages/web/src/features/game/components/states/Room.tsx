@@ -22,11 +22,11 @@ import QRCode from "@razzoozle/web/components/QRCode"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-const LOBBY_SLOTS = [
-  { top: "16%", left: "8%" }, { top: "33%", left: "13%" }, { top: "50%", left: "7%" }, { top: "67%", left: "13%" }, { top: "84%", left: "9%" },
-  { top: "16%", left: "92%" }, { top: "33%", left: "87%" }, { top: "50%", left: "93%" }, { top: "67%", left: "87%" }, { top: "84%", left: "91%" },
+export const LOBBY_SLOTS = [
+  { top: "22%", left: "8%" }, { top: "38%", left: "13%" }, { top: "54%", left: "7%" }, { top: "70%", left: "13%" }, { top: "86%", left: "9%" },
+  { top: "22%", left: "92%" }, { top: "38%", left: "87%" }, { top: "54%", left: "93%" }, { top: "70%", left: "87%" }, { top: "86%", left: "91%" },
   { top: "88%", left: "26%" }, { top: "92%", left: "42%" }, { top: "90%", left: "58%" }, { top: "92%", left: "74%" },
-  { top: "11%", left: "30%" }, { top: "9%", left: "70%" }, { top: "24%", left: "22%" }, { top: "24%", left: "78%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
+  { top: "22%", left: "30%" }, { top: "22%", left: "70%" }, { top: "30%", left: "22%" }, { top: "30%", left: "78%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
 ] as const
 
 interface Props {
@@ -40,7 +40,7 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
   const webUrl = resolveJoinBase()
   const { players } = useManagerStore()
   const [playerList, setPlayerList] = useState<Player[]>(players)
-  const [totalPlayers, setTotalPlayers] = useState(0)
+  const [totalPlayers, setTotalPlayers] = useState<number | null>(null)
   const [qrOpen, setQrOpen] = useState(false)
   // Single shared kick dialog — the targeted player (null = closed). Mounting one
   // dialog subtree instead of one per roster card keeps a ~200-player lobby light.
@@ -112,6 +112,8 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
   const teamsUnbalanced = isTeamsUnbalanced(playerList)
   const showTeamControls =
     playerList.some((p) => Boolean(p.teamId)) || teamsUnbalanced
+  const displayedTotalPlayers = totalPlayers ?? playerList.length
+  const hasPlayers = playerList.length > 0 || (totalPlayers ?? 0) > 0
 
   const handleCloseQrCode = () => setQrOpen(false)
 
@@ -125,18 +127,18 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
         <img
           src={theme.logo}
           alt={theme.appTitle ?? "Razzoozle"}
-          className="mb-6 h-36 w-auto select-none md:h-48"
+          className="mb-3 h-20 w-auto select-none md:h-24"
         />
       ) : theme.appTitle ? (
-        <h1 className="mb-6 text-4xl font-extrabold text-[color:var(--color-field-ink)]">{theme.appTitle}</h1>
+        <h1 className="mb-3 text-3xl font-extrabold text-[color:var(--color-field-ink)] md:text-4xl">{theme.appTitle}</h1>
       ) : (
         <img
           src={defaultLogo}
           alt="Razzoozle"
-          className="mb-6 h-36 w-auto select-none md:h-48"
+          className="mb-3 h-20 w-auto select-none md:h-24"
         />
       )}
-      <div className="mb-10 flex flex-col items-center gap-5">
+      <div className="mb-4 flex flex-col items-center gap-3">
         <div className="flex flex-col gap-3 md:flex-row">
           <div className="flex flex-col items-center justify-center rounded-xl bg-white px-6 py-4 shadow-sm md:flex-row">
             <div>
@@ -154,7 +156,7 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
                 data-testid="game-pin"
                 data-invite-code={inviteCode}
                 data-join-url={buildJoinUrl(inviteCode, webUrl)}
-                className="text-6xl font-extrabold tabular-nums lg:text-[clamp(3.75rem,12vh,9rem)]"
+                className="text-5xl font-extrabold tabular-nums lg:text-[clamp(3rem,9vh,7rem)]"
               >
                 {inviteCode}
               </p>
@@ -162,12 +164,59 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
           </div>
         </div>
 
+        <div className="flex flex-col items-center gap-2">
+          <div className="flex items-center justify-center gap-2.5 rounded-lg bg-white px-6 py-3 shadow-sm">
+            {/* Single sparkle accent (star-brand.md: max one per main page
+                outside the backdrop) — decorative brand tie-in only. */}
+            <Sparkle4 className="size-5 shrink-0 text-[color:var(--brand-star-sparkle)]" />
+            <span className="text-2xl font-bold text-[color:var(--color-field-ink)]">
+              {t("game:playersJoined")}
+              {displayedTotalPlayers}
+            </span>
+          </div>
+
+          {teamsUnbalanced && (
+            <div
+              role="status"
+              data-testid="teams-unbalanced-badge"
+              className="flex items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-1.5 shadow-sm"
+            >
+              <span
+                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface-3)] text-[var(--ink-muted)]"
+                aria-hidden
+              >
+                <Scale className="size-3.5" strokeWidth={2.25} />
+              </span>
+              <span className="text-sm font-semibold text-[var(--ink)]">
+                {t("game:teams.unbalanced")}
+              </span>
+              <span className="flex h-4 items-end gap-0.5" aria-hidden>
+                <span className="h-full w-1 rounded-sm bg-[var(--team-red)]" />
+                <span className="h-1.5 w-1 rounded-sm bg-[var(--team-blue)]" />
+                <span className="h-3 w-1 rounded-sm bg-[var(--team-green)]" />
+                <span className="h-2 w-1 rounded-sm bg-[var(--team-yellow)]" />
+              </span>
+            </div>
+          )}
+
+          {showTeamControls && (
+            <button
+              type="button"
+              data-testid="balance-teams-btn"
+              onClick={balanceTeams}
+              className="rounded-md bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-white shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+            >
+              {t("manager:balanceTeams")}
+            </button>
+          )}
+        </div>
+
         <AlertDialog.Root open={qrOpen} onOpenChange={setQrOpen}>
           <AlertDialog.Trigger asChild>
-            <div className="group relative flex shrink-0 cursor-pointer rounded-xl bg-white p-4 shadow-sm">
+            <div className="group relative flex shrink-0 cursor-pointer rounded-xl bg-white p-3 shadow-sm">
               <QRCode
                 className="h-auto w-auto"
-                size={240}
+                size={200}
                 value={buildJoinUrl(inviteCode, webUrl)}
               />
               <div className="absolute inset-0 flex items-center justify-center rounded-xl opacity-0 transition-opacity group-hover:opacity-100">
@@ -206,56 +255,11 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
       {/* The presenter lobby always sits on the cream body backdrop, so the
           waiting headline reads in field ink — the previous --game-fg white
           was near-invisible on cream. */}
-      <h2 className="mb-4 text-4xl font-bold text-[color:var(--color-field-ink)]">
-        {t(text)}
-      </h2>
-
-      <div className="mb-4 flex flex-col items-center gap-2">
-        <div className="flex items-center justify-center gap-2.5 rounded-lg bg-white px-6 py-3 shadow-sm">
-          {/* Single sparkle accent (star-brand.md: max one per main page
-              outside the backdrop) — decorative brand tie-in only. */}
-          <Sparkle4 className="size-5 shrink-0 text-[color:var(--brand-star-sparkle)]" />
-          <span className="text-2xl font-bold text-[color:var(--color-field-ink)]">
-            {t("game:playersJoined")}
-            {totalPlayers}
-          </span>
-        </div>
-
-        {teamsUnbalanced && (
-          <div
-            role="status"
-            data-testid="teams-unbalanced-badge"
-            className="flex items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-1.5 shadow-sm"
-          >
-            <span
-              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface-3)] text-[var(--ink-muted)]"
-              aria-hidden
-            >
-              <Scale className="size-3.5" strokeWidth={2.25} />
-            </span>
-            <span className="text-sm font-semibold text-[var(--ink)]">
-              {t("game:teams.unbalanced")}
-            </span>
-            <span className="flex h-4 items-end gap-0.5" aria-hidden>
-              <span className="h-full w-1 rounded-sm bg-[var(--team-red)]" />
-              <span className="h-1.5 w-1 rounded-sm bg-[var(--team-blue)]" />
-              <span className="h-3 w-1 rounded-sm bg-[var(--team-green)]" />
-              <span className="h-2 w-1 rounded-sm bg-[var(--team-yellow)]" />
-            </span>
-          </div>
-        )}
-
-        {showTeamControls && (
-          <button
-            type="button"
-            data-testid="balance-teams-btn"
-            onClick={balanceTeams}
-            className="rounded-md bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-white shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-          >
-            {t("manager:balanceTeams")}
-          </button>
-        )}
-      </div>
+      {!hasPlayers && (
+        <h2 className="mb-4 text-4xl font-bold text-[color:var(--color-field-ink)]">
+          {t(text)}
+        </h2>
+      )}
 
       {/* Joined players: round avatars floating around the screen, name below. */}
       <div className="pointer-events-none fixed inset-0 z-0">
