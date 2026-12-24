@@ -88,7 +88,9 @@ test("classic finale shows the podium, readable results and exit confirmation", 
         .soft(documentRoot, "The first podium entrance plays to completion")
         .toHaveAttribute("data-podium-animationend", "1", { timeout: 15_000 })
     })
-    const winner = podium.getByText(phones[0].name, { exact: true })
+    const winner = podium
+      .getByRole("paragraph")
+      .and(podium.getByText(phones[0].name, { exact: true }))
 
     for (const [index, player] of players.entries()) {
       const { viewport } = phones[index]

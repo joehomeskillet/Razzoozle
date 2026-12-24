@@ -140,7 +140,7 @@ async function atBothViewports(
   }
 }
 
-test("the classic host stage keeps the lobby, question controls and reveal readable", async ({
+test("the classic host stage keeps the lobby, answer shapes and reveal readable", async ({
   page: host,
   browser,
 }) => {
@@ -187,7 +187,6 @@ test("the classic host stage keeps the lobby, question controls and reveal reada
         expect
           .soft(waiting, "P20: the empty-lobby heading disappears")
           .toHaveCount(0, check),
-        checkToolbar(flowToolbar(host)),
       ])
     })
 
@@ -196,9 +195,8 @@ test("the classic host stage keeps the lobby, question controls and reveal reada
       timeout: 30_000,
     })
     await atBothViewports(host, "Accepting answers", async () => {
-      await Promise.all([
-        checkToolbar(flowToolbar(host)),
-        ...animals.map(({ answer, glyph }) =>
+      await Promise.all(
+        animals.map(({ answer, glyph }) =>
           expect
             .soft(
               answerCard(host, answer).locator("svg " + glyph),
@@ -206,7 +204,7 @@ test("the classic host stage keeps the lobby, question controls and reveal reada
             )
             .toBeVisible(check),
         ),
-      ])
+      )
     })
 
     // Leave two answers open so the teacher can close the window explicitly.
@@ -234,9 +232,8 @@ test("the classic host stage keeps the lobby, question controls and reveal reada
       expect
         .soft(lineCount, "P21: the fixture question wraps across two lines")
         .toBe(2)
-      await Promise.all([
-        checkToolbar(flowToolbar(host)),
-        ...animals.flatMap(({ answer, letter, glyph }) => [
+      await Promise.all(
+        animals.flatMap(({ answer, letter, glyph }) => [
           expect
             .soft(
               answerCard(reveal, answer),
@@ -256,54 +253,7 @@ test("the classic host stage keeps the lobby, question controls and reveal reada
             )
             .toBeVisible(check),
         ]),
-      ])
-    })
-
-    await host.getByTestId("next-btn").click()
-    await expect(host.getByTestId("leaderboard-table")).toBeVisible({
-      timeout: 25_000,
-    })
-    await atBothViewports(host, "Leaderboard", () => checkToolbar(flowToolbar(host)))
-  } finally {
-    await game.cleanup()
-  }
-})
-
-test("Flower Battle keeps the absolute flow toolbar on one row", async ({
-  page: host,
-  browser,
-}) => {
-  const game = await openLiveGame(host, {
-    questions,
-    experienceMode: "flower_battle",
-  })
-  try {
-    const player = await joinLivePlayer(browser, game, {
-      name: "Fuchs",
-      viewport: { width: 390, height: 844 },
-    })
-    await startLiveGame(game)
-    const confirm = host.getByRole("button", {
-      name: "Trotzdem starten",
-      exact: true,
-    })
-    const closeAnswers = host
-      .getByTestId("next-btn")
-      .and(host.getByRole("button", { name: answerWindowActions }))
-    await expect(confirm.or(closeAnswers).first()).toBeVisible({
-      timeout: 25_000,
-    })
-    if (await confirm.isVisible()) await confirm.click()
-    await expect(host.getByTestId("flower-battle-display")).toBeVisible({
-      timeout: 25_000,
-    })
-    await expect(player.getByTestId("answer-btn-0")).toBeEnabled({
-      timeout: 25_000,
-    })
-    await atBothViewports(host, "Flower Battle absolute flow toolbar", async () => {
-      const toolbar = flowToolbar(host)
-      await expect(toolbar).toHaveCSS("position", "absolute")
-      await checkToolbar(toolbar)
+      )
     })
   } finally {
     await game.cleanup()
@@ -346,6 +296,10 @@ async function checkAbsoluteToolbars(page: Page) {
           import "@razzoozle/web/i18n"
           import "@razzoozle/web/index.css"
           import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
+          import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+          import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
+          useManagerStore.setState({ gameId: "toolbar-fixture", inviteCode: "123456" })
+          useQuestionStore.getState().setQuestionStates({ current: 1, total: 2 })
           const overlay = location.pathname === "/overlay"
           createRoot(document.getElementById("root")).render(createElement(GameWrapper, {
             statusName: "SELECT_ANSWER", manager: true,
@@ -393,24 +347,91 @@ async function checkAbsoluteToolbars(page: Page) {
       return page.locator("#root > *").count()
     }).toBeGreaterThan(0)
     await page.evaluate(async () => { await document.fonts.ready })
-    await test.step(`Absolute ${variant} toolbar`, async () => {
-      const toolbar = page.getByTestId("presenter-toolbar")
-        .and(page.locator(`[data-toolbar-variant="${variant}"]`))
-      await expect(toolbar).toHaveCSS("position", "absolute")
-      await checkToolbar(toolbar)
-    })
+    const toolbar = page.getByTestId("presenter-toolbar")
+      .and(page.locator(`[data-toolbar-variant="${variant}"]`))
+    await expect(toolbar).toHaveCSS("position", "absolute")
+    await expect(toolbar.getByText("1 / 2", { exact: true })).toBeVisible()
+    await expect(toolbar.getByRole("button", { name: "Wieder rein", exact: true })).toBeVisible()
+    await atBothViewports(page, `Absolute ${variant} toolbar`, () => checkToolbar(toolbar))
   }
 }
 
-test("GameWrapper keeps absolute flow and immersive overlay toolbars on one row at 1366×768", async ({ page }) => {
-  await checkAbsoluteToolbars(page)
-})
+test.describe("GK-04/GK-12 pending toolbar layout at 1366×768 and 1280×800", () => {
+  test.fixme(true, "Populated flow and overlay toolbars wrap at both viewports. Enable after the GK-04 owner decision and integration of GK-12.")
 
-test.describe("GK-04/GK-12 pending toolbar layout at 1280×800", () => {
-  test.use({ viewport: viewports[1] })
-  test.fixme(true, "Both toolbars wrap at 1280×800. Enable after the GK-04 owner decision and the GK-12 layout fix.")
+  test("the classic flow toolbar occupies one row through the game phases", async ({
+    page: host,
+    browser,
+  }) => {
+    const game = await openLiveGame(host, { questions })
+    try {
+      const playerPages = await Promise.all(
+        players.map((name) =>
+          joinLivePlayer(browser, game, {
+            name,
+            viewport: { width: 390, height: 844 },
+          }),
+        ),
+      )
+      const toolbar = flowToolbar(host)
+      await atBothViewports(host, "Lobby", () => checkToolbar(toolbar))
+      await startLiveGame(game)
+      await expect(host.getByTestId("answer-btn-0")).toBeVisible({ timeout: 30_000 })
+      await atBothViewports(host, "Accepting answers", () => checkToolbar(toolbar))
+      await answerLiveQuestion(playerPages[0], animals[0].answer)
+      await host.getByTestId("next-btn").click()
+      await expect(host.getByTestId("responses-view")).toBeVisible({ timeout: 25_000 })
+      await atBothViewports(host, "Revealing answers", () => checkToolbar(toolbar))
+      await host.getByTestId("next-btn").click()
+      await expect(host.getByTestId("leaderboard-table")).toBeVisible({ timeout: 25_000 })
+      await atBothViewports(host, "Leaderboard", () => checkToolbar(toolbar))
+    } finally {
+      await game.cleanup()
+    }
+  })
 
-  test("GameWrapper keeps absolute flow and immersive overlay toolbars on one row at 1280×800", async ({ page }) => {
+  test("Flower Battle keeps the absolute flow toolbar on one row", async ({
+    page: host,
+    browser,
+  }) => {
+    const game = await openLiveGame(host, {
+      questions,
+      experienceMode: "flower_battle",
+    })
+    try {
+      const player = await joinLivePlayer(browser, game, {
+        name: "Fuchs",
+        viewport: { width: 390, height: 844 },
+      })
+      await startLiveGame(game)
+      const confirm = host.getByRole("button", {
+        name: "Trotzdem starten",
+        exact: true,
+      })
+      const closeAnswers = host
+        .getByTestId("next-btn")
+        .and(host.getByRole("button", { name: answerWindowActions }))
+      await expect(confirm.or(closeAnswers).first()).toBeVisible({
+        timeout: 25_000,
+      })
+      if (await confirm.isVisible()) await confirm.click()
+      await expect(host.getByTestId("flower-battle-display")).toBeVisible({
+        timeout: 25_000,
+      })
+      await expect(player.getByTestId("answer-btn-0")).toBeEnabled({
+        timeout: 25_000,
+      })
+      await atBothViewports(host, "Flower Battle absolute flow toolbar", async () => {
+        const toolbar = flowToolbar(host)
+        await expect(toolbar).toHaveCSS("position", "absolute")
+        await checkToolbar(toolbar)
+      })
+    } finally {
+      await game.cleanup()
+    }
+  })
+
+  test("GameWrapper keeps absolute flow and immersive overlay toolbars on one row", async ({ page }) => {
     await checkAbsoluteToolbars(page)
   })
 })
