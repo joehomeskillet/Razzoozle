@@ -190,6 +190,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
                 displayName: student?.displayName ?? "",
                 firstName: student?.firstName,
                 lastName: student?.lastName,
+                birthdate: student?.birthdate,
                 createdAt: data.joinedAt,
               },
             ],
@@ -202,21 +203,22 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   useEvent(
     EVENTS.CLASS.STUDENT_UPDATED,
     (data: { id: number; displayName: string; firstName?: string | null; lastName?: string | null; birthdate?: string | null }) => {
+      const changes = {
+        displayName: data.displayName,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        ...(data.birthdate !== undefined ? { birthdate: data.birthdate } : {}),
+      }
       setClasses((prev) =>
         prev.map((c) => ({
           ...c,
           students: (c.students ?? []).map((s) =>
-            s.id === data.id
-              ? {
-                  ...s,
-                  displayName: data.displayName,
-                  firstName: data.firstName,
-                  lastName: data.lastName,
-                  birthdate: data.birthdate === undefined ? s.birthdate : data.birthdate,
-                }
-              : s
+            s.id === data.id ? { ...s, ...changes } : s
           ),
         }))
+      )
+      setAllStudents((prev) =>
+        prev.map((s) => s.id === data.id ? { ...s, ...changes } : s)
       )
       toast.success(t("manager:classes.studentUpdated"))
     }

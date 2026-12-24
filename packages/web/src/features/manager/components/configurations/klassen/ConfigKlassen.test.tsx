@@ -213,6 +213,21 @@ describe("class management", () => {
     expect(propsOf(render(), ClassList).classes[0]?.students?.[0]?.birthdate).toBeNull()
   })
 
+  it("uses the latest birthdate when adding an existing student to another class", () => {
+    const render = mountClasses()
+    receive(EVENTS.CLASS.ALL_STUDENTS_DATA, { students: [{ ...student, classes: [] }] })
+    render()
+    receive(EVENTS.CLASS.STUDENT_MOVED, { studentId: 7, classId: 1, joinedAt: class5a.createdAt })
+    expect(propsOf(render(), ClassList).classes[0]?.students?.[0]?.birthdate).toBe(student.birthdate)
+
+    const updated = { ...student, birthdate: "2014-06-07" }
+    receive(EVENTS.CLASS.STUDENT_UPDATED, updated)
+    receive(EVENTS.CLASS.DATA, [class5a, { ...class5a, id: 2, name: "6a" }])
+    render()
+    receive(EVENTS.CLASS.STUDENT_MOVED, { studentId: 7, classId: 2, joinedAt: class5a.createdAt })
+    expect(propsOf(render(), ClassList).classes[1]?.students?.[0]?.birthdate).toBe(updated.birthdate)
+  })
+
   it("allows retrying a failed bulk deletion with the same selection", () => {
     const render = mountClasses()
     propsOf(render(), ClassList).onToggleSelect?.(1)
