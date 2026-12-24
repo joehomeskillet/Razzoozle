@@ -215,7 +215,7 @@ export const useQuizzManager = () => {
     const isCsv = /\.csv$/i.test(file.name) || file.type === "text/csv"
 
     reader.onload = (event) => {
-      const text = String(event.target?.result ?? "")
+      const text = event.target?.result as string
 
       if (isCsv) {
         const subject = file.name.replace(/\.csv$/i, "").trim() || file.name

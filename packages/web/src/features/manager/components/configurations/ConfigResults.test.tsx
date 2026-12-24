@@ -7,7 +7,7 @@ import ConfigResults from "./ConfigResults"
 import { mount, reply, resetHarness, sent, setConnected, toast } from "./testHarness"
 
 const ui = vi.hoisted(() => ({
-  toggleAll: () => undefined as void,
+  toggleAll: () => {},
   dialogs: {} as Record<string, () => void>,
   bulkDisabled: false,
   rowActions: [] as { key: string; onClick: () => void }[],
