@@ -52,6 +52,7 @@
   },
   "manager": {
     "failedToReadConfig": "Spielkonfiguration konnte nicht gelesen werden",
+    "gameConfigAdminRequired": "Nur Admins können die globale Spielkonfiguration ändern.",
     "invalidPassword": "Ungültiges Passwort",
     "passwordNotConfigured": "Manager-Passwort ist nicht konfiguriert",
     "simModeDisabled": "Der Simulationsmodus ist auf dem Server nicht aktiviert",
@@ -230,6 +231,8 @@
     "invalid": "Die Frage ist unvollständig."
   },
   "class": {
+    "bulkEmpty": "Bitte wähle mindestens eine Klasse oder einen Schüler aus.",
+    "bulkTooMany": "Wähle höchstens 200 Einträge auf einmal aus.",
     "invalidName": "Ungültiger Klassenname",
     "createFailed": "Klasse konnte nicht erstellt werden. Möglicherweise existiert bereits eine Klasse mit diesem Namen.",
     "invalidId": "Ungültige Klassen-ID",
@@ -251,9 +254,7 @@
     "regenPinFailed": "Neuer Code konnte nicht generiert werden",
     "classNotOwned": "Diese Klasse gehört dir nicht oder existiert nicht mehr",
     "cannotManageStudent": "Du darfst diesen Schüler nicht verwalten",
-    "birthdateInFuture": "Das Geburtsdatum darf nicht in der Zukunft liegen.",
-    "bulkEmpty": "Es wurden keine Einträge ausgewählt.",
-    "bulkTooMany": "Es wurden zu viele Einträge auf einmal ausgewählt."
+    "birthdateInFuture": "Das Geburtsdatum darf nicht in der Zukunft liegen."
   },
   "ai": {
     "notConfigured": "Kein KI-Anbieter konfiguriert.",

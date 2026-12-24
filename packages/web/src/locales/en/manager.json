@@ -463,6 +463,7 @@
     "codePlaceholder": "ABC123",
     "codeLabel": "Pairing code",
     "pair": "Pair",
+    "openHere": "Open on this device",
     "paired": "Display paired",
     "step1": "Connect the Pi or projector to the internet. Open the address of this console there, but replace /manager and everything after it with /display — the big screen then shows a pairing code.",
     "step3": "Your phone stays the remote: start, next and auto-mode are all driven from here.",

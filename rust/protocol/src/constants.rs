@@ -70,6 +70,9 @@ pub mod player {
     /// contract (R23 — new event, no changes to existing payloads).
     pub const ITEM_RESULT: &str = "player:itemResult";
     pub const ITEM_GRANTED: &str = "player:item:granted";
+    /// S2C: personalized PyramidClimb status (`PyramidPlayerStatus`) for one
+    /// player socket — own team, item counts and Push-Down targets.
+    pub const PYRAMID_STATUS: &str = "player:pyramidStatus";
 }
 
 pub mod clock {

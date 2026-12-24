@@ -165,6 +165,7 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
                 <Button
                   variant="secondary"
                   size="sm"
+                  className="min-h-11 sm:min-h-0"
                   type="button"
                   onClick={handleTest(slot)}
                   aria-label={t("manager:theme.sounds.test")}
@@ -207,6 +208,7 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
                   <Button
                     variant="secondary"
                     size="sm"
+                    className="min-h-11 sm:min-h-0"
                     type="button"
                     onClick={() => onSlotChange(slot, null)}
                     aria-label={t("manager:theme.sounds.reset")}

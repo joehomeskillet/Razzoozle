@@ -185,6 +185,12 @@ describe("DialogPanel", () => {
     ;(globalThis as Record<string, unknown>).document = originalDocument
   })
 
+  it("pins the console tokens on the portaled content", () => {
+    const content = /<div class="([^"]*)"[^>]*id="panel"/.exec(renderPanel())
+
+    expect(content?.[1].split(" ")).toContain("console-shell")
+  })
+
   it("does not wire onOpenAutoFocus when no contentId is given", () => {
     renderPanel({ contentId: undefined })
 

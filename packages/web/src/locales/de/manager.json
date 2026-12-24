@@ -463,6 +463,7 @@
     "codePlaceholder": "ABC123",
     "codeLabel": "Kopplungscode",
     "pair": "Koppeln",
+    "openHere": "Auf diesem Gerät öffnen",
     "paired": "Anzeige gekoppelt",
     "step1": "Verbinde den Pi oder Beamer mit dem Internet. Öffne dort die Adresse dieser Konsole, ersetze darin aber /manager und alles danach durch /display – der grosse Bildschirm zeigt dann einen Kopplungs-Code.",
     "step3": "Dein Handy bleibt die Fernbedienung: Starten, Weiter und Auto-Modus steuerst du von hier.",

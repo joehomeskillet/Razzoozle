@@ -1,21 +1,16 @@
 /**
- * Socket context: the exports SEC-WP 964 deleted, and useEvent's listener
- * lifetime. Node env + the same minimal DOM shim as useSceneAmbient.test.tsx
+ * Socket context: its exports, useEvent's listener lifetime and what each tab
+ * sends in the handshake. Node env + the same minimal DOM shim as useSceneAmbient.test.tsx
  * (packages/web vitest has no jsdom). The hook under test is the real one.
  */
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { ServerToClientEvents } from "@razzoozle/common/types/game/socket"
-import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 
 import {
-  consumeSatelliteTokenRequest,
-  createSatelliteHandoffTicket,
   SocketContext,
-  SocketProvider,
   type SocketContextValue,
-  tokenFromSatelliteReply,
   useClockSync,
   useEvent,
 } from "./socket-context"
@@ -226,180 +221,86 @@ describe("useEvent", () => {
   })
 })
 
-const HANDOFF_CHANNEL = "razzoozle-satellite-auth"
-const KNOWN_NONCE = "ab".repeat(16)
-
-class TestChannel {
-  static instances: TestChannel[] = []
-  listeners = new Set<(event: { data: unknown }) => void>()
-
-  name: string
-
-  constructor(name: string) {
-    this.name = name
-    TestChannel.instances.push(this)
+describe("socket handshake", () => {
+  const url = {
+    host: { pathname: "/party/manager/g1", search: "", hash: "" },
+    satellite: { pathname: "/satellite/g1", search: "", hash: "#pin=123456" },
+    satelliteWithoutPin: { pathname: "/satellite/g1", search: "", hash: "" },
+    kiosk: {
+      pathname: "/satellite/g1",
+      search: "?satellite=true&token=kiosk-token",
+      hash: "",
+    },
   }
 
-  addEventListener(_type: string, fn: (event: { data: unknown }) => void) {
-    this.listeners.add(fn)
-  }
-
-  removeEventListener(_type: string, fn: (event: { data: unknown }) => void) {
-    this.listeners.delete(fn)
-  }
-
-  postMessage(data: unknown) {
-    for (const other of TestChannel.instances) {
-      if (other === this || other.name !== this.name) continue
-      for (const fn of other.listeners) fn({ data })
-    }
-  }
-
-  close() {
-    this.listeners.clear()
-  }
-}
-
-describe("satellite nonce handoff", () => {
-  const createdAt = 1_000_000
-  const nonce = "nonce-1"
-
-  it("replies to the matching nonce with that nonce and the current token", () => {
-    const ticket = createSatelliteHandoffTicket(nonce, createdAt)
-    const reply = consumeSatelliteTokenRequest(
-      ticket,
-      nonce,
-      createdAt + 1_000,
-      "live-token",
+  // The satellite role is decided once at boot, so load a fresh module per URL.
+  async function boot(location: (typeof url)[keyof typeof url]) {
+    const replaceState = vi.fn()
+    const postMessage = vi.fn()
+    vi.resetModules()
+    vi.stubGlobal("window", {
+      location: { hostname: "localhost", ...location },
+      history: { replaceState },
+      localStorage: { removeItem: () => {} },
+      sessionStorage: {
+        getItem: () => JSON.stringify({ token: "manager-token" }),
+        setItem: () => {},
+      },
+    })
+    vi.stubGlobal(
+      "BroadcastChannel",
+      class {
+        postMessage = postMessage
+        addEventListener() {}
+        removeEventListener() {}
+        close() {}
+      },
     )
-    expect(reply).toEqual({
-      type: "satellite-token-response",
-      nonce,
-      token: "live-token",
-    })
-    expect(tokenFromSatelliteReply(reply, nonce)).toBe("live-token")
-    expect(tokenFromSatelliteReply(reply, "other-nonce")).toBeNull()
+    const { socketClient } = await import("./socket-context")
+    const cb = vi.fn()
+    await (socketClient.auth as (cb: (data: object) => void) => unknown)(cb)
+
+    return { payload: cb.mock.calls[0]?.[0], postMessage, replaceState }
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    vi.resetModules()
   })
 
-  it("ignores a wrong nonce without consuming the ticket", () => {
-    const ticket = createSatelliteHandoffTicket(nonce, createdAt)
-    expect(
-      consumeSatelliteTokenRequest(ticket, "wrong", createdAt, "live-token"),
-    ).toBeNull()
-    expect(ticket.used).toBe(false)
-    expect(
-      consumeSatelliteTokenRequest(ticket, nonce, createdAt, "live-token")
-        ?.token,
-    ).toBe("live-token")
+  it("sends the manager session from the host's own tab", async () => {
+    const { payload } = await boot(url.host)
+
+    expect(payload).toMatchObject({ sessionToken: "manager-token" })
+    expect(payload).not.toHaveProperty("satelliteToken")
   })
 
-  it("rejects the nonce 60s after it was created", () => {
-    const ticket = createSatelliteHandoffTicket(nonce, createdAt)
-    expect(
-      consumeSatelliteTokenRequest(
-        ticket,
-        nonce,
-        createdAt + 60_000,
-        "live-token",
-      ),
-    ).toBeNull()
-    expect(ticket.used).toBe(false)
-    const stillValid = createSatelliteHandoffTicket(nonce, createdAt)
-    expect(
-      consumeSatelliteTokenRequest(
-        stillValid,
-        nonce,
-        createdAt + 59_999,
-        "live-token",
-      ),
-    ).not.toBeNull()
+  // Also in a kiosk build: the kiosk token would let the PIN tab steer the game.
+  it.each(["", "env-token"])("sends no credential from a PIN tab (env token %j)", async (envToken) => {
+    vi.stubEnv("VITE_SATELLITE_TOKEN", envToken)
+    const { payload, postMessage } = await boot(url.satellite)
+
+    expect(Object.keys(payload)).toEqual(["clientId"])
+    expect(postMessage).not.toHaveBeenCalled()
   })
 
-  it("rejects a nonce that was already used", () => {
-    const ticket = createSatelliteHandoffTicket(nonce, createdAt)
-    expect(
-      consumeSatelliteTokenRequest(ticket, nonce, createdAt, "first"),
-    ).toMatchObject({ token: "first" })
-    expect(
-      consumeSatelliteTokenRequest(ticket, nonce, createdAt, "second"),
-    ).toBeNull()
+  it("keeps the kiosk URL token and strips it from the address bar", async () => {
+    const { payload, replaceState } = await boot(url.kiosk)
+
+    expect(payload).toMatchObject({ satelliteToken: "kiosk-token" })
+    expect(payload).not.toHaveProperty("sessionToken")
+    expect(replaceState).toHaveBeenCalledWith(
+      {},
+      "",
+      "/satellite/g1?satellite=true",
+    )
   })
 
-  describe("SocketProvider", () => {
-    let now = 5_000_000
-    let root: ReturnType<typeof createRoot> | null = null
+  it("keeps the build-time kiosk token", async () => {
+    vi.stubEnv("VITE_SATELLITE_TOKEN", "env-token")
+    const { payload } = await boot(url.satelliteWithoutPin)
 
-    afterEach(() => {
-      act(() => {
-        root?.unmount()
-      })
-      root = null
-      TestChannel.instances = []
-      vi.restoreAllMocks()
-      vi.unstubAllGlobals()
-    })
-
-    function mountManager() {
-      now = 5_000_000
-      vi.spyOn(Date, "now").mockImplementation(() => now)
-      vi.stubGlobal("BroadcastChannel", TestChannel)
-      vi.stubGlobal("crypto", {
-        getRandomValues: (arr: Uint8Array) => {
-          arr.fill(0xab)
-          return arr
-        },
-      })
-      TestChannel.instances = []
-      useManagerStore.setState({ token: null })
-      const doc = installDom()
-      const container = doc.createElement("div")
-      doc.body.appendChild(container)
-      root = createRoot(container as unknown as HTMLElement)
-      act(() => {
-        root?.render(<SocketProvider>{null}</SocketProvider>)
-      })
-    }
-
-    function ask(requestNonce: string): unknown[] {
-      const received: unknown[] = []
-      const satellite = new TestChannel(HANDOFF_CHANNEL)
-      satellite.addEventListener("message", (event) => {
-        received.push(event.data)
-      })
-      satellite.postMessage({ type: "get-satellite-token", nonce: requestNonce })
-      return received
-    }
-
-    it("reads the token after mount and echoes the requesting nonce", () => {
-      mountManager()
-      useManagerStore.setState({ token: "live-token" })
-      expect(ask(KNOWN_NONCE)).toEqual([
-        {
-          type: "satellite-token-response",
-          nonce: KNOWN_NONCE,
-          token: "live-token",
-        },
-      ])
-    })
-
-    it("stays silent for a wrong nonce", () => {
-      mountManager()
-      useManagerStore.setState({ token: "live-token" })
-      expect(ask("wrong-nonce")).toEqual([])
-    })
-
-    it("stays silent once 60s have passed since the nonce was created", () => {
-      mountManager()
-      useManagerStore.setState({ token: "live-token" })
-      now = 5_000_000 + 60_000
-      expect(ask(KNOWN_NONCE)).toEqual([])
-    })
-
-    it("answers once and ignores the second use of the same nonce", () => {
-      mountManager()
-      useManagerStore.setState({ token: "live-token" })
-      expect(ask(KNOWN_NONCE)).toHaveLength(1)
-      expect(ask(KNOWN_NONCE)).toEqual([])
-    })
+    expect(payload).toMatchObject({ satelliteToken: "env-token" })
   })
 })

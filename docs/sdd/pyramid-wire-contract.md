@@ -482,6 +482,23 @@ pub struct PlayerItemGranted {
 
 Wire constant: `player:item:granted` (`constants::player::ITEM_GRANTED`).
 
+### 10.3a Live `PyramidPlayerStatus` (`player:pyramidStatus`)
+
+Players never receive `game:experience` during the game (that envelope carries all standings and belongs to the display). Their client learns about its own team from `PyramidPlayerStatus`, sent to each connected player's own socket:
+
+- right before every `SELECT_ANSWER` (this makes the item buttons usable),
+- after every accepted Push-Down (the possible targets changed),
+- after every post-reveal `resolution` (own step and granted items are up to date), and
+- to the acting player only, after a refused `player:item:apply`.
+
+The same payload is part of `player:successReconnect`. It has the player's own team row, `itemCounts`, and additively `targetTeamIds: string[]`: the teams the server would accept as a Push-Down target right now (above step 0, own team excluded), sorted by id, empty without an own team. No steps, scores or ranks of other teams.
+
+There is no `revision`: the live event and the whole reconnect payload (status, question, answer lock, inventory) are both built and sent under the same Game guard, so an older state cannot reach a socket after a newer one.
+
+`player:item:apply` carries the required `questionIndex` (zero-based), the question on screen when the player tapped. The server refuses the item without consuming it when another question is open.
+
+Wire constant: `constants::player::PYRAMID_STATUS`.
+
 ### 10.4 JSON Examples
 
 Post-reveal, one grant already happened:

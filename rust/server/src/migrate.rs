@@ -11,8 +11,8 @@
 /// The embedded migrator creates and uses the _sqlx_migrations table (SQLx standard).
 /// Existing production databases have already applied 22 migrations via the separate
 /// bash-based apply-script (scripts/migrate-apply.sh), but have NO SQLx ledger table.
-/// This is a "pre-sqlx" state that is NOT an error — the database is fully migrated,
-/// only the ledger is missing.
+/// A database without a ledger is ready only if its schema meets the current
+/// readiness checks. Earlier bash-managed baselines may still need upgrades.
 ///
 /// Baseline Decision (open for user approval):
 /// Before the embedded migrator is deployed to an environment where migrations were
@@ -23,10 +23,7 @@
 use sqlx::PgPool;
 use tracing::warn;
 
-/// Core tables created by the legacy bash-managed schema (migrations 001–022).
-/// Presence of all of these tables in `current_schema()` distinguishes a genuine
-/// pre-sqlx database from an empty or partially initialized database when
-/// `_sqlx_migrations` is missing.
+/// Core tables checked in `current_schema()` when `_sqlx_migrations` is missing.
 const LEGACY_BASELINE_TABLES: &[&str] = &[
     "games_config",
     "quizzes",
@@ -37,16 +34,19 @@ const LEGACY_BASELINE_TABLES: &[&str] = &[
     "class_students",
     "solo_sessions",
     "assignments",
+    "organizations",
+    "organization_memberships",
+    "class_memberships",
 ];
 
 /// Migration status for readiness checks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MigrationStatus {
-    /// Ledger table does not exist and core legacy schema tables are absent
+    /// Ledger table does not exist and required schema objects are absent
     /// (empty/fresh or incomplete database). Blocks readiness.
     Uninitialized,
-    /// Ledger table does not exist, but verified legacy baseline schema tables
-    /// exist (pre-sqlx database migrated via bash). Readiness allowed with warning.
+    /// Ledger table does not exist, but the required schema is present.
+    /// Readiness allowed with warning.
     PreSqlx,
     /// Ledger table exists but is incomplete (some migrations pending).
     /// Blocks readiness.
@@ -63,21 +63,42 @@ fn is_undefined_table_error(err: &sqlx::Error) -> bool {
         .is_some_and(|code| code == "42P01")
 }
 
-/// Verify that all core legacy schema tables exist in the active schema.
+/// Verify the core tables and schema changes from migrations 023–027.
 async fn has_verified_legacy_baseline(pool: &PgPool) -> Result<bool, String> {
-    let existing: i64 = sqlx::query_scalar(
-        "SELECT COUNT(DISTINCT table_name)::bigint \
-         FROM information_schema.tables \
-         WHERE table_schema = current_schema() \
-           AND table_type = 'BASE TABLE' \
-           AND table_name = ANY($1)",
+    sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM information_schema.tables
+                 WHERE table_schema = current_schema()
+                   AND table_type = 'BASE TABLE'
+                   AND table_name = ANY($1::text[])) = cardinality($1::text[])
+           AND NOT EXISTS (
+               VALUES ('games_config', 'experience_modes_enabled'),
+                      ('games_config', 'flower_battle_target_level'),
+                      ('games_config', 'flower_battle_powerups_enabled'),
+                      ('games_config', 'flower_battle_acid_rain_enabled'),
+                      ('games_config', 'flower_battle_powerup_threshold'),
+                      ('quizzes', 'organization_id'),
+                      ('users', 'organization_id'),
+                      ('classes', 'organization_id'),
+                      ('quizzes', 'visibility'),
+                      ('solo_sessions', 'id'),
+                      ('solo_sessions', 'token_hash'),
+                      ('solo_sessions', 'consumed_at')
+               EXCEPT
+               SELECT table_name, column_name FROM information_schema.columns
+               WHERE table_schema = current_schema()
+           )
+           AND EXISTS (
+               SELECT 1 FROM information_schema.table_constraints
+               WHERE table_schema = current_schema()
+                 AND table_name = 'solo_sessions'
+                 AND constraint_name = 'solo_sessions_token_hash_key'
+                 AND constraint_type = 'UNIQUE'
+           )",
     )
     .bind(LEGACY_BASELINE_TABLES)
     .fetch_one(pool)
     .await
-    .map_err(|e| format!("failed to verify legacy schema baseline: {}", e))?;
-
-    Ok(existing == LEGACY_BASELINE_TABLES.len() as i64)
+    .map_err(|e| format!("failed to verify legacy schema baseline: {}", e))
 }
 
 /// Get the expected migration count from the embedded migrator.
@@ -127,7 +148,7 @@ pub async fn execute_migrate() -> i32 {
 /// Determine the migration status of the database.
 ///
 /// Returns:
-/// - `Uninitialized`: Ledger table does not exist and legacy schema tables are absent (blocks readiness, 503)
+/// - `Uninitialized`: Ledger table does not exist and the legacy schema is incomplete (blocks readiness, 503)
 /// - `PreSqlx`: Ledger table does not exist, verified legacy baseline exists (NOT an error for readiness)
 /// - `Incomplete`: Ledger exists but not all migrations applied (blocks readiness, 503)
 /// - `Complete`: All migrations applied (readiness OK, 200)
@@ -175,7 +196,7 @@ async fn get_migration_status(pool: &PgPool) -> Result<MigrationStatus, String> 
 pub async fn check_migrations_applied(pool: &PgPool) -> Result<(), String> {
     match get_migration_status(pool).await? {
         MigrationStatus::Uninitialized => Err(
-            "database not initialized: missing _sqlx_migrations ledger and legacy schema baseline"
+            "database not ready: missing _sqlx_migrations ledger and required schema objects"
                 .to_string(),
         ),
         MigrationStatus::PreSqlx => {
@@ -231,13 +252,13 @@ mod tests {
     async fn setup_isolated_schema_with_search_path(
         schema: &str,
         include_public: bool,
-    ) -> Option<(PgPool, PgPool)> {
-        let db_url = std::env::var("DATABASE_URL").ok()?;
+    ) -> (PgPool, PgPool) {
+        let db_url = std::env::var("DATABASE_URL").expect("set DATABASE_URL for migration tests");
         let admin_pool = PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .ok()?;
+            .expect("connect to disposable PostgreSQL for migration tests");
 
         sqlx::query(&format!("DROP SCHEMA IF EXISTS {schema} CASCADE"))
             .execute(&admin_pool)
@@ -268,10 +289,10 @@ mod tests {
             .await
             .expect("connect isolated schema pool");
 
-        Some((admin_pool, schema_pool))
+        (admin_pool, schema_pool)
     }
 
-    async fn setup_isolated_schema(schema: &str) -> Option<(PgPool, PgPool)> {
+    async fn setup_isolated_schema(schema: &str) -> (PgPool, PgPool) {
         setup_isolated_schema_with_search_path(schema, false).await
     }
 
@@ -301,9 +322,7 @@ mod tests {
     #[ignore]
     async fn test_empty_db_without_ledger_is_uninitialized_and_readyz_returns_503() {
         let schema = "test_mig_empty_db";
-        let Some((admin_pool, schema_pool)) = setup_isolated_schema(schema).await else {
-            return;
-        };
+        let (admin_pool, schema_pool) = setup_isolated_schema(schema).await;
 
         let status = get_migration_status(&schema_pool)
             .await
@@ -336,43 +355,41 @@ mod tests {
 
     #[tokio::test]
     #[ignore]
-    async fn test_legacy_presqlx_baseline_without_ledger_is_ready() {
+    async fn test_legacy_presqlx_readiness_requires_current_schema() {
         let schema = "test_mig_presqlx";
-        let Some((admin_pool, schema_pool)) = setup_isolated_schema(schema).await else {
-            return;
-        };
-
-        for table in LEGACY_BASELINE_TABLES {
-            sqlx::query(&format!("CREATE TABLE {table} (id BIGINT PRIMARY KEY)"))
-                .execute(&schema_pool)
-                .await
-                .expect("create legacy baseline table");
-        }
-
-        let status = get_migration_status(&schema_pool)
-            .await
-            .expect("pre-sqlx status check should not error");
-        assert_eq!(status, MigrationStatus::PreSqlx);
-        assert!(
-            check_migrations_applied(&schema_pool).await.is_ok(),
-            "verified pre-sqlx baseline without ledger must stay ready"
-        );
+        let (admin_pool, schema_pool) = setup_isolated_schema(schema).await;
 
         let app = crate::http::router(make_app_state(schema_pool.clone()).await);
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .uri("/readyz")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(
-            response.status(),
-            StatusCode::OK,
-            "/readyz must return 200 on verified pre-sqlx baseline"
-        );
+        for migration in sqlx::migrate!("../../db/migrations/").iter() {
+            let mut tx = schema_pool.begin().await.unwrap();
+            // Migrations use pgcrypto in public. Readiness uses only the isolated schema.
+            sqlx::query(&format!("SET LOCAL search_path TO {schema}, public"))
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::raw_sql(&migration.sql)
+                .execute(&mut *tx)
+                .await
+                .unwrap_or_else(|e| panic!("apply migration {}: {e}", migration.version));
+            tx.commit().await.unwrap();
+
+            let expected = match migration.version {
+                24 | 26 => StatusCode::SERVICE_UNAVAILABLE,
+                27 => StatusCode::OK,
+                _ => continue,
+            };
+            let response = app
+                .clone()
+                .oneshot(Request::get("/readyz").body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status(),
+                expected,
+                "legacy migration {}",
+                migration.version
+            );
+        }
 
         schema_pool.close().await;
         teardown_isolated_schema(&admin_pool, schema).await;
@@ -382,9 +399,7 @@ mod tests {
     #[ignore]
     async fn test_incomplete_and_complete_ledger_readiness() {
         let schema = "test_mig_ledger";
-        let Some((admin_pool, schema_pool)) = setup_isolated_schema(schema).await else {
-            return;
-        };
+        let (admin_pool, schema_pool) = setup_isolated_schema(schema).await;
 
         sqlx::query(
             "CREATE TABLE _sqlx_migrations (
@@ -446,11 +461,7 @@ mod tests {
     #[ignore]
     async fn test_migration_025_upgrade_skips_student_ids_in_class_memberships() {
         let schema = "test_mig_025_upgrade";
-        let Some((admin_pool, schema_pool)) =
-            setup_isolated_schema_with_search_path(schema, true).await
-        else {
-            return;
-        };
+        let (admin_pool, schema_pool) = setup_isolated_schema_with_search_path(schema, true).await;
 
         // 1. Apply embedded migrations 001..=024 (pre-025 state).
         let mut up_to_24 = sqlx::migrate!("../../db/migrations/");

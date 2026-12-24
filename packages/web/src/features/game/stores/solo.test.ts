@@ -213,8 +213,16 @@ describe("useSoloStore.finishGame", () => {
     // Retry after failure succeeds and clears submitError.
     await useSoloStore.getState().finishGame("quizz-1")
     expect(fetchMock).toHaveBeenCalledTimes(2)
+    const ids = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).submissionId)
+    expect(ids[0]).toEqual(expect.any(String))
+    expect(ids[1]).toBe(ids[0])
     expect(useSoloStore.getState().submitError).toBeNull()
     expect(useSoloStore.getState().leaderboard).toHaveLength(1)
+
+    useSoloStore.getState().reset()
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ leaderboard: [] }) })
+    await useSoloStore.getState().finishGame("quizz-1")
+    expect(JSON.parse(fetchMock.mock.lastCall![1].body).submissionId).not.toBe(ids[0])
   })
 
   it("discards a late finishGame response after switching to another quiz", async () => {
@@ -437,6 +445,51 @@ describe("useSoloStore.loadQuiz sessionStorage resume", () => {
     vi.stubGlobal("window", { sessionStorage })
     return { storageMap, sessionStorage }
   }
+
+  it.each([
+    {
+      format: "pre-R3 item ids",
+      question: {
+        items: [{ id: "item-0", label: "Z" }, { id: "item-1", label: "A" }],
+        shuffledItems: ["item-1", "item-0"],
+      },
+      savedIds: ["item-0", "item-1"],
+      submittedIds: ["v0:item-0", "v0:item-1"],
+    },
+    {
+      format: "interim R3 positions",
+      question: { shuffledItems: [{ id: "1", label: "Z" }, { id: "0", label: "A" }] },
+      savedIds: ["1", "0"],
+      submittedIds: ["v1:1", "v1:0"],
+    },
+  ])("continues a saved sequencing round with $format", async ({ question, savedIds, submittedIds }) => {
+    const { sessionStorage } = stubSessionStorage()
+    sessionStorage.setItem("razzoozle_solo_progress", JSON.stringify({
+      quizzId: "quiz-old",
+      subject: "Quiz",
+      questions: [{ ...makeQuestion("Order"), ...question, type: "sequencing" }],
+      currentIndex: 0,
+      phase: "result",
+      playerName: "Alex",
+      totalPoints: 1000,
+      streak: 1,
+      answers: [{
+        questionIndex: 0, correct: true, points: 1000, answerText: JSON.stringify(savedIds),
+      }],
+    }))
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ leaderboard: [] }))
+    vi.stubGlobal("fetch", fetchMock)
+
+    await useSoloStore.getState().loadQuiz("quiz-old")
+    expect(useSoloStore.getState().questions[0].shuffledItems?.map(({ id }) => id))
+      .toEqual(expect.arrayContaining(submittedIds))
+    useSoloStore.getState().nextQuestion()
+    await useSoloStore.getState().finishGame("quiz-old")
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const { answers } = JSON.parse(fetchMock.mock.lastCall![1].body)
+    expect(JSON.parse(answers[0].answerText)).toEqual(submittedIds)
+  })
 
   it("restores lastResult and lastAchievements when resuming phase=result after a reload", async () => {
     const { sessionStorage } = stubSessionStorage()

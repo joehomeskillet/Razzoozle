@@ -1,11 +1,28 @@
 import { describe, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
+import deGame from "@razzoozle/web/locales/de/game.json"
 import { SequencingBoard } from "./SequencingBoard"
+
+const lookupDeGame = (key: string): string => {
+  const path = key.replace(/^game:/, "").split(".")
+  let current: unknown = deGame
+  for (const segment of path) {
+    if (current && typeof current === "object" && segment in current) {
+      current = (current as Record<string, unknown>)[segment]
+    } else {
+      return key
+    }
+  }
+  return typeof current === "string" ? current : key
+}
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, options?: { defaultValue?: string; label?: string }) => {
-      let str = options?.defaultValue ?? key
+      let str = lookupDeGame(key)
+      if (str === key && options?.defaultValue) {
+        str = options.defaultValue
+      }
       if (options?.label) {
         str = str.replace("{{label}}", options.label)
       }
@@ -24,7 +41,7 @@ describe("SequencingBoard Component (Issue #466 / SDD #466)", () => {
     placed: [],
   }
 
-  it("renders empty hint and all bank items initially", () => {
+  it("renders empty hint, bank heading, and all bank items in German", () => {
     const html = renderToStaticMarkup(
       <SequencingBoard
         value={initialValue}
@@ -34,7 +51,9 @@ describe("SequencingBoard Component (Issue #466 / SDD #466)", () => {
       />
     )
 
-    expect(html).toContain("Tap items below to order them")
+    expect(html).toContain("Tippe die Kärtchen in der richtigen Reihenfolge an.")
+    expect(html).toContain("Kärtchen")
+    expect(html).toContain("First Step hinzufügen")
     expect(html).toContain("First Step")
     expect(html).toContain("Second Step")
     expect(html).toContain("Third Step")
@@ -61,7 +80,26 @@ describe("SequencingBoard Component (Issue #466 / SDD #466)", () => {
     expect(html).toContain("First Step")
     expect(html).toContain("Second Step")
     expect(html).toContain("Third Step")
-    expect(html).toContain("Remove First Step")
+    expect(html).toContain("First Step entfernen")
+    expect(html).toContain("Third Step hinzufügen")
+  })
+
+  it("wraps the submit button in a sticky opaque answer-actions bar", () => {
+    const html = renderToStaticMarkup(
+      <SequencingBoard
+        value={initialValue}
+        onChange={vi.fn()}
+        onSubmit={vi.fn()}
+        disabled={false}
+      />
+    )
+
+    const match = /<div[^>]*data-testid="answer-actions"[^>]*>/.exec(html)
+    expect(match).toBeTruthy()
+    expect(match![0]).toContain("sticky")
+    expect(match![0]).toContain("bottom-0")
+    expect(match![0]).toContain("bg-field-cream")
+    expect(html).toContain('data-testid="sequencing-submit"')
   })
 
   it("disables buttons when disabled prop is true", () => {

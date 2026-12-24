@@ -1,7 +1,8 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import type { ClientToServerEvents } from "@razzoozle/common/types/game/socket"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useRef } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -20,7 +21,7 @@ interface UseOptimisticConfigToggleOptions<K extends keyof GameConfigPatch> {
   patchKey: K
   /** Success toast text for the value just committed. */
   toastMessage: (next: NonNullable<GameConfigPatch[K]>) => string
-  /** Optional extra effect run with every value shown (e.g. a localStorage mirror). */
+  /** Optional mirror updated on commit and rollback. */
   sideEffect?: (next: NonNullable<GameConfigPatch[K]>) => void
 }
 
@@ -40,11 +41,22 @@ export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
   const { socket } = useSocket()
   const { t } = useTranslation()
   const { busy: saving, enqueue } = useAckQueue(EVENTS.MANAGER.ERROR_MESSAGE)
+  type Value = NonNullable<GameConfigPatch[K]>
+  const rollback = useRef<{ value: Value } | null>(null)
 
-  const commit = (next: NonNullable<GameConfigPatch[K]>) => {
-    if (saving) return
+  useEvent(EVENTS.MANAGER.CONFIG, (config) => {
+    const persisted = config[patchKey]
+    if (rollback.current && persisted !== undefined) {
+      rollback.current.value = persisted
+    }
+  })
 
-    const show = (shown: NonNullable<GameConfigPatch[K]>) => {
+  const commit = (next: Value) => {
+    if (rollback.current || next === value) return
+    const previous = { value }
+    rollback.current = previous
+
+    const show = (shown: Value) => {
       setValue(shown)
       sideEffect?.(shown)
     }
@@ -64,8 +76,9 @@ export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
         },
       ],
       ({ error }) => {
+        rollback.current = null
         if (error) {
-          show(value)
+          show(previous.value)
           toast.error(t(error))
         } else {
           toast.success(toastMessage(next))

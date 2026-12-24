@@ -268,6 +268,23 @@ impl GameState {
         answer_keys: Option<Vec<i32>>,
         answer_text: Option<String>,
     ) -> Result<(), GameError> {
+        self.record_answer_input(
+            client_id,
+            AnswerInput {
+                answer_key: answer_key.map(f64::from),
+                answer_keys,
+                answer_text,
+            },
+        )
+    }
+
+    /// Records an answer as submitted. Only sliders keep a fractional
+    /// `answer_key`; for every other type it is an option index.
+    pub fn record_answer_input(
+        &mut self,
+        client_id: &str,
+        mut answer_input: AnswerInput,
+    ) -> Result<(), GameError> {
         if self.phase != GamePhase::SelectAnswer {
             return Err(GameError::InvalidTransition {
                 from: self.phase,
@@ -296,18 +313,19 @@ impl GameState {
             question_type,
             Some(QuestionType::TypeAnswer) | Some(QuestionType::SentenceBuilder)
         );
-        let trimmed_text_is_empty = answer_text
+        let trimmed_text_is_empty = answer_input
+            .answer_text
             .as_deref()
             .map(str::trim)
             .unwrap_or("")
             .is_empty();
 
-        if is_multi_select && answer_keys.is_none() {
+        if is_multi_select && answer_input.answer_keys.is_none() {
             return Err(GameError::InvalidAnswerShape {
                 client_id: client_id.to_string(),
             });
         }
-        if !is_multi_select && answer_keys.is_some() {
+        if !is_multi_select && answer_input.answer_keys.is_some() {
             return Err(GameError::InvalidAnswerShape {
                 client_id: client_id.to_string(),
             });
@@ -318,15 +336,15 @@ impl GameState {
             });
         }
 
+        if question_type != Some(QuestionType::Slider) {
+            answer_input.answer_key = answer_input.answer_index().map(f64::from);
+        }
+
         let response_time_ms = self.clock_ms - self.question_opened_at_ms;
         self.current_answers.insert(
             client_id.to_string(),
             Answer {
-                answer_input: AnswerInput {
-                    answer_key,
-                    answer_keys,
-                    answer_text,
-                },
+                answer_input,
                 response_time_ms,
             },
         );
@@ -759,6 +777,34 @@ impl GameState {
     /// in that situation would be rejected by its own phase guard.
     pub fn current_show_question_data(&self) -> ShowQuestionData {
         self.build_show_question_data()
+    }
+
+    /// Move everything keyed by one player's client id to another id, so the
+    /// player keeps score, answers and statistics after changing the browser.
+    pub fn rename_client(&mut self, old: &str, new: &str) {
+        fn rekey<V>(map: &mut HashMap<String, V>, old: &str, new: &str) {
+            if let Some(value) = map.remove(old) {
+                map.insert(new.to_string(), value);
+            }
+        }
+        rekey(&mut self.current_answers, old, new);
+        rekey(&mut self.last_round_rank_before, old, new);
+        rekey(&mut self.game_counters, old, new);
+        rekey(&mut self.recap_stats, old, new);
+        let ids = self
+            .players
+            .iter_mut()
+            .chain(&mut self.old_leaderboard)
+            .map(|player| &mut player.client_id)
+            .chain(
+                self.last_round_results
+                    .iter_mut()
+                    .map(|result| &mut result.client_id),
+            )
+            .chain(&mut self.answer_order);
+        for id in ids.filter(|id| id.as_str() == old) {
+            *id = new.to_string();
+        }
     }
 
     pub fn result_for(&self, client_id: &str) -> Option<&RoundResult> {

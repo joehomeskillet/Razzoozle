@@ -7,8 +7,9 @@
  * No socket. All interaction is via REST (/api/quizz/:id/solo, /check-answer,
  * /solo-score).
  */
-import type { SoloCheckAnswerResponse, SoloQuestion, SoloScoreEntry } from "@razzoozle/common/types/game"
+import type { SequencingItem, SoloCheckAnswerResponse, SoloQuestion, SoloScoreEntry } from "@razzoozle/common/types/game"
 import { mergeAchievementsConfig } from "@razzoozle/common/achievements"
+import { v4 as uuid } from "uuid"
 import { create } from "zustand"
 
 // BOUNDED solo badges only. Solo is offline/stateless with NO manager config,
@@ -84,6 +85,7 @@ export interface SoloQuestionResult {
 interface SoloState {
   quizzId: string | null
   assignmentId?: string
+  submissionId?: string
   subject: string
   questions: SoloQuestion[]
   currentIndex: number
@@ -134,6 +136,7 @@ interface SoloState {
 const initialState = {
   quizzId: null,
   assignmentId: undefined,
+  submissionId: undefined,
   subject: "",
   questions: [] as SoloQuestion[],
   currentIndex: 0,
@@ -173,6 +176,7 @@ const STORAGE_KEY = "razzoozle_solo_progress"
 // right before loadQuiz(), not part of the run's progress.
 interface StoredSoloProgress {
   quizzId: string
+  submissionId?: string
   subject: string
   questions: SoloQuestion[]
   currentIndex: number
@@ -188,12 +192,51 @@ function loadSoloProgress(quizzId: string): StoredSoloProgress | null {
     if (typeof window === "undefined") return null
     const raw = window.sessionStorage.getItem(STORAGE_KEY)
     if (!raw) return null
-    const parsed = JSON.parse(raw) as StoredSoloProgress
+    const parsed = JSON.parse(raw) as Omit<StoredSoloProgress, "questions"> & {
+      questions: (Omit<SoloQuestion, "shuffledItems"> & {
+        items?: SequencingItem[]
+        shuffledItems?: (string | SequencingItem)[]
+      })[]
+    }
     // Quiz-match guard: a saved run only ever resumes the SAME quiz that's
     // being opened right now — a stand from quiz A must never surface in B.
     if (parsed.quizzId !== quizzId) return null
     if (!Array.isArray(parsed.questions) || parsed.questions.length === 0) return null
-    return parsed
+    // Before R3, snapshots held the original items plus a shuffled list of ids.
+    // Interim R3 snapshots held untagged positions in the shuffled item objects.
+    const versions = new Map<number, "v0" | "v1">()
+    const questions = parsed.questions.map(({ items, shuffledItems, ...question }, index) => {
+      if (question.type !== "sequencing" || !shuffledItems) return question
+      if (items) {
+        versions.set(index, "v0")
+      } else if (shuffledItems.every((item) => typeof item !== "string" && /^\d+$/.test(item.id))) {
+        versions.set(index, "v1")
+      }
+      return {
+        ...question,
+        shuffledItems: shuffledItems.flatMap((item) => {
+          if (typeof item !== "string") {
+            return versions.has(index) ? [{ ...item, id: `${versions.get(index)}:${item.id}` }] : [item]
+          }
+          const original = items?.find(({ id }) => id === item)
+          return original ? [{ ...original, id: `v0:${original.id}` }] : []
+        }),
+      }
+    })
+    const answers = parsed.answers.map((answer) => {
+      const version = versions.get(answer.questionIndex)
+      if (!version || answer.answerText === undefined) return answer
+      try {
+        const ids: unknown = JSON.parse(answer.answerText)
+        if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) {
+          return { ...answer, answerText: JSON.stringify(ids.map((id) => `${version}:${id}`)) }
+        }
+      } catch {
+        // Keep the original input for server-side validation.
+      }
+      return answer
+    })
+    return { ...parsed, questions, answers }
   } catch {
     return null
   }
@@ -227,6 +270,7 @@ function persistSoloProgress(state: SoloState) {
     }
     const snapshot: StoredSoloProgress = {
       quizzId: state.quizzId,
+      submissionId: state.submissionId,
       subject: state.subject,
       questions: state.questions,
       currentIndex: state.currentIndex,
@@ -273,6 +317,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         saved.phase === "result" && !resumedAnswer ? "question" : saved.phase
       set({
         quizzId: id,
+        submissionId: saved.submissionId,
         subject: saved.subject,
         questions: saved.questions,
         currentIndex: saved.currentIndex,
@@ -303,6 +348,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
       phase: "loading",
       error: null,
       quizzId: id,
+      submissionId: undefined,
       leaderboard: [],
       submitError: null,
       isSubmittingScore: false,
@@ -350,9 +396,9 @@ export const useSoloStore = create<SoloState>((set, get) => ({
   setPlayerName: (playerName: string) => set({ playerName }),
 
   startGame: () => {
-    const { questions } = get()
+    const { questions, submissionId } = get()
     if (questions.length === 0) return
-    set({ phase: "question", currentIndex: 0 })
+    set({ phase: "question", currentIndex: 0, submissionId: submissionId ?? uuid() })
   },
 
   submitAnswer: async (
@@ -517,10 +563,11 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     const myRunSeq = runSeq
     const isStaleFinish = () =>
       runSeq !== myRunSeq || get().quizzId !== startQuizzId
+    const submissionId = get().submissionId ?? uuid()
 
     // A new attempt clears any previous submit error (e.g. the retry button on
     // the solo/assignment page after a network failure).
-    set({ submitError: null, isSubmittingScore: true })
+    set({ submissionId, submitError: null, isSubmittingScore: true })
     try {
       const url = `/api/quizz/${encodeURIComponent(id)}/solo-score`
 
@@ -530,6 +577,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         body: JSON.stringify({
           playerName: playerName.trim() || "Anonym",
           score: totalPoints,
+          submissionId,
           // #471: the server reads assignmentId from the JSON body (see
           // SoloScoreRequest in rust/server/src/http/solo.rs) — it has no
           // Query extractor, so a query-string param is silently dropped.

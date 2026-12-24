@@ -9,7 +9,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
-import type { CatalogEntry, CatalogModalMode } from "./types"
+import type {
+  CatalogEntry,
+  CatalogModalMode,
+  CatalogSaveRequest,
+} from "./types"
+import { type SentCatalogSave, useCatalogRecheck } from "./useCatalogSave"
 
 export type CatalogScope = "own" | "global" | "all"
 
@@ -32,8 +37,10 @@ export const useCatalogManager = () => {
   const [editingEntry, setEditingEntry] = useState<CatalogEntry | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   // The ref locks a second click synchronously, the state disables the dialog.
-  const pendingOpRef = useRef<CatalogModalMode | null>(null)
-  const [pendingOp, setPendingOp] = useState<CatalogModalMode | null>(null)
+  const pendingSaveRef = useRef<
+    (CatalogSaveRequest & { add?: SentCatalogSave }) | null
+  >(null)
+  const [saving, setSaving] = useState(false)
   // Deletions waiting for a list that no longer contains them.
   const deletingRef = useRef<Set<string>>(new Set())
   const [pendingDelete, setPendingDelete] = useState<{
@@ -42,20 +49,39 @@ export const useCatalogManager = () => {
   } | null>(null)
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
 
-  const startSave = useCallback((mode: CatalogModalMode) => {
-    if (pendingOpRef.current) {
-      return false
+  const startSave = (request: CatalogSaveRequest) => {
+    if (pendingSaveRef.current) {
+      return
     }
 
-    pendingOpRef.current = mode
-    setPendingOp(mode)
+    // Offline, the socket would hold the request back and send it later.
+    if (!isConnected) {
+      toast.error(t("errors:catalog.saveFailed"))
 
-    return true
-  }, [])
+      return
+    }
+
+    const { entryId, question, tags } = request
+    setSaving(true)
+
+    if (entryId === undefined) {
+      const add = beginAdd(question)
+      pendingSaveRef.current = { ...request, add }
+      socket.emit(EVENTS.CATALOG.ADD, {
+        question,
+        tags,
+        source: "manual",
+        clientRef: add.clientRef,
+      })
+    } else {
+      pendingSaveRef.current = request
+      socket.emit(EVENTS.CATALOG.UPDATE, { id: entryId, question, tags })
+    }
+  }
 
   const settleSave = useCallback(() => {
-    pendingOpRef.current = null
-    setPendingOp(null)
+    pendingSaveRef.current = null
+    setSaving(false)
   }, [])
 
   const requestCatalog = useCallback(() => {
@@ -66,40 +92,14 @@ export const useCatalogManager = () => {
     requestCatalog()
   }, [requestCatalog])
 
-  useEvent(
-    EVENTS.CATALOG.DATA,
-    useCallback(
-      (nextEntries: CatalogEntry[]) => {
-        setEntries(nextEntries)
-
-        // DELETE has no reply of its own: the server confirms with a new list.
-        const deleting = deletingRef.current
-
-        if (deleting.size === 0) {
-          return
-        }
-
-        const present = new Set(nextEntries.map((entry) => entry.id))
-        deletingRef.current = new Set(
-          [...deleting].filter((id) => present.has(id)),
-        )
-
-        if (deletingRef.current.size === 0) {
-          toast.success(t("manager:catalog.deleted"))
-          requestCatalog()
-        }
-      },
-      [requestCatalog, t],
-    ),
-  )
-
-  // No reply follows a lost connection: release the locks and say so.
+  // No reply follows a lost connection: release the locks and say so. An update
+  // or deletion can be repeated safely; a new entry is looked up below instead.
   useEffect(() => {
     if (isConnected) {
       return
     }
 
-    if (pendingOpRef.current) {
+    if (pendingSaveRef.current?.entryId !== undefined) {
       settleSave()
       toast.error(t("errors:catalog.saveFailed"))
     }
@@ -122,21 +122,83 @@ export const useCatalogManager = () => {
     ),
   )
 
-  useEvent(
-    EVENTS.CATALOG.ADD_SUCCESS,
-    useCallback(() => {
+  const confirmSave = useCallback(
+    (id: string | undefined) => {
+      const request = pendingSaveRef.current
+      const isAdd = request?.entryId === undefined
+
+      if (!request || isAdd !== (id !== undefined)) {
+        return
+      }
+
+      // Only ADD answers with an id; UPDATE confirms the entry being edited.
+      const entityId = request.entryId ?? id
+
+      if (request.labelIds && entityId) {
+        socket.emit(EVENTS.LABEL.ASSIGN, {
+          entityType: "catalog",
+          entityId,
+          labelIds: request.labelIds,
+        })
+      }
+
       setModalOpen(false)
       setEditingEntry(null)
       toast.success(
-        t(
-          pendingOp === "edit"
-            ? "manager:catalog.updated"
-            : "manager:catalog.saved",
-        ),
+        t(isAdd ? "manager:catalog.saved" : "manager:catalog.updated"),
       )
       settleSave()
       requestCatalog()
-    }, [pendingOp, requestCatalog, settleSave, t]),
+    },
+    [requestCatalog, settleSave, socket, t],
+  )
+
+  const { beginAdd, forgetId } = useCatalogRecheck(
+    () => pendingSaveRef.current?.add,
+    (entry) => {
+      if (entry) {
+        confirmSave(entry.id)
+
+        return
+      }
+
+      settleSave()
+      toast.error(t("errors:catalog.saveFailed"))
+      requestCatalog()
+    },
+    confirmSave,
+  )
+
+  useEvent(
+    EVENTS.CATALOG.DATA,
+    useCallback(
+      (nextEntries: CatalogEntry[]) => {
+        setEntries(nextEntries)
+
+        // DELETE has no reply of its own: the server confirms with a new list.
+        const deleting = deletingRef.current
+
+        if (deleting.size === 0) {
+          return
+        }
+
+        const present = new Set(nextEntries.map((entry) => entry.id))
+
+        for (const id of deleting) {
+          if (!present.has(id)) {
+            deleting.delete(id)
+            // A later ADD can reuse the deleted entry's slug.
+            forgetId(id)
+          }
+        }
+
+        if (deleting.size === 0) {
+          toast.success(t("manager:catalog.deleted"))
+          requestCatalog()
+        }
+      },
+      [forgetId, requestCatalog, t],
+    ),
   )
 
   useEvent(
@@ -245,7 +307,7 @@ export const useCatalogManager = () => {
     modalMode,
     editingEntry,
     modalOpen,
-    saving: pendingOp !== null,
+    saving,
     startSave,
     pendingDelete,
     setPendingDelete,

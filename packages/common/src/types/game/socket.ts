@@ -343,8 +343,36 @@ export interface PowerupSelected {
   /** Index into the active offer option list. */
   optionIndex: number
   optionId: string
-  /** Server epoch ms — anchors the derived target-vote window client-side. */
+  /** Server epoch ms — deadline of the resolved vote, not the emit time. */
   selectedAtServerMs: number
+  /** Present only while a target vote is open for this selection. */
+  targetVote?: PowerupTargetVote
+}
+
+/** Open target vote — mirrors rust/protocol PowerupTargetVote. */
+export interface PowerupTargetVote {
+  /** Server epoch ms — votes after this are rejected. */
+  deadlineAtServerMs: number
+  candidates: PowerupTargetCandidate[]
+}
+
+/** One opposing team in a target vote — mirrors rust/protocol PowerupTargetCandidate. */
+export interface PowerupTargetCandidate {
+  teamId: string
+  /** Umbrella shield active — still a legal target. */
+  shielded: boolean
+  /** False when the anti-repeat rule blocks this team. */
+  selectable: boolean
+}
+
+/** S2C `game:flowerBattle:powerupVoteAck` — mirrors rust/protocol PowerupVoteAck. */
+export interface PowerupVoteAck {
+  clientMessageId: string
+  accepted: boolean
+  /** Only on denial; "vote_closed" means no vote is open any more. */
+  reason?: string
+  battleRevision: string
+  voteId?: string
 }
 
 /**
@@ -404,6 +432,8 @@ export interface PyramidPlayerStatus {
   answeredCount: number
   memberCount: number
   itemCounts: PyramidItemCounts
+  /** Teams this player may push down now (ids only: above step 0, not the own team). */
+  targetTeamIds: string[]
 }
 
 /** Legacy server payload from earlier FlowerBattle completions. */
@@ -428,6 +458,8 @@ export interface FlowerBattlePowerupVote {
   optionIndex: number
   /** Server-minted per-player secret from game:successJoin / localStorage (SEC-01). */
   playerToken: string
+  /** Echoed in PowerupVoteAck. */
+  clientMessageId?: string
 }
 
 /**
@@ -444,10 +476,12 @@ export type ItemTypeId = "skip" | "push-down"
  * `rust/protocol/bindings/PlayerItemApply.ts` (ts-rs generated). SEC-01:
  * `playerToken` required (same gate as FlowerBattle / PyramidConfidence).
  * `targetTeamId` is optional and only meaningful for `push-down` (skip
- * ignores it).
+ * ignores it). `questionIndex` is the zero-based question on screen when the
+ * item was tapped; the server refuses it once another question is open.
  */
 export interface PlayerItemApply {
   gameId: string
+  questionIndex: number
   itemId: ItemTypeId
   targetTeamId?: string
   playerToken: string
@@ -460,6 +494,8 @@ export interface FlowerBattleTargetVote {
   targetTeamId: string
   /** SEC-01, same gate as FlowerBattlePowerupVote. */
   playerToken: string
+  /** Echoed in PowerupVoteAck. */
+  clientMessageId?: string
 }
 
 export interface ServerToClientEvents {
@@ -496,6 +532,7 @@ export interface ServerToClientEvents {
   [EVENTS.FLOWER_BATTLE.POWERUP_OFFERED]: (_data: PowerupOffered) => void
   [EVENTS.FLOWER_BATTLE.POWERUP_SELECTED]: (_data: PowerupSelected) => void
   [EVENTS.FLOWER_BATTLE.POWERUP_APPLIED]: (_data: PowerupApplied) => void
+  [EVENTS.FLOWER_BATTLE.POWERUP_VOTE_ACK]: (_data: PowerupVoteAck) => void
   [EVENTS.FLOWER_BATTLE.GAME_COMPLETED]: (_data: FlowerBattleGameCompletedEvent) => void
   [EVENTS.FLOWER_BATTLE.PLAYER_STATUS]: (_data: FlowerBattlePlayerStatus) => void
 
@@ -522,6 +559,7 @@ export interface ServerToClientEvents {
 
   [EVENTS.PLAYER.ITEM_GRANTED]: (_data: PlayerItemGranted) => void
   [EVENTS.PLAYER.ITEM_RESULT]: (_data: PlayerItemResult) => void
+  [EVENTS.PLAYER.PYRAMID_STATUS]: (_data: PyramidPlayerStatus) => void
 
   // Manager events
   [EVENTS.MANAGER.SUCCESS_RECONNECT]: (_data: {
@@ -625,7 +663,10 @@ export interface ServerToClientEvents {
 
   // Catalog (question bank) — server → client
   [EVENTS.CATALOG.DATA]: (_entries: CatalogEntry[]) => void
-  [EVENTS.CATALOG.ADD_SUCCESS]: (_payload: { id: string }) => void
+  [EVENTS.CATALOG.ADD_SUCCESS]: (_payload: {
+    id?: string
+    clientRef?: string
+  }) => void
   [EVENTS.CATALOG.ERROR]: (_message: string) => void
 
   // AI provider config + generation — server → client. Settings carry only a
@@ -813,7 +854,9 @@ export interface ClientToServerEvents {
     gameId: string
   }) => void
   [EVENTS.DISPLAY.DISCONNECT]: (_data: { code: string }) => void
-  [EVENTS.DISPLAY.PIN_JOIN]: (_data: { pin: string }) => void
+  // gameId: the game the display expects behind the PIN. PINs are reused, so an
+  // old satellite link may name a different game.
+  [EVENTS.DISPLAY.PIN_JOIN]: (_data: { pin: string; gameId?: string }) => void
   // WP-15 — display heartbeat (C2S). name optional; clamped server-side.
   [EVENTS.DISPLAY.PING]: (_data: { gameId: string; name?: string }) => void
 

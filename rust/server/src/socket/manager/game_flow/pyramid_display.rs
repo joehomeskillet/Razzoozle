@@ -306,7 +306,8 @@ fn is_pyramid_climb(game: &Game) -> bool {
     game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb)
 }
 
-/// Optional PyramidClimb status for `player:successReconnect` (WP-1306/pyws-1).
+/// Optional PyramidClimb status for one player: `player:successReconnect`
+/// (WP-1306/pyws-1) and the live `player:pyramidStatus`.
 ///
 /// - Non-PyramidClimb experience modes → `None` (field omitted on the wire).
 /// - PyramidClimb → `Some`, built from the SAME stateless team-step
@@ -336,6 +337,19 @@ pub fn player_status_for_reconnect(
         .as_deref()
         .and_then(|tid| team_steps.iter().find(|t| t.team_id == tid));
 
+    // Same rule as `player:item:apply`: a team on step 0 cannot fall further.
+    let mut target_team_ids: Vec<String> = team_steps
+        .iter()
+        .filter(|team| {
+            team.step > 0
+                && team_id
+                    .as_deref()
+                    .is_some_and(|own_team_id| own_team_id != team.team_id)
+        })
+        .map(|team| team.team_id.clone())
+        .collect();
+    target_team_ids.sort();
+
     // W1-C: Project item counts from player_item_inventories (R-6 reconnect resync).
     let item_counts = if let Some(inventory) = game.player_item_inventories.get(&player.client_id) {
         razzoozle_protocol::experience::PyramidItemCounts {
@@ -361,6 +375,7 @@ pub fn player_status_for_reconnect(
         answered_count: own_team.map_or(0, |t| t.answered_count),
         member_count: own_team.map_or(0, |t| t.member_count),
         item_counts,
+        target_team_ids,
     })
 }
 
@@ -577,9 +592,17 @@ mod tests {
     fn game_with_teams() -> Game {
         use razzoozle_protocol::quizz::Quizz;
 
-        // Empty questions (pattern: flower_battle_emit.rs's `game()` fixture)
-        // — these tests assert team resolution/zeroing, not the step formula
-        // (already covered by `project_teams` tests above).
+        // One scored question: blue (400) and green (100) stand above step 0,
+        // red (0) does not. The step formula itself is covered above.
+        let question = serde_json::from_value(serde_json::json!({
+            "question": "One?",
+            "type": "choice",
+            "answers": ["A", "B"],
+            "solutions": [0],
+            "cooldown": 0,
+            "time": 20
+        }))
+        .unwrap();
         let mut game = Game::new(
             "game-1".into(),
             "ABCD".into(),
@@ -587,7 +610,7 @@ mod tests {
             "quiz".into(),
             Quizz {
                 subject: "Pyramid".into(),
-                questions: vec![],
+                questions: vec![question],
                 archived: None,
                 theme_id: None,
             },
@@ -596,6 +619,7 @@ mod tests {
         game.engine.players = vec![
             player_fixture("blue", "p-first", 400),
             player_fixture("green", "p-second", 100),
+            player_fixture("red", "p-fourth", 0),
         ];
         game
     }
@@ -632,6 +656,8 @@ mod tests {
         assert_eq!(status.score, 100);
         assert_eq!(status.rank, 2);
         assert_eq!(status.step_count, PYRAMID_STEP_COUNT);
+        // Neither the own team nor red, which the server would refuse.
+        assert_eq!(status.target_team_ids, ["blue"]);
     }
 
     #[test]
@@ -650,6 +676,7 @@ mod tests {
         assert_eq!(status.delta, 0);
         assert_eq!(status.answered_count, 0);
         assert_eq!(status.member_count, 0);
+        assert!(status.target_team_ids.is_empty());
     }
 
     #[test]

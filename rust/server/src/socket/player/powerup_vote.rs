@@ -15,10 +15,10 @@
 use super::answer::answer_token_gate;
 use super::HandlerCtx;
 use razzoozle_engine::flower_battle::{
-    is_eligible_voter, validate_target_choice, VoteChoice, VoteKind,
+    is_eligible_voter, validate_target_choice, VoteChoice, VoteError, VoteKind,
 };
 use razzoozle_protocol::constants;
-use razzoozle_protocol::experience::{PowerupVotePayload, TargetVotePayload};
+use razzoozle_protocol::experience::{PowerupVoteAck, PowerupVotePayload, TargetVotePayload};
 use socketioxide::extract::{Data, SocketRef};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -29,8 +29,55 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-fn emit_denied(socket: &SocketRef, reason_key: &str) {
-    socket.emit(constants::game::ERROR_MESSAGE, reason_key).ok();
+/// `PowerupVoteAck.reason` when no vote of this kind is open (any more). The
+/// client ends its dialog on this one; every other reason allows a new try.
+const VOTE_CLOSED: &str = "vote_closed";
+
+fn denied_reason(error: &VoteError) -> &'static str {
+    match error {
+        VoteError::Late | VoteError::AlreadyEvaluated => VOTE_CLOSED,
+        _ => "invalid_choice",
+    }
+}
+
+/// Answers one vote command. A client that sent a `clientMessageId` gets the
+/// typed ack; one without still gets the generic error event on denial.
+struct VoteReply {
+    socket: SocketRef,
+    client_message_id: Option<String>,
+    battle_revision: u64,
+}
+
+impl VoteReply {
+    fn accepted(&self) {
+        self.ack(true, None);
+    }
+
+    fn denied(&self, reason: &str) {
+        if !self.ack(false, Some(reason)) {
+            self.socket
+                .emit(constants::game::ERROR_MESSAGE, "errors:game.invalidAnswer")
+                .ok();
+        }
+    }
+
+    /// False when the client did not ask for an ack.
+    fn ack(&self, accepted: bool, reason: Option<&str>) -> bool {
+        let Some(client_message_id) = self.client_message_id.clone() else {
+            return false;
+        };
+        let ack = PowerupVoteAck {
+            client_message_id,
+            accepted,
+            reason: reason.map(str::to_owned),
+            battle_revision: self.battle_revision.to_string(),
+            vote_id: None,
+        };
+        self.socket
+            .emit(constants::flower_battle::POWERUP_VOTE_ACK, &ack)
+            .ok();
+        true
+    }
 }
 
 /// Register both FlowerBattle power-up vote socket handlers.
@@ -50,10 +97,15 @@ fn register_submit_powerup_vote(socket: &SocketRef, ctx: HandlerCtx) {
             let game_id = payload.game_id.clone();
             let option_index = payload.option_index;
             let player_token = payload.player_token.clone();
+            let reply = VoteReply {
+                socket,
+                client_message_id: payload.client_message_id,
+                battle_revision: 0,
+            };
 
             tokio::spawn(async move {
                 handle_powerup_vote_inner(
-                    socket,
+                    reply,
                     registry,
                     client_id,
                     game_id,
@@ -77,10 +129,15 @@ fn register_submit_powerup_target_vote(socket: &SocketRef, ctx: HandlerCtx) {
             let game_id = payload.game_id.clone();
             let target_team_id = payload.target_team_id.clone();
             let player_token = payload.player_token.clone();
+            let reply = VoteReply {
+                socket,
+                client_message_id: payload.client_message_id,
+                battle_revision: 0,
+            };
 
             tokio::spawn(async move {
                 handle_powerup_target_vote_inner(
-                    socket,
+                    reply,
                     registry,
                     client_id,
                     game_id,
@@ -94,7 +151,7 @@ fn register_submit_powerup_target_vote(socket: &SocketRef, ctx: HandlerCtx) {
 }
 
 async fn handle_powerup_vote_inner(
-    socket: SocketRef,
+    mut reply: VoteReply,
     registry: std::sync::Arc<tokio::sync::RwLock<crate::state::GameRegistry>>,
     client_id: String,
     game_id: String,
@@ -112,12 +169,13 @@ async fn handle_powerup_vote_inner(
             game_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied("game_not_found");
         return;
     };
 
     let now = now_ms();
     let mut game = game_ref.lock().unwrap();
+    reply.battle_revision = game.flower_battle_player_status_revision;
 
     let Some(player) = game.players.iter().find(|p| p.client_id == client_id) else {
         tracing::warn!(
@@ -125,7 +183,7 @@ async fn handle_powerup_vote_inner(
             game_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied("not_eligible");
         return;
     };
 
@@ -138,7 +196,7 @@ async fn handle_powerup_vote_inner(
             game_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied("not_eligible");
         return;
     }
 
@@ -152,7 +210,7 @@ async fn handle_powerup_vote_inner(
             game_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied("not_eligible");
         return;
     }
 
@@ -162,7 +220,7 @@ async fn handle_powerup_vote_inner(
             game_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied("not_eligible");
         return;
     };
 
@@ -173,7 +231,7 @@ async fn handle_powerup_vote_inner(
             team_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied(VOTE_CLOSED);
         return;
     };
 
@@ -185,7 +243,7 @@ async fn handle_powerup_vote_inner(
             team_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied(VOTE_CLOSED);
         return;
     }
 
@@ -204,6 +262,7 @@ async fn handle_powerup_vote_inner(
                 option_index,
                 vote_count
             );
+            reply.accepted();
         }
         Err(e) => {
             tracing::warn!(
@@ -214,13 +273,13 @@ async fn handle_powerup_vote_inner(
                 client_id,
                 option_index
             );
-            emit_denied(&socket, "errors:game.invalidAnswer");
+            reply.denied(denied_reason(&e));
         }
     }
 }
 
 async fn handle_powerup_target_vote_inner(
-    socket: SocketRef,
+    mut reply: VoteReply,
     registry: std::sync::Arc<tokio::sync::RwLock<crate::state::GameRegistry>>,
     client_id: String,
     game_id: String,
@@ -238,12 +297,13 @@ async fn handle_powerup_target_vote_inner(
             game_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied("game_not_found");
         return;
     };
 
     let now = now_ms();
     let mut game = game_ref.lock().unwrap();
+    reply.battle_revision = game.flower_battle_player_status_revision;
 
     let Some(player) = game.players.iter().find(|p| p.client_id == client_id) else {
         tracing::warn!(
@@ -251,7 +311,7 @@ async fn handle_powerup_target_vote_inner(
             game_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied("not_eligible");
         return;
     };
 
@@ -263,7 +323,7 @@ async fn handle_powerup_target_vote_inner(
             game_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied("not_eligible");
         return;
     }
 
@@ -277,7 +337,7 @@ async fn handle_powerup_target_vote_inner(
             game_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied("not_eligible");
         return;
     }
 
@@ -287,7 +347,7 @@ async fn handle_powerup_target_vote_inner(
             game_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied("not_eligible");
         return;
     };
 
@@ -305,7 +365,7 @@ async fn handle_powerup_target_vote_inner(
             target_team_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied(denied_reason(&e));
         return;
     }
 
@@ -319,7 +379,7 @@ async fn handle_powerup_target_vote_inner(
             attacker_team_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied(VOTE_CLOSED);
         return;
     };
 
@@ -331,7 +391,7 @@ async fn handle_powerup_target_vote_inner(
             attacker_team_id,
             client_id
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
+        reply.denied(VOTE_CLOSED);
         return;
     }
 
@@ -353,6 +413,7 @@ async fn handle_powerup_target_vote_inner(
                 client_id,
                 vote_count
             );
+            reply.accepted();
         }
         Err(e) => {
             tracing::warn!(
@@ -363,7 +424,7 @@ async fn handle_powerup_target_vote_inner(
                 target_team_id,
                 client_id
             );
-            emit_denied(&socket, "errors:game.invalidAnswer");
+            reply.denied(denied_reason(&e));
         }
     }
 }
@@ -374,8 +435,13 @@ async fn handle_powerup_target_vote_inner(
 
 #[cfg(test)]
 mod tests {
-    use super::answer_token_gate;
-    use razzoozle_engine::flower_battle::{VoteChoice, VoteState};
+    use super::*;
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use crate::state::{GameRegistry, QuizFixture};
+    use razzoozle_engine::flower_battle::VoteState;
+    use serde_json::json;
+    use std::sync::Arc;
+    use tokio::sync::RwLock;
 
     /// SEC-01 decision for a power-up vote: whether the supplied token may vote
     /// for the player identified by `client_id` (looked up → stored token).
@@ -432,6 +498,97 @@ mod tests {
         );
         // Foreign-token path never reaches vote(): votes map stays size 1.
         assert_eq!(state.votes.len(), 1);
+    }
+
+    /// The client shows "target confirmed" only on this ack, so a vote after the
+    /// deadline must be answered with a denial and must not be recorded.
+    #[tokio::test]
+    async fn target_vote_is_acked_only_while_the_window_is_open() {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([("test-quiz".to_string(), quiz)].into());
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let token = {
+            let mut game = game_ref.lock().unwrap();
+            game.add_player("s-red".into(), "client-red".into(), "Red".into(), None)
+                .unwrap();
+            game.players[0].team_id = Some("red".into());
+            game.flower_battle_votes.insert(
+                "red".into(),
+                VoteState::new_target(
+                    now_ms() + 60_000,
+                    1,
+                    vec!["blue".into()],
+                    "red",
+                    Default::default(),
+                    "acid_rain",
+                ),
+            );
+            game.players[0].player_token.clone().unwrap()
+        };
+        register_powerup_vote(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: "client-red".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+        let submit = |message_id: Option<&str>| {
+            let mut payload =
+                json!({"gameId": game_id, "targetTeamId": "blue", "playerToken": token});
+            if let Some(id) = message_id {
+                payload["clientMessageId"] = json!(id);
+            }
+            client.emit(
+                constants::flower_battle::SUBMIT_POWERUP_TARGET_VOTE,
+                payload,
+            )
+        };
+
+        submit(Some("in-time")).await;
+        let events = client.poll_events().await;
+        assert_eq!(events[0].0, constants::flower_battle::POWERUP_VOTE_ACK);
+        assert_eq!(events[0].1["clientMessageId"], "in-time");
+        assert_eq!(events[0].1["accepted"], true);
+
+        {
+            let mut game = game_ref.lock().unwrap();
+            let vote = game.flower_battle_votes.get_mut("red").unwrap();
+            assert_eq!(vote.votes.len(), 1);
+            vote.votes.clear();
+            vote.deadline_ms = now_ms() - 1;
+        }
+        submit(Some("late")).await;
+        let events = client.poll_events().await;
+        assert_eq!(events[0].1["clientMessageId"], "late");
+        assert_eq!(events[0].1["accepted"], false);
+        assert_eq!(events[0].1["reason"], VOTE_CLOSED);
+        assert!(game_ref.lock().unwrap().flower_battle_votes["red"]
+            .votes
+            .is_empty());
+
+        // Clients without a message id keep the generic error event.
+        submit(None).await;
+        let events = client.poll_events().await;
+        assert_eq!(events[0].0, constants::game::ERROR_MESSAGE);
+        server.abort();
     }
 
     #[test]

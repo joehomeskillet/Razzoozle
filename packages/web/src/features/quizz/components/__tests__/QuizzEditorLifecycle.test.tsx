@@ -14,6 +14,8 @@ import { act, useEffect, useSyncExternalStore, type ChangeEvent, type PropsWithC
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import QuizzEditorShell from "../QuizzEditorShell"
+import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
+import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
 import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 
 const handlers = vi.hoisted(() => new Map<string, Set<(value: unknown) => void>>())
@@ -48,9 +50,10 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   },
 }))
 
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { exists: () => true, language: "en" } }),
-}))
+vi.mock("react-i18next", () => {
+  const t = (key: string, options?: { label?: string }) => options?.label ? `${key} ${options.label}` : key
+  return { useTranslation: () => ({ t, i18n: { exists: () => true, language: "en" } }) }
+})
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
   useConfig: () => ({ quizz: [] }),
 }))
@@ -73,7 +76,7 @@ vi.mock("@razzoozle/web/features/quizz/components/QuizzEditorSidebar", () => ({ 
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
   default: function EditorProbe() {
     editor = useQuizzEditor()
-    return null
+    return <><QuestionEditorTitle /><QuestionEditorAnswers /></>
   },
 }))
 
@@ -153,16 +156,25 @@ const click = (label: string) => {
   Reflect.get(node!, propsKey).onClick()
 }
 
+const descendants = (node: DomElement): DomElement[] => node.children
+  .filter((child): child is DomElement => !!child && typeof child === "object" && "tagName" in child)
+  .flatMap((child) => [child, ...descendants(child)])
+
 beforeEach(() => {
   const doc = createDomDocument()
   const storage = new Map<string, string>()
   const createElement = doc.createElement
   Object.assign(doc, {
+    getElementById: (id: string) => descendants(container).find((node) => node.getAttribute("id") === id) ?? null,
     createTextNode: (text: string) => ({ nodeType: 3, nodeValue: text, parentNode: null, ownerDocument: doc }),
     createElementNS: (_namespace: string, tag: string) => createElement(tag),
     createElement: (tag: string) => {
       const element = createElement(tag)
       Object.assign(element, {
+        focus: () => { doc.activeElement = element },
+        querySelectorAll: (selector: string) => descendants(element).filter((node) =>
+          selector === "[aria-label]" ? node.hasAttribute("aria-label") : node.tagName.toLowerCase() === selector),
+        querySelector: (selector: string) => descendants(element).find((node) => node.tagName.toLowerCase() === selector) ?? null,
         insertBefore: (child: DomElement, sibling: DomElement) => {
           const position = element.children.indexOf(sibling)
           child.parentNode = element
@@ -175,6 +187,8 @@ beforeEach(() => {
   })
   Object.assign(doc.defaultView, {
     setTimeout, clearTimeout,
+    requestAnimationFrame: (callback: FrameRequestCallback) => setTimeout(() => callback(0), 0),
+    cancelAnimationFrame: clearTimeout,
     location: { reload: io.reload },
     addEventListener: (event: string, callback: typeof keyboard) => {
       if (event === "keydown") keyboard = callback
@@ -216,6 +230,35 @@ it("requires a title before saving a new quiz", async () => {
 
   expect(io.toast.error).toHaveBeenCalledWith("errors:quizz.subjectEmpty")
   expect(io.emit.mock.calls.map(([event]) => event)).not.toContain(EVENTS.QUIZZ.SAVE)
+})
+
+it.each([
+  ["word-cloud", "quizz:wordCloud.termInputLabel B"],
+  ["brainstorm", "quizz:brainstorm.ideaInputLabel B"],
+  ["micro-lesson", "quizz:microLesson.lineInputLabel 2"],
+] as const)("focuses and describes the blank %s field after saving", async (type, name) => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, { ...question, type, answers: ["Content", ""], solutions: [] })
+  })
+
+  const nodes = descendants(container)
+  const title = nodes.find((node) => node.getAttribute("aria-label") === "quizz:question.inputLabel")
+  const label = nodes.find((node) => node.tagName === "LABEL" && Reflect.get(node, "textContent") === name)
+  const answerId = label?.getAttribute("for")
+  const answer = answerId && document.getElementById(answerId)
+  if (!title || !label || !answer) throw new Error(`Missing editor fields for ${type}`)
+
+  act(pressSave)
+
+  expect(io.toast.error).toHaveBeenCalledWith("errors:quizz.answerEmpty")
+  expect(answer.getAttribute("aria-invalid")).toBe("true")
+  expect(title.getAttribute("aria-invalid")).toBeNull()
+  const description = document.getElementById(answer.getAttribute("aria-describedby")!)
+  expect(description?.textContent).toBe("errors:quizz.answerEmpty")
+  await vi.waitFor(() => expect(document.activeElement).toBe(answer))
+  expect(answer.getAttribute("aria-labelledby")).toBe(label.getAttribute("id"))
 })
 
 it("replaces the new URL, retains edits made during the save, and then updates the same quiz", async () => {

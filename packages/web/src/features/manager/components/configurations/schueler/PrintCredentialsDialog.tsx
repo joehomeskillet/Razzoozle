@@ -120,7 +120,7 @@ const PrintCredentialsDialog = ({ open, onOpenChange }: PrintCredentialsDialogPr
               <Select.Portal>
                 <Select.Content
                   position="popper"
-                  className={`z-50 min-w-40 ${popoverContentClass}`}
+                  className={`z-50 min-w-40 overflow-hidden ${popoverContentClass}`}
                 >
                   <Select.Viewport className="p-1">
                     {classesWithStudents.map(c => (

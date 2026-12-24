@@ -293,5 +293,13 @@
       "decimals": "Lugares Decimales"
     }
   },
-  "selectSlideLabel": "Seleccionar diapositiva {{index}}"
+  "selectSlideLabel": "Seleccionar diapositiva {{index}}",
+  "reorderSlide": {
+    "instructions": "Pulsa la barra espaciadora para agarrar la diapositiva. Muévela con las flechas. Pulsa la barra espaciadora para soltarla o Escape para cancelar.",
+    "pickedUp": "Has agarrado la diapositiva {{index}}.",
+    "moved": "Has movido la diapositiva a la posición {{index}}.",
+    "dropped": "Has soltado la diapositiva en la posición {{index}}.",
+    "cancelled": "Movimiento cancelado. La diapositiva sigue en la posición {{index}}.",
+    "outside": "La diapositiva está fuera de la lista de diapositivas."
+  }
 }

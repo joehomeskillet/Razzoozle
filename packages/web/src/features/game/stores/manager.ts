@@ -75,11 +75,8 @@ const loadAuthState = (): StoredAuthState => {
     if (typeof window === "undefined") {
       return { token: null, role: null, username: null }
     }
-    // Check sessionStorage (per-tab storage for primary consistency).
-    // WP #964: Satellite-Tab uses BroadcastChannel to request token from
-    // Manager-Tab instead of reading from localStorage. This removes the risk
-    // of tokens surviving browser restarts or privilege-confusion in multi-login
-    // scenarios.
+    // Per-tab storage only: the token must not survive a browser restart or
+    // reach another tab.
     const stored = window.sessionStorage.getItem(AUTH_STORAGE_KEY)
 
     if (!stored) {
@@ -96,10 +93,9 @@ const loadAuthState = (): StoredAuthState => {
   }
 }
 
-// WP #964 — persist auth state to sessionStorage only (per-tab).
-// Cross-tab satellite handoff uses BroadcastChannel instead of localStorage,
-// eliminating token persistence across browser restarts and preventing
-// privilege-confusion in multi-login scenarios.
+// WP #964 — persist auth state to sessionStorage only (per-tab), so tokens do
+// not outlive the browser session and parallel logins stay separate. Satellite
+// screens pair as displays and never receive the token.
 const persistAuthState = (state: StoredAuthState) => {
   try {
     if (typeof window !== "undefined") {
@@ -111,7 +107,19 @@ const persistAuthState = (state: StoredAuthState) => {
   }
 }
 
+// Older builds kept the token in localStorage under the same key.
+const removeLegacyAuthState = () => {
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(AUTH_STORAGE_KEY)
+    }
+  } catch {
+    // Ignore storage errors (private mode)
+  }
+}
+
 export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
+  removeLegacyAuthState()
   const authState = loadAuthState()
 
   return {
@@ -140,7 +148,11 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
           : {},
       ),
 
-    setGameId: (gameId) => set({ gameId }),
+    // A PIN belongs to one game, so it does not outlive a change of game.
+    setGameId: (gameId) =>
+      set((state) =>
+        state.gameId === gameId ? {} : { gameId, inviteCode: null },
+      ),
 
     setInviteCode: (inviteCode) => set({ inviteCode }),
 
