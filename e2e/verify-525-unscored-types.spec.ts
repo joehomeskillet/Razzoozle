@@ -9,7 +9,7 @@ interface TypeSpec {
   type: UnscoredType
   typeLabel: string
   questionText: string
-  lines?: [string, string]
+  lines?: ReadonlyArray<{ label: string; text: string }>
 }
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -26,14 +26,17 @@ async function managerLogin(page: Page) {
 
 async function openTypePicker(page: Page) {
   const trigger = page.getByTestId("question-type-trigger")
-  await trigger.click()
-  await page.getByTestId("question-type-list").waitFor({ state: "visible", timeout: 5_000 })
+  await trigger.press("Enter")
+  const list = page.getByTestId("question-type-list")
+  await expect(list).toBeVisible()
+  await expect(list.getByRole("option", { selected: true })).toBeFocused()
 }
 
 async function closeTypePicker(page: Page) {
   const trigger = page.getByTestId("question-type-trigger")
-  await trigger.click()
+  await page.getByTestId("question-type-list").press("Escape")
   await page.getByTestId("question-type-list").waitFor({ state: "hidden", timeout: 5_000 })
+  await expect(trigger).toBeFocused()
 }
 
 async function selectType(page: Page, typeLabel: string) {
@@ -66,16 +69,17 @@ async function fillQuestionText(page: Page, text: string) {
   await page.getByLabel("Frage", { exact: true }).fill(text)
 }
 
-async function fillTwoAnswerLines(page: Page, a: string, b: string) {
-  await page.getByLabel("Antwort A", { exact: true }).fill(a)
-  await page.getByLabel("Antwort B", { exact: true }).fill(b)
-}
-
 async function configureQuestion(page: Page, spec: TypeSpec) {
   await selectType(page, spec.typeLabel)
   await fillQuestionText(page, spec.questionText)
-  if (spec.lines) {
-    await fillTwoAnswerLines(page, spec.lines[0], spec.lines[1])
+  if (spec.type === "micro-lesson") {
+    const removeLine = page.getByRole("button", { name: "Zeile entfernen" })
+    const inputs = page.getByRole("textbox", { name: /^Lektionstext / })
+    for (let count = await inputs.count(); count > 1; count--) await removeLine.click()
+    await expect(inputs).toHaveCount(1)
+  }
+  for (const { label, text } of spec.lines ?? []) {
+    await page.getByRole("textbox", { name: label, exact: true }).fill(text)
   }
 }
 
@@ -92,8 +96,12 @@ async function assertQuestionMatches(page: Page, spec: TypeSpec) {
 
   await expect(page.getByLabel("Frage", { exact: true })).toHaveValue(spec.questionText)
   if (spec.lines) {
-    await expect(page.getByLabel("Antwort A", { exact: true })).toHaveValue(spec.lines[0])
-    await expect(page.getByLabel("Antwort B", { exact: true })).toHaveValue(spec.lines[1])
+    for (const { label, text } of spec.lines) {
+      await expect(page.getByRole("textbox", { name: label, exact: true })).toHaveValue(text)
+    }
+    if (spec.type === "micro-lesson") {
+      await expect(page.getByRole("textbox", { name: /^Lektionstext / })).toHaveCount(1)
+    }
   } else {
     await expect(page.getByLabel(/^Antwort /)).toHaveCount(0)
   }
@@ -114,13 +122,19 @@ test("WP-525: word-cloud / brainstorm / confidence / micro-lesson — create, sa
       type: "word-cloud",
       typeLabel: "Wortwolke",
       questionText: "Welche Begriffe fallen dir zu Photosynthese ein?",
-      lines: ["Licht", "Chlorophyll"],
+      lines: [
+        { label: "Startbegriff A", text: "Licht" },
+        { label: "Startbegriff B", text: "Chlorophyll" },
+      ],
     },
     {
       type: "brainstorm",
       typeLabel: "Brainstorming",
       questionText: "Sammelt Ideen für ein nachhaltiges Klassenzimmer",
-      lines: ["Mülltrennung", "Pflanzen"],
+      lines: [
+        { label: "Idee A", text: "Mülltrennung" },
+        { label: "Idee B", text: "Pflanzen" },
+      ],
     },
     {
       type: "confidence",
@@ -131,7 +145,7 @@ test("WP-525: word-cloud / brainstorm / confidence / micro-lesson — create, sa
       type: "micro-lesson",
       typeLabel: "Mikro-Lektion",
       questionText: "Kurzlektion: Der Wasserkreislauf",
-      lines: ["Verdunstung steigt auf", "Kondensation bildet Wolken"],
+      lines: [{ label: "Lektionstext 1", text: "Verdunstung steigt auf" }],
     },
   ]
 
@@ -143,6 +157,19 @@ test("WP-525: word-cloud / brainstorm / confidence / micro-lesson — create, sa
     await page.goto("/manager/quizz")
     await expect(page.locator("#quizz-subject-input")).toBeVisible({ timeout: 30_000 })
     await page.locator("#quizz-subject-input").fill(subject)
+  })
+
+  await test.step("invalid save focuses and describes the blank answer", async () => {
+    await fillQuestionText(page, "Fehlende Antwort")
+    const answerA = page.getByRole("textbox", { name: "Antwort A", exact: true })
+    const answerB = page.getByRole("textbox", { name: "Antwort B", exact: true })
+    await answerA.fill("Erste Antwort")
+    await page.getByRole("button", { name: /^Speichern/ }).click()
+    await expect(answerB).toBeFocused()
+    await expect(answerB).toHaveAttribute("aria-invalid", "true")
+    await expect(answerB).toHaveAccessibleDescription("Eine Antwort darf nicht leer sein")
+    await expect(answerB.locator("..").getByText("Eine Antwort darf nicht leer sein")).toBeVisible()
+    await answerA.clear()
   })
 
   await test.step("create one question per unscored type", async () => {
