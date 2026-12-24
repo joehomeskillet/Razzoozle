@@ -3,7 +3,7 @@ import Button from "@razzoozle/web/components/Button"
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
 import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 import clsx from "clsx"
-import { Check, LoaderCircle, Umbrella } from "lucide-react"
+import { Check, CircleAlert, LoaderCircle, Umbrella } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import type { FlowerTeamView, TargetTeamVoteProps } from "./flower-battle.types"
 import { useTargetTeamVote } from "./hooks/useTargetTeamVote"
@@ -16,7 +16,11 @@ export interface TargetTeamChipsProps {
   selectedTeam: string | null
   /** Vote already submitted — drives the submit button's spinner (matches FlowerPowerupVoteCards). */
   locked?: boolean
+  /** Time ran out without a submitted vote. */
+  expired?: boolean
   statusMessage: string
+  /** Visible error next to the submit button. */
+  errorMessage?: string
   cooldownSec: number
   totalSec: number
   isTeamShielded: (_team: FlowerTeamView) => boolean
@@ -54,7 +58,9 @@ export function TargetTeamChips({
   candidates,
   selectedTeam,
   locked = false,
+  expired = false,
   statusMessage,
+  errorMessage = "",
   cooldownSec,
   totalSec,
   isTeamShielded,
@@ -81,7 +87,7 @@ export function TargetTeamChips({
 
       {/* A11y: announces selection/submit/lock transitions for screen readers. */}
       <div role="status" aria-live="polite" className="sr-only">
-        {statusMessage}
+        {expired ? t("game:flowerBattle.targetVote.status.expired") : statusMessage}
       </div>
 
       <div
@@ -151,6 +157,17 @@ export function TargetTeamChips({
         })}
       </div>
 
+      {errorMessage && (
+        <p
+          role="alert"
+          data-testid="flb-target-error"
+          className="mt-4 flex items-center gap-2 text-sm font-semibold text-status-offline-text"
+        >
+          <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+          {errorMessage}
+        </p>
+      )}
+
       <Button
         variant="primary"
         className="mt-4 w-full"
@@ -170,7 +187,9 @@ export function TargetTeamChips({
         )}
         {locked
           ? t("game:flowerBattle.targetVote.status.submitted")
-          : t("game:flowerBattle.targetVote.submit")}
+          : expired
+            ? t("game:flowerBattle.targetVote.status.expired")
+            : t("game:flowerBattle.targetVote.submit")}
       </Button>
     </>
   )
@@ -186,7 +205,8 @@ export function TargetTeamChips({
  * SUBMIT_POWERUP_TARGET_VOTE handler are live yet). Shows every active team
  * except the voter's own; an umbrella-shielded team stays selectable (marked
  * only), while the team that last attacked the voter's own team is disabled
- * with a visible reason (anti-repeat).
+ * with a visible reason (anti-repeat). Closes itself shortly after submit or
+ * expiry, and never opens without a selectable team.
  *
  * All state/timing/socket logic lives in {@link useTargetTeamVote} — this
  * component is purely the Radix AlertDialog shell + wiring.
@@ -197,7 +217,9 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
     candidates,
     selectedTeam,
     locked,
+    expired,
     statusMessage,
+    errorMessage,
     cooldownSec,
     totalSec,
     isTeamShielded,
@@ -226,7 +248,9 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
             candidates={candidates}
             selectedTeam={selectedTeam}
             locked={locked}
+            expired={expired}
             statusMessage={statusMessage}
+            errorMessage={errorMessage}
             cooldownSec={cooldownSec}
             totalSec={totalSec}
             isTeamShielded={isTeamShielded}

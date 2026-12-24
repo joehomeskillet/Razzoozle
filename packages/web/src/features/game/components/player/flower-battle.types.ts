@@ -65,6 +65,15 @@ export interface PowerupOfferView {
   expiresAt: number
 }
 
+// Mirrors the server's POWERUP_VOTE_TIMEOUT_MS. Caps the countdown when no
+// clock sync has run (low-latency mode off): `expiresAt` alone is then not
+// comparable with the client clock.
+export const POWERUP_VOTE_WINDOW_MS = 8_000
+
+// How long a vote dialog keeps showing "submitted" / "time is up" before it
+// closes and uncovers the game again. Shared by both vote dialogs.
+export const VOTE_CLOSE_DELAY_MS = 2_000
+
 export interface FlowerPowerupVoteProps {
   /** Current experience mode; the vote UI only ever renders for "flowerBattle". */
   mode: string
@@ -74,12 +83,12 @@ export interface FlowerPowerupVoteProps {
 
 // ---- WP #942: target-team vote (opens only for the acid_rain power-up) ----
 
-// Fixed vote window once an acid_rain selection broadcasts. There is no
-// server-provided deadline for this step yet (POWERUP_SELECTED has no typed
-// binding — see TargetVoteSelection below), so — unlike PowerupOfferView's
-// server-carried `expiresAt` — the deadline is DERIVED client-side as
-// `selectedAtServerMs + TARGET_VOTE_WINDOW_MS`.
-export const TARGET_VOTE_WINDOW_MS = 5_000
+// Vote window counted from the moment the selection reaches this client.
+// POWERUP_SELECTED carries no deadline, and its `selectedAtServerMs` is the
+// expired OFFER deadline (flower_battle_votes_tick.rs), not the emit time. The
+// server opens its 12s window (TARGET_VOTE_TIMEOUT_MS) right after emitting;
+// one second is held back so a last-moment vote still arrives in time.
+export const TARGET_VOTE_WINDOW_MS = 11_000
 
 // Mirrors the wire-relevant subset of rust/protocol/bindings/FlowerBattleTeamState.ts
 // (name/effects/previousAttackerTeamId only — hp/shield/sunPoints/members are
@@ -100,7 +109,7 @@ export interface TargetVoteSelection {
   offerId: string
   /** The power-up that was picked; this UI only opens for "acid_rain". */
   optionId: PowerupType
-  /** Server epoch ms when the selection broadcast — anchors the 5s window. */
+  /** Server epoch ms of the resolved offer's deadline — not the emit time, so it must not anchor the target window. */
   selectedAtServerMs: number
 }
 

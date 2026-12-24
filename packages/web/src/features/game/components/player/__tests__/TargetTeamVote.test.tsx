@@ -10,7 +10,14 @@ import {
   useTargetTeamVote,
   type UseTargetTeamVoteResult,
 } from "../hooks/useTargetTeamVote"
-import { filterVoteCandidates, type FlowerTeamView, type TargetVoteSelection } from "../flower-battle.types"
+import {
+  filterVoteCandidates,
+  TARGET_VOTE_WINDOW_MS,
+  VOTE_CLOSE_DELAY_MS,
+  type FlowerTeamView,
+  type TargetVoteSelection,
+} from "../flower-battle.types"
+import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -40,7 +47,7 @@ const team = (
 const activeSelection = (): TargetVoteSelection => ({
   offerId: "offer-1",
   optionId: "acid_rain",
-  selectedAtServerMs: Date.now() + 10_000, // future anchor -> fresh 5s window
+  selectedAtServerMs: Date.now(),
 })
 
 // TargetTeamChips is the portal-free presentational half of TargetTeamVote
@@ -146,6 +153,27 @@ describe("TargetTeamChips (Player Client, WP-FLB-17)", () => {
     for (const tag of tags ?? []) {
       expect(tag).toContain("disabled")
     }
+  })
+
+  it("tells an expired vote apart from a confirmed target", () => {
+    const html = renderChips([team("red")], {
+      expired: true,
+      isTeamDisabled: () => true,
+    })
+    const submit = html.slice(html.indexOf('data-testid="flb-target-submit"'))
+
+    expect(submit).toContain("targetVote.status.expired")
+    expect(html).not.toContain("targetVote.status.submitted")
+    expect(html).not.toContain("animate-spin")
+  })
+
+  it("renders the error visibly, outside the sr-only status region", () => {
+    const html = renderChips([team("red")], { errorMessage: "Fehler" })
+    const errorTag = /<p[^>]*data-testid="flb-target-error"[^>]*>/.exec(html)?.[0]
+
+    expect(errorTag).toContain('role="alert"')
+    expect(errorTag).not.toContain("sr-only")
+    expect(html).toContain("Fehler</p>")
   })
 
   it("exposes the required aria attributes", () => {
@@ -323,27 +351,33 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
   // Probe harness: same pattern as FlowerPowerupVote's mountVote — a headless
   // component that calls the hook and stashes its result on a ref, so
   // selectTeam/submit are reachable from the test body.
-  const mountHook = () => {
+  const mountHook = (
+    initialSelection = activeSelection(),
+    teams = [team("red"), team("blue")],
+  ) => {
     const container = domDocument.createElement("div")
     domDocument.body.appendChild(container)
     const root = createRoot(container as unknown as HTMLElement)
     const resultRef: { current: UseTargetTeamVoteResult | null } = { current: null }
 
-    function Probe() {
+    function Probe({ selection }: { selection: TargetVoteSelection }) {
       resultRef.current = useTargetTeamVote({
         mode: "flowerBattle",
-        selection: activeSelection(),
-        teams: [team("red"), team("blue")],
+        selection,
+        teams,
         ownTeamName: "blue",
       })
       return null
     }
 
-    act(() => {
-      root.render(createElement(Probe))
-    })
+    const render = (selection: TargetVoteSelection) =>
+      act(() => {
+        root.render(createElement(Probe, { selection }))
+      })
+    render(initialSelection)
 
     return {
+      render,
       hook: (): UseTargetTeamVoteResult => {
         if (!resultRef.current) throw new Error("Hook result was not captured")
         return resultRef.current
@@ -372,6 +406,8 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
+    useLowLatencyStore.getState().reset()
     vi.unstubAllGlobals()
     vi.clearAllMocks()
   })
@@ -403,6 +439,69 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
 
     expect(emitMock).not.toHaveBeenCalled()
     expect(mounted.hook().locked).toBe(false)
+    expect(mounted.hook().errorMessage).toBe("game:flowerBattle.targetVote.status.error")
+    mounted.unmount()
+  })
+
+  it("opens votable although selectedAtServerMs is long past (server sends the old offer deadline)", () => {
+    // Synced clock: only then is the server timestamp comparable at all.
+    useLowLatencyStore.getState().setOffset(Date.now() - performance.now(), 20)
+    const mounted = mountHook({
+      ...activeSelection(),
+      selectedAtServerMs: Date.now() - 30_000,
+    })
+
+    expect(mounted.hook()).toMatchObject({
+      isOpen: true,
+      locked: false,
+      expired: false,
+      cooldownSec: TARGET_VOTE_WINDOW_MS / 1000,
+    })
+    act(() => mounted.hook().selectTeam("red"))
+    act(() => mounted.hook().submit())
+    expect(emitMock).toHaveBeenCalledTimes(1)
+    mounted.unmount()
+  })
+
+  it("expires without claiming a confirmed target, closes, and stays closed on a re-broadcast", () => {
+    vi.useFakeTimers()
+    const mounted = mountHook()
+
+    act(() => void vi.advanceTimersByTime(TARGET_VOTE_WINDOW_MS))
+    expect(mounted.hook()).toMatchObject({ isOpen: true, locked: false, expired: true })
+
+    act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))
+    expect(mounted.hook().isOpen).toBe(false)
+
+    // The server repeats POWERUP_SELECTED for a skipped target vote.
+    mounted.render(activeSelection())
+    expect(mounted.hook().isOpen).toBe(false)
+
+    mounted.render({ ...activeSelection(), offerId: "offer-2" })
+    expect(mounted.hook()).toMatchObject({ isOpen: true, expired: false })
+    mounted.unmount()
+  })
+
+  it("closes shortly after a submitted target", () => {
+    vi.useFakeTimers()
+    const mounted = mountHook()
+
+    act(() => mounted.hook().selectTeam("red"))
+    act(() => mounted.hook().submit())
+    expect(mounted.hook()).toMatchObject({ isOpen: true, locked: true, expired: false })
+
+    act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))
+    expect(mounted.hook().isOpen).toBe(false)
+    mounted.unmount()
+  })
+
+  it("does not open when anti-repeat blocks the only other team", () => {
+    const mounted = mountHook(activeSelection(), [
+      team("red", { previousAttackerTeamId: "blue" }),
+      team("blue"),
+    ])
+
+    expect(mounted.hook().isOpen).toBe(false)
     mounted.unmount()
   })
 })
@@ -463,7 +562,7 @@ describe("useTargetTeamVote hook (WP-16, Issue 1388)", () => {
     container.remove()
 
     // Fix verifies: isOpen computes correctly regardless of phase
-    // (Server window runs 5s from SELECTED emit, independent of client phase)
+    // (the server window runs from the SELECTED emit, independent of client phase)
     expect(isOpen).toBe(true)
   })
 })

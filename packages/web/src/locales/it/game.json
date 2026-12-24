@@ -445,7 +445,9 @@
       "submit": "Vota",
       "status": {
         "selected": "{{name}} selezionato",
-        "submitted": "Voto inviato"
+        "submitted": "Voto inviato",
+        "expired": "Tempo scaduto",
+        "error": "Errore di connessione — ricarica la pagina"
       },
       "options": {
         "fertilizer": {
@@ -476,7 +478,9 @@
       "submit": "Conferma",
       "status": {
         "selected": "{{name}} selezionata",
-        "submitted": "Bersaglio confermato"
+        "submitted": "Bersaglio confermato",
+        "expired": "Tempo scaduto",
+        "error": "Errore di connessione — ricarica la pagina"
       },
       "shieldBadge": "Protetta",
       "disabledReason": {

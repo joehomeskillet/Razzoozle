@@ -1,6 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
-import { act, createElement, type ReactNode } from "react"
+import { act, createElement, useEffect, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -9,7 +9,12 @@ import {
   FlowerPowerupVoteCards,
   type FlowerPowerupVoteCardsProps,
 } from "../FlowerPowerupVote"
-import { parsePowerupOptions, type PowerupOfferView } from "../flower-battle.types"
+import {
+  parsePowerupOptions,
+  POWERUP_VOTE_WINDOW_MS,
+  VOTE_CLOSE_DELAY_MS,
+  type PowerupOfferView,
+} from "../flower-battle.types"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -44,6 +49,13 @@ vi.mock("@radix-ui/react-alert-dialog", () => ({
     cardsElementRef.current = children as {
       props: FlowerPowerupVoteCardsProps
     }
+    // Unmounted Content = closed dialog, so tests can observe the closing.
+    useEffect(
+      () => () => {
+        cardsElementRef.current = null
+      },
+      [],
+    )
     return null
   },
 }))
@@ -172,6 +184,30 @@ describe("FlowerPowerupVoteCards (Player Client, WP-FLB-16)", () => {
     })
     expect(locked).toContain('data-testid="flb-powerup-submit"')
     expect(locked).toContain("animate-spin")
+  })
+
+  it("shows its own text without a spinner when the time ran out unsubmitted", () => {
+    const html = renderCards(parsePowerupOptions("fertilizer,sunbeam,umbrella_shield"), {
+      cardsDisabled: true,
+      expired: true,
+      cooldownSec: 0,
+    })
+    const submit = html.slice(html.indexOf('data-testid="flb-powerup-submit"'))
+
+    expect(submit).toContain("powerupVote.status.expired")
+    expect(html).not.toContain("powerupVote.status.submitted")
+    expect(html).not.toContain("animate-spin")
+  })
+
+  it("renders the error visibly, outside the sr-only status region", () => {
+    const html = renderCards(parsePowerupOptions("fertilizer,sunbeam,umbrella_shield"), {
+      errorMessage: "Fehler",
+    })
+    const errorTag = /<p[^>]*data-testid="flb-powerup-error"[^>]*>/.exec(html)?.[0]
+
+    expect(errorTag).toContain('role="alert"')
+    expect(errorTag).not.toContain("sr-only")
+    expect(html).toContain("Fehler</p>")
   })
 })
 
@@ -309,15 +345,14 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
     const container = domDocument.createElement("div")
     domDocument.body.appendChild(container)
     const root = createRoot(container as unknown as HTMLElement)
-    act(() => {
-      root.render(
-        createElement(FlowerPowerupVote, {
-          mode: "flowerBattle",
-          offer: futureOffer("fertilizer,sunbeam,umbrella_shield"),
-        }),
-      )
-    })
+    const render = (offer: PowerupOfferView) =>
+      act(() => {
+        root.render(createElement(FlowerPowerupVote, { mode: "flowerBattle", offer }))
+      })
+    render(futureOffer("fertilizer,sunbeam,umbrella_shield"))
     return {
+      render,
+      isOpen: () => cardsElementRef.current !== null,
       cards: (): FlowerPowerupVoteCardsProps => {
         const element = cardsElementRef.current
         if (!element) throw new Error("Cards element was not captured")
@@ -348,6 +383,7 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.clearAllMocks()
   })
@@ -379,6 +415,45 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
 
     expect(emitMock).not.toHaveBeenCalled()
     expect(mounted.cards().locked).toBe(false)
+    expect(mounted.cards().errorMessage).toBe("game:flowerBattle.powerupVote.status.error")
+    mounted.unmount()
+  })
+
+  it("expires without claiming a submitted vote, then closes and reopens for the next offer", () => {
+    vi.useFakeTimers()
+    const mounted = mountVote()
+
+    // No clock sync ran (offset 0): the countdown must still be the vote window.
+    expect(mounted.cards().cooldownSec).toBe(POWERUP_VOTE_WINDOW_MS / 1000)
+    act(() => void vi.advanceTimersByTime(POWERUP_VOTE_WINDOW_MS))
+    expect(mounted.cards()).toMatchObject({
+      locked: false,
+      expired: true,
+      cardsDisabled: true,
+    })
+    expect(emitMock).not.toHaveBeenCalled()
+
+    act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))
+    expect(mounted.isOpen()).toBe(false)
+
+    mounted.render({
+      ...futureOffer("fertilizer,sunbeam,umbrella_shield"),
+      id: "offer-2",
+    })
+    expect(mounted.cards()).toMatchObject({ expired: false, cardsDisabled: false })
+    mounted.unmount()
+  })
+
+  it("closes shortly after a submitted vote instead of covering the result", () => {
+    vi.useFakeTimers()
+    const mounted = mountVote()
+
+    act(() => mounted.cards().onSelect("sunbeam"))
+    act(() => mounted.cards().onSubmit())
+    expect(mounted.cards()).toMatchObject({ locked: true, expired: false })
+
+    act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))
+    expect(mounted.isOpen()).toBe(false)
     mounted.unmount()
   })
 })

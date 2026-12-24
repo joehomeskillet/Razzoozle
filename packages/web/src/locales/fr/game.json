@@ -445,7 +445,9 @@
       "submit": "Voter",
       "status": {
         "selected": "{{name}} sélectionné",
-        "submitted": "Vote envoyé"
+        "submitted": "Vote envoyé",
+        "expired": "Temps écoulé",
+        "error": "Erreur de connexion — recharge la page"
       },
       "options": {
         "fertilizer": {
@@ -476,7 +478,9 @@
       "submit": "Confirmer",
       "status": {
         "selected": "{{name}} sélectionnée",
-        "submitted": "Cible confirmée"
+        "submitted": "Cible confirmée",
+        "expired": "Temps écoulé",
+        "error": "Erreur de connexion — recharge la page"
       },
       "shieldBadge": "Protégée",
       "disabledReason": {

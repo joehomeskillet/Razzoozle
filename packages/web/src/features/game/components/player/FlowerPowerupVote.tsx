@@ -7,12 +7,14 @@ import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLaten
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import clsx from "clsx"
-import { LoaderCircle } from "lucide-react"
+import { CircleAlert, LoaderCircle } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   parsePowerupOptions,
   POWERUP_ICONS,
+  POWERUP_VOTE_WINDOW_MS,
+  VOTE_CLOSE_DELAY_MS,
   type FlowerPowerupVoteProps,
   type PowerupType,
 } from "./flower-battle.types"
@@ -34,8 +36,13 @@ export interface FlowerPowerupVoteCardsProps {
   options: PowerupType[]
   selected: PowerupType | null
   cardsDisabled: boolean
+  /** Vote submitted — drives the spinner and the "submitted" label. */
   locked: boolean
+  /** Time ran out without a submitted vote. */
+  expired?: boolean
   statusMessage: string
+  /** Visible error next to the submit button. */
+  errorMessage?: string
   cooldownSec: number
   totalSec: number
   onSelect: (_id: PowerupType) => void
@@ -72,7 +79,9 @@ export function FlowerPowerupVoteCards({
   selected,
   cardsDisabled,
   locked,
+  expired = false,
   statusMessage,
+  errorMessage = "",
   cooldownSec,
   totalSec,
   onSelect,
@@ -95,7 +104,7 @@ export function FlowerPowerupVoteCards({
 
       {/* A11y: announces selection/submit/lock transitions for screen readers. */}
       <div role="status" aria-live="polite" className="sr-only">
-        {statusMessage}
+        {expired ? t("game:flowerBattle.powerupVote.status.expired") : statusMessage}
       </div>
 
       <div
@@ -158,6 +167,17 @@ export function FlowerPowerupVoteCards({
         })}
       </div>
 
+      {errorMessage && (
+        <p
+          role="alert"
+          data-testid="flb-powerup-error"
+          className="mt-4 flex items-center gap-2 text-sm font-semibold text-status-offline-text"
+        >
+          <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+          {errorMessage}
+        </p>
+      )}
+
       <Button
         variant="primary"
         className="mt-4 w-full"
@@ -173,7 +193,9 @@ export function FlowerPowerupVoteCards({
         )}
         {locked
           ? t("game:flowerBattle.powerupVote.status.submitted")
-          : t("game:flowerBattle.powerupVote.submit")}
+          : expired
+            ? t("game:flowerBattle.powerupVote.status.expired")
+            : t("game:flowerBattle.powerupVote.submit")}
       </Button>
 
       {/* Reconnect note: a resumed player's vote is whatever the server
@@ -190,6 +212,9 @@ export function FlowerPowerupVoteCards({
  * wire field (never an array — see rust/protocol/bindings/PowerupOffer.ts).
  * A single tap selects a card; submitting locks every card so a second tap
  * can't re-fire the vote. After `expiresAt` the cards lock without submitting.
+ * Either way the dialog closes itself after {@link VOTE_CLOSE_DELAY_MS}: the
+ * server resolves the vote only before the next reveal, so waiting for it would
+ * hide the result from the player.
  *
  * Structural reference: components/AlertDialog.tsx (controlled Radix
  * AlertDialog) — but this dialog has no Cancel/dismiss action; the vote is
@@ -209,10 +234,19 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
   }, [clockOffsetMs])
 
   const [selected, setSelected] = useState<PowerupType | null>(null)
-  const [locked, setLocked] = useState(false)
+  // Keyed by offer id, so a new offer never inherits the previous outcome.
+  const [submittedOfferId, setSubmittedOfferId] = useState<string | null>(null)
+  const [expiredOfferId, setExpiredOfferId] = useState<string | null>(null)
+  const [closedOfferId, setClosedOfferId] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState("")
+  const [errorMessage, setErrorMessage] = useState("")
   const [cooldownSec, setCooldownSec] = useState(() =>
-    offer ? remainingSecondsUntil(offer.expiresAt, clockOffsetMs) : 0,
+    offer
+      ? Math.min(
+          remainingSecondsUntil(offer.expiresAt, clockOffsetMs),
+          POWERUP_VOTE_WINDOW_MS / 1000,
+        )
+      : 0,
   )
   const [totalSec, setTotalSec] = useState(cooldownSec)
   // Guards the "exactly once" requirement even if the disabled button is
@@ -223,33 +257,44 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
 
   const isFlowerBattle = mode === "flowerBattle"
   const hasOffer = !!offer && options.length === 3
-  const isOpen = isFlowerBattle && hasOffer
+  const isOpen = isFlowerBattle && hasOffer && closedOfferId !== offer.id
+  const locked = !!offer && submittedOfferId === offer.id
+  const expired = !!offer && !locked && expiredOfferId === offer.id
+  const cardsDisabled = locked || expired
 
   // New offer opened: reset the vote UI and re-anchor the countdown ring.
   useEffect(() => {
     if (!offer) return
 
     setSelected(null)
-    setLocked(false)
     setStatusMessage("")
+    setErrorMessage("")
     votedOfferIdRef.current = null
 
-    const initial = remainingSecondsUntil(offer.expiresAt, clockOffsetRef.current)
+    const initial = Math.min(
+      remainingSecondsUntil(offer.expiresAt, clockOffsetRef.current),
+      POWERUP_VOTE_WINDOW_MS / 1000,
+    )
     setCooldownSec(initial)
     setTotalSec(initial)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new offer.id re-anchors; a clock resync mid-vote must not reset the ring.
   }, [offer?.id])
 
-  // Server-authoritative countdown to expiresAt (Answers.tsx-Muster). Locks
-  // the cards once time runs out — no late emit is possible after this.
+  // Server-authoritative countdown to expiresAt (Answers.tsx-Muster), capped at
+  // the vote window since arrival. Locks the cards once time runs out — no late
+  // emit is possible after this.
   useEffect(() => {
     if (!offer) return
 
+    const windowEnd = monoNow() + POWERUP_VOTE_WINDOW_MS
     const tick = () => {
-      const remaining = remainingSecondsUntil(offer.expiresAt, clockOffsetRef.current)
+      const remaining = Math.min(
+        remainingSecondsUntil(offer.expiresAt, clockOffsetRef.current),
+        remainingSecondsUntil(windowEnd, 0),
+      )
       setCooldownSec(remaining)
       if (remaining <= 0) {
-        setLocked(true)
+        setExpiredOfferId(offer.id)
       }
     }
 
@@ -259,12 +304,18 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- offer's own id+expiresAt are the only fields read; the full object churns every render.
   }, [offer?.id, offer?.expiresAt])
 
+  // Submitted or expired: show the outcome briefly, then uncover the game.
+  useEffect(() => {
+    if (!offer || !cardsDisabled) return
+
+    const id = setTimeout(() => setClosedOfferId(offer.id), VOTE_CLOSE_DELAY_MS)
+    return () => clearTimeout(id)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only offer.id is read; the full object churns every render.
+  }, [offer?.id, cardsDisabled])
+
   if (!isOpen || !offer) {
     return null
   }
-
-  const expired = cooldownSec <= 0
-  const cardsDisabled = locked || expired
 
   const handleSelect = (id: PowerupType) => {
     if (cardsDisabled) {
@@ -274,6 +325,7 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
       return
     }
     setSelected(id)
+    setErrorMessage("")
     setStatusMessage(
       t("game:flowerBattle.powerupVote.status.selected", {
         name: t(`game:flowerBattle.powerupVote.options.${id}.name`),
@@ -309,16 +361,13 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
       )
       // NICHT sperren: ohne gesendeten Vote muss der Spieler es erneut
       // versuchen können (Bestandstest SEC-01 „stays unlocked").
-      setStatusMessage(
-        t("game:flowerBattle.powerupVote.status.error", {
-          defaultValue: "Verbindungsfehler — bitte neuladen",
-        }),
-      )
+      setErrorMessage(t("game:flowerBattle.powerupVote.status.error"))
       return
     }
 
     votedOfferIdRef.current = offer.id
-    setLocked(true)
+    setSubmittedOfferId(offer.id)
+    setErrorMessage("")
     setStatusMessage(t("game:flowerBattle.powerupVote.status.submitted"))
 
     if (POWERUP_VOTE_HANDLER_LIVE) {
@@ -352,7 +401,9 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
             selected={selected}
             cardsDisabled={cardsDisabled}
             locked={locked}
+            expired={expired}
             statusMessage={statusMessage}
+            errorMessage={errorMessage}
             cooldownSec={cooldownSec}
             totalSec={totalSec}
             onSelect={handleSelect}

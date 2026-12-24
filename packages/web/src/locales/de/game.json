@@ -445,7 +445,9 @@
       "submit": "Abstimmen",
       "status": {
         "selected": "{{name}} ausgewählt",
-        "submitted": "Stimme abgegeben"
+        "submitted": "Stimme abgegeben",
+        "expired": "Zeit abgelaufen",
+        "error": "Verbindungsfehler — bitte lade die Seite neu"
       },
       "options": {
         "fertilizer": {
@@ -476,7 +478,9 @@
       "submit": "Bestätigen",
       "status": {
         "selected": "{{name}} ausgewählt",
-        "submitted": "Ziel bestätigt"
+        "submitted": "Ziel bestätigt",
+        "expired": "Zeit abgelaufen",
+        "error": "Verbindungsfehler — bitte lade die Seite neu"
       },
       "shieldBadge": "Geschützt",
       "disabledReason": {

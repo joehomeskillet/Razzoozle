@@ -445,7 +445,9 @@
       "submit": "Votar",
       "status": {
         "selected": "{{name}} seleccionado",
-        "submitted": "Voto enviado"
+        "submitted": "Voto enviado",
+        "expired": "Se acabó el tiempo",
+        "error": "Error de conexión: vuelve a cargar la página"
       },
       "options": {
         "fertilizer": {
@@ -476,7 +478,9 @@
       "submit": "Confirmar",
       "status": {
         "selected": "{{name}} seleccionado",
-        "submitted": "Objetivo confirmado"
+        "submitted": "Objetivo confirmado",
+        "expired": "Se acabó el tiempo",
+        "error": "Error de conexión: vuelve a cargar la página"
       },
       "shieldBadge": "Protegido",
       "disabledReason": {
