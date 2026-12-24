@@ -66,6 +66,8 @@ export function SatelliteManagerPage() {
 
   const joinByPin = () => {
     if (pin) {
+      // The PIN may have moved to another game while the screen was offline.
+      setPairedGameId(null)
       socket.emit(EVENTS.DISPLAY.PIN_JOIN, { pin, gameId: gameIdParam })
     }
   }
@@ -157,14 +159,20 @@ export function SatelliteManagerPage() {
       {experienceTransition ? (
         <ExperienceDisplay data={experienceTransition} />
       ) : status?.data && !isLobby ? (
-        CurrentComponent && <CurrentComponent data={status.data as never} />
+        CurrentComponent && (
+          <CurrentComponent
+            data={status.data as never}
+            // The lobby offers the host team balancing and removing players.
+            {...(status.name === STATUS.SHOW_ROOM && { controls: false })}
+          />
+        )
       ) : (
         <div
           role="status"
           className="flex flex-1 flex-col items-center justify-center gap-[3vh] text-center"
         >
           <Loader className="h-[12vh]" />
-          <p className="text-[3vh] font-bold text-[color:var(--color-field-ink)]">
+          <p className="text-[3vh] font-bold text-[color:var(--game-fg)]">
             {t("display:waitingForGame", {
               defaultValue: "Waiting for the game to start…",
             })}

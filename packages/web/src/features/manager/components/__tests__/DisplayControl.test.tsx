@@ -44,9 +44,14 @@ vi.mock("@razzoozle/web/components/Button", () => ({
     children,
     title,
     onClick,
+    disabled,
   }: ButtonHTMLAttributes<HTMLButtonElement>) => {
     const text = Children.toArray(children).find((c) => typeof c === "string")
-    h.buttons.set(title ?? String(text), onClick as unknown as () => void)
+    // A disabled button swallows the click, as in the browser.
+    h.buttons.set(
+      title ?? String(text),
+      (disabled ? () => {} : onClick) as unknown as () => void,
+    )
 
     return <div>{children}</div>
   },
@@ -106,15 +111,11 @@ describe("DisplayControl", () => {
     )
   })
 
-  it("opens the pairing-code screen when the PIN is unknown", async () => {
-    await flushAct(() => useManagerStore.setState({ inviteCode: null }))
+  it("never opens the current game with the PIN of the previous one", async () => {
+    await flushAct(() => useManagerStore.getState().setGameId("game-b"))
     await press("manager:satellite.openHere")
 
-    expect(open).toHaveBeenCalledExactlyOnceWith(
-      "/display",
-      "_blank",
-      "noopener",
-    )
+    expect(open).not.toHaveBeenCalled()
   })
 
   it("restores the PIN after a host reload, so the screen still pairs itself", async () => {
@@ -125,6 +126,10 @@ describe("DisplayControl", () => {
     // The authorized reconnect names the game, but not its PIN.
     await flushAct(() => useManagerStore.setState({ gameId: "game-a" }))
     expect(h.socket.emit.mock.calls).toEqual([[EVENTS.MANAGER.LIST_GAMES]])
+
+    // Before the answer a click must not end in the manual code pairing.
+    await press("manager:satellite.openHere")
+    expect(open).not.toHaveBeenCalled()
 
     await flushAct(() =>
       h.handlers.get(EVENTS.MANAGER.GAMES_DATA)?.([

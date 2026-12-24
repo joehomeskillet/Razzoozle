@@ -148,7 +148,11 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
           : {},
       ),
 
-    setGameId: (gameId) => set({ gameId }),
+    // A PIN belongs to one game, so it does not outlive a change of game.
+    setGameId: (gameId) =>
+      set((state) =>
+        state.gameId === gameId ? {} : { gameId, inviteCode: null },
+      ),
 
     setInviteCode: (inviteCode) => set({ inviteCode }),
 

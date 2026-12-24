@@ -77,14 +77,19 @@ const DisplayControl = () => {
   }
 
   // Opens the big screen as a tab on this device. It pairs itself with the game
-  // PIN; while the PIN is still unknown it shows a code to type here. `noopener` matters: otherwise the browser copies this tab's
-  // sessionStorage, including the manager token, into the new tab.
+  // PIN, so the button stays disabled until the PIN is known. `noopener` matters:
+  // otherwise the browser copies this tab's sessionStorage, including the manager
+  // token, into the new tab.
   const openHere = () => {
-    const url =
-      gameId && inviteCode
-        ? `/satellite/${encodeURIComponent(gameId)}#pin=${encodeURIComponent(inviteCode)}`
-        : "/display"
-    window.open(url, "_blank", "noopener")
+    if (!gameId || !inviteCode) {
+      return
+    }
+
+    window.open(
+      `/satellite/${encodeURIComponent(gameId)}#pin=${encodeURIComponent(inviteCode)}`,
+      "_blank",
+      "noopener",
+    )
   }
 
   useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, () => {
@@ -178,6 +183,7 @@ const DisplayControl = () => {
             variant="secondary"
             className="mt-2 w-full"
             onClick={openHere}
+            disabled={!gameId || !inviteCode}
           >
             <ExternalLink className="size-5" aria-hidden />
             {t("manager:satellite.openHere")}

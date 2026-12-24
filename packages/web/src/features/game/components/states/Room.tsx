@@ -31,9 +31,11 @@ const LOBBY_SLOTS = [
 
 interface Props {
   data: ManagerStatusDataMap["SHOW_ROOM"]
+  // False on a pure display: no team balancing, no removing players.
+  controls?: boolean
 }
 
-const Room = ({ data: { text, inviteCode } }: Props) => {
+const Room = ({ data: { text, inviteCode }, controls = true }: Props) => {
   const { gameId } = useManagerStore()
   const { socket } = useSocket()
   // Host override aware (desktop/relay) — falls back to window.location.origin.
@@ -111,7 +113,8 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
 
   const teamsUnbalanced = isTeamsUnbalanced(playerList)
   const showTeamControls =
-    playerList.some((p) => Boolean(p.teamId)) || teamsUnbalanced
+    controls &&
+    (playerList.some((p) => Boolean(p.teamId)) || teamsUnbalanced)
 
   const handleCloseQrCode = () => setQrOpen(false)
 
@@ -262,6 +265,19 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
         <AnimatePresence initial={false}>
           {playerList.map((player, i) => {
             const pos = LOBBY_SLOTS[i % LOBBY_SLOTS.length]
+            const card = (
+              <>
+                <span className="relative">
+                  <Avatar src={player.avatar} name={player.username} size={72} />
+                  {player.teamId && teamDot(player.teamId) && (
+                    <span className={`absolute -right-0.5 -bottom-0.5 size-4 rounded-full ${teamDot(player.teamId)} ring-2 ring-white`} aria-hidden />
+                  )}
+                </span>
+                <span className="max-w-28 truncate text-lg font-bold text-[color:var(--color-field-ink)] drop-shadow-sm">
+                  {player.username}
+                </span>
+              </>
+            )
             return (
               <motion.div
                 key={player.id}
@@ -277,23 +293,21 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
                   data-testid={`roster-card-${player.id}`}
                   data-username={player.username}
                   style={{ animationDelay: `${(i % 7) * -0.7}s` }}>
-                  <button
-                    type="button"
-                    data-testid={`kick-btn-${player.id}`}
-                    onClick={() => setKickTarget(player)}
-                    aria-label={t("manager:kickPlayer.aria", { name: player.username })}
-                    className="pointer-events-auto flex cursor-pointer flex-col items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-accent)]"
-                  >
-                    <span className="relative">
-                      <Avatar src={player.avatar} name={player.username} size={72} />
-                      {player.teamId && teamDot(player.teamId) && (
-                        <span className={`absolute -right-0.5 -bottom-0.5 size-4 rounded-full ${teamDot(player.teamId)} ring-2 ring-white`} aria-hidden />
-                      )}
-                    </span>
-                    <span className="max-w-28 truncate text-lg font-bold text-[color:var(--color-field-ink)] drop-shadow-sm">
-                      {player.username}
-                    </span>
-                  </button>
+                  {controls ? (
+                    <button
+                      type="button"
+                      data-testid={`kick-btn-${player.id}`}
+                      onClick={() => setKickTarget(player)}
+                      aria-label={t("manager:kickPlayer.aria", { name: player.username })}
+                      className="pointer-events-auto flex cursor-pointer flex-col items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-accent)]"
+                    >
+                      {card}
+                    </button>
+                  ) : (
+                    <div className="flex flex-col items-center gap-1.5">
+                      {card}
+                    </div>
+                  )}
                 </div>
               </motion.div>
             )

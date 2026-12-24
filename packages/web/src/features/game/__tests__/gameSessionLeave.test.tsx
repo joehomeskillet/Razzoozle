@@ -562,6 +562,22 @@ describe("satellite route", () => {
     expect(h.replaceLocation).toHaveBeenCalledExactlyOnceWith("/display")
   })
 
+  it("hides another game that got the PIN while the screen was offline", () => {
+    openWithPin()
+    joinSnapshot("game-a", STATUS.SHOW_QUESTION, { question: "Q1" })
+
+    receive("connect")
+    receive(EVENTS.GAME.STATUS, {
+      name: STATUS.SHOW_QUESTION,
+      data: { question: "foreign" },
+    })
+    expect(allText(container)).not.toContain("foreign")
+
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-b" })
+    expect(allText(container)).not.toContain("foreign")
+    expect(h.replaceLocation).toHaveBeenCalledExactlyOnceWith("/display")
+  })
+
   it("pairs again after every reconnect", () => {
     openWithPin()
     receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
