@@ -14,7 +14,10 @@ export type QuestionWithId = Question & {
 }
 
 interface QuizzEditorContextType {
+  /** Server id of the quiz; null until a new quiz has been saved once. */
   quizzId: string | null
+  /** Server version of the last loaded/saved state; null if the server sends none. */
+  updatedAt: string | null
   /**
    * True for manager-side editor mounts, false for the public /submit page.
    * Gates manager-only affordances (e.g. the media-library picker, which
@@ -35,6 +38,25 @@ interface QuizzEditorContextType {
   reorderQuestions: (_from: number, _to: number) => void
   updateQuestion: (_index: number, _updates: Partial<QuestionWithId>) => void
   /**
+   * Patch a question by its editor id, for async results that may land after
+   * the selection or order changed. No-op if the question is gone.
+   */
+  updateQuestionById: (_id: string, _patch: Partial<Question>) => void
+  /**
+   * Insert complete questions at `index` with fresh editor ids (never merged
+   * with the defaults) and select the first inserted one.
+   */
+  insertQuestions: (_index: number, _questions: Question[]) => void
+  /**
+   * Replace one question with one or more complete questions in a single state
+   * update. Selects the first replacement if the replaced question was
+   * selected, otherwise the selection stays on the same question. An empty list
+   * or an unknown id is a no-op.
+   */
+  replaceQuestionWithMany: (_id: string, _questions: Question[]) => void
+  /** Copy a question directly behind itself and select the copy. */
+  duplicateQuestion: (_id: string) => void
+  /**
    * Silent update: applies a patch to a question without marking the editor as dirty.
    * Used for internal normalization (e.g., self-healing posSet on mount) where the
    * change should not trigger beforeunload prompts.
@@ -48,10 +70,23 @@ interface QuizzEditorContextType {
   /** True when the editor state diverges from the last-saved snapshot. */
   isDirty: boolean
   /**
-   * Re-baseline the dirty snapshot to the current state. Call after a
-   * successful save so the editor is considered "clean" again.
+   * Opaque snapshot of the state this render sees. Take it together with the
+   * data being sent and hand it to markSaved() once the server confirms.
    */
-  markSaved: () => void
+  createSnapshot: () => string
+  /**
+   * Re-baseline the dirty snapshot after a successful save. Pass the `snapshot`
+   * taken when the request was sent: edits made while it was in flight then stay
+   * unsaved. Without a snapshot the current state becomes the baseline.
+   * `id`/`updatedAt` adopt the server's values; omitted ones are kept.
+   */
+  markSaved: (_saved?: SavedState) => void
+}
+
+interface SavedState {
+  id?: string
+  updatedAt?: string
+  snapshot?: string
 }
 
 const QuizzEditorContext = createContext<QuizzEditorContextType | null>(null)
@@ -88,8 +123,18 @@ const snapshotOf = (
     questions: questions.map(({ id: _id, ...rest }) => rest),
   })
 
+// Questions and selection change together, so they live in one state: every
+// operation computes both from the same latest list, never from a stale render.
+interface Deck {
+  questions: QuestionWithId[]
+  currentIndex: number
+}
+
+const clamp = (value: number, max: number): number =>
+  Math.min(Math.max(0, value), max)
+
 type QuizzEditorProviderProps = PropsWithChildren<{
-  initialData?: QuizzWithId
+  initialData?: QuizzWithId & { updatedAt?: string }
   isManager?: boolean
 }>
 
@@ -98,16 +143,18 @@ export const QuizzEditorProvider = ({
   initialData,
   isManager = true,
 }: QuizzEditorProviderProps) => {
+  const [quizzId, setQuizzId] = useState(initialData?.id ?? null)
+  const [updatedAt, setUpdatedAt] = useState(initialData?.updatedAt ?? null)
   const [subject, setSubject] = useState(
     initialData?.subject ?? "Untitled Quizz",
   )
   const [themeId, setThemeId] = useState(initialData?.themeId ?? "")
-  const [questions, setQuestions] = useState<QuestionWithId[]>(
-    initialData
+  const [{ questions, currentIndex }, setDeck] = useState<Deck>(() => ({
+    questions: initialData
       ? initialData.questions.map(toQuestionWithId)
       : [defaultQuestion()],
-  )
-  const [currentIndex, setCurrentIndex] = useState(0)
+    currentIndex: 0,
+  }))
 
   // Last-saved baseline. Seeded from initialData (or the default new-quizz
   // state) on first render and re-baselined on save-success via markSaved().
@@ -126,94 +173,172 @@ export const QuizzEditorProvider = ({
     [subject, themeId, questions, savedSnapshot],
   )
 
-  const markSaved = useCallback(() => {
-    setSavedSnapshot(snapshotOf(subject, themeId, questions))
-  }, [subject, themeId, questions])
+  const createSnapshot = useCallback(
+    () => snapshotOf(subject, themeId, questions),
+    [subject, themeId, questions],
+  )
 
-  // Clamp at read so currentQuestion is NEVER undefined, even during an
-  // intermediate render where questions has shrunk (delete) but currentIndex
-  // hasn't caught up yet — consumers read currentQuestion.type directly.
-  const currentQuestion =
-    questions[Math.min(Math.max(0, currentIndex), questions.length - 1)]
+  const markSaved = useCallback(
+    (saved: SavedState = {}) => {
+      setSavedSnapshot(saved.snapshot ?? createSnapshot())
+
+      if (saved.id !== undefined) {
+        setQuizzId(saved.id)
+      }
+
+      if (saved.updatedAt !== undefined) {
+        setUpdatedAt(saved.updatedAt)
+      }
+    },
+    [createSnapshot],
+  )
+
+  // Clamp at read so currentQuestion is NEVER undefined, even if a caller sets
+  // an out-of-range index — consumers read currentQuestion.type directly.
+  const currentQuestion = questions[clamp(currentIndex, questions.length - 1)]
+
+  const setCurrentIndex = useCallback((index: number) => {
+    setDeck((prev) => ({ ...prev, currentIndex: index }))
+  }, [])
 
   const addQuestion = () => {
-    setQuestions((prev) => [...prev, defaultQuestion()])
-    setCurrentIndex(questions.length)
+    setDeck((prev) => ({
+      questions: [...prev.questions, defaultQuestion()],
+      currentIndex: prev.questions.length,
+    }))
   }
 
-  const removeQuestion = (index: number) => {
-    // Never delete the last question (quizzValidator requires >=1) and never
-    // leave currentQuestion undefined.
-    if (questions.length <= 1) {
+  const insertQuestions = (index: number, added: Question[]) => {
+    if (added.length === 0) {
       return
     }
 
-    // De-nested: calling setCurrentIndex INSIDE the setQuestions updater caused
-    // an intermediate render with the shrunk list but a stale currentIndex
-    // (out-of-bounds -> currentQuestion undefined -> crash). Both setters here
-    // are batched into one commit instead.
-    const newMaxIndex = questions.length - 2
-    setQuestions((list) => list.filter((_, i) => i !== index))
-    setCurrentIndex((current) =>
-      Math.min(Math.max(0, current >= index ? current - 1 : current), newMaxIndex),
-    )
+    const inserted = added.map(toQuestionWithId)
+
+    setDeck(({ questions: list }) => {
+      const at = clamp(index, list.length)
+
+      return {
+        questions: [...list.slice(0, at), ...inserted, ...list.slice(at)],
+        currentIndex: at,
+      }
+    })
+  }
+
+  const replaceQuestionWithMany = (id: string, replacements: Question[]) => {
+    // An empty replacement could leave the quiz without any question.
+    if (replacements.length === 0) {
+      return
+    }
+
+    const inserted = replacements.map(toQuestionWithId)
+
+    setDeck((prev) => {
+      const at = prev.questions.findIndex((q) => q.id === id)
+
+      if (at === -1) {
+        return prev
+      }
+
+      return {
+        questions: [
+          ...prev.questions.slice(0, at),
+          ...inserted,
+          ...prev.questions.slice(at + 1),
+        ],
+        currentIndex:
+          prev.currentIndex > at
+            ? prev.currentIndex + inserted.length - 1
+            : prev.currentIndex,
+      }
+    })
+  }
+
+  const duplicateQuestion = (id: string) => {
+    const copyId = uuid()
+
+    setDeck((prev) => {
+      const at = prev.questions.findIndex((q) => q.id === id)
+
+      if (at === -1) {
+        return prev
+      }
+
+      return {
+        questions: [
+          ...prev.questions.slice(0, at + 1),
+          { ...prev.questions[at], id: copyId },
+          ...prev.questions.slice(at + 1),
+        ],
+        currentIndex: at + 1,
+      }
+    })
   }
 
   const removeQuestions = (indices: number[]) => {
-    // Bulk delete. De-duplicate + delete high→low so earlier indices don't
-    // shift before we reach them. Never delete the last remaining question
-    // (quizzValidator requires >=1): if the selection would empty the quiz,
-    // keep one slide back by trimming the lowest-index entry from the removal
-    // set. currentIndex is clamped after removal so currentQuestion is never
-    // undefined.
-    const removalSet = new Set(
-      indices.filter((i) => i >= 0 && i < questions.length),
-    )
+    setDeck((prev) => {
+      const { questions: list, currentIndex: current } = prev
+      const removalSet = new Set(
+        indices.filter((i) => i >= 0 && i < list.length),
+      )
 
-    if (removalSet.size === 0) {
-      return
-    }
+      // Never remove every question (quizzValidator requires >=1): if the
+      // selection would empty the quiz, keep its lowest-index slide.
+      if (removalSet.size >= list.length) {
+        removalSet.delete(Math.min(...removalSet))
+      }
 
-    // Guard: never remove every question. Drop the lowest index from the set so
-    // the quiz keeps at least one slide.
-    if (removalSet.size >= questions.length) {
-      const keep = Math.min(...removalSet)
-      removalSet.delete(keep)
-    }
+      if (removalSet.size === 0) {
+        return prev
+      }
 
-    if (removalSet.size === 0) {
-      return
-    }
+      // How many removed entries sit at or before the current slide — shifts
+      // currentIndex so it tracks the same logical slide (or its predecessor
+      // when the current slide itself was removed).
+      const removedBeforeOrAt = [...removalSet].filter(
+        (i) => i <= current,
+      ).length
 
-    // How many removed entries sit at or before the current slide — used to
-    // shift currentIndex by the right amount so it tracks the same logical slide
-    // (or its predecessor when the current slide itself was removed).
-    const removedBeforeOrAt = [...removalSet].filter(
-      (i) => i <= currentIndex,
-    ).length
-    const remainingCount = questions.length - removalSet.size
+      return {
+        questions: list.filter((_, i) => !removalSet.has(i)),
+        currentIndex: clamp(
+          current - removedBeforeOrAt,
+          list.length - removalSet.size - 1,
+        ),
+      }
+    })
+  }
 
-    setQuestions((list) => list.filter((_, i) => !removalSet.has(i)))
-    setCurrentIndex((current) =>
-      Math.min(Math.max(0, current - removedBeforeOrAt), remainingCount - 1),
-    )
+  const removeQuestion = (index: number) => {
+    removeQuestions([index])
   }
 
   const reorderQuestions = (from: number, to: number) => {
-    setQuestions((prev) => {
-      const next = [...prev]
+    setDeck((prev) => {
+      const next = [...prev.questions]
       const [moved] = next.splice(from, 1)
       next.splice(to, 0, moved)
 
-      return next
+      return { questions: next, currentIndex: to }
     })
-    setCurrentIndex(to)
   }
 
   const updateQuestion = (index: number, updates: Partial<QuestionWithId>) => {
-    setQuestions((prev) =>
-      prev.map((q, i) => (i === index ? { ...q, ...updates } : q)),
-    )
+    setDeck((prev) => ({
+      ...prev,
+      questions: prev.questions.map((q, i) =>
+        i === index ? { ...q, ...updates } : q,
+      ),
+    }))
+  }
+
+  const updateQuestionById = (id: string, patch: Partial<Question>) => {
+    setDeck((prev) => ({
+      ...prev,
+      questions: prev.questions.map((q) =>
+        q.id === id ? { ...q, ...patch, id } : q,
+      ),
+    }))
   }
 
   const silentUpdateQuestion = (index: number, updates: Partial<QuestionWithId>) => {
@@ -221,7 +346,7 @@ export const QuizzEditorProvider = ({
     const updatedQuestions = questions.map((q, i) =>
       i === index ? { ...q, ...updates } : q
     )
-    setQuestions(updatedQuestions)
+    setDeck((prev) => ({ ...prev, questions: updatedQuestions }))
     // Only update the saved snapshot if the editor is currently pristine.
     // This allows mount-normalization to fix structural issues (#28) without
     // absorbing unrelated user edits. If already dirty, leave the snapshot alone
@@ -234,7 +359,8 @@ export const QuizzEditorProvider = ({
   return (
     <QuizzEditorContext.Provider
       value={{
-        quizzId: initialData?.id ?? null,
+        quizzId,
+        updatedAt,
         isManager,
         subject,
         setSubject,
@@ -249,8 +375,13 @@ export const QuizzEditorProvider = ({
         removeQuestions,
         reorderQuestions,
         updateQuestion,
+        updateQuestionById,
+        insertQuestions,
+        replaceQuestionWithMany,
+        duplicateQuestion,
         silentUpdateQuestion,
         isDirty,
+        createSnapshot,
         markSaved,
       }}
     >

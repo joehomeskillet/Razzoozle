@@ -1,0 +1,285 @@
+/**
+ * Drives the real QuizzEditorProvider: every operation is called through
+ * useQuizzEditor() and asserted on the state of the next render.
+ */
+import type { Question } from "@razzoozle/common/types/game"
+import { createDomDocument } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { act, type ComponentProps } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { QuizzEditorProvider, useQuizzEditor } from "./quizz-editor-context"
+
+type InitialData = ComponentProps<typeof QuizzEditorProvider>["initialData"]
+
+const choice = (question: string): Question => ({
+  question,
+  answers: ["a", "b"],
+  solutions: [0],
+  cooldown: 5,
+  time: 20,
+})
+
+const typeAnswer = (question: string): Question => ({
+  type: "type-answer",
+  question,
+  acceptedAnswers: ["x"],
+  cooldown: 3,
+  time: 10,
+})
+
+const quizz = (...titles: string[]): InitialData => ({
+  id: "quiz-1",
+  subject: "Tiere",
+  questions: titles.map(choice),
+})
+
+let root: Root
+let editor: ReturnType<typeof useQuizzEditor>
+
+const Probe = () => {
+  editor = useQuizzEditor()
+
+  return null
+}
+
+const mount = (initialData?: InitialData) => {
+  act(() => {
+    root.render(
+      <QuizzEditorProvider initialData={initialData}>
+        <Probe />
+      </QuizzEditorProvider>,
+    )
+  })
+}
+
+const titles = () => editor.questions.map((q) => q.question)
+const ids = () => editor.questions.map((q) => q.id)
+
+beforeEach(() => {
+  const doc = createDomDocument()
+  vi.stubGlobal("document", doc)
+  vi.stubGlobal("window", doc.defaultView)
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  root = createRoot(doc.createElement("div") as unknown as HTMLElement)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  vi.unstubAllGlobals()
+})
+
+describe("saving", () => {
+  it("keeps edits made during the request unsaved", () => {
+    mount(quizz("A", "B"))
+    act(() => editor.updateQuestion(0, { question: "A2" }))
+    const sent = editor.createSnapshot()
+
+    act(() => editor.updateQuestion(1, { question: "B2" }))
+    act(() => editor.markSaved({ updatedAt: "v2", snapshot: sent }))
+
+    expect(editor.isDirty).toBe(true)
+    expect(titles()).toEqual(["A2", "B2"])
+    expect(editor.updatedAt).toBe("v2")
+
+    // Undoing the late edit leads back to exactly the state the server has.
+    act(() => editor.updateQuestion(1, { question: "B" }))
+    expect(editor.isDirty).toBe(false)
+  })
+
+  it("is clean when nothing changed during the request", () => {
+    mount(quizz("A"))
+    act(() => editor.setSubject("Pflanzen"))
+    const sent = editor.createSnapshot()
+
+    act(() => editor.markSaved({ snapshot: sent }))
+
+    expect(editor.isDirty).toBe(false)
+  })
+
+  it("adopts the server id and version of a new quiz", () => {
+    mount()
+    expect(editor.quizzId).toBeNull()
+    expect(editor.updatedAt).toBeNull()
+
+    act(() => editor.markSaved({ id: "new-id", updatedAt: "v1" }))
+
+    expect(editor.quizzId).toBe("new-id")
+    expect(editor.updatedAt).toBe("v1")
+  })
+
+  it("without an argument baselines the current state and keeps id and version", () => {
+    mount({ ...quizz("A")!, updatedAt: "v1" })
+    act(() => editor.updateQuestion(0, { question: "A2" }))
+    expect(editor.isDirty).toBe(true)
+
+    act(() => editor.markSaved())
+
+    expect(editor.isDirty).toBe(false)
+    expect(editor.quizzId).toBe("quiz-1")
+    expect(editor.updatedAt).toBe("v1")
+  })
+})
+
+describe("updateQuestionById", () => {
+  it("patches the same question after a reorder and ignores unknown ids", () => {
+    mount(quizz("A", "B", "C"))
+    const [idA] = ids()
+
+    act(() => {
+      editor.reorderQuestions(0, 2)
+      editor.updateQuestionById(idA, { question: "A2" })
+      editor.updateQuestionById("gone", { question: "X" })
+    })
+
+    expect(titles()).toEqual(["B", "C", "A2"])
+    expect(ids()[2]).toBe(idA)
+  })
+})
+
+describe("insertQuestions", () => {
+  it("inserts complete questions unmixed with fresh ids and selects the first", () => {
+    mount(quizz("A", "B"))
+    const source = { ...typeAnswer("X"), id: "catalog-id" }
+
+    act(() => editor.insertQuestions(1, [source, typeAnswer("Y")]))
+
+    expect(titles()).toEqual(["A", "X", "Y", "B"])
+    expect(editor.currentIndex).toBe(1)
+    const { id, ...inserted } = editor.currentQuestion
+    expect(inserted).toEqual(typeAnswer("X"))
+    expect(id).not.toBe("catalog-id")
+    expect(new Set(ids()).size).toBe(4)
+  })
+
+  it("clamps the index and ignores an empty list", () => {
+    mount(quizz("A"))
+
+    act(() => editor.insertQuestions(99, [typeAnswer("X")]))
+    expect(titles()).toEqual(["A", "X"])
+    expect(editor.currentIndex).toBe(1)
+
+    act(() => editor.insertQuestions(0, []))
+    expect(titles()).toEqual(["A", "X"])
+    expect(editor.currentIndex).toBe(1)
+  })
+})
+
+describe("replaceQuestionWithMany", () => {
+  it("replaces the only question", () => {
+    mount(quizz("Liste"))
+
+    act(() =>
+      editor.replaceQuestionWithMany(ids()[0], [
+        typeAnswer("X"),
+        typeAnswer("Y"),
+      ]),
+    )
+
+    expect(titles()).toEqual(["X", "Y"])
+    expect(editor.currentIndex).toBe(0)
+    const { id: _id, ...first } = editor.currentQuestion
+    expect(first).toEqual(typeAnswer("X"))
+  })
+
+  it("leaves the neighbours behind it untouched", () => {
+    mount(quizz("A", "Liste", "B", "C"))
+    const before = editor.questions
+    act(() => editor.setCurrentIndex(1))
+
+    act(() =>
+      editor.replaceQuestionWithMany(before[1].id, [
+        typeAnswer("X"),
+        typeAnswer("Y"),
+      ]),
+    )
+
+    expect(titles()).toEqual(["A", "X", "Y", "B", "C"])
+    expect(editor.questions[0]).toBe(before[0])
+    expect(editor.questions[3]).toBe(before[2])
+    expect(editor.questions[4]).toBe(before[3])
+    expect(editor.currentQuestion.question).toBe("X")
+  })
+
+  it("keeps another selected question selected", () => {
+    mount(quizz("Liste", "B", "C"))
+    act(() => editor.setCurrentIndex(2))
+
+    act(() =>
+      editor.replaceQuestionWithMany(ids()[0], [
+        typeAnswer("X"),
+        typeAnswer("Y"),
+      ]),
+    )
+
+    expect(editor.currentQuestion.question).toBe("C")
+  })
+
+  it("ignores an empty list and unknown ids", () => {
+    mount(quizz("A"))
+
+    act(() => {
+      editor.replaceQuestionWithMany(ids()[0], [])
+      editor.replaceQuestionWithMany("gone", [typeAnswer("X")])
+    })
+
+    expect(titles()).toEqual(["A"])
+  })
+})
+
+describe("duplicateQuestion", () => {
+  it("copies directly behind the source and selects the copy", () => {
+    mount(quizz("A", "B", "C"))
+    const [, idB] = ids()
+
+    act(() => editor.duplicateQuestion(idB))
+
+    expect(titles()).toEqual(["A", "B", "B", "C"])
+    expect(editor.currentIndex).toBe(2)
+    expect(editor.currentQuestion.id).not.toBe(idB)
+
+    act(() =>
+      editor.updateQuestionById(editor.currentQuestion.id, { question: "B2" }),
+    )
+    expect(titles()).toEqual(["A", "B", "B2", "C"])
+  })
+})
+
+describe("removing", () => {
+  it("never empties the quiz when two removals land in one update", () => {
+    mount(quizz("A", "B"))
+
+    act(() => {
+      editor.removeQuestion(0)
+      editor.removeQuestion(0)
+    })
+
+    expect(titles()).toEqual(["B"])
+    expect(editor.currentQuestion.question).toBe("B")
+  })
+
+  it("sees questions added in the same update", () => {
+    mount(quizz("A"))
+
+    act(() => {
+      editor.insertQuestions(1, [typeAnswer("X"), typeAnswer("Y")])
+      editor.removeQuestions([0, 1])
+    })
+
+    expect(titles()).toEqual(["Y"])
+    expect(editor.currentIndex).toBe(0)
+  })
+
+  it("keeps the lowest slide when all are selected and tracks the current one", () => {
+    mount(quizz("A", "B", "C", "D"))
+    act(() => editor.setCurrentIndex(3))
+
+    act(() => editor.removeQuestions([0, 1, 1, 99]))
+    expect(titles()).toEqual(["C", "D"])
+    expect(editor.currentQuestion.question).toBe("D")
+
+    act(() => editor.removeQuestions([0, 1]))
+    expect(titles()).toEqual(["C"])
+    expect(editor.currentIndex).toBe(0)
+  })
+})
