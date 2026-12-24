@@ -230,7 +230,9 @@
     "zoneLabel": "Zona {{index}}, x {{x}}, y {{y}}, ancho {{w}}, alto {{h}}",
     "moved": "Zona {{index}} movida, x {{x}}, y {{y}}",
     "resized": "Zona {{index}} cambiada, ancho {{w}}, alto {{h}}",
-    "zoneCount": "{{count}} zonas"
+    "zoneCount": "{{count}} zonas",
+    "useImageSpace": "Pasar a coordenadas de la imagen",
+    "keyboardHint": "Las flechas guardan un borrador. Enter lo aplica, Escape lo descarta."
   },
   "typeCategory": {
     "basic": "Selección",

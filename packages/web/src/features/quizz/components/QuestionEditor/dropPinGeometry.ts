@@ -4,7 +4,8 @@ export type ResizeHandle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw"
 
 export const MIN_ZONE = 0.01
 
-const DEFAULT_ZONE: Hotspot = { x: 0.25, y: 0.25, w: 0.25, h: 0.25 }
+/** Shown before the first explicit zone. Never written by a type change. */
+export const DISPLAY_ZONE: Hotspot = { x: 0.25, y: 0.25, w: 0.25, h: 0.25 }
 
 function round4(value: number): number {
   return Math.round(value * 10000) / 10000
@@ -91,19 +92,125 @@ export function zoneFromPoints(
   })
 }
 
-/** Replace the unsaved placeholder only. A stored zone, even at 0.25, stays. */
+/**
+ * Append a drawn zone to the zones already saved.
+ * An empty list means the square on screen is only a display placeholder.
+ */
 export function zonesAfterDraw(persisted: Hotspot[], drawn: Hotspot): Hotspot[] {
   if (persisted.length === 0) return [drawn]
   return [...persisted, drawn]
 }
 
+/** Add button writes one zone. An empty list is not the square shown on screen. */
+export function zonesAfterAdd(persisted: Hotspot[]): Hotspot[] {
+  const added: Hotspot = { ...DISPLAY_ZONE }
+  if (persisted.length === 0) return [added]
+  return [...persisted, added]
+}
+
 export function isDefaultZone(zone: Hotspot): boolean {
   return (
-    zone.x === DEFAULT_ZONE.x &&
-    zone.y === DEFAULT_ZONE.y &&
-    zone.w === DEFAULT_ZONE.w &&
-    zone.h === DEFAULT_ZONE.h
+    zone.x === DISPLAY_ZONE.x &&
+    zone.y === DISPLAY_ZONE.y &&
+    zone.w === DISPLAY_ZONE.w &&
+    zone.h === DISPLAY_ZONE.h
   )
+}
+
+/** Visible resize grip. Never larger than a third of the zone, so the centre stays a move target. */
+export function resizeHandlePx(zoneWidthPx: number, zoneHeightPx: number): number {
+  if (!(zoneWidthPx > 0 && zoneHeightPx > 0)) return 0
+  return Math.min(24, zoneWidthPx / 3, zoneHeightPx / 3)
+}
+
+const HANDLE_CENTER: Record<
+  ResizeHandle,
+  (width: number, height: number) => { x: number; y: number }
+> = {
+  nw: () => ({ x: 0, y: 0 }),
+  ne: (width) => ({ x: width, y: 0 }),
+  sw: (_width, height) => ({ x: 0, y: height }),
+  se: (width, height) => ({ x: width, y: height }),
+  n: (width) => ({ x: width / 2, y: 0 }),
+  s: (width, height) => ({ x: width / 2, y: height }),
+  e: (width, height) => ({ x: width, y: height / 2 }),
+  w: (_width, height) => ({ x: 0, y: height / 2 }),
+}
+
+/**
+ * Which visible grip contains a point in zone pixels.
+ * Handles are centred on the corners and edges and use resizeHandlePx.
+ */
+export function handleAtPoint(
+  zoneWidthPx: number,
+  zoneHeightPx: number,
+  x: number,
+  y: number,
+): ResizeHandle | "move" | null {
+  if (!(zoneWidthPx > 0 && zoneHeightPx > 0)) return null
+  const half = resizeHandlePx(zoneWidthPx, zoneHeightPx) / 2
+  const handles: ResizeHandle[] = ["nw", "ne", "sw", "se", "n", "s", "e", "w"]
+  for (const handle of handles) {
+    const center = HANDLE_CENTER[handle](zoneWidthPx, zoneHeightPx)
+    if (Math.abs(x - center.x) <= half && Math.abs(y - center.y) <= half) {
+      return handle
+    }
+  }
+  if (x >= 0 && y >= 0 && x <= zoneWidthPx && y <= zoneHeightPx) return "move"
+  return null
+}
+
+export type PinEdit = { saved: Hotspot[]; draft: Hotspot[] | null }
+
+export function pinKeyAction(key: string): "nudge" | "commit" | "discard" | "ignore" {
+  if (key === "Enter") return "commit"
+  if (key === "Escape") return "discard"
+  if (
+    key === "ArrowLeft" ||
+    key === "ArrowRight" ||
+    key === "ArrowUp" ||
+    key === "ArrowDown" ||
+    key === "+" ||
+    key === "=" ||
+    key === "-" ||
+    key === "_"
+  ) {
+    return "nudge"
+  }
+  return "ignore"
+}
+
+/** Arrow keys change a draft. Enter stores it. Escape drops it. Saved zones stay until Enter. */
+export function reducePinKey(
+  state: PinEdit,
+  index: number,
+  key: string,
+  shift: boolean,
+  alt: boolean,
+): PinEdit {
+  const action = pinKeyAction(key)
+  if (action === "discard") return { saved: state.saved, draft: null }
+  if (action === "commit") {
+    if (!state.draft) return state
+    return { saved: state.draft, draft: null }
+  }
+  if (action !== "nudge") return state
+  const base = state.draft ?? (state.saved.length > 0 ? state.saved : [DISPLAY_ZONE])
+  const zone = base[index]
+  if (!zone) return state
+  const next = nudgeZone(zone, key, shift, alt)
+  if (!next) return state
+  const copy = base.slice()
+  copy[index] = next
+  return { saved: state.saved, draft: copy }
+}
+
+/** Empty stays empty. A finite number can be stored; anything else stays uncommitted. */
+export function nextCoordinateText(raw: string): { text: string; value: number | null } {
+  if (raw.trim() === "") return { text: "", value: null }
+  const value = Number(raw)
+  if (!Number.isFinite(value)) return { text: raw, value: null }
+  return { text: raw, value }
 }
 
 export function hitTestZone(

@@ -1,3 +1,4 @@
+import NumberInput from "@razzoozle/web/components/NumberInput"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -111,11 +112,10 @@ const QuestionEditorMathe = () => {
   }
 
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-xl bg-white p-4 shadow-sm">
+    <div className="z-10 flex flex-col gap-4 rounded-xl bg-surface-3 p-4 shadow-sm">
       <label className="flex flex-col gap-2 text-sm font-semibold text-ink-muted">
         {t("mathematik.correct", { defaultValue: "Correct answer" })}
-        <input
-          type="number"
+        <NumberInput
           step="any"
           inputMode="decimal"
           value={correctText}
@@ -126,7 +126,6 @@ const QuestionEditorMathe = () => {
             setCorrectText(raw)
             write("correct", parseMatheCorrect(raw).value)
           }}
-          className="rounded-lg border border-line bg-white px-3 py-2 font-normal text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary"
         />
         <span id="mathe-correct-hint" className="text-xs font-normal text-state-wrong">
           {errorText(correct.error, "correct")}
@@ -135,8 +134,7 @@ const QuestionEditorMathe = () => {
 
       <label className="flex flex-col gap-2 text-sm font-semibold text-ink-muted">
         {t("mathematik.tolerance", { defaultValue: "Tolerance" })}
-        <input
-          type="number"
+        <NumberInput
           step="any"
           min={0}
           inputMode="decimal"
@@ -148,7 +146,6 @@ const QuestionEditorMathe = () => {
             setToleranceText(raw)
             write("tolerance", parseMatheTolerance(raw).value)
           }}
-          className="rounded-lg border border-line bg-white px-3 py-2 font-normal text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary"
         />
         <span id="mathe-tolerance-hint" className="text-xs font-normal text-state-wrong">
           {errorText(tolerance.error, "tolerance")}
@@ -157,8 +154,7 @@ const QuestionEditorMathe = () => {
 
       <label className="flex flex-col gap-2 text-sm font-semibold text-ink-muted">
         {t("mathematik.decimals", { defaultValue: "Decimal places" })}
-        <input
-          type="number"
+        <NumberInput
           min={0}
           max={6}
           step={1}
@@ -171,7 +167,6 @@ const QuestionEditorMathe = () => {
             setDecimalsText(raw)
             write("decimals", parseMatheDecimals(raw).value)
           }}
-          className="rounded-lg border border-line bg-white px-3 py-2 font-normal text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary"
         />
         <span id="mathe-decimals-hint" className="text-xs font-normal text-state-wrong">
           {errorText(decimals.error, "decimals")}

@@ -380,12 +380,13 @@ describe("buildTypePatch — Characterization Matrix", () => {
   })
 
   describe("drop-pin type transitions", () => {
-    it("drop-pin: initializes hotspots with default template", () => {
+    it("drop-pin: starts in image space without a stored placeholder zone", () => {
       const current = { type: "choice" as const }
       const patch = buildTypePatch(current, "drop-pin")
 
       expect(patch.type).toBe("drop-pin")
-      expect(patch.hotspots).toEqual([{ x: 0.25, y: 0.25, w: 0.25, h: 0.25 }])
+      expect(patch.hotspots).toBeUndefined()
+      expect(patch.hotspotSpace).toBe("image")
       expect(patch.answers).toBeUndefined()
       expect(patch.solutions).toBeUndefined()
     })

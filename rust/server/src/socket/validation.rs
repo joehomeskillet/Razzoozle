@@ -111,6 +111,15 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
                     return Err("errors:quizz.sliderInteger");
                 }
             }
+            // The answer protocol carries the chosen value as i32.
+            let fits = |value: f64| value >= i32::MIN as f64 && value <= i32::MAX as f64;
+            if !fits(min)
+                || !fits(max)
+                || !fits(correct)
+                || question.step.is_some_and(|step| !fits(step))
+            {
+                return Err("errors:quizz.sliderBounds");
+            }
             if min >= max {
                 return Err("errors:quizz.sliderRange");
             }
@@ -721,5 +730,45 @@ mod tests {
             "time": 20
         });
         assert_eq!(validate_question(&q), Err("errors:quizz.sliderInteger"));
+    }
+
+    #[test]
+    fn slider_rejects_i32_overflow_and_zero_step() {
+        let min = i32::MAX as i64 + 1;
+        let overflow = json!({
+            "question": "Pick a number",
+            "type": "slider",
+            "min": min,
+            "max": min + 2,
+            "correct": min + 1,
+            "step": 1,
+            "cooldown": 5,
+            "time": 20
+        });
+        assert_eq!(validate_question(&overflow), Err("errors:quizz.sliderBounds"));
+
+        let zero = json!({
+            "question": "Pick a number",
+            "type": "slider",
+            "min": 0,
+            "max": 5,
+            "correct": 1,
+            "step": 0,
+            "cooldown": 5,
+            "time": 20
+        });
+        assert_eq!(validate_question(&zero), Err("errors:quizz.sliderInteger"));
+
+        let edge = json!({
+            "question": "Pick a number",
+            "type": "slider",
+            "min": i32::MIN as i64,
+            "max": i32::MAX as i64,
+            "correct": 0,
+            "step": 1,
+            "cooldown": 5,
+            "time": 20
+        });
+        assert!(validate_question(&edge).is_ok());
     }
 }

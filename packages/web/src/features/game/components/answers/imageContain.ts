@@ -101,6 +101,32 @@ export function pinBoxToFrame(
   return imageNormBoxToFrame(content, box)
 }
 
+/**
+ * Map a zone stored in frame space onto the picture.
+ * A zone that only covers the letterbox does not become an image zone.
+ */
+export function frameZoneToImage(
+  zone: { x: number; y: number; w: number; h: number },
+  content: ContentRect,
+  frame: { width: number; height: number },
+): { x: number; y: number; w: number; h: number } | null {
+  if (!(content.width > 0 && content.height > 0 && frame.width > 0 && frame.height > 0)) {
+    return null
+  }
+  const left = (zone.x * frame.width - content.x) / content.width
+  const top = (zone.y * frame.height - content.y) / content.height
+  const right = ((zone.x + zone.w) * frame.width - content.x) / content.width
+  const bottom = ((zone.y + zone.h) * frame.height - content.y) / content.height
+  if (right <= 0 || bottom <= 0 || left >= 1 || top >= 1) return null
+  const x = Math.min(1, Math.max(0, left))
+  const y = Math.min(1, Math.max(0, top))
+  const w = Math.min(1, right) - x
+  const h = Math.min(1, bottom) - y
+  if (w < 0.01 || h < 0.01) return null
+  const round = (value: number) => Math.round(value * 10000) / 10000
+  return { x: round(x), y: round(y), w: round(w), h: round(h) }
+}
+
 /** Place a normalized image rectangle back into frame pixels. */
 export function imageNormBoxToFrame(
   content: ContentRect,

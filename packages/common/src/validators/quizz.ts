@@ -66,7 +66,7 @@ export const questionValidator = z
     min: z.number().optional(),
     max: z.number().optional(),
     correct: z.number().optional(),
-    step: z.number().positive().optional(),
+    step: z.number().optional(),
     unit: z.string().optional(),
     // Sentence-builder: word chunks in correct order.
     chunks: z
@@ -143,9 +143,20 @@ export const questionValidator = z
         !whole(q.min) ||
         !whole(q.max) ||
         !whole(q.correct) ||
-        (q.step != null && !whole(q.step))
+        (q.step != null && (!whole(q.step) || q.step <= 0))
       ) {
         ctx.addIssue({ code: "custom", message: "errors:quizz.sliderInteger" })
+      }
+
+      // Solo deserialises the answer as i32. Live casts i64 to i32 and truncates.
+      const protocol = (value: number) => value >= -2147483648 && value <= 2147483647
+      if (
+        !protocol(q.min) ||
+        !protocol(q.max) ||
+        !protocol(q.correct) ||
+        (q.step != null && !protocol(q.step))
+      ) {
+        ctx.addIssue({ code: "custom", message: "errors:quizz.sliderBounds" })
       }
 
       if (q.min >= q.max) {

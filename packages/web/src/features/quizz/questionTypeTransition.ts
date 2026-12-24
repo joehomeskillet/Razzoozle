@@ -208,8 +208,8 @@ function specificFields(
     case "drop-pin":
       return {
         type: "drop-pin",
-        hotspots: [{ x: 0.25, y: 0.25, w: 0.25, h: 0.25 }],
-        // New zones are drawn on the image. Absent means a legacy frame zone.
+        // The square the editor draws before the first gesture is display-only.
+        // It is not a hit zone until the teacher draws, types, or adds one.
         hotspotSpace: "image",
       }
     case "confidence":
@@ -285,9 +285,25 @@ function isValueEmpty(value: unknown): boolean {
 }
 
 /**
+ * True when every type field is still the empty draft for this type.
+ * The seed exception (for example solutions [0]) applies only then.
+ * A written answer makes the draft filled, even if the solution index is still [0].
+ */
+function isUntouchedDraft(current: CurrentQuestion, seed: Partial<Question>): boolean {
+  for (const key of TYPE_FIELDS) {
+    const prev = current[key]
+    if (prev === undefined || isValueEmpty(prev)) continue
+    if (sameValue(prev, seed[key as keyof Question])) continue
+    return false
+  }
+  return true
+}
+
+/**
  * Fields whose teacher-entered content the patch would discard.
- * A value counts when it is non-empty and it is not the untouched default of
- * the current type. Replacing it with a different default is still a loss.
+ * A value counts when it is non-empty and, on an empty draft, it is not the
+ * untouched default of the current type. On a filled question a solution that
+ * still equals the default is still a loss when the patch changes it.
  */
 export function getClearedNonEmptyFields(
   current: CurrentQuestion,
@@ -296,6 +312,7 @@ export function getClearedNonEmptyFields(
 ): string[] {
   // A new question has no type yet. It is the choice default, including solutions [0].
   const seed = projectType({}, current.type ?? "choice", options)
+  const untouched = isUntouchedDraft(current, seed)
   const cleared: string[] = []
 
   for (const key of Object.keys(patch)) {
@@ -304,7 +321,7 @@ export function getClearedNonEmptyFields(
     const next = patch[key as keyof Question]
     if (sameValue(prev, next)) continue
     if (isValueEmpty(prev)) continue
-    if (seed && sameValue(prev, seed[key as keyof Question])) continue
+    if (untouched && sameValue(prev, seed[key as keyof Question])) continue
     cleared.push(key)
   }
 

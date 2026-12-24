@@ -230,7 +230,9 @@
     "zoneLabel": "Zone {{index}}, x {{x}}, y {{y}}, Breite {{w}}, Höhe {{h}}",
     "moved": "Zone {{index}} verschoben, x {{x}}, y {{y}}",
     "resized": "Zone {{index}} geändert, Breite {{w}}, Höhe {{h}}",
-    "zoneCount": "{{count}} Zonen"
+    "zoneCount": "{{count}} Zonen",
+    "useImageSpace": "Auf Bildkoordinaten umstellen",
+    "keyboardHint": "Pfeiltasten merken die Änderung. Enter übernimmt sie, Escape verwirft sie."
   },
   "typeCategory": {
     "basic": "Auswahl",

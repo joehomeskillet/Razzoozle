@@ -230,7 +230,9 @@
     "zoneLabel": "Zona {{index}}, x {{x}}, y {{y}}, larghezza {{w}}, altezza {{h}}",
     "moved": "Zona {{index}} spostata, x {{x}}, y {{y}}",
     "resized": "Zona {{index}} ridimensionata, larghezza {{w}}, altezza {{h}}",
-    "zoneCount": "{{count}} zone"
+    "zoneCount": "{{count}} zone",
+    "useImageSpace": "Passa alle coordinate dell'immagine",
+    "keyboardHint": "I tasti freccia tengono una bozza. Invio la applica, Esc la annulla."
   },
   "typeCategory": {
     "basic": "Scelta",

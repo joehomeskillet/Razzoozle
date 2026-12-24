@@ -226,30 +226,46 @@ export default function QuestionPreview({ question }: Props) {
       )
     }
 
+    const pinSpace = question.hotspotSpace === "image" ? "image" : "frame"
+    const dots = hotspots.map((hs, i) => (
+      <div
+        key={i}
+        className="pointer-events-none absolute size-2 rounded-full border border-primary bg-primary"
+        style={{
+          left: `${(hs.x + hs.w / 2) * 100}%`,
+          top: `${(hs.y + hs.h / 2) * 100}%`,
+          transform: "translate(-50%, -50%)",
+        }}
+      />
+    ))
+
     return (
-      <div className="relative z-10 flex flex-col items-center gap-1">
-        <div className="relative mx-auto max-h-10 w-auto">
-          <img
-            src={media.url}
-            alt=""
-            className="mx-auto max-h-10 w-auto rounded-md"
-            onError={(e) => {
-              e.currentTarget.style.display = "none"
-            }}
-          />
-          {/* Hotspot-Overlay: kleine Punkte */}
-          {hotspots.map((hs, i) => (
-            <div
-              key={i}
-              className="absolute size-2 rounded-full border border-primary bg-primary pointer-events-none"
-              style={{
-                left: `${(hs.x + hs.w / 2) * 100}%`,
-                top: `${(hs.y + hs.h / 2) * 100}%`,
-                transform: "translate(-50%, -50%)",
+      <div className="relative z-10 flex flex-col items-center gap-1" data-pin-space={pinSpace}>
+        {pinSpace === "image" ? (
+          <div className="relative mx-auto max-h-10 w-auto">
+            <img
+              src={media.url}
+              alt=""
+              className="mx-auto max-h-10 w-auto rounded-md object-contain"
+              onError={(e) => {
+                e.currentTarget.style.display = "none"
               }}
             />
-          ))}
-        </div>
+            {dots}
+          </div>
+        ) : (
+          <div className="relative aspect-video w-full overflow-hidden rounded-md border border-line bg-surface-2">
+            <img
+              src={media.url}
+              alt=""
+              className="pointer-events-none h-full w-full object-contain"
+              onError={(e) => {
+                e.currentTarget.style.display = "none"
+              }}
+            />
+            {dots}
+          </div>
+        )}
         {hotspots.length > 0 && (
           <span className="text-xs text-ink-subtle">
             {t("dropPin.zoneCount", {

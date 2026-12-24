@@ -15,4 +15,12 @@ describe("slider integer parsers", () => {
     expect(parseSliderStep("0.5")).toBe("reject")
     expect(parseSliderStep("")).toBeUndefined()
   })
+
+  it("rejects integers outside the i32 answer protocol", () => {
+    expect(parseSliderInteger("2147483647")).toBe(2147483647)
+    expect(parseSliderInteger("-2147483648")).toBe(-2147483648)
+    expect(parseSliderInteger("2147483648")).toBe("reject")
+    expect(parseSliderStep("2147483648")).toBe("reject")
+    expect(parseSliderStep("2147483647")).toBe(2147483647)
+  })
 })

@@ -121,6 +121,7 @@
     "dropPinMinHotspots": "至少需要一个区域",
     "dropPinHotspotBounds": "区域超出图片范围",
     "sliderInteger": "滑块只能使用整数",
+    "sliderBounds": "滑块只能使用 -2147483648 到 2147483647 之间的值",
     "microLessonEmpty": "微课至少需要一行文字",
     "matheCorrect": "请填写有效的正确答案",
     "matheTolerance": "容差必须大于或等于 0",

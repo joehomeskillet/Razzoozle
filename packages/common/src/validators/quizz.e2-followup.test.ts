@@ -8,6 +8,46 @@ const base = {
 }
 
 describe("questionValidator follow-up rules", () => {
+  it("rejects a slider outside i32 and a zero step", () => {
+    const overflow = questionValidator.safeParse({
+      ...base,
+      type: "slider",
+      min: 2147483648,
+      max: 2147483650,
+      correct: 2147483649,
+      step: 1,
+    })
+    const zero = questionValidator.safeParse({
+      ...base,
+      type: "slider",
+      min: 0,
+      max: 5,
+      correct: 1,
+      step: 0,
+    })
+    const edge = questionValidator.safeParse({
+      ...base,
+      type: "slider",
+      min: -2147483648,
+      max: 2147483647,
+      correct: 0,
+      step: 1,
+    })
+    expect(overflow.success).toBe(false)
+    expect(zero.success).toBe(false)
+    expect(edge.success).toBe(true)
+    if (!overflow.success) {
+      expect(overflow.error.issues.some((issue) => issue.message === "errors:quizz.sliderBounds")).toBe(
+        true,
+      )
+    }
+    if (!zero.success) {
+      expect(zero.error.issues.some((issue) => issue.message === "errors:quizz.sliderInteger")).toBe(
+        true,
+      )
+    }
+  })
+
   it("rejects a decimal slider", () => {
     const result = questionValidator.safeParse({
       ...base,

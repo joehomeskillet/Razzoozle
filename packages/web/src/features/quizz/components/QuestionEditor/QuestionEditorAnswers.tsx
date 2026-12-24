@@ -8,24 +8,50 @@ import clsx from "clsx"
 import { Check, Minus, Plus } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
+const UNSCORED_ANSWER_TYPES = new Set([
+  "poll",
+  "word-cloud",
+  "brainstorm",
+  "micro-lesson",
+])
+
+/** Replace one answer line. Ungraded editors call this without a solutions array. */
+export function applyAnswerDraft(answers: string[], index: number, value: string): string[] {
+  const next = answers.slice()
+  next[index] = value
+  return next
+}
+
+/**
+ * Ungraded types keep only `answers` after save. The fields stay visible
+ * when `solutions` was dropped. Graded types still need a solution list.
+ */
+export function answerEditorVisible(question: {
+  type?: string | null
+  answers?: readonly string[] | null
+  solutions?: readonly number[] | null
+}): boolean {
+  if (!question.answers) return false
+  if (UNSCORED_ANSWER_TYPES.has(question.type ?? "")) return true
+  return question.solutions != null
+}
+
 const QuestionEditorAnswers = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
   const { t } = useTranslation("quizz")
+  const unscored = UNSCORED_ANSWER_TYPES.has(currentQuestion.type ?? "")
 
-  if (!currentQuestion.answers || !currentQuestion.solutions) {
+  if (!answerEditorVisible(currentQuestion)) {
     return null
   }
 
   const answers = currentQuestion.answers ?? []
   const solutions = currentQuestion.solutions ?? []
 
-  const isPoll = currentQuestion.type === "poll"
   const isMultiSelect = currentQuestion.type === "multiple-select"
 
   const updateAnswer = (index: number, value: string) => {
-    const next = [...answers]
-    next[index] = value
-    updateQuestion(currentIndex, { answers: next })
+    updateQuestion(currentIndex, { answers: applyAnswerDraft(answers, index, value) })
   }
 
   const addAnswer = () => {
@@ -45,10 +71,12 @@ const QuestionEditorAnswers = () => {
     const maxIndex = next.length - 1
     const nextSolution = solutions.filter((s) => s <= maxIndex)
 
-    updateQuestion(currentIndex, {
-      answers: next,
-      solutions: nextSolution.length > 0 ? nextSolution : [0],
-    })
+    updateQuestion(
+      currentIndex,
+      unscored
+        ? { answers: next }
+        : { answers: next, solutions: nextSolution.length > 0 ? nextSolution : [0] },
+    )
   }
 
   const toggleSolution = (index: number) => {
@@ -115,7 +143,7 @@ const QuestionEditorAnswers = () => {
                   value={answer}
                   onChange={(e) => updateAnswer(i, e.target.value)}
                 />
-                {!isPoll && (
+                {!unscored && (
                   <button
                     type="button"
                     onClick={() => toggleSolution(i)}

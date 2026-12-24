@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest"
+import { zonesAfterDraw } from "./components/QuestionEditor/dropPinGeometry"
 import {
   buildTypePatch,
   getClearedNonEmptyFields,
@@ -270,7 +271,8 @@ describe("buildTypePatch", () => {
     const patch = buildTypePatch(current, "drop-pin")
 
     expect(patch.type).toBe("drop-pin")
-    expect(patch.hotspots).toEqual([{ x: 0.25, y: 0.25, w: 0.25, h: 0.25 }])
+    expect(patch.hotspots).toBeUndefined()
+    expect(patch.hotspotSpace).toBe("image")
     expect(patch.answers).toBeUndefined()
   })
 
@@ -613,13 +615,34 @@ describe("getClearedNonEmptyFields", () => {
     expect(patch.answers).toEqual(["Vrai", "Faux"])
   })
 
-  it("does not warn for the default drop-pin zone", () => {
+  it("warns when a stored drop-pin square would be removed", () => {
     const current = {
       type: "drop-pin" as const,
       hotspots: [{ x: 0.25, y: 0.25, w: 0.25, h: 0.25 }],
     }
     const patch = buildTypePatch(current, "choice")
+    expect(getClearedNonEmptyFields(current, patch)).toContain("hotspots")
+  })
+
+  it("does not warn for an empty drop-pin draft", () => {
+    const current = { type: "drop-pin" as const, hotspotSpace: "image" as const }
+    const patch = buildTypePatch(current, "choice")
     expect(getClearedNonEmptyFields(current, patch)).not.toContain("hotspots")
+  })
+
+  it("warns when a filled choice with only the first answer correct becomes multiple-select", () => {
+    const current = { type: "choice" as const, answers: ["A", "B"], solutions: [0] }
+    const patch = buildTypePatch(current, "multiple-select")
+    const lost = getClearedNonEmptyFields(current, patch)
+    expect(patch.solutions).toEqual([0, 1])
+    expect(lost).toContain("solutions")
+    expect(lost).not.toContain("answers")
+  })
+
+  it("does not warn when an empty choice becomes multiple-select", () => {
+    const current = { type: "choice" as const, answers: ["", ""], solutions: [0] }
+    const patch = buildTypePatch(current, "multiple-select")
+    expect(getClearedNonEmptyFields(current, patch)).toEqual([])
   })
 
   it("warns when a moved hotspot would be removed", () => {
@@ -657,9 +680,12 @@ describe("save projection and fresh questions", () => {
     expect(Number.isInteger(patch.step)).toBe(true)
   })
 
-  it("marks a new drop-pin zone as image space", () => {
+  it("marks a new drop-pin zone as image space without saving the placeholder", () => {
     const patch = buildTypePatch({ type: "choice" }, "drop-pin")
+    const drawn = { x: 0.1, y: 0.1, w: 0.2, h: 0.2 }
     expect(patch.hotspotSpace).toBe("image")
+    expect(patch.hotspots).toBeUndefined()
+    expect(zonesAfterDraw(patch.hotspots ?? [], drawn)).toEqual([drawn])
   })
 
   it("strips fields the target type cannot save and keeps wortarten solutions", () => {

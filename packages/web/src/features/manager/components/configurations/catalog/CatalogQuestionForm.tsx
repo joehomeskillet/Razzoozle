@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import LabelChip from "@razzoozle/web/components/labels/LabelChip"
@@ -8,12 +9,19 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEditor"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useLabelManager } from "@razzoozle/web/features/manager/components/configurations/labels/useLabelManager"
 import { useCallback } from "react"
 import { useTranslation } from "react-i18next"
 import type { CatalogQuestionFormProps } from "./types"
 import { parseTags } from "./utils"
+
+/** Same cleanup as the quiz save: drop hidden fields and blank answer lines. */
+export function catalogQuestionPayload<T extends { id?: string }>(question: T) {
+  const { id: _id, ...rest } = question
+  return dropEmptyAnswers(projectQuestionForSave(rest))
+}
 
 export const CatalogQuestionForm = ({
   mode,
@@ -49,7 +57,7 @@ export const CatalogQuestionForm = ({
   }
 
   const handleSave = () => {
-    const { id: _id, ...question } = currentQuestion
+    const question = catalogQuestionPayload(currentQuestion)
     const tags = parseTags(tagsValue)
     const payloadTags = tags.length > 0 ? tags : undefined
 

@@ -22,12 +22,22 @@ const COOLDOWN_MAX = 15
 const TIME_MIN = 5
 const TIME_MAX = 120
 
-/** Empty stays empty. Anything other than a whole number is rejected. */
+/** Answer protocol is i32. Values outside this range truncate or fail to deserialise. */
+const SLIDER_I32_MIN = -2147483648
+const SLIDER_I32_MAX = 2147483647
+
+export function sliderFitsProtocol(value: number): boolean {
+  return Number.isFinite(value) && value >= SLIDER_I32_MIN && value <= SLIDER_I32_MAX
+}
+
+/** Empty stays empty. Anything other than a whole number inside i32 is rejected. */
 export function parseSliderInteger(raw: string): number | undefined | "reject" {
   const trimmed = raw.trim()
   if (trimmed === "") return undefined
   if (!/^-?\d+$/.test(trimmed)) return "reject"
-  return Number(trimmed)
+  const value = Number(trimmed)
+  if (!sliderFitsProtocol(value)) return "reject"
+  return value
 }
 
 /** Slider step must be a positive whole number. The live game scores integers. */
@@ -178,6 +188,10 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
     const value = currentQuestion[field]
     return typeof value === "number" && !Number.isInteger(value)
   })
+  const sliderOutOfRange = (["min", "max", "correct", "step"] as const).some((field) => {
+    const value = currentQuestion[field]
+    return typeof value === "number" && !sliderFitsProtocol(value)
+  })
 
   return (
     <aside className="z-10 m-4 flex shrink-0 flex-col gap-6 self-start overflow-visible rounded-2xl bg-white p-4 shadow-sm xl:mt-6 xl:w-72 xl:overflow-auto console-scroll">
@@ -285,6 +299,9 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
                   defaultValue: "Whole numbers only. The live game cannot score decimals.",
                 })}
               </p>
+            )}
+            {sliderOutOfRange && (
+              <p className="text-xs text-ink-muted">{t("errors:quizz.sliderBounds")}</p>
             )}
           </div>
         )}

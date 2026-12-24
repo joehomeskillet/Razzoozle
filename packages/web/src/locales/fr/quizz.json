@@ -230,7 +230,9 @@
     "zoneLabel": "Zone {{index}}, x {{x}}, y {{y}}, largeur {{w}}, hauteur {{h}}",
     "moved": "Zone {{index}} déplacée, x {{x}}, y {{y}}",
     "resized": "Zone {{index}} redimensionnée, largeur {{w}}, hauteur {{h}}",
-    "zoneCount": "{{count}} zones"
+    "zoneCount": "{{count}} zones",
+    "useImageSpace": "Passer aux coordonnées de l'image",
+    "keyboardHint": "Les flèches gardent un brouillon. Entrée l'applique, Échap l'annule."
   },
   "typeCategory": {
     "basic": "Choix",

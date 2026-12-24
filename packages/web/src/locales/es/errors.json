@@ -116,6 +116,7 @@
     "dropPinMinHotspots": "Se requiere al menos una zona",
     "dropPinHotspotBounds": "La zona está fuera de la imagen",
     "sliderInteger": "El control deslizante solo admite números enteros",
+    "sliderBounds": "El control deslizante solo admite valores entre -2147483648 y 2147483647",
     "microLessonEmpty": "Una microlección necesita al menos una línea de texto",
     "matheCorrect": "Introduce una respuesta correcta válida",
     "matheTolerance": "La tolerancia debe ser 0 o mayor",

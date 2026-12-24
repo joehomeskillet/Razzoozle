@@ -230,7 +230,9 @@
     "zoneLabel": "Zone {{index}}, x {{x}}, y {{y}}, width {{w}}, height {{h}}",
     "moved": "Zone {{index}} moved, x {{x}}, y {{y}}",
     "resized": "Zone {{index}} resized, width {{w}}, height {{h}}",
-    "zoneCount": "{{count}} zones"
+    "zoneCount": "{{count}} zones",
+    "useImageSpace": "Switch to image coordinates",
+    "keyboardHint": "Arrow keys keep a draft. Enter applies it, Escape discards it."
   },
   "typeCategory": {
     "basic": "Choice",

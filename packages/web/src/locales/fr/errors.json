@@ -116,6 +116,7 @@
     "dropPinMinHotspots": "Au moins une zone requise",
     "dropPinHotspotBounds": "La zone dépasse l'image",
     "sliderInteger": "Le curseur n'accepte que des nombres entiers",
+    "sliderBounds": "Le curseur n'accepte que les valeurs de -2147483648 à 2147483647",
     "microLessonEmpty": "Une micro-leçon doit contenir au moins une ligne de texte",
     "matheCorrect": "Indique une réponse correcte valide",
     "matheTolerance": "La tolérance doit être supérieure ou égale à 0",

@@ -121,6 +121,7 @@
     "dropPinMinHotspots": "Mindestens eine Zone",
     "dropPinHotspotBounds": "Zone liegt außerhalb des Bildes",
     "sliderInteger": "Schieberegler nur mit ganzen Zahlen",
+    "sliderBounds": "Schieberegler nur im Bereich von -2147483648 bis 2147483647",
     "microLessonEmpty": "Eine Mikro-Lektion braucht mindestens eine Textzeile",
     "matheCorrect": "Die Mathematikfrage braucht eine gültige Lösung",
     "matheTolerance": "Die Toleranz muss 0 oder grösser sein",

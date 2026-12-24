@@ -1,26 +1,32 @@
+import NumberInput from "@razzoozle/web/components/NumberInput"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import {
+  frameZoneToImage,
   pinBoxToFrame,
   pinPointFromClient,
   useObjectContainBox,
+  type ContentRect,
   type PinSpace,
 } from "@razzoozle/web/features/game/components/answers/imageContain"
 import { Minus, Plus } from "lucide-react"
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 import { useTranslation } from "react-i18next"
 import {
+  DISPLAY_ZONE,
   clampZone,
   hitTestZone,
   moveZone,
-  nudgeZone,
+  nextCoordinateText,
+  pinKeyAction,
+  reducePinKey,
+  resizeHandlePx,
   resizeZone,
   zoneFromPoints,
+  zonesAfterAdd,
   zonesAfterDraw,
   type Hotspot,
   type ResizeHandle,
 } from "./dropPinGeometry"
-
-const defaultZone = (): Hotspot => ({ x: 0.25, y: 0.25, w: 0.25, h: 0.25 })
 
 const HANDLES: ResizeHandle[] = ["nw", "ne", "sw", "se", "n", "s", "e", "w"]
 
@@ -47,6 +53,51 @@ type Drag =
 
 const fmt = (value: number) => value.toFixed(2)
 
+/**
+ * Map stored frame zones onto the picture. Zones that only cover the
+ * letterbox are dropped. The caller sets hotspotSpace to "image".
+ */
+export function imageSpacePatch(
+  zones: Hotspot[],
+  content: ContentRect,
+  frame: { width: number; height: number },
+): { hotspotSpace: "image"; hotspots: Hotspot[] } {
+  const hotspots: Hotspot[] = []
+  for (const zone of zones) {
+    const next = frameZoneToImage(zone, content, frame)
+    if (next) hotspots.push(next)
+  }
+  return { hotspotSpace: "image", hotspots }
+}
+
+export function DropPinHandleMarkers({
+  index,
+  width,
+  height,
+  onHandlePointerDown,
+}: {
+  index: number
+  width: number
+  height: number
+  onHandlePointerDown: (event: PointerEvent<HTMLDivElement>, handle: ResizeHandle) => void
+}) {
+  const size = resizeHandlePx(width, height)
+  return (
+    <>
+      {HANDLES.map((handle) => (
+        <div
+          key={handle}
+          data-testid={`drop-pin-zone-${index}-resize-${handle}`}
+          data-hit-size={size}
+          className={`absolute z-10 rounded-full border-2 border-primary bg-surface-2 ${handleClass[handle]}`}
+          style={{ width: size, height: size }}
+          onPointerDown={(event) => onHandlePointerDown(event, handle)}
+        />
+      ))}
+    </>
+  )
+}
+
 function LiveReadout({ drag, zones }: { drag: Drag; zones: Hotspot[] }) {
   const zone = drag.mode === "draw" ? zones.at(-1) : zones[drag.index]
   if (!zone) return null
@@ -69,14 +120,23 @@ const QuestionEditorDropPin = () => {
   const { content, frame, ready, measure } = useObjectContainBox(frameRef, mediaUrl ?? "")
   const space: PinSpace = currentQuestion.hotspotSpace === "image" ? "image" : "frame"
   const persisted = currentQuestion.hotspots ?? []
-  const stored: Hotspot[] = persisted.length ? persisted : [defaultZone()]
   const [live, setLive] = useState<Hotspot[] | null>(null)
+  const [keyDraft, setKeyDraft] = useState<Hotspot[] | null>(null)
+  const keyDraftRef = useRef<Hotspot[] | null>(null)
+  const [rawFields, setRawFields] = useState<Record<string, string>>({})
   const [drag, setDrag] = useState<Drag | null>(null)
   const [selected, setSelected] = useState(0)
   const [announce, setAnnounce] = useState("")
-  const zones = live ?? stored
+  const zones = live ?? keyDraft ?? (persisted.length > 0 ? persisted : [DISPLAY_ZONE])
 
-  const persist = (next: Hotspot[]) => {
+  const setDraft = (draft: Hotspot[] | null) => {
+    keyDraftRef.current = draft
+    setKeyDraft(draft)
+  }
+
+  const persist = (next: Hotspot[], keepRaw = false) => {
+    setDraft(null)
+    if (!keepRaw) setRawFields({})
     updateQuestion(currentIndex, { hotspots: next })
   }
 
@@ -94,7 +154,8 @@ const QuestionEditorDropPin = () => {
     )
   }
 
-  const placeDrawn = (drawn: Hotspot): Hotspot[] => zonesAfterDraw(persisted, drawn)
+  const placeDrawn = (drawn: Hotspot): Hotspot[] =>
+    zonesAfterDraw(keyDraftRef.current ?? persisted, drawn)
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag) return
@@ -121,7 +182,7 @@ const QuestionEditorDropPin = () => {
       drag.mode === "move"
         ? moveZone(drag.origin, dx, dy)
         : resizeZone(drag.origin, drag.handle as ResizeHandle, dx, dy)
-    const copy = stored.slice()
+    const copy = zones.slice()
     copy[drag.index] = next
     setLive(copy)
     setAnnounce(
@@ -162,29 +223,53 @@ const QuestionEditorDropPin = () => {
     setDrag({ mode: handle === "move" ? "move" : "resize", index, handle, origin, start: point })
   }
 
-  const onKeyDown = (index: number, zone: Hotspot) => (event: KeyboardEvent) => {
-    const next = nudgeZone(zone, event.key, event.shiftKey, event.altKey)
-    if (!next) return
+  const onKeyDown = (index: number) => (event: KeyboardEvent) => {
+    const action = pinKeyAction(event.key)
+    if (action === "ignore") return
     event.preventDefault()
-    const copy = stored.slice()
-    copy[index] = next
-    persist(copy)
+    const next = reducePinKey(
+      { saved: persisted, draft: keyDraftRef.current },
+      index,
+      event.key,
+      event.shiftKey,
+      event.altKey,
+    )
+    if (action === "commit") {
+      if (next.saved !== persisted) persist(next.saved)
+      else setDraft(null)
+      return
+    }
+    setDraft(next.draft)
+    const zone = next.draft?.[index]
+    if (!zone) return
     setAnnounce(
       t("dropPin.moved", {
         index: index + 1,
-        x: fmt(next.x),
-        y: fmt(next.y),
+        x: fmt(zone.x),
+        y: fmt(zone.y),
         defaultValue: "x {{x}} y {{y}}",
       }),
     )
   }
 
+  const switchToImageSpace = () => {
+    const patch = imageSpacePatch(persisted, content, frame)
+    setDraft(null)
+    setRawFields({})
+    updateQuestion(currentIndex, patch)
+  }
+
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-xl bg-white p-4 shadow-sm">
+    <div className="z-10 flex flex-col gap-4 rounded-xl bg-surface-3 p-4 shadow-sm">
       <p className="text-sm text-ink-medium">
         {t("dropPin.editorHint", {
           defaultValue:
             "Draw a zone on the image. Move and resize it with the pointer, touch, or arrow keys.",
+        })}
+      </p>
+      <p className="text-xs text-ink-medium">
+        {t("dropPin.keyboardHint", {
+          defaultValue: "Arrow keys keep a draft. Enter applies it, Escape discards it.",
         })}
       </p>
       <div className="sr-only" aria-live="polite">
@@ -260,64 +345,77 @@ const QuestionEditorDropPin = () => {
                     height: box.height,
                   }}
                   onFocus={() => setSelected(index)}
-                  onKeyDown={onKeyDown(index, zone)}
+                  onKeyDown={onKeyDown(index)}
                 >
                   <div
                     data-testid={`drop-pin-zone-${index}-move`}
                     className="absolute inset-0"
                     onPointerDown={(event) => startDrag(event, index, "move")}
                   />
-                  {HANDLES.map((handle) => (
-                    <div
-                      key={handle}
-                      data-testid={`drop-pin-zone-${index}-resize-${handle}`}
-                      className={`absolute z-10 size-6 rounded-full border-2 border-primary bg-surface-2 ${handleClass[handle]}`}
-                      onPointerDown={(event) => startDrag(event, index, handle)}
-                    />
-                  ))}
+                  <DropPinHandleMarkers
+                    index={index}
+                    width={box.width}
+                    height={box.height}
+                    onHandlePointerDown={(event, handle) => startDrag(event, index, handle)}
+                  />
                 </div>
               )
             })}
-          {drag && (
-            <LiveReadout drag={drag} zones={zones} />
-          )}
+          {drag && <LiveReadout drag={drag} zones={zones} />}
         </div>
       ) : (
         <p className="text-sm text-state-wrong">
           {t("errors:quizz.dropPinMediaRequired", { defaultValue: "Image required" })}
         </p>
       )}
+      {space !== "image" && ready && (
+        <button
+          type="button"
+          data-testid="drop-pin-use-image-space"
+          onClick={switchToImageSpace}
+          className="inline-flex min-h-11 items-center justify-center rounded-md border border-line px-3 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        >
+          {t("dropPin.useImageSpace", { defaultValue: "Switch to image coordinates" })}
+        </button>
+      )}
       {zones.map((zone, index) => (
         <div key={index} className="grid grid-cols-2 gap-2 rounded-lg border border-line p-3 sm:grid-cols-5">
-          {(["x", "y", "w", "h"] as const).map((key) => (
-            <label key={key} className="flex flex-col gap-1 text-xs font-medium text-ink-medium">
-              {key}
-              <input
-                type="number"
-                min={0}
-                max={1}
-                step={0.01}
-                value={zone[key]}
-                onChange={(event) => {
-                  if (event.target.value === "") return
-                  const value = Number(event.target.value)
-                  if (!Number.isFinite(value)) return
-                  const copy = zones.slice()
-                  const current = copy[index]
-                  if (!current) return
-                  copy[index] = clampZone({ ...current, [key]: value })
-                  persist(copy)
-                }}
-                className="min-h-11 rounded border border-line px-2 text-sm text-ink"
-                data-testid={`drop-pin-input-${key}-${index}`}
-              />
-            </label>
-          ))}
+          {(["x", "y", "w", "h"] as const).map((key) => {
+            const fieldId = `${index}-${key}`
+            const raw = rawFields[fieldId]
+            return (
+              <label key={key} className="flex flex-col gap-1 text-xs font-medium text-ink-medium">
+                {key}
+                <NumberInput
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={raw ?? zone[key]}
+                  onChange={(event) => {
+                    const parsed = nextCoordinateText(event.target.value)
+                    setRawFields((prev) => ({ ...prev, [fieldId]: parsed.text }))
+                    if (parsed.value == null) return
+                    const base = (keyDraftRef.current ?? persisted).slice()
+                    const source = base.length > 0 ? base : [{ ...DISPLAY_ZONE }]
+                    const current = source[index]
+                    if (!current) return
+                    const copy = source.slice()
+                    copy[index] = clampZone({ ...current, [key]: parsed.value })
+                    persist(copy, true)
+                  }}
+                  data-testid={`drop-pin-input-${key}-${index}`}
+                />
+              </label>
+            )
+          })}
           <button
             type="button"
-            onClick={() => persist(zones.filter((_, item) => item !== index))}
+            onClick={() => {
+              const base = keyDraftRef.current ?? (persisted.length > 0 ? persisted : zones)
+              persist(base.filter((_, item) => item !== index))
+            }}
             disabled={zones.length <= 1}
-            className="inline-flex min-h-11 items-center justify-center rounded border border-line disabled:opacity-40"
+            className="inline-flex min-h-11 items-center justify-center rounded border border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-40"
             aria-label={t("dropPin.removeZone", { defaultValue: "Remove zone" })}
           >
             <Minus className="h-4 w-4" />
@@ -326,8 +424,8 @@ const QuestionEditorDropPin = () => {
       ))}
       <button
         type="button"
-        onClick={() => persist([...zones, defaultZone()])}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-dashed border-line text-sm font-medium text-ink"
+        onClick={() => persist(zonesAfterAdd(keyDraftRef.current ?? persisted))}
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-dashed border-line text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         data-testid="droppin-add-zone"
       >
         <Plus className="h-4 w-4" />
