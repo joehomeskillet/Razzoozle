@@ -333,8 +333,39 @@ mod r5a_socket {
         }
         assert!(replies
             .iter()
+            .any(|(event, payload)| event == manager::ERROR_MESSAGE
+                && payload == "errors:manager.gameConfigAdminRequired"));
+        assert!(!replies
+            .iter()
             .any(|(event, _)| event == manager::UNAUTHORIZED));
         assert_eq!(after, before);
+        server.abort();
+        delete_teacher(&pool, teacher).await;
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn r5a_stale_result_lookup_and_delete_report_not_found() {
+        use razzoozle_protocol::constants::results;
+
+        let pool = pool().await;
+        let teacher = create_teacher(&pool).await;
+        let token = db::users::mint_session(&pool, teacher, 1).await.unwrap();
+        let (client, socket, ctx, server) = connect(Some(pool.clone()), Some(token)).await;
+        crate::socket::results::register(&socket, ctx);
+        let missing_id = format!("r5a-{}", Uuid::new_v4());
+
+        for event in [results::GET, results::DELETE] {
+            client.emit(event, json!(missing_id)).await;
+            let replies = client.poll_events().await;
+            assert!(replies.iter().any(|(event, payload)| {
+                event == manager::ERROR_MESSAGE && payload == "errors:results.notFound"
+            }));
+            assert!(!replies
+                .iter()
+                .any(|(event, _)| event == manager::UNAUTHORIZED));
+        }
+
         server.abort();
         delete_teacher(&pool, teacher).await;
     }

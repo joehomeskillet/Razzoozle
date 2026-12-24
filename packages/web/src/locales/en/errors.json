@@ -52,6 +52,7 @@
   },
   "manager": {
     "failedToReadConfig": "Failed to read game config",
+    "gameConfigAdminRequired": "Only admins can change the global game settings.",
     "invalidPassword": "Invalid password",
     "passwordNotConfigured": "Manager password is not configured",
     "simModeDisabled": "Simulation mode is not enabled on the server",
