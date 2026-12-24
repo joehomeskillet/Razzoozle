@@ -120,7 +120,7 @@ export function SlotDropdownBoard({
               className="flex items-center justify-between gap-2 sm:gap-3"
             >
               {labels?.[i] != null && (
-                <span className="min-w-[5.5rem] shrink-0 text-sm font-semibold text-[color:var(--game-fg)]">
+                <span className="min-w-[5.5rem] max-w-[45%] shrink-0 break-words text-sm font-semibold text-[color:var(--game-fg)]">
                   {labels[i]}
                 </span>
               )}
@@ -140,7 +140,7 @@ export function SlotDropdownBoard({
 
       <div
         data-testid="answer-actions"
-        className="sticky bottom-0 z-10 -mx-4 flex justify-center bg-color-field-cream px-4 pt-2 pb-1"
+        className="sticky bottom-0 z-10 -mx-4 flex justify-center bg-field-cream px-4 pt-2 pb-1"
       >
         <button
           type="button"

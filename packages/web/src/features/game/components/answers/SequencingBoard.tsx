@@ -126,7 +126,7 @@ export function SequencingBoard({
       {/* Submit button */}
       <div
         data-testid="answer-actions"
-        className="sticky bottom-0 z-10 -mx-4 bg-color-field-cream px-4 pt-2 pb-1"
+        className="sticky bottom-0 z-10 -mx-4 bg-field-cream px-4 pt-2 pb-1"
       >
         <button
           type="button"

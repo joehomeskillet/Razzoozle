@@ -267,7 +267,7 @@ const AvatarPicker = ({ onDone }: Props) => {
       {onDone && (
         <div
           data-testid="answer-actions"
-          className="sticky bottom-0 z-10 flex w-full justify-center bg-color-field-cream py-2"
+          className="sticky bottom-0 z-10 flex w-full justify-center bg-[var(--surface)] py-2"
         >
           <Button
             variant="primary"

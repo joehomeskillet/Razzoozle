@@ -98,7 +98,7 @@ describe("SequencingBoard Component (Issue #466 / SDD #466)", () => {
     expect(match).toBeTruthy()
     expect(match![0]).toContain("sticky")
     expect(match![0]).toContain("bottom-0")
-    expect(match![0]).toContain("bg-color-field-cream")
+    expect(match![0]).toContain("bg-field-cream")
     expect(html).toContain('data-testid="sequencing-submit"')
   })
 

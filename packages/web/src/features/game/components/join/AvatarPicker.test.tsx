@@ -147,7 +147,7 @@ describe("AvatarPicker (AG-03)", () => {
     expect(match).toBeTruthy()
     expect(match![0]).toContain("sticky")
     expect(match![0]).toContain("bottom-0")
-    expect(match![0]).toContain("bg-color-field-cream")
+    expect(match![0]).toContain("bg-[var(--surface)]")
     expect(html).toContain(deGame.avatar.done)
   })
 
