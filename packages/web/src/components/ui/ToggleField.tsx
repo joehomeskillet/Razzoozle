@@ -26,7 +26,7 @@ export interface ToggleFieldProps {
     text: string
     tone: "success" | "error" | "pending"
   }
-  /** Reason shown in tooltip/aria when disabled. */
+  /** Reason shown below the row (and as tooltip) while disabled. */
   disabledReason?: string
   /** Row container ID for aria-describedby chaining. */
   id?: string
@@ -71,7 +71,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
     const statusId = statusMessage ? `${baseId}-status` : undefined
     const activeReason = disabled ? disabledReason : undefined
     const reasonId = activeReason ? `${baseId}-reason` : undefined
-    const describedBy = clsx(descId, statusId, reasonId)
+    const describedBy = clsx(descId, reasonId, statusId)
 
     const isInteractionDisabled = disabled || pending
     const cursorClass = pending ? "cursor-wait" : disabled ? "cursor-not-allowed" : "cursor-pointer"
@@ -133,11 +133,6 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
               )}
             />
           </button>
-          {activeReason && (
-            <span id={reasonId} className="sr-only">
-              {activeReason}
-            </span>
-          )}
         </div>
 
         {/* Row 2: Description with hidden spacer in col 1 + description in col 2 */}
@@ -151,7 +146,18 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
           </>
         )}
 
-        {/* Row 3: Status with hidden spacer in col 1 + status in col 2 */}
+        {/* Row 3: Disabled reason, visible because touch devices have no tooltip */}
+        {activeReason && (
+          <>
+            <div aria-hidden className="hidden sm:block" />
+            <SettingRowDescription
+              description={activeReason}
+              descId={reasonId}
+            />
+          </>
+        )}
+
+        {/* Row 4: Status with hidden spacer in col 1 + status in col 2 */}
         {statusMessage && (
           <>
             <div aria-hidden className="hidden sm:block" />

@@ -1,7 +1,7 @@
 // Unit tests for Manager Row System API contract (console row components).
 //
 // Tests verify:
-// 1. rowStyles.ts: 15 constants exist and contain specified class strings.
+// 1. rowStyles.ts: 16 constants exist and contain specified class strings.
 // 2. ListRow.tsx: Interface properties match spec §3.2 (Contract frozen).
 // 3. SelectableRow.tsx: role="radio", aria-checked, semantics.
 // 4. Badge.tsx: TONES mapping, assignTriggerClass structure; rendered markup (R8).
@@ -28,6 +28,7 @@ import {
   rowFocusState,
   rowBodyFocusState,
   rowTitleClass,
+  rowTitleSlotClass,
   rowMetaClass,
   rowLeadingClass,
   rowActionGroupClass,
@@ -36,6 +37,7 @@ import {
   rowActionDestructiveHover,
 } from "@razzoozle/web/features/manager/components/console"
 
+import { ListRow, SelectableRow } from "@razzoozle/web/features/manager/components/console"
 import type { SelectableRowProps } from "@razzoozle/web/features/manager/components/console/SelectableRow"
 
 import type { BadgeTone } from "@razzoozle/web/components/manager/Badge"
@@ -45,7 +47,7 @@ import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 
 import { Check as CheckIcon } from "lucide-react"
 
-describe("rowStyles Contract — 15 constants (SDD §3.1, R13)", () => {
+describe("rowStyles Contract — 16 constants (SDD §3.1, R13)", () => {
   it("rowShellBase contains radius, outline, and transition", () => {
     expect(rowShellBase).toContain("rounded-[var(--radius-theme)]")
     expect(rowShellBase).toContain("outline-2")
@@ -257,6 +259,41 @@ describe("SelectableRow — Radio selection (SDD §3.2, R12)", () => {
       selected: false,
     }
     expect(props.leading).toBeDefined()
+  })
+})
+
+describe("Rows below sm — readable title, stable height (design.md D13)", () => {
+  const action = { key: "edit", icon: CheckIcon, label: "Edit", onClick: () => {} }
+  const classesBefore = (markup: string, text: string) =>
+    [...markup.slice(0, markup.indexOf(text)).matchAll(/class="([^"]*)"/g)].map((m) =>
+      m[1].split(" "),
+    )
+
+  it("reserves two title lines in both rows, whatever the title length", () => {
+    expect(rowTitleSlotClass.split(" ")).toContain("max-sm:min-h-10")
+    for (const markup of [
+      renderToStaticMarkup(<ListRow title="Kurz" meta="1 Frage" />),
+      renderToStaticMarkup(<SelectableRow title="Kurz" meta="1 Frage" />),
+    ]) {
+      expect(markup).toContain(
+        `<span class="${rowTitleSlotClass}"><span class="${rowTitleClass}">Kurz</span></span>`,
+      )
+    }
+  })
+
+  it("keeps a minimum body width and lets the actions wrap", () => {
+    const plain = classesBefore(
+      renderToStaticMarkup(<ListRow title="Quiz" actions={[action]} />),
+      "Quiz",
+    )
+    expect(plain.some((c) => c.includes("max-sm:flex-wrap"))).toBe(true)
+    expect(plain.some((c) => c.includes("max-sm:min-w-36"))).toBe(true)
+
+    const clickable = classesBefore(
+      renderToStaticMarkup(<ListRow title="Quiz" onClick={() => {}} actions={[action]} />),
+      "Quiz",
+    )
+    expect(clickable.some((c) => c.includes("max-sm:min-w-40"))).toBe(true)
   })
 })
 

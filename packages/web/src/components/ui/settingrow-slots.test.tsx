@@ -4,7 +4,7 @@
 // 1. Backward compatibility: all components render without new props.
 // 2. restartBadge: Badge renders with design-system tokens.
 // 3. statusMessage: role="status", aria-live="polite", aria-describedby, tone-based colors.
-// 4. disabledReason: title attribute on disabled row.
+// 4. disabledReason: title attribute and visible text on disabled row.
 // 5. ActionFooter dirty: accessible unsaved-changes indicator (no global opacity).
 // 6. Grid layout: sm:grid-cols-[15rem_minmax(0,1fr)] on both LabelRow and ToggleField.
 // 7. Description/status spacers: aria-hidden spacer in grid col 1; description/status in col 2.
@@ -570,13 +570,16 @@ describe("ToggleField — accessible name and touch target", () => {
     expect(attr(button, "aria-describedby")).toBe("dark-desc")
   })
 
-  it("describes the switch with the disabled reason only while disabled", async () => {
+  it("shows the disabled reason and describes the switch with it only while disabled", async () => {
     const reason = { disabledReason: "Admin access required" }
     const locked = await renderToggleField({ ...base, ...reason, disabled: true })
     const reasonId = attr(tagOf(locked, "button"), "aria-describedby")
 
     expect(reasonId).toBeTruthy()
-    expect(locked).toContain(`<span id="${reasonId}" class="sr-only">Admin access required</span>`)
+    // Visible text: touch devices have neither a tooltip nor hover.
+    const reasonTag = locked.match(new RegExp(`<p id="${reasonId}"[^>]*>(?=Admin access required</p>)`))?.[0]
+    expect(reasonTag).toBeTruthy()
+    expect(attr(reasonTag ?? "", "class")).not.toContain("sr-only")
     expect(await renderToggleField({ ...base, ...reason })).not.toContain("Admin access required")
   })
 
