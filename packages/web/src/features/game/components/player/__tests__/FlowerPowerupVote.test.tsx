@@ -16,6 +16,7 @@ import {
   VOTE_CLOSE_DELAY_MS,
   type PowerupOfferView,
 } from "../flower-battle.types"
+import { VOTE_ACK_GRACE_MS } from "../hooks/useVoteAck"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -243,6 +244,20 @@ describe("FlowerPowerupVoteCards (Player Client, WP-FLB-16)", () => {
     expect(errorTag).toContain('role="alert"')
     expect(errorTag).not.toContain("sr-only")
     expect(html).toContain("Fehler</p>")
+  })
+})
+
+describe("FlowerPowerupVoteCards — answer after the deadline", () => {
+  it("tells a late and a missing answer apart from an expired vote", () => {
+    const options = parsePowerupOptions("fertilizer,sunbeam,umbrella_shield")
+    const awaiting = renderCards(options, { pending: true, awaiting: true })
+    expect(awaiting).toContain("powerupVote.status.awaiting")
+    expect(awaiting).toContain("animate-spin")
+
+    const unconfirmed = renderCards(options, { unconfirmed: true })
+    expect(unconfirmed).toContain("powerupVote.status.unconfirmed")
+    expect(unconfirmed).not.toContain("animate-spin")
+    expect(awaiting + unconfirmed).not.toContain("powerupVote.status.expired")
   })
 })
 
@@ -507,6 +522,65 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
       id: "offer-2",
     })
     expect(mounted.cards()).toMatchObject({ expired: false, cardsDisabled: false })
+    mounted.unmount()
+  })
+
+  // Submits just before the deadline and lets it pass without an answer.
+  const submitAtTheLastMoment = () => {
+    vi.useFakeTimers()
+    const mounted = mountVote()
+    act(() => mounted.cards().onSelect("sunbeam"))
+    act(() => void vi.advanceTimersByTime(POWERUP_VOTE_WINDOW_MS - 500))
+    act(() => mounted.cards().onSubmit())
+    act(() => void vi.advanceTimersByTime(500))
+    return mounted
+  }
+
+  it("confirms a timely vote whose answer arrives after the deadline", () => {
+    const mounted = submitAtTheLastMoment()
+    act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS + 500))
+    expect(mounted.cards()).toMatchObject({ awaiting: true, expired: false })
+
+    answerVote({ accepted: true })
+    expect(mounted.cards()).toMatchObject({
+      locked: true,
+      awaiting: false,
+      expired: false,
+    })
+    mounted.unmount()
+  })
+
+  it("stops waiting for a missing answer and closes without calling it expired", () => {
+    const mounted = submitAtTheLastMoment()
+
+    act(() => void vi.advanceTimersByTime(VOTE_ACK_GRACE_MS))
+    expect(mounted.cards()).toMatchObject({
+      unconfirmed: true,
+      cardsDisabled: true,
+      locked: false,
+      expired: false,
+    })
+
+    act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))
+    expect(mounted.isOpen()).toBe(false)
+    mounted.unmount()
+  })
+
+  it("keeps the full window on an unsynced phone whose clock runs 15 s ahead", () => {
+    vi.useFakeTimers()
+    const mounted = mountVote()
+    const offer = {
+      ...futureOffer("fertilizer,sunbeam,umbrella_shield"),
+      id: "offer-2",
+      expiresAt: Date.now() + POWERUP_VOTE_WINDOW_MS,
+    }
+    vi.setSystemTime(Date.now() + 15_000)
+    mounted.render(offer)
+
+    expect(mounted.cards()).toMatchObject({
+      expired: false,
+      cooldownSec: POWERUP_VOTE_WINDOW_MS / 1000,
+    })
     mounted.unmount()
   })
 

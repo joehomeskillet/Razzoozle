@@ -449,6 +449,8 @@
         "submitted": "Stimme abgegeben",
         "rejected": "Stimme nicht angenommen — bitte versuche es nochmals",
         "expired": "Zeit abgelaufen",
+        "awaiting": "Warte auf Bestätigung…",
+        "unconfirmed": "Keine Bestätigung erhalten",
         "error": "Verbindungsfehler — bitte lade die Seite neu"
       },
       "options": {
@@ -484,6 +486,8 @@
         "submitted": "Ziel bestätigt",
         "rejected": "Ziel nicht angenommen — bitte versuche es nochmals",
         "expired": "Zeit abgelaufen",
+        "awaiting": "Warte auf Bestätigung…",
+        "unconfirmed": "Keine Bestätigung erhalten",
         "error": "Verbindungsfehler — bitte lade die Seite neu"
       },
       "shieldBadge": "Geschützt",

@@ -449,6 +449,8 @@
         "submitted": "投票已提交",
         "rejected": "投票未被接受，请重试",
         "expired": "时间到",
+        "awaiting": "等待确认…",
+        "unconfirmed": "未收到确认",
         "error": "连接错误，请重新加载页面"
       },
       "options": {
@@ -484,6 +486,8 @@
         "submitted": "目标已确认",
         "rejected": "目标未被接受，请重试",
         "expired": "时间到",
+        "awaiting": "等待确认…",
+        "unconfirmed": "未收到确认",
         "error": "连接错误，请重新加载页面"
       },
       "shieldBadge": "已保护",

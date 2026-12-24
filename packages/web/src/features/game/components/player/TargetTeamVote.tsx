@@ -22,6 +22,10 @@ export interface TargetTeamChipsProps {
   locked?: boolean
   /** Time ran out without a submitted vote. */
   expired?: boolean
+  /** Time ran out while the server's answer to the vote is still missing. */
+  awaiting?: boolean
+  /** The server never answered the vote — it may or may not count. */
+  unconfirmed?: boolean
   statusMessage: string
   /** Visible error next to the submit button. */
   errorMessage?: string
@@ -61,6 +65,8 @@ export function TargetTeamChips({
   pending = false,
   locked = false,
   expired = false,
+  awaiting = false,
+  unconfirmed = false,
   statusMessage,
   errorMessage = "",
   cooldownSec,
@@ -69,14 +75,18 @@ export function TargetTeamChips({
   onSubmit,
 }: TargetTeamChipsProps) {
   const { t } = useTranslation()
-  const chipsDisabled = pending || locked || expired
+  const chipsDisabled = pending || locked || expired || unconfirmed
   const outcome = locked
     ? t("game:flowerBattle.targetVote.status.submitted")
-    : expired
-      ? t("game:flowerBattle.targetVote.status.expired")
-      : pending
-        ? t("game:flowerBattle.targetVote.status.sending")
-        : null
+    : unconfirmed
+      ? t("game:flowerBattle.targetVote.status.unconfirmed")
+      : expired
+        ? t("game:flowerBattle.targetVote.status.expired")
+        : awaiting
+          ? t("game:flowerBattle.targetVote.status.awaiting")
+          : pending
+            ? t("game:flowerBattle.targetVote.status.sending")
+            : null
 
   return (
     <>
@@ -178,7 +188,7 @@ export function TargetTeamChips({
         disabled={!selectedTeam || chipsDisabled}
         onClick={onSubmit}
       >
-        {pending && !expired && (
+        {pending && (
           <LoaderCircle
             className="size-4 animate-spin motion-reduce:animate-none"
             aria-hidden="true"
@@ -211,6 +221,8 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
     pending,
     locked,
     expired,
+    awaiting,
+    unconfirmed,
     statusMessage,
     errorMessage,
     cooldownSec,
@@ -248,6 +260,8 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
             pending={pending}
             locked={locked}
             expired={expired}
+            awaiting={awaiting}
+            unconfirmed={unconfirmed}
             statusMessage={statusMessage}
             errorMessage={errorMessage}
             cooldownSec={cooldownSec}

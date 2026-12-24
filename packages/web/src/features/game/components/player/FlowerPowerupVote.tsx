@@ -39,6 +39,10 @@ export interface FlowerPowerupVoteCardsProps {
   locked: boolean
   /** Time ran out without a submitted vote. */
   expired?: boolean
+  /** Time ran out while the server's answer to the vote is still missing. */
+  awaiting?: boolean
+  /** The server never answered the vote — it may or may not count. */
+  unconfirmed?: boolean
   statusMessage: string
   /** Visible error next to the submit button. */
   errorMessage?: string
@@ -80,6 +84,8 @@ export function FlowerPowerupVoteCards({
   pending = false,
   locked,
   expired = false,
+  awaiting = false,
+  unconfirmed = false,
   statusMessage,
   errorMessage = "",
   cooldownSec,
@@ -90,11 +96,15 @@ export function FlowerPowerupVoteCards({
   const { t } = useTranslation()
   const outcome = locked
     ? t("game:flowerBattle.powerupVote.status.submitted")
-    : expired
-      ? t("game:flowerBattle.powerupVote.status.expired")
-      : pending
-        ? t("game:flowerBattle.powerupVote.status.sending")
-        : null
+    : unconfirmed
+      ? t("game:flowerBattle.powerupVote.status.unconfirmed")
+      : expired
+        ? t("game:flowerBattle.powerupVote.status.expired")
+        : awaiting
+          ? t("game:flowerBattle.powerupVote.status.awaiting")
+          : pending
+            ? t("game:flowerBattle.powerupVote.status.sending")
+            : null
 
   return (
     <>
@@ -192,7 +202,7 @@ export function FlowerPowerupVoteCards({
         data-testid="flb-powerup-submit"
         onClick={onSubmit}
       >
-        {pending && !expired && (
+        {pending && (
           <LoaderCircle
             className="size-4 animate-spin motion-reduce:animate-none"
             aria-hidden="true"
@@ -249,11 +259,14 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
       : 0,
   )
   const [totalSec, setTotalSec] = useState(cooldownSec)
+  const timeUp = !!offer && expiredOfferId === offer.id
   const {
     pending,
+    awaiting,
+    unconfirmed,
     accepted: locked,
     begin,
-  } = useVoteAck(offer?.id, (reason) => {
+  } = useVoteAck(offer?.id, timeUp, (reason) => {
     if (reason === VOTE_CLOSED_REASON) {
       setExpiredOfferId(offer?.id ?? null)
       return
@@ -266,8 +279,8 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
   const isFlowerBattle = mode === "flowerBattle"
   const hasOffer = !!offer && options.length === 3
   const isOpen = isFlowerBattle && hasOffer && closedOfferId !== offer.id
-  const expired = !!offer && !locked && expiredOfferId === offer.id
-  const isOver = locked || expired
+  const expired = timeUp && !locked && !pending && !unconfirmed
+  const isOver = locked || expired || unconfirmed
   const cardsDisabled = pending || isOver
 
   // New offer opened: reset the vote UI and re-anchor the countdown ring.
@@ -311,7 +324,7 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- offer's own id+expiresAt are the only fields read; the full object churns every render.
   }, [offer?.id, offer?.expiresAt])
 
-  // Confirmed or expired: show the outcome briefly, then uncover the game.
+  // Confirmed, unconfirmed or expired: show the outcome briefly, then uncover the game.
   useEffect(() => {
     if (!offer || !isOver) return
 
@@ -415,6 +428,8 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
             pending={pending}
             locked={locked}
             expired={expired}
+            awaiting={awaiting}
+            unconfirmed={unconfirmed}
             statusMessage={statusMessage}
             errorMessage={errorMessage}
             cooldownSec={cooldownSec}

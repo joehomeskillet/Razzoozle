@@ -17,6 +17,7 @@ import {
   useTargetTeamVote,
   type UseTargetTeamVoteResult,
 } from "../hooks/useTargetTeamVote"
+import { VOTE_ACK_GRACE_MS } from "../hooks/useVoteAck"
 import {
   TARGET_VOTE_WINDOW_MS,
   VOTE_CLOSE_DELAY_MS,
@@ -195,6 +196,17 @@ describe("TargetTeamChips (Player Client, WP-FLB-17)", () => {
     const confirmed = renderChips([team("red")], { locked: true })
     expect(confirmed).not.toContain("animate-spin")
     expect(confirmed).toContain("targetVote.status.submitted")
+  })
+
+  it("tells a late and a missing answer apart from an expired vote", () => {
+    const awaiting = renderChips([team("red")], { pending: true, awaiting: true })
+    expect(awaiting).toContain("targetVote.status.awaiting")
+    expect(awaiting).toContain("animate-spin")
+
+    const unconfirmed = renderChips([team("red")], { unconfirmed: true })
+    expect(unconfirmed).toContain("targetVote.status.unconfirmed")
+    expect(unconfirmed).not.toContain("animate-spin")
+    expect(awaiting + unconfirmed).not.toContain("targetVote.status.expired")
   })
 
   it("renders the error visibly, outside the sr-only status region", () => {
@@ -549,6 +561,73 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
 
     act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))
     expect(mounted.hook().isOpen).toBe(false)
+    mounted.unmount()
+  })
+
+  // Submits just before the deadline and lets it pass without an answer.
+  const submitAtTheLastMoment = () => {
+    vi.useFakeTimers()
+    const mounted = mountHook()
+    act(() => mounted.hook().selectTeam("red"))
+    act(() => void vi.advanceTimersByTime(TARGET_VOTE_WINDOW_MS - 500))
+    act(() => mounted.hook().submit())
+    act(() => void vi.advanceTimersByTime(500))
+    return mounted
+  }
+
+  it("confirms a timely vote whose answer arrives after the deadline", () => {
+    const mounted = submitAtTheLastMoment()
+    expect(mounted.hook()).toMatchObject({ awaiting: true, expired: false })
+
+    act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS + 500))
+    expect(mounted.hook()).toMatchObject({ isOpen: true, awaiting: true })
+
+    answerVote({ accepted: true })
+    expect(mounted.hook()).toMatchObject({
+      isOpen: true,
+      locked: true,
+      awaiting: false,
+      expired: false,
+    })
+    mounted.unmount()
+  })
+
+  it("stops waiting for a missing answer and closes without calling it expired", () => {
+    const mounted = submitAtTheLastMoment()
+
+    act(() => void vi.advanceTimersByTime(VOTE_ACK_GRACE_MS))
+    expect(mounted.hook()).toMatchObject({
+      isOpen: true,
+      unconfirmed: true,
+      pending: false,
+      locked: false,
+      expired: false,
+    })
+
+    act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))
+    expect(mounted.hook().isOpen).toBe(false)
+    mounted.unmount()
+  })
+
+  it("expires a vote the server denies after the deadline", () => {
+    const mounted = submitAtTheLastMoment()
+
+    answerVote({ accepted: false, reason: "vote_closed" })
+    expect(mounted.hook()).toMatchObject({ expired: true, awaiting: false })
+    mounted.unmount()
+  })
+
+  it("keeps the full window on an unsynced phone whose clock runs 15 s ahead", () => {
+    vi.useFakeTimers()
+    const serverDeadline = Date.now() + TARGET_VOTE_WINDOW_MS
+    vi.setSystemTime(Date.now() + 15_000)
+    const mounted = mountHook(activeSelection(undefined, serverDeadline))
+
+    expect(mounted.hook()).toMatchObject({
+      isOpen: true,
+      expired: false,
+      cooldownSec: TARGET_VOTE_WINDOW_MS / 1000,
+    })
     mounted.unmount()
   })
 

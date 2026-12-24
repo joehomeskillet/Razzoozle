@@ -449,6 +449,8 @@
         "submitted": "Voto enviado",
         "rejected": "Voto no aceptado: inténtalo de nuevo",
         "expired": "Se acabó el tiempo",
+        "awaiting": "Esperando confirmación…",
+        "unconfirmed": "No se recibió confirmación",
         "error": "Error de conexión: vuelve a cargar la página"
       },
       "options": {
@@ -484,6 +486,8 @@
         "submitted": "Objetivo confirmado",
         "rejected": "Objetivo no aceptado: inténtalo de nuevo",
         "expired": "Se acabó el tiempo",
+        "awaiting": "Esperando confirmación…",
+        "unconfirmed": "No se recibió confirmación",
         "error": "Error de conexión: vuelve a cargar la página"
       },
       "shieldBadge": "Protegido",

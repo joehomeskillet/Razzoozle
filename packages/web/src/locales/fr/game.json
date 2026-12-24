@@ -449,6 +449,8 @@
         "submitted": "Vote envoyé",
         "rejected": "Vote refusé — réessaie",
         "expired": "Temps écoulé",
+        "awaiting": "En attente de confirmation…",
+        "unconfirmed": "Aucune confirmation reçue",
         "error": "Erreur de connexion — recharge la page"
       },
       "options": {
@@ -484,6 +486,8 @@
         "submitted": "Cible confirmée",
         "rejected": "Cible refusée — réessaie",
         "expired": "Temps écoulé",
+        "awaiting": "En attente de confirmation…",
+        "unconfirmed": "Aucune confirmation reçue",
         "error": "Erreur de connexion — recharge la page"
       },
       "shieldBadge": "Protégée",

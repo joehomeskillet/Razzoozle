@@ -449,6 +449,8 @@
         "submitted": "Vote submitted",
         "rejected": "Vote not accepted — please try again",
         "expired": "Time's up",
+        "awaiting": "Waiting for confirmation…",
+        "unconfirmed": "No confirmation received",
         "error": "Connection error — please reload the page"
       },
       "options": {
@@ -484,6 +486,8 @@
         "submitted": "Target confirmed",
         "rejected": "Target not accepted — please try again",
         "expired": "Time's up",
+        "awaiting": "Waiting for confirmation…",
+        "unconfirmed": "No confirmation received",
         "error": "Connection error — please reload the page"
       },
       "shieldBadge": "Protected",

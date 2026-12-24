@@ -43,6 +43,10 @@ export interface UseTargetTeamVoteResult {
   locked: boolean
   /** Time ran out without a submitted vote. */
   expired: boolean
+  /** Time ran out while the server's answer to the vote is still missing. */
+  awaiting: boolean
+  /** The server never answered the vote — it may or may not count. */
+  unconfirmed: boolean
   cooldownSec: number
   totalSec: number
   statusMessage: string
@@ -94,19 +98,22 @@ export function useTargetTeamVote({
   const [errorMessage, setErrorMessage] = useState("")
   const [cooldownSec, setCooldownSec] = useState(TARGET_VOTE_WINDOW_SEC)
 
+  const timeUp = !!selection && expiredOfferId === selection.offerId
   const {
     pending,
+    awaiting,
+    unconfirmed,
     accepted: locked,
     begin,
-  } = useVoteAck(selection?.offerId, (reason) => {
+  } = useVoteAck(selection?.offerId, timeUp, (reason) => {
     if (reason === VOTE_CLOSED_REASON) {
       setExpiredOfferId(selection?.offerId ?? null)
       return
     }
     setErrorMessage(t("game:flowerBattle.targetVote.status.rejected"))
   })
-  const expired = !!selection && !locked && expiredOfferId === selection.offerId
-  const isOver = locked || expired
+  const expired = timeUp && !locked && !pending && !unconfirmed
+  const isOver = locked || expired || unconfirmed
   const chipsDisabled = pending || isOver
 
   // New selection opened: reset the vote UI.
@@ -142,7 +149,7 @@ export function useTargetTeamVote({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- only offerId is read; the full object churns every render.
   }, [selection?.offerId, deadlineMs])
 
-  // Confirmed or expired: show the outcome briefly, then uncover the game.
+  // Confirmed, unconfirmed or expired: show the outcome briefly, then uncover the game.
   useEffect(() => {
     if (!selection || !isOver) return
 
@@ -237,6 +244,8 @@ export function useTargetTeamVote({
     pending,
     locked,
     expired,
+    awaiting,
+    unconfirmed,
     cooldownSec,
     totalSec: TARGET_VOTE_WINDOW_SEC,
     statusMessage,

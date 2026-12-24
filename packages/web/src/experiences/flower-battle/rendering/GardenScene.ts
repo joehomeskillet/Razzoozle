@@ -246,7 +246,10 @@ function derivePlantSeed(
 }
 
 export interface GardenSceneTeamSnapshot {
+  /** Stable team identity (server team_id) — never shown when `displayName` is set. */
   name: string
+  /** Translated name for the ranking and the event banner. */
+  displayName?: string
   growthStage: number
   /**
    * Active power-up effect kinds for this team this tick (server wire
@@ -1202,7 +1205,8 @@ export function createGardenScene(
         // WP-11: also push a text moment onto the scene event-banner queue.
         const prevPower = powerupActive[i] ?? emptyPowerupActive()
         const nextEffects = team?.effects ?? []
-        const teamLabel = team?.name ?? teamNames[i] ?? ""
+        const teamId = teamNames[i] ?? ""
+        const teamLabel = team?.displayName ?? teamId
         // R20 / #1346: banner identity dot uses the named team's plot tint,
         // never PowerupEffectController kind colors (ink/sun/cloud).
         const teamBannerTint = teamTints[i] ?? teamTints[0] ?? palette.plantPetal
@@ -1212,7 +1216,7 @@ export function createGardenScene(
             const floorY = kind === "acid_rain" ? anchor.y + potFootOffset() : undefined
             powerupEffects[i]?.spawn(kind, anchor.x, anchor.y, floorY)
             eventBanner.push({
-              id: `${teamLabel}-${kind}`,
+              id: `${teamId}-${kind}`,
               priority: 10,
               teamName: teamLabel,
               powerupName: POWERUP_BANNER_LABELS[kind],
@@ -1234,7 +1238,7 @@ export function createGardenScene(
                 const floorY = kind === "acid_rain" ? anchor.y + potFootOffset() : undefined
                 powerupEffects[i].spawn(kind, anchor.x, anchor.y, floorY)
                 eventBanner.push({
-                  id: `${teamLabel}-${kind}`,
+                  id: `${teamId}-${kind}`,
                   priority: 10,
                   teamName: teamLabel,
                   powerupName: POWERUP_BANNER_LABELS[kind],
