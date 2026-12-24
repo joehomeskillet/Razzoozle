@@ -130,15 +130,17 @@ interface Deck {
   currentIndex: number
 }
 
+// Always yields a usable array index: fractions are cut like slice() does and
+// NaN becomes 0.
 const clamp = (value: number, max: number): number =>
-  Math.min(Math.max(0, value), max)
+  Math.min(Math.max(0, Math.trunc(value) || 0), max)
 
 type QuizzEditorProviderProps = PropsWithChildren<{
   initialData?: QuizzWithId & { updatedAt?: string }
   isManager?: boolean
 }>
 
-export const QuizzEditorProvider = ({
+const QuizzEditorState = ({
   children,
   initialData,
   isManager = true,
@@ -389,6 +391,15 @@ export const QuizzEditorProvider = ({
     </QuizzEditorContext.Provider>
   )
 }
+
+/**
+ * Holds the draft of one quiz. Loading a quiz with another id starts over with
+ * its data; the same id delivered again keeps the draft. An id adopted through
+ * markSaved() is not part of the key, so the first save keeps the draft too.
+ */
+export const QuizzEditorProvider = (props: QuizzEditorProviderProps) => (
+  <QuizzEditorState key={props.initialData?.id} {...props} />
+)
 
 export const useQuizzEditor = () => {
   const ctx = useContext(QuizzEditorContext)
