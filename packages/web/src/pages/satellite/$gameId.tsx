@@ -2,6 +2,7 @@ import {
   DISPLAY_HEARTBEAT_INTERVAL_MS,
   EVENTS,
 } from "@razzoozle/common/constants"
+import { STATUS } from "@razzoozle/common/types/game/status"
 import Loader from "@razzoozle/web/components/Loader"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
@@ -65,18 +66,26 @@ export function SatelliteManagerPage() {
 
   const joinByPin = () => {
     if (pin) {
-      socket.emit(EVENTS.DISPLAY.PIN_JOIN, { pin })
+      socket.emit(EVENTS.DISPLAY.PIN_JOIN, { pin, gameId: gameIdParam })
     }
   }
 
   // Already connected on mount: `connect` will not fire again.
   useEffect(() => {
     if (pin && socket.connected) {
-      socket.emit(EVENTS.DISPLAY.PIN_JOIN, { pin })
+      socket.emit(EVENTS.DISPLAY.PIN_JOIN, { pin, gameId: gameIdParam })
     }
-  }, [pin, socket])
+  }, [pin, socket, gameIdParam])
 
   useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, ({ gameId }) => {
+    // The PIN of an old link may belong to another game by now. Load /display
+    // afresh: a new socket is the only way out of that game's rooms.
+    if (pin && gameId !== gameIdParam) {
+      window.location.replace("/display")
+
+      return
+    }
+
     setPairedGameId(gameId)
   })
 
@@ -109,11 +118,23 @@ export function SatelliteManagerPage() {
   // A PIN-paired display must not send MANAGER.RECONNECT, hence no gameId. The
   // token kiosk needs it on SPA mount too, where `connect` never re-fires
   // (WP 959): the server then joins display:{gameId} and resends the envelope.
-  const { status, CurrentComponent, experienceTransition } =
-    useManagerGameSession(pin ? undefined : gameIdParam, {
-      onConnect: joinByPin,
-      reconnectIfConnected: true,
-    })
+  const session = useManagerGameSession(pin ? undefined : gameIdParam, {
+    onConnect: joinByPin,
+    reconnectIfConnected: true,
+  })
+
+  // The server sends the game state before PAIR_SUCCESS names the game, so a
+  // PIN screen shows nothing until the game is known to be the expected one.
+  const isConfirmed = !pin || pairedGameId !== null
+  const status = isConfirmed ? session.status : null
+  const experienceTransition = isConfirmed ? session.experienceTransition : null
+  const { CurrentComponent } = session
+
+  // The lobby WAIT screen is made for players (avatar and team picker).
+  const isLobby =
+    status?.name === STATUS.WAIT &&
+    (status.data as { text?: string } | undefined)?.text ===
+      "game:waitingForPlayers"
 
   // Render the manager presentation chrome (background + question counter +
   // rejoin QR) with `controls={false}`, so GameWrapper suppresses every manager
@@ -135,7 +156,7 @@ export function SatelliteManagerPage() {
     >
       {experienceTransition ? (
         <ExperienceDisplay data={experienceTransition} />
-      ) : status?.data ? (
+      ) : status?.data && !isLobby ? (
         CurrentComponent && <CurrentComponent data={status.data as never} />
       ) : (
         <div

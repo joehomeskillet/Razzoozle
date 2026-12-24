@@ -20,8 +20,8 @@ import { useTranslation } from "react-i18next"
 // types it here and the server (which already holds the manager password +
 // gameId) binds that on-screen kiosk to the live game.
 const DisplayControl = () => {
-  const { gameId, inviteCode, password } = useManagerStore()
-  const { socket } = useSocket()
+  const { gameId, inviteCode, password, setInviteCode } = useManagerStore()
+  const { socket, isConnected } = useSocket()
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [code, setCode] = useState("")
@@ -46,6 +46,22 @@ const DisplayControl = () => {
     wasOpenRef.current = open
   }, [open])
 
+  // The PIN lives in memory only and the host's reconnect does not return it, so
+  // after a reload it comes from the list of running games.
+  useEffect(() => {
+    if (gameId && isConnected) {
+      socket.emit(EVENTS.MANAGER.LIST_GAMES)
+    }
+  }, [gameId, isConnected, socket])
+
+  useEvent(EVENTS.MANAGER.GAMES_DATA, (games) => {
+    const current = games.find((game) => game.gameId === gameId)
+
+    if (current) {
+      setInviteCode(current.inviteCode)
+    }
+  })
+
   const pair = () => {
     if (!gameId || code.trim().length === 0) {
       return
@@ -61,8 +77,7 @@ const DisplayControl = () => {
   }
 
   // Opens the big screen as a tab on this device. It pairs itself with the game
-  // PIN; without a known PIN (host reloaded mid-game) it shows a code to type
-  // here. `noopener` matters: otherwise the browser copies this tab's
+  // PIN; while the PIN is still unknown it shows a code to type here. `noopener` matters: otherwise the browser copies this tab's
   // sessionStorage, including the manager token, into the new tab.
   const openHere = () => {
     const url =

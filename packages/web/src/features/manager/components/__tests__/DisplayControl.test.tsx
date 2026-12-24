@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const h = vi.hoisted(() => ({
   handlers: new Map<string, (data: unknown) => void>(),
   buttons: new Map<string, () => void>(),
+  socket: { emit: vi.fn() },
 }))
 
 vi.mock("react-i18next", () => ({
@@ -22,7 +23,7 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }))
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ socket: { emit: vi.fn() } }),
+  useSocket: () => ({ socket: h.socket, isConnected: true }),
   useEvent: (event: string, callback: (data: unknown) => void) => {
     h.handlers.set(event, callback)
   },
@@ -111,6 +112,30 @@ describe("DisplayControl", () => {
 
     expect(open).toHaveBeenCalledExactlyOnceWith(
       "/display",
+      "_blank",
+      "noopener",
+    )
+  })
+
+  it("restores the PIN after a host reload, so the screen still pairs itself", async () => {
+    await flushAct(() =>
+      useManagerStore.setState({ gameId: null, inviteCode: null }),
+    )
+    h.socket.emit.mockClear()
+    // The authorized reconnect names the game, but not its PIN.
+    await flushAct(() => useManagerStore.setState({ gameId: "game-a" }))
+    expect(h.socket.emit.mock.calls).toEqual([[EVENTS.MANAGER.LIST_GAMES]])
+
+    await flushAct(() =>
+      h.handlers.get(EVENTS.MANAGER.GAMES_DATA)?.([
+        { gameId: "game-b", inviteCode: "999999" },
+        { gameId: "game-a", inviteCode: "654321" },
+      ]),
+    )
+    await press("manager:satellite.openHere")
+
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      "/satellite/game-a#pin=654321",
       "_blank",
       "noopener",
     )

@@ -71,10 +71,14 @@ const resolveSatelliteAuth = (): SatelliteAuth => {
       window.history.replaceState({}, "", stripped)
     }
 
-    // Fallback to environment variable (production kiosk token).
+    // Fallback to environment variable (production kiosk token). A `#pin=` link
+    // pairs as a plain display; the kiosk token would let it steer the game.
+    const hasPin = new URLSearchParams(window.location.hash.slice(1)).has("pin")
     const token =
       urlToken ??
-      (import.meta.env.VITE_SATELLITE_TOKEN as string | undefined) ??
+      (hasPin
+        ? undefined
+        : (import.meta.env.VITE_SATELLITE_TOKEN as string | undefined)) ??
       ""
 
     // Treat an empty token as "no token" so we never send an empty header.

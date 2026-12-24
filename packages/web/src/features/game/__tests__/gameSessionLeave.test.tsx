@@ -31,6 +31,7 @@ const h = vi.hoisted(() => {
     handlers,
     socket: { connected: true, emit: vi.fn() },
     navigate: vi.fn(),
+    replaceLocation: vi.fn(),
     toastError: vi.fn(),
     blockerOptions: null as unknown,
     blocker: { status: "idle" } as {
@@ -88,7 +89,15 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
   ...(await original<object>()),
   GAME_STATE_COMPONENTS: { WAIT: () => null, FINISHED: () => null },
-  GAME_STATE_COMPONENTS_MANAGER: { SHOW_ROOM: () => null, FINISHED: () => null },
+  GAME_STATE_COMPONENTS_MANAGER: {
+    SHOW_ROOM: () => null,
+    // Keyed: the DOM shim does not see in-place text updates.
+    SHOW_QUESTION: ({ data }: { data: { question: string } }) => (
+      <p key={data.question}>{data.question}</p>
+    ),
+    WAIT: () => "player-lobby",
+    FINISHED: () => null,
+  },
 }))
 
 vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
@@ -259,7 +268,7 @@ beforeEach(() => {
   vi.stubGlobal("window", {
     document: doc,
     sessionStorage,
-    location: { hash: "" },
+    location: { hash: "", replace: h.replaceLocation },
     addEventListener: () => {},
     removeEventListener: () => {},
     HTMLIFrameElement: function HTMLIFrameElement() {},
@@ -274,7 +283,12 @@ beforeEach(() => {
   h.playerDialog = null
   h.hostDialog = null
   usePlayerStore.getState().reset()
-  useManagerStore.setState({ status: null, gameId: null, config: null })
+  useManagerStore.setState({
+    status: null,
+    gameId: null,
+    config: null,
+    experienceTransition: null,
+  })
   container = doc.createElement("div")
   root = createRoot(container as unknown as HTMLElement)
 })
@@ -502,10 +516,50 @@ describe("satellite route", () => {
     openWithPin()
 
     expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toEqual([
-      [EVENTS.DISPLAY.PIN_JOIN, { pin: "123456" }],
+      [EVENTS.DISPLAY.PIN_JOIN, { pin: "123456", gameId: "game-a" }],
     ])
     expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([])
     expect(allText(container)).toContain("display:waitingForGame")
+  })
+
+  // Order as sent by the server: state first, then PAIR_SUCCESS.
+  const joinSnapshot = (gameId: string, name: string, data: object) => {
+    receive(EVENTS.GAME.STATUS, { name, data })
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId })
+  }
+
+  it("shows the running game from the join snapshot, also after a reconnect", () => {
+    openWithPin()
+    joinSnapshot("game-a", STATUS.SHOW_QUESTION, { question: "Q1" })
+    expect(allText(container)).toContain("Q1")
+
+    receive("connect")
+    joinSnapshot("game-a", STATUS.SHOW_QUESTION, { question: "Q2" })
+    expect(allText(container)).toContain("Q2")
+    expect(allText(container)).not.toContain("Q1")
+  })
+
+  it("waits in the lobby instead of showing the player's lobby controls", () => {
+    openWithPin()
+    joinSnapshot("game-a", STATUS.WAIT, { text: "game:waitingForPlayers" })
+
+    expect(allText(container)).toContain("display:waitingForGame")
+    expect(allText(container)).not.toContain("player-lobby")
+  })
+
+  it("never shows another game that got the PIN of an old link", () => {
+    openWithPin()
+    receive(EVENTS.GAME.STATUS, {
+      name: STATUS.SHOW_QUESTION,
+      data: { question: "foreign" },
+    })
+    expect(allText(container)).not.toContain("foreign")
+
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-b" })
+    expect(allText(container)).not.toContain("foreign")
+    expect(sent(EVENTS.DISPLAY.PING)).toEqual([])
+    // A page load, not a route change: the socket must leave the other game.
+    expect(h.replaceLocation).toHaveBeenCalledExactlyOnceWith("/display")
   })
 
   it("pairs again after every reconnect", () => {

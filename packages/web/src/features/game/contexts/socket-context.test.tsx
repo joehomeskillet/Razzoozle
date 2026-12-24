@@ -225,6 +225,7 @@ describe("socket handshake", () => {
   const url = {
     host: { pathname: "/party/manager/g1", search: "", hash: "" },
     satellite: { pathname: "/satellite/g1", search: "", hash: "#pin=123456" },
+    satelliteWithoutPin: { pathname: "/satellite/g1", search: "", hash: "" },
     kiosk: {
       pathname: "/satellite/g1",
       search: "?satellite=true&token=kiosk-token",
@@ -275,8 +276,9 @@ describe("socket handshake", () => {
     expect(payload).not.toHaveProperty("satelliteToken")
   })
 
-  it("never sends or requests a manager session on a satellite", async () => {
-    vi.stubEnv("VITE_SATELLITE_TOKEN", "")
+  // Also in a kiosk build: the kiosk token would let the PIN tab steer the game.
+  it.each(["", "env-token"])("sends no credential from a PIN tab (env token %j)", async (envToken) => {
+    vi.stubEnv("VITE_SATELLITE_TOKEN", envToken)
     const { payload, postMessage } = await boot(url.satellite)
 
     expect(Object.keys(payload)).toEqual(["clientId"])
@@ -297,7 +299,7 @@ describe("socket handshake", () => {
 
   it("keeps the build-time kiosk token", async () => {
     vi.stubEnv("VITE_SATELLITE_TOKEN", "env-token")
-    const { payload } = await boot(url.satellite)
+    const { payload } = await boot(url.satelliteWithoutPin)
 
     expect(payload).toMatchObject({ satelliteToken: "env-token" })
   })
