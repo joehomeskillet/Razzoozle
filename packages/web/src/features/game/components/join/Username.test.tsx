@@ -38,13 +38,22 @@ const socketHarness = vi.hoisted(() => {
 })
 
 vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: unknown) => ({ options }),
   useNavigate: () => () => undefined,
+  useSearch: () => ({}),
 }))
+
+const toastError = vi.hoisted(() => vi.fn())
+vi.mock("react-hot-toast", () => ({ default: { error: toastError } }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
   const React = await import("react")
   return {
-    useSocket: () => ({ socket: { emit: socketHarness.emit } }),
+    useSocket: () => ({
+      socket: { emit: socketHarness.emit },
+      isConnected: true,
+      connect: () => undefined,
+    }),
     useEvent: (event: string, callback: (message: string) => void) => {
       React.useEffect(
         () => socketHarness.listen(event, callback),
@@ -54,7 +63,10 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
   }
 })
 
+import { Route } from "@razzoozle/web/pages/(auth)/index"
 import Username from "./Username"
+
+const PlayerAuthPage = Route.options.component!
 
 type DomNode = {
   nodeType: number
@@ -334,6 +346,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   socketHarness.reset()
+  toastError.mockReset()
   usePlayerStore.getState().reset()
   usePlayerStore.getState().setGameId("game-1")
   const doc = createDocument()
@@ -453,5 +466,40 @@ describe("Username", () => {
     })
     expectFieldError(GENERAL)
     expect(errorNode()?.textContent).not.toBe(REQUIRED)
+  })
+})
+
+describe("PlayerAuthPage error messages", () => {
+  const fireError = (message: string) =>
+    act(() => {
+      socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, message)
+    })
+
+  it("shows an unstructured join error only as the general field message", () => {
+    usePlayerStore.getState().join("game-1", { klassen: false })
+    mount(<PlayerAuthPage />)
+    typeName("Mias")
+    submit()
+
+    fireError("plain server text")
+    expectFieldError(GENERAL)
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it("keeps the toast in the PIN step", () => {
+    mount(<PlayerAuthPage />)
+    fireError("errors:game.duplicateName")
+    expect(toastError.mock.calls).toEqual([[DUPLICATE]])
+  })
+
+  it("keeps the toast with the cause in class mode", () => {
+    usePlayerStore.getState().join("game-1", {
+      klassen: true,
+      roster: [{ studentId: 1, displayName: "Mia", alreadyJoined: false }],
+    })
+    mount(<PlayerAuthPage />)
+    fireError("errors:game.duplicateName")
+    expect(container?.textContent).toContain(gameDe.classJoin.error)
+    expect(toastError.mock.calls).toEqual([[DUPLICATE]])
   })
 })

@@ -15,6 +15,7 @@ import PlayerNameSelect from "./PlayerNameSelect"
 
 import { useNavigate } from "@tanstack/react-router"
 import { type KeyboardEvent, useEffect, useRef, useState } from "react"
+import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 const USERNAME_MIN_LENGTH = 4
@@ -191,6 +192,8 @@ const Username = () => {
           defaultValue: "Name oder PIN stimmen nicht — versuch es nochmal",
         })
       )
+      // The general text above hides the cause, so the toast still names it.
+      toast.error(t(message))
     } else {
       setErrorKey(serverErrorKey(message))
       inputRef.current?.focus()
