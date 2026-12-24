@@ -76,12 +76,12 @@ export async function ensureExperienceModesEnabled(host: Page) {
   })
 }
 
-/** Pick the E2E All Types quiz row on the play tab. */
-export async function selectQuizRow(host: Page) {
+/** Pick a quiz row on the play tab (default: E2E All Types). */
+export async function selectQuizRow(host: Page, subject = QUIZ_SUBJECT) {
   await host.goto("/manager/config/play")
   const row = host
     .getByTestId(/^quizz-row-/)
-    .filter({ has: host.getByText(QUIZ_SUBJECT, { exact: true }) })
+    .filter({ has: host.getByText(subject, { exact: true }) })
     .first()
   await expect(row).toBeVisible({ timeout: 30_000 })
   await row.click()

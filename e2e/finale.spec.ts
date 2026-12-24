@@ -8,8 +8,12 @@
 //
 // Status: Integration test against live twins (requires auth credentials + E2E_PW env)
 
+import { execFileSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
 import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
+import oneQuestionQuiz from "./fixtures/finale-one-question-quiz.json" with { type: "json" }
+import { setExperienceModDeepSea } from "./helpers/deep-sea"
 import {
   answerOneQuestion,
   advanceToLeaderboardAndNext,
@@ -17,11 +21,13 @@ import {
   hostClickStartGame,
   managerLogin,
   openOptionsPanel,
+  player1Answer,
   playerJoin,
   selectQuizRow,
   setExperienceModeFlowerBattle,
   setTeamModeAuto,
   startQuizAndReadPin,
+  waitForAnswerControl,
 } from "./helpers/flower-battle"
 
 const PLAYER1 = "FinP1"
@@ -251,6 +257,18 @@ test.describe("PlayerFinalResults — Finale-Ansicht (Integration gegen Live-Twi
       zh: "你的排名",
     }
 
+    // Idempotent: updates the quiz with this subject or creates it.
+    execFileSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("./scripts/upsert-quiz.mjs", import.meta.url)),
+        fileURLToPath(
+          new URL("./fixtures/finale-one-question-quiz.json", import.meta.url),
+        ),
+      ],
+      { env: { ...process.env, E2E_USER: process.env.E2E_USER ?? "e2e-runner" } },
+    )
+
     for (const locale of locales) {
       const hostCtx = await browser.newContext()
       // The app reads navigator.language (src/i18n.ts); it has no ?lang= param.
@@ -263,20 +281,29 @@ test.describe("PlayerFinalResults — Finale-Ansicht (Integration gegen Live-Twi
 
         await managerLogin(host)
         await ensureExperienceModesEnabled(host)
-        await selectQuizRow(host)
+        await selectQuizRow(host, oneQuestionQuiz.subject)
         await openOptionsPanel(host)
-        await setTeamModeAuto(host)
-        await setExperienceModeFlowerBattle(host)
+        // Deep sea needs no teams, so one player starts without a warning dialog.
+        await setExperienceModDeepSea(host)
         pin = await startQuizAndReadPin(host)
 
         await playerJoin(player, pin, `Player-${locale}`)
         await expect(player.locator("html")).toHaveAttribute("lang", locale)
         await hostClickStartGame(host)
 
-        const q0 = quizFixture.questions[0]
-        await answerOneQuestion(q0, player, player)
+        const [question] = oneQuestionQuiz.questions
+        await waitForAnswerControl(player, question.type)
+        await player1Answer(question, player)
 
-        await expect(host.getByTestId("podium")).toBeVisible({ timeout: 30_000 })
+        // Manual mode: the host advances from the reveal to the finale. next-btn
+        // is not rendered once the game is finished.
+        const hostFinale = host.getByTestId("finale-container")
+        await expect(async () => {
+          const next = host.getByTestId("next-btn")
+          if (await next.isVisible()) await next.click({ timeout: 2_000 })
+          await expect(hostFinale).toBeVisible({ timeout: 3_000 })
+        }).toPass({ timeout: 60_000 })
+
         const finale = player.getByTestId("finale-container")
         await expect(finale).toBeVisible({ timeout: 15_000 })
         await expect(

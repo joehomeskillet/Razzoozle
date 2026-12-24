@@ -1,0 +1,13 @@
+{
+  "subject": "E2E Finale One Question",
+  "questions": [
+    {
+      "type": "choice",
+      "question": "Which planet is known as the Red Planet?",
+      "answers": ["Venus", "Mars", "Jupiter", "Mercury"],
+      "solutions": [1],
+      "time": 20,
+      "cooldown": 5
+    }
+  ]
+}
