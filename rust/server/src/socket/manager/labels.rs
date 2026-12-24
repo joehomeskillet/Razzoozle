@@ -9,8 +9,15 @@
 use super::super::HandlerCtx;
 use crate::db;
 use razzoozle_protocol::constants;
-use serde_json::json;
+use serde_json::{json, Value};
 use socketioxide::extract::{Data, SocketRef};
+
+fn label_id(payload: &Value) -> Result<i64, &'static str> {
+    payload
+        .get("id")
+        .and_then(Value::as_i64)
+        .ok_or("errors:label.idRequired")
+}
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     register_list(socket, ctx.clone());
@@ -71,7 +78,7 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(n) if !n.is_empty() => n,
                     _ => {
                         socket
-                            .emit(constants::label::ERROR, &json!({"message": "name required"}))
+                            .emit(constants::label::ERROR, &json!({"message": "errors:label.nameRequired"}))
                             .ok();
                         return;
                     }
@@ -123,11 +130,11 @@ fn register_update(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                let label_id = match payload.get("id").and_then(|v| v.as_i64()) {
-                    Some(id) => id,
-                    _ => {
+                let label_id = match label_id(&payload) {
+                    Ok(id) => id,
+                    Err(message) => {
                         socket
-                            .emit(constants::label::ERROR, &json!({"message": "id required"}))
+                            .emit(constants::label::ERROR, &json!({"message": message}))
                             .ok();
                         return;
                     }
@@ -182,11 +189,11 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                let label_id = match payload.get("id").and_then(|v| v.as_i64()) {
-                    Some(id) => id,
-                    _ => {
+                let label_id = match label_id(&payload) {
+                    Ok(id) => id,
+                    Err(message) => {
                         socket
-                            .emit(constants::label::ERROR, &json!({"message": "id required"}))
+                            .emit(constants::label::ERROR, &json!({"message": message}))
                             .ok();
                         return;
                     }
@@ -244,7 +251,7 @@ fn register_assign(socket: &SocketRef, ctx: HandlerCtx) {
                     db::get_game_config(&ctx.db_pool).await;
                 if !klassen_enabled.unwrap_or(false) {
                     socket
-                        .emit(constants::label::ERROR, &json!({"message": "klassenEnabled_required"}))
+                        .emit(constants::label::ERROR, &json!({"message": "klassen_enabled_required"}))
                         .ok();
                     tracing::warn!("label:assign denied — klassenEnabled is false");
                     return;
@@ -256,7 +263,7 @@ fn register_assign(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                     _ => {
                         socket
-                            .emit(constants::label::ERROR, &json!({"message": "invalid entity_type"}))
+                            .emit(constants::label::ERROR, &json!({"message": "invalid_entity_type"}))
                             .ok();
                         return;
                     }
@@ -266,7 +273,7 @@ fn register_assign(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(id) => id,
                     _ => {
                         socket
-                            .emit(constants::label::ERROR, &json!({"message": "entityId required"}))
+                            .emit(constants::label::ERROR, &json!({"message": "entity_id_required"}))
                             .ok();
                         return;
                     }
@@ -311,7 +318,7 @@ fn register_assign(socket: &SocketRef, ctx: HandlerCtx) {
                         Ok(id) => id,
                         Err(_) => {
                             socket
-                                .emit(constants::label::ERROR, &json!({"message": "invalid entityId"}))
+                                .emit(constants::label::ERROR, &json!({"message": "errors:label.invalidEntityId"}))
                                 .ok();
                             tracing::warn!(
                                 "label:assign rejected — class entityId not i64: {}",
@@ -352,7 +359,7 @@ fn register_assign(socket: &SocketRef, ctx: HandlerCtx) {
                         Err(e) => {
                             tracing::warn!("label:assign failed: {}", e);
                             socket
-                                .emit(constants::label::ERROR, &json!({"message": "assign_failed"}))
+                                .emit(constants::label::ERROR, &json!({"message": "errors:label.assignFailed"}))
                                 .ok();
                         }
                     }
@@ -390,11 +397,24 @@ fn register_assign(socket: &SocketRef, ctx: HandlerCtx) {
                     Err(e) => {
                         tracing::warn!("label:assign failed: {}", e);
                         socket
-                            .emit(constants::label::ERROR, &json!({"message": "assign_failed"}))
+                            .emit(constants::label::ERROR, &json!({"message": "errors:label.assignFailed"}))
                             .ok();
                     }
                 }
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn label_id_returns_a_translation_key_for_invalid_ids() {
+        assert_eq!(label_id(&json!({"id": 42})), Ok(42));
+        for payload in [json!({}), json!({"id": "42"})] {
+            assert_eq!(label_id(&payload), Err("errors:label.idRequired"));
+        }
+    }
 }

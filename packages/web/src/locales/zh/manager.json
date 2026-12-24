@@ -24,7 +24,8 @@
       "revealAnswer": "显示答案",
       "subtractTime": "减去 10 秒",
       "addTime": "增加 10 秒"
-    }
+    },
+    "actionFooter": "页面操作"
   },
   "kickPlayer": {
     "aria": "将 {{name}} 移出游戏",
@@ -347,7 +348,9 @@
     "bulkSelected": "已选择 {{count}} 项",
     "bulkDelete": "删除",
     "bulkDeleteTitle": "删除题目",
-    "bulkDeleteConfirm": "已选择的 {{count}} 道题目将从题库中永久移除。"
+    "bulkDeleteConfirm": "已选择的 {{count}} 道题目将从题库中永久移除。",
+    "savedCount": "已将 {{count}} 道题目保存到题库",
+    "discardDescription": "你对这道题目的更改将会丢失。"
   },
   "ai": {
     "title": "AI 设置",
@@ -413,7 +416,8 @@
         "noQuestion": "（无题目）",
         "emptyAnswer": "（空）",
         "apply": "应用",
-        "discard": "放弃"
+        "discard": "放弃",
+        "typeChanged": "题型已更改。请放弃该建议并重新生成。"
       },
       "distractorsCountValue": "答案：{{count}}"
     },
@@ -480,6 +484,10 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "对比度",
+      "fail": "对比度过低"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "肥料声效（花卉战役）",
@@ -1013,6 +1021,11 @@
     "selectFiltered": "选择全部筛选后的学生",
     "printCredentials": "打印登录信息",
     "printDialogTitle": "打印登录信息",
+    "printSummaryTitle": "学生登录码",
+    "printName": "姓名",
+    "printStatus": "状态",
+    "printQrAria": "登录二维码：{{url}}",
+    "printQrError": "无法生成二维码。",
     "printScopeActiveOnly": "仅启用中的学生",
     "printScopeAll": "全部学生",
     "printScopeSelected": "当前所选",
@@ -1179,5 +1192,8 @@
     "custom": "自定义"
   },
   "showLeaderboard": "总排行榜",
-  "backToFinale": "返回"
+  "backToFinale": "返回",
+  "actionFooter": {
+    "options": "选项"
+  }
 }

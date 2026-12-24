@@ -39,10 +39,13 @@
       "rawLabel": "你的输入",
       "editPromptPlaceholder": "描述对图片的修改",
       "editButton": "用文本编辑图片",
-      "editing": "编辑中"
+      "editing": "编辑中",
+      "chooseTypeHint": "请选择图片、视频或音频以附加媒体。",
+      "targetGone": "该图片对应的题目已不存在，图片未应用。"
     },
     "mediaUrlPlaceholder": "输入网址…",
-    "placeholder": "开始输入你的题目…"
+    "placeholder": "开始输入你的题目…",
+    "duplicateQuestion": "复制题目"
   },
   "quizzSaved": "测验保存成功",
   "quizzUpdated": "测验更新成功",
@@ -289,5 +292,6 @@
       "tolerance": "容差",
       "decimals": "小数位数"
     }
-  }
+  },
+  "selectSlideLabel": "选择幻灯片 {{index}}"
 }

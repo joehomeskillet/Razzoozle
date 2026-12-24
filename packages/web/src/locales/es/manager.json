@@ -21,7 +21,8 @@
       "revealAnswer": "Mostrar respuesta",
       "subtractTime": "Restar 10 segundos",
       "addTime": "Añadir 10 segundos"
-    }
+    },
+    "actionFooter": "Acciones de la página"
   },
   "configurationsTitle": "Configuraciones",
   "kickPlayer": {
@@ -291,6 +292,10 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "Contraste",
+      "fail": "Contraste bajo"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "Sonido de Fertilizante (Batalla Floral)",
@@ -529,7 +534,9 @@
     "bulkSelected": "{{count}} seleccionados",
     "bulkDelete": "Eliminar",
     "bulkDeleteTitle": "Eliminar preguntas",
-    "bulkDeleteConfirm": "Se eliminarán permanentemente del catálogo {{count}} preguntas seleccionadas."
+    "bulkDeleteConfirm": "Se eliminarán permanentemente del catálogo {{count}} preguntas seleccionadas.",
+    "savedCount": "{{count}} preguntas guardadas en el catálogo",
+    "discardDescription": "Se perderán tus cambios en esta pregunta."
   },
   "ai": {
     "title": "Ajustes de IA",
@@ -595,7 +602,8 @@
         "noQuestion": "(Sin pregunta)",
         "emptyAnswer": "(vacío)",
         "apply": "Aplicar",
-        "discard": "Descartar"
+        "discard": "Descartar",
+        "typeChanged": "El tipo de pregunta ha cambiado. Descarta la propuesta y vuelve a generarla."
       },
       "distractorsCountValue": "Respuestas: {{count}}"
     },
@@ -1013,6 +1021,11 @@
     "selectFiltered": "Seleccionar todos los alumnos filtrados",
     "printCredentials": "Imprimir credenciales",
     "printDialogTitle": "Imprimir credenciales",
+    "printSummaryTitle": "Códigos de acceso de los alumnos",
+    "printName": "Nombre",
+    "printStatus": "Estado",
+    "printQrAria": "Código QR para iniciar sesión: {{url}}",
+    "printQrError": "No se pudo generar el código QR.",
     "printScopeActiveOnly": "Solo alumnos activos",
     "printScopeAll": "Todos los alumnos",
     "printScopeSelected": "Selección actual",
@@ -1179,5 +1192,8 @@
     "custom": "Personalizado"
   },
   "showLeaderboard": "Clasificación general",
-  "backToFinale": "Atrás"
+  "backToFinale": "Atrás",
+  "actionFooter": {
+    "options": "Opciones"
+  }
 }

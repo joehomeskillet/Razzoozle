@@ -39,10 +39,13 @@
       "rawLabel": "Deine Eingabe",
       "editPromptPlaceholder": "Beschreibe die Änderung am Bild",
       "editButton": "Bild per Text ändern",
-      "editing": "Wird bearbeitet"
+      "editing": "Wird bearbeitet",
+      "chooseTypeHint": "Wähle Bild, Video oder Audio, um das Medium anzuhängen.",
+      "targetGone": "Die Frage zu diesem Bild gibt es nicht mehr. Das Bild wurde nicht übernommen."
     },
     "mediaUrlPlaceholder": "URL eingeben...",
-    "placeholder": "Beginne deine Frage zu tippen..."
+    "placeholder": "Beginne deine Frage zu tippen...",
+    "duplicateQuestion": "Frage duplizieren"
   },
   "quizzSaved": "Quiz erfolgreich gespeichert",
   "quizzUpdated": "Quiz erfolgreich aktualisiert",
@@ -289,5 +292,6 @@
       "tolerance": "Toleranz",
       "decimals": "Dezimalstellen"
     }
-  }
+  },
+  "selectSlideLabel": "Folie {{index}} auswählen"
 }

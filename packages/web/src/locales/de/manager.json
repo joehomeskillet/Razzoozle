@@ -21,7 +21,8 @@
       "revealAnswer": "Lösung anzeigen",
       "subtractTime": "10 Sekunden abziehen",
       "addTime": "10 Sekunden hinzufügen"
-    }
+    },
+    "actionFooter": "Seitenaktionen"
   },
   "configurationsTitle": "Konfigurationen",
   "kickPlayer": {
@@ -347,7 +348,9 @@
     "bulkSelected": "{{count}} ausgewählt",
     "bulkDelete": "Löschen",
     "bulkDeleteTitle": "Fragen löschen",
-    "bulkDeleteConfirm": "{{count}} ausgewählte Fragen werden dauerhaft aus dem Katalog entfernt."
+    "bulkDeleteConfirm": "{{count}} ausgewählte Fragen werden dauerhaft aus dem Katalog entfernt.",
+    "savedCount": "{{count}} Fragen im Katalog gespeichert",
+    "discardDescription": "Deine Änderungen an dieser Frage gehen verloren."
   },
   "ai": {
     "title": "KI-Einstellungen",
@@ -413,7 +416,8 @@
         "noQuestion": "(Keine Fragestellung)",
         "emptyAnswer": "(leer)",
         "apply": "Übernehmen",
-        "discard": "Verwerfen"
+        "discard": "Verwerfen",
+        "typeChanged": "Der Fragetyp wurde inzwischen geändert. Verwirf den Vorschlag und erzeuge ihn neu."
       },
       "distractorsCountValue": "Antworten: {{count}}"
     },
@@ -480,6 +484,10 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "Kontrast",
+      "fail": "Kontrast schwach"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "Dünger-Sound (Blüten-Battle)",
@@ -1013,6 +1021,11 @@
     "selectFiltered": "Alle gefilterten Schüler auswählen",
     "printCredentials": "Zugangsdaten drucken",
     "printDialogTitle": "Zugangsdaten drucken",
+    "printSummaryTitle": "Zugangscodes der Schüler",
+    "printName": "Name",
+    "printStatus": "Status",
+    "printQrAria": "QR-Code zur Anmeldung: {{url}}",
+    "printQrError": "Der QR-Code konnte nicht erstellt werden.",
     "printScopeActiveOnly": "Nur aktive Schüler",
     "printScopeAll": "Alle Schüler",
     "printScopeSelected": "Aktuell ausgewählte",
@@ -1179,5 +1192,8 @@
     "custom": "Benutzerdefiniert"
   },
   "showLeaderboard": "Gesamtrangliste",
-  "backToFinale": "Zurück"
+  "backToFinale": "Zurück",
+  "actionFooter": {
+    "options": "Optionen"
+  }
 }

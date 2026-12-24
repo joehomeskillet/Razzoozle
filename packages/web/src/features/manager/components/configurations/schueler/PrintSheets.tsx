@@ -1,38 +1,29 @@
 import { useEffect, useRef } from "react"
 import QRCode from "qr-code-styling"
-
-interface SchuelerStudent {
-  id: number
-  displayName: string
-  classes: Array<{ id: number; name: string }>
-}
-
-interface PinView {
-  studentId: number
-  pin: string
-  labels: string[]
-  symbols?: string[]
-}
+import { useTranslation } from "react-i18next"
+import { splitGraphemes } from "@razzoozle/web/utils/splitGraphemes"
+import type { PinView, SchuelerStudent } from "./useSchuelerManager"
 
 interface PrintSheetsProps {
-  students: SchuelerStudent[]
-  pins: Map<number, PinView>
+  students: Pick<SchuelerStudent, "id" | "displayName">[]
+  pins: ReadonlyMap<number, Pick<PinView, "pin" | "symbols">>
+  className: string
   loginUrl: string
 }
 
-const PrintSheets = ({ students, pins, loginUrl }: PrintSheetsProps) => {
-  const containerRef = useRef<HTMLDivElement>(null)
+const PrintSheets = ({ students, pins, className, loginUrl }: PrintSheetsProps) => {
+  const { t } = useTranslation()
 
   return (
-    <div ref={containerRef} className="print-only" style={{ display: "none" }}>
+    <div className="print-only" style={{ display: "none" }}>
       {students.map((student) => {
         const pinView = pins.get(student.id)
-        const className = student.classes[0]?.name ?? ""
+        const symbols = pinView?.symbols?.length === 4 ? pinView.symbols : splitGraphemes(pinView?.pin ?? "")
 
         return (
           <div
             key={student.id}
-            className="print-sheet w-full"
+            className="print-sheet w-full text-(--ink)"
             style={{
               breakAfter: "page",
               pageBreakAfter: "always",
@@ -51,17 +42,17 @@ const PrintSheets = ({ students, pins, loginUrl }: PrintSheetsProps) => {
               <h1 style={{ fontSize: "24px", fontWeight: 700, margin: 0 }}>
                 {student.displayName}
               </h1>
-              <p style={{ fontSize: "14px", color: "#666", margin: "4px 0 0 0" }}>
+              <p className="text-(--ink-medium)" style={{ fontSize: "14px", margin: "4px 0 0 0" }}>
                 {className}
               </p>
             </div>
 
             {/* PIN Section */}
-            {pinView && (
+            {symbols.length > 0 && (
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 <div>
-                  <p style={{ fontSize: "12px", fontWeight: 600, color: "#999", margin: "0 0 8px 0" }}>
-                    Zugangscode
+                  <p className="text-(--ink-medium)" style={{ fontSize: "12px", fontWeight: 600, margin: "0 0 8px 0" }}>
+                    {t("manager:schueler.printLoginHint")}
                   </p>
                   <div
                     style={{
@@ -73,23 +64,17 @@ const PrintSheets = ({ students, pins, loginUrl }: PrintSheetsProps) => {
                       gap: "4px",
                     }}
                   >
-                    {pinView.symbols && pinView.symbols.length === 4
-                      ? pinView.symbols.map((emoji, i) => (
-                          <span key={i} style={{ width: "48px", textAlign: "center" }}>
-                            {emoji}
-                          </span>
-                        ))
-                      : pinView.pin.split("").map((char, i) => (
-                          <span key={i} style={{ width: "32px", textAlign: "center" }}>
-                            {char}
-                          </span>
-                        ))}
+                    {symbols.map((emoji, i) => (
+                      <span key={i} style={{ width: "48px", textAlign: "center" }}>
+                        {emoji}
+                      </span>
+                    ))}
                   </div>
                 </div>
 
                 {/* Confidentiality Notice */}
-                <p style={{ fontSize: "10px", color: "#999", fontStyle: "italic", margin: 0 }}>
-                  Vertraulich: Bitte den Zugangscode nicht weitergeben.
+                <p className="text-(--ink-medium)" style={{ fontSize: "10px", fontStyle: "italic", margin: 0 }}>
+                  {t("manager:schueler.printConfidentialNote")}
                 </p>
               </div>
             )}
@@ -109,8 +94,8 @@ const PrintSheets = ({ students, pins, loginUrl }: PrintSheetsProps) => {
             </div>
 
             {/* Login URL */}
-            <div style={{ borderTop: "1px solid #ddd", paddingTop: "12px" }}>
-              <p style={{ fontSize: "10px", color: "#999", margin: 0, wordBreak: "break-all" }}>
+            <div className="border-t border-(--line)" style={{ paddingTop: "12px" }}>
+              <p className="text-(--ink-medium)" style={{ fontSize: "10px", margin: 0, wordBreak: "break-all" }}>
                 {loginUrl}
               </p>
             </div>
@@ -127,6 +112,8 @@ interface QRCodeCanvasProps {
 
 const QRCodeCanvas = ({ url }: QRCodeCanvasProps) => {
   const canvasRef = useRef<HTMLDivElement>(null)
+  const { t } = useTranslation()
+  const qrError = t("manager:schueler.printQrError")
 
   useEffect(() => {
     if (!canvasRef.current || !url) return
@@ -138,23 +125,21 @@ const QRCodeCanvas = ({ url }: QRCodeCanvasProps) => {
         type: "canvas",
         margin: 0,
         data: url,
-        background: "#ffffff",
-        color: "#000000",
-      } as any) // eslint-disable-line @typescript-eslint/no-explicit-any
+      })
 
-      canvasRef.current.innerHTML = ""
+      canvasRef.current.replaceChildren()
       qr.append(canvasRef.current)
     } catch (err) {
       console.error("QR Code generation failed:", err)
-      canvasRef.current!.innerHTML = '<div style="color:red">QR Error</div>'
+      canvasRef.current.textContent = qrError
     }
-  }, [url])
+  }, [url, qrError])
 
   return (
     <div
       ref={canvasRef}
       style={{ width: "200px", height: "200px" }}
-      aria-label={`QR Code für Login: ${url}`}
+      aria-label={t("manager:schueler.printQrAria", { url })}
       role="img"
     />
   )
