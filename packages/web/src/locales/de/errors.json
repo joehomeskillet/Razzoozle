@@ -231,8 +231,8 @@
     "invalid": "Die Frage ist unvollständig."
   },
   "class": {
-    "bulkEmpty": "Es wurden keine Einträge ausgewählt.",
-    "bulkTooMany": "Es wurden zu viele Einträge auf einmal ausgewählt.",
+    "bulkEmpty": "Bitte wähle mindestens eine Klasse oder einen Schüler aus.",
+    "bulkTooMany": "Wähle höchstens 200 Einträge auf einmal aus.",
     "invalidName": "Ungültiger Klassenname",
     "createFailed": "Klasse konnte nicht erstellt werden. Möglicherweise existiert bereits eine Klasse mit diesem Namen.",
     "invalidId": "Ungültige Klassen-ID",

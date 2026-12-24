@@ -231,8 +231,8 @@
     "invalid": "该题目不完整。"
   },
   "class": {
-    "bulkEmpty": "未选择任何条目。",
-    "bulkTooMany": "一次选择的条目过多。",
+    "bulkEmpty": "请至少选择一个班级或一名学生。",
+    "bulkTooMany": "每次最多可选择 200 项。",
     "invalidName": "班级名称无效",
     "createFailed": "无法创建班级。可能已存在同名班级。",
     "invalidId": "班级ID无效",
