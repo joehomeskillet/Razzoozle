@@ -254,9 +254,7 @@
     "regenPinFailed": "Impossible de générer un nouveau code",
     "classNotOwned": "Cette classe ne vous appartient pas ou n'existe plus",
     "cannotManageStudent": "Vous n'êtes pas autorisé à gérer cet élève",
-    "birthdateInFuture": "La date de naissance ne peut pas être dans le futur.",
-    "bulkEmpty": "Aucun élément sélectionné.",
-    "bulkTooMany": "Trop d’éléments ont été sélectionnés à la fois."
+    "birthdateInFuture": "La date de naissance ne peut pas être dans le futur."
   },
   "ai": {
     "notConfigured": "Aucun fournisseur d'IA configuré.",
