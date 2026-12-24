@@ -288,14 +288,17 @@
   },
   "mathematik": {
     "decimalHint": "{{count}} posizione decimale_one{{count}} posizioni decimali_other",
-    "correctAnswer": "Risposta corretta"
+    "correctAnswer": "Risposta corretta",
+    "inputAria": "Risposta numerica"
   },
   "sentenceBuilder": {
     "answerBar": "La tua risposta",
     "wordBank": "Banca di parole",
     "tapHint": "Tocca le parole qui sotto per costruire la tua risposta",
     "submit": "Invia",
-    "correctSentence": "Frase corretta"
+    "correctSentence": "Frase corretta",
+    "removeChunk": "Rimuovi {{chunk}}",
+    "addChunk": "Aggiungi {{chunk}}"
   },
   "badge": {
     "solo": "Solo",
@@ -753,7 +756,8 @@
   "rankUp": "{{count}} su",
   "rankDown": "{{count}} giù",
   "teamLeaderboard": {
-    "players": "{{count}} giocatore"
+    "players_one": "{{count}} giocatore",
+    "players_other": "{{count}} giocatori"
   },
   "sliderAnswerLabel": "Risposta",
   "join": {
@@ -997,5 +1001,18 @@
     "standings": "Risultati finali",
     "points_one": "{{count}} punto",
     "points_other": "{{count}} punti"
+  },
+  "confidence": {
+    "prompt": "Quanto sei sicuro?",
+    "high": "100% sicuro",
+    "medium": "Incerto",
+    "low": "A caso"
+  },
+  "microLesson": {
+    "slideCounter": "Diapositiva {{current}} di {{total}}",
+    "goToSlide": "Vai alla diapositiva {{index}}",
+    "prev": "Indietro",
+    "next": "Avanti",
+    "complete": "Concludi la lezione"
   }
 }

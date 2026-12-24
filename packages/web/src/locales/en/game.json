@@ -48,7 +48,8 @@
   },
   "mathematik": {
     "decimalHint": "{{count}} decimal place_one{{count}} decimal places_other",
-    "correctAnswer": "Correct answer"
+    "correctAnswer": "Correct answer",
+    "inputAria": "Numeric answer"
   },
   "pollThanks": "Thanks for your vote",
   "tier": {
@@ -295,7 +296,9 @@
     "wordBank": "Word bank",
     "tapHint": "Tap the words below to build your answer",
     "submit": "Submit",
-    "correctSentence": "Correct sentence"
+    "correctSentence": "Correct sentence",
+    "removeChunk": "Remove {{chunk}}",
+    "addChunk": "Add {{chunk}}"
   },
   "badge": {
     "solo": "Solo",
@@ -753,7 +756,8 @@
   "rankUp": "{{count}} up",
   "rankDown": "{{count}} down",
   "teamLeaderboard": {
-    "players": "{{count}} player"
+    "players_one": "{{count}} player",
+    "players_other": "{{count}} players"
   },
   "sliderAnswerLabel": "Answer",
   "join": {
@@ -997,5 +1001,18 @@
     "standings": "Final standings",
     "points_one": "{{count}} point",
     "points_other": "{{count}} points"
+  },
+  "confidence": {
+    "prompt": "How sure are you?",
+    "high": "100% sure",
+    "medium": "Unsure",
+    "low": "Guessed"
+  },
+  "microLesson": {
+    "slideCounter": "Slide {{current}} of {{total}}",
+    "goToSlide": "Go to slide {{index}}",
+    "prev": "Back",
+    "next": "Next",
+    "complete": "Finish lesson"
   }
 }
