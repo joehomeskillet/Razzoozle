@@ -152,9 +152,17 @@ export const PlayerGamePage = () => {
 
   // Also while connecting (no status yet, e.g. after a reload): leaving would
   // drop the player from a lobby they are still registered in.
-  const backConfirmation = useBackConfirmation(
-    endedMessage === null && status?.name !== STATUS.FINISHED,
-  )
+  const isBackGuarded =
+    endedMessage === null && status?.name !== STATUS.FINISHED
+  const backConfirmation = useBackConfirmation(isBackGuarded)
+
+  // The game can end while the Back question is still open. Disabling the
+  // blocker does not settle that navigation, so end it here: stay on the page.
+  useEffect(() => {
+    if (!isBackGuarded && backConfirmation.status === "blocked") {
+      backConfirmation.reset()
+    }
+  }, [isBackGuarded, backConfirmation])
 
   const clearReconnectTimeout = () => {
     clearTimeout(reconnectTimeoutRef.current)

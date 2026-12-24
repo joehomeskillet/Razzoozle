@@ -384,6 +384,29 @@ describe("player route", () => {
     expect(blockerOptions().disabled).toBe(true)
   })
 
+  it.each([
+    [
+      "the host ends the game",
+      () => receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected"),
+    ],
+    [
+      "the game finishes",
+      () =>
+        receive(EVENTS.GAME.STATUS, { name: STATUS.FINISHED, data: { rank: 1 } }),
+    ],
+  ])("ends an unanswered Back question when %s", (_case, endGame) => {
+    const blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() }
+    h.blocker = blocker
+    mount(playerRoute)
+    expect(blocker.reset).not.toHaveBeenCalled()
+
+    endGame()
+
+    expect(blockerOptions().disabled).toBe(true)
+    expect(blocker.reset).toHaveBeenCalledOnce()
+    expect(blocker.proceed).not.toHaveBeenCalled()
+  })
+
   it("re-registers instead of showing the old waiting room after leaving", () => {
     joinLobby()
     leave(playerRoute)
