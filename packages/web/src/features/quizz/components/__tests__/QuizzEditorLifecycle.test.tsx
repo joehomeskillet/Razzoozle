@@ -4,6 +4,8 @@ import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import { createDomDocument, type DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { buildTypePatch } from "@razzoozle/web/features/quizz/questionTypeTransition"
+import { TemplateApiError } from "@razzoozle/web/lib/templatesApi"
 import { Route as QuizLayout } from "@razzoozle/web/pages/manager/quizz/layout"
 import {
   createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider,
@@ -23,6 +25,7 @@ const io = vi.hoisted(() => ({
   connected: true,
   toast: { success: vi.fn(), error: vi.fn() },
   updateTemplate: vi.fn(),
+  createTemplate: vi.fn(),
   reload: vi.fn(),
 }))
 
@@ -45,14 +48,18 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 }))
 
 vi.mock("react-i18next", () => {
-  const t = (key: string, options?: { label?: string }) => options?.label ? `${key} ${options.label}` : key
+  const t = (key: string | string[], options?: { label?: string }) => {
+    const first = Array.isArray(key) ? key[0] : key
+    return options?.label ? `${first} ${options.label}` : first
+  }
   return { useTranslation: () => ({ t, i18n: { exists: () => true, language: "en" } }) }
 })
 vi.mock("react-hot-toast", () => ({ default: io.toast }))
 vi.mock("motion/react", () => ({ useReducedMotion: () => true }))
-vi.mock("@razzoozle/web/lib/templatesApi", () => ({
+vi.mock("@razzoozle/web/lib/templatesApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@razzoozle/web/lib/templatesApi")>()),
   updateTemplate: io.updateTemplate,
-  createTemplate: vi.fn(),
+  createTemplate: io.createTemplate,
 }))
 vi.mock("@radix-ui/react-alert-dialog", () => ({
   Root: ({ open, children }: PropsWithChildren<{ open: boolean }>) => open ? <div>{children}</div> : null,
@@ -212,6 +219,34 @@ it("requires a title before saving a new quiz", async () => {
 
   expect(io.toast.error).toHaveBeenCalledWith("errors:quizz.subjectEmpty")
   expect(io.emit.mock.calls.map(([event]) => event)).not.toContain(EVENTS.QUIZZ.SAVE)
+})
+
+it("saves a true/false question that was switched from an empty fill-blank", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, { question: "Is Bern the capital?" })
+  })
+  act(() => editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "fill-blank")))
+  act(() => editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "boolean")))
+  act(pressSave)
+
+  expect(io.toast.error).not.toHaveBeenCalled()
+  const [event, payload] = io.emit.mock.lastCall!
+  expect(event).toBe(EVENTS.QUIZZ.SAVE)
+  expect(payload.questions[0]).toMatchObject({ type: "boolean", answers: ["Wahr", "Falsch"], solutions: [0] })
+  expect(payload.questions[0].slots).toBeUndefined()
+})
+
+it("names the field that keeps a quiz from being saved as a template", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  const key = "errors:quizz.slotOptionEmpty"
+  io.createTemplate.mockRejectedValueOnce(new TemplateApiError(key, key))
+  await act(async () => click("manager:templates.saveAsTemplate"))
+
+  expect(io.createTemplate).toHaveBeenCalledWith(expect.objectContaining({ fromQuizId: "quiz-1" }))
+  expect(io.toast.error).toHaveBeenCalledWith(key)
 })
 
 it("saves a micro-lesson with a single filled line", async () => {

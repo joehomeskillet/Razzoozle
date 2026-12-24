@@ -641,8 +641,16 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
                 return Err("errors:quizz.tooFewAnswers");
             }
         }
+        // The lines are the slide content: a written lesson needs at least one.
+        Some(QuestionType::MicroLesson) => {
+            let mut lines = question.answers.iter().flatten();
+            require(
+                lines.any(|line| !is_blank(line)),
+                "errors:quizz.answerEmpty",
+            )?;
+        }
         // Unscored: no extra fields required.
-        Some(QuestionType::Confidence | QuestionType::MicroLesson) => {}
+        Some(QuestionType::Confidence) => {}
         // choice / boolean / None → default (allows >=1 solution for existing data compat)
         _ => {
             validate_answer_solutions(&question, 1, "errors:quizz.noSolution")?;
@@ -1027,28 +1035,6 @@ mod tests {
             "type": "confidence",
             "cooldown": 5,
             "time": 10
-        });
-        assert!(validate_question(&q).is_ok());
-    }
-
-    #[test]
-    fn micro_lesson_valid() {
-        let q = json!({
-            "question": "Watch this lesson",
-            "type": "micro-lesson",
-            "cooldown": 5,
-            "time": 60
-        });
-        assert!(validate_question(&q).is_ok());
-    }
-
-    #[test]
-    fn micro_lesson_permissive() {
-        let q = json!({
-            "question": "Watch this lesson",
-            "type": "micro-lesson",
-            "cooldown": 5,
-            "time": 60
         });
         assert!(validate_question(&q).is_ok());
     }

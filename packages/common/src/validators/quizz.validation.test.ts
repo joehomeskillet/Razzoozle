@@ -303,6 +303,17 @@ describe("questionValidator & quizzValidator - field paths", () => {
         time: 20,
       }).success,
     ).toBe(true)
+    for (const answers of [undefined, [" "]]) {
+      expect(
+        questionReadValidator.safeParse({
+          question: "Legacy lesson without text",
+          type: "micro-lesson",
+          answers,
+          cooldown: 5,
+          time: 20,
+        }).success,
+      ).toBe(true)
+    }
   })
 
   it("reads legacy choice quiz with out-of-range solutions [0, 9] via MCP config-store while write rejects it", async () => {

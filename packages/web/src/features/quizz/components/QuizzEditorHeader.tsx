@@ -16,6 +16,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import {
   createTemplate,
+  formatTemplateApiError,
   updateTemplate,
   type TemplateMeta,
 } from "@razzoozle/web/lib/templatesApi"
@@ -276,8 +277,8 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
         questions: [], fromQuizId: quizzId,
       })
       toast.success(t("manager:templates.saved"))
-    } catch {
-      toast.error(t("manager:templates.saveError"))
+    } catch (error) {
+      toast.error(formatTemplateApiError(error, t, "manager:templates.saveError"))
     }
   }
 

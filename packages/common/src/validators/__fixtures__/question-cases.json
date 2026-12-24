@@ -934,6 +934,29 @@
     }
   },
   {
+    "name": "micro-lesson without lines rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.answerEmpty",
+    "question": {
+      "question": "Weather",
+      "type": "micro-lesson",
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "micro-lesson with only blank lines rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.answerEmpty",
+    "question": {
+      "question": "Weather",
+      "type": "micro-lesson",
+      "answers": [" ", "\ufeff"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
     "name": "micro-lesson with an empty list rejected",
     "valid": false,
     "expectedError": "errors:quizz.tooFewAnswers",

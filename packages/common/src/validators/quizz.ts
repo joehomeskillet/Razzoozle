@@ -652,9 +652,18 @@ const buildQuestionValidator = (strict: boolean) => {
             path: ["answers"],
           })
         }
-      } else if (q.type !== "confidence" && q.type !== "micro-lesson") {
+      } else if (q.type === "micro-lesson") {
+        // The lines are the slide content: a written lesson needs at least one.
+        if (strict && !q.answers?.some((line) => line.trim().length > 0)) {
+          ctx.addIssue({
+            code: "custom",
+            message: "errors:quizz.answerEmpty",
+            path: ["answers"],
+          })
+        }
+      } else if (q.type !== "confidence") {
         // Choice / boolean / unspecified: allow >=1 solution (existing data compat).
-        // Confidence and micro-lesson are unscored and need no extra fields.
+        // Confidence is unscored and needs no extra fields.
         checkAnswerSolutions(1, "errors:quizz.noSolution", false)
       }
 

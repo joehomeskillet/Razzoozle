@@ -333,17 +333,17 @@ pub async fn delete_quiz(pool: &Option<PgPool>, id: &str, me: Option<i64>) -> Re
     Ok(result.rows_affected())
 }
 
-/// Duplicate a quiz: read source by id, copy to new_id with modified subject.
+/// Insert a quiz copy from the source version the caller has read, checked and normalized.
 /// new_subject should be the original subject with " (Kopie)" appended (handled by caller).
-/// `archived` is preserved from the source.
-/// `me` scopes the source SELECT; `owner_id` is stamped on the new row.
-/// Returns Ok(new_id) on success, or Err if source not found.
+/// `archived` is preserved from the source; `owner_id` is stamped on the new row.
+/// Returns Ok(new_id) on success.
 pub async fn duplicate_quiz(
     pool: &Option<PgPool>,
-    source_id: &str,
     new_id: &str,
     new_subject: &str,
-    me: Option<i64>,
+    questions: Value,
+    theme_id: Option<String>,
+    archived: bool,
     owner_id: Option<i64>,
 ) -> Result<String, String> {
     let pool = match pool {
@@ -351,24 +351,6 @@ pub async fn duplicate_quiz(
         None => return Err("errors:quizz.failedToSave".to_string()),
     };
 
-    // Fetch source quiz (including theme_id and archived).
-    let source_row: Option<(Value, Option<String>, Option<bool>)> = sqlx::query_as(
-        "SELECT questions, theme_id, archived FROM quizzes \
-             WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)",
-    )
-    .bind(source_id)
-    .bind(me)
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| e.to_string())?;
-
-    let (mut questions, theme_id, archived) = match source_row {
-        Some(row) => row,
-        None => return Err("errors:quizz.notFound".to_string()),
-    };
-    normalize_quiz_questions(&mut questions);
-
-    // Insert as new quiz (preserving theme_id + archived from source)
     sqlx::query(
         "INSERT INTO quizzes (id, subject, questions, archived, theme_id, owner_id) \
          VALUES ($1, $2, $3, $4, $5, $6)",
@@ -376,7 +358,7 @@ pub async fn duplicate_quiz(
     .bind(new_id)
     .bind(new_subject)
     .bind(questions)
-    .bind(archived.unwrap_or(false))
+    .bind(archived)
     .bind(theme_id)
     .bind(owner_id)
     .execute(pool)

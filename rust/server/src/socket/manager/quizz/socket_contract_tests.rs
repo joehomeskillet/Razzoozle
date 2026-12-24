@@ -408,6 +408,16 @@ async fn r2_quiz_socket_persists_the_normalized_questions_and_limits_theme_id() 
     let data = quiz_event(&router, &owner, "quizz:get", id.clone()).await;
     assert_eq!(data[1]["themeId"], "ä".repeat(80), "{data}");
 
+    quiz["themeId"] = json!("theme");
+    quiz["questions"] = json!([]);
+    for event in ["quizz:save", "quizz:update"] {
+        assert_eq!(
+            quiz_event(&router, &owner, event, quiz.clone()).await,
+            json!(["quizz:error", "errors:quizz.noQuestions"]),
+            "{event}"
+        );
+    }
+
     let deleted = quiz_event(&router, &owner, "quizz:delete", id).await;
     assert_eq!(deleted[0], "quizz:deleteSuccess");
     sqlx::query("DELETE FROM users WHERE id = $1")
@@ -415,4 +425,79 @@ async fn r2_quiz_socket_persists_the_normalized_questions_and_limits_theme_id() 
         .execute(&pool)
         .await
         .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires R2 disposable PostgreSQL"]
+async fn r2_quiz_duplicate_checks_and_stores_one_source_version() {
+    let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let db_pool = Some(pool.clone());
+    let router = quiz_router(db_pool.clone()).await;
+    let fixture = format!("r2-copy-{}", Uuid::new_v4());
+    let user_id = users::create_user(&pool, &fixture, "test-only", "user")
+        .await
+        .unwrap();
+    let token = users::mint_session(&pool, user_id, 1).await.unwrap();
+    let owner = connect(&router, Some(&token)).await;
+
+    // Stored before the write rules existed: scalar solutions, 20.0 and a long theme id.
+    let questions = json!([{
+        "question": "2+2?", "answers": ["3", "4"], "solutions": 1,
+        "cooldown": 5, "time": 20.0
+    }]);
+    let too_long = format!("{fixture}-long");
+    for (id, theme_id) in [(&fixture, 80), (&too_long, 81)] {
+        crate::db::create_quiz(
+            &db_pool,
+            id,
+            "Alt",
+            questions.clone(),
+            Some("ä".repeat(theme_id)),
+            Some(user_id),
+        )
+        .await
+        .unwrap();
+    }
+    crate::db::update_quiz_archived(&db_pool, &fixture, true, Some(user_id))
+        .await
+        .unwrap();
+
+    let rejected = quiz_event(&router, &owner, "quizz:duplicate", json!(too_long)).await;
+    let duplicate = quiz_event(&router, &owner, "quizz:duplicate", json!(fixture)).await;
+    let copies: Vec<(String, String, Value, String, bool)> = sqlx::query_as(
+        "SELECT id, subject, questions, theme_id, archived FROM quizzes \
+         WHERE owner_id = $1 AND subject <> 'Alt'",
+    )
+    .bind(user_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query("DELETE FROM quizzes WHERE owner_id = $1")
+        .bind(user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        rejected,
+        json!(["quizz:error", "errors:quizz.themeIdTooLong"])
+    );
+    assert_eq!(duplicate[0], "quizz:duplicateSuccess", "{duplicate}");
+    let [(id, subject, stored, theme_id, archived)] = copies.as_slice() else {
+        panic!("expected exactly one copy: {copies:?}");
+    };
+    assert_eq!(duplicate[1]["id"], json!(id));
+    assert_eq!(subject, "Alt (Kopie)");
+    assert_eq!(stored[0]["solutions"], json!([1]));
+    assert_eq!(stored[0]["time"].as_i64(), Some(20));
+    assert_eq!(theme_id, &"ä".repeat(80));
+    assert!(archived);
 }

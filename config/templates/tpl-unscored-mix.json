@@ -38,6 +38,10 @@
     {
       "question": "Kurz erklärt: Der Unterschied zwischen Wetter und Klima",
       "type": "micro-lesson",
+      "answers": [
+        "Wetter: der Zustand der Atmosphäre an einem Ort zu einem bestimmten Zeitpunkt",
+        "Klima: das durchschnittliche Wetter über mindestens 30 Jahre"
+      ],
       "cooldown": 5,
       "time": 35
     }
