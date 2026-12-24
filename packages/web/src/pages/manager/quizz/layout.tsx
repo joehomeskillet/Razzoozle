@@ -5,8 +5,9 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router"
-import { useEffect } from "react"
+import { createFileRoute, useMatch, useNavigate } from "@tanstack/react-router"
+import { useEffect, useState } from "react"
+import { QuizEditorSession } from "./$quizzId"
 
 export const Route = createFileRoute("/manager/quizz")({
   component: RouteComponent,
@@ -16,6 +17,19 @@ function RouteComponent() {
   const { socket, isConnected } = useSocket()
   const { config, setConfig } = useManagerStore()
   const navigate = useNavigate()
+  const requestedId = useMatch({
+    from: "/manager/quizz/$quizzId",
+    shouldThrow: false,
+    select: (match) => match.params.quizzId,
+  })
+  const [entry, setEntry] = useState({ requestedId, initialId: requestedId, revision: 0, createdId: undefined as string | undefined })
+
+  if (entry.requestedId !== requestedId) {
+    // The new quiz and its first canonical URL share one editor instance.
+    setEntry(entry.createdId && entry.createdId === requestedId
+      ? { ...entry, requestedId }
+      : { requestedId, initialId: requestedId, revision: entry.revision + 1, createdId: undefined })
+  }
 
   useEffect(() => {
     if (isConnected) {
@@ -31,13 +45,32 @@ function RouteComponent() {
     navigate({ to: "/manager" })
   })
 
-  if (!isConnected || !config) {
+  if (!config) {
     return (
-      <div className="flex h-svh items-center justify-center bg-gray-50">
-        <Loader className="text-background max-h-23" />
+      <div className="flex h-svh items-center justify-center bg-[var(--surface-2)]">
+        <Loader className="max-h-23 text-[var(--ink-muted)]" />
       </div>
     )
   }
 
-  return <Outlet />
+  return (
+    <QuizEditorSession
+      key={entry.revision}
+      initialId={entry.initialId}
+      onCreated={entry.requestedId === undefined && !entry.createdId ? (id) => {
+        setEntry((current) => ({ ...current, createdId: id }))
+        void navigate({
+          to: "/manager/quizz/$quizzId",
+          params: { quizzId: id },
+          replace: true,
+          ignoreBlocker: true,
+        })
+      } : undefined}
+      onReload={() => setEntry((current) => ({
+        ...current,
+        initialId: current.requestedId,
+        revision: current.revision + 1,
+      }))}
+    />
+  )
 }
