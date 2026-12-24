@@ -42,12 +42,19 @@
   --color-primary: #7c3aed;
   --color-secondary: #2e1065;
   --color-accent: #ff9900;
+  --radius-theme: 16px;
+  /* :root derives this from the themed --state-wrong. White text: 4.54:1. */
+  --danger-bg: #d73d3d;
   --accent-tint: color-mix(in srgb, var(--color-primary), white 88%);
   --accent-contrast: color-mix(
     in srgb,
     color-mix(in srgb, var(--color-primary), black 34%),
     #1f2937 12%
   );
+  /* The bg-accent-tint / text-accent-contrast utilities read these aliases, which
+     :root has already resolved against the game theme. Re-derive them here. */
+  --color-accent-tint: var(--accent-tint);
+  --color-accent-contrast: var(--accent-contrast);
   --status-online-bg: #dcfce7;
   --status-online-text: #166534;
   --status-offline-bg: #fee2e2;

@@ -69,7 +69,8 @@ const ResultModal = ({ result, onClose }: Props) => (
       <RadixDialog.Content
         aria-labelledby={RESULT_MODAL_TITLE_ID}
         aria-describedby={undefined}
-        className="fixed top-1/2 left-1/2 z-60 flex max-h-[92vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface)] shadow-2xl focus:outline-none"
+        // Portaled out of .console-shell: re-pin the console tokens here.
+        className="console-shell fixed top-1/2 left-1/2 z-60 flex max-h-[92vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface)] shadow-2xl focus:outline-none"
       >
         <ResultModalProvider result={result} onClose={onClose}>
           <ResultModalHeader />

@@ -107,7 +107,8 @@ const DialogPanel = ({
               : undefined
           }
           className={clsx(
-            "fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]",
+            // Portaled out of .console-shell: re-pin the console tokens here.
+            "console-shell fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]",
             scrollable && "max-h-dvh overflow-y-auto",
             maxWidth === "md" ? "max-w-md" : "max-w-lg",
           )}
