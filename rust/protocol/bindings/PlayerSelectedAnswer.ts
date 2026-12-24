@@ -3,4 +3,8 @@
 /**
  * player:selectedAnswer payload (C2S)
  */
-export type PlayerSelectedAnswer = { answerKey: number, answerKeys?: Array<number>, answerText?: string, clientMessageId?: string, };
+export type PlayerSelectedAnswer = { 
+/**
+ * Option index, or the slider value (may be fractional).
+ */
+answerKey: number, answerKeys?: Array<number>, answerText?: string, clientMessageId?: string, };

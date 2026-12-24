@@ -57,11 +57,12 @@ export function BrainstormBoard({
       {!disabled && onAddIdea && (
         <form
           onSubmit={handleAddSubmit}
-          className="flex items-center gap-3"
+          className="flex flex-col gap-3 sm:flex-row sm:items-center"
           data-testid={`${testIdPrefix}brainstorm-form`}
         >
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <Input
+              className="w-full"
               type="text"
               value={newIdeaText}
               onChange={(e) => setNewIdeaText(e.target.value)}
@@ -73,6 +74,7 @@ export function BrainstormBoard({
             />
           </div>
           <Button
+            className="w-full sm:w-auto sm:shrink-0"
             type="submit"
             variant="primary"
             disabled={disabled || !newIdeaText.trim()}

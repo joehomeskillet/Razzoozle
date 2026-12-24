@@ -8,15 +8,19 @@ use super::super::validation;
 use super::super::HandlerCtx;
 use crate::db;
 use razzoozle_protocol::constants;
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{Data, SocketRef, TryData};
+use std::sync::Arc;
+use tokio::sync::Mutex;
 
 const CATALOG_SOURCES: &[&str] = &["manual", "submission", "editor", "ai"];
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
-    register_catalog_list(socket, ctx.clone());
-    register_catalog_add(socket, ctx.clone());
-    register_catalog_update(socket, ctx.clone());
-    register_catalog_delete(socket, ctx.clone());
+    // Serialize requests for this list through mutation and refresh.
+    let scope = Arc::new(Mutex::new("all"));
+    register_catalog_list(socket, ctx.clone(), scope.clone());
+    register_catalog_add(socket, ctx.clone(), scope.clone());
+    register_catalog_update(socket, ctx.clone(), scope.clone());
+    register_catalog_delete(socket, ctx.clone(), scope);
 }
 
 fn validate_tags(tags: &serde_json::Value) -> Result<(), &'static str> {
@@ -53,14 +57,17 @@ fn validate_source(source: &str) -> Result<(), &'static str> {
     }
 }
 
-fn register_catalog_list(socket: &SocketRef, ctx: HandlerCtx) {
+fn register_catalog_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static str>>) {
     socket.on(constants::catalog::LIST, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<Option<serde_json::Value>>(payload)| {
+        // TryData runs when the client emits no payload. Data<Option<Value>> does not.
+        move |socket: SocketRef, TryData(payload): TryData<serde_json::Value>| {
             let ctx = ctx.clone();
+            let scope = scope.clone();
 
             tokio::spawn(async move {
+                let mut scope = scope.lock().await;
                 // Auth-gate
                 let user = match ctx.require_user().await {
                     Some(user) => user,
@@ -77,28 +84,29 @@ fn register_catalog_list(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(user.user_id)
                 };
 
-                // Extract optional scope from payload
-                let scope = payload
-                    .as_ref()
-                    .and_then(|p| p.get("scope"))
-                    .and_then(|v| v.as_str());
+                // Picker requests without a scope leave the manager filter intact.
+                let requested_scope = payload.as_ref().ok().and_then(super::list_scope);
+                if let Some(requested) = requested_scope {
+                    *scope = requested;
+                }
 
-                // Fetch and emit catalog data
-                let catalog = db::get_catalog(&ctx.db_pool, me, scope).await;
+                let catalog = db::get_catalog(&ctx.db_pool, me, requested_scope).await;
                 socket.emit(constants::catalog::DATA, &catalog).ok();
             });
         }
     });
 }
 
-fn register_catalog_add(socket: &SocketRef, ctx: HandlerCtx) {
+fn register_catalog_add(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static str>>) {
     socket.on(constants::catalog::ADD, {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
+            let scope = scope.clone();
 
             tokio::spawn(async move {
+                let mut scope = scope.lock().await;
                 // Auth-gate
                 let user = match ctx.require_user().await {
                     Some(user) => user,
@@ -114,6 +122,9 @@ fn register_catalog_add(socket: &SocketRef, ctx: HandlerCtx) {
                 } else {
                     Some(user.user_id)
                 };
+                if let Some(requested) = super::list_scope(&payload) {
+                    *scope = requested;
+                }
 
                 // Extract and validate question
                 let question = match payload.get("question") {
@@ -175,8 +186,7 @@ fn register_catalog_add(socket: &SocketRef, ctx: HandlerCtx) {
                                 &serde_json::json!({ "id": id.to_string() }),
                             )
                             .ok();
-                        // Re-emit full catalog so connected admins stay in sync
-                        let catalog = db::get_catalog(&ctx.db_pool, me, None).await;
+                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
                         socket.emit(constants::catalog::DATA, &catalog).ok();
                     }
                     Err(e) => {
@@ -188,14 +198,16 @@ fn register_catalog_add(socket: &SocketRef, ctx: HandlerCtx) {
     });
 }
 
-fn register_catalog_update(socket: &SocketRef, ctx: HandlerCtx) {
+fn register_catalog_update(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static str>>) {
     socket.on(constants::catalog::UPDATE, {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
+            let scope = scope.clone();
 
             tokio::spawn(async move {
+                let mut scope = scope.lock().await;
                 // Auth-gate
                 let user = match ctx.require_user().await {
                     Some(user) => user,
@@ -211,6 +223,9 @@ fn register_catalog_update(socket: &SocketRef, ctx: HandlerCtx) {
                 } else {
                     Some(user.user_id)
                 };
+                if let Some(requested) = super::list_scope(&payload) {
+                    *scope = requested;
+                }
 
                 // Extract and validate id
                 let id = match payload.get("id").and_then(|v| v.as_str()) {
@@ -256,14 +271,15 @@ fn register_catalog_update(socket: &SocketRef, ctx: HandlerCtx) {
                         socket
                             .emit(constants::catalog::ADD_SUCCESS, &serde_json::json!({}))
                             .ok();
-                        // Re-emit full catalog so connected admins stay in sync
-                        let catalog = db::get_catalog(&ctx.db_pool, me, None).await;
+                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
                         socket.emit(constants::catalog::DATA, &catalog).ok();
                     }
                     Ok(_) => {
                         socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .emit(constants::catalog::ERROR, "errors:catalog.notFound")
                             .ok();
+                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
+                        socket.emit(constants::catalog::DATA, &catalog).ok();
                     }
                     Err(e) => {
                         socket.emit(constants::catalog::ERROR, &e).ok();
@@ -274,14 +290,16 @@ fn register_catalog_update(socket: &SocketRef, ctx: HandlerCtx) {
     });
 }
 
-fn register_catalog_delete(socket: &SocketRef, ctx: HandlerCtx) {
+fn register_catalog_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static str>>) {
     socket.on(constants::catalog::DELETE, {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
+            let scope = scope.clone();
 
             tokio::spawn(async move {
+                let mut scope = scope.lock().await;
                 // Auth-gate
                 let user = match ctx.require_user().await {
                     Some(user) => user,
@@ -297,6 +315,9 @@ fn register_catalog_delete(socket: &SocketRef, ctx: HandlerCtx) {
                 } else {
                     Some(user.user_id)
                 };
+                if let Some(requested) = super::list_scope(&payload) {
+                    *scope = requested;
+                }
 
                 // Validate payload: { id: string }
                 let id = match payload.get("id").and_then(|v| v.as_str()) {
@@ -312,14 +333,15 @@ fn register_catalog_delete(socket: &SocketRef, ctx: HandlerCtx) {
                 // Delete from DB (owner-scoped)
                 match db::delete_catalog_entry(&ctx.db_pool, &id, me).await {
                     Ok(n) if n > 0 => {
-                        // Re-emit full catalog so connected admins stay in sync
-                        let catalog = db::get_catalog(&ctx.db_pool, me, None).await;
+                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
                         socket.emit(constants::catalog::DATA, &catalog).ok();
                     }
                     Ok(_) => {
                         socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .emit(constants::catalog::ERROR, "errors:catalog.notFound")
                             .ok();
+                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
+                        socket.emit(constants::catalog::DATA, &catalog).ok();
                     }
                     Err(e) => {
                         socket.emit(constants::catalog::ERROR, &e).ok();

@@ -4,7 +4,7 @@
  * Renders exactly two buttons (Skip + Push-Down) inside the Pyramid player HUD.
  * The buttons are DISABLED when:
  *  - the player has 0 of the corresponding item in their inventory, OR
- *  - the current phase is anything other than `select_answer`.
+ *  - the current experience phase is anything other than `question`.
  *
  * Tapping a button is a single-fire action: the local inventory is decremented
  * first (synchronous, optimistic), then the wire event is emitted. A duplicate
@@ -20,7 +20,7 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import type { ItemTypeId } from "@razzoozle/common/types/game/socket"
+import type { ItemTypeId, PlayerItemResult } from "@razzoozle/common/types/game/socket"
 
 import {
   ITEM_DESCRIPTORS,
@@ -38,13 +38,8 @@ import {
   type FlowerTeamView,
 } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 
-/**
- * Wire-stable phase value the engine emits during the answer-window. The
- * literal is mirrored from `razzoozle_protocol::status::GameStatus::SelectAnswer`
- * (snake-cased from the Rust enum's serde-rename convention); the value
- * flows through the existing `data.phase` field on `ExperienceTransition`.
- */
-export const PYRAMID_PHASE_SELECT_ANSWER = "select_answer"
+/** The player route mounts this only for game status SELECT_ANSWER. */
+export const PYRAMID_PHASE_SELECT_ANSWER = "question"
 
 export interface PyramidItemButtonsProps {
 
@@ -57,7 +52,7 @@ export interface PyramidItemButtonsProps {
 /**
  * Decide whether the buttons should be enabled for `phase`. Defensive —
  * the phase can come from the wire as anything; only the exact match
- * `select_answer` opens the buttons. Any drift between TS and Rust is
+ * `question` opens the buttons. Any drift between TS and Rust is
  * surfaced immediately (the buttons stay disabled).
  */
 export const isItemPhaseOpen = (phase: string): boolean =>
@@ -130,15 +125,16 @@ export function PyramidItemButtons({
   phase,
   className,
 }: PyramidItemButtonsProps) {
-  const { socket } = useSocket()
-  const player = usePlayerStore((s) => s.player)
+  const { socket, clientId: playerId } = useSocket()
   const gameId = usePlayerStore((s) => s.gameId)
   const pyramidPlayerStatus = usePlayerStore((s) => s.pyramidPlayerStatus)
   const experienceTransition = usePlayerStore((s) => s.experienceTransition)
 
   const seedIfNeeded = useItemRegistryStore((s) => s.seedIfNeeded)
   const consume = useItemRegistryStore((s) => s.consume)
-  const countFor = useItemRegistryStore((s) => s.countFor)
+  const skipCount = useItemRegistryStore((s) => gameId ? s.countFor(gameId, playerId, "skip") : 0)
+  const pushDownCount = useItemRegistryStore((s) => gameId ? s.countFor(gameId, playerId, "push-down") : 0)
+  const counts = { skip: skipCount, "push-down": pushDownCount }
 
   // Hooks must run unconditionally on every render — the `isPyramid` early
   // return below happens AFTER every hook call (rules-of-hooks: a mounted
@@ -152,20 +148,16 @@ export function PyramidItemButtons({
   const phaseOpen = isItemPhaseOpen(phase)
 
   // Seed the skeleton budget (1 skip + 1 push-down) once per (game, player).
-  // `player.id` is the durable player id; falls back to clientId-less
-  // `client_id` so legacy / reconnect paths still get a row.
   useEffect(() => {
     if (!isPyramid || !gameId) return
-    const playerId = player?.id ?? "unknown"
     seedIfNeeded(gameId, playerId)
-  }, [isPyramid, gameId, player?.id, seedIfNeeded])
+  }, [isPyramid, gameId, playerId, seedIfNeeded])
 
   // Listen for server response (ack/deny) and rollback inventory on denial.
-  useItemResultListener(gameId, player?.id)
+  useItemResultListener(gameId, playerId)
 
   if (!isPyramid) return null
 
-  const playerId = player?.id ?? "unknown"
   const phaseDisabled = !phaseOpen
 
   const handleApply = (itemId: ItemTypeId) => {
@@ -237,12 +229,13 @@ export function PyramidItemButtons({
   // filtered out via the shared `filterVoteCandidates` helper (same pattern
   // as TargetTeamVote's flower-battle target picker) rather than only
   // disabling it — B3 spec: "Kandidaten = Teams ohne eigenes".
+  const payload = experienceTransition?.payload
   const allTeamCandidates: FlowerTeamView[] =
-    experienceTransition?.payload?.data?.teamSteps?.map((ts) => ({
+    (payload?.mode === "pyramid" ? payload.data.teamSteps : []).map((ts) => ({
       name: ts.teamId,
       effects: [],
       previousAttackerTeamId: undefined,
-    })) ?? []
+    }))
   const teamCandidates = filterVoteCandidates(
     allTeamCandidates,
     pyramidPlayerStatus?.teamId ?? "",
@@ -260,7 +253,7 @@ export function PyramidItemButtons({
         <ItemButton
           key={descriptor.id}
           descriptor={descriptor}
-          count={gameId ? countFor(gameId, playerId, descriptor.id) : 0}
+          count={counts[descriptor.id]}
           disabled={phaseDisabled}
           onApply={handleApply}
         />
@@ -292,8 +285,8 @@ export default PyramidItemButtons
  * inventory on denial.
  */
 function useItemResultListener(
-  gameId: string | undefined,
-  playerId: string | undefined,
+  gameId: string | null,
+  playerId: string,
 ) {
   const { socket } = useSocket()
   const restore = useItemRegistryStore((s) => s.restore)
@@ -302,11 +295,8 @@ function useItemResultListener(
   useEffect(() => {
     if (!socket || !gameId || !playerId) return
 
-    const handleItemResult = (payload: Record<string, any>) => {
-      const accepted = payload.accepted === true
-      const itemId = payload.itemId as ItemTypeId | undefined
-
-      if (!itemId) return
+    const handleItemResult = ({ accepted, itemId }: PlayerItemResult) => {
+      if (itemId !== "skip" && itemId !== "push-down") return
 
       if (!accepted) {
         // Server denied — rollback the optimistic decrement and show feedback

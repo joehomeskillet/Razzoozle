@@ -1,5 +1,5 @@
+import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
-import type { FinalResultsProjection } from "@razzoozle/protocol/bindings"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import clsx from "clsx"
 import { Trophy, Award } from "lucide-react"
@@ -7,7 +7,7 @@ import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
-  projection: FinalResultsProjection
+  projection: NonNullable<ExperienceTransition["resultsProjection"]>
   /** "private" keeps the public ranking off the player's screen, "top3" caps it. */
   endScreen?: CommonStatusDataMap["FINISHED"]["endScreen"]
 }

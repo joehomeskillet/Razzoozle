@@ -1,6 +1,8 @@
 //! MANAGER CONFIG WRITES — game config and achievements config handlers
 //!
-//! manager:setGameConfig — PATCH game config (teamMode, lowLatencyEnabled, lowLatencyMode, joinLocked, randomizeAnswers, scoringMode, managerPassword, klassenEnabled, endScreenModes, experienceModesEnabled, flowerBattleTargetLevel, flowerBattlePowerupsEnabled, flowerBattleAcidRainEnabled, flowerBattlePowerupThreshold)
+//! manager:setGameConfig — admin-only PATCH of the single global games_config row
+//! (teamMode, lowLatencyEnabled, lowLatencyMode, joinLocked, randomizeAnswers, scoringMode, managerPassword, klassenEnabled, endScreenModes, experienceModesEnabled, flowerBattleTargetLevel, flowerBattlePowerupsEnabled, flowerBattleAcidRainEnabled, flowerBattlePowerupThreshold).
+//! Every accepted field is global. The manager UI exposes them only on the admin gamemode tab.
 //! manager:setAchievementsConfig — PATCH achievements config (per-achievement deep-merge by id)
 
 use super::super::HandlerCtx;
@@ -52,16 +54,25 @@ fn register_set_game_config(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
-                // Auth-gate
-                let _user = match ctx.require_user().await {
-                    Some(user) => user,
+                // Global row (games_config id = 1), including managerPassword.
+                match ctx.require_user().await {
+                    Some(user) if user.role == "admin" => {}
+                    Some(_) => {
+                        socket
+                            .emit(
+                                constants::manager::ERROR_MESSAGE,
+                                "errors:manager.gameConfigAdminRequired",
+                            )
+                            .ok();
+                        return;
+                    }
                     None => {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
                         return;
                     }
-                };
+                }
 
                 // Validate and filter the payload: accept specific fields
                 let mut patch = serde_json::json!({});

@@ -4,7 +4,7 @@
 // 1. Backward compatibility: all components render without new props.
 // 2. restartBadge: Badge renders with design-system tokens.
 // 3. statusMessage: role="status", aria-live="polite", aria-describedby, tone-based colors.
-// 4. disabledReason: title attribute on disabled row.
+// 4. disabledReason: title attribute and visible text on disabled row.
 // 5. ActionFooter dirty: accessible unsaved-changes indicator (no global opacity).
 // 6. Grid layout: sm:grid-cols-[15rem_minmax(0,1fr)] on both LabelRow and ToggleField.
 // 7. Description/status spacers: aria-hidden spacer in grid col 1; description/status in col 2.
@@ -540,6 +540,54 @@ describe("ToggleField — Settings Grid Layout", () => {
     expect(labelIndex).toBeGreaterThan(-1)
     expect(descIndex).toBeGreaterThan(labelIndex)
     expect(statusIndex).toBeGreaterThan(descIndex)
+  })
+})
+
+describe("ToggleField — accessible name and touch target", () => {
+  const base = { label: "Dark Mode", checked: false, onChange: () => {} }
+  const tagOf = (markup: string, tag: string) =>
+    markup.match(new RegExp(`<${tag}[^>]*>`))?.[0] ?? ""
+  const attr = (tag: string, name: string) =>
+    tag.match(new RegExp(` ${name}="([^"]*)"`))?.[1]
+
+  it("names the switch through its label even without an id prop", async () => {
+    const markup = await renderToggleField(base)
+    const label = tagOf(markup, "label")
+    const button = tagOf(markup, "button")
+
+    expect(attr(label, "id")).toBeTruthy()
+    expect(attr(button, "aria-labelledby")).toBe(attr(label, "id"))
+    // A label click reaches the switch.
+    expect(attr(button, "id")).toBeTruthy()
+    expect(attr(label, "for")).toBe(attr(button, "id"))
+  })
+
+  it("keeps the ids derived from the id prop", async () => {
+    const markup = await renderToggleField({ ...base, id: "dark", description: "Help" })
+    const button = tagOf(markup, "button")
+
+    expect(attr(button, "aria-labelledby")).toBe("dark-title")
+    expect(attr(button, "aria-describedby")).toBe("dark-desc")
+  })
+
+  it("shows the disabled reason and describes the switch with it only while disabled", async () => {
+    const reason = { disabledReason: "Admin access required" }
+    const locked = await renderToggleField({ ...base, ...reason, disabled: true })
+    const reasonId = attr(tagOf(locked, "button"), "aria-describedby")
+
+    expect(reasonId).toBeTruthy()
+    // Visible text: touch devices have neither a tooltip nor hover.
+    const reasonTag = locked.match(new RegExp(`<p id="${reasonId}"[^>]*>(?=Admin access required</p>)`))?.[0]
+    expect(reasonTag).toBeTruthy()
+    expect(attr(reasonTag ?? "", "class")).not.toContain("sr-only")
+    expect(await renderToggleField({ ...base, ...reason })).not.toContain("Admin access required")
+  })
+
+  it("extends the 28px track to a 44px touch target", async () => {
+    const classes = attr(tagOf(await renderToggleField(base), "button"), "class")
+
+    expect(classes).toContain("before:absolute")
+    expect(classes).toContain("before:-inset-y-2")
   })
 })
 

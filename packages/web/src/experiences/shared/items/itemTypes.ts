@@ -14,7 +14,7 @@ import type { ItemTypeId } from "@razzoozle/common/types/game/socket"
  * given game. Pure data, no methods, no rendering. Consumed by
  * `ItemRegistry.ts` (pure state machine) and the store wrapper.
  */
-export interface ItemInventory {
+export type ItemInventory = {
   readonly [K in ItemTypeId]: number
 }
 

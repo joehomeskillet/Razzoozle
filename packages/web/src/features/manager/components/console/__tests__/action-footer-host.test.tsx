@@ -1,8 +1,11 @@
 // AF03 issue 1009 — ActionFooter shell host registry + slot contract.
 // Vitest env is node (no jsdom): pure registry tests + renderToStaticMarkup for slot.
 
-import { describe, expect, it, vi } from "vitest"
+import { createInstance } from "i18next"
 import { renderToStaticMarkup } from "react-dom/server"
+import { I18nextProvider } from "react-i18next"
+import { describe, expect, it, vi } from "vitest"
+import { ActionFooterOptionsDisclosure } from "@razzoozle/web/components/ui/ActionFooter.primitives"
 import {
   ACTION_FOOTER_GRADIENT_CLASS,
   ActionFooterHostProvider,
@@ -12,6 +15,12 @@ import {
   REQUIRED_FOOTER_ENFORCEMENT,
 } from "@razzoozle/web/features/manager/contexts/action-footer-host-context"
 import ConsoleShell from "@razzoozle/web/features/manager/components/console/ConsoleShell"
+import managerDe from "@razzoozle/web/locales/de/manager.json"
+import managerEn from "@razzoozle/web/locales/en/manager.json"
+import managerEs from "@razzoozle/web/locales/es/manager.json"
+import managerFr from "@razzoozle/web/locales/fr/manager.json"
+import managerIt from "@razzoozle/web/locales/it/manager.json"
+import managerZh from "@razzoozle/web/locales/zh/manager.json"
 
 describe("createActionFooterRegistry", () => {
   it("register returns cleanup and tracks count", () => {
@@ -106,7 +115,7 @@ describe("ActionFooterHostSlot (SSR markup)", () => {
     expect(html).toContain('data-registered="0"')
   })
 
-  it("uses the exact header gradient while preserving shell chrome", () => {
+  it("uses a solid surface below the gradient header and reserves the band", () => {
     const footerHtml = renderToStaticMarkup(
       <ActionFooterHostProvider activeKey="play" strict={false}>
         <ActionFooterHostSlot />
@@ -128,7 +137,8 @@ describe("ActionFooterHostSlot (SSR markup)", () => {
     expect(ACTION_FOOTER_GRADIENT_CLASS).toBe(
       "bg-gradient-to-r from-[var(--accent-tint)] to-[var(--surface)]",
     )
-    expect(footerHtml).toContain(ACTION_FOOTER_GRADIENT_CLASS)
+    expect(footerHtml).toContain("bg-[var(--surface)]")
+    expect(footerHtml).not.toContain("bg-gradient-to-r")
     expect(headerClass).toContain(ACTION_FOOTER_GRADIENT_CLASS)
     expect(footerHtml).toContain("border-t")
     expect(footerHtml).toContain("border-[var(--line)]")
@@ -146,12 +156,39 @@ describe("ActionFooterHostSlot (SSR markup)", () => {
     expect(footerHtml).toContain("min-h-[4.3125rem]")
   })
 
-  it("host is a footer landmark with accessible name", () => {
-    const html = renderToStaticMarkup(
-      <ActionFooterHostProvider activeKey="play" strict={false}>
-        <ActionFooterHostSlot />
-      </ActionFooterHostProvider>,
-    )
-    expect(html).toMatch(/<footer[^>]*aria-label=/)
-  })
+  it.each([
+    ["de", managerDe, "Seitenaktionen", "Optionen"],
+    ["en", managerEn, "Page actions", "Options"],
+    ["es", managerEs, "Acciones de la página", "Opciones"],
+    ["fr", managerFr, "Actions de la page", "Options"],
+    ["it", managerIt, "Azioni della pagina", "Opzioni"],
+    ["zh", managerZh, "页面操作", "选项"],
+  ] as const)(
+    "localizes the footer landmark and mobile disclosure in %s",
+    async (lng, manager, footerLabel, optionsLabel) => {
+      const i18n = createInstance()
+      await i18n.init({
+        lng,
+        fallbackLng: false,
+        ns: ["manager"],
+        resources: { [lng]: { manager } },
+      })
+
+      const html = renderToStaticMarkup(
+        <I18nextProvider i18n={i18n}>
+          <ActionFooterHostProvider activeKey="play" strict={false}>
+            <ActionFooterHostSlot />
+            <ActionFooterOptionsDisclosure>
+              Controls
+            </ActionFooterOptionsDisclosure>
+          </ActionFooterHostProvider>
+        </I18nextProvider>,
+      )
+
+      expect(html).toContain("<footer")
+      expect(html).toContain(`aria-label="${footerLabel}"`)
+      expect(html).toContain("<summary")
+      expect(html).toContain(`>${optionsLabel}</span>`)
+    },
+  )
 })

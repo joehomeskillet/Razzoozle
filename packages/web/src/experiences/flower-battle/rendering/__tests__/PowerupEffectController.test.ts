@@ -20,7 +20,6 @@ import {
   POWERUP_EFFECT_POOL_SIZE,
   POWERUP_EFFECT_TEST_PALETTE,
   resolvePowerupEffectPalette,
-  type PowerupEffectKind,
   type PowerupEffectPalette,
 } from "../PowerupEffectController"
 

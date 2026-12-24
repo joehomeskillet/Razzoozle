@@ -1,9 +1,11 @@
+import { EVENTS } from "@razzoozle/common/constants"
 import flowerBattleIllustration from "@razzoozle/web/assets/experiences/flower-battle/optimized/fixed/manager-illustration.svg"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { LabelRow, ToggleField } from "@razzoozle/web/components/ui"
 import { RadioGroup, type RadioGroupOption } from "@razzoozle/web/components/Radio"
 import Select from "@razzoozle/web/components/Select"
+import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { setLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatencyPref"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import {
@@ -15,6 +17,7 @@ import {
 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
+import toast from "react-hot-toast"
 
 import { useOptimisticConfigToggle } from "./useOptimisticConfigToggle"
 
@@ -134,6 +137,10 @@ const ConfigGameMode = () => {
     )
   const [pendingEndScreenMode, setPendingEndScreenMode] = useState<string | null>(null)
 
+  useEvent(EVENTS.MANAGER.ERROR_MESSAGE, (message) => {
+    if (message === "errors:manager.saveFailed") toast.error(t(message))
+  })
+
   // Keep the toggle in sync with the persisted config: emitConfig round-trips
   // the saved value back after a save (and on reconnect), so re-sync local state
   // whenever the context value changes.
@@ -202,6 +209,7 @@ const ConfigGameMode = () => {
   }, [config.flowerBattlePowerupThreshold])
 
   const teamModeToggle = useOptimisticConfigToggle({
+    value: teamMode,
     setValue: setTeamMode,
     patchKey: "teamMode",
     toastMessage: (next) =>
@@ -215,6 +223,7 @@ const ConfigGameMode = () => {
   // (GameWrapper, outside ConfigProvider) can gate the LowLatencyHealth
   // widget without re-reading the server config.
   const lowLatencyToggle = useOptimisticConfigToggle({
+    value: lowLatency,
     setValue: setLowLatency,
     patchKey: "lowLatencyEnabled",
     sideEffect: setLowLatencyPref,
@@ -226,6 +235,7 @@ const ConfigGameMode = () => {
   const handleLowLatencyToggle = lowLatencyToggle.commit
 
   const joinLockedToggle = useOptimisticConfigToggle({
+    value: joinLocked,
     setValue: setJoinLocked,
     patchKey: "joinLocked",
     toastMessage: (next) =>
@@ -236,6 +246,7 @@ const ConfigGameMode = () => {
   const handleJoinLockedToggle = joinLockedToggle.commit
 
   const randomizeAnswersToggle = useOptimisticConfigToggle({
+    value: randomizeAnswers,
     setValue: setRandomizeAnswers,
     patchKey: "randomizeAnswers",
     toastMessage: (next) =>
@@ -246,6 +257,7 @@ const ConfigGameMode = () => {
   const handleRandomizeAnswersToggle = randomizeAnswersToggle.commit
 
   const scoringModeToggle = useOptimisticConfigToggle({
+    value: scoringMode,
     setValue: setScoringMode,
     patchKey: "scoringMode",
     toastMessage: (next) =>
@@ -256,6 +268,7 @@ const ConfigGameMode = () => {
   const handleScoringModeChange = scoringModeToggle.commit
 
   const klassenToggle = useOptimisticConfigToggle({
+    value: klassenEnabled,
     setValue: setKlassenEnabled,
     patchKey: "klassenEnabled",
     toastMessage: (next) =>
@@ -266,6 +279,7 @@ const ConfigGameMode = () => {
   const handleKlassenToggle = klassenToggle.commit
 
   const endScreenToggle = useOptimisticConfigToggle({
+    value: endScreenModes,
     setValue: setEndScreenModes,
     patchKey: "endScreenModes",
     toastMessage: () =>
@@ -276,6 +290,7 @@ const ConfigGameMode = () => {
   // allow-list (not a boolean): the boolean toggle commits the full launch set
   // or the empty string, mirroring the endScreenModes CSV handling above.
   const experienceModesToggle = useOptimisticConfigToggle({
+    value: experienceModes,
     setValue: setExperienceModes,
     patchKey: "experienceModesEnabled",
     toastMessage: (next) =>
@@ -291,6 +306,7 @@ const ConfigGameMode = () => {
   // server whitelist doesn't persist these fields yet (see ManagerConfig
   // JSDoc), so the toast says so explicitly rather than implying a real save.
   const flowerBattleTargetLevelToggle = useOptimisticConfigToggle({
+    value: flowerBattleTargetLevel,
     setValue: setFlowerBattleTargetLevel,
     patchKey: "flowerBattleTargetLevel",
     toastMessage: (next) =>
@@ -302,6 +318,7 @@ const ConfigGameMode = () => {
     flowerBattleTargetLevelToggle.commit(Number(next))
 
   const flowerBattlePowerupsToggle = useOptimisticConfigToggle({
+    value: flowerBattlePowerupsEnabled,
     setValue: setFlowerBattlePowerupsEnabled,
     patchKey: "flowerBattlePowerupsEnabled",
     toastMessage: (next) =>
@@ -311,6 +328,7 @@ const ConfigGameMode = () => {
   })
 
   const flowerBattleAcidRainToggle = useOptimisticConfigToggle({
+    value: flowerBattleAcidRainEnabled,
     setValue: setFlowerBattleAcidRainEnabled,
     patchKey: "flowerBattleAcidRainEnabled",
     toastMessage: (next) =>
@@ -320,6 +338,7 @@ const ConfigGameMode = () => {
   })
 
   const flowerBattlePowerupThresholdToggle = useOptimisticConfigToggle({
+    value: flowerBattlePowerupThreshold,
     setValue: setFlowerBattlePowerupThreshold,
     patchKey: "flowerBattlePowerupThreshold",
     toastMessage: (next) =>

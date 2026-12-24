@@ -59,6 +59,14 @@ jobs:
       - name: Check question type consistency (blocking)
         run: bash scripts/check-question-types.sh
 
+      - name: Run unit tests (common + web, blocking)
+        env:
+          RAZZOOZLE_HUD_V3: "1"
+        run: corepack pnpm -r --if-present run test
+
+      - name: Build web package (blocking)
+        run: corepack pnpm --filter @razzoozle/web run build
+
       - name: Lint (warn-only)
         continue-on-error: true
         run: corepack pnpm lint

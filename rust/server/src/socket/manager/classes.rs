@@ -206,13 +206,15 @@ fn register_update(socket: &SocketRef, ctx: HandlerCtx) {
                 match db::update_class(&ctx.db_pool, class_id, name, me).await {
                     Ok(0) => {
                         socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .emit(constants::class::ERROR, "errors:class.classNotOwned")
                             .ok();
+                        emit_class_list_refresh(&socket, &ctx, me).await;
                     }
                     Ok(_) => {
                         socket
                             .emit(constants::class::UPDATE_SUCCESS, &serde_json::json!({}))
                             .ok();
+                        emit_class_list_refresh(&socket, &ctx, me).await;
                     }
                     Err(e) => {
                         eprintln!("Failed to update class: {}", e);
@@ -253,8 +255,9 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx) {
                             class_id, user.user_id, user.role
                         );
                         socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .emit(constants::class::ERROR, "errors:class.classNotOwned")
                             .ok();
+                        emit_class_list_refresh(&socket, &ctx, me).await;
                     }
                     Ok(rows_affected) => {
                         tracing::info!(
@@ -310,8 +313,9 @@ fn register_set_active(socket: &SocketRef, ctx: HandlerCtx) {
                 match db::set_class_active(&ctx.db_pool, payload.id, payload.active, me).await {
                     Ok(0) => {
                         socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .emit(constants::class::ERROR, "errors:class.classNotOwned")
                             .ok();
+                        emit_class_list_refresh(&socket, &ctx, me).await;
                     }
                     Ok(_) => {
                         socket
@@ -546,9 +550,16 @@ fn register_add_student(socket: &SocketRef, ctx: HandlerCtx) {
                             }
                         }
                     }
-                    Err(_) => {
+                    Err(e) if e == "class not found" => {
                         socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .emit(constants::class::ERROR, "errors:class.classNotOwned")
+                            .ok();
+                        emit_class_list_refresh(&socket, &ctx, me).await;
+                    }
+                    Err(e) => {
+                        tracing::error!("Failed to look up class before adding student: {e}");
+                        socket
+                            .emit(constants::class::ERROR, "errors:class.addStudentFailed")
                             .ok();
                     }
                 }
@@ -584,8 +595,9 @@ fn register_remove_student(socket: &SocketRef, ctx: HandlerCtx) {
                 match db::remove_student(&ctx.db_pool, student_id, me).await {
                     Ok(0) => {
                         socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .emit(constants::class::ERROR, "errors:class.cannotManageStudent")
                             .ok();
+                        super::students::emit_student_list_refresh(&socket, &ctx, me).await;
                     }
                     Ok(_) => {
                         socket
@@ -605,6 +617,24 @@ fn register_remove_student(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+// An omitted patch field preserves the saved value. Null explicitly clears it.
+fn birthdate_from_update(payload: &serde_json::Value) -> Result<db::BirthdatePatch, &'static str> {
+    match payload.get("birthdate") {
+        None => Ok(db::BirthdatePatch::Keep),
+        Some(serde_json::Value::Null) => Ok(db::BirthdatePatch::Clear),
+        Some(serde_json::Value::String(date)) if date.is_empty() => Ok(db::BirthdatePatch::Keep),
+        Some(serde_json::Value::String(date)) => {
+            let parsed = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
+                .map_err(|_| "errors:class.invalidBirthdate")?;
+            if parsed > chrono::Utc::now().date_naive() {
+                return Err("errors:class.birthdateInFuture");
+            }
+            Ok(db::BirthdatePatch::Set(parsed))
+        }
+        Some(_) => Err("errors:class.invalidBirthdate"),
+    }
 }
 
 fn register_update_student(socket: &SocketRef, ctx: HandlerCtx) {
@@ -643,39 +673,24 @@ fn register_update_student(socket: &SocketRef, ctx: HandlerCtx) {
                     .get("firstName")
                     .and_then(|v| v.as_str())
                     .filter(|s| !s.is_empty());
-                let last_name = payload.get("lastName").and_then(|v| v.as_str());
-
-                // Addendum: birthdate is optional here too — absent/empty means
-                // "not touched by this update" (same COALESCE semantics as
-                // first_name/last_name), so it's only parsed+validated when present.
-                let birthdate = match payload
-                    .get("birthdate")
-                    .and_then(|v| v.as_str())
-                    .filter(|s| !s.is_empty())
-                {
-                    Some(date_str) => match chrono::NaiveDate::parse_from_str(date_str, "%Y-%m-%d")
-                    {
-                        Ok(d) => {
-                            if d > chrono::Utc::now().date_naive() {
-                                tracing::warn!(
-                                    "class:updateStudent rejected: birthdate {} is in the future",
-                                    d
-                                );
-                                socket
-                                    .emit(constants::class::ERROR, "errors:class.birthdateInFuture")
-                                    .ok();
-                                return;
-                            }
-                            Some(d)
+                let last_name = payload.get("lastName").and_then(|value| {
+                    if value.is_null() {
+                        Some("")
+                    } else {
+                        value.as_str()
+                    }
+                });
+                let birthdate = match birthdate_from_update(&payload) {
+                    Ok(patch) => patch,
+                    Err(key) => {
+                        if key == "errors:class.birthdateInFuture" {
+                            tracing::warn!(
+                                "class:updateStudent rejected: birthdate is in the future"
+                            );
                         }
-                        Err(_) => {
-                            socket
-                                .emit(constants::class::ERROR, "errors:class.invalidBirthdate")
-                                .ok();
-                            return;
-                        }
-                    },
-                    None => None,
+                        socket.emit(constants::class::ERROR, key).ok();
+                        return;
+                    }
                 };
 
                 let me = if user.role == "admin" {
@@ -695,25 +710,13 @@ fn register_update_student(socket: &SocketRef, ctx: HandlerCtx) {
                 )
                 .await
                 {
-                    Ok(0) => {
+                    Ok(None) => {
                         socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .emit(constants::class::ERROR, "errors:class.cannotManageStudent")
                             .ok();
+                        super::students::emit_student_list_refresh(&socket, &ctx, me).await;
                     }
-                    Ok(_) => {
-                        // Emit what changed. birthdate is only included when this
-                        // request actually provided one — omitting it otherwise
-                        // avoids the client overwriting an unrelated existing value.
-                        let mut event = serde_json::json!({
-                            "id": student_id,
-                            "displayName": display_name,
-                            "firstName": first_name,
-                            "lastName": last_name.filter(|s| !s.is_empty())
-                        });
-                        if let Some(d) = birthdate {
-                            event["birthdate"] =
-                                serde_json::json!(d.format("%Y-%m-%d").to_string());
-                        }
+                    Ok(Some(event)) => {
                         socket.emit(constants::class::STUDENT_UPDATED, &event).ok();
                     }
                     Err(e) => {

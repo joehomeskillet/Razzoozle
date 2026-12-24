@@ -1,18 +1,23 @@
+import type { DraggableProvidedDragHandleProps } from "@hello-pangea/dnd"
 import { MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { QuestionMedia } from "@razzoozle/common/types/game"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import { type QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import QuestionPreview from "@razzoozle/web/features/quizz/components/QuestionPreview"
 import clsx from "clsx"
-import { Check, Music, Trash2, Video } from "lucide-react"
-import type { KeyboardEvent, MouseEvent } from "react"
+import { Check, Copy, GripVertical, Music, Trash2, Video } from "lucide-react"
+import { useState, type KeyboardEvent, type MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { twMerge } from "tailwind-merge"
 
 const SlideMedia = ({ media }: { media?: QuestionMedia }) => {
   if (media?.type === MEDIA_TYPES.IMAGE) {
     return (
-      <img src={media.url} className="mx-auto max-h-14 w-auto rounded-md" />
+      <img
+        src={media.url}
+        alt=""
+        className="mx-auto max-h-10 w-auto rounded-md md:max-h-14"
+      />
     )
   }
 
@@ -27,6 +32,13 @@ const SlideMedia = ({ media }: { media?: QuestionMedia }) => {
   return null
 }
 
+// Always visible with a 44px target: touch devices have no hover (design.md D8).
+const actionClass =
+  "flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-lg text-[var(--ink-subtle)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+
+/** DOM id of a slide's select button, used to move the focus there. */
+export const slideElementId = (questionId: string) => `slide-${questionId}`
+
 interface Props {
   question: QuestionWithId
   index: number
@@ -34,16 +46,17 @@ interface Props {
   canDelete: boolean
   /** True when this card is part of the multi-select set. */
   selected?: boolean
-  /** True while a multi-selection is active (≥1 selected) → show checkboxes. */
-  selectionActive?: boolean
   /**
    * Click on the card body. Receives the raw event so the sidebar can branch on
    * Ctrl/Cmd (toggle) / Shift (range) vs. a plain click (single-select).
    */
   onClick: (_event: MouseEvent<HTMLDivElement>) => void
   /** Toggle this card in/out of the selection (checkbox affordance). */
-  onToggleSelect?: () => void
+  onToggleSelect: () => void
+  onDuplicate: () => void
   onDelete: () => void
+  /** Wires the library's pointer, touch and keyboard sensors to the handle. */
+  dragHandleProps?: DraggableProvidedDragHandleProps | null
   /** Background image asset ref (from the quiz's theme). */
   backgroundImage?: string | null
   /** Background gradient for color-only themes. */
@@ -56,14 +69,20 @@ const QuizzEditorCard = ({
   isActive,
   canDelete,
   selected = false,
-  selectionActive = false,
   onClick,
   onToggleSelect,
+  onDuplicate,
   onDelete,
+  dragHandleProps,
   backgroundImage,
   backgroundGradient,
 }: Props) => {
   const { t } = useTranslation("quizz")
+  // The theme may point to a background file that no longer exists. Fall back
+  // to the gradient instead of the browser's broken-image icon.
+  const [failedBackground, setFailedBackground] = useState<string | null>(null)
+  const showBackground =
+    !!backgroundImage && backgroundImage !== failedBackground
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -72,20 +91,11 @@ const QuizzEditorCard = ({
     }
   }
 
-  const showCheckbox = selectionActive || selected
-
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-current={isActive ? "true" : undefined}
-      aria-pressed={selected ? "true" : undefined}
-      aria-label={t("quizz:slideLabel", { index: index + 1 })}
-      onClick={onClick}
-      onKeyDown={handleKeyDown}
       className={twMerge(
         clsx(
-          "group relative flex h-36 cursor-pointer flex-col justify-between gap-1 overflow-hidden rounded-xl border-2 border-gray-200 bg-gray-50 px-6 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+          "relative flex flex-col rounded-lg border-2 border-gray-200 bg-gray-50 transition-colors",
           {
             "border-primary": isActive,
             "border-primary ring-primary ring-2 ring-offset-1": selected,
@@ -93,76 +103,111 @@ const QuizzEditorCard = ({
         ),
       )}
     >
-      {backgroundImage ? (
-        <img
-          src={backgroundImage}
-          alt=""
-          aria-hidden
-          className="pointer-events-none absolute inset-0 size-full object-cover opacity-20 select-none"
-        />
-      ) : (
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-1.5"
-          style={{ background: backgroundGradient }}
-        />
-      )}
+      <div
+        id={slideElementId(question.id)}
+        role="button"
+        tabIndex={0}
+        aria-current={isActive ? "true" : undefined}
+        aria-pressed={selected ? "true" : undefined}
+        aria-label={t("quizz:slideLabel", { index: index + 1 })}
+        onClick={onClick}
+        onKeyDown={handleKeyDown}
+        className="relative flex h-28 cursor-pointer flex-col justify-between gap-1 overflow-hidden rounded-t-lg px-6 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] md:h-36"
+      >
+        {showBackground ? (
+          <img
+            src={backgroundImage}
+            alt=""
+            aria-hidden
+            onError={() => setFailedBackground(backgroundImage)}
+            className="pointer-events-none absolute inset-0 size-full object-cover opacity-20 select-none"
+          />
+        ) : (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-1.5"
+            style={{ background: backgroundGradient }}
+          />
+        )}
 
-      <span className="absolute top-2 left-2 z-10 text-xs font-semibold text-gray-500">
-        {index + 1}
-      </span>
+        <span className="absolute top-2 left-2 z-10 text-xs font-semibold text-gray-500">
+          {index + 1}
+        </span>
 
-      {showCheckbox && onToggleSelect && (
+        <p className="relative z-10 truncate text-center text-xs font-semibold text-gray-700">
+          {question.question || t("quizz:noQuestionYet")}
+        </p>
+
+        <div className="relative z-10">
+          <SlideMedia media={question.media} />
+        </div>
+
+        <QuestionPreview question={question} />
+      </div>
+
+      <div className="flex border-t border-[var(--line)]">
+        <button
+          type="button"
+          {...dragHandleProps}
+          aria-label={t("quizz:reorderSlideLabel", { index: index + 1 })}
+          className={actionClass}
+        >
+          <GripVertical className="size-4" aria-hidden />
+        </button>
+
         <button
           type="button"
           role="checkbox"
           aria-checked={selected}
-          aria-label={t("quizz:slideLabel", { index: index + 1 })}
-          onClick={(e) => {
-            e.stopPropagation()
-            onToggleSelect()
-          }}
-          onKeyDown={(e) => e.stopPropagation()}
-          className={clsx(
-            "absolute bottom-1.5 left-1.5 flex size-5 items-center justify-center rounded-md border-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] z-20",
-            selected
-              ? "border-primary bg-[var(--accent-contrast)] text-white"
-              : "border-gray-300 bg-white text-transparent hover:border-gray-400",
-          )}
+          aria-label={t("quizz:selectSlideLabel", { index: index + 1 })}
+          onClick={onToggleSelect}
+          className={actionClass}
         >
-          <Check className="size-3.5" aria-hidden />
+          <span
+            aria-hidden
+            className={clsx(
+              "flex size-5 items-center justify-center rounded-md border-2",
+              selected
+                ? "border-[var(--color-primary)] bg-[var(--accent-contrast)] text-white"
+                : "border-[var(--ink-subtle)] bg-[var(--surface)] text-transparent",
+            )}
+          >
+            <Check className="size-3.5" />
+          </span>
         </button>
-      )}
 
-      <p className="relative z-10 truncate text-center text-xs font-semibold text-gray-700">
-        {question.question || t("quizz:noQuestionYet")}
-      </p>
+        <button
+          type="button"
+          onClick={onDuplicate}
+          aria-label={t("quizz:question.duplicateQuestion")}
+          title={t("quizz:question.duplicateQuestion")}
+          className={actionClass}
+        >
+          <Copy className="size-4" aria-hidden />
+        </button>
 
-      <div className="relative z-10">
-        <SlideMedia media={question.media} />
+        {canDelete && (
+          <AlertDialog
+            trigger={
+              <button
+                type="button"
+                aria-label={t("quizz:question.deleteQuestion")}
+                title={t("quizz:question.deleteQuestion")}
+                className={twMerge(
+                  actionClass,
+                  "hover:bg-[var(--state-wrong-soft)] hover:text-[var(--state-wrong)]",
+                )}
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </button>
+            }
+            title={t("quizz:question.deleteQuestion")}
+            description={t("quizz:question.deleteQuestionConfirm")}
+            confirmLabel={t("common:delete")}
+            onConfirm={onDelete}
+          />
+        )}
       </div>
-
-      <QuestionPreview question={question} />
-
-      {canDelete && (
-        <AlertDialog
-          trigger={
-            <button
-              type="button"
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
-              aria-label={t("quizz:question.deleteQuestion")}
-              className="focus-visible:outline-primary absolute top-1.5 right-1.5 z-20 rounded-md bg-white p-1 text-gray-400 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-red-50 hover:text-red-500 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2"
-            >
-              <Trash2 className="size-3.5" />
-            </button>
-          }
-          title={t("quizz:question.deleteQuestion")}
-          description={t("quizz:question.deleteQuestionConfirm")}
-          confirmLabel={t("common:delete")}
-          onConfirm={onDelete}
-        />
-      )}
     </div>
   )
 }

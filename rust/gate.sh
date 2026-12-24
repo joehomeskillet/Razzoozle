@@ -43,6 +43,36 @@ else
   else say "NO-GO: cargo test reported failing or uncompilable tests"; fail=1; fi
 fi
 
+# --- 1b. DB integration tests (#[ignore]) via test-postgres-harness.sh --------
+# Runs all DB-backed #[ignore] tests against an ephemeral Postgres container
+# with migrations applied, keeping deliberately red REL-023 tests separate.
+# If Docker is unavailable, emit a visible warning rather than failing silently.
+HARNESS="$REPO_ROOT/scripts/test-postgres-harness.sh"
+run_db_ignored_tests() {
+  export DATABASE_URL="$TEST_DATABASE_URL"
+  cargo run -q -p razzoozle-server -- migrate || return 1
+  if command -v cargo-nextest >/dev/null 2>&1; then
+    cargo nextest run --workspace --no-fail-fast --test-threads=1 --run-ignored only -E 'not test(health_readiness)' || return 1
+  else
+    cargo test --workspace -- --ignored --skip health_readiness --test-threads=1 || return 1
+  fi
+  say "info: deliberately red tests (REL-023: health_readiness) kept separate and non-blocking"
+}
+
+if [[ -f "$HARNESS" ]] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  if docker image inspect postgres:16.4-alpine >/dev/null 2>&1 || docker pull -q postgres:16.4-alpine >/dev/null 2>&1; then
+    if ( source "$HARNESS" && with_test_db run_db_ignored_tests ); then
+      say "ok: DB ignored-test suite green (ephemeral Postgres)"
+    else
+      say "NO-GO: DB ignored-test suite failed"; fail=1
+    fi
+  else
+    say "warning: postgres:16.4-alpine image unavailable (offline/no pull) — skipping DB ignored-test run"
+  fi
+else
+  say "warning: docker or test-postgres-harness.sh unavailable — skipping DB ignored-test run"
+fi
+
 # --- 2. anti-regression feature markers (each shipped batch leaves a fingerprint)
 # min counts are floors; a drop means a batch was reverted/deleted.
 check() { # <path> <pattern> <min> <label> — recursive count across the whole tree

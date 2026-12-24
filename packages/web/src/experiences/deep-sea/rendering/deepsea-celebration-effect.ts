@@ -57,7 +57,7 @@ export interface CelebrationPool {
 
 /**
  * Builds the fixed sparkle-mote pool and mounts it into `parent` (the
- * deep-sea's `layer-particles` container). Color is `palette.pelagic` lightened
+ * deep-sea's `layer-particles` container). Color is `palette.accentCyan` lightened
  * — never a hardcoded hex (Design Prinzip 10).
  */
 export function createCelebrationSparklePool(
@@ -65,7 +65,7 @@ export function createCelebrationSparklePool(
   palette: DeepSeaPalette,
   quality: AtmosphereQuality,
 ): CelebrationPool {
-  const sparkleColor = lightenColor(palette.pelagic, 0.3)
+  const sparkleColor = lightenColor(palette.accentCyan, 0.3)
   const count = CELEBRATION_SPARKLE_COUNTS[quality]
   const random: SeededRandom = createSeededRandom(SPARKLE_BURST_SEED)
 

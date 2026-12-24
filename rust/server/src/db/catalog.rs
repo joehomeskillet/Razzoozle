@@ -1,5 +1,37 @@
 use sqlx::PgPool;
 
+/// Build the readable part of an id: ASCII only (`safe_id` domain), umlauts
+/// spelled out, accents dropped, at most `max_len` characters. Text without any
+/// Latin letter or digit yields `fallback`.
+pub fn ascii_slug(text: &str, max_len: usize, fallback: &str) -> String {
+    let spelled_out = text
+        .to_lowercase()
+        .replace('ä', "ae")
+        .replace('ö', "oe")
+        .replace('ü', "ue")
+        .replace("a\u{308}", "ae")
+        .replace("o\u{308}", "oe")
+        .replace("u\u{308}", "ue")
+        .replace('ß', "ss");
+    let slug = razzoozle_engine::eval::normalize_text(&spelled_out)
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let slug = slug[..slug.len().min(max_len)].trim_end_matches('-');
+    if slug.is_empty() {
+        fallback.to_string()
+    } else {
+        slug.to_string()
+    }
+}
+
+/// Log the database error and return the error key the client can translate.
+fn catalog_error(key: &str, error: sqlx::Error) -> String {
+    tracing::error!("catalog write failed: {}", error);
+    key.to_string()
+}
+
 /// Update a submission with a partial patch.
 /// Only updates fields that are present in the patch (status, rejectionReason, category, question).
 pub async fn insert_catalog_entry(
@@ -32,7 +64,7 @@ pub async fn insert_catalog_entry_with_tags(
 ) -> Result<String, String> {
     let pool = match pool {
         Some(p) => p,
-        None => return Err("no database configured".to_string()),
+        None => return Err("errors:catalog.saveFailed".to_string()),
     };
 
     // Extract the question text to derive the id
@@ -41,16 +73,8 @@ pub async fn insert_catalog_entry_with_tags(
         .and_then(|v| v.as_str())
         .unwrap_or("untitled");
 
-    // Normalize the question text to an id (lowercase, hyphens, no special chars)
-    let base_id = question_text
-        .to_lowercase()
-        .chars()
-        .map(|c| if c.is_alphanumeric() { c } else { '-' })
-        .collect::<String>()
-        .split('-')
-        .filter(|seg| !seg.is_empty())
-        .collect::<Vec<&str>>()
-        .join("-");
+    // 80 characters leave room for the suffix below (safe_id is VARCHAR(100))
+    let base_id = ascii_slug(question_text, 80, "question");
 
     // Check for existing entries and deduplicate with -2, -3 suffix
     let mut id = base_id.clone();
@@ -87,7 +111,7 @@ pub async fn insert_catalog_entry_with_tags(
     .execute(pool)
     .await
     .map(|_| id)
-    .map_err(|e| e.to_string())
+    .map_err(|e| catalog_error("errors:catalog.saveFailed", e))
 }
 
 /// Fetch all catalog entries as an array of JSON objects (matches the
@@ -183,7 +207,7 @@ pub async fn update_catalog_entry(
 ) -> Result<u64, String> {
     let pool = match pool {
         Some(p) => p,
-        None => return Err("no database configured".to_string()),
+        None => return Err("errors:catalog.saveFailed".to_string()),
     };
 
     let result = sqlx::query(
@@ -196,7 +220,7 @@ pub async fn update_catalog_entry(
     .bind(me)
     .execute(pool)
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| catalog_error("errors:catalog.saveFailed", e))?;
 
     Ok(result.rows_affected())
 }
@@ -210,7 +234,7 @@ pub async fn delete_catalog_entry(
 ) -> Result<u64, String> {
     let pool = match pool {
         Some(p) => p,
-        None => return Err("no database configured".to_string()),
+        None => return Err("errors:catalog.deleteFailed".to_string()),
     };
 
     let result = sqlx::query(
@@ -220,13 +244,47 @@ pub async fn delete_catalog_entry(
     .bind(me)
     .execute(pool)
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| catalog_error("errors:catalog.deleteFailed", e))?;
 
     Ok(result.rows_affected())
 }
 
 #[cfg(test)]
 mod tests {
+    use super::ascii_slug;
+
+    #[test]
+    fn slug_is_ascii_for_every_script() {
+        assert_eq!(
+            ascii_slug("Welches Tier hält Winterschlaf?", 80, "question"),
+            "welches-tier-haelt-winterschlaf"
+        );
+        assert_eq!(ascii_slug("Übung Brüche", 80, "question"), "uebung-brueche");
+        // Decomposed umlaut (u + U+0308), as macOS sends it
+        assert_eq!(ascii_slug("Bru\u{308}che", 80, "question"), "brueche");
+        assert_eq!(
+            ascii_slug("Élève à Genève", 80, "question"),
+            "eleve-a-geneve"
+        );
+        assert_eq!(ascii_slug("Straße_2", 80, "question"), "strasse-2");
+        assert_eq!(ascii_slug("地理", 80, "question"), "question");
+        assert_eq!(ascii_slug(" ?! ", 80, "question"), "question");
+    }
+
+    #[test]
+    fn slug_is_capped_without_trailing_dash() {
+        assert_eq!(ascii_slug("abcd efgh", 5, "question"), "abcd");
+        assert_eq!(ascii_slug(&"ü".repeat(200), 80, "question").len(), 80);
+    }
+
+    #[test]
+    fn database_errors_reach_the_client_as_key_only() {
+        assert_eq!(
+            super::catalog_error("errors:catalog.saveFailed", sqlx::Error::PoolTimedOut),
+            "errors:catalog.saveFailed"
+        );
+    }
+
     #[tokio::test]
     async fn mutation_without_pool_returns_err() {
         let q = serde_json::json!({"question": "x"});

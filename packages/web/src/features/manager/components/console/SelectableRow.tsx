@@ -9,6 +9,7 @@ import {
   rowSelectedState,
   rowFocusState,
   rowTitleClass,
+  rowTitleSlotClass,
   rowMetaClass,
   rowLeadingClass,
 } from "./rowStyles"
@@ -68,7 +69,9 @@ const SelectableRow = ({
     )}
 
     <span className="flex min-w-0 flex-1 flex-col">
-      <span className={rowTitleClass}>{title}</span>
+      <span className={rowTitleSlotClass}>
+        <span className={rowTitleClass}>{title}</span>
+      </span>
       {meta && <span className={clsx("truncate", rowMetaClass)}>{meta}</span>}
     </span>
 
