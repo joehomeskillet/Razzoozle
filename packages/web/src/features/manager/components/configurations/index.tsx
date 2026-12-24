@@ -454,7 +454,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
       footerPolicy={active.actionFooter}
       headerActions={
         <>
-          <LanguageSwitcher />
+          <LanguageSwitcher consoleTheme />
           <Button
             variant="ghost"
             size="icon"

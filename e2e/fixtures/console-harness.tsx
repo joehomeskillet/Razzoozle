@@ -40,6 +40,7 @@ useManagerStore.setState({ role: "admin", username: "admin", config: data })
 const theme = {
   ...DEFAULT_THEME,
   colorPrimary: "#facc15",
+  answerTextColor: "#ffffff",
   stateColors: { ...DEFAULT_THEME.stateColors, wrong: "#ffffff" },
   radius: 0,
 }

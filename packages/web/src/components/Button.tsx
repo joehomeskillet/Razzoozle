@@ -35,11 +35,10 @@ const variantClasses: Record<ButtonVariant, string> = {
     "bg-[var(--surface)] text-[var(--ink-muted)] border border-[var(--border-hairline)] shadow-sm " +
     "hover:bg-[var(--surface-2)] active:bg-[var(--surface-3)] " +
     "focus-visible:outline-[var(--color-primary)]",
-  // Destructive — reject/delete. White text on --danger-bg (#d73d3d,
-  // derived from --state-wrong via color-mix for AA contrast). The ring sits
-  // outside the button on a light surface, so it uses the accent like the rest.
+  // The console uses its pinned status pair for destructive actions (D6).
   danger:
     "bg-[var(--danger-bg)] text-white shadow-sm " +
+    "in-[.console-shell]:bg-status-offline-bg in-[.console-shell]:text-status-offline-text " +
     "hover:brightness-90 active:brightness-75 " +
     "focus-visible:outline-[var(--color-primary)]",
   // Subtle / tertiary — transparent until interaction. gray-600 text (AA on

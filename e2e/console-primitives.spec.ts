@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 const ORIGIN = "http://localhost:4199"
 const PHONE = { width: 375, height: 667 }
+const PHONE_VIEWPORTS = [PHONE, { width: 390, height: 844 }, { width: 440, height: 956 }]
 const DESKTOP = { width: 1280, height: 800 }
 const CONSOLE_PRIMARY = "rgb(124, 58, 237)"
 const MIN_TARGET = 44
@@ -131,7 +132,7 @@ const expectTouchTarget = async (control: Locator) => {
   expect(box.width, String(control)).toBeGreaterThanOrEqual(MIN_TARGET)
 }
 
-// WCAG contrast of the element's own text against its own opaque background.
+// WCAG contrast against the first opaque surface behind the text.
 const contrastRatio = (control: Locator) =>
   control.evaluate((el) => {
     const context = document.createElement("canvas").getContext("2d")!
@@ -148,7 +149,12 @@ const contrastRatio = (control: Locator) =>
       )
       return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
-    const { color, backgroundColor } = getComputedStyle(el)
+    const { color } = getComputedStyle(el)
+    let surface = el
+    while (surface.parentElement && getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") {
+      surface = surface.parentElement
+    }
+    const { backgroundColor } = getComputedStyle(surface)
     const [dark, light] = [luminance(color), luminance(backgroundColor)].sort(
       (a, b) => a - b,
     )
@@ -178,29 +184,31 @@ const expectSwitchTogglesAtEdges = async (page: Page, control: Locator) => {
 }
 
 test.describe("keyboard", () => {
-  test("reaches every drawer entry from the profile", async ({ page }) => {
-    await openTab(page, "profile")
-    await page.getByRole("button", { name: "Open navigation" }).focus()
-    await page.keyboard.press("Enter")
+  for (const viewport of PHONE_VIEWPORTS) {
+    test(`reaches every drawer entry from the profile at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      await openTab(page, "profile", viewport)
+      await page.getByRole("button", { name: "Open navigation" }).focus()
+      await page.keyboard.press("Enter")
 
-    const drawer = page.getByRole("dialog")
-    const tabs = drawer.getByRole("tab")
-    await expect(drawer.getByRole("button", { name: "Close" })).toBeFocused()
+      const drawer = page.getByRole("dialog")
+      const tabs = drawer.getByRole("tab")
+      await expect(drawer.getByRole("button", { name: "Close" })).toBeFocused()
 
-    await page.keyboard.press("Tab")
-    await expectFocusRing(tabs.first())
-    const count = await tabs.count()
-    for (let index = 1; index < count; index++) {
+      await page.keyboard.press("Tab")
+      await expectFocusRing(tabs.first())
+      const count = await tabs.count()
+      for (let index = 1; index < count; index++) {
+        await page.keyboard.press("ArrowDown")
+        await expect(tabs.nth(index)).toBeFocused()
+      }
+
+      await page.keyboard.press("Home")
       await page.keyboard.press("ArrowDown")
-      await expect(tabs.nth(index)).toBeFocused()
-    }
-
-    await page.keyboard.press("Home")
-    await page.keyboard.press("ArrowDown")
-    await page.keyboard.press("Enter")
-    await expect(drawer).toBeHidden()
-    await expect(page).toHaveURL(/\/manager\/config\/running$/)
-  })
+      await page.keyboard.press("Enter")
+      await expect(drawer).toBeHidden()
+      await expect(page).toHaveURL(/\/manager\/config\/running$/)
+    })
+  }
 
   test("reaches the desktop tabs from the profile", async ({ page }) => {
     await openTab(page, "profile", DESKTOP)
@@ -248,6 +256,28 @@ test.describe("keyboard", () => {
 })
 
 test.describe("game theme stays out of the console", () => {
+  test("language selector keeps its trigger and portaled options readable", async ({ page }) => {
+    await openTab(page, "profile")
+    const trigger = page.locator("header").first().getByRole("combobox")
+    expect(await contrastRatio(trigger)).toBeGreaterThanOrEqual(4.5)
+    await trigger.click()
+    const listbox = page.getByRole("listbox")
+    await expectConsoleTheme(listbox)
+    for (const option of await listbox.getByRole("option").all()) {
+      expect(await contrastRatio(option)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  test("quiz delete action stays readable at rest and on hover", async ({ page }) => {
+    await openTab(page, "quiz")
+    await page.getByRole("button", { name: "More options" }).click()
+    const item = page.getByRole("menuitem", { name: "Delete quiz" })
+    expect(await contrastRatio(item)).toBeGreaterThanOrEqual(4.5)
+    await item.hover()
+    await expect(item).toHaveCSS("background-color", "rgb(254, 226, 226)")
+    expect(await contrastRatio(item)).toBeGreaterThanOrEqual(4.5)
+  })
+
   test("delete confirmation", async ({ page }) => {
     await openTab(page, "quiz")
     await page.getByRole("button", { name: "More options" }).focus()
@@ -260,6 +290,7 @@ test.describe("game theme stays out of the console", () => {
     await page.keyboard.press("Tab")
     const confirm = dialog.getByRole("button").last()
     await expectFocusRing(confirm)
+    await expect(confirm).toHaveCSS("color", "rgb(153, 27, 27)")
     expect(await contrastRatio(confirm)).toBeGreaterThanOrEqual(4.5)
   })
 
@@ -347,59 +378,68 @@ test.describe("game theme stays out of the console", () => {
   })
 })
 
-test.describe("44px touch targets on a phone", () => {
-  test("logo and profile form", async ({ page }) => {
-    await openTab(page, "profile")
-    await expectTouchTarget(
-      page.locator("header").first().getByRole("button", { name: "Play" }),
-    )
-    await serverEvent(page, "user:externalProviders", {
-      providers: [{ id: "openai", label: "OpenAI" }],
-    })
-    await serverEvent(page, "user:aiKeyStatus", { openai: true })
-
-    const panel = page.getByRole("tabpanel")
-    await expect(panel.getByRole("button")).toHaveCount(2)
-    for (const control of [
-      ...(await panel.getByRole("button").all()),
-      ...(await panel.locator("input").all()),
-    ]) {
-      await expectTouchTarget(control)
-    }
-  })
-
-  test("animated background switch", async ({ page }) => {
-    await openTab(page, "design")
-    await expectSwitchTogglesAtEdges(
-      page,
-      page.locator("#anim-bg-auth-toggle"),
-    )
-  })
-
-  test("last active end screen shows why it is locked", async ({ page }) => {
-    await openTab(page, "gamemode")
-    const control = page.locator("#setting-end-screen-full-switch")
-    await expect(control).toBeDisabled()
-    await expect(control).toHaveAccessibleDescription(
-      /At least one end screen option must remain active\./,
-    )
-
-    const reason = page.getByText(
-      "At least one end screen option must remain active.",
-    )
-    await reason.scrollIntoViewIfNeeded()
-    const box = (await reason.boundingBox())!
-    // Readable text beside the switch, not a clipped screen-reader-only box.
-    expect(box.width).toBeGreaterThan(100)
-    expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width)
-    expect(box.x).toBeGreaterThan((await control.boundingBox())!.x)
-  })
-
-  test("settings toggle", async ({ page }) => {
-    await openTab(page, "gamemode")
-    await expectSwitchTogglesAtEdges(
-      page,
-      page.getByRole("tabpanel").getByRole("switch").first(),
-    )
-  })
+test("game mode sections follow the page heading", async ({ page }) => {
+  await openTab(page, "gamemode")
+  const panel = page.getByRole("tabpanel")
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveCount(1)
+  await expect(panel.getByRole("heading", { level: 2 })).toHaveCount(6)
 })
+
+for (const viewport of PHONE_VIEWPORTS) {
+  test.describe(`44px touch targets at ${viewport.width}x${viewport.height}`, () => {
+    test("logo and profile form", async ({ page }) => {
+      await openTab(page, "profile", viewport)
+      await expectTouchTarget(
+        page.locator("header").first().getByRole("button", { name: "Play" }),
+      )
+      await serverEvent(page, "user:externalProviders", {
+        providers: [{ id: "openai", label: "OpenAI" }],
+      })
+      await serverEvent(page, "user:aiKeyStatus", { openai: true })
+
+      const panel = page.getByRole("tabpanel")
+      await expect(panel.getByRole("button")).toHaveCount(2)
+      for (const control of [
+        ...(await panel.getByRole("button").all()),
+        ...(await panel.locator("input").all()),
+      ]) {
+        await expectTouchTarget(control)
+      }
+    })
+
+    test("animated background switch", async ({ page }) => {
+      await openTab(page, "design", viewport)
+      await expectSwitchTogglesAtEdges(
+        page,
+        page.locator("#anim-bg-auth-toggle"),
+      )
+    })
+
+    test("last active end screen shows why it is locked", async ({ page }) => {
+      await openTab(page, "gamemode", viewport)
+      const control = page.locator("#setting-end-screen-full-switch")
+      await expect(control).toBeDisabled()
+      await expect(control).toHaveAccessibleDescription(
+        /At least one end screen option must remain active\./,
+      )
+
+      const reason = page.getByText(
+        "At least one end screen option must remain active.",
+      )
+      await reason.scrollIntoViewIfNeeded()
+      const box = (await reason.boundingBox())!
+      // Readable text beside the switch, not a clipped screen-reader-only box.
+      expect(box.width).toBeGreaterThan(100)
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width)
+      expect(box.x).toBeGreaterThan((await control.boundingBox())!.x)
+    })
+
+    test("settings toggle", async ({ page }) => {
+      await openTab(page, "gamemode", viewport)
+      await expectSwitchTogglesAtEdges(
+        page,
+        page.getByRole("tabpanel").getByRole("switch").first(),
+      )
+    })
+  })
+}

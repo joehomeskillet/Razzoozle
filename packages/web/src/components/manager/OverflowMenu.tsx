@@ -106,11 +106,11 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
                 title={title ?? label}
                 data-testid={key}
                 className={`flex w-full min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
-                  disabled ? "opacity-50 cursor-not-allowed" : "hover:bg-[var(--surface-3)] cursor-pointer"
+                  disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
                 } ${
                   destructive
-                    ? "text-[var(--state-wrong)] hover:bg-[var(--state-wrong-soft)]"
-                    : "text-[var(--ink-muted)]"
+                    ? "text-status-offline-text enabled:hover:bg-status-offline-bg"
+                    : "text-[var(--ink-muted)] enabled:hover:bg-[var(--surface-3)]"
                 }`}
               >
                 <Icon className="size-5 flex-shrink-0" aria-hidden />
