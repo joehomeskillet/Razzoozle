@@ -59,7 +59,7 @@ export type SoloPhase =
 // rejection, trying again may succeed.
 export type SubmitErrorReason = "deadline" | "attemptLimit" | "other"
 export type SubmitError =
-  | { kind: "rejected"; reason: SubmitErrorReason }
+  | { kind: "rejected"; reason: SubmitErrorReason; status?: number }
   | { kind: "network" }
 
 export interface SoloQuestionResult {
@@ -259,18 +259,39 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     // to zero) when there's a matching in-progress snapshot.
     const saved = loadSoloProgress(id)
     if (saved) {
+      // Reconstruct lastResult/lastAchievements from the persisted answer when
+      // resuming on the result screen so callers (e.g. practice.tsx, SoloAnswers)
+      // don't see phase="result" with lastResult=null and get stuck.
+      const resumedAnswer =
+        saved.phase === "result"
+          ? saved.answers.find((a) => a.questionIndex === saved.currentIndex) ?? null
+          : null
+      const resumedAchievements = Array.isArray(resumedAnswer?.achievements)
+        ? resumedAnswer.achievements
+        : []
+      const resumedPhase: SoloPhase =
+        saved.phase === "result" && !resumedAnswer ? "question" : saved.phase
       set({
         quizzId: id,
         subject: saved.subject,
         questions: saved.questions,
         currentIndex: saved.currentIndex,
-        phase: saved.phase,
+        phase: resumedPhase,
         playerName: saved.playerName,
         totalPoints: saved.totalPoints,
         streak: saved.streak,
         answers: saved.answers,
-        lastResult: null,
-        lastAchievements: [],
+        lastResult: resumedAnswer
+          ? {
+              correct: resumedAnswer.correct,
+              points: resumedAnswer.points,
+              ...(resumedAchievements.length > 0
+                ? { achievements: resumedAchievements }
+                : {}),
+              ...(resumedAnswer.poll !== undefined ? { poll: resumedAnswer.poll } : {}),
+            }
+          : null,
+        lastAchievements: resumedAchievements,
         leaderboard: [],
         error: null,
         submitError: null,
@@ -551,7 +572,14 @@ export const useSoloStore = create<SoloState>((set, get) => ({
           : lower.includes("attempt")
             ? "attemptLimit"
             : "other"
-        set({ submitError: { kind: "rejected", reason }, isSubmittingScore: false })
+        set({
+          submitError: {
+            kind: "rejected",
+            reason,
+            ...(typeof res.status === "number" ? { status: res.status } : {}),
+          },
+          isSubmittingScore: false,
+        })
       }
     } catch {
       if (isStaleFinish()) return

@@ -171,19 +171,55 @@ describe("getSoloSubmitErrorContent & SoloPlayPage error banner", () => {
     expect(html).toContain('data-testid="finished-screen"')
   })
 
-  it("renders a retryable alert on generic server rejection and non-retryable on deadline", () => {
-    expect(getSoloSubmitErrorContent({ kind: "rejected", reason: "other" })).toEqual({
+  it("allows retry on 429/503 rejections and blocks retry on 500, 4xx, deadline, or missing status", () => {
+    expect(
+      getSoloSubmitErrorContent({ kind: "rejected", reason: "other", status: 429 }),
+    ).toEqual({
       titleKey: "errors:game.submitRejectedTitle",
       messageKey: "errors:game.submitRejectedOther",
       canRetry: true,
     })
 
-    mockStore.submitError = { kind: "rejected", reason: "deadline" }
-    const html = renderToStaticMarkup(<SoloPlayPage />)
+    expect(
+      getSoloSubmitErrorContent({ kind: "rejected", reason: "other", status: 503 }),
+    ).toEqual({
+      titleKey: "errors:game.submitRejectedTitle",
+      messageKey: "errors:game.submitRejectedOther",
+      canRetry: true,
+    })
 
-    expect(html).toContain("errors:game.submitRejectedTitle")
-    expect(html).toContain("errors:game.submitDeadlinePassed")
-    expect(html).not.toContain('data-testid="solo-score-retry"')
+    for (const status of [400, 403, 404, 500, 502, 504]) {
+      expect(
+        getSoloSubmitErrorContent({ kind: "rejected", reason: "other", status }),
+      ).toEqual({
+        titleKey: "errors:game.submitRejectedTitle",
+        messageKey: "errors:game.submitRejectedOther",
+        canRetry: false,
+      })
+    }
+
+    expect(getSoloSubmitErrorContent({ kind: "rejected", reason: "other" })).toEqual({
+      titleKey: "errors:game.submitRejectedTitle",
+      messageKey: "errors:game.submitRejectedOther",
+      canRetry: false,
+    })
+
+    mockStore.submitError = { kind: "rejected", reason: "other", status: 429 }
+    const html429 = renderToStaticMarkup(<SoloPlayPage />)
+    expect(html429).toContain('data-testid="solo-score-retry"')
+
+    mockStore.submitError = { kind: "rejected", reason: "other", status: 500 }
+    const html500 = renderToStaticMarkup(<SoloPlayPage />)
+    expect(html500).toContain("errors:game.submitRejectedTitle")
+    expect(html500).toContain("errors:game.submitRejectedOther")
+    expect(html500).not.toContain('data-testid="solo-score-retry"')
+
+    mockStore.submitError = { kind: "rejected", reason: "deadline", status: 403 }
+    const htmlDeadline = renderToStaticMarkup(<SoloPlayPage />)
+
+    expect(htmlDeadline).toContain("errors:game.submitRejectedTitle")
+    expect(htmlDeadline).toContain("errors:game.submitDeadlinePassed")
+    expect(htmlDeadline).not.toContain('data-testid="solo-score-retry"')
   })
 
   it("renders FinishedScreen without error banner when submitError is null", () => {

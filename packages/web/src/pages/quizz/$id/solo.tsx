@@ -64,6 +64,11 @@ export interface SoloSubmitErrorContent {
   canRetry: boolean
 }
 
+// Only retry HTTP rejections that are transient and unambiguously failed before
+// handle_solo_score inserted a row (429 rate-limit, 503 unavailable). 500 can
+// happen *after* INSERT (e.g. leaderboard SELECT failure), and 4xx are permanent.
+const RETRYABLE_REJECTED_STATUSES = new Set([429, 503])
+
 /**
  * Maps a score-POST failure to localized error copy and whether a manual
  * retry should be offered.
@@ -98,7 +103,9 @@ export function getSoloSubmitErrorContent(
   return {
     titleKey: "errors:game.submitRejectedTitle",
     messageKey: "errors:game.submitRejectedOther",
-    canRetry: true,
+    canRetry:
+      typeof submitError.status === "number" &&
+      RETRYABLE_REJECTED_STATUSES.has(submitError.status),
   }
 }
 

@@ -95,6 +95,7 @@ describe("useSoloStore.finishGame", () => {
     expect(useSoloStore.getState().submitError).toEqual({
       kind: "rejected",
       reason: "deadline",
+      status: 403,
     })
     expect(useSoloStore.getState().leaderboard).toEqual([])
   })
@@ -119,6 +120,44 @@ describe("useSoloStore.finishGame", () => {
     expect(useSoloStore.getState().submitError).toEqual({
       kind: "rejected",
       reason: "attemptLimit",
+      status: 403,
+    })
+  })
+
+  it("preserves HTTP status on generic server rejections (429 vs 500)", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        text: async () => "Rate limit exceeded",
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        text: async () => "Failed to fetch leaderboard",
+      })
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({
+      quizzId: "quizz-1",
+      playerName: "Alex",
+      totalPoints: 40,
+      answers: [],
+    })
+
+    await useSoloStore.getState().finishGame("quizz-1")
+    expect(useSoloStore.getState().submitError).toEqual({
+      kind: "rejected",
+      reason: "other",
+      status: 429,
+    })
+
+    await useSoloStore.getState().finishGame("quizz-1")
+    expect(useSoloStore.getState().submitError).toEqual({
+      kind: "rejected",
+      reason: "other",
+      status: 500,
     })
   })
 
@@ -380,5 +419,95 @@ describe("useSoloStore.submitAnswer late-response and duplicate guards", () => {
 
     expect(useSoloStore.getState().answers).toHaveLength(1)
     expect(useSoloStore.getState().totalPoints).toBe(500)
+  })
+})
+
+describe("useSoloStore.loadQuiz sessionStorage resume", () => {
+  function stubSessionStorage() {
+    const storageMap = new Map<string, string>()
+    const sessionStorage = {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storageMap.set(key, value)
+      },
+      removeItem: (key: string) => {
+        storageMap.delete(key)
+      },
+    }
+    vi.stubGlobal("window", { sessionStorage })
+    return { storageMap, sessionStorage }
+  }
+
+  it("restores lastResult and lastAchievements when resuming phase=result after a reload", async () => {
+    const { sessionStorage } = stubSessionStorage()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          subject: "Resume Quiz",
+          questions: [makeQuestion("Q1"), makeQuestion("Q2")],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          correct: true,
+          points: 750,
+          achievements: ["sharpshooter"],
+        }),
+      })
+    vi.stubGlobal("fetch", fetchMock)
+
+    await useSoloStore.getState().loadQuiz("quiz-resume")
+    useSoloStore.getState().startGame()
+    await useSoloStore.getState().submitAnswer("quiz-resume", { answerId: 0 })
+
+    expect(useSoloStore.getState().phase).toBe("result")
+    const savedRaw = sessionStorage.getItem("razzoozle_solo_progress")
+    expect(savedRaw).not.toBeNull()
+
+    // Simulate full page reload: clear in-memory store, restore sessionStorage snapshot, re-run loadQuiz.
+    useSoloStore.getState().reset()
+    sessionStorage.setItem("razzoozle_solo_progress", savedRaw!)
+
+    await useSoloStore.getState().loadQuiz("quiz-resume")
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(useSoloStore.getState().phase).toBe("result")
+    expect(useSoloStore.getState().lastResult).toEqual({
+      correct: true,
+      points: 750,
+      achievements: ["sharpshooter"],
+    })
+    expect(useSoloStore.getState().lastAchievements).toEqual(["sharpshooter"])
+
+    // Continuing after reload advances cleanly instead of hanging.
+    useSoloStore.getState().nextQuestion()
+    expect(useSoloStore.getState().phase).toBe("question")
+    expect(useSoloStore.getState().currentIndex).toBe(1)
+  })
+
+  it("falls back to question phase if a persisted result snapshot lacks a matching answer", async () => {
+    const { sessionStorage } = stubSessionStorage()
+    sessionStorage.setItem(
+      "razzoozle_solo_progress",
+      JSON.stringify({
+        quizzId: "quiz-corrupt",
+        subject: "Broken Resume",
+        questions: [makeQuestion("Q1")],
+        currentIndex: 0,
+        phase: "result",
+        playerName: "Alex",
+        totalPoints: 0,
+        streak: 0,
+        answers: [],
+      }),
+    )
+
+    await useSoloStore.getState().loadQuiz("quiz-corrupt")
+
+    expect(useSoloStore.getState().phase).toBe("question")
+    expect(useSoloStore.getState().lastResult).toBeNull()
   })
 })
