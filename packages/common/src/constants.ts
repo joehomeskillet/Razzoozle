@@ -183,9 +183,11 @@ export const EVENTS = {
     UPDATE: "quizz:update",
     UPDATE_SUCCESS: "quizz:updateSuccess",
     DELETE: "quizz:delete",
+    DELETE_SUCCESS: "quizz:deleteSuccess",
     // Server-side copy: reads a quizz by id and saves it under a new id with a
     // "(Kopie)"-suffixed subject, then re-emits config so the list refreshes.
     DUPLICATE: "quizz:duplicate",
+    DUPLICATE_SUCCESS: "quizz:duplicateSuccess",
     // Archive toggle: hides a quizz from the play list without deleting it.
     // Payload { id, archived }. Server flips the flag + re-emits config.
     SET_ARCHIVED: "quizz:setArchived",

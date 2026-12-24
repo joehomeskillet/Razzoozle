@@ -102,6 +102,8 @@
     ]
   },
   "quizz": {
+    "conflict": "This quiz has changed. Reload it before continuing.",
+    "invalidPayload": "The quiz data is invalid.",
     "answerEmpty": "An answer cannot be empty",
     "failedToDelete": "Failed to delete quiz",
     "failedToSave": "Quiz is incomplete, make sure all questions have a title and at least one correct answer",
