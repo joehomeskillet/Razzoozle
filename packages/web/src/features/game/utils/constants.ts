@@ -68,7 +68,7 @@ export const MANAGER_SKIP_BTN = {
   [STATUS.SHOW_START]: null,
   [STATUS.SHOW_PREPARED]: null,
   [STATUS.SHOW_QUESTION]: null,
-  [STATUS.SELECT_ANSWER]: "common:skip",
+  [STATUS.SELECT_ANSWER]: "game:controls.revealAnswer",
   [STATUS.SHOW_RESULT]: null,
   [STATUS.SHOW_RESPONSES]: "common:next",
   [STATUS.SHOW_ROUND_RECAP]: "common:next",

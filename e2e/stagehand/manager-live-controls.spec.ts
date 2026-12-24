@@ -1,10 +1,11 @@
 /**
  * e2e/stagehand/manager-live-controls.spec.ts — W6-3 / R6–R8
  *
- * Host live controls on game-control-panel:
- *   R6 skipQuestion → players advance to next fixture question
- *   R7 adjustTimer +10s → control stays usable (best-effort)
- *   R8 revealAnswer → responses/result UI appears before natural deadline
+ * Host live controls:
+ *   R6 answer window on Q2 ends via the main button «Auflösen» (manager:abortQuiz)
+ *   R7 adjustTimer +10s → time buttons stay usable (best-effort)
+ *   R8 the same main button «Auflösen» closes Q1 before the natural deadline
+ * Panel duplicates «Frage überspringen» / «Auflösen» are gone; do not click them.
  *
  * Run: E2E_PW=… npx tsx e2e/stagehand/manager-live-controls.spec.ts
  * Serial only.
@@ -42,6 +43,33 @@ async function waitForTestIdPrefix(page: Page, prefix: string, timeout = 15_000)
 }
 async function isTestIdVisible(page: Page, id: string) {
   return page.locator(testIdSel(id)).isVisible().catch(() => false);
+}
+
+/** Reveal labels of the toolbar main button (game:controls.revealAnswer). */
+const REVEAL_MAIN_LABELS = [
+  'Reveal answer',
+  'Auflösen',
+  'Révéler la réponse',
+  'Mostrar respuesta',
+  'Mostra risposta',
+  '揭晓答案',
+];
+
+/**
+ * End the answer window via the toolbar main button (next-btn), not a
+ * removed panel duplicate. The label must be «Auflösen» / revealAnswer.
+ */
+async function clickMainReveal(page: Page) {
+  await waitForTestId(page, 'next-btn', 20_000);
+  const raw = await page.locator(testIdSel('next-btn')).innerText();
+  const label = raw.replace(/\s+/g, ' ').trim();
+  if (!REVEAL_MAIN_LABELS.includes(label)) {
+    throw new Error(
+      `Expected main button «Auflösen» (game:controls.revealAnswer), got "${label}"`,
+    );
+  }
+  await page.locator(testIdSel('next-btn')).click();
+  console.log(`Clicked main reveal: "${label}"`);
 }
 
 /** Click a control-panel button by aria-label candidates (en+de). */
@@ -161,17 +189,8 @@ async function run() {
     }
     console.log('R7 adjustTimer +10s OK (panel still present)');
 
-    // R8: revealAnswer ends answer window (same family as skip — request_abort path).
-    // Prefer reveal first so we can assert UI progress; skip is equivalent abort.
-    await clickControlByAria(
-      manager,
-      'Reveal answer',
-      'Auflösen',
-      'Révéler la réponse',
-      'Mostrar respuesta',
-      'Mostra risposta',
-      '揭晓答案',
-    );
+    // R8: the main button «Auflösen» ends the answer window (manager:abortQuiz).
+    await clickMainReveal(manager);
 
     const revealDeadline = Date.now() + 20_000;
     let revealed = false;
@@ -183,21 +202,21 @@ async function run() {
         ) as HTMLButtonElement[];
         return btns.length > 0 && btns.every((b) => b.disabled);
       });
-      const nextVisible = await isTestIdVisible(manager, 'next-btn');
-      if (managerResponses || anyDisabled || nextVisible) {
+      // next-btn stays mounted: it IS the reveal control, then the advance
+      // control. Presence alone does not prove the answer window closed.
+      if (managerResponses || anyDisabled) {
         revealed = true;
         break;
       }
       await player.waitForTimeout(400);
     }
     if (!revealed) {
-      throw new Error('After reveal, neither responses-view nor disabled answers nor next-btn observed');
+      throw new Error('After reveal, neither responses-view nor disabled answers observed');
     }
     console.log('R8 revealAnswer OK (answer window closed / results path)');
 
-    // R6: skipQuestion is implemented as abort of SelectAnswer (same as reveal for
-    // an open window). After reveal we are past SelectAnswer — exercise skip on
-    // the NEXT question's answer window instead.
+    // R6: the same main button aborts the next question's answer window.
+    // There is no separate «Frage überspringen» control.
     // Advance manager through responses/recap/leaderboard to Q2.
     for (let step = 0; step < 12; step++) {
       const text = await player
@@ -218,14 +237,7 @@ async function run() {
       throw new Error(`Expected Q2 "${q2.question}" before skip test, got "${t2}"`);
     }
 
-    await clickControlByAria(
-      manager,
-      'Skip question',
-      'Frage überspringen',
-      'Passer la question',
-      'Saltar pregunta',
-      'Salta domanda',
-    );
+    await clickMainReveal(manager);
 
     const skipDeadline = Date.now() + 20_000;
     let skipped = false;
@@ -249,7 +261,7 @@ async function run() {
     if (!skipped) {
       throw new Error('After skip on Q2, answer window did not close');
     }
-    console.log('R6 skipQuestion OK (aborted Q2 answer window → results path)');
+    console.log('R6 main reveal OK (aborted Q2 answer window → results path)');
 
     console.log('W6-3 manager-live-controls PASSED');
   } finally {
