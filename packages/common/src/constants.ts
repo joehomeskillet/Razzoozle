@@ -64,6 +64,8 @@ export const EVENTS = {
      * contract (R23 — new event, no changes to existing payloads). */
     ITEM_RESULT: "player:itemResult",
     ITEM_GRANTED: "player:item:granted",
+    /** S2C: personalized PyramidClimb status for this player socket. */
+    PYRAMID_STATUS: "player:pyramidStatus",
   },
   // Low-latency mode: UI-only clock sync (never a scoring input).
   CLOCK: {

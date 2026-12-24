@@ -452,13 +452,12 @@ export const PlayerGamePage = () => {
             />
           </Suspense>
         )}
-        {/* Pyramid item buttons (WP pyr-b-items-1, B1): Mount on player-route
-            when in a Pyramid game during SELECT_ANSWER phase. The component reads
-            pyramidPlayerStatus and phase internally and disables itself if conditions
-            aren't met. */}
-        {pyramidPlayerStatus && experienceTransition?.mode === "pyramidClimb" && status.name === STATUS.SELECT_ANSWER && (
+        {/* Pyramid item buttons (WP pyr-b-items-1, B1). Bound to the game status:
+            players get no game:experience before the finale, that envelope is
+            for the display. */}
+        {pyramidPlayerStatus && status.name === STATUS.SELECT_ANSWER && (
           <Suspense fallback={null}>
-            <PyramidItemButtons phase={experienceTransition?.phase ?? ""} />
+            <PyramidItemButtons phase={status.name} />
           </Suspense>
         )}
         {deepSeaPlayerStatus && (

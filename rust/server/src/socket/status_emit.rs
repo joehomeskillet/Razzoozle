@@ -20,6 +20,7 @@
 //! Display emit does **not** require a connected manager socket.
 
 use crate::socket::lifecycle::flower_battle_emit::{self, is_flower_battle};
+use crate::socket::lifecycle::pyramid_items_emit::emit_pyramid_player_statuses;
 use crate::socket::manager::game_flow::{deep_sea_display, flower_battle_display, pyramid_display};
 use crate::state::{get_now_ms, Game};
 use razzoozle_engine::state::GamePhase;
@@ -366,7 +367,8 @@ fn emit_experience_to_display_room(
         .ok();
 }
 
-/// After `after_reveal_tick`: emit personalized-display `resolution` from post-tick state.
+/// After `after_reveal_tick`: emit personalized-display `resolution` from post-tick state,
+/// plus each PyramidClimb player's own status (no-op in other modes).
 /// No-op when Classic/None or when the tick already finished the game.
 pub fn emit_post_reveal_resolution(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, game_id: &str) {
     let game = game_ref.lock().unwrap();
@@ -381,6 +383,7 @@ pub fn emit_post_reveal_resolution(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, g
     // Keep snapshot build + sync socketioxide send under one Game guard.
     // Reconnect cannot capture old state and send it after this live revision.
     emit_experience_to_display_room(io, game_id, &transition);
+    emit_pyramid_player_statuses(io, game_id, &game);
 }
 
 /// Re-project an accepted Pyramid item immediately to Presenter/Display.
@@ -399,6 +402,8 @@ pub(crate) fn emit_pyramid_item_update(io: &SocketIo, game_ref: &Arc<Mutex<Game>
         true,
     );
     emit_experience_to_display_room(io, game_id, &transition);
+    // Steps changed: refresh every player's Push-Down targets.
+    emit_pyramid_player_statuses(io, game_id, &game);
 }
 
 /// Resume/reconnect phases for a live SHOW_RESULT window.

@@ -982,6 +982,10 @@
     "stufenLabel": "Scalino"
   },
   "pyramid": {
+    "targetPicker": {
+      "selectingTarget": "Scegli una squadra bersaglio",
+      "description": "Scegli la squadra che scende di un gradino."
+    },
     "confidence": {
       "title": "Quanto è sicuro il vostro team?",
       "description": "Scommettete basso, medio o alto prima della risoluzione della salita.",

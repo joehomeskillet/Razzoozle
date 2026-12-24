@@ -8,22 +8,26 @@ import { useTranslation } from "react-i18next"
 import type { FlowerTeamView, TargetTeamVoteProps } from "./flower-battle.types"
 import { useTargetTeamVote } from "./hooks/useTargetTeamVote"
 
-const TITLE_ID = "target-team-vote-title"
-const DESCRIPTION_ID = "target-team-vote-description"
+// Rendered by TargetTeamChips, referenced by the dialog around it.
+export const TARGET_TEAM_TITLE_ID = "target-team-vote-title"
+export const TARGET_TEAM_DESCRIPTION_ID = "target-team-vote-description"
 
 export interface TargetTeamChipsProps {
   candidates: FlowerTeamView[]
-  selectedTeam: string | null
+  selectedTeam?: string | null
   /** Vote already submitted — drives the submit button's spinner (matches FlowerPowerupVoteCards). */
   locked?: boolean
   statusMessage: string
-  cooldownSec: number
-  totalSec: number
+  /** Replaces the Flower Battle text below the title. */
+  description?: string
+  cooldownSec?: number
+  totalSec?: number
   isTeamShielded: (_team: FlowerTeamView) => boolean
   isTeamAntiRepeat: (_team: FlowerTeamView) => boolean
   isTeamDisabled: (_team: FlowerTeamView) => boolean
   onSelect: (_teamName: string) => void
-  onSubmit: () => void
+  /** Confirms the vote. Omit it if a tap already acts: no timer, no confirm button. */
+  onSubmit?: () => void
 }
 
 /**
@@ -52,11 +56,12 @@ export interface TargetTeamChipsProps {
  */
 export function TargetTeamChips({
   candidates,
-  selectedTeam,
+  selectedTeam = null,
   locked = false,
   statusMessage,
-  cooldownSec,
-  totalSec,
+  description,
+  cooldownSec = 0,
+  totalSec = 0,
   isTeamShielded,
   isTeamAntiRepeat,
   isTeamDisabled,
@@ -69,14 +74,16 @@ export function TargetTeamChips({
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <h2 id={TITLE_ID} className="text-lg font-bold text-ink">
+        <h2 id={TARGET_TEAM_TITLE_ID} className="text-lg font-bold text-ink">
           {t("game:flowerBattle.targetVote.title")}
         </h2>
-        <CircularTimer seconds={cooldownSec} total={totalSec || 1} size={48} />
+        {onSubmit && (
+          <CircularTimer seconds={cooldownSec} total={totalSec || 1} size={48} />
+        )}
       </div>
 
-      <p id={DESCRIPTION_ID} className="mt-1 text-sm text-ink-subtle">
-        {t("game:flowerBattle.targetVote.description")}
+      <p id={TARGET_TEAM_DESCRIPTION_ID} className="mt-1 text-sm text-ink-subtle">
+        {description ?? t("game:flowerBattle.targetVote.description")}
       </p>
 
       {/* A11y: announces selection/submit/lock transitions for screen readers. */}
@@ -85,7 +92,7 @@ export function TargetTeamChips({
       </div>
 
       <div
-        role="radiogroup"
+        role={onSubmit ? "radiogroup" : "group"}
         aria-label={t("game:flowerBattle.targetVote.title")}
         className="mt-4 grid grid-cols-1 gap-3"
       >
@@ -99,8 +106,8 @@ export function TargetTeamChips({
             <div key={team.name} className="flex flex-col gap-1">
               <button
                 type="button"
-                role="radio"
-                aria-checked={isSelected}
+                role={onSubmit && "radio"}
+                aria-checked={onSubmit && isSelected}
                 disabled={disabled}
                 data-testid={`flb-target-option-${team.name}`}
                 onClick={() => onSelect(team.name)}
@@ -151,27 +158,29 @@ export function TargetTeamChips({
         })}
       </div>
 
-      <Button
-        variant="primary"
-        className="mt-4 w-full"
-        data-testid="flb-target-submit"
-        disabled={
-          !selectedTeam ||
-          !selectedTeamData ||
-          isTeamDisabled(selectedTeamData)
-        }
-        onClick={onSubmit}
-      >
-        {locked && (
-          <LoaderCircle
-            className="size-4 animate-spin motion-reduce:animate-none"
-            aria-hidden="true"
-          />
-        )}
-        {locked
-          ? t("game:flowerBattle.targetVote.status.submitted")
-          : t("game:flowerBattle.targetVote.submit")}
-      </Button>
+      {onSubmit && (
+        <Button
+          variant="primary"
+          className="mt-4 w-full"
+          data-testid="flb-target-submit"
+          disabled={
+            !selectedTeam ||
+            !selectedTeamData ||
+            isTeamDisabled(selectedTeamData)
+          }
+          onClick={onSubmit}
+        >
+          {locked && (
+            <LoaderCircle
+              className="size-4 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+          )}
+          {locked
+            ? t("game:flowerBattle.targetVote.status.submitted")
+            : t("game:flowerBattle.targetVote.submit")}
+        </Button>
+      )}
     </>
   )
 }
@@ -218,8 +227,8 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
 
         <RadixAlertDialog.Content
           data-testid="flb-target-vote"
-          aria-labelledby={TITLE_ID}
-          aria-describedby={DESCRIPTION_ID}
+          aria-labelledby={TARGET_TEAM_TITLE_ID}
+          aria-describedby={TARGET_TEAM_DESCRIPTION_ID}
           className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
         >
           <TargetTeamChips
