@@ -150,8 +150,10 @@ export const PlayerGamePage = () => {
     FlowerBattleSeasonHudState | undefined
   >(undefined)
 
+  // Also while connecting (no status yet, e.g. after a reload): leaving would
+  // drop the player from a lobby they are still registered in.
   const backConfirmation = useBackConfirmation(
-    Boolean(status) && status?.name !== STATUS.FINISHED,
+    endedMessage === null && status?.name !== STATUS.FINISHED,
   )
 
   const clearReconnectTimeout = () => {
@@ -370,17 +372,35 @@ export const PlayerGamePage = () => {
     )
   }
 
+  const leaveDialog = (
+    <AlertDialog
+      open={backConfirmation.status === "blocked"}
+      onOpenChange={(open) => {
+        if (!open) {
+          backConfirmation.reset?.()
+        }
+      }}
+      title={t("game:leave.title")}
+      description={t("game:leave.description")}
+      confirmLabel={t("game:leave.confirm")}
+      onConfirm={() => backConfirmation.proceed?.()}
+    />
+  )
+
   if (!status) {
     return (
-      <div
-        role="status"
-        className="flex min-h-dvh w-full flex-col items-center justify-center gap-4 text-center"
-      >
-        <Loader className="h-30" />
-        <p className="text-4xl font-bold text-[color:var(--color-field-ink)]">
-          {t("common:connecting")}
-        </p>
-      </div>
+      <>
+        <div
+          role="status"
+          className="flex min-h-dvh w-full flex-col items-center justify-center gap-4 text-center"
+        >
+          <Loader className="h-30" />
+          <p className="text-4xl font-bold text-[color:var(--color-field-ink)]">
+            {t("common:connecting")}
+          </p>
+        </div>
+        {leaveDialog}
+      </>
     )
   }
 
@@ -476,18 +496,7 @@ export const PlayerGamePage = () => {
           />
         )}
       </GameWrapper>
-      <AlertDialog
-        open={backConfirmation.status === "blocked"}
-        onOpenChange={(open) => {
-          if (!open) {
-            backConfirmation.reset?.()
-          }
-        }}
-        title={t("game:leave.title")}
-        description={t("game:leave.description")}
-        confirmLabel={t("game:leave.confirm")}
-        onConfirm={() => backConfirmation.proceed?.()}
-      />
+      {leaveDialog}
     </>
   )
 }

@@ -101,6 +101,9 @@ vi.mock(
   "@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning",
   () => ({ default: () => null }),
 )
+vi.mock("@razzoozle/web/features/game/components/states/Ended", () => ({
+  default: () => null,
+}))
 vi.mock("@razzoozle/web/components/Loader", () => ({
   default: () => <i data-testid="loader" />,
 }))
@@ -361,6 +364,24 @@ describe("player route", () => {
     expect(h.playerDialog?.open).toBe(true)
     h.playerDialog?.onConfirm()
     expect(h.blocker.proceed).toHaveBeenCalledOnce()
+  })
+
+  it("asks before Back leaves while the server has not answered yet", () => {
+    h.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() }
+    mount(playerRoute)
+
+    expect(allText(container)).toContain("common:connecting")
+    expect(blockerOptions().disabled).toBe(false)
+    expect(h.playerDialog?.open).toBe(true)
+    h.playerDialog?.onConfirm()
+    expect(h.blocker.proceed).toHaveBeenCalledOnce()
+  })
+
+  it("does not hold Back once the host has ended the game", () => {
+    joinLobby()
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")
+
+    expect(blockerOptions().disabled).toBe(true)
   })
 
   it("re-registers instead of showing the old waiting room after leaving", () => {
