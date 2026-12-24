@@ -24,6 +24,7 @@
     "tokens:hex-lint": "node scripts/ast-grep-tokens.mjs",
     "tokens:wasm": "node scripts/wasm-token-codemod.mjs",
     "tokens:morph": "node scripts/ast-morph-tailwind.mjs",
+    "tokens:classes": "node scripts/lint-color-classes.mjs",
     "tokens:neural": "node scripts/validate-viewport-pixels.mjs",
     "tokens:ai-audit": "node scripts/lint-governance-rules.mjs",
     "tokens:daemon": "node scripts/refactor-tokens.mjs",

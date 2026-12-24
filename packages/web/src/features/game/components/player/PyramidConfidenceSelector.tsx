@@ -128,7 +128,7 @@ export function PyramidConfidenceSelector({
                 "rounded-[var(--radius-theme)] border px-2 py-3 text-sm font-semibold text-ink transition-colors",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
                 isSelected
-                  ? "border-[var(--border-strong)] bg-[var(--surface-raised)]"
+                  ? "border-[var(--border-hairline)] bg-[var(--surface)] ring-2 ring-accent"
                   : "border-[var(--border-hairline)] bg-[var(--surface)]",
                 cardsDisabled && "cursor-not-allowed opacity-60",
               )}

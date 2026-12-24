@@ -225,7 +225,7 @@ function main() {
       const key = `${relFile}:${finding.line}`
       if (!CONTRAST_BASELINE.has(key)) {
         console.log(
-          `  \x1b[33m[CONTRAST_SURFACE_ON_GAME_FG]\x1b[0m ${key} combines light surface token '${finding.surfaceToken}' with --game-fg text token '${finding.gameFgToken}' on the same element -- the text can render invisible on a light surface. Use a mapped ink token (e.g. text-color-field-ink) for text on light surfaces instead.`,
+          `  \x1b[33m[CONTRAST_SURFACE_ON_GAME_FG]\x1b[0m ${key} combines light surface token '${finding.surfaceToken}' with --game-fg text token '${finding.gameFgToken}' on the same element -- the text can render invisible on a light surface. Use a mapped ink token (e.g. text-field-ink) for text on light surfaces instead.`,
         )
         newContrastViolations++
       } else {

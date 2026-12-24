@@ -75,7 +75,7 @@ const ConfigSkeleton = () => {
               onChange={(e) => setCssDraft(e.target.value)}
               placeholder="/* Custom CSS */\nbody {\n  --color-primary: #7c3aed;\n}"
               rows={10}
-              className="w-full rounded-lg border border-hairline bg-surface-2 p-3 font-mono text-sm text-ink focus:border-brand-primary focus:outline-none"
+              className="w-full rounded-lg border border-[var(--border-hairline)] bg-surface-2 p-3 font-mono text-sm text-ink focus:border-brand-primary focus:outline-none"
             />
           </SubGroup>
 
@@ -135,7 +135,7 @@ const ConfigSkeleton = () => {
               onChange={(e) => setJsDraft(e.target.value)}
               placeholder="// Custom JS\nconsole.log('Skeleton loaded');"
               rows={10}
-              className="w-full rounded-lg border border-hairline bg-surface-2 p-3 font-mono text-sm text-ink focus:border-brand-primary focus:outline-none"
+              className="w-full rounded-lg border border-[var(--border-hairline)] bg-surface-2 p-3 font-mono text-sm text-ink focus:border-brand-primary focus:outline-none"
             />
           </SubGroup>
 

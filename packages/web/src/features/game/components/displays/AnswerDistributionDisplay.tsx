@@ -55,7 +55,7 @@ export function AnswerDistributionDisplay({
                 : "height 320ms cubic-bezier(0.16,1,0.3,1)",
             }}
           >
-            <span className="text-color-field-ink w-full bg-[color:var(--color-field-ink)]/20 text-center text-lg font-bold tabular-nums drop-shadow-md lg:text-[clamp(1.25rem,3vh,2.5rem)]">
+            <span className="text-field-ink w-full bg-[color:var(--color-field-ink)]/20 text-center text-lg font-bold tabular-nums drop-shadow-md lg:text-[clamp(1.25rem,3vh,2.5rem)]">
               {responses[key] || 0}
             </span>
           </div>
