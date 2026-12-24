@@ -287,14 +287,17 @@
   },
   "mathematik": {
     "decimalHint": "{{count}} 位小数_one{{count}} 位小数_other",
-    "correctAnswer": "正确答案"
+    "correctAnswer": "正确答案",
+    "inputAria": "数字答案"
   },
   "sentenceBuilder": {
     "answerBar": "你的答案",
     "wordBank": "单词库",
     "tapHint": "点击下面的单词来构建你的答案",
     "submit": "提交",
-    "correctSentence": "正确的句子"
+    "correctSentence": "正确的句子",
+    "removeChunk": "移除{{chunk}}",
+    "addChunk": "添加{{chunk}}"
   },
   "badge": {
     "solo": "Solo",
@@ -345,7 +348,8 @@
   "rankUp": "上升 {{count}} 位",
   "rankDown": "下降 {{count}} 位",
   "teamLeaderboard": {
-    "players": "{{count}} 名玩家"
+    "players_one": "{{count}} 名玩家",
+    "players_other": "{{count}} 名玩家"
   },
   "sliderAnswerLabel": "答案",
   "join": {
@@ -589,5 +593,18 @@
     "standings": "最终结果",
     "points_one": "{{count}} 分",
     "points_other": "{{count}} 分"
+  },
+  "confidence": {
+    "prompt": "你有多确定？",
+    "high": "百分之百确定",
+    "medium": "不太确定",
+    "low": "随便猜的"
+  },
+  "microLesson": {
+    "slideCounter": "第 {{current}} 张，共 {{total}} 张",
+    "goToSlide": "转到第 {{index}} 张",
+    "prev": "上一张",
+    "next": "下一张",
+    "complete": "完成课程"
   }
 }
