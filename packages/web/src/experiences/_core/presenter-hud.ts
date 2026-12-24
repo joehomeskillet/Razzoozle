@@ -79,8 +79,6 @@ const CHIP_LINE_INSET = 5
 const FONT_SIZE = 18
 const FALLBACK_FONT = "sans-serif"
 const FONT_FAMILY = `Rubik Variable, ${FALLBACK_FONT}`
-/** Covers the latin and latin-ext files, so names like "Ayşe" are ready too. */
-const FONT_SAMPLE = "aş"
 /**
  * Fraction slash: as tall as the digits, so centred on a zero it gives the
  * slashed zero of design.md §4. Rubik has no OpenType `zero` feature. The
@@ -95,6 +93,12 @@ const ZERO_SLASH = " \u2044 "
  */
 const SAFE_LEFT = 12
 const SAFE_TOP = { deepSea: 76, garden: 112 } as const
+const TOP_OVERLAYS = [
+  '[data-toolbar-variant="overlay"]',
+  '[data-testid="flower-battle-season-row-slot"]',
+  '[data-testid="flower-battle-event-banner"]',
+  '[data-testid="deep-sea-event-banner"]',
+].join(", ")
 
 /** WCAG AA for text (design.md §7). */
 const MIN_TEXT_CONTRAST = 4.5
@@ -181,7 +185,9 @@ export class PresenterHud {
   private parentTransform = new Matrix()
   /** Width available to the chip row, in chip units. */
   private rowWidth = 0
+  private overlayBottom = 0
   private fontFamily = FONT_FAMILY
+  private fontSample = ""
 
   constructor(config: PresenterHudConfig) {
     this.config = config
@@ -197,11 +203,29 @@ export class PresenterHud {
     this.textContainer = new Container()
     this.textContainer.label = "presenter-hud-text"
     this.root.addChild(this.graphics, this.textContainer)
-    // The hosts refit the scene root on resize without telling the HUD.
-    this.root.onRender = () => {
+    // Hosts refit the scene root and HTML overlays independently of the HUD.
+    this.root.onRender = ({ canvas }) => {
+      if (
+        typeof HTMLCanvasElement !== "undefined" &&
+        canvas instanceof HTMLCanvasElement
+      ) {
+        const stage =
+          canvas.closest('[data-audience][data-presenter-layout="experience-immersive"]')
+          ?? canvas.closest('[data-testid="deep-sea-display"], [data-testid="flower-battle-display"]')
+        const overlays = stage?.querySelectorAll(TOP_OVERLAYS)
+        this.overlayBottom = 0
+        if (overlays?.length) {
+          const canvasTop = canvas.getBoundingClientRect().top
+          for (const overlay of overlays) {
+            const { bottom, height } = overlay.getBoundingClientRect()
+            if (height > 0) {
+              this.overlayBottom = Math.max(this.overlayBottom, bottom - canvasTop + CHIP_GAP)
+            }
+          }
+        }
+      }
       if (this.placeRoot()) this.draw()
     }
-    this.loadFont()
   }
 
   /**
@@ -210,19 +234,25 @@ export class PresenterHud {
    * Rubik earlier would make Pixi cache the fallback metrics under its name.
    */
   private loadFont(): void {
-    const loading =
-      typeof document === "undefined"
-        ? undefined
-        : document.fonts?.load(
-            `${FONT_SIZE}px "Rubik Variable"`,
-            FONT_SAMPLE,
-          )
-    if (!loading) return
+    if (
+      typeof document === "undefined" ||
+      !document.fonts ||
+      this.lastEntries.length === 0
+    ) return
+    // Fontsource divides Rubik into Unicode subsets. Use the visible names
+    // plus numeric glyphs, and ignore rank/score changes that keep the same names.
+    const names = this.lastEntries
+      .slice(0, this.config.maxEntries ?? 4)
+      .map(({ label }) => label)
+    const sample = `${names.sort().join(" ")} 0123456789 ·%⁄…`
+    if (sample === this.fontSample) return
+    this.fontSample = sample
     this.fontFamily = FALLBACK_FONT
-    loading.then(
+    document.fonts.load(`600 ${FONT_SIZE}px "Rubik Variable"`, sample).then(
       () => {
+        if (this.root.destroyed || this.fontSample !== sample) return
         this.fontFamily = FONT_FAMILY
-        if (!this.root.destroyed) this.draw()
+        this.draw()
       },
       () => {
         // Rubik is unavailable: the fallback font stays.
@@ -251,6 +281,7 @@ export class PresenterHud {
     }
 
     this.lastEntries = [...entries] // shallow copy for diffing
+    this.loadFont()
     this.placeRoot()
     this.draw()
   }
@@ -289,7 +320,7 @@ export class PresenterHud {
     this.root.scale.set(hudScale)
     this.root.position.set(
       visible.x + SAFE_LEFT / scale,
-      visible.y + SAFE_TOP[this.config.sceneName] / scale,
+      visible.y + Math.max(SAFE_TOP[this.config.sceneName], this.overlayBottom) / scale,
     )
 
     const rowWidth = (visible.width - (2 * SAFE_LEFT) / scale) / hudScale

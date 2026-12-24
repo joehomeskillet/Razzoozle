@@ -158,6 +158,22 @@ function fitScene(scene: Container, width: number, height: number): void {
 
 const NAMES = ["Maximiliane-Charlotte von Hohenberg", "Ben", "Cleo", "Dana"]
 
+function raceEntries(
+  names: string[],
+  scoreOf: (index: number) => number,
+  progress: number,
+) {
+  return createDeepSeaHudEntries(
+    names.map((name, index) => ({
+      id: String(index),
+      name,
+      rank: index + 1,
+      score: scoreOf(index),
+      progress,
+    })),
+  )
+}
+
 function mountDeepSeaHud(
   width: number,
   height: number,
@@ -175,20 +191,10 @@ function mountDeepSeaHud(
     secondaryTextColor: LIGHT_RAY,
   })
   hud.mount(scene)
-  hud.update(
-    createDeepSeaHudEntries(
-      NAMES.map((name, index) => ({
-        id: name,
-        name,
-        rank: index + 1,
-        score: scoreOf(index),
-        progress,
-      })),
-    ),
-  )
+  hud.update(raceEntries(NAMES, scoreOf, progress))
   const chips = scene.getChildByLabel("presenter-hud-graphics", true)!
   const items = scene.getChildByLabel("presenter-hud-text", true)!
-  return { scene, root: scene.children[0]!, chips, items }
+  return { hud, scene, root: scene.children[0]!, chips, items }
 }
 
 /** The texts of one HUD item: a name is one text, a number one per digit. */
@@ -342,24 +348,53 @@ describe("PresenterHud on screen", () => {
         resolve = onLoad
         reject = () => onError(new Error("offline"))
       })
+      const load = vi.fn((_font: string, _text: string) => loading)
       vi.stubGlobal("document", {
         createElement: () => ({ getContext: () => ({}) }),
-        fonts: { load: () => loading },
+        fonts: { load },
       })
-      const { items } = mountDeepSeaHud(1920, 1080)
-      return { loading, resolve, reject, items }
+      return { loading, resolve, reject, load, ...mountDeepSeaHud(1920, 1080) }
     }
 
     it("shows the standings in the fallback font, then in Rubik", async () => {
       const { loading, resolve, items } = mountWithFontLoading()
       expect(items.children).toHaveLength(12)
       expect(contentOf(items.getChildByLabel("hud-name-Ben")!)).toBe("Ben")
+      expect(contentOf(items.getChildByLabel("hud-value-Ben")!)).toBe("2")
+      expect(contentOf(items.getChildByLabel("hud-score-progress-Ben")!)).toBe(
+        "12345 · 50%",
+      )
       expect(fontsOf(items)).toEqual(["sans-serif"])
 
       resolve()
       await loading
       expect(items.children).toHaveLength(12)
       expect(fontsOf(items)).toEqual(["Rubik Variable, sans-serif"])
+    })
+
+    it("loads Rubik for the visible name text when a new script enters the ranking", async () => {
+      const { hud, loading, resolve, load, items } = mountWithFontLoading()
+      expect(load).toHaveBeenLastCalledWith(
+        expect.stringContaining("Rubik Variable"),
+        expect.stringContaining("Ben"),
+      )
+      resolve()
+      await loading
+
+      const names = ["Ірина", ...NAMES]
+      hud.update(raceEntries(names, () => 0, 0))
+      expect(load).toHaveBeenCalledTimes(2)
+      expect(load).toHaveBeenLastCalledWith(
+        expect.stringContaining("Rubik Variable"),
+        expect.stringContaining("Ірина"),
+      )
+      expect(load.mock.lastCall?.[1]).not.toContain("Dana")
+      expect(fontsOf(items)).toEqual(["sans-serif"])
+      await loading
+      expect(fontsOf(items)).toEqual(["Rubik Variable, sans-serif"])
+
+      hud.update(raceEntries(names, () => 24, 0.5))
+      expect(load).toHaveBeenCalledTimes(2)
     })
 
     it("keeps the fallback font when Rubik fails", async () => {
@@ -370,6 +405,33 @@ describe("PresenterHud on screen", () => {
       expect(items.children).toHaveLength(12)
       expect(fontsOf(items)).toEqual(["sans-serif"])
     })
+  })
+
+  it("follows the lowest top overlay relative to the canvas on the next frame", () => {
+    const { root, chips } = mountDeepSeaHud(1024, 768)
+    let bannerBottom = 184
+    class Canvas {
+      closest() {
+        return {
+          querySelectorAll: () => [
+            { getBoundingClientRect: () => ({ bottom: 148, height: 100 }) },
+            { getBoundingClientRect: () => ({ bottom: bannerBottom, height: 36 }) },
+          ],
+        }
+      }
+      getBoundingClientRect() {
+        return { top: 48 }
+      }
+    }
+    vi.stubGlobal("HTMLCanvasElement", Canvas)
+    const renderer = { canvas: new Canvas() } as never
+
+    root.onRender!(renderer)
+    expect(chips.getBounds().minY).toBeGreaterThan(184 - 48)
+
+    bannerBottom = 214
+    root.onRender!(renderer)
+    expect(chips.getBounds().minY).toBeGreaterThan(214 - 48)
   })
 
   it("follows a resize on the next rendered frame", () => {

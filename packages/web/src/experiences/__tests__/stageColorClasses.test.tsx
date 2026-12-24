@@ -191,8 +191,8 @@ function classesOf(element: ReactElement, testId: string): string {
 describe("stage color classes in the built CSS", () => {
   it("reports a class without a rule", () => {
     expect(
-      ineffectiveClasses(<i className="bg-surface text-accent flex" />),
-    ).toEqual(["bg-surface"])
+      ineffectiveClasses(<i className="bg-s4-missing-test-token text-accent flex" />),
+    ).toEqual(["bg-s4-missing-test-token"])
   })
 
   it("reports a class whose token is undefined", () => {
@@ -231,12 +231,12 @@ describe("stage color classes in the built CSS", () => {
     ).toBeGreaterThanOrEqual(4.5)
   })
 
-  it("shows the Pyramid final-stretch icon with any themed accent", () => {
+  it("shows the Pyramid final-stretch icon on a white pill without a cream shell", () => {
     const icon = /data-testid="pyramid-team-final-stretch-t-1"[^>]*><svg[^>]*class="([^"]*)"/.exec(
       markupOf(pyramidHud),
     )![1]!
     const pill = classesOf(pyramidHud, "pyramid-team-card-t-1")
-    const whiteAccent = { "--color-accent": "#ffffff" }
+    const whiteAccent = { "--color-accent": "#ffffff", "--game-fg": "#ffffff" }
     expect(
       pixiContrastRatio(
         effectiveColor(icon, "color", whiteAccent),
@@ -280,15 +280,14 @@ describe("stage numerals", () => {
     // lastRatio 1 renders "100%".
     const zeros = [
       ...markupOf(pyramidHud).matchAll(
-        /<span data-slashed-zero="true" class="([^"]*)">0<\/span>/g,
+        /<span data-slashed-zero="true" class="([^"]*)">0<span aria-hidden="true" class="([^"]*)">⁄<\/span><\/span>/g,
       ),
     ]
 
     expect(zeros).toHaveLength(2)
-    for (const [, classes] of zeros) {
-      expect(declared(classes!, "position")).toEqual(["relative", "absolute"])
-      // Rubik ships this glyph; it has no OpenType "zero" feature.
-      expect(declared(classes!, "--tw-content").join()).toMatch(/\\2044|\u2044/)
+    for (const [, zero, slash] of zeros) {
+      expect(declared(zero!, "position")).toEqual(["relative"])
+      expect(declared(slash!, "position")).toEqual(["absolute"])
     }
   })
 })

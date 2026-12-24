@@ -145,8 +145,7 @@ export function deriveHotStreakTeamIds(
 
 /**
  * Rubik has no OpenType `zero` feature, so `slashed-zero` has no effect on it.
- * Each zero carries Rubik's fraction slash (as tall as the digits) instead;
- * as generated content it stays out of the text.
+ * Each zero carries Rubik's fraction slash (as tall as the digits) instead.
  */
 const Numerals = ({ children }: { children: string }) =>
   children.split(/(0)/).map((part, index) =>
@@ -154,9 +153,12 @@ const Numerals = ({ children }: { children: string }) =>
       <span
         key={index}
         data-slashed-zero
-        className="relative inline-block after:absolute after:top-0 after:left-1/2 after:-translate-x-1/2 after:content-['\2044']"
+        className="relative inline-block"
       >
         0
+        <span aria-hidden="true" className="absolute top-0 left-1/2 -translate-x-1/2">
+          ⁄
+        </span>
       </span>
     ) : (
       part
@@ -298,7 +300,7 @@ const PyramidTeamRankRow = ({
               >
                 <Sparkles
                   size={16}
-                  className="text-[var(--game-fg)]"
+                  className="text-field-ink"
                   strokeWidth={2.5}
                 />
               </span>
