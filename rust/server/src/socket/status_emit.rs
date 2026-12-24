@@ -1096,12 +1096,19 @@ pub(crate) mod tests {
         }
 
         pub(crate) async fn emit(&self, event: &str, payload: serde_json::Value) {
-            let packet = serde_json::to_string(&serde_json::json!([event, payload])).unwrap();
+            self.emit_packet(serde_json::json!([event, payload])).await;
+        }
+
+        pub(crate) async fn emit_without_payload(&self, event: &str) {
+            self.emit_packet(serde_json::json!([event])).await;
+        }
+
+        async fn emit_packet(&self, data: serde_json::Value) {
             let response = self
                 .http
                 .post(format!("{}&sid={}", self.endpoint, self.sid))
                 .header("content-type", "text/plain;charset=UTF-8")
-                .body(format!("42{packet}"))
+                .body(format!("42{data}"))
                 .send()
                 .await
                 .unwrap();
@@ -1109,19 +1116,8 @@ pub(crate) mod tests {
         }
 
         pub(crate) async fn poll_events(&self) -> Vec<(String, serde_json::Value)> {
-            let response = tokio::time::timeout(
-                Duration::from_secs(2),
-                self.http
-                    .get(format!("{}&sid={}", self.endpoint, self.sid))
-                    .send(),
-            )
-            .await
-            .expect("wire poll timed out")
-            .unwrap()
-            .text()
-            .await
-            .unwrap();
-            response
+            self.poll_packets()
+                .await
                 .split('\u{1e}')
                 .filter_map(|packet| packet.strip_prefix("42"))
                 .filter_map(|packet| serde_json::from_str::<serde_json::Value>(packet).ok())
@@ -1133,6 +1129,21 @@ pub(crate) mod tests {
                     ))
                 })
                 .collect()
+        }
+
+        pub(crate) async fn poll_packets(&self) -> String {
+            tokio::time::timeout(
+                Duration::from_secs(2),
+                self.http
+                    .get(format!("{}&sid={}", self.endpoint, self.sid))
+                    .send(),
+            )
+            .await
+            .expect("wire poll timed out")
+            .unwrap()
+            .text()
+            .await
+            .unwrap()
         }
 
         async fn poll_experience(&self) -> Vec<serde_json::Value> {

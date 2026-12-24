@@ -6,7 +6,7 @@ use crate::state::socket_role;
 use lazy_static::lazy_static;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{Data, SocketRef, TryData};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -247,10 +247,12 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::display::REGISTER, {
         let _ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(data)| {
+        move |socket: SocketRef, TryData(data): TryData<serde_json::Value>| {
             let code = generate_code();
             let name = data
-                .get("name")
+                .as_ref()
+                .ok()
+                .and_then(|payload| payload.get("name"))
                 .and_then(|v| v.as_str())
                 .map(|s| clamp_name(Some(s)));
 

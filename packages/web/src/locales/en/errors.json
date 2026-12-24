@@ -8,7 +8,8 @@
   "auth": {
     "invalidInviteCode": "Invalid invite code",
     "usernameTooLong": "Username cannot exceed 20 characters",
-    "usernameTooShort": "Username cannot be less than 4 characters"
+    "usernameTooShort": "Username cannot be less than 4 characters",
+    "roleConflict": "This account is already connected in another role."
   },
   "avatar": {
     "tooLarge": "Your avatar is too large.",
@@ -45,7 +46,9 @@
     "submitRejectedOther": "Your submission was not accepted.",
     "submitNetworkTitle": "Submission not sent",
     "submitNetworkMessage": "Your submission didn't arrive. Check your connection and try again.",
-    "submitRetry": "Send again"
+    "submitRetry": "Send again",
+    "invalidPayload": "The game data is invalid.",
+    "noScoredQuestions": "This quiz has no scored questions."
   },
   "manager": {
     "failedToReadConfig": "Failed to read game config",
@@ -53,7 +56,7 @@
     "passwordNotConfigured": "Manager password is not configured",
     "simModeDisabled": "Simulation mode is not enabled on the server",
     "simWindowOpen": "You can only add bots in the lobby or between questions, not while a question is open",
-    "saveFailed": "The setting could not be saved"
+    "saveFailed": "Could not save the settings."
   },
   "notFound": {
     "back": "Go back home",
@@ -128,7 +131,17 @@
     "slotCorrectIndex": "Correct option index is invalid",
     "dropPinMediaRequired": "Image required",
     "dropPinMinHotspots": "At least one zone required",
-    "dropPinHotspotBounds": "Zone is outside the image"
+    "dropPinHotspotBounds": "Zone is outside the image",
+    "acceptedAnswersMin": "Provide at least one accepted answer.",
+    "chunkEmpty": "A sentence fragment cannot be empty.",
+    "chunkTooLong": "A sentence fragment cannot exceed 40 characters.",
+    "noSolution": "This question has no solution.",
+    "sentenceEmpty": "The sentence cannot be empty.",
+    "sliderCorrect": "The correct answer must be within the slider range.",
+    "sliderMissing": "Provide the minimum, maximum and correct answer.",
+    "sliderRange": "The minimum must be lower than the maximum.",
+    "solutionsMin2": "Select at least two correct answers.",
+    "tooFewChunks": "Provide at least two sentence fragments."
   },
   "route": {
     "back": "Go back home",
@@ -136,6 +149,7 @@
     "title": "Something went wrong"
   },
   "theme": {
+    "invalidAppTitle": "The app title must be at most 40 characters.",
     "imageTooLarge": "Image is too large (max 8 MB)",
     "uploadFailed": "Image upload failed",
     "saveFailed": "Could not save the design",
@@ -145,26 +159,25 @@
     "invalidColor": "Invalid color value",
     "invalidImage": "This image format is not supported",
     "invalidAsset": "Invalid asset path",
-    "invalidStyle": "Invalid style",
-    "missingColorPrimary": "The primary color is missing",
-    "missingColorSecondary": "The background color is missing",
-    "invalidAnswerColors": "The answer colors are invalid",
-    "missingAnswerColors": "The answer colors are missing",
-    "invalidRadius": "Invalid corner radius",
-    "invalidScrim": "Invalid dimming value",
-    "invalidAppTitle": "The app title can have at most 40 characters",
-    "invalidLogo": "The logo is invalid",
-    "invalidShowBranding": "Invalid footer setting",
-    "invalidBackgrounds": "The backgrounds are invalid"
+    "invalidStyle": "The design style is invalid.",
+    "missingColorPrimary": "The primary color is missing.",
+    "missingColorSecondary": "The secondary color is missing.",
+    "invalidAnswerColors": "Provide four answer colors.",
+    "missingAnswerColors": "The answer colors are missing.",
+    "invalidRadius": "The corner radius must be between 0 and 40.",
+    "invalidScrim": "The overlay opacity must be between 0 and 100.",
+    "invalidLogo": "The logo is invalid.",
+    "invalidShowBranding": "The branding visibility setting is invalid.",
+    "invalidBackgrounds": "The background settings are invalid."
   },
   "media": {
     "tooLarge": "The image is too large. Maximum 8 MB.",
-    "invalidDataUrl": "This image format is not supported.",
+    "invalidDataUrl": "This media format is not supported.",
     "invalidUrl": "This image source is invalid.",
     "notFound": "Media not found.",
     "invalidCategory": "Invalid media category.",
-    "saveFailed": "The media file could not be saved.",
-    "invalidId": "Invalid media ID."
+    "invalidId": "The media ID is invalid.",
+    "saveFailed": "Could not save the media file."
   },
   "plugin": {
     "notFound": "Plugin not found",
@@ -176,7 +189,8 @@
     "tooLarge": "The plugin package is too large",
     "assetTooLarge": "A file in the plugin package is too large",
     "missingManifest": "The plugin package is missing plugin.json",
-    "idCollision": "A plugin with this ID is already installed"
+    "idCollision": "A plugin with this ID is already installed",
+    "invalidId": "The plugin ID is invalid."
   },
   "skeleton": {
     "invalidKind": "Invalid skeleton type",
@@ -184,7 +198,8 @@
     "tooManyEntries": "The skeleton package contains too many files",
     "tooLarge": "The skeleton package is too large",
     "assetTooLarge": "A file in the skeleton package is too large",
-    "missingManifest": "The skeleton package is missing skeleton.json"
+    "missingManifest": "The skeleton package is missing skeleton.json",
+    "invalidZip": "The layout template ZIP archive is invalid."
   },
   "themeTemplate": {
     "notFound": "Theme template not found",
@@ -201,10 +216,12 @@
     "promptInvalid": "The image description is invalid. Please adjust it.",
     "promptRejected": "The image description was rejected. Please rephrase it.",
     "saveFailed": "The suggestion could not be saved. Please try again later.",
-    "invalidId": "Invalid submission ID.",
-    "invalidQuestion": "The question is invalid.",
-    "reasonTooLong": "The reason can have at most 500 characters.",
-    "invalidCategory": "Invalid category."
+    "invalidId": "The suggestion ID is invalid.",
+    "invalidQuestion": "The suggested question is invalid.",
+    "reasonTooLong": "The reason is too long.",
+    "invalidCategory": "The suggestion category is invalid.",
+    "invalid": "The suggestion contains invalid data.",
+    "imageGenTimeout": "Image generation took too long. Please try again."
   },
   "catalog": {
     "notFound": "Catalog question not found.",
@@ -234,7 +251,9 @@
     "regenPinFailed": "Could not generate a new code",
     "classNotOwned": "This class doesn't belong to you or no longer exists",
     "cannotManageStudent": "You are not allowed to manage this student",
-    "birthdateInFuture": "The date of birth cannot be in the future."
+    "birthdateInFuture": "The date of birth cannot be in the future.",
+    "bulkEmpty": "No entries selected.",
+    "bulkTooMany": "Too many entries selected at once."
   },
   "ai": {
     "notConfigured": "No AI provider configured.",
@@ -262,11 +281,23 @@
   "label": {
     "nameExists": "A label with this name already exists.",
     "entityNotOwned": "You don't have permission to edit this entity.",
-    "invalid": "Invalid label request."
+    "invalid": "Invalid label request.",
+    "nameRequired": "Enter a name for the label.",
+    "idRequired": "The label ID is missing or invalid.",
+    "invalidEntityId": "The target ID for the label assignment is invalid.",
+    "assignFailed": "Could not assign the labels."
   },
   "results": {
     "bulkEmpty": "No results selected.",
     "bulkTooMany": "Too many results at once (max. 200).",
-    "bulkFailed": "Bulk deletion failed."
+    "bulkFailed": "Bulk deletion failed.",
+    "notFound": "Result not found."
+  },
+  "result": {
+    "failedToSave": "Could not save the game result."
+  },
+  "themeRevision": {
+    "notFound": "This design revision was not found.",
+    "restoreFailed": "Could not restore the design revision."
   }
 }

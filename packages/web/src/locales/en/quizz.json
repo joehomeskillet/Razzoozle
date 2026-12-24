@@ -15,7 +15,8 @@
       "questionDisplayHint": "Time before answers appear ({{min}}–{{max}} sec).",
       "timings": "Timings",
       "rangeMin": "At least {{min}} seconds.",
-      "rangeMax": "At most {{max}} seconds."
+      "rangeMax": "At most {{max}} seconds.",
+      "wholeSeconds": "Enter a whole number of seconds."
     },
     "deleteQuestion": "Delete question",
     "deleteQuestionConfirm": "Are you sure you want to delete this question?",
@@ -117,7 +118,31 @@
       "normalized": "Normalized (recommended)",
       "fuzzy": "Fuzzy (typos ok)"
     },
-    "minAnswersRequired": "At least one answer required"
+    "minAnswersRequired": "At least one answer required",
+    "acceptedAnswerItemLabel": "Accepted answer {{index}}",
+    "emptyAcceptedAnswer": "Answer cannot be empty"
+  },
+  "wordCloud": {
+    "termsCountSuffix": " terms",
+    "addTermPlaceholder": "Add starter term...",
+    "termInputLabel": "Starter term {{label}}",
+    "addTermCountLabel": "Add starter term",
+    "removeTermCountLabel": "Remove starter term"
+  },
+  "brainstorm": {
+    "ideasCountSuffix": " ideas",
+    "addIdeaPlaceholder": "Add idea...",
+    "ideaInputLabel": "Idea {{label}}",
+    "addIdeaCountLabel": "Add idea",
+    "removeIdeaCountLabel": "Remove idea"
+  },
+  "microLesson": {
+    "linesCount_one": "{{count}} line",
+    "linesCount_other": "{{count}} lines",
+    "addLinePlaceholder": "Add lesson text...",
+    "lineInputLabel": "Lesson text {{label}}",
+    "addLineCountLabel": "Add line",
+    "removeLineCountLabel": "Remove line"
   },
   "addAnswerCountLabel": "Add answer",
   "removeAnswerCountLabel": "Remove answer",
@@ -197,14 +222,14 @@
     "useSaved": "Use saved version"
   },
   "sequencing": {
-    "itemsLabel": "Items to order",
+    "itemsLabel": "Items in the correct order",
     "newItemPlaceholder": "Type new item...",
     "itemPlaceholder": "Item text",
     "addItem": "Add item",
     "moveUp": "Move up",
     "moveDown": "Move down",
     "removeItem": "Remove item",
-    "preview": "Players will order these items",
+    "preview": "Players see these items shuffled",
     "minItemsRequired": "At least 2 items required"
   },
   "fillBlank": {

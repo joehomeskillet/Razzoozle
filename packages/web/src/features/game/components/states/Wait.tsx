@@ -114,7 +114,6 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
             >
               <Button
                 variant="secondary"
-                size="sm"
                 onClick={() => setShowPicker(true)}
               >
                 {t("game:avatar.change")}

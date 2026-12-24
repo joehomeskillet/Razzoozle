@@ -7,7 +7,7 @@
   "markAnswerCorrectLabel": "Marquer la réponse {{label}} comme correcte",
   "noQuestionYet": "Aucune question pour l'instant",
   "question": {
-    "addMediaHint": "Ajoutez une image, une vidéo ou un audio à votre question",
+    "addMediaHint": "Ajoute une image, une vidéo ou un audio à ta question",
     "config": {
       "answerTime": "Temps de réponse",
       "answerTimeHint": "Temps dont disposent les joueurs pour répondre ({{min}}–{{max}} s).",
@@ -15,10 +15,11 @@
       "questionDisplayHint": "Délai avant l'apparition des réponses ({{min}}–{{max}} s).",
       "timings": "Durées",
       "rangeMin": "Au moins {{min}} secondes.",
-      "rangeMax": "Au plus {{max}} secondes."
+      "rangeMax": "Au plus {{max}} secondes.",
+      "wholeSeconds": "Saisissez un nombre entier de secondes."
     },
     "deleteQuestion": "Supprimer la question",
-    "deleteQuestionConfirm": "Êtes-vous sûr de vouloir supprimer cette question ?",
+    "deleteQuestionConfirm": "Veux-tu vraiment supprimer cette question ?",
     "inputLabel": "Question",
     "media": {
       "audio": "Audio",
@@ -42,8 +43,8 @@
       "chooseTypeHint": "Choisis image, vidéo ou audio pour joindre le média.",
       "targetGone": "La question liée à cette image n'existe plus. L'image n'a pas été appliquée."
     },
-    "mediaUrlPlaceholder": "Entrez l'URL...",
-    "placeholder": "Commencez à écrire votre question...",
+    "mediaUrlPlaceholder": "Saisis l'URL...",
+    "placeholder": "Commence à écrire ta question...",
     "duplicateQuestion": "Dupliquer la question"
   },
   "quizzSaved": "Quizz enregistré avec succès",
@@ -117,7 +118,31 @@
       "normalized": "Normalisé (recommandé)",
       "fuzzy": "Tolérant (fautes ok)"
     },
-    "minAnswersRequired": "Au moins une réponse requise"
+    "minAnswersRequired": "Au moins une réponse requise",
+    "acceptedAnswerItemLabel": "Réponse acceptée {{index}}",
+    "emptyAcceptedAnswer": "La réponse ne peut pas être vide"
+  },
+  "wordCloud": {
+    "termsCountSuffix": " termes",
+    "addTermPlaceholder": "Ajouter un terme de départ...",
+    "termInputLabel": "Terme de départ {{label}}",
+    "addTermCountLabel": "Ajouter un terme de départ",
+    "removeTermCountLabel": "Supprimer un terme de départ"
+  },
+  "brainstorm": {
+    "ideasCountSuffix": " idées",
+    "addIdeaPlaceholder": "Ajouter une idée...",
+    "ideaInputLabel": "Idée {{label}}",
+    "addIdeaCountLabel": "Ajouter une idée",
+    "removeIdeaCountLabel": "Supprimer une idée"
+  },
+  "microLesson": {
+    "linesCount_one": "{{count}} ligne",
+    "linesCount_other": "{{count}} lignes",
+    "addLinePlaceholder": "Ajouter un texte de leçon...",
+    "lineInputLabel": "Texte de leçon {{label}}",
+    "addLineCountLabel": "Ajouter une ligne",
+    "removeLineCountLabel": "Supprimer une ligne"
   },
   "addAnswerCountLabel": "Ajouter une réponse",
   "removeAnswerCountLabel": "Supprimer une réponse",
@@ -131,7 +156,7 @@
   },
   "sentenceBuilder": {
     "sentenceLabel": "Phrase correcte",
-    "sentencePlaceholder": "Saisissez la phrase correcte...",
+    "sentencePlaceholder": "Saisis la phrase correcte...",
     "autoGenerate": "Générer automatiquement",
     "chunksLabel": "Jetons",
     "addChunk": "Ajouter un jeton",
@@ -170,7 +195,7 @@
       "Konjunktion": "Conjonction"
     },
     "selectLabel": "Sélectionner la partie du discours",
-    "tapHint": "Appuyez sur chaque mot pour sélectionner sa partie du discours",
+    "tapHint": "Appuie sur chaque mot pour sélectionner sa partie du discours",
     "disableTokenLabel": "Désactiver le mot",
     "enableTokenLabel": "Activer le mot",
     "allTokensDisabledError": "Au moins un mot doit être actif"
@@ -197,14 +222,14 @@
     "useSaved": "Utiliser la version enregistrée"
   },
   "sequencing": {
-    "itemsLabel": "Éléments à trier",
-    "newItemPlaceholder": "Saisissez un nouvel élément...",
+    "itemsLabel": "Éléments dans le bon ordre",
+    "newItemPlaceholder": "Saisis un nouvel élément...",
     "itemPlaceholder": "Texte de l'élément",
     "addItem": "Ajouter un élément",
     "moveUp": "Déplacer vers le haut",
     "moveDown": "Déplacer vers le bas",
     "removeItem": "Supprimer l'élément",
-    "preview": "Les joueurs vont trier ces éléments",
+    "preview": "Les joueurs voient ces éléments mélangés",
     "minItemsRequired": "Au moins 2 éléments sont requis"
   },
   "fillBlank": {

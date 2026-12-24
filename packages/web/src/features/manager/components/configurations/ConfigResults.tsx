@@ -117,7 +117,9 @@ const ConfigResults = () => {
   })
 
   useEvent(EVENTS.MANAGER.ERROR_MESSAGE, (message) => {
-    if (!reject(message)) toast.error(t(message))
+    if (!reject(message) && message.startsWith("errors:results.")) {
+      toast.error(t(message))
+    }
   })
 
   const handleOpen = (id: string) => () => {
