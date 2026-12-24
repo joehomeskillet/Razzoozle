@@ -7,7 +7,8 @@
  */
 
 import { mkdirSync, writeFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
@@ -24,9 +25,7 @@ const VIEWPORTS = [
   { label: "1024x768", width: 1024, height: 768 },
 ] as const
 
-const fixturesDir = resolve(
-  "/nvmetank1/projects/Razzoozle/source/.claude/worktrees/fb-hud4-garden-correction/scratchpad/fb-hud4-screenshots",
-)
+const fixturesDir = join(tmpdir(), "fb-hud4-screenshots")
 mkdirSync(fixturesDir, { recursive: true })
 
 const wrap = (body: string, title: string, width: number, height: number): string => `<!doctype html>
@@ -69,19 +68,7 @@ const writeFixture = (
   title: string,
 ): void => {
   const html = wrap(body, title, width, height)
-  const path = resolve(fixturesDir, `${label}.html`)
-  try {
-    writeFileSync(path, html)
-  } catch (error) {
-    const code =
-      error instanceof Error && "code" in error
-        ? (error as NodeJS.ErrnoException).code
-        : undefined
-    // The scratchpad lives in another worktree. A read-only mount must not
-    // fail the markup assertions below; the HTML is reviewer evidence only.
-    if (code === "EROFS" || code === "EACCES" || code === "EPERM") return
-    throw error
-  }
+  writeFileSync(join(fixturesDir, `${label}.html`), html)
 }
 
 describe("FB-HUD4 visual export", () => {

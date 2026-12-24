@@ -19,15 +19,48 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
     triggerRef.current?.focus()
   }
 
+  const usableItems = () =>
+    Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>(
+        '[role="menuitem"]:not(:disabled)',
+      ) ?? [],
+    )
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       handleClose()
+      return
+    }
+
+    const items = usableItems()
+    if (items.length === 0) return
+    const current = items.findIndex((item) => item === document.activeElement)
+
+    switch (e.key) {
+      case "ArrowDown":
+        e.preventDefault()
+        items[(current + 1) % items.length].focus()
+        break
+      case "ArrowUp":
+        e.preventDefault()
+        items[current <= 0 ? items.length - 1 : current - 1].focus()
+        break
+      case "Home":
+        e.preventDefault()
+        items[0].focus()
+        break
+      case "End":
+        e.preventDefault()
+        items[items.length - 1].focus()
+        break
+      default:
+        break
     }
   }
 
   useEffect(() => {
     if (open) {
-      menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+      usableItems()[0]?.focus()
     }
   }, [open])
 
@@ -57,7 +90,7 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
           <div
             ref={menuRef}
             role="menu"
-            className="absolute right-0 top-full z-50 mt-1 min-w-40 overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]"
+            className="absolute right-0 top-full z-50 mt-1 min-w-40 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]"
           >
             {actions.map(({ key, icon: Icon, label, onClick, disabled, title, destructive }) => (
               <button
@@ -72,12 +105,12 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
                 aria-label={title ?? label}
                 title={title ?? label}
                 data-testid={key}
-                className={`flex w-full min-h-11 items-center gap-3 px-3 py-2 text-sm transition-colors ${
-                  disabled ? "opacity-50 cursor-not-allowed" : "hover:bg-[var(--surface-3)] cursor-pointer"
+                className={`flex w-full min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
+                  disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
                 } ${
                   destructive
-                    ? "text-[var(--state-wrong)] hover:bg-[var(--state-wrong-soft)]"
-                    : "text-[var(--ink-muted)]"
+                    ? "text-status-offline-text enabled:hover:bg-status-offline-bg"
+                    : "text-[var(--ink-muted)] enabled:hover:bg-[var(--surface-3)]"
                 }`}
               >
                 <Icon className="size-5 flex-shrink-0" aria-hidden />

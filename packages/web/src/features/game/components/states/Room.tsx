@@ -22,25 +22,27 @@ import QRCode from "@razzoozle/web/components/QRCode"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-export const LOBBY_SLOTS = [
+const LOBBY_SLOTS = [
   { top: "24%", left: "8%" }, { top: "38%", left: "13%" }, { top: "54%", left: "7%" }, { top: "70%", left: "13%" }, { top: "86%", left: "9%" },
   { top: "24%", left: "92%" }, { top: "38%", left: "87%" }, { top: "54%", left: "93%" }, { top: "70%", left: "87%" }, { top: "86%", left: "91%" },
-  { top: "88%", left: "26%" }, { top: "92%", left: "42%" }, { top: "90%", left: "58%" }, { top: "92%", left: "74%" },
+  // Bottom row leaves the centre free: an avatar over the QR code breaks scanning.
+  { top: "88%", left: "25%" }, { top: "92%", left: "34%" }, { top: "90%", left: "66%" }, { top: "92%", left: "75%" },
   { top: "24%", left: "30%" }, { top: "24%", left: "70%" }, { top: "30%", left: "22%" }, { top: "30%", left: "78%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
 ] as const
 
 interface Props {
   data: ManagerStatusDataMap["SHOW_ROOM"]
+  // False on a pure display: no team balancing, no removing players.
+  controls?: boolean
 }
 
-const Room = ({ data: { text, inviteCode } }: Props) => {
+const Room = ({ data: { text, inviteCode }, controls = true }: Props) => {
   const { gameId } = useManagerStore()
   const { socket } = useSocket()
   // Host override aware (desktop/relay) — falls back to window.location.origin.
   const webUrl = resolveJoinBase()
-  const { players } = useManagerStore()
+  const { players, totalPlayers } = useManagerStore()
   const [playerList, setPlayerList] = useState<Player[]>(players)
-  const [totalPlayers, setTotalPlayers] = useState<number | null>(null)
   const [qrOpen, setQrOpen] = useState(false)
   // Single shared kick dialog — the targeted player (null = closed). Mounting one
   // dialog subtree instead of one per roster card keeps a ~200-player lobby light.
@@ -59,11 +61,17 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
   // keep their mounted DOM (no enter-animation re-trigger, no flicker, no
   // double-add — this is a replace, not an append); only genuinely new ids get
   // the join animation and removed ids exit.
+  // Subscribed directly instead of via an effect on `players`: that effect would
+  // run after a socket event that arrived later and undo it.
   useEffect(() => {
-    setPlayerList(players)
-    // The snapshot supersedes a total received before the reconnect.
-    setTotalPlayers(null)
-  }, [players])
+    setPlayerList(useManagerStore.getState().players)
+
+    return useManagerStore.subscribe((state, previous) => {
+      if (state.players !== previous.players) {
+        setPlayerList(state.players)
+      }
+    })
+  }, [])
 
   useOnClickOutside({ ref: qrContentRef, handler: () => setQrOpen(false) })
 
@@ -89,13 +97,6 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
     setPlayerList((prev) => prev.map((p) => p.id === oldId ? { ...p, id } : p))
   })
 
-  useEvent(EVENTS.GAME.TOTAL_PLAYERS, (total) => {
-    setTotalPlayers(total)
-    // Kick/remove events only reach the host socket. On the projector the total
-    // is the only signal that the room emptied, so drop its stale roster too.
-    if (total === 0) setPlayerList([])
-  })
-
   const kickPlayer = (playerId: string) => {
     if (!gameId) {
       return
@@ -116,7 +117,8 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
 
   const teamsUnbalanced = isTeamsUnbalanced(playerList)
   const showTeamControls =
-    playerList.some((p) => Boolean(p.teamId)) || teamsUnbalanced
+    controls &&
+    (playerList.some((p) => Boolean(p.teamId)) || teamsUnbalanced)
   const displayedTotalPlayers = totalPlayers ?? playerList.length
 
   return (
@@ -237,7 +239,7 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
             <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
             <AlertDialog.Content
               ref={qrContentRef}
-              className="fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white p-6"
+              className="fixed top-1/2 left-1/2 z-50 flex w-[min(92vw,28rem,calc(100dvh-5rem))] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 rounded-2xl bg-white p-6"
             >
               <AlertDialog.Title className="sr-only">
                 {t("game:joinInstruction")}
@@ -247,16 +249,12 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
                 <button
                   type="button"
                   aria-label={t("common:close")}
-                  className="absolute -top-3 -right-3 flex size-11 items-center justify-center rounded-full bg-white shadow-md hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                  className="-mt-3 -mr-3 flex size-11 shrink-0 items-center justify-center self-end rounded-full bg-white hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                 >
                   <X className="size-6 text-gray-700" aria-hidden />
                 </button>
               </AlertDialog.Cancel>
-              <QRCode
-                className="size-56 md:size-70 lg:size-95"
-                size={380}
-                value={buildJoinUrl(inviteCode, webUrl)}
-              />
+              <QRCode size={380} value={buildJoinUrl(inviteCode, webUrl)} />
             </AlertDialog.Content>
           </AlertDialog.Portal>
         </AlertDialog.Root>
@@ -276,6 +274,19 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
         <AnimatePresence initial={false}>
           {playerList.map((player, i) => {
             const pos = LOBBY_SLOTS[i % LOBBY_SLOTS.length]
+            const card = (
+              <>
+                <span className="relative">
+                  <Avatar src={player.avatar} name={player.username} size={72} />
+                  {player.teamId && teamDot(player.teamId) && (
+                    <span className={`absolute -right-0.5 -bottom-0.5 size-4 rounded-full ${teamDot(player.teamId)} ring-2 ring-white`} aria-hidden />
+                  )}
+                </span>
+                <span className="max-w-28 truncate text-lg font-bold text-[color:var(--color-field-ink)] drop-shadow-sm">
+                  {player.username}
+                </span>
+              </>
+            )
             return (
               <motion.div
                 key={player.id}
@@ -291,23 +302,21 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
                   data-testid={`roster-card-${player.id}`}
                   data-username={player.username}
                   style={{ animationDelay: `${(i % 7) * -0.7}s` }}>
-                  <button
-                    type="button"
-                    data-testid={`kick-btn-${player.id}`}
-                    onClick={() => setKickTarget(player)}
-                    aria-label={t("manager:kickPlayer.aria", { name: player.username })}
-                    className="pointer-events-auto flex cursor-pointer flex-col items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-accent)]"
-                  >
-                    <span className="relative">
-                      <Avatar src={player.avatar} name={player.username} size={72} />
-                      {player.teamId && teamDot(player.teamId) && (
-                        <span className={`absolute -right-0.5 -bottom-0.5 size-4 rounded-full ${teamDot(player.teamId)} ring-2 ring-white`} aria-hidden />
-                      )}
-                    </span>
-                    <span className="max-w-28 truncate text-lg font-bold text-[color:var(--color-field-ink)] drop-shadow-sm">
-                      {player.username}
-                    </span>
-                  </button>
+                  {controls ? (
+                    <button
+                      type="button"
+                      data-testid={`kick-btn-${player.id}`}
+                      onClick={() => setKickTarget(player)}
+                      aria-label={t("manager:kickPlayer.aria", { name: player.username })}
+                      className="pointer-events-auto flex cursor-pointer flex-col items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-accent)]"
+                    >
+                      {card}
+                    </button>
+                  ) : (
+                    <div className="flex flex-col items-center gap-1.5">
+                      {card}
+                    </div>
+                  )}
                 </div>
               </motion.div>
             )

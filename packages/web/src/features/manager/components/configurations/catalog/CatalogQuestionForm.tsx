@@ -1,8 +1,6 @@
-import { EVENTS } from "@razzoozle/common/constants"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import LabelChip from "@razzoozle/web/components/labels/LabelChip"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEditor"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
@@ -25,7 +23,6 @@ export const CatalogQuestionForm = ({
   onLabelIdsChange,
 }: CatalogQuestionFormProps) => {
   const { currentQuestion } = useQuizzEditor()
-  const { socket } = useSocket()
   const { t } = useTranslation()
   const { labels } = useLabelManager()
   const klassenEnabled = useManagerStore((s) => s.config?.klassenEnabled ?? false)
@@ -51,27 +48,12 @@ export const CatalogQuestionForm = ({
     const entryId = mode === "edit" ? editingEntry?.id : undefined
     const labelIds = labelsChanged ? selectedLabelIds : undefined
 
-    if (!onSaveStart({ entryId, question, labelIds })) {
-      return
-    }
-
     const tags = parseTags(tagsValue)
-    const payloadTags = tags.length > 0 ? tags : undefined
-
-    if (entryId !== undefined) {
-      socket.emit(EVENTS.CATALOG.UPDATE, {
-        id: entryId,
-        question,
-        tags: payloadTags,
-      })
-
-      return
-    }
-
-    socket.emit(EVENTS.CATALOG.ADD, {
+    onSaveStart({
+      entryId,
       question,
-      tags: payloadTags,
-      source: "manual",
+      labelIds,
+      tags: tags.length > 0 ? tags : undefined,
     })
   }
 

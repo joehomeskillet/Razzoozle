@@ -181,7 +181,7 @@ const ConfigProfile = () => {
               value={currentPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="mt-1"
+              className="mt-1 min-h-11 sm:min-h-0"
             />
           </div>
 
@@ -200,7 +200,7 @@ const ConfigProfile = () => {
               value={newPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="mt-1"
+              className="mt-1 min-h-11 sm:min-h-0"
             />
           </div>
 
@@ -219,7 +219,7 @@ const ConfigProfile = () => {
               value={confirmPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="mt-1"
+              className="mt-1 min-h-11 sm:min-h-0"
             />
           </div>
         </div>
@@ -292,11 +292,12 @@ const ConfigProfile = () => {
                           [provider.id]: event.target.value,
                         }))
                       }
-                      className="min-w-40 flex-1"
+                      className="min-w-40 flex-1 min-h-11 sm:min-h-0"
                     />
                     <Button
                       type="button"
                       size="sm"
+                      className="min-h-11 sm:min-h-0"
                       onClick={() => saveKey(provider.id)}
                       disabled={!(keyInputs[provider.id] ?? "").trim()}
                     >
@@ -307,6 +308,7 @@ const ConfigProfile = () => {
                         type="button"
                         variant="secondary"
                         size="sm"
+                        className="min-h-11 sm:min-h-0"
                         onClick={() => removeKey(provider.id)}
                       >
                         <Trash2 className="size-4" aria-hidden />

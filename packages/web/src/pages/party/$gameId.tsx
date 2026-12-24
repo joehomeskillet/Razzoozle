@@ -366,6 +366,7 @@ export const PlayerGamePage = () => {
 
   const leaveDialog = (
     <AlertDialog
+      gameTheme
       open={backConfirmation.status === "blocked"}
       onOpenChange={(open) => {
         if (!open) {

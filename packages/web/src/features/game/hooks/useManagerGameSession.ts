@@ -43,7 +43,7 @@ export const useManagerGameSession = (
 ) => {
   const { onConnect, onReset, reconnectIfConnected } = options
   const { socket } = useSocket()
-  const { status, experienceTransition, setGameId, setStatus, setPlayers, resetStatus, setExperienceTransition } =
+  const { status, experienceTransition, setGameId, setStatus, setPlayers, setTotalPlayers, resetStatus, setExperienceTransition } =
     useManagerStore()
   const { setQuestionStates } = useQuestionStore()
 
@@ -93,6 +93,10 @@ export const useManagerGameSession = (
       setQuestionStates(currentQuestion)
     },
   )
+
+  // Recorded here, not in Room: right after a reconnect the total arrives before
+  // the lobby is mounted.
+  useEvent(EVENTS.GAME.TOTAL_PLAYERS, setTotalPlayers)
 
   useEvent(EVENTS.GAME.RESET, (message) => {
     if (onReset) {

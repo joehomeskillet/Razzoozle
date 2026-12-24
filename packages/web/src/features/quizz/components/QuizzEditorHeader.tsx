@@ -404,7 +404,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
       >
         <RadixAlertDialog.Portal>
           <RadixAlertDialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
-          <RadixAlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-[var(--surface)] p-5 shadow-xl">
+          <RadixAlertDialog.Content className="console-shell fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-[var(--surface)] p-5 shadow-xl">
             <RadixAlertDialog.Title className="text-lg font-semibold text-[var(--ink)]">
               {t(dialog === "conflict" ? "quizz:editor.conflictTitle" : "manager:editor.leaveTitle")}
             </RadixAlertDialog.Title>

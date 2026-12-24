@@ -9,6 +9,7 @@ export interface CatalogSaveRequest {
   /** The entry being edited; absent for a new one. */
   entryId?: string
   question: Question
+  tags?: string[]
   /** Labels to assign once the entry is saved; absent when unchanged. */
   labelIds?: number[]
 }
@@ -19,8 +20,7 @@ export interface CatalogQuestionFormProps {
   tagsValue: string
   onTagsChange: (value: string) => void
   onClose: () => void
-  /** Locks the save operation; false while one is still running. */
-  onSaveStart: (request: CatalogSaveRequest) => boolean
+  onSaveStart: (request: CatalogSaveRequest) => void
   saving: boolean
   selectedLabelIds: number[]
   labelsChanged: boolean
@@ -32,7 +32,6 @@ export interface CatalogQuestionModalProps {
   mode: CatalogModalMode
   editingEntry: CatalogEntry | null
   onClose: () => void
-  /** Locks the save operation; false while one is still running. */
-  onSaveStart: (request: CatalogSaveRequest) => boolean
+  onSaveStart: (request: CatalogSaveRequest) => void
   saving: boolean
 }
