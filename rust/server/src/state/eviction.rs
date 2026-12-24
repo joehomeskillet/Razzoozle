@@ -70,20 +70,13 @@ impl GameRegistry {
                 continue;
             } else {
                 // Stale with no connected players and no manager: normal eviction
-                stale_games.push(game.invite_code.clone());
+                stale_games.push(game.game_id.clone());
             }
         }
 
         // Handle normal stale games (no players, no manager, not RUNNING)
-        for invite_code in stale_games {
-            if let Some(game_ref) = self.games_by_code.remove(&invite_code) {
-                let game = Self::lock_game_recover(&game_ref);
-                self.games_by_id.remove(&game.game_id);
-                for player in &game.players {
-                    self.socket_to_game.remove(&player.id);
-                }
-                crate::socket::metrics::clear_room(&game.game_id);
-            }
+        for game_id in stale_games {
+            self.remove_game(&game_id);
         }
 
         // Handle abandoned RUNNING games: emit RESET to room before removal
@@ -107,8 +100,18 @@ impl GameRegistry {
         // Try to find the game by id and remove it
         if let Some(game_ref) = self.games_by_id.remove(game_id) {
             let game = Self::lock_game_recover(&game_ref);
-            // Also remove from games_by_code lookup
-            self.games_by_code.remove(&game.invite_code);
+            Self::queue_finished_result(&mut self.result_outbox, &game);
+            if self.result_outbox.get(game_id).is_some_and(Option::is_none) {
+                self.result_outbox.remove(game_id);
+            }
+            // Older snapshots can carry duplicate codes.
+            if self
+                .games_by_code
+                .get(&game.invite_code)
+                .is_some_and(|indexed| std::sync::Arc::ptr_eq(indexed, &game_ref))
+            {
+                self.games_by_code.remove(&game.invite_code);
+            }
             // Remove all players from the socket_to_game index
             for player in &game.players {
                 self.socket_to_game.remove(&player.id);

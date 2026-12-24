@@ -5,7 +5,7 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -18,7 +18,7 @@ export type CatalogScope = "own" | "global" | "all"
 // the render tree stays under the monolith-guard budget — mirrors
 // useQuizzManager's split between state (hook) and JSX (component).
 export const useCatalogManager = () => {
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { t } = useTranslation()
   const klassenEnabled = useManagerStore(
     (s) => s.config?.klassenEnabled ?? false,
@@ -31,12 +31,32 @@ export const useCatalogManager = () => {
   const [modalMode, setModalMode] = useState<CatalogModalMode>("add")
   const [editingEntry, setEditingEntry] = useState<CatalogEntry | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
+  // The ref locks a second click synchronously, the state disables the dialog.
+  const pendingOpRef = useRef<CatalogModalMode | null>(null)
   const [pendingOp, setPendingOp] = useState<CatalogModalMode | null>(null)
+  // Deletions waiting for a list that no longer contains them.
+  const deletingRef = useRef<Set<string>>(new Set())
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
     question: string
   } | null>(null)
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
+
+  const startSave = useCallback((mode: CatalogModalMode) => {
+    if (pendingOpRef.current) {
+      return false
+    }
+
+    pendingOpRef.current = mode
+    setPendingOp(mode)
+
+    return true
+  }, [])
+
+  const settleSave = useCallback(() => {
+    pendingOpRef.current = null
+    setPendingOp(null)
+  }, [])
 
   const requestCatalog = useCallback(() => {
     socket.emit(EVENTS.CATALOG.LIST, { scope })
@@ -48,19 +68,57 @@ export const useCatalogManager = () => {
 
   useEvent(
     EVENTS.CATALOG.DATA,
-    useCallback((nextEntries: CatalogEntry[]) => {
-      setEntries(nextEntries)
-    }, []),
+    useCallback(
+      (nextEntries: CatalogEntry[]) => {
+        setEntries(nextEntries)
+
+        // DELETE has no reply of its own: the server confirms with a new list.
+        const deleting = deletingRef.current
+
+        if (deleting.size === 0) {
+          return
+        }
+
+        const present = new Set(nextEntries.map((entry) => entry.id))
+        deletingRef.current = new Set(
+          [...deleting].filter((id) => present.has(id)),
+        )
+
+        if (deletingRef.current.size === 0) {
+          toast.success(t("manager:catalog.deleted"))
+          requestCatalog()
+        }
+      },
+      [requestCatalog, t],
+    ),
   )
+
+  // No reply follows a lost connection: release the locks and say so.
+  useEffect(() => {
+    if (isConnected) {
+      return
+    }
+
+    if (pendingOpRef.current) {
+      settleSave()
+      toast.error(t("errors:catalog.saveFailed"))
+    }
+
+    if (deletingRef.current.size > 0) {
+      deletingRef.current = new Set()
+      toast.error(t("errors:catalog.deleteFailed"))
+    }
+  }, [isConnected, settleSave, t])
 
   useEvent(
     EVENTS.CATALOG.ERROR,
     useCallback(
       (message: string) => {
-        setPendingOp(null)
+        settleSave()
+        deletingRef.current = new Set()
         toast.error(t(message))
       },
-      [t],
+      [settleSave, t],
     ),
   )
 
@@ -76,9 +134,9 @@ export const useCatalogManager = () => {
             : "manager:catalog.saved",
         ),
       )
-      setPendingOp(null)
+      settleSave()
       requestCatalog()
-    }, [pendingOp, requestCatalog, t]),
+    }, [pendingOp, requestCatalog, settleSave, t]),
   )
 
   useEvent(
@@ -136,30 +194,31 @@ export const useCatalogManager = () => {
   const closeModal = useCallback(() => {
     setModalOpen(false)
     setEditingEntry(null)
-    setPendingOp(null)
-  }, [])
+    settleSave()
+  }, [settleSave])
+
+  const deleteEntries = (ids: string[]) => {
+    ids.forEach((id) => {
+      deletingRef.current.add(id)
+      socket.emit(EVENTS.CATALOG.DELETE, { id })
+    })
+  }
 
   const handleDelete = () => {
     if (!pendingDelete) {
       return
     }
 
-    socket.emit(EVENTS.CATALOG.DELETE, { id: pendingDelete.id })
-    toast.success(t("manager:catalog.deleted"))
+    deleteEntries([pendingDelete.id])
     setPendingDelete(null)
-    requestCatalog()
   }
 
   // Client-side loop over CATALOG.DELETE — no bulk server event, mirrors
   // useQuizzManager.handleBulkDelete (:137-145).
   const handleBulkDelete = () => {
-    selection.selected.forEach((id) => {
-      socket.emit(EVENTS.CATALOG.DELETE, { id })
-    })
-    toast.success(t("manager:catalog.deleted"))
+    deleteEntries([...selection.selected])
     selection.clear()
     setBulkDeleteOpen(false)
-    requestCatalog()
   }
 
   const handleLabelAssign = (entryId: string, labelIds: number[]) => {
@@ -186,8 +245,8 @@ export const useCatalogManager = () => {
     modalMode,
     editingEntry,
     modalOpen,
-    pendingOp,
-    setPendingOp,
+    saving: pendingOp !== null,
+    startSave,
     pendingDelete,
     setPendingDelete,
     selected: selection.selected,

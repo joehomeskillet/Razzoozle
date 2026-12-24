@@ -1,6 +1,8 @@
 //! MANAGER CONFIG WRITES — game config and achievements config handlers
 //!
-//! manager:setGameConfig — PATCH game config (teamMode, lowLatencyEnabled, lowLatencyMode, joinLocked, randomizeAnswers, scoringMode, managerPassword, klassenEnabled, endScreenModes, experienceModesEnabled, flowerBattleTargetLevel, flowerBattlePowerupsEnabled, flowerBattleAcidRainEnabled, flowerBattlePowerupThreshold)
+//! manager:setGameConfig — admin-only PATCH of the single global games_config row
+//! (teamMode, lowLatencyEnabled, lowLatencyMode, joinLocked, randomizeAnswers, scoringMode, managerPassword, klassenEnabled, endScreenModes, experienceModesEnabled, flowerBattleTargetLevel, flowerBattlePowerupsEnabled, flowerBattleAcidRainEnabled, flowerBattlePowerupThreshold).
+//! Every accepted field is global. The manager UI exposes them only on the admin gamemode tab.
 //! manager:setAchievementsConfig — PATCH achievements config (per-achievement deep-merge by id)
 
 use super::super::HandlerCtx;
@@ -52,8 +54,9 @@ fn register_set_game_config(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
-                // Auth-gate
-                let _user = match ctx.require_user().await {
+                // Global row (games_config id = 1), including managerPassword.
+                // Teachers have no field of their own on this event.
+                let _user = match ctx.require_admin().await {
                     Some(user) => user,
                     None => {
                         socket

@@ -4,79 +4,137 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { useRef, useState, type ChangeEvent } from "react"
+import { useEffect, useRef, useState, type ChangeEvent } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
+type MediaOp = "generate" | "edit" | "upload" | "enhance"
+
+interface PendingOp {
+  kind: MediaOp
+  /** Editor id of the question the request was started for. */
+  questionId: string
+}
+
 export const useMediaGeneration = () => {
-  const { updateQuestion, currentIndex, currentQuestion } = useQuizzEditor()
-  const { socket } = useSocket()
+  const { questions, updateQuestionById, currentQuestion } = useQuizzEditor()
+  const { socket, isConnected } = useSocket()
+  const questionId = currentQuestion.id
   const questionMedia = currentQuestion.media
   const { t } = useTranslation()
   const [aiPrompt, setAiPrompt] = useState("")
-  const [generating, setGenerating] = useState(false)
+
+  // Replies carry no request id and all failures share IMAGE_ERROR, so only one
+  // media request runs at a time: the next reply always belongs to `pending`.
+  // The ref locks synchronously, the state drives the spinners.
+  const pendingRef = useRef<PendingOp | null>(null)
+  const [pending, setPending] = useState<PendingOp | null>(null)
+
+  const start = (kind: MediaOp): PendingOp | null => {
+    if (pendingRef.current) {
+      return null
+    }
+
+    const op = { kind, questionId }
+    pendingRef.current = op
+    setPending(op)
+
+    return op
+  }
+
+  const finish = () => {
+    pendingRef.current = null
+    setPending(null)
+  }
+
+  const applyImage = (kinds: MediaOp[], url: string) => {
+    const op = pendingRef.current
+
+    if (!op || !kinds.includes(op.kind)) {
+      return
+    }
+
+    finish()
+
+    if (!questions.some((q) => q.id === op.questionId)) {
+      toast.error(t("quizz:question.media.targetGone"))
+
+      return
+    }
+
+    updateQuestionById(op.questionId, { media: { type: "image", url } })
+
+    if (op.questionId === questionId) {
+      setEditPrompt("")
+      setAiPrompt("")
+      setEnhancedPrompt(null)
+    }
+  }
 
   // #23 public upload (no auth, byte-capped client-side then server-side).
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [uploading, setUploading] = useState(false)
 
   // #23 prompt-enhance preview: server rewrites the rough idea via the active
   // text provider; the A/B block lets the author see what will be generated.
   const [enhancedPrompt, setEnhancedPrompt] = useState<string | null>(null)
-  const [enhancing, setEnhancing] = useState(false)
 
   // #23 img2img edit: only available once the question already holds an image
   // that lives under /media (a server URL the backend can resolve to bytes).
   const [editPrompt, setEditPrompt] = useState("")
-  const [editing, setEditing] = useState(false)
 
-  // IMAGE_GENERATED is shared by AI-generate AND img2img-edit (same {url}
-  // contract), so clear both spinners here. The callback closes over the latest
-  // `currentIndex` because useEvent re-binds on every callback identity change.
-  useEvent(EVENTS.MANAGER.IMAGE_GENERATED, ({ url }) => {
-    updateQuestion(currentIndex, { media: { type: "image", url } })
-    setGenerating(false)
-    setEditing(false)
-    setEditPrompt("")
+  // Prompts describe one question's image; never carry them to the next slide.
+  useEffect(() => {
     setAiPrompt("")
+    setEditPrompt("")
     setEnhancedPrompt(null)
+  }, [questionId])
+
+  // A reply to the old connection never arrives, so release the lock.
+  useEffect(() => {
+    if (!isConnected) {
+      finish()
+    }
+  }, [isConnected])
+
+  // IMAGE_GENERATED is shared by AI-generate AND img2img-edit (same {url}).
+  useEvent(EVENTS.MANAGER.IMAGE_GENERATED, ({ url }) => {
+    applyImage(["generate", "edit"], url)
   })
 
   // IMAGE_ERROR is the shared error channel for AI-generate, img2img-edit,
-  // public upload AND the enhance preview (all four signal failure here), so it
-  // must clear every spinner — otherwise an upload/enhance error leaves its
-  // spinner stuck (the success events reset uploading/enhancing, but errors
-  // never reach them).
+  // public upload AND the enhance preview.
   useEvent(EVENTS.MANAGER.IMAGE_ERROR, (message) => {
     toast.error(t(message))
-    setGenerating(false)
-    setEditing(false)
-    setUploading(false)
-    setEnhancing(false)
+    finish()
   })
 
-  // #23 upload success carries its own {url}; distinct event keeps the upload
-  // spinner state separate from the GPU-bound generate/edit spinners.
   useEvent(EVENTS.MANAGER.UPLOAD_IMAGE_SUCCESS, ({ url }) => {
-    updateQuestion(currentIndex, { media: { type: "image", url } })
-    setUploading(false)
+    applyImage(["upload"], url)
   })
 
   // #23 enhance preview: server always returns a usable prompt (enhanced, or
   // the raw input on graceful provider-skip), so this never errors the path.
   useEvent(EVENTS.MANAGER.PROMPT_ENHANCED, ({ prompt }) => {
-    setEnhancedPrompt(prompt)
-    setEnhancing(false)
+    const op = pendingRef.current
+
+    if (op?.kind !== "enhance") {
+      return
+    }
+
+    finish()
+
+    if (op.questionId === questionId) {
+      setEnhancedPrompt(prompt)
+    }
   })
 
   const handleGenerate = () => {
     const prompt = aiPrompt.trim()
 
-    if (!prompt || generating) {
+    if (!prompt || !start("generate")) {
       return
     }
 
-    setGenerating(true)
     socket.emit(EVENTS.MANAGER.GENERATE_IMAGE, { prompt })
   }
 
@@ -85,7 +143,7 @@ export const useMediaGeneration = () => {
   // public upload event. The server re-checks the byte cap + deep MIME allowlist
   // and stores a server-generated WebP name, so this client guard is advisory.
   const handleUploadClick = () => {
-    if (uploading) {
+    if (pendingRef.current) {
       return
     }
 
@@ -112,12 +170,22 @@ export const useMediaGeneration = () => {
       return
     }
 
+    const op = start("upload")
+
+    if (!op) {
+      return
+    }
+
     try {
-      setUploading(true)
       const reader = new FileReader()
 
       reader.onload = () => {
         const result = reader.result
+
+        // The connection dropped while reading: the lock is already released.
+        if (pendingRef.current !== op) {
+          return
+        }
 
         if (typeof result === "string") {
           socket.emit(EVENTS.MANAGER.SUBMIT_UPLOAD_IMAGE, {
@@ -125,17 +193,17 @@ export const useMediaGeneration = () => {
             dataUrl: result,
           })
         } else {
-          setUploading(false)
+          finish()
         }
       }
 
       reader.onerror = () => {
-        setUploading(false)
+        finish()
       }
 
       reader.readAsDataURL(file)
     } catch {
-      setUploading(false)
+      finish()
     }
   }
 
@@ -144,11 +212,10 @@ export const useMediaGeneration = () => {
   const handleEnhance = () => {
     const prompt = aiPrompt.trim()
 
-    if (!prompt || enhancing) {
+    if (!prompt || !start("enhance")) {
       return
     }
 
-    setEnhancing(true)
     socket.emit(EVENTS.MANAGER.ENHANCE_PROMPT, { prompt })
   }
 
@@ -158,11 +225,10 @@ export const useMediaGeneration = () => {
     const prompt = editPrompt.trim()
     const baseUrl = questionMedia?.url
 
-    if (!prompt || !baseUrl || editing) {
+    if (!prompt || !baseUrl || !start("edit")) {
       return
     }
 
-    setEditing(true)
     socket.emit(EVENTS.MANAGER.EDIT_IMAGE, { baseUrl, prompt })
   }
 
@@ -175,17 +241,23 @@ export const useMediaGeneration = () => {
     !!questionMedia.url &&
     questionMedia.url.startsWith("/media/")
 
+  // Spinners belong to the question the request was started for; `busy` blocks
+  // further requests on every question.
+  const isPending = (kind: MediaOp) =>
+    pending?.kind === kind && pending.questionId === questionId
+
   return {
     fileInputRef,
     aiPrompt,
     setAiPrompt,
-    generating,
-    uploading,
+    busy: pending !== null,
+    generating: isPending("generate"),
+    uploading: isPending("upload"),
     enhancedPrompt,
-    enhancing,
+    enhancing: isPending("enhance"),
     editPrompt,
     setEditPrompt,
-    editing,
+    editing: isPending("edit"),
     canEditImage,
     handleGenerate,
     handleUploadClick,

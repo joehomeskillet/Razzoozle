@@ -1,0 +1,54 @@
+// /submit must not offer a question type it has no inputs for.
+import { TYPE_META } from "@razzoozle/web/lib/questionTypeMeta"
+import { renderToStaticMarkup } from "react-dom/server"
+import { expect, it, vi } from "vitest"
+
+import SubmitPage from "./SubmitPage"
+
+const config = vi.hoisted(() => ({ excludeTypes: [] as string[] }))
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}))
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
+  useSocket: () => ({ socket: { emit: vi.fn() } }),
+  useEvent: () => {},
+}))
+vi.mock("@razzoozle/web/features/theme/store", () => ({
+  useThemeStore: () => ({ theme: {} }),
+}))
+vi.mock("@razzoozle/web/components/LanguageSwitcher", () => ({
+  default: () => null,
+}))
+vi.mock("@razzoozle/web/features/submission/QuestionMarksField", () => ({
+  default: () => null,
+}))
+vi.mock(
+  "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia",
+  () => ({ default: () => null }),
+)
+vi.mock(
+  "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig",
+  () => ({
+    default: ({ excludeTypes = [] }: { excludeTypes?: string[] }) => {
+      config.excludeTypes = excludeTypes
+
+      return null
+    },
+  }),
+)
+
+it("offers only the types with inputs", () => {
+  renderToStaticMarkup(<SubmitPage />)
+
+  expect([...config.excludeTypes].sort()).toEqual([
+    "drop-pin",
+    "fill-blank",
+    "matching",
+    "mathematik",
+    "sequencing",
+    "vokabelliste",
+    "wortarten",
+  ])
+  expect(TYPE_META.length - config.excludeTypes.length).toBe(11)
+})

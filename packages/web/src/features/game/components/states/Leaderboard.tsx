@@ -74,13 +74,7 @@ const RankDeltaChip = ({ move, delta }: { move: RankMove; delta: number }) => {
     <span
       role="status"
       aria-label={label}
-      className={[
-        "flex flex-shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5",
-        "text-xs font-bold tabular-nums leading-none",
-        up
-          ? "bg-[var(--rank-up-soft)] text-[var(--rank-up)]"
-          : "bg-[var(--rank-down-soft)] text-[var(--rank-down)]",
-      ].join(" ")}
+      className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-xl font-bold leading-none tabular-nums lg:text-2xl xl:text-3xl ${up ? "bg-rank-up/25" : "bg-rank-down/25"}`}
     >
       <span aria-hidden="true">{up ? "▲" : "▼"}</span>
       {delta}
@@ -388,12 +382,11 @@ const Leaderboard = ({
       <div data-testid="leaderboard-table" className="flex w-full flex-col gap-2 overflow-x-hidden overflow-y-auto min-h-0 touch-pan-y overscroll-contain [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         <AnimatePresence mode="popLayout">
           {displayedLeaderboard.map(
-            ({ id, username, points, streak, avatar, achievements }) => {
+            ({ id, username, points, streak, avatar, achievements }, index) => {
               const rank = rankMoves.get(id)
               // Emphasis only once rows have settled into their new order.
               const emphasize = isAnimating && rank !== undefined
               const climbing = emphasize && rank.move === "up"
-              const falling = emphasize && rank.move === "down"
 
               return (
                 <motion.div
@@ -420,21 +413,17 @@ const Leaderboard = ({
                       ? reveal.spring
                       : reveal.tween(0.45),
                   }}
-                  className={[
-                    "flex w-full flex-col gap-1 rounded-xl bg-[var(--color-accent)] p-3 text-3xl font-bold text-[var(--accent-contrast-text)] lg:text-[clamp(1.5rem,4vh,4rem)]",
-                    // Cheap CSS ring/opacity emphasis — keeps the top-5 (server-sliced) hot path light.
-                    "transition-shadow",
-                    climbing
-                      ? "shadow-[0_0_0_3px_rgba(16,185,129,0.7)]"
-                      : "",
-                    falling ? "opacity-80" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
+                  className="flex w-full flex-col gap-1 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-3xl font-bold text-[color:var(--game-fg)] lg:text-[clamp(1.5rem,4vh,4rem)]"
                 >
-                  {/* Main row: avatar + name + streak + points */}
-                  <div className="flex w-full items-center justify-between">
-                    <span className="flex items-center gap-2 drop-shadow-md min-w-0">
+                  {/* Main row: rank + avatar + name + streak + points */}
+                  <div className="flex w-full items-center justify-between gap-3">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0 tabular-nums">
+                        <span className="sr-only">
+                          {t("game:leaderboard.place", { rank: index + 1 })}
+                        </span>
+                        <span aria-hidden="true">{index + 1}</span>
+                      </span>
                       <Avatar src={avatar} name={username} size={36} />
                       <span className="truncate" title={username}>{username}</span>
                       <StreakBadge streak={streak} />
@@ -446,9 +435,10 @@ const Leaderboard = ({
                       <AnimatedPoints
                         from={oldPoints.get(id) ?? 0}
                         to={newPoints.get(id) ?? 0}
+                        className="shrink-0 tabular-nums"
                       />
                     ) : (
-                      <span className="tabular-nums drop-shadow-md">
+                      <span className="shrink-0 tabular-nums">
                         {points}
                       </span>
                     )}

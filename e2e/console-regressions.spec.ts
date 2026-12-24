@@ -1,0 +1,413 @@
+import { randomUUID } from "node:crypto"
+import { expect, test, type Locator, type Page } from "@playwright/test"
+import {
+  answerField,
+  button,
+  cleanCatalog,
+  login,
+  questionField,
+  quizListPath,
+  searchCatalog,
+} from "./helpers/editor"
+
+const consolePath = "/manager/config"
+const polling = /\/(?:socket\.io|ws)\/?\?.*transport=polling/
+const websocket = /\/(?:socket\.io|ws)\/?\?.*transport=websocket/
+const technicalSaveError =
+  /error returned from database|safe_id_check|unsupported Unicode escape sequence/i
+const catalogSaved = "Frage im Katalog gespeichert"
+const catalogSaveFailed =
+  /^(?:Frage nicht gespeichert\. Deine Eingaben bleiben erhalten\.|Frage konnte nicht im Katalog gespeichert werden\.)$/
+const prefix = () => `CX09-${randomUUID().slice(0, 8)}`
+
+test.use({ trace: "off", screenshot: "off", video: "off" })
+test.setTimeout(60_000)
+test.beforeEach(async ({ page }) => login(page))
+
+function resultFixture(id: string) {
+  const players = [3213, 2858, 898, 1796].map((points, index) => ({
+    username: `${id} Kind ${index + 1}`,
+    points,
+    rank: [1, 2, 4, 3][index],
+  }))
+  return {
+    id,
+    subject: `${id} Winterquiz`,
+    date: "2026-12-01T12:00:00Z",
+    players,
+    questions: [
+      {
+        question: "Welches Tier hält Winterschlaf?",
+        answers: ["Igel", "Fuchs"],
+        solutions: [0],
+        time: 20,
+        cooldown: 5,
+        playerAnswers: players.map(({ username }, index) => ({
+          playerName: username,
+          answerId: index === 2 ? 1 : 0,
+        })),
+      },
+    ],
+  }
+}
+
+// Replace only the data needed for these UI cases in the authenticated browser.
+// Neither seeded rows nor changes to class-mode availability reach the demo.
+async function consoleFixtures(
+  page: Page,
+  {
+    quizzes,
+    classes,
+    result,
+  }: {
+    quizzes?: string[]
+    classes?: string[]
+    result?: ReturnType<typeof resultFixture>
+  },
+) {
+  const packet = (event: string, payload: unknown) =>
+    `42${JSON.stringify([event, payload])}`
+  const rewrite = (message: string) => {
+    if (!message.startsWith('42["manager:config",')) return message
+    const [event, config] = JSON.parse(message.slice(2))
+    return packet(event, {
+      ...config,
+      ...(quizzes && {
+        quizz: quizzes.map((subject) => ({
+          id: subject,
+          subject,
+          questionCount: 1,
+        })),
+      }),
+      ...(classes && { klassenEnabled: true }),
+      ...(result && {
+        results: [
+          {
+            id: result.id,
+            subject: result.subject,
+            date: result.date,
+            playerCount: result.players.length,
+          },
+        ],
+      }),
+    })
+  }
+
+  await page.route(polling, async (route) => {
+    if (route.request().method() !== "GET") return route.continue()
+    const response = await route.fetch()
+    const body = (await response.text()).split("\x1e").map(rewrite).join("\x1e")
+    await route.fulfill({ response, body })
+  })
+  let upgraded = false
+  await page.routeWebSocket(websocket, (client) => {
+    const server = client.connectToServer()
+    client.onMessage((message) => {
+      if (classes && message === '42["class:list"]') {
+        client.send(
+          packet(
+            "class:data",
+            classes.map((name, index) => ({
+              id: -(index + 1),
+              name,
+              active: true,
+              createdAt: "2026-12-01T12:00:00Z",
+            })),
+          ),
+        )
+        return
+      }
+      if (result && message === packet("results:get", result.id)) {
+        client.send(packet("results:data", result))
+        return
+      }
+      server.send(message)
+      if (message === "5") upgraded = true
+    })
+    server.onMessage((message) => {
+      client.send(typeof message === "string" ? rewrite(message) : message)
+    })
+  })
+  return () =>
+    expect
+      .poll(() => upgraded, { message: "Manager socket upgrades to WebSocket" })
+      .toBe(true)
+}
+
+async function openCatalogForm(page: Page, prompt: string) {
+  await page.goto(`${consolePath}/catalog`)
+  await button(page, "Neue Frage anlegen").click()
+  const form = page.getByRole("dialog", { name: "Neue Frage anlegen" })
+  await questionField(page).fill(prompt)
+  await answerField(page, "A").fill("Igel")
+  await answerField(page, "B").fill("Fuchs")
+  const removeAnswer = form.getByRole("button", { name: "Antwort entfernen" })
+  await removeAnswer.last().click()
+  await removeAnswer.last().click()
+  return form
+}
+
+function saveStatus(page: Page) {
+  return page.getByRole("status").filter({
+    hasText: new RegExp(
+      `${catalogSaved}|${technicalSaveError.source}|${catalogSaveFailed.source}`,
+      "i",
+    ),
+  })
+}
+
+test("P44 persists a catalog question containing an umlaut", async ({
+  page,
+}) => {
+  const prompt = `${prefix()} Welches Tier hält Winterschlaf?`
+  const form = await openCatalogForm(page, prompt)
+  await form.getByRole("button", { name: "Speichern", exact: true }).click()
+  const status = saveStatus(page)
+  await expect(
+    status,
+    "The catalog reports the outcome of saving",
+  ).toBeVisible()
+  expect(
+    await status.innerText(),
+    "The umlaut question saves successfully",
+  ).toBe(catalogSaved)
+  try {
+    await expect(form).toBeHidden()
+    const panel = await searchCatalog(page, prompt)
+    await expect(panel.getByText(prompt, { exact: true })).toBeVisible()
+  } finally {
+    await cleanCatalog(page, prompt)
+  }
+})
+
+test("P46 translates a catalog save failure and preserves the input", async ({
+  page,
+}) => {
+  const prompt = `${prefix()} Welche Antwort ist richtig?`
+  const form = await openCatalogForm(page, prompt)
+  // A NUL in a tag exercises the storage failure independently of slug creation.
+  const tag = form.getByRole("textbox", { name: "Schlagwörter", exact: true })
+  await tag.fill("Winter\u0000Frage")
+  await expect(tag).toHaveValue("Winter\u0000Frage")
+  await form.getByRole("button", { name: "Speichern", exact: true }).click()
+  const status = saveStatus(page)
+  await expect(
+    status,
+    "The catalog reports the outcome of the rejected save",
+  ).toBeVisible()
+  const message = await status.innerText()
+  if (message === catalogSaved) await cleanCatalog(page, prompt)
+  expect(
+    message,
+    "The save failure is translated without database details",
+  ).toMatch(catalogSaveFailed)
+  await expect(form).toBeVisible()
+  await expect(questionField(page)).toHaveValue(prompt)
+  await expect(tag).toHaveValue("Winter\u0000Frage")
+})
+
+test("P47 shows why the start button is disabled", async ({ page }) => {
+  const quiz = `${prefix()} Winterquiz`
+  await consoleFixtures(page, { quizzes: [quiz] })
+  await page.goto(`${consolePath}/play`)
+  await expect(page.getByText(quiz, { exact: true })).toBeVisible()
+  const start = page.getByRole("button", {
+    name: /^(Spiel starten|Zum Warteraum)$/,
+  })
+  await expect(start).toBeDisabled()
+  await start.hover()
+  await expect
+    .poll(
+      async () => {
+        const reasons = page.getByText("Bitte wähle ein Quiz aus", {
+          exact: true,
+        })
+        return reasons.evaluateAll((nodes) =>
+          nodes.some((node) => {
+            const box = node.getBoundingClientRect()
+            return (
+              getComputedStyle(node).visibility === "visible" &&
+              box.width > 1 &&
+              box.height > 1
+            )
+          }),
+        )
+      },
+      { message: "The disabled reason is visible on screen" },
+    )
+    .toBe(true)
+})
+
+test("P48 asks before copying a public result link", async ({ page }) => {
+  const result = resultFixture(prefix())
+  await consoleFixtures(page, { result })
+  await page.addInitScript(() => {
+    let text = ""
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        readText: async () => text,
+        writeText: async (value: string) => {
+          text = value
+        },
+      },
+    })
+  })
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
+
+  await page.goto(`${consolePath}/results`)
+  await expect(page.getByText(result.subject, { exact: true })).toBeVisible()
+  const share = button(page, "Link teilen")
+  await share.click()
+  expect(
+    await clipboard(),
+    "Opening the share action must not copy the link",
+  ).toBe("")
+  const dialog = page.getByRole("alertdialog")
+  await expect(dialog).toContainText(
+    "Alle mit diesem Link sehen Namen und Punkte, ohne Anmeldung.",
+  )
+  await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click()
+  expect(await clipboard(), "Cancelling must not copy the link").toBe("")
+  await expect(share).toBeFocused()
+
+  await share.click()
+  await dialog
+    .getByRole("button", { name: "Link kopieren", exact: true })
+    .click()
+  await expect.poll(clipboard).toBe(new URL(`/r/${result.id}`, page.url()).href)
+  await expect(page.getByText("Link kopiert", { exact: true })).toBeVisible()
+})
+
+test("P49 previews five quiz titles and counts the remaining selection", async ({
+  page,
+}) => {
+  const id = prefix()
+  const quizzes = Array.from(
+    { length: 7 },
+    (_, index) => `${id} Quiz ${index + 1}`,
+  )
+  await consoleFixtures(page, { quizzes })
+  await page.goto(quizListPath)
+  await expect(
+    page.getByRole("checkbox", { name: /“ auswählen$/ }),
+  ).toHaveCount(7)
+  await page
+    .getByRole("checkbox", { name: "Alle auswählen", exact: true })
+    .check()
+  await button(page, "Löschen").click()
+  const dialog = page.getByRole("alertdialog", { name: "Quizze löschen" })
+  await expect(dialog).toBeVisible()
+  const preview = await dialog.innerText()
+  for (const title of quizzes.slice(0, 5)) {
+    expect(
+      preview,
+      "The dialog previews the first five selected quiz titles",
+    ).toContain(title)
+  }
+  for (const title of quizzes.slice(5)) {
+    expect(preview).not.toContain(title)
+  }
+  expect(preview).toContain("und 2 weitere")
+  await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click()
+})
+
+test("P25/P26 names the total and sorts result rows by descending total points", async ({
+  page,
+}) => {
+  const result = resultFixture(prefix())
+  const waitForSocket = await consoleFixtures(page, { result })
+  await page.goto(`${consolePath}/results`)
+  await waitForSocket()
+  await button(page, `Ergebnis für „${result.subject}" öffnen`).click()
+  const table = page.getByRole("table")
+  await expect(table).toBeVisible()
+  const headers = table.getByRole("columnheader")
+  const rows = table.getByRole("row").filter({ has: page.getByRole("cell") })
+  expect
+    .soft(
+      (await headers.last().textContent())?.trim(),
+      "P25 labels the total points column",
+    )
+    .toBe("Gesamtpunkte")
+  await expect(rows, "All four players are listed").toHaveCount(4)
+  const points = await rows.evaluateAll((elements) =>
+    elements.map((row) => row.lastElementChild?.textContent?.trim()),
+  )
+  expect(points, "P26 sorts totals in descending order").toEqual([
+    "3213",
+    "2858",
+    "1796",
+    "898",
+  ])
+})
+
+test("P53 explains unavailable AI keys without exposing the variable name", async ({
+  page,
+}) => {
+  try {
+    await page.goto(`${consolePath}/profile`)
+    const notice = page.getByText(
+      /Eigene Schlüssel sind auf dieser Instanz nicht eingerichtet|AI_KEY_ENCRYPTION_KEY/,
+    )
+    await expect(
+      notice,
+      "The profile explains that own keys are unavailable",
+    ).toBeVisible()
+    expect(await notice.innerText()).toBe(
+      "Eigene Schlüssel sind auf dieser Instanz nicht eingerichtet. Du musst nichts tun.",
+    )
+  } finally {
+    // The profile heading contains the login name. Exclude it from error snapshots.
+    await page.close()
+  }
+})
+
+async function expectTitleFits(title: Locator) {
+  await expect(title).toBeVisible()
+  await title.scrollIntoViewIfNeeded()
+  const fits = await title.evaluate((node) => {
+    const text = node.lastChild
+    if (!(text instanceof Text)) return false
+    const suffix = document.createRange()
+    suffix.setStart(text, text.length - 2)
+    suffix.setEnd(text, text.length)
+    const textBox = suffix.getBoundingClientRect()
+    const titleBox = node.getBoundingClientRect()
+    return (
+      textBox.right <= Math.min(titleBox.right, innerWidth) + 1 &&
+      textBox.left >= Math.max(0, titleBox.left) - 1 &&
+      textBox.bottom <= titleBox.bottom + 1
+    )
+  })
+  expect
+    .soft(
+      fits,
+      `The distinguishing suffix of ${await title.innerText()} fits inside the row title`,
+    )
+    .toBe(true)
+}
+
+for (const { tab, label, kind } of [
+  { tab: "quiz", label: "Quiz", kind: "Mathequiz" },
+  { tab: "classes", label: "Klassen", kind: "Testklasse" },
+]) {
+  test(`P51 distinguishes two ${tab} titles at 390 px`, async ({ page }) => {
+    const id = prefix()
+    const titles = [`${id} ${kind} 3a`, `${id} ${kind} 3b`]
+    await page.setViewportSize({ width: 390, height: 844 })
+    const waitForSocket = await consoleFixtures(
+      page,
+      tab === "quiz" ? { quizzes: titles } : { classes: titles },
+    )
+    await page.goto(quizListPath)
+    if (tab === "classes") {
+      await waitForSocket()
+      await button(page, "Navigation öffnen").click()
+      await page.getByRole("tab", { name: label, exact: true }).click()
+    }
+    const panel = page.getByRole("tabpanel", { name: label, exact: true })
+    for (const text of titles) {
+      await expectTitleFits(panel.getByText(text, { exact: true }))
+    }
+  })
+}

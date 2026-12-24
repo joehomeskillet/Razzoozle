@@ -14,6 +14,7 @@ import {
   useNavigate,
 } from "@tanstack/react-router"
 import { useEffect } from "react"
+import { useTranslation } from "react-i18next"
 
 /**
  * Layout + bare-path redirect for `/manager/config`.
@@ -36,6 +37,7 @@ const ManagerConfigLayout = () => {
   const { socket, isConnected } = useSocket()
   const { config, setConfig } = useManagerStore()
   const navigate = useNavigate()
+  const { t } = useTranslation()
 
   useEffect(() => {
     if (isConnected && !config) {
@@ -53,7 +55,7 @@ const ManagerConfigLayout = () => {
     navigate({ to: "/manager", replace: true })
   })
 
-  if (!isConnected || !config) {
+  if (!config) {
     return (
       <Background plain>
         <Loader className="h-23" />
@@ -61,7 +63,16 @@ const ManagerConfigLayout = () => {
     )
   }
 
-  return <Outlet />
+  return (
+    <>
+      {!isConnected && (
+        <div role="status" className="fixed inset-x-0 top-0 z-40 bg-status-pending-bg px-3 py-1 text-center text-sm text-status-pending-text">
+          {t("quizz:editor.offline")}
+        </div>
+      )}
+      <Outlet />
+    </>
+  )
 }
 
 export const Route = createFileRoute("/manager/config")({
