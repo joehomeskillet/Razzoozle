@@ -207,7 +207,7 @@ fn post_reveal_resolution_allowed(game: &Game) -> bool {
 fn project_final_results(finished: &FinishedData) -> FinalResultsProjection {
     let limit = match finished.end_screen {
         Some(EndScreen::Top3) => 3,
-        _ => finished.top.len(),
+        _ => usize::MAX,
     };
     FinalResultsProjection {
         player_rank: finished.rank,
@@ -222,7 +222,10 @@ fn project_final_results(finished: &FinishedData) -> FinalResultsProjection {
                 rank: index as i32 + 1,
             })
             .collect(),
-        team_standings: finished.team_standings.clone(),
+        team_standings: finished
+            .team_standings
+            .as_ref()
+            .map(|teams| teams.iter().take(limit).cloned().collect()),
     }
 }
 
@@ -1503,6 +1506,12 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn top3_end_screen_caps_both_display_views_but_keeps_the_own_rank() {
+        // Also rendered by packages/web/src/pages/__tests__/finale.test.tsx.
+        let top3: serde_json::Value = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../protocol/fixtures/finale-top3-teams.json"
+        )))
+        .unwrap();
         for mode in [
             ExperienceMode::Classic,
             ExperienceMode::FlowerBattle,
@@ -1517,8 +1526,8 @@ pub(crate) mod tests {
             let mut players = vec![
                 final_result_player("Alice", 400, Some("red")),
                 final_result_player("Bob", 300, Some("blue")),
-                final_result_player("Cleo", 200, Some("red")),
-                final_result_player("Dora", 100, Some("blue")),
+                final_result_player("Cleo", 200, Some("green")),
+                final_result_player("Dora", 100, Some("yellow")),
             ];
             for (player, socket) in players.iter_mut().zip(&sockets) {
                 player.id = socket.id.to_string();
@@ -1539,13 +1548,18 @@ pub(crate) mod tests {
             for (events, view) in [(podium, "final_results"), (standings, "recap_leaderboard")] {
                 let terminal = events.last().expect("terminal display transition");
                 assert_eq!(terminal["terminalView"], view, "mode={mode:?}");
+                let projection = &terminal["resultsProjection"];
                 assert_eq!(
-                    terminal["resultsProjection"]["displayResults"],
-                    serde_json::json!([
-                        { "username": "Alice", "points": 400, "rank": 1 },
-                        { "username": "Bob", "points": 300, "rank": 2 },
-                        { "username": "Cleo", "points": 200, "rank": 3 }
-                    ]),
+                    projection["displayResults"], top3["displayResults"],
+                    "mode={mode:?} view={view}"
+                );
+                let has_teams = matches!(
+                    mode,
+                    ExperienceMode::FlowerBattle | ExperienceMode::PyramidClimb
+                );
+                assert_eq!(
+                    projection.get("teamStandings"),
+                    has_teams.then(|| &top3["teamStandings"]),
                     "mode={mode:?} view={view}"
                 );
             }
