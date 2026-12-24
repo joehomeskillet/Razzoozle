@@ -121,6 +121,91 @@ describe("saving", () => {
   })
 })
 
+describe("switching the loaded quiz", () => {
+  it("starts over with the other quiz when initialData changes its id", () => {
+    mount({ ...quizz("A", "B")!, updatedAt: "v1" })
+    act(() => {
+      editor.updateQuestion(0, { question: "A2" })
+      editor.setCurrentIndex(1)
+    })
+
+    mount({ ...quizz("X")!, id: "quiz-2", subject: "Pflanzen" })
+
+    expect(editor.quizzId).toBe("quiz-2")
+    expect(editor.updatedAt).toBeNull()
+    expect(editor.subject).toBe("Pflanzen")
+    expect(titles()).toEqual(["X"])
+    expect(editor.currentIndex).toBe(0)
+    expect(editor.isDirty).toBe(false)
+  })
+
+  it("keeps the draft when the same quiz is delivered again", () => {
+    mount(quizz("A"))
+    act(() => editor.updateQuestion(0, { question: "A2" }))
+
+    mount(quizz("A"))
+
+    expect(titles()).toEqual(["A2"])
+    expect(editor.isDirty).toBe(true)
+  })
+
+  it("keeps the draft when a new quiz adopts its server id", () => {
+    mount()
+    act(() => editor.updateQuestion(0, { question: "A" }))
+    const sent = editor.createSnapshot()
+    const [id] = ids()
+    act(() => editor.updateQuestion(0, { question: "A2" }))
+
+    act(() => editor.markSaved({ id: "new-id", snapshot: sent }))
+    mount()
+
+    expect(editor.quizzId).toBe("new-id")
+    expect(ids()).toEqual([id])
+    expect(titles()).toEqual(["A2"])
+    expect(editor.isDirty).toBe(true)
+  })
+
+  it("keeps the draft when the saved new quiz is delivered as initialData", () => {
+    mount()
+    act(() => editor.insertQuestions(1, [choice("B")]))
+    const sent = editor.createSnapshot()
+    const before = ids()
+    act(() => editor.updateQuestion(1, { question: "B2" }))
+    act(() =>
+      editor.markSaved({ id: "new-id", updatedAt: "v1", snapshot: sent }),
+    )
+
+    mount({ ...quizz("", "B")!, id: "new-id", updatedAt: "v1" })
+
+    expect(editor.quizzId).toBe("new-id")
+    expect(editor.updatedAt).toBe("v1")
+    expect(ids()).toEqual(before)
+    expect(titles()).toEqual(["", "B2"])
+    expect(editor.currentIndex).toBe(1)
+    expect(editor.isDirty).toBe(true)
+
+    // The adopted id must not shield the draft from a real switch, nor back.
+    mount({ ...quizz("X")!, id: "quiz-2" })
+    expect(titles()).toEqual(["X"])
+
+    mount({ ...quizz("", "B")!, id: "new-id" })
+    expect(titles()).toEqual(["", "B"])
+    expect(editor.isDirty).toBe(false)
+  })
+
+  it("ignores a late confirmation from the draft that was left", () => {
+    mount()
+    const { markSaved } = editor
+    mount({ ...quizz("X")!, id: "quiz-2" })
+
+    act(() => markSaved({ id: "new-id" }))
+    mount({ ...quizz("A")!, id: "new-id" })
+
+    expect(editor.quizzId).toBe("new-id")
+    expect(titles()).toEqual(["A"])
+  })
+})
+
 describe("updateQuestionById", () => {
   it("patches the same question after a reorder and ignores unknown ids", () => {
     mount(quizz("A", "B", "C"))
@@ -150,6 +235,21 @@ describe("insertQuestions", () => {
     expect(inserted).toEqual(typeAnswer("X"))
     expect(id).not.toBe("catalog-id")
     expect(new Set(ids()).size).toBe(4)
+  })
+
+  it.each([
+    [1.5, ["A", "X", "B"], 1],
+    [-1, ["X", "A", "B"], 0],
+    [Number.NaN, ["X", "A", "B"], 0],
+    [Number.POSITIVE_INFINITY, ["A", "B", "X"], 2],
+  ])("selects the inserted question for index %s", (index, expected, at) => {
+    mount(quizz("A", "B"))
+
+    act(() => editor.insertQuestions(index, [typeAnswer("X")]))
+
+    expect(titles()).toEqual(expected)
+    expect(editor.currentIndex).toBe(at)
+    expect(editor.currentQuestion.question).toBe("X")
   })
 
   it("clamps the index and ignores an empty list", () => {
