@@ -449,21 +449,28 @@ function sequencingCards(html: string): Array<{ position: number; label: string;
   while (from < html.length) {
     const at = html.indexOf(marker, from)
     if (at < 0) break
-    const before = html.slice(Math.max(0, at - 500), at)
-    const correctAt = before.lastIndexOf("bg-[var(--state-correct)]")
-    const wrongAt = before.lastIndexOf("bg-[var(--state-wrong)]")
+    const innerOpen = html.lastIndexOf("<span", at)
+    const outerOpen = innerOpen > 0 ? html.lastIndexOf("<span", innerOpen - 1) : -1
+    const outerTagEnd = outerOpen >= 0 ? html.indexOf(">", outerOpen) : -1
+    if (innerOpen < 0 || outerOpen < 0 || outerTagEnd < 0 || outerTagEnd >= innerOpen) {
+      throw new Error("sequencing card is missing its own wrapper")
+    }
+    const outerTag = html.slice(outerOpen, outerTagEnd)
+    const correct = outerTag.includes("bg-[var(--state-correct)]")
+    const wrong = outerTag.includes("bg-[var(--state-wrong)]")
+    if (correct === wrong) {
+      throw new Error("sequencing card is missing its own state class")
+    }
     const after = html.slice(at + marker.length)
     const numberEnd = after.indexOf("</span>")
     const labelEnd = after.indexOf("<", numberEnd + "</span>".length)
     const position = Number(after.slice(0, numberEnd).replace(".", ""))
     const label = after.slice(numberEnd + "</span>".length, labelEnd)
-    if (correctAt >= 0 || wrongAt >= 0) {
-      cards.push({
-        position,
-        label,
-        state: correctAt > wrongAt ? "correct" : "wrong",
-      })
-    }
+    cards.push({
+      position,
+      label,
+      state: correct ? "correct" : "wrong",
+    })
     from = at + marker.length
   }
   return cards
