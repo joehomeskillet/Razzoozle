@@ -19,8 +19,8 @@ const tokenReplacements = [
   { from: /text-\[var\(--answer-text\)\]/g, to: 'text-answer-text' },
   { from: /text-\[var\(--accent-contrast\)\]/g, to: 'text-accent-contrast' },
   { from: /bg-\[var\(--accent-tint\)\]/g, to: 'bg-accent-tint' },
-  { from: /bg-\[var\(--color-field-cream\)\]/g, to: 'bg-color-field-cream' },
-  { from: /text-\[var\(--color-field-ink\)\]/g, to: 'text-color-field-ink' },
+  { from: /bg-\[var\(--color-field-cream\)\]/g, to: 'bg-field-cream' },
+  { from: /text-\[var\(--color-field-ink\)\]/g, to: 'text-field-ink' },
 ]
 
 function walkDir(dir, callback) {

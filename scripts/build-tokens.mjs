@@ -1,5 +1,6 @@
 import StyleDictionary from 'style-dictionary'
-import { execSync } from 'child_process'
+import { execFileSync } from 'child_process'
+import path from 'path'
 
 const toKebab = (str) =>
   str
@@ -7,11 +8,24 @@ const toKebab = (str) =>
     .replace(/[\s_.]+/g, '-')
     .toLowerCase()
 
+const isField = (token) => token.path[0] === 'fields'
+
 const sd = new StyleDictionary({
   source: ['design.tokens.json'],
+  hooks: {
+    transforms: {
+      // The app and design.md call these tokens --color-field-*.
+      'name/field': {
+        type: 'name',
+        filter: isField,
+        transform: (token) => `color-field-${token.path[1]}`
+      }
+    }
+  },
   platforms: {
     typescript: {
       transformGroup: 'js',
+      transforms: ['name/field'],
       buildPath: 'packages/common/src/',
       files: [
         {
@@ -20,8 +34,22 @@ const sd = new StyleDictionary({
         }
       ]
     },
+    // Imported by index.css: static :root defaults of the front-of-house fields.
+    web: {
+      transformGroup: 'css',
+      transforms: ['name/field'],
+      buildPath: 'packages/web/src/',
+      files: [
+        {
+          destination: 'tokens.generated.css',
+          format: 'css/variables',
+          filter: isField
+        }
+      ]
+    },
     css: {
       transformGroup: 'css',
+      transforms: ['name/field'],
       buildPath: 'build/css/',
       files: [
         {
@@ -66,4 +94,4 @@ export function getThemeTokenCssVar(token: CssTokenName): string {
 await sd.buildAllPlatforms()
 
 // Auto-generate Living Design System documentation table
-execSync('node scripts/generate-tokens-doc.mjs', { stdio: 'inherit' })
+execFileSync(process.execPath, [path.join(import.meta.dirname, 'generate-tokens-doc.mjs')], { stdio: 'inherit' })

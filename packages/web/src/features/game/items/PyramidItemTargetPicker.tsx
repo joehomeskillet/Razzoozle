@@ -9,13 +9,13 @@
  */
 
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
-import { TargetTeamChips } from "@razzoozle/web/features/game/components/player/TargetTeamVote"
+import {
+  TARGET_TEAM_DESCRIPTION_ID,
+  TARGET_TEAM_TITLE_ID,
+  TargetTeamChips,
+} from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import { useTranslation } from "react-i18next"
-import { useState } from "react"
 import type { FlowerTeamView } from "@razzoozle/web/features/game/components/player/flower-battle.types"
-
-const TITLE_ID = "pyramid-item-target-title"
-const DESCRIPTION_ID = "pyramid-item-target-description"
 
 export interface PyramidItemTargetPickerProps {
   /** Whether the picker modal is open. */
@@ -33,10 +33,9 @@ export interface PyramidItemTargetPickerProps {
 /**
  * PyramidItemTargetPicker — modal dialog for selecting a target team.
  *
- * Reuses TargetTeamChips presentational component but with simplified state:
- * - No countdown timer (instant-apply mode)
- * - No submit button; selection triggers onSelect immediately
- * - Locked state not used (no async submission)
+ * Reuses TargetTeamChips in its instant mode (no onSubmit):
+ * - No countdown timer and no confirm button
+ * - Each team is an action button; a tap triggers onSelect immediately
  * - Anti-repeat and shield logic can be extended per B4 requirements
  *
  * Contract: B4 (minimax worker) will handle mounting logic and wire onSelect
@@ -50,20 +49,10 @@ export function PyramidItemTargetPicker({
   onClose,
 }: PyramidItemTargetPickerProps) {
   const { t } = useTranslation()
-  const [selectedTeam, setSelectedTeam] = useState<string | null>(null)
 
   const handleSelect = (teamName: string) => {
-    setSelectedTeam(teamName)
-    // Instant-apply: call onSelect immediately without submit button
     onSelect(teamName)
     onClose()
-  }
-
-  const handleSubmit = () => {
-    if (selectedTeam) {
-      onSelect(selectedTeam)
-      onClose()
-    }
   }
 
   if (!isOpen) {
@@ -77,25 +66,30 @@ export function PyramidItemTargetPicker({
 
         <RadixAlertDialog.Content
           data-testid="pyramid-item-target-picker"
-          aria-labelledby={TITLE_ID}
-          aria-describedby={DESCRIPTION_ID}
+          aria-labelledby={TARGET_TEAM_TITLE_ID}
+          aria-describedby={TARGET_TEAM_DESCRIPTION_ID}
           className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
         >
           <TargetTeamChips
             candidates={candidates}
-            selectedTeam={selectedTeam}
-            locked={false}
-            statusMessage={t("game:pyramid.targetPicker.selectingTarget", {
-              defaultValue: "Wähle ein Zielteam",
-            })}
-            cooldownSec={0}
-            totalSec={0}
+            description={t("game:pyramid.targetPicker.description")}
+            statusMessage={t("game:pyramid.targetPicker.selectingTarget")}
             isTeamShielded={() => false}
             isTeamAntiRepeat={() => false}
             isTeamDisabled={(team) => team.name === ownTeamName}
             onSelect={handleSelect}
-            onSubmit={handleSubmit}
           />
+          {/* A phone has no Escape key: without this the picker would cover the
+              answers until an item is spent. Stage ghost recipe (design.md 3·B);
+              outside the game shell --game-fg is white, so name the ink. */}
+          <RadixAlertDialog.Cancel asChild>
+            <button
+              type="button"
+              className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-5 py-3 font-semibold text-[color:var(--color-field-ink)] shadow-[var(--shadow-flat)] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+            >
+              {t("common:cancel")}
+            </button>
+          </RadixAlertDialog.Cancel>
         </RadixAlertDialog.Content>
       </RadixAlertDialog.Portal>
     </RadixAlertDialog.Root>

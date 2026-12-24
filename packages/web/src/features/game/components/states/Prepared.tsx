@@ -30,7 +30,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
         <div
           key={key}
           className={clsx(
-            "button shadow-inset flex aspect-square h-full w-full items-center justify-center rounded-2xl border border-[var(--border-hairline)]",
+            "button flex aspect-square h-full w-full items-center justify-center rounded-2xl border border-[var(--border-hairline)]",
             answerColor(key),
           )}
         >

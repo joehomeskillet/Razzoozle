@@ -100,8 +100,11 @@ Tiefsee besitzt **kein Item-System**. State-Struktur [`DeepSeaState`](file:///..
 
 ```typescript
 {
+  "gameId": string,
+  "questionIndex": number, // nullbasierte Frage auf dem Bildschirm beim Tippen
   "itemId": "skip" | "push-down",
-  "targetTeamId"?: string  // nur für push-down obligatorisch
+  "targetTeamId"?: string, // nur für push-down obligatorisch
+  "playerToken": string
 }
 ```
 
@@ -125,7 +128,7 @@ Tiefsee besitzt **kein Item-System**. State-Struktur [`DeepSeaState`](file:///..
    - Nächste Frage überspringen (wie wenn timeout → auto-continue)
 
 4. **Ablehnung**
-   - Gründe: Inventar leer, Phase falsch, Team-Validierung, anderer Server-Fehler
+   - Gründe: Inventar leer, Phase falsch, andere Frage offen als beim Tippen (`questionIndex`), Team-Validierung, anderer Server-Fehler
    - An Client zurück: neuer WireEvent (z.B. `item:rejected` + Grund) ODER bestehender Error-Kanal
    - Inventar unverändert
 

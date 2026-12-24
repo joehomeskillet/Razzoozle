@@ -49,6 +49,7 @@ jobs:
           git config user.email "bot@razzoozle.local"
           git add \
             packages/common/src/theme-tokens.generated.ts \
+            packages/web/src/tokens.generated.css \
             build/css/tokens.css \
             docs/design/LIVING_DESIGN_SYSTEM.md
           git diff-index --quiet HEAD || git commit -m "chore(tokens): auto-sync generated CSS, TS types, and Living Design System spec"
