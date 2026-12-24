@@ -2,7 +2,7 @@
   "correct": "Richtig",
   "gamePinLabel": "Spiel-PIN:",
   "hud": {
-    "answers": "Antworten",
+    "answers": "Geantwortet",
     "time": "Zeit",
     "answerSaved": "Antwort gespeichert"
   },
@@ -41,7 +41,7 @@
     "averageGuess": "Schnitt der Schätzungen: {{value}}"
   },
   "mathematik": {
-    "decimalHint": "{{count}} Nachkommastelle_one{{count}} Nachkommastellen_other",
+    "decimalHint": "Nachkommastellen: {{count}}",
     "correctAnswer": "Richtige Antwort"
   },
   "pollThanks": "Danke für deine Stimme",
@@ -103,7 +103,7 @@
       "bottts": "Roboter",
       "thumbs": "Daumen",
       "fun": "Emoji",
-      "people": "Menschen"
+      "people": "Mensch"
     }
   },
   "pause": {
@@ -202,7 +202,7 @@
   },
   "reward": {
     "bonusPoints": "Bonus",
-    "dismiss": "Schließen"
+    "dismiss": "Schliessen"
   },
   "ended": {
     "byHost": {
@@ -228,7 +228,7 @@
       "most_correct": "Meiste richtige Antworten",
       "most_wrong": "Tapferster Fehlversuch",
       "longest_streak": "Längste Serie",
-      "biggest_climber": "Größter Aufsteiger",
+      "biggest_climber": "Grösster Aufsteiger",
       "lucky_guesser": "Glückspilz",
       "comeback_kid": "Comeback des Spiels",
       "most_achievements": "Trophäensammler",
@@ -262,7 +262,7 @@
       "most_correct": "Meiste richtige Antworten",
       "most_wrong": "Tapferster Fehlversuch",
       "longest_streak": "Längste Serie",
-      "biggest_climber": "Größter Aufsteiger",
+      "biggest_climber": "Grösster Aufsteiger",
       "lucky_guesser": "Glückspilz",
       "comeback_kid": "Comeback des Spiels",
       "most_achievements": "Trophäensammler",
@@ -434,8 +434,8 @@
         "thunderstorm": "Gewitter",
         "snow": "Schnee"
       },
-      "ariaLabel": "Season {{season}}, aktuelles Wetter: {{weather}}.",
-      "ariaLabelNoWeather": "Season {{season}}, kein aktives Wetter."
+      "ariaLabel": "Jahreszeit {{season}}, aktuelles Wetter: {{weather}}.",
+      "ariaLabelNoWeather": "Jahreszeit {{season}}, kein aktives Wetter."
     }
   },
   "flowerBattle": {

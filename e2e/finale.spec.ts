@@ -245,8 +245,8 @@ test.describe("PlayerFinalResults — Finale-Ansicht (Integration gegen Live-Twi
     const expectedLabels: Record<string, string> = {
       de: "Deine Platzierung|Platzierung",
       en: "Your rank|Rank",
-      fr: "Votre rang|Rang",
-      it: "Tuo rank|Rank",
+      fr: "Ton rang|Rang",
+      it: "La tua posizione|Posizione",
       es: "Tu rango|Rango",
       zh: "你的排名|排名",
     }

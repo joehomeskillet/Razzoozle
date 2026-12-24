@@ -2,7 +2,7 @@
   "correct": "¡Bien!",
   "gamePinLabel": "PIN del juego:",
   "hud": {
-    "answers": "Respuestas",
+    "answers": "Han respondido",
     "time": "Tiempo",
     "answerSaved": "Respuesta guardada"
   },
@@ -46,7 +46,7 @@
     "submitted": "Enviado"
   },
   "mathematik": {
-    "decimalHint": "{{count}} decimal place_one{{count}} decimal places_other",
+    "decimalHint": "Decimales: {{count}}",
     "correctAnswer": "Respuesta correcta"
   },
   "pollThanks": "Gracias por tu voto",
@@ -156,7 +156,7 @@
       "desc": "Cinco respuestas correctas seguidas."
     },
     "underdog": {
-      "name": "Perdedor",
+      "name": "El tapado",
       "desc": "Superaste a alguien con una ventaja de 2000 puntos."
     },
     "perfect_round": {

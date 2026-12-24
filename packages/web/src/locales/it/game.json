@@ -2,7 +2,7 @@
   "correct": "Bravo!",
   "gamePinLabel": "PIN del gioco:",
   "hud": {
-    "answers": "Risposte",
+    "answers": "Hanno risposto",
     "time": "Tempo",
     "answerSaved": "Risposta salvata"
   },
@@ -286,7 +286,7 @@
     "remaining_other": "{{count}} secondi rimanenti"
   },
   "mathematik": {
-    "decimalHint": "{{count}} posizione decimale_one{{count}} posizioni decimali_other",
+    "decimalHint": "Cifre decimali: {{count}}",
     "correctAnswer": "Risposta corretta"
   },
   "sentenceBuilder": {
@@ -585,7 +585,7 @@
     }
   },
   "finalResults": {
-    "yourRank": "Tuo rank",
+    "yourRank": "La tua posizione",
     "standings": "Risultati finali",
     "points_one": "{{count}} punto",
     "points_other": "{{count}} punti"

@@ -2,7 +2,7 @@
   "correct": "漂亮！",
   "gamePinLabel": "游戏 PIN：",
   "hud": {
-    "answers": "答案",
+    "answers": "已作答",
     "time": "时间",
     "answerSaved": "答案已保存"
   },
@@ -15,7 +15,7 @@
   },
   "pinLabel": "PIN 码",
   "playersJoined": "已加入玩家： ",
-  "questionPrefix": "第 # 题",
+  "questionPrefix": "题目 #",
   "rejoin": "重新加入",
   "sending": "发送中…",
   "rank": {
@@ -286,7 +286,7 @@
     "remaining_other": "剩余 {{count}} 秒"
   },
   "mathematik": {
-    "decimalHint": "{{count}} 位小数_one{{count}} 位小数_other",
+    "decimalHint": "小数位数：{{count}}",
     "correctAnswer": "正确答案"
   },
   "sentenceBuilder": {

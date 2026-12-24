@@ -2,7 +2,7 @@
   "correct": "Bravo !",
   "gamePinLabel": "PIN de la partie :",
   "hud": {
-    "answers": "Réponses",
+    "answers": "Ont répondu",
     "time": "Temps",
     "answerSaved": "Réponse enregistrée"
   },
@@ -26,7 +26,7 @@
   "rankSuffix": "e place",
   "resultBehind": ", derrière ",
   "resultTop": "Tu es ",
-  "startGame": "Demarrer la partie",
+  "startGame": "Démarrer la partie",
   "usernamePlaceholder": "Pseudo",
   "waitingForAnswers": "En attente des réponses des joueurs",
   "waitingForPlayers": "En attente des joueurs",
@@ -47,7 +47,7 @@
   "usernameRequired": "Saisis un pseudo",
   "pollThanks": "Merci pour ton vote",
   "submittedBy": "proposée par {{name}}",
-  "typeAnswerPlaceholder": "Saisissez votre réponse...",
+  "typeAnswerPlaceholder": "Saisis ta réponse...",
   "submitAnswer": "Envoyer",
   "controls": {
     "autoMode": "Mode auto",
@@ -89,7 +89,7 @@
       "bottts": "Robots",
       "thumbs": "Pouces",
       "fun": "Emoji",
-      "people": "Personnes"
+      "people": "Humains"
     }
   },
   "pause": {
@@ -286,13 +286,13 @@
     "remaining_other": "{{count}} secondes restantes"
   },
   "mathematik": {
-    "decimalHint": "{{count}} decimal place_one{{count}} decimal places_other",
+    "decimalHint": "Décimales : {{count}}",
     "correctAnswer": "Bonne réponse"
   },
   "sentenceBuilder": {
-    "answerBar": "Votre réponse",
+    "answerBar": "Ta réponse",
     "wordBank": "Banque de mots",
-    "tapHint": "Appuyez sur les mots ci-dessous pour construire votre réponse",
+    "tapHint": "Appuie sur les mots ci-dessous pour construire ta réponse",
     "submit": "Envoyer",
     "correctSentence": "Phrase correcte"
   },
@@ -396,7 +396,7 @@
     "notRanked": "Non classé — entraînement seul"
   },
   "wordCloud": {
-    "inputPlaceholder": "Entrez un terme...",
+    "inputPlaceholder": "Saisis un terme...",
     "addWord": "Ajouter un mot",
     "emptyHint": "En attente des réponses des joueurs...",
     "wordAria": "{{text}} ({{count}} mentions)"
@@ -563,8 +563,8 @@
   },
   "pyramid": {
     "confidence": {
-      "title": "Votre équipe est sûre ?",
-      "description": "Misez bas, moyen ou haut avant la résolution de l'ascension.",
+      "title": "Ton équipe est sûre ?",
+      "description": "Mise bas, moyen ou haut avant la résolution de l'ascension.",
       "submit": "Verrouiller la mise",
       "submitted": "Mise verrouillée",
       "levels": {
@@ -585,7 +585,7 @@
     }
   },
   "finalResults": {
-    "yourRank": "Votre rang",
+    "yourRank": "Ton rang",
     "standings": "Résultats finaux",
     "points_one": "{{count}} point",
     "points_other": "{{count}} points"

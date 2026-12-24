@@ -2,7 +2,7 @@
   "correct": "Nice!",
   "gamePinLabel": "Game PIN:",
   "hud": {
-    "answers": "Answers",
+    "answers": "Answered",
     "time": "Time",
     "answerSaved": "Answer saved"
   },
@@ -47,7 +47,7 @@
     "averageGuess": "Average guess: {{value}}"
   },
   "mathematik": {
-    "decimalHint": "{{count}} decimal place_one{{count}} decimal places_other",
+    "decimalHint": "Decimal places: {{count}}",
     "correctAnswer": "Correct answer"
   },
   "pollThanks": "Thanks for your vote",
