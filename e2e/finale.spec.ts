@@ -243,25 +243,24 @@ test.describe("PlayerFinalResults — Finale-Ansicht (Integration gegen Live-Twi
   test("applies i18n translations correctly for final results", async ({ browser }) => {
     const locales = ["de", "en", "fr", "it", "es", "zh"]
     const expectedLabels: Record<string, string> = {
-      de: "Deine Platzierung|Platzierung",
-      en: "Your rank|Rank",
-      fr: "Ton rang|Rang",
-      it: "La tua posizione|Posizione",
-      es: "Tu rango|Rango",
-      zh: "你的排名|排名",
+      de: "Deine Platzierung",
+      en: "Your rank",
+      fr: "Ton rang",
+      it: "La tua posizione",
+      es: "Tu rango",
+      zh: "你的排名",
     }
 
     for (const locale of locales) {
       const hostCtx = await browser.newContext()
-      const playerCtx = await browser.newContext()
+      // The app reads navigator.language (src/i18n.ts); it has no ?lang= param.
+      const playerCtx = await browser.newContext({ locale })
       const host = await hostCtx.newPage()
       const player = await playerCtx.newPage()
 
       try {
         let pin = ""
 
-        // Add lang param to URLs
-        await host.goto(`/manager?lang=${locale}`)
         await managerLogin(host)
         await ensureExperienceModesEnabled(host)
         await selectQuizRow(host)
@@ -270,21 +269,19 @@ test.describe("PlayerFinalResults — Finale-Ansicht (Integration gegen Live-Twi
         await setExperienceModeFlowerBattle(host)
         pin = await startQuizAndReadPin(host)
 
-        await player.goto(`/?lang=${locale}`)
         await playerJoin(player, pin, `Player-${locale}`)
+        await expect(player.locator("html")).toHaveAttribute("lang", locale)
         await hostClickStartGame(host)
 
         const q0 = quizFixture.questions[0]
         await answerOneQuestion(q0, player, player)
 
         await expect(host.getByTestId("podium")).toBeVisible({ timeout: 30_000 })
-        await expect(player.getByTestId("finale-container")).toBeVisible({ timeout: 15_000 })
-
-        const expectedPattern = expectedLabels[locale] || "rank"
-        const rankLabel = player.locator(`text=/${expectedPattern}/i`)
-        await expect(rankLabel.first()).toBeVisible({ timeout: 5_000 }).catch(() => {
-          // Not all locales may have exact translations yet; skip if not found
-        })
+        const finale = player.getByTestId("finale-container")
+        await expect(finale).toBeVisible({ timeout: 15_000 })
+        await expect(
+          finale.getByText(expectedLabels[locale], { exact: true }),
+        ).toBeVisible({ timeout: 5_000 })
       } finally {
         await hostCtx.close()
         await playerCtx.close()

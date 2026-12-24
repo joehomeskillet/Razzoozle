@@ -345,7 +345,7 @@
   "rankUp": "{{count}} up",
   "rankDown": "{{count}} down",
   "teamLeaderboard": {
-    "players": "{{count}} player"
+    "players": "Players: {{count}}"
   },
   "sliderAnswerLabel": "Answer",
   "join": {
