@@ -255,16 +255,30 @@ test.describe("P47 on a 390 px touch screen", () => {
 
   async function expectHintInsideConsole(target: Locator) {
     await expect(target).toHaveText(reason)
-    await expect(target).toBeVisible()
+    // toBeVisible() ignores opacity, so a transparent hint would pass it.
+    await expect
+      .poll(
+        () =>
+          target.evaluate((node) =>
+            node.checkVisibility({
+              opacityProperty: true,
+              visibilityProperty: true,
+            }),
+          ),
+        { message: "The reason is visible and not transparent" },
+      )
+      .toBe(true)
     const fits = await target.evaluate((node) => {
       const shell = node.closest(".console-shell")!.getBoundingClientRect()
       const box = node.getBoundingClientRect()
       return (
+        box.width > 1 &&
+        box.height > 1 &&
         node.scrollWidth <= node.clientWidth &&
-        box.left >= shell.left &&
-        box.right <= shell.right &&
-        box.top >= shell.top &&
-        box.bottom <= shell.bottom
+        box.left >= Math.max(0, shell.left) &&
+        box.right <= Math.min(innerWidth, shell.right) &&
+        box.top >= Math.max(0, shell.top) &&
+        box.bottom <= Math.min(innerHeight, shell.bottom)
       )
     })
     expect(fits, "The console does not cut off the reason").toBe(true)
