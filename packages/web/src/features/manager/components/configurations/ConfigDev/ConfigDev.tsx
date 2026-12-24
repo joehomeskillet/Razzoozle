@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import { SectionCard } from "@razzoozle/web/features/manager/components/console"
 import AnimatedCssEditor from "@razzoozle/web/features/manager/components/configurations/AnimatedCssEditor"
 import ConfigSkeleton from "@razzoozle/web/features/manager/components/configurations/ConfigSkeleton"
@@ -50,6 +51,7 @@ const ConfigDev = () => {
   const [animatedCss, setAnimatedCss] = useState(
     theme.backgrounds.animatedCss ?? "",
   )
+  const [confirmingReset, setConfirmingReset] = useState(false)
 
   const saveAnimatedCss = (css: string) => {
     setAnimatedCss(css)
@@ -156,7 +158,7 @@ const ConfigDev = () => {
             intent: "secondary",
             testId: "dev-reset-btn",
             label: t("manager:achievementsConfig.reset"),
-            onClick: resetAnimatedCss,
+            onClick: () => setConfirmingReset(true),
           },
           {
             key: "dev-save",
@@ -173,6 +175,18 @@ const ConfigDev = () => {
               : undefined,
           },
         ]}
+      />
+
+      <AlertDialog
+        open={confirmingReset}
+        onOpenChange={(open) => !open && setConfirmingReset(false)}
+        title={t("dev.animatedCss.resetTitle")}
+        description={t("dev.animatedCss.resetDescription")}
+        confirmLabel={t("dev.animatedCss.resetConfirm")}
+        onConfirm={() => {
+          setConfirmingReset(false)
+          resetAnimatedCss()
+        }}
       />
     </>
   )

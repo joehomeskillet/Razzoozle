@@ -133,6 +133,7 @@
     "uploadFailed": "Bild konnte nicht hochgeladen werden",
     "saveFailed": "Design konnte nicht gespeichert werden",
     "audioTooLarge": "Die Audiodatei ist zu gross (max. 4 MB)",
+    "audioPlaybackFailed": "Der Sound konnte nicht abgespielt werden",
     "invalidSlot": "Ungültiger Slot",
     "invalidAudio": "Audioformat wird nicht unterstützt (nur MP3, WAV, OGG)",
     "invalidColor": "Ungültiger Farbwert",

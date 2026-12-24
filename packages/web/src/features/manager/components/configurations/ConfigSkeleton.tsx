@@ -46,6 +46,7 @@ const ConfigSkeleton = () => {
   })
 
   const [confirmingJsSave, setConfirmingJsSave] = useState(false)
+  const [confirmingReset, setConfirmingReset] = useState(false)
 
   return (
     <div className="flex flex-col gap-6">
@@ -210,7 +211,7 @@ const ConfigSkeleton = () => {
             variant="danger"
             size="sm"
             disabled={resetting}
-            onClick={reset}
+            onClick={() => setConfirmingReset(true)}
           >
             <RotateCcw className="mr-2 h-4 w-4" />
             {resetting
@@ -231,6 +232,18 @@ const ConfigSkeleton = () => {
         onConfirm={() => {
           setConfirmingJsSave(false)
           save("js")
+        }}
+      />
+
+      <AlertDialog
+        open={confirmingReset}
+        onOpenChange={(open) => !open && setConfirmingReset(false)}
+        title={t("manager:skeleton.reset.title")}
+        description={t("manager:skeleton.reset.confirm")}
+        confirmLabel={t("manager:skeleton.reset.confirmLabel")}
+        onConfirm={() => {
+          setConfirmingReset(false)
+          reset()
         }}
       />
     </div>

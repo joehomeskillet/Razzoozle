@@ -128,6 +128,7 @@
     "uploadFailed": "No se pudo subir la imagen",
     "saveFailed": "No se pudo guardar el diseño",
     "audioTooLarge": "El archivo de audio es demasiado grande (máx. 4 MB)",
+    "audioPlaybackFailed": "No se pudo reproducir el sonido",
     "invalidSlot": "Ranura no válida",
     "invalidAudio": "Formato de audio no compatible (solo MP3, WAV, OGG)",
     "invalidColor": "Valor de color no válido",

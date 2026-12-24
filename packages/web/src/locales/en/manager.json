@@ -230,7 +230,10 @@
     },
     "animatedCss": {
       "title": "Animated CSS",
-      "description": "Custom CSS for the animated background. Saving applies the current theme."
+      "description": "Custom CSS for the animated background. Saving applies the current theme.",
+      "resetTitle": "Reset animated CSS?",
+      "resetDescription": "Animated CSS is cleared and the theme is saved.",
+      "resetConfirm": "Reset"
     },
     "title": "Developer tools",
     "intro": "Diagnostics, test data and API tools for development mode.",
@@ -482,6 +485,19 @@
   "theme": {
     "sounds": {
       "slots": {
+        "answersMusic": "Answer music",
+        "answersSound": "Answer sound",
+        "podiumThree": "Podium 3rd place",
+        "podiumSecond": "Podium 2nd place",
+        "podiumFirst": "Podium 1st place",
+        "podiumSnearRoll": "Podium drumroll",
+        "results": "Results sound",
+        "show": "Reveal sound",
+        "boump": "Bump sound",
+        "tierBronze": "Bronze tier",
+        "tierSilver": "Silver tier",
+        "tierGold": "Gold tier",
+        "tierDiamant": "Diamond tier",
         "flowerFertilizer": "Fertilizer Sound (Flower Battle)",
         "flowerSunbeam": "Sunbeam Sound (Flower Battle)",
         "flowerAcidRain": "Acid Rain Sound (Flower Battle)"
@@ -772,6 +788,8 @@
     "saved": "Saved",
     "reset": "Reset to defaults",
     "resetDone": "Reset to defaults",
+    "resetTitle": "Reset achievements?",
+    "resetDescription": "All thresholds, names and descriptions are restored to the defaults and saved.",
     "thresholdHint": {
       "lastPercent": "Last % of the time window",
       "maxMs": "Max answer time (ms)",

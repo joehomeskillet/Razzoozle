@@ -230,7 +230,10 @@
     },
     "animatedCss": {
       "title": "Animated CSS",
-      "description": "Eigenes CSS für den animierten Hintergrund. Speichern überträgt das aktuelle Theme."
+      "description": "Eigenes CSS für den animierten Hintergrund. Speichern überträgt das aktuelle Theme.",
+      "resetTitle": "Animiertes CSS zurücksetzen?",
+      "resetDescription": "Das animierte CSS wird geleert und das Theme gespeichert.",
+      "resetConfirm": "Zurücksetzen"
     },
     "title": "Entwicklungswerkzeuge",
     "intro": "Diagnose, Testdaten und API-Werkzeuge für den Entwicklungsmodus.",
@@ -482,6 +485,19 @@
   "theme": {
     "sounds": {
       "slots": {
+        "answersMusic": "Antwort-Musik",
+        "answersSound": "Antwort-Sound",
+        "podiumThree": "Podium Platz 3",
+        "podiumSecond": "Podium Platz 2",
+        "podiumFirst": "Podium Platz 1",
+        "podiumSnearRoll": "Podium-Trommelwirbel",
+        "results": "Ergebnis-Sound",
+        "show": "Einblend-Sound",
+        "boump": "Bump-Sound",
+        "tierBronze": "Bronze-Stufe",
+        "tierSilver": "Silber-Stufe",
+        "tierGold": "Gold-Stufe",
+        "tierDiamant": "Diamant-Stufe",
         "flowerFertilizer": "Dünger-Sound (Blüten-Battle)",
         "flowerSunbeam": "Sonnenstahl-Sound (Blüten-Battle)",
         "flowerAcidRain": "Saueregen-Sound (Blüten-Battle)"
@@ -689,6 +705,8 @@
     "saved": "Gespeichert",
     "reset": "Auf Standard zurücksetzen",
     "resetDone": "Auf Standard zurückgesetzt",
+    "resetTitle": "Achievements zurücksetzen?",
+    "resetDescription": "Alle Schwellenwerte, Namen und Beschreibungen werden auf die Standardwerte gesetzt und gespeichert.",
     "thresholdHint": {
       "lastPercent": "Letzte % des Zeitfensters",
       "maxMs": "Maximale Antwortzeit (ms)",
