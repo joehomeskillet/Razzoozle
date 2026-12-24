@@ -231,8 +231,8 @@
     "invalid": "La question est incomplète."
   },
   "class": {
-    "bulkEmpty": "Aucun élément sélectionné.",
-    "bulkTooMany": "Trop d’éléments ont été sélectionnés à la fois.",
+    "bulkEmpty": "Sélectionne au moins une classe ou un élève.",
+    "bulkTooMany": "Sélectionne au maximum 200 éléments à la fois.",
     "invalidName": "Nom de classe invalide",
     "createFailed": "Impossible de créer la classe. Une classe portant ce nom existe peut-être déjà.",
     "invalidId": "ID de classe invalide",
