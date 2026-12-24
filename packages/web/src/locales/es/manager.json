@@ -972,7 +972,8 @@
       "removed": "Clave eliminada",
       "emptyHeadline": "Sin proveedores externos",
       "empty": "El administrador aún no ha configurado ningún proveedor de IA externo.",
-      "remove": "Eliminar"
+      "remove": "Eliminar",
+      "unavailable": "Las claves personales no están habilitadas en esta instancia. No tienes que hacer nada."
     },
     "welcome": "Bienvenido"
   },

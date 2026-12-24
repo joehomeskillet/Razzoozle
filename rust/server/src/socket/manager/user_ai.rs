@@ -4,9 +4,47 @@
 //! All are require_user (not admin-only). User can only manage their own keys.
 
 use super::super::HandlerCtx;
+use crate::db::user_ai::{self, UserKeyStatus, USER_KEY_OPERATION_FAILED};
 use razzoozle_protocol::constants;
 use serde_json::{json, Value};
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{AckSender, Data, SocketRef};
+use sqlx::PgPool;
+
+fn user_key_storage(ctx: &HandlerCtx) -> Result<(&PgPool, String), &'static str> {
+    let passphrase = user_ai::get_encryption_key().inspect_err(|_| {
+        tracing::warn!("AI_KEY_ENCRYPTION_KEY is missing, invalid or empty");
+    })?;
+    let pool = ctx.db_pool.as_ref().ok_or(USER_KEY_OPERATION_FAILED)?;
+    Ok((pool, passphrase))
+}
+
+fn emit_key_status(
+    socket: &SocketRef,
+    ack: AckSender,
+    result: Result<UserKeyStatus, &'static str>,
+    changed: bool,
+) {
+    match result {
+        Ok(status) => {
+            // Preserve the status event and send its request-specific acknowledgement afterwards.
+            if socket.emit(constants::user::AI_KEY_STATUS, &status).is_ok() {
+                ack.send(&json!({ "status": status })).ok();
+            }
+            if changed {
+                socket
+                    .emit(
+                        constants::ai::SETTINGS,
+                        &super::super::ai_config::get_public_ai_settings(),
+                    )
+                    .ok();
+            }
+        }
+        Err(error) => {
+            socket.emit(constants::ai::ERROR, &error).ok();
+            ack.send(&json!({ "error": error })).ok();
+        }
+    }
+}
 
 /// Check if a provider is external (not local/Ollama/localhost).
 fn is_external_provider(provider: &Value) -> bool {
@@ -20,7 +58,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     // ---- SET_AI_KEY ----
     socket.on(constants::user::SET_AI_KEY, {
         let ctx = ctx.clone();
-        move |socket: SocketRef, Data::<Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<Value>(payload)| {
             let ctx = ctx.clone();
             tokio::spawn(async move {
                 let user = match ctx.require_user().await {
@@ -31,42 +69,20 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                // Validate payload
-                let (provider_id, key_plain) = match validate_set_ai_key(&payload) {
-                    Ok(result) => result,
-                    Err(err) => {
-                        socket.emit(constants::ai::ERROR, &err).ok();
-                        return;
-                    }
-                };
-
-                // Set the key for this user
-                if let Some(ref pool) = ctx.db_pool {
-                    match crate::db::user_ai::set_user_ai_key(
+                let result = async {
+                    let (pool, passphrase) = user_key_storage(&ctx)?;
+                    let (provider_id, key_plain) = validate_set_ai_key(&payload)?;
+                    user_ai::set_user_ai_key(
                         pool,
                         user.user_id,
-                        &provider_id,
-                        &key_plain,
+                        provider_id,
+                        key_plain,
+                        &passphrase,
                     )
                     .await
-                    {
-                        Ok(()) => {
-                            socket
-                                .emit(
-                                    constants::ai::SETTINGS,
-                                    &super::super::ai_config::get_public_ai_settings(),
-                                )
-                                .ok();
-                        }
-                        Err(e) => {
-                            socket.emit(constants::ai::ERROR, &e).ok();
-                        }
-                    }
-                } else {
-                    socket
-                        .emit(constants::ai::ERROR, &"Database unavailable")
-                        .ok();
                 }
+                .await;
+                emit_key_status(&socket, ack, result, true);
             });
         }
     });
@@ -74,7 +90,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     // ---- GET_AI_KEY_STATUS ----
     socket.on(constants::user::GET_AI_KEY_STATUS, {
         let ctx = ctx.clone();
-        move |socket: SocketRef| {
+        move |socket: SocketRef, ack: AckSender| {
             let ctx = ctx.clone();
             tokio::spawn(async move {
                 let user = match ctx.require_user().await {
@@ -85,27 +101,12 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                if let Some(ref pool) = ctx.db_pool {
-                    match crate::db::user_ai::list_user_ai_key_status(pool, user.user_id).await {
-                        Ok(status) => {
-                            // Return as Record<providerId, boolean> (configured true/false)
-                            let mut result = serde_json::Map::new();
-                            for (provider_id, configured) in status {
-                                result.insert(provider_id, Value::Bool(configured));
-                            }
-                            socket
-                                .emit(constants::user::AI_KEY_STATUS, &Value::Object(result))
-                                .ok();
-                        }
-                        Err(e) => {
-                            socket.emit(constants::ai::ERROR, &e).ok();
-                        }
-                    }
-                } else {
-                    socket
-                        .emit(constants::ai::ERROR, &"Database unavailable")
-                        .ok();
+                let result = async {
+                    let (pool, _) = user_key_storage(&ctx)?;
+                    user_ai::list_user_ai_key_status(pool, user.user_id).await
                 }
+                .await;
+                emit_key_status(&socket, ack, result, false);
             });
         }
     });
@@ -113,7 +114,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     // ---- DELETE_AI_KEY ----
     socket.on(constants::user::DELETE_AI_KEY, {
         let ctx = ctx.clone();
-        move |socket: SocketRef, Data::<Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<Value>(payload)| {
             let ctx = ctx.clone();
             tokio::spawn(async move {
                 let user = match ctx.require_user().await {
@@ -124,36 +125,13 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                // Validate payload
-                let provider_id = match validate_delete_ai_key(&payload) {
-                    Ok(id) => id,
-                    Err(err) => {
-                        socket.emit(constants::ai::ERROR, &err).ok();
-                        return;
-                    }
-                };
-
-                if let Some(ref pool) = ctx.db_pool {
-                    match crate::db::user_ai::delete_user_ai_key(pool, user.user_id, &provider_id)
-                        .await
-                    {
-                        Ok(()) => {
-                            socket
-                                .emit(
-                                    constants::ai::SETTINGS,
-                                    &super::super::ai_config::get_public_ai_settings(),
-                                )
-                                .ok();
-                        }
-                        Err(e) => {
-                            socket.emit(constants::ai::ERROR, &e).ok();
-                        }
-                    }
-                } else {
-                    socket
-                        .emit(constants::ai::ERROR, &"Database unavailable")
-                        .ok();
+                let result = async {
+                    let (pool, _) = user_key_storage(&ctx)?;
+                    let provider_id = validate_delete_ai_key(&payload)?;
+                    user_ai::delete_user_ai_key(pool, user.user_id, provider_id).await
                 }
+                .await;
+                emit_key_status(&socket, ack, result, true);
             });
         }
     });
@@ -198,48 +176,26 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
 }
 
 /// Validate SET_AI_KEY payload: { providerId, key }
-fn validate_set_ai_key(payload: &Value) -> Result<(String, String), String> {
-    let provider_id = payload
-        .get("providerId")
-        .and_then(|v| v.as_str())
-        .ok_or("providerId is required")?;
-
-    if provider_id.is_empty() || provider_id.len() > 40 {
-        return Err("providerId must be 1-40 chars".to_string());
-    }
-
-    // Validate provider ID using the same pattern as ai_secrets
-    super::super::ai_secrets::assert_safe_id(provider_id)?;
-
+fn validate_set_ai_key(payload: &Value) -> Result<(&str, &str), &'static str> {
+    let provider_id = validate_delete_ai_key(payload)?;
     let key = payload
         .get("key")
         .and_then(|v| v.as_str())
-        .ok_or("key is required")?;
+        .filter(|key| !key.is_empty() && key.len() <= 400)
+        .ok_or("errors:ai.invalidUserKey")?;
 
-    if key.is_empty() {
-        return Err("key must not be empty".to_string());
-    }
-
-    if key.len() > 400 {
-        return Err("key must be max 400 chars".to_string());
-    }
-
-    Ok((provider_id.to_string(), key.to_string()))
+    Ok((provider_id, key))
 }
 
-/// Validate DELETE_AI_KEY payload: { providerId }
-fn validate_delete_ai_key(payload: &Value) -> Result<String, String> {
+/// Validate providerId, the field shared by the set and delete payloads.
+fn validate_delete_ai_key(payload: &Value) -> Result<&str, &'static str> {
     let provider_id = payload
         .get("providerId")
         .and_then(|v| v.as_str())
-        .ok_or("providerId is required")?;
+        .filter(|id| id.len() <= 40)
+        .ok_or("errors:ai.invalidUserKeyProvider")?;
+    super::super::ai_secrets::assert_safe_id(provider_id)
+        .map_err(|_| "errors:ai.invalidUserKeyProvider")?;
 
-    if provider_id.is_empty() || provider_id.len() > 40 {
-        return Err("providerId must be 1-40 chars".to_string());
-    }
-
-    // Validate provider ID
-    super::super::ai_secrets::assert_safe_id(provider_id)?;
-
-    Ok(provider_id.to_string())
+    Ok(provider_id)
 }

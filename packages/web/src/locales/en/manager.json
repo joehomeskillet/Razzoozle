@@ -855,7 +855,8 @@
       "removed": "Key removed",
       "emptyHeadline": "No external providers",
       "empty": "The administrator has not set up any external AI providers yet.",
-      "remove": "Remove"
+      "remove": "Remove",
+      "unavailable": "Personal keys are not set up on this instance. You don’t need to do anything."
     }
   },
   "classes": {

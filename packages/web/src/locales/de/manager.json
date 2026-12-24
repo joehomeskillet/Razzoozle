@@ -972,7 +972,8 @@
       "removed": "Schlüssel entfernt",
       "emptyHeadline": "Keine externen Anbieter",
       "empty": "Der Administrator hat noch keine externen KI-Anbieter eingerichtet.",
-      "remove": "Entfernen"
+      "remove": "Entfernen",
+      "unavailable": "Eigene Schlüssel sind auf dieser Instanz nicht eingerichtet. Du musst nichts tun."
     },
     "welcome": "Willkommen"
   },

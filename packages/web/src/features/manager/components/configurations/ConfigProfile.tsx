@@ -18,32 +18,43 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { CheckCircle2, KeyRound, Lock, Trash2, XCircle } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+
+type KeyReply = { status: Record<string, boolean> } | { error: string }
+type KeyRequest =
+  | [typeof EVENTS.USER.GET_AI_KEY_STATUS]
+  | [typeof EVENTS.USER.SET_AI_KEY, { providerId: string; key: string }]
+  | [typeof EVENTS.USER.DELETE_AI_KEY, { providerId: string }]
+
+function requestKeyStatus(socket: ReturnType<typeof useSocket>["socket"], ...request: KeyRequest) {
+  const transport = socket.timeout(10_000)
+  // These existing events support optional Socket.IO acknowledgements in the profile.
+  const emit = transport.emitWithAck.bind(transport) as (...args: KeyRequest) => Promise<KeyReply>
+  return emit(...request).catch((): KeyReply => ({ error: "errors:ai.userKeyOperationFailed" }))
+}
 
 // The user's OWN external AI provider keys (never the instance-wide admin
 // config — see ConfigAI for that). require_user server-side: a user can only
 // ever read/set/delete their own keys. The server NEVER echoes a stored key
 // back — status is a plain boolean per provider.
 const ConfigProfile = () => {
-  const { t } = useTranslation()
-  const { socket } = useSocket()
+  const { t, i18n } = useTranslation()
+  const { socket, isConnected } = useSocket()
   const { username } = useManagerStore()
 
   const [providers, setProviders] = useState<AIProviderConfig[] | null>(null)
-  const [keyStatus, setKeyStatus] = useState<Record<string, boolean>>({})
+  const [keyStatus, setKeyStatus] = useState<Record<string, boolean> | null>(null)
   const [keyInputs, setKeyInputs] = useState<Record<string, string>>({})
+  const [keysUnavailable, setKeysUnavailable] = useState(false)
+  const [keyChangePending, setKeyChangePending] = useState(false)
+  const pendingKeyChange = useRef<symbol | null>(null)
 
   const [currentPassword, setCurrentPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [isChangingPassword, setIsChangingPassword] = useState(false)
-
-  useEffect(() => {
-    socket.emit(EVENTS.USER.LIST_EXTERNAL_PROVIDERS)
-    socket.emit(EVENTS.USER.GET_AI_KEY_STATUS)
-  }, [socket])
 
   useEvent(
     EVENTS.USER.EXTERNAL_PROVIDERS,
@@ -54,41 +65,69 @@ const ConfigProfile = () => {
     ),
   )
 
-  useEvent(
-    EVENTS.USER.AI_KEY_STATUS,
-    useCallback((status: Record<string, boolean>) => setKeyStatus(status), []),
+  const applyKeyReply = useCallback(
+    (reply: KeyReply) => {
+      if ("status" in reply) {
+        setKeyStatus(reply.status)
+        setKeysUnavailable(false)
+      } else if (reply.error === "errors:ai.userKeysUnavailable") {
+        setKeysUnavailable(true)
+      } else {
+        const fallback = i18n.t("errors:ai.userKeyOperationFailed")
+        toast.error(
+          reply.error.startsWith("errors:ai.")
+            ? i18n.t(reply.error, { defaultValue: fallback })
+            : fallback,
+        )
+      }
+    },
+    [i18n],
   )
 
-  useEvent(
-    EVENTS.AI.ERROR,
-    useCallback(
-      (message: string) => toast.error(t(message, { defaultValue: message })),
-      [t],
-    ),
-  )
+  useEffect(() => {
+    setKeyChangePending(false)
+    setKeyStatus(null)
+    if (!isConnected) return
 
-  const saveKey = (providerId: string) => {
-    const key = (keyInputs[providerId] ?? "").trim()
-    if (!key) {
-      return
+    let active = true
+    socket.emit(EVENTS.USER.LIST_EXTERNAL_PROVIDERS)
+    void requestKeyStatus(socket, EVENTS.USER.GET_AI_KEY_STATUS).then((reply) => {
+      if (active) applyKeyReply(reply)
+    })
+    return () => {
+      active = false
+      pendingKeyChange.current = null
     }
+  }, [applyKeyReply, isConnected, socket])
 
-    socket.emit(EVENTS.USER.SET_AI_KEY, { providerId, key })
-    setKeyInputs((current) => ({ ...current, [providerId]: "" }))
-    // No dedicated server ack for this action (mirrors the admin ConfigAI
-    // save-key flow) — optimistic update, corrected by the next status fetch.
-    setKeyStatus((current) => ({ ...current, [providerId]: true }))
-    toast.success(
-      t("manager:profile.aiKeys.saved"),
-    )
-  }
+  const keyControlsDisabled =
+    !isConnected || keyStatus === null || keysUnavailable || keyChangePending
+  const keyInputFor = (providerId: string) =>
+    Object.hasOwn(keyInputs, providerId) ? (keyInputs[providerId] ?? "") : ""
 
-  const removeKey = (providerId: string) => {
-    socket.emit(EVENTS.USER.DELETE_AI_KEY, { providerId })
-    setKeyStatus((current) => ({ ...current, [providerId]: false }))
-    toast.success(
-      t("manager:profile.aiKeys.removed"),
-    )
+  const changeKey = async (providerId: string, key?: string) => {
+    if (key === "" || keyControlsDisabled || pendingKeyChange.current) return
+    const request = Symbol()
+    pendingKeyChange.current = request
+    setKeyChangePending(true)
+    const reply = key === undefined
+      ? await requestKeyStatus(socket, EVENTS.USER.DELETE_AI_KEY, { providerId })
+      : await requestKeyStatus(socket, EVENTS.USER.SET_AI_KEY, { providerId, key })
+    if (pendingKeyChange.current !== request) return
+    pendingKeyChange.current = null
+    setKeyChangePending(false)
+    applyKeyReply(reply)
+    if ("error" in reply) return
+
+    const configured = key !== undefined
+    if ((reply.status[providerId] === true) !== configured) {
+      toast.error(t("errors:ai.userKeyOperationFailed"))
+    } else if (configured) {
+      setKeyInputs((current) => ({ ...current, [providerId]: "" }))
+      toast.success(t("manager:profile.aiKeys.saved"))
+    } else {
+      toast.success(t("manager:profile.aiKeys.removed"))
+    }
   }
 
   const handleChangePassword = async () => {
@@ -230,6 +269,11 @@ const ConfigProfile = () => {
         title={t("manager:profile.aiKeys.title")}
         description={t("manager:profile.aiKeys.description")}
       >
+        {keysUnavailable && (
+          <p role="status" className="mb-3 text-sm text-ink">
+            {t("manager:profile.aiKeys.unavailable")}
+          </p>
+        )}
         {providers === null ? (
           <div className="flex flex-1 items-center justify-center py-8">
             <Loader className="h-16" />
@@ -243,12 +287,13 @@ const ConfigProfile = () => {
         ) : (
           <div className="flex flex-col gap-3">
             {providers.map((provider) => {
-              const configured = keyStatus[provider.id] ?? false
+              const configured = keyStatus?.[provider.id] === true
+              const input = keyInputFor(provider.id)
 
               return (
                 <SubGroup key={provider.id} className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-[var(--ink)]">
+                    <span className="font-semibold text-ink">
                       {provider.label}
                     </span>
                     <span
@@ -284,7 +329,8 @@ const ConfigProfile = () => {
                       type="password"
                       autoComplete="off"
                       variant="sm"
-                      value={keyInputs[provider.id] ?? ""}
+                      disabled={keyControlsDisabled}
+                      value={input}
                       placeholder={t("manager:ai.apiKeyPlaceholder")}
                       onChange={(event) =>
                         setKeyInputs((current) => ({
@@ -292,13 +338,12 @@ const ConfigProfile = () => {
                           [provider.id]: event.target.value,
                         }))
                       }
-                      className="min-w-40 flex-1"
+                      className="min-h-11 min-w-40 flex-1"
                     />
                     <Button
                       type="button"
-                      size="sm"
-                      onClick={() => saveKey(provider.id)}
-                      disabled={!(keyInputs[provider.id] ?? "").trim()}
+                      onClick={() => void changeKey(provider.id, input.trim())}
+                      disabled={keyControlsDisabled || !input.trim()}
                     >
                       {t("manager:ai.saveKey")}
                     </Button>
@@ -306,8 +351,8 @@ const ConfigProfile = () => {
                       <Button
                         type="button"
                         variant="secondary"
-                        size="sm"
-                        onClick={() => removeKey(provider.id)}
+                        onClick={() => void changeKey(provider.id)}
+                        disabled={keyControlsDisabled}
                       >
                         <Trash2 className="size-4" aria-hidden />
                         {t("manager:profile.aiKeys.remove")}
