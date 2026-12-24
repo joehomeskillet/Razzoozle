@@ -291,13 +291,16 @@ const ICON_BAR_INTENT_CLASSES: Record<CompactActionIntent, string> = {
   ghost: "hover:bg-accent-tint focus-visible:bg-accent-tint text-[var(--ink)]",
 }
 
+/** What keeps a hint open. Keyboard focus and a tap count as focus. */
+type HintSource = "hover" | "focus"
+
 export interface IconBarButtonProps {
   action: CompactIconBarAction
   className?: string
   /** Hint visibility is owned by IconBarDock so only one hint is open. */
   hintOpen?: boolean
-  onHintOpen?: (trigger: HTMLButtonElement) => void
-  onHintClose?: () => void
+  onHintOpen?: (trigger: HTMLButtonElement, source: HintSource) => void
+  onHintClose?: (source: HintSource) => void
 }
 
 /** Single icon button — 44×44 touch target, token-driven active state. */
@@ -326,23 +329,25 @@ export function IconBarButton({
         action.disabled
           ? (event) => {
               event.preventDefault()
-              onHintOpen?.(event.currentTarget)
+              onHintOpen?.(event.currentTarget, "focus")
             }
           : action.onClick
       }
       // Touch has no hover: a tap opens the hint through click instead.
       onPointerEnter={(event) => {
-        if (event.pointerType !== "touch") onHintOpen?.(event.currentTarget)
+        if (event.pointerType !== "touch") {
+          onHintOpen?.(event.currentTarget, "hover")
+        }
       }}
       onPointerLeave={(event) => {
-        if (event.pointerType !== "touch") onHintClose?.()
+        if (event.pointerType !== "touch") onHintClose?.("hover")
       }}
       onFocus={(event) => {
         if (action.disabled || event.currentTarget.matches(":focus-visible")) {
-          onHintOpen?.(event.currentTarget)
+          onHintOpen?.(event.currentTarget, "focus")
         }
       }}
-      onBlur={onHintClose}
+      onBlur={() => onHintClose?.("focus")}
       aria-label={action.label}
       aria-pressed={action.toggle ? action.active : undefined}
       aria-disabled={action.disabled || undefined}
@@ -409,19 +414,23 @@ export function IconBarDock({
   ariaLabel,
   className,
 }: IconBarDockProps) {
-  const [hint, setHint] = useState<{
-    key: string
-    trigger: HTMLButtonElement
-  } | null>(null)
+  // At most one entry per source. The latest one is shown, and the other one
+  // takes over when it closes.
+  const [hints, setHints] = useState<
+    { key: string; trigger: HTMLButtonElement; source: HintSource }[]
+  >([])
+  const visibleKey = hints.at(-1)?.key
 
   useEffect(() => {
-    if (!hint) return
+    if (hints.length === 0) return
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setHint(null)
+      if (event.key === "Escape") setHints([])
     }
     // iOS keeps focus where it was on an outside tap, so blur is not enough.
     const closeOnOutsidePress = (event: PointerEvent) => {
-      if (!hint.trigger.contains(event.target as Node)) setHint(null)
+      setHints((open) =>
+        open.filter((h) => h.trigger.contains(event.target as Node)),
+      )
     }
     document.addEventListener("keydown", closeOnEscape)
     document.addEventListener("pointerdown", closeOnOutsidePress)
@@ -429,7 +438,7 @@ export function IconBarDock({
       document.removeEventListener("keydown", closeOnEscape)
       document.removeEventListener("pointerdown", closeOnOutsidePress)
     }
-  }, [hint])
+  }, [hints])
 
   const primaryCount = actions.filter(
     (action) => action.intent === "primary",
@@ -449,10 +458,17 @@ export function IconBarDock({
         <IconBarButton
           key={a.key}
           action={a}
-          hintOpen={hint?.key === a.key}
-          onHintOpen={(trigger) => setHint({ key: a.key, trigger })}
-          onHintClose={() =>
-            setHint((open) => (open?.key === a.key ? null : open))
+          hintOpen={visibleKey === a.key}
+          onHintOpen={(trigger, source) =>
+            setHints((open) => [
+              ...open.filter((h) => h.source !== source),
+              { key: a.key, trigger, source },
+            ])
+          }
+          onHintClose={(source) =>
+            setHints((open) =>
+              open.filter((h) => h.source !== source || h.key !== a.key),
+            )
           }
         />
       ))}

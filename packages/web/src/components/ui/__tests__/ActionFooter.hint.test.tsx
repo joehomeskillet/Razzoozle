@@ -258,6 +258,24 @@ describe("IconBarDock hints", () => {
     fire(button("copy"), "pointerover", { pointerType: "mouse" })
     expect(openHints()).toEqual(["copy"])
     fire(button("copy"), "pointerout", { pointerType: "mouse" })
+    expect(openHints()).toEqual(["start"])
+  })
+
+  it("keeps the hint of a focused button when the mouse leaves it", () => {
+    moveFocus(null, button("start"))
+    fire(button("start"), "pointerover", { pointerType: "mouse" })
+    fire(button("start"), "pointerout", { pointerType: "mouse" })
+    expect(openHints()).toEqual(["start"])
+    moveFocus(button("start"), null)
+    expect(openHints()).toEqual([])
+  })
+
+  it("keeps the hint of a hovered button when focus leaves it", () => {
+    fire(button("start"), "pointerover", { pointerType: "mouse" })
+    moveFocus(null, button("start"))
+    moveFocus(button("start"), null)
+    expect(openHints()).toEqual(["start"])
+    fire(button("start"), "pointerout", { pointerType: "mouse" })
     expect(openHints()).toEqual([])
   })
 })

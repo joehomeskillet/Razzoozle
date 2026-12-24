@@ -344,6 +344,13 @@ function typeName(value: string) {
 function submit() {
   const form = findNode(container as DomNode, (node) => node.tagName === "FORM")
   if (!form) throw new Error("name form missing")
+  // Browsers fire no submit event while a typed value is below minLength. The
+  // real Enter key is covered by __tests__/e2e/native-input.spec.ts.
+  const { length } = inputNode().value
+  const minLength = Number(inputNode().getAttribute("minLength"))
+  if (!form.hasAttribute("noValidate") && length > 0 && length < minLength) {
+    return
+  }
   act(() => {
     reactHandler(form, "onSubmit")({ preventDefault() {} })
   })

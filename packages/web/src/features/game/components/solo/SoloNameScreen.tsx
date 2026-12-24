@@ -75,6 +75,8 @@ const NameScreen = ({ subject, onStart }: NameScreenProps) => {
         </p>
 
         <form
+          // Native minLength validation would block onSubmit and our message.
+          noValidate
           onSubmit={handleSubmit}
           className="flex flex-col gap-4"
         >
