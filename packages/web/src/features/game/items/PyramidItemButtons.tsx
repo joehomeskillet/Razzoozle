@@ -4,16 +4,16 @@
  * Renders exactly two buttons (Skip + Push-Down) inside the Pyramid player HUD.
  * The buttons are DISABLED when:
  *  - the player has 0 of the corresponding item in their inventory, OR
- *  - the current experience phase is anything other than `question`.
+ *  - the current game status is anything other than `SELECT_ANSWER`, OR
+ *  - the item needs a target team and there is none.
  *
  * Tapping a button is a single-fire action: the local inventory is decremented
  * first (synchronous, optimistic), then the wire event is emitted. A duplicate
  * tap is impossible because the disabled state flips the moment the count
  * drops to 0.
  *
- * Mount contract: render this component inside the Pyramid display / HUD
- * overlay. Pass `phase` from the experience envelope (`data.phase` from
- * `ExperienceTransition`). The component reads everything else from the
+ * Mount contract: render this component on the player route and pass the game
+ * status name as `phase`. The component reads everything else from the
  * player + socket + item-registry stores.
  */
 
@@ -21,6 +21,7 @@ import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { ItemTypeId, PlayerItemResult } from "@razzoozle/common/types/game/socket"
+import { STATUS } from "@razzoozle/common/types/game/status"
 
 import {
   ITEM_DESCRIPTORS,
@@ -33,17 +34,14 @@ import { EVENTS } from "@razzoozle/common/constants"
 import clsx from "clsx"
 import toast from "react-hot-toast"
 import PyramidItemTargetPicker from "@razzoozle/web/features/game/items/PyramidItemTargetPicker"
-import {
-  filterVoteCandidates,
-  type FlowerTeamView,
-} from "@razzoozle/web/features/game/components/player/flower-battle.types"
+import type { FlowerTeamView } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 
-/** The player route mounts this only for game status SELECT_ANSWER. */
-export const PYRAMID_PHASE_SELECT_ANSWER = "question"
+/** The server accepts items only while answers are open. */
+export const PYRAMID_PHASE_SELECT_ANSWER = STATUS.SELECT_ANSWER
 
 export interface PyramidItemButtonsProps {
 
-  /** Phase string from `ExperienceTransition.phase`. */
+  /** Name of the current game status. */
   phase: string
   /** Extra classes for the outer wrapper. */
   className?: string
@@ -52,7 +50,7 @@ export interface PyramidItemButtonsProps {
 /**
  * Decide whether the buttons should be enabled for `phase`. Defensive —
  * the phase can come from the wire as anything; only the exact match
- * `question` opens the buttons. Any drift between TS and Rust is
+ * `SELECT_ANSWER` opens the buttons. Any drift between TS and Rust is
  * surfaced immediately (the buttons stay disabled).
  */
 export const isItemPhaseOpen = (phase: string): boolean =>
@@ -118,7 +116,7 @@ const ItemButton = ({
 /**
  * PyramidItemButtons — the actual mount surface. Renders ZERO buttons when
  * the player is not in a Pyramid game (no pyramidPlayerStatus). Renders
- * DISABLED buttons when phase != select_answer (the engine-side phase gate
+ * DISABLED buttons when phase != SELECT_ANSWER (the engine-side phase gate
  * mirrors the client-side one).
  */
 export function PyramidItemButtons({
@@ -128,7 +126,6 @@ export function PyramidItemButtons({
   const { socket, clientId: playerId } = useSocket()
   const gameId = usePlayerStore((s) => s.gameId)
   const pyramidPlayerStatus = usePlayerStore((s) => s.pyramidPlayerStatus)
-  const experienceTransition = usePlayerStore((s) => s.experienceTransition)
 
   const seedIfNeeded = useItemRegistryStore((s) => s.seedIfNeeded)
   const consume = useItemRegistryStore((s) => s.consume)
@@ -223,23 +220,15 @@ export function PyramidItemButtons({
     setPendingItemId(null)
   }
 
-  // B4/B3: Build team candidates for picker — `name` carries the wire-stable
-  // teamId (matches `targetTeamId` on the wire and `pyramidPlayerStatus.teamId`
-  // used for `ownTeamName`), not the localised display name. Own team is
-  // filtered out via the shared `filterVoteCandidates` helper (same pattern
-  // as TargetTeamVote's flower-battle target picker) rather than only
-  // disabling it — B3 spec: "Kandidaten = Teams ohne eigenes".
-  const payload = experienceTransition?.payload
-  const allTeamCandidates: FlowerTeamView[] =
-    (payload?.mode === "pyramid" ? payload.data.teamSteps : []).map((ts) => ({
-      name: ts.teamId,
+  // B4/B3: Team candidates for the picker — `name` carries the wire-stable
+  // teamId (matches `targetTeamId` on the wire), not the localised display
+  // name. The server already leaves out the own team.
+  const teamCandidates: FlowerTeamView[] =
+    pyramidPlayerStatus.targetTeamIds.map((teamId) => ({
+      name: teamId,
       effects: [],
       previousAttackerTeamId: undefined,
     }))
-  const teamCandidates = filterVoteCandidates(
-    allTeamCandidates,
-    pyramidPlayerStatus?.teamId ?? "",
-  )
 
   return (
     <div
@@ -254,7 +243,10 @@ export function PyramidItemButtons({
           key={descriptor.id}
           descriptor={descriptor}
           count={counts[descriptor.id]}
-          disabled={phaseDisabled}
+          disabled={
+            phaseDisabled ||
+            (descriptor.requiresTarget && teamCandidates.length === 0)
+          }
           onApply={handleApply}
         />
       ))}
@@ -263,7 +255,7 @@ export function PyramidItemButtons({
       <PyramidItemTargetPicker
         isOpen={showPicker}
         candidates={teamCandidates}
-        ownTeamName={pyramidPlayerStatus?.teamId ?? ""}
+        ownTeamName={pyramidPlayerStatus.teamId ?? ""}
         onSelect={handleTargetSelect}
         onClose={() => {
           setShowPicker(false)

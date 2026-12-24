@@ -781,13 +781,12 @@ pub struct PyramidPayload {
 /// stays mode-agnostic (`username`, `points`, shared by every experience
 /// mode) on purpose.
 ///
-/// Emitted only on `player:successReconnect`, built from the SAME stateless
-/// team-step projection the broadcast uses, keyed by the reconnecting
-/// player's own `team_id` — never a guessed/first team (pattern:
+/// Sent on `player:successReconnect` and live as `player:pyramidStatus`, built
+/// from the SAME stateless team-step projection the broadcast uses, keyed by
+/// the receiving player's own `team_id` — never a guessed/first team (pattern:
 /// `FlowerBattlePlayerStatus`). No `name` field: pyramid teams have no
 /// separate display name, `PyramidTeamState.name` already equals `team_id`.
-/// No `revision`: unlike FlowerBattle there is no live personalized push
-/// event (yet) to LWW-guard against — client-wiring for one is a follow-up.
+/// No `revision`: every status is a full snapshot on one ordered socket.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -807,6 +806,9 @@ pub struct PyramidPlayerStatus {
     pub answered_count: i32,
     pub member_count: i32,
     pub item_counts: PyramidItemCounts,
+    /// Teams this player may push down, sorted by id. Ids only: the standings
+    /// of other teams stay on the display. Empty without an own team.
+    pub target_team_ids: Vec<String>,
 }
 
 /// DeepSeaEscape payload body — fish race projection (stateless per emit).

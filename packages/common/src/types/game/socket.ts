@@ -404,6 +404,8 @@ export interface PyramidPlayerStatus {
   answeredCount: number
   memberCount: number
   itemCounts: PyramidItemCounts
+  /** Teams this player may push down (ids only, own team excluded). */
+  targetTeamIds: string[]
 }
 
 /** Legacy server payload from earlier FlowerBattle completions. */
@@ -522,6 +524,7 @@ export interface ServerToClientEvents {
 
   [EVENTS.PLAYER.ITEM_GRANTED]: (_data: PlayerItemGranted) => void
   [EVENTS.PLAYER.ITEM_RESULT]: (_data: PlayerItemResult) => void
+  [EVENTS.PLAYER.PYRAMID_STATUS]: (_data: PyramidPlayerStatus) => void
 
   // Manager events
   [EVENTS.MANAGER.SUCCESS_RECONNECT]: (_data: {

@@ -562,6 +562,10 @@
     "stufenLabel": "Escalón"
   },
   "pyramid": {
+    "targetPicker": {
+      "selectingTarget": "Elige un equipo objetivo",
+      "description": "Elige el equipo que baja un escalón."
+    },
     "confidence": {
       "title": "¿Qué tan seguro está tu equipo?",
       "description": "Apuesta bajo, medio o alto antes de que se resuelva el ascenso.",

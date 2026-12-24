@@ -562,6 +562,10 @@
     "stufenLabel": "Stufe"
   },
   "pyramid": {
+    "targetPicker": {
+      "selectingTarget": "Wähle ein Zielteam",
+      "description": "Wähle das Team, das eine Stufe zurückfällt."
+    },
     "confidence": {
       "title": "Wie sicher ist euer Team?",
       "description": "Setzt niedrig, mittel oder hoch, bevor der Aufstieg gewertet wird.",

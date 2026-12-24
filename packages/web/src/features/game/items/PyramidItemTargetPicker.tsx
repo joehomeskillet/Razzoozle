@@ -9,6 +9,7 @@
  */
 
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
+import Button from "@razzoozle/web/components/Button"
 import { TargetTeamChips } from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import { useTranslation } from "react-i18next"
 import { useState } from "react"
@@ -85,9 +86,8 @@ export function PyramidItemTargetPicker({
             candidates={candidates}
             selectedTeam={selectedTeam}
             locked={false}
-            statusMessage={t("game:pyramid.targetPicker.selectingTarget", {
-              defaultValue: "Wähle ein Zielteam",
-            })}
+            description={t("game:pyramid.targetPicker.description")}
+            statusMessage={t("game:pyramid.targetPicker.selectingTarget")}
             cooldownSec={0}
             totalSec={0}
             isTeamShielded={() => false}
@@ -96,6 +96,13 @@ export function PyramidItemTargetPicker({
             onSelect={handleSelect}
             onSubmit={handleSubmit}
           />
+          {/* A phone has no Escape key: without this the picker would cover the
+              answers until an item is spent. */}
+          <RadixAlertDialog.Cancel asChild>
+            <Button variant="secondary" className="mt-2 w-full">
+              {t("common:cancel")}
+            </Button>
+          </RadixAlertDialog.Cancel>
         </RadixAlertDialog.Content>
       </RadixAlertDialog.Portal>
     </RadixAlertDialog.Root>

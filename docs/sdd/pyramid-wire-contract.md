@@ -482,6 +482,17 @@ pub struct PlayerItemGranted {
 
 Wire constant: `player:item:granted` (`constants::player::ITEM_GRANTED`).
 
+### 10.3a Live `PyramidPlayerStatus` (`player:pyramidStatus`)
+
+Players never receive `game:experience` during the game (that envelope carries all standings and belongs to the display). Their client learns about its own team from `PyramidPlayerStatus`, sent to each connected player's own socket:
+
+- right before every `SELECT_ANSWER` (this makes the item buttons usable), and
+- after every post-reveal `resolution` (own step and granted items are up to date).
+
+The same payload is part of `player:successReconnect`. It has the player's own team row, `itemCounts`, and additively `targetTeamIds: string[]`: the teams the player may push down, sorted by id, own team excluded, empty without an own team. No steps, scores or ranks of other teams.
+
+Wire constant: `constants::player::PYRAMID_STATUS`.
+
 ### 10.4 JSON Examples
 
 Post-reveal, one grant already happened:

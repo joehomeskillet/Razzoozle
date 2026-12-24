@@ -562,6 +562,10 @@
     "stufenLabel": "层数"
   },
   "pyramid": {
+    "targetPicker": {
+      "selectingTarget": "选择目标队伍",
+      "description": "选择要后退一级的队伍。"
+    },
     "confidence": {
       "title": "你们队有多大把握？",
       "description": "在攀登结算前选择低、中或高赌注。",

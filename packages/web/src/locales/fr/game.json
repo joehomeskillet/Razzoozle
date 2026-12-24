@@ -562,6 +562,10 @@
     "stufenLabel": "Étape"
   },
   "pyramid": {
+    "targetPicker": {
+      "selectingTarget": "Choisis une équipe cible",
+      "description": "Choisis l'équipe qui redescend d'une marche."
+    },
     "confidence": {
       "title": "Votre équipe est sûre ?",
       "description": "Misez bas, moyen ou haut avant la résolution de l'ascension.",

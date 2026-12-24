@@ -10,13 +10,12 @@ import type { PyramidItemCounts } from "./PyramidItemCounts";
  * stays mode-agnostic (`username`, `points`, shared by every experience
  * mode) on purpose.
  *
- * Emitted only on `player:successReconnect`, built from the SAME stateless
- * team-step projection the broadcast uses, keyed by the reconnecting
- * player's own `team_id` — never a guessed/first team (pattern:
+ * Sent on `player:successReconnect` and live as `player:pyramidStatus`, built
+ * from the SAME stateless team-step projection the broadcast uses, keyed by
+ * the receiving player's own `team_id` — never a guessed/first team (pattern:
  * `FlowerBattlePlayerStatus`). No `name` field: pyramid teams have no
  * separate display name, `PyramidTeamState.name` already equals `team_id`.
- * No `revision`: unlike FlowerBattle there is no live personalized push
- * event (yet) to LWW-guard against — client-wiring for one is a follow-up.
+ * No `revision`: every status is a full snapshot on one ordered socket.
  */
 export type PyramidPlayerStatus = { gameId: string, teamId: string | null, 
 /**
@@ -29,4 +28,9 @@ stepCount: number,
  * `0` when `team_id` is absent or unresolved — never guessed (mirrors
  * `FlowerBattlePlayerStatus.growth_stage`/`sun_points`).
  */
-rank: number, score: number, step: number, delta: number, answeredCount: number, memberCount: number, itemCounts: PyramidItemCounts, };
+rank: number, score: number, step: number, delta: number, answeredCount: number, memberCount: number, itemCounts: PyramidItemCounts, 
+/**
+ * Teams this player may push down, sorted by id. Ids only: the standings
+ * of other teams stay on the display. Empty without an own team.
+ */
+targetTeamIds: Array<string>, };

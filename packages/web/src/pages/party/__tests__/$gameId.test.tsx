@@ -260,8 +260,7 @@ vi.mock("@razzoozle/web/experiences/pyramid/PyramidPlayerStatus", () => ({
 }))
 
 // B4-B5 (Pyramid items wave): PyramidItemButtons mounts on the player
-// route with the same phase gate (pyramidPlayerStatus + select_answer)
-// that drives PyramidPlayerStatus. Stub it to a tiny marker so this
+// route for pyramidPlayerStatus + game status SELECT_ANSWER. Stub it to a tiny marker so this
 // file stays a route-wiring test, not a re-test of the buttons
 // themselves (PyramidItemButtons.test.tsx owns that surface).
 vi.mock("@razzoozle/web/features/game/items/PyramidItemButtons", () => ({
@@ -344,6 +343,7 @@ it("uses the reconnect inventory to render Pyramid item buttons", async () => {
     answeredCount: 1,
     memberCount: 1,
     itemCounts: { skip: 0, pushDown: 3 },
+    targetTeamIds: ["red"],
   }
 
   try {
@@ -358,7 +358,7 @@ it("uses the reconnect inventory to render Pyramid item buttons", async () => {
     playerStore.pyramidPlayerStatus = { ...pyramidPlayerStatus, currentStep: 1, maxStep: 9 }
     itemStore.seedIfNeeded("game-a", "player-a")
 
-    const html = renderToStaticMarkup(<PyramidItemButtons phase="question" />)
+    const html = renderToStaticMarkup(<PyramidItemButtons phase={STATUS.SELECT_ANSWER} />)
     expect(html).toMatch(/data-testid="pyramid-item-btn-skip"[^>]*data-count="0"[^>]* disabled=""/)
     expect(html).toMatch(/data-testid="pyramid-item-btn-push-down"[^>]*data-count="3"[^>]*data-enabled="true"/)
   } finally {
@@ -809,72 +809,51 @@ describe("PlayerGamePage lazy-loaded component rendering (PyramidPlayerStatus + 
   })
 })
 
-// B4-B5: PyramidItemButtons mount gating on the player route.
-// Mirrors the FLB-T5 vote-mount gating pattern: PyramidItemButtons is
-// mounted iff pyramidPlayerStatus is set AND experienceTransition.phase
-// is exactly "select_answer". Any other phase (or a classic game without
-// pyramidPlayerStatus) keeps the HUD mount off the wire.
+// B4-B5: PyramidItemButtons mount gating on the player route: mounted iff
+// pyramidPlayerStatus is set AND the game status is SELECT_ANSWER. The display
+// envelope (game:experience) plays no part, players do not get it in-game.
 describe("PlayerGamePage PyramidItemButtons mount gating (B4-B5)", () => {
-  beforeEach(() => {
-    playerStore.status = null
+  const pyramidPlayerStatus = { gameId: "game-a", currentStep: 3, maxStep: 10 }
+
+  /** Static markup shows a lazy component only once its import has settled. */
+  const expectButtonsMounted = () =>
+    vi.waitFor(() => {
+      expect(renderToStaticMarkup(<PlayerGamePage />)).toContain(
+        '<div data-testid="pyramid-item-buttons" data-phase="SELECT_ANSWER">',
+      )
+    })
+
+  beforeEach(async () => {
     playerStore.flowerBattlePlayerStatus = null
-    playerStore.pyramidPlayerStatus = null
+    playerStore.pyramidPlayerStatus = pyramidPlayerStatus
     playerStore.pyramidStepCount = null
     playerStore.flowerBattlePowerup = { offer: null, selection: null }
     playerStore.experienceTransition = null
     playerStore.player = { username: "Ada", points: 0 }
+    setGameStatus(STATUS.SELECT_ANSWER)
+    // Loads the lazy chunk, so the negative cases below cannot pass by default.
+    await expectButtonsMounted()
   })
 
-  it("mounts PyramidItemButtons when pyramidPlayerStatus is set AND phase is select_answer", () => {
-    playerStore.pyramidPlayerStatus = {
-      gameId: "game-a",
-      currentStep: 3,
-      maxStep: 10,
-    }
-    playerStore.experienceTransition = { mode: "pyramidClimb", phase: "select_answer" }
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    // Just verify that renderToStaticMarkup doesn't crash (lazy component)
-    expect(() => {
-      renderToStaticMarkup(<PlayerGamePage />)
-    }).not.toThrow()
+  it("mounts PyramidItemButtons with the game status while no experience envelope arrived", async () => {
+    expect(playerStore.experienceTransition).toBeNull()
+    await expectButtonsMounted()
   })
 
   it("does NOT mount PyramidItemButtons when pyramidPlayerStatus is null", () => {
-    playerStore.experienceTransition = { mode: "pyramidClimb", phase: "select_answer" }
-    setGameStatus(STATUS.SELECT_ANSWER)
+    playerStore.pyramidPlayerStatus = null
 
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).not.toContain('data-testid="pyramid-item-buttons"')
+    expect(renderToStaticMarkup(<PlayerGamePage />)).not.toContain(
+      'data-testid="pyramid-item-buttons"',
+    )
   })
 
-  it("does NOT mount PyramidItemButtons when phase is anything other than select_answer", () => {
-    playerStore.pyramidPlayerStatus = {
-      gameId: "game-a",
-      currentStep: 3,
-      maxStep: 10,
+  it("does NOT mount PyramidItemButtons in any other game status", () => {
+    for (const name of [STATUS.SHOW_QUESTION, STATUS.SHOW_RESULT, STATUS.PAUSED]) {
+      setGameStatus(name)
+      expect(renderToStaticMarkup(<PlayerGamePage />)).not.toContain(
+        'data-testid="pyramid-item-buttons"',
+      )
     }
-    playerStore.experienceTransition = { mode: "pyramidClimb", phase: "show_question" }
-    setGameStatus(STATUS.SHOW_QUESTION)
-
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).not.toContain('data-testid="pyramid-item-buttons"')
-  })
-
-  it("does NOT mount PyramidItemButtons when experienceTransition is null", () => {
-    playerStore.pyramidPlayerStatus = {
-      gameId: "game-a",
-      currentStep: 3,
-      maxStep: 10,
-    }
-    // experienceTransition stays null.
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).not.toContain('data-testid="pyramid-item-buttons"')
   })
 })
-

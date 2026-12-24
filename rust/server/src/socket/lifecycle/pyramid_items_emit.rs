@@ -1,4 +1,5 @@
-//! PyramidClimb item grant emission (WP W2-A, pyr-collect-grant.md).
+//! PyramidClimb per-player emission: item grants (WP W2-A, pyr-collect-grant.md)
+//! and the personalized status behind the item buttons.
 //!
 //! Personalized S2C delivery of `player:item:granted` events following
 //! server-authoritative grant evaluation (pyramid_items.rs). Pattern mirrors
@@ -10,7 +11,22 @@ use razzoozle_protocol::constants;
 use razzoozle_protocol::player::PlayerItemGranted;
 use socketioxide::SocketIo;
 
+use super::super::manager::game_flow::pyramid_display::player_status_for_reconnect;
 use super::super::manager::game_flow::pyramid_items::PyramidItemGrantEvent;
+
+/// Push `player:pyramidStatus` to every connected player's own socket.
+/// No-op outside PyramidClimb. Players never get the display's
+/// `game:experience`, so this is what tells their client about its team.
+pub fn emit_pyramid_player_statuses(io: &SocketIo, game_id: &str, game: &Game) {
+    for player in game.players.iter().filter(|player| player.connected) {
+        let Some(status) = player_status_for_reconnect(game_id, game, player) else {
+            return;
+        };
+        if let Some(socket) = player.id.parse().ok().and_then(|sid| io.get_socket(sid)) {
+            socket.emit(constants::player::PYRAMID_STATUS, &status).ok();
+        }
+    }
+}
 
 /// Emit `player:item:granted` events to connected players on the winning teams.
 ///
@@ -37,11 +53,15 @@ pub fn emit_pyramid_item_grants(
             .filter(|p| {
                 p.connected && p.team_id.as_deref().map(str::trim) == Some(event.team_id.as_str())
             })
-            .filter_map(|p| p.id.parse::<uuid::Uuid>().ok().map(|_| p.id.clone()))
+            .map(|p| p.id.clone())
             .collect();
 
         for player_socket_id in team_members {
-            if let Some(socket) = io.get_socket(player_socket_id.parse().unwrap_or_default()) {
+            if let Some(socket) = player_socket_id
+                .parse()
+                .ok()
+                .and_then(|sid| io.get_socket(sid))
+            {
                 let payload = PlayerItemGranted {
                     game_id: game_id.to_string(),
                     item_id: event.item_id,

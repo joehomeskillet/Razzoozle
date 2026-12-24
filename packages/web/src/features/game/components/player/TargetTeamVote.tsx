@@ -17,6 +17,8 @@ export interface TargetTeamChipsProps {
   /** Vote already submitted — drives the submit button's spinner (matches FlowerPowerupVoteCards). */
   locked?: boolean
   statusMessage: string
+  /** Replaces the Flower Battle text below the title. */
+  description?: string
   cooldownSec: number
   totalSec: number
   isTeamShielded: (_team: FlowerTeamView) => boolean
@@ -55,6 +57,7 @@ export function TargetTeamChips({
   selectedTeam,
   locked = false,
   statusMessage,
+  description,
   cooldownSec,
   totalSec,
   isTeamShielded,
@@ -76,7 +79,7 @@ export function TargetTeamChips({
       </div>
 
       <p id={DESCRIPTION_ID} className="mt-1 text-sm text-ink-subtle">
-        {t("game:flowerBattle.targetVote.description")}
+        {description ?? t("game:flowerBattle.targetVote.description")}
       </p>
 
       {/* A11y: announces selection/submit/lock transitions for screen readers. */}

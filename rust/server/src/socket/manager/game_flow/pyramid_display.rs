@@ -306,7 +306,8 @@ fn is_pyramid_climb(game: &Game) -> bool {
     game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb)
 }
 
-/// Optional PyramidClimb status for `player:successReconnect` (WP-1306/pyws-1).
+/// Optional PyramidClimb status for one player: `player:successReconnect`
+/// (WP-1306/pyws-1) and the live `player:pyramidStatus`.
 ///
 /// - Non-PyramidClimb experience modes → `None` (field omitted on the wire).
 /// - PyramidClimb → `Some`, built from the SAME stateless team-step
@@ -336,6 +337,17 @@ pub fn player_status_for_reconnect(
         .as_deref()
         .and_then(|tid| team_steps.iter().find(|t| t.team_id == tid));
 
+    let mut target_team_ids: Vec<String> = team_steps
+        .iter()
+        .filter(|team| {
+            team_id
+                .as_deref()
+                .is_some_and(|own_team_id| own_team_id != team.team_id)
+        })
+        .map(|team| team.team_id.clone())
+        .collect();
+    target_team_ids.sort();
+
     // W1-C: Project item counts from player_item_inventories (R-6 reconnect resync).
     let item_counts = if let Some(inventory) = game.player_item_inventories.get(&player.client_id) {
         razzoozle_protocol::experience::PyramidItemCounts {
@@ -361,6 +373,7 @@ pub fn player_status_for_reconnect(
         answered_count: own_team.map_or(0, |t| t.answered_count),
         member_count: own_team.map_or(0, |t| t.member_count),
         item_counts,
+        target_team_ids,
     })
 }
 
@@ -632,6 +645,7 @@ mod tests {
         assert_eq!(status.score, 100);
         assert_eq!(status.rank, 2);
         assert_eq!(status.step_count, PYRAMID_STEP_COUNT);
+        assert_eq!(status.target_team_ids, ["blue"]);
     }
 
     #[test]
@@ -650,6 +664,7 @@ mod tests {
         assert_eq!(status.delta, 0);
         assert_eq!(status.answered_count, 0);
         assert_eq!(status.member_count, 0);
+        assert!(status.target_team_ids.is_empty());
     }
 
     #[test]

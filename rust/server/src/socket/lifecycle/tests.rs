@@ -771,3 +771,124 @@ async fn per_round_recap_disabled_transitions_direct_to_leaderboard() {
         );
     }
 }
+
+/// Players get no `game:experience` during the game, so the item buttons need
+/// `player:pyramidStatus`. Runs the real question opening over real sockets.
+#[tokio::test]
+async fn pyramid_players_get_their_own_status_before_answers_open_on_wire() {
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use razzoozle_protocol::game::ExperienceMode;
+
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+    let game_id = "game-pyramid-status";
+    let mut game = Game::new(
+        game_id.into(),
+        "PYRA".into(),
+        "offline-manager".into(),
+        "test-quiz".into(),
+        QuizFixture::load().expect("fixture quiz loads"),
+    );
+    game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+    for (index, team) in ["red", "blue"].into_iter().enumerate() {
+        game.add_player(
+            sockets[index].id.to_string(),
+            format!("client-{team}"),
+            team.to_uppercase(),
+            None,
+        )
+        .unwrap();
+        game.players[index].team_id = Some(team.into());
+        game.engine.players[index].team_id = Some(team.into());
+        sockets[index].join(game_id).unwrap();
+    }
+    sockets[2].join(game_id).unwrap();
+    sockets[2].join(format!("display:{game_id}")).unwrap();
+    game.player_item_inventories
+        .get_mut("client-red")
+        .unwrap()
+        .skip = 0;
+    game.engine.start().unwrap();
+    let game_ref = Arc::new(Mutex::new(game));
+
+    assert!(open_question(&io, &game_ref, game_id, 0).await);
+
+    for (index, own, other, skip) in [(0, "red", "blue", 0), (1, "blue", "red", 1)] {
+        let events = clients[index].poll_events().await;
+        let statuses: Vec<_> = events
+            .iter()
+            .enumerate()
+            .filter(|(_, (event, _))| event == constants::player::PYRAMID_STATUS)
+            .collect();
+        assert_eq!(statuses.len(), 1, "{events:?}");
+        let (status_at, (_, status)) = statuses[0];
+        let answers_at = events
+            .iter()
+            .position(|(event, payload)| {
+                event == constants::game::STATUS && payload["name"] == "SELECT_ANSWER"
+            })
+            .expect("SELECT_ANSWER on the player socket");
+        assert!(status_at < answers_at, "{events:?}");
+        assert_eq!(status["teamId"], own);
+        assert_eq!(status["targetTeamIds"], serde_json::json!([other]));
+        assert_eq!(status["itemCounts"]["skip"], skip);
+        // The display envelope (all standings) must stay off player sockets.
+        assert!(
+            events
+                .iter()
+                .all(|(event, _)| event != constants::experience::TRANSITION),
+            "{events:?}"
+        );
+    }
+    let display = clients[2].poll_events().await;
+    assert!(
+        display
+            .iter()
+            .all(|(event, _)| event != constants::player::PYRAMID_STATUS),
+        "{display:?}"
+    );
+
+    server.abort();
+}
+
+/// Item grants used to be dropped for every real socket id.
+#[tokio::test]
+async fn pyramid_item_grant_reaches_the_collecting_team_on_wire() {
+    use crate::socket::manager::game_flow::pyramid_items::PyramidItemGrantEvent;
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use razzoozle_protocol::player::ItemTypeId;
+
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    let mut game = Game::new(
+        "game-grant".into(),
+        "GRNT".into(),
+        "offline-manager".into(),
+        "test-quiz".into(),
+        QuizFixture::load().expect("fixture quiz loads"),
+    );
+    game.add_player(
+        socket.id.to_string(),
+        "client-red".into(),
+        "Red".into(),
+        None,
+    )
+    .unwrap();
+    game.players[0].team_id = Some("red".into());
+
+    emit_pyramid_item_grants(
+        &io,
+        "game-grant",
+        &game,
+        &[PyramidItemGrantEvent {
+            team_id: "red".into(),
+            item_id: ItemTypeId::Skip,
+            new_count: 2,
+        }],
+    );
+
+    let events = client.poll_events().await;
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0].0, constants::player::ITEM_GRANTED);
+    assert_eq!(events[0].1["newCount"], 2);
+
+    server.abort();
+}
