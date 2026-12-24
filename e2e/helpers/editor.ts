@@ -88,9 +88,9 @@ export async function chooseType(page: Page, type: string) {
 export async function saveQuiz(page: Page) {
   await saveButton(page).click()
   await expect(
-    page,
-    "Saving should return to the manager configuration",
-  ).toHaveURL(/\/manager\/config(?:\/|$)/)
+    page.getByText(/^Quiz erfolgreich (gespeichert|aktualisiert)$/),
+    "Saving should report success",
+  ).toBeVisible()
 }
 
 export async function searchQuizzes(page: Page, title: string) {
