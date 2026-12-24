@@ -303,10 +303,15 @@ const ConsoleShell = ({
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      const foundIndex = orderedNav.findIndex((item) => item.key === activeKey)
-      // When activeKey isn't in the list (stale/unknown key), default to the
-      // first item so arrow-key nav still works instead of going dead.
-      const currentIndex = foundIndex < 0 ? 0 : foundIndex
+      // Drawer arrows move focus without selecting, so step from the focused
+      // tab. Fall back to activeKey, then to the first item, so arrow-key nav
+      // never goes dead.
+      const focusedIndex = Array.from(
+        event.currentTarget.querySelectorAll('[role="tab"]'),
+      ).findIndex((tab) => tab === document.activeElement)
+      const activeIndex = orderedNav.findIndex((item) => item.key === activeKey)
+      const currentIndex =
+        focusedIndex >= 0 ? focusedIndex : Math.max(activeIndex, 0)
 
       switch (event.key) {
         case "ArrowRight":
@@ -491,9 +496,10 @@ const ConsoleShell = ({
                   aria-hidden
                   className="hidden h-5 w-px bg-[var(--line)] sm:block"
                 />
-                <h1 className="hidden truncate text-lg font-bold text-[var(--ink-muted)] sm:block">
+                {/* Not a heading: PageHeader renders the page's h1 (D18). */}
+                <span className="hidden truncate text-lg font-bold text-[var(--ink-muted)] sm:block">
                   {title}
-                </h1>
+                </span>
               </>
             )}
           </div>
@@ -562,7 +568,8 @@ const ConsoleShell = ({
                     <DropdownMenu.Content
                       align="end"
                       sideOffset={4}
-                      className="z-50 min-w-52 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]"
+                      // Portaled out of the shell: re-pin the console tokens.
+                      className="console-shell z-50 min-w-52 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]"
                     >
                       {adminSections.map((section, index) => (
                         <div
@@ -611,9 +618,9 @@ const ConsoleShell = ({
             </div>
           )}
           {/* Mobile: title sits on its own line under the brand. */}
-          <h1 className="w-full truncate text-lg font-bold text-[var(--ink-muted)] sm:hidden">
+          <p className="w-full truncate text-lg font-bold text-[var(--ink-muted)] sm:hidden">
             {title}
-          </h1>
+          </p>
         </header>
 
         {/* AF03/AF04: host mounts early (DOM before tabpanel) so the portal
@@ -648,7 +655,8 @@ const ConsoleShell = ({
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col gap-3 bg-[var(--surface)] p-3 shadow-xl focus-visible:outline-none"
+          // Portaled out of the shell: re-pin the console tokens.
+          className="console-shell fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col gap-3 bg-[var(--surface)] p-3 shadow-xl focus-visible:outline-none"
         >
           <div className="flex items-center justify-between px-1">
             <Dialog.Title className="text-sm font-semibold text-[var(--ink-muted)]">

@@ -1,0 +1,208 @@
+// Mobile drawer keyboard navigation, portal token pinning and heading outline.
+// Vitest env is node (no jsdom): Radix is stubbed as always-open pass-throughs
+// and the keyboard test mounts through the shared DOM shim.
+
+import { act, type HTMLAttributes, type PropsWithChildren } from "react"
+import { createRoot } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
+import { Play } from "lucide-react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import PageHeader from "@razzoozle/web/components/manager/PageHeader"
+import {
+  createDomDocument,
+  type DomDocument,
+  type DomElement,
+} from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import ConsoleShell from "@razzoozle/web/features/manager/components/console/ConsoleShell"
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}))
+
+vi.mock("motion/react", () => ({
+  useReducedMotion: () => true,
+  motion: {
+    section: ({ children, className }: HTMLAttributes<HTMLElement>) => (
+      <section className={className}>{children}</section>
+    ),
+  },
+}))
+
+vi.mock("@radix-ui/react-dialog", () => {
+  const Pass = ({ children }: PropsWithChildren) => <>{children}</>
+  return {
+    Root: Pass,
+    Trigger: Pass,
+    Portal: Pass,
+    Overlay: () => null,
+    Title: Pass,
+    Close: Pass,
+    Content: ({ children, className }: HTMLAttributes<HTMLElement>) => (
+      <div data-testid="drawer" className={className}>
+        {children}
+      </div>
+    ),
+  }
+})
+
+vi.mock("@radix-ui/react-dropdown-menu", () => {
+  const Pass = ({ children }: PropsWithChildren) => <>{children}</>
+  return {
+    Root: Pass,
+    Trigger: Pass,
+    Portal: Pass,
+    Label: Pass,
+    Item: Pass,
+    Content: ({ children, className }: HTMLAttributes<HTMLElement>) => (
+      <div data-testid="admin-menu" className={className}>
+        {children}
+      </div>
+    ),
+  }
+})
+
+const NAV = ["play", "running", "results", "quiz", "design"].map((key) => ({
+  key,
+  label: key,
+  icon: Play,
+}))
+
+const shell = (activeKey = "play") => (
+  <ConsoleShell
+    brand="Brand"
+    title="Manager"
+    nav={NAV}
+    activeKey={activeKey}
+    onSelect={() => {}}
+  >
+    <PageHeader title="Page" />
+  </ConsoleShell>
+)
+
+let doc: DomDocument
+let isDesktop = false
+
+const elements = (node: DomElement): DomElement[] =>
+  node.children
+    .filter(
+      (child): child is DomElement =>
+        typeof child === "object" && child !== null && "tagName" in child,
+    )
+    .flatMap((child) => [child, ...elements(child)])
+
+beforeEach(() => {
+  isDesktop = false
+  doc = createDomDocument()
+  const { createElement } = doc
+  // The shim has no focus, selector or text-node support; add what this uses.
+  const create = (tag: string) => {
+    const element = createElement(tag)
+    return Object.assign(element, {
+      focus: () => {
+        doc.activeElement = element
+      },
+      scrollTo: () => {},
+      querySelectorAll: (selector: string) => {
+        expect(selector).toBe('[role="tab"]')
+        return elements(element).filter((el) => el.getAttribute("role") === "tab")
+      },
+    })
+  }
+  Object.assign(doc, {
+    createElement: create,
+    createElementNS: (_namespace: string, tag: string) => create(tag),
+    createTextNode: (text: string) => ({ nodeType: 3, nodeValue: text }),
+  })
+  Object.assign(doc.defaultView, {
+    setTimeout,
+    clearTimeout,
+    matchMedia: () => ({
+      matches: isDesktop,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }),
+  })
+  vi.stubGlobal("document", doc)
+  vi.stubGlobal("window", doc.defaultView)
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe("ConsoleShell mobile drawer keyboard navigation", () => {
+  it("steps from the focused tab, not from the active one", () => {
+    const container = doc.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+    act(() => root.render(shell()))
+
+    const tablist = elements(container).find(
+      (el) => el.getAttribute("role") === "tablist",
+    )!
+    const tabs = elements(tablist).filter(
+      (el) => el.getAttribute("role") === "tab",
+    )
+    expect(tabs).toHaveLength(NAV.length)
+
+    const propsKey = Object.keys(tablist).find((key) =>
+      key.startsWith("__reactProps"),
+    )!
+    const press = (key: string) => {
+      act(() =>
+        Reflect.get(tablist, propsKey).onKeyDown({
+          key,
+          currentTarget: tablist,
+          preventDefault: () => {},
+        }),
+      )
+      return tabs.indexOf(doc.activeElement!)
+    }
+
+    // Nothing focused yet: start from the active tab (index 0).
+    expect(press("ArrowDown")).toBe(1)
+    expect(press("ArrowDown")).toBe(2)
+    expect(press("ArrowDown")).toBe(3)
+    expect(press("ArrowUp")).toBe(2)
+    expect(press("End")).toBe(4)
+    expect(press("ArrowDown")).toBe(0)
+    expect(press("ArrowUp")).toBe(4)
+
+    act(() => root.unmount())
+  })
+})
+
+describe("ConsoleShell portals", () => {
+  const classesOf = (html: string, testId: string) =>
+    new RegExp(`data-testid="${testId}" class="([^"]*)"`)
+      .exec(html)?.[1]
+      .split(" ")
+
+  it("pins the console tokens on the mobile drawer", () => {
+    expect(classesOf(renderToStaticMarkup(shell()), "drawer")).toContain(
+      "console-shell",
+    )
+  })
+
+  it("pins the console tokens on the admin menu", () => {
+    isDesktop = true
+    expect(classesOf(renderToStaticMarkup(shell()), "admin-menu")).toContain(
+      "console-shell",
+    )
+  })
+})
+
+describe("ConsoleShell heading outline", () => {
+  it.each([true, false])(
+    "leaves the page title as the only h1 (desktop: %s)",
+    (desktop) => {
+      isDesktop = desktop
+      const html = renderToStaticMarkup(shell())
+
+      expect([...html.matchAll(/<h1[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual([
+        "Page",
+      ])
+    },
+  )
+})

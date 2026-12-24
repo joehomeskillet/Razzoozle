@@ -543,6 +543,78 @@ describe("ToggleField — Settings Grid Layout", () => {
   })
 })
 
+describe("ToggleField — Accessible name, label and hit area", () => {
+  const attr = (tag: string | undefined, name: string) =>
+    new RegExp(` ${name}="([^"]*)"`).exec(tag ?? "")?.[1]
+
+  const parse = (markup: string) => ({
+    label: /<label[^>]*>/.exec(markup)?.[0],
+    button: /<button[^>]*>/.exec(markup)?.[0],
+  })
+
+  it("names the switch through its label without an id prop", async () => {
+    const markup = await renderToggleField({
+      label: "Dark Mode",
+      description: "Enable dark theme",
+      checked: false,
+      onChange: () => {},
+    })
+    const { label, button } = parse(markup)
+
+    expect(attr(label, "id")).toBeTruthy()
+    expect(attr(button, "aria-labelledby")).toBe(attr(label, "id"))
+    // Clicking the label toggles the switch.
+    expect(attr(button, "id")).toBeTruthy()
+    expect(attr(label, "for")).toBe(attr(button, "id"))
+    expect(markup).toContain(`<p id="${attr(button, "aria-describedby")}"`)
+  })
+
+  it("keeps ids derived from the id prop", async () => {
+    const { label, button } = parse(
+      await renderToggleField({
+        label: "Dark Mode",
+        checked: false,
+        onChange: () => {},
+        id: "dark-mode",
+      }),
+    )
+
+    expect(attr(label, "id")).toBe("dark-mode-title")
+    expect(attr(button, "aria-labelledby")).toBe("dark-mode-title")
+  })
+
+  it("describes a disabled switch with its reason, not only via title", async () => {
+    const markup = await renderToggleField({
+      label: "Protected Setting",
+      checked: false,
+      onChange: () => {},
+      disabled: true,
+      disabledReason: "Admin access required",
+    })
+    const reasonId = attr(parse(markup).button, "aria-describedby")
+
+    expect(reasonId).toBeTruthy()
+    expect(markup).toContain(
+      `<span id="${reasonId}" class="sr-only">Admin access required</span>`,
+    )
+  })
+
+  it("extends the 28px track to a 44px touch target", async () => {
+    const { button } = parse(
+      await renderToggleField({
+        label: "Dark Mode",
+        checked: false,
+        onChange: () => {},
+      }),
+    )
+    const classes = attr(button, "class")?.split(" ")
+
+    expect(classes).toContain("h-7")
+    expect(classes).toContain("before:absolute")
+    expect(classes).toContain("before:-inset-y-2")
+  })
+})
+
 describe("ToggleField — Cursor States", () => {
   it("pending=true renders cursor-wait and disables button", async () => {
     const markup = await renderToggleField({
