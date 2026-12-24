@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-import { extractLiterals, findDeadClasses } from "../lint-color-classes.mjs";
+import { extractLiterals, findDeadClasses, findDeadClassesInCss } from "../lint-color-classes.mjs";
 
 const indexCss = fs.readFileSync(
   new URL("../../packages/web/src/index.css", import.meta.url),
@@ -21,7 +21,7 @@ test("the mapped token classes generate CSS from the real index.css", async () =
     "bg-field-cream", "text-field-ink", "bg-brand-primary", "hover:bg-brand-primary/90",
     "text-brand-accent", "text-ink", "text-ink-muted", "text-ink-medium", "text-ink-subtle",
     "text-ink-faint", "bg-surface", "bg-surface-1", "bg-surface-2", "bg-surface-3",
-    "bg-surface-4", "bg-surface-5", "border-line", "divide-line",
+    "bg-surface-4", "bg-surface-5", "border-line", "divide-line", "border-hairline",
   ]));
   assert.deepEqual([...dead], []);
 });
@@ -46,6 +46,35 @@ test("an arbitrary class reading an undeclared property is reported", async () =
     "text-[var(--state-error)]",
   ]), new Set(["--set-from-js"]));
   assert.deepEqual([...dead], [["text-[var(--state-error)]", "--state-error is not declared"]]);
+});
+
+test("a token that refers to itself leaves its class without effect", async () => {
+  const cyclic = indexCss.replace(/--color-field-cream: #\w+;/, "--color-field-cream: var(--color-field-cream);");
+  assert.notEqual(cyclic, indexCss);
+  // apply.ts names the property too, but only sets it for themes that define it.
+  const dead = await findDeadClasses(cyclic, new Set(["bg-field-cream", "text-field-ink"]), new Set(["--color-field-cream"]));
+  assert.deepEqual([...dead], [["bg-field-cream", "--color-field-cream refers to itself"]]);
+});
+
+test("undeclared references are found in shorthand classes and behind tokens", async () => {
+  const names = new Set(["bg-(--audit-unknown)", "bg-(--surface)", "hover:ring-(--audit-unknown)/50", "text-ink"]);
+  const css = indexCss.replace("--color-ink: var(--ink);", "--color-ink: var(--audit-typo);");
+  assert.deepEqual([...(await findDeadClasses(css, names))], [
+    ["bg-(--audit-unknown)", "--audit-unknown is not declared"],
+    ["hover:ring-(--audit-unknown)/50", "--audit-unknown is not declared"],
+    ["text-ink", "--audit-typo is not declared"],
+  ]);
+});
+
+test("minified build CSS is checked as it is, without recompiling", () => {
+  const css =
+    ":root{--ink:#111;--loop:var(--loop)}.text-ink,.hover\\:text-ink:hover{color:var(--ink)}" +
+    "@media (min-width:96rem){.\\32 xl\\:text-ink{color:var(--ink)}}.bg-loop{background:var(--loop)}";
+  const names = new Set(["text-ink", "hover:text-ink", "2xl:text-ink", "bg-loop", "bg-surface-2"]);
+  assert.deepEqual([...findDeadClassesInCss(css, names)], [
+    ["bg-loop", "--loop refers to itself"],
+    ["bg-surface-2", "no CSS generated"],
+  ]);
 });
 
 test("classes are read from string literals, not from comments or incomplete fragments", () => {

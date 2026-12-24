@@ -66,6 +66,7 @@ run('AST Structural Hex Linter',      'node scripts/ast-grep-tokens.mjs')
 run('Tailwind Arbitrary Class Linter', 'node scripts/wasm-token-codemod.mjs')
 run('Inline Style Converter','node scripts/ast-morph-tailwind.mjs')
 run('Colour Classes Without CSS',     'node scripts/lint-color-classes.mjs')
+run('Colour Class Linter Tests',      'node --test scripts/__tests__/lint-color-classes.test.mjs')
 run('Viewport Pixel Compliance Checker', 'node scripts/validate-viewport-pixels.mjs')
 
 // --- Phase 3: Governance (BLOCKING) ---

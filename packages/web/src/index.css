@@ -154,6 +154,7 @@
   --color-surface-4: var(--surface-4);
   --color-surface-5: var(--surface-5);
   --color-line: var(--line);
+  --color-hairline: var(--border-hairline);
 }
 
 /* Defaults overridden at runtime by the theme (features/theme/apply.ts). */

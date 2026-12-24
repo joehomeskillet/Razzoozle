@@ -5,19 +5,24 @@
  *     token, or a misspelt token name), or
  *   - they read a custom property nobody declares (e.g. `bg-[var(--typo)]`).
  *
- * Compiles packages/web/src/index.css with the real Tailwind compiler and asks it
- * for every class found in a string literal, so no prior build is needed. The
- * scripts that write or recommend classes are checked the same way.
+ * Default: compiles packages/web/src/index.css with the real Tailwind compiler and
+ * asks it for every class found in a string literal, so no prior build is needed.
+ * The scripts that write or recommend classes are checked the same way.
+ *
+ * --dist: checks the classes used in packages/web/src against the CSS files of the
+ * production build instead. `pnpm tokens:classes:dist` builds first, then checks.
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
 
 const root = path.resolve(import.meta.dirname, '..')
 const webDir = path.join(root, 'packages/web')
 const srcDir = path.join(webDir, 'src')
 const requireFromWeb = createRequire(path.join(webDir, 'package.json'))
+const postcss = createRequire(requireFromWeb.resolve('vite/package.json'))('postcss')
 
 // Scripts whose string literals end up as classes in product code or agent rules.
 const CLASS_EMITTERS = [
@@ -98,10 +103,75 @@ export function extractLiterals(code, fileName, separator = /\s+/) {
 }
 
 /**
- * Compiles a Tailwind entry stylesheet with the given classes and returns a map
- * of those without effect to the reason.
+ * Returns why a CSS value has no colour to offer (a `var()` without fallback whose
+ * property is undeclared or cyclic), or null if every reference resolves. The CSS
+ * declarations decide; properties set from JS count only if CSS declares none.
  */
-export async function findDeadClasses(css, classNames, declaredElsewhere = new Set()) {
+function findBrokenReference(value, declarations, jsProperties, seen = []) {
+  let end = 0
+  for (let start = value.indexOf('var('); start !== -1; start = value.indexOf('var(', end)) {
+    end = start + 4
+    for (let depth = 1; depth > 0 && end < value.length; end++) {
+      if (value[end] === '(') depth++
+      if (value[end] === ')') depth--
+    }
+    const [, property, fallback] = value.slice(start + 4, end - 1).match(/^\s*(--[^\s,]+)\s*(?:,([^]*))?$/) ?? []
+    if (!property || property.startsWith('--tw-')) continue // Tailwind registers its own
+
+    let reason = null
+    if (seen.includes(property)) {
+      reason = `${property} refers to itself`
+    } else if (declarations.has(property)) {
+      const reasons = declarations
+        .get(property)
+        .map((declared) => findBrokenReference(declared, declarations, jsProperties, [...seen, property]))
+      if (!reasons.includes(null)) reason = reasons[0]
+    } else if (!jsProperties.has(property)) {
+      reason = `${property} is not declared`
+    }
+    if (reason && fallback !== undefined) {
+      reason = findBrokenReference(fallback, declarations, jsProperties, seen)
+    }
+    if (reason) return reason
+  }
+  return null
+}
+
+/** Returns a map of the classes without effect in finished CSS to the reason. */
+export function findDeadClassesInCss(css, classNames, jsProperties = new Set()) {
+  const declarations = new Map()
+  const valuesByClass = new Map()
+  const push = (map, key, value) => map.set(key, [...(map.get(key) ?? []), value])
+
+  const stylesheet = postcss.parse(css)
+  stylesheet.walkDecls(/^--/, (decl) => push(declarations, decl.prop, decl.value))
+  stylesheet.walkRules((rule) => {
+    for (const [, selector] of rule.selector.matchAll(/\.((?:\\[\da-f]{1,6}\s?|\\.|[\w-]|[^\x00-\x7f])+)/gi)) {
+      const name = selector.replace(/\\(?:([\da-f]{1,6})\s?|(.))/gi, (_, hex, char) =>
+        hex ? String.fromCodePoint(parseInt(hex, 16)) : char,
+      )
+      if (classNames.has(name)) rule.walkDecls((decl) => push(valuesByClass, name, decl.value))
+    }
+  })
+
+  const dead = new Map()
+  for (const name of classNames) {
+    const reason = valuesByClass.has(name)
+      ? valuesByClass
+          .get(name)
+          .map((value) => findBrokenReference(value, declarations, jsProperties))
+          .find(Boolean)
+      : 'no CSS generated'
+    if (reason) dead.set(name, reason)
+  }
+  return dead
+}
+
+/**
+ * Compiles a Tailwind entry stylesheet with the given classes and returns a map
+ * of those without effect to the reason. `otherCss`: stylesheets loaded next to it.
+ */
+export async function findDeadClasses(css, classNames, jsProperties = new Set(), otherCss = '') {
   const { compile } = requireFromWeb('tailwindcss')
   const { build } = await compile(css, {
     base: srcDir,
@@ -111,49 +181,48 @@ export async function findDeadClasses(css, classNames, declaredElsewhere = new S
     },
     loadModule: async (id, base) => ({ path: requireFromWeb.resolve(id), base, module: requireFromWeb(id) }),
   })
-  const output = build([...classNames])
-
-  const generated = new Set()
-  for (const [, selector] of output.matchAll(/\.((?:\\.|[\w-]|[^\x00-\x7f])+)/g)) {
-    generated.add(selector.replace(/\\(.)/g, '$1'))
-  }
-  const declared = new Set(declaredElsewhere)
-  for (const [, property] of output.matchAll(/(--[\w-]+)\s*:/g)) declared.add(property)
-
-  const dead = new Map()
-  for (const name of classNames) {
-    if (!generated.has(name)) {
-      dead.set(name, 'no CSS generated')
-      continue
-    }
-    const missing = [...name.matchAll(/var\((--[\w-]+)\)/g)].find(([, property]) => !declared.has(property))
-    if (missing) dead.set(name, `${missing[1]} is not declared`)
-  }
-  return dead
+  return findDeadClassesInCss(`${build([...classNames])}\n${otherCss}`, classNames, jsProperties)
 }
 
 async function main() {
+  const { values: options } = parseArgs({ options: { dist: { type: 'boolean', default: false } } })
   const uses = new Map()
-  const declared = new Set()
+  const jsProperties = new Set()
   const collect = (file, separator) => {
     const relative = path.relative(root, file)
     const { classes, properties } = extractLiterals(fs.readFileSync(file, 'utf-8'), file, separator)
-    properties.forEach((property) => declared.add(property))
+    properties.forEach((property) => jsProperties.add(property))
     for (const { name, line } of classes) {
       if (!uses.has(name)) uses.set(name, [])
       uses.get(name).push({ file: relative, line })
     }
   }
   listFiles(srcDir, /\.tsx?$/).forEach((file) => collect(file))
-  CLASS_EMITTERS.forEach((name) => collect(path.join(root, 'scripts', name), /[\s"'`]+/))
-  for (const file of listFiles(srcDir, /\.css$/)) {
-    for (const [, property] of fs.readFileSync(file, 'utf-8').matchAll(/(--[\w-]+)\s*:/g)) declared.add(property)
+
+  let dead
+  if (options.dist) {
+    const distDir = path.join(webDir, 'dist')
+    const files = fs.existsSync(distDir) ? listFiles(distDir, /\.css$/) : []
+    if (files.length === 0) {
+      console.error('No CSS in packages/web/dist. Run: pnpm tokens:classes:dist')
+      process.exit(1)
+    }
+    files.forEach((file) => console.log(`Checking ${path.relative(root, file)} (${fs.statSync(file).size} bytes)`))
+    const css = files.map((file) => fs.readFileSync(file, 'utf-8')).join('\n')
+    dead = findDeadClassesInCss(css, new Set(uses.keys()), jsProperties)
+  } else {
+    CLASS_EMITTERS.forEach((name) => collect(path.join(root, 'scripts', name), /[\s"'`]+/))
+    const entry = path.join(srcDir, 'index.css')
+    const otherCss = listFiles(srcDir, /\.css$/)
+      .filter((file) => file !== entry)
+      .map((file) => fs.readFileSync(file, 'utf-8'))
+      .join('\n')
+    dead = await findDeadClasses(fs.readFileSync(entry, 'utf-8'), new Set(uses.keys()), jsProperties, otherCss)
   }
 
-  const css = fs.readFileSync(path.join(srcDir, 'index.css'), 'utf-8')
   let failures = 0
   let known = 0
-  for (const [name, reason] of await findDeadClasses(css, new Set(uses.keys()), declared)) {
+  for (const [name, reason] of dead) {
     for (const { file, line } of uses.get(name)) {
       if (KNOWN_DEAD.has(`${file} ${name}`)) {
         known++

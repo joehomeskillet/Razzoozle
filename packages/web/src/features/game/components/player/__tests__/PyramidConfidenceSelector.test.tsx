@@ -1,7 +1,13 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import {
+  createDomDocument,
+  flushAct,
+  type DomElement,
+} from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { createElement, type ReactNode } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { PyramidConfidenceSelector } from "../PyramidConfidenceSelector"
 
 const { emitMock } = vi.hoisted(() => ({ emitMock: vi.fn() }))
@@ -31,7 +37,20 @@ vi.mock("@razzoozle/web/components/Button", () => ({
   } & Record<string, unknown>) => createElement("button", props, children),
 }))
 
+function findByTestId(element: DomElement, testId: string): DomElement | undefined {
+  if (element.getAttribute?.("data-testid") === testId) return element
+  for (const child of (element.children ?? []) as DomElement[]) {
+    const match = findByTestId(child, testId)
+    if (match) return match
+  }
+  return undefined
+}
+
 describe("PyramidConfidenceSelector (WP conf-1)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   beforeEach(() => {
     emitMock.mockReset()
   })
@@ -54,5 +73,34 @@ describe("PyramidConfidenceSelector (WP conf-1)", () => {
       createElement(PyramidConfidenceSelector, { gameId: "game-1" }),
     )
     expect(emitMock).not.toHaveBeenCalled()
+  })
+
+  it("marks only the selected level, independent of the themeable accent", async () => {
+    const document = createDomDocument()
+    Object.assign(document, {
+      createElementNS: (_namespace: string, tag: string) => document.createElement(tag),
+      createTextNode: (text: string) => ({ nodeType: 3, nodeValue: text, parentNode: null }),
+    })
+    vi.stubGlobal("document", document)
+    vi.stubGlobal("window", document.defaultView)
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    const container = document.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+    await flushAct(() =>
+      root.render(createElement(PyramidConfidenceSelector, { gameId: "game-1" })),
+    )
+    expect(findByTestId(container, "pyramid-confidence-medium-check")).toBeUndefined()
+
+    const option = findByTestId(container, "pyramid-confidence-medium")!
+    const propsKey = Object.keys(option).find((key) => key.startsWith("__reactProps$"))!
+    const { onClick } = (option as unknown as Record<string, { onClick: () => void }>)[propsKey]!
+    await flushAct(onClick)
+
+    expect(option.getAttribute("aria-checked")).toBe("true")
+    expect(findByTestId(option, "pyramid-confidence-medium-check")).toBeDefined()
+    expect(option.getAttribute("class")).toContain("ring-ink")
+    expect(option.getAttribute("class")).not.toContain("accent")
+    expect(findByTestId(container, "pyramid-confidence-high-check")).toBeUndefined()
+    await flushAct(() => root.unmount())
   })
 })
