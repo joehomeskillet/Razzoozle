@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  evaluateFlowerRigPoints,
   FLOWER_RIG_IDLE_SWAY,
 } from "./flower-rig-math"
 import {
   createFlowerPuppetRig,
-  type FlowerPuppetRigOptions,
 } from "./createFlowerPuppetRig"
 import type { FlowerRigIdleSwayConfig } from "./flower-rig.types"
 

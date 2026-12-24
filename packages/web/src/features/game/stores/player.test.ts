@@ -53,7 +53,7 @@ function makeTransition(
     phaseStartedAtServerMs: 0,
     revision: 1,
     payload: {
-      mode: "pyramidClimb",
+      mode: "pyramid",
       data: {
         teamSteps: [makeTeamState()],
         stepCount: 9,
@@ -416,6 +416,7 @@ describe("usePlayerStore receiveFlowerBattlePowerupSelected (WP-21)", () => {
         gameId: GAME_A,
         teamId: "blue",
         offerId: "offer-873",
+        optionIndex: 0,
         optionId: "acid_rain",
         selectedAtServerMs: 1234567890,
       },
@@ -444,6 +445,7 @@ describe("usePlayerStore receiveFlowerBattlePowerupSelected (WP-21)", () => {
         gameId: GAME_A,
         teamId: "blue",
         offerId: "offer-999",
+        optionIndex: 0,
         optionId: "sunbeam",
         selectedAtServerMs: 1234567891,
       },
@@ -469,6 +471,7 @@ describe("usePlayerStore receiveFlowerBattlePowerupSelected (WP-21)", () => {
         gameId: GAME_B,
         teamId: "blue",
         offerId: "offer-999",
+        optionIndex: 0,
         optionId: "sunbeam",
         selectedAtServerMs: 1234567891,
       },
@@ -493,6 +496,7 @@ describe("usePlayerStore receiveFlowerBattlePowerupSelected (WP-21)", () => {
         gameId: GAME_A,
         teamId: "blue", // Wrong team
         offerId: "offer-999",
+        optionIndex: 0,
         optionId: "sunbeam",
         selectedAtServerMs: 1234567891,
       },
@@ -516,6 +520,7 @@ describe("usePlayerStore receiveFlowerBattlePowerupSelected (WP-21)", () => {
         gameId: GAME_A,
         teamId: "blue",
         offerId: undefined,
+        optionIndex: 0,
         optionId: "acid_rain",
         selectedAtServerMs: 1234567890,
       },
@@ -539,7 +544,7 @@ describe("usePlayerStore pyramidTeamSteps (WP-pyr-p6-b2)", () => {
     store.receivePyramidExperienceTransition(transition)
 
     const state = usePlayerStore.getState()
-    expect(state.pyramidTeamSteps).toEqual(transition.payload?.data?.teamSteps)
+    expect(state.pyramidTeamSteps).toEqual([makeTeamState()])
     expect(state.pyramidStepCount).toBe(9)
     expect(state.pyramidRevision).toBe(1)
   })
@@ -559,7 +564,7 @@ describe("usePlayerStore pyramidTeamSteps (WP-pyr-p6-b2)", () => {
       makeTransition({
         revision: 5,
         payload: {
-          mode: "pyramidClimb",
+          mode: "pyramid",
           data: {
             teamSteps: [makeTeamState({ step: 5 })],
             stepCount: 9,
@@ -574,7 +579,7 @@ describe("usePlayerStore pyramidTeamSteps (WP-pyr-p6-b2)", () => {
       makeTransition({
         revision: 3,
         payload: {
-          mode: "pyramidClimb",
+          mode: "pyramid",
           data: {
             teamSteps: [makeTeamState({ step: 1 })],
             stepCount: 9,
@@ -588,7 +593,7 @@ describe("usePlayerStore pyramidTeamSteps (WP-pyr-p6-b2)", () => {
       makeTransition({
         revision: 5,
         payload: {
-          mode: "pyramidClimb",
+          mode: "pyramid",
           data: {
             teamSteps: [makeTeamState({ step: 1 })],
             stepCount: 9,
@@ -610,7 +615,7 @@ describe("usePlayerStore pyramidTeamSteps (WP-pyr-p6-b2)", () => {
       makeTransition({
         revision: 6,
         payload: {
-          mode: "pyramidClimb",
+          mode: "pyramid",
           data: {
             teamSteps: [makeTeamState({ step: 4 })],
             stepCount: 9,
@@ -625,10 +630,10 @@ describe("usePlayerStore pyramidTeamSteps (WP-pyr-p6-b2)", () => {
     expect(state.pyramidTeamSteps?.[0]?.step).toBe(4)
   })
 
-  it("ignores a transition without teamSteps/stepCount", () => {
+  it("ignores a transition with a classic payload tag", () => {
     const store = usePlayerStore.getState()
     store.receivePyramidExperienceTransition(
-      makeTransition({ payload: { mode: "pyramidClimb", data: {} } }),
+      makeTransition({ payload: { mode: "classic" } }),
     )
 
     expect(usePlayerStore.getState().pyramidTeamSteps).toBeNull()

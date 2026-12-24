@@ -28,6 +28,8 @@ import type {
 import type { Status, StatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DeepSeaPlayerStatus } from "../../../../../rust/protocol/bindings/DeepSeaPlayerStatus"
 import type { PlayerItemGranted } from "../../../../../rust/protocol/bindings/PlayerItemGranted"
+import type { PlayerItemResult } from "../../../../../rust/protocol/bindings/PlayerItemResult"
+import type { PlayerSelectConfidence } from "../../../../../rust/protocol/bindings/PlayerSelectConfidence"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import type { Submission } from "@razzoozle/common/types/submission"
 import type {
@@ -38,6 +40,8 @@ import type {
 import type { MediaMeta } from "@razzoozle/common/types/media"
 import type { InstalledPlugin } from "@razzoozle/common/validators/plugin"
 import type { Server as ServerIO, Socket as SocketIO } from "socket.io"
+
+export type { DeepSeaPlayerStatus, PlayerItemGranted, PlayerItemResult }
 
 export type Server = ServerIO<ClientToServerEvents, ServerToClientEvents>
 
@@ -514,8 +518,10 @@ export interface ServerToClientEvents {
   // Low-latency mode: optional ack for a submitted answer.
   [EVENTS.PLAYER.ANSWER_ACK]: (_ack: AnswerAck) => void
 
-  // Manager events
   [EVENTS.PLAYER.ITEM_GRANTED]: (_data: PlayerItemGranted) => void
+  [EVENTS.PLAYER.ITEM_RESULT]: (_data: PlayerItemResult) => void
+
+  // Manager events
   [EVENTS.MANAGER.SUCCESS_RECONNECT]: (_data: {
     gameId: string
     status: { name: Status; data: StatusDataMap[Status] }
@@ -803,6 +809,7 @@ export interface ClientToServerEvents {
     gameId: string
   }) => void
   [EVENTS.DISPLAY.DISCONNECT]: (_data: { code: string }) => void
+  [EVENTS.DISPLAY.PIN_JOIN]: (_data: { pin: string }) => void
   // WP-15 — display heartbeat (C2S). name optional; clamped server-side.
   [EVENTS.DISPLAY.PING]: (_data: { gameId: string; name?: string }) => void
 
@@ -888,6 +895,7 @@ export interface ClientToServerEvents {
   // Player avatar selection/upload (generic id or data URL)
   [EVENTS.PLAYER.SET_AVATAR]: (_payload: unknown) => void
   [EVENTS.PLAYER.SELECT_TEAM]: (_payload: { teamId: string }) => void
+  [EVENTS.PLAYER.SELECT_CONFIDENCE]: (_payload: PlayerSelectConfidence) => void
   [EVENTS.PLAYER.RECONNECT]: (_message: {
     gameId: string
     playerToken?: string

@@ -13,6 +13,8 @@
 // socket.ts, packages/web/.../flower-battle-scene.types.ts) rather than
 // importing across files. New fields are optional so existing minimal
 // envelope literals (e.g. ExperienceDisplay's tests) stay valid.
+import type { ItemTypeId } from "./socket"
+
 export interface ExperienceTransition {
   mode: string
   phase: string
@@ -151,8 +153,8 @@ export interface PyramidConfidenceOutcome {
 
 /** Hand-mirrored from rust/protocol/bindings/PyramidItemSpawn.ts. */
 export interface PyramidItemSpawn {
-  slotIndex: i32
-  step: i32
+  slotIndex: number
+  step: number
   itemId: ItemTypeId
   spawnSeq: number
 }
@@ -194,14 +196,21 @@ export interface DeepSeaBackground {
 export interface DeepSeaState {
   players: DeepSeaPlayerState[]
   background: DeepSeaBackground
+  isFinalStretch?: boolean
 }
 
-export type ExperiencePayload = FlowerBattleState | DeepSeaState | PyramidState
+/** Matches the Rust serde tag and content fields for each experience. */
+export type ExperiencePayload =
+  | { mode: "classic" }
+  | { mode: "flowerBattle"; data: { state: FlowerBattleState } }
+  | { mode: "deepSea"; data: DeepSeaState }
+  | { mode: "pyramid"; data: PyramidState }
 
 export interface PyramidState {
   teamSteps: PyramidTeamState[]
   stepCount: number
   background: PyramidBackground
+  isFinalStretch?: boolean
   phase?: string
   itemSpawns?: PyramidItemSpawn[]
 }

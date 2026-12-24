@@ -272,7 +272,6 @@ describe("trench atmosphere aggregator — burst propagation", () => {
     const { atmosphere } = mount("high")
 
     atmosphere.burstBubbles(100, 100)
-    const countBeforeDestroy = atmosphere.getActiveBubbleCount()
 
     atmosphere.destroy()
 
@@ -286,7 +285,6 @@ describe("trench atmosphere aggregator — burst propagation", () => {
     const { atmosphere } = mount("high")
 
     atmosphere.burstBubbles(100, 100)
-    const firstCount = atmosphere.getActiveBubbleCount()
 
     // Wait for burst to decay
     for (let i = 0; i < 200; i += 1) {

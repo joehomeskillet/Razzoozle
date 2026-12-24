@@ -8,7 +8,6 @@ import {
   createGardenHudEntries,
   createDeepSeaHudEntries,
   createPyramidHudEntries,
-  type HudEntry,
 } from "../presenter-hud"
 
 describe("createGardenHudEntries", () => {

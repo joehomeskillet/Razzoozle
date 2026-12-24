@@ -27,10 +27,7 @@ import {
   type ExperienceHudProps,
 } from "../shared/hud/ExperienceHud"
 import { AnswerCounter } from "../shared/hud/AnswerCounter"
-import {
-  CountdownDisplay,
-  type CountdownDisplayProps,
-} from "../shared/hud/CountdownDisplay"
+import { CountdownDisplay } from "../shared/hud/CountdownDisplay"
 import { StatusBanner } from "../shared/hud/StatusBanner"
 
 const safeInt = (value: number, fallback = 0): number => {

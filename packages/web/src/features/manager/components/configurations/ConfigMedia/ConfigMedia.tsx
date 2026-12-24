@@ -23,7 +23,6 @@ import {
   Images,
   SearchX,
   Trash2,
-  Upload,
   UploadCloud,
   X,
 } from "lucide-react"

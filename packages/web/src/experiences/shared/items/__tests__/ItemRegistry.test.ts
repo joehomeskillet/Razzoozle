@@ -20,7 +20,6 @@ import {
   resetOtherGames,
   restoreItem,
   SKELETON_STARTING_INVENTORY,
-  type GrantResult,
 } from "../ItemRegistry"
 import {
   inventoryKey,
