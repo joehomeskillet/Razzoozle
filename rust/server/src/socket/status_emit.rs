@@ -616,6 +616,7 @@ pub fn broadcast_status(
             emit_classic_display_status(io, game_id, manager_socket.as_ref(), display_status);
         }
     } else {
+        game.last_display_status = game.last_manager_status.clone();
         io.to(game_id.to_string())
             .emit(constants::game::STATUS, status)
             .ok();

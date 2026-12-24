@@ -761,6 +761,34 @@ impl GameState {
         self.build_show_question_data()
     }
 
+    /// Move everything keyed by one player's client id to another id, so the
+    /// player keeps score, answers and statistics after changing the browser.
+    pub fn rename_client(&mut self, old: &str, new: &str) {
+        fn rekey<V>(map: &mut HashMap<String, V>, old: &str, new: &str) {
+            if let Some(value) = map.remove(old) {
+                map.insert(new.to_string(), value);
+            }
+        }
+        rekey(&mut self.current_answers, old, new);
+        rekey(&mut self.last_round_rank_before, old, new);
+        rekey(&mut self.game_counters, old, new);
+        rekey(&mut self.recap_stats, old, new);
+        let ids = self
+            .players
+            .iter_mut()
+            .chain(&mut self.old_leaderboard)
+            .map(|player| &mut player.client_id)
+            .chain(
+                self.last_round_results
+                    .iter_mut()
+                    .map(|result| &mut result.client_id),
+            )
+            .chain(&mut self.answer_order);
+        for id in ids.filter(|id| id.as_str() == old) {
+            *id = new.to_string();
+        }
+    }
+
     pub fn result_for(&self, client_id: &str) -> Option<&RoundResult> {
         self.last_round_results
             .iter()
