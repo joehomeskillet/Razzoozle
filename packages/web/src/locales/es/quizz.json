@@ -1,4 +1,9 @@
 {
+  "defaultTitle": "Cuestionario sin título",
+  "boolean": {
+    "true": "Verdadero",
+    "false": "Falso"
+  },
   "addAnswerPlaceholder": "Añadir una respuesta...",
   "addQuestion": "Añadir pregunta",
   "answerInputLabel": "Respuesta {{label}}",
@@ -15,7 +20,9 @@
       "questionDisplayHint": "Tiempo antes de que aparezcan las respuestas ({{min}}–{{max}} s).",
       "timings": "Tiempos",
       "rangeMin": "Al menos {{min}} segundos.",
-      "rangeMax": "Como máximo {{max}} segundos."
+      "rangeMax": "Como máximo {{max}} segundos.",
+      "questionType": "Tipo de pregunta",
+      "options": "Opciones"
     },
     "deleteQuestion": "Eliminar pregunta",
     "deleteQuestionConfirm": "¿Estás seguro de que quieres eliminar esta pregunta?",
@@ -53,7 +60,8 @@
     "min": "Mín",
     "step": "Paso",
     "unit": "Unidad",
-    "unitPlaceholder": "p. ej. kWh"
+    "unitPlaceholder": "p. ej. kWh",
+    "integerOnly": "Solo números enteros. El juego en vivo no puntúa decimales."
   },
   "subjectInputLabel": "Título del cuestionario",
   "titleQuizzPlaceholder": "Título del cuestionario...",
@@ -204,11 +212,25 @@
     "correctOption": "Opción correcta",
     "minItemsRequired": "Se requiere al menos 1 par"
   },
+  "mathematik": {
+    "correct": "Respuesta correcta",
+    "tolerance": "Tolerancia",
+    "decimals": "Decimales",
+    "correctRequired": "Hace falta una respuesta correcta.",
+    "toleranceRequired": "Hace falta una tolerancia.",
+    "toleranceNonNegative": "La tolerancia debe ser 0 o mayor.",
+    "decimalsRange": "Decimales de 0 a 6."
+  },
   "dropPin": {
     "prompt": "Haz clic en el punto correcto",
+    "editorHint": "Dibuja una zona sobre la imagen. Muévela y cambia su tamaño con el ratón, el toque o las flechas.",
     "addZone": "Añadir zona",
     "removeZone": "Quitar zona",
-    "minZonesRequired": "Se requiere al menos una zona"
+    "minZonesRequired": "Se requiere al menos una zona",
+    "zoneLabel": "Zona {{index}}, x {{x}}, y {{y}}, ancho {{w}}, alto {{h}}",
+    "moved": "Zona {{index}} movida, x {{x}}, y {{y}}",
+    "resized": "Zona {{index}} cambiada, ancho {{w}}, alto {{h}}",
+    "zoneCount": "{{count}} zonas"
   },
   "typeCategory": {
     "basic": "Selección",

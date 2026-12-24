@@ -1,4 +1,9 @@
 {
+  "defaultTitle": "Untitled quiz",
+  "boolean": {
+    "true": "True",
+    "false": "False"
+  },
   "addAnswerPlaceholder": "Add an answer...",
   "addQuestion": "Add question",
   "answerInputLabel": "Answer {{label}}",
@@ -15,7 +20,9 @@
       "questionDisplayHint": "Time before answers appear ({{min}}–{{max}} sec).",
       "timings": "Timings",
       "rangeMin": "At least {{min}} seconds.",
-      "rangeMax": "At most {{max}} seconds."
+      "rangeMax": "At most {{max}} seconds.",
+      "questionType": "Question type",
+      "options": "Options"
     },
     "deleteQuestion": "Delete question",
     "deleteQuestionConfirm": "Are you sure you want to delete this question?",
@@ -53,7 +60,8 @@
     "correct": "Correct",
     "step": "Step",
     "unit": "Unit",
-    "unitPlaceholder": "e.g. kWh"
+    "unitPlaceholder": "e.g. kWh",
+    "integerOnly": "Whole numbers only. The live game cannot score decimals."
   },
   "subjectInputLabel": "Quiz title",
   "titleQuizzPlaceholder": "Quiz title...",
@@ -204,11 +212,25 @@
     "correctOption": "Correct option",
     "minItemsRequired": "At least 1 pair required"
   },
+  "mathematik": {
+    "correct": "Correct answer",
+    "tolerance": "Tolerance",
+    "decimals": "Decimal places",
+    "correctRequired": "A correct answer is required.",
+    "toleranceRequired": "A tolerance is required.",
+    "toleranceNonNegative": "Tolerance must be 0 or greater.",
+    "decimalsRange": "Decimal places from 0 to 6."
+  },
   "dropPin": {
     "prompt": "Click the correct spot on the image",
+    "editorHint": "Draw a zone on the image. Move and resize it with the pointer, touch, or arrow keys.",
     "addZone": "Add zone",
     "removeZone": "Remove zone",
-    "minZonesRequired": "At least one zone required"
+    "minZonesRequired": "At least one zone required",
+    "zoneLabel": "Zone {{index}}, x {{x}}, y {{y}}, width {{w}}, height {{h}}",
+    "moved": "Zone {{index}} moved, x {{x}}, y {{y}}",
+    "resized": "Zone {{index}} resized, width {{w}}, height {{h}}",
+    "zoneCount": "{{count}} zones"
   },
   "typeCategory": {
     "basic": "Choice",

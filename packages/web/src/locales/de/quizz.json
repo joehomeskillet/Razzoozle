@@ -1,4 +1,9 @@
 {
+  "defaultTitle": "Unbenanntes Quiz",
+  "boolean": {
+    "true": "Wahr",
+    "false": "Falsch"
+  },
   "addAnswerPlaceholder": "Antwort hinzufügen...",
   "addQuestion": "Frage hinzufügen",
   "answerInputLabel": "Antwort {{label}}",
@@ -15,7 +20,9 @@
       "questionDisplayHint": "Dauer bevor Antworten erscheinen ({{min}}–{{max}} Sek.).",
       "timings": "Zeiten",
       "rangeMin": "Mindestens {{min}} Sekunden.",
-      "rangeMax": "Höchstens {{max}} Sekunden."
+      "rangeMax": "Höchstens {{max}} Sekunden.",
+      "questionType": "Fragetyp",
+      "options": "Optionen"
     },
     "deleteQuestion": "Frage löschen",
     "deleteQuestionConfirm": "Möchtest du diese Frage wirklich löschen?",
@@ -96,7 +103,8 @@
     "correct": "Richtig",
     "step": "Schritt",
     "unit": "Einheit",
-    "unitPlaceholder": "z.B. kWh"
+    "unitPlaceholder": "z.B. kWh",
+    "integerOnly": "Nur ganze Zahlen. Dezimalwerte kann das Live-Spiel nicht werten."
   },
   "multipleSelect": {
     "minSolutionsHint": "Mindestens 2 richtige Antworten markieren",
@@ -204,11 +212,25 @@
     "correctOption": "Richtige Option",
     "minItemsRequired": "Mindestens 1 Paar erforderlich"
   },
+  "mathematik": {
+    "correct": "Richtige Antwort",
+    "tolerance": "Toleranz",
+    "decimals": "Dezimalstellen",
+    "correctRequired": "Eine richtige Antwort ist nötig.",
+    "toleranceRequired": "Eine Toleranz ist nötig.",
+    "toleranceNonNegative": "Die Toleranz muss 0 oder grösser sein.",
+    "decimalsRange": "Dezimalstellen von 0 bis 6."
+  },
   "dropPin": {
     "prompt": "Klicke auf die richtige Stelle im Bild",
+    "editorHint": "Ziehe eine Zone direkt auf dem Bild auf. Verschieben und Grösse ändern geht mit Maus, Touch oder Pfeiltasten.",
     "addZone": "Zone hinzufügen",
     "removeZone": "Zone entfernen",
-    "minZonesRequired": "Mindestens eine Zone erforderlich"
+    "minZonesRequired": "Mindestens eine Zone erforderlich",
+    "zoneLabel": "Zone {{index}}, x {{x}}, y {{y}}, Breite {{w}}, Höhe {{h}}",
+    "moved": "Zone {{index}} verschoben, x {{x}}, y {{y}}",
+    "resized": "Zone {{index}} geändert, Breite {{w}}, Höhe {{h}}",
+    "zoneCount": "{{count}} Zonen"
   },
   "typeCategory": {
     "basic": "Auswahl",

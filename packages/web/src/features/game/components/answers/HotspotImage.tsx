@@ -1,6 +1,11 @@
 import clsx from "clsx"
 import { useCallback, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import {
+  frameClientToImageNorm,
+  imageNormBoxToFrame,
+  useObjectContainBox,
+} from "./imageContain"
 import type { AnswerViewProps } from "./types"
 
 export type PinPoint = { x: number; y: number }
@@ -30,17 +35,24 @@ export function HotspotImage({
   const isSolo = testIdPrefix === "solo-"
   const boxRef = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState(false)
+  const { content, ready, measure } = useObjectContainBox(boxRef, imageUrl)
 
   const place = useCallback(
     (clientX: number, clientY: number) => {
-      if (disabled || !boxRef.current) return
-      const rect = boxRef.current.getBoundingClientRect()
-      if (rect.width <= 0 || rect.height <= 0) return
-      const x = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width))
-      const y = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height))
-      onChange({ x, y })
+      const frame = boxRef.current
+      const img = frame?.querySelector("img")
+      if (disabled || !frame || !img || !ready) return
+      const point = frameClientToImageNorm(
+        clientX,
+        clientY,
+        frame.getBoundingClientRect(),
+        img.naturalWidth,
+        img.naturalHeight,
+      )
+      if (!point) return
+      onChange(point)
     },
-    [disabled, onChange],
+    [disabled, onChange, ready],
   )
 
   return (
@@ -80,22 +92,27 @@ export function HotspotImage({
           alt=""
           className="pointer-events-none h-full w-full object-contain"
           draggable={false}
+          onLoad={measure}
         />
         {showZones &&
-          hotspots?.map((h, i) => (
-            <div
-              key={i}
-              className="pointer-events-none absolute border-2 border-[var(--state-correct)] bg-[var(--state-correct)]/25"
-              style={{
-                left: `${h.x * 100}%`,
-                top: `${h.y * 100}%`,
-                width: `${h.w * 100}%`,
-                height: `${h.h * 100}%`,
-              }}
-              data-testid={`hotspot-zone-${i}`}
-            />
-          ))}
-        {value && (
+          ready &&
+          hotspots?.map((h, i) => {
+            const box = imageNormBoxToFrame(content, h)
+            return (
+              <div
+                key={i}
+                className="pointer-events-none absolute border-2 border-[var(--state-correct)] bg-[var(--state-correct)]/25"
+                style={{
+                  left: box.left,
+                  top: box.top,
+                  width: box.width,
+                  height: box.height,
+                }}
+                data-testid={`hotspot-zone-${i}`}
+              />
+            )
+          })}
+        {value && ready && (
           <div
             className={clsx(
               "pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--answer-text)] shadow",
@@ -103,7 +120,10 @@ export function HotspotImage({
               feedback?.correct === false && "bg-[var(--state-wrong)]",
               feedback == null && "bg-[var(--color-primary)]",
             )}
-            style={{ left: `${value.x * 100}%`, top: `${value.y * 100}%` }}
+            style={{
+              left: imageNormBoxToFrame(content, value).left,
+              top: imageNormBoxToFrame(content, value).top,
+            }}
             data-testid={isSolo ? "solo-hotspot-pin" : "hotspot-pin"}
           />
         )}

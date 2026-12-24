@@ -1,4 +1,9 @@
 {
+  "defaultTitle": "Quiz sans titre",
+  "boolean": {
+    "true": "Vrai",
+    "false": "Faux"
+  },
   "addAnswerPlaceholder": "Ajouter une réponse...",
   "addQuestion": "Ajouter une question",
   "answerInputLabel": "Réponse {{label}}",
@@ -15,7 +20,9 @@
       "questionDisplayHint": "Délai avant l'apparition des réponses ({{min}}–{{max}} s).",
       "timings": "Durées",
       "rangeMin": "Au moins {{min}} secondes.",
-      "rangeMax": "Au plus {{max}} secondes."
+      "rangeMax": "Au plus {{max}} secondes.",
+      "questionType": "Type de question",
+      "options": "Options"
     },
     "deleteQuestion": "Supprimer la question",
     "deleteQuestionConfirm": "Êtes-vous sûr de vouloir supprimer cette question ?",
@@ -53,7 +60,8 @@
     "correct": "Correct",
     "step": "Pas",
     "unit": "Unité",
-    "unitPlaceholder": "ex. kWh"
+    "unitPlaceholder": "ex. kWh",
+    "integerOnly": "Nombres entiers seulement. Le jeu en direct ne note pas les décimales."
   },
   "subjectInputLabel": "Titre du quizz",
   "titleQuizzPlaceholder": "Titre du quizz...",
@@ -204,11 +212,25 @@
     "correctOption": "Option correcte",
     "minItemsRequired": "Au moins 1 paire requise"
   },
+  "mathematik": {
+    "correct": "Bonne réponse",
+    "tolerance": "Tolérance",
+    "decimals": "Décimales",
+    "correctRequired": "Une bonne réponse est nécessaire.",
+    "toleranceRequired": "Une tolérance est nécessaire.",
+    "toleranceNonNegative": "La tolérance doit être 0 ou plus.",
+    "decimalsRange": "Décimales de 0 à 6."
+  },
   "dropPin": {
     "prompt": "Clique sur le bon endroit",
+    "editorHint": "Trace une zone directement sur l'image. Déplace-la et change sa taille à la souris, au toucher ou avec les flèches.",
     "addZone": "Ajouter une zone",
     "removeZone": "Supprimer la zone",
-    "minZonesRequired": "Au moins une zone requise"
+    "minZonesRequired": "Au moins une zone requise",
+    "zoneLabel": "Zone {{index}}, x {{x}}, y {{y}}, largeur {{w}}, hauteur {{h}}",
+    "moved": "Zone {{index}} déplacée, x {{x}}, y {{y}}",
+    "resized": "Zone {{index}} redimensionnée, largeur {{w}}, hauteur {{h}}",
+    "zoneCount": "{{count}} zones"
   },
   "typeCategory": {
     "basic": "Choix",

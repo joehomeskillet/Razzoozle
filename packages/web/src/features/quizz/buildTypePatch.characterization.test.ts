@@ -543,7 +543,7 @@ describe("getClearedNonEmptyFields — Characterization Matrix", () => {
 
     expect(cleared).toContain("min")
     expect(cleared).toContain("max")
-    expect(cleared).not.toContain("answers")
+    expect(cleared).toContain("answers")
   })
 
   it("realistic scenario: choice → slider", () => {
@@ -564,7 +564,7 @@ describe("getClearedNonEmptyFields — Characterization Matrix", () => {
     const current = {
       type: "choice" as const,
       answers: ["Answer 1"],
-      solutions: [0],
+      solutions: [1],
       acceptedAnswers: ["backup"],
       chunks: ["chunk1"],
     }

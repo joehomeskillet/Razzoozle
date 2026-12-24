@@ -1,4 +1,9 @@
 {
+  "defaultTitle": "Quiz senza titolo",
+  "boolean": {
+    "true": "Vero",
+    "false": "Falso"
+  },
   "addAnswerPlaceholder": "Aggiungi una risposta...",
   "addQuestion": "Aggiungi domanda",
   "answersCountSuffix": " risposte",
@@ -13,7 +18,9 @@
       "questionDisplayHint": "Tempo prima che compaiano le risposte ({{min}}–{{max}} sec).",
       "timings": "Tempi",
       "rangeMin": "Almeno {{min}} secondi.",
-      "rangeMax": "Al massimo {{max}} secondi."
+      "rangeMax": "Al massimo {{max}} secondi.",
+      "questionType": "Tipo di domanda",
+      "options": "Opzioni"
     },
     "deleteQuestion": "Elimina domanda",
     "deleteQuestionConfirm": "Sei sicuro di voler eliminare questa domanda?",
@@ -96,7 +103,8 @@
     "correct": "Corretto",
     "step": "Passo",
     "unit": "Unità",
-    "unitPlaceholder": "es. kWh"
+    "unitPlaceholder": "es. kWh",
+    "integerOnly": "Solo numeri interi. Il gioco dal vivo non valuta i decimali."
   },
   "multipleSelect": {
     "minSolutionsHint": "Seleziona almeno 2 risposte corrette",
@@ -204,11 +212,25 @@
     "correctOption": "Opzione corretta",
     "minItemsRequired": "Serve almeno 1 coppia"
   },
+  "mathematik": {
+    "correct": "Risposta corretta",
+    "tolerance": "Tolleranza",
+    "decimals": "Decimali",
+    "correctRequired": "Serve una risposta corretta.",
+    "toleranceRequired": "Serve una tolleranza.",
+    "toleranceNonNegative": "La tolleranza deve essere 0 o maggiore.",
+    "decimalsRange": "Decimali da 0 a 6."
+  },
   "dropPin": {
     "prompt": "Clicca sul punto giusto",
+    "editorHint": "Traccia una zona sull'immagine. Spostala e ridimensionala con mouse, tocco o frecce.",
     "addZone": "Aggiungi zona",
     "removeZone": "Rimuovi zona",
-    "minZonesRequired": "Serve almeno una zona"
+    "minZonesRequired": "Serve almeno una zona",
+    "zoneLabel": "Zona {{index}}, x {{x}}, y {{y}}, larghezza {{w}}, altezza {{h}}",
+    "moved": "Zona {{index}} spostata, x {{x}}, y {{y}}",
+    "resized": "Zona {{index}} ridimensionata, larghezza {{w}}, altezza {{h}}",
+    "zoneCount": "{{count}} zone"
   },
   "typeCategory": {
     "basic": "Scelta",

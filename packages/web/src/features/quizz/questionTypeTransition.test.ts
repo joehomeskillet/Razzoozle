@@ -134,7 +134,7 @@ describe("buildTypePatch", () => {
   })
 
   it("should transition choice → poll and preserve answers if present", () => {
-    const current = fixtures.poll
+    const current = { ...fixtures.poll, type: "choice" as const }
     const patch = buildTypePatch(current, "poll")
 
     expect(patch.type).toBe("poll")
@@ -176,7 +176,7 @@ describe("buildTypePatch", () => {
   })
 
   it("should transition to type-answer and preserve existing values", () => {
-    const current = fixtures.typeAnswer
+    const current = { ...fixtures.typeAnswer, type: "choice" as const }
     const patch = buildTypePatch(current, "type-answer")
 
     expect(patch.type).toBe("type-answer")
@@ -341,7 +341,7 @@ describe("buildTypePatch", () => {
   })
 
   it("should default to choice on unknown type", () => {
-    const current = fixtures.choice
+    const current = { ...fixtures.choice, type: "poll" as const }
     const patch = buildTypePatch(current, "unknown" as any)
 
     expect(patch.type).toBe("choice")
@@ -445,11 +445,11 @@ describe("getClearedNonEmptyFields", () => {
 
     const cleared = getClearedNonEmptyFields(current, patch)
 
-    // answers and solutions are cleared to undefined; items/correctOrder are empty
+    // Written labels and order are lost even when the patch replaces them with empty arrays.
     expect(cleared).toContain("answers")
     expect(cleared).toContain("solutions")
-    expect(cleared).not.toContain("items") // Cleared to empty array
-    expect(cleared).not.toContain("correctOrder") // Cleared to empty array
+    expect(cleared).toContain("items")
+    expect(cleared).toContain("correctOrder")
   })
 })
 
@@ -556,4 +556,72 @@ describe("getClearedNonEmptyFields", () => {
     expect(cleared).toContain("answers")
     expect(cleared).toContain("solutions")
     expect(cleared.length).toBeGreaterThan(0)
+  })
+
+  it("returns an empty patch when the type does not change", () => {
+    const current = { type: "sentence-builder" as const, chunks: ["Der", "Hund"] }
+    expect(buildTypePatch(current, "sentence-builder")).toEqual({})
+  })
+
+  it("clears foreign chunks when leaving sentence-builder", () => {
+    const current = { type: "sentence-builder" as const, chunks: ["", ""] }
+    const patch = buildTypePatch(current, "choice")
+    expect(patch.chunks).toBeUndefined()
+    expect(getClearedNonEmptyFields(current, patch)).not.toContain("chunks")
+  })
+
+  it("warns when written sentence chunks are replaced", () => {
+    const current = { type: "sentence-builder" as const, chunks: ["Der", "Hund"] }
+    const patch = buildTypePatch(current, "choice")
+    expect(patch.chunks).toBeUndefined()
+    expect(getClearedNonEmptyFields(current, patch)).toContain("chunks")
+  })
+
+  it("does not warn for an untouched matching template", () => {
+    const current = {
+      type: "matching" as const,
+      leftItems: [{ label: "", options: ["", ""], correctIndex: 0 }],
+    }
+    const patch = buildTypePatch(current, "choice")
+    expect(patch.leftItems).toBeUndefined()
+    expect(getClearedNonEmptyFields(current, patch)).not.toContain("leftItems")
+  })
+
+  it("does not warn when blank accepted answers are cleared", () => {
+    const current = { type: "type-answer" as const, acceptedAnswers: [""] }
+    const patch = buildTypePatch(current, "choice")
+    expect(patch.acceptedAnswers).toBeUndefined()
+    expect(getClearedNonEmptyFields(current, patch)).not.toContain("acceptedAnswers")
+  })
+
+  it("warns when written answers are replaced by true/false labels", () => {
+    const current = { type: "choice" as const, answers: ["Ja", "Nein"], solutions: [0] }
+    const patch = buildTypePatch(current, "boolean")
+    expect(patch.answers).toEqual(["Wahr", "Falsch"])
+    expect(getClearedNonEmptyFields(current, patch)).toContain("answers")
+  })
+
+  it("uses the active locale for boolean labels", () => {
+    const patch = buildTypePatch({ type: "choice" }, "boolean", {
+      booleanAnswers: ["Vrai", "Faux"],
+    })
+    expect(patch.answers).toEqual(["Vrai", "Faux"])
+  })
+
+  it("does not warn for the default drop-pin zone", () => {
+    const current = {
+      type: "drop-pin" as const,
+      hotspots: [{ x: 0.25, y: 0.25, w: 0.25, h: 0.25 }],
+    }
+    const patch = buildTypePatch(current, "choice")
+    expect(getClearedNonEmptyFields(current, patch)).not.toContain("hotspots")
+  })
+
+  it("warns when a moved hotspot would be removed", () => {
+    const current = {
+      type: "drop-pin" as const,
+      hotspots: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.4 }],
+    }
+    const patch = buildTypePatch(current, "choice")
+    expect(getClearedNonEmptyFields(current, patch)).toContain("hotspots")
   })

@@ -14,7 +14,26 @@ import QuestionEditorMathe from "@razzoozle/web/features/quizz/components/Questi
 import QuestionEditorWortarten from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorWortarten"
 import QuestionEditorVokabel from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorVokabel"
 import { motion, useReducedMotion } from "motion/react"
-import { type ReactNode } from "react"
+import { type ReactNode, useEffect } from "react"
+import { useTranslation } from "react-i18next"
+
+const UNTITLED_SUBJECT = "Untitled Quizz"
+
+/**
+ * A brand-new quiz still carries the English seed from the editor context.
+ * Replace it once, with the active locale, and only while nothing was saved.
+ */
+export function nextDefaultSubject(
+  subject: string,
+  quizzId: string | null,
+  translated: string,
+): string | null {
+  if (quizzId != null) return null
+  if (subject !== UNTITLED_SUBJECT) return null
+  const title = translated.trim()
+  if (!title || title === "defaultTitle" || title === UNTITLED_SUBJECT) return null
+  return title
+}
 
 type QuestionTypeKey = QuestionType | "vokabelliste"
 
@@ -66,7 +85,23 @@ interface QuestionEditorProps {
  * from selection (e.g., hide vokabelliste in catalog context).
  */
 const QuestionEditor = ({ excludeTypes }: QuestionEditorProps) => {
-  const { currentQuestion } = useQuizzEditor()
+  const { currentQuestion, quizzId, subject, setSubject, markSaved, createSnapshot } =
+    useQuizzEditor()
+  const { t } = useTranslation("quizz")
+
+  useEffect(() => {
+    const title = nextDefaultSubject(
+      subject,
+      quizzId,
+      t("defaultTitle", { defaultValue: UNTITLED_SUBJECT }),
+    )
+    if (!title) return
+    setSubject(title)
+    const parsed = JSON.parse(createSnapshot()) as { subject: string }
+    parsed.subject = title
+    markSaved({ snapshot: JSON.stringify(parsed) })
+  }, [subject, quizzId, t, setSubject, createSnapshot, markSaved])
+
   const isSlider = currentQuestion.type === "slider"
   const isTypeAnswer = currentQuestion.type === "type-answer"
   const isSentenceBuilder = currentQuestion.type === "sentence-builder"
@@ -104,52 +139,52 @@ const QuestionEditor = ({ excludeTypes }: QuestionEditorProps) => {
           !isWortarten &&
           !isVokabelliste && (
             <Reveal index={2}>
-              <QuestionEditorAnswers />
+              <QuestionEditorAnswers key={currentQuestion.id} />
             </Reveal>
           )}
         {isTypeAnswer && (
           <Reveal index={2}>
-            <QuestionEditorAcceptedAnswers />
+            <QuestionEditorAcceptedAnswers key={currentQuestion.id} />
           </Reveal>
         )}
         {isSentenceBuilder && (
           <Reveal index={2}>
-            <QuestionEditorSentence />
+            <QuestionEditorSentence key={currentQuestion.id} />
           </Reveal>
         )}
         {isFillBlank && (
           <Reveal index={2}>
-            <QuestionEditorFillBlank />
+            <QuestionEditorFillBlank key={currentQuestion.id} />
           </Reveal>
         )}
         {isDropPin && (
           <Reveal index={2}>
-            <QuestionEditorDropPin />
+            <QuestionEditorDropPin key={currentQuestion.id} />
           </Reveal>
         )}
         {isMatching && (
           <Reveal index={2}>
-            <QuestionEditorMatching />
+            <QuestionEditorMatching key={currentQuestion.id} />
           </Reveal>
         )}
         {isSequencing && (
           <Reveal index={2}>
-            <QuestionEditorSequencing />
+            <QuestionEditorSequencing key={currentQuestion.id} />
           </Reveal>
         )}
         {isMathematik && (
           <Reveal index={2}>
-            <QuestionEditorMathe />
+            <QuestionEditorMathe key={currentQuestion.id} />
           </Reveal>
         )}
         {isWortarten && (
           <Reveal index={2}>
-            <QuestionEditorWortarten />
+            <QuestionEditorWortarten key={currentQuestion.id} />
           </Reveal>
         )}
         {isVokabelliste && (
           <Reveal index={2}>
-            <QuestionEditorVokabel />
+            <QuestionEditorVokabel key={currentQuestion.id} />
           </Reveal>
         )}
       </main>
