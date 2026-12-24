@@ -92,33 +92,6 @@ export const useCatalogManager = () => {
     requestCatalog()
   }, [requestCatalog])
 
-  useEvent(
-    EVENTS.CATALOG.DATA,
-    useCallback(
-      (nextEntries: CatalogEntry[]) => {
-        setEntries(nextEntries)
-
-        // DELETE has no reply of its own: the server confirms with a new list.
-        const deleting = deletingRef.current
-
-        if (deleting.size === 0) {
-          return
-        }
-
-        const present = new Set(nextEntries.map((entry) => entry.id))
-        deletingRef.current = new Set(
-          [...deleting].filter((id) => present.has(id)),
-        )
-
-        if (deletingRef.current.size === 0) {
-          toast.success(t("manager:catalog.deleted"))
-          requestCatalog()
-        }
-      },
-      [requestCatalog, t],
-    ),
-  )
-
   // No reply follows a lost connection: release the locks and say so. An update
   // or deletion can be repeated safely; a new entry is looked up below instead.
   useEffect(() => {
@@ -180,7 +153,7 @@ export const useCatalogManager = () => {
     [requestCatalog, settleSave, socket, t],
   )
 
-  const beginAdd = useCatalogRecheck(
+  const { beginAdd, forgetId } = useCatalogRecheck(
     () => pendingSaveRef.current?.add,
     (entry) => {
       if (entry) {
@@ -194,6 +167,38 @@ export const useCatalogManager = () => {
       requestCatalog()
     },
     confirmSave,
+  )
+
+  useEvent(
+    EVENTS.CATALOG.DATA,
+    useCallback(
+      (nextEntries: CatalogEntry[]) => {
+        setEntries(nextEntries)
+
+        // DELETE has no reply of its own: the server confirms with a new list.
+        const deleting = deletingRef.current
+
+        if (deleting.size === 0) {
+          return
+        }
+
+        const present = new Set(nextEntries.map((entry) => entry.id))
+
+        for (const id of deleting) {
+          if (!present.has(id)) {
+            deleting.delete(id)
+            // A later ADD can reuse the deleted entry's slug.
+            forgetId(id)
+          }
+        }
+
+        if (deleting.size === 0) {
+          toast.success(t("manager:catalog.deleted"))
+          requestCatalog()
+        }
+      },
+      [forgetId, requestCatalog, t],
+    ),
   )
 
   useEvent(

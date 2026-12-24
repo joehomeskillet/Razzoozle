@@ -293,6 +293,33 @@ describe("saving a catalog question", () => {
 
     expect(isOpen()).toBe(true)
   })
+
+  it("recovers a saved entry that reuses a confirmed deleted id", () => {
+    fire(CATALOG.DATA, [entry])
+    perform(() => manager.setPendingDelete({ id: entry.id, question: "Igel?" }))
+    perform(() => manager.handleDelete())
+    expect(emitted(CATALOG.DELETE)).toEqual([{ id: entry.id }])
+    fire(CATALOG.DATA, [])
+    expect(toast.success).toHaveBeenCalledWith("manager:catalog.deleted")
+
+    perform(() => manager.openAddModal())
+    perform(() => modalEditor.updateQuestion(0, entry.question))
+    toggleLabel()
+    save()
+    setConnected(false, () => manager.setSearch("x"))
+    setConnected(true, () => manager.setSearch(""))
+    fire(CATALOG.DATA, [
+      { ...entry, question: emitted(CATALOG.ADD)[0].question },
+    ])
+
+    expect(isOpen()).toBe(false)
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.success).toHaveBeenCalledWith("manager:catalog.saved")
+    expect(emitted(CATALOG.ADD)).toHaveLength(1)
+    expect(emitted(LABEL.ASSIGN)).toEqual([
+      { entityType: "catalog", entityId: entry.id, labelIds: [7] },
+    ])
+  })
 })
 
 describe("focus", () => {

@@ -5,7 +5,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -97,7 +97,7 @@ export const useCatalogRecheck = (
     onResult(saved)
   })
 
-  return (question: Question): SentCatalogSave => {
+  const beginAdd = (question: Question): SentCatalogSave => {
     replyLostRef.current = false
 
     return {
@@ -106,6 +106,12 @@ export const useCatalogRecheck = (
       knownIds: new Set(knownIdsRef.current),
     }
   }
+
+  const forgetId = useCallback((id: string) => {
+    knownIdsRef.current.delete(id)
+  }, [])
+
+  return { beginAdd, forgetId }
 }
 
 /**
@@ -189,7 +195,7 @@ export const useCatalogSave = (onSaved: (_id: string) => void) => {
     }
   })
 
-  const beginAdd = useCatalogRecheck(
+  const { beginAdd } = useCatalogRecheck(
     () => sentRef.current,
     (entry) => (entry ? confirm() : reject("errors:catalog.saveFailed")),
     (id) => {
