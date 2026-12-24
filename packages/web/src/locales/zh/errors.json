@@ -135,6 +135,7 @@
     "title": "出了点问题"
   },
   "theme": {
+    "invalidAppTitle": "应用标题最多可包含 40 个字符。",
     "imageTooLarge": "图片太大（最大 8 MB）",
     "uploadFailed": "图片上传失败",
     "saveFailed": "无法保存设计",
@@ -147,7 +148,7 @@
   },
   "media": {
     "tooLarge": "图片太大。最大 8 MB。",
-    "invalidDataUrl": "不支持此图片格式。",
+    "invalidDataUrl": "不支持此媒体格式。",
     "invalidUrl": "此图片来源无效。",
     "notFound": "未找到媒体。",
     "invalidCategory": "媒体分类无效。"
@@ -246,6 +247,7 @@
   "results": {
     "bulkEmpty": "未选择结果。",
     "bulkTooMany": "一次选择的结果过多（最多 200 个）。",
-    "bulkFailed": "批量删除失败。"
+    "bulkFailed": "批量删除失败。",
+    "notFound": "未找到结果。"
   }
 }

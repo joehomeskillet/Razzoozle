@@ -135,6 +135,7 @@
     "title": "Etwas ist schiefgelaufen"
   },
   "theme": {
+    "invalidAppTitle": "Der App-Titel darf höchstens 40 Zeichen enthalten.",
     "imageTooLarge": "Das Bild ist zu gross (max. 8 MB)",
     "uploadFailed": "Bild konnte nicht hochgeladen werden",
     "saveFailed": "Design konnte nicht gespeichert werden",
@@ -147,7 +148,7 @@
   },
   "media": {
     "tooLarge": "Das Bild ist zu groß. Maximal 8 MB.",
-    "invalidDataUrl": "Dieses Bildformat wird nicht unterstützt.",
+    "invalidDataUrl": "Dieses Medienformat wird nicht unterstützt.",
     "invalidUrl": "Diese Bildquelle ist ungültig.",
     "notFound": "Medium nicht gefunden.",
     "invalidCategory": "Ungültige Medienkategorie."
@@ -246,6 +247,7 @@
   "results": {
     "bulkEmpty": "Keine Ergebnisse ausgewählt.",
     "bulkTooMany": "Zu viele Ergebnisse auf einmal (max. 200).",
-    "bulkFailed": "Bulk-Löschung fehlgeschlagen."
+    "bulkFailed": "Bulk-Löschung fehlgeschlagen.",
+    "notFound": "Ergebnis nicht gefunden."
   }
 }

@@ -216,18 +216,19 @@ mod tests {
         .await
         .unwrap();
 
-        let rows = update_student(
+        let updated = update_student(
             &opt,
             student_id,
             None,
             Some("Newfirst"),
             None,
-            None,
+            BirthdatePatch::Keep,
             Some(owner),
         )
         .await
+        .unwrap()
         .unwrap();
-        assert_eq!(rows, 1);
+        assert_eq!(updated["firstName"], "Newfirst");
 
         let row: (String, Option<String>, Option<String>) = sqlx::query_as(
             "SELECT display_name, first_name, last_name FROM students WHERE id = $1",
@@ -254,8 +255,8 @@ mod tests {
         cleanup(&pool, "test_cc_updstudent").await;
     }
 
-    /// `birthdate = None` means "unchanged" (COALESCE keeps the stored value);
-    /// a non-owner update is a silent Ok(0) with no audit row inserted.
+    /// `BirthdatePatch::Keep` means "unchanged"; a non-owner update is a silent
+    /// Ok(None) with no audit row inserted.
     #[tokio::test]
     #[ignore]
     async fn test_update_student_birthdate_preserved_and_wrong_owner_noop() {
@@ -281,7 +282,7 @@ mod tests {
             Some("Renamed"),
             None,
             None,
-            None,
+            BirthdatePatch::Keep,
             Some(owner),
         )
         .await
@@ -314,12 +315,12 @@ mod tests {
                 Some("Hijacked"),
                 None,
                 None,
-                None,
+                BirthdatePatch::Keep,
                 Some(wrong_owner)
             )
             .await
             .unwrap(),
-            0,
+            None,
             "non-owner update is a silent no-op"
         );
         let after_audit: i64 = sqlx::query_as::<_, (i64,)>(
@@ -724,5 +725,97 @@ mod tests {
         );
 
         cleanup(&pool, "test_cc_pinasym").await;
+    }
+
+    /// Empty last name and BirthdatePatch::Clear remove the stored values.
+    /// get_students must return birthdate (string or null), which the old SELECT omitted.
+    #[tokio::test]
+    #[ignore]
+    async fn r5a_clear_last_name_and_birthdate_and_list_includes_birthdate() {
+        let _lock = lock_db_isolation().await;
+        let (pool, opt, owner) = ready_or_skip!("test_r5a_bday");
+        let class_id = create_class(&opt, "test_r5a_bday_class", owner)
+            .await
+            .unwrap();
+        let bday = chrono::NaiveDate::from_ymd_opt(2014, 3, 2).unwrap();
+        let student_id = create_student(
+            &opt,
+            "test_r5a_bday_s",
+            "Nachname",
+            &[class_id],
+            owner,
+            Some(owner),
+            Some(bday),
+            "1234",
+        )
+        .await
+        .unwrap();
+
+        let listed = get_students(&opt, class_id, Some(owner)).await;
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0]["birthdate"], "2014-03-02");
+
+        let updated = update_student(
+            &opt,
+            student_id,
+            Some("test_r5a_bday_s"),
+            Some("test_r5a_bday_s"),
+            Some(""),
+            BirthdatePatch::Clear,
+            Some(owner),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(updated["lastName"], serde_json::Value::Null);
+        assert_eq!(updated["birthdate"], serde_json::Value::Null);
+
+        let stored: (Option<String>, Option<chrono::NaiveDate>) =
+            sqlx::query_as("SELECT last_name, birthdate FROM students WHERE id = $1")
+                .bind(student_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(stored.0.is_none(), "empty last name clears the column");
+        assert!(stored.1.is_none(), "BirthdatePatch::Clear nulls birthdate");
+
+        let listed = get_students(&opt, class_id, Some(owner)).await;
+        assert!(
+            listed[0].get("birthdate").is_some(),
+            "birthdate key is always present"
+        );
+        assert!(listed[0]["birthdate"].is_null());
+
+        update_student(
+            &opt,
+            student_id,
+            None,
+            None,
+            None,
+            BirthdatePatch::Set(bday),
+            Some(owner),
+        )
+        .await
+        .unwrap();
+        update_student(
+            &opt,
+            student_id,
+            None,
+            None,
+            None,
+            BirthdatePatch::Keep,
+            Some(owner),
+        )
+        .await
+        .unwrap();
+        let kept: (Option<chrono::NaiveDate>,) =
+            sqlx::query_as("SELECT birthdate FROM students WHERE id = $1")
+                .bind(student_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(kept.0, Some(bday), "Keep leaves a date that was just set");
+
+        cleanup(&pool, "test_r5a_bday").await;
     }
 }

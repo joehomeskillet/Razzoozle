@@ -21,28 +21,25 @@ fn register_logout(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::LOGOUT, {
         let ctx = ctx.clone();
 
-        move |_socket: SocketRef, _data: Data<serde_json::Value>| {
+        // The client emits `manager:logout` with no payload. A `Data<T>` extractor
+        // then never calls the handler, so the session row and the socket cache
+        // would stay valid. A bare socket argument runs with or without a payload.
+        move |socket: SocketRef| {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
-                // Auth-gate: require valid session
-                let _user = match ctx.require_user().await {
-                    Some(user) => user,
-                    None => return,
+                // Revoke only the token from this handshake. Other sessions remain valid.
+                let (Some(pool), Some(token)) = (&ctx.db_pool, &ctx.session_token) else {
+                    return;
                 };
-
-                // X2a: revoke ONLY this session's row — other concurrent sessions
-                // for the same user (e.g. a second device) stay valid.
-                if let (Some(ref pool), Some(ref token)) = (&ctx.db_pool, &ctx.session_token) {
-                    let _ = crate::db::users::delete_session(pool, token).await;
+                if crate::db::users::delete_session(pool, token).await.is_err() {
+                    warn!("Failed to revoke manager session during logout");
+                    return;
                 }
 
-                // Also clear the in-connection cache so this socket stops being
-                // treated as authenticated for any further calls before it
-                // disconnects (require_user() would otherwise keep returning
-                // the cached user even after the DB row is gone).
-                let mut cache = ctx.user_cache.write().await;
-                *cache = None;
+                *ctx.user_cache.write().await = None;
+                // Close the namespace so an in-flight auth lookup cannot reuse this socket.
+                socket.disconnect().ok();
             });
         }
     });
