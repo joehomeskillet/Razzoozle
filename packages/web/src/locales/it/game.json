@@ -183,6 +183,7 @@
     "unbalanced": "Squadre sbilanciate"
   },
   "solo": {
+    "anonymousName": "Anonimo",
     "play": "Gioca da solo",
     "yourScore": "Il tuo punteggio",
     "soloLeaderboard": "Classifica",

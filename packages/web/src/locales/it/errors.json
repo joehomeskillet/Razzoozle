@@ -1,4 +1,10 @@
 {
+  "assignment": {
+    "notFound": "Compito non trovato",
+    "closed": "Questo compito è chiuso",
+    "networkLoad": "Impossibile caricare il compito. Controlla la connessione e riprova.",
+    "quizMismatch": "Il link di questo compito rimanda al quiz sbagliato."
+  },
   "auth": {
     "invalidInviteCode": "Codice di invito non valido",
     "usernameTooLong": "Il nome utente non può superare i 20 caratteri",

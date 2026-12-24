@@ -291,6 +291,10 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "Contraste",
+      "fail": "Contraste bajo"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "Sonido de Fertilizante (Batalla Floral)",

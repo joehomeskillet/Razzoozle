@@ -483,6 +483,10 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "Contrast",
+      "fail": "Low contrast"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "Fertilizer Sound (Flower Battle)",

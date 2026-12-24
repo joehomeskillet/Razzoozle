@@ -1,4 +1,10 @@
 {
+  "assignment": {
+    "notFound": "Tarea no encontrada",
+    "closed": "Esta tarea está cerrada",
+    "networkLoad": "No se pudo cargar la tarea. Comprueba tu conexión e inténtalo de nuevo.",
+    "quizMismatch": "El enlace de esta tarea apunta al cuestionario equivocado."
+  },
   "auth": {
     "invalidInviteCode": "Código de invitación inválido",
     "usernameTooLong": "El nombre de usuario no puede superar los 20 caracteres",
