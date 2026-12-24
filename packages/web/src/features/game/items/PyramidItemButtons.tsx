@@ -30,6 +30,7 @@ import {
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { EVENTS } from "@razzoozle/common/constants"
 import clsx from "clsx"
 import toast from "react-hot-toast"
@@ -75,9 +76,9 @@ const ItemButton = ({
   const hasItem = count > 0
   const isDisabled = disabled || !hasItem
   const buttonClass = clsx(
-    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
-    "border-[var(--border-hairline)] bg-surface text-ink",
-    "hover:bg-surface-3",
+    "inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
+    "border-[var(--border-hairline)] bg-[var(--surface)] text-[color:var(--color-field-ink)]",
+    "hover:brightness-95",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
     "disabled:cursor-not-allowed disabled:opacity-50",
   )
@@ -156,12 +157,28 @@ export function PyramidItemButtons({
 
   const phaseDisabled = !phaseOpen
 
-  const handleApply = (itemId: ItemTypeId) => {
-    if (!gameId) return
-    if (phaseDisabled) return
+  /** Spends the item on the question that is on screen right now. */
+  const applyItem = (itemId: ItemTypeId, targetTeamId?: string) => {
+    const question = useQuestionStore.getState().questionStates
+    if (!gameId || !question) return
 
     const playerToken = localStorage.getItem(`player_token:${gameId}`)
     if (!playerToken) return
+
+    const result = consume(gameId, playerId, itemId, targetTeamId ?? null)
+    if (!result.consumeOk) return
+
+    socket.emit(EVENTS.PLAYER.ITEM_APPLY, {
+      gameId,
+      questionIndex: question.current - 1,
+      itemId,
+      playerToken,
+      ...(targetTeamId && { targetTeamId }),
+    })
+  }
+
+  const handleApply = (itemId: ItemTypeId) => {
+    if (phaseDisabled) return
 
     // B4: If this item requires a target, open picker instead of applying
     // immediately. `requiresTarget` is owned by the descriptor (single
@@ -174,32 +191,13 @@ export function PyramidItemButtons({
     }
 
     // Skip or other items without targets: apply immediately
-    const result = consume(gameId, playerId, itemId, null)
-    if (!result.consumeOk) return
-
-    socket.emit(EVENTS.PLAYER.ITEM_APPLY, {
-      gameId,
-      itemId,
-      playerToken,
-    })
+    applyItem(itemId)
   }
 
   const handleTargetSelect = (targetTeamName: string) => {
-    if (!gameId || !pendingItemId) return
+    if (!pendingItemId) return
 
-    const playerToken = localStorage.getItem(`player_token:${gameId}`)
-    if (!playerToken) return
-
-    const result = consume(gameId, playerId, pendingItemId, targetTeamName)
-    if (!result.consumeOk) return
-
-    socket.emit(EVENTS.PLAYER.ITEM_APPLY, {
-      gameId,
-      itemId: pendingItemId,
-      playerToken,
-      targetTeamId: targetTeamName,
-    })
-
+    applyItem(pendingItemId, targetTeamName)
     setShowPicker(false)
     setPendingItemId(null)
   }

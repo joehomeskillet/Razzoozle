@@ -10,6 +10,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { PyramidItemButtons } from "@razzoozle/web/features/game/items/PyramidItemButtons"
 import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
+import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 
 const { emit } = vi.hoisted(() => {
@@ -206,6 +207,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", { getItem: () => "token-1" })
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
 
+  useQuestionStore.setState({ questionStates: { current: 3, total: 5 } })
   usePlayerStore.getState().join("game-a")
   usePlayerStore.getState().hydratePyramidPlayerStatus(
     {
@@ -237,6 +239,7 @@ afterEach(async () => {
     setTimeout(resolve, 0)
   })
   usePlayerStore.getState().reset()
+  useQuestionStore.setState({ questionStates: null })
   useItemRegistryStore.setState({ inventories: new Map() })
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -250,6 +253,17 @@ it("names and describes the open dialog for screen readers", () => {
   const description = doc.getElementById(dialog?.getAttribute("aria-describedby") ?? null)
   expect(label?.textContent).toBe("game:flowerBattle.targetVote.title")
   expect(description?.textContent).toBe("game:pyramid.targetPicker.description")
+})
+
+it("offers the teams as plain actions, without timer or confirm step", () => {
+  const dialog = find("pyramid-item-target-picker")
+  const buttons = dialog?.all().filter((e) => e.nodeName === "BUTTON")
+
+  expect(buttons?.map((e) => e.textContent)).toEqual(["game:teams.red", "common:cancel"])
+  expect(find("flb-target-option-red")?.getAttribute("role")).toBeNull()
+  expect(dialog?.all().map((e) => e.getAttribute("role"))).not.toContain("radiogroup")
+  // Only the heading, the description and the buttons: no countdown digits.
+  expect(dialog?.textContent).not.toMatch(/\d/)
 })
 
 it("closes on cancel without spending the item", () => {
@@ -272,6 +286,7 @@ it("sends the chosen team and closes", () => {
   expect(find("pyramid-item-target-picker")).toBeUndefined()
   expect(emit).toHaveBeenCalledExactlyOnceWith(EVENTS.PLAYER.ITEM_APPLY, {
     gameId: "game-a",
+    questionIndex: 2,
     itemId: "push-down",
     playerToken: "token-1",
     targetTeamId: "red",

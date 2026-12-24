@@ -24,6 +24,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
+import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import type { FlowerTeamView } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 import {
   isItemPhaseOpen,
@@ -564,6 +565,8 @@ const setPlayerStoreState = (next: Partial<PlayerStoreStateMock>) => {
 }
 
 const setupPyramidContext = () => {
+  // The third question is on screen.
+  useQuestionStore.setState({ questionStates: { current: 3, total: 5 } })
   setPlayerStoreState({
     player: { username: "Tester" },
     gameId: "game-1",
@@ -661,6 +664,7 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     expect(consumeMock).toHaveBeenCalledWith("game-1", "p-1", "push-down", "red")
     expect(emitMock).toHaveBeenCalledWith("player:item:apply", {
       gameId: "game-1",
+      questionIndex: 2,
       itemId: "push-down",
       targetTeamId: "red",
       playerToken: "tok-abc",
@@ -741,10 +745,27 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     expect(emitMock).toHaveBeenCalledTimes(1)
     expect(emitMock).toHaveBeenCalledWith("player:item:apply", {
       gameId: "game-1",
+      questionIndex: 2,
       itemId: "skip",
       playerToken: "tok-abc",
     })
     expect(toastSuccessMock).not.toHaveBeenCalled()
+
+    mounted.unmount()
+  })
+
+  it("keeps a 44 px touch target even when the icon fails to load", () => {
+    setupPyramidContext()
+    const mounted = mountButtons({ phase: "SELECT_ANSWER" })
+
+    for (const id of ["skip", "push-down"]) {
+      const button = mounted.findTestId(`pyramid-item-btn-${id}`) as unknown as {
+        class: string
+      }
+      expect(button.class.split(" ")).toEqual(
+        expect.arrayContaining(["min-h-11", "min-w-11"]),
+      )
+    }
 
     mounted.unmount()
   })

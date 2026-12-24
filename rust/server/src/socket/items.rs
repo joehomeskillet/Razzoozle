@@ -3,7 +3,7 @@
 //! Wire contract (R23 — additive):
 //!   - C2S Event: `razzoozle_protocol::constants::player::ITEM_APPLY`
 //!     Payload: `razzoozle_protocol::player::PlayerItemApply`
-//!     { game_id, item_id, target_team_id?, player_token }
+//!     { game_id, question_index, item_id, target_team_id?, player_token }
 //!   - S2C Event: `razzoozle_protocol::constants::player::ITEM_RESULT` (NEW)
 //!     Payload: `razzoozle_protocol::player::PlayerItemResult`
 //!     { accepted, item_id, target_team_id? }
@@ -23,6 +23,7 @@ use socketioxide::extract::{Data, SocketRef};
 enum ItemApplyError {
     InvalidMode,
     InvalidPhase,
+    StaleQuestion,
     InvalidPlayer,
     InvalidToken,
     IneligiblePlayer,
@@ -49,6 +50,10 @@ fn apply_item_to_game(
     }
     if game.engine.phase != GamePhase::SelectAnswer {
         return Err(ItemApplyError::InvalidPhase);
+    }
+    // Tapped for an earlier question and delivered late: must not hit this one.
+    if payload.question_index as usize != game.engine.current_question_index {
+        return Err(ItemApplyError::StaleQuestion);
     }
 
     let player = game

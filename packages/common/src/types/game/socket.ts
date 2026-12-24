@@ -446,10 +446,12 @@ export type ItemTypeId = "skip" | "push-down"
  * `rust/protocol/bindings/PlayerItemApply.ts` (ts-rs generated). SEC-01:
  * `playerToken` required (same gate as FlowerBattle / PyramidConfidence).
  * `targetTeamId` is optional and only meaningful for `push-down` (skip
- * ignores it).
+ * ignores it). `questionIndex` is the zero-based question on screen when the
+ * item was tapped; the server refuses it once another question is open.
  */
 export interface PlayerItemApply {
   gameId: string
+  questionIndex: number
   itemId: ItemTypeId
   targetTeamId?: string
   playerToken: string

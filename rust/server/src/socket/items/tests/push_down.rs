@@ -53,6 +53,7 @@ async fn wire_push_down_changes_production_projection_by_exactly_one_step() {
             constants::player::ITEM_APPLY,
             serde_json::json!({
                 "gameId": game_id,
+                "questionIndex": 0,
                 "itemId": "push-down",
                 "targetTeamId": "blue",
                 "playerToken": token,
@@ -141,6 +142,7 @@ async fn wire_push_down_result_is_followed_by_current_targets_and_counts() {
                 constants::player::ITEM_APPLY,
                 serde_json::json!({
                     "gameId": game_id,
+                    "questionIndex": 0,
                     "itemId": "push-down",
                     "targetTeamId": "blue",
                     "playerToken": token,
