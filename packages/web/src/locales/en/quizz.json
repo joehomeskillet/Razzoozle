@@ -38,10 +38,13 @@
       "rawLabel": "Your input",
       "editPromptPlaceholder": "Describe the change to the image",
       "editButton": "Edit image with text",
-      "editing": "Editing"
+      "editing": "Editing",
+      "chooseTypeHint": "Choose image, video or audio to attach the media.",
+      "targetGone": "The question for this image no longer exists. The image was not applied."
     },
     "mediaUrlPlaceholder": "Enter URL...",
-    "placeholder": "Start typing your question..."
+    "placeholder": "Start typing your question...",
+    "duplicateQuestion": "Duplicate question"
   },
   "quizzSaved": "Quiz saved successfully",
   "quizzUpdated": "Quiz updated successfully",
@@ -246,5 +249,6 @@
       "tolerance": "Tolerance",
       "decimals": "Decimal Places"
     }
-  }
+  },
+  "selectSlideLabel": "Select slide {{index}}"
 }

@@ -529,7 +529,9 @@
     "bulkSelected": "{{count}} selezionati",
     "bulkDelete": "Elimina",
     "bulkDeleteTitle": "Elimina domande",
-    "bulkDeleteConfirm": "{{count}} domande selezionate verranno rimosse definitivamente dal catalogo."
+    "bulkDeleteConfirm": "{{count}} domande selezionate verranno rimosse definitivamente dal catalogo.",
+    "savedCount": "{{count}} domande salvate nel catalogo",
+    "discardDescription": "Le tue modifiche a questa domanda andranno perse."
   },
   "ai": {
     "title": "Impostazioni IA",
@@ -595,7 +597,8 @@
         "noQuestion": "(Nessuna domanda)",
         "emptyAnswer": "(vuoto)",
         "apply": "Applica",
-        "discard": "Scarta"
+        "discard": "Scarta",
+        "typeChanged": "Il tipo di domanda è cambiato. Scarta la proposta e generala di nuovo."
       },
       "distractorsCountValue": "Risposte: {{count}}"
     },

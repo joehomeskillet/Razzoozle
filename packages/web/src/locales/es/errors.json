@@ -160,7 +160,8 @@
     "missingManifest": "Falta el archivo skeleton.json en el paquete del esqueleto"
   },
   "themeTemplate": {
-    "notFound": "Plantilla de diseño no encontrada"
+    "notFound": "Plantilla de diseño no encontrada",
+    "deleteFailed": "No se pudo eliminar la plantilla de diseño"
   },
   "submission": {
     "rateLimited": "Has enviado demasiadas preguntas. Espera un momento.",
@@ -218,7 +219,8 @@
     "rateLimited": "Demasiadas solicitudes a la IA. Espera un momento.",
     "testFailed": "No se pudo conectar con el proveedor de IA.",
     "saveFailed": "No se pudieron guardar los ajustes de IA.",
-    "unsupported": "El proveedor seleccionado no admite esta función."
+    "unsupported": "El proveedor seleccionado no admite esta función.",
+    "unsupportedType": "La IA no puede generar preguntas de este tipo."
   },
   "back": "Volver al inicio",
   "detail": {

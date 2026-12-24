@@ -165,7 +165,8 @@
     "missingManifest": "Im Skeleton-Paket fehlt die skeleton.json"
   },
   "themeTemplate": {
-    "notFound": "Design-Vorlage nicht gefunden"
+    "notFound": "Design-Vorlage nicht gefunden",
+    "deleteFailed": "Design-Vorlage konnte nicht gelöscht werden"
   },
   "submission": {
     "rateLimited": "Du hast zu viele Fragen eingereicht. Bitte warte einen Moment.",
@@ -218,7 +219,8 @@
     "rateLimited": "Zu viele KI-Anfragen. Bitte kurz warten.",
     "testFailed": "Verbindung zum KI-Anbieter fehlgeschlagen.",
     "saveFailed": "KI-Einstellungen konnten nicht gespeichert werden.",
-    "unsupported": "Diese Funktion wird vom gewählten Anbieter nicht unterstützt."
+    "unsupported": "Diese Funktion wird vom gewählten Anbieter nicht unterstützt.",
+    "unsupportedType": "Für diesen Fragetyp kann die KI keine Fragen erzeugen."
   },
   "back": "Zurück zur Startseite",
   "detail": {

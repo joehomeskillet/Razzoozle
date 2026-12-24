@@ -347,7 +347,9 @@
     "bulkSelected": "已选择 {{count}} 项",
     "bulkDelete": "删除",
     "bulkDeleteTitle": "删除题目",
-    "bulkDeleteConfirm": "已选择的 {{count}} 道题目将从题库中永久移除。"
+    "bulkDeleteConfirm": "已选择的 {{count}} 道题目将从题库中永久移除。",
+    "savedCount": "已将 {{count}} 道题目保存到题库",
+    "discardDescription": "你对这道题目的更改将会丢失。"
   },
   "ai": {
     "title": "AI 设置",
@@ -413,7 +415,8 @@
         "noQuestion": "（无题目）",
         "emptyAnswer": "（空）",
         "apply": "应用",
-        "discard": "放弃"
+        "discard": "放弃",
+        "typeChanged": "题型已更改。请放弃该建议并重新生成。"
       },
       "distractorsCountValue": "答案：{{count}}"
     },

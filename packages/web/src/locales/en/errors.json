@@ -165,7 +165,8 @@
     "missingManifest": "The skeleton package is missing skeleton.json"
   },
   "themeTemplate": {
-    "notFound": "Theme template not found"
+    "notFound": "Theme template not found",
+    "deleteFailed": "The design template could not be deleted"
   },
   "submission": {
     "rateLimited": "You've submitted too many questions. Please wait a moment.",
@@ -218,7 +219,8 @@
     "rateLimited": "Too many AI requests. Please wait a moment.",
     "testFailed": "Could not connect to the AI provider.",
     "saveFailed": "Could not save the AI settings.",
-    "unsupported": "This capability is not supported by the selected provider."
+    "unsupported": "This capability is not supported by the selected provider.",
+    "unsupportedType": "The AI cannot generate questions of this type."
   },
   "back": "Go back home",
   "detail": {

@@ -38,10 +38,13 @@
       "rawLabel": "Tu entrada",
       "editPromptPlaceholder": "Describe el cambio en la imagen",
       "editButton": "Editar imagen con texto",
-      "editing": "Editando"
+      "editing": "Editando",
+      "chooseTypeHint": "Elige imagen, vídeo o audio para adjuntar el medio.",
+      "targetGone": "La pregunta de esta imagen ya no existe. La imagen no se ha aplicado."
     },
     "mediaUrlPlaceholder": "Introduce la URL...",
-    "placeholder": "Empieza a escribir tu pregunta..."
+    "placeholder": "Empieza a escribir tu pregunta...",
+    "duplicateQuestion": "Duplicar pregunta"
   },
   "quizzSaved": "Cuestionario guardado con éxito",
   "quizzUpdated": "Cuestionario actualizado con éxito",
@@ -246,5 +249,6 @@
       "tolerance": "Tolerancia",
       "decimals": "Lugares Decimales"
     }
-  }
+  },
+  "selectSlideLabel": "Seleccionar diapositiva {{index}}"
 }

@@ -165,7 +165,8 @@
     "missingManifest": "骨架包中缺少 skeleton.json"
   },
   "themeTemplate": {
-    "notFound": "未找到主题模板"
+    "notFound": "未找到主题模板",
+    "deleteFailed": "无法删除设计模板"
   },
   "submission": {
     "rateLimited": "你提交的题目太多了。请稍候片刻。",
@@ -218,7 +219,8 @@
     "rateLimited": "AI 请求过多。请稍候片刻。",
     "testFailed": "无法连接到 AI 提供商。",
     "saveFailed": "无法保存 AI 设置。",
-    "unsupported": "所选提供商不支持此功能。"
+    "unsupported": "所选提供商不支持此功能。",
+    "unsupportedType": "AI 无法生成此题型的题目。"
   },
   "back": "返回首页",
   "detail": {
