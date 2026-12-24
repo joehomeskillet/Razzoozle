@@ -79,37 +79,11 @@ pub(super) fn infer_type_and_validate_mime(
     mime: &str,
     category: Option<&str>,
 ) -> Result<(String, String), String> {
-    let inferred_type = if mime.starts_with("video/") {
-        "video"
-    } else if mime.starts_with("audio/") {
-        "audio"
-    } else {
-        "image"
+    let inferred_type = match mime {
+        "image/png" | "image/jpeg" | "image/webp" => "image",
+        "audio/mpeg" | "audio/mp3" | "audio/wav" | "audio/ogg" => "audio",
+        _ => return Err("errors:media.invalidDataUrl".to_string()),
     };
-
-    // Validate MIME type
-    if inferred_type == "image" {
-        if !mime.starts_with("image/png")
-            && !mime.starts_with("image/jpeg")
-            && !mime.starts_with("image/webp")
-        {
-            return Err("errors:media.invalidDataUrl".to_string());
-        }
-    } else if inferred_type == "audio" {
-        if !mime.starts_with("audio/mpeg")
-            && !mime.starts_with("audio/mp3")
-            && !mime.starts_with("audio/wav")
-            && !mime.starts_with("audio/ogg")
-        {
-            return Err("errors:media.invalidDataUrl".to_string());
-        }
-    } else if inferred_type == "video"
-        && !mime.starts_with("video/mp4")
-        && !mime.starts_with("video/webm")
-        && !mime.starts_with("video/ogg")
-    {
-        return Err("errors:media.invalidDataUrl".to_string());
-    }
 
     // Resolve category: Node semantics (audio→"audio", else→"questions")
     let resolved_category = if let Some(cat) = category {
@@ -131,9 +105,21 @@ pub(super) fn extension_for_mime(mime: &str) -> &'static str {
         "audio/mpeg" | "audio/mp3" => ".mp3",
         "audio/wav" => ".wav",
         "audio/ogg" => ".ogg",
-        "video/mp4" => ".mp4",
-        "video/webm" => ".webm",
-        "video/ogg" => ".ogv",
         _ => ".bin",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{extension_for_mime, infer_type_and_validate_mime};
+
+    #[test]
+    fn r5a_video_mime_is_rejected() {
+        let err = infer_type_and_validate_mime("video/mp4", None).unwrap_err();
+        assert_eq!(err, "errors:media.invalidDataUrl");
+        assert_eq!(extension_for_mime("video/mp4"), ".bin");
+        let (kind, category) = infer_type_and_validate_mime("audio/mpeg", None).unwrap();
+        assert_eq!(kind, "audio");
+        assert_eq!(category, "audio");
     }
 }
