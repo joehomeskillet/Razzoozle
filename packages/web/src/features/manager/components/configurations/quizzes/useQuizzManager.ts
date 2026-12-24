@@ -7,11 +7,25 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useNavigate } from "@tanstack/react-router"
-import { type ChangeEvent, useMemo, useRef, useState } from "react"
+import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 import { downloadQuizzJson } from "./downloadQuizzJson"
+import {
+  prepareCsvImport,
+  subjectFromImportFilename,
+  type CsvImportPreview,
+} from "./importQuizzFile"
+import {
+  ackDeleteError,
+  ackDeleteSuccess,
+  ackDeleteTimeout,
+  ackDuplicate,
+  beginDeletes,
+  QUIZZ_ACK_TIMEOUT_MS,
+  type DeleteLedger,
+} from "./quizzAck"
 import type { SortKey } from "./types"
 
 export const useQuizzManager = () => {
@@ -40,6 +54,13 @@ export const useQuizzManager = () => {
   } | null>(null)
   // Bulk delete dialog state; selection now managed by useEntitySelection in ConfigManageQuizz
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
+  const [importPreview, setImportPreview] = useState<CsvImportPreview | null>(
+    null,
+  )
+  const deleteLedgerRef = useRef<DeleteLedger | null>(null)
+  const duplicateSourceRef = useRef<string | null>(null)
+  const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const duplicateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Live search + sort applied to both the active and archived sections.
   const { activeQuizz, archivedQuizz, hasMatches } = useMemo(() => {
@@ -76,8 +97,115 @@ export const useQuizzManager = () => {
     }
   }, [quizz, search, sortKey])
 
+  const clearTimer = (timerRef: { current: ReturnType<typeof setTimeout> | null }) => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }
+
+  const showDeleteSummary = (ledger: DeleteLedger) => {
+    if (ledger.failed === 0) {
+      toast.success(t("manager:quizz.deleted"))
+      return
+    }
+
+    if (ledger.ok === 0 && ledger.failed === 1 && ledger.lastError) {
+      toast.error(t(ledger.lastError))
+      return
+    }
+
+    if (ledger.ok === 0) {
+      toast.error(t("manager:quizz.deleteFailed"))
+      return
+    }
+
+    toast.error(
+      t("manager:quizz.bulkPartial", { ok: ledger.ok, failed: ledger.failed }),
+    )
+  }
+
+  const armDeleteTimer = () => {
+    clearTimer(deleteTimerRef)
+    deleteTimerRef.current = setTimeout(() => {
+      const ledger = deleteLedgerRef.current
+      if (!ledger) return
+      const settled = ackDeleteTimeout(ledger)
+      deleteLedgerRef.current = null
+      showDeleteSummary(settled)
+    }, QUIZZ_ACK_TIMEOUT_MS)
+  }
+
+  const armDuplicateTimer = () => {
+    clearTimer(duplicateTimerRef)
+    duplicateTimerRef.current = setTimeout(() => {
+      if (ackDuplicate(duplicateSourceRef.current, { type: "timeout" }) !== "fail") {
+        return
+      }
+      duplicateSourceRef.current = null
+      toast.error(t("manager:quizz.duplicateFailed"))
+    }, QUIZZ_ACK_TIMEOUT_MS)
+  }
+
+  useEffect(() => {
+    return () => {
+      clearTimer(deleteTimerRef)
+      clearTimer(duplicateTimerRef)
+    }
+  }, [])
+
   useEvent(EVENTS.QUIZZ.ERROR, (message) => {
+    if (ackDuplicate(duplicateSourceRef.current, { type: "error" }) === "fail") {
+      duplicateSourceRef.current = null
+      clearTimer(duplicateTimerRef)
+      toast.error(t(message))
+      return
+    }
+
+    const ledger = deleteLedgerRef.current
+    if (ledger && ledger.pending.length > 0) {
+      const next = ackDeleteError(ledger, message)
+      deleteLedgerRef.current = next.done ? null : next.ledger
+      if (next.done) {
+        clearTimer(deleteTimerRef)
+        showDeleteSummary(next.ledger)
+      } else {
+        armDeleteTimer()
+      }
+      return
+    }
+
     toast.error(t(message))
+  })
+
+  useEvent(EVENTS.QUIZZ.DELETE_SUCCESS, (data: { id: string }) => {
+    const ledger = deleteLedgerRef.current
+    if (!ledger) return
+
+    const next = ackDeleteSuccess(ledger, data.id)
+    deleteLedgerRef.current = next.done ? null : next.ledger
+    if (!next.done) {
+      armDeleteTimer()
+      return
+    }
+
+    clearTimer(deleteTimerRef)
+    showDeleteSummary(next.ledger)
+  })
+
+  useEvent(EVENTS.QUIZZ.DUPLICATE_SUCCESS, (data: { id: string; sourceId: string }) => {
+    if (
+      ackDuplicate(duplicateSourceRef.current, {
+        type: "success",
+        sourceId: data.sourceId,
+      }) !== "ok"
+    ) {
+      return
+    }
+
+    duplicateSourceRef.current = null
+    clearTimer(duplicateTimerRef)
+    toast.success(t("manager:quizz.duplicated"))
   })
 
   // Export: when the QUIZZ.DATA response for the quiz we requested arrives,
@@ -99,11 +227,13 @@ export const useQuizzManager = () => {
   }
 
   const handleBulkDelete = (ids: string[]) => {
+    if (ids.length === 0) return
+
+    deleteLedgerRef.current = beginDeletes(ids)
     ids.forEach((id) => {
       socket.emit(EVENTS.QUIZZ.DELETE, id)
     })
-    // ponytail: optimistic; failures surface via QUIZZ.ERROR
-    toast.success(t("manager:quizz.deleted"))
+    armDeleteTimer()
     setBulkDeleteOpen(false)
   }
 
@@ -112,9 +242,9 @@ export const useQuizzManager = () => {
       return
     }
 
+    deleteLedgerRef.current = beginDeletes([pendingDelete.id])
     socket.emit(EVENTS.QUIZZ.DELETE, pendingDelete.id)
-    // ponytail: optimistic; failures surface via QUIZZ.ERROR
-    toast.success(t("manager:quizz.deleted"))
+    armDeleteTimer()
     setPendingDelete(null)
   }
 
@@ -123,9 +253,9 @@ export const useQuizzManager = () => {
       return
     }
 
+    duplicateSourceRef.current = pendingDuplicate.id
     socket.emit(EVENTS.QUIZZ.DUPLICATE, pendingDuplicate.id)
-    // ponytail: optimistic; failures surface via QUIZZ.ERROR
-    toast.success(t("manager:quizz.duplicated"))
+    armDuplicateTimer()
     setPendingDuplicate(null)
   }
 
@@ -150,11 +280,30 @@ export const useQuizzManager = () => {
 
     const reader = new FileReader()
 
+    const isCsv = /\.csv$/i.test(file.name) || file.type === "text/csv"
+
     reader.onload = (event) => {
+      const text = String(event.target?.result ?? "")
+
+      if (isCsv) {
+        const subject =
+          subjectFromImportFilename(file.name) ||
+          t("manager:quizz.defaultSubject")
+        const preview = prepareCsvImport(subject, text)
+
+        if (preview.errors.length > 0 || !preview.quizz) {
+          setImportPreview(preview)
+          return
+        }
+
+        socket.emit(EVENTS.QUIZZ.SAVE, preview.quizz)
+        return
+      }
+
       let data: unknown = null
 
       try {
-        data = JSON.parse(event.target?.result as string)
+        data = JSON.parse(text)
       } catch {
         toast.error(t("manager:quizz.invalidJson"))
 
@@ -185,6 +334,17 @@ export const useQuizzManager = () => {
     e.target.value = ""
   }
 
+  const confirmImport = () => {
+    if (importPreview?.quizz) {
+      socket.emit(EVENTS.QUIZZ.SAVE, importPreview.quizz)
+    }
+    setImportPreview(null)
+  }
+
+  const dismissImportPreview = () => {
+    setImportPreview(null)
+  }
+
   return {
     quizz,
     navigate,
@@ -210,5 +370,8 @@ export const useQuizzManager = () => {
     handleDuplicate,
     handleArchived,
     handleImport,
+    importPreview,
+    confirmImport,
+    dismissImportPreview,
   }
 }

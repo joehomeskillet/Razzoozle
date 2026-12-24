@@ -22,10 +22,11 @@ import {
 } from "@razzoozle/web/features/manager/components/console/listMotion"
 import ResultModal from "@razzoozle/web/features/manager/components/ResultModal"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
+import { chunkResultIds } from "./resultsBulk"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { BarChart3, SearchX, Share2, Trash2 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -41,6 +42,8 @@ const formatDate = (iso: string) => {
     minute: "2-digit",
   })}`
 }
+
+const BULK_ACK_MS = 8000
 
 const localDateKey = (iso: string) => {
   const d = new Date(iso)
@@ -63,6 +66,10 @@ const ConfigResults = () => {
   const [bulkConfirm, setBulkConfirm] = useState(false)
   const [bulkProcessing, setBulkProcessing] = useState(false)
   const [typeConfirmValue, setTypeConfirmValue] = useState("")
+  const bulkLeftRef = useRef(0)
+  const bulkOpRef = useRef(0)
+  const bulkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const bulkTallyRef = useRef({ ok: 0, failed: 0 })
   const { t } = useTranslation()
   const reducedMotion = useReducedMotion()
 
@@ -90,13 +97,75 @@ const ConfigResults = () => {
 
   // Socket listener for bulk delete completion. Decoupled from selection via
   // useCallback (only t in deps) to avoid re-registration on every filter change.
+  const stopBulk = useCallback(() => {
+    if (bulkTimerRef.current !== null) {
+      clearTimeout(bulkTimerRef.current)
+      bulkTimerRef.current = null
+    }
+    bulkLeftRef.current = 0
+    setBulkProcessing(false)
+    setBulkConfirm(false)
+    setTypeConfirmValue("")
+  }, [])
+
+  const failBulk = useCallback(
+    (message: string) => {
+      if (bulkLeftRef.current <= 0) return
+      bulkOpRef.current += 1
+      stopBulk()
+      toast.error(t(message))
+    },
+    [stopBulk, t],
+  )
+
+  const armBulkTimer = useCallback(
+    (op: number) => {
+      if (bulkTimerRef.current !== null) {
+        clearTimeout(bulkTimerRef.current)
+      }
+      bulkTimerRef.current = setTimeout(() => {
+        if (bulkOpRef.current !== op || bulkLeftRef.current <= 0) return
+        failBulk("errors:results.bulkFailed")
+      }, BULK_ACK_MS)
+    },
+    [failBulk],
+  )
+
+  useEffect(() => {
+    return () => {
+      if (bulkTimerRef.current !== null) {
+        clearTimeout(bulkTimerRef.current)
+      }
+    }
+  }, [])
+
+  useEvent(
+    EVENTS.MANAGER.ERROR_MESSAGE,
+    useCallback(
+      (message: string) => {
+        failBulk(message)
+      },
+      [failBulk],
+    ),
+  )
+
   useEvent(
     EVENTS.RESULTS.BULK_DELETED,
     useCallback(
       (data: { succeeded: string[]; failed: Array<{ id: string; reason: string }> }) => {
-        const succeeded = data.succeeded.length
-        const failed = data.failed.length
+        if (bulkLeftRef.current <= 0) return
 
+        bulkTallyRef.current.ok += data.succeeded.length
+        bulkTallyRef.current.failed += data.failed.length
+        bulkLeftRef.current -= 1
+
+        if (bulkLeftRef.current > 0) {
+          armBulkTimer(bulkOpRef.current)
+          return
+        }
+
+        const succeeded = bulkTallyRef.current.ok
+        const failed = bulkTallyRef.current.failed
         let message = ""
         if (succeeded > 0) {
           message += t("manager:bulk.resultSucceeded", { count: succeeded })
@@ -105,13 +174,11 @@ const ConfigResults = () => {
           message += (message ? ", " : "") + t("manager:bulk.resultFailed", { count: failed })
         }
 
-        toast.success(message || t("manager:bulk.resultCompleted"))
+        stopBulk()
         selection.clear()
-        setBulkConfirm(false)
-        setTypeConfirmValue("")
-        setBulkProcessing(false)
+        toast.success(message || t("manager:bulk.resultCompleted"))
       },
-      [t, selection],
+      [armBulkTimer, selection, stopBulk, t],
     ),
   )
 
@@ -132,10 +199,17 @@ const ConfigResults = () => {
   const handleBulkDelete = () => {
     if (selection.selected.size === 0 || bulkProcessing) return
 
+    const chunks = chunkResultIds(Array.from(selection.selected))
+    if (chunks.length === 0) return
+
+    bulkTallyRef.current = { ok: 0, failed: 0 }
+    bulkLeftRef.current = chunks.length
+    bulkOpRef.current += 1
     setBulkProcessing(true)
-    socket.emit(EVENTS.RESULTS.BULK_DELETE, {
-      ids: Array.from(selection.selected),
-    })
+    for (const ids of chunks) {
+      socket.emit(EVENTS.RESULTS.BULK_DELETE, { ids })
+    }
+    armBulkTimer(bulkOpRef.current)
   }
 
   const handleShare = (id: string) => async () => {

@@ -211,9 +211,8 @@ describe("ConfigMedia — Footer Migration (WP-B)", () => {
   it("includes hidden file input for upload picker", () => {
     const html = renderToStaticMarkup(<ConfigMedia />)
     // Verify hidden input is present with correct attributes.
-    expect(html).toMatch(
-      /<input[^>]*type="file"[^>]*accept="image\/\*,audio\/\*,video\/\*"/,
-    )
+    expect(html).toContain(`accept="${MANAGER_MEDIA_ACCEPT}"`)
+    expect(html).not.toContain("video/*")
     expect(html).toMatch(/multiple/)
     expect(html).toMatch(/class="hidden"/)
   })

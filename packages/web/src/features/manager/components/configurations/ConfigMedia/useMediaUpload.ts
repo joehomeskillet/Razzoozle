@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import { isAcceptedManagerMedia } from "./acceptedMedia"
 import type { MediaCategory } from "@razzoozle/common/constants"
 import {
   useEvent,
@@ -97,6 +98,12 @@ export const useMediaUpload = (requestMedia: () => void) => {
   const enqueueFiles = useCallback(
     (files: File[]) => {
       const accepted = files.filter((file) => {
+        if (file.type && !isAcceptedManagerMedia(file.type)) {
+          toast.error(t("errors:media.invalidDataUrl"))
+
+          return false
+        }
+
         if (file.size > MAX_UPLOAD_BYTES) {
           toast.error(t("manager:media.tooLarge"))
 

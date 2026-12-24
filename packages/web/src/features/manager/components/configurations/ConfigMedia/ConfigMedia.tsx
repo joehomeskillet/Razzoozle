@@ -31,6 +31,7 @@ import { motion, useReducedMotion } from "motion/react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { MANAGER_MEDIA_ACCEPT } from "./acceptedMedia"
 import MediaCard from "./MediaCard"
 import { useMediaDragDrop } from "./useMediaDragDrop"
 import { useMediaSelection } from "./useMediaSelection"
@@ -340,7 +341,7 @@ const ConfigMedia = () => {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*,audio/*,video/*"
+        accept={MANAGER_MEDIA_ACCEPT}
         multiple
         className="hidden"
         onChange={handleUpload}
