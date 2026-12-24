@@ -24,6 +24,7 @@ import type {
 import type {
   ExperienceTransition,
   FlowerBattleSeasonState,
+  PyramidItemCounts,
 } from "@razzoozle/common/types/game/experience"
 import type { Status, StatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DeepSeaPlayerStatus } from "../../../../../rust/protocol/bindings/DeepSeaPlayerStatus"
@@ -402,6 +403,7 @@ export interface PyramidPlayerStatus {
   delta: number
   answeredCount: number
   memberCount: number
+  itemCounts: PyramidItemCounts
 }
 
 /** Legacy server payload from earlier FlowerBattle completions. */
