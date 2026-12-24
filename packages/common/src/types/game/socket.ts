@@ -523,7 +523,7 @@ export interface ServerToClientEvents {
     currentQuestion: GameUpdateQuestion
   }) => void
   [EVENTS.MANAGER.CONFIG]: (_config: ManagerConfig) => void
-  [EVENTS.QUIZZ.DATA]: (_quizz: QuizzWithId) => void
+  [EVENTS.QUIZZ.DATA]: (_quizz: QuizzWithId & { updatedAt: string }) => void
   [EVENTS.MANAGER.GAME_CREATED]: (_data: {
     gameId: string
     inviteCode: string
@@ -609,8 +609,10 @@ export interface ServerToClientEvents {
   [EVENTS.MANAGER.PROMPT_ENHANCED]: (_data: { prompt: string }) => void
 
   // Quizz events
-  [EVENTS.QUIZZ.SAVE_SUCCESS]: (_data: { id: string }) => void
-  [EVENTS.QUIZZ.UPDATE_SUCCESS]: (_data: { id: string }) => void
+  [EVENTS.QUIZZ.SAVE_SUCCESS]: (_data: { id: string; updatedAt: string }) => void
+  [EVENTS.QUIZZ.UPDATE_SUCCESS]: (_data: { id: string; updatedAt: string }) => void
+  [EVENTS.QUIZZ.DELETE_SUCCESS]: (_data: { id: string }) => void
+  [EVENTS.QUIZZ.DUPLICATE_SUCCESS]: (_data: { id: string; sourceId: string }) => void
   [EVENTS.QUIZZ.ERROR]: (_message: string) => void
 
   // Catalog (question bank) — server → client
@@ -839,7 +841,7 @@ export interface ClientToServerEvents {
   // Quizz actions
   [EVENTS.QUIZZ.GET]: (_id: string) => void
   [EVENTS.QUIZZ.SAVE]: (_quizz: unknown) => void
-  [EVENTS.QUIZZ.UPDATE]: (_data: QuizzWithId) => void
+  [EVENTS.QUIZZ.UPDATE]: (_data: QuizzWithId & { expectedUpdatedAt?: string }) => void
   [EVENTS.QUIZZ.DELETE]: (_id: string) => void
   [EVENTS.QUIZZ.DUPLICATE]: (_id: string) => void
   [EVENTS.QUIZZ.SET_ARCHIVED]: (_payload: {
