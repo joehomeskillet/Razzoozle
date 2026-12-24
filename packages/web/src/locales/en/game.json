@@ -273,6 +273,7 @@
     "podiumCue": "And now: the podium",
     "advance": "Next",
     "awardsTitle": "Awards",
+    "awardProgress": "Award {{current}} of {{total}}",
     "resume": "Resume",
     "pause": "Pause"
   },
