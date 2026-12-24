@@ -1,12 +1,11 @@
 import * as AlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import Loader from "@razzoozle/web/components/Loader"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
-import {
-  socketClient,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useBackConfirmation } from "@razzoozle/web/features/game/hooks/useBackConfirmation"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ExperienceStartWarning from "@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning"
@@ -16,7 +15,7 @@ import {
   isKeyOf,
 } from "@razzoozle/web/features/game/utils/constants"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -93,10 +92,20 @@ const ManagerGamePage = () => {
   const { setQuestionStates } = useQuestionStore()
   const { t } = useTranslation()
   const [confirmExit, setConfirmExit] = useState(false)
+  // Set once the host ends the game, so the server's GAME.RESET echo of our own
+  // MANAGER.LEAVE is not reported as an error while the route is still leaving.
+  const hasLeftRef = useRef(false)
 
   const { status, CurrentComponent, experienceTransition } =
     useManagerGameSession(gameIdParam, {
+    // Returning to a running game (browser Forward, "take over") never re-fires
+    // `connect`, so ask for the current state on mount.
+    reconnectIfConnected: true,
     onReset: (message) => {
+      if (hasLeftRef.current) {
+        return
+      }
+
       navigate({ to: "/manager/config" })
       reset()
       setQuestionStates(null)
@@ -104,15 +113,39 @@ const ManagerGamePage = () => {
     },
   })
 
+  const backConfirmation = useBackConfirmation(Boolean(status))
+
+  // The only place that tells the server the host is gone for good. Merely
+  // leaving the route must not park or end the running game.
+  const performExit = () => {
+    hasLeftRef.current = true
+    socket.emit(EVENTS.MANAGER.LEAVE, { gameId: gameIdParam })
+
+    if (backConfirmation.status === "blocked") {
+      backConfirmation.proceed()
+    } else {
+      navigate({ to: "/manager/config" })
+    }
+
+    reset()
+    setQuestionStates(null)
+  }
+
+  const handleExitDialogChange = (open: boolean) => {
+    setConfirmExit(open)
+
+    if (!open && backConfirmation.status === "blocked") {
+      backConfirmation.reset()
+    }
+  }
+
   const handleSkip = () => {
     if (!status) {
       return
     }
 
     if (status.name === STATUS.FINISHED) {
-      navigate({ to: "/manager/config" })
-      reset()
-      setQuestionStates(null)
+      performExit()
 
       return
     }
@@ -136,17 +169,18 @@ const ManagerGamePage = () => {
     socket.emit(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId })
   }
 
-  // Performs the actual leave once the host confirms. The route's `onLeave`
-  // hook still emits MANAGER.LEAVE on the navigation triggered here (and on any
-  // other navigation away), so this just clears local state + routes back.
-  const performExit = () => {
-    navigate({ to: "/manager/config" })
-    reset()
-    setQuestionStates(null)
-  }
-
   if (!status) {
-    return null
+    return (
+      <div
+        role="status"
+        className="flex h-dvh w-full flex-col items-center justify-center gap-4 text-center"
+      >
+        <Loader className="h-30" />
+        <p className="text-4xl font-bold text-[color:var(--color-field-ink)]">
+          {t("common:connecting")}
+        </p>
+      </div>
+    )
   }
 
   // The socket WP attaches `autoAdvanceMs` to the SHOW_RESULT / SHOW_LEADERBOARD
@@ -241,7 +275,10 @@ const ManagerGamePage = () => {
           CurrentComponent && <CurrentComponent data={status.data as never} />
         )}
 
-        <AlertDialog.Root open={confirmExit} onOpenChange={setConfirmExit}>
+        <AlertDialog.Root
+          open={confirmExit || backConfirmation.status === "blocked"}
+          onOpenChange={handleExitDialogChange}
+        >
           <AlertDialog.Portal>
             <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
             <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-white p-6 shadow-xl">
@@ -277,7 +314,4 @@ const ManagerGamePage = () => {
 
 export const Route = createFileRoute("/party/manager/$gameId")({
   component: ManagerGamePage,
-  onLeave: ({ params: { gameId } }) => {
-    socketClient.emit(EVENTS.MANAGER.LEAVE, { gameId })
-  },
 })

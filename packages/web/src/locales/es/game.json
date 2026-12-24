@@ -301,6 +301,11 @@
     "assignment": "Tarea"
   },
   "correctAnswer": "¡Correcto!",
+  "leave": {
+    "title": "¿Seguro que quieres salir de la partida?",
+    "description": "Saldrás de la ronda en curso. En la sala de espera se te quitará de la lista.",
+    "confirm": "Salir"
+  },
   "classJoin": {
     "heading": "Elige tu nombre",
     "subheading": "Encuéntrate en la lista de la clase",

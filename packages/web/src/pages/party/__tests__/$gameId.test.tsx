@@ -109,6 +109,7 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: { component: unknown }) => opts,
   useNavigate: () => vi.fn(),
   useParams: () => ({ gameId: "game-a" }),
+  useBlocker: () => ({ status: "idle" }),
 }))
 
 const { socketEmit } = vi.hoisted(() => ({

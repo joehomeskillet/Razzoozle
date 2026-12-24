@@ -306,6 +306,11 @@
     "assignment": "Aufgabe"
   },
   "correctAnswer": "Richtig!",
+  "leave": {
+    "title": "Spiel wirklich verlassen?",
+    "description": "Du verlässt die laufende Runde. In der Lobby wirst du dabei aus der Liste entfernt.",
+    "confirm": "Verlassen"
+  },
   "classJoin": {
     "heading": "Wähle deinen Namen",
     "subheading": "Finde dich in der Klassenliste",
