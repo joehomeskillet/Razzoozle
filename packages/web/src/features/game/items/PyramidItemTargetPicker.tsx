@@ -71,12 +71,15 @@ export function PyramidItemTargetPicker({
           className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
         >
           <TargetTeamChips
-            candidates={candidates}
+            candidates={candidates
+              .filter((team) => team.name !== ownTeamName)
+              .map((team) => ({
+                teamId: team.name,
+                shielded: false,
+                selectable: true,
+              }))}
             description={t("game:pyramid.targetPicker.description")}
             statusMessage={t("game:pyramid.targetPicker.selectingTarget")}
-            isTeamShielded={() => false}
-            isTeamAntiRepeat={() => false}
-            isTeamDisabled={(team) => team.name === ownTeamName}
             onSelect={handleSelect}
           />
           {/* A phone has no Escape key: without this the picker would cover the

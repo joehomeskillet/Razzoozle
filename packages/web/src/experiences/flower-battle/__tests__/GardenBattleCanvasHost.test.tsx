@@ -54,12 +54,12 @@ vi.mock("motion/react", () => ({
   },
 }))
 
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (key: string, options?: { defaultValue?: string }) =>
-      options?.defaultValue ?? key,
-  }),
-}))
+// `t` keeps its identity across renders, like the real one.
+vi.mock("react-i18next", () => {
+  const t = (key: string, options?: { defaultValue?: string }) =>
+    key === "game:teams.red" ? "Rot" : (options?.defaultValue ?? key)
+  return { useTranslation: () => ({ t }) }
+})
 
 // V3 QUALITY: spy on the real attachGardenPixiApplication (delegates to the
 // actual implementation) so host-mounted tests can assert what options the
@@ -1368,6 +1368,43 @@ describe("WP-PIX-05B production scene factory + live snapshot", () => {
 
       expect(appBefore?.destroy).toHaveBeenCalledTimes(1)
       expect(sceneDestroy).toHaveBeenCalledTimes(1)
+    })
+
+    it("hands the scene translated team names next to the wire team ids", async () => {
+      const browser = createBrowserFake()
+      const updateSnapshot = vi.fn()
+      const scene: GardenScene = {
+        updateLayout: vi.fn(),
+        destroy: vi.fn(),
+        updateSnapshot,
+      }
+      const root = createRoot(
+        domDocument.createElement("div") as unknown as HTMLElement,
+      )
+
+      await flushAct(() => {
+        root.render(
+          createElement(GardenBattleCanvasHost, {
+            teams: [makeTeam("red"), makeTeam("Violet")],
+            quality: "high",
+            attachOptions: {
+              createApplication: async () =>
+                Object.assign(createAppFake().app, { stage: new Container() }),
+              createScene: () => scene,
+              background: TEST_CANVAS_BACKGROUND,
+            },
+            environment: browser.environment,
+          }),
+        )
+      })
+
+      expect(updateSnapshot.mock.lastCall?.[0].teams).toMatchObject([
+        { name: "red", displayName: "Rot" },
+        { name: "Violet", displayName: "Violet" },
+      ])
+      await flushAct(() => {
+        root.unmount()
+      })
     })
 
     // WP-SEASON-WIRE: host maps FlowerBattleSeasonState → GardenSceneSeasonSnapshot.

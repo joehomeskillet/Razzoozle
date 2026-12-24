@@ -350,11 +350,11 @@ export class PresenterHud {
  * Returns HudEntry[] sorted by growth stage (descending, so highest first).
  */
 export function createGardenHudEntries(
-  teams: Array<{ name: string; growthStage: number }>,
+  teams: Array<{ name: string; displayName?: string; growthStage: number }>,
 ): HudEntry[] {
   return teams
     .map((team) => ({
-      label: team.name,
+      label: team.displayName ?? team.name,
       value: team.growthStage,
       id: team.name,
     }))

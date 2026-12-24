@@ -343,8 +343,36 @@ export interface PowerupSelected {
   /** Index into the active offer option list. */
   optionIndex: number
   optionId: string
-  /** Server epoch ms — anchors the derived target-vote window client-side. */
+  /** Server epoch ms — deadline of the resolved vote, not the emit time. */
   selectedAtServerMs: number
+  /** Present only while a target vote is open for this selection. */
+  targetVote?: PowerupTargetVote
+}
+
+/** Open target vote — mirrors rust/protocol PowerupTargetVote. */
+export interface PowerupTargetVote {
+  /** Server epoch ms — votes after this are rejected. */
+  deadlineAtServerMs: number
+  candidates: PowerupTargetCandidate[]
+}
+
+/** One opposing team in a target vote — mirrors rust/protocol PowerupTargetCandidate. */
+export interface PowerupTargetCandidate {
+  teamId: string
+  /** Umbrella shield active — still a legal target. */
+  shielded: boolean
+  /** False when the anti-repeat rule blocks this team. */
+  selectable: boolean
+}
+
+/** S2C `game:flowerBattle:powerupVoteAck` — mirrors rust/protocol PowerupVoteAck. */
+export interface PowerupVoteAck {
+  clientMessageId: string
+  accepted: boolean
+  /** Only on denial; "vote_closed" means no vote is open any more. */
+  reason?: string
+  battleRevision: string
+  voteId?: string
 }
 
 /**
@@ -430,6 +458,8 @@ export interface FlowerBattlePowerupVote {
   optionIndex: number
   /** Server-minted per-player secret from game:successJoin / localStorage (SEC-01). */
   playerToken: string
+  /** Echoed in PowerupVoteAck. */
+  clientMessageId?: string
 }
 
 /**
@@ -464,6 +494,8 @@ export interface FlowerBattleTargetVote {
   targetTeamId: string
   /** SEC-01, same gate as FlowerBattlePowerupVote. */
   playerToken: string
+  /** Echoed in PowerupVoteAck. */
+  clientMessageId?: string
 }
 
 export interface ServerToClientEvents {
@@ -500,6 +532,7 @@ export interface ServerToClientEvents {
   [EVENTS.FLOWER_BATTLE.POWERUP_OFFERED]: (_data: PowerupOffered) => void
   [EVENTS.FLOWER_BATTLE.POWERUP_SELECTED]: (_data: PowerupSelected) => void
   [EVENTS.FLOWER_BATTLE.POWERUP_APPLIED]: (_data: PowerupApplied) => void
+  [EVENTS.FLOWER_BATTLE.POWERUP_VOTE_ACK]: (_data: PowerupVoteAck) => void
   [EVENTS.FLOWER_BATTLE.GAME_COMPLETED]: (_data: FlowerBattleGameCompletedEvent) => void
   [EVENTS.FLOWER_BATTLE.PLAYER_STATUS]: (_data: FlowerBattlePlayerStatus) => void
 
