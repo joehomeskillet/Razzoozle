@@ -17,7 +17,13 @@ import {
  * tile's `var(--answer-text)` and stays legible on every answer color in the
  * flat cream theme.
  */
-const ShapeIcon = ({ colorIndex }: { colorIndex: number }) => {
+export const ShapeIcon = ({
+  colorIndex,
+  className = "size-4 drop-shadow-sm sm:size-5 md:size-6 lg:size-9",
+}: {
+  colorIndex: number
+  className?: string
+}) => {
   const shape = colorIndex % 4
   // viewBox 0 0 24 24, filled, slight inset so the shape reads as a solid badge.
   const path = (() => {
@@ -39,7 +45,7 @@ const ShapeIcon = ({ colorIndex }: { colorIndex: number }) => {
       fill="currentColor"
       aria-hidden="true"
       focusable="false"
-      className="size-4 drop-shadow-sm sm:size-5 md:size-6 lg:size-9"
+      className={className}
     >
       {path}
     </svg>
@@ -84,7 +90,7 @@ const AnswerButton = ({
     <button
       aria-label={ariaLabel}
       className={clsx(
-        "relative flex items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-3 text-left sm:py-5 lg:gap-6 lg:px-8 lg:py-10",
+        "relative flex items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-3 text-left sm:py-5 lg:gap-6 lg:px-8 lg:py-[clamp(0.75rem,2vh,2.5rem)]",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
         // Reveal (correct defined) overrides the answer-tile color with the
         // design state tokens: correct -> green, wrong -> red. Ink label

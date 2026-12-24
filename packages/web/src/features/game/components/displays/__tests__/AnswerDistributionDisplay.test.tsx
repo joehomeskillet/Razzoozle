@@ -119,4 +119,39 @@ describe("AnswerDistributionDisplay", () => {
     expect(html).toContain("items-end")
     expect(html).toContain("gap-4")
   })
+
+  it("renders both ShapeIcon and answer letter in every bar head (A–D)", () => {
+    const html = renderToStaticMarkup(
+      <AnswerDistributionDisplay
+        answers={["First", "Second", "Third", "Fourth"]}
+        responses={{ "0": 10, "1": 20, "2": 30, "3": 40 }}
+        percentages={{ "0": "10%", "1": "20%", "2": "30%", "3": "40%" }}
+      />
+    )
+
+    // Four inline SVG shape icons (triangle, diamond, circle, square)
+    expect(html.match(/<svg\b/g)?.length).toBe(4)
+    expect(html).toContain('<polygon points="12,3 22,21 2,21"')
+    expect(html).toContain('<polygon points="12,2 22,12 12,22 2,12"')
+    expect(html).toContain('<circle cx="12" cy="12" r="10"')
+    expect(html).toContain('<rect x="3" y="3" width="18" height="18" rx="1.5"')
+
+    // Every letter A–D appears inside the bar head alongside its shape
+    for (const letter of ["A", "B", "C", "D"]) {
+      expect(html).toContain(`<span>${letter}</span>`)
+    }
+  })
+
+  it("caps desktop chart height at clamp(10rem,28vh,32rem) so two answer rows stay visible", () => {
+    const html = renderToStaticMarkup(
+      <AnswerDistributionDisplay
+        answers={["A", "B", "C", "D"]}
+        responses={{ "0": 1, "1": 2, "2": 3, "3": 4 }}
+        percentages={{ "0": "25%", "1": "50%", "2": "75%", "3": "100%" }}
+      />
+    )
+
+    expect(html).toContain("lg:h-[clamp(10rem,28vh,32rem)]")
+    expect(html).not.toContain("lg:h-[clamp(16rem,45vh,32rem)]")
+  })
 })
