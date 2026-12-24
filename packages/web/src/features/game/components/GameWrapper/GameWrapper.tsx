@@ -219,8 +219,10 @@ const GameWrapper = ({
           // With a definite root the whole chain resolves and the scene fills
           // exactly the space the presenter chrome leaves behind. The player
           // client keeps the legacy min-h-dvh growth (long grids scroll).
-          manager ? "h-dvh overflow-hidden" : "min-h-dvh",
+          manager ? "h-dvh overflow-hidden" : "min-h-dvh outline-none",
         )}
+        // Focus target when a vote dialog closes (player/voteDialog.ts).
+        tabIndex={manager ? undefined : -1}
         style={
           {
             "--game-fg": "#0E1120",

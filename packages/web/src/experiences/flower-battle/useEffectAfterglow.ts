@@ -25,14 +25,6 @@ export const detectDisappearedEffects = (
 }
 
 /**
- * Represents an effect in afterglow state with its expiry timer.
- */
-interface AftergglowEffect {
-  kind: FlowerBattleActiveEffect
-  expiresAt: number
-}
-
-/**
  * Hook to manage effect afterglow: when an active effect disappears from the
  * payload, it stays visible for AFTERGLOW_MS with reduced opacity and pulse
  * animation (no pulse if prefers-reduced-motion is set).
@@ -46,87 +38,63 @@ export const useEffectAfterglow = (
   displayedEffects: FlowerBattleActiveEffect[]
   isAfterglowing: (kind: FlowerBattleActiveEffect) => boolean
 } => {
-  const [afterglowEffects, setAftergglowEffects] = useState<AftergglowEffect[]>(
-    [],
+  const [afterglowKinds, setAfterglowKinds] = useState<
+    FlowerBattleActiveEffect[]
+  >([])
+  const prevKindsRef = useRef(currentEffectKinds)
+  const timersRef = useRef(
+    new Map<FlowerBattleActiveEffect, ReturnType<typeof setTimeout>>(),
   )
-  const prevKindsRef = useRef<Set<FlowerBattleActiveEffect>>(
-    new Set(currentEffectKinds),
-  )
-  const afterglowTimersRef = useRef<Map<FlowerBattleActiveEffect, NodeJS.Timeout>>(new Map())
+
+  // Callers pass a fresh array on every render, so only the content may
+  // trigger the effect.
+  const kindsKey = currentEffectKinds.join(",")
 
   useEffect(() => {
-    const now = Date.now()
-    const currentSet = new Set(currentEffectKinds)
-    const prevKinds = Array.from(prevKindsRef.current)
+    const timers = timersRef.current
+    const disappeared = detectDisappearedEffects(
+      prevKindsRef.current,
+      currentEffectKinds,
+    )
+    prevKindsRef.current = currentEffectKinds
 
-    // Detect disappeared effects
-    const disappeared = detectDisappearedEffects(prevKinds, currentEffectKinds)
+    const removeAfterglow = (kind: FlowerBattleActiveEffect) => {
+      clearTimeout(timers.get(kind))
+      timers.delete(kind)
+      setAfterglowKinds((prev) => prev.filter((other) => other !== kind))
+    }
 
-    // Clear existing timers for effects that are active again
+    // Active again: the regular pill takes over from the afterglow.
+    for (const kind of currentEffectKinds) {
+      if (timers.has(kind)) removeAfterglow(kind)
+    }
+
     for (const kind of disappeared) {
-      if (currentSet.has(kind)) {
-        const timer = afterglowTimersRef.current.get(kind)
-        if (timer) {
-          clearTimeout(timer)
-          afterglowTimersRef.current.delete(kind)
-        }
-      }
+      timers.set(
+        kind,
+        setTimeout(() => removeAfterglow(kind), AFTERGLOW_MS),
+      )
+      setAfterglowKinds((prev) => [...prev, kind])
     }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- kindsKey is the stable form of currentEffectKinds.
+  }, [kindsKey])
 
-    // Add new disappearing effects to afterglow
-    if (disappeared.size > 0) {
-      setAftergglowEffects((prev) => {
-        const updated = prev.filter((ag) => !disappeared.has(ag.kind))
-
-        for (const kind of disappeared) {
-          updated.push({
-            kind,
-            expiresAt: now + AFTERGLOW_MS,
-          })
-
-          // Set timer to remove this afterglow effect
-          const existingTimer = afterglowTimersRef.current.get(kind)
-          if (existingTimer) {
-            clearTimeout(existingTimer)
-          }
-
-          const timer = setTimeout(() => {
-            setAftergglowEffects((current) =>
-              current.filter((ag) => ag.kind !== kind),
-            )
-            afterglowTimersRef.current.delete(kind)
-          }, AFTERGLOW_MS)
-
-          afterglowTimersRef.current.set(kind, timer)
-        }
-
-        return updated
-      })
-    }
-
-    // Update the previous kinds for next comparison
-    prevKindsRef.current = currentSet
-
-    // Cleanup on unmount
+  useEffect(() => {
+    const timers = timersRef.current
     return () => {
-      for (const timer of afterglowTimersRef.current.values()) {
-        clearTimeout(timer)
-      }
-      afterglowTimersRef.current.clear()
+      for (const timer of timers.values()) clearTimeout(timer)
+      timers.clear()
     }
-  }, [currentEffectKinds])
+  }, [])
 
-  const displayedEffects = [
-    ...currentEffectKinds,
-    ...afterglowEffects.map((ag) => ag.kind),
-  ]
-
-  const isAfterglowing = (kind: FlowerBattleActiveEffect): boolean => {
-    return afterglowEffects.some((ag) => ag.kind === kind)
-  }
+  // A returning effect is active from its first render on, before the effect
+  // above has dropped it from the afterglow list.
+  const visibleAfterglow = afterglowKinds.filter(
+    (kind) => !currentEffectKinds.includes(kind),
+  )
 
   return {
-    displayedEffects,
-    isAfterglowing,
+    displayedEffects: [...currentEffectKinds, ...visibleAfterglow],
+    isAfterglowing: (kind) => visibleAfterglow.includes(kind),
   }
 }

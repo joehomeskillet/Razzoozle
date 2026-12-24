@@ -28,6 +28,7 @@ import {
   GARDEN_LOGICAL_WIDTH,
 } from "../gardenViewport"
 import { computePlotAnchors } from "../plotAnchors"
+import { PresenterHud } from "../../../_core/presenter-hud"
 import {
   ThemeTokenColorError,
   THEME_TOKEN_COLOR_ERROR,
@@ -800,6 +801,29 @@ describe("WP-3: power-up effect edge-trigger wiring", () => {
     })
     expect(pushSpy).toHaveBeenCalledTimes(3)
 
+    scene.destroy()
+  })
+
+  it("shows the translated team name but keeps the team id as identity", () => {
+    const pushSpy = vi.spyOn(EventBannerQueue.prototype, "push")
+    const hudSpy = vi.spyOn(PresenterHud.prototype, "update")
+    const scene = createGardenScene(fakeApp(), { palette: TEST_PALETTE })
+
+    scene.updateSnapshot({
+      teams: [
+        { ...team("red", 2, ["sunbeam"]), displayName: "Rot" },
+        { ...team("blue", 1), displayName: "Blau" },
+      ],
+    })
+
+    expect(pushSpy).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "red-sunbeam", teamName: "Rot" }),
+    )
+    expect(hudSpy).toHaveBeenLastCalledWith([
+      { id: "red", label: "Rot", value: 2 },
+      { id: "blue", label: "Blau", value: 1 },
+    ])
+    expect(scene.getE2EIdentity().teamNames).toEqual(["red", "blue"])
     scene.destroy()
   })
 

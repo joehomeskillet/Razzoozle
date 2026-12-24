@@ -865,7 +865,13 @@
       "submit": "Votar",
       "status": {
         "selected": "{{name}} seleccionado",
-        "submitted": "Voto enviado"
+        "sending": "Enviando…",
+        "submitted": "Voto enviado",
+        "rejected": "Voto no aceptado: inténtalo de nuevo",
+        "expired": "Se acabó el tiempo",
+        "awaiting": "Esperando confirmación…",
+        "unconfirmed": "No se recibió confirmación",
+        "error": "Error de conexión: vuelve a cargar la página"
       },
       "options": {
         "fertilizer": {
@@ -896,7 +902,13 @@
       "submit": "Confirmar",
       "status": {
         "selected": "{{name}} seleccionado",
-        "submitted": "Objetivo confirmado"
+        "sending": "Enviando…",
+        "submitted": "Objetivo confirmado",
+        "rejected": "Objetivo no aceptado: inténtalo de nuevo",
+        "expired": "Se acabó el tiempo",
+        "awaiting": "Esperando confirmación…",
+        "unconfirmed": "No se recibió confirmación",
+        "error": "Error de conexión: vuelve a cargar la página"
       },
       "shieldBadge": "Protegido",
       "disabledReason": {
@@ -982,6 +994,10 @@
     "stufenLabel": "Escalón"
   },
   "pyramid": {
+    "targetPicker": {
+      "selectingTarget": "Elige un equipo objetivo",
+      "description": "Elige el equipo que baja un escalón."
+    },
     "confidence": {
       "title": "¿Qué tan seguro está tu equipo?",
       "description": "Apuesta bajo, medio o alto antes de que se resuelva el ascenso.",

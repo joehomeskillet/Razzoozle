@@ -176,7 +176,7 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
         {view.streak > 0 && (
           <span
             data-testid="deep-sea-player-status-streak-pill"
-            className={`${CHIP_CLASS} bg-status-online-bg text-status-online`}
+            className={`${CHIP_CLASS} bg-status-online-bg text-status-online-text`}
           >
             <Zap aria-hidden="true" className="size-3.5" />
             {view.streak}

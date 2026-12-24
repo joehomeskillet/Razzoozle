@@ -21,7 +21,7 @@ export type GardenRenderQuality = "high" | "medium" | "low" | "static"
  * the Application, canvas, scene root, or stable plot anchors.
  */
 export interface GardenSceneLiveSnapshot {
-  teams: readonly { name: string; growthStage: number }[]
+  teams: readonly { name: string; displayName?: string; growthStage: number }[]
   /** Experience / question phase label (optional; does not move anchors). */
   phase?: string
   /**

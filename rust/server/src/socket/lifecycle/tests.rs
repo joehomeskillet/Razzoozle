@@ -771,3 +771,143 @@ async fn per_round_recap_disabled_transitions_direct_to_leaderboard() {
         );
     }
 }
+
+/// Players get no `game:experience` during the game, so the item buttons need
+/// `player:pyramidStatus`. Runs the real question opening over real sockets.
+#[tokio::test]
+async fn pyramid_players_get_their_own_status_before_answers_open_on_wire() {
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use razzoozle_protocol::game::ExperienceMode;
+
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+    let game_id = "game-pyramid-status";
+    let mut game = Game::new(
+        game_id.into(),
+        "PYRA".into(),
+        "offline-manager".into(),
+        "test-quiz".into(),
+        QuizFixture::load().expect("fixture quiz loads"),
+    );
+    game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+    for (index, team) in ["red", "blue"].into_iter().enumerate() {
+        game.add_player(
+            sockets[index].id.to_string(),
+            format!("client-{team}"),
+            team.to_uppercase(),
+            None,
+        )
+        .unwrap();
+        game.players[index].team_id = Some(team.into());
+        game.engine.players[index].team_id = Some(team.into());
+        sockets[index].join(game_id).unwrap();
+    }
+    sockets[2].join(game_id).unwrap();
+    sockets[2].join(format!("display:{game_id}")).unwrap();
+    game.player_item_inventories
+        .get_mut("client-red")
+        .unwrap()
+        .skip = 0;
+    // Only blue has climbed, so only blue can be pushed down.
+    game.players[1].points = razzoozle_engine::scoring::MAX_POINTS;
+    game.engine.players[1].points = razzoozle_engine::scoring::MAX_POINTS;
+    game.engine.start().unwrap();
+    let game_ref = Arc::new(Mutex::new(game));
+
+    assert!(open_question(&io, &game_ref, game_id, 0).await);
+
+    for (index, own, targets, skip) in [
+        (0, "red", serde_json::json!(["blue"]), 0),
+        (1, "blue", serde_json::json!([]), 1),
+    ] {
+        let events = clients[index].poll_events().await;
+        let statuses: Vec<_> = events
+            .iter()
+            .enumerate()
+            .filter(|(_, (event, _))| event == constants::player::PYRAMID_STATUS)
+            .collect();
+        assert_eq!(statuses.len(), 1, "{events:?}");
+        let (status_at, (_, status)) = statuses[0];
+        let answers_at = events
+            .iter()
+            .position(|(event, payload)| {
+                event == constants::game::STATUS && payload["name"] == "SELECT_ANSWER"
+            })
+            .expect("SELECT_ANSWER on the player socket");
+        assert!(status_at < answers_at, "{events:?}");
+        assert_eq!(status["teamId"], own);
+        assert_eq!(status["targetTeamIds"], targets);
+        assert_eq!(status["itemCounts"]["skip"], skip);
+        // The display envelope (all standings) must stay off player sockets.
+        assert!(
+            events
+                .iter()
+                .all(|(event, _)| event != constants::experience::TRANSITION),
+            "{events:?}"
+        );
+    }
+    let display = clients[2].poll_events().await;
+    assert!(
+        display
+            .iter()
+            .all(|(event, _)| event != constants::player::PYRAMID_STATUS),
+        "{display:?}"
+    );
+
+    server.abort();
+}
+
+/// Item grants used to be dropped for every real socket id, and later carried
+/// one member's count to the whole team.
+#[tokio::test]
+async fn pyramid_item_grant_sends_each_member_their_own_count_on_wire() {
+    use crate::socket::manager::game_flow::pyramid_items::evaluate_pyramid_item_grants;
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use razzoozle_protocol::player::ItemTypeId;
+
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+    let mut game = Game::new(
+        "game-grant".into(),
+        "GRNT".into(),
+        "offline-manager".into(),
+        "test-quiz".into(),
+        QuizFixture::load().expect("fixture quiz loads"),
+    );
+    game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+    for (index, skip) in [0, 2].into_iter().enumerate() {
+        let client_id = format!("client-{index}");
+        game.add_player(
+            sockets[index].id.to_string(),
+            client_id.clone(),
+            format!("Red {index}"),
+            None,
+        )
+        .unwrap();
+        game.players[index].team_id = Some("red".into());
+        game.engine.players[index].team_id = Some("red".into());
+        game.player_item_inventories
+            .entry(client_id)
+            .or_default()
+            .skip = skip;
+    }
+    // One Skip pickup within reach, the other slots out of reach.
+    for slot in &mut game.pyramid_item_spawns {
+        slot.step = if slot.item_id == ItemTypeId::Skip {
+            0
+        } else {
+            9
+        };
+    }
+
+    let events = evaluate_pyramid_item_grants(&mut game);
+    emit_pyramid_item_grants(&io, "game-grant", &game, &events);
+
+    for (client, new_count) in clients.iter().zip([1, 3]) {
+        let events = client.poll_events().await;
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert_eq!(events[0].0, constants::player::ITEM_GRANTED);
+        assert_eq!(events[0].1["itemId"], "skip");
+        assert_eq!(events[0].1["newCount"], new_count);
+    }
+
+    server.abort();
+}
