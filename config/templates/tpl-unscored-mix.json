@@ -11,12 +11,21 @@
     {
       "question": "Nennt Wörter, die euch zu Klimawandel einfallen",
       "type": "word-cloud",
+      "answers": [
+        "CO2",
+        "Erderwärmung",
+        "Energiewende"
+      ],
       "cooldown": 5,
       "time": 30
     },
     {
       "question": "Sammelt Ideen: Wie können wir Plastik in unserer Schule sparen?",
       "type": "brainstorm",
+      "answers": [
+        "Mehrwegflaschen",
+        "Unverpackt-Aktion"
+      ],
       "cooldown": 5,
       "time": 40
     },

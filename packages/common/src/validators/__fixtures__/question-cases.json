@@ -767,5 +767,64 @@
       "cooldown": 5,
       "time": 20
     }
+  },
+  {
+    "name": "type-answer 101 emoji acceptedAnswer accepted by Unicode scalar count",
+    "valid": true,
+    "question": {
+      "question": "Emoji answer?",
+      "type": "type-answer",
+      "acceptedAnswers": ["😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "type-answer 201 emoji acceptedAnswer rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.acceptedAnswerTooLong",
+    "question": {
+      "question": "Too many emoji?",
+      "type": "type-answer",
+      "acceptedAnswers": ["😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "sentence-builder 21 emoji chunk accepted by Unicode scalar count",
+    "valid": true,
+    "question": {
+      "question": "Build emoji sentence",
+      "type": "sentence-builder",
+      "chunks": ["😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀", "ok"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "sentence-builder 41 emoji chunk rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.chunkTooLong",
+    "question": {
+      "question": "Too long emoji chunk",
+      "type": "sentence-builder",
+      "chunks": ["😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀", "ok"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik integral JSON float decimals 6.0 accepted",
+    "valid": true,
+    "question": {
+      "question": "2+2?",
+      "type": "mathematik",
+      "correct": 4,
+      "tolerance": 0.1,
+      "decimals": 6.0,
+      "cooldown": 5,
+      "time": 20
+    }
   }
 ]

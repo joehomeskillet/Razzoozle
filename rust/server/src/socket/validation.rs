@@ -204,8 +204,47 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
     validate_and_normalize_question(&mut normalized)
 }
 
-/// Validate a question payload and normalize it in place (e.g. scalar `solutions` → `[n]`)
-/// so the persisted JSON matches `Question` deserialization.
+fn normalize_i32_value(v: &mut Value) {
+    if let Some(f) = v.as_f64() {
+        if v.as_i64().is_none()
+            && v.as_u64().is_none()
+            && f.is_finite()
+            && f.fract() == 0.0
+            && f >= i32::MIN as f64
+            && f <= i32::MAX as f64
+        {
+            *v = Value::Number(serde_json::Number::from(f as i64));
+        }
+    }
+}
+
+fn normalize_integer_fields(obj: &mut serde_json::Map<String, Value>) {
+    for key in ["decimals", "cooldown", "time"] {
+        if let Some(v) = obj.get_mut(key) {
+            normalize_i32_value(v);
+        }
+    }
+    for array_key in ["solutions", "disabledTokens"] {
+        if let Some(arr) = obj.get_mut(array_key).and_then(|v| v.as_array_mut()) {
+            for item in arr.iter_mut() {
+                normalize_i32_value(item);
+            }
+        }
+    }
+    for slot_array_key in ["slots", "leftItems"] {
+        if let Some(arr) = obj.get_mut(slot_array_key).and_then(|v| v.as_array_mut()) {
+            for item in arr.iter_mut() {
+                if let Some(idx) = item.as_object_mut().and_then(|m| m.get_mut("correctIndex")) {
+                    normalize_i32_value(idx);
+                }
+            }
+        }
+    }
+}
+
+/// Validate a question payload and normalize it in place (e.g. scalar `solutions` → `[n]`,
+/// integral floats like `6.0` on i32 fields → `6`) so the persisted JSON matches `Question`
+/// deserialization.
 pub fn validate_and_normalize_question(q: &mut Value) -> Result<(), &'static str> {
     let mut normalized = q.clone();
     if let Some(obj) = normalized.as_object_mut() {
@@ -215,6 +254,7 @@ pub fn validate_and_normalize_question(q: &mut Value) -> Result<(), &'static str
                 obj.insert("solutions".to_string(), serde_json::json!([sol]));
             }
         }
+        normalize_integer_fields(obj);
     }
 
     let question: Question = serde_json::from_value(normalized.clone())
@@ -1031,5 +1071,39 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn raw_json_integral_float_tokens_normalized_to_i32() {
+        let raw = r#"{
+            "question": "What is 2+2?",
+            "type": "mathematik",
+            "correct": 4,
+            "tolerance": 0.1,
+            "decimals": 6.0,
+            "cooldown": 5.0,
+            "time": 20.0
+        }"#;
+        let mut q: Value = serde_json::from_str(raw).expect("valid raw json");
+        validate_and_normalize_question(&mut q)
+            .expect("integral JSON float tokens like 6.0 should normalize cleanly");
+        assert_eq!(q["decimals"].as_i64(), Some(6));
+        assert_eq!(q["cooldown"].as_i64(), Some(5));
+        assert_eq!(q["time"].as_i64(), Some(20));
+
+        let non_integral_raw = r#"{
+            "question": "What is 2+2?",
+            "type": "mathematik",
+            "correct": 4,
+            "tolerance": 0.1,
+            "decimals": 6.5,
+            "cooldown": 5,
+            "time": 20
+        }"#;
+        let mut non_int_q: Value = serde_json::from_str(non_integral_raw).expect("valid raw json");
+        assert_eq!(
+            validate_and_normalize_question(&mut non_int_q),
+            Err("errors:quizz.invalidPayload")
+        );
     }
 }

@@ -208,41 +208,22 @@ fn register_approve_submission(socket: &SocketRef, ctx: HandlerCtx) {
 
                 // Approve-to-catalog path
                 if to_catalog {
-                    // Save to catalog
-                    let question = submission
-                        .get("question")
-                        .cloned()
-                        .unwrap_or(serde_json::json!({}));
-                    // Timestamp at handler level (Node parity: Date.now() in the handler)
-                    let added_at = chrono::Utc::now();
-                    match db::insert_catalog_entry(
+                    match approve_submission_to_catalog(
                         &ctx.db_pool,
-                        &question,
-                        "submission",
-                        added_at,
-                        Some(user.user_id),
+                        &id,
+                        &submission,
+                        user.user_id,
+                        me,
                     )
                     .await
                     {
-                        Ok(_) => {
-                            // Update submission status to "approved" (owner-scoped)
-                            let patch = serde_json::json!({ "status": "approved" });
-                            match db::update_submission(&ctx.db_pool, &id, &patch, me).await {
-                                Ok(n) if n > 0 => {
-                                    config_helper::build_and_emit_config(&socket, &ctx).await;
-                                }
-                                Ok(_) => {
-                                    socket
-                                        .emit(
-                                            constants::manager::UNAUTHORIZED,
-                                            &serde_json::json!([]),
-                                        )
-                                        .ok();
-                                }
-                                Err(e) => {
-                                    socket.emit(constants::manager::SUBMISSION_ERROR, &e).ok();
-                                }
-                            }
+                        Ok(true) => {
+                            config_helper::build_and_emit_config(&socket, &ctx).await;
+                        }
+                        Ok(false) => {
+                            socket
+                                .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                                .ok();
                         }
                         Err(e) => {
                             socket.emit(constants::manager::SUBMISSION_ERROR, &e).ok();
@@ -431,4 +412,116 @@ fn register_reject_submission(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+async fn approve_submission_to_catalog(
+    pool: &Option<sqlx::PgPool>,
+    id: &str,
+    submission: &serde_json::Value,
+    user_id: i64,
+    me: Option<i64>,
+) -> Result<bool, String> {
+    let mut question = submission
+        .get("question")
+        .cloned()
+        .unwrap_or(serde_json::json!({}));
+    validation::validate_and_normalize_question(&mut question).map_err(str::to_string)?;
+
+    // Timestamp at handler level (Node parity: Date.now() in the handler)
+    let added_at = chrono::Utc::now();
+    db::insert_catalog_entry(pool, &question, "submission", added_at, Some(user_id)).await?;
+
+    // Update submission status to "approved" (owner-scoped)
+    let patch = serde_json::json!({ "status": "approved" });
+    let updated = db::update_submission(pool, id, &patch, me).await?;
+    Ok(updated > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::approve_submission_to_catalog;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn approve_submission_to_catalog_rejects_slider_step_zero() {
+        let submission = json!({
+            "id": "sub-1",
+            "question": {
+                "question": "Guess?",
+                "type": "slider",
+                "min": 0,
+                "max": 10,
+                "correct": 5,
+                "step": 0,
+                "cooldown": 5,
+                "time": 20
+            }
+        });
+
+        let err = approve_submission_to_catalog(&None, "sub-1", &submission, 1, None)
+            .await
+            .unwrap_err();
+        assert_eq!(err, "errors:quizz.sliderStepPositive");
+    }
+
+    #[tokio::test]
+    #[ignore] // Requires DATABASE_URL
+    async fn both_catalog_write_paths_reject_slider_step_zero_in_db() {
+        let Ok(db_url) = std::env::var("DATABASE_URL") else {
+            eprintln!("Skipping: DATABASE_URL not set");
+            return;
+        };
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .connect(&db_url)
+            .await
+            .expect("connect to DATABASE_URL");
+        let opt_pool = Some(pool.clone());
+
+        let unique_q = format!(
+            "R2 slider step 0 parity {}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let bad_question = json!({
+            "question": unique_q,
+            "type": "slider",
+            "min": 0,
+            "max": 10,
+            "correct": 5,
+            "step": 0,
+            "cooldown": 5,
+            "time": 20
+        });
+
+        let direct_err = super::super::catalog::add_catalog_entry_from_payload(
+            &opt_pool,
+            &json!({ "question": bad_question.clone() }),
+            1,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(direct_err, "errors:quizz.sliderStepPositive");
+
+        let sub_err = approve_submission_to_catalog(
+            &opt_pool,
+            "r2-nonexistent-sub",
+            &json!({ "question": bad_question }),
+            1,
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(sub_err, "errors:quizz.sliderStepPositive");
+
+        let count: (i64,) =
+            sqlx::query_as("SELECT COUNT(*) FROM catalog_entries WHERE question->>'question' = $1")
+                .bind(&unique_q)
+                .fetch_one(&pool)
+                .await
+                .expect("count catalog entries");
+        assert_eq!(count.0, 0);
+    }
 }

@@ -14,6 +14,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import {
   createTemplate,
+  formatTemplateApiError,
   updateTemplate,
   type TemplateMeta,
   type TemplateWriteBody,
@@ -131,8 +132,7 @@ const QuizzEditorHeader = ({ templateMode }: QuizzEditorHeaderProps) => {
           }
         })
         .catch((error) => {
-          const message = error instanceof Error ? error.message : t("manager:templates.saveError")
-          toast.error(message)
+          toast.error(formatTemplateApiError(error, t, "manager:templates.saveError"))
           leaveAfterSaveRef.current = false
         })
         .finally(() => {
@@ -277,8 +277,7 @@ const QuizzEditorHeader = ({ templateMode }: QuizzEditorHeaderProps) => {
       })
       toast.success(t("manager:templates.saved"))
     } catch (error) {
-      const message = error instanceof Error ? error.message : t("manager:templates.saveError")
-      toast.error(message)
+      toast.error(formatTemplateApiError(error, t, "manager:templates.saveError"))
     }
   }
 

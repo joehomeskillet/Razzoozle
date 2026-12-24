@@ -14,6 +14,7 @@ import {
 import {
   createQuizFromTemplate,
   deleteTemplate,
+  formatTemplateApiError,
   listTemplates,
   type TemplateMeta,
 } from "@razzoozle/web/lib/templatesApi"
@@ -60,7 +61,7 @@ const TemplatePickerDialog = ({
         const data = await listTemplates()
         setTemplates(data)
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("manager:templates.loadError"))
+        setError(formatTemplateApiError(err, t, "manager:templates.loadError"))
       } finally {
         setIsLoading(false)
       }
@@ -103,7 +104,7 @@ const TemplatePickerDialog = ({
         onOpenChange(false)
         navigate({ to: `/manager/quizz/${result.id}` })
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("manager:templates.loadError"))
+        setError(formatTemplateApiError(err, t, "manager:templates.loadError"))
       }
     },
     [navigate, onOpenChange, t],
@@ -119,7 +120,7 @@ const TemplatePickerDialog = ({
       setDeleteConfirmOpen(false)
       setTemplateToDelete(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("manager:templates.deleteError"))
+      setError(formatTemplateApiError(err, t, "manager:templates.deleteError"))
       setDeleteConfirmOpen(false)
       setTemplateToDelete(null)
     }
@@ -140,7 +141,7 @@ const TemplatePickerDialog = ({
         const data = await listTemplates()
         setTemplates(data)
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("manager:templates.loadError"))
+        setError(formatTemplateApiError(err, t, "manager:templates.loadError"))
       } finally {
         setIsLoading(false)
       }
@@ -167,6 +168,7 @@ const TemplatePickerDialog = ({
         <EmptyState
           icon={LayoutTemplate}
           headline={t("manager:templates.loadError")}
+          hint={error}
           action={{ label: "Erneut versuchen", onClick: handleRetry }}
           className="mt-6"
         />

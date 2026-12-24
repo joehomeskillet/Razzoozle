@@ -4,7 +4,13 @@ import Button from "../../../../components/Button"
 import DialogPanel from "../../../../components/manager/DialogPanel"
 import Input from "../../../../components/Input"
 import Select from "../../../../components/Select"
-import { createTemplate, updateTemplate, getTemplate, type TemplateMeta } from "../../../../lib/templatesApi"
+import {
+  createTemplate,
+  formatTemplateApiError,
+  getTemplate,
+  updateTemplate,
+  type TemplateMeta,
+} from "../../../../lib/templatesApi"
 
 export interface TemplateMetaDialogProps {
   open: boolean
@@ -121,8 +127,7 @@ const TemplateMetaDialog = ({
       onOpenChange(false)
       onSaved()
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      setServerError(message)
+      setServerError(formatTemplateApiError(error, t, "templates.saveError"))
     } finally {
       setLoading(false)
     }

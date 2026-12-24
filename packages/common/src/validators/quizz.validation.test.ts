@@ -1,8 +1,13 @@
-import { readdirSync, readFileSync, statSync } from "node:fs"
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { questionReadValidator, questionValidator, quizzReadValidator, quizzValidator } from "./quizz"
+
+vi.mock("uuid", () => ({
+  v4: () => "12345678-1234-1234-1234-123456789012",
+}))
 
 interface QuestionFixtureCase {
   name: string
@@ -298,6 +303,109 @@ describe("questionValidator & quizzValidator - field paths", () => {
         time: 20,
       }).success,
     ).toBe(true)
+  })
+
+  it("reads legacy choice quiz with out-of-range solutions [0, 9] via MCP config-store while write rejects it", async () => {
+    const legacyQuiz = {
+      subject: "Legacy Choice Out Of Range",
+      questions: [
+        {
+          question: "Pick one",
+          type: "choice",
+          answers: ["A", "B"],
+          solutions: [0, 9],
+          cooldown: 5,
+          time: 20,
+        },
+      ],
+    }
+
+    expect(quizzReadValidator.safeParse(legacyQuiz).success).toBe(true)
+    const writeRes = quizzValidator.safeParse(legacyQuiz)
+    expect(writeRes.success).toBe(false)
+    if (!writeRes.success) {
+      expect(writeRes.error.issues[0]?.message).toBe(
+        "errors:quizz.invalidSolutionIndex",
+      )
+      expect(writeRes.error.issues[0]?.path).toEqual([
+        "questions",
+        0,
+        "solutions",
+        1,
+      ])
+    }
+
+    const tempConfig = mkdtempSync(join(tmpdir(), "rzz-mcp-compat-"))
+    const prevEnv = process.env.RAHOOT_CONFIG
+    try {
+      mkdirSync(join(tempConfig, "quizz"), { recursive: true })
+      writeFileSync(
+        join(tempConfig, "quizz", "legacy-choice.json"),
+        JSON.stringify(legacyQuiz),
+      )
+
+      process.env.RAHOOT_CONFIG = tempConfig
+      vi.resetModules()
+      const mcpConfigStorePath = join(
+        repoRoot,
+        "packages/mcp/src/config-store.ts",
+      )
+      const configStore = (await import(
+        /* @vite-ignore */ mcpConfigStorePath
+      )) as {
+        getAllQuizzes: () => Array<{ id: string; subject: string }>
+        getQuizzById: (id: string) => { id: string; subject: string }
+        saveQuizz: (data: unknown) => { id: string }
+      }
+
+      const all = configStore.getAllQuizzes()
+      expect(all.map((q) => q.id)).toContain("legacy-choice")
+      expect(configStore.getQuizzById("legacy-choice").subject).toBe(
+        "Legacy Choice Out Of Range",
+      )
+      expect(() => configStore.saveQuizz(legacyQuiz)).toThrow(
+        "errors:quizz.invalidSolutionIndex",
+      )
+    } finally {
+      if (prevEnv === undefined) {
+        delete process.env.RAHOOT_CONFIG
+      } else {
+        process.env.RAHOOT_CONFIG = prevEnv
+      }
+      vi.resetModules()
+      rmSync(tempConfig, { recursive: true, force: true })
+    }
+  })
+
+  it("accepts raw JSON integral float tokens like decimals: 6.0 and counts Unicode scalar values", () => {
+    const parsed = JSON.parse(
+      '{"question":"Math","type":"mathematik","correct":4,"tolerance":0.1,"decimals":6.0,"cooldown":5.0,"time":20.0}',
+    ) as Record<string, unknown>
+    expect(questionValidator.safeParse(parsed).success).toBe(true)
+
+    const ok101Emoji = {
+      question: "Emoji?",
+      type: "type-answer",
+      acceptedAnswers: ["😀".repeat(101)],
+      cooldown: 5,
+      time: 20,
+    }
+    expect(questionValidator.safeParse(ok101Emoji).success).toBe(true)
+
+    const tooMany201Emoji = {
+      question: "Emoji?",
+      type: "type-answer",
+      acceptedAnswers: ["😀".repeat(201)],
+      cooldown: 5,
+      time: 20,
+    }
+    const emojiErr = questionValidator.safeParse(tooMany201Emoji)
+    expect(emojiErr.success).toBe(false)
+    if (!emojiErr.success) {
+      expect(emojiErr.error.issues[0]?.message).toBe(
+        "errors:quizz.acceptedAnswerTooLong",
+      )
+    }
   })
 })
 

@@ -18,6 +18,14 @@ const nonEmptyTrimmed = (message: string) =>
     .string({ error: "errors:quizz.invalidPayload" })
     .refine((value) => value.trim().length > 0, message)
 
+const scalarLength = (value: string): number => {
+  let count = 0
+  for (const _ of value) {
+    count++
+  }
+  return count
+}
+
 const finiteNumber = z
   .number({ error: "errors:quizz.invalidPayload" })
   .refine((value) => Number.isFinite(value), "errors:quizz.invalidPayload")
@@ -130,7 +138,10 @@ export const hotspotValidator = z.object(
 const buildQuestionValidator = (strict: boolean) => {
   const acceptedAnswerBase = z
     .string({ error: "errors:quizz.invalidPayload" })
-    .max(200, "errors:quizz.acceptedAnswerTooLong")
+    .refine(
+      (value) => scalarLength(value) <= 200,
+      "errors:quizz.acceptedAnswerTooLong",
+    )
   const acceptedAnswerSchema = strict
     ? acceptedAnswerBase.refine(
         (value) => value.trim().length > 0,
@@ -187,7 +198,10 @@ const buildQuestionValidator = (strict: boolean) => {
             z
               .string({ error: "errors:quizz.invalidPayload" })
               .min(1, "errors:quizz.chunkEmpty")
-              .max(40, "errors:quizz.chunkTooLong"),
+              .refine(
+                (value) => scalarLength(value) <= 40,
+                "errors:quizz.chunkTooLong",
+              ),
             { error: "errors:quizz.invalidPayload" },
           )
           .min(2, "errors:quizz.tooFewChunks")
@@ -295,7 +309,7 @@ const buildQuestionValidator = (strict: boolean) => {
             message: minKey,
             path: ["solutions"],
           })
-        } else if (q.answers) {
+        } else if (strict && q.answers) {
           const answerCount = q.answers.length
           let hasInvalidIndex = false
           q.solutions.forEach((sol, i) => {
@@ -656,7 +670,10 @@ const buildQuizzValidator = (qSchema: typeof questionValidator) =>
       // pre-existing quizz.json validates unchanged (back-compat).
       themeId: z
         .string({ error: "errors:quizz.invalidPayload" })
-        .max(80, "errors:quizz.themeIdTooLong")
+        .refine(
+          (value) => scalarLength(value) <= 80,
+          "errors:quizz.themeIdTooLong",
+        )
         .optional(),
     },
     { error: "errors:quizz.invalidPayload" },
