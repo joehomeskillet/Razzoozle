@@ -1,12 +1,11 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
-import {
-  captureDialogTrigger,
-  restoreDialogTrigger,
-} from "@razzoozle/web/features/manager/components/configurations/restoreDialogTrigger"
 import { SectionCard } from "@razzoozle/web/features/manager/components/console"
 import AnimatedCssEditor from "@razzoozle/web/features/manager/components/configurations/AnimatedCssEditor"
-import ConfigSkeleton from "@razzoozle/web/features/manager/components/configurations/ConfigSkeleton"
+import ConfigSkeleton, {
+  resetTriggerFromClick,
+  restoreResetFocus,
+} from "@razzoozle/web/features/manager/components/configurations/ConfigSkeleton"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
@@ -163,8 +162,8 @@ const ConfigDev = () => {
             intent: "secondary",
             testId: "dev-reset-btn",
             label: t("manager:achievementsConfig.reset"),
-            onClick: () => {
-              resetTriggerRef.current = captureDialogTrigger()
+            onClick: (event?: { currentTarget: EventTarget | null }) => {
+              resetTriggerRef.current = resetTriggerFromClick(event)
               setConfirmingReset(true)
             },
           },
@@ -190,7 +189,7 @@ const ConfigDev = () => {
         onOpenChange={(open) => {
           if (open) return
           setConfirmingReset(false)
-          restoreDialogTrigger(resetTriggerRef.current)
+          restoreResetFocus(resetTriggerRef.current)
         }}
         title={t("dev.animatedCss.resetTitle")}
         description={t("dev.animatedCss.resetDescription")}

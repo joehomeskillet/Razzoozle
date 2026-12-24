@@ -16,9 +16,9 @@ import {
 } from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/types"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import {
-  captureDialogTrigger,
-  restoreDialogTrigger,
-} from "@razzoozle/web/features/manager/components/configurations/restoreDialogTrigger"
+  resetTriggerFromClick,
+  restoreResetFocus,
+} from "@razzoozle/web/features/manager/components/configurations/ConfigSkeleton"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { AnimatePresence, useReducedMotion } from "motion/react"
@@ -139,9 +139,16 @@ const ConfigAchievements = () => {
     const defaults = buildDefaults()
     setLocal(defaults)
     setSaved(false)
-    socket.emit(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG, {
-      config: buildConfigPatch(defaults),
-    })
+    const config = buildConfigPatch(defaults)
+    // Empty text must be sent. `buildConfigPatch` drops "" (partial saves keep
+    // stored copy via SQL COALESCE); a reset has to clear names and descriptions.
+    for (const entry of ACHIEVEMENTS_REGISTRY) {
+      const row = config[entry.id]
+      if (!row) continue
+      row.name = ""
+      row.description = ""
+    }
+    socket.emit(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG, { config })
     toast.success(
       t("manager:achievementsConfig.resetDone"),
     )
@@ -240,8 +247,8 @@ const ConfigAchievements = () => {
             intent: "secondary",
             testId: "achievements-reset-btn",
             label: t("manager:achievementsConfig.reset"),
-            onClick: () => {
-              resetTriggerRef.current = captureDialogTrigger()
+            onClick: (event?: { currentTarget: EventTarget | null }) => {
+              resetTriggerRef.current = resetTriggerFromClick(event)
               setConfirmingReset(true)
             },
           },
@@ -267,7 +274,7 @@ const ConfigAchievements = () => {
         onOpenChange={(open) => {
           if (open) return
           setConfirmingReset(false)
-          restoreDialogTrigger(resetTriggerRef.current)
+          restoreResetFocus(resetTriggerRef.current)
         }}
         title={t("manager:achievementsConfig.resetTitle")}
         description={t("manager:achievementsConfig.resetDescription")}

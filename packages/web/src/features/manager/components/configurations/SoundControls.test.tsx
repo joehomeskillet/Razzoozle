@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { SOUND_SLOTS } from "@razzoozle/common/constants"
+import { EVENTS, SOUND_SLOTS } from "@razzoozle/common/constants"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import Button from "@razzoozle/web/components/Button"
 import {
@@ -52,6 +52,7 @@ const i18n = vi.hoisted(() => {
 
 const mocks = vi.hoisted(() => ({
   state: undefined as RenderState | undefined,
+  handlers: new Map<string, (message: string) => void>(),
 }))
 
 function loadLocale(file: string): unknown {
@@ -102,7 +103,9 @@ vi.mock("react-hot-toast", () => ({
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({ socket: { emit: vi.fn() } }),
-  useEvent: () => undefined,
+  useEvent: (event: string, callback: (message: string) => void) => {
+    mocks.handlers.set(event, callback)
+  },
 }))
 
 function renderComponent(state: RenderState, component: () => ReactNode) {
@@ -233,6 +236,40 @@ describe("SoundControls copy and audio errors", () => {
       expect(message).not.toBe("errors:theme.audioUploadFailed")
       expect(text).toContain(message)
       expect(text).not.toContain(i18n.translate("errors:theme.uploadFailed"))
+    } finally {
+      globalThis.FileReader = previous
+    }
+  })
+
+  it("shows the server audio upload error when a valid file cannot be stored", () => {
+    class FakeReader {
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      readAsDataURL(): void {}
+    }
+
+    const previous = globalThis.FileReader
+    globalThis.FileReader = FakeReader as unknown as typeof FileReader
+    try {
+      const view = renderSounds()
+      const input = findAll(view.render(), "input")[0]
+      if (!input?.onChange) throw new Error("missing file input")
+      input.onChange({
+        target: { files: [{ size: 1024 }], value: "clip.mp3" },
+      } as unknown as ChangeEvent<HTMLInputElement>)
+
+      // Re-render so the THEME_ERROR listener closes over the pending slot.
+      view.render()
+      const onThemeError = mocks.handlers.get(EVENTS.MANAGER.THEME_ERROR)
+      if (!onThemeError) throw new Error("missing theme error listener")
+      onThemeError("errors:theme.audioUploadFailed")
+
+      const text = collectText(view.render())
+      const audio = i18n.translate("errors:theme.audioUploadFailed")
+      const image = i18n.translate("errors:theme.uploadFailed")
+      expect(audio).not.toBe("errors:theme.audioUploadFailed")
+      expect(text).toContain(audio)
+      expect(text).not.toContain(image)
     } finally {
       globalThis.FileReader = previous
     }

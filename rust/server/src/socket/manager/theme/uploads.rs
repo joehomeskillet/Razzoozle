@@ -18,6 +18,9 @@ lazy_static! {
 
 const BACKGROUND_SIZE_CAP: usize = 8 * 1024 * 1024; // 8 MB
 const SOUND_SIZE_CAP: usize = 4 * 1024 * 1024; // 4 MB
+const SOUND_MEDIA_DIR: &str = "config/media/sounds";
+/// Write failures on the audio path must not reuse the image upload key.
+const AUDIO_UPLOAD_FAILED: &str = "errors:theme.audioUploadFailed";
 
 /// Decode a data URL with required ;base64, marker and return MIME type + buffer
 fn decode_data_url(
@@ -158,6 +161,7 @@ async fn save_sound_file(
     db_pool: &Option<PgPool>,
     owner_id: Option<i64>,
     me: Option<i64>,
+    sounds_dir: &Path,
 ) -> Result<String, String> {
     let valid_slots = [
         "answersMusic",
@@ -194,13 +198,13 @@ async fn save_sound_file(
     let slot_owned = slot.to_string();
     let buffer_clone = buffer.clone();
     let mime_clone = mime.clone();
+    let sounds_dir = sounds_dir.to_path_buf();
     let (filename, size) = tokio::task::spawn_blocking(move || {
-        let sounds_dir = Path::new("config/media/sounds");
         if !sounds_dir.exists() {
-            fs::create_dir_all(sounds_dir).map_err(|_| "errors:theme.uploadFailed".to_string())?;
+            fs::create_dir_all(&sounds_dir).map_err(|_| AUDIO_UPLOAD_FAILED.to_string())?;
         }
 
-        if let Ok(entries) = fs::read_dir(sounds_dir) {
+        if let Ok(entries) = fs::read_dir(&sounds_dir) {
             for entry in entries.flatten() {
                 if let Ok(name) = entry.file_name().into_string() {
                     if name.starts_with(&format!("{}-", slot_owned)) {
@@ -221,12 +225,12 @@ async fn save_sound_file(
         let filename = format!("{}-{}{}", slot_owned, timestamp, ext);
         let filepath = sounds_dir.join(&filename);
 
-        fs::write(&filepath, &buffer_clone).map_err(|_| "errors:theme.uploadFailed".to_string())?;
+        fs::write(&filepath, &buffer_clone).map_err(|_| AUDIO_UPLOAD_FAILED.to_string())?;
 
         Ok::<(String, i32), String>((filename, buffer_clone.len() as i32))
     })
     .await
-    .map_err(|_| "errors:theme.uploadFailed".to_string())??;
+    .map_err(|_| AUDIO_UPLOAD_FAILED.to_string())??;
 
     // Insert into DB with source="theme" and category="audio"
     let url = format!("/media/sounds/{}", filename);
@@ -363,7 +367,14 @@ pub(super) fn register_upload_sound(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 let asset_ref =
-                    match save_sound_file(&slot, &data_url, &ctx.db_pool, Some(user.user_id), me)
+                    match save_sound_file(
+                        &slot,
+                        &data_url,
+                        &ctx.db_pool,
+                        Some(user.user_id),
+                        me,
+                        Path::new(SOUND_MEDIA_DIR),
+                    )
                         .await
                     {
                         Ok(ref_path) => ref_path,
@@ -466,4 +477,43 @@ pub(super) fn register_upload_sound(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TempFile(std::path::PathBuf);
+
+    impl Drop for TempFile {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.0);
+        }
+    }
+
+    #[tokio::test]
+    async fn unwritable_audio_file_reports_audio_upload_failure() {
+        let blocker = TempFile(
+            std::env::temp_dir().join(format!(
+                "razzoozle-sound-blocker-{}-{}",
+                std::process::id(),
+                Utc::now().timestamp_millis()
+            )),
+        );
+        fs::write(&blocker.0, b"not-a-directory").expect("temp blocker");
+
+        let error = save_sound_file(
+            "answersMusic",
+            "data:audio/mpeg;base64,QQ==",
+            &None,
+            None,
+            None,
+            &blocker.0,
+        )
+        .await
+        .expect_err("writing under a file path must fail");
+
+        assert_eq!(error, "errors:theme.audioUploadFailed");
+        assert_ne!(error, "errors:theme.uploadFailed");
+    }
 }

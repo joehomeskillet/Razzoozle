@@ -510,6 +510,32 @@ pub async fn update_game_config(
         .map_err(|e| e.to_string())
 }
 
+/// Text bound into `achievements_config.name` / `description`.
+///
+/// `Some("")` is an explicit clear (reset). `None` means the key was absent,
+/// and the UPSERT `COALESCE` keeps the stored value. JSON null is not a clear.
+pub(crate) fn achievement_text_bind(value: Option<&serde_json::Value>) -> Option<&str> {
+    match value {
+        Some(serde_json::Value::String(text)) => Some(text.as_str()),
+        _ => None,
+    }
+}
+
+/// Column value after `COALESCE(EXCLUDED.text, achievements_config.text)`.
+/// A reset patch that binds `""` replaces stored custom text; a partial save
+/// that omits the key keeps it. The UPSERT uses that COALESCE; this is the
+/// same rule, checked without a database.
+#[cfg(test)]
+pub(crate) fn achievement_text_after_upsert(
+    stored: Option<&str>,
+    patch_value: Option<&serde_json::Value>,
+) -> Option<String> {
+    match achievement_text_bind(patch_value) {
+        Some(next) => Some(next.to_string()),
+        None => stored.map(str::to_string),
+    }
+}
+
 /// Update achievements config with a partial patch. Deep-merges by id.
 /// Each key in the patch is an achievement id; the value is a partial override
 /// that is merged with the existing record (if any).
@@ -530,8 +556,10 @@ pub async fn update_achievements_config(
     // Iterate over each achievement id in the patch
     for (id, override_val) in patch_obj {
         let enabled = override_val.get("enabled").and_then(|v| v.as_bool());
-        let name = override_val.get("name").and_then(|v| v.as_str());
-        let description = override_val.get("description").and_then(|v| v.as_str());
+        // "" must stay a bound string. COALESCE only keeps the stored text when
+        // the parameter is NULL (key omitted), which is what a reset must not do.
+        let name = achievement_text_bind(override_val.get("name"));
+        let description = achievement_text_bind(override_val.get("description"));
         let threshold = override_val
             .get("threshold")
             .and_then(|v| v.as_i64())
@@ -678,6 +706,40 @@ mod tests {
             "flowerBattlePowerupThreshold": 5,
         });
         assert!(update_game_config(&None, &patch).await.is_err());
+    }
+
+    #[test]
+    fn reset_empty_text_clears_stored_achievement_copy() {
+        let stored_name = "Pokal";
+        let stored_description = "Drei Siege in Folge";
+        let reset = serde_json::json!({
+            "enabled": true,
+            "name": "",
+            "description": "",
+            "bonus": 50
+        });
+
+        assert_eq!(
+            achievement_text_after_upsert(Some(stored_name), reset.get("name")).as_deref(),
+            Some("")
+        );
+        assert_eq!(
+            achievement_text_after_upsert(Some(stored_description), reset.get("description"))
+                .as_deref(),
+            Some("")
+        );
+
+        // A partial save that does not mention the text columns must not wipe them.
+        let partial = serde_json::json!({ "enabled": false, "bonus": 10 });
+        assert_eq!(
+            achievement_text_after_upsert(Some(stored_name), partial.get("name")).as_deref(),
+            Some(stored_name)
+        );
+        assert_eq!(
+            achievement_text_after_upsert(Some(stored_description), partial.get("description"))
+                .as_deref(),
+            Some(stored_description)
+        );
     }
 
     #[tokio::test]
