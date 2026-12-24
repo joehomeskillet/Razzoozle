@@ -248,7 +248,7 @@ const PyramidTeamRankRow = ({
             data-hot-streak={isHotStreak ? "true" : "false"}
             data-final-stretch={isFinalStretch ? "true" : "false"}
             aria-label={cardAria}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-1 text-lg font-semibold text-[var(--game-fg)]"
           >
             <span className="sr-only">{progressAria}</span>
             {ratioAria ? <span className="sr-only">{ratioAria}</span> : null}
@@ -278,7 +278,7 @@ const PyramidTeamRankRow = ({
               >
                 <Sparkles
                   size={16}
-                  className="text-surface-accent"
+                  className="text-accent"
                   strokeWidth={2.5}
                 />
               </span>
