@@ -136,8 +136,9 @@ const ListRow = ({
       data-state={expanded === undefined ? undefined : expanded ? "expanded" : "collapsed"}
     >
       {/* Below sm the body keeps a readable minimum width; if the actions do not
-          fit beside it, they move to their own line (design.md D13). */}
-      <div className="flex min-h-11 items-center gap-3 max-sm:flex-wrap max-sm:gap-y-1">
+          fit beside it, they move to their own line (design.md D13). The gap must
+          exceed the 8px the clickable body's -m-2 reaches below its line. */}
+      <div className="flex min-h-11 items-center gap-3 max-sm:flex-wrap max-sm:gap-y-3">
         {selection}
         {onClick ? (
           <button
