@@ -9,7 +9,7 @@ import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import QuestionEditorAcceptedAnswers from "./QuestionEditorAcceptedAnswers"
-import QuestionEditorTitle from "./QuestionEditorTitle"
+import QuestionEditorTitle, { fitTitleField } from "./QuestionEditorTitle"
 
 const LONG_TITLE =
   "Welcher Planet ist der Sonne am naechsten und warum ist das fuer die Klasse heute so wichtig?"
@@ -289,6 +289,79 @@ describe("QuestionEditorTitle", () => {
     })
     expect(seen.question).toBe("Planeten und Monde")
     expect(seen.question).not.toMatch(/[\r\n]/)
+  })
+
+  it("grows the title to the measured content height when field-sizing is ignored", () => {
+    vi.stubGlobal("CSS", { supports: () => false })
+    const created: Array<{ text: string; width: string }> = []
+    const doc = {
+      body: {
+        appendChild(node: { textContent: string; style: { width: string } }) {
+          created.push({ text: node.textContent, width: node.style.width })
+          return node
+        },
+      },
+      defaultView: {
+        getComputedStyle: () => ({
+          boxSizing: "border-box",
+          paddingTop: "16px",
+          paddingRight: "16px",
+          paddingBottom: "16px",
+          paddingLeft: "16px",
+          borderTopWidth: "0px",
+          borderRightWidth: "0px",
+          borderBottomWidth: "0px",
+          borderLeftWidth: "0px",
+          fontStyle: "normal",
+          fontWeight: "600",
+          fontSize: "20px",
+          fontFamily: "Rubik",
+          lineHeight: "28px",
+          letterSpacing: "normal",
+          overflowWrap: "break-word",
+          wordBreak: "normal",
+        }),
+      },
+      createElement() {
+        return {
+          textContent: "",
+          style: { width: "" },
+          offsetHeight: 168,
+          remove() {},
+        }
+      },
+    }
+    const field = {
+      value: LONG_TITLE,
+      placeholder: "",
+      style: { height: "", overflowY: "" },
+      ownerDocument: doc,
+      getBoundingClientRect: () => ({ width: 358 }),
+    }
+
+    fitTitleField(field as unknown as HTMLTextAreaElement)
+
+    expect(created[0]?.text).toBe(LONG_TITLE)
+    expect(created[0]?.width).toBe("358px")
+    expect(field.style.height).toBe("168px")
+    expect(field.style.overflowY).toBe("hidden")
+  })
+
+  it("leaves the title height to field-sizing when the browser supports it", () => {
+    vi.stubGlobal("CSS", {
+      supports: (prop: string, value: string) => prop === "field-sizing" && value === "content",
+    })
+    const field = {
+      value: LONG_TITLE,
+      placeholder: "",
+      style: { height: "", overflowY: "" },
+      ownerDocument: { createElement: () => { throw new Error("mirror is unused when field-sizing works") } },
+      getBoundingClientRect: () => ({ width: 358 }),
+    }
+
+    fitTitleField(field as unknown as HTMLTextAreaElement)
+
+    expect(field.style.height).toBe("")
   })
 })
 

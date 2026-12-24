@@ -1,6 +1,6 @@
 import Markdown from "@razzoozle/web/components/Markdown"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { type ChangeEvent, type KeyboardEvent, useId } from "react"
+import { type ChangeEvent, type KeyboardEvent, useId, useLayoutEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 export function syncMarkdownPreview(preview: HTMLDivElement | null, source: string) {
@@ -11,11 +11,90 @@ export function syncMarkdownPreview(preview: HTMLDivElement | null, source: stri
     !text || (text === source.trim() && !preview.firstElementChild?.childElementCount)
 }
 
+const MIRROR_STYLE = [
+  "boxSizing",
+  "paddingTop",
+  "paddingRight",
+  "paddingBottom",
+  "paddingLeft",
+  "borderTopWidth",
+  "borderRightWidth",
+  "borderBottomWidth",
+  "borderLeftWidth",
+  "fontStyle",
+  "fontWeight",
+  "fontSize",
+  "fontFamily",
+  "lineHeight",
+  "letterSpacing",
+  "overflowWrap",
+  "wordBreak",
+] as const
+
+function supportsContentFieldSizing() {
+  return typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("field-sizing", "content")
+}
+
+/** Border-box height of the wrapped title. Safari on iOS 18 ignores field-sizing. */
+export function measureTitleBoxHeight(field: HTMLTextAreaElement): number {
+  const width = field.getBoundingClientRect?.().width ?? 0
+  if (!Number.isFinite(width) || width <= 0) return 0
+  const doc = field.ownerDocument
+  const view = doc?.defaultView
+  const body = doc?.body
+  if (!doc || !view?.getComputedStyle || !body) return 0
+
+  const source = view.getComputedStyle(field)
+  const mirror = doc.createElement("div")
+  const mirrorStyle = mirror.style
+  mirrorStyle.display = "block"
+  mirrorStyle.position = "absolute"
+  mirrorStyle.visibility = "hidden"
+  mirrorStyle.pointerEvents = "none"
+  mirrorStyle.left = "0"
+  mirrorStyle.top = "0"
+  mirrorStyle.minHeight = "0px"
+  mirrorStyle.borderStyle = "solid"
+  mirrorStyle.borderColor = "transparent"
+  mirrorStyle.whiteSpace = "pre-wrap"
+  mirrorStyle.width = `${width}px`
+  for (const prop of MIRROR_STYLE) mirrorStyle[prop] = source[prop]
+  mirror.textContent = field.value.length > 0 ? field.value : field.placeholder || " "
+  body.appendChild(mirror)
+  try {
+    return mirror.offsetHeight
+  } finally {
+    mirror.remove()
+  }
+}
+
+export function fitTitleField(field: HTMLTextAreaElement | null) {
+  if (!field || supportsContentFieldSizing()) return
+  const measured = measureTitleBoxHeight(field)
+  if (!Number.isFinite(measured) || measured <= 0) return
+  field.style.height = `${measured}px`
+  field.style.overflowY = "hidden"
+}
+
 const QuestionEditorTitle = () => {
   const { updateQuestion, currentIndex, currentQuestion } = useQuizzEditor()
   const { t } = useTranslation("quizz")
   const inputId = useId()
   const inputLabel = t("quizz:question.inputLabel")
+  const fieldRef = useRef<HTMLTextAreaElement>(null)
+
+  useLayoutEffect(() => {
+    const field = fieldRef.current
+    if (!field) return
+    const fit = () => fitTitleField(field)
+    fit()
+    const frame = window.requestAnimationFrame?.(fit)
+    window.addEventListener("resize", fit)
+    return () => {
+      if (frame !== undefined) window.cancelAnimationFrame?.(frame)
+      window.removeEventListener("resize", fit)
+    }
+  }, [currentQuestion.question])
 
   const handleChangeQuestion = (e: ChangeEvent<HTMLTextAreaElement>) => {
     updateQuestion(currentIndex, {
@@ -35,6 +114,7 @@ const QuestionEditorTitle = () => {
         {inputLabel}
       </label>
       <textarea
+        ref={fieldRef}
         id={inputId}
         aria-label={inputLabel}
         rows={1}
