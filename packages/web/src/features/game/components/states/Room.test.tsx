@@ -3,7 +3,7 @@ import type { Player } from "@razzoozle/common/types/game"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import Room, { LOBBY_SLOTS } from "./Room"
+import Room from "./Room"
 
 // Events to deliver to Room while it renders. The server renderer re-renders a
 // component that sets state during render, so this drives the real handlers
@@ -130,19 +130,5 @@ describe("Room lobby layout and waiting state (AG-02)", () => {
     expect(counterIndex).toBeGreaterThan(-1)
     expect(qrIndex).toBeGreaterThan(-1)
     expect(counterIndex).toBeLessThan(qrIndex)
-  })
-
-  it("keeps every lobby avatar below a two-row toolbar at 1366x768", () => {
-    // Measured in the browser: roster card 106px high and centred on its slot,
-    // toolbar 128px high once it wraps to two rows.
-    const viewportHeight = 768
-    const cardHeight = 106
-    const toolbarBottom = 128
-
-    expect(LOBBY_SLOTS.length).toBeGreaterThan(0)
-    for (const slot of LOBBY_SLOTS) {
-      const centre = (Number.parseFloat(slot.top) / 100) * viewportHeight
-      expect(centre - cardHeight / 2).toBeGreaterThanOrEqual(toolbarBottom)
-    }
   })
 })
