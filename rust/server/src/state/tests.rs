@@ -858,7 +858,8 @@ async fn test_load_snapshot_restores_games_by_invite_code() {
     assert!(registry.get_game_by_code(&invite_code).is_some());
     assert!(registry.get_game_by_id(&game_id).is_some());
 
-    registry.save_snapshot().await;
+    let registry = tokio::sync::RwLock::new(registry);
+    snapshot::save_snapshot(&registry).await.unwrap();
 
     let mut fresh_registry = GameRegistry::new(&None, test_quiz()).await;
     fresh_registry.load_snapshot().await;
@@ -871,6 +872,157 @@ async fn test_load_snapshot_restores_games_by_invite_code() {
         fresh_registry.get_game_by_id(&game_id).is_some(),
         "Restored game should be findable by game_id"
     );
+
+    assert!(registry.write().await.remove_game(&game_id));
+    snapshot::save_snapshot(&registry).await.unwrap();
+    let mut restarted = GameRegistry::new(&None, test_quiz()).await;
+    assert!(restarted.load_snapshot().await.is_empty());
+    assert!(restarted.get_game_by_id(&game_id).is_none());
+    assert!(restarted.get_game_by_code(&invite_code).is_none());
+}
+
+#[tokio::test]
+async fn colliding_invite_codes_never_replace_another_game() {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz.clone());
+    let older = Arc::new(Mutex::new(Game::new(
+        "older".into(),
+        "123456".into(),
+        "older-manager".into(),
+        "test-quiz".into(),
+        quiz.clone(),
+    )));
+    registry
+        .games_by_id
+        .insert("older".into(), Arc::clone(&older));
+    registry.games_by_code.insert("123456".into(), older);
+
+    let mut draws = [123_456, 654_321].into_iter();
+    assert_eq!(
+        registry.generate_invite_code(|| draws.next().unwrap()),
+        "654321"
+    );
+
+    // An older snapshot can have two games with the same PIN.
+    let newer = Arc::new(Mutex::new(Game::new(
+        "newer".into(),
+        "123456".into(),
+        "newer-manager".into(),
+        "test-quiz".into(),
+        quiz,
+    )));
+    registry
+        .games_by_id
+        .insert("newer".into(), Arc::clone(&newer));
+    registry
+        .games_by_code
+        .insert("123456".into(), Arc::clone(&newer));
+    assert!(registry.remove_game("older"));
+    assert!(Arc::ptr_eq(
+        &registry.get_game_by_code("123456").unwrap(),
+        &newer
+    ));
+    assert!(registry.remove_game("newer"));
+    assert!(registry.get_game_by_code("123456").is_none());
+}
+
+#[tokio::test]
+#[ignore = "requires the migrated R4 disposable PostgreSQL database"]
+async fn finished_result_retries_after_removal_and_restart_without_duplicates() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let options: sqlx::postgres::PgConnectOptions = std::env::var("DATABASE_URL")
+        .expect("R4 disposable DATABASE_URL required")
+        .parse()
+        .unwrap();
+    assert_eq!(options.get_host(), "127.0.0.1");
+    assert_eq!(options.get_port(), 55439);
+    assert_eq!(options.get_database(), Some("rzz_r4"));
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect_with(options.clone())
+        .await
+        .unwrap();
+    let unavailable = sqlx::postgres::PgPoolOptions::new().connect_lazy_with(options);
+    unavailable.close().await;
+
+    let quiz = test_quiz();
+    let quiz_id = uuid::Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO quizzes (id, subject) VALUES ($1, $2)")
+        .bind(&quiz_id)
+        .bind(&quiz.subject)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, &quiz_id, quiz.clone());
+    let (game_id, invite_code, _) = registry
+        .create_game(
+            "manager".into(),
+            Some(quiz_id.clone()),
+            "host".into(),
+            None,
+            false,
+            serde_json::Value::Null,
+            None,
+        )
+        .unwrap();
+    let game = registry.get_game_by_id(&game_id).unwrap();
+    game.lock()
+        .unwrap()
+        .add_player("socket".into(), "player".into(), "Alice".into(), None)
+        .unwrap();
+    let (_layer, io) = SocketIo::new_layer();
+    io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+    crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, &None).await;
+
+    let registry = tokio::sync::RwLock::new(registry);
+    snapshot::save_snapshot(&registry).await.unwrap();
+    snapshot::persist_pending_results(&registry, &Some(unavailable)).await;
+    assert!(registry.read().await.result_outbox[&game_id].is_some());
+    assert!(registry.write().await.remove_game(&game_id));
+    snapshot::save_snapshot(&registry).await.unwrap();
+
+    let live_pool = Some(pool.clone());
+    let mut restarted = GameRegistry::new(&None, quiz.clone()).await;
+    restarted.load_snapshot().await;
+    assert!(restarted.get_game_by_code(&invite_code).is_none());
+    assert!(restarted.result_outbox[&game_id].is_some());
+    let restarted = tokio::sync::RwLock::new(restarted);
+    snapshot::persist_pending_results(&restarted, &live_pool).await;
+    assert!(restarted.read().await.result_outbox.is_empty());
+    let saved = crate::db::get_result_by_id(&live_pool, &game_id, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        saved["players"],
+        serde_json::json!([{"username": "Alice", "points": 0, "rank": 1}])
+    );
+
+    // A crash after commit can leave the already inserted result in the last snapshot.
+    let mut replayed = GameRegistry::new(&None, quiz).await;
+    replayed.load_snapshot().await;
+    assert!(replayed.result_outbox[&game_id].is_some());
+    let replayed = tokio::sync::RwLock::new(replayed);
+    snapshot::persist_pending_results(&replayed, &live_pool).await;
+    assert!(replayed.read().await.result_outbox.is_empty());
+    assert_eq!(
+        crate::db::get_result_by_id(&live_pool, &game_id, None).await,
+        Some(saved)
+    );
+    let result_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM game_results WHERE quiz_id = $1")
+            .bind(&quiz_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(result_count, 1);
+
+    assert!(crate::db::delete_result(&live_pool, &game_id, None).await);
+    sqlx::query("DELETE FROM quizzes WHERE id = $1")
+        .bind(&quiz_id)
+        .execute(&pool)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
