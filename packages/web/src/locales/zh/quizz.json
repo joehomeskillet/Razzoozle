@@ -176,7 +176,7 @@
     "testPlay": "试玩",
     "offline": "连接已断开。你的编辑仍然保留。",
     "saveInterrupted": "保存已中断。重新连接后请检查已保存的版本。",
-    "saveTimeout": "服务器未确认保存。请检查已保存的版本，然后重试。",
+    "saveTimeout": "正在等待保存确认。你可以继续编辑。",
     "loadError": "无法加载测验。",
     "saveFailed": "无法保存测验。",
     "invalidField": "请检查此字段的值。",

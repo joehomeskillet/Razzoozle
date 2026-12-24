@@ -176,7 +176,7 @@
     "testPlay": "Test play",
     "offline": "Connection lost. Your edits are still here.",
     "saveInterrupted": "Saving was interrupted. Check the saved version after reconnecting.",
-    "saveTimeout": "The server did not confirm the save. Check the saved version and try again.",
+    "saveTimeout": "Waiting for save confirmation. You can keep editing.",
     "loadError": "The quiz could not be loaded.",
     "saveFailed": "The quiz could not be saved.",
     "invalidField": "Check the value in this field.",

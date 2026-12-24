@@ -184,6 +184,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 it("replaces the new URL, retains edits made during the save, and then updates the same quiz", async () => {
@@ -203,6 +204,42 @@ it("replaces the new URL, retains edits made during the save, and then updates t
   act(pressSave)
   expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.UPDATE, expect.objectContaining({
     id: "quiz-1", subject: "Edited during the save", expectedUpdatedAt: "v1",
+  }))
+})
+
+it.each(["create", "update"])("keeps a timed-out %s pending until its original confirmation arrives", async (kind) => {
+  const creating = kind === "create"
+  await mount(creating ? "/manager/quizz/" : "/manager/quizz/quiz-1")
+  if (creating) act(() => editor.updateQuestion(0, question))
+  else act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v0" }))
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  Object.assign(window, { setTimeout, clearTimeout })
+  io.emit.mockClear()
+
+  act(() => editor.setSubject("Original save"))
+  act(pressSave)
+  act(() => { vi.advanceTimersByTime(15_000) })
+  act(() => editor.setSubject("Edited after the timeout"))
+  act(pressSave)
+  expect(io.emit).toHaveBeenCalledTimes(1)
+
+  const confirmation = creating ? EVENTS.QUIZZ.SAVE_SUCCESS : EVENTS.QUIZZ.UPDATE_SUCCESS
+  await act(async () => reply(confirmation, { id: "quiz-1", updatedAt: "v1" }))
+  expect(router.state.location.pathname).toBe("/manager/quizz/quiz-1")
+  expect(editor.quizzId).toBe("quiz-1")
+  expect(editor.updatedAt).toBe("v1")
+  expect(editor.subject).toBe("Edited after the timeout")
+  expect(editor.isDirty).toBe(true)
+  act(() => { vi.advanceTimersByTime(400) })
+  const draftKey = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", "quiz-1"])
+  expect(JSON.parse(localStorage.getItem(draftKey) ?? "null")).toMatchObject({
+    subject: "Edited after the timeout", updatedAt: "v1",
+  })
+
+  act(pressSave)
+  expect(io.emit).toHaveBeenCalledTimes(2)
+  expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.UPDATE, expect.objectContaining({
+    id: "quiz-1", subject: "Edited after the timeout", expectedUpdatedAt: "v1",
   }))
 })
 

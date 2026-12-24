@@ -85,7 +85,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
     withResolver: true,
   })
 
-  const [isSaving, setIsSaving] = useState(false)
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "unconfirmed">("idle")
   const [subjectError, setSubjectError] = useState<string | null>(null)
   const [dialog, setDialog] = useState<"conflict" | "test" | "template" | null>(null)
   const pending = useRef<SaveRequest | null>(null)
@@ -105,7 +105,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
 
   const failSave = (message: string) => {
     clearPending()
-    setIsSaving(false)
+    setSaveStatus("idle")
     blocker.reset?.()
     if (message === "errors:quizz.conflict") {
       setDialog("conflict")
@@ -118,7 +118,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
     if (pending.current !== request) return
     const unchangedSinceSend = request.snapshot === latestSnapshot.current()
     clearPending()
-    setIsSaving(false)
+    setSaveStatus("idle")
     clearDraft(true)
     savedSubject.current = request.subject
     markSaved({ ...data, snapshot: request.snapshot })
@@ -182,10 +182,15 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
       subject,
       snapshot: createSnapshot(),
       proceed,
-      timer: window.setTimeout(() => failSave("quizz:editor.saveTimeout"), SAVE_TIMEOUT_MS),
+      timer: window.setTimeout(() => {
+        // Socket replies have no request ID. Keep the sent snapshot until its result arrives.
+        request.proceed = undefined
+        blocker.reset?.()
+        setSaveStatus("unconfirmed")
+      }, SAVE_TIMEOUT_MS),
     }
     pending.current = request
-    setIsSaving(true)
+    setSaveStatus("saving")
 
     if (templateMode) {
       const { category, description, tags } = templateMode.meta
@@ -226,7 +231,9 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
   })
 
   useEffect(() => {
-    if (!isConnected && pending.current) failSave("quizz:editor.saveInterrupted")
+    if (!isConnected && pending.current && pending.current.kind !== "template") {
+      failSave("quizz:editor.saveInterrupted")
+    }
   })
 
   useEffect(() => {
@@ -270,6 +277,8 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
     }
   }
 
+  const saveDisabled = !isConnected || saveStatus !== "idle" || draftOffered
+  const isSaving = saveStatus === "saving"
   const actions: ListRowAction[] = []
   if (!templateMode && quizzId) {
     actions.push({ key: "editor-test-play", icon: Play, label: t("quizz:editor.testPlay"), onClick: handleTestPlay })
@@ -278,12 +287,11 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
       icon: CopyPlus,
       label: t("manager:templates.saveAsTemplate"),
       onClick: () => isDirty ? setDialog("template") : void saveAsTemplate(),
-      disabled: !isConnected || isSaving,
+      disabled: saveDisabled,
     })
   }
   actions.push({ key: "editor-exit", icon: LogOut, label: t("common:exit"), onClick: handleExit })
   const leaveOpen = blocker.status === "blocked" && !pending.current?.proceed
-  const saveDisabled = !isConnected || isSaving || draftOffered
 
   return (
     <header className="z-20 flex shrink-0 flex-wrap items-start gap-2 border-b border-[var(--line)] bg-[var(--surface-2)] px-2 py-2 sm:gap-4 sm:px-4">
@@ -361,6 +369,12 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
           )}
         </Button>
       </div>
+
+      {saveStatus === "unconfirmed" && (
+        <p role="status" className="basis-full rounded-lg bg-status-pending-bg px-2 py-1 text-xs text-status-pending-text">
+          {t("quizz:editor.saveTimeout")}
+        </p>
+      )}
 
       <RadixAlertDialog.Root
         open={leaveOpen || dialog !== null}

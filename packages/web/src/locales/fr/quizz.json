@@ -176,7 +176,7 @@
     "testPlay": "Test",
     "offline": "Connexion interrompue. Vos modifications sont conservées.",
     "saveInterrupted": "L’enregistrement a été interrompu. Vérifiez la version enregistrée après la reconnexion.",
-    "saveTimeout": "Le serveur n’a pas confirmé l’enregistrement. Vérifiez la version enregistrée et réessayez.",
+    "saveTimeout": "Confirmation de l’enregistrement en attente. Vous pouvez continuer à modifier le quiz.",
     "loadError": "Impossible de charger le quiz.",
     "saveFailed": "Impossible d’enregistrer le quiz.",
     "invalidField": "Vérifiez la valeur de ce champ.",

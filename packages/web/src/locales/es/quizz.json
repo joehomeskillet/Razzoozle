@@ -176,7 +176,7 @@
     "testPlay": "Prueba",
     "offline": "Se perdió la conexión. Tus cambios se conservan.",
     "saveInterrupted": "Se interrumpió el guardado. Comprueba la versión guardada al reconectar.",
-    "saveTimeout": "El servidor no confirmó el guardado. Comprueba la versión guardada y vuelve a intentarlo.",
+    "saveTimeout": "A la espera de la confirmación de guardado. Puedes seguir editando.",
     "loadError": "No se pudo cargar el cuestionario.",
     "saveFailed": "No se pudo guardar el cuestionario.",
     "invalidField": "Comprueba el valor de este campo.",
