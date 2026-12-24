@@ -26,6 +26,16 @@ describe("WordCloudDisplay Component (Issue #467 / SDD #467)", () => {
     expect(html).toContain('data-testid="word-cloud-empty"')
   })
 
+  it("stacks the input and submit button on small screens", () => {
+    const html = renderToStaticMarkup(
+      <WordCloudDisplay words={[]} onSubmitWord={vi.fn()} />,
+    )
+
+    expect(html).toMatch(/<form[^>]*class="[^"]*\bflex-col\b[^"]*\bsm:flex-row\b/)
+    expect(html).toMatch(/<input[^>]*class="[^"]*\bw-full\b/)
+    expect(html).toMatch(/<button[^>]*class="[^"]*\bw-full\b[^"]*\bsm:w-auto\b/)
+  })
+
   it("renders all word items with counts", () => {
     const html = renderToStaticMarkup(<WordCloudDisplay words={sampleWords} />)
     expect(html).toContain("Antigravity")
