@@ -1,5 +1,6 @@
 {
   "auth": {
+    "roleConflict": "此账号已以其他角色连接。",
     "invalidInviteCode": "邀请码无效",
     "usernameTooLong": "用户名不能超过 20 个字符",
     "usernameTooShort": "用户名不能少于 4 个字符"
@@ -14,6 +15,8 @@
     "notManager": "只有游戏主持人才能配对显示屏"
   },
   "game": {
+    "invalidPayload": "游戏数据无效。",
+    "noScoredQuestions": "此测验没有计分题目。",
     "expired": "游戏已过期",
     "gameEnded": "游戏已结束",
     "gameFull": "该游戏已满",
@@ -42,6 +45,7 @@
     "submitRetry": "重新发送"
   },
   "manager": {
+    "saveFailed": "无法保存设置。",
     "failedToReadConfig": "读取游戏配置失败",
     "invalidPassword": "密码无效",
     "passwordNotConfigured": "尚未配置主持人密码",
@@ -102,6 +106,16 @@
     ]
   },
   "quizz": {
+    "acceptedAnswersMin": "请至少填写一个可接受的答案。",
+    "chunkEmpty": "句子片段不能为空。",
+    "chunkTooLong": "句子片段不能超过 40 个字符。",
+    "noSolution": "这道题缺少正确答案。",
+    "sentenceEmpty": "句子不能为空。",
+    "sliderCorrect": "正确答案必须在滑块范围内。",
+    "sliderMissing": "请填写最小值、最大值和正确答案。",
+    "sliderRange": "最小值必须小于最大值。",
+    "solutionsMin2": "请至少选择两个正确答案。",
+    "tooFewChunks": "请至少填写两个句子片段。",
     "conflict": "此测验已被修改。请重新加载后再继续。",
     "invalidPayload": "测验数据无效。",
     "answerEmpty": "答案不能为空",
@@ -129,6 +143,17 @@
     "title": "出了点问题"
   },
   "theme": {
+    "invalidStyle": "主题样式无效。",
+    "missingColorPrimary": "缺少主色。",
+    "missingColorSecondary": "缺少辅助色。",
+    "invalidAnswerColors": "请指定四种答案颜色。",
+    "missingAnswerColors": "缺少答案颜色。",
+    "invalidRadius": "圆角半径必须介于 0 和 40 之间。",
+    "invalidScrim": "遮罩不透明度必须介于 0 和 100 之间。",
+    "invalidAppTitle": "应用标题无效或过长。",
+    "invalidLogo": "标志无效。",
+    "invalidShowBranding": "品牌显示设置无效。",
+    "invalidBackgrounds": "背景设置无效。",
     "imageTooLarge": "图片太大（最大 8 MB）",
     "uploadFailed": "图片上传失败",
     "saveFailed": "无法保存设计",
@@ -140,6 +165,8 @@
     "invalidAsset": "资源路径无效"
   },
   "media": {
+    "invalidId": "媒体 ID 无效。",
+    "saveFailed": "无法保存媒体文件。",
     "tooLarge": "图片太大。最大 8 MB。",
     "invalidDataUrl": "不支持此图片格式。",
     "invalidUrl": "此图片来源无效。",
@@ -147,6 +174,7 @@
     "invalidCategory": "媒体分类无效。"
   },
   "plugin": {
+    "invalidId": "插件 ID 无效。",
     "notFound": "未找到插件",
     "invalidPayload": "插件数据无效",
     "installFailed": "无法安装插件",
@@ -159,6 +187,7 @@
     "idCollision": "已安装使用此 ID 的插件"
   },
   "skeleton": {
+    "invalidZip": "布局模板的 ZIP 压缩包无效。",
     "invalidKind": "骨架类型无效",
     "invalidContent": "骨架内容无效",
     "tooManyEntries": "骨架包中的文件过多",
@@ -170,6 +199,12 @@
     "notFound": "未找到主题模板"
   },
   "submission": {
+    "invalidId": "建议 ID 无效。",
+    "invalidQuestion": "建议的题目无效。",
+    "reasonTooLong": "原因说明太长。",
+    "invalidCategory": "建议的类别无效。",
+    "invalid": "建议中包含无效信息。",
+    "imageGenTimeout": "图片生成超时，请重试。",
     "rateLimited": "你提交的题目太多了。请稍候片刻。",
     "notFound": "未找到建议。",
     "quizzNotFound": "未找到测验。",
@@ -188,6 +223,8 @@
     "invalid": "该题目不完整。"
   },
   "class": {
+    "bulkEmpty": "未选择任何条目。",
+    "bulkTooMany": "一次选择的条目过多。",
     "invalidName": "班级名称无效",
     "createFailed": "无法创建班级。可能已存在同名班级。",
     "invalidId": "班级ID无效",
@@ -231,6 +268,10 @@
     "restored": "连接已恢复"
   },
   "label": {
+    "nameRequired": "请输入标签名称。",
+    "idRequired": "标签 ID 缺失或无效。",
+    "invalidEntityId": "标签分配的目标 ID 无效。",
+    "assignFailed": "无法分配标签。",
     "nameExists": "已存在同名标签。",
     "entityNotOwned": "您无权编辑此实体。",
     "invalid": "无效的标签请求。"
@@ -239,5 +280,12 @@
     "bulkEmpty": "未选择结果。",
     "bulkTooMany": "一次选择的结果过多（最多 200 个）。",
     "bulkFailed": "批量删除失败。"
+  },
+  "result": {
+    "failedToSave": "无法保存游戏结果。"
+  },
+  "themeRevision": {
+    "notFound": "找不到此主题版本。",
+    "restoreFailed": "无法恢复此主题版本。"
   }
 }

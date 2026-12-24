@@ -1,5 +1,6 @@
 {
   "auth": {
+    "roleConflict": "Questo account è già connesso con un altro ruolo.",
     "invalidInviteCode": "Codice di invito non valido",
     "usernameTooLong": "Il nome utente non può superare i 20 caratteri",
     "usernameTooShort": "Il nome utente non può avere meno di 4 caratteri"
@@ -9,6 +10,8 @@
     "invalid": "Questo avatar non è supportato."
   },
   "game": {
+    "invalidPayload": "I dati della partita non sono validi.",
+    "noScoredQuestions": "Questo quiz non contiene domande con punteggio.",
     "expired": "Partita terminata",
     "gameEnded": "La partita è terminata",
     "gameFull": "Questa partita è piena",
@@ -37,6 +40,7 @@
     "submitRetry": "Invia di nuovo"
   },
   "manager": {
+    "saveFailed": "Impossibile salvare le impostazioni.",
     "failedToReadConfig": "Impossibile leggere la configurazione del gioco",
     "invalidPassword": "Password non valida",
     "passwordNotConfigured": "La password del gestore non è configurata",
@@ -97,6 +101,16 @@
     ]
   },
   "quizz": {
+    "acceptedAnswersMin": "Indica almeno una risposta accettata.",
+    "chunkEmpty": "Un frammento di frase non può essere vuoto.",
+    "chunkTooLong": "Un frammento di frase non può superare i 40 caratteri.",
+    "noSolution": "Questa domanda non ha una soluzione.",
+    "sentenceEmpty": "La frase non può essere vuota.",
+    "sliderCorrect": "La risposta corretta deve rientrare nell’intervallo del cursore.",
+    "sliderMissing": "Indica il minimo, il massimo e la risposta corretta.",
+    "sliderRange": "Il minimo deve essere inferiore al massimo.",
+    "solutionsMin2": "Seleziona almeno due risposte corrette.",
+    "tooFewChunks": "Indica almeno due frammenti di frase.",
     "conflict": "Il quiz è stato modificato. Ricaricalo prima di continuare.",
     "invalidPayload": "I dati del quiz non sono validi.",
     "answerEmpty": "Una risposta non può essere vuota",
@@ -124,6 +138,17 @@
     "title": "Qualcosa è andato storto"
   },
   "theme": {
+    "invalidStyle": "Lo stile del tema non è valido.",
+    "missingColorPrimary": "Manca il colore principale.",
+    "missingColorSecondary": "Manca il colore secondario.",
+    "invalidAnswerColors": "Indica quattro colori per le risposte.",
+    "missingAnswerColors": "Mancano i colori delle risposte.",
+    "invalidRadius": "Il raggio degli angoli deve essere compreso tra 0 e 40.",
+    "invalidScrim": "L’opacità della sovrapposizione deve essere compresa tra 0 e 100.",
+    "invalidAppTitle": "Il titolo dell’app non è valido o è troppo lungo.",
+    "invalidLogo": "Il logo non è valido.",
+    "invalidShowBranding": "L’impostazione di visibilità del marchio non è valida.",
+    "invalidBackgrounds": "Le impostazioni dello sfondo non sono valide.",
     "imageTooLarge": "L'immagine è troppo grande (max 8 MB)",
     "uploadFailed": "Impossibile caricare l'immagine",
     "saveFailed": "Impossibile salvare il design",
@@ -135,6 +160,8 @@
     "invalidAsset": "Percorso della risorsa non valido"
   },
   "media": {
+    "invalidId": "L’ID del contenuto multimediale non è valido.",
+    "saveFailed": "Impossibile salvare il file multimediale.",
     "tooLarge": "L’immagine è troppo grande. Massimo 8 MB.",
     "invalidDataUrl": "Questo formato di immagine non è supportato.",
     "invalidUrl": "Questa sorgente immagine non è valida.",
@@ -142,6 +169,7 @@
     "invalidCategory": "Categoria di media non valida."
   },
   "plugin": {
+    "invalidId": "L’ID del plugin non è valido.",
     "notFound": "Plugin non trovato",
     "invalidPayload": "I dati del plugin non sono validi",
     "installFailed": "Non è stato possibile installare il plugin",
@@ -154,6 +182,7 @@
     "idCollision": "È già installato un plugin con questo ID"
   },
   "skeleton": {
+    "invalidZip": "L’archivio ZIP del modello di layout non è valido.",
     "invalidKind": "Tipo di skeleton non valido",
     "invalidContent": "Il contenuto dello skeleton non è valido",
     "tooManyEntries": "Il pacchetto dello skeleton contiene troppi file",
@@ -165,6 +194,12 @@
     "notFound": "Modello di design non trovato"
   },
   "submission": {
+    "invalidId": "L’ID del suggerimento non è valido.",
+    "invalidQuestion": "La domanda proposta non è valida.",
+    "reasonTooLong": "La motivazione è troppo lunga.",
+    "invalidCategory": "La categoria del suggerimento non è valida.",
+    "invalid": "Il suggerimento contiene dati non validi.",
+    "imageGenTimeout": "La generazione dell’immagine ha richiesto troppo tempo. Riprova.",
     "rateLimited": "Hai inviato troppe domande. Aspetta un attimo.",
     "notFound": "Proposta non trovata.",
     "quizzNotFound": "Quiz non trovato.",
@@ -188,6 +223,8 @@
     "invalid": "La domanda è incompleta."
   },
   "class": {
+    "bulkEmpty": "Nessun elemento selezionato.",
+    "bulkTooMany": "Sono stati selezionati troppi elementi in una volta sola.",
     "invalidName": "Nome della classe non valido",
     "createFailed": "Impossibile creare la classe. Potrebbe già esistere una classe con questo nome.",
     "invalidId": "ID classe non valido",
@@ -231,6 +268,10 @@
     "restored": "Connessione ripristinata"
   },
   "label": {
+    "nameRequired": "Inserisci un nome per l’etichetta.",
+    "idRequired": "L’ID dell’etichetta è mancante o non valido.",
+    "invalidEntityId": "L’ID di destinazione per l’assegnazione dell’etichetta non è valido.",
+    "assignFailed": "Impossibile assegnare le etichette.",
     "nameExists": "Un'etichetta con questo nome esiste già.",
     "entityNotOwned": "Non hai il permesso di modificare questa entità.",
     "invalid": "Richiesta etichetta non valida."
@@ -239,5 +280,12 @@
     "bulkEmpty": "Nessun risultato selezionato.",
     "bulkTooMany": "Troppi risultati in una volta (max. 200).",
     "bulkFailed": "Eliminazione multipla non riuscita."
+  },
+  "result": {
+    "failedToSave": "Impossibile salvare il risultato della partita."
+  },
+  "themeRevision": {
+    "notFound": "Questa versione del tema non è stata trovata.",
+    "restoreFailed": "Impossibile ripristinare questa versione del tema."
   }
 }

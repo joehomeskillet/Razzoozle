@@ -1,5 +1,6 @@
 {
   "auth": {
+    "roleConflict": "Esta cuenta ya está conectada con otro rol.",
     "invalidInviteCode": "Código de invitación inválido",
     "usernameTooLong": "El nombre de usuario no puede superar los 20 caracteres",
     "usernameTooShort": "El nombre de usuario no puede tener menos de 4 caracteres"
@@ -9,6 +10,8 @@
     "invalid": "Este avatar no es compatible."
   },
   "game": {
+    "invalidPayload": "Los datos de la partida no son válidos.",
+    "noScoredQuestions": "Este cuestionario no tiene preguntas puntuables.",
     "expired": "Partida expirada",
     "gameEnded": "La partida ha terminado",
     "gameFull": "Esta partida está llena",
@@ -37,6 +40,7 @@
     "submitRetry": "Enviar de nuevo"
   },
   "manager": {
+    "saveFailed": "No se ha podido guardar la configuración.",
     "failedToReadConfig": "Error al leer la configuración del juego",
     "invalidPassword": "Contraseña incorrecta",
     "passwordNotConfigured": "La contraseña del administrador no está configurada",
@@ -97,6 +101,16 @@
     ]
   },
   "quizz": {
+    "acceptedAnswersMin": "Indica al menos una respuesta aceptada.",
+    "chunkEmpty": "Un fragmento de frase no puede estar vacío.",
+    "chunkTooLong": "Un fragmento de frase no puede superar los 40 caracteres.",
+    "noSolution": "Esta pregunta no tiene solución.",
+    "sentenceEmpty": "La frase no puede estar vacía.",
+    "sliderCorrect": "La respuesta correcta debe estar dentro del intervalo del control deslizante.",
+    "sliderMissing": "Indica el mínimo, el máximo y la respuesta correcta.",
+    "sliderRange": "El mínimo debe ser menor que el máximo.",
+    "solutionsMin2": "Selecciona al menos dos respuestas correctas.",
+    "tooFewChunks": "Indica al menos dos fragmentos de frase.",
     "conflict": "Este cuestionario ha cambiado. Vuelve a cargarlo antes de continuar.",
     "invalidPayload": "Los datos del cuestionario no son válidos.",
     "answerEmpty": "Una respuesta no puede estar vacía",
@@ -124,6 +138,17 @@
     "title": "Algo salió mal"
   },
   "theme": {
+    "invalidStyle": "El estilo del diseño no es válido.",
+    "missingColorPrimary": "Falta el color primario.",
+    "missingColorSecondary": "Falta el color secundario.",
+    "invalidAnswerColors": "Indica cuatro colores para las respuestas.",
+    "missingAnswerColors": "Faltan los colores de las respuestas.",
+    "invalidRadius": "El radio de las esquinas debe estar entre 0 y 40.",
+    "invalidScrim": "La opacidad de la capa superpuesta debe estar entre 0 y 100.",
+    "invalidAppTitle": "El título de la aplicación no es válido o es demasiado largo.",
+    "invalidLogo": "El logotipo no es válido.",
+    "invalidShowBranding": "El ajuste de visibilidad de la marca no es válido.",
+    "invalidBackgrounds": "Los ajustes del fondo no son válidos.",
     "imageTooLarge": "La imagen es demasiado grande (máx. 8 MB)",
     "uploadFailed": "No se pudo subir la imagen",
     "saveFailed": "No se pudo guardar el diseño",
@@ -135,6 +160,8 @@
     "invalidAsset": "Ruta de recurso no válida"
   },
   "media": {
+    "invalidId": "El ID del archivo multimedia no es válido.",
+    "saveFailed": "No se ha podido guardar el archivo multimedia.",
     "tooLarge": "La imagen es demasiado grande. Máximo 8 MB.",
     "invalidDataUrl": "Este formato de imagen no es compatible.",
     "invalidUrl": "Esta fuente de imagen no es válida.",
@@ -142,6 +169,7 @@
     "invalidCategory": "Categoría de medio no válida."
   },
   "plugin": {
+    "invalidId": "El ID del complemento no es válido.",
     "notFound": "Plugin no encontrado",
     "invalidPayload": "Los datos del plugin no son válidos",
     "installFailed": "No se pudo instalar el plugin",
@@ -154,6 +182,7 @@
     "idCollision": "Ya hay un plugin instalado con este ID"
   },
   "skeleton": {
+    "invalidZip": "El archivo ZIP de la plantilla de diseño no es válido.",
     "invalidKind": "Tipo de esqueleto no válido",
     "invalidContent": "El contenido del esqueleto no es válido",
     "tooManyEntries": "El paquete del esqueleto contiene demasiados archivos",
@@ -165,6 +194,12 @@
     "notFound": "Plantilla de diseño no encontrada"
   },
   "submission": {
+    "invalidId": "El ID de la sugerencia no es válido.",
+    "invalidQuestion": "La pregunta sugerida no es válida.",
+    "reasonTooLong": "El motivo es demasiado largo.",
+    "invalidCategory": "La categoría de la sugerencia no es válida.",
+    "invalid": "La sugerencia contiene datos no válidos.",
+    "imageGenTimeout": "La generación de la imagen ha tardado demasiado. Inténtalo de nuevo.",
     "rateLimited": "Has enviado demasiadas preguntas. Espera un momento.",
     "notFound": "Sugerencia no encontrada.",
     "quizzNotFound": "Quiz no encontrado.",
@@ -188,6 +223,8 @@
     "invalid": "La pregunta está incompleta."
   },
   "class": {
+    "bulkEmpty": "No se ha seleccionado ningún elemento.",
+    "bulkTooMany": "Se han seleccionado demasiados elementos a la vez.",
     "invalidName": "Nombre de clase no válido",
     "createFailed": "No se pudo crear la clase. Puede que ya exista una clase con este nombre.",
     "invalidId": "ID de clase no válido",
@@ -231,6 +268,10 @@
     "restored": "Conexión restablecida"
   },
   "label": {
+    "nameRequired": "Introduce un nombre para la etiqueta.",
+    "idRequired": "Falta el ID de la etiqueta o no es válido.",
+    "invalidEntityId": "El ID de destino de la asignación de la etiqueta no es válido.",
+    "assignFailed": "No se han podido asignar las etiquetas.",
     "nameExists": "Ya existe una etiqueta con este nombre.",
     "entityNotOwned": "No tienes permiso para editar esta entidad.",
     "invalid": "Solicitud de etiqueta inválida."
@@ -239,5 +280,12 @@
     "bulkEmpty": "No hay resultados seleccionados.",
     "bulkTooMany": "Demasiados resultados a la vez (máx. 200).",
     "bulkFailed": "Error al eliminar en masa."
+  },
+  "result": {
+    "failedToSave": "No se ha podido guardar el resultado de la partida."
+  },
+  "themeRevision": {
+    "notFound": "No se ha encontrado esta versión del diseño.",
+    "restoreFailed": "No se ha podido restaurar la versión del diseño."
   }
 }

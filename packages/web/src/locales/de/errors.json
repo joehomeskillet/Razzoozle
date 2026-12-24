@@ -1,5 +1,6 @@
 {
   "auth": {
+    "roleConflict": "Dieses Konto ist bereits in einer anderen Rolle verbunden.",
     "invalidInviteCode": "Ungültiger Einladungscode",
     "usernameTooLong": "Der Benutzername darf nicht mehr als 20 Zeichen haben",
     "usernameTooShort": "Der Benutzername muss mindestens 4 Zeichen haben"
@@ -14,6 +15,8 @@
     "notManager": "Nur der Spielleiter kann eine Anzeige koppeln"
   },
   "game": {
+    "invalidPayload": "Die Spieldaten sind ungültig.",
+    "noScoredQuestions": "Dieses Quiz enthält keine gewerteten Fragen.",
     "expired": "Spiel abgelaufen",
     "gameEnded": "Das Spiel ist beendet",
     "gameFull": "Dieses Spiel ist voll",
@@ -42,6 +45,7 @@
     "submitRetry": "Erneut senden"
   },
   "manager": {
+    "saveFailed": "Die Einstellungen konnten nicht gespeichert werden.",
     "failedToReadConfig": "Spielkonfiguration konnte nicht gelesen werden",
     "invalidPassword": "Ungültiges Passwort",
     "passwordNotConfigured": "Manager-Passwort ist nicht konfiguriert",
@@ -102,6 +106,16 @@
     ]
   },
   "quizz": {
+    "acceptedAnswersMin": "Gib mindestens eine gültige Antwort an.",
+    "chunkEmpty": "Ein Satzteil darf nicht leer sein.",
+    "chunkTooLong": "Ein Satzteil darf höchstens 40 Zeichen enthalten.",
+    "noSolution": "Für diese Frage fehlt eine Lösung.",
+    "sentenceEmpty": "Der Satz darf nicht leer sein.",
+    "sliderCorrect": "Die richtige Antwort muss im Wertebereich liegen.",
+    "sliderMissing": "Gib den Mindestwert, den Höchstwert und die richtige Antwort an.",
+    "sliderRange": "Der Mindestwert muss kleiner als der Höchstwert sein.",
+    "solutionsMin2": "Wähle mindestens zwei richtige Antworten aus.",
+    "tooFewChunks": "Gib mindestens zwei Satzteile an.",
     "conflict": "Dieses Quiz wurde inzwischen geändert. Lade es neu, bevor du weiterarbeitest.",
     "invalidPayload": "Die Quizdaten sind ungültig.",
     "answerEmpty": "Eine Antwort darf nicht leer sein",
@@ -129,6 +143,17 @@
     "title": "Etwas ist schiefgelaufen"
   },
   "theme": {
+    "invalidStyle": "Der Designstil ist ungültig.",
+    "missingColorPrimary": "Die Primärfarbe fehlt.",
+    "missingColorSecondary": "Die Sekundärfarbe fehlt.",
+    "invalidAnswerColors": "Gib vier Antwortfarben an.",
+    "missingAnswerColors": "Die Antwortfarben fehlen.",
+    "invalidRadius": "Der Eckenradius muss zwischen 0 und 40 liegen.",
+    "invalidScrim": "Die Deckkraft der Überlagerung muss zwischen 0 und 100 liegen.",
+    "invalidAppTitle": "Der App-Titel ist ungültig oder zu lang.",
+    "invalidLogo": "Das Logo ist ungültig.",
+    "invalidShowBranding": "Die Einstellung zur Anzeige der Marke ist ungültig.",
+    "invalidBackgrounds": "Die Hintergrundeinstellungen sind ungültig.",
     "imageTooLarge": "Das Bild ist zu gross (max. 8 MB)",
     "uploadFailed": "Bild konnte nicht hochgeladen werden",
     "saveFailed": "Design konnte nicht gespeichert werden",
@@ -140,6 +165,8 @@
     "invalidAsset": "Ungültiger Asset-Pfad"
   },
   "media": {
+    "invalidId": "Die Medien-ID ist ungültig.",
+    "saveFailed": "Die Mediendatei konnte nicht gespeichert werden.",
     "tooLarge": "Das Bild ist zu groß. Maximal 8 MB.",
     "invalidDataUrl": "Dieses Bildformat wird nicht unterstützt.",
     "invalidUrl": "Diese Bildquelle ist ungültig.",
@@ -147,6 +174,7 @@
     "invalidCategory": "Ungültige Medienkategorie."
   },
   "plugin": {
+    "invalidId": "Die Plugin-ID ist ungültig.",
     "notFound": "Plugin nicht gefunden",
     "invalidPayload": "Die Plugin-Daten sind ungültig",
     "installFailed": "Das Plugin konnte nicht installiert werden",
@@ -159,6 +187,7 @@
     "idCollision": "Ein Plugin mit dieser ID ist bereits installiert"
   },
   "skeleton": {
+    "invalidZip": "Das ZIP-Archiv der Layoutvorlage ist ungültig.",
     "invalidKind": "Ungültiger Skeleton-Typ",
     "invalidContent": "Der Skeleton-Inhalt ist ungültig",
     "tooManyEntries": "Das Skeleton-Paket enthält zu viele Dateien",
@@ -170,6 +199,12 @@
     "notFound": "Design-Vorlage nicht gefunden"
   },
   "submission": {
+    "invalidId": "Die ID des Vorschlags ist ungültig.",
+    "invalidQuestion": "Die vorgeschlagene Frage ist ungültig.",
+    "reasonTooLong": "Die Begründung ist zu lang.",
+    "invalidCategory": "Die Kategorie des Vorschlags ist ungültig.",
+    "invalid": "Der Vorschlag enthält ungültige Angaben.",
+    "imageGenTimeout": "Die Bilderstellung hat zu lange gedauert. Versuche es erneut.",
     "rateLimited": "Du hast zu viele Fragen eingereicht. Bitte warte einen Moment.",
     "notFound": "Vorschlag nicht gefunden.",
     "quizzNotFound": "Quizz nicht gefunden.",
@@ -188,6 +223,8 @@
     "invalid": "Die Frage ist unvollständig."
   },
   "class": {
+    "bulkEmpty": "Es wurden keine Einträge ausgewählt.",
+    "bulkTooMany": "Es wurden zu viele Einträge auf einmal ausgewählt.",
     "invalidName": "Ungültiger Klassenname",
     "createFailed": "Klasse konnte nicht erstellt werden. Möglicherweise existiert bereits eine Klasse mit diesem Namen.",
     "invalidId": "Ungültige Klassen-ID",
@@ -231,6 +268,10 @@
     "restored": "Verbindung wiederhergestellt"
   },
   "label": {
+    "nameRequired": "Gib einen Namen für das Fach ein.",
+    "idRequired": "Die Fach-ID fehlt oder ist ungültig.",
+    "invalidEntityId": "Die Ziel-ID der Fachzuweisung ist ungültig.",
+    "assignFailed": "Die Fächer konnten nicht zugewiesen werden.",
     "nameExists": "Ein Fach mit diesem Namen existiert bereits.",
     "entityNotOwned": "Du darfst diese Entität nicht bearbeiten.",
     "invalid": "Ungültige Fach-Anfrage."
@@ -239,5 +280,12 @@
     "bulkEmpty": "Keine Ergebnisse ausgewählt.",
     "bulkTooMany": "Zu viele Ergebnisse auf einmal (max. 200).",
     "bulkFailed": "Bulk-Löschung fehlgeschlagen."
+  },
+  "result": {
+    "failedToSave": "Das Spielergebnis konnte nicht gespeichert werden."
+  },
+  "themeRevision": {
+    "notFound": "Diese Designversion wurde nicht gefunden.",
+    "restoreFailed": "Die Designversion konnte nicht wiederhergestellt werden."
   }
 }
