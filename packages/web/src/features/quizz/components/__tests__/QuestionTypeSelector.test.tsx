@@ -132,7 +132,7 @@ describe("QuestionTypeDropdownList (SSR)", () => {
   /**
    * Test 5: Category groups with role="group"
    */
-  it("renders category groups with role=group", async () => {
+  it("renders category groups with role=group wrapping their options", async () => {
     const html = await renderComponent(
       <QuestionTypeDropdownList
         currentType="choice"
@@ -144,6 +144,12 @@ describe("QuestionTypeDropdownList (SSR)", () => {
     const groupMatches = html.match(/role="group"/g) || []
     expect(groupMatches.length).toBeGreaterThan(0)
     expect(html).toContain('aria-label=')
+    // Every role="group" wraps role="option" buttons inside it
+    const firstGroupIdx = html.indexOf('role="group"')
+    const firstOptionIdx = html.indexOf('role="option"')
+    expect(firstGroupIdx).toBeGreaterThan(-1)
+    expect(firstOptionIdx).toBeGreaterThan(firstGroupIdx)
+    expect(html).toMatch(/role="group"[^>]*>.*?role="option"/)
   })
 
   /**
@@ -264,7 +270,7 @@ describe("QuestionTypeSelector (SSR, Trigger)", () => {
     expect(html).toContain('data-testid="question-type-trigger"')
     expect(html).toContain('aria-haspopup="listbox"')
     expect(html).toContain('aria-expanded="false"')
-    expect(html).toContain('aria-label=')
+    expect(html).toContain(`aria-label="${quizzDe.type.selectType}: ${quizzDe.type.choice}"`)
   })
 
   /**

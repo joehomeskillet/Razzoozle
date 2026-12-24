@@ -567,6 +567,73 @@ describe("QuestionEditorAnswers", () => {
     // Markdown text renders a preview alongside input
     expect(plainHtml).toContain("<strong>Fetter Text</strong>")
   })
+
+  it("renders unscored and micro-lesson editors even when solutions or micro-lesson answers are omitted, while hiding confidence", async () => {
+    const pollHtml = await renderSsr(
+      {
+        type: "poll",
+        question: "Meinung?",
+        answers: ["Ja", "Nein"],
+        cooldown: 5,
+        time: 20,
+      },
+      <QuestionEditorAnswers />,
+    )
+    expect(pollHtml).toContain("Ja")
+    expect(pollHtml).not.toContain("aria-pressed")
+
+    const mlHtml = await renderSsr(
+      {
+        type: "micro-lesson",
+        question: "Merksatz",
+        cooldown: 5,
+        time: 20,
+      },
+      <QuestionEditorAnswers />,
+    )
+    expect(mlHtml).toContain("1")
+    expect(mlHtml).toContain("Lektionstext")
+
+    const confidenceHtml = await renderSsr(
+      {
+        type: "confidence",
+        question: "Wie sicher?",
+        cooldown: 5,
+        time: 20,
+      },
+      <QuestionEditorAnswers />,
+    )
+    expect(confidenceHtml).toBe("")
+  })
+
+  it("does not duplicate plain text with # or brackets like #1 or C# in answer or title", async () => {
+    const answerHtml = await renderSsr(
+      {
+        type: "choice",
+        question: "Frage #1",
+        answers: ["C#", "[A]"],
+        solutions: [0],
+        cooldown: 5,
+        time: 20,
+      },
+      <QuestionEditorAnswers />,
+    )
+    expect(answerHtml.match(/C#/g) ?? []).toHaveLength(1)
+    expect(answerHtml.match(/\[A\]/g) ?? []).toHaveLength(1)
+
+    const titleHtml = await renderSsr(
+      {
+        type: "choice",
+        question: "Frage #1",
+        answers: ["A", "B"],
+        solutions: [0],
+        cooldown: 5,
+        time: 20,
+      },
+      <QuestionEditorTitle />,
+    )
+    expect(titleHtml.match(/Frage #1/g) ?? []).toHaveLength(1)
+  })
 })
 
 describe("QuestionEditorTitle", () => {

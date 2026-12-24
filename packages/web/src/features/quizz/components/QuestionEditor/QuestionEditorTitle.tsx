@@ -14,9 +14,12 @@ const QuestionEditorTitle = () => {
 
   // Only show the rendered preview when the text actually contains inline
   // markdown that renders differently from the raw input (bold/italic/code/
-  // link/strikethrough/heading). Plain text — incl. "5 - 3?" or "a | b" — shows
-  // just the single input, so the field no longer looks doubled.
-  const hasMarkdown = /[*_`[\]~#]/.test(currentQuestion.question)
+  // link/strikethrough). Plain text — incl. "5 - 3?", "C#", "#1", or "a | b" —
+  // shows just the single input, so the field no longer looks doubled.
+  const hasMarkdown =
+    /(\*\*|__|~~|`[^`]+`|\[[^\]]+\]\([^)]+\)|(?:^|[^\w*])\*[^\s*]|(?:^|[^\w_])_[^\s_])/.test(
+      currentQuestion.question,
+    )
 
   return (
     <div className="z-10 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-primary)]">

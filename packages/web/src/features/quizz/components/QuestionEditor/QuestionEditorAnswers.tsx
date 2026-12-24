@@ -30,25 +30,30 @@ const AnswerShapeIcon = ({ index }: { index: number }) => {
   )
 }
 
+const INLINE_MARKDOWN_RE =
+  /(\*\*|__|~~|`[^`]+`|\[[^\]]+\]\([^)]+\)|(?:^|[^\w*])\*[^\s*]|(?:^|[^\w_])_[^\s_])/
+
 const QuestionEditorAnswers = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
   const { t } = useTranslation("quizz")
   const baseId = useId()
   const multiSelectHintId = `${baseId}-multiselect-hint`
 
-  if (!currentQuestion.answers || !currentQuestion.solutions) {
+  const questionType = currentQuestion.type
+  const isConfidence = questionType === "confidence"
+  const isMicroLesson = questionType === "micro-lesson"
+
+  if (isConfidence || (!isMicroLesson && !currentQuestion.answers)) {
     return null
   }
 
-  const answers = currentQuestion.answers ?? []
+  const answers = currentQuestion.answers ?? [""]
   const solutions = currentQuestion.solutions ?? []
 
-  const questionType = currentQuestion.type
   const isUnscored = isUnscoredQuestionType(questionType)
   const isBoolean = questionType === "boolean"
   const isSingleSolution = !questionType || questionType === "choice" || isBoolean
   const isMultiSelect = questionType === "multiple-select"
-  const isMicroLesson = questionType === "micro-lesson"
   const isWordCloud = questionType === "word-cloud"
   const isBrainstorm = questionType === "brainstorm"
 
@@ -188,8 +193,8 @@ const QuestionEditorAnswers = () => {
           const inputId = `${baseId}-answer-${i}`
           const inputLabel = getInputAriaLabel(label)
           // Only show the rendered preview when the text actually contains
-          // inline markdown so plain text isn't duplicated inside the tile.
-          const hasMarkdown = /[*_`[\]~#]/.test(answer)
+          // inline markdown so plain text (incl. "C#" or "#1") isn't duplicated.
+          const hasMarkdown = INLINE_MARKDOWN_RE.test(answer)
 
           return (
             <div
@@ -201,7 +206,7 @@ const QuestionEditorAnswers = () => {
             >
               <span
                 aria-hidden="true"
-                className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-white/40 px-2 text-sm font-bold text-answer-text md:text-base"
+                className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[var(--surface)]/40 px-2 text-sm font-bold text-answer-text md:text-base"
               >
                 <AnswerShapeIcon index={i} />
                 <span>{label}</span>
@@ -212,7 +217,7 @@ const QuestionEditorAnswers = () => {
                 </label>
                 <input
                   id={inputId}
-                  className="min-h-11 w-full border-0 bg-transparent p-0 font-semibold text-answer-text placeholder:text-answer-text/70 outline-none focus:ring-0"
+                  className="min-h-11 w-full border-0 bg-transparent p-0 font-semibold text-answer-text placeholder:text-answer-text/80 outline-none focus:ring-0"
                   placeholder={inputPlaceholder}
                   value={answer}
                   onChange={(e) => updateAnswer(i, e.target.value)}
@@ -234,7 +239,7 @@ const QuestionEditorAnswers = () => {
                         "flex size-7 items-center justify-center rounded-full border-2 transition-colors",
                         isSelected
                           ? "border-answer-text bg-[var(--surface)] text-status-online-text"
-                          : "border-answer-text/70 bg-white/30",
+                          : "border-answer-text/70 bg-[var(--surface)]/30",
                       )}
                     >
                       {isSelected && <Check className="size-4 stroke-5" />}

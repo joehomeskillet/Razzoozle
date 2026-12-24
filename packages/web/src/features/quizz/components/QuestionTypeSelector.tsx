@@ -194,7 +194,11 @@ export function QuestionTypeSelector({
       triggerRef as React.RefObject<HTMLElement>,
       overlayRef as React.RefObject<HTMLElement>,
     ],
-    handler: () => setIsOpen(false),
+    handler: () => {
+      if (isOpen) {
+        setIsOpen(false)
+      }
+    },
   })
 
   const openWithFocus = (mode: "selected" | "first" | "last") => {
@@ -312,10 +316,14 @@ export function QuestionTypeSelector({
   const selectTypeLabel = t("quizz:type.selectType", {
     defaultValue: "Fragetyp wählen",
   })
+  const currentTypeLabel = currentTypeMeta ? t(currentTypeMeta.labelKey) : ""
+  const triggerAriaLabel = currentTypeLabel
+    ? `${selectTypeLabel}: ${currentTypeLabel}`
+    : selectTypeLabel
 
   return (
     <div className="min-w-0">
-      {/* Visible hint label (trigger keeps aria-label for accessible name) */}
+      {/* Visible hint label (trigger keeps aria-label with label + current value) */}
       <div
         aria-hidden="true"
         className="mb-2 py-1 text-xs font-semibold text-[var(--ink-subtle)]"
@@ -331,7 +339,7 @@ export function QuestionTypeSelector({
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={isOpen ? listboxId : undefined}
-        aria-label={selectTypeLabel}
+        aria-label={triggerAriaLabel}
         onClick={handleTriggerClick}
         onKeyDown={handleTriggerKeyDown}
         className={clsx(

@@ -54,11 +54,14 @@ export function QuestionTypeDropdownList({
   return (
     <>
       {typesByCategory.map((category) => (
-        <div key={category.id}>
-          {/* Category Group */}
+        <div
+          key={category.id}
+          role="group"
+          aria-label={t(category.labelKey)}
+        >
+          {/* Category Heading */}
           <div
-            role="group"
-            aria-label={t(category.labelKey)}
+            aria-hidden="true"
             className="sticky top-0 bg-[var(--surface-2)] px-4 py-2"
           >
             <div className="text-xs font-semibold text-[var(--ink-subtle)]">
