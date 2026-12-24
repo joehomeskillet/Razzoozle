@@ -99,6 +99,7 @@
     "previewUse": "Diesen Avatar verwenden",
     "previewSelected": "Ausgewählter Avatar",
     "uploadHeading": "Eigenes Bild hochladen",
+    "uploadHint": "Freiwillig. Alle in der Klasse sehen dein Bild.",
     "style": {
       "bottts": "Roboter",
       "thumbs": "Daumen",
@@ -299,6 +300,10 @@
   "sequencing": {
     "correctOrder": "Richtige Reihenfolge",
     "yourOrder": "Deine Reihenfolge",
+    "tapHint": "Tippe die Kärtchen in der richtigen Reihenfolge an.",
+    "itemBank": "Kärtchen",
+    "removeItem": "{{label}} entfernen",
+    "addItem": "{{label}} hinzufügen",
     "submit": "Absenden"
   },
   "badge": {

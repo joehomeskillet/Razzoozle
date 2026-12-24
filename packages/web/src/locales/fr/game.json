@@ -85,6 +85,7 @@
     "previewUse": "Utiliser cet avatar",
     "previewSelected": "Avatar sélectionné",
     "uploadHeading": "Importe ta propre image",
+    "uploadHint": "Facultatif. Toute la classe verra ton image.",
     "style": {
       "bottts": "Robots",
       "thumbs": "Pouces",
@@ -355,6 +356,10 @@
   "sequencing": {
     "correctOrder": "Ordre correct",
     "yourOrder": "Ton ordre",
+    "tapHint": "Appuie sur les cartes dans le bon ordre.",
+    "itemBank": "Cartes",
+    "removeItem": "Retirer {{label}}",
+    "addItem": "Ajouter {{label}}",
     "submit": "Envoyer"
   },
   "fillBlank": {

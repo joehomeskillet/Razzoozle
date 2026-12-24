@@ -162,13 +162,13 @@ const AvatarPicker = ({ onDone }: Props) => {
   }
 
   return (
-    <div className="flex w-full flex-col items-center gap-5">
+    <div className="flex w-full flex-col items-center gap-3 sm:gap-5">
       <p className="text-lg font-bold text-[var(--ink)]">
         {t("game:avatar.title")}
       </p>
 
       {/* Generator card: large preview → compact style segment → central re-roll */}
-      <div className="flex w-full flex-col items-center gap-4 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]">
+      <div className="flex w-full flex-col items-center gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-3.5 shadow-[var(--shadow-flat)] sm:gap-4 sm:p-5">
         <button
           type="button"
           aria-label={t("game:avatar.previewSelected")}
@@ -220,7 +220,7 @@ const AvatarPicker = ({ onDone }: Props) => {
           size="sm"
           disabled={generating}
           onClick={reroll}
-          className="w-full max-w-xs"
+          className="h-auto min-h-11 w-full max-w-xs"
         >
           {t("game:avatar.reroll")}
         </Button>
@@ -255,24 +255,29 @@ const AvatarPicker = ({ onDone }: Props) => {
       <p
         role={status?.tone === "error" ? "alert" : "status"}
         className={clsx(
-          "min-h-5 text-sm font-semibold",
+          "min-h-5 text-center text-sm font-semibold",
           status?.tone === "error"
             ? "text-[var(--state-wrong)]"
             : "text-[var(--ink-medium)]",
         )}
       >
-        {status?.message ?? ""}
+        {status?.message ?? t("game:avatar.uploadHint")}
       </p>
 
       {onDone && (
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => onDone()}
-          className="w-full max-w-xs"
+        <div
+          data-testid="answer-actions"
+          className="sticky bottom-0 z-10 flex w-full justify-center bg-[var(--surface)] py-2"
         >
-          {t("game:avatar.done")}
-        </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => onDone()}
+            className="h-auto min-h-11 w-full max-w-xs"
+          >
+            {t("game:avatar.done")}
+          </Button>
+        </div>
       )}
     </div>
   )
