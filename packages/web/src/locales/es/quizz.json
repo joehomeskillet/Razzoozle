@@ -176,14 +176,14 @@
     "testPlay": "Prueba"
   },
   "sequencing": {
-    "itemsLabel": "Elementos para ordenar",
+    "itemsLabel": "Elementos en el orden correcto",
     "newItemPlaceholder": "Escribe un nuevo elemento...",
     "itemPlaceholder": "Texto del elemento",
     "addItem": "Añadir elemento",
     "moveUp": "Mover arriba",
     "moveDown": "Mover abajo",
     "removeItem": "Eliminar elemento",
-    "preview": "Los jugadores ordenarán estos elementos",
+    "preview": "Los jugadores ven estos elementos mezclados",
     "minItemsRequired": "Se requieren al menos 2 elementos"
   },
   "fillBlank": {

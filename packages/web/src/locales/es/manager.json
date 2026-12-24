@@ -68,7 +68,7 @@
     "archived": "Archivado",
     "archivedSection": "Archivo",
     "archivedHint": "Los cuestionarios archivados quedan ocultos de la lista de juego, pero se conservan y se pueden seguir editando.",
-    "archivedToast": "Cuestionario archivado",
+    "archivedToast": "Cuestionario archivado. Lo encuentras al final de la lista, en «Archivo».",
     "unarchivedToast": "Cuestionario restaurado",
     "showArchived": "Mostrar archivo",
     "hideArchived": "Ocultar archivo",
@@ -249,19 +249,19 @@
   "satellite": {
     "title": "Pantalla satélite",
     "description": "Conecta una Raspberry Pi o un PC con proyector como pantalla grande. El satélite muestra la vista del anfitrión (sala, preguntas, resultados) en la pantalla grande, mientras tú controlas todo el juego desde tu teléfono. No necesitas portátil.",
-    "howto": "Abre razzoozle.joelduss.xyz/display en el proyector e introduce aquí el código que aparece.",
+    "howto": "Abre en el proyector la página de inicio de Razzoozle con /display al final de la dirección e introduce aquí el código que aparece.",
     "codeLabel": "Código de vinculación",
     "codePlaceholder": "ABC123",
     "pair": "Vincular",
     "paired": "Pantalla vinculada",
-    "step1": "Conecta la Pi o el proyector a internet y abre razzoozle.joelduss.xyz/display — la pantalla grande muestra un código de vinculación.",
+    "step1": "Conecta la Pi o el proyector a internet y abre la página de inicio de Razzoozle con /display al final de la dirección — la pantalla grande muestra un código de vinculación.",
     "step3": "Tu teléfono sigue siendo el mando: iniciar, siguiente y modo automático se controlan desde aquí.",
     "hint": "La vinculación solo funciona con una partida en curso — el código necesita la partida activa y tu contraseña de manager.",
     "step1Result": "Entonces la pantalla grande muestra un código de 6 dígitos como «ABC123».",
     "step2Enter": "Inicia una partida y toca «Satélite» en la parte superior del encabezado del juego. Introduce ahí el código que aparece en la pantalla grande.",
     "step2Result": "Toca «Vincular» para probar la conexión. Si funciona, aparece «Pantalla vinculada».",
     "troubleCode": "«Código inválido o caducado»: el código es incorrecto o demasiado antiguo (solo es válido 5 minutos). Recarga la página /display en la pantalla grande —mostrará un código nuevo— y escríbelo exactamente como aparece.",
-    "troubleNotConnected": "«Pantalla no conectada»: el proyector o la Pi perdió la conexión. Comprueba que siga conectado a internet y recarga la página /display. En una red propia, un firewall puede bloquearlo; entonces deben abrirse los puertos para razzoozle.joelduss.xyz.",
+    "troubleNotConnected": "«Pantalla no conectada»: el proyector o la Pi perdió la conexión. Comprueba que siga conectado a internet y recarga la página /display. En una red propia, un firewall puede bloquearlo; entonces deben abrirse los puertos para el servidor de Razzoozle.",
     "troubleGame": "«Partida no encontrada» o «Contraseña inválida»: la vinculación solo funciona mientras tu partida está en curso y tú estás conectado como anfitrión. Reinicia la partida o vuelve a iniciar sesión y prueba de nuevo enseguida.",
     "troubleTitle": "Si la vinculación no funciona"
   },
@@ -297,88 +297,88 @@
         "flowerSunbeam": "Sonido de Rayo Solar (Batalla Floral)",
         "flowerAcidRain": "Sonido de Lluvia Ácida (Batalla Floral)"
       },
-      "custom": "Custom sound",
-      "default": "Default",
-      "description": "Sound slots for game events.",
-      "reset": "Reset",
-      "test": "Test",
-      "title": "Sounds",
+      "custom": "Sonido propio",
+      "default": "Predeterminado",
+      "description": "Espacios de sonido para eventos del juego.",
+      "reset": "Restablecer",
+      "test": "Probar",
+      "title": "Sonidos",
       "toast": {
-        "uploaded": "Sound uploaded"
+        "uploaded": "Sonido subido"
       },
-      "upload": "Upload"
+      "upload": "Subir"
     },
-    "title": "Theme",
-    "intro": "Customize the look and feel of your quiz.",
-    "default": "Default",
-    "branding": "Branding",
-    "appTitle": "App title",
-    "logo": "Logo",
-    "backgrounds": "Backgrounds",
-    "uiColors": "UI colors",
+    "title": "Diseño",
+    "intro": "Adapta el aspecto de tu cuestionario.",
+    "default": "Predeterminado",
+    "branding": "Marca",
+    "appTitle": "Título de la aplicación",
+    "logo": "Logotipo",
+    "backgrounds": "Fondos",
+    "uiColors": "Colores de la interfaz",
     "colors": {
-      "primary": "Primary",
-      "background": "Background",
-      "accent": "Accent",
-      "text": "Text"
+      "primary": "Primario",
+      "background": "Fondo",
+      "accent": "Acento",
+      "text": "Texto"
     },
-    "answerColors": "Answer colors",
-    "contrastNote": "Contrast automatically adjusts for readability.",
-    "showFooter": "Show footer",
+    "answerColors": "Colores de respuesta",
+    "contrastNote": "El contraste se ajusta automáticamente para facilitar la lectura.",
+    "showFooter": "Mostrar pie de página",
     "preview": {
-      "openWindow": "Open preview window",
-      "join": "Join",
-      "leaderboard": "Leaderboard",
-      "question": "Question",
-      "title": "Preview"
+      "openWindow": "Abrir ventana de vista previa",
+      "join": "Unirse",
+      "leaderboard": "Clasificación",
+      "question": "Pregunta",
+      "title": "Vista previa"
     },
     "templates": {
-      "delete": "Delete template",
-      "apply": "Apply",
-      "edit": "Edit",
-      "emptyHeadline": "No templates yet",
-      "export": "Export",
-      "import": "Import",
-      "namePrompt": "Template name",
-      "none": "No templates available",
-      "save": "Save",
-      "title": "Templates",
-      "saved": "Template saved"
+      "delete": "Eliminar plantilla",
+      "apply": "Aplicar",
+      "edit": "Editar",
+      "emptyHeadline": "Aún no hay plantillas",
+      "export": "Exportar",
+      "import": "Importar",
+      "namePrompt": "Nombre de la plantilla",
+      "none": "No hay plantillas disponibles",
+      "save": "Guardar",
+      "title": "Plantillas",
+      "saved": "Plantilla guardada"
     },
     "animatedBg": {
-      "color": "Background color",
+      "color": "Color de fondo",
       "mode": {
-        "animated": "Animated",
-        "wallpaper": "Wallpaper"
+        "animated": "Animado",
+        "wallpaper": "Imagen de fondo"
       },
-      "title": "Animated background",
-      "toggle": "Toggle animation",
-      "wallpaper": "Wallpaper image",
+      "title": "Fondo animado",
+      "toggle": "Activar o desactivar la animación",
+      "wallpaper": "Imagen de fondo",
       "css": {
-        "description": "Custom CSS for the animated background. Saving applies the current theme.",
-        "placeholder": "/* CSS here */",
-        "title": "Animated CSS"
+        "description": "CSS propio para el fondo animado. Al guardar se aplica el diseño actual.",
+        "placeholder": "/* CSS aquí */",
+        "title": "CSS de animación"
       },
-      "iconCount": "Icons",
-      "intensity": "Intensity",
-      "speed": "Speed",
+      "iconCount": "Iconos",
+      "intensity": "Intensidad",
+      "speed": "Velocidad",
       "slot": {
-        "auth": "Start / join",
-        "managerGame": "Host screen",
-        "playerGame": "Player phone"
+        "auth": "Inicio / acceso",
+        "managerGame": "Pantalla del anfitrión",
+        "playerGame": "Móvil del jugador"
       }
     },
     "animation": {
-      "description": "Animation settings for the player display.",
-      "previewLabel": "Preview",
-      "replay": "Replay",
-      "title": "Animation"
+      "description": "Ajustes de animación para la pantalla de los jugadores.",
+      "previewLabel": "Vista previa",
+      "replay": "Reproducir de nuevo",
+      "title": "Animación"
     },
     "toast": {
-      "imageUploaded": "Image uploaded",
-      "saved": "Theme saved"
+      "imageUploaded": "Imagen subida",
+      "saved": "Diseño guardado"
     },
-    "upload": "Upload"
+    "upload": "Subir"
   },
   "submissions": {
     "empty": "No hay sugerencias pendientes.",
@@ -472,7 +472,7 @@
     "details": "Detalles",
     "scope": {
       "own": "Propias",
-      "global": "Global",
+      "global": "Para todos los docentes",
       "all": "Todas",
       "label": "Visibilidad"
     },
@@ -520,7 +520,7 @@
     "approveToCatalogHint": "Coloca la pregunta aprobada en el catálogo en vez de directamente en un cuestionario.",
     "scope": {
       "own": "Propias",
-      "global": "Global",
+      "global": "Para todos los docentes",
       "all": "Todas",
       "label": "Visibilidad"
     },
@@ -635,7 +635,7 @@
     "intro": "Elige un cuestionario y empieza una partida.",
     "optionsTitle": "Opciones del juego",
     "applyOptions": "Aplicar opciones",
-    "optionsActivateHint": "Los ajustes se aplican al pulsar “Iniciar juego”.",
+    "optionsActivateHint": "Los ajustes se aplican en cuanto abres la sala de espera.",
     "discardChangesDialog": {
       "title": "¿Descartar cambios?",
       "description": "Has cambiado opciones que aún no se han aplicado. ¿Quieres guardarlas?",
@@ -703,7 +703,7 @@
     "randomizeAnswersEnabled": "Las respuestas serán mezcladas",
     "randomizeAnswersDisabled": "Orden de respuestas fijo",
     "scoringTitle": "Puntuación",
-    "scoringDescription": "Elija cómo se calculan los puntos. La velocidad tiene en cuenta el tiempo de respuesta, la precisión cuenta solo respuestas correctas o incorrectas.",
+    "scoringDescription": "Elige cómo se calculan los puntos. La velocidad tiene en cuenta el tiempo de respuesta, la precisión cuenta solo respuestas correctas o incorrectas.",
     "speedMode": "Velocidad",
     "accuracyMode": "Precisión",
     "endScreenMode": {
@@ -723,7 +723,7 @@
     "endScreenModeDescription": {
       "full": "Muestra la clasificación completa al final del juego.",
       "top3": "Muestra solo los tres mejores al final del juego.",
-      "private": "Los resultados solo son visibles para el profesor."
+      "private": "Al final, los niños no ven ninguna clasificación en su dispositivo. En tu pantalla y en el proyector sigue visible."
     },
     "endScreenMinOneActive": "Debe permanecer activa al menos una opción de pantalla final.",
     "experienceModesTitle": "Modos de experiencia",
@@ -904,7 +904,7 @@
     "passwordRequired": "Contraseña requerida",
     "passwordReset": "Contraseña restablecida",
     "resetFailed": "Restablecimiento fallido",
-    "enterNewPassword": "Ingrese nueva contraseña",
+    "enterNewPassword": "Introduce la nueva contraseña",
     "role": {
       "user": "Usuario",
       "admin": "Administrador",
@@ -970,8 +970,8 @@
   },
   "schueler": {
     "title": "Gestión de Estudiantes",
-    "description": "Administra estudiantes entre clases y ve sus resultados de juego de un vistazo.",
-    "empty": "Aún no hay estudiantes creados. Añade estudiantes en la gestión de clases.",
+    "description": "Gestiona estudiantes de todas las clases y consulta sus resultados de juego de un vistazo.",
+    "empty": "Aún no hay estudiantes. Crea el primero con el botón más, abajo a la derecha.",
     "create": "Crear estudiante",
     "createTitle": "Crear estudiante",
     "createDescription": "Crea un nuevo estudiante y asígnalo opcionalmente a una o más clases de inmediato.",
@@ -1073,11 +1073,11 @@
     },
     "js": {
       "confirmTitle": "¿Guardar JavaScript?",
-      "confirm": "Este código se ejecutará en cada dispositivo conectado. Solo guarde código de confianza.",
+      "confirm": "Este código se ejecutará en cada dispositivo conectado. Guarda solo código de confianza.",
       "title": "Anulación JavaScript",
       "description": "JavaScript libre ejecutado en cada dispositivo conectado.",
       "placeholder": "// console.log(window.razzoozle.theme)",
-      "warning": "⚠ Este JavaScript se ejecuta en cada dispositivo del jugador — solo pegue código de confianza (riesgo de XSS almacenado).",
+      "warning": "⚠ Este JavaScript se ejecuta en cada dispositivo del jugador — pega solo código de confianza (riesgo de XSS almacenado).",
       "save": "Guardar JavaScript"
     },
     "transfer": {
@@ -1129,33 +1129,33 @@
   "templates": {
     "title": "Plantillas",
     "use": "Usar",
-    "open": "Desde Plantilla",
-    "dialogTitle": "Seleccionar Plantilla",
+    "open": "Desde plantilla",
+    "dialogTitle": "Seleccionar plantilla",
     "searchPlaceholder": "Buscar plantillas",
     "allCategories": "Todas",
     "questionCount_one": "{{count}} pregunta",
     "questionCount_other": "{{count}} preguntas",
     "empty": {
-      "title": "Sin plantillas todavia",
-      "body": "Crea una plantilla para iniciar cuestionarios mas rapido."
+      "title": "Aún no hay plantillas",
+      "body": "Crea una plantilla para iniciar cuestionarios más rápido."
     },
-    "noMatches": "Ninguna plantilla coincide con tu busqueda.",
+    "noMatches": "Ninguna plantilla coincide con tu búsqueda.",
     "loading": "Cargando plantillas",
     "loadError": "No se pudieron cargar las plantillas.",
     "edit": "Editar",
     "delete": "Eliminar",
-    "create": "Nueva Plantilla",
-    "saveAsTemplate": "Guardar como Plantilla",
+    "create": "Nueva plantilla",
+    "saveAsTemplate": "Guardar como plantilla",
     "form": {
       "name": "Nombre",
-      "category": "Categoria",
-      "description": "Descripcion",
+      "category": "Categoría",
+      "description": "Descripción",
       "tags": "Etiquetas",
       "tagsHint": "Separadas por comas"
     },
     "deleteConfirm": {
-      "title": "Eliminar plantilla?",
-      "body": "La plantilla se eliminara permanentemente. Esto no se puede deshacer.",
+      "title": "¿Eliminar plantilla?",
+      "body": "La plantilla se eliminará permanentemente. Esto no se puede deshacer.",
       "confirm": "Eliminar"
     },
     "saved": "Plantilla guardada",
@@ -1170,7 +1170,7 @@
     "teamSetupIncomplete": "Este modo recomienda al menos dos equipos. La configuración actual de equipos está incompleta.",
     "confirmAnyway": "Iniciar de todos modos",
     "unscoredFiltered": "Algunas preguntas se omitirán en este modo.",
-    "seasonMinEligibleNotMet": "El modo Season necesita al menos 4 preguntas puntuadas — este cuestionario solo tiene {{count}}."
+    "seasonMinEligibleNotMet": "El modo de estaciones necesita al menos 4 preguntas puntuadas — este cuestionario solo tiene {{count}}."
   },
   "cap": {
     "title": "Límite de participantes",

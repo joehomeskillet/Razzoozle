@@ -7,7 +7,7 @@
   "markAnswerCorrectLabel": "Marquer la réponse {{label}} comme correcte",
   "noQuestionYet": "Aucune question pour l'instant",
   "question": {
-    "addMediaHint": "Ajoutez une image, une vidéo ou un audio à votre question",
+    "addMediaHint": "Ajoute une image, une vidéo ou un audio à ta question",
     "config": {
       "answerTime": "Temps de réponse",
       "answerTimeHint": "Temps dont disposent les joueurs pour répondre ({{min}}–{{max}} s).",
@@ -18,7 +18,7 @@
       "rangeMax": "Au plus {{max}} secondes."
     },
     "deleteQuestion": "Supprimer la question",
-    "deleteQuestionConfirm": "Êtes-vous sûr de vouloir supprimer cette question ?",
+    "deleteQuestionConfirm": "Veux-tu vraiment supprimer cette question ?",
     "inputLabel": "Question",
     "media": {
       "audio": "Audio",
@@ -40,8 +40,8 @@
       "editButton": "Modifier l'image par texte",
       "editing": "Modification en cours"
     },
-    "mediaUrlPlaceholder": "Entrez l'URL...",
-    "placeholder": "Commencez à écrire votre question..."
+    "mediaUrlPlaceholder": "Saisis l'URL...",
+    "placeholder": "Commence à écrire ta question..."
   },
   "quizzSaved": "Quizz enregistré avec succès",
   "quizzUpdated": "Quizz mis à jour avec succès",
@@ -128,7 +128,7 @@
   },
   "sentenceBuilder": {
     "sentenceLabel": "Phrase correcte",
-    "sentencePlaceholder": "Saisissez la phrase correcte...",
+    "sentencePlaceholder": "Saisis la phrase correcte...",
     "autoGenerate": "Générer automatiquement",
     "chunksLabel": "Jetons",
     "addChunk": "Ajouter un jeton",
@@ -167,7 +167,7 @@
       "Konjunktion": "Conjonction"
     },
     "selectLabel": "Sélectionner la partie du discours",
-    "tapHint": "Appuyez sur chaque mot pour sélectionner sa partie du discours",
+    "tapHint": "Appuie sur chaque mot pour sélectionner sa partie du discours",
     "disableTokenLabel": "Désactiver le mot",
     "enableTokenLabel": "Activer le mot",
     "allTokensDisabledError": "Au moins un mot doit être actif"
@@ -176,14 +176,14 @@
     "testPlay": "Test"
   },
   "sequencing": {
-    "itemsLabel": "Éléments à trier",
-    "newItemPlaceholder": "Saisissez un nouvel élément...",
+    "itemsLabel": "Éléments dans le bon ordre",
+    "newItemPlaceholder": "Saisis un nouvel élément...",
     "itemPlaceholder": "Texte de l'élément",
     "addItem": "Ajouter un élément",
     "moveUp": "Déplacer vers le haut",
     "moveDown": "Déplacer vers le bas",
     "removeItem": "Supprimer l'élément",
-    "preview": "Les joueurs vont trier ces éléments",
+    "preview": "Les joueurs voient ces éléments mélangés",
     "minItemsRequired": "Au moins 2 éléments sont requis"
   },
   "fillBlank": {
