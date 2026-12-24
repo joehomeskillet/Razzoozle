@@ -10,8 +10,8 @@ const tokenColorMap = [
   { name: 'bg-state-correct', hex: '#22c55e', rgb: [34, 197, 94] },
   { name: 'bg-state-wrong', hex: '#ef4444', rgb: [239, 68, 68] },
   { name: 'bg-brand-accent', hex: '#ff9900', rgb: [255, 153, 0] },
-  { name: 'bg-fields-ink', hex: '#0e1120', rgb: [14, 17, 32] },
-  { name: 'bg-fields-cream', hex: '#f4f1ea', rgb: [244, 241, 234] },
+  { name: 'bg-field-ink', hex: '#0e1120', rgb: [14, 17, 32] },
+  { name: 'bg-field-cream', hex: '#f4f1ea', rgb: [244, 241, 234] },
 ]
 
 /**

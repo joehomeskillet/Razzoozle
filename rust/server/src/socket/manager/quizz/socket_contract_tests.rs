@@ -136,6 +136,13 @@ async fn refresh_config(router: &Router, uri: &str) -> Option<Value> {
 }
 
 #[tokio::test]
+async fn v2_config_refresh_without_session_emits_no_config() {
+    let router = quiz_router(None).await;
+    let client = connect(&router, None).await;
+    assert!(refresh_config(&router, &client).await.is_none());
+}
+
+#[tokio::test]
 #[ignore = "requires disposable PostgreSQL"]
 async fn v2_config_refresh_respects_current_session_and_role() {
     let pool = PgPool::connect(&std::env::var("DATABASE_URL").expect("set test DATABASE_URL"))
