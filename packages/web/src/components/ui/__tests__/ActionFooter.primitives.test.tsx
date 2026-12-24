@@ -50,6 +50,16 @@ const expectCanonicalFocus = (html: string) => {
   expect(html).not.toContain("focus-visible:ring-")
 }
 
+/** Text of the designed tooltip span, not the accessible description. */
+const designedHint = (html: string) => {
+  const marker = "bottom-full"
+  const start = html.indexOf(marker)
+  const openEnd = start < 0 ? -1 : html.indexOf(">", start)
+  const close = openEnd < 0 ? -1 : html.indexOf("</span>", openEnd)
+  if (openEnd < 0 || close < 0) return ""
+  return html.slice(openEnd + 1, close).trim()
+}
+
 describe("IconBarButton", () => {
   it("renders aria-label and title from action.label", () => {
     const html = render(<IconBarButton action={baseAction} />)
@@ -84,7 +94,7 @@ describe("IconBarButton", () => {
     expectCanonicalFocus(html)
   })
 
-  it("suppresses the click handler when aria-disabled", () => {
+  it("suppresses the action click when aria-disabled", () => {
     const onClick = vi.fn()
     const enabled = IconBarButton({
       action: { ...baseAction, onClick },
@@ -94,7 +104,16 @@ describe("IconBarButton", () => {
     }) as React.ReactElement<React.ButtonHTMLAttributes<HTMLButtonElement>>
 
     expect(enabled.props.onClick).toBe(onClick)
-    expect(disabled.props.onClick).toBeUndefined()
+    const focus = vi.fn()
+    disabled.props.onClick?.({
+      preventDefault() {},
+      currentTarget: {
+        focus,
+        querySelector: () => null,
+      },
+    } as unknown as React.MouseEvent<HTMLButtonElement>)
+    expect(onClick).not.toHaveBeenCalled()
+    expect(focus).toHaveBeenCalled()
   })
 
   it("data-testid uses action.key (icon-bar-button-<key>)", () => {
@@ -130,7 +149,92 @@ describe("IconBarButton", () => {
     expect(html).not.toContain("mt-2")
     expect(html).toContain("group-hover:opacity-100")
     expect(html).toContain("group-focus-visible:opacity-100")
-    expect(html).toContain(">Auto-Modus</span>")
+    expect(designedHint(html)).toBe("Auto-Modus")
+  })
+
+  it("shows the disabled reason in the designed hint and the label when enabled", () => {
+    const enabled = render(<IconBarButton action={baseAction} />)
+    const disabled = render(
+      <IconBarButton
+        action={{
+          ...baseAction,
+          intent: "primary",
+          disabled: true,
+          disabledReason: "Bitte wähle ein Quiz aus",
+        }}
+      />,
+    )
+
+    expect(designedHint(enabled)).toBe("Auto-Modus")
+    expect(designedHint(disabled)).toBe("Bitte wähle ein Quiz aus")
+    expect(disabled).toContain("group-focus:visible")
+    expect(disabled).toContain("group-focus:opacity-100")
+    expect(disabled).toContain("group-active:visible")
+    expect(disabled).toContain("group-active:opacity-100")
+    expect(disabled).toContain("border-dashed")
+    expect(disabled).toContain("h-11")
+    expect(disabled).toContain("w-11")
+    expect(disabled).not.toContain("w-auto")
+    expect(disabled).not.toContain("px-4")
+  })
+
+  it("reveals the hint on click without running the disabled action", () => {
+    const onClick = vi.fn()
+    const html = render(
+      <IconBarButton
+        action={{
+          ...baseAction,
+          onClick,
+          disabled: true,
+          disabledReason: "Bitte wähle ein Quiz aus",
+        }}
+      />,
+    )
+    const describedBy = html.slice(
+      html.indexOf('aria-describedby="') + 'aria-describedby="'.length,
+    )
+    const describedId = describedBy.slice(0, describedBy.indexOf('"'))
+    const describedAt = html.indexOf(`id="${describedId}"`)
+
+    expect(describedId.length).toBeGreaterThan(0)
+    expect(html.slice(describedAt, describedAt + 160)).toContain(
+      "Bitte wähle ein Quiz aus",
+    )
+    expect(designedHint(html)).toBe("Bitte wähle ein Quiz aus")
+
+    const element = IconBarButton({
+      action: {
+        ...baseAction,
+        onClick,
+        disabled: true,
+        disabledReason: "Bitte wähle ein Quiz aus",
+      },
+    }) as React.ReactElement<React.ButtonHTMLAttributes<HTMLButtonElement>>
+    const classes = new Set(["invisible", "opacity-0"])
+    const focus = vi.fn()
+    element.props.onClick?.({
+      preventDefault() {},
+      currentTarget: {
+        focus,
+        querySelector: () => ({
+          classList: {
+            add: (...tokens: string[]) => {
+              for (const token of tokens) classes.add(token)
+            },
+            remove: (...tokens: string[]) => {
+              for (const token of tokens) classes.delete(token)
+            },
+          },
+        }),
+      },
+    } as unknown as React.MouseEvent<HTMLButtonElement>)
+
+    expect(onClick).not.toHaveBeenCalled()
+    expect(focus).toHaveBeenCalled()
+    expect(classes.has("visible")).toBe(true)
+    expect(classes.has("opacity-100")).toBe(true)
+    expect(classes.has("invisible")).toBe(false)
+    expect(classes.has("opacity-0")).toBe(false)
   })
 
   it("passes popup controls through aria attributes", () => {
