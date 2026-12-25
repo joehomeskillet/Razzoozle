@@ -18,6 +18,7 @@ describe("SliderInput Characterization & Parity Tests", () => {
     onChange: vi.fn(),
     onSubmit: vi.fn(),
     disabled: false,
+    submitted: false,
     min: 0,
     max: 100,
     step: 1,

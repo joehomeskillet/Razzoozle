@@ -806,6 +806,7 @@ const AnswerQuestion = ({
           onChange={setSliderValue}
           onSubmit={submitSlider}
           disabled={locked}
+          submitted={submitted}
           min={min ?? 0}
           max={max ?? 100}
           step={step}

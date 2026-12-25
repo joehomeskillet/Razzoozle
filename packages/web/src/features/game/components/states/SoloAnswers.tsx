@@ -584,6 +584,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             onChange={setSliderValue}
             onSubmit={submitSlider}
             disabled={submitted}
+            submitted={submitted}
             min={question.min ?? 0}
             max={question.max ?? 100}
             step={question.step}
