@@ -89,12 +89,15 @@ NOTES:
     );
 }
 
-/// Execute healthcheck: probe the server's readiness endpoint and return exit code.
-/// Checks http://127.0.0.1:${PORT}/readyz (loopback only, no external network).
-/// Returns 0 if server is ready (HTTP 200), 1 otherwise.
+/// Execute healthcheck: probe the server's liveness endpoint and return exit code.
+/// Checks http://127.0.0.1:${PORT}/livez (loopback only, no external network).
+/// Returns 0 if the server answers (HTTP 200), 1 otherwise.
+/// Deliberately not /readyz: autoheal restarts unhealthy containers, and a restart
+/// during a database outage would end running games without fixing the database.
+/// Deployments check readiness through /readyz themselves.
 pub async fn execute_healthcheck() -> i32 {
     let port = std::env::var("PORT").unwrap_or_else(|_| "3020".into());
-    let url = format!("http://127.0.0.1:{}/readyz", port);
+    let url = format!("http://127.0.0.1:{}/livez", port);
 
     // Use a short timeout to fail fast if server is unreachable.
     let client = match reqwest::Client::builder()
@@ -111,7 +114,7 @@ pub async fn execute_healthcheck() -> i32 {
     match client.get(&url).send().await {
         Ok(resp) => {
             if resp.status() == 200 {
-                eprintln!("healthcheck: server is ready");
+                eprintln!("healthcheck: server is alive");
                 0
             } else {
                 eprintln!("healthcheck: server returned status {}", resp.status());
@@ -128,6 +131,47 @@ pub async fn execute_healthcheck() -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Autoheal restarts an unhealthy container, so a database outage must not fail
+    /// the container probe while games are still running.
+    #[tokio::test]
+    async fn test_healthcheck_stays_green_while_the_database_is_down() {
+        use axum::{body::Body, http::Request};
+        use tower::ServiceExt;
+
+        // Bound but never accepted: the database connection opens and stays silent.
+        let database = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("postgres://u:p@{}/db", database.local_addr().unwrap());
+        let quiz = razzoozle_protocol::quizz::Quizz {
+            subject: "Test".to_string(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let app = crate::http::router(crate::http::AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(
+                crate::state::GameRegistry::new(&None, quiz).await,
+            )),
+            db_pool: Some(sqlx::PgPool::connect_lazy(&url).unwrap()),
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        });
+        let readyz = Request::get("/readyz").body(Body::empty()).unwrap();
+        assert_eq!(app.clone().oneshot(readyz).await.unwrap().status(), 503);
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+
+        // No other test reads PORT.
+        std::env::set_var("PORT", port.to_string());
+        let while_serving = execute_healthcheck().await;
+        server.abort();
+        let _ = server.await;
+        let after_stop = execute_healthcheck().await;
+        std::env::remove_var("PORT");
+
+        assert_eq!((while_serving, after_stop), (0, 1));
+    }
 
     #[test]
     fn test_no_args_serves_by_default() {

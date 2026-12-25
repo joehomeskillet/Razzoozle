@@ -15,6 +15,7 @@ pub mod skeleton;
 pub mod solo;
 mod static_files;
 mod submit;
+pub(crate) use submit::submitted_by_rejected;
 mod templates;
 #[cfg(test)]
 mod tests_solo_score;
@@ -208,7 +209,7 @@ pub(crate) async fn handle_readyz(
     let timestamp = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
 
     // If DB pool exists, check connectivity and that all migrations have been applied (DCK-05).
-    // Both share one budget below the 2 s limit of `cli::execute_healthcheck`.
+    // Both share one budget below the 3 s limit of the deploy and smoke probes.
     let db_status = if let Some(ref pool) = state.db_pool {
         let check = async {
             sqlx::query_scalar::<_, i64>("SELECT 1::bigint")
@@ -461,7 +462,7 @@ mod tests_health {
         );
     }
 
-    /// The container probe gives up after 2 s, so a silent database must not hold
+    /// Deploy and smoke probes give up after 3 s, so a silent database must not hold
     /// /readyz for the whole pool timeout.
     #[tokio::test]
     async fn test_handle_readyz_reports_a_silent_database_in_time() {
@@ -481,7 +482,7 @@ mod tests_health {
             handle_readyz(axum::extract::State(state)),
         )
         .await
-        .expect("readyz must answer before the container probe gives up");
+        .expect("readyz must answer before a probe gives up");
         assert_eq!(result.unwrap_err(), StatusCode::SERVICE_UNAVAILABLE);
     }
 

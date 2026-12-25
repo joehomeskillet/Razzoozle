@@ -387,12 +387,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_game_create_rate_limit_10_allowed_11th_denied() {
+    fn test_game_create_rate_limit_denies_the_create_after_the_maximum() {
         let limiter = RateLimiter::new();
-        let key = "test_user:create_10_allowed";
+        let key = "test_user:create_max_allowed";
 
-        // First 10 should be allowed
-        for i in 0..10 {
+        for i in 0..GAME_CREATE_RATE_MAX_PER_USER {
             assert!(
                 limiter.check_game_create_rate(key),
                 "Create {} should be allowed",
@@ -400,10 +399,9 @@ mod tests {
             );
         }
 
-        // 11th should be denied
         assert!(
             !limiter.check_game_create_rate(key),
-            "11th create should be denied (rate limited)"
+            "one create over the maximum should be denied (rate limited)"
         );
     }
 
@@ -462,19 +460,19 @@ mod tests {
         let limiter = RateLimiter::new();
 
         // Different keys should be independent
-        for _ in 0..10 {
+        for _ in 0..GAME_CREATE_RATE_MAX_PER_USER {
             assert!(limiter.check_game_create_rate("user:alice"));
         }
-        assert!(!limiter.check_game_create_rate("user:alice")); // 11th denied
+        assert!(!limiter.check_game_create_rate("user:alice"));
 
         // Bob should still have full quota
-        for _ in 0..10 {
+        for _ in 0..GAME_CREATE_RATE_MAX_PER_USER {
             assert!(
                 limiter.check_game_create_rate("user:bob"),
                 "Bob's quota should be independent from Alice"
             );
         }
-        assert!(!limiter.check_game_create_rate("user:bob")); // 11th denied
+        assert!(!limiter.check_game_create_rate("user:bob"));
     }
 
     #[test]
@@ -483,7 +481,7 @@ mod tests {
         let key = "test_user:window_reset";
 
         // Fill the window
-        for _ in 0..10 {
+        for _ in 0..GAME_CREATE_RATE_MAX_PER_USER {
             assert!(limiter.check_game_create_rate(key));
         }
         assert!(!limiter.check_game_create_rate(key)); // Rate limited

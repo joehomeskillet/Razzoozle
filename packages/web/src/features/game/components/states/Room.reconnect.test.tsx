@@ -16,10 +16,12 @@ import {
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { SatelliteManagerPage } from "@razzoozle/web/pages/satellite/$gameId"
+import { Route } from "@razzoozle/web/pages/satellite/$gameId"
+
+const SatelliteManagerPage = Route.options.component!
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: object) => options,
+  createFileRoute: () => (options: unknown) => ({ options }),
   useParams: () => ({ gameId: "game-1" }),
   useNavigate: () => vi.fn(),
 }))

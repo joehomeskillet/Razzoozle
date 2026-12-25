@@ -38,16 +38,17 @@ vi.mock("@razzoozle/web/experiences/shared/test-utils/dom-shim", async (importOr
 
 // Node-env SSR render (no jsdom — see vitest.config.ts). Same convention as
 // ParticipantCapSetting.test.tsx: i18next mocked to return the raw key (or
-// `defaultValue` when given). Server errors use the real German texts.
+// `defaultValue` when given). Server errors and search feedback use German texts.
 vi.mock("react-i18next", async () => {
   const { createInstance } = await import("i18next")
   const { default: errors } = await import("@razzoozle/web/locales/de/errors.json")
+  const { default: manager } = await import("@razzoozle/web/locales/de/manager.json")
   const i18n = createInstance()
-  await i18n.init({ lng: "de", ns: ["errors"], resources: { de: { errors } } })
+  await i18n.init({ lng: "de", ns: ["errors", "manager"], resources: { de: { errors, manager } } })
   return {
     useTranslation: () => ({
       t: (key: string, options?: { defaultValue?: string }) =>
-        key.startsWith("errors:")
+        key.startsWith("errors:") || key.startsWith("manager:quizz.noResults")
           ? i18n.t(key)
           : (options?.defaultValue ?? key),
     }),
@@ -358,23 +359,91 @@ const renderPlay = (config: ManagerConfig = fullConfig) => {
   return renderToStaticMarkup(<ConfigSelectQuizz />)
 }
 
-const clickOn = async (container: DomElement, id: string) => {
-  const find = (node: DomElement): DomElement | undefined => {
-    if (node.getAttribute("data-testid") === id) return node
-    for (const child of node.children) {
-      const match = (child as DomElement).nodeType === 1
-        ? find(child as DomElement)
-        : undefined
-      if (match) return match
-    }
+const findElement = (
+  node: DomElement,
+  matches: (element: DomElement) => boolean,
+): DomElement | undefined => {
+  if (matches(node)) return node
+  for (const child of node.children) {
+    const match = (child as DomElement).nodeType === 1
+      ? findElement(child as DomElement, matches)
+      : undefined
+    if (match) return match
   }
-  const button = find(container)
-  const propsKey = button && Object.keys(button).find((key) => key.startsWith("__reactProps$"))
-  const props = propsKey && Reflect.get(button!, propsKey)
+}
+
+const reactProps = (element: DomElement) => {
+  const key = Object.keys(element).find((name) => name.startsWith("__reactProps$"))
+  return key && Reflect.get(element, key)
+}
+
+const clickOn = async (container: DomElement, id: string) => {
+  const button = findElement(container, (node) => node.getAttribute("data-testid") === id)
+  const props = button && reactProps(button)
   if (!props?.onClick) throw new Error(`No click handler for ${id}`)
   if (props.disabled || props["aria-disabled"]) throw new Error(`${id} is disabled`)
   await React.act(async () => props.onClick({}))
 }
+
+it("shows the search hint and clears the selection when no quiz matches", async () => {
+  currentUseConfig.mockReturnValue(fullConfig)
+  const container = await mount(<ConfigSelectQuizz />)
+  const search = findElement(container, (node) => node.getAttribute("id") === "play-quizz-search")
+  const start = () => findElement(container, (node) => node.getAttribute("data-testid") === "quizz-start-btn")
+  const hasText = (value: string) =>
+    findElement(container, (node) => Reflect.get(node, "textContent") === value)
+
+  try {
+    if (!search) throw new Error("Missing quiz search input")
+    const typeSearch = (value: string) =>
+      React.act(async () => reactProps(search).onChange({ target: { value } }))
+
+    await clickOn(container, "quizz-row-q-1")
+    expect(start()?.getAttribute("aria-disabled")).not.toBe("true")
+
+    await typeSearch("astronomy")
+    expect(hasText("Keine Treffer")).toBeDefined()
+    expect(hasText("Passe deinen Suchbegriff an.")).toBeDefined()
+    expect(start()?.getAttribute("aria-disabled")).toBe("true")
+
+    await typeSearch("")
+    expect(hasText("Keine Treffer")).toBeUndefined()
+    expect(hasText(QUIZZ.subject)).toBeDefined()
+    expect(start()?.getAttribute("aria-disabled")).toBe("true")
+  } finally {
+    await resetHarness()
+  }
+})
+
+it("clears a selected quiz when search only shows a different quiz", async () => {
+  currentUseConfig.mockReturnValue({
+    ...fullConfig,
+    quizz: [{ ...QUIZZ, id: "q-2", subject: "Astronomy Bee" }, QUIZZ],
+  })
+  const container = await mount(<ConfigSelectQuizz />)
+  const search = findElement(container, (node) => node.getAttribute("id") === "play-quizz-search")
+  const start = () => findElement(container, (node) => node.getAttribute("data-testid") === "quizz-start-btn")
+  const row = (id: string) => findElement(container, (node) => node.getAttribute("data-testid") === `quizz-row-${id}`)
+
+  try {
+    if (!search) throw new Error("Missing quiz search input")
+    const typeSearch = (value: string) =>
+      React.act(async () => reactProps(search).onChange({ target: { value } }))
+
+    await clickOn(container, "quizz-row-q-1")
+    await typeSearch("astronomy")
+    expect(row("q-1")).toBeUndefined()
+    expect(row("q-2")).toBeDefined()
+    expect(start()?.getAttribute("aria-disabled")).toBe("true")
+
+    await typeSearch("")
+    expect(start()?.getAttribute("aria-disabled")).toBe("true")
+    await clickOn(container, "quizz-row-q-2")
+    expect(start()?.getAttribute("aria-disabled")).not.toBe("true")
+  } finally {
+    await resetHarness()
+  }
+})
 
 it("sends the only allowed end screen when opening the lobby", async () => {
   currentUseConfig.mockReturnValue({

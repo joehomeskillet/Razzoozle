@@ -1,17 +1,35 @@
 import z from "zod"
+import {
+  playerNameScalarLength,
+  storedNameIssues,
+  trimWhiteSpace,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+} from "./storedName"
 
-/** Trims like Rust's str::trim(): NEL is whitespace, BOM is not. */
-export const trimWhiteSpace = (value: string): string =>
-  value.match(/\P{White_Space}(?:.*\P{White_Space})?/su)?.[0] ?? ""
+export const usernameValidator = z
+  .string()
+  .overwrite(trimWhiteSpace)
+  .refine(
+    (value) => playerNameScalarLength(value) >= USERNAME_MIN_LENGTH,
+    "errors:auth.usernameTooShort",
+  )
+  .refine(
+    (value) => playerNameScalarLength(value) <= USERNAME_MAX_LENGTH,
+    "errors:auth.usernameTooLong",
+  )
+
+export { trimWhiteSpace } from "./storedName"
 
 /** Name in a VARCHAR(100) column. Mirrors http/submit.rs and http/solo.rs. */
 export const storedNameValidator = z
   .string()
   .overwrite(trimWhiteSpace)
-  .min(1, "game:usernameRequired")
-  .refine((name) => [...name].length <= 100, "errors:auth.nameTooLong")
-  // PostgreSQL text cannot hold U+0000.
-  .refine((name) => !name.includes("\0"), "errors:auth.nameInvalidCharacter")
+  .superRefine((name, context) => {
+    for (const message of storedNameIssues(name)) {
+      context.addIssue({ code: "custom", message })
+    }
+  })
 
 export const inviteCodeValidator = z
   .string()

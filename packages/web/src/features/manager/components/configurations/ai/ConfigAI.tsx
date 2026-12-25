@@ -39,6 +39,18 @@ const savableForm = (s: AISettingsPublic) => ({
   image: JSON.parse(JSON.stringify(s.image)),
 })
 
+// Refusals of a quiz write that say nothing about its content. After a storage
+// error the quiz may even be saved.
+const NOT_A_QUIZ_MISTAKE = [
+  "errors:quizz.storageFailed",
+  "errors:quizz.failedToSave",
+  "errors:quizz.notFound",
+  "errors:quizz.conflict",
+]
+
+const isQuizMistake = (error: string) =>
+  error.startsWith("errors:quizz.") && !NOT_A_QUIZ_MISTAKE.includes(error)
+
 const ConfigAI = () => {
   const { socket } = useSocket()
   const { t } = useTranslation()
@@ -113,16 +125,20 @@ const ConfigAI = () => {
     }, [t]),
   )
 
+  const openDraft = (quizz: Quizz, notify: () => void) => {
+    void import("@razzoozle/web/features/quizz/components/QuizzEditorShell")
+      .then(({ stageGeneratedQuizDraft }) => {
+        const aiQuizDraftKey = stageGeneratedQuizDraft(quizz)
+        notify()
+        return navigate({ to: "/manager/quizz", state: { aiQuizDraftKey } })
+      })
+      .catch(() => toast.error(t("quizz:editor.loadError")))
+      .finally(() => setGenerating(false))
+  }
+
   useEvent(EVENTS.AI.QUIZ_GENERATED, ({ quizz }: { quizz: Quizz }) => {
     if (quizz.questions.some((question) => question.type === "choice" && !question.solutions?.length)) {
-      void import("@razzoozle/web/features/quizz/components/QuizzEditorShell")
-        .then(({ stageGeneratedQuizDraft }) => {
-          const aiQuizDraftKey = stageGeneratedQuizDraft(quizz)
-          toast.success(t("manager:ai.generate.quizDraft"))
-          return navigate({ to: "/manager/quizz", state: { aiQuizDraftKey } })
-        })
-        .catch(() => toast.error(t("quizz:editor.loadError")))
-        .finally(() => setGenerating(false))
+      openDraft(quizz, () => toast.success(t("manager:ai.generate.quizDraft")))
       return
     }
     enqueue(
@@ -134,6 +150,10 @@ const ConfigAI = () => {
         },
       ],
       ({ error }) => {
+        if (error && isQuizMistake(error)) {
+          openDraft(quizz, () => toast.error(t(error)))
+          return
+        }
         setGenerating(false)
         if (error) {
           toast.error(t(error))

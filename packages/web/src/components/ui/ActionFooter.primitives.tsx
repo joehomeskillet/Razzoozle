@@ -358,7 +358,10 @@ export function IconBarButton({
       data-action-key={action.key}
       data-testid={action.testId ?? `icon-bar-button-${action.key}`}
       className={clsx(
-        "relative inline-flex h-11 w-11 items-center justify-center rounded-lg",
+        "relative inline-flex h-11 items-center justify-center rounded-lg",
+        // Primary keeps its label beside the icon at every width, including 390px.
+        // Secondary actions stay the compact 44×44 icon button.
+        intent === "primary" ? "w-auto min-w-11 gap-2 px-3" : "w-11",
         "transition-colors motion-reduce:transition-none",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
         action.disabled
@@ -370,10 +373,18 @@ export function IconBarButton({
       )}
     >
       <Icon
-        className={clsx("size-5", action.disabled && "opacity-50")}
+        className={clsx("size-5 shrink-0", action.disabled && "opacity-50")}
         aria-hidden
         strokeWidth={2}
       />
+      {intent === "primary" && (
+        <span
+          data-footer-label="true"
+          className="whitespace-nowrap text-sm font-semibold"
+        >
+          {action.label}
+        </span>
+      )}
       <span
         aria-hidden="true"
         className={clsx(

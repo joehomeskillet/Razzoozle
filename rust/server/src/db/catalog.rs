@@ -28,7 +28,7 @@ pub fn ascii_slug(text: &str, max_len: usize, fallback: &str) -> String {
 
 /// Log the database error and return the error key the client can translate.
 fn catalog_error(key: &str, error: sqlx::Error) -> String {
-    tracing::error!("catalog write failed: {}", error);
+    tracing::error!("catalog query failed: {}", error);
     key.to_string()
 }
 
@@ -197,19 +197,20 @@ fn catalog_entry_json(me: Option<i64>, row: &CatalogListRow) -> serde_json::Valu
 /// `scope`: "all" (default) = ($me IS NULL OR owner_id = $me OR is_global = true)
 ///          "own" = ($me IS NULL OR owner_id = $me)
 ///          "global" = is_global = true
+/// A failed query is an error: an empty list would look like an empty catalog.
 pub async fn get_catalog(
     pool: &Option<PgPool>,
     me: Option<i64>,
     scope: Option<&str>,
-) -> Vec<serde_json::Value> {
+) -> Result<Vec<serde_json::Value>, String> {
     let pool = match pool {
         Some(p) => p,
-        None => return vec![],
+        None => return Ok(vec![]),
     };
 
     let scope_filter = scope.unwrap_or("all");
 
-    let rows: Vec<CatalogListRow> =
+    let rows: Result<Vec<CatalogListRow>, sqlx::Error> =
         match scope_filter {
             "own" => {
                 sqlx::query_as(
@@ -225,7 +226,6 @@ pub async fn get_catalog(
                 .bind(me)
                 .fetch_all(pool)
                 .await
-                .unwrap_or_default()
             }
             "global" => {
                 sqlx::query_as(
@@ -240,7 +240,6 @@ pub async fn get_catalog(
                 )
                 .fetch_all(pool)
                 .await
-                .unwrap_or_default()
             }
             _ => {
                 // "all" or unknown → default to all
@@ -257,11 +256,11 @@ pub async fn get_catalog(
                 .bind(me)
                 .fetch_all(pool)
                 .await
-                .unwrap_or_default()
             }
         };
 
-    rows.iter().map(|row| catalog_entry_json(me, row)).collect()
+    let rows = rows.map_err(|e| catalog_error("errors:catalog.loadFailed", e))?;
+    Ok(rows.iter().map(|row| catalog_entry_json(me, row)).collect())
 }
 
 /// Update a catalog entry's question + tags fields.
@@ -378,6 +377,98 @@ mod tests {
         assert_eq!(
             super::catalog_error("errors:catalog.saveFailed", sqlx::Error::PoolTimedOut),
             "errors:catalog.saveFailed"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn each_scope_reads_its_own_rows() {
+        let connection = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+        let pool = Some(connection.clone());
+        let run = uuid::Uuid::new_v4().simple().to_string();
+        let mut users = Vec::new();
+        for name in ["me", "other"] {
+            users.push(
+                crate::db::users::create_user(&connection, &format!("{name}-{run}"), "x", "user")
+                    .await
+                    .unwrap(),
+            );
+        }
+        // Mine, somebody else's, and somebody else's shared with everyone.
+        let mut ids = Vec::new();
+        for (owner, is_global) in [(users[0], false), (users[1], false), (users[1], true)] {
+            let question = serde_json::json!({ "question": run });
+            let id = super::insert_catalog_entry(
+                &pool,
+                &question,
+                "manual",
+                chrono::Utc::now(),
+                Some(owner),
+            )
+            .await
+            .unwrap();
+            sqlx::query("UPDATE catalog_entries SET is_global = $1 WHERE id = $2")
+                .bind(is_global)
+                .bind(&id)
+                .execute(&connection)
+                .await
+                .unwrap();
+            ids.push(id);
+        }
+        let label = crate::db::create_label(&pool, &run, "#2563eb")
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO catalog_labels (catalog_id, label_id) VALUES ($1, $2)")
+            .bind(&ids[0])
+            .bind(label)
+            .execute(&connection)
+            .await
+            .unwrap();
+
+        let mut seen = Vec::new();
+        for (me, scope) in [
+            (Some(users[0]), None),
+            (Some(users[0]), Some("all")),
+            (Some(users[0]), Some("own")),
+            (Some(users[0]), Some("global")),
+            (None, Some("all")),
+        ] {
+            let rows = super::get_catalog(&pool, me, scope).await.unwrap();
+            // Other tests may leave rows in the same database.
+            let found: Vec<bool> = ids
+                .iter()
+                .map(|id| rows.iter().any(|row| row["id"] == **id))
+                .collect();
+            if let Some(mine) = rows.iter().find(|row| row["id"] == *ids[0]) {
+                assert_eq!(mine["question"]["question"], run);
+                assert_eq!(mine["labelIds"], serde_json::json!([label]));
+                assert_eq!(mine["canEdit"], true);
+            }
+            seen.push(found);
+        }
+
+        for (table, column, values) in [
+            ("catalog_entries", "owner_id", &users),
+            ("labels", "id", &vec![label]),
+            ("users", "id", &users),
+        ] {
+            sqlx::query(&format!("DELETE FROM {table} WHERE {column} = ANY($1)"))
+                .bind(values)
+                .execute(&connection)
+                .await
+                .unwrap();
+        }
+        assert_eq!(
+            seen,
+            [
+                [true, false, true],
+                [true, false, true],
+                [true, false, false],
+                [false, false, true],
+                [true, true, true],
+            ]
         );
     }
 
