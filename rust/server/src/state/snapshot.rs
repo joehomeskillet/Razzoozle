@@ -1100,13 +1100,13 @@ async fn save_snapshot_impl(
     durable: bool,
 ) -> Result<Vec<Arc<PendingGameResult>>, String> {
     let (mut registry, write_guard) = loop {
-        let registry = registry.write().await;
-        if let Ok(write_guard) = SNAPSHOT_WRITE_LOCK.try_lock() {
+        let write_guard = SNAPSHOT_WRITE_LOCK.lock().await;
+        if let Ok(registry) = registry.try_write() {
             break (registry, write_guard);
         }
-        drop(registry);
-        // Wait for the current writer before retrying both guards.
-        drop(SNAPSHOT_WRITE_LOCK.lock().await);
+        drop(write_guard);
+        // Back off while the registry is busy without holding either guard.
+        tokio::time::sleep(Duration::from_millis(1)).await;
     };
     let (payload, pending_results) = {
         let GameRegistry {

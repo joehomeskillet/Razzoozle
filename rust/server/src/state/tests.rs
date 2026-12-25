@@ -1654,16 +1654,20 @@ async fn restart_repairs_a_finale_marked_done_without_its_result() {
 async fn concurrent_snapshots_do_not_break_each_other() {
     let _guard = ConfigPathGuard::acquire().unwrap();
     let registry = tokio::sync::RwLock::new(GameRegistry::new(&None, test_quiz()).await);
-    for _ in 0..20 {
-        let (first, second, third) = tokio::join!(
-            snapshot::save_snapshot(&registry),
-            snapshot::save_snapshot(&registry),
-            snapshot::save_snapshot(&registry),
-        );
-        first.unwrap();
-        second.unwrap();
-        third.unwrap();
-    }
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        for _ in 0..20 {
+            let (first, second, third) = tokio::join!(
+                snapshot::save_snapshot(&registry),
+                snapshot::save_snapshot(&registry),
+                snapshot::save_snapshot(&registry),
+            );
+            first.unwrap();
+            second.unwrap();
+            third.unwrap();
+        }
+    })
+    .await
+    .expect("all queued snapshot writers must make progress");
 }
 
 /// Throwaway databases this destructive test may use: the migrated lane

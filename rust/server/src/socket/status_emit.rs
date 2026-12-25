@@ -1545,6 +1545,7 @@ pub(crate) mod tests {
             let game_id = format!("g-finale-{mode:?}");
             let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
             let mut game = flower_game(GamePhase::Finished);
+            game.finish_broadcast_done = true;
             game.game_id.clone_from(&game_id);
             game.manager_socket_id = sockets[0].id.to_string();
             game.selected_modes.experience_mode = mode;
@@ -2599,6 +2600,7 @@ pub(crate) mod tests {
         let game_id = "g-finale-host-reconnect";
         let (client, _io, socket, server) = PollingSocketClient::connect().await;
         let mut game = flower_game(GamePhase::Finished);
+        game.finish_broadcast_done = true;
         game.game_id = game_id.into();
         game.record_last_manager_status(&GameStatus::Finished(FinishedData {
             subject: "Host subject".into(),
