@@ -18,6 +18,8 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ManagerPassword from "@razzoozle/web/features/manager/components/ManagerPassword"
+import { Route as AuthLayout } from "@razzoozle/web/pages/(auth)/layout"
+import { Route as Join } from "@razzoozle/web/pages/(auth)/index"
 import Configurations from "@razzoozle/web/features/manager/components/configurations"
 import { applyTheme } from "@razzoozle/web/features/theme/apply"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
@@ -120,14 +122,24 @@ const tabRoute = createRoute({
   path: "/manager/config/$tab",
   component: Console,
 })
-const loginRoute = createRoute({
+const authRoute = createRoute({
   getParentRoute: () => rootRoute,
+  id: "(auth)",
+  component: AuthLayout.options.component,
+})
+const joinRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: "/",
+  component: Join.options.component,
+})
+const loginRoute = createRoute({
+  getParentRoute: () => authRoute,
   path: "/manager",
   component: () => (
-    <main className="flex min-h-dvh items-center justify-center">
+    <>
       <ManagerPassword onSubmit={noop} />
       <Toaster />
-    </main>
+    </>
   ),
 })
 const primitivesRoute = createRoute({
@@ -150,7 +162,7 @@ const primitivesRoute = createRoute({
   ),
 })
 const router = createRouter({
-  routeTree: rootRoute.addChildren([tabRoute, loginRoute, primitivesRoute]),
+  routeTree: rootRoute.addChildren([tabRoute, authRoute.addChildren([joinRoute, loginRoute]), primitivesRoute]),
 })
 
 await loadRouteTranslations(location.pathname)

@@ -2,7 +2,7 @@
 //
 // Star-brand rollout (star-brand.md §Brand-Backdrop: Login, Spieler-Lobby,
 // Presenter-Lobby):
-//  - auth slot ("/")             → motif="brand", full dosage (login hero)
+//  - public entry ("/", "/manager") → flat field even before the theme loads
 //  - presenter stage             → motif="brand", data-density="stage"
 //    (/party/manager/* is the projected SHOW_ROOM lobby; /display/* is the
 //    kiosk twin — both are beamer/TV surfaces where PIN/QR must dominate,
@@ -67,11 +67,13 @@ describe("ThemedBackdrop route wiring", () => {
     },
   )
 
-  it("forwards motif=\"brand\" (full dosage) to CreamBackdrop on the auth slot", () => {
-    mockPathname = "/"
-    const html = renderToStaticMarkup(<ThemedBackdrop />)
-    expect(html).toContain('data-testid="cream-backdrop-brand"')
-    expect(html).toContain('data-density="full"')
+  it.each(["/", "/manager", "/manager/"])("omits backdrop work on %s", (path) => {
+    mockPathname = path
+    loaded = false
+    const firstPaint = renderToStaticMarkup(<ThemedBackdrop />)
+    loaded = true
+    expect(firstPaint).toBe("")
+    expect(renderToStaticMarkup(<ThemedBackdrop />)).toBe("")
   })
 
   it("renders the brand motif in stage dosage on the presenter lobby (/party/manager/*)", () => {

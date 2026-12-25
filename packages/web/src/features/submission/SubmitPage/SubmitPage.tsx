@@ -22,7 +22,7 @@ import {
 import { TYPE_META, type QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
 import QuestionMarksField from "@razzoozle/web/features/submission/QuestionMarksField"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
-import logoMark from "@razzoozle/web/assets/logo-mark.svg"
+import { Brand } from "@razzoozle/web/components/Background"
 import { motion, useReducedMotion } from "motion/react"
 import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
@@ -68,30 +68,9 @@ interface SubmitInnerProps {
   onReset: () => void
 }
 
-// Mirrors the console header brand (logo → appTitle → bundled logo).
-const SubmitBrand = () => {
-  const { theme } = useThemeStore()
-  const appTitle = theme.appTitle?.trim()
-
-  if (theme.logo) {
-    return (
-      <img
-        src={theme.logo}
-        alt={appTitle ?? "logo"}
-        className="h-7 w-auto shrink-0 object-contain"
-      />
-    )
-  }
-
-  if (appTitle) {
-    return <span className="truncate">{appTitle}</span>
-  }
-
-  return <img src={logoMark} alt="logo" className="h-7 w-auto shrink-0" />
-}
-
 const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   const { currentQuestion } = useQuizzEditor()
+  const { theme } = useThemeStore()
   const { socket } = useSocket()
   const { t } = useTranslation()
   const reducedMotion = useReducedMotion()
@@ -233,7 +212,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
       <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 bg-gradient-to-r from-[var(--accent-tint)] to-white px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex min-w-0 items-center gap-2 font-bold text-gray-900">
-            <SubmitBrand />
+            <Brand theme={theme} compact />
           </div>
           <span aria-hidden className="hidden h-5 w-px bg-gray-300 sm:block" />
           <h1 className="hidden truncate text-lg font-semibold text-gray-700 sm:block">

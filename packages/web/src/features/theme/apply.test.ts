@@ -41,6 +41,11 @@ it("updates the primary text token for light and dark theme colors", () => {
     applyTheme({ ...DEFAULT_THEME, colorPrimary })
     expect(tokens.get("--color-primary")).toBe(colorPrimary)
     expect(tokens.get("--primary-contrast-text"), colorPrimary).toBe(textColor)
+    if (colorPrimary === "#fff" || colorPrimary === "#ff9900") {
+      expect(tokens.get("--entry-focus")).toBe("var(--entry-ink)")
+    } else if (colorPrimary === DEFAULT_THEME.colorPrimary) {
+      expect(tokens.get("--entry-focus")).toBe("var(--color-primary)")
+    }
   }
 })
 

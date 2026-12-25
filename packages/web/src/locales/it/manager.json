@@ -1,5 +1,8 @@
 {
   "auth": {
+    "showPassword": "Mostra password",
+    "hidePassword": "Nascondi password",
+    "signIn": "Accedi",
     "title": "Manager",
     "subtitle": "Accedi per gestire la tua partita.",
     "usernameLabel": "Nome utente",

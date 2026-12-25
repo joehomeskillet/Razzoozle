@@ -40,6 +40,8 @@ export const ThemedBackdrop = () => {
   const { theme } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
+  if (pathname === "/" || pathname === "/manager" || pathname === "/manager/") return null
+
   const still = /^\/manager\/(config|quizz|template)(?:\/|$)/.test(pathname)
 
   // Theme not loaded yet → render the default backdrop so first paint matches.

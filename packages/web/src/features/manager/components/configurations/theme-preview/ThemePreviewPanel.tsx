@@ -1,5 +1,7 @@
 import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
+import { Brand } from "@razzoozle/web/components/Background"
 import CreamBackdrop from "@razzoozle/web/components/CreamBackdrop"
+import { primaryContrast } from "@razzoozle/web/features/theme/apply"
 import { sanitizeAnimatedCss } from "@razzoozle/web/features/theme/sanitizeAnimatedCss"
 import clsx from "clsx"
 import { Eye, Trophy } from "lucide-react"
@@ -110,13 +112,10 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
   const { t } = useTranslation()
 
   const [a1, a2, a3, a4] = theme.answerColors
-  const appTitle = theme.appTitle?.trim()
 
   // Per-screen animated configs. Old themes may predate `animated`; fall back to
   // the shipped default. A card swaps its wallpaper for the animated backdrop
   // only when its slot type is "creamBackdrop".
-  const animAuth =
-    theme.backgrounds.animated?.auth ?? DEFAULT_THEME.backgrounds.animated.auth
   const animPlayer =
     theme.backgrounds.animated?.playerGame ??
     DEFAULT_THEME.backgrounds.animated.playerGame
@@ -124,7 +123,6 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
     theme.backgrounds.animated?.managerGame ??
     DEFAULT_THEME.backgrounds.animated.managerGame
 
-  const authOn = animAuth.type === "creamBackdrop"
   const playerOn = animPlayer.type === "creamBackdrop"
   const managerOn = animManager.type === "creamBackdrop"
 
@@ -133,6 +131,7 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
   // All theme vars live here and nowhere else — read by the var() refs below.
   const scopeStyle = {
     "--color-primary": theme.colorPrimary,
+    ...primaryContrast(theme.colorPrimary),
     "--color-secondary": theme.colorSecondary,
     "--color-accent": theme.accentColor,
     "--answer-1": a1,
@@ -163,45 +162,18 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
 
         <div className="flex flex-col gap-3">
           {/* ── (1) Beitritt / Join ──────────────────────────────── */}
-          <MockCard
-            label={t("manager:theme.preview.join")}
-            background={authOn ? null : theme.backgrounds.auth}
-            animated={
-              authOn
-                ? {
-                    speed: animAuth.speed,
-                    intensity: animAuth.intensity,
-                    iconCount: animAuth.iconCount,
-                    color: animAuth.color,
-                  }
-                : null
-            }
-          >
-            {theme.logo ? (
-              <img
-                src={theme.logo}
-                alt={appTitle ?? "logo"}
-                className="h-7 object-contain"
-              />
-            ) : (
-              <p className="text-center text-base font-extrabold tracking-tight drop-shadow">
-                {appTitle ?? "Razzoozle"}
-              </p>
-            )}
-            <div className="rounded-md bg-[var(--surface)]/90 px-3 py-1 text-sm font-bold tracking-widest text-[var(--ink)]">
-              123 456
-            </div>
-            <span
-              className={"rounded-lg px-4 py-1.5 text-sm font-semibold text-white shadow" /* token-ok: stage-preview mirrors real join CTA white-on-primary (SubmitButton.tsx), design.md §2 Guardrail #5 */}
-              style={{ background: "var(--color-primary)" }}
-            >
-              {t("manager:themePreview.join")}
-            </span>
-            {theme.showBranding && (
-              <span className="text-[10px] font-semibold text-white/50"> {/* token-ok: stage-preview watermark over image/backdrop, mirrors overlay-on-image convention */}
-                {appTitle ?? "Razzoozle"}
+          <MockCard label={t("manager:theme.preview.join")} background={null}>
+            <div className="entry-preview absolute inset-0 flex flex-col items-center justify-center gap-2">
+              <div className="flex h-7 w-36 items-center justify-center font-bold">
+                <Brand theme={theme} />
+              </div>
+              <div className="rounded-md bg-surface px-3 py-1 text-sm font-bold tracking-widest">
+                123 456
+              </div>
+              <span className="rounded-full bg-brand-primary px-4 py-1.5 text-sm font-semibold text-primary-contrast-text">
+                {t("game:join.play")}
               </span>
-            )}
+            </div>
           </MockCard>
 
           {/* ── (2) Frage / Question ─────────────────────────────── */}

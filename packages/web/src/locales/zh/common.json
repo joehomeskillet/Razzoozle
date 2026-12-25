@@ -1,4 +1,10 @@
 {
+  "entry": {
+    "teachers": "教师入口",
+    "back": "返回游戏 PIN 码",
+    "about": "关于 Razzoozle",
+    "source": "源代码"
+  },
   "home": "返回首页",
   "back": "返回",
   "networkError": "网络错误",

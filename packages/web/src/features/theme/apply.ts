@@ -6,6 +6,17 @@ import type { RazzoozleGlobal } from "@razzoozle/web/features/manager/plugins/ho
 // Background luminance where black and white have equal WCAG contrast.
 const BLACK_WHITE_CROSSOVER = Math.sqrt(0.05 * 1.05) - 0.05
 
+export function primaryContrast(color: string) {
+  const primary = hexToRgb(color)
+  const luminance = primary ? relativeLuminance(primary) : 0
+  return {
+    "--primary-contrast-text": luminance > BLACK_WHITE_CROSSOVER ? "black" : "white",
+    // Preserve 4.5:1 against the entry field as well as white inputs.
+    "--entry-focus": luminance > 0.15 ? "var(--entry-ink)" : "var(--color-primary)",
+    "--entry-edge": luminance > 0.25 ? "var(--entry-ink)" : "transparent",
+  }
+}
+
 // Resolve a dot-path (e.g. "stateColors.correct") into a nested object.
 const get = (obj: unknown, path: string): unknown =>
   path
@@ -30,11 +41,9 @@ export const applyTheme = (theme: Theme) => {
   }
   const { style } = document.documentElement
   style.setProperty("--color-primary", t.colorPrimary)
-  const primary = hexToRgb(t.colorPrimary)
-  style.setProperty(
-    "--primary-contrast-text",
-    primary && relativeLuminance(primary) > BLACK_WHITE_CROSSOVER ? "black" : "white",
-  )
+  for (const [token, value] of Object.entries(primaryContrast(t.colorPrimary))) {
+    style.setProperty(token, value)
+  }
   style.setProperty("--color-secondary", t.colorSecondary)
   style.setProperty("--color-text", t.colorText)
   style.setProperty("--color-accent", t.accentColor)
@@ -68,7 +77,7 @@ export const applyTheme = (theme: Theme) => {
   }
 
   if (typeof document !== "undefined") {
-    document.title = t.appTitle?.trim() ?? "Razzoozle"
+    document.title = t.appTitle?.trim() || "Razzoozle"
 
     // The app renders a single flat style. Keep a stable, constant
     // data-theme-style="flat" on <html> so a skeleton's theme.css can still

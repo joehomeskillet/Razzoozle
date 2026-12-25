@@ -1,5 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import Loader from "@razzoozle/web/components/Loader"
+import { Brand } from "@razzoozle/web/components/Background"
 import {
   useEvent,
   useSocket,
@@ -26,7 +27,8 @@ const DisplayRegisterPage = () => {
   const navigate = useNavigate()
   const { socket, isConnected } = useSocket()
   const { t } = useTranslation()
-  const appTitle = useThemeStore((s) => s.theme.appTitle)
+  const { theme } = useThemeStore()
+  const { appTitle } = theme
   const [pairingCode, setPairingCode] = useState<string | null>(null)
 
   // Manual fullscreen for the beamer: the auto-request below is blocked without
@@ -118,8 +120,8 @@ const DisplayRegisterPage = () => {
         <Maximize className="h-[3vh] w-[3vh]" />
       </button>
 
-      <h1 className="text-[6vh] leading-tight font-extrabold tracking-tight">
-        {appTitle?.trim() ?? "Razzoozle"}
+      <h1 className="flex h-20 w-full max-w-md items-center justify-center text-4xl font-extrabold tracking-tight">
+        <Brand theme={theme} />
       </h1>
 
       {pairingCode ? (

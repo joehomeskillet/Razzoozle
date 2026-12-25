@@ -12,6 +12,10 @@ interface Props {
   onChange: (_value: string) => void
   length?: number
   className?: string
+  placeholder?: string
+  readOnly?: boolean
+  errorId?: string
+  invalid?: boolean
   "data-testid"?: string
 }
 
@@ -20,6 +24,10 @@ const PinInput = ({
   onChange,
   length = 6,
   className,
+  placeholder,
+  readOnly,
+  errorId,
+  invalid,
   "data-testid": dataTestId,
 }: Props) => {
   const refs = useRef<Array<HTMLInputElement | null>>([])
@@ -40,6 +48,7 @@ const PinInput = ({
 
   const handleKeyDown =
     (index: number) => (e: KeyboardEvent<HTMLInputElement>) => {
+      if (readOnly) return
       if (e.key === "Backspace") {
         e.preventDefault()
 
@@ -77,10 +86,12 @@ const PinInput = ({
 
   const handlePaste = (e: ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault()
+    if (readOnly) return
     const pasted = e.clipboardData
       .getData("text")
       .replace(/\D/gu, "")
       .slice(0, length)
+    if (!pasted) return
     onChange(pasted)
     focus(pasted.length < length ? pasted.length : length - 1)
   }
@@ -96,14 +107,21 @@ const PinInput = ({
           }}
           type="text"
           inputMode="numeric"
+          placeholder={placeholder}
           autoComplete={i === 0 ? "one-time-code" : "off"}
           aria-label={t("common:pinDigit", { number: i + 1 })}
+          aria-invalid={invalid || undefined}
+          aria-describedby={errorId}
+          readOnly={readOnly}
+          data-pin-digit={i}
+          onFocus={(e) => e.currentTarget.select()}
+          onClick={(e) => e.currentTarget.select()}
           maxLength={1}
           value={digit}
           onChange={handleChange(i)}
           onKeyDown={handleKeyDown(i)}
           onPaste={handlePaste}
-          className="focus:border-[var(--color-primary)] focus-visible:border-[var(--color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 min-h-11 w-10 min-w-0 flex-1 rounded-lg border-2 border-[var(--border-hairline)] p-2 text-center text-lg font-semibold outline-none focus-visible:outline-none"
+          className="focus:border-primary focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/40 min-h-11 w-10 min-w-0 flex-1 rounded-lg border-2 border-hairline p-2 text-center text-lg font-semibold outline-none focus-visible:outline-none"
         />
       ))}
     </div>

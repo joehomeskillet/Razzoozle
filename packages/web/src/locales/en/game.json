@@ -247,6 +247,7 @@
       "badgeAriaNew": "{{name}}, new, {{count}}×"
     },
     "sticker": {
+      "attribution": "Played with Razzoozle",
       "create": "Create sticker",
       "creating": "Creating sticker …",
       "shared": "Sticker shared.",
@@ -766,6 +767,11 @@
   },
   "sliderAnswerLabel": "Answer",
   "join": {
+    "prompt": "Enter your game PIN",
+    "play": "Join game",
+    "checking": "Checking PIN …",
+    "incomplete": "Enter all six digits from the screen.",
+    "unknown": "PIN not found. Check all 6 digits.",
     "identifier": "Identifier (optional)",
     "identifierHint": "Optional for assignment tracking"
   },

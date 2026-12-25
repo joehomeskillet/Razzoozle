@@ -1,6 +1,6 @@
 import * as Select from "@radix-ui/react-select"
 import clsx from "clsx"
-import { Globe } from "lucide-react"
+import { ChevronDown, Globe } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { popoverContentClass, popoverItemClass } from "./manager/popover"
 
@@ -13,7 +13,7 @@ const LANGUAGES = [
   { code: "zh", label: "common:language.zh" },
 ]
 
-const LanguageSwitcher = ({ consoleTheme = false }: { consoleTheme?: boolean }) => {
+const LanguageSwitcher = ({ consoleTheme = false, entry = false }: { consoleTheme?: boolean; entry?: boolean }) => {
   const { t, i18n } = useTranslation()
   const normalizedLanguage = i18n.language.slice(0, 2)
 
@@ -28,8 +28,9 @@ const LanguageSwitcher = ({ consoleTheme = false }: { consoleTheme?: boolean }) 
           consoleTheme ? "text-[var(--ink)]" : "text-answer-text",
         )}
       >
-        <Globe className="size-4" />
-        <Select.Value>{normalizedLanguage.toUpperCase()}</Select.Value>
+        <Globe className="size-4" aria-hidden />
+        <Select.Value>{entry ? t(`common:language.${normalizedLanguage}`) : normalizedLanguage.toUpperCase()}</Select.Value>
+        {entry && <ChevronDown aria-hidden className="size-4" />}
       </Select.Trigger>
 
       <Select.Portal>
@@ -38,9 +39,11 @@ const LanguageSwitcher = ({ consoleTheme = false }: { consoleTheme?: boolean }) 
           sideOffset={4}
           className={clsx(
             "z-50 min-w-32 overflow-hidden",
-            consoleTheme
-              ? popoverContentClass
-              : "rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]",
+            entry
+              ? "entry-languages rounded-lg bg-surface p-1 shadow-sm"
+              : consoleTheme
+                ? popoverContentClass
+                : "rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]",
           )}
         >
           <Select.Viewport className="p-1">
@@ -50,9 +53,11 @@ const LanguageSwitcher = ({ consoleTheme = false }: { consoleTheme?: boolean }) 
                 value={l.code}
                 className={clsx(
                   "outline-none data-[state=checked]:font-semibold",
-                  consoleTheme
-                    ? popoverItemClass
-                    : "flex min-h-11 cursor-pointer items-center rounded-sm px-3 py-1.5 text-sm text-answer-text hover:bg-[color-mix(in_srgb,white_95%,black)] focus:bg-[color-mix(in_srgb,white_95%,black)]",
+                  entry
+                    ? "flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm"
+                    : consoleTheme
+                      ? popoverItemClass
+                      : "flex min-h-11 cursor-pointer items-center rounded-sm px-3 py-1.5 text-sm text-answer-text hover:bg-[color-mix(in_srgb,white_95%,black)] focus:bg-[color-mix(in_srgb,white_95%,black)]",
                 )}
               >
                 <Select.ItemText>{t(l.label)}</Select.ItemText>
