@@ -159,7 +159,8 @@ export function usePresenterProgress(
   const answerCounter =
     isQuestion && totalPlayers > 0
       ? {
-          answered: Math.min(totalPlayers, liveCount ?? answeredPlayers),
+          // Answers only add up, so after a reconnect the higher count is the newer one.
+          answered: Math.min(totalPlayers, Math.max(liveCount ?? 0, answeredPlayers)),
           total: totalPlayers,
         }
       : undefined

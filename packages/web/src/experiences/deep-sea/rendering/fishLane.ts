@@ -24,9 +24,18 @@ export const DISPLAY_LANE_CLEARANCE = 22
 /** Timer and counters at the bottom of a display, in CSS px at a 16px root font. */
 export const DISPLAY_BOTTOM_HUD = 70
 
-/** Stable lanes until the roster changes. Stagger the crowded starting line only. */
-export function fishLanes(ids: Set<string>, bandMin = LANE_BAND_MIN, bandMax = LANE_BAND_MAX) {
-  const columns = Math.min(3, Math.ceil(ids.size / 8))
+/**
+ * Stable lanes until the roster changes. Stagger the crowded starting line only.
+ * Four columns keep a class of 30 clear of each other's names. A display has the
+ * name beside the fish, where a fourth column would take the place of names.
+ */
+export function fishLanes(
+  ids: Set<string>,
+  bandMin = LANE_BAND_MIN,
+  bandMax = LANE_BAND_MAX,
+  maxColumns = 4,
+) {
+  const columns = Math.min(maxColumns, Math.ceil(ids.size / 8))
   return new Map([...ids].sort().map((id, index) => {
     const y = ids.size === 1
       ? 0.5

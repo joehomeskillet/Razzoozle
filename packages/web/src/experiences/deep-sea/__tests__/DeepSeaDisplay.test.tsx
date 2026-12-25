@@ -322,6 +322,65 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
     }
   })
 
+  it("takes a newer answer count from the snapshot after a reconnect", async () => {
+    const doc = document as unknown as DomDocument
+    const container = doc.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+    const envelope = (answered: number): ExperienceTransition => ({
+      mode: "deepSeaEscape",
+      phase: "question",
+      phaseStartedAtServerMs: 1000,
+      answered: 0,
+      total: 6,
+      payload: {
+        mode: "deepSea",
+        data: {
+          background: { seed: "0", recipeVersion: 1 },
+          players: ["Nemo", "Dory", "Marlin", "Coral"].map((name, i) => ({
+            playerId: name, name, rank: i + 1, score: 0, streak: 0, answered: i < answered, progress: 0,
+          })),
+        },
+      },
+    })
+    const counter = () => findByTestId(container, "hud-answer-counter")?.children[1]
+
+    try {
+      await flushAct(() => root.render(<DeepSeaDisplay quality="static" data={envelope(0)} />))
+      await flushAct(() => {
+        for (const listener of socketClient.listeners(EVENTS.GAME.PLAYER_ANSWER)) listener(1)
+      })
+      expect(counter()).toHaveProperty("textContent", "1/4")
+
+      // Two answers arrived while the beamer was offline. The question is still the same.
+      await flushAct(() => root.render(<DeepSeaDisplay quality="static" data={envelope(3)} />))
+      expect(counter()).toHaveProperty("textContent", "3/4")
+    } finally {
+      await flushAct(() => root.unmount())
+    }
+  })
+
+  it("shows no countdown while the result is up", async () => {
+    const doc = document as unknown as DomDocument
+    const container = doc.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+    const show = (phase: string, phaseDurationMs: number) => flushAct(() => root.render(
+      <DeepSeaDisplay
+        quality="static"
+        data={{ mode: "deepSeaEscape", phase, phaseStartedAtServerMs: Date.now(), phaseDurationMs }}
+      />,
+    ))
+
+    try {
+      await show("question", 20_000)
+      expect(Boolean(findByTestId(container, "hud-countdown-display"))).toBe(true)
+      // The server sends a duration of 0 with the result.
+      await show("resolution", 0)
+      expect(Boolean(findByTestId(container, "hud-countdown-display"))).toBe(false)
+    } finally {
+      await flushAct(() => root.unmount())
+    }
+  })
+
   it("mounts the canvas host and pushes the mapped {players, background, phase} snapshot into the scene", async () => {
     const updateSnapshot = vi.fn()
     const fakeScene = {

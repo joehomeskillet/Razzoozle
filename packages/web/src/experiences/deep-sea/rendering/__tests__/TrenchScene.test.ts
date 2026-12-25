@@ -422,10 +422,10 @@ describe("createTrenchScene", () => {
     scene.destroy()
   })
 
-  it("separates 20 starting fish and keeps lanes stable across rank changes", () => {
+  it.each([20, 30])("separates %i starting fish and keeps lanes stable across rank changes", (count) => {
     const { app } = fakeApp()
     const scene = createTrenchScene(app, { palette: TEST_PALETTE, reducedMotion: true })
-    const players = Array.from({ length: 20 }, (_, i) =>
+    const players = Array.from({ length: count }, (_, i) =>
       player({ playerId: String(i), rank: i + 1, name: `Child ${i}` }),
     )
     scene.updateSnapshot({ players, background: BACKGROUND })
