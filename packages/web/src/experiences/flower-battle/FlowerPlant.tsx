@@ -28,6 +28,7 @@ import {
 } from "./flower-plant.constants"
 
 export interface FlowerPlantProps {
+  staticMode?: boolean
   growthStage?: number
   variant: FlowerVariant
   teamColor?: TeamColorKey
@@ -95,53 +96,45 @@ const usePartMotionValues = (initial: Record<PlantPartId, PlantPartState>) => {
 
 export const FlowerPlant = ({
   growthStage,
+  staticMode = false,
   variant,
   teamColor,
 }: FlowerPlantProps) => {
   const { t } = useTranslation("experience_hud")
-  const reducedMotion = useReducedMotion()
+  const prefersReduced = useReducedMotion()
+  const reducedMotion = staticMode || prefersReduced
   const stage = clampGrowthStage(growthStage)
   const config = growthStageConfig(stage)
   const palette = resolvePlantPalette(teamColor)
-  const motionParts = usePartMotionValues(config.parts)
+  const motionParts = useRef(usePartMotionValues(config.parts)).current
   const prevStageRef = useRef(stage)
-
   useEffect(() => {
-    const fromStage = prevStageRef.current
-    const target = growthStageConfig(stage).parts
-    const duration = reducedMotion
-      ? REDUCED_MOTION_DURATION_S
-      : GROWTH_ANIMATION_DURATION_S
-    const stagger = reducedMotion ? 0 : duration / PART_CHOREOGRAPHY.length
-
-    if (fromStage === stage) {
-      PART_CHOREOGRAPHY.forEach((partId) => {
-        const partTarget = target[partId]
-        motionParts[partId].opacity.set(partTarget.opacity)
-        motionParts[partId].scale.set(partTarget.scale)
-      })
-      return
-    }
-
     prevStageRef.current = stage
-
-    const controls = PART_CHOREOGRAPHY.map((partId, index) => {
-      const partTarget = target[partId]
-      const values = motionParts[partId]
-      return animate(values.opacity, partTarget.opacity, {
-        duration,
-        delay: index * stagger,
-        ease: reducedMotion ? "linear" : [0.33, 1, 0.32, 1],
-      }).then(() =>
-        animate(values.scale, partTarget.scale, {
-          duration: duration * 0.35,
-          ease: reducedMotion ? "linear" : "easeOut",
-        }),
-      )
+    const target = growthStageConfig(stage).parts
+    let delay = 0
+    const controls = PART_CHOREOGRAPHY.flatMap((partId) => {
+      const { opacity, scale } = motionParts[partId]
+      const part = target[partId]
+      if (opacity.get() === part.opacity && scale.get() === part.scale) return []
+      if (staticMode) {
+        opacity.set(part.opacity)
+        scale.set(part.scale)
+        return []
+      }
+      if (reducedMotion) {
+        scale.set(part.scale)
+        return [animate(opacity, part.opacity, { duration: REDUCED_MOTION_DURATION_S })]
+      }
+      const options = {
+        duration: GROWTH_ANIMATION_DURATION_S,
+        delay,
+        ease: [0.33, 1, 0.32, 1] as const,
+      }
+      delay += 0.025
+      return [animate(opacity, part.opacity, options), animate(scale, part.scale, options)]
     })
-
-    void Promise.all(controls)
-  }, [stage, reducedMotion, motionParts])
+    return () => { for (const control of controls) control.stop() }
+  }, [stage, staticMode, reducedMotion, motionParts])
 
   const ariaLabel = buildFlowerPlantAriaLabel(
     stage,

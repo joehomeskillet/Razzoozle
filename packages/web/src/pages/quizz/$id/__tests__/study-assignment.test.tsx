@@ -21,6 +21,7 @@ const fetchMock = vi.fn<typeof fetch>()
 const nameScreen = vi.fn<(props: { onStart: (name: string) => void }) => null>()
 const answersScreen = vi.fn<(props: { quizzId: string }) => null>()
 const updatePoints = vi.fn()
+const phaseKeys: string[] = []
 let params: { id: string; assignmentId: string }
 let container: DomElement
 let root: Root
@@ -42,7 +43,10 @@ vi.mock("@razzoozle/web/features/game/components/solo/SoloNameScreen", () => ({
   default: (props: { onStart: (name: string) => void }) => nameScreen(props),
 }))
 vi.mock("@razzoozle/web/features/game/components/solo/SoloShell", () => ({
-  default: ({ children }: { children: ReactNode }) => <>{children}</>,
+  default: ({ children, phaseKey }: { children: ReactNode; phaseKey: string }) => {
+    phaseKeys.push(phaseKey)
+    return children
+  },
 }))
 vi.mock("@razzoozle/web/features/game/components/states/SoloAnswers", () => ({
   default: (props: { quizzId: string }) => answersScreen(props),
@@ -163,17 +167,23 @@ it("rejects a mismatched assignment link and loads the quiz when the URL is corr
 it("loads, checks and submits using the assignment quiz ID", async () => {
   fetchMock
     .mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a" }))
-    .mockResolvedValueOnce(Response.json({ subject: "Demo", questions: [{ question: "Why?" }] }))
+    .mockResolvedValueOnce(
+      Response.json({ subject: "Demo", questions: [{ question: "Why?", cooldown: 60 }] }),
+    )
     .mockResolvedValueOnce(Response.json({ correct: true, points: 100 }))
     .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
 
   await flushAct(() => root.render(<AssignmentPage />))
   await flushAct(() => nameScreen.mock.lastCall![0].onStart("  "))
+  const questionKey = phaseKeys.at(-1)
   await flushAct(() => useSoloStore.setState({ phase: "answering" }))
+  const answersKey = phaseKeys.at(-1)
+  expect(answersKey).not.toBe(questionKey)
   const { quizzId } = answersScreen.mock.lastCall![0]
   await flushAct(async () => {
     await useSoloStore.getState().submitAnswer(quizzId, { answerId: 0 })
   })
+  expect(phaseKeys.at(-1)).toBe(answersKey)
   await flushAct(() => useSoloStore.getState().nextQuestion())
 
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([

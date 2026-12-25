@@ -461,6 +461,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     })
   }
   const leaveOpen = blocker.status === "blocked" && !pending.current?.proceed
+  const dialogOpen = leaveOpen || dialog !== null
   const [dialogTitle, dialogDescription] = {
     conflict: ["quizz:editor.conflictTitle", "quizz:editor.conflictDescription"],
     deleted: ["quizz:editor.deletedTitle", "quizz:editor.deletedDescription"],
@@ -576,7 +577,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       )}
 
       <RadixAlertDialog.Root
-        open={leaveOpen || dialog !== null}
+        open={dialogOpen}
         onOpenChange={(open) => {
           if (!open) {
             blocker.reset?.()
@@ -645,7 +646,8 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
                       {t("quizz:editor.useSaved")}
                     </Button>
                   )}
-                  <Button disabled={saveDisabled} onClick={() => handleSave(leaveOpen ? blocker.proceed : undefined)}>
+                  {/* Enter still reaches this button while the dialog fades out. */}
+                  <Button disabled={saveDisabled || !dialogOpen} onClick={() => handleSave(leaveOpen ? blocker.proceed : undefined)}>
                     {t("common:save")}
                   </Button>
                 </>

@@ -99,11 +99,7 @@ export function createWindSampler(opts: WindSamplerOptions) {
   // Gust tuning constants
   const GUST_PERIOD_MIN = 2000 // ms
   const GUST_PERIOD_MAX = 5000 // ms
-  const GUST_RAMP_MIN = 500
-  const GUST_RAMP_MAX = 800
   const GUST_PEAK_MS = 100
-  const GUST_DECAY_MIN = 1200
-  const GUST_DECAY_MAX = 2000
 
   let nextGustAtMs = random.rangeInt(GUST_PERIOD_MIN, GUST_PERIOD_MAX)
   let activeGust: ActiveGust | null = null
@@ -123,9 +119,9 @@ export function createWindSampler(opts: WindSamplerOptions) {
       if (activeGust === null && tMs >= nextGustAtMs) {
         activeGust = {
           startedAtMs: tMs,
-          rampMs: random.rangeInt(GUST_RAMP_MIN, GUST_RAMP_MAX),
+          rampMs: 600,
           peakMs: GUST_PEAK_MS,
-          decayMs: random.rangeInt(GUST_DECAY_MIN, GUST_DECAY_MAX),
+          decayMs: 1500,
         }
       }
 
@@ -137,7 +133,7 @@ export function createWindSampler(opts: WindSamplerOptions) {
           activeGust.peakMs,
           activeGust.decayMs,
         )
-        if (env <= 0) {
+        if (tMs - activeGust.startedAtMs >= activeGust.rampMs + activeGust.peakMs + activeGust.decayMs) {
           // Gust finished
           activeGust = null
           nextGustAtMs =

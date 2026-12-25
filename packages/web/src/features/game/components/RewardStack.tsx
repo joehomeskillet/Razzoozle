@@ -5,8 +5,8 @@
  * round reward (achievements first, then streak / double-bonus / first-correct)
  * is rendered as an identical <RewardRow>, highest-tier achievement first.
  *
- * Rows are dismissible (close button, swipe, auto-timeout) and the whole stack
- * is reduced-motion-gated. Server name/description overrides are honored via
+ * Rows are dismissible (close button, swipe; the solo toast also times out) and
+ * the whole stack is reduced-motion-gated. Server name/description overrides are honored via
  * loadAchievementMeta() + getAchievementDisplay() (moved here from AchievementPopup).
  *
  * The stack itself is a reveal.container() — the rows cascade in via
@@ -33,7 +33,7 @@ import {
 import { AnimatePresence, motion } from "motion/react"
 import { Coins, Flame, Star, Zap } from "lucide-react"
 import type { ReactNode } from "react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 interface RewardItem {
@@ -104,7 +104,6 @@ const RewardStack = ({
             id={meta.id}
             tier={meta.tier}
             size="sm"
-            pulse={meta.tier === "gold" || meta.tier === "diamant"}
           />
         ),
         title: display.name,
@@ -188,12 +187,18 @@ const RewardStack = ({
 
   const liveItems = items.filter((i) => !dismissed.has(i.id))
 
-  if (liveItems.length === 0 || !visible) return null
+  // The dismissals whose rows have finished sliding out. The list stays mounted
+  // until then, otherwise the last row would vanish without its exit.
+  const [left, setLeft] = useState(dismissed)
+  const dismissedRef = useRef(dismissed)
+  dismissedRef.current = dismissed
+
+  if (!visible || (liveItems.length === 0 && left === dismissed)) return null
 
   return (
     <>
       {/* SR announcement: announce the unlocked rewards ONCE from the resolved
-          titles. The rows below enter staggered, auto-dismiss on timers and are
+          titles. The rows below enter staggered, time out in the solo toast and are
           swipe-/close-dismissible — a live region on the <ul> would announce
           every insertion AND removal (noisy/garbled). This static status region
           reads the reward titles a single time instead. */}
@@ -209,7 +214,7 @@ const RewardStack = ({
         initial="hidden"
         animate="visible"
       >
-        <AnimatePresence>
+        <AnimatePresence onExitComplete={() => setLeft(dismissedRef.current)}>
           {liveItems.map((item) => (
             <RewardRow
               key={item.id}
@@ -222,7 +227,9 @@ const RewardStack = ({
               tone={tone}
               reduced={reduced}
               spring={reveal.spring}
-              durationMs={item.durationMs}
+              // Inside the result screen a vanishing row would move the answer the
+              // player is reading: only the toast times out.
+              durationMs={tone === "toast" ? item.durationMs : 0}
               dismissLabel={t("game:reward.dismiss")}
               onDismiss={handleDismiss}
             />

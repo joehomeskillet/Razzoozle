@@ -1,17 +1,23 @@
 /**
- * AnimatedPoints — a spring-animated integer counter.
+ * AnimatedPoints — an animated integer counter that never passes its target.
  *
  * Lifted out of Leaderboard.tsx so both the host leaderboard and the solo
  * finished screen can reuse the same count-up. When the user prefers reduced
- * motion the spring is skipped entirely and the final value renders instantly.
+ * motion the count is skipped entirely and the final value renders instantly.
  *
- * The rounded value is rendered straight from a MotionValue child, so the spring
+ * The rounded value is rendered straight from a MotionValue child, so the tween
  * drives the text node directly — no per-frame React setState / re-render.
  */
-import { motion, useReducedMotion, useSpring, useTransform } from "motion/react"
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+} from "motion/react"
 import { useEffect } from "react"
 
-import { SPRING_COUNT } from "@razzoozle/web/features/game/animation/presets"
+import { EASE } from "@razzoozle/web/features/game/animation/presets"
 
 interface Props {
   /** Final value to count up to. */
@@ -23,17 +29,18 @@ interface Props {
 
 const AnimatedPoints = ({ to, from = 0, className }: Props) => {
   const reduced = useReducedMotion() ?? false
-  const spring = useSpring(from, SPRING_COUNT)
-  const display = useTransform(spring, (value) => Math.round(value))
+  const count = useMotionValue(from)
+  const display = useTransform(count, (value) => Math.round(value))
 
   useEffect(() => {
-    // Reduced motion → jump straight to the final value, no spring.
+    // Reduced motion → jump straight to the final value.
     if (reduced) {
-      spring.jump(to)
+      count.jump(to)
       return
     }
-    spring.set(to)
-  }, [to, reduced, spring])
+    const controls = animate(count, to, { duration: 0.6, ease: EASE.out })
+    return () => controls.stop()
+  }, [to, reduced, count])
 
   return (
     <motion.span className={className ?? "tabular-nums drop-shadow-md"}>

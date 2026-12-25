@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest"
-import { Container, Texture } from "pixi.js"
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
+import { Container, Texture, TextureSource } from "pixi.js"
 
 import type {
   PyramidTeamState,
@@ -21,9 +21,24 @@ import {
   backdropLaneXForStep,
   terraceYForStep,
 } from "../stepMath"
+import { ClimberReactionController } from "../climberReaction"
 import { POSE_CONFIG } from "../ClimberView"
 
 // Lightweight fake app handle for tests
+it("preserves a repeated climb and defers cheering until landing", () => {
+  const reaction = new ClimberReactionController(false, 0, 0)
+  reaction.climbTo(0, 100)
+  reaction.update(100)
+  reaction.climbTo(0, 100)
+  reaction.cheer()
+  expect(reaction.currentPose()).toBe("climb")
+  reaction.update(300)
+  expect(reaction.consumeLanded()).toBe(true)
+  expect(reaction.currentPose()).toBe("cheer")
+  reaction.update(500)
+  expect(reaction.currentPose()).toBe("idle")
+})
+
 class FakePixiApp implements PyramidPixiApplicationHandle {
   readonly renderer = { width: 1920, height: 1080 }
   readonly stage = new Container()
@@ -103,6 +118,45 @@ function fakeAssetsWithBackdrop(): PyramidSceneLoadedAssets {
     complete: true,
   }
 }
+
+// Reduced motion stops the ticker, so nothing else would show a late picture.
+it.each([
+  { reducedMotion: true, redraws: 1 },
+  { reducedMotion: false, redraws: 0 },
+])("redraws for a loaded item picture (reduced motion: $reducedMotion)", async ({ reducedMotion, redraws }) => {
+  vi.resetModules()
+  const { createPyramidScene: createWithEmptyCache } = await import("../PyramidScene")
+  const texture = new Texture({ source: new TextureSource({ width: 64, height: 64 }) })
+  const from = vi.spyOn(Texture, "from").mockReturnValue(texture)
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => null }) })
+  vi.stubGlobal("Image", class {
+    naturalWidth = 64
+    naturalHeight = 64
+    onload?: () => void
+    set src(_url: string) { queueMicrotask(() => this.onload?.()) }
+  })
+  const app = Object.assign(new FakePixiApp(), { render: vi.fn() })
+  const scene = createWithEmptyCache(app, { palette: MOCK_PALETTE, resolveColor: fakeResolver, reducedMotion })
+  try {
+    scene.updateSnapshot({
+      teamSteps: [
+        { teamId: "red", name: "Red", rank: 1, score: 0, step: 0, delta: 0, answeredCount: 0, memberCount: 1 },
+      ],
+      itemSpawns: [{ itemId: "skip", step: 2, slotIndex: 0, spawnSeq: 0 }],
+      stepCount: 10,
+      background: { seed: "seed-1", recipeVersion: 1 },
+    })
+    expect(app.render).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(from).toHaveBeenCalledOnce())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(app.render).toHaveBeenCalledTimes(redraws)
+  } finally {
+    scene.destroy()
+    from.mockRestore()
+    vi.unstubAllGlobals()
+    texture.destroy(true)
+  }
+})
 
 function findLayer(container: Container, label: string): Container | undefined {
   return container.children.find((c) => c.label === label) as

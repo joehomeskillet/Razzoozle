@@ -115,10 +115,6 @@ export function DeepSeaDisplay({
   // Background ambient loop — under the cue sounds, respects global mute.
   useSceneAmbient("/sounds/ambient/deepsea-ambient.mp3")
 
-  const prefersReducedMotion =
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
-
   const syncedClockOffset = useLowLatencyStore((state) =>
     state.synced ? state.offsetMs : null,
   )
@@ -186,7 +182,9 @@ export function DeepSeaDisplay({
       return
     }
 
+    let timer: ReturnType<typeof setTimeout>
     const updateCountdown = () => {
+      clearTimeout(timer)
       const now = clockOffsetMs === null ? Date.now() : monoNow() + clockOffsetMs
       const endTime = phaseStartedAtServerMs + phaseDurationMs
       const remainingMs = Math.min(phaseDurationMs, Math.max(0, endTime - now))
@@ -197,16 +195,20 @@ export function DeepSeaDisplay({
           ? previous
           : { seconds, variant },
       )
+      if (remainingMs > 0 && !document.hidden) {
+        const next = Math.max((seconds - 1) * 1000, variant === "default" ? phaseDurationMs / 4 : 0)
+        timer = setTimeout(updateCountdown, Math.max(1, Math.ceil(endTime - now - next)))
+      }
     }
-
     updateCountdown()
-    const interval = setInterval(updateCountdown, prefersReducedMotion ? 1000 : 100)
-
-    return () => clearInterval(interval)
+    document.addEventListener("visibilitychange", updateCountdown)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener("visibilitychange", updateCountdown)
+    }
   }, [
     phaseDurationMs,
     phaseStartedAtServerMs,
-    prefersReducedMotion,
     clockOffsetMs,
   ])
 
@@ -268,8 +270,8 @@ export function DeepSeaDisplay({
       : undefined
 
   const snapshot = useMemo<TrenchSceneSnapshot>(
-    () => ({ players, background, phase: data.phase }),
-    [players, background, data.phase],
+    () => ({ players, background, phase: data.phase, questionCount: phaseIndicator?.total }),
+    [players, background, data.phase, phaseIndicator?.total],
   )
 
   const fallback = (

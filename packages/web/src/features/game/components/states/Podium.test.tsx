@@ -1,9 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { act } from "react"
+import { act, StrictMode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievements"
+import {
+  cleanup,
+  findAll,
+  perform,
+  render as renderDom,
+  setupDom,
+} from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { mount, resetHarness } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import Podium, {
   deriveApparitionFromElapsed,
@@ -53,6 +62,15 @@ vi.mock("@razzoozle/web/features/game/animation/presets", async (original) => ({
   }),
 }))
 
+// The real one needs a canvas and outlives the test.
+vi.mock("@razzoozle/web/experiences/shared/celebration/ConfettiAdapter", () => ({
+  dispatchCelebration: vi.fn(),
+}))
+
+vi.mock("@razzoozle/web/features/game/components/AchievementMedal", () => ({
+  default: ({ id }: { id: string }) => <span role="img" aria-label={id} />,
+}))
+
 vi.mock("use-sound", () => ({
   default: () => [vi.fn(), { stop: vi.fn() }],
 }))
@@ -62,9 +80,24 @@ vi.mock("@razzoozle/web/features/game/stores/sound", () => ({
     selector({ muted: false }),
 }))
 
-vi.mock("@razzoozle/web/features/game/utils/sfx", () => ({
-  useSoundUrl: () => "/sounds/mock.mp3",
+vi.mock("@razzoozle/web/features/game/utils/sfx", async (original) => ({
+  ...(await original<object>()),
+  useSoundUrl: (slot: string) => slot,
+  usePodiumSoundPreload: () => {},
 }))
+
+const audio = vi.hoisted(() => ({ play: vi.fn(), stop: vi.fn() }))
+// Like the real hook, the function only changes with the clip.
+vi.mock("@razzoozle/web/features/game/utils/useSfx", async () => {
+  const { useCallback } = await import("react")
+  return {
+    useSfx: (url: string) =>
+      useCallback(() => {
+        audio.play(url)
+        return audio.stop
+      }, [url]),
+  }
+})
 
 type Finished = ManagerStatusDataMap["FINISHED"]
 
@@ -93,6 +126,75 @@ describe("Podium standings toggle", () => {
     useManagerStore.setState({ terminalView: null })
   })
 
+  it("plays one winner cue via Web Audio and stops it on the standings", async () => {
+    motionPref.reduced = true
+    try {
+      await mount(<StrictMode><Podium data={base} /></StrictMode>)
+      expect(audio.play).toHaveBeenCalledExactlyOnceWith("podiumFirst")
+      expect(audio.stop).not.toHaveBeenCalled()
+      await act(async () => useManagerStore.setState({ terminalView: "recap_leaderboard" }))
+      expect(audio.stop).toHaveBeenCalledOnce()
+      await act(async () => useManagerStore.setState({ terminalView: "final_results" }))
+      expect(audio.play).toHaveBeenCalledOnce()
+    } finally {
+      motionPref.reduced = false
+    }
+  })
+
+  // Fewer than three players skip the staged reveal: the last step comes at once.
+  const pair = { ...base, top: base.top.slice(0, 2) }
+  const showView = (terminalView: "recap_leaderboard" | "final_results") =>
+    act(async () => useManagerStore.setState({ terminalView }))
+
+  it("fires no confetti over the standings, nor later on the way back", async () => {
+    useManagerStore.setState({ terminalView: "recap_leaderboard" })
+    await mount(<Podium data={pair} />)
+    await showView("final_results")
+    expect(dispatchCelebration).not.toHaveBeenCalled()
+    expect(audio.play).not.toHaveBeenCalled()
+  })
+
+  it("clears running confetti when the host opens the standings", async () => {
+    await mount(<StrictMode><Podium data={pair} /></StrictMode>)
+    expect(dispatchCelebration).toHaveBeenCalledOnce()
+    const { signal } = vi.mocked(dispatchCelebration).mock.calls[0]![0]
+    expect(signal?.aborted).toBe(false)
+
+    await showView("recap_leaderboard")
+    expect(signal?.aborted).toBe(true)
+    await showView("final_results")
+    expect(dispatchCelebration).toHaveBeenCalledOnce()
+  })
+
+  it("pauses automatic medals for reduced motion and a hidden tab", async () => {
+    const media = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+    vi.stubGlobal("matchMedia", () => media)
+    vi.useFakeTimers()
+    const starts = vi.spyOn(globalThis, "setInterval")
+    const stops = vi.spyOn(globalThis, "clearInterval")
+    const achievements = ["first_correct", "participation", "lucky_guess", "speed_demon"]
+    motionPref.reduced = true
+    try {
+      const top = [{ ...basePlayer("Alice", 300), achievements }]
+      await mount(<Podium data={{ ...base, autoMode: true, top }} />)
+      expect(starts).not.toHaveBeenCalledWith(expect.any(Function), 3000)
+      media.matches = false
+      media.addEventListener.mock.calls[0]![1]()
+      expect(starts).toHaveBeenCalledWith(expect.any(Function), 3000)
+      const timer = starts.mock.results.at(-1)!.value
+      Object.assign(document, { hidden: true })
+      const visibility = vi.mocked(document.addEventListener).mock.calls.find(([name]) => name === "visibilitychange")
+      const onVisibility = visibility![1] as () => void
+      onVisibility()
+      expect(stops).toHaveBeenCalledWith(timer)
+      expect(starts).toHaveBeenCalledTimes(1)
+    } finally {
+      motionPref.reduced = false
+      starts.mockRestore()
+      stops.mockRestore()
+    }
+  })
+
   it("returns to the same podium without enabling the heading entrance again", async () => {
     const root = await mount(<Podium data={base} />)
     const wrapper = root.children[0] as DomElement
@@ -108,6 +210,36 @@ describe("Podium standings toggle", () => {
     expect(wrapper.children[0]).toBe(podium)
     expect(podium.children[0]).toBe(heading)
     expect(heading.getAttribute("class")).not.toContain("anim-show")
+  })
+})
+
+describe("Podium badge carousel", () => {
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    motionPref.reduced = false
+  })
+
+  const badges = () =>
+    findAll((p) => p.role === "img" && p["aria-label"]).map((p) => p["aria-label"]).join()
+
+  it.each([
+    { reduced: false, moves: true },
+    { reduced: true, moves: false },
+  ])("moves on its own only with motion (reduced: $reduced)", ({ reduced, moves }) => {
+    vi.useFakeTimers()
+    setupDom()
+    motionPref.reduced = reduced
+    const achievements = Object.keys(ACHIEVEMENT_META).slice(0, 5)
+    renderDom(
+      <Podium
+        data={{ ...base, autoMode: true, top: [{ ...basePlayer("Alice", 300), achievements }] }}
+      />,
+    )
+    const before = badges()
+    expect(before).not.toBe("")
+    perform(() => void vi.advanceTimersByTime(3000))
+    expect(badges() !== before).toBe(moves)
   })
 })
 
@@ -132,6 +264,27 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
     } finally {
       motionPref.reduced = false
     }
+  })
+
+  it("hides the winner's name until the last step and cheers in a box of its own", () => {
+    // The CSS cheer replaces any transform on its own element, so the name's
+    // entrance scale has to sit on the parent.
+    const name = /<p data-testid="podium-winner-name"[^>]*opacity:0[^>]*><span class="([^"]*)">Alice<\/span><\/p>/
+    expect(name.exec(render())?.[1]).toBe("inline-block")
+
+    motionPref.reduced = true
+    try {
+      expect(name.exec(render())?.[1]).toBe("inline-block anim-balanced")
+    } finally {
+      motionPref.reduced = false
+    }
+  })
+
+  it("starts the title's entrance only once the award recap is over", () => {
+    const title = /<h2 class="[^"]*anim-show[^"]*">Quiz Night<\/h2>/
+    const superlatives = [{ key: "fastest_finger", winnerName: "Alice", value: 1200 }] as const
+    expect(render()).toMatch(title)
+    expect(render({ recap: { superlatives: [...superlatives] } })).not.toMatch(title)
   })
 
   it("does not hide the podium behind the award recap under reduced motion", () => {

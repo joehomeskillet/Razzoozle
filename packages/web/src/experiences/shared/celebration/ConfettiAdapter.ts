@@ -53,6 +53,7 @@ const fullScreenBurstAdapter: CelebrationAdapter = async (
   await fireFullScreenBurst(reduced, {
     colors: resolveColors(request.colorRoles),
     zIndex: request.zIndex,
+    signal: request.signal,
   })
 }
 
