@@ -69,7 +69,8 @@ className?: string
 
 Expected data:
 
-- FlowerBattle sorts `teamStandings` by score descending, stable by raw
+- FlowerBattle ranks `winnerTeamIds` first, then sorts `teamStandings` by score
+  descending, stable by raw
   `teamId`, then localizes the displayed team name through
   `game:teams.${teamId}`. Empty or absent standings falls back to
   `displayResults`.

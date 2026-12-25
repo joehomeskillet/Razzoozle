@@ -1,6 +1,20 @@
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
+// Aliases shared with the teacher's result query.
+pub(crate) const SOLO_RESULT_SESSION_MATCH: &str = "r.assignment_id = s.assignment_id AND (
+    r.id = r.quiz_id || '-s' || s.id OR r.id ~ ('^run-[0-9a-f]{32}-s' || s.id || '$')
+)";
+
+/// Results stored before session ids went into the result id (`{quiz}-{12 hex}`).
+/// Nothing says which student they belong to. New results never use this format.
+const LEGACY_RESULT_ID: &str = "r.id ~ '-[0-9a-f]{12}$'";
+
+pub(crate) const STUDENT_IN_ASSIGNMENT_SCOPE: &str = "(st.owner_id = a.owner_id OR EXISTS (
+    SELECT 1 FROM class_students cs JOIN classes c ON c.id = cs.class_id
+    WHERE cs.student_id = st.id AND c.owner_id = a.owner_id
+))";
+
 /// Hash a student assignment token for lookup. Token hash is stored in
 /// solo_sessions.token_hash; the raw plaintext is never persisted (ADR §4.4).
 /// Deterministic SHA-256 → lowercase hex, matches SQL migration 027 forward-hash.
@@ -21,7 +35,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 ///
 /// Returns:
 /// - Ok(Some(id)): token created successfully; id for audit trail
-/// - Ok(None): attempt limit exceeded (fail-closed, no token created)
+/// - Ok(None): attempt limit exceeded or student outside the assignment roster
 /// - Err: database error
 ///
 /// Atomicity (WP-3c, ADR §4.4):
@@ -40,27 +54,7 @@ pub async fn create_solo_session(
 ) -> Result<Option<i64>, String> {
     let token_hash = hash_student_token(token);
 
-    // Case 1: No limit enforcement (backward compatible, unlimited attempts)
-    if max_attempts.is_none() {
-        let id: i64 = sqlx::query_scalar(
-            "INSERT INTO solo_sessions (token_hash, assignment_id, student_id, expires_at, used, created_at)
-             VALUES ($1, $2, $3, now() + INTERVAL '1 minute' * $4, false, now())
-             RETURNING id",
-        )
-        .bind(&token_hash)
-        .bind(assignment_id)
-        .bind(student_id)
-        .bind(ttl_minutes)
-        .fetch_one(pool)
-        .await
-        .map_err(|e| format!("Failed to create solo session: {}", e))?;
-
-        return Ok(Some(id));
-    }
-
-    // Case 2: Limit enforcement with advisory lock for atomicity
-    let max = max_attempts.unwrap();
-    if max <= 0 {
+    if max_attempts.is_some_and(|max| max <= 0) {
         return Err("invalid_limit".to_string());
     }
 
@@ -78,43 +72,28 @@ pub async fn create_solo_session(
         .await
         .map_err(|e| format!("Failed to begin transaction: {}", e))?;
 
-    // Advisory lock ensures only one transaction per (assignment_id, student_id) at a time
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-        .bind(&lock_key)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| format!("Failed to acquire advisory lock: {}", e))?;
-
-    // Check attempt count within locked transaction
-    let current_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM solo_sessions
-         WHERE assignment_id = $1 AND student_id = $2 AND used = false AND expires_at > now()",
-    )
-    .bind(assignment_id)
-    .bind(student_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(|e| format!("Failed to check attempt count: {}", e))?;
-
-    // Limit exceeded: return None without inserting
-    if current_count >= max as i64 {
-        tx.rollback()
-            .await
-            .map_err(|e| format!("Failed to rollback transaction: {}", e))?;
-        return Ok(None);
+    if let Some(max) = max_attempts {
+        advisory_lock(&mut tx, &lock_key).await?;
+        let current_count =
+            count_student_attempts(&mut tx, assignment_id, student_id, true).await?;
+        if current_count >= i64::from(max) {
+            return Ok(None);
+        }
     }
 
-    // Insert within the locked transaction (atomic)
-    let id: i64 = sqlx::query_scalar(
+    // Recheck roster membership at INSERT, even if it changed after PIN validation.
+    let id = sqlx::query_scalar(&format!(
         "INSERT INTO solo_sessions (token_hash, assignment_id, student_id, expires_at, used, created_at)
-         VALUES ($1, $2, $3, now() + INTERVAL '1 minute' * $4, false, now())
-         RETURNING id",
-    )
+         SELECT $1, a.id, st.id, now() + INTERVAL '1 minute' * $4, false, now()
+         FROM students st JOIN assignments a ON a.id = $2
+         WHERE st.id = $3 AND st.active AND {STUDENT_IN_ASSIGNMENT_SCOPE}
+         RETURNING id"
+    ))
     .bind(&token_hash)
     .bind(assignment_id)
     .bind(student_id)
     .bind(ttl_minutes)
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(|e| format!("Failed to insert solo session: {}", e))?;
 
@@ -122,49 +101,271 @@ pub async fn create_solo_session(
         .await
         .map_err(|e| format!("Failed to commit transaction: {}", e))?;
 
-    Ok(Some(id))
+    Ok(id)
 }
 
-/// Consume a student token atomically (ADR §4.4 Consumption step).
-/// WP-3b wires consume_solo_session() to POST /api/assignments/:id/score.
-///
-/// Transitions a token from used=false to used=true in a single atomic UPDATE.
-/// Returns the token's id if successful (consumed), None if already used, expired, or not found.
-/// Race condition: parallel requests for the same token → exactly one gets Ok(Some(id)), others Ok(None).
-///
-/// - `token`: plaintext student assignment token (will be hashed for lookup)
-/// - `pool`: database connection
-///
-/// Returns:
-/// - Ok(Some(id)): token consumed successfully; id can be used for audit trail
-/// - Ok(None): token already used, expired, or not found (fail-closed semantics)
-/// - Err: database error (e.g. connection lost)
-///
-/// Backward compatible: old sessions without token_hash remain readable via SELECT
-/// but cannot be consumed (no hash to match). Callers must handle Ok(None) for both
-/// "already used" and "token not found" (no oracle).
-pub async fn consume_solo_session(pool: &PgPool, token: &str) -> Result<Option<i64>, String> {
-    let token_hash = hash_student_token(token);
+/// Serializes transactions that share `key` until commit/rollback.
+async fn advisory_lock(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    key: &str,
+) -> Result<(), String> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(key)
+        .execute(&mut **tx)
+        .await
+        .map(|_| ())
+        .map_err(|e| format!("Failed to acquire advisory lock: {}", e))
+}
 
-    // Atomic consumption: UPDATE WHERE used = false RETURNING id.
-    // If the UPDATE matches 0 rows, token is either already used, expired, or doesn't exist.
-    // Fail-closed: all three cases return Ok(None) (no information leak).
-    let result = sqlx::query_as::<_, (i64,)>(
-        "UPDATE solo_sessions
-         SET used = true, consumed_at = now()
-         WHERE token_hash = $1 AND used = false AND expires_at > now()
-         RETURNING id",
-    )
-    .bind(&token_hash)
-    .fetch_optional(pool)
+/// Counts the results that name a session of this student. An assignment with
+/// legacy results keeps the rule they were stored under: every result of the
+/// assignment counts, whoever handed it in.
+/// Only minting reserves slots for unused, unexpired tokens.
+async fn count_student_attempts(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    assignment_id: &str,
+    student_id: i64,
+    reserve_open_tokens: bool,
+) -> Result<i64, String> {
+    sqlx::query_scalar(&format!(
+        "SELECT COUNT(*) FILTER (WHERE $3 AND open)
+              + CASE WHEN EXISTS (SELECT 1 FROM solo_results r
+                                  WHERE r.assignment_id = $1 AND {LEGACY_RESULT_ID})
+                     THEN (SELECT COUNT(*) FROM solo_results r WHERE r.assignment_id = $1)
+                     ELSE COUNT(*) FILTER (WHERE linked) END
+         FROM (SELECT NOT s.used AND s.expires_at > now() AS open,
+                      EXISTS (SELECT 1 FROM solo_results r
+                              WHERE {SOLO_RESULT_SESSION_MATCH}) AS linked
+               FROM solo_sessions s
+               WHERE s.assignment_id = $1 AND s.student_id = $2) sessions"
+    ))
+    .bind(assignment_id)
+    .bind(student_id)
+    .bind(reserve_open_tokens)
+    .fetch_one(&mut **tx)
     .await
-    .map_err(|e| format!("Failed to consume solo session: {}", e))?;
+    .map_err(|e| format!("Failed to count attempts: {}", e))
+}
 
-    Ok(result.map(|(id,)| id))
+/// #471: true if `attempt_count` prior submissions already exhaust
+/// `max_attempts` for this assignment. The submission under review would be
+/// attempt number `attempt_count + 1`, so equality already means no
+/// attempts are left (e.g. max_attempts=3, attempt_count=2 is the 3rd/last
+/// allowed attempt and must still pass; attempt_count=3 is the 4th and must
+/// be rejected).
+fn attempt_limit_reached(attempt_count: i64, max_attempts: i64) -> bool {
+    attempt_count >= max_attempts
+}
+
+/// One row for `solo_results`.
+pub struct SoloResult<'a> {
+    pub quiz_id: &'a str,
+    /// Chosen by the player and shown in the public leaderboard, so it never
+    /// carries the roster name behind a token.
+    pub player_name: &'a str,
+    pub score: i32,
+    pub answered_at: chrono::DateTime<chrono::Utc>,
+    pub assignment_id: Option<&'a str>,
+    pub submission_id: Option<uuid::Uuid>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SoloSubmitOutcome {
+    Stored,
+    /// Token unknown, expired, already used or minted for another assignment
+    /// (deliberately not distinguished: no oracle).
+    InvalidToken,
+    LimitReached,
+    DeadlinePassed,
+    SubmissionConflict,
+}
+
+/// The session behind a token as (id, student, still usable). None if the token
+/// is unknown or minted for another assignment.
+async fn load_solo_session(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    token: &str,
+    assignment_id: Option<&str>,
+) -> Result<Option<(i64, i64, bool)>, String> {
+    // A missing assignment_id binds NULL and never matches (fail-closed).
+    sqlx::query_as(
+        "SELECT id, student_id, NOT used AND expires_at > now()
+         FROM solo_sessions WHERE token_hash = $1 AND assignment_id = $2 FOR UPDATE",
+    )
+    .bind(hash_student_token(token))
+    .bind(assignment_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(|e| format!("Failed to load solo session: {}", e))
+}
+
+fn submission_result_id(submission_id: uuid::Uuid, session_id: Option<i64>) -> String {
+    let run = submission_id.simple();
+    session_id.map_or_else(|| format!("run-{run}"), |id| format!("run-{run}-s{id}"))
+}
+
+/// Looks up an earlier delivery of the same submission and waits for one still
+/// in flight. Some(false): the id belongs to another quiz or assignment.
+async fn prior_submission_in_scope(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    result_id: &str,
+    quiz_id: &str,
+    assignment_id: Option<&str>,
+) -> Result<Option<bool>, String> {
+    advisory_lock(tx, &format!("solo-result:{result_id}")).await?;
+    sqlx::query_scalar(
+        "SELECT quiz_id IS NOT DISTINCT FROM $2 AND assignment_id IS NOT DISTINCT FROM $3
+         FROM solo_results WHERE id = $1",
+    )
+    .bind(result_id)
+    .bind(quiz_id)
+    .bind(assignment_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(|e| format!("Failed to find prior submission: {}", e))
+}
+
+/// True if this submission is already stored for the same quiz, assignment and
+/// token. Lets a retry succeed although the quiz was edited in the meantime.
+pub async fn solo_submission_is_stored(
+    pool: &PgPool,
+    quiz_id: &str,
+    assignment_id: Option<&str>,
+    submission_id: uuid::Uuid,
+    student_token: Option<&str>,
+) -> Result<bool, String> {
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|e| format!("Failed to begin transaction: {}", e))?;
+    let session_id = match student_token {
+        Some(token) => match load_solo_session(&mut tx, token, assignment_id).await? {
+            Some((id, _, _)) => Some(id),
+            None => return Ok(false),
+        },
+        None => None,
+    };
+    let result_id = submission_result_id(submission_id, session_id);
+    let prior = prior_submission_in_scope(&mut tx, &result_id, quiz_id, assignment_id).await?;
+    Ok(prior == Some(true))
+}
+
+/// Store a solo result. Token consumption, attempt limit and INSERT share one
+/// transaction: a failed or rejected submission leaves the token usable.
+///
+/// - With a token: it must belong to `result.assignment_id`; `max_attempts`
+///   counts the attempts of that student only, except for assignments with
+///   legacy results (see `count_student_attempts`). The result id
+///   suffix `-s{solo_sessions.id}` ties the row to the verified student for
+///   the teacher's view (see `handle_get_assignment_results`).
+/// - Without a token (still allowed, #858): `max_attempts` counts every result
+///   of the assignment.
+///
+/// Every submission to a limited assignment holds the assignment lock from
+/// before the count until commit, so submissions with and without a token
+/// cannot miss each other's result.
+pub async fn store_solo_result(
+    pool: &PgPool,
+    result: &SoloResult<'_>,
+    student_token: Option<&str>,
+    max_attempts: Option<i64>,
+    past_deadline: bool,
+) -> Result<SoloSubmitOutcome, String> {
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|e| format!("Failed to begin transaction: {}", e))?;
+
+    if let (Some(assignment_id), Some(_)) = (result.assignment_id, max_attempts) {
+        advisory_lock(&mut tx, assignment_id).await?;
+    }
+
+    let session = if let Some(token) = student_token {
+        let Some(session) = load_solo_session(&mut tx, token, result.assignment_id).await? else {
+            return Ok(SoloSubmitOutcome::InvalidToken);
+        };
+        Some(session)
+    } else {
+        None
+    };
+
+    let result_id = match (result.submission_id, session) {
+        (Some(id), session) => submission_result_id(id, session.map(|(id, _, _)| id)),
+        (None, Some((id, _, _))) => format!("{}-s{id}", result.quiz_id),
+        (None, None) => submission_result_id(uuid::Uuid::new_v4(), None),
+    };
+
+    if result.submission_id.is_some() {
+        // A retry must see the committed result before checking deadline or limits.
+        let prior =
+            prior_submission_in_scope(&mut tx, &result_id, result.quiz_id, result.assignment_id)
+                .await?;
+        if let Some(same_scope) = prior {
+            return Ok(if same_scope {
+                SoloSubmitOutcome::Stored
+            } else {
+                SoloSubmitOutcome::SubmissionConflict
+            });
+        }
+    }
+
+    if past_deadline {
+        return Ok(SoloSubmitOutcome::DeadlinePassed);
+    }
+    if session.is_some_and(|(_, _, usable)| !usable) {
+        return Ok(SoloSubmitOutcome::InvalidToken);
+    }
+
+    let prior_attempts = match (result.assignment_id, max_attempts, session) {
+        (Some(assignment_id), Some(_), Some((_, student_id, _))) => {
+            // Same lock key as create_solo_session: serializes with token minting.
+            advisory_lock(&mut tx, &format!("{}:{}", assignment_id, student_id)).await?;
+            count_student_attempts(&mut tx, assignment_id, student_id, false).await?
+        }
+        (Some(assignment_id), Some(_), None) => {
+            sqlx::query_scalar("SELECT COUNT(*) FROM solo_results WHERE assignment_id = $1")
+                .bind(assignment_id)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(|e| format!("Failed to count attempts: {}", e))?
+        }
+        _ => 0,
+    };
+
+    if max_attempts.is_some_and(|max| attempt_limit_reached(prior_attempts, max)) {
+        return Ok(SoloSubmitOutcome::LimitReached);
+    }
+
+    if let Some((id, _, _)) = session {
+        sqlx::query("UPDATE solo_sessions SET used = true, consumed_at = now() WHERE id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| format!("Failed to consume solo session: {}", e))?;
+    }
+    sqlx::query(
+        "INSERT INTO solo_results (id, quiz_id, player_name, score, answered_at, assignment_id) \
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(result_id)
+    .bind(result.quiz_id)
+    .bind(result.player_name)
+    .bind(result.score)
+    .bind(result.answered_at)
+    .bind(result.assignment_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| format!("Failed to insert result: {}", e))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| format!("Failed to commit transaction: {}", e))?;
+
+    Ok(SoloSubmitOutcome::Stored)
 }
 
 /// Validate a student's PIN against the stored value.
-/// Returns true if PIN is valid, the student is active, AND the assignment exists.
+/// Requires an active student in the assignment owner's roster.
 /// Inactive students return Ok(false) — same shape as wrong PIN (no info leak).
 /// Returns Err with constant-shape error (no oracle which check failed).
 pub async fn validate_student_pin(
@@ -173,32 +374,23 @@ pub async fn validate_student_pin(
     student_id: i64,
     pin: &str,
 ) -> Result<bool, String> {
-    let row: Option<(Option<String>, bool)> =
-        sqlx::query_as("SELECT pin, active FROM students WHERE id = $1")
-            .bind(student_id)
-            .fetch_optional(pool)
-            .await
-            .map_err(|_| "validation_failed".to_string())?;
+    let stored: Option<Option<String>> = sqlx::query_scalar(&format!(
+        "SELECT st.pin FROM students st JOIN assignments a ON a.id = $1
+         WHERE st.id = $2 AND st.active AND {STUDENT_IN_ASSIGNMENT_SCOPE}"
+    ))
+    .bind(assignment_id)
+    .bind(student_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|_| "validation_failed".to_string())?;
 
-    let assignment_exists =
-        sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM assignments WHERE id = $1)")
-            .bind(assignment_id)
-            .fetch_one(pool)
-            .await
-            .map_err(|_| "validation_failed".to_string())?;
-
-    match (row, assignment_exists) {
-        (Some((Some(stored), true)), true) => Ok(stored == pin),
-        // Inactive student: same shape as wrong PIN (Ok(false)), no oracle.
-        (Some((_, false)), true) => Ok(false),
-        (Some((None, true)), true) => Ok(false),
-        _ => Err("validation_failed".to_string()),
-    }
+    Ok(stored.flatten().as_deref() == Some(pin))
 }
 
 /// Wave-1 §B: Fetch students in a class WITH stored PINs for klassen login validation.
 /// Returns (id, display_name, stored_pin, active) tuples. PINs are required for credential checking.
-/// Scoped to class_id + owner_id (class.owner_id) for authorization.
+/// `owner_id` is the game host. The class owner matches directly; an admin host
+/// may open a class they do not own. The predicate never leaves `class_id`.
 /// Includes inactive students so callers can reject with the same shape as wrong PIN.
 pub async fn students_with_pins(
     pool: &Option<PgPool>,
@@ -214,7 +406,10 @@ pub async fn students_with_pins(
         "SELECT s.id, s.display_name, COALESCE(s.pin, ''), s.active FROM students s \
          INNER JOIN class_students cs ON s.id = cs.student_id \
          INNER JOIN classes c ON cs.class_id = c.id \
-         WHERE cs.class_id = $1 AND c.owner_id = $2 \
+         WHERE cs.class_id = $1 \
+           AND (c.owner_id = $2 OR EXISTS ( \
+             SELECT 1 FROM users u WHERE u.id = $2 AND u.role = 'admin' \
+           )) \
          ORDER BY s.display_name ASC",
     )
     .bind(class_id)
@@ -260,16 +455,22 @@ mod tests_solo_sessions {
     }
 
     #[test]
-    fn test_consume_solo_session_backward_compat_alt_session_without_hash_still_readable() {
-        // This test is a compile-time verification: sessions without token_hash
-        // cannot be consumed (no hash to match), but the schema is backward compatible.
-        // In practice, old sessions without token_hash are read-only; consumption
-        // requires token_hash (WP-3a migration requirement).
-        //
-        // The actual behavior is verified by the SQL logic:
-        // UPDATE solo_sessions WHERE token_hash = $1 AND used = false AND expires_at > now()
-        // If a row has NULL token_hash, it will never match this UPDATE.
-        // Therefore, old sessions (without token_hash) remain readable via SELECT
-        // but cannot be consumed. This is the intended backward-compatibility behavior.
+    fn attempt_limit_allows_submission_under_limit() {
+        // max_attempts=3, 1 prior attempt -> this would be the 2nd, allowed.
+        assert!(!attempt_limit_reached(1, 3));
+    }
+
+    #[test]
+    fn attempt_limit_rejects_submission_over_limit() {
+        // max_attempts=3, 3 prior attempts already used -> this would be the
+        // 4th, rejected.
+        assert!(attempt_limit_reached(3, 3));
+    }
+
+    #[test]
+    fn attempt_limit_boundary_last_allowed_attempt_still_allowed() {
+        // max_attempts=3, 2 prior attempts -> this would be the 3rd/last
+        // allowed attempt, must still pass.
+        assert!(!attempt_limit_reached(2, 3));
     }
 }

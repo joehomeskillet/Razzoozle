@@ -64,6 +64,8 @@ export const EVENTS = {
      * contract (R23 — new event, no changes to existing payloads). */
     ITEM_RESULT: "player:itemResult",
     ITEM_GRANTED: "player:item:granted",
+    /** S2C: personalized PyramidClimb status for this player socket. */
+    PYRAMID_STATUS: "player:pyramidStatus",
   },
   // Low-latency mode: UI-only clock sync (never a scoring input).
   CLOCK: {
@@ -183,9 +185,11 @@ export const EVENTS = {
     UPDATE: "quizz:update",
     UPDATE_SUCCESS: "quizz:updateSuccess",
     DELETE: "quizz:delete",
+    DELETE_SUCCESS: "quizz:deleteSuccess",
     // Server-side copy: reads a quizz by id and saves it under a new id with a
     // "(Kopie)"-suffixed subject, then re-emits config so the list refreshes.
     DUPLICATE: "quizz:duplicate",
+    DUPLICATE_SUCCESS: "quizz:duplicateSuccess",
     // Archive toggle: hides a quizz from the play list without deleting it.
     // Payload { id, archived }. Server flips the flag + re-emits config.
     SET_ARCHIVED: "quizz:setArchived",
@@ -465,11 +469,10 @@ export type Team = (typeof TEAMS)[number]
 // Max decoded size for an uploaded ephemeral player avatar.
 export const AVATAR_MAX_BYTES = 4_000_000
 
-// Max length (in chars) for an inline SVG data-URI avatar (our DiceBear-generated
-// avatars, "data:image/svg+xml,…"). These render safely in <img> with no script
-// execution, so they are stored verbatim — no WebP transcode — and only need a
-// length cap to bound the persisted/broadcast payload.
-export const AVATAR_SVG_MAX_CHARS = 64 * 1024
+// Max length (in chars) of an avatar data-URI, SVG or photo. The server rejects
+// more (AVATAR_MAX_CHARS in rust/server/src/state/mod.rs): it stores the avatar
+// verbatim and sends it to every player.
+export const AVATAR_MAX_CHARS = 64 * 1024
 
 // Max decoded size for a public /submit image upload (8 MB, matching the
 // background cap). Enforced server-side before saveMediaFile; mirrored client-side
@@ -661,13 +664,11 @@ export const SOUND_SLOTS = [
   "flowerFertilizer",
   "flowerSunbeam",
   "flowerAcidRain",
-  // WP-33a: Finale fanfare for game completion.
-  "finaleFanfare",
 ] as const
 
 export type SoundSlot = (typeof SOUND_SLOTS)[number]
 
-export const SOUND_DEFAULTS: Record<SoundSlot, string> = {
+export const SOUND_DEFAULTS = {
   answersMusic: "/sounds/answersMusic.mp3",
   answersSound: "/sounds/answersSound.mp3",
   podiumThree: "/sounds/three.mp3",
@@ -684,8 +685,9 @@ export const SOUND_DEFAULTS: Record<SoundSlot, string> = {
   flowerFertilizer: "/sounds/flowerFertilizer.mp3",
   flowerSunbeam: "/sounds/flowerSunbeam.mp3",
   flowerAcidRain: "/sounds/flowerAcidRain.mp3",
+  // WP-33a: Bundled finale cue, outside the configurable theme slots.
   finaleFanfare: "/sounds/finaleFanfare.mp3",
-}
+} satisfies Record<SoundSlot | "finaleFanfare", string>
 
 // ---- Scoring / timing tuning (server imports these in a later phase) -------
 export const FIRST_CORRECT_BONUS = 100

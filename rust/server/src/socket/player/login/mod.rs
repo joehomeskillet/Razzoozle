@@ -1,15 +1,24 @@
+use super::session::send_player_state;
 use super::HandlerCtx;
-use crate::state::socket_role;
+use crate::socket::lifecycle::flower_battle_emit::migrate_socket_keyed_cache;
+use crate::socket::SocketOps;
+use crate::state::{socket_role, Game};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::{GameSuccessRoom, RosterEntry};
+use razzoozle_protocol::player::Player;
 use razzoozle_protocol::status::{GameStatus, WaitData};
 use socketioxide::extract::{Data, SocketRef};
+use std::sync::Arc;
+use tokio::sync::Mutex;
 use tracing::{info, warn};
 
 mod class_login;
 mod reconnect;
 mod request;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use class_login::KlassenValidationResult;
 pub(crate) use reconnect::{notify_manager_ghost_removal, reindex_player_socket};
@@ -18,6 +27,41 @@ pub(crate) use request::{free_text_name_taken, should_auto_assign_team, student_
 const INVALID_CREDENTIALS: &str = "errors:game.invalidCredentials";
 const ALREADY_JOINED: &str = "errors:game.alreadyJoined";
 const DUPLICATE_NAME: &str = "errors:game.duplicateName";
+
+fn resume_free_text_slot(
+    game: &mut Game,
+    client_id: &str,
+    socket_id: &str,
+    username: &str,
+) -> Option<(Player, String)> {
+    let old_socket_id = game
+        .players
+        .iter()
+        .find(|player| {
+            player.client_id == client_id
+                && !player.connected
+                && free_text_name_taken([player.username.as_str()], username)
+        })?
+        .id
+        .clone();
+    let token = URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
+    let mut resumed = None;
+    // Keep the engine copy last so the roster notification carries current points.
+    for player in game
+        .players
+        .iter_mut()
+        .chain(&mut game.engine.players)
+        .filter(|player| player.client_id == client_id)
+    {
+        player.id = socket_id.to_owned();
+        player.connected = true;
+        player.player_token = Some(token.clone());
+        resumed = Some(player.clone());
+    }
+    migrate_socket_keyed_cache(&mut game.last_show_result_data, &old_socket_id, socket_id);
+    game.touch();
+    resumed.map(|player| (player, old_socket_id))
+}
 
 pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::player::JOIN, {
@@ -113,15 +157,21 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
         let client_id = ctx.client_id.clone();
         let io_handle = ctx.io.clone();
         let db_pool = ctx.db_pool.clone();
+        let ops = SocketOps::of(socket);
+        let pending_login = Arc::new(Mutex::new(()));
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+            let Ok(login_permit) = pending_login.clone().try_lock_owned() else {
+                return;
+            };
             let registry = registry.clone();
             let socket_id = socket_id.clone();
             let client_id = client_id.clone();
             let io_handle = io_handle.clone();
             let db_pool = db_pool.clone();
 
-            tokio::spawn(async move {
+            ops.spawn(async move {
+                let _login_permit = login_permit;
                 let game_id_opt = payload.get("gameId").and_then(|v| v.as_str());
                 let data = payload.get("data");
                 let username_opt = data
@@ -255,24 +305,22 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     )
                                 };
 
-                                let (game_id_ret, manager_socket_id, player, total_players, ghost_old_socket_id) =
+                                let (game_id_ret, manager_socket_id, player, total_players, ghost_old_socket_ids) =
                                 {
                                     let mut game = game_ref.lock().unwrap();
 
-                                    if game.engine.phase == GamePhase::Finished {
-                                        drop(game);
-                                        socket
-                                            .emit(
-                                                constants::game::ERROR_MESSAGE,
-                                                "errors:game.gameEnded",
-                                            )
-                                            .ok();
-                                        return;
-                                    }
-
+                                    let game_ended = game.engine.phase == GamePhase::Finished;
                                     let already_joined =
                                         game.players.iter().any(|p| p.client_id == client_id);
-                                    if join_locked && !already_joined {
+                                    // A student's slot belongs to them even while it is
+                                    // disconnected and tied to another browser.
+                                    let has_own_slot = admit_student_id.is_some_and(|sid| {
+                                        game.players
+                                            .iter()
+                                            .any(|p| student_id_from_player(p) == Some(sid))
+                                    });
+                                    if join_locked && !game_ended && !already_joined && !has_own_slot
+                                    {
                                         drop(game);
                                         socket
                                             .emit(
@@ -283,26 +331,53 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                         return;
                                     }
 
-                                    let ghost_old_socket_id = if already_joined
-                                        && game.engine.phase == GamePhase::ShowRoom
-                                    {
-                                        game.take_over_ghost_slot(&client_id)
-                                    } else {
+                                    let mut ghost_old_socket_ids = Vec::new();
+                                    let resumed = if is_klassen && game_ended {
                                         None
+                                    } else if is_klassen {
+                                        class_login::resume_class_slot(
+                                            &mut game,
+                                            admit_student_id,
+                                            &client_id,
+                                            &socket_id,
+                                            &mut ghost_old_socket_ids,
+                                        )
+                                    } else if client_id.is_empty() || client_id == "unknown" {
+                                        // The handshake uses "unknown" for clients without an ID.
+                                        None
+                                    } else {
+                                        let resumed = resume_free_text_slot(
+                                            &mut game,
+                                            &client_id,
+                                            &socket_id,
+                                            &admit_username,
+                                        );
+                                        if resumed.is_none() && game.engine.phase == GamePhase::ShowRoom
+                                        {
+                                            ghost_old_socket_ids
+                                                .extend(game.take_over_ghost_slot(&client_id));
+                                        }
+                                        resumed
                                     };
 
-                                    if game.is_at_player_cap() {
-                                        drop(game);
-                                        socket
-                                            .emit(
-                                                constants::game::ERROR_MESSAGE,
-                                                "errors:game.gameFull",
-                                            )
-                                            .ok();
-                                        return;
+                                    if resumed.is_none() {
+                                        let error = if game_ended {
+                                            Some("errors:game.gameEnded")
+                                        } else if game.is_at_player_cap() {
+                                            Some("errors:game.gameFull")
+                                        } else {
+                                            None
+                                        };
+                                        if let Some(error) = error {
+                                            drop(game);
+                                            socket.emit(constants::game::ERROR_MESSAGE, error).ok();
+                                            return;
+                                        }
                                     }
 
-                                    if is_klassen {
+                                    if resumed.is_some() {
+                                        info!("player:login resumed an existing slot");
+                                    } else if is_klassen {
                                         if let Some(sid) = admit_student_id {
                                             let active_fresh: Vec<i64> = game
                                                 .players
@@ -323,7 +398,6 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                         let name_taken = free_text_name_taken(
                                             game.players
                                                 .iter()
-                                                .filter(|p| p.connected)
                                                 .map(|p| p.username.as_str()),
                                             &admit_username,
                                         );
@@ -340,17 +414,22 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                         }
                                     }
 
-                                    let mut player = match game.add_player(
-                                        socket_id.clone(),
-                                        client_id.clone(),
-                                        admit_username.clone(),
-                                        avatar,
-                                    ) {
-                                        Ok(p) => p,
-                                        Err(e) => {
-                                            drop(game);
-                                            socket.emit(constants::game::ERROR_MESSAGE, e).ok();
-                                            return;
+                                    let mut player = if let Some((player, old_id)) = resumed {
+                                        ghost_old_socket_ids.push(old_id);
+                                        player
+                                    } else {
+                                        match game.add_player(
+                                            socket_id.clone(),
+                                            client_id.clone(),
+                                            admit_username.clone(),
+                                            avatar,
+                                        ) {
+                                            Ok(p) => p,
+                                            Err(e) => {
+                                                drop(game);
+                                                socket.emit(constants::game::ERROR_MESSAGE, e).ok();
+                                                return;
+                                            }
                                         }
                                     };
 
@@ -407,12 +486,12 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     let manager_socket_id = game.manager_socket_id.clone();
                                     let total_players = game.players.len();
 
-                                    (game_id, manager_socket_id, player, total_players, ghost_old_socket_id)
+                                    (game_id, manager_socket_id, player, total_players, ghost_old_socket_ids)
                                 };
 
                                 reindex_player_socket(
                                     registry.clone(),
-                                    ghost_old_socket_id.as_deref(),
+                                    &ghost_old_socket_ids,
                                     socket_id.clone(),
                                     game_id_ret.clone(),
                                 )
@@ -435,13 +514,30 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     )
                                     .ok();
 
-                                let wait_status = GameStatus::Wait(WaitData {
-                                    text: "game:waitingForPlayers".to_string(),
-                                    team_mode: Some(team_mode),
-                                });
-                                socket.emit(constants::game::STATUS, &wait_status).ok();
+                                // The lobby screen belongs to the lobby. Whoever joins or
+                                // resumes a running game gets that game's current state.
+                                let in_lobby = {
+                                    let game = game_ref.lock().unwrap();
+                                    let in_lobby = game.engine.phase == GamePhase::ShowRoom;
+                                    if in_lobby {
+                                        let wait_status = GameStatus::Wait(WaitData {
+                                            text: "game:waitingForPlayers".to_string(),
+                                            team_mode: Some(team_mode),
+                                        });
+                                        socket.emit(constants::game::STATUS, &wait_status).ok();
+                                    }
+                                    in_lobby
+                                };
+                                if !in_lobby {
+                                    send_player_state(
+                                        &socket,
+                                        &game_ref,
+                                        &game_id_ret,
+                                        &client_id,
+                                    );
+                                }
 
-                                if let Some(old_socket_id) = ghost_old_socket_id {
+                                for old_socket_id in ghost_old_socket_ids {
                                     notify_manager_ghost_removal(
                                         io_handle.clone(),
                                         manager_socket_id.clone(),

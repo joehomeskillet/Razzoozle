@@ -1,0 +1,877 @@
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, expect, it, vi } from "vitest"
+import { EVENTS } from "@razzoozle/common/constants"
+import { GameAudienceContext } from "../../audience"
+import { useEvent } from "../../contexts/socket-context"
+import { useAnswerStore } from "../../stores/answer"
+import { useLowLatencyStore } from "../../stores/lowLatency"
+import { usePlayerStore } from "../../stores/player"
+import { useQuestionStore } from "../../stores/question"
+import { GameHud } from "../stage/GameHud"
+import Answers from "./Answers"
+import Result from "./Result"
+
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
+  useEvent: vi.fn(),
+  useSocket: () => ({ socket: { emit: socketEmit }, ...connection }),
+}))
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}))
+
+vi.mock("use-sound", () => ({
+  default: () => [vi.fn(), { stop: vi.fn() }],
+}))
+
+vi.mock("../../stores/player", async (importOriginal) => {
+  const { usePlayerStore: store } = await importOriginal<typeof import("../../stores/player")>()
+  return {
+    usePlayerStore: Object.assign((select = (state: ReturnType<typeof store.getState>) => state) => select(store.getState()), store),
+  }
+})
+
+vi.mock("../../stores/answer", async (importOriginal) => {
+  const { useAnswerStore: store } = await importOriginal<typeof import("../../stores/answer")>()
+  return {
+    useAnswerStore: Object.assign((select: (state: ReturnType<typeof store.getState>) => unknown) => select(store.getState()), store),
+  }
+})
+
+const socketEmit = vi.hoisted(() => vi.fn())
+const connection = vi.hoisted(() => ({ isConnected: true }))
+
+type ListenerEntry = { fn: (ev: DomEvent) => void; capture: boolean }
+
+type DomEvent = {
+  type: string
+  bubbles: boolean
+  cancelable: boolean
+  defaultPrevented: boolean
+  propagationStopped: boolean
+  immediateStopped: boolean
+  target: DomNode
+  currentTarget: unknown
+  preventDefault: () => void
+  stopPropagation: () => void
+  stopImmediatePropagation: () => void
+}
+
+type DomNode = {
+  nodeType: number
+  nodeName: string
+  tagName: string
+  parentNode: DomNode | null
+  ownerDocument: DomDoc | null
+  children: DomNode[]
+  childNodes: DomNode[]
+  className: string
+  value: string
+  disabled: boolean
+  textContent: string
+  nodeValue: string | null
+  style: { setProperty: () => void; getPropertyValue: () => string; removeProperty: () => void }
+  listenersMap: Map<string, ListenerEntry[]>
+  isConnected: boolean
+  firstChild: DomNode | null
+  lastChild: DomNode | null
+  nextSibling: DomNode | null
+  previousSibling: DomNode | null
+  appendChild: (child: DomNode) => DomNode
+  insertBefore: (child: DomNode, ref: DomNode | null) => DomNode
+  removeChild: (child: DomNode) => DomNode
+  setAttribute: (name: string, value: string) => void
+  getAttribute: (name: string) => string | null
+  removeAttribute: (name: string) => void
+  hasAttribute: (name: string) => boolean
+  addEventListener: (type: string, fn: (ev: DomEvent) => void, opts?: boolean | { capture?: boolean }) => void
+  removeEventListener: (type: string, fn: (ev: DomEvent) => void, opts?: boolean | { capture?: boolean }) => void
+  contains: (target: DomNode) => boolean
+  dispatchEvent: (raw: { type: string; bubbles?: boolean; cancelable?: boolean }) => boolean
+  click: () => void
+  querySelectorAll: (selector: string) => DomNode[]
+  remove: () => void
+  focus: () => void
+  getBoundingClientRect: () => Pick<DOMRect, "width" | "height" | "top" | "bottom" | "left">
+}
+
+type DomDoc = {
+  nodeType: number
+  visibilityState: string
+  activeElement: DomNode | null
+  defaultView: DomWin
+  body: DomNode
+  documentElement: DomNode
+  head: DomNode
+  createElement: (tag: string) => DomNode
+  createElementNS: (ns: string, tag: string) => DomNode
+  createTextNode: (text: string) => DomNode
+  createComment: (text: string) => DomNode
+  addEventListener: DomNode["addEventListener"]
+  removeEventListener: DomNode["removeEventListener"]
+}
+
+type DomWin = {
+  document: DomDoc
+  innerWidth: number
+  innerHeight: number
+  HTMLElement: new () => object
+  HTMLIFrameElement: new () => object
+  requestAnimationFrame: (cb: () => void) => number
+  cancelAnimationFrame: () => void
+  getComputedStyle: () => { getPropertyValue: () => string }
+  matchMedia: (query: string) => {
+    matches: boolean
+    media: string
+    addEventListener: () => void
+    removeEventListener: () => void
+    addListener: () => void
+    removeListener: () => void
+  }
+  addEventListener: DomNode["addEventListener"]
+  removeEventListener: DomNode["removeEventListener"]
+}
+
+let activeRoot: Root | null = null
+
+const SEQUENCING_ITEMS = [
+  { id: "item-1", label: "Aufstehen" },
+  { id: "item-2", label: "Mittagessen" },
+  { id: "item-3", label: "Schlafen" },
+]
+
+function captureFlag(opts?: boolean | { capture?: boolean }): boolean {
+  return typeof opts === "boolean" ? opts : Boolean(opts?.capture)
+}
+
+function createTestDom(): { doc: DomDoc; container: DomNode } {
+  const winListeners = new Map<string, ListenerEntry[]>()
+  const docListeners = new Map<string, ListenerEntry[]>()
+
+  const makeNode = (nodeType: number, tag: string): DomNode => {
+    const children: DomNode[] = []
+    const attrs = new Map<string, string>()
+    const listeners = new Map<string, ListenerEntry[]>()
+    let ownText = ""
+
+    const node: DomNode = {
+      nodeType,
+      nodeName: tag.toUpperCase(),
+      tagName: tag.toUpperCase(),
+      parentNode: null,
+      ownerDocument: null,
+      children,
+      childNodes: children,
+      className: "",
+      getBoundingClientRect: () => ({ width: 0, height: 0, top: 0, bottom: 0, left: 0 }),
+      value: "",
+      disabled: false,
+      nodeValue: nodeType === 3 ? "" : null,
+      style: {
+        setProperty: () => {},
+        getPropertyValue: () => "",
+        removeProperty: () => {},
+      },
+      listenersMap: listeners,
+      get textContent(): string {
+        return children.length > 0 ? children.map((child) => child.textContent).join("") : ownText
+      },
+      set textContent(value: string) {
+        ownText = value
+        children.splice(0)
+      },
+      get isConnected(): boolean {
+        let current: DomNode | null = node
+        while (current) {
+          if (current === doc.body || current === doc.documentElement || current === doc.head) return true
+          current = current.parentNode
+        }
+        return false
+      },
+      get firstChild(): DomNode | null {
+        return children[0] ?? null
+      },
+      get lastChild(): DomNode | null {
+        return children[children.length - 1] ?? null
+      },
+      get nextSibling(): DomNode | null {
+        const siblings = node.parentNode?.children
+        if (!siblings) return null
+        const index = siblings.indexOf(node)
+        return index >= 0 ? (siblings[index + 1] ?? null) : null
+      },
+      get previousSibling(): DomNode | null {
+        const siblings = node.parentNode?.children
+        if (!siblings) return null
+        const index = siblings.indexOf(node)
+        return index > 0 ? (siblings[index - 1] ?? null) : null
+      },
+      appendChild(child: DomNode) {
+        child.parentNode?.removeChild(child)
+        child.parentNode = node
+        children.push(child)
+        return child
+      },
+      insertBefore(child: DomNode, ref: DomNode | null) {
+        child.parentNode?.removeChild(child)
+        child.parentNode = node
+        const index = ref ? children.indexOf(ref) : -1
+        if (index >= 0) children.splice(index, 0, child)
+        else children.push(child)
+        return child
+      },
+      removeChild(child: DomNode) {
+        const index = children.indexOf(child)
+        if (index >= 0) {
+          children.splice(index, 1)
+          child.parentNode = null
+        }
+        return child
+      },
+      setAttribute(name: string, value: string) {
+        attrs.set(name, String(value))
+        if (name === "disabled") node.disabled = true
+        if (name === "value") node.value = String(value)
+        if (name === "class") node.className = String(value)
+      },
+      getAttribute(name: string) {
+        if (name === "disabled") return node.disabled ? "" : null
+        if (name === "class") return node.className || null
+        return attrs.get(name) ?? null
+      },
+      removeAttribute(name: string) {
+        attrs.delete(name)
+        if (name === "disabled") node.disabled = false
+      },
+      hasAttribute(name: string) {
+        if (name === "disabled") return node.disabled
+        return attrs.has(name)
+      },
+      addEventListener(type: string, fn: (ev: DomEvent) => void, opts?: boolean | { capture?: boolean }) {
+        const capture = captureFlag(opts)
+        const list = listeners.get(type) ?? []
+        list.push({ fn, capture })
+        listeners.set(type, list)
+      },
+      removeEventListener(type: string, fn: (ev: DomEvent) => void, opts?: boolean | { capture?: boolean }) {
+        const capture = captureFlag(opts)
+        const list = listeners.get(type) ?? []
+        listeners.set(type, list.filter((entry) => entry.fn !== fn || entry.capture !== capture))
+      },
+      contains(target: DomNode): boolean {
+        if (target === node) return true
+        return children.some((child) => child.contains(target))
+      },
+      focus() {
+        doc.activeElement = node
+      },
+      click() {
+        if (node.disabled) return
+        node.dispatchEvent({ type: "click", bubbles: true, cancelable: true })
+      },
+      querySelectorAll(selector: string) {
+        const results: DomNode[] = []
+        const visit = (current: DomNode) => {
+          for (const child of current.children) {
+            if (matchesSelector(child, selector)) results.push(child)
+            visit(child)
+          }
+        }
+        visit(node)
+        return results
+      },
+      dispatchEvent(raw: { type: string; bubbles?: boolean; cancelable?: boolean }) {
+        const ev: DomEvent = {
+          bubbles: raw.bubbles ?? true,
+          cancelable: raw.cancelable ?? true,
+          defaultPrevented: false,
+          propagationStopped: false,
+          immediateStopped: false,
+          target: node,
+          currentTarget: node,
+          type: raw.type,
+          preventDefault() {
+            ev.defaultPrevented = true
+          },
+          stopPropagation() {
+            ev.propagationStopped = true
+          },
+          stopImmediatePropagation() {
+            ev.immediateStopped = true
+            ev.propagationStopped = true
+          },
+        }
+        const path: DomNode[] = []
+        let current: DomNode | null = node
+        while (current) {
+          path.push(current)
+          current = current.parentNode
+        }
+        const invoke = (list: ListenerEntry[] | undefined, targetObj: unknown, capture: boolean) => {
+          if (!list) return
+          for (const entry of [...list]) {
+            if (entry.capture === capture && !ev.immediateStopped) {
+              ev.currentTarget = targetObj
+              entry.fn(ev)
+            }
+          }
+        }
+        invoke(winListeners.get(ev.type), win, true)
+        if (!ev.propagationStopped) invoke(docListeners.get(ev.type), doc, true)
+        for (let index = path.length - 1; index >= 0 && !ev.propagationStopped; index -= 1) {
+          invoke(path[index]?.listenersMap.get(ev.type), path[index], true)
+        }
+        for (let index = 0; index < path.length && !ev.propagationStopped; index += 1) {
+          invoke(path[index]?.listenersMap.get(ev.type), path[index], false)
+        }
+        if (ev.bubbles && !ev.propagationStopped) invoke(docListeners.get(ev.type), doc, false)
+        if (ev.bubbles && !ev.propagationStopped) invoke(winListeners.get(ev.type), win, false)
+        return !ev.defaultPrevented
+      },
+      remove() {
+        node.parentNode?.removeChild(node)
+      },
+    }
+    return node
+  }
+
+  function matchesSelector(element: DomNode, selector: string): boolean {
+    if (element.nodeType !== 1) return false
+    if (selector === "button") return element.tagName === "BUTTON"
+    if (selector.startsWith("[") && selector.endsWith("]")) {
+      const inner = selector.slice(1, -1)
+      const eq = inner.indexOf("=")
+      if (eq === -1) return element.hasAttribute(inner)
+      const attr = inner.slice(0, eq)
+      const value = inner.slice(eq + 1).replace(/^["']|["']$/g, "")
+      return element.getAttribute(attr) === value
+    }
+    return false
+  }
+
+  const win = {
+    innerWidth: 1024,
+    innerHeight: 844,
+    document: null as unknown as DomDoc,
+    HTMLElement: class HTMLElement {},
+    HTMLIFrameElement: class HTMLIFrameElement {},
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+    getComputedStyle: () => ({ getPropertyValue: () => "" }),
+    matchMedia: (query: string) => ({
+      matches: query === "(min-width: 768px)",
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    }),
+    addEventListener(type: string, fn: (ev: DomEvent) => void, opts?: boolean | { capture?: boolean }) {
+      const list = winListeners.get(type) ?? []
+      list.push({ fn, capture: captureFlag(opts) })
+      winListeners.set(type, list)
+    },
+    removeEventListener(type: string, fn: (ev: DomEvent) => void, opts?: boolean | { capture?: boolean }) {
+      const capture = captureFlag(opts)
+      winListeners.set(
+        type,
+        (winListeners.get(type) ?? []).filter((entry) => entry.fn !== fn || entry.capture !== capture),
+      )
+    },
+  } satisfies Omit<DomWin, "document"> & { document: DomDoc | null }
+
+  const doc = {
+    nodeType: 9,
+    visibilityState: "visible",
+    activeElement: null as DomNode | null,
+    defaultView: win as unknown as DomWin,
+    body: null as unknown as DomNode,
+    documentElement: null as unknown as DomNode,
+    head: null as unknown as DomNode,
+    createElement(tag: string) {
+      const element = makeNode(1, tag)
+      element.ownerDocument = doc as unknown as DomDoc
+      if (tag === "select") Object.defineProperty(element, "options", { get: () => element.children })
+      return element
+    },
+    createElementNS(_ns: string, tag: string) {
+      return doc.createElement(tag)
+    },
+    createTextNode(text: string) {
+      const textNode = makeNode(3, "#text")
+      textNode.textContent = text
+      textNode.nodeValue = text
+      textNode.ownerDocument = doc as unknown as DomDoc
+      return textNode
+    },
+    createComment(text: string) {
+      const comment = makeNode(8, "#comment")
+      comment.textContent = text
+      comment.ownerDocument = doc as unknown as DomDoc
+      return comment
+    },
+    addEventListener(type: string, fn: (ev: DomEvent) => void, opts?: boolean | { capture?: boolean }) {
+      const list = docListeners.get(type) ?? []
+      list.push({ fn, capture: captureFlag(opts) })
+      docListeners.set(type, list)
+    },
+    removeEventListener(type: string, fn: (ev: DomEvent) => void, opts?: boolean | { capture?: boolean }) {
+      const capture = captureFlag(opts)
+      docListeners.set(
+        type,
+        (docListeners.get(type) ?? []).filter((entry) => entry.fn !== fn || entry.capture !== capture),
+      )
+    },
+  }
+
+  const typedDoc = doc as unknown as DomDoc
+  win.document = typedDoc
+  typedDoc.documentElement = makeNode(1, "html")
+  typedDoc.documentElement.ownerDocument = typedDoc
+  typedDoc.head = makeNode(1, "head")
+  typedDoc.head.ownerDocument = typedDoc
+  typedDoc.body = makeNode(1, "body")
+  typedDoc.body.ownerDocument = typedDoc
+  typedDoc.documentElement.appendChild(typedDoc.head)
+  typedDoc.documentElement.appendChild(typedDoc.body)
+
+  return { doc: typedDoc, container: typedDoc.body }
+}
+
+function installAnswerDom(): DomNode {
+  const { doc } = createTestDom()
+  vi.stubGlobal("document", doc)
+  vi.stubGlobal("window", doc.defaultView)
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} })
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  const container = doc.createElement("div")
+  doc.body.appendChild(container)
+  activeRoot = createRoot(container as unknown as HTMLElement)
+  return container
+}
+
+function submitSequencing(container: DomNode, placedLabels: string[]) {
+  const player = usePlayerStore.getState()
+  player.setGameId("game-1")
+  player.setPlayer({ username: "Ada" })
+  useAnswerStore.getState().setSubmittedChunks(undefined)
+  socketEmit.mockClear()
+
+  act(() => {
+    activeRoot?.render(
+      <Answers
+        data={{
+          question: "Tagesablauf",
+          answers: [],
+          time: 20,
+          totalPlayer: 2,
+          type: "sequencing",
+          shuffledItems: SEQUENCING_ITEMS,
+        }}
+      />,
+    )
+  })
+
+  for (const label of placedLabels) {
+    const chip = container.querySelectorAll("button").find((button) => button.textContent === label)
+    if (!chip) throw new Error(`missing sequencing chip ${label}`)
+    act(() => {
+      chip.click()
+    })
+  }
+
+  const submit = container.querySelectorAll("[data-testid=\"sequencing-submit\"]")[0]
+  if (!submit || submit.disabled) throw new Error("sequencing submit stayed disabled")
+  act(() => {
+    submit.click()
+  })
+}
+
+afterEach(() => {
+  if (activeRoot) {
+    act(() => activeRoot?.unmount())
+    activeRoot = null
+  }
+  vi.unstubAllGlobals()
+  usePlayerStore.getState().reset()
+  useAnswerStore.getState().reset()
+  useLowLatencyStore.getState().reset()
+  useQuestionStore.getState().setQuestionStates(null)
+  connection.isConnected = true
+})
+
+const choiceQuestion = {
+  question: "Welche Stadt?",
+  answers: ["Basel", "Bern", "Genf"],
+  time: 20,
+  totalPlayer: 2,
+  type: "choice" as const,
+}
+
+const renderChoice = (data: Partial<Parameters<typeof Answers>[0]["data"]> = {}) => {
+  const container = installAnswerDom()
+  usePlayerStore.getState().setGameId("game-1")
+  usePlayerStore.getState().setPlayer({ username: "Ada" })
+  socketEmit.mockClear()
+  vi.mocked(useEvent).mockClear()
+  act(() => activeRoot?.render(<Answers data={{ ...choiceQuestion, ...data }} />))
+  return container
+}
+
+const receive = (event: string, payload: unknown) => {
+  const handler = vi.mocked(useEvent).mock.calls.filter(([name]) => name === event).at(-1)?.[1]
+  if (!handler) throw new Error(`no handler for ${event}`)
+  act(() => (handler as unknown as (_payload: unknown) => void)(payload))
+}
+
+it.each(["choice", "confidence", "micro-lesson"] as const)(
+  "sends a %s answer once, also without low latency",
+  (type) => {
+    const container = renderChoice({ type })
+    const buttons = () => container.querySelectorAll("button")
+
+    for (let tap = 0; tap < 4; tap += 1) {
+      act(() => buttons().at(-1)?.click())
+    }
+
+    expect(socketEmit.mock.calls.filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(1)
+  },
+)
+
+const setConnected = (isConnected: boolean) => {
+  connection.isConnected = isConnected
+  act(() => activeRoot?.render(<Answers data={choiceQuestion} />))
+}
+const stateReply = (alreadyAnswered: boolean, gameId = "game-1") =>
+  receive(EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId, alreadyAnswered })
+const sentAnswers = () =>
+  socketEmit.mock.calls
+    .filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)
+    .map(([, message]) => (message as { data: unknown }).data)
+
+it("lets a player answer again when the first answer was lost with the connection", () => {
+  const container = renderChoice()
+  const tile = () => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!
+  act(() => tile().click())
+  setConnected(false)
+  setConnected(true)
+
+  stateReply(false, "other-game")
+  expect(tile().disabled).toBe(true)
+  stateReply(false)
+  expect(tile().disabled).toBe(false)
+})
+
+it("keeps the answer locked when a state reply from before the answer arrives late", () => {
+  const container = renderChoice()
+  const tile = () => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!
+  stateReply(false)
+  act(() => tile().click())
+
+  stateReply(false)
+  expect(tile().disabled).toBe(true)
+  stateReply(true)
+  stateReply(false)
+  expect(tile().disabled).toBe(true)
+})
+
+it("sends no answer between a connection loss and the server's current state", () => {
+  useQuestionStore.getState().setQuestionStates({ current: 3, total: 5 })
+  const container = renderChoice()
+  const tap = () =>
+    act(() => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!.click())
+
+  setConnected(false)
+  tap()
+  setConnected(true)
+  tap()
+  expect(sentAnswers()).toEqual([])
+
+  stateReply(false)
+  tap()
+  expect(sentAnswers()).toEqual([{ answerKey: 1, questionIndex: 2 }])
+})
+
+it("orders the tiles as the question says, for players only", () => {
+  const order = (container: DomNode) =>
+    container.querySelectorAll("button").map((tile) => tile.getAttribute("data-testid"))
+  const container = renderChoice({ displayOrder: [2, 0, 1] })
+  expect(order(container)).toEqual(["answer-btn-2", "answer-btn-0", "answer-btn-1"])
+
+  act(() =>
+    activeRoot?.render(
+      <GameAudienceContext.Provider value="presenter">
+        <Answers data={{ ...choiceQuestion, displayOrder: [2, 0, 1] }} />
+      </GameAudienceContext.Provider>,
+    ),
+  )
+  expect(order(container)).toEqual(["answer-btn-0", "answer-btn-1", "answer-btn-2"])
+})
+
+it("starts a replayed question with the time that is left, before any clock sync", () => {
+  const container = renderChoice({
+    serverSeq: 1,
+    serverNowMs: 1_700_000_012_500,
+    answerDeadlineAtServerMs: 1_700_000_020_000,
+  })
+  expect(container.textContent).toContain("8")
+  expect(container.textContent).not.toContain("20")
+
+  receive(EVENTS.GAME.COOLDOWN, 6)
+  expect(container.textContent).toContain("6")
+})
+
+const startedAt = 1_700_000_000_000
+
+const byTestId = (container: DomNode, id: string) =>
+  container.querySelectorAll(`[data-testid="${id}"]`)[0]!
+
+it.each([
+  {
+    type: "sentence-builder",
+    shuffledChunks: ["Heute"],
+    input: "sentence-chunk-0",
+    submit: "sentence-submit",
+  },
+  {
+    type: "sequencing",
+    shuffledItems: SEQUENCING_ITEMS.slice(0, 1),
+    input: "sequencing-item-0",
+    submit: "sequencing-submit",
+  },
+  {
+    type: "wortarten",
+    tokens: ["Heute"],
+    posSet: ["Adverb"],
+    input: "wortarten-token-0",
+    pick: "wortarten-pos-0-Adverb",
+    submit: "wortarten-submit",
+  },
+  {
+    type: "fill-blank",
+    slotOptions: [["Heute", "Morgen"]],
+    input: "slot-select-0",
+    submit: "slot-submit",
+  },
+] satisfies Array<Partial<Parameters<typeof Answers>[0]["data"]> & {
+  input: string
+  pick?: string
+  submit: string
+}>)("preserves the $type draft on a replay of the same question", (scenario) => {
+  const { input, submit, ...question } = scenario
+  useQuestionStore.getState().setQuestionStates({ current: 1, total: 2 })
+  const data = { ...choiceQuestion, ...question, questionStartAtServerMs: startedAt }
+  const container = renderChoice(data)
+  const submitButton = () => byTestId(container, submit)
+
+  expect(submitButton().disabled).toBe(true)
+  act(() => {
+    const control = byTestId(container, input)
+    if (data.type === "fill-blank") {
+      control.value = "1"
+      control.dispatchEvent({ type: "change", bubbles: true })
+    } else {
+      control.click()
+    }
+  })
+  const pick = "pick" in scenario ? scenario.pick : undefined
+  if (pick) act(() => byTestId(container.ownerDocument!.body, pick).click())
+
+  expect(submitButton().disabled).toBe(false)
+  expect(sentAnswers()).toEqual([])
+  act(() => activeRoot?.render(<Answers data={structuredClone(data)} />))
+  expect(submitButton().disabled).toBe(false)
+
+  act(() => activeRoot?.render(
+    <Answers data={{ ...data, questionStartAtServerMs: startedAt + 30_000 }} />,
+  ))
+  expect(submitButton().disabled).toBe(true)
+})
+
+it("hides the previous child's text after a locked rejoin on the same device", () => {
+  useQuestionStore.getState().setQuestionStates({ current: 1, total: 2 })
+  const data = { ...choiceQuestion, type: "type-answer" as const, questionStartAtServerMs: startedAt }
+  const container = renderChoice(data)
+  const input = byTestId(container, "type-answer-input")
+  const inputPropsKey = Object.keys(input).find((key) => key.startsWith("__reactProps"))!
+  const inputProps = Reflect.get(input, inputPropsKey)
+  act(() => inputProps.onChange({ target: { value: "Antwort von Ada" } }))
+  act(() => byTestId(container, "type-answer-submit").click())
+  expect(sentAnswers()).toEqual([
+    { answerKey: -1, answerText: "Antwort von Ada", questionIndex: 0 },
+  ])
+  expect(useAnswerStore.getState().submittedText).toBe("Antwort von Ada")
+
+  act(() => {
+    usePlayerStore.getState().setPlayer({ username: "Ben" })
+    useAnswerStore.getState().setAlreadyAnswered("game-1", true)
+    activeRoot?.render(<Answers data={{ ...data }} />)
+  })
+  expect(byTestId(container, "type-answer-submit").disabled).toBe(true)
+
+  act(() => activeRoot?.render(
+    <Result
+      audience="player"
+      data={{
+        correct: true,
+        message: "game:result",
+        points: 100,
+        myPoints: 100,
+        rank: 1,
+        aheadOfMe: null,
+        playerCount: 2,
+      }}
+    />,
+  ))
+  expect(container.textContent).not.toContain("Antwort von Ada")
+  expect(useAnswerStore.getState().submittedText).toBeUndefined()
+})
+
+it("updates the timer on a mounted question replay before COOLDOWN", () => {
+  const anchors = {
+    questionStartAtServerMs: startedAt,
+    serverNowMs: startedAt,
+    answerDeadlineAtServerMs: startedAt + 20_000,
+  }
+  const container = renderChoice(anchors)
+  const timer = () => container.querySelectorAll('[role="timer"]')[0]!.textContent
+
+  expect(timer()).toBe("20")
+  act(() => activeRoot?.render(
+    <Answers data={{ ...choiceQuestion, ...anchors, serverNowMs: startedAt + 12_500 }} />,
+  ))
+  expect(timer()).toBe("8")
+})
+
+it("uses the extended deadline for both the seconds and the timer ring", () => {
+  const anchors = {
+    questionStartAtServerMs: startedAt,
+    serverNowMs: startedAt,
+    answerDeadlineAtServerMs: startedAt + 20_000,
+  }
+  const container = renderChoice(anchors)
+
+  act(() => activeRoot?.render(
+    <Answers data={{
+      ...choiceQuestion,
+      ...anchors,
+      serverNowMs: startedAt + 10_000,
+      answerDeadlineAtServerMs: startedAt + 40_000,
+    }} />,
+  ))
+
+  const timer = container.querySelectorAll('[role="timer"]')[0]!
+  const ring = timer.querySelectorAll("[stroke-dashoffset]")[0]!
+  expect(timer.textContent).toBe("30")
+  expect(Number(ring.getAttribute("stroke-dashoffset"))).toBeCloseTo(
+    Number(ring.getAttribute("stroke-dasharray")) / 4,
+  )
+})
+
+it.each([
+  ["expects no ack in normal mode, even after a low-latency game", undefined, false],
+  ["waits for the ack in low-latency mode", 1, true],
+])("%s", (_title, serverSeq, waits) => {
+  vi.useFakeTimers()
+  try {
+    useLowLatencyStore.getState().setActive(true)
+    const container = renderChoice({
+      serverSeq,
+      serverNowMs: 1_700_000_000_000,
+      answerDeadlineAtServerMs: 1_700_000_020_000,
+    })
+    act(() => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!.click())
+    act(() => void vi.advanceTimersByTime(1000))
+
+    expect(container.textContent?.includes("game:sending")).toBe(waits)
+    expect("clientMessageId" in (sentAnswers()[0] as object)).toBe(waits)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each([
+  ["keeps the given answer for the reveal when the locked question mounts again", true, "game-1", 2, ["item-2"]],
+  ["drops the previous question's answer when a new question mounts", false, "game-1", 1, undefined],
+  ["drops the previous question's answer when a new locked question mounts", true, "game-1", 1, undefined],
+  ["drops the previous game's answer when a locked question mounts", true, "old-game", 2, undefined],
+])("%s", (_title, answered, gameId, questionNumber, kept) => {
+  useQuestionStore.getState().setQuestionStates({ current: 2, total: 2 })
+  useAnswerStore.getState().setAlreadyAnswered("game-1", answered)
+  useAnswerStore.getState().setSubmissionScope(
+    { gameId, username: "Ada", questionNumber },
+    false,
+  )
+  useAnswerStore.getState().setSubmittedChunks(["item-2"])
+  renderChoice({ type: "sequencing", shuffledItems: SEQUENCING_ITEMS })
+
+  expect(useAnswerStore.getState().submittedChunks).toEqual(kept)
+})
+
+it("keeps the HUD live region mounted and announces only the saved answer", () => {
+  const container = installAnswerDom()
+
+  act(() => activeRoot?.render(<GameHud timer={20} answered={1} total={4} />))
+  const [status] = container.querySelectorAll('[role="status"]')
+  expect(status.textContent).toBe("")
+  expect(container.textContent).toContain("1/4")
+
+  act(() => activeRoot?.render(<GameHud timer={19} answered={2} total={4} />))
+  expect(status.textContent).toBe("")
+
+  act(() => activeRoot?.render(<GameHud timer={19} answered={2} total={4} submitted />))
+  expect(container.querySelectorAll('[role="status"]')[0]).toBe(status)
+  expect(status.textContent).toBe("game:hud.answerSaved")
+})
+
+it.each([
+  {
+    title: "marks every sequencing card correct when the submitted order matches",
+    placed: ["Aufstehen", "Mittagessen", "Schlafen"],
+    states: ["correct", "correct", "correct"],
+  },
+  {
+    title: "marks each sequencing card correct or wrong when the order is only partly right",
+    placed: ["Aufstehen", "Schlafen", "Mittagessen"],
+    states: ["correct", "wrong", "wrong"],
+  },
+])("$title", ({ placed, states }) => {
+  const container = installAnswerDom()
+  submitSequencing(container, placed)
+
+  const ids = placed.map((label) => {
+    const item = SEQUENCING_ITEMS.find((entry) => entry.label === label)
+    if (!item) throw new Error(label)
+    return item.id
+  })
+  expect(useAnswerStore.getState().submittedChunks).toEqual(ids)
+
+  const sent = socketEmit.mock.calls.at(-1)?.[1] as { data?: { answerText?: string } } | undefined
+  expect(sent?.data?.answerText).toBe(JSON.stringify(ids))
+
+  act(() => activeRoot?.render(
+    <Result
+      audience="player"
+      data={{
+        correct: states.every((state) => state === "correct"),
+        message: "game:result",
+        points: 100,
+        myPoints: 100,
+        rank: 1,
+        aheadOfMe: null,
+        playerCount: 2,
+        correctOrder: ["item-1", "item-2", "item-3"],
+        items: SEQUENCING_ITEMS,
+      }}
+    />,
+  ))
+  const [order] = container.querySelectorAll('[aria-label="game:sequencing.yourOrder"]')
+  const cards = order.children[0].children
+  expect(cards.map((card) => card.textContent)).toEqual(placed.map((label, i) => `${i + 1}.${label}`))
+  for (const [index, card] of cards.entries()) {
+    const opposite = states[index] === "correct" ? "wrong" : "correct"
+    expect(card.className.split(" ")).toContain(`bg-[var(--state-${states[index]})]`)
+    expect(card.className.split(" ")).not.toContain(`bg-[var(--state-${opposite})]`)
+  }
+})

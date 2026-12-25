@@ -1,0 +1,291 @@
+// Which question gets the media: late replies, half-typed URLs, deleted slides.
+import { EVENTS } from "@razzoozle/common/constants"
+import {
+  button,
+  choice,
+  cleanup,
+  click,
+  connection,
+  editor,
+  emitted,
+  find,
+  findAll,
+  fire,
+  mountEditor,
+  perform,
+  render,
+  setupDom,
+} from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import QuestionEditorMedia from "./QuestionEditorMedia"
+
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+
+vi.mock("react-hot-toast", () => ({ default: toast }))
+vi.mock(
+  "react-i18next",
+  async () =>
+    (
+      await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
+    ).i18nMock,
+)
+vi.mock(
+  "@razzoozle/web/features/game/contexts/socket-context",
+  async () =>
+    (
+      await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
+    ).socketContextMock,
+)
+vi.mock("@razzoozle/web/features/quizz/components/MediaPickerModal", () => ({
+  default: () => null,
+}))
+
+const { MANAGER } = EVENTS
+const GENERATE = "quizz:question.media.aiGenerate"
+const input = (placeholder: string) =>
+  find((p) => p.placeholder === placeholder)
+const type = (placeholder: string, value: string) =>
+  perform(() => input(placeholder).onChange({ target: { value } }))
+const typePrompt = (value: string) =>
+  type("quizz:question.media.aiPromptPlaceholder", value)
+const typeUrl = (value: string) =>
+  type("quizz:question.mediaUrlPlaceholder", value)
+const media = () => editor.questions.map((q) => q.media?.url)
+
+beforeEach(setupDom)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+describe("generated and uploaded images", () => {
+  it("reach the question they were requested for", () => {
+    mountEditor(<QuestionEditorMedia />, [
+      choice("A"),
+      choice("B", ["a", "b"], {
+        media: { type: "image", url: "/media/b.webp" },
+      }),
+    ])
+    typePrompt("Igel")
+    click(button(GENERATE))
+
+    perform(() => editor.setCurrentIndex(1))
+    fire(MANAGER.IMAGE_GENERATED, { url: "/media/igel.webp" })
+
+    expect(media()).toEqual(["/media/igel.webp", "/media/b.webp"])
+  })
+
+  it("block a second request on another question until the reply", () => {
+    mountEditor(<QuestionEditorMedia />, [choice("A"), choice("B")])
+    typePrompt("Igel")
+    click(button(GENERATE))
+
+    perform(() => editor.setCurrentIndex(1))
+    typePrompt("Fuchs")
+    expect(button(GENERATE).disabled).toBe(true)
+    click(button(GENERATE))
+    expect(emitted(MANAGER.GENERATE_IMAGE)).toEqual([{ prompt: "Igel" }])
+
+    fire(MANAGER.IMAGE_GENERATED, { url: "/media/igel.webp" })
+    // The prompt being typed for B survives the reply for A.
+    expect(input("quizz:question.media.aiPromptPlaceholder").value).toBe(
+      "Fuchs",
+    )
+    click(button(GENERATE))
+    expect(emitted(MANAGER.GENERATE_IMAGE)).toHaveLength(2)
+  })
+
+  it("are dropped with a notice when the question was deleted", () => {
+    mountEditor(<QuestionEditorMedia />, [choice("A"), choice("B")])
+    typePrompt("Igel")
+    click(button(GENERATE))
+
+    perform(() => editor.removeQuestion(0))
+    fire(MANAGER.IMAGE_GENERATED, { url: "/media/igel.webp" })
+
+    expect(media()).toEqual([undefined])
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "quizz:question.media.targetGone",
+    )
+  })
+
+  const chooseImage = () => {
+    vi.stubGlobal(
+      "FileReader",
+      class {
+        result = "data:image/png;base64,AA=="
+        onload = () => {}
+        readAsDataURL() {
+          this.onload()
+        }
+      },
+    )
+    perform(() =>
+      find((p) => p.type === "file").onChange({
+        target: { files: [{ name: "a.png", size: 10 }], value: "a.png" },
+      }),
+    )
+  }
+
+  it("uploads manager images to the library and applies the matching asset to the original question", () => {
+    mountEditor(<QuestionEditorMedia />, [choice("A"), choice("B")])
+    chooseImage()
+
+    const uploads = emitted(EVENTS.MEDIA.UPLOAD)
+    expect(uploads).toEqual([
+      expect.objectContaining({
+        category: "questions",
+        dataUrl: "data:image/png;base64,AA==",
+      }),
+    ])
+    expect(emitted(MANAGER.SUBMIT_UPLOAD_IMAGE)).toEqual([])
+    const { filename } = uploads[0] as { filename: string }
+    const savedFilename = `${filename.slice(0, -4)}-9ce1f56a.webp`
+    const url = `/media/questions/${savedFilename}`
+
+    perform(() => editor.setCurrentIndex(1))
+    fire(EVENTS.MEDIA.UPLOAD_SUCCESS)
+    expect(emitted(EVENTS.MEDIA.LIST)).toHaveLength(1)
+    const other = {
+      filename: "a-20da061b.webp",
+      url: "/media/questions/a-20da061b.webp",
+      category: "questions",
+      type: "image",
+    }
+    fire(EVENTS.MEDIA.DATA, [other])
+    expect(media()).toEqual([undefined, undefined])
+
+    fire(EVENTS.MEDIA.DATA, [other, { ...other, filename: savedFilename, url }])
+
+    expect(media()).toEqual([url, undefined])
+  })
+
+  it("releases a manager upload when its asset does not arrive", () => {
+    vi.useFakeTimers()
+    mountEditor(<QuestionEditorMedia />, [choice("A")])
+    chooseImage()
+    fire(EVENTS.MEDIA.UPLOAD_SUCCESS)
+    fire(EVENTS.MEDIA.DATA, [])
+
+    perform(() => vi.runOnlyPendingTimers())
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.timeout")
+    chooseImage()
+    expect(emitted(EVENTS.MEDIA.UPLOAD)).toHaveLength(2)
+  })
+
+  it("keeps the public submission upload path", () => {
+    render(
+      <QuizzEditorProvider isManager={false}>
+        <QuestionEditorMedia />
+      </QuizzEditorProvider>,
+    )
+    chooseImage()
+
+    expect(emitted(MANAGER.SUBMIT_UPLOAD_IMAGE)).toEqual([
+      { filename: "a.png", dataUrl: "data:image/png;base64,AA==" },
+    ])
+    expect(emitted(EVENTS.MEDIA.UPLOAD)).toEqual([])
+  })
+
+  it("can be requested again after the connection dropped", () => {
+    mountEditor(<QuestionEditorMedia />, [choice("A")])
+    typePrompt("Igel")
+    click(button(GENERATE))
+
+    connection.isConnected = false
+    perform(() => editor.setSubject("x"))
+    connection.isConnected = true
+    perform(() => editor.setSubject("y"))
+    click(button(GENERATE))
+
+    expect(emitted(MANAGER.GENERATE_IMAGE)).toHaveLength(2)
+  })
+
+  it("does not overwrite manually added media when a late AI image or upload arrives", () => {
+    mountEditor(<QuestionEditorMedia />, [choice("A")])
+    typePrompt("Igel")
+    click(button(GENERATE))
+
+    // User manually sets an image URL before the AI image arrives.
+    typeUrl("https://example.org/manual.png")
+    click(button("quizz:question.media.image"))
+    expect(editor.currentQuestion.media).toEqual({
+      type: "image",
+      url: "https://example.org/manual.png",
+    })
+
+    fire(MANAGER.IMAGE_GENERATED, { url: "/media/igel.webp" })
+
+    expect(editor.currentQuestion.media).toEqual({
+      type: "image",
+      url: "https://example.org/manual.png",
+    })
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "quizz:question.media.targetChanged",
+    )
+
+    // Subsequent upload that gets replaced manually before completion is also rejected.
+    toast.error.mockClear()
+    chooseImage()
+    const uploads = emitted(EVENTS.MEDIA.UPLOAD)
+    const { filename } = uploads[0] as { filename: string }
+    const savedFilename = `${filename.slice(0, -4)}-11112222.webp`
+    const url = `/media/questions/${savedFilename}`
+
+    click(button("common:delete"))
+    fire(EVENTS.MEDIA.UPLOAD_SUCCESS)
+    fire(EVENTS.MEDIA.DATA, [
+      { filename: savedFilename, url, category: "questions", type: "image" },
+    ])
+
+    expect(editor.currentQuestion.media).toBeUndefined()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "quizz:question.media.targetChanged",
+    )
+  })
+})
+
+describe("media URL", () => {
+  it("is not part of the question before a type is chosen", () => {
+    mountEditor(<QuestionEditorMedia />, [choice("A")])
+
+    typeUrl("https://example.org/a.mp3")
+    expect(editor.currentQuestion.media).toBeUndefined()
+    expect(editor.isDirty).toBe(false)
+
+    click(button("quizz:question.media.audio"))
+    expect(editor.currentQuestion.media).toEqual({
+      type: "audio",
+      url: "https://example.org/a.mp3",
+    })
+  })
+
+  it("leaves no empty medium behind when cleared, even for old data", () => {
+    mountEditor(<QuestionEditorMedia />, [
+      choice("A", ["a", "b"], { media: { url: "https://example.org/a" } }),
+    ])
+    expect(input("quizz:question.mediaUrlPlaceholder").value).toBe(
+      "https://example.org/a",
+    )
+
+    typeUrl("")
+
+    expect(editor.currentQuestion.media).toBeUndefined()
+    expect(input("quizz:question.mediaUrlPlaceholder").value).toBe("")
+  })
+
+  it("does not carry the draft over to another question", () => {
+    mountEditor(<QuestionEditorMedia />, [choice("A"), choice("B")])
+    typeUrl("https://example.org/a.png")
+
+    perform(() => editor.setCurrentIndex(1))
+
+    expect(input("quizz:question.mediaUrlPlaceholder").value).toBe("")
+    expect(
+      findAll((p) => p.children === "quizz:question.media.chooseTypeHint"),
+    ).toEqual([])
+  })
+})

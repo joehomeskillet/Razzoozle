@@ -382,6 +382,22 @@ describe("createTrenchScene", () => {
       scene.updateSnapshot({ players: [player()], background: BACKGROUND }),
     ).not.toThrow()
   })
+
+  it("disposes the unattached far-rock and bio-decor base layers", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, quality: "static" })
+    const mountedRocks = fernGroup(scene).children.length
+    const mountedDecor = mittelGroup(scene).children.length
+    const destroy = vi.spyOn(Container.prototype, "destroy")
+    try {
+      scene.destroy()
+      const destroyed = destroy.mock.contexts.map((node) => (node as Container).label)
+      expect(destroyed.filter((label) => label === "layer-far-rock")).toHaveLength(mountedRocks + 1)
+      expect(destroyed.filter((label) => label === "layer-bio-decor")).toHaveLength(mountedDecor + 1)
+    } finally {
+      destroy.mockRestore()
+    }
+  })
 })
 
 describe("createTrenchScene — section manager (WP-DS-B3 §4 point 1/4)", () => {
@@ -409,7 +425,6 @@ describe("createTrenchScene — section manager (WP-DS-B3 §4 point 1/4)", () =>
     const { app, tick } = fakeApp()
     const scene = createTrenchScene(app, { palette: TEST_PALETTE })
 
-    const initialFern = fernGroup(scene).children.slice()
     const initialMittel = mittelGroup(scene).children.slice()
 
     // Drive the leader far along the world in the panning ("resolution")

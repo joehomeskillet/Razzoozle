@@ -38,7 +38,7 @@
  */
 
 import { createRequire } from "module"
-import { readFileSync, existsSync } from "fs"
+import { readFileSync, existsSync, writeFileSync } from "fs"
 import { resolve } from "path"
 
 // pnpm strict: socket.io-client is only linked under packages/web — resolve from there.
@@ -70,7 +70,14 @@ if (!existsSync(fullFixturePath)) {
   process.exit(1)
 }
 
-const fixture = JSON.parse(readFileSync(fullFixturePath, "utf-8"))
+// Pictures shipped with the app have no /media path, and the validators only take
+// that or an absolute URL. Point the default address at the server under test.
+const fixture = JSON.parse(
+  readFileSync(fullFixturePath, "utf-8").replaceAll(
+    "http://localhost:3000/",
+    `${baseUrl}/`,
+  ),
+)
 
 // Generate a unique client ID for this session
 const clientId = crypto.randomUUID()
@@ -166,12 +173,26 @@ async function connectAndUpsert(sessionToken) {
     }
   })
 
+  function rememberQuizId(id) {
+    const idFile = new URL("../.seed-quiz-ids.json", import.meta.url)
+    let map = {}
+    try {
+      map = JSON.parse(readFileSync(idFile, "utf8"))
+    } catch {
+      map = {}
+    }
+    map[fixture.subject] = id
+    writeFileSync(idFile, `${JSON.stringify(map, null, 2)}\n`)
+    console.log(`E2E_QUIZ_ID=${id}`)
+  }
+
   // Success: quiz created (save case)
   socket.on("quizz:saveSuccess", (ack) => {
     console.log(`✓ Quiz created successfully`)
     console.log(`  ID: ${ack.id}`)
     console.log(`  Subject: "${fixture.subject}"`)
     console.log(`  Questions: ${fixture.questions.length}`)
+    rememberQuizId(ack.id)
 
     succeeded = true
     clearTimeout(globalWatchdog)
@@ -184,6 +205,7 @@ async function connectAndUpsert(sessionToken) {
     console.log(`  ID: ${ack.id}`)
     console.log(`  Subject: "${fixture.subject}"`)
     console.log(`  Questions: ${fixture.questions.length}`)
+    rememberQuizId(ack.id)
 
     succeeded = true
     clearTimeout(globalWatchdog)

@@ -1,17 +1,22 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import { STATUS } from "@razzoozle/common/types/game/status"
+import {
+  STATUS,
+  type CommonStatusDataMap,
+  type Status,
+} from "@razzoozle/common/types/game/status"
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
+import Loader from "@razzoozle/web/components/Loader"
 import Ended from "@razzoozle/web/features/game/components/states/Ended"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import PluginRenderSlot from "@razzoozle/web/features/game/components/PluginRenderSlot"
 import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/FlowerPowerupVote"
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import PlayerFinalResults from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
+import PyramidConfidenceSelector from "@razzoozle/web/features/game/components/player/PyramidConfidenceSelector"
+import { ExperienceCanvasErrorBoundary } from "@razzoozle/web/experiences/_core/pixi-host/ExperienceCanvasErrorBoundary"
 import type { FlowerBattleSeasonHudState } from "@razzoozle/web/experiences/flower-battle/flower-battle-scene.types"
-import {
-  type FlowerTeamView,
-  type TargetVoteSelection,
-} from "@razzoozle/web/features/game/components/player/flower-battle.types"
+import type { TargetVoteSelection } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 import { TARGETED_POWERUP_IDS } from "@razzoozle/web/features/game/components/player/hooks/useTargetTeamVote"
 import {
   socketClient,
@@ -19,7 +24,9 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useBackConfirmation } from "@razzoozle/web/features/game/hooks/useBackConfirmation"
 import { usePyramidPlayerStatusSync } from "@razzoozle/web/features/game/hooks/usePyramidPlayerStatusSync"
+import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
@@ -32,7 +39,14 @@ import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { isReconnectForActiveRoute } from "@razzoozle/web/features/game/utils/reconnectRouteGuard"
 import Result from "@razzoozle/web/features/game/components/states/Result"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -61,12 +75,12 @@ const DeepSeaPlayerStatus = lazy(() =>
   })),
 )
 
-const FLOWER_TEAM_VIEWS: FlowerTeamView[] = ["red", "blue", "green", "yellow"].map(
-  (name) => ({
-    name,
-    effects: [],
-    previousAttackerTeamId: undefined,
-  }),
+// A mode HUD is optional: after an update its chunk can be gone from the server.
+// Then only the HUD is missing, and the player can still answer the question.
+const OptionalHud = ({ children }: { children: ReactNode }) => (
+  <ExperienceCanvasErrorBoundary fallback={null}>
+    <Suspense fallback={null}>{children}</Suspense>
+  </ExperienceCanvasErrorBoundary>
 )
 
 /**
@@ -96,10 +110,12 @@ export const isFlowerBattleGameplay = (
   statusName != null &&
   FLOWER_BATTLE_GAMEPLAY_STATUSES.has(statusName)
 
+const RECONNECT_RETRY_MS = 8000
+
 /** Exported for focused route-integration tests (WP-946-C3). */
 export const PlayerGamePage = () => {
   const navigate = useNavigate()
-  const { socket, isConnected } = useSocket()
+  const { socket, isConnected, clientId } = useSocket()
   const { gameId: gameIdParam } = useParams({ from: "/party/$gameId" })
   const {
     status,
@@ -109,6 +125,7 @@ export const PlayerGamePage = () => {
     reset,
     flowerBattlePlayerStatus,
     pyramidPlayerStatus,
+    pyramidTeamSteps,
     pyramidStepCount,
     deepSeaPlayerStatus,
     hydratePyramidPlayerStatus,
@@ -123,9 +140,11 @@ export const PlayerGamePage = () => {
     experienceTransition,
     setExperienceTransition,
   } = usePlayerStore()
-  const { setQuestionStates, setDisplayOrder } = useQuestionStore()
+  const { questionStates, setQuestionStates } = useQuestionStore()
   const setLowLatencyActive = useLowLatencyStore((s) => s.setActive)
+  const setSubmissionScope = useAnswerStore((s) => s.setSubmissionScope)
   const setAlreadyAnswered = useAnswerStore((s) => s.setAlreadyAnswered)
+  const alreadyAnswered = useAnswerStore((s) => s.alreadyAnswered && s.gameId === gameIdParam)
   const { t } = useTranslation()
   // PyramidClimb teamSteps LWW (WP-pyr-p6-b2 / conf-1 confidence follow-up).
   usePyramidPlayerStatusSync()
@@ -139,29 +158,79 @@ export const PlayerGamePage = () => {
   )
 
   const [endedMessage, setEndedMessage] = useState<string | null>(null)
-  const [flowerBattleTeams, setFlowerBattleTeams] = useState(FLOWER_TEAM_VIEWS)
   const [flowerBattleSeason, setFlowerBattleSeason] = useState<
     FlowerBattleSeasonHudState | undefined
   >(undefined)
 
-  useEvent("connect", () => {
-    if (gameIdParam) {
-      setGameId(gameIdParam)
-      socket.emit(EVENTS.PLAYER.RECONNECT, {
-        gameId: gameIdParam,
-        playerToken:
-          localStorage.getItem(`player_token:${gameIdParam}`) ?? undefined,
-        lastServerSeq: lastServerSeqRef.current,
-      })
+  // Also while connecting (no status yet, e.g. after a reload): leaving would
+  // drop the player from a lobby they are still registered in.
+  const isBackGuarded =
+    endedMessage === null && status?.name !== STATUS.FINISHED
+  const backConfirmation = useBackConfirmation(isBackGuarded)
 
-      reconnectTimeoutRef.current = setTimeout(() => {
-        navigate({ to: "/" })
-        toast.error(
-          t("errors:game.notFound", { defaultValue: "Spiel nicht gefunden" }),
-        )
-      }, 8000)
+  // The game can end while the Back question is still open. Disabling the
+  // blocker does not settle that navigation, so end it here: stay on the page.
+  useEffect(() => {
+    if (!isBackGuarded && backConfirmation.status === "blocked") {
+      backConfirmation.reset()
     }
-  })
+  }, [isBackGuarded, backConfirmation])
+
+  const clearReconnectTimeout = () => {
+    clearTimeout(reconnectTimeoutRef.current)
+    reconnectTimeoutRef.current = undefined
+  }
+
+  const requestReconnect = () => {
+    if (!gameIdParam) {
+      return
+    }
+
+    clearReconnectTimeout()
+    setGameId(gameIdParam)
+    socket.emit(EVENTS.PLAYER.RECONNECT, {
+      gameId: gameIdParam,
+      playerToken:
+        localStorage.getItem(`player_token:${gameIdParam}`) ?? undefined,
+      lastServerSeq: lastServerSeqRef.current,
+    })
+
+    // A slow answer does not mean the game is gone — the server says so itself
+    // with GAME.RESET. Until either answer arrives, ask again.
+    reconnectTimeoutRef.current = setTimeout(
+      requestReconnect,
+      RECONNECT_RETRY_MS,
+    )
+  }
+
+  useEvent("connect", requestReconnect)
+
+  // Coming back to the route on a live socket never re-fires `connect`. The same
+  // request serves a fresh join: whatever the server sent before this page was
+  // mounted is lost, so a player without a status always asks for the current one.
+  useEffect(() => {
+    if (socket.connected && !usePlayerStore.getState().status) {
+      requestReconnect()
+    }
+
+    return clearReconnectTimeout
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per game/socket
+  }, [gameIdParam, socket])
+
+  // Shared by live and replayed questions: both carry the server's clock.
+  const syncAnswerClock = (name: Status, data: unknown) => {
+    if (name !== STATUS.SELECT_ANSWER) {
+      return
+    }
+
+    const anchored = data as Partial<CommonStatusDataMap["SELECT_ANSWER"]>
+
+    // The time anchors are always there, the sequence only in low-latency mode.
+    if (typeof anchored?.serverSeq === "number") {
+      setLowLatencyActive(true)
+      lastServerSeqRef.current = anchored.serverSeq
+    }
+  }
 
   useEvent(
     EVENTS.PLAYER.SUCCESS_RECONNECT,
@@ -179,17 +248,35 @@ export const PlayerGamePage = () => {
         return
       }
 
-      if (reconnectTimeoutRef.current !== undefined) {
-        clearTimeout(reconnectTimeoutRef.current)
-        reconnectTimeoutRef.current = undefined
-      }
+      clearReconnectTimeout()
+
+      // A replay can open the result directly, without mounting Answers.
+      setSubmissionScope(
+        {
+          gameId: gameIdParam,
+          username: player.username,
+          playerToken: localStorage.getItem(`player_token:${gameIdParam}`) ?? undefined,
+          questionNumber: currentQuestion.current,
+          questionStartAtServerMs: reconnectStatus.name === STATUS.SELECT_ANSWER
+            ? (reconnectStatus.data as CommonStatusDataMap["SELECT_ANSWER"]).questionStartAtServerMs
+            : undefined,
+        },
+        reconnectStatus.name === STATUS.SELECT_ANSWER || (alreadyAnswered ?? false),
+      )
 
       setGameId(gameIdParam)
+      syncAnswerClock(reconnectStatus.name, reconnectStatus.data)
       setStatus(reconnectStatus.name, reconnectStatus.data)
       setPlayer(player)
       setQuestionStates(currentQuestion)
       setAlreadyAnswered(gameIdParam, alreadyAnswered ?? false)
 
+      const itemCounts = pyramidPlayerStatus?.itemCounts
+      if (pyramidPlayerStatus?.gameId === gameIdParam && itemCounts) {
+        const { setCount } = useItemRegistryStore.getState()
+        setCount(gameIdParam, clientId, "skip", itemCounts.skip)
+        setCount(gameIdParam, clientId, "push-down", itemCounts.pushDown)
+      }
       hydrateFlowerBattlePlayerStatus(flowerBattlePlayerStatus, gameIdParam)
       hydratePyramidPlayerStatus(pyramidPlayerStatus, gameIdParam)
       hydrateDeepSeaPlayerStatus(deepSeaPlayerStatus, gameIdParam)
@@ -232,13 +319,6 @@ export const PlayerGamePage = () => {
     if (!payload?.teams?.length) {
       return
     }
-    setFlowerBattleTeams(
-      payload.teams.map((team) => ({
-        name: team.name,
-        effects: team.effects.map((effect) => effect.kind),
-        previousAttackerTeamId: team.previousAttackerTeamId,
-      })),
-    )
     setFlowerBattleSeason(
       payload.season
         ? {
@@ -266,43 +346,26 @@ export const PlayerGamePage = () => {
   useEvent(EVENTS.GAME.STATUS, ({ name, data }) => {
     if (name in GAME_STATE_COMPONENTS) {
       if (name === STATUS.SHOW_QUESTION) {
-        const questionData = data as {
-          displayOrder?: number[]
-        }
-        setDisplayOrder(questionData?.displayOrder)
         receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
-      }
-
-      if (name === STATUS.SELECT_ANSWER) {
-        const anchored = data as {
-          serverSeq?: number
-          serverNowMs?: number
-          answerDeadlineAtServerMs?: number
-        }
-
-        if (
-          typeof anchored?.serverNowMs === "number" ||
-          typeof anchored?.answerDeadlineAtServerMs === "number"
-        ) {
-          setLowLatencyActive(true)
-        }
-
-        if (typeof anchored?.serverSeq === "number") {
-          lastServerSeqRef.current = anchored.serverSeq
-        }
-
         setAlreadyAnswered(gameIdParam, false)
       }
 
+      // The answer lock lasts until the next question: SELECT_ANSWER also comes
+      // again for the same one when the host changes the time.
+      if (
+        name === STATUS.WAIT &&
+        (data as CommonStatusDataMap["WAIT"]).text === "game:waitingForAnswers"
+      ) {
+        setAlreadyAnswered(gameIdParam, true)
+      }
+
+      syncAnswerClock(name, data)
       setStatus(name, data)
     }
   })
 
   useEvent(EVENTS.GAME.RESET, (message) => {
-    if (reconnectTimeoutRef.current !== undefined) {
-      clearTimeout(reconnectTimeoutRef.current)
-      reconnectTimeoutRef.current = undefined
-    }
+    clearReconnectTimeout()
 
     reset()
     setQuestionStates(null)
@@ -317,9 +380,8 @@ export const PlayerGamePage = () => {
   })
 
   useEffect(() => {
-    if (!isConnected && reconnectTimeoutRef.current !== undefined) {
-      clearTimeout(reconnectTimeoutRef.current)
-      reconnectTimeoutRef.current = undefined
+    if (!isConnected) {
+      clearReconnectTimeout()
     }
   }, [isConnected])
 
@@ -332,25 +394,89 @@ export const PlayerGamePage = () => {
       ? GAME_STATE_COMPONENTS[status.name]
       : null
 
+  let announcement = ""
+  if (!endedMessage && status?.name === STATUS.WAIT) {
+    announcement = t(status.data.text)
+  } else if (!endedMessage && status?.name === STATUS.SHOW_RESULT) {
+    const { message, poll, correctAnswer, correctChunks, correctOrder, items, correctTokenPos } = status.data
+    announcement = t(message)
+    if (!poll) {
+      const solution =
+        correctTokenPos?.map(({ token, pos }) => `${token}: ${pos}`).join(", ") ||
+        correctAnswer ||
+        correctOrder
+          ?.map((id) => items?.find((item) => item.id === id)?.label ?? id)
+          .join(", ") ||
+        correctChunks?.filter(Boolean).join(" ")
+      if (solution) {
+        announcement = `${announcement} — ${t("game:reveal.correctAnswer")}: ${solution}`
+      }
+    }
+  }
+  // Keep the same live region before the game content in every phase.
+  const gameStatusRegion = (
+    <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+      {announcement}
+    </div>
+  )
+
   if (endedMessage) {
     return (
-      <GameWrapper statusName={undefined}>
-        <Ended data={{ message: endedMessage }} />
-      </GameWrapper>
+      <>
+        {gameStatusRegion}
+        <GameWrapper statusName={undefined}>
+          <Ended data={{ message: endedMessage }} />
+        </GameWrapper>
+      </>
     )
   }
 
+  const leaveDialog = (
+    <AlertDialog
+      gameTheme
+      open={backConfirmation.status === "blocked"}
+      onOpenChange={(open) => {
+        if (!open) {
+          backConfirmation.reset?.()
+        }
+      }}
+      title={t("game:leave.title")}
+      description={t("game:leave.description")}
+      confirmLabel={t("game:leave.confirm")}
+      onConfirm={() => backConfirmation.proceed?.()}
+    />
+  )
+
   if (!status) {
-    return null
+    return (
+      <>
+        {gameStatusRegion}
+        <div
+          role="status"
+          className="flex min-h-dvh w-full flex-col items-center justify-center gap-4 text-center"
+        >
+          <Loader className="h-30" />
+          <p className="text-4xl font-bold text-[color:var(--color-field-ink)]">
+            {t("common:connecting")}
+          </p>
+        </div>
+        {leaveDialog}
+      </>
+    )
   }
 
   const flowerBattleGameplay = isFlowerBattleGameplay(
     status.name,
     flowerBattlePlayerStatus,
   )
+  const isPyramidClimb = pyramidPlayerStatus?.gameId === gameIdParam || Boolean(pyramidTeamSteps?.length)
+  const showPyramidConfidence = isPyramidClimb && (
+    (status.name === STATUS.WAIT && status.data?.text === "game:waitingForAnswers") ||
+    (status.name === STATUS.SELECT_ANSWER && alreadyAnswered)
+  )
 
-    // Issue 1388: Server-side target window starts on POWERUP_SELECTED emit and
-  // runs for 5s independently of client phase (TARGET_VOTE_WINDOW_MS).
+  // Issue 1388: Server-side target window starts on POWERUP_SELECTED emit and
+  // runs independently of client phase (targetVote.deadlineAtServerMs).
   // Thus TargetTeamVote must mount whenever a targeted powerup selection exists,
   // regardless of whether we're in a gameplay phase or transiting between
   // questions. Non-targeted powerups (fertilizer, sunbeam, umbrella_shield)
@@ -360,81 +486,97 @@ export const PlayerGamePage = () => {
     powerupSelection && TARGETED_POWERUP_IDS.includes(powerupSelection.optionId)
       ? { ...powerupSelection, optionId: powerupSelection.optionId as any }
       : null
+  const experienceFinalResults =
+    status.name === STATUS.FINISHED && experienceTransition?.mode !== "classic"
+      ? experienceTransition?.resultsProjection
+      : undefined
 
   return (
-    <GameWrapper
-      statusName={status.name}
-      contentTransitionKey={flowerBattleGameplay ? "flowerBattle" : undefined}
-      hidePlayerTopbar={flowerBattleGameplay}
-    >
-      {flowerBattleGameplay && flowerBattlePlayerStatus && (
-        <Suspense fallback={null}>
-          <FlowerBattlePlayerStatus
-            status={flowerBattlePlayerStatus}
-            season={flowerBattleSeason}
-          />
-        </Suspense>
-      )}
-      {pyramidPlayerStatus && (
-        <Suspense fallback={null}>
-          <PyramidPlayerStatus
-            playerStatus={pyramidPlayerStatus}
-            maxStep={pyramidStepCount ?? 10}
-          />
-        </Suspense>
-      )}
-      {/* Pyramid item buttons (WP pyr-b-items-1, B1): Mount on player-route
-          when in a Pyramid game during SELECT_ANSWER phase. The component reads
-          pyramidPlayerStatus and phase internally and disables itself if conditions
-          aren't met. */}
-      {pyramidPlayerStatus && experienceTransition?.mode === "pyramidClimb" && status.name === STATUS.SELECT_ANSWER && (
-        <Suspense fallback={null}>
-          <PyramidItemButtons phase={experienceTransition?.phase ?? ""} />
-        </Suspense>
-      )}
-      {deepSeaPlayerStatus && (
-        <Suspense fallback={null}>
-          <DeepSeaPlayerStatus
-            playerStatus={deepSeaPlayerStatus}
-          />
-        </Suspense>
-      )}
-      {experienceTransition?.terminalView === "final_results" && experienceTransition?.resultsProjection && (
-        <div className="flex h-full w-full flex-col items-center justify-center">
-          <PlayerFinalResults projection={experienceTransition.resultsProjection} />
-        </div>
-      )}
-      {CurrentComponent && (
-        <CurrentComponent
-          {...(CurrentComponent === Result ? { audience: "player" } : {})}
-          data={status.data as never}
-        />
-      )}
-      {CurrentComponent && (
-        <PluginRenderSlot status={status.name} data={status.data} />
-      )}
-      {/* FLB-T5: pre-gameplay bleibt vote-frei — gemountet wird bei Gameplay
-          ODER vorliegendem Offer (die Offer-Phase hat keinen Gameplay-Status,
-          WP 1358). */}
-      {(flowerBattleGameplay || flowerBattlePowerup?.offer) &&
-        flowerBattlePlayerStatus && (
-          <FlowerPowerupVote
-            mode="flowerBattle"
-            offer={flowerBattlePowerup?.offer}
+    <>
+      {gameStatusRegion}
+      <GameWrapper
+        statusName={status.name}
+        contentTransitionKey={flowerBattleGameplay ? "flowerBattle" : undefined}
+        hidePlayerTopbar={flowerBattleGameplay}
+      >
+        {flowerBattleGameplay && flowerBattlePlayerStatus && (
+          <OptionalHud>
+            <FlowerBattlePlayerStatus
+              status={flowerBattlePlayerStatus}
+              season={flowerBattleSeason}
+            />
+          </OptionalHud>
+        )}
+        {pyramidPlayerStatus && (
+          <OptionalHud>
+            <PyramidPlayerStatus
+              playerStatus={pyramidPlayerStatus}
+              maxStep={pyramidStepCount ?? 10}
+            />
+          </OptionalHud>
+        )}
+        {/* Pyramid item buttons (WP pyr-b-items-1, B1). Bound to the game status:
+            players get no game:experience before the finale, that envelope is
+            for the display. */}
+        {pyramidPlayerStatus && status.name === STATUS.SELECT_ANSWER && (
+          <OptionalHud>
+            <PyramidItemButtons phase={status.name} />
+          </OptionalHud>
+        )}
+        {deepSeaPlayerStatus && (
+          <OptionalHud>
+            <DeepSeaPlayerStatus
+              playerStatus={deepSeaPlayerStatus}
+            />
+          </OptionalHud>
+        )}
+        {/* Experience modes only: classic games get the same envelope, but
+            PlayerFinished below already is their complete end screen. */}
+        {experienceFinalResults && (
+          <PlayerFinalResults
+            projection={experienceFinalResults}
+            endScreen={
+              (status.data as CommonStatusDataMap["FINISHED"]).endScreen
+            }
           />
         )}
-      {/* FLB-1372: Target vote mountet bei Gameplay ODER vorliegender Selection
-          (nach Vote-Submit, wenn die Phase nicht mehr als Gameplay gelten kann,
-          muss der Dialog trotzdem sichtbar sein für die Ziel-Wahl). */}
-      {(flowerBattleGameplay || targetVoteSelection) && flowerBattlePlayerStatus && (
-        <TargetTeamVote
-          mode="flowerBattle"
-          selection={targetVoteSelection}
-          teams={flowerBattleTeams}
-          ownTeamName={flowerBattlePlayerStatus.teamId ?? ""}
-        />
-      )}
-    </GameWrapper>
+        {CurrentComponent && (
+          <CurrentComponent
+            // A reconnect can go straight from one open question to the next.
+            key={status.name === STATUS.SELECT_ANSWER ? questionStates?.current : undefined}
+            {...(CurrentComponent === Result ? { audience: "player" } : {})}
+            {...(status.name === STATUS.FINISHED
+              ? { showStandings: !experienceFinalResults?.displayResults?.length }
+              : {})}
+            data={status.data as never}
+          />
+        )}
+        {showPyramidConfidence && <PyramidConfidenceSelector gameId={gameIdParam} />}
+        {CurrentComponent && (
+          <PluginRenderSlot status={status.name} data={status.data} />
+        )}
+        {/* FLB-T5: pre-gameplay bleibt vote-frei — gemountet wird bei Gameplay
+            ODER vorliegendem Offer (die Offer-Phase hat keinen Gameplay-Status,
+            WP 1358). */}
+        {(flowerBattleGameplay || flowerBattlePowerup?.offer) &&
+          flowerBattlePlayerStatus && (
+            <FlowerPowerupVote
+              mode="flowerBattle"
+              offer={flowerBattlePowerup?.offer}
+            />
+          )}
+        {/* FLB-1372: Target vote mountet bei Gameplay ODER vorliegender Selection
+            (nach Vote-Submit, wenn die Phase nicht mehr als Gameplay gelten kann,
+            muss der Dialog trotzdem sichtbar sein für die Ziel-Wahl). */}
+        {(flowerBattleGameplay || targetVoteSelection) && flowerBattlePlayerStatus && (
+          <TargetTeamVote
+            mode="flowerBattle"
+            selection={targetVoteSelection}
+          />
+        )}
+      </GameWrapper>
+      {leaveDialog}
+    </>
   )
 }
 
@@ -442,6 +584,8 @@ export const Route = createFileRoute("/party/$gameId")({
   component: PlayerGamePage,
   onLeave: ({ params: { gameId } }) => {
     socketClient.emit(EVENTS.PLAYER.LEAVE, { gameId })
-    usePlayerStore.getState().clearFlowerBattlePlayerStatus()
+    // The server may have dropped the player: a stale status would show a
+    // waiting room they are no longer in when they navigate forward again.
+    usePlayerStore.getState().reset()
   },
 })

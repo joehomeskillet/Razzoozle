@@ -1,12 +1,13 @@
 import * as AlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import Button from "@razzoozle/web/components/Button"
+import Loader from "@razzoozle/web/components/Loader"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
-import {
-  socketClient,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useBackConfirmation } from "@razzoozle/web/features/game/hooks/useBackConfirmation"
+import Podium from "@razzoozle/web/features/game/components/states/Podium"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ExperienceStartWarning from "@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning"
@@ -16,7 +17,7 @@ import {
   isKeyOf,
 } from "@razzoozle/web/features/game/utils/constants"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -93,10 +94,20 @@ const ManagerGamePage = () => {
   const { setQuestionStates } = useQuestionStore()
   const { t } = useTranslation()
   const [confirmExit, setConfirmExit] = useState(false)
+  // Set once the host ends the game, so the server's GAME.RESET echo of our own
+  // MANAGER.LEAVE is not reported as an error while the route is still leaving.
+  const hasLeftRef = useRef(false)
 
   const { status, CurrentComponent, experienceTransition } =
     useManagerGameSession(gameIdParam, {
+    // Returning to a running game (browser Forward, "take over") never re-fires
+    // `connect`, so ask for the current state on mount.
+    reconnectIfConnected: true,
     onReset: (message) => {
+      if (hasLeftRef.current) {
+        return
+      }
+
       navigate({ to: "/manager/config" })
       reset()
       setQuestionStates(null)
@@ -104,15 +115,39 @@ const ManagerGamePage = () => {
     },
   })
 
+  const backConfirmation = useBackConfirmation(Boolean(status))
+
+  // The only place that tells the server the host is gone for good. Merely
+  // leaving the route must not park or end the running game.
+  const performExit = () => {
+    hasLeftRef.current = true
+    socket.emit(EVENTS.MANAGER.LEAVE, { gameId: gameIdParam })
+
+    if (backConfirmation.status === "blocked") {
+      backConfirmation.proceed()
+    } else {
+      navigate({ to: "/manager/config" })
+    }
+
+    reset()
+    setQuestionStates(null)
+  }
+
+  const handleExitDialogChange = (open: boolean) => {
+    setConfirmExit(open)
+
+    if (!open && backConfirmation.status === "blocked") {
+      backConfirmation.reset()
+    }
+  }
+
   const handleSkip = () => {
     if (!status) {
       return
     }
 
     if (status.name === STATUS.FINISHED) {
-      navigate({ to: "/manager/config" })
-      reset()
-      setQuestionStates(null)
+      performExit()
 
       return
     }
@@ -136,17 +171,18 @@ const ManagerGamePage = () => {
     socket.emit(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId })
   }
 
-  // Performs the actual leave once the host confirms. The route's `onLeave`
-  // hook still emits MANAGER.LEAVE on the navigation triggered here (and on any
-  // other navigation away), so this just clears local state + routes back.
-  const performExit = () => {
-    navigate({ to: "/manager/config" })
-    reset()
-    setQuestionStates(null)
-  }
-
   if (!status) {
-    return null
+    return (
+      <div
+        role="status"
+        className="flex h-dvh w-full flex-col items-center justify-center gap-4 text-center"
+      >
+        <Loader className="h-30" />
+        <p className="text-4xl font-bold text-[color:var(--color-field-ink)]">
+          {t("common:connecting")}
+        </p>
+      </div>
+    )
   }
 
   // The socket WP attaches `autoAdvanceMs` to the SHOW_RESULT / SHOW_LEADERBOARD
@@ -172,7 +208,7 @@ const ManagerGamePage = () => {
   return (
     // WP-958D: this route mounts no display-kiosk-style ancestor (unlike
     // /display/play.tsx, which gets a definite height from `.display-kiosk`
-    // in pages/display/layout.tsx), so GameWrapper's own `min-h-dvh` section
+    // in pages/display/layout.tsx), so GameWrapper's former `min-h-dvh` section
     // only ever had a height *floor* to work with — never a definite one.
     // With an experience scene inside, that let the whole h-full/flex-1
     // chain fall back to content-driven sizing, overflowing the viewport
@@ -182,9 +218,9 @@ const ManagerGamePage = () => {
     // is the flex default, and the section's own height is otherwise
     // `auto`), so its existing `flex-1 min-h-0 overflow-y-auto` content
     // area can finally size against real available space instead of
-    // hugging its content — no change to GameWrapper itself, so the
-    // player route (which still needs to grow/scroll naturally) is
-    // unaffected.
+    // hugging its content.
+    // GK-09: GameWrapper's section is `h-dvh` itself by now, for the manager
+    // and for the player route; both scroll inside, the page never grows.
     <div className="flex h-dvh w-full">
       <GameWrapper
         statusName={status.name}
@@ -202,35 +238,40 @@ const ManagerGamePage = () => {
         // FB-HUD4: flower-battle wants the flow toolbar visible AND the canvas
         // full-bleed (no cream gap between them). Decouples the two from
         // the immersive layout so the chips stay normal-looking.
+        // At the finale there is no canvas left; the toolbar would cover the
+        // heading of the results.
         fullBleedCanvas={
-          experienceTransition?.mode === "flowerBattle"
+          experienceTransition?.mode === "flowerBattle" && !terminalView
         }
         onNext={handleSkip}
         // Exit (LogOut) button opens the confirm dialog instead of leaving
         // immediately; performExit runs after the host confirms.
         onBack={() => setConfirmExit(true)}
+        // WP-FIN-SHELL: Toggle Finale <-> Gesamtrangliste on game complete.
+        // Server toggelt (toggle_terminal_view), "Zurück" kommt ohne erneute
+        // Animation (bump_revision: false).
+        toolbarAction={
+          isGameComplete && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="min-h-11 focus-visible:outline-field-ink"
+              onClick={handleShowLeaderboard}
+            >
+              {isInLeaderboard
+                ? t("manager:backToFinale", { defaultValue: "Zurück" })
+                : t("manager:showLeaderboard", {
+                    defaultValue: "Gesamtrangliste",
+                  })}
+            </Button>
+          )
+        }
         manager
       >
         <AutoAdvanceCountdown ms={autoAdvanceMs} />
         {/* E-11rev/E-12rev soft start gates (experience modes, WP #879). */}
         <ExperienceStartWarning gameId={gameId} />
         
-        {/* WP-FIN-SHELL: Toggle Finale <-> Gesamtrangliste on game complete.
-            Server toggelt (toggle_terminal_view), "Zurück" kommt ohne erneute
-            Animation (bump_revision: false). */}
-        {isGameComplete && (
-          <button
-            onClick={handleShowLeaderboard}
-            className="pointer-events-auto absolute top-6 right-6 z-40 min-h-11 rounded-[var(--radius-theme)] bg-brand-primary px-4 py-2 text-base font-semibold text-white hover:bg-brand-primary/90"
-          >
-            {isInLeaderboard
-              ? t("manager:backToFinale", { defaultValue: "Zurück" })
-              : t("manager:showLeaderboard", {
-                  defaultValue: "Gesamtrangliste",
-                })}
-          </button>
-        )}
-
         {/* WP #1357: SHOW_ROUND_RECAP is a manager-only interstitial that must render
             CurrentComponent (recap page) even when experienceTransition exists. */}
         {status?.name === STATUS.SHOW_ROUND_RECAP ? (
@@ -238,10 +279,18 @@ const ManagerGamePage = () => {
         ) : experienceTransition ? (
           <ExperienceDisplay data={experienceTransition} />
         ) : (
-          CurrentComponent && <CurrentComponent data={status.data as never} />
+          CurrentComponent && (
+            <CurrentComponent
+              {...(CurrentComponent === Podium ? { stickers: true } : {})}
+              data={status.data as never}
+            />
+          )
         )}
 
-        <AlertDialog.Root open={confirmExit} onOpenChange={setConfirmExit}>
+        <AlertDialog.Root
+          open={confirmExit || backConfirmation.status === "blocked"}
+          onOpenChange={handleExitDialogChange}
+        >
           <AlertDialog.Portal>
             <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
             <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-white p-6 shadow-xl">
@@ -277,7 +326,4 @@ const ManagerGamePage = () => {
 
 export const Route = createFileRoute("/party/manager/$gameId")({
   component: ManagerGamePage,
-  onLeave: ({ params: { gameId } }) => {
-    socketClient.emit(EVENTS.MANAGER.LEAVE, { gameId })
-  },
 })

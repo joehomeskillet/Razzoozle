@@ -27,8 +27,10 @@ import { useConfigTheme } from "./useConfigTheme"
 
 const ConfigTheme = () => {
   const {
+    leaveBlocker,
     draft,
     setDraft,
+    uploading,
     pendingSlot,
     slotErrors,
     templates,
@@ -391,8 +393,23 @@ const ConfigTheme = () => {
             testId: "design-save-btn",
             label: t("manager:achievementsConfig.save"),
             onClick: handleSave,
+            disabled: uploading,
+            disabledReason: t("manager:media.uploading"),
           },
         ]}
+      />
+
+      <AlertDialog
+        open={leaveBlocker.status === "blocked"}
+        onOpenChange={(open) => {
+          if (!open) {
+            leaveBlocker.reset?.()
+          }
+        }}
+        title={t("manager:editor.leaveTitle")}
+        description={t("manager:theme.leaveDescription")}
+        confirmLabel={t("manager:editor.discard")}
+        onConfirm={() => leaveBlocker.proceed?.()}
       />
 
       <AlertDialog

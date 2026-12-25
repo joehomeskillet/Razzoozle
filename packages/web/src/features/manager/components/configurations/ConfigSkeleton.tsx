@@ -13,12 +13,76 @@ import {
   RotateCcw,
   Upload,
 } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 import { useSkeletonDrafts } from "./skeleton/useSkeletonDrafts"
 import { useSkeletonTransfer } from "./skeleton/useSkeletonTransfer"
+
+const FOCUSABLE_SELECTOR =
+  "button, a[href], input, select, textarea, [tabindex]"
+
+type ClickTarget = { currentTarget: EventTarget | null }
+
+function isDisabledControl(element: HTMLElement): boolean {
+  if (element.getAttribute("aria-disabled") === "true") return true
+  const control = element as HTMLElement & { disabled?: boolean }
+  return control.disabled === true
+}
+
+function canTakeFocus(element: HTMLElement): boolean {
+  if (!element.isConnected) return false
+  if (isDisabledControl(element)) return false
+  return element.tabIndex >= 0
+}
+
+function focusSubstitute(trigger: HTMLElement): void {
+  let scope: HTMLElement | null = trigger.parentElement
+  while (scope) {
+    const nodes = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)]
+    const index = nodes.indexOf(trigger)
+    const ordered =
+      index === -1
+        ? nodes
+        : [...nodes.slice(0, index).reverse(), ...nodes.slice(index + 1)]
+    for (const node of ordered) {
+      if (node !== trigger && canTakeFocus(node)) {
+        node.focus()
+        return
+      }
+    }
+    scope = scope.parentElement
+  }
+}
+
+/** The clicked control, not `document.activeElement` (mouse clicks can leave that on the previous field). */
+export function resetTriggerFromClick(
+  event: ClickTarget | undefined,
+): HTMLElement | null {
+  // Node tests have no DOM. `instanceof` throws when the global is missing.
+  if (typeof HTMLElement !== "function") return null
+  const target = event?.currentTarget
+  return target instanceof HTMLElement ? target : null
+}
+
+/**
+ * Radix closes these controlled dialogs without a Trigger, so it drops focus.
+ * Restore the clicked control after its 0ms focus-scope turn. It keeps focus
+ * while the server answers if it is only `aria-disabled`. A natively disabled
+ * control cannot take focus (D10); move to the nearest reachable sibling.
+ */
+export function restoreResetFocus(trigger: HTMLElement | null): void {
+  if (!trigger) return
+  setTimeout(() => {
+    if (!trigger.isConnected) return
+    if (!(trigger as HTMLButtonElement).disabled) {
+      trigger.focus()
+      return
+    }
+    focusSubstitute(trigger)
+  }, 0)
+}
 
 const ConfigSkeleton = () => {
   const { t } = useTranslation()
@@ -46,6 +110,8 @@ const ConfigSkeleton = () => {
   })
 
   const [confirmingJsSave, setConfirmingJsSave] = useState(false)
+  const [confirmingReset, setConfirmingReset] = useState(false)
+  const resetTriggerRef = useRef<HTMLElement | null>(null)
 
   return (
     <div className="flex flex-col gap-6">
@@ -75,7 +141,7 @@ const ConfigSkeleton = () => {
               onChange={(e) => setCssDraft(e.target.value)}
               placeholder="/* Custom CSS */\nbody {\n  --color-primary: #7c3aed;\n}"
               rows={10}
-              className="w-full rounded-lg border border-hairline bg-surface-2 p-3 font-mono text-sm text-ink focus:border-brand-primary focus:outline-none"
+              className="w-full rounded-lg border border-[var(--line)] bg-surface-2 p-3 font-mono text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             />
           </SubGroup>
 
@@ -135,7 +201,7 @@ const ConfigSkeleton = () => {
               onChange={(e) => setJsDraft(e.target.value)}
               placeholder="// Custom JS\nconsole.log('Skeleton loaded');"
               rows={10}
-              className="w-full rounded-lg border border-hairline bg-surface-2 p-3 font-mono text-sm text-ink focus:border-brand-primary focus:outline-none"
+              className="w-full rounded-lg border border-[var(--line)] bg-surface-2 p-3 font-mono text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             />
           </SubGroup>
 
@@ -210,7 +276,10 @@ const ConfigSkeleton = () => {
             variant="danger"
             size="sm"
             disabled={resetting}
-            onClick={reset}
+            onClick={(event) => {
+              resetTriggerRef.current = resetTriggerFromClick(event)
+              setConfirmingReset(true)
+            }}
           >
             <RotateCcw className="mr-2 h-4 w-4" />
             {resetting
@@ -231,6 +300,22 @@ const ConfigSkeleton = () => {
         onConfirm={() => {
           setConfirmingJsSave(false)
           save("js")
+        }}
+      />
+
+      <AlertDialog
+        open={confirmingReset}
+        onOpenChange={(open) => {
+          if (open) return
+          setConfirmingReset(false)
+          restoreResetFocus(resetTriggerRef.current)
+        }}
+        title={t("manager:skeleton.reset.title")}
+        description={t("manager:skeleton.reset.confirm")}
+        confirmLabel={t("manager:skeleton.reset.confirmLabel")}
+        onConfirm={() => {
+          setConfirmingReset(false)
+          reset()
         }}
       />
     </div>

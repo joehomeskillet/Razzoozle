@@ -9,7 +9,7 @@
 import { Graphics } from "pixi.js"
 import type { Container } from "pixi.js"
 
-import { createSeededRandom, type SeededRandom } from "../../../_core/random"
+import { createSeededRandom } from "../../../_core/random"
 import type { DeepSeaPalette } from "../deepSeaPalette"
 import type { TrenchRenderQuality } from "./trench-atmosphere.constants"
 import {
@@ -70,7 +70,6 @@ function drawKelpPlant(
 
 function createKelpPlants(
   container: Container,
-  palette: DeepSeaPalette,
   quality: TrenchRenderQuality,
   seed: number,
 ): KelpPlant[] {
@@ -104,7 +103,6 @@ export function createKelpController(
 ): { update: (deltaMs: number) => void; destroy: () => void; getCount: () => number } {
   const plants = createKelpPlants(
     options.container,
-    options.palette,
     options.quality,
     options.seed,
   )

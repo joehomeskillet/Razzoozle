@@ -119,6 +119,7 @@ export interface DeepSeaPixiApplicationHandle {
     stop: () => void
     add?: (fn: (ticker: { deltaTime: number }) => void) => void
     remove?: (fn: (ticker: { deltaTime: number }) => void) => void
+    addOnce?: (fn: () => void, context: undefined, priority: number) => void
   }
   destroy: (
     rendererDestroyOptions?: boolean | { removeView?: boolean },

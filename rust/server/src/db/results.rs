@@ -10,13 +10,11 @@ pub async fn get_results(pool: &Option<PgPool>, me: Option<i64>) -> Vec<serde_js
         None => return Vec::new(),
     };
 
-    let rows: Vec<(
-        String,
-        String,
-        chrono::DateTime<chrono::Utc>,
-        serde_json::Value,
-    )> = match sqlx::query_as(
-        "SELECT id, subject, date, players FROM game_results \
+    let rows: Vec<(String, String, chrono::DateTime<chrono::Utc>, i32)> = match sqlx::query_as(
+        "SELECT id, subject, date, \
+             CASE WHEN jsonb_typeof(COALESCE(players, '[]'::jsonb)) = 'array' \
+                  THEN jsonb_array_length(players) ELSE 0 END \
+             FROM game_results \
              WHERE ($1::bigint IS NULL OR owner_id = $1) ORDER BY date DESC",
     )
     .bind(me)
@@ -31,8 +29,7 @@ pub async fn get_results(pool: &Option<PgPool>, me: Option<i64>) -> Vec<serde_js
     };
 
     let mut result = Vec::new();
-    for (id, subject, date, players) in rows {
-        let player_count = players.as_array().map(|a| a.len()).unwrap_or(0);
+    for (id, subject, date, player_count) in rows {
         let result_obj = serde_json::json!({
             "id": id,
             "subject": subject,
@@ -266,5 +263,79 @@ mod tests {
         // Non-owner path is SQL-guarded; without a pool the call is a no-op fail-closed.
         assert!(!delete_result(&None, "any-id", Some(99)).await);
         assert!(!delete_result(&None, "any-id", None).await);
+    }
+
+    /// Player count comes from SQL. A non-array `players` value still returns the
+    /// row with count 0 (the old Rust `as_array().unwrap_or(0)` did the same).
+    /// An unguarded `jsonb_array_length` aborts the whole query on that row.
+    /// The array count itself matches the previous in-process count.
+    #[tokio::test]
+    #[ignore]
+    async fn r5a_player_count_from_sql_keeps_non_array_rows() {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await
+            .expect("DATABASE_URL must point to a reachable test database");
+        let opt = Some(pool.clone());
+        let suffix = uuid::Uuid::new_v4().simple();
+        let username = format!("test_r5a_results_{suffix}");
+        let array_id = format!("test-r5a-results-arr-{suffix}");
+        let object_id = format!("test-r5a-results-obj-{suffix}");
+        let owner = crate::db::users::create_user(&pool, &username, "pass123", "user")
+            .await
+            .unwrap();
+        let when = chrono::Utc::now();
+        insert_result(
+            &opt,
+            &array_id,
+            None,
+            "r5a",
+            when,
+            &serde_json::json!([{"n": "a"}, {"n": "b"}]),
+            None,
+            None,
+            Some(owner),
+        )
+        .await
+        .unwrap();
+        insert_result(
+            &opt,
+            &object_id,
+            None,
+            "r5a",
+            when,
+            &serde_json::json!({"not": "array"}),
+            None,
+            None,
+            Some(owner),
+        )
+        .await
+        .unwrap();
+
+        let rows = get_results(&opt, Some(owner)).await;
+        sqlx::query("DELETE FROM game_results WHERE id IN ($1, $2)")
+            .bind(&array_id)
+            .bind(&object_id)
+            .execute(&pool)
+            .await
+            .expect("clean up own results");
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .expect("clean up own user");
+
+        let arr = rows
+            .iter()
+            .find(|row| row["id"] == array_id.as_str())
+            .expect("array row");
+        let obj = rows
+            .iter()
+            .find(|row| row["id"] == object_id.as_str())
+            .expect("non-array players still returns the row");
+        assert_eq!(arr["playerCount"], 2);
+        assert_eq!(obj["playerCount"], 0);
     }
 }

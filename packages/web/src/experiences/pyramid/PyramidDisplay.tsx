@@ -14,6 +14,7 @@
  * that wraps the scene to satisfy the contract. See WP-REPORT.
  */
 import { useMemo } from "react"
+import { useTranslation } from "react-i18next"
 
 import type {
   ExperienceTransition,
@@ -24,6 +25,7 @@ import type {
 import {
   ExperienceCanvasHost,
   type ExperienceAttachFn,
+  type ExperienceFinaleCallbacks,
   type ExperienceRenderQuality,
   type ExperienceScene,
 } from "../_core/pixi-host"
@@ -38,7 +40,7 @@ import {
 import type { PyramidSceneSnapshot as PyramidSceneInternalSnapshot } from "./rendering/PyramidScene"
 import { PyramidPresenterHud } from "./PyramidPresenterHud"
 
-export interface PyramidDisplayProps {
+export interface PyramidDisplayProps extends ExperienceFinaleCallbacks {
   data: ExperienceTransition
   /** Render quality tier — omitted defaults to "high" (see ExperienceCanvasHost). */
   quality?: ExperienceRenderQuality
@@ -141,12 +143,23 @@ const attachPyramid: ExperienceAttachFn<
   }
 }
 
-export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
-  const teamSteps: PyramidTeamState[] = data.payload?.data?.teamSteps ?? []
-  const stepCount: number = data.payload?.data?.stepCount ?? 0
-  const isFinalStretch: boolean = data.payload?.data?.isFinalStretch ?? false
-  const background: PyramidBackground =
-    data.payload?.data?.background ?? DEFAULT_PYRAMID_BACKGROUND
+export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: PyramidDisplayProps) {
+  const climb = data.payload?.mode === "pyramid" ? data.payload.data : undefined
+  const { t } = useTranslation()
+  const wireTeamSteps = climb?.teamSteps
+  // The server sends the team id as name. HUD, canvas and fallback all read the
+  // name from here; `teamId` stays the stable identity.
+  const teamSteps = useMemo<PyramidTeamState[]>(
+    () =>
+      (wireTeamSteps ?? []).map((team) => ({
+        ...team,
+        name: t(`game:teams.${team.teamId}`, { defaultValue: team.name }),
+      })),
+    [wireTeamSteps, t],
+  )
+  const stepCount = climb?.stepCount ?? 0
+  const isFinalStretch = climb?.isFinalStretch ?? false
+  const background = climb?.background ?? DEFAULT_PYRAMID_BACKGROUND
 
   // Background ambient loop — under the cue sounds, respects global mute.
   useSceneAmbient("/sounds/ambient/pyramid-ambient.mp3")
@@ -216,6 +229,8 @@ export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
         recipeVersion={background.recipeVersion}
         defaultRecipeVersion={1}
         phase={data.phase}
+        onSceneReady={onSceneReady}
+        onFinaleShown={onFinaleShown}
         fallback={fallback}
         backgroundToken={PYRAMID_CANVAS_BACKGROUND}
         attach={attachPyramid}

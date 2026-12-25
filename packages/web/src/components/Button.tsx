@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes, PropsWithChildren } from "react"
 import { forwardRef } from "react"
 import { twMerge } from "tailwind-merge"
 
-export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost"
+export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost" | "stage"
 export type ButtonSize = "sm" | "md" | "lg" | "icon"
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> &
@@ -35,12 +35,18 @@ const variantClasses: Record<ButtonVariant, string> = {
     "bg-[var(--surface)] text-[var(--ink-muted)] border border-[var(--border-hairline)] shadow-sm " +
     "hover:bg-[var(--surface-2)] active:bg-[var(--surface-3)] " +
     "focus-visible:outline-[var(--color-primary)]",
-  // Destructive — reject/delete. White text on --danger-bg (#d73d3d,
-  // derived from --state-wrong via color-mix for AA contrast). White ring.
+  // Neutral action on the player stage. secondary's console ink and surface
+  // washes stay off the field (design.md 8.D).
+  stage:
+    "border border-[var(--border-hairline)] bg-white text-field-ink shadow-sm " +
+    "hover:bg-field-cream active:brightness-95 " +
+    "focus-visible:outline-[var(--color-primary)]",
+  // The console uses its pinned status pair for destructive actions (D6).
   danger:
     "bg-[var(--danger-bg)] text-white shadow-sm " +
+    "in-[.console-shell]:bg-status-offline-bg in-[.console-shell]:text-status-offline-text " +
     "hover:brightness-90 active:brightness-75 " +
-    "focus-visible:outline-white",
+    "focus-visible:outline-[var(--color-primary)]",
   // Subtle / tertiary — transparent until interaction. gray-600 text (AA on
   // light backgrounds). Ring uses the runtime accent.
   ghost:

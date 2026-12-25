@@ -15,12 +15,21 @@
 import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
 import SoloRewardToast from "@razzoozle/web/features/game/components/SoloRewardToast"
 import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
-import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
+import {
+  type SoloPhase,
+  useSoloStore,
+} from "@razzoozle/web/features/game/stores/solo"
+import {
+  getSoloSubmitErrorContent,
+  type SoloSubmitErrorContent,
+} from "@razzoozle/web/features/game/components/solo/soloSubmitError"
 import Question from "@razzoozle/web/features/game/components/states/Question"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import { useTranslation } from "react-i18next"
+import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
 import NameScreen from "@razzoozle/web/features/game/components/solo/SoloNameScreen"
@@ -30,6 +39,54 @@ import {
   SoloAutoAdvance,
   SoloResultAutoAdvance,
 } from "@razzoozle/web/features/game/components/solo/SoloAutoAdvance"
+
+// ---------------------------------------------------------------------------
+// Pure guards (exported for direct unit testing). Score-error copy is shared
+// with assignment play and re-exported here for the existing solo tests.
+// ---------------------------------------------------------------------------
+
+export { getSoloSubmitErrorContent, type SoloSubmitErrorContent }
+
+/**
+ * The discard dialog has no Radix trigger. Cancel and Escape both emit
+ * `onCloseAutoFocus`; send that focus back to «Nochmal spielen».
+ */
+export function returnFocusToSoloReplay(event: Event) {
+  event.preventDefault()
+  document
+    .querySelector<HTMLElement>('[data-testid="solo-finished-restart"]')
+    ?.focus({ preventScroll: true })
+}
+
+/** The discard confirmation may only drop the quiz run it was opened for. */
+export function soloDiscardTargetMatches(
+  target: { quizzId: string; submissionId: string | undefined } | null,
+  current: { quizzId: string; submissionId: string | undefined },
+): boolean {
+  return (
+    target !== null &&
+    target.quizzId === current.quizzId &&
+    target.submissionId === current.submissionId
+  )
+}
+
+/**
+ * Decides whether entering the finished phase should automatically POST the
+ * solo score for the current route quiz `routeId`. Couples submission to both
+ * the matching store `quizzId` and the per-run trigger ref.
+ */
+export function shouldAutoSubmitSoloScore(params: {
+  phase: SoloPhase
+  quizzId: string | null
+  routeId: string
+  alreadyTriggered: boolean
+}): boolean {
+  return (
+    params.phase === "finished" &&
+    params.quizzId === params.routeId &&
+    !params.alreadyTriggered
+  )
+}
 
 // ---------------------------------------------------------------------------
 // Main page component
@@ -42,6 +99,7 @@ const SoloPlayPage = () => {
   const { updatePoints } = usePlayerStore()
 
   const {
+    quizzId,
     phase,
     questions,
     currentIndex,
@@ -53,46 +111,80 @@ const SoloPlayPage = () => {
     lastAchievements,
     answers,
     error,
+    submitError,
+    submissionId,
+    isSubmittingScore,
     loadQuiz,
+    resumePendingScore,
     setPlayerName,
     startGame,
     nextQuestion,
     autoAdvance,
     toggleAutoAdvance,
     finishGame,
+    discardPendingScore,
     reset,
   } = useSoloStore()
 
-  // Track if finishGame has been called to avoid double-submit.
+  // Track if finishGame has been called for the current quiz run to avoid
+  // double-submit. Reset whenever the route quiz id changes or on replay.
   const finishedRef = useRef(false)
+  const loadAbortRef = useRef<AbortController | null>(null)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [discardTarget, setDiscardTarget] = useState<{
+    quizzId: string
+    submissionId: string | undefined
+  } | null>(null)
 
   // Load quiz on mount / when id changes.
   useEffect(() => {
-    void loadQuiz(id)
+    loadAbortRef.current?.abort()
+    const controller = new AbortController()
+    loadAbortRef.current = controller
+    finishedRef.current = false
+    if (!resumePendingScore(id)) void loadQuiz(id, controller.signal)
     return () => {
+      loadAbortRef.current?.abort()
+      loadAbortRef.current = null
       reset()
     }
     // oxlint-disable-next-line
   }, [id])
 
-  // When phase transitions to "finished", POST the score once.
+  // When phase transitions to "finished" for the current quiz id, POST the score once.
   useEffect(() => {
-    if (phase === "finished" && !finishedRef.current) {
+    if (
+      shouldAutoSubmitSoloScore({
+        phase,
+        quizzId,
+        routeId: id,
+        alreadyTriggered: finishedRef.current,
+      })
+    ) {
       finishedRef.current = true
       void finishGame(id)
     }
-    // oxlint-disable-next-line
-  }, [phase])
+  }, [phase, id, quizzId, finishGame])
 
   // Keep the player store's point counter in sync for the bottom bar reference.
   useEffect(() => {
     updatePoints(totalPoints)
   }, [totalPoints, updatePoints])
 
+  // A retry clears the error while the POST is in flight. Close a discard
+  // prompt that was opened for another quiz or submission, or for a failure
+  // that is already being sent again.
+  useEffect(() => {
+    const switched =
+      confirmDiscard &&
+      !soloDiscardTargetMatches(discardTarget, { quizzId: id, submissionId })
+    if (!submitError || isSubmittingScore || switched) setConfirmDiscard(false)
+  }, [confirmDiscard, discardTarget, id, submissionId, submitError, isSubmittingScore])
+
   // ---- Error state ----
   if (error) {
     return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-color-field-cream px-6 text-center">
+      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream px-6 text-center">
         <p className="text-2xl font-bold text-[color:var(--color-field-ink)]">{t(error)}</p>
         <button
           type="button"
@@ -108,7 +200,7 @@ const SoloPlayPage = () => {
   // ---- Loading ----
   if (phase === "idle" || phase === "loading") {
     return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-color-field-cream">
+      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream">
         <Loader className="h-20" />
         <p className="text-xl font-bold text-[color:var(--color-field-ink)]">{t("common:connecting")}</p>
       </section>
@@ -130,18 +222,84 @@ const SoloPlayPage = () => {
 
   // ---- Finished ----
   if (phase === "finished") {
+    const submitErrorContent = submitError
+      ? getSoloSubmitErrorContent(submitError)
+      : null
+    const replay = () => {
+      loadAbortRef.current?.abort()
+      const controller = new AbortController()
+      loadAbortRef.current = controller
+      finishedRef.current = false
+      discardPendingScore()
+      reset()
+      void loadQuiz(id, controller.signal)
+    }
+
     return (
-      <FinishedScreen
-        subject={subject}
-        totalPoints={totalPoints}
-        leaderboard={leaderboard}
-        playerName={playerName}
-        answers={answers}
-        onReplay={() => {
-          finishedRef.current = false
-          void loadQuiz(id)
-        }}
-      />
+      <div className="flex min-h-dvh flex-col bg-field-cream">
+        {submitErrorContent && (
+          <div className="w-full px-4 pt-6">
+            <div
+              role="alert"
+              data-testid="solo-score-submit-error"
+              className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-2xl border border-state-wrong bg-status-offline-bg px-4 py-3 text-status-offline-text shadow-sm sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="text-left">
+                <p className="font-bold">{t(submitErrorContent.titleKey)}</p>
+                <p className="text-sm">{t(submitErrorContent.messageKey)}</p>
+              </div>
+              {submitErrorContent.canRetry && (
+                <Button
+                  data-testid="solo-score-retry"
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  disabled={isSubmittingScore}
+                  onClick={() => {
+                    void finishGame(id)
+                  }}
+                >
+                  {t("errors:game.submitRetry")}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+        <FinishedScreen
+          subject={subject}
+          totalPoints={totalPoints}
+          leaderboard={leaderboard}
+          playerName={playerName}
+          answers={answers}
+          replayDisabled={isSubmittingScore}
+          onReplay={() => {
+            if (isSubmittingScore) return
+            // Network, 408, 429 and 5xx can still be sent. Ask before dropping them.
+            if (submitErrorContent?.canRetry) {
+              setDiscardTarget({ quizzId: id, submissionId })
+              setConfirmDiscard(true)
+              return
+            }
+            replay()
+          }}
+        />
+        <AlertDialog
+          open={confirmDiscard}
+          onOpenChange={setConfirmDiscard}
+          title={t("errors:game.submitDiscardConfirmTitle")}
+          description={t("errors:game.submitDiscardConfirmMessage")}
+          confirmLabel={t("errors:game.submitDiscard")}
+          onConfirm={() => {
+            if (!soloDiscardTargetMatches(discardTarget, { quizzId: id, submissionId })) {
+              setConfirmDiscard(false)
+              return
+            }
+            replay()
+          }}
+          onCloseAutoFocus={returnFocusToSoloReplay}
+          gameTheme
+        />
+      </div>
     )
   }
 
@@ -198,7 +356,7 @@ const SoloPlayPage = () => {
 
         {(phase === "answering" || phase === "result") && (
           <SoloAnswers
-            key={currentIndex}
+            key={`${id}-${currentIndex}`}
             quizzId={id}
             question={currentQuestion}
           />

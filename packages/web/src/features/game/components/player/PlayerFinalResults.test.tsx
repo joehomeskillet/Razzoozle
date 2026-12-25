@@ -29,7 +29,10 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
   }),
 }))
 
-const renderPlayer = async (projection: FinalResultsProjection) => {
+const renderPlayer = async (
+  projection: FinalResultsProjection,
+  endScreen?: "full" | "top3" | "private",
+) => {
   const i18n = createInstance()
   await i18n.init({
     lng: "de",
@@ -39,7 +42,7 @@ const renderPlayer = async (projection: FinalResultsProjection) => {
   })
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <PlayerFinalResults projection={projection} />
+      <PlayerFinalResults projection={projection} endScreen={endScreen} />
     </I18nextProvider>,
   )
 }
@@ -61,7 +64,7 @@ describe("PlayerFinalResults", () => {
     expect(html).toContain("Deine Platzierung")
   })
 
-  it("zeigt Top 5, aber nicht Rang 6", async () => {
+  it("zeigt alle sechs Plätze im vollständigen Endbild", async () => {
     const html = await renderPlayer({
       playerRank: 3,
       displayResults: [
@@ -74,13 +77,12 @@ describe("PlayerFinalResults", () => {
       ],
     })
     expect(html).toContain("Endergebnisse")
-    for (const name of ["Alice", "Bob", "Charlie", "David", "Eve"]) {
+    for (const name of ["Alice", "Bob", "Charlie", "David", "Eve", "Frank"]) {
       expect(html).toContain(name)
     }
-    expect(html).not.toContain("Frank")
   })
 
-  it("hebt die eigene Zeile mit Token-Klasse hervor", async () => {
+  it("hebt nur die eigene Zeile hervor, lesbar auch bei hellem Primär-Theme", async () => {
     const html = await renderPlayer({
       playerRank: 2,
       displayResults: [
@@ -88,7 +90,35 @@ describe("PlayerFinalResults", () => {
         { username: "Bob", points: 450, rank: 2 },
       ],
     })
-    expect(html).toContain("bg-brand-primary")
+    const own = html.split('aria-current="true"')
+    expect(own).toHaveLength(2)
+    expect(own[0]).toContain("Alice")
+    expect(own[1]).toContain("Bob")
+    // White text needs the default violet; the primary color is themeable.
+    expect(html).not.toContain("text-white")
+    expect(html).not.toContain("bg-primary")
+  })
+
+  it("begrenzt die Liste nach endScreen und verbirgt sie bei private", async () => {
+    const projection: FinalResultsProjection = {
+      playerRank: 4,
+      displayResults: ["Alice", "Bob", "Charlie", "David"].map(
+        (username, index) => ({
+          username,
+          points: 500 - index,
+          rank: index + 1,
+        }),
+      ),
+    }
+
+    const top3 = await renderPlayer(projection, "top3")
+    expect(top3).toContain("Charlie")
+    expect(top3).not.toContain("David")
+
+    const own = await renderPlayer(projection, "private")
+    expect(own).toContain("Deine Platzierung")
+    expect(own).not.toContain("Alice")
+    expect(own).not.toContain("Endergebnisse")
   })
 
   it("pluralisiert Punkte über echte i18n", async () => {
@@ -107,8 +137,7 @@ describe("PlayerFinalResults", () => {
       playerRank: 1,
       displayResults: [{ username: "Alice", points: 500, rank: 1 }],
     })
-    expect(html).toContain("bg-brand-primary")
-    expect(html).toContain("text-ink")
+    expect(html).toContain("text-field-ink")
     expect(html).not.toMatch(/#[0-9a-fA-F]{6}\b/)
   })
 

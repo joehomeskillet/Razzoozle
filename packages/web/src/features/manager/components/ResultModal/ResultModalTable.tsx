@@ -1,13 +1,34 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
-import {
-  answerColor,
-  answerLabel,
-} from "@razzoozle/web/features/game/utils/answers"
+import { answerLabel } from "@razzoozle/web/features/game/utils/answers"
 import { useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
 import Button from "@razzoozle/web/components/Button"
 import clsx from "clsx"
 import { Check, Eye, EyeOff, X } from "lucide-react"
+import { useRef, type UIEvent } from "react"
 import { useTranslation } from "react-i18next"
+
+const answerBadge =
+  "inline-flex max-w-full items-center gap-1.5 rounded-lg bg-[var(--surface-3)] px-2 py-1 text-xs text-[var(--ink)]"
+
+// Head and body are separate boxes, so both use the same fixed column tracks.
+// Name and points stay pinned and leave room for the middle columns at 375 px.
+const tableClass =
+  "w-full min-w-128 table-fixed border-separate border-spacing-0 text-sm sm:min-w-164"
+
+const columns = (
+  <colgroup>
+    <col className="w-28 sm:w-40" />
+    <col className="w-36 sm:w-52" />
+    <col className="w-32 sm:w-36" />
+    <col className="w-32 sm:w-36" />
+  </colgroup>
+)
+
+const headCell = "px-3 py-2.5 wrap-anywhere sm:px-4"
+const bodyCell = "border-b border-[var(--line)] px-3 py-2.5 sm:px-4"
+const pinnedHeadCell = "sticky bg-[var(--surface-2)]"
+const pinnedBodyCell =
+  "sticky bg-[var(--surface)] group-hover:bg-[var(--surface-2)]"
 
 const ResultModalTable = () => {
   const {
@@ -19,6 +40,24 @@ const ResultModalTable = () => {
     toggleShowNames,
   } = useResultModal()
   const { t } = useTranslation()
+  const headRef = useRef<HTMLDivElement>(null)
+
+  const followBody = (event: UIEvent<HTMLDivElement>) => {
+    if (headRef.current) {
+      headRef.current.scrollLeft = event.currentTarget.scrollLeft
+    }
+  }
+
+  // Copy plus original index: descending totals, ties keep engine order.
+  // Sort mutates only this copy, never playerAnswers or players.
+  const rankedAnswers = questionResult.playerAnswers
+    .map((pa, index) => ({ pa, index }))
+    .sort((a, b) => {
+      const byPoints =
+        getPlayerPoints(b.pa.playerName) - getPlayerPoints(a.pa.playerName)
+
+      return byPoints !== 0 ? byPoints : a.index - b.index
+    })
 
   return (
     <>
@@ -33,7 +72,7 @@ const ResultModalTable = () => {
           onClick={toggleShowNames}
           variant="secondary"
           size="md"
-          className="text-[var(--ink-medium)] font-medium"
+          className="font-medium text-[var(--ink-medium)]"
         >
           {showNames ? (
             <Eye className="size-4 text-[var(--ink-subtle)]" aria-hidden />
@@ -60,106 +99,169 @@ const ResultModalTable = () => {
         </Button>
       </div>
 
-      <table className="w-full text-sm">
-      <thead className="sticky top-0 shadow-[var(--shadow-flat)]">
-        <tr className="border-b border-[var(--line)] bg-[var(--surface-2)] text-left text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase">
-          <th className="px-5 py-2.5">{t("manager:result.table.player")}</th>
-          <th className="px-4 py-2.5">{t("manager:result.table.answered")}</th>
-          <th className="px-4 py-2.5">
-            {t("manager:result.table.correctIncorrect")}
-          </th>
-          <th className="px-4 py-2.5 text-right">
-            {t("manager:result.table.points")}
-          </th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-[var(--line)]">
-        {questionResult.playerAnswers.map((pa) => {
-          const isSlider = questionResult.type === "slider"
-          const isUnscored = isUnscoredQuestionType(questionResult.type)
-          const isCorrect = isAnswerCorrect(pa)
-          const label =
-            !isSlider && pa.answerId !== null ? answerLabel(pa.answerId) : null
+      {/* A horizontal scroller would capture the sticky head, so the head sits
+          outside it and follows its position. The roles join both boxes into
+          one table for assistive technology. */}
+      <div
+        role="table"
+        aria-label={t("manager:result.table.label")}
+        // The pinned cells would cover the scroller's own focus outline.
+        className="relative after:pointer-events-none after:absolute after:inset-0 after:z-30 after:-outline-offset-2 after:outline-[var(--color-primary)] has-focus-visible:after:outline-2"
+      >
+        <div
+          ref={headRef}
+          role="rowgroup"
+          className="sticky top-0 z-20 overflow-hidden bg-[var(--surface-2)] shadow-[var(--shadow-flat)]"
+        >
+          <table role="presentation" className={tableClass}>
+            {columns}
+            <thead>
+              <tr
+                role="row"
+                className="text-left text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase"
+              >
+                <th
+                  role="columnheader"
+                  className={clsx(headCell, pinnedHeadCell, "left-0")}
+                >
+                  {t("manager:result.table.player")}
+                </th>
+                <th role="columnheader" className={headCell}>
+                  {t("manager:result.table.answered")}
+                </th>
+                <th role="columnheader" className={headCell}>
+                  {t("manager:result.table.correctIncorrect")}
+                </th>
+                <th
+                  role="columnheader"
+                  className={clsx(
+                    headCell,
+                    pinnedHeadCell,
+                    "right-0 text-right",
+                  )}
+                >
+                  {t("manager:result.table.totalPoints")}
+                </th>
+              </tr>
+            </thead>
+          </table>
+        </div>
+        <div
+          role="rowgroup"
+          tabIndex={0}
+          aria-label={t("manager:result.table.label")}
+          onScroll={followBody}
+          className="console-scroll overflow-x-auto overscroll-x-contain outline-none"
+        >
+          <table role="presentation" className={tableClass}>
+            {columns}
+            <tbody>
+              {rankedAnswers.map(({ pa }) => {
+                const isSlider = questionResult.type === "slider"
+                const isUnscored = isUnscoredQuestionType(questionResult.type)
+                const isCorrect = isAnswerCorrect(pa)
+                const label =
+                  !isSlider && pa.answerId !== null
+                    ? answerLabel(pa.answerId)
+                    : null
 
-          return (
-            <tr key={pa.playerName} className="hover:bg-[var(--surface-2)]">
-              <td className="px-5 py-2.5 font-medium">
-                {displayName(pa.playerName)}
-              </td>
-              <td className="px-4 py-2.5">
-                {pa.answerText != null ? (
-                  // Type-answer: render the submitted free-text
-                  <span className="inline-block max-w-32 truncate rounded-lg bg-[var(--surface-3)] px-2 py-1 text-xs font-medium text-[var(--ink-muted)]">
-                    {pa.answerText}
-                  </span>
-                ) : pa.answerIds != null ? (
-                  // Multiple-select: one colored badge per selected option
-                  <div className="flex flex-wrap gap-1">
-                    {pa.answerIds.length > 0 ? (
-                      pa.answerIds.map((id) => (
-                        <span
-                          key={id}
-                          className={clsx(
-                            "inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-[var(--ink)]",
-                            answerColor(id),
+                return (
+                  <tr
+                    key={pa.playerName}
+                    role="row"
+                    className="group hover:bg-[var(--surface-2)]"
+                  >
+                    <td
+                      role="cell"
+                      className={clsx(
+                        bodyCell,
+                        pinnedBodyCell,
+                        "left-0 font-medium wrap-anywhere text-[var(--ink)]",
+                      )}
+                    >
+                      {displayName(pa.playerName)}
+                    </td>
+                    <td role="cell" className={bodyCell}>
+                      {pa.answerText != null ? (
+                        // Type-answer: render the submitted free-text
+                        <span className="inline-block max-w-full truncate rounded-lg bg-[var(--surface-3)] px-2 py-1 align-middle text-xs font-medium text-[var(--ink-muted)]">
+                          {pa.answerText}
+                        </span>
+                      ) : pa.answerIds != null ? (
+                        // Multiple-select: one badge per selected option
+                        <div className="flex flex-wrap gap-1">
+                          {pa.answerIds.length > 0 ? (
+                            pa.answerIds.map((id) => (
+                              <span key={id} className={answerBadge}>
+                                <span className="font-bold">
+                                  {answerLabel(id)}
+                                </span>
+                                <span className="min-w-0 truncate">
+                                  {questionResult.answers?.[id] ?? id}
+                                </span>
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-xs text-[var(--ink-subtle)]">
+                              —
+                            </span>
                           )}
-                        >
-                          <span className="font-bold">{answerLabel(id)}</span>
-                          <span className="max-w-30 truncate">
-                            {questionResult.answers?.[id] ?? id}
+                        </div>
+                      ) : pa.answerId === null ? (
+                        <span className="text-xs text-[var(--ink-subtle)]">
+                          —
+                        </span>
+                      ) : isSlider ? (
+                        <span className="inline-block max-w-full rounded-lg bg-[var(--surface-3)] px-2 py-1 text-xs font-semibold wrap-anywhere text-[var(--ink-muted)] tabular-nums">
+                          {pa.answerId}
+                          {questionResult.unit ? ` ${questionResult.unit}` : ""}
+                        </span>
+                      ) : label ? (
+                        <span className={answerBadge}>
+                          <span className="font-bold">{label}</span>
+                          <span className="min-w-0 truncate">
+                            {questionResult.answers?.[pa.answerId] ??
+                              pa.answerId}
                           </span>
                         </span>
-                      ))
-                    ) : (
-                      <span className="text-xs text-[var(--ink-faint)]">—</span>
-                    )}
-                  </div>
-                ) : pa.answerId === null ? (
-                  <span className="text-xs text-[var(--ink-faint)]">—</span>
-                ) : isSlider ? (
-                  <span className="inline-flex items-center rounded-lg bg-[var(--surface-3)] px-2 py-1 text-xs font-semibold text-[var(--ink-muted)] tabular-nums">
-                    {pa.answerId}
-                    {questionResult.unit ? ` ${questionResult.unit}` : ""}
-                  </span>
-                ) : label ? (
-                  <span
-                    className={clsx(
-                      "inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-[var(--ink)]",
-                      answerColor(pa.answerId),
-                    )}
-                  >
-                    <span className="font-bold">{label}</span>
-                    <span className="max-w-30 truncate">
-                      {questionResult.answers?.[pa.answerId] ?? pa.answerId}
-                    </span>
-                  </span>
-                ) : (
-                  <span className="text-xs text-[var(--ink-faint)]">—</span>
-                )}
-              </td>
-              <td className="px-4 py-2.5">
-                {isUnscored ? (
-                  <span className="text-[var(--ink-faint)]">—</span>
-                ) : isCorrect ? (
-                  <span className="flex items-center gap-1 text-[var(--state-correct)]">
-                    <Check className="size-3.5" />{" "}
-                    {t("manager:result.table.correct")}
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-1 text-[var(--state-wrong)]">
-                    <X className="size-3.5" />{" "}
-                    {t("manager:result.table.incorrect")}
-                  </span>
-                )}
-              </td>
-              <td className="px-4 py-2.5 text-right font-semibold text-[var(--ink-muted)] tabular-nums">
-                {getPlayerPoints(pa.playerName)}
-              </td>
-            </tr>
-          )
-        })}
-      </tbody>
-      </table>
+                      ) : (
+                        <span className="text-xs text-[var(--ink-subtle)]">
+                          —
+                        </span>
+                      )}
+                    </td>
+                    <td role="cell" className={bodyCell}>
+                      {isUnscored ? (
+                        <span className="text-[var(--ink-subtle)]">—</span>
+                      ) : isCorrect ? (
+                        <span className="bg-status-online-bg text-status-online-text inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs">
+                          <Check className="size-3.5" />{" "}
+                          {t("manager:result.table.correct")}
+                        </span>
+                      ) : (
+                        <span className="bg-status-offline-bg text-status-offline-text inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs">
+                          <X className="size-3.5" />{" "}
+                          {t("manager:result.table.incorrect")}
+                        </span>
+                      )}
+                    </td>
+                    <td
+                      role="cell"
+                      className={clsx(
+                        bodyCell,
+                        pinnedBodyCell,
+                        "right-0 text-right font-semibold text-[var(--ink-muted)] tabular-nums",
+                      )}
+                    >
+                      {getPlayerPoints(pa.playerName)}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </>
   )
 }

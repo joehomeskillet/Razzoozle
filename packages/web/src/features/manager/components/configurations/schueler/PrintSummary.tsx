@@ -1,26 +1,17 @@
-interface SchuelerStudent {
-  id: number
-  displayName: string
-  classes: Array<{ id: number; name: string }>
-}
-
-interface PinView {
-  studentId: number
-  pin: string
-  labels: string[]
-  symbols?: string[]
-}
+import { useTranslation } from "react-i18next"
+import type { PinView, SchuelerStudent } from "./useSchuelerManager"
 
 interface PrintSummaryProps {
-  students: SchuelerStudent[]
-  pins: Map<number, PinView>
+  students: Pick<SchuelerStudent, "id" | "displayName" | "active">[]
+  pins: ReadonlyMap<number, Pick<PinView, "pin" | "symbols">>
   className: string
 }
 
 const PrintSummary = ({ students, pins, className }: PrintSummaryProps) => {
+  const { t } = useTranslation()
   return (
     <div
-      className="print-summary print-only"
+      className="print-summary print-only text-(--ink)"
       style={{
         display: "none",
         width: "210mm",
@@ -33,9 +24,9 @@ const PrintSummary = ({ students, pins, className }: PrintSummaryProps) => {
       {/* Header */}
       <div style={{ marginBottom: "24px" }}>
         <h1 style={{ fontSize: "24px", fontWeight: 700, margin: 0 }}>
-          Schüler-Zugangscodes
+          {t("manager:schueler.printSummaryTitle")}
         </h1>
-        <p style={{ fontSize: "14px", color: "#666", margin: "4px 0 0 0" }}>
+        <p className="text-(--ink-medium)" style={{ fontSize: "14px", margin: "4px 0 0 0" }}>
           {className}
         </p>
       </div>
@@ -49,7 +40,7 @@ const PrintSummary = ({ students, pins, className }: PrintSummaryProps) => {
         }}
       >
         <thead>
-          <tr style={{ borderBottom: "2px solid #333" }}>
+          <tr className="border-b-2 border-(--ink)">
             <th
               style={{
                 textAlign: "left",
@@ -57,7 +48,7 @@ const PrintSummary = ({ students, pins, className }: PrintSummaryProps) => {
                 fontWeight: 600,
               }}
             >
-              Name
+              {t("manager:schueler.printName")}
             </th>
             <th
               style={{
@@ -66,7 +57,7 @@ const PrintSummary = ({ students, pins, className }: PrintSummaryProps) => {
                 fontWeight: 600,
               }}
             >
-              Zugangscode
+              {t("manager:schueler.pinTitle")}
             </th>
             <th
               style={{
@@ -75,22 +66,19 @@ const PrintSummary = ({ students, pins, className }: PrintSummaryProps) => {
                 fontWeight: 600,
               }}
             >
-              Status
+              {t("manager:schueler.printStatus")}
             </th>
           </tr>
         </thead>
         <tbody>
           {students.map((student) => {
             const pinView = pins.get(student.id)
-            const displayPin = pinView?.symbols?.join("") ?? pinView?.pin ?? "—"
+            const displayPin = pinView?.symbols?.join("") || pinView?.pin || "—"
 
             return (
               <tr
                 key={student.id}
-                style={{
-                  borderBottom: "1px solid #ddd",
-                  backgroundColor: student.id % 2 === 0 ? "#f9f9f9" : "#fff",
-                }}
+                className="border-b border-(--line) even:bg-(--surface-2)"
               >
                 <td style={{ padding: "8px" }}>{student.displayName}</td>
                 <td
@@ -103,7 +91,9 @@ const PrintSummary = ({ students, pins, className }: PrintSummaryProps) => {
                 >
                   {displayPin}
                 </td>
-                <td style={{ textAlign: "center", padding: "8px" }}>Aktiv</td>
+                <td style={{ textAlign: "center", padding: "8px" }}>
+                  {student.active === false ? t("manager:schueler.statusInactive") : t("manager:schueler.statusActive")}
+                </td>
               </tr>
             )
           })}
@@ -111,9 +101,9 @@ const PrintSummary = ({ students, pins, className }: PrintSummaryProps) => {
       </table>
 
       {/* Footer Note */}
-      <div style={{ marginTop: "24px", fontSize: "10px", color: "#999" }}>
+      <div className="text-(--ink-medium)" style={{ marginTop: "24px", fontSize: "10px" }}>
         <p style={{ margin: 0 }}>
-          Vertraulich: Bitte die Zugangscodes nicht weitergeben.
+          {t("manager:schueler.printConfidentialNote")}
         </p>
       </div>
     </div>

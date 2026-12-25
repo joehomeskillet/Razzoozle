@@ -15,7 +15,10 @@
       "questionDisplayHint": "Time before answers appear ({{min}}–{{max}} sec).",
       "timings": "Timings",
       "rangeMin": "At least {{min}} seconds.",
-      "rangeMax": "At most {{max}} seconds."
+      "rangeMax": "At most {{max}} seconds.",
+      "wholeSeconds": "Enter a whole number of seconds.",
+      "questionType": "Question type",
+      "options": "Options"
     },
     "deleteQuestion": "Delete question",
     "deleteQuestionConfirm": "Are you sure you want to delete this question?",
@@ -38,10 +41,14 @@
       "rawLabel": "Your input",
       "editPromptPlaceholder": "Describe the change to the image",
       "editButton": "Edit image with text",
-      "editing": "Editing"
+      "editing": "Editing",
+      "chooseTypeHint": "Choose image, video or audio to attach the media.",
+      "targetGone": "The question for this image no longer exists. The image was not applied.",
+      "targetChanged": "The new image was not added because you have chosen a different one in the meantime."
     },
     "mediaUrlPlaceholder": "Enter URL...",
-    "placeholder": "Start typing your question..."
+    "placeholder": "Start typing your question...",
+    "duplicateQuestion": "Duplicate question"
   },
   "quizzSaved": "Quiz saved successfully",
   "quizzUpdated": "Quiz updated successfully",
@@ -114,7 +121,31 @@
       "normalized": "Normalized (recommended)",
       "fuzzy": "Fuzzy (typos ok)"
     },
-    "minAnswersRequired": "At least one answer required"
+    "minAnswersRequired": "At least one answer required",
+    "acceptedAnswerItemLabel": "Accepted answer {{index}}",
+    "emptyAcceptedAnswer": "Answer cannot be empty"
+  },
+  "wordCloud": {
+    "termsCountSuffix": " terms",
+    "addTermPlaceholder": "Add starter term...",
+    "termInputLabel": "Starter term {{label}}",
+    "addTermCountLabel": "Add starter term",
+    "removeTermCountLabel": "Remove starter term"
+  },
+  "brainstorm": {
+    "ideasCountSuffix": " ideas",
+    "addIdeaPlaceholder": "Add idea...",
+    "ideaInputLabel": "Idea {{label}}",
+    "addIdeaCountLabel": "Add idea",
+    "removeIdeaCountLabel": "Remove idea"
+  },
+  "microLesson": {
+    "linesCount_one": "{{count}} line",
+    "linesCount_other": "{{count}} lines",
+    "addLinePlaceholder": "Add lesson text...",
+    "lineInputLabel": "Lesson text {{label}}",
+    "addLineCountLabel": "Add line",
+    "removeLineCountLabel": "Remove line"
   },
   "addAnswerCountLabel": "Add answer",
   "removeAnswerCountLabel": "Remove answer",
@@ -148,7 +179,11 @@
     "translationPlaceholder": "Translation",
     "removeRow": "Remove row",
     "addRow": "Add row",
-    "createQuestions": "Create Questions"
+    "createQuestions": "Create Questions",
+    "incompleteRow": "Fill in the missing word or translation in row {{row}}.",
+    "replaceConfirmTitle": "Discard question text?",
+    "replaceConfirmDescription": "Creating individual questions will replace this slide. Your typed question text will be lost.",
+    "replaceConfirmButton": "Create anyway"
   },
   "wortarten": {
     "sentence": "Sentence",
@@ -170,20 +205,49 @@
     "tapHint": "Tap each word to select its part of speech",
     "disableTokenLabel": "Disable word",
     "enableTokenLabel": "Enable word",
-    "allTokensDisabledError": "At least one word must be active"
+    "allTokensDisabledError": "At least one word must be active",
+    "tokensOutdated": "The word list no longer matches the sentence.",
+    "rebuildTokens": "Rebuild word list"
   },
   "editor": {
-    "testPlay": "Test play"
+    "testPlay": "Test play",
+    "offline": "Connection lost. Your edits are still here.",
+    "saveInterrupted": "Saving was interrupted. Check the saved version after reconnecting.",
+    "saveTimeout": "The server has yet to confirm the save. Reload the editor to enable saving again. Your changes will be kept as a local draft.",
+    "saveTimeoutCreate": "Before saving again, check the quiz list to see whether the quiz was created.",
+    "saveRetryPending": "The server has yet to confirm the save. You can retry it here.",
+    "retrySave": "Retry save",
+    "saveUnauthorized": "Saving is unavailable. Sign in again.",
+    "draftPersistFailed": "The draft could not be stored locally. The editor will stay open.",
+    "loadError": "The quiz could not be loaded.",
+    "saveFailed": "The quiz could not be saved.",
+    "invalidField": "Check the value in this field.",
+    "draftFound": "Local draft from {{date}}",
+    "restoreDraft": "Restore",
+    "conflictTitle": "This quiz was changed elsewhere",
+    "conflictDescription": "Reload the latest version or overwrite it with your changes.",
+    "reload": "Reload",
+    "overwrite": "Overwrite anyway",
+    "testDirty": "Test play opens the saved version. Save first to test your changes.",
+    "templateDirty": "The template uses the saved version. Save first to include your changes.",
+    "useSaved": "Use saved version",
+    "saveReconciling": "Connection lost. The saved version will be checked after reconnecting.",
+    "sessionExpired": "Your session has expired. Your draft stays saved on this device. Sign in again.",
+    "deletedTitle": "This quiz was deleted",
+    "deletedDescription": "You can save your version as a new quiz.",
+    "saveAsNew": "Save as new quiz",
+    "openDraftAsNew": "Open draft as new quiz",
+    "startBlank": "Start blank"
   },
   "sequencing": {
-    "itemsLabel": "Items to order",
+    "itemsLabel": "Items in the correct order",
     "newItemPlaceholder": "Type new item...",
     "itemPlaceholder": "Item text",
     "addItem": "Add item",
     "moveUp": "Move up",
     "moveDown": "Move down",
     "removeItem": "Remove item",
-    "preview": "Players will order these items",
+    "preview": "Players see these items shuffled",
     "minItemsRequired": "At least 2 items required"
   },
   "fillBlank": {
@@ -208,7 +272,23 @@
     "prompt": "Click the correct spot on the image",
     "addZone": "Add zone",
     "removeZone": "Remove zone",
-    "minZonesRequired": "At least one zone required"
+    "minZonesRequired": "At least one zone required",
+    "editorHint": "Draw a zone on the image. Move and resize it with the pointer, touch, or arrow keys.",
+    "zoneLabel": "Zone {{index}}, x {{x}}, y {{y}}, width {{w}}, height {{h}}",
+    "moved": "Zone {{index}} moved, x {{x}}, y {{y}}",
+    "resized": "Zone {{index}} resized, width {{w}}, height {{h}}",
+    "zoneCount": "{{count}} zones",
+    "useImageSpace": "Switch to image coordinates",
+    "keyboardHint": "Arrow keys keep a draft. Enter applies it, Escape discards it.",
+    "dropZonesTitle": "Delete target zones?",
+    "dropZonesDescription": "These zones lie beside the picture and will be deleted:",
+    "dropZonesConfirm": "Switch and delete",
+    "outOfRange": "{{field}} was not applied. Allowed: {{min}} to {{max}}.",
+    "left": "Left",
+    "top": "Top",
+    "width": "Width",
+    "height": "Height",
+    "percent": "{{value}}%"
   },
   "typeCategory": {
     "basic": "Choice",
@@ -243,8 +323,35 @@
       "sentence": "Sentence",
       "tokens": "Words",
       "posSet": "Parts of Speech",
+      "disabledTokens": "Disabled Words",
       "tolerance": "Tolerance",
       "decimals": "Decimal Places"
     }
+  },
+  "selectSlideLabel": "Select slide {{index}}",
+  "reorderSlide": {
+    "instructions": "Press Space to pick up the slide. Use the arrow keys to move it. Press Space to drop it or Escape to cancel.",
+    "pickedUp": "Picked up slide {{index}}.",
+    "moved": "Moved slide to position {{index}}.",
+    "dropped": "Dropped slide at position {{index}}.",
+    "cancelled": "Move cancelled. The slide remains at position {{index}}.",
+    "outside": "The slide is outside the slide rail."
+  },
+  "boolean": {
+    "true": "True",
+    "false": "False"
+  },
+  "mathematik": {
+    "correct": "Correct answer",
+    "tolerance": "Tolerance",
+    "decimals": "Decimal places",
+    "correctRequired": "A correct answer is required.",
+    "toleranceRequired": "A tolerance is required.",
+    "toleranceNonNegative": "Tolerance must be 0 or greater.",
+    "decimalsRange": "Decimal places from 0 to 6."
+  },
+  "preview": {
+    "zoneCount_one": "{{count}} zone",
+    "zoneCount_other": "{{count}} zones"
   }
 }

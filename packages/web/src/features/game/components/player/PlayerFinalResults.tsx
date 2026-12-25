@@ -1,4 +1,5 @@
-import type { FinalResultsProjection } from "@razzoozle/protocol/bindings"
+import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
+import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import clsx from "clsx"
 import { Trophy, Award } from "lucide-react"
@@ -6,10 +7,15 @@ import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
-  projection: FinalResultsProjection
+  projection: NonNullable<ExperienceTransition["resultsProjection"]>
+  /** "private" keeps the public ranking off the player's screen, "top3" caps it. */
+  endScreen?: CommonStatusDataMap["FINISHED"]["endScreen"]
 }
 
-export default function PlayerFinalResults({ projection }: Props) {
+export default function PlayerFinalResults({
+  projection,
+  endScreen = "full",
+}: Props) {
   const { t } = useTranslation("game")
   const reveal = useReveal()
 
@@ -17,10 +23,14 @@ export default function PlayerFinalResults({ projection }: Props) {
     return null
   }
 
+  const standings = endScreen === "full"
+    ? projection.displayResults
+    : projection.displayResults.slice(0, endScreen === "top3" ? 3 : 0)
+
   return (
     <motion.section
       data-testid="finale-container"
-      className="mt-6 w-full max-w-sm"
+      className="mx-auto mt-6 w-full max-w-md shrink-0 px-4"
       variants={reveal.container()}
       initial="hidden"
       animate="visible"
@@ -28,7 +38,7 @@ export default function PlayerFinalResults({ projection }: Props) {
       {/* Personal rank display */}
       {projection.playerRank && (
         <motion.div
-          className="mb-6 rounded-xl bg-brand-primary px-4 py-4 text-white"
+          className="border-primary text-field-ink mb-6 rounded-xl border-2 bg-[var(--surface)] px-4 py-4"
           variants={reveal.item()}
           transition={reveal.spring}
         >
@@ -45,76 +55,54 @@ export default function PlayerFinalResults({ projection }: Props) {
       )}
 
       {/* Results list */}
-      <motion.div
-        className="flex flex-col gap-2"
-        variants={reveal.container()}
-        initial="hidden"
-        animate="visible"
-      >
-        <motion.h3
-          className="mb-2 text-lg font-bold text-ink"
-          variants={reveal.item()}
-          transition={reveal.spring}
+      {standings.length > 0 && (
+        <motion.div
+          className="flex flex-col gap-2"
+          variants={reveal.container()}
+          initial="hidden"
+          animate="visible"
         >
-          {t("finalResults.standings")}
-        </motion.h3>
-
-        {projection.displayResults.slice(0, 5).map((player) => (
-          <motion.div
-            key={`${player.rank}-${player.username}`}
-            className={clsx(
-              "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2",
-              projection.playerRank === player.rank
-                ? "bg-brand-primary text-white"
-                : "bg-surface-2 text-ink",
-            )}
+          <motion.h3
+            className="text-field-ink mb-2 text-lg font-bold"
             variants={reveal.item()}
             transition={reveal.spring}
           >
-            {player.rank === 1 ? (
-              <Trophy className="size-5 text-brand-accent shrink-0" />
-            ) : player.rank === 2 ? (
-              <Award className="size-5 text-ink-subtle shrink-0" />
-            ) : (
-              <Award className="size-5 text-ink-subtle shrink-0" />
-            )}
+            {t("finalResults.standings")}
+          </motion.h3>
 
-            <div className="flex-1 min-w-0">
-              <p
-                className={clsx(
-                  "truncate font-medium",
-                  projection.playerRank === player.rank
-                    ? "text-white"
-                    : "text-ink",
-                )}
-              >
-                {player.username}
-              </p>
-              <p
-                className={clsx(
-                  "text-xs",
-                  projection.playerRank === player.rank
-                    ? "opacity-90"
-                    : "text-ink-subtle",
-                )}
-              >
-                {t("finalResults.points", { count: player.points })}
-              </p>
-            </div>
-
-            <p
+          {standings.map((player) => (
+            <motion.div
+              key={`${player.rank}-${player.username}`}
+              aria-current={projection.playerRank === player.rank || undefined}
+              // The primary fill is themeable and may be light, so the own row
+              // stands out by an ink border instead of white text on a fill.
               className={clsx(
-                "text-sm font-bold shrink-0",
+                "text-field-ink flex min-h-11 items-center gap-3 rounded-lg bg-[var(--surface)] px-3 py-2",
                 projection.playerRank === player.rank
-                  ? "text-white"
-                  : "text-ink",
+                  ? "border-field-ink border-2"
+                  : "border border-[var(--border-hairline)]",
               )}
+              variants={reveal.item()}
+              transition={reveal.spring}
             >
-              #{player.rank}
-            </p>
-          </motion.div>
-        ))}
-      </motion.div>
+              {player.rank === 1 ? (
+                <Trophy className="text-tier-gold size-5 shrink-0" />
+              ) : (
+                <Award className="size-5 shrink-0 opacity-70" />
+              )}
+
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{player.username}</p>
+                <p className="text-xs opacity-70">
+                  {t("finalResults.points", { count: player.points })}
+                </p>
+              </div>
+
+              <p className="shrink-0 text-sm font-bold">#{player.rank}</p>
+            </motion.div>
+          ))}
+        </motion.div>
+      )}
     </motion.section>
   )
 }

@@ -12,7 +12,10 @@ import {
 import Select from "@razzoozle/web/components/Select"
 import { ActionFooterCompact, LabelRow } from "@razzoozle/web/components/ui"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import {
+  useEvent,
+  useSocket,
+} from "@razzoozle/web/features/game/contexts/socket-context"
 import {
   EmptyState,
   SearchField,
@@ -203,8 +206,131 @@ export const getPlayActionDisabledReasons = (
   }
 }
 
+const END_SCREEN_DESCRIPTION_ID = "endscreen-select-label-desc"
+const EXPERIENCE_MODE_DESCRIPTION_ID = "play-experience-mode-label-desc"
+const CLASS_LIST_DESCRIPTION_ID = "play-klassen-mode-label-desc"
+
+export interface EndScreenModeFieldProps {
+  modes: readonly string[]
+  value: string
+  disabled: boolean
+  onChange: (next: string) => void
+}
+
+/** End-screen choice plus the description of the selected option (P17). */
+export const EndScreenModeField = ({
+  modes,
+  value,
+  disabled,
+  onChange,
+}: EndScreenModeFieldProps) => {
+  const { t } = useTranslation()
+
+  if (modes.length <= 1) {
+    return null
+  }
+
+  return (
+    <LabelRow
+      id="endscreen-select-label"
+      label={t("manager:gameMode.endScreenSelectTitle")}
+      htmlFor={modes.length > 3 ? "endscreen-select" : undefined}
+      description={t(`manager:gameMode.endScreenModeDescription.${value}`)}
+    >
+      {modes.length <= 3 ? (
+        <RadioGroup
+          id="endscreen-select"
+          data-testid="endscreen-select"
+          name="play-endscreen-mode"
+          value={value}
+          onChange={onChange}
+          options={modes.map((mode) => ({
+            value: mode,
+            label: t(`manager:gameMode.endScreenMode.${mode}`),
+            disabled,
+          }))}
+          aria-labelledby="endscreen-select-label-title"
+          aria-describedby={END_SCREEN_DESCRIPTION_ID}
+          className="flex-row flex-wrap items-center gap-4"
+        />
+      ) : (
+        <Select
+          id="endscreen-select"
+          value={value}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value)}
+          aria-describedby={END_SCREEN_DESCRIPTION_ID}
+          className="min-h-11 min-w-[9rem]"
+        >
+          {modes.map((mode) => (
+            <option key={mode} value={mode}>
+              {t(`manager:gameMode.endScreenMode.${mode}`)}
+            </option>
+          ))}
+        </Select>
+      )}
+    </LabelRow>
+  )
+}
+
+export interface ExperienceModeFieldProps {
+  unlockedExperienceModes: ReadonlySet<string>
+  active: boolean
+  value: ExperienceModeKey
+  disabled: boolean
+  onChange: (next: ExperienceModeKey) => void
+}
+
+/** Experience-mode select plus the description of the selected option (P24). */
+export const ExperienceModeField = ({
+  unlockedExperienceModes,
+  active,
+  value,
+  disabled,
+  onChange,
+}: ExperienceModeFieldProps) => {
+  const { t } = useTranslation()
+
+  return (
+    <LabelRow
+      id="play-experience-mode-label"
+      label={t("manager:selectQuizz.experienceMode.label")}
+      htmlFor="play-experience-mode"
+      icon={Sparkles}
+      disabled={!active}
+      description={
+        active
+          ? t(
+              `manager:selectQuizz.experienceMode.options.${value}.description`,
+            )
+          : t("manager:selectQuizz.experienceMode.lockedHint")
+      }
+    >
+      <Select
+        id="play-experience-mode"
+        value={value}
+        disabled={disabled || !active}
+        onChange={(event) => onChange(event.target.value as ExperienceModeKey)}
+        aria-describedby={EXPERIENCE_MODE_DESCRIPTION_ID}
+        data-testid="experience-mode-select"
+        className="min-h-11 min-w-[10rem]"
+      >
+        {EXPERIENCE_MODE_OPTIONS.map((opt) => (
+          <option
+            key={opt.key}
+            value={opt.key}
+            disabled={!unlockedExperienceModes.has(opt.csvToken)}
+          >
+            {t(`manager:selectQuizz.experienceMode.options.${opt.key}.name`)}
+          </option>
+        ))}
+      </Select>
+    </LabelRow>
+  )
+}
+
 const ConfigSelectQuizz = () => {
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { quizz: quizzList } = useConfig()
   const config = useConfig()
   const navigate = useNavigate()
@@ -221,6 +347,8 @@ const ConfigSelectQuizz = () => {
     useState<ExperienceModeKey>("classic")
   const [isOptionsPanelOpen, setIsOptionsPanelOpen] = useState(false)
   const [search, setSearch] = useState("")
+  // True from the create request until the server answers it.
+  const [isOpeningLobby, setIsOpeningLobby] = useState(false)
   const { t } = useTranslation()
   const reducedMotion = useReducedMotion()
   const list = useMemo(() => quizzList.filter((q) => !q.archived), [quizzList])
@@ -418,13 +546,13 @@ const ConfigSelectQuizz = () => {
   // Sicherheitsnetz: handleSubmit reads ONLY the committed scoringMode /
   // teamMode / teamAssignment / klassenMode / classId / endScreen /
   // participantCap / experienceMode state — never `draft` — and only runs
-  // when the manager clicks "Spiel starten" (quizz-start-btn), which emits
+  // when the manager clicks "Zum Warteraum" (quizz-start-btn), which emits
   // EVENTS.GAME.CREATE. The options dialog therefore can never reconfigure a
   // game that has already started: values are read exactly once, at game
   // creation time, from whatever was last committed via "Optionen
   // übernehmen" (or the field defaults if the dialog was never opened).
   const handleSubmit = useCallback(() => {
-    if (!selected) {
+    if (!selected || isOpeningLobby) {
       return
     }
 
@@ -471,8 +599,10 @@ const ConfigSelectQuizz = () => {
 
     const endScreenModes =
       config.endScreenModes?.split(",").map((m) => m.trim()) ?? []
-    if (endScreenModes.length > 1) {
-      selectedModes.endScreen = endScreen as "full" | "top3" | "private"
+    if (endScreenModes[0]) {
+      selectedModes.endScreen = (
+        endScreenModes.includes(endScreen) ? endScreen : endScreenModes[0]
+      ) as SelectedModes["endScreen"]
       hasCustomModes = true
     }
 
@@ -481,6 +611,8 @@ const ConfigSelectQuizz = () => {
       selectedModes.participantCap = participantCap
       hasCustomModes = true
     }
+
+    setIsOpeningLobby(true)
 
     if (hasCustomModes) {
       socket.emit(EVENTS.GAME.CREATE, {
@@ -506,8 +638,22 @@ const ConfigSelectQuizz = () => {
     experienceMode,
     unlockedExperienceModes,
     selectedRequiresTeams,
+    isOpeningLobby,
     t,
   ])
+
+  // The server refuses a create (hourly limit, inactive class) with this event.
+  useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
+    setIsOpeningLobby(false)
+    toast.error(t(message))
+  })
+
+  // The answer to a request sent before the connection dropped never arrives.
+  useEffect(() => {
+    if (!isConnected) {
+      setIsOpeningLobby(false)
+    }
+  }, [isConnected])
 
   const handleCopySoloLink = async () => {
     if (!selected) {
@@ -611,43 +757,15 @@ const ConfigSelectQuizz = () => {
           (crit-1 c) — an option that disappears without explanation reads as
           "not built yet"; a disabled control with a pointer to the switch
           that unlocks it reads as "not turned on yet". */}
-      <LabelRow
-        label={t("manager:selectQuizz.experienceMode.label")}
-        htmlFor="play-experience-mode"
-        icon={Sparkles}
-        disabled={!experienceModesActive}
-        description={
-          experienceModesActive
-            ? undefined
-            : t("manager:selectQuizz.experienceMode.lockedHint")
+      <ExperienceModeField
+        unlockedExperienceModes={unlockedExperienceModes}
+        active={experienceModesActive}
+        value={draft.experienceMode}
+        disabled={footerControlsDisabled}
+        onChange={(next) =>
+          setDraft((prev) => ({ ...prev, experienceMode: next }))
         }
-      >
-        <Select
-          id="play-experience-mode"
-          value={draft.experienceMode}
-          disabled={footerControlsDisabled || !experienceModesActive}
-          onChange={(e) =>
-            setDraft((prev) => ({
-              ...prev,
-              experienceMode: e.target.value as ExperienceModeKey,
-            }))
-          }
-          data-testid="experience-mode-select"
-          className="min-h-11 min-w-[10rem]"
-        >
-          {EXPERIENCE_MODE_OPTIONS.map((opt) => (
-            <option
-              key={opt.key}
-              value={opt.key}
-              disabled={!unlockedExperienceModes.has(opt.csvToken)}
-            >
-              {t(
-                `manager:selectQuizz.experienceMode.options.${opt.key}.name`,
-              )}
-            </option>
-          ))}
-        </Select>
-      </LabelRow>
+      />
 
       {config.teamMode === true && (
         <LabelRow
@@ -699,7 +817,8 @@ const ConfigSelectQuizz = () => {
       {config.klassenEnabled === true && (
         <LabelRow
           id="play-klassen-mode-label"
-          label={t("manager:gameMode.klassenMode")}
+          label={t("manager:selectQuizz.playWithClassList")}
+          description={t("manager:selectQuizz.playWithClassListDescription")}
         >
           <RadioGroup
             id="play-klassen-mode"
@@ -722,6 +841,7 @@ const ConfigSelectQuizz = () => {
               },
             ]}
             aria-labelledby="play-klassen-mode-label-title"
+            aria-describedby={CLASS_LIST_DESCRIPTION_ID}
             className="flex-row flex-wrap items-center gap-4"
           />
         </LabelRow>
@@ -754,48 +874,14 @@ const ConfigSelectQuizz = () => {
         </LabelRow>
       )}
 
-      {endScreenModesList.length > 1 && (
-        <LabelRow
-          id="endscreen-select-label"
-          label={t("manager:gameMode.endScreenSelectTitle")}
-          htmlFor={endScreenModesList.length > 3 ? "endscreen-select" : undefined}
-        >
-          {endScreenModesList.length <= 3 ? (
-            <RadioGroup
-              id="endscreen-select"
-              data-testid="endscreen-select"
-              name="play-endscreen-mode"
-              value={draft.endScreen}
-              onChange={(v) =>
-                setDraft((prev) => ({ ...prev, endScreen: v }))
-              }
-              options={endScreenModesList.map((mode) => ({
-                value: mode,
-                label: t(`manager:gameMode.endScreenMode.${mode}`),
-                disabled: footerControlsDisabled,
-              }))}
-              aria-labelledby="endscreen-select-label-title"
-              className="flex-row flex-wrap items-center gap-4"
-            />
-          ) : (
-            <Select
-              id="endscreen-select"
-              value={draft.endScreen}
-              disabled={footerControlsDisabled}
-              onChange={(e) =>
-                setDraft((prev) => ({ ...prev, endScreen: e.target.value }))
-              }
-              className="min-h-11 min-w-[9rem]"
-            >
-              {endScreenModesList.map((mode) => (
-                <option key={mode} value={mode}>
-                  {t(`manager:gameMode.endScreenMode.${mode}`)}
-                </option>
-              ))}
-            </Select>
-          )}
-        </LabelRow>
-      )}
+      <EndScreenModeField
+        modes={endScreenModesList}
+        value={draft.endScreen}
+        disabled={footerControlsDisabled}
+        onChange={(next) =>
+          setDraft((prev) => ({ ...prev, endScreen: next }))
+        }
+      />
 
       <ParticipantCapSetting
         variant="compact"
@@ -962,9 +1048,10 @@ const ConfigSelectQuizz = () => {
             iconName: "Play",
             intent: "primary",
             testId: "quizz-start-btn",
-            label: t("manager:quizz.startGame"),
+            label: t("manager:quizz.openLobby"),
             onClick: handleSubmit,
-            disabled: actionDisabledReasons.start !== undefined,
+            disabled:
+              isOpeningLobby || actionDisabledReasons.start !== undefined,
             disabledReason: actionDisabledReasons.start,
           },
         ]}

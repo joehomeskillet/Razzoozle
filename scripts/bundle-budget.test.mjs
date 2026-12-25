@@ -6,18 +6,21 @@
  * Validates web bundle size against baseline measurements.
  * Reads baseline from docs/perf/web-bundle-baseline.json
  * Optionally runs pnpm build in packages/web (or skips with --no-build)
- * Extracts actual chunk sizes from dist/
+ * Measures the DiceBear chunks and the generated service worker's precache
  * Compares against baseline + tolerance, exits 1 if over budget
+ * Checks the built assets for syntax that old phones cannot read
  *
  * Usage:
- *   node scripts/bundle-budget.test.mjs          # Build if needed, then test
+ *   node scripts/bundle-budget.test.mjs            # Build, then test
  *   node scripts/bundle-budget.test.mjs --no-build # Skip build, test existing dist/
  */
 
 import fs from 'fs';
 import path from 'path';
+import assert from 'node:assert/strict';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
+import { runInNewContext } from 'node:vm';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..');
@@ -49,12 +52,6 @@ function readBaseline() {
 function buildWebPackage() {
   console.log('Building web package...');
 
-  // Check if dist already exists
-  if (fs.existsSync(webDistPath)) {
-    console.log(`  dist/ already exists at ${webDistPath}`);
-    return;
-  }
-
   try {
     // Build from within packages/web using the local pnpm build script
     execSync('pnpm build', {
@@ -74,57 +71,115 @@ function extractChunkSizes() {
   }
 
   try {
-    const distFiles = fs.readdirSync(webDistPath);
-    const jsFiles = distFiles.filter((f) => f.endsWith('.js') && f.startsWith('dicebear'));
+    const assetsDir = path.join(webDistPath, 'assets');
+    const jsFiles = fs.readdirSync(assetsDir).filter((f) => f.startsWith('dicebear-') && f.endsWith('.js'));
 
     if (jsFiles.length === 0) {
-      exitWithError(1, `No DiceBear chunk found in dist/. Files: ${distFiles.slice(0, 5).join(', ')}`);
+      exitWithError(1, 'No DiceBear chunks found in dist/assets/.');
     }
 
-    const dicebearFile = jsFiles[0];
-    const filePath = path.resolve(webDistPath, dicebearFile);
-    const stats = fs.statSync(filePath);
-    const sizeBytes = stats.size;
-    const sizeKb = sizeBytes / 1024;
-
-    console.log(`Found DiceBear chunk: ${dicebearFile} (${sizeKb.toFixed(2)} KB)`);
-
-    return {
-      dicebear: {
-        filename: dicebearFile,
-        sizeBytes,
-        sizeKb
-      }
-    };
+    const sizeBytes = jsFiles.reduce((sum, file) => sum + fs.statSync(path.join(assetsDir, file)).size, 0);
+    console.log(`Found ${jsFiles.length} DiceBear chunk(s), ${sizeBytes} bytes total`);
+    return { dicebearKb: sizeBytes / 1024 };
   } catch (error) {
     exitWithError(1, `Failed to extract chunk sizes: ${error.message}`);
   }
 }
 
-function validateBudget(baseline, actual) {
-  const results = [];
-  let budgetExceeded = false;
-
-  // Check DiceBear raw size
-  const dicebearBaseline = baseline.measurements.dicebear.raw.sizeKb;
-  const dicebearActual = actual.dicebear.sizeKb;
-  const dicebearBudget = baseline.budgetLimits.dicebearRawKb;
-  const dicebearExceeded = dicebearActual > dicebearBudget;
-
-  results.push({
-    name: 'DiceBear Chunk (raw)',
-    baseline: dicebearBaseline,
-    actual: dicebearActual,
-    budget: dicebearBudget,
-    exceeded: dicebearExceeded,
-    percent: ((dicebearActual / dicebearBaseline - 1) * 100).toFixed(2)
+function measurePrecache() {
+  // Execute the built worker and inspect the routes it actually registers with Workbox.
+  const entries = new Set();
+  const routes = new Map();
+  function noop() {}
+  function strategy(options) { this.options = options; }
+  const define = (_dependencies, register) => register({
+    precacheAndRoute: (manifest) => {
+      for (const entry of manifest) entries.add(entry.url);
+    },
+    cleanupOutdatedCaches: noop,
+    clientsClaim: noop,
+    registerRoute: (match, handler) => routes.set(handler.options.cacheName, { match, handler }),
+    NetworkFirst: strategy,
+    CacheFirst: strategy,
+    StaleWhileRevalidate: strategy,
+    CacheableResponsePlugin: strategy,
+    ExpirationPlugin: strategy
   });
+  const worker = fs.readFileSync(path.join(webDistPath, 'sw.js'), 'utf8');
+  runInNewContext(worker, { define, self: { define, skipWaiting: noop } }, { timeout: 1000 });
+  if (entries.size === 0) exitWithError(1, 'Generated worker has an empty precache.');
 
-  if (dicebearExceeded) {
-    budgetExceeded = true;
+  const sizeBytes = [...entries].reduce((sum, url) => sum + fs.statSync(path.join(webDistPath, url)).size, 0);
+  console.log(`Found ${entries.size} precache entries, ${sizeBytes} bytes total`);
+  return { precacheKb: sizeBytes / 1024, entries, routes };
+}
+
+function verifyWorker({ entries, routes }) {
+  assert(!entries.has('index.html'), 'HTML updates require NetworkFirst navigation');
+  const manifest = JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/manifest.json'), 'utf8'));
+  for (const key of ['index.html', 'src/pages/(auth)/index.tsx?tsr-split=component']) {
+    assert(entries.has(manifest[key].file), `Missing precache for ${key}`);
+  }
+  for (const file of [...manifest['index.html'].css, ...manifest['index.html'].assets]) {
+    if (/\.(?:css|woff2?)$/u.test(file)) assert(entries.has(file), `Missing precache for ${file}`);
+  }
+  for (const key of ['src/pages/manager/config.$tab.tsx?tsr-split=component', 'src/pages/theme-preview/index.tsx?tsr-split=component']) {
+    assert(!entries.has(manifest[key].file), `${key} must load on demand`);
+  }
+  for (const { file } of Object.values(manifest)) {
+    if (/^assets\/(?:dicebear-|mode-)/u.test(file)) {
+      assert(!entries.has(file), `${file} must load on demand`);
+    }
   }
 
-  return { results, budgetExceeded };
+  const matches = (route, sameOrigin, path) =>
+    route.match({ sameOrigin, url: new URL(path, 'https://quiz.example') });
+
+  for (const [name, path] of [['web-assets', '/assets/quiz.js'], ['experience-items', '/items/bow.png']]) {
+    const route = routes.get(name);
+    assert(route, `Missing runtime cache ${name}`);
+    assert(matches(route, true, path), `${name} must cache ${path} on demand`);
+    assert(!matches(route, false, path), `${name} must ignore other origins`);
+    assert(!matches(route, true, '/api/state'), `${name} must ignore API responses`);
+    assert(route.handler.options.plugins.some(({ options }) => options.maxEntries > 0),
+      `${name} must limit cached entries`);
+  }
+  console.log('✅ Core routes precached and on-demand caches bounded');
+}
+
+function verifyOldPhones() {
+  const assetsDir = path.join(webDistPath, 'assets');
+  const read = (extension) => fs.readdirSync(assetsDir)
+    .filter((file) => file.endsWith(extension))
+    .map((file) => [file, fs.readFileSync(path.join(assetsDir, file), 'utf8')]);
+
+  // Either one is a syntax error for the whole chunk in Safari before 16.4.
+  const scripts = read('.js');
+  for (const [name, syntax] of [
+    ['RegExp lookbehind', /\(\?<[=!]/u],
+    ['Class static block', /\bstatic\s*\{/u]
+  ]) {
+    const files = scripts.filter(([, code]) => syntax.test(code)).map(([file]) => file);
+    assert.deepEqual(files, [], `${name} breaks iOS 16.0-16.3`);
+  }
+
+  // Chrome before 108 ignores dvh. The minifier must keep the vh fallback.
+  const css = read('.css').map(([, code]) => code).join('\n');
+  assert.match(css, /@supports not \(height:\s*100dvh\)\s*\{[^@]*\.h-dvh\s*\{\s*height:\s*100vh/u,
+    'Missing 100vh fallback for h-dvh');
+  console.log('✅ No syntax beyond iOS 16.0, vh fallback present');
+}
+
+function validateBudget(baseline, actual) {
+  const results = [
+    ['DiceBear chunks (raw)', baseline.measurements.dicebear.raw.sizeKb, actual.dicebearKb, baseline.budgetLimits.dicebearRawKb],
+    ['Service worker precache (raw)', baseline.measurements.pwaCache.sizeKb, actual.precacheKb, baseline.budgetLimits.pwaCacheKb]
+  ].map(([name, baseline, actual, budget]) => ({
+    name, baseline, actual, budget,
+    exceeded: actual > budget,
+    percent: ((actual / baseline - 1) * 100).toFixed(2)
+  }));
+  return { results, budgetExceeded: results.some((result) => result.exceeded) };
 }
 
 function formatResults(results) {
@@ -133,9 +188,9 @@ function formatResults(results) {
   for (const result of results) {
     const status = result.exceeded ? '❌ OVER BUDGET' : '✅ OK';
     console.log(`${status} ${result.name}`);
-    console.log(`  Baseline: ${result.baseline.toFixed(2)} KB`);
-    console.log(`  Actual:   ${result.actual.toFixed(2)} KB (${result.percent > 0 ? '+' : ''}${result.percent}%)`);
-    console.log(`  Budget:   ${result.budget.toFixed(2)} KB`);
+    console.log(`  Baseline: ${result.baseline.toFixed(2)} KiB`);
+    console.log(`  Actual:   ${result.actual.toFixed(2)} KiB (${result.percent > 0 ? '+' : ''}${result.percent}%)`);
+    console.log(`  Budget:   ${result.budget.toFixed(2)} KiB`);
     console.log('');
   }
 }
@@ -158,7 +213,8 @@ function main() {
   }
 
   // Extract chunk sizes (must succeed)
-  const actual = extractChunkSizes();
+  const worker = measurePrecache();
+  const actual = { ...extractChunkSizes(), precacheKb: worker.precacheKb };
   console.log('');
 
   // Validate against budget (must complete without error)
@@ -171,6 +227,8 @@ function main() {
   if (budgetExceeded) {
     exitWithError(1, 'Bundle size budget exceeded!');
   } else {
+    verifyWorker(worker);
+    verifyOldPhones();
     console.log('✅ All bundles within budget');
     process.exit(0);
   }

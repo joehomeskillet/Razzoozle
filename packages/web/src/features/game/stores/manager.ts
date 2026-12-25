@@ -15,6 +15,8 @@ interface ManagerStore<T> {
   inviteCode: string | null
   status: Status<T> | null
   players: Player[]
+  // Latest GAME.TOTAL_PLAYERS since the last roster snapshot (null = none yet).
+  totalPlayers: number | null
   // Kept in-memory only (never persisted) so the satellite-display pairing UI
   // can authenticate the pairing without re-prompting.
   password: string | null
@@ -23,6 +25,9 @@ interface ManagerStore<T> {
   // (finale-wire-contract). Synced across all three display routes.
   experienceTransition: ExperienceTransition | null
   terminalView: "final_results" | "recap_leaderboard" | null
+  // Winners of the finished Flower Battle. Kept here because the server sends
+  // them right after the envelope that mounts the lazy garden display.
+  flowerBattleWinnerTeamIds: readonly string[] | null
 
   // Auth token, role, and username from login
   token: string | null
@@ -36,9 +41,11 @@ interface ManagerStore<T> {
   setStatus: <K extends keyof T>(_name: K, _data: T[K]) => void
   resetStatus: () => void
   setPlayers: (_players: Player[]) => void
+  setTotalPlayers: (_total: number) => void
   setPassword: (_password: string) => void
   setExperienceTransition: (_transition: ExperienceTransition | null) => void
   setTerminalView: (_view: "final_results" | "recap_leaderboard" | null) => void
+  setFlowerBattleWinnerTeamIds: (_teamIds: readonly string[]) => void
 
   setToken: (_token: string) => void
   setRole: (_role: "admin" | "user") => void
@@ -54,9 +61,11 @@ const initialState = {
   inviteCode: null,
   status: null,
   players: [],
+  totalPlayers: null,
   password: null,
   experienceTransition: null,
   terminalView: null,
+  flowerBattleWinnerTeamIds: null,
   token: null,
   role: null,
   username: null,
@@ -75,11 +84,8 @@ const loadAuthState = (): StoredAuthState => {
     if (typeof window === "undefined") {
       return { token: null, role: null, username: null }
     }
-    // Check sessionStorage (per-tab storage for primary consistency).
-    // WP #964: Satellite-Tab uses BroadcastChannel to request token from
-    // Manager-Tab instead of reading from localStorage. This removes the risk
-    // of tokens surviving browser restarts or privilege-confusion in multi-login
-    // scenarios.
+    // Per-tab storage only: the token must not survive a browser restart or
+    // reach another tab.
     const stored = window.sessionStorage.getItem(AUTH_STORAGE_KEY)
 
     if (!stored) {
@@ -96,10 +102,9 @@ const loadAuthState = (): StoredAuthState => {
   }
 }
 
-// WP #964 — persist auth state to sessionStorage only (per-tab).
-// Cross-tab satellite handoff uses BroadcastChannel instead of localStorage,
-// eliminating token persistence across browser restarts and preventing
-// privilege-confusion in multi-login scenarios.
+// WP #964 — persist auth state to sessionStorage only (per-tab), so tokens do
+// not outlive the browser session and parallel logins stay separate. Satellite
+// screens pair as displays and never receive the token.
 const persistAuthState = (state: StoredAuthState) => {
   try {
     if (typeof window !== "undefined") {
@@ -111,7 +116,19 @@ const persistAuthState = (state: StoredAuthState) => {
   }
 }
 
+// Older builds kept the token in localStorage under the same key.
+const removeLegacyAuthState = () => {
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(AUTH_STORAGE_KEY)
+    }
+  } catch {
+    // Ignore storage errors (private mode)
+  }
+}
+
 export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
+  removeLegacyAuthState()
   const authState = loadAuthState()
 
   return {
@@ -140,23 +157,55 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
           : {},
       ),
 
-    setGameId: (gameId) => set({ gameId }),
+    // PIN, live total and winners belong to one game, so they do not outlive a change of game.
+    setGameId: (gameId) =>
+      set((state) =>
+        state.gameId === gameId
+          ? {}
+          : {
+              gameId,
+              inviteCode: null,
+              totalPlayers: null,
+              flowerBattleWinnerTeamIds: null,
+            },
+      ),
 
     setInviteCode: (inviteCode) => set({ inviteCode }),
 
-    setStatus: (name, data) => set({ status: createStatus(name, data) }),
+    // A lobby snapshot carries the total for displays that get no roster.
+    setStatus: (name, data) => {
+      const lobbyTotal =
+        name === "SHOW_ROOM"
+          ? (data as StatusDataMap["SHOW_ROOM"] | undefined)?.totalPlayers
+          : undefined
+      set({
+        status: createStatus(name, data),
+        ...(lobbyTotal === undefined ? {} : { totalPlayers: lobbyTotal }),
+      })
+    },
     resetStatus: () => set({ status: null }),
 
-    setPlayers: (players) => set({ players }),
+    // The snapshot supersedes a total received before the reconnect.
+    setPlayers: (players) => set({ players, totalPlayers: null }),
+    // Kick/remove events only reach the host socket. On the projector the total
+    // is the only signal that the room emptied, so drop its stale roster too.
+    setTotalPlayers: (totalPlayers) =>
+      set(totalPlayers === 0 ? { totalPlayers, players: [] } : { totalPlayers }),
     setPassword: (password) => set({ password }),
 
     setExperienceTransition: (experienceTransition) =>
       set({
         experienceTransition,
         terminalView: experienceTransition?.terminalView || null,
+        // Any earlier phase means another game is running on this screen.
+        ...(experienceTransition?.phase === "game_complete"
+          ? {}
+          : { flowerBattleWinnerTeamIds: null }),
       }),
 
     setTerminalView: (terminalView) => set({ terminalView }),
+    setFlowerBattleWinnerTeamIds: (flowerBattleWinnerTeamIds) =>
+      set({ flowerBattleWinnerTeamIds }),
 
     setToken: (token) => {
       set({ token })
@@ -191,9 +240,11 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
         inviteCode: initialState.inviteCode,
         status: initialState.status,
         players: initialState.players,
+        totalPlayers: initialState.totalPlayers,
         password: initialState.password,
         experienceTransition: initialState.experienceTransition,
         terminalView: initialState.terminalView,
+        flowerBattleWinnerTeamIds: initialState.flowerBattleWinnerTeamIds,
       })
       persistAuthState(current)
     },

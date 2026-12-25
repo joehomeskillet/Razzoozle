@@ -1,15 +1,43 @@
 /**
- * Tests for HUD factory functions — createGardenHudEntries, createDeepSeaHudEntries,
- * createPyramidHudEntries with progress calculation.
+ * Tests for the canvas HUD: entry factories plus the on-screen placement,
+ * type size and contrast of the chips after the cover-fit scene transform.
  */
 
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { Container } from "pixi.js"
+
 import {
+  PresenterHud,
   createGardenHudEntries,
   createDeepSeaHudEntries,
-  createPyramidHudEntries,
-  type HudEntry,
+  ensureReadableColor,
+  pixiContrastRatio,
 } from "../presenter-hud"
+import { fitLogicalViewport } from "../viewport"
+
+// Pixi measures Text through a real 2d canvas, which node does not have. The
+// stand-in keeps the scene-graph behaviour and derives its size from the font.
+vi.mock("pixi.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("pixi.js")>()
+  class MeasuredText extends actual.Container {
+    text: string
+    style: { fontSize: number; fontFamily: string; fill: number }
+    constructor(options: { text: string; style: MeasuredText["style"] }) {
+      super()
+      this.text = options.text
+      this.style = options.style
+    }
+    override get width() {
+      // Like Rubik, the default "1" is narrower than the other digits.
+      const ones = this.text.split("1").length - 1
+      return (this.text.length - ones * 0.3) * this.style.fontSize * 0.55
+    }
+    override get height() {
+      return this.style.fontSize * 1.2
+    }
+  }
+  return { ...actual, Text: MeasuredText }
+})
 
 describe("createGardenHudEntries", () => {
   it("maps teams to HudEntry with growth stage as value", () => {
@@ -89,6 +117,14 @@ describe("createDeepSeaHudEntries", () => {
     expect(entries[0]!.progress).toBeUndefined()
   })
 
+  it("keeps the 0 % everyone has at the start of the race", () => {
+    const entries = createDeepSeaHudEntries([
+      { id: "p1", name: "Player", rank: 1, score: 0, progress: 0 },
+    ])
+
+    expect(entries[0]).toMatchObject({ score: 0, progress: 0 })
+  })
+
   it("sorts players by rank ascending", () => {
     const players = [
       { id: "p1", name: "Third", rank: 3 },
@@ -103,111 +139,325 @@ describe("createDeepSeaHudEntries", () => {
   })
 })
 
-describe("createPyramidHudEntries", () => {
-  it("maps teams to HudEntry with steps climbed as value", () => {
-    const teams = [
-      { name: "Team A", stepsClimbed: 5 },
-      { name: "Team B", stepsClimbed: 3 },
-    ]
-    const entries = createPyramidHudEntries(teams, 20)
+const LOGICAL = { width: 1920, height: 1080 }
+/** Deep-sea scene colors (index.css --deep-sea-*), as TrenchScene passes them. */
+const WATER_MID = 0x16324f
+const ACCENT_CYAN = 0x3ddad7
+const LIGHT_RAY = 0x2e6f8e
 
-    expect(entries).toHaveLength(2)
-    // Sorted by steps descending, so Team A (5) comes first
-    expect(entries[0]).toMatchObject({
-      label: "Team A",
-      value: 5,
-      id: "Team A",
+interface RenderedText extends Container {
+  text: string
+  style: { fontSize: number; fontFamily: string; fill: number }
+}
+
+function fitScene(scene: Container, width: number, height: number): void {
+  const fit = fitLogicalViewport(width, height, LOGICAL.width, LOGICAL.height)
+  scene.scale.set(fit.scale)
+  scene.position.set(fit.offsetX, fit.offsetY)
+}
+
+const NAMES = ["Maximiliane-Charlotte von Hohenberg", "Ben", "Cleo", "Dana"]
+
+function raceEntries(
+  names: string[],
+  scoreOf: (index: number) => number,
+  progress: number,
+) {
+  return createDeepSeaHudEntries(
+    names.map((name, index) => ({
+      id: String(index),
+      name,
+      rank: index + 1,
+      score: scoreOf(index),
+      progress,
+    })),
+  )
+}
+
+function mountDeepSeaHud(
+  width: number,
+  height: number,
+  scoreOf: (index: number) => number = () => 12_345,
+  progress = 0.5,
+) {
+  const scene = new Container()
+  fitScene(scene, width, height)
+  const hud = new PresenterHud({
+    sceneName: "deepSea",
+    ...LOGICAL,
+    bgColor: WATER_MID,
+    textColor: ACCENT_CYAN,
+    accentColor: ACCENT_CYAN,
+    secondaryTextColor: LIGHT_RAY,
+  })
+  hud.mount(scene)
+  hud.update(raceEntries(NAMES, scoreOf, progress))
+  const chips = scene.getChildByLabel("presenter-hud-graphics", true)!
+  const items = scene.getChildByLabel("presenter-hud-text", true)!
+  return { hud, scene, root: scene.children[0]!, chips, items }
+}
+
+/** The texts of one HUD item: a name is one text, a number one per digit. */
+function textsOf(item: Container): RenderedText[] {
+  return (item.children.length > 0 ? item.children : [item]) as RenderedText[]
+}
+
+const isZeroSlash = (text: Container) => text.label === "hud-zero-slash"
+
+/** What a HUD item reads, without the slashes drawn onto its zeros. */
+function contentOf(item: Container): string {
+  return textsOf(item)
+    .filter((text) => !isZeroSlash(text))
+    .map((text) => text.text)
+    .join("")
+}
+
+/** Screen-space box of a HUD item, including the scene and HUD transforms. */
+function screenBox(item: Container) {
+  const boxes = textsOf(item).map((text) => {
+    const { a: scale, tx, ty } = text.getGlobalTransform()
+    return {
+      left: tx,
+      right: tx + text.width * scale,
+      top: ty,
+      bottom: ty + text.height * scale,
+      fontSize: text.style.fontSize * scale,
+    }
+  })
+  return {
+    left: Math.min(...boxes.map((box) => box.left)),
+    right: Math.max(...boxes.map((box) => box.right)),
+    top: Math.min(...boxes.map((box) => box.top)),
+    bottom: Math.max(...boxes.map((box) => box.bottom)),
+    fontSize: Math.min(...boxes.map((box) => box.fontSize)),
+  }
+}
+
+describe("PresenterHud on screen", () => {
+  beforeEach(() => {
+    vi.stubGlobal("document", {
+      createElement: () => ({ getContext: () => ({}) }),
     })
-    expect(entries[1]).toMatchObject({
-      label: "Team B",
-      value: 3,
-      id: "Team B",
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    [1920, 1080],
+    [1366, 768],
+    [1280, 800],
+    [1024, 768],
+    [3840, 2160],
+  ])("keeps every chip visible and readable at %ix%i", (width, height) => {
+    const { chips, items } = mountDeepSeaHud(width, height)
+
+    const bounds = chips.getBounds()
+    expect(bounds.minX).toBeGreaterThanOrEqual(0)
+    expect(bounds.maxX).toBeLessThanOrEqual(width)
+    // Below the presenter toolbar (--experience-safe-top: 4.75rem).
+    expect(bounds.minY).toBeGreaterThanOrEqual(75)
+
+    // Name, rank and "score · percent" for each of the four players.
+    expect(items.children).toHaveLength(12)
+    for (const item of items.children) {
+      const box = screenBox(item)
+      expect(box.left).toBeGreaterThanOrEqual(0)
+      expect(box.right).toBeLessThanOrEqual(width)
+      expect(box.fontSize).toBeGreaterThanOrEqual(17.99)
+      for (const text of textsOf(item)) {
+        expect(text.style.fontFamily).toContain("Rubik Variable")
+        expect(
+          pixiContrastRatio(text.style.fill, WATER_MID),
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  it("shortens long names instead of running into the score", () => {
+    const { items } = mountDeepSeaHud(1024, 768)
+    const name = items.getChildByLabel(/^hud-name-Max/) as RenderedText
+    const detail = items.getChildByLabel(/^hud-score-progress-Max/)!
+
+    expect(name.text).toMatch(/^Max.*…$/)
+    expect(screenBox(name).right).toBeLessThan(screenBox(detail).left)
+  })
+
+  it("stacks rank and score without overlap", () => {
+    const { items } = mountDeepSeaHud(1366, 768)
+    const rank = items.getChildByLabel("hud-value-Ben")!
+    const detail = items.getChildByLabel("hud-score-progress-Ben")!
+
+    expect(screenBox(rank).bottom).toBeLessThanOrEqual(screenBox(detail).top)
+  })
+
+  it("keeps digits in equal cells when the score changes", () => {
+    const digitCentres = (score: number) => {
+      const { items } = mountDeepSeaHud(1920, 1080, () => score)
+      return textsOf(items.getChildByLabel("hud-score-progress-Ben")!)
+        .filter((text) => !isZeroSlash(text))
+        .map((text) => text.x + text.width / 2)
+    }
+
+    const narrow = digitCentres(11_111)
+    expect(narrow).toHaveLength(9) // "11111", " · ", "50", "%"
+    digitCentres(80_808).forEach((centre, index) => {
+      expect(centre).toBeCloseTo(narrow[index]!, 5)
     })
   })
 
-  it("calculates progress as percent of total steps", () => {
-    const teams = [{ name: "Team A", stepsClimbed: 10 }]
-    const entries = createPyramidHudEntries(teams, 20)
+  it("puts a slash in the centre of every zero", () => {
+    const { items } = mountDeepSeaHud(1920, 1080, () => 1_050)
+    const texts = textsOf(items.getChildByLabel("hud-score-progress-Ben")!)
+    const centresOf = (matches: (text: RenderedText) => boolean) =>
+      texts.filter(matches).map((text) => text.x + text.width / 2)
 
-    expect(entries[0]!.progress).toBe(50)
+    const zeros = centresOf((text) => text.text === "0")
+    const slashes = centresOf(isZeroSlash)
+    expect(zeros).toHaveLength(3) // "1050 · 50%"
+    expect(slashes).toHaveLength(3)
+    slashes.forEach((centre, index) => {
+      expect(centre).toBeCloseTo(zeros[index]!, 5)
+    })
+    // Without the spaces Pixi crops and shifts the overhanging glyph.
+    for (const slash of texts.filter(isZeroSlash)) {
+      expect(slash.text).toBe(" \u2044 ")
+    }
   })
 
-  it("rounds progress to nearest integer", () => {
-    const teams = [{ name: "Team A", stepsClimbed: 7 }]
-    const entries = createPyramidHudEntries(teams, 20)
+  it("shows score and progress at the start of the race", () => {
+    const { items } = mountDeepSeaHud(1920, 1080, () => 0, 0)
 
-    // 7/20 = 0.35 = 35%
-    expect(entries[0]!.progress).toBe(35)
+    expect(contentOf(items.getChildByLabel("hud-score-progress-Ben")!)).toBe(
+      "0 · 0%",
+    )
   })
 
-  it("handles zero steps climbed", () => {
-    const teams = [{ name: "Team A", stepsClimbed: 0 }]
-    const entries = createPyramidHudEntries(teams, 20)
-
-    expect(entries[0]!.progress).toBe(0)
-  })
-
-  it("handles full climb (all steps climbed)", () => {
-    const teams = [{ name: "Team A", stepsClimbed: 20 }]
-    const entries = createPyramidHudEntries(teams, 20)
-
-    expect(entries[0]!.progress).toBe(100)
-  })
-
-  it("handles missing stepCount parameter", () => {
-    const teams = [{ name: "Team A", stepsClimbed: 10 }]
-    const entries = createPyramidHudEntries(teams)
-
-    expect(entries[0]!.progress).toBeUndefined()
-  })
-
-  it("handles zero stepCount gracefully", () => {
-    const teams = [{ name: "Team A", stepsClimbed: 10 }]
-    const entries = createPyramidHudEntries(teams, 0)
-
-    expect(entries[0]!.progress).toBeUndefined()
-  })
-
-  it("handles negative stepCount gracefully", () => {
-    const teams = [{ name: "Team A", stepsClimbed: 10 }]
-    const entries = createPyramidHudEntries(teams, -5)
-
-    expect(entries[0]!.progress).toBeUndefined()
-  })
-
-  it("sorts teams by steps climbed descending", () => {
-    const teams = [
-      { name: "Slow", stepsClimbed: 2 },
-      { name: "Fast", stepsClimbed: 15 },
-      { name: "Medium", stepsClimbed: 8 },
+  describe("while Rubik is loading", () => {
+    const fontsOf = (items: Container) => [
+      ...new Set(
+        items.children.flatMap((item) =>
+          textsOf(item).map((text) => text.style.fontFamily),
+        ),
+      ),
     ]
-    const entries = createPyramidHudEntries(teams, 20)
+    const mountWithFontLoading = () => {
+      let resolve = () => {}
+      let reject = () => {}
+      const loading = new Promise<void>((onLoad, onError) => {
+        resolve = onLoad
+        reject = () => onError(new Error("offline"))
+      })
+      const load = vi.fn((_font: string, _text: string) => loading)
+      vi.stubGlobal("document", {
+        createElement: () => ({ getContext: () => ({}) }),
+        fonts: { load },
+      })
+      return { loading, resolve, reject, load, ...mountDeepSeaHud(1920, 1080) }
+    }
 
-    expect(entries[0]!.label).toBe("Fast")
-    expect(entries[1]!.label).toBe("Medium")
-    expect(entries[2]!.label).toBe("Slow")
+    it("shows the standings in the fallback font, then in Rubik", async () => {
+      const { loading, resolve, items } = mountWithFontLoading()
+      expect(items.children).toHaveLength(12)
+      expect(contentOf(items.getChildByLabel("hud-name-Ben")!)).toBe("Ben")
+      expect(contentOf(items.getChildByLabel("hud-value-Ben")!)).toBe("2")
+      expect(contentOf(items.getChildByLabel("hud-score-progress-Ben")!)).toBe(
+        "12345 · 50%",
+      )
+      expect(fontsOf(items)).toEqual(["sans-serif"])
+
+      resolve()
+      await loading
+      expect(items.children).toHaveLength(12)
+      expect(fontsOf(items)).toEqual(["Rubik Variable, sans-serif"])
+    })
+
+    it("loads Rubik for the visible name text when a new script enters the ranking", async () => {
+      const { hud, loading, resolve, load, items } = mountWithFontLoading()
+      expect(load).toHaveBeenLastCalledWith(
+        expect.stringContaining("Rubik Variable"),
+        expect.stringContaining("Ben"),
+      )
+      resolve()
+      await loading
+
+      const names = ["Ірина", ...NAMES]
+      hud.update(raceEntries(names, () => 0, 0))
+      expect(load).toHaveBeenCalledTimes(2)
+      expect(load).toHaveBeenLastCalledWith(
+        expect.stringContaining("Rubik Variable"),
+        expect.stringContaining("Ірина"),
+      )
+      expect(load.mock.lastCall?.[1]).not.toContain("Dana")
+      expect(fontsOf(items)).toEqual(["sans-serif"])
+      await loading
+      expect(fontsOf(items)).toEqual(["Rubik Variable, sans-serif"])
+
+      hud.update(raceEntries(names, () => 24, 0.5))
+      expect(load).toHaveBeenCalledTimes(2)
+    })
+
+    it("keeps the fallback font when Rubik fails", async () => {
+      const { loading, reject, items } = mountWithFontLoading()
+      reject()
+      await loading.catch(() => {})
+
+      expect(items.children).toHaveLength(12)
+      expect(fontsOf(items)).toEqual(["sans-serif"])
+    })
   })
 
-  it("maintains team identity with id field", () => {
-    const teams = [{ name: "Team A", stepsClimbed: 5 }]
-    const entries = createPyramidHudEntries(teams, 20)
+  it("follows the lowest top overlay relative to the canvas on the next frame", () => {
+    const { root, chips } = mountDeepSeaHud(1024, 768)
+    let bannerBottom = 184
+    class Canvas {
+      closest() {
+        return {
+          querySelectorAll: () => [
+            { getBoundingClientRect: () => ({ bottom: 148, height: 100 }) },
+            { getBoundingClientRect: () => ({ bottom: bannerBottom, height: 36 }) },
+          ],
+        }
+      }
+      getBoundingClientRect() {
+        return { top: 48 }
+      }
+    }
+    vi.stubGlobal("HTMLCanvasElement", Canvas)
+    const renderer = { canvas: new Canvas() } as never
 
-    expect(entries[0]!.id).toBe("Team A")
+    root.onRender!(renderer)
+    expect(chips.getBounds().minY).toBeGreaterThan(184 - 48)
+
+    bannerBottom = 214
+    root.onRender!(renderer)
+    expect(chips.getBounds().minY).toBeGreaterThan(214 - 48)
   })
 
-  it("processes multiple teams with different progress", () => {
-    const teams = [
-      { name: "Team A", stepsClimbed: 5 },
-      { name: "Team B", stepsClimbed: 15 },
-      { name: "Team C", stepsClimbed: 10 },
-    ]
-    const entries = createPyramidHudEntries(teams, 20)
+  it("follows a resize on the next rendered frame", () => {
+    const { scene, root, chips } = mountDeepSeaHud(1920, 1080)
+    fitScene(scene, 1024, 768)
+    root.onRender!({} as never)
 
-    const sorted = entries.map((e) => [e.label, e.progress])
-    expect(sorted).toEqual([
-      ["Team B", 75],
-      ["Team C", 50],
-      ["Team A", 25],
-    ])
+    const bounds = chips.getBounds()
+    expect(bounds.minX).toBeGreaterThanOrEqual(0)
+    expect(bounds.maxX).toBeLessThanOrEqual(1024)
+  })
+})
+
+describe("ensureReadableColor", () => {
+  it("leaves colors alone that already pass", () => {
+    expect(ensureReadableColor(ACCENT_CYAN, WATER_MID)).toBe(ACCENT_CYAN)
+  })
+
+  it.each([
+    ["deep-sea light ray on dark water", LIGHT_RAY, WATER_MID],
+    ["garden foreground on cloud", 0x59832c, 0xfefbf2],
+    ["identical colors", 0x808080, 0x808080],
+  ])("lifts %s to WCAG AA", (_name, color, background) => {
+    expect(pixiContrastRatio(color, background)).toBeLessThan(4.5)
+    expect(
+      pixiContrastRatio(ensureReadableColor(color, background), background),
+    ).toBeGreaterThanOrEqual(4.5)
   })
 })

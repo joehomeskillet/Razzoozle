@@ -2,9 +2,11 @@ import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import clsx from "clsx"
 import { Plus } from "lucide-react"
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ANSWERS_COLORS } from "@razzoozle/web/features/game/utils/answers"
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import type { TextAnswerFieldProps } from "./TypeAnswerInput"
 
 export interface WordCloudItem {
   text: string
@@ -15,6 +17,7 @@ export interface WordCloudDisplayProps {
   words: WordCloudItem[]
   onSubmitWord?: (text: string) => void
   disabled?: boolean
+  textField?: TextAnswerFieldProps
   maxWords?: number
   testIdPrefix?: string
   className?: string
@@ -24,18 +27,21 @@ export function WordCloudDisplay({
   words,
   onSubmitWord,
   disabled = false,
+  textField,
   maxWords = 50,
   testIdPrefix = "",
   className,
 }: WordCloudDisplayProps) {
   const { t } = useTranslation()
-  const [newWord, setNewWord] = useState("")
+  const formId = useId()
+  const [draft, setDraft] = useState("")
+  const newWord = textField?.value ?? draft
 
   const handleWordSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!newWord.trim() || disabled) return
     onSubmitWord?.(newWord.trim())
-    setNewWord("")
+    if (!textField) setDraft("")
   }
 
   const displayedWords = words.slice(0, maxWords)
@@ -52,31 +58,39 @@ export function WordCloudDisplay({
       {/* Word submission input form */}
       {!disabled && onSubmitWord && (
         <form
+          id={formId}
           onSubmit={handleWordSubmit}
-          className="flex w-full items-center gap-3"
+          className="flex w-full flex-col gap-3 sm:flex-row sm:items-center"
           data-testid={`${testIdPrefix}word-cloud-form`}
         >
-          <div className="flex-1 min-w-0">
+          <div className="min-w-0 flex-1">
             <Input
+              className="w-full"
               type="text"
               value={newWord}
-              onChange={(e) => setNewWord(e.target.value)}
+              onChange={(e) => (textField?.onChange ?? setDraft)(e.target.value)}
               placeholder={t("game:wordCloud.inputPlaceholder", {
                 defaultValue: "Deinen Begriff eingeben...",
               })}
               disabled={disabled}
               data-testid={`${testIdPrefix}word-cloud-input`}
+              {...textField?.inputProps}
             />
+            {textField?.error}
           </div>
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={disabled || !newWord.trim()}
-            data-testid={`${testIdPrefix}word-cloud-submit`}
-          >
-            <Plus className="mr-1 h-4 w-4" />
-            {t("game:wordCloud.addWord", { defaultValue: "Wort hinzufügen" })}
-          </Button>
+          <StageAction className="max-w-4xl flex-col px-4">
+            <Button
+              className="w-full sm:w-auto sm:shrink-0"
+              type="submit"
+              form={formId}
+              variant="primary"
+              disabled={disabled || !newWord.trim()}
+              data-testid={`${testIdPrefix}word-cloud-submit`}
+            >
+              <Plus className="mr-1 h-4 w-4" />
+              {t("game:wordCloud.addWord", { defaultValue: "Wort hinzufügen" })}
+            </Button>
+          </StageAction>
         </form>
       )}
 

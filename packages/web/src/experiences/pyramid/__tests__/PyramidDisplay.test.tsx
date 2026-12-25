@@ -3,7 +3,9 @@
 // wires the ExperienceCanvasHost with attachPyramidPixiApplication.
 // The real Pixi/mount behavior is tested in attachPyramidPixiApplication.test.ts.
 
+import { createInstance } from "i18next"
 import { renderToStaticMarkup } from "react-dom/server"
+import { I18nextProvider } from "react-i18next"
 import { describe, expect, it, vi } from "vitest"
 
 // Mock the attach function to prevent Pixi initialization
@@ -16,6 +18,8 @@ vi.mock("../attachPyramidPixiApplication", async (importOriginal) => {
   }
 })
 
+import deHud from "../../../locales/de/experience_hud.json"
+import deGame from "../../../locales/de/game.json"
 import { PyramidDisplay } from "../PyramidDisplay"
 
 describe("PyramidDisplay — Content-Free Display (static fallback, SSR)", () => {
@@ -71,6 +75,50 @@ describe("PyramidDisplay — Content-Free Display (static fallback, SSR)", () =>
     expect(markup).not.toContain("4200")
   })
 
+  it("shows the translated team name and team dot instead of the raw team id", async () => {
+    const i18n = createInstance()
+    await i18n.init({
+      lng: "de",
+      resources: { de: { game: deGame, experience_hud: deHud } },
+      interpolation: { escapeValue: false },
+    })
+    const markup = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <PyramidDisplay
+          quality="static"
+          data={{
+            mode: "pyramidClimb",
+            phase: "climbing",
+            payload: {
+              mode: "pyramid",
+              data: {
+                teamSteps: [
+                  {
+                    teamId: "red",
+                    name: "red",
+                    rank: 1,
+                    score: 0,
+                    step: 4,
+                    delta: 1,
+                    answeredCount: 1,
+                    memberCount: 1,
+                  },
+                ],
+                stepCount: 10,
+                background: { seed: "abc", recipeVersion: 1 },
+              },
+            },
+          }}
+        />
+      </I18nextProvider>,
+    )
+
+    expect(markup.match(/>Rot</g)).toHaveLength(2) // HUD pill + standings
+    expect(markup).not.toContain(">red<")
+    expect(markup).toContain('data-testid="pyramid-team-dot-red"')
+    expect(markup).toContain('data-team-id="red"')
+  })
+
   it("renders empty-teams envelope without crashing", () => {
     const markup = renderToStaticMarkup(
       <PyramidDisplay
@@ -78,7 +126,7 @@ describe("PyramidDisplay — Content-Free Display (static fallback, SSR)", () =>
         data={{
           mode: "pyramid",
           phase: "climbing",
-          payload: { mode: "pyramid", data: {} },
+          payload: { mode: "pyramid", data: { teamSteps: [], stepCount: 9, background: { seed: "0", recipeVersion: 1 } } },
         }}
       />,
     )

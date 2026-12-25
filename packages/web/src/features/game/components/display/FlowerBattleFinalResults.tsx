@@ -1,8 +1,7 @@
-import { useEffect, useId } from "react"
+import { useId } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { FinalResultsProjection } from "../../../../../../../rust/protocol/bindings/FinalResultsProjection"
-import { playFinaleFanfareSound } from "../../utils/finaleFanfareSound"
 
 export interface FlowerBattleFinalResultsProps {
   projection: FinalResultsProjection
@@ -19,7 +18,6 @@ const compareText = (left: string, right: string): number => {
 /**
  * FlowerBattleFinalResults — team-first finale standings on shallow garden beds.
  * Scaffolded via `pnpm g:display FlowerBattleFinalResults`.
- * WP-33a: Plays finale fanfare on mount.
  */
 export function FlowerBattleFinalResults({
   projection,
@@ -28,12 +26,24 @@ export function FlowerBattleFinalResults({
 }: FlowerBattleFinalResultsProps) {
   const headingId = useId()
   const { t } = useTranslation()
-  const teams = projection.teamStandings ?? []
+  // Growth decides the battle, so a winner can have fewer points than a loser.
+  const isWinner = (teamId: string) =>
+    projection.winnerTeamIds?.includes(teamId) ?? false
+  const standings = projection.teamStandings ?? []
+  // Standings are built from the players. A winner whose last member was removed
+  // has none and, as in the win check, no points.
+  const teams = [
+    ...standings,
+    ...(projection.winnerTeamIds ?? [])
+      .filter((id) => !standings.some(({ teamId }) => teamId === id))
+      .map((teamId) => ({ teamId, points: 0 })),
+  ]
   const rows =
     teams.length > 0
       ? [...teams]
           .sort(
             (left, right) =>
+              Number(isWinner(right.teamId)) - Number(isWinner(left.teamId)) ||
               right.points - left.points ||
               compareText(left.teamId, right.teamId),
           )
@@ -44,7 +54,7 @@ export function FlowerBattleFinalResults({
                 team.teamId.charAt(0).toUpperCase() + team.teamId.slice(1),
             }),
             points: team.points,
-            rank: index + 1,
+            rank: isWinner(team.teamId) ? 1 : index + 1,
           }))
       : [...projection.displayResults]
           .sort(
@@ -59,11 +69,6 @@ export function FlowerBattleFinalResults({
             points: player.points,
             rank: player.rank,
           }))
-
-  // WP-33a: Play finale fanfare on mount, once per completion.
-  useEffect(() => {
-    playFinaleFanfareSound()
-  }, [])
 
   return (
     <section

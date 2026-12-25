@@ -4,12 +4,15 @@ use axum::{
     Json,
 };
 use razzoozle_engine::eval::{evaluate_answer, AnswerInput};
-use razzoozle_protocol::quizz::{QuestionType, Quizz, SequencingItem};
+use razzoozle_protocol::quizz::{Question, QuestionType, Quizz, SequencingItem};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use tracing::warn;
 
 use super::AppState;
+use crate::db::pins::{
+    solo_submission_is_stored, store_solo_result, SoloResult, SoloSubmitOutcome,
+};
 use crate::question_type_wire;
 use crate::state::safe_asset_id;
 
@@ -38,6 +41,178 @@ fn shuffle_chunks_with_guard(chunks: Vec<String>) -> Vec<String> {
     }
 
     shuffled
+}
+
+/// Reads the installation key for solo item ids, creating it on first use. It
+/// lives next to the game snapshots, so rounds survive a restart.
+fn load_or_create_wire_key(dir: &std::path::Path) -> std::io::Result<String> {
+    use std::io::Write;
+
+    let path = dir.join("solo-wire-key");
+    if !path.exists() {
+        std::fs::create_dir_all(dir)?;
+        let id = uuid::Uuid::new_v4().simple();
+        let draft = dir.join(format!("solo-wire-key.{id}"));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options
+            .open(&draft)?
+            .write_all(uuid::Uuid::new_v4().simple().to_string().as_bytes())?;
+        // Linking the finished file lets parallel starts agree on one key.
+        let linked = std::fs::hard_link(&draft, &path);
+        std::fs::remove_file(&draft)?;
+        match linked {
+            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e),
+            _ => {}
+        }
+    }
+    std::fs::read_to_string(path)
+}
+
+fn load_wire_key_or_warn(dir: &std::path::Path) -> String {
+    load_or_create_wire_key(dir).unwrap_or_else(|e| {
+        warn!("solo: could not persist the sequencing item ID key. Open rounds will lose their item IDs after restart: {e}");
+        uuid::Uuid::new_v4().simple().to_string()
+    })
+}
+
+/// Called at startup so a persistence problem is visible before the first round.
+pub(crate) fn sequencing_wire_key() -> &'static str {
+    static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    KEY.get_or_init(|| load_wire_key_or_warn(&crate::state::snapshot::snapshot_dir()))
+}
+
+/// Item id on the solo wire. It depends on the stored id, never on the label, so
+/// a text edit during a round keeps its meaning. Stored ids may reveal the
+/// solution (generated quizzes number them in solution order), hence the key;
+/// quiz and question keep one solution from giving away the next.
+fn sequencing_wire_id(quiz_id: &str, question_index: usize, item_id: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let key = sequencing_wire_key();
+    let hash = format!(
+        "{:x}",
+        Sha256::digest(format!("{key}\0{quiz_id}\0{question_index}\0{item_id}"))
+    );
+    format!("v2:{}", &hash[..16])
+}
+
+/// Sequencing items sorted by label. Unreleased interim builds sent the position
+/// in this list; released versions always sent the stored ids.
+fn sequencing_wire_items(items: &[SequencingItem]) -> Vec<&SequencingItem> {
+    let mut sorted: Vec<&SequencingItem> = items.iter().collect();
+    sorted.sort_by(|a, b| (&a.label, &a.id).cmp(&(&b.label, &b.id)));
+    sorted
+}
+
+/// Play-time item list for a sequencing question: wire ids, random order. Plain
+/// shuffle on purpose — excluding the stored order would give away the solution
+/// of a two-item question.
+fn shuffled_sequencing_items(
+    quiz_id: &str,
+    question_index: usize,
+    items: &[SequencingItem],
+) -> Vec<SequencingItem> {
+    use rand::seq::SliceRandom;
+
+    let mut wire: Vec<SequencingItem> = items
+        .iter()
+        .map(|item| SequencingItem {
+            id: sequencing_wire_id(quiz_id, question_index, &item.id),
+            label: item.label.clone(),
+        })
+        .collect();
+    wire.shuffle(&mut rand::thread_rng());
+    wire
+}
+
+/// Maps wire ids to stored ids. Rounds of the released version send the stored
+/// ids (bare or v0), those of unreleased interim builds label positions (bare or
+/// v1). Only the positions depend on the labels staying as they were.
+/// The archived deployment starts without active rounds. A v1 round carried
+/// across an upgrade can be scored incorrectly if its labels change order.
+fn sequencing_answer_from_wire(
+    quiz_id: &str,
+    question_index: usize,
+    items: &[SequencingItem],
+    answer_text: &str,
+) -> Option<String> {
+    let ids: Vec<String> = serde_json::from_str(answer_text).ok()?;
+    if let Some(original) = ids
+        .iter()
+        .map(|id| id.strip_prefix("v0:"))
+        .collect::<Option<Vec<_>>>()
+    {
+        return serde_json::to_string(&original).ok();
+    }
+    if ids.iter().all(|id| id.starts_with("v2:")) {
+        let wire: std::collections::HashMap<String, &str> = items
+            .iter()
+            .map(|item| {
+                let wire_id = sequencing_wire_id(quiz_id, question_index, &item.id);
+                (wire_id, item.id.as_str())
+            })
+            .collect();
+        let stored = ids
+            .iter()
+            .map(|id| wire.get(id).copied())
+            .collect::<Option<Vec<&str>>>()?;
+        return serde_json::to_string(&stored).ok();
+    }
+    let versioned = ids.iter().all(|id| id.starts_with("v1:"));
+    if !versioned && ids.iter().all(|id| items.iter().any(|item| item.id == *id)) {
+        return Some(answer_text.to_string());
+    }
+    let wire = sequencing_wire_items(items);
+    let ids = ids
+        .iter()
+        .map(|id| {
+            let position = if versioned {
+                id.strip_prefix("v1:")?
+            } else {
+                id
+            };
+            Some(wire.get(position.parse::<usize>().ok()?)?.id.as_str())
+        })
+        .collect::<Option<Vec<&str>>>()?;
+    serde_json::to_string(&ids).ok()
+}
+
+/// Engine input for a solo answer (shared by /check-answer and /solo-score).
+fn solo_answer_input(
+    quiz_id: &str,
+    question_index: usize,
+    question: &Question,
+    answer_id: Option<f64>,
+    answer_ids: Option<Vec<i32>>,
+    answer_text: Option<String>,
+) -> AnswerInput {
+    let answer_text = match (&question.r#type, &question.items) {
+        (Some(QuestionType::Sequencing), Some(items)) => answer_text
+            .and_then(|text| sequencing_answer_from_wire(quiz_id, question_index, items, &text)),
+        _ => answer_text,
+    };
+    AnswerInput {
+        answer_key: answer_id,
+        answer_keys: answer_ids,
+        answer_text,
+    }
+}
+
+/// Only a slider takes a fractional `answerId`; for every other type it is an
+/// option index.
+fn answer_id_is_valid(question: Option<&Question>, answer_id: Option<f64>) -> bool {
+    let is_slider = question.is_some_and(|q| q.r#type == Some(QuestionType::Slider));
+    is_slider
+        || answer_id.is_none()
+        || AnswerInput {
+            answer_key: answer_id,
+            answer_keys: None,
+            answer_text: None,
+        }
+        .answer_index()
+        .is_some()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -70,9 +245,7 @@ pub struct SoloQuestion {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shuffledChunks: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub items: Option<Vec<SequencingItem>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub shuffledItems: Option<Vec<String>>,
+    pub shuffledItems: Option<Vec<SequencingItem>>,
     /// Fill-blank text segments (play-time).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub segments: Option<Vec<String>>,
@@ -82,6 +255,9 @@ pub struct SoloQuestion {
     /// Matching rows with options only (correctIndex forced 0).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leftItems: Option<Vec<serde_json::Value>>,
+    /// Drop-pin coordinate space. Zones stay on the server. Absent means legacy frame.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hotspotSpace: Option<String>,
     pub time: i32,
     pub cooldown: i32,
 }
@@ -97,7 +273,7 @@ pub struct CheckAnswerRequest {
     #[serde(rename = "questionIndex")]
     pub question_index: usize,
     #[serde(rename = "answerId")]
-    pub answer_id: Option<i32>,
+    pub answer_id: Option<f64>,
     #[serde(rename = "answerIds")]
     pub answer_ids: Option<Vec<i32>>,
     #[serde(rename = "answerText")]
@@ -122,7 +298,7 @@ pub struct SoloScoreSubmitAnswer {
     #[serde(rename = "questionIndex")]
     pub question_index: i32,
     #[serde(rename = "answerId")]
-    pub answer_id: Option<i32>,
+    pub answer_id: Option<f64>,
     #[serde(rename = "answerIds")]
     pub answer_ids: Option<Vec<i32>>,
     #[serde(rename = "answerText")]
@@ -138,6 +314,8 @@ pub struct SoloScoreRequest {
     pub assignment_id: Option<String>,
     #[serde(rename = "studentToken")]
     pub student_token: Option<String>,
+    #[serde(rename = "submissionId")]
+    pub submission_id: Option<uuid::Uuid>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -159,12 +337,71 @@ pub struct SoloScoreResponse {
 
 // ── Solo HTTP handlers ───────────────────────────────────────────────────────
 
+/// Index rows: public quizzes, plus any quiz owned by the signed-in user.
+/// `org` and `link` are not public. Missing visibility fails closed.
+/// Direct solo play (`handle_get_quiz_solo`) is a separate path and stays open.
+pub(crate) fn quiz_listed_for_index(
+    visibility: Option<&str>,
+    owner_id: Option<i64>,
+    viewer_id: Option<i64>,
+) -> bool {
+    if let (Some(owner), Some(viewer)) = (owner_id, viewer_id) {
+        if owner == viewer {
+            return true;
+        }
+    }
+    matches!(
+        visibility.map(|value| value.to_ascii_lowercase()).as_deref(),
+        Some("public")
+    )
+}
+
+async fn quiz_index_meta(
+    pool: &Option<sqlx::PgPool>,
+) -> std::collections::HashMap<String, (Option<String>, Option<i64>)> {
+    let Some(pool) = pool else {
+        return std::collections::HashMap::new();
+    };
+    let rows: Result<Vec<(String, Option<i64>, Option<String>)>, _> = sqlx::query_as(
+        "SELECT id, owner_id, CAST(visibility AS TEXT) FROM quizzes",
+    )
+    .fetch_all(pool)
+    .await;
+    match rows {
+        Ok(rows) => rows
+            .into_iter()
+            .map(|(id, owner_id, visibility)| (id, (visibility, owner_id)))
+            .collect(),
+        Err(error) => {
+            warn!("quiz index visibility lookup failed: {}", error);
+            std::collections::HashMap::new()
+        }
+    }
+}
+
 pub async fn handle_get_quizzes(
+    headers: HeaderMap,
     axum::extract::State(state): axum::extract::State<AppState>,
 ) -> Json<Vec<String>> {
-    let registry = state.registry.read().await;
-    let ids = registry.list_quiz_ids();
-    Json(ids)
+    let ids = {
+        let registry = state.registry.read().await;
+        registry.list_quiz_ids()
+    };
+    let viewer_id = crate::auth::ensure_manager_user(&headers, &state.db_pool)
+        .await
+        .map(|user| user.user_id);
+    let meta = quiz_index_meta(&state.db_pool).await;
+    let listed = ids
+        .into_iter()
+        .filter(|id| {
+            let (visibility, owner_id) = match meta.get(id) {
+                Some((visibility, owner_id)) => (visibility.as_deref(), *owner_id),
+                None => (None, None),
+            };
+            quiz_listed_for_index(visibility, owner_id, viewer_id)
+        })
+        .collect();
+    Json(listed)
 }
 
 pub async fn handle_get_quiz_solo(
@@ -192,7 +429,8 @@ pub async fn handle_get_quiz_solo(
     let questions = quiz
         .questions
         .iter()
-        .map(|q| {
+        .enumerate()
+        .map(|(question_index, q)| {
             // Shuffle chunks for sentence-builder questions
             let shuffled_chunks =
                 if q.r#type.as_ref().map(|t| question_type_wire(t)) == Some("sentence-builder") {
@@ -203,19 +441,13 @@ pub async fn handle_get_quiz_solo(
                     None
                 };
 
-            // Shuffle items for sequencing questions
-            let (items, shuffled_items) =
-                if q.r#type.as_ref().map(|t| question_type_wire(t)) == Some("sequencing") {
-                    if let Some(items) = &q.items {
-                        let item_ids: Vec<String> = items.iter().map(|it| it.id.clone()).collect();
-                        let shuffled_ids = shuffle_chunks_with_guard(item_ids);
-                        (q.items.clone(), Some(shuffled_ids))
-                    } else {
-                        (None, None)
-                    }
-                } else {
-                    (None, None)
-                };
+            // Shuffled items for sequencing questions; the stored list is in solution order.
+            let shuffled_items = match (&q.r#type, &q.items) {
+                (Some(QuestionType::Sequencing), Some(items)) => {
+                    Some(shuffled_sequencing_items(&quiz_id, question_index, items))
+                }
+                _ => None,
+            };
 
             SoloQuestion {
                 question: q.question.clone(),
@@ -237,7 +469,6 @@ pub async fn handle_get_quiz_solo(
                 posSet: q.pos_set.clone(),
                 disabledTokens: q.disabled_tokens.clone(),
                 shuffledChunks: shuffled_chunks,
-                items,
                 shuffledItems: shuffled_items,
                 segments: q.segments.clone(),
                 // Strip real correctIndex for client (scoring stays server-side).
@@ -264,6 +495,7 @@ pub async fn handle_get_quiz_solo(
                         })
                         .collect()
                 }),
+                hotspotSpace: q.hotspot_space.clone(),
                 time: q.time,
                 cooldown: q.cooldown,
             }
@@ -308,11 +540,21 @@ pub async fn handle_check_answer(
 
     let question = &quiz.questions[payload.question_index];
 
-    let answer_input = AnswerInput {
-        answer_key: payload.answer_id,
-        answer_keys: payload.answer_ids,
-        answer_text: payload.answer_text,
-    };
+    if !answer_id_is_valid(Some(question), payload.answer_id) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Answer id must be an integer".to_string(),
+        ));
+    }
+
+    let answer_input = solo_answer_input(
+        &quiz_id,
+        payload.question_index,
+        question,
+        payload.answer_id,
+        payload.answer_ids,
+        payload.answer_text,
+    );
 
     let eval_result = evaluate_answer(question, &answer_input);
 
@@ -349,7 +591,11 @@ pub async fn handle_check_answer(
 /// `/check-answer` and multiplayer. Fail-closed: missing/empty answers score 0.
 /// Duplicate question indices count only the first occurrence; out-of-range/
 /// negative indices are ignored.
-fn compute_solo_score(quiz: &Quizz, answers: Option<&[SoloScoreSubmitAnswer]>) -> i32 {
+fn compute_solo_score(
+    quiz_id: &str,
+    quiz: &Quizz,
+    answers: Option<&[SoloScoreSubmitAnswer]>,
+) -> i32 {
     let answers = match answers {
         Some(a) if !a.is_empty() => a,
         _ => return 0,
@@ -371,11 +617,14 @@ fn compute_solo_score(quiz: &Quizz, answers: Option<&[SoloScoreSubmitAnswer]>) -
         }
 
         let question = &quiz.questions[idx];
-        let answer_input = AnswerInput {
-            answer_key: answer.answer_id,
-            answer_keys: answer.answer_ids.clone(),
-            answer_text: answer.answer_text.clone(),
-        };
+        let answer_input = solo_answer_input(
+            quiz_id,
+            idx,
+            question,
+            answer.answer_id,
+            answer.answer_ids.clone(),
+            answer.answer_text.clone(),
+        );
         let eval_result = evaluate_answer(question, &answer_input);
         score += (eval_result.base * 1000.0).round() as i32;
     }
@@ -533,14 +782,88 @@ fn deadline_passed(deadline_ms: i64, now_ms: i64) -> bool {
     now_ms > deadline_ms
 }
 
-/// #471: true if `attempt_count` prior submissions already exhaust
-/// `max_attempts` for this assignment. The submission under review would be
-/// attempt number `attempt_count + 1`, so equality already means no
-/// attempts are left (e.g. max_attempts=3, attempt_count=2 is the 3rd/last
-/// allowed attempt and must still pass; attempt_count=3 is the 4th and must
-/// be rejected).
-fn attempt_limit_reached(attempt_count: i64, max_attempts: i64) -> bool {
-    attempt_count >= max_attempts
+/// Checks the answers against the current quiz (SEC-05 DoS guards).
+fn validate_solo_answers(
+    quiz: &Quizz,
+    answers: &[SoloScoreSubmitAnswer],
+) -> Result<(), (StatusCode, String)> {
+    // Can't have more answers than questions
+    if answers.len() > quiz.questions.len() {
+        warn!(
+            "solo_score: answers array exceeds question count ({} > {})",
+            answers.len(),
+            quiz.questions.len()
+        );
+        return Err((
+            StatusCode::BAD_REQUEST,
+            format!(
+                "Number of answers ({}) exceeds number of questions ({})",
+                answers.len(),
+                quiz.questions.len()
+            ),
+        ));
+    }
+
+    // Validate each answer's id and text length if present
+    for (idx, answer) in answers.iter().enumerate() {
+        let question = usize::try_from(answer.question_index)
+            .ok()
+            .and_then(|i| quiz.questions.get(i));
+        if !answer_id_is_valid(question, answer.answer_id) {
+            warn!("solo_score: answer[{}].id is not an option index", idx);
+            return Err((
+                StatusCode::BAD_REQUEST,
+                format!("Answer id at index {} must be an integer", idx),
+            ));
+        }
+        if let Some(ref text) = answer.answer_text {
+            if text.len() > crate::state::SOLO_SCORE_ANSWER_TEXT_MAX {
+                warn!(
+                    "solo_score: answer[{}].text exceeds max ({} > {})",
+                    idx,
+                    text.len(),
+                    crate::state::SOLO_SCORE_ANSWER_TEXT_MAX
+                );
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    format!(
+                        "Answer text at index {} exceeds maximum length of {}",
+                        idx,
+                        crate::state::SOLO_SCORE_ANSWER_TEXT_MAX
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The leaderboard if an earlier delivery of this submission is stored.
+async fn confirm_stored_submission(
+    state: &AppState,
+    quiz_id: &str,
+    payload: &SoloScoreRequest,
+) -> Result<Option<Json<SoloScoreResponse>>, (StatusCode, String)> {
+    let (Some(pool), Some(submission_id)) = (&state.db_pool, payload.submission_id) else {
+        return Ok(None);
+    };
+    let assignment_id = payload.assignment_id.as_deref();
+    let token = payload.student_token.as_deref();
+    let stored = solo_submission_is_stored(pool, quiz_id, assignment_id, submission_id, token)
+        .await
+        .map_err(|e| {
+            warn!("solo_score: looking up the submission failed: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to store result".to_string(),
+            )
+        })?;
+    if !stored {
+        return Ok(None);
+    }
+    solo_leaderboard(pool, quiz_id, assignment_id)
+        .await
+        .map(Some)
 }
 
 pub async fn handle_solo_score(
@@ -600,6 +923,12 @@ pub async fn handle_solo_score(
         }
     }
 
+    // A retry whose first delivery was stored succeeds even if the quiz was edited
+    // since, so it is recognised before its answers are checked against the quiz.
+    if let Some(confirmed) = confirm_stored_submission(&state, &quiz_id, &payload).await? {
+        return Ok(confirmed);
+    }
+
     // Load quiz to verify it exists and validate answer array structure
     let registry = state.registry.read().await;
     let quiz = registry.get_quiz_by_id(&quiz_id).ok_or_else(|| {
@@ -608,58 +937,25 @@ pub async fn handle_solo_score(
             format!("Quizz \"{}\" not found", quiz_id),
         )
     })?;
+    drop(registry);
 
-    // Validate answers array structure: can't have more answers than questions
-    if let Some(ref answers) = payload.answers {
-        if answers.len() > quiz.questions.len() {
-            warn!(
-                "solo_score: answers array exceeds question count ({} > {})",
-                answers.len(),
-                quiz.questions.len()
-            );
-            return Err((
-                StatusCode::BAD_REQUEST,
-                format!(
-                    "Number of answers ({}) exceeds number of questions ({})",
-                    answers.len(),
-                    quiz.questions.len()
-                ),
-            ));
-        }
-
-        // Validate each answer's text length if present
-        for (idx, answer) in answers.iter().enumerate() {
-            if let Some(ref text) = answer.answer_text {
-                if text.len() > crate::state::SOLO_SCORE_ANSWER_TEXT_MAX {
-                    warn!(
-                        "solo_score: answer[{}].text exceeds max ({} > {})",
-                        idx,
-                        text.len(),
-                        crate::state::SOLO_SCORE_ANSWER_TEXT_MAX
-                    );
-                    return Err((
-                        StatusCode::BAD_REQUEST,
-                        format!(
-                            "Answer text at index {} exceeds maximum length of {}",
-                            idx,
-                            crate::state::SOLO_SCORE_ANSWER_TEXT_MAX
-                        ),
-                    ));
-                }
-            }
-        }
+    if let Err(rejection) = validate_solo_answers(&quiz, payload.answers.as_deref().unwrap_or(&[]))
+    {
+        // The first delivery may have been stored since the lookup above, and the
+        // quiz edited after it.
+        return confirm_stored_submission(&state, &quiz_id, &payload)
+            .await?
+            .ok_or(rejection);
     }
 
     // Count only scored questions for theoretical_max (exclude poll, word-cloud, brainstorm, etc.)
     let scored_count = count_scored_questions(&quiz);
     let theoretical_max = scored_count.saturating_mul(1000); // #49-Guard 3: prevent i32 overflow on absurdly large quizzes
 
-    drop(registry);
-
     // Recompute score server-side (SEC-05): each answer's
     // client-supplied `correct` flag is never trusted. Missing/empty answers
     // fail closed to 0 — a client that wants points must submit real answers.
-    let verified_score = compute_solo_score(&quiz, payload.answers.as_deref());
+    let verified_score = compute_solo_score(&quiz_id, &quiz, payload.answers.as_deref());
 
     // Cap at theoretical maximum
     let final_score = std::cmp::min(verified_score, theoretical_max);
@@ -682,13 +978,15 @@ pub async fn handle_solo_score(
     // both restrictions inside are independently optional (missing metadata
     // key = no restriction for that rule) so an assignment without a
     // deadline or without a max_attempts keeps working exactly as before.
-    // An assignmentId that doesn't match any row is treated the same as no
-    // assignmentId at all (fail-open) — this handler has never validated
-    // assignment existence and adding that check is out of scope here.
+    // The assignment must exist AND belong to this quiz; both misses answer the
+    // same 404, otherwise results of quiz Y could be filed under quiz X.
+    let mut max_attempts = None;
+    let mut past_deadline = false;
     if let Some(ref assignment_id) = payload.assignment_id {
         let metadata: Option<serde_json::Value> =
-            sqlx::query_scalar("SELECT metadata FROM assignments WHERE id = $1")
+            sqlx::query_scalar("SELECT metadata FROM assignments WHERE id = $1 AND quiz_id = $2")
                 .bind(assignment_id)
+                .bind(&quiz_id)
                 .fetch_optional(pool)
                 .await
                 .map_err(|e| {
@@ -698,109 +996,98 @@ pub async fn handle_solo_score(
                     )
                 })?;
 
-        if let Some(metadata) = metadata {
-            if let Some(deadline) = metadata.get("deadline").and_then(|v| v.as_i64()) {
-                if deadline_passed(deadline, now.timestamp_millis()) {
-                    warn!(
-                        "solo_score: submission after deadline for assignment {}",
-                        assignment_id
-                    );
-                    return Err((
-                        StatusCode::FORBIDDEN,
-                        "Assignment deadline has passed".to_string(),
-                    ));
-                }
-            }
+        let Some(metadata) = metadata else {
+            warn!(
+                "solo_score: assignment {} not found for quiz {}",
+                assignment_id, quiz_id
+            );
+            return Err((StatusCode::NOT_FOUND, "Assignment not found".to_string()));
+        };
 
-            if let Some(max_attempts) = metadata.get("maxAttempts").and_then(|v| v.as_i64()) {
-                let attempt_count: i64 = sqlx::query_scalar(
-                    "SELECT COUNT(*) FROM solo_results WHERE assignment_id = $1",
-                )
-                .bind(assignment_id)
-                .fetch_one(pool)
-                .await
-                .map_err(|e| {
-                    (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        format!("Failed to count attempts: {}", e),
-                    )
-                })?;
+        past_deadline = metadata
+            .get("deadline")
+            .and_then(|v| v.as_i64())
+            .is_some_and(|deadline| deadline_passed(deadline, now.timestamp_millis()));
 
-                if attempt_limit_reached(attempt_count, max_attempts) {
-                    warn!(
-                        "solo_score: attempt limit reached for assignment {} ({} >= {})",
-                        assignment_id, attempt_count, max_attempts
-                    );
-                    return Err((
-                        StatusCode::FORBIDDEN,
-                        "Maximum number of attempts reached".to_string(),
-                    ));
-                }
-            }
-        }
+        max_attempts = metadata.get("maxAttempts").and_then(|v| v.as_i64());
     }
 
-    // WP-3b: Consume student token if provided (fail-closed: invalid/used token → DENY)
-    if let Some(ref student_token) = payload.student_token {
-        match crate::db::pins::consume_solo_session(pool, student_token).await {
-            Ok(Some(_session_id)) => {
-                // Token consumed successfully; continue
-            }
-            Ok(None) => {
-                // Token already used, expired, or not found (fail-closed semantics)
-                warn!(
-                    "solo_score: student token consumption failed (already used, expired, or not found)"
-                );
-                return Err((
-                    StatusCode::FORBIDDEN,
-                    "Student token is invalid, expired, or has already been used".to_string(),
-                ));
-            }
-            Err(e) => {
-                warn!("solo_score: database error consuming token: {}", e);
-                return Err((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Failed to validate student token".to_string(),
-                ));
-            }
-        }
-    }
-
-    // Generate unique ID: format!("{}-{}", quiz_id, uuid12)
-    let uuid12 = uuid::Uuid::new_v4().to_string().replace("-", "")[0..12].to_string();
-    let result_id = format!("{}-{}", quiz_id, uuid12);
-
-    // INSERT into solo_results
-    sqlx::query(
-        "INSERT INTO solo_results (id, quiz_id, player_name, score, answered_at, assignment_id) \
-         VALUES ($1, $2, $3, $4, $5, $6)",
+    // Token consumption, attempt limit and INSERT are one transaction.
+    let outcome = store_solo_result(
+        pool,
+        &SoloResult {
+            quiz_id: &quiz_id,
+            player_name: &payload.player_name,
+            score: final_score,
+            answered_at: now,
+            assignment_id: payload.assignment_id.as_deref(),
+            submission_id: payload.submission_id,
+        },
+        payload.student_token.as_deref(),
+        max_attempts,
+        past_deadline,
     )
-    .bind(&result_id)
-    .bind(&quiz_id)
-    .bind(&payload.player_name)
-    .bind(final_score)
-    .bind(now)
-    .bind(&payload.assignment_id)
-    .execute(pool)
     .await
     .map_err(|e| {
+        warn!("solo_score: storing result failed: {}", e);
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to insert result: {}", e),
+            "Failed to store result".to_string(),
         )
     })?;
 
+    match outcome {
+        SoloSubmitOutcome::Stored => {}
+        SoloSubmitOutcome::DeadlinePassed => {
+            return Err((
+                StatusCode::FORBIDDEN,
+                "Assignment deadline has passed".to_string(),
+            ));
+        }
+        SoloSubmitOutcome::SubmissionConflict => {
+            return Err((
+                StatusCode::CONFLICT,
+                "Submission ID is already in use".to_string(),
+            ));
+        }
+        SoloSubmitOutcome::InvalidToken => {
+            warn!("solo_score: student token not valid for this assignment");
+            return Err((
+                StatusCode::FORBIDDEN,
+                "Student token is invalid, expired, or has already been used".to_string(),
+            ));
+        }
+        SoloSubmitOutcome::LimitReached => {
+            warn!(
+                "solo_score: attempt limit reached for assignment {:?}",
+                payload.assignment_id
+            );
+            return Err((
+                StatusCode::FORBIDDEN,
+                "Maximum number of attempts reached".to_string(),
+            ));
+        }
+    }
+
+    solo_leaderboard(pool, &quiz_id, payload.assignment_id.as_deref()).await
+}
+
+async fn solo_leaderboard(
+    pool: &sqlx::PgPool,
+    quiz_id: &str,
+    assignment_id: Option<&str>,
+) -> Result<Json<SoloScoreResponse>, (StatusCode, String)> {
     // SELECT leaderboard: ORDER BY score DESC LIMIT 1000
     // SEC-#856: Filter leaderboard scope to prevent cross-assignment leaks:
     // - If assignment_id was submitted: return ONLY results from that assignment
     // - If no assignment_id (anonymous solo): return ONLY results without assignment_id
     // Never leak cross-assignment results or assignment identifiers to unauthorized clients.
     let leaderboard: Vec<(String, i32, chrono::DateTime<chrono::Utc>, Option<String>)> =
-    if let Some(ref assignment_id) = payload.assignment_id {
+    if let Some(assignment_id) = assignment_id {
         sqlx::query_as(
             "SELECT player_name, score, answered_at, assignment_id FROM solo_results              WHERE quiz_id = $1 AND assignment_id = $2              ORDER BY score DESC LIMIT 1000"
         )
-        .bind(&quiz_id)
+        .bind(quiz_id)
         .bind(assignment_id)
         .fetch_all(pool)
         .await
@@ -808,7 +1095,7 @@ pub async fn handle_solo_score(
         sqlx::query_as(
             "SELECT player_name, score, answered_at, assignment_id FROM solo_results              WHERE quiz_id = $1 AND assignment_id IS NULL              ORDER BY score DESC LIMIT 1000"
         )
-        .bind(&quiz_id)
+        .bind(quiz_id)
         .fetch_all(pool)
         .await
     }
@@ -832,6 +1119,168 @@ pub async fn handle_solo_score(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn p1_quiz_index_lists_public_or_own() {
+        assert!(quiz_listed_for_index(Some("public"), Some(9), None));
+        assert!(quiz_listed_for_index(Some("PUBLIC"), None, None));
+        assert!(!quiz_listed_for_index(Some("private"), Some(9), None));
+        assert!(!quiz_listed_for_index(Some("org"), Some(9), None));
+        assert!(!quiz_listed_for_index(Some("link"), Some(9), None));
+        assert!(!quiz_listed_for_index(None, Some(9), None));
+        assert!(quiz_listed_for_index(Some("private"), Some(7), Some(7)));
+        assert!(quiz_listed_for_index(Some("org"), Some(7), Some(7)));
+        assert!(!quiz_listed_for_index(Some("private"), Some(9), Some(7)));
+        assert!(!quiz_listed_for_index(Some("private"), None, Some(7)));
+        assert!(quiz_listed_for_index(Some("public"), Some(9), Some(7)));
+    }
+
+    #[tokio::test]
+    async fn p1_quiz_index_omits_rows_without_visibility() {
+        let quiz = Quizz {
+            subject: "P1".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([("secret".to_string(), quiz)].into());
+        let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: None,
+            io,
+        };
+        let Json(ids) =
+            handle_get_quizzes(HeaderMap::new(), axum::extract::State(state)).await;
+        assert!(
+            ids.is_empty(),
+            "index listed a quiz with no visibility row: {ids:?}"
+        );
+    }
+
+    /// Same throwaway rule as the state-test harness: local, non-default port,
+    /// database name testdb or rzz_*. Checked before any connection.
+    fn disposable_test_db(options: &sqlx::postgres::PgConnectOptions) -> bool {
+        matches!(options.get_host(), "127.0.0.1" | "localhost")
+            && options.get_socket().is_none()
+            && options.get_port() != 5432
+            && options
+                .get_database()
+                .is_some_and(|name| name == "testdb" || name.starts_with("rzz_"))
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL (testdb or rzz_*)"]
+    async fn p1_quiz_index_reads_visibility_rows() {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL must point at a test DB");
+        let options: sqlx::postgres::PgConnectOptions = url.parse().expect("valid test DB URL");
+        assert!(
+            disposable_test_db(&options),
+            "refusing to write fixture rows outside a local throwaway database"
+        );
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .connect_with(options)
+            .await
+            .expect("test DB reachable");
+
+        let suffix = uuid::Uuid::new_v4().simple().to_string();
+        let owner = crate::db::users::create_user(
+            &pool,
+            &format!("p1own{suffix}"),
+            "test-only",
+            "user",
+        )
+        .await
+        .unwrap();
+        let other = crate::db::users::create_user(
+            &pool,
+            &format!("p1oth{suffix}"),
+            "test-only",
+            "user",
+        )
+        .await
+        .unwrap();
+        let public_id = format!("p1pub{suffix}");
+        let own_id = format!("p1mine{suffix}");
+        let foreign_id = format!("p1them{suffix}");
+        for (id, owner_id, visibility) in [
+            (public_id.as_str(), other, "public"),
+            (own_id.as_str(), owner, "private"),
+            (foreign_id.as_str(), other, "private"),
+        ] {
+            sqlx::query(
+                "INSERT INTO quizzes (id, subject, questions, owner_id, visibility) \
+                 VALUES ($1, 'p1', '[]'::jsonb, $2, $3::quiz_visibility)",
+            )
+            .bind(id)
+            .bind(owner_id)
+            .bind(visibility)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        let quiz = Quizz {
+            subject: "P1".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(
+            [
+                (public_id.clone(), quiz.clone()),
+                (own_id.clone(), quiz.clone()),
+                (foreign_id.clone(), quiz),
+            ]
+            .into(),
+        );
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: Some(pool.clone()),
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        };
+        let owner_token = crate::db::users::mint_session(&pool, owner, 1)
+            .await
+            .unwrap();
+        let mut owner_headers = HeaderMap::new();
+        owner_headers.insert(
+            "authorization",
+            format!("Bearer {owner_token}").parse().unwrap(),
+        );
+
+        let Json(anonymous) =
+            handle_get_quizzes(HeaderMap::new(), axum::extract::State(state.clone())).await;
+        let Json(owned) =
+            handle_get_quizzes(owner_headers, axum::extract::State(state.clone())).await;
+        let solo = handle_get_quiz_solo(
+            ConnectInfo(SocketAddr::from(([10, 91, 0, 1], 1))),
+            Path(foreign_id.clone()),
+            axum::extract::State(state),
+        )
+        .await;
+
+        sqlx::query("DELETE FROM quizzes WHERE id = ANY($1)")
+            .bind(vec![public_id.clone(), own_id.clone(), foreign_id.clone()])
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = ANY($1)")
+            .bind(vec![owner, other])
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert!(anonymous.contains(&public_id), "public row missing: {anonymous:?}");
+        assert!(!anonymous.contains(&own_id), "anonymous index listed a private quiz");
+        assert!(!anonymous.contains(&foreign_id), "anonymous index listed a foreign private quiz");
+        assert!(owned.contains(&public_id));
+        assert!(owned.contains(&own_id), "owner index omitted their private quiz: {owned:?}");
+        assert!(!owned.contains(&foreign_id), "owner index listed a foreign private quiz");
+        assert!(solo.is_ok(), "anonymous direct solo link must stay open");
+    }
 
     #[test]
     fn test_solo_question_wortarten_fields() {
@@ -860,11 +1309,11 @@ mod tests {
             ]),
             disabledTokens: None,
             shuffledChunks: None,
-            items: None,
             shuffledItems: None,
             segments: None,
             slots: None,
             leftItems: None,
+            hotspotSpace: None,
             time: 30,
             cooldown: 0,
         };
@@ -894,61 +1343,226 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_solo_question_sequencing_shuffled() {
-        use razzoozle_protocol::quizz::SequencingItem;
+    /// Generated quizzes number their items in solution order.
+    fn sequencing_quiz() -> Quizz {
+        let ids = ["item-0", "item-1", "item-2", "item-3"];
+        let mut question = test_question(QuestionType::Sequencing);
+        question.items = Some(
+            ids.iter()
+                .zip(["Tertiary", "Jurassic", "Cretaceous", "Triassic"])
+                .map(|(id, label)| SequencingItem {
+                    id: id.to_string(),
+                    label: label.to_string(),
+                })
+                .collect(),
+        );
+        question.correct_order = Some(ids.iter().map(|id| id.to_string()).collect());
+        let mut quiz = test_quiz();
+        quiz.questions = vec![question];
+        quiz
+    }
 
-        let items = vec![
-            SequencingItem {
-                id: "item-1".to_string(),
-                label: "First".to_string(),
-            },
-            SequencingItem {
-                id: "item-2".to_string(),
-                label: "Second".to_string(),
-            },
-            SequencingItem {
-                id: "item-3".to_string(),
-                label: "Third".to_string(),
-            },
-            SequencingItem {
-                id: "item-4".to_string(),
-                label: "Fourth".to_string(),
-            },
-        ];
-        let question = SoloQuestion {
-            question: "Arrange in order".to_string(),
-            r#type: Some("sequencing".to_string()),
-            media: None,
-            answers: None,
-            min: None,
-            max: None,
-            step: None,
-            unit: None,
-            decimals: None,
-            sentence: None,
-            tokens: None,
-            posSet: None,
-            disabledTokens: None,
-            shuffledChunks: None,
-            items: Some(items.clone()),
-            shuffledItems: Some(vec![
-                "item-1".to_string(),
-                "item-2".to_string(),
-                "item-3".to_string(),
-                "item-4".to_string(),
-            ]),
-            segments: None,
-            slots: None,
-            leftItems: None,
-            time: 30,
-            cooldown: 0,
+    #[tokio::test]
+    async fn solo_sequencing_does_not_expose_the_solution_order() {
+        let quiz = sequencing_quiz();
+        let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([("seq".to_string(), quiz.clone())].into());
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: None,
+            io: socketioxide::SocketIo::builder().build_layer().1,
         };
 
-        let json = serde_json::to_string(&question).unwrap();
-        assert!(json.contains("items"));
-        assert!(json.contains("shuffledItems"));
-        assert!(json.contains("item-1"));
+        let mut orders = std::collections::HashSet::new();
+        let mut delivered = Vec::new();
+        for i in 0..20 {
+            let Json(response) = handle_get_quiz_solo(
+                ConnectInfo(SocketAddr::from(([10, 77, 0, i], 1))),
+                Path("seq".to_string()),
+                axum::extract::State(state.clone()),
+            )
+            .await
+            .unwrap();
+            let json = serde_json::to_value(&response.questions[0]).unwrap();
+            assert!(json.get("items").is_none());
+            assert!(!json.to_string().contains("item-"), "stored ids leaked");
+            delivered = response.questions[0].shuffledItems.clone().unwrap();
+            orders.insert(delivered.iter().map(|i| i.id.clone()).collect::<Vec<_>>());
+        }
+        assert!(orders.len() > 1, "delivery order must be random");
+
+        // The delivered ids still score: right order 1000, any other order 0.
+        let id_of = |label: &str| delivered.iter().find(|i| i.label == label).unwrap();
+        let mut ids: Vec<&str> = ["Tertiary", "Jurassic", "Cretaceous", "Triassic"]
+            .iter()
+            .map(|label| id_of(label).id.as_str())
+            .collect();
+        let submit = |ids: &[&str]| {
+            let mut submitted = answer(0, None);
+            submitted.answer_text = Some(serde_json::to_string(ids).unwrap());
+            compute_solo_score("seq", &quiz, Some(&[submitted]))
+        };
+        assert_eq!(submit(&ids), 1000);
+        ids.swap(0, 1);
+        assert_eq!(submit(&ids), 0);
+        assert_eq!(submit(&["9", "x"]), 0);
+        assert_eq!(submit(&["v2:9", "v2:x"]), 0);
+    }
+
+    /// One solved question must not reveal the order of the next one.
+    #[test]
+    fn solo_sequencing_ids_differ_between_questions_and_quizzes() {
+        let ids: std::collections::HashSet<String> = [("a", 0), ("a", 1), ("b", 0)]
+            .into_iter()
+            .map(|(quiz_id, index)| sequencing_wire_id(quiz_id, index, "item-0"))
+            .collect();
+        assert_eq!(ids.len(), 3);
+    }
+
+    #[test]
+    fn solo_sequencing_order_survives_a_label_edit() {
+        let mut quiz = sequencing_quiz();
+        let items = quiz.questions[0].items.clone().unwrap();
+        let delivered = shuffled_sequencing_items("seq", 0, &items);
+        let ordered: Vec<&str> = ["Tertiary", "Jurassic", "Cretaceous", "Triassic"]
+            .iter()
+            .map(|label| delivered.iter().find(|i| i.label == *label).unwrap())
+            .map(|item| item.id.as_str())
+            .collect();
+        let mut submitted = answer(0, None);
+        submitted.answer_text = Some(serde_json::to_string(&ordered).unwrap());
+        let submitted = [submitted];
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&submitted)), 1000);
+
+        // Both edits move their item to another place in the alphabet.
+        quiz.questions[0].items.as_mut().unwrap()[0].label = "Paleogene".to_string();
+        quiz.questions[0].items.as_mut().unwrap()[3].label = "A Triassic".to_string();
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&submitted)), 1000);
+
+        // Rounds of the released version send the stored ids, bare or tagged v0.
+        for prefix in ["", "v0:"] {
+            let stored: Vec<String> = items.iter().map(|i| format!("{prefix}{}", i.id)).collect();
+            let mut released = answer(0, None);
+            released.answer_text = Some(serde_json::to_string(&stored).unwrap());
+            assert_eq!(compute_solo_score("seq", &quiz, Some(&[released])), 1000);
+        }
+    }
+
+    #[test]
+    fn solo_wire_key_survives_a_restart() {
+        let dir = std::env::temp_dir().join(format!("rzz-wire-{}", uuid::Uuid::new_v4()));
+        let created = load_or_create_wire_key(&dir).unwrap();
+        assert_eq!(created.len(), 32);
+        assert_eq!(load_or_create_wire_key(&dir).unwrap(), created);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn solo_wire_key_falls_back_when_the_snapshot_path_is_a_file() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        assert!(load_or_create_wire_key(file.path()).is_err());
+        assert!(uuid::Uuid::parse_str(&load_wire_key_or_warn(file.path())).is_ok());
+    }
+
+    #[test]
+    fn resumed_solo_sequencing_round_scores_stored_ids() {
+        let quiz = sequencing_quiz();
+        for ids in [
+            ["item-0", "item-1", "item-2", "item-3"],
+            ["v0:item-0", "v0:item-1", "v0:item-2", "v0:item-3"],
+            ["2", "1", "0", "3"],
+            ["v1:2", "v1:1", "v1:0", "v1:3"],
+        ] {
+            let payload: SoloScoreRequest = serde_json::from_value(serde_json::json!({
+                "playerName": "Alex",
+                "answers": [{
+                    "questionIndex": 0,
+                    "answerText": serde_json::to_string(&ids).unwrap()
+                }]
+            }))
+            .unwrap();
+            assert_eq!(
+                compute_solo_score("seq", &quiz, payload.answers.as_deref()),
+                1000
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn fractional_answer_id_is_rejected_unless_slider() {
+        let mut slider = test_question(QuestionType::Slider);
+        slider.min = Some(0.0);
+        slider.max = Some(2.0);
+        slider.step = Some(0.5);
+        slider.correct = Some(1.5);
+        let mut quiz = test_quiz();
+        quiz.questions = vec![test_question(QuestionType::Choice), slider];
+        let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([("frac".to_string(), quiz)].into());
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: None,
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        };
+
+        // Without a database a submission that passes validation ends in a 500.
+        for (question_index, answer_id, check_status, score_status) in [
+            (0, 1.5, 400, 400),
+            (0, 1.0, 200, 500),
+            (1, 1.5, 200, 500),
+            (7, 1.5, 400, 400),
+        ] {
+            let check = handle_check_answer(
+                ConnectInfo(SocketAddr::from(([10, 77, 1, 1], 1))),
+                Path("frac".to_string()),
+                axum::extract::State(state.clone()),
+                Json(
+                    serde_json::from_value(serde_json::json!({
+                        "questionIndex": question_index, "answerId": answer_id
+                    }))
+                    .unwrap(),
+                ),
+            )
+            .await;
+            let status = check.map_or_else(|e| e.0, |_| StatusCode::OK);
+            assert_eq!(status, check_status, "check {question_index}/{answer_id}");
+
+            let score = handle_solo_score(
+                ConnectInfo(SocketAddr::from(([10, 77, 1, 2], 1))),
+                Path("frac".to_string()),
+                axum::extract::State(state.clone()),
+                Json(
+                    serde_json::from_value(serde_json::json!({
+                        "playerName": "A",
+                        "answers": [{"questionIndex": question_index, "answerId": answer_id}]
+                    }))
+                    .unwrap(),
+                ),
+            )
+            .await;
+            let status = score.map_or_else(|e| e.0, |_| StatusCode::OK);
+            assert_eq!(status, score_status, "score {question_index}/{answer_id}");
+        }
+    }
+
+    #[test]
+    fn compute_solo_score_accepts_decimal_slider_from_wire() {
+        let mut slider = test_question(QuestionType::Slider);
+        slider.min = Some(0.0);
+        slider.max = Some(1.0);
+        slider.step = Some(0.5);
+        slider.correct = Some(0.5);
+        let mut quiz = test_quiz();
+        quiz.questions = vec![slider];
+        let request: SoloScoreRequest = serde_json::from_str(
+            r#"{"playerName":"A","answers":[{"questionIndex":0,"answerId":0.5}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            compute_solo_score("seq", &quiz, request.answers.as_deref()),
+            1000
+        );
     }
 
     #[test]
@@ -1021,11 +1635,11 @@ mod tests {
             posSet: None,
             disabledTokens: None,
             shuffledChunks: None,
-            items: None,
             shuffledItems: None,
             segments: None,
             slots: None,
             leftItems: None,
+            hotspotSpace: None,
             time: 30,
             cooldown: 0,
         };
@@ -1035,8 +1649,6 @@ mod tests {
     }
 
     // ── SEC-05: compute_solo_score (server-side re-evaluation) ─────────────
-
-    use razzoozle_protocol::quizz::Question;
 
     fn test_question(q_type: QuestionType) -> Question {
         Question {
@@ -1070,6 +1682,7 @@ mod tests {
             slots: None,
             left_items: None,
             hotspots: None,
+            hotspot_space: None,
         }
     }
 
@@ -1104,7 +1717,7 @@ mod tests {
     fn answer(question_index: i32, answer_id: Option<i32>) -> SoloScoreSubmitAnswer {
         SoloScoreSubmitAnswer {
             question_index,
-            answer_id,
+            answer_id: answer_id.map(f64::from),
             answer_ids: None,
             answer_text: None,
         }
@@ -1116,15 +1729,15 @@ mod tests {
         // must score 0, not the claimed 1000.
         let quiz = test_quiz();
         let answers = vec![answer(0, Some(0))]; // solution is 1, submits 0
-        assert_eq!(compute_solo_score(&quiz, Some(&answers)), 0);
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&answers)), 0);
     }
 
     #[test]
     fn compute_solo_score_fail_closed_on_missing_answers() {
         // Bypass #1 from SEC-05: no answers submitted → 0.
         let quiz = test_quiz();
-        assert_eq!(compute_solo_score(&quiz, None), 0);
-        assert_eq!(compute_solo_score(&quiz, Some(&[])), 0);
+        assert_eq!(compute_solo_score("seq", &quiz, None), 0);
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&[])), 0);
     }
 
     #[test]
@@ -1138,14 +1751,14 @@ mod tests {
             answer_ids: None,
             answer_text: Some(r#"["Artikel","Verb","Adjektiv"]"#.to_string()),
         }];
-        assert_eq!(compute_solo_score(&quiz, Some(&answers)), 667);
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&answers)), 667);
     }
 
     #[test]
     fn compute_solo_score_honest_full_credit() {
         let quiz = test_quiz();
         let answers = vec![answer(0, Some(1))]; // matches solutions=[1]
-        assert_eq!(compute_solo_score(&quiz, Some(&answers)), 1000);
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&answers)), 1000);
     }
 
     #[test]
@@ -1165,7 +1778,7 @@ mod tests {
     fn compute_solo_score_out_of_range_and_negative_index_ignored() {
         let quiz = test_quiz();
         let answers = vec![answer(-1, Some(1)), answer(99, Some(1))];
-        assert_eq!(compute_solo_score(&quiz, Some(&answers)), 0);
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&answers)), 0);
     }
 
     #[test]
@@ -1175,7 +1788,7 @@ mod tests {
             answer(0, Some(1)), // first: correct, 1000
             answer(0, Some(0)), // duplicate index, ignored
         ];
-        assert_eq!(compute_solo_score(&quiz, Some(&answers)), 1000);
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&answers)), 1000);
     }
 
     #[test]
@@ -1186,7 +1799,7 @@ mod tests {
             answer(0, Some(0)), // first: wrong, 0
             answer(0, Some(1)), // duplicate index, would be correct — ignored
         ];
-        assert_eq!(compute_solo_score(&quiz, Some(&answers)), 0);
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&answers)), 0);
     }
 
     #[test]
@@ -1212,7 +1825,7 @@ mod tests {
             answer(3, Some(0)), // poll, contributes 0
         ];
 
-        let score = compute_solo_score(&quiz, Some(&answers));
+        let score = compute_solo_score("seq", &quiz, Some(&answers));
         assert_eq!(theoretical_max, 2000);
         assert_eq!(score, theoretical_max);
     }
@@ -1321,26 +1934,6 @@ mod tests {
     fn deadline_boundary_exact_deadline_still_allowed() {
         // Mirrors the client's `deadline < Date.now()` gate: equality passes.
         assert!(!deadline_passed(10_000, 10_000));
-    }
-
-    #[test]
-    fn attempt_limit_allows_submission_under_limit() {
-        // max_attempts=3, 1 prior attempt -> this would be the 2nd, allowed.
-        assert!(!attempt_limit_reached(1, 3));
-    }
-
-    #[test]
-    fn attempt_limit_rejects_submission_over_limit() {
-        // max_attempts=3, 3 prior attempts already used -> this would be the
-        // 4th, rejected.
-        assert!(attempt_limit_reached(3, 3));
-    }
-
-    #[test]
-    fn attempt_limit_boundary_last_allowed_attempt_still_allowed() {
-        // max_attempts=3, 2 prior attempts -> this would be the 3rd/last
-        // allowed attempt, must still pass.
-        assert!(!attempt_limit_reached(2, 3));
     }
 
     // WP-3b: Student token consumption tests

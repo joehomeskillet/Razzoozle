@@ -23,14 +23,16 @@ import {
   Images,
   SearchX,
   Trash2,
-  Upload,
   UploadCloud,
   X,
 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
+import { describeBatch, useAckQueue } from "../useAckQueue"
+import { MANAGER_MEDIA_ACCEPT } from "./acceptedMedia"
 import MediaCard from "./MediaCard"
 import { useMediaDragDrop } from "./useMediaDragDrop"
 import { useMediaSelection } from "./useMediaSelection"
@@ -39,7 +41,7 @@ import { useMediaUpload } from "./useMediaUpload"
 type MediaScope = "own" | "global" | "all"
 
 const ConfigMedia = () => {
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { t } = useTranslation()
   const reducedMotion = useReducedMotion()
   const config = useConfig()
@@ -53,15 +55,67 @@ const ConfigMedia = () => {
   // Server-side ownership filter (own | global | all), sent on every LIST
   // request — see EVENTS.CATALOG.LIST's doc-comment for the same contract.
   const [scope, setScope] = useState<MediaScope>("all")
+  const [loadedScope, setLoadedScope] = useState<MediaScope | null>(null)
+  const [listError, setListError] = useState<string | null>(null)
   const [labelFilter, setLabelFilter] = useState<number | null>(null)
 
-  const requestMedia = useCallback(() => {
-    socket.emit(EVENTS.MEDIA.LIST, { scope })
-  }, [socket, scope])
+  // Lists, uploads and deletes share one queue. They are all answered with
+  // MEDIA.DATA, so a filtered list must never arrive while a delete waits.
+  const queue = useAckQueue(EVENTS.MEDIA.ERROR, (message) =>
+    toast.error(t(message)),
+  )
+
+  // The filter shown right now, for lists that are sent or answered later.
+  const latestScope = useRef(scope)
+  const listWaiting = useRef(false)
+
+  const requestMedia = () => {
+    // A list that still waits asks for the latest filter once it is sent.
+    if (listWaiting.current) return
+    listWaiting.current = true
+    setListError(null)
+    let sent = false
+    let requested = latestScope.current
+    let list: MediaMeta[] = []
+    queue.enqueue(
+      [
+        {
+          send: () => {
+            sent = true
+            listWaiting.current = false
+            requested = latestScope.current
+            socket.emit(EVENTS.MEDIA.LIST, { scope: requested })
+          },
+          replies: {
+            [EVENTS.MEDIA.DATA]: (data) => {
+              list = data
+              return true
+            },
+          },
+        },
+      ],
+      ({ error }) => {
+        // Only a list that was never sent still counts as waiting here.
+        if (!sent) listWaiting.current = false
+        if (requested !== latestScope.current) return
+        if (error) {
+          setListError(error)
+          // A lost connection has its own notice, and the list reloads after it.
+          if (socket.connected) toast.error(t(error))
+          return
+        }
+        setLoadedScope(requested)
+        setListError(null)
+        setItems(list)
+      },
+      { next: true },
+    )
+  }
 
   useEffect(() => {
-    requestMedia()
-  }, [requestMedia])
+    if (isConnected) requestMedia()
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new filter or connection reloads the list
+  }, [isConnected, scope])
 
   const {
     enqueueFiles,
@@ -69,7 +123,7 @@ const ConfigMedia = () => {
     handleUpload,
     openFilePicker,
     uploading,
-  } = useMediaUpload(requestMedia)
+  } = useMediaUpload(requestMedia, queue)
 
   const {
     dragActive,
@@ -79,22 +133,42 @@ const ConfigMedia = () => {
     handleDrop,
   } = useMediaDragDrop(enqueueFiles)
 
-  useEvent(
-    EVENTS.MEDIA.DATA,
-    useCallback((next: MediaMeta[]) => {
-      setItems(next)
-    }, []),
-  )
+  const deleteMedia = (ids: string[]) => {
+    if (loadedScope !== latestScope.current) return
+    queue.enqueue(
+      ids.map((id) => {
+        let refusal: string | null = null
+
+        return {
+          // The scope makes the server answer with the unfiltered list. Only
+          // there does a missing id mean that the item is gone.
+          send: () => socket.emit(EVENTS.MEDIA.DELETE, { id, scope: "all" }),
+          replies: {
+            [EVENTS.MEDIA.ERROR]: (message) => {
+              if (message !== "errors:media.notFound") return message
+              // This refusal is followed by a list, which confirms nothing.
+              refusal = message
+              return false
+            },
+            [EVENTS.MEDIA.DATA]: (list) =>
+              refusal ?? !list.some((item) => item.id === id),
+          },
+        }
+      }),
+      (summary) => {
+        requestMedia()
+        if (summary.error) toast.error(describeBatch(t, summary))
+        else toast.success(describeBatch(t, summary))
+      },
+    )
+  }
 
   // On label:assigned for media, refetch the media list
-  useEvent(
-    EVENTS.LABEL.ASSIGNED,
-    useCallback((data: { entityType: string }) => {
-      if (data.entityType === "media") {
-        requestMedia()
-      }
-    }, [requestMedia]),
-  )
+  useEvent(EVENTS.LABEL.ASSIGNED, (data) => {
+    if (data.entityType === "media") {
+      requestMedia()
+    }
+  })
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -121,7 +195,21 @@ const ConfigMedia = () => {
     selected,
     selectionActive,
     setBulkDeleteOpen,
-  } = useMediaSelection({ filtered, items, requestMedia })
+  } = useMediaSelection({ filtered, items, deleteMedia })
+
+  const changeScope = (next: MediaScope) => {
+    if (next === latestScope.current) {
+      if (listError && isConnected) requestMedia()
+      return
+    }
+    latestScope.current = next
+    setLoadedScope(null)
+    setListError(null)
+    clearSelection()
+    setBulkDeleteOpen(false)
+    setItems([])
+    setScope(next)
+  }
 
   // Compute bulk delete warning: check if any selected item has usage
   const bulkDeleteWarning = useMemo(() => {
@@ -148,9 +236,9 @@ const ConfigMedia = () => {
     setLabelFilter(null)
   }
 
-  const handleDelete = (id: string) => {
-    socket.emit(EVENTS.MEDIA.DELETE, { id })
-  }
+  const handleDelete = (id: string) => deleteMedia([id])
+  const listUnavailable = loadedScope !== scope
+  const loadError = listError ?? (isConnected ? null : "errors:connection.offline")
 
   const sourceFilters: Array<{
     key: "all" | MediaMeta["source"]
@@ -223,7 +311,7 @@ const ConfigMedia = () => {
             <FilterPill
               key={entry.key}
               active={scope === entry.key}
-              onClick={() => setScope(entry.key)}
+              onClick={() => changeScope(entry.key)}
             >
               {entry.label}
             </FilterPill>
@@ -272,7 +360,21 @@ const ConfigMedia = () => {
         )}
       </div>
 
-      {items.length === 0 ? (
+      {listUnavailable && loadError ? (
+        <EmptyState
+          icon={Images}
+          headline={t(loadError)}
+          action={
+            isConnected
+              ? { label: t("quizz:editor.reload"), onClick: requestMedia }
+              : undefined
+          }
+        />
+      ) : listUnavailable ? (
+        <p role="status" className="py-10 text-center text-sm text-ink-muted">
+          {t("common:loading")}
+        </p>
+      ) : items.length === 0 ? (
         <div className="flex min-h-0 flex-1 flex-col justify-center">
           <EmptyState
             icon={Images}
@@ -340,7 +442,7 @@ const ConfigMedia = () => {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*,audio/*,video/*"
+        accept={MANAGER_MEDIA_ACCEPT}
         multiple
         className="hidden"
         onChange={handleUpload}

@@ -3,6 +3,7 @@
 //! Builds the `ExperiencePayload::FlowerBattle` body that rides the
 //! `game:experience` envelope. Content-free: no Question/Answer/solution data.
 
+use crate::socket::status_emit::display_player_id;
 use crate::state::Game;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::{
@@ -135,6 +136,9 @@ fn round_for_question(index: usize, total: usize) -> FlowerBattlePhase {
 }
 
 fn project_phase(game: &Game) -> FlowerBattlePhase {
+    if game.finale_pending() {
+        return FlowerBattlePhase::Results;
+    }
     if game.flower_battle_effects.victory_resolved
         || game.engine.phase == GamePhase::Finished
         || game.flower_battle_winner_team_ids.is_some()
@@ -167,7 +171,7 @@ fn project_team_rosters(players: &[Player], game: &Game) -> Vec<FlowerBattleTeam
                 teams
                     .entry(trimmed.to_string())
                     .or_default()
-                    .push(p.id.clone());
+                    .push(display_player_id(&game.host_token, &p.client_id));
             }
         }
     }

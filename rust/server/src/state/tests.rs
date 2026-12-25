@@ -1,8 +1,12 @@
 use super::*;
 
 use crate::bot::BotManager;
+use crate::socket::status_emit::tests::PollingSocketClient;
+use crate::socket::HandlerCtx;
 use razzoozle_engine::state::GamePhase;
-use razzoozle_protocol::player::Player;
+use razzoozle_protocol::constants;
+use razzoozle_protocol::game::ExperienceMode;
+use razzoozle_protocol::player::{Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
 use razzoozle_protocol::status::{GameStatus, PausedData, SelectAnswerData, ShowRoomData};
 use socketioxide::SocketIo;
@@ -19,7 +23,7 @@ lazy_static::lazy_static! {
 /// Guard that isolates snapshot tests by redirecting CONFIG_PATH to a unique temporary directory.
 /// Each test invocation gets its own snapshot file, preventing parallel test interference.
 /// Acquires a mutex to serialize CONFIG_PATH mutations across all tests.
-struct ConfigPathGuard {
+pub(crate) struct ConfigPathGuard {
     _lock: std::sync::MutexGuard<'static, ()>,
     prev_config_path: Option<String>,
 }
@@ -27,7 +31,7 @@ struct ConfigPathGuard {
 impl ConfigPathGuard {
     /// Create a new guard that redirects CONFIG_PATH to a unique test directory.
     /// Serializes with other tests via mutex to prevent CONFIG_PATH races.
-    fn acquire() -> std::io::Result<Self> {
+    pub(crate) fn acquire() -> std::io::Result<Self> {
         // Acquire lock FIRST, before any env operations
         let _lock = TEST_CONFIG_PATH_LOCK.lock().unwrap();
 
@@ -110,6 +114,13 @@ fn test_validate_avatar() {
     assert!(
         GameRegistry::validate_avatar(&large_svg).is_err(),
         "Large SVG should be rejected"
+    );
+
+    // Photos go to every player too, so they have the same limit.
+    let large_photo = format!("data:image/jpeg;base64,{}", "A".repeat(66000));
+    assert_eq!(
+        GameRegistry::validate_avatar(&large_photo),
+        Err("errors:avatar.tooLarge")
     );
 }
 
@@ -597,6 +608,351 @@ async fn test_empty_grace_mark_reactivate_cleanup() {
     );
 }
 
+fn expire_empty_mark(registry: &mut GameRegistry, game_id: &str) {
+    for entry in &mut registry.empty_games {
+        if entry.game_id == game_id {
+            entry.marked_at_ms = 0;
+        }
+    }
+}
+
+#[tokio::test]
+async fn empty_grace_keeps_running_game_while_players_are_connected() {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+
+    let (game_id, _, _) = registry
+        .create_game(
+            "manager-socket".to_string(),
+            Some("test-quiz".to_string()),
+            "manager-client".to_string(),
+            None,
+            false,
+            serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
+        )
+        .unwrap();
+
+    {
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let mut game = game_ref.lock().unwrap();
+        game.add_player(
+            "player-socket".to_string(),
+            "player-client".to_string(),
+            "Alice".to_string(),
+            None,
+        )
+        .unwrap();
+        game.engine.start().unwrap();
+        assert!(game.has_connected_players());
+    }
+
+    registry.mark_game_as_empty(game_id.clone());
+    expire_empty_mark(&mut registry, &game_id);
+
+    let io = make_socket_io();
+    registry.cleanup_empty_games(&io);
+
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "running game with a connected player must survive the idle deadline"
+    );
+    let marked_at = registry
+        .empty_games
+        .iter()
+        .find(|entry| entry.game_id == game_id)
+        .expect("live game stays parked until it is actually idle")
+        .marked_at_ms;
+    assert!(
+        get_now_ms().saturating_sub(marked_at) < 10_000,
+        "idle clock restarts while players are connected"
+    );
+}
+
+/// The last player leaves between two sweeps, long after the host did and long
+/// after the last recorded activity. Both deadlines start at that moment.
+#[tokio::test]
+async fn idle_deadlines_start_when_the_last_player_disconnects() {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+    let (game_id, _, _) = registry
+        .create_game(
+            "manager-socket".to_string(),
+            Some("test-quiz".to_string()),
+            "manager-client".to_string(),
+            None,
+            false,
+            serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
+        )
+        .unwrap();
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        for name in ["first", "last"] {
+            game.add_player(format!("{name}-socket"), name.into(), name.into(), None)
+                .unwrap();
+        }
+        game.engine.start().unwrap();
+        game.players.push(test_bot_player("bot-client-1"));
+        game.last_activity_ms = 0;
+    }
+    registry.mark_game_as_empty(game_id.clone());
+    expire_empty_mark(&mut registry, &game_id);
+    let io = make_socket_io();
+
+    registry.mark_player_disconnected("first-socket", false);
+    assert_eq!(
+        game_ref.lock().unwrap().last_activity_ms,
+        0,
+        "somebody is still playing"
+    );
+
+    registry.mark_player_disconnected("last-socket", false);
+    registry.evict_stale_games(&io);
+    registry.cleanup_empty_games(&io);
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "the last player left only just now"
+    );
+
+    // A repeated leave of a gone player must not extend the deadline.
+    expire_empty_mark(&mut registry, &game_id);
+    registry.mark_player_disconnected("last-socket", false);
+    registry.cleanup_empty_games(&io);
+    assert!(registry.get_game_by_id(&game_id).is_none());
+}
+
+async fn pyramid_round_with_pending_player() -> (GameRegistry, String, Arc<tokio::sync::Notify>) {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+    let (game_id, _, _) = registry
+        .create_game(
+            "manager-socket".into(),
+            Some("test-quiz".into()),
+            "manager-client".into(),
+            None,
+            false,
+            serde_json::json!({"enabled": false}),
+            None,
+        )
+        .unwrap();
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    let abort = {
+        let mut game = game_ref.lock().unwrap();
+        game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+        for name in ["ada", "ben"] {
+            game.add_player(format!("{name}-socket"), name.into(), name.into(), None)
+                .unwrap();
+        }
+        for player in &mut game.players {
+            player.team_id = Some("red".into());
+        }
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("ada", Some(1), None, None)
+            .unwrap();
+        game.pyramid_confidence_votes
+            .insert("ada".into(), (PyramidConfidenceLevel::High, 0));
+        game.arm_abort()
+    };
+    registry.index_player_socket("ben-socket".into(), game_id.clone());
+    (registry, game_id, abort)
+}
+
+#[tokio::test(start_paused = true)]
+async fn pyramid_last_pending_player_leaves_or_disconnects() {
+    use std::time::Duration;
+
+    for intentional_leave in [false, true] {
+        let (mut registry, _, abort) = pyramid_round_with_pending_player().await;
+        assert!(registry
+            .mark_player_disconnected("ben-socket", intentional_leave)
+            .is_some());
+        if !intentional_leave {
+            assert!(
+                tokio::time::timeout(Duration::from_secs(2), abort.notified())
+                    .await
+                    .is_err(),
+                "transport disconnect must leave time to reconnect"
+            );
+        }
+        let remaining = if intentional_leave {
+            Duration::ZERO
+        } else {
+            Duration::from_secs(2)
+        };
+        tokio::time::timeout(remaining, abort.notified())
+            .await
+            .expect("the last pending player leaving should trigger a reveal");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn pyramid_player_can_reconnect_during_transport_grace() {
+    use std::time::Duration;
+
+    let (mut registry, game_id, abort) = pyramid_round_with_pending_player().await;
+    registry
+        .mark_player_disconnected("ben-socket", false)
+        .unwrap();
+    {
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let mut game = game_ref.lock().unwrap();
+        game.players[1].identifier_hash = Some("7".into());
+        game.resume_student_slot(7, "ben", "ben-new-socket")
+            .unwrap();
+    }
+    assert!(
+        tokio::time::timeout(Duration::from_secs(4), abort.notified())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn pyramid_transport_disconnect_does_not_reveal_a_later_round() {
+    use std::time::Duration;
+
+    let (mut registry, game_id, _) = pyramid_round_with_pending_player().await;
+    registry
+        .mark_player_disconnected("ben-socket", false)
+        .unwrap();
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    let next_abort = game_ref.lock().unwrap().arm_abort();
+    assert!(
+        tokio::time::timeout(Duration::from_secs(4), next_abort.notified())
+            .await
+            .is_err()
+    );
+}
+
+/// After a restart every slot is disconnected. A student who signs in from
+/// another browser gets their slot back with everything tied to it.
+#[test]
+fn student_slot_moves_to_the_new_browser_with_all_its_state() {
+    let mut game = Game::new(
+        "game-resume".into(),
+        "RESUME".into(),
+        "mgr".into(),
+        "quiz".into(),
+        test_quiz(),
+    );
+    for (name, student) in [("anna", "7"), ("ben", "8")] {
+        game.add_player(format!("{name}-socket"), name.into(), name.into(), None)
+            .unwrap();
+        for player in game.players.iter_mut().chain(&mut game.engine.players) {
+            if player.client_id == name {
+                player.identifier_hash = Some(student.into());
+                player.team_id = Some("red".into());
+                player.points = 500;
+            }
+        }
+    }
+    game.engine.phase = GamePhase::SelectAnswer;
+    game.engine
+        .record_answer("anna", Some(0), None, None)
+        .unwrap();
+    game.engine
+        .recap_stats
+        .insert("anna".into(), Default::default());
+    game.player_item_inventories.get_mut("anna").unwrap().skip = 0;
+
+    assert!(
+        game.resume_student_slot(7, "tablet", "new-socket")
+            .is_none(),
+        "a connected student keeps the slot"
+    );
+    let mut game = snapshot::game_from_snapshot(&snapshot::game_to_snapshot(&game)).unwrap();
+    let old_token = game.players[0].player_token.clone();
+    assert!(
+        game.resume_student_slot(7, "ben", "new-socket").is_none(),
+        "this browser already plays as another student"
+    );
+    assert!(game
+        .resume_student_slot(9, "tablet", "new-socket")
+        .is_none());
+
+    let (player, old_socket) = game.resume_student_slot(7, "tablet", "new-socket").unwrap();
+
+    assert_eq!(old_socket, "anna-socket");
+    assert_eq!(
+        (player.points, player.team_id.as_deref()),
+        (500, Some("red"))
+    );
+    assert_eq!(game.players.len(), 2);
+    for slot in [&game.players[0], &game.engine.players[0]] {
+        assert_eq!(slot.client_id, "tablet");
+        assert_eq!(slot.id, "new-socket");
+        assert_eq!(slot.points, 500);
+        assert!(slot.connected);
+        assert_eq!(slot.player_token, player.player_token);
+        assert_ne!(slot.player_token, old_token);
+    }
+    assert!(!game.players[1].connected);
+    assert!(game.engine.current_answers.contains_key("tablet"));
+    assert_eq!(game.engine.answer_order, vec!["tablet"]);
+    assert!(game.engine.recap_stats.contains_key("tablet"));
+    assert_eq!(game.player_item_inventories["tablet"].skip, 0);
+    let state = format!("{game:?}");
+    assert!(
+        !state.contains("\"anna\": "),
+        "nothing stays under the old id"
+    );
+}
+
+#[tokio::test]
+async fn empty_grace_removes_running_game_when_only_bots_are_connected() {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+
+    let (game_id, _, _) = registry
+        .create_game(
+            "manager-socket".to_string(),
+            Some("test-quiz".to_string()),
+            "manager-client".to_string(),
+            None,
+            false,
+            serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
+        )
+        .unwrap();
+
+    {
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let mut game = game_ref.lock().unwrap();
+        game.add_player(
+            "player-socket".to_string(),
+            "player-client".to_string(),
+            "Alice".to_string(),
+            None,
+        )
+        .unwrap();
+        game.engine.start().unwrap();
+        game.players[0].connected = false;
+        // Bots stay `connected` for the whole game.
+        game.players.push(test_bot_player("bot-client-1"));
+        assert!(game.has_connected_players());
+    }
+
+    registry.mark_game_as_empty(game_id.clone());
+    expire_empty_mark(&mut registry, &game_id);
+
+    let io = make_socket_io();
+    registry.cleanup_empty_games(&io);
+
+    assert!(
+        registry.get_game_by_id(&game_id).is_none(),
+        "a running game with no connected real player is removed after the deadline"
+    );
+}
+
 #[test]
 fn test_manager_reconnect_records_status_roundtrip() {
     let quiz = test_quiz();
@@ -610,6 +966,7 @@ fn test_manager_reconnect_records_status_roundtrip() {
     let select = GameStatus::SelectAnswer(SelectAnswerData {
         question: "What?".to_string(),
         answers: Some(vec!["A".to_string(), "B".to_string()]),
+        display_order: None,
         media: None,
         time: 10,
         total_player: 2,
@@ -632,6 +989,7 @@ fn test_manager_reconnect_records_status_roundtrip() {
         segments: None,
         slot_options: None,
         match_items: None,
+        hotspot_space: None,
     });
 
     game.record_last_manager_status(&select);
@@ -708,8 +1066,89 @@ fn test_player_reconnect_fallback_when_nothing_recorded() {
     assert_eq!(status_name, "WAIT");
     assert_eq!(
         status_data,
-        serde_json::json!({ "text": "game:waitingForPlayers" })
+        serde_json::json!({ "text": "game:waitingForPlayers", "teamMode": false })
     );
+}
+
+/// A player has no screen for the host's reveal, recap and leaderboard, and
+/// their payloads name every other player.
+#[test]
+fn player_reconnect_never_replays_a_host_status() {
+    use razzoozle_protocol::status::Status;
+
+    let mut game = Game::new(
+        "game-player-host-status".into(),
+        "INVITE".into(),
+        "manager-socket".into(),
+        "test-quiz".into(),
+        test_quiz(),
+    );
+    for (phase, recorded) in [
+        (GamePhase::ShowResult, Some(Status::ShowResponses)),
+        (GamePhase::ShowRoundRecap, Some(Status::ShowRoundRecap)),
+        (GamePhase::ShowLeaderboard, Some(Status::ShowLeaderboard)),
+        (GamePhase::ShowLeaderboard, None),
+        // The finale is settled but not released yet.
+        (GamePhase::Finished, Some(Status::ShowLeaderboard)),
+        // Restored after a restart: this question is no longer open.
+        (GamePhase::ShowLeaderboard, Some(Status::SelectAnswer)),
+    ] {
+        game.engine.phase = phase;
+        game.last_manager_status =
+            recorded.map(|status| (status, serde_json::json!({ "leaderboard": ["Ben"] })));
+        assert_eq!(
+            game.player_reconnect_status(),
+            (
+                "WAIT".to_string(),
+                serde_json::json!({ "text": "game:waitingToContinue" })
+            ),
+            "{phase:?} {recorded:?}"
+        );
+    }
+
+    game.engine.phase = GamePhase::ShowRoom;
+    game.selected_modes.team_mode = Some(true);
+    for recorded in [None, Some(Status::ShowRoom), Some(Status::Wait)] {
+        game.last_manager_status =
+            recorded.map(|status| (status, serde_json::json!({ "inviteCode": "INVITE" })));
+        assert_eq!(
+            game.player_reconnect_status(),
+            (
+                "WAIT".to_string(),
+                serde_json::json!({ "text": "game:waitingForPlayers", "teamMode": true })
+            ),
+            "{recorded:?}"
+        );
+    }
+}
+
+#[test]
+fn player_reconnect_replays_the_open_question_on_the_current_server_clock() {
+    use razzoozle_protocol::status::Status;
+
+    let mut game = Game::new(
+        "game-player-open-question".into(),
+        "INVITE".into(),
+        "manager-socket".into(),
+        "test-quiz".into(),
+        test_quiz(),
+    );
+    game.engine.phase = GamePhase::SelectAnswer;
+    game.last_manager_status = Some((
+        Status::SelectAnswer,
+        serde_json::json!({
+            "question": "Q",
+            "serverNowMs": 1_000,
+            "answerDeadlineAtServerMs": 21_000
+        }),
+    ));
+
+    let (name, data) = game.player_reconnect_status();
+
+    assert_eq!(name, "SELECT_ANSWER");
+    assert_eq!(data["question"], "Q");
+    assert_eq!(data["answerDeadlineAtServerMs"], 21_000);
+    assert!(data["serverNowMs"].as_i64().unwrap() > 1_000, "{data}");
 }
 
 #[test]
@@ -858,7 +1297,8 @@ async fn test_load_snapshot_restores_games_by_invite_code() {
     assert!(registry.get_game_by_code(&invite_code).is_some());
     assert!(registry.get_game_by_id(&game_id).is_some());
 
-    registry.save_snapshot().await;
+    let registry = tokio::sync::RwLock::new(registry);
+    snapshot::save_snapshot(&registry).await.unwrap();
 
     let mut fresh_registry = GameRegistry::new(&None, test_quiz()).await;
     fresh_registry.load_snapshot().await;
@@ -870,6 +1310,973 @@ async fn test_load_snapshot_restores_games_by_invite_code() {
     assert!(
         fresh_registry.get_game_by_id(&game_id).is_some(),
         "Restored game should be findable by game_id"
+    );
+
+    assert!(registry.write().await.remove_game(&game_id));
+    snapshot::save_snapshot(&registry).await.unwrap();
+    let mut restarted = GameRegistry::new(&None, test_quiz()).await;
+    assert!(restarted.load_snapshot().await.is_empty());
+    assert!(restarted.get_game_by_id(&game_id).is_none());
+    assert!(restarted.get_game_by_code(&invite_code).is_none());
+}
+
+#[tokio::test]
+async fn colliding_invite_codes_never_replace_another_game() {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz.clone());
+    let older = Arc::new(Mutex::new(Game::new(
+        "older".into(),
+        "123456".into(),
+        "older-manager".into(),
+        "test-quiz".into(),
+        quiz.clone(),
+    )));
+    registry
+        .games_by_id
+        .insert("older".into(), Arc::clone(&older));
+    registry.games_by_code.insert("123456".into(), older);
+
+    let mut draws = [123_456, 654_321].into_iter();
+    assert_eq!(
+        registry.generate_invite_code(|| draws.next().unwrap()),
+        "654321"
+    );
+
+    // An older snapshot can have two games with the same PIN.
+    let newer = Arc::new(Mutex::new(Game::new(
+        "newer".into(),
+        "123456".into(),
+        "newer-manager".into(),
+        "test-quiz".into(),
+        quiz,
+    )));
+    registry
+        .games_by_id
+        .insert("newer".into(), Arc::clone(&newer));
+    registry
+        .games_by_code
+        .insert("123456".into(), Arc::clone(&newer));
+    assert!(registry.remove_game("older"));
+    assert!(Arc::ptr_eq(
+        &registry.get_game_by_code("123456").unwrap(),
+        &newer
+    ));
+    assert!(registry.remove_game("newer"));
+    assert!(registry.get_game_by_code("123456").is_none());
+}
+
+#[tokio::test]
+async fn finale_and_result_survive_a_crash_right_after_the_last_reveal() {
+    use razzoozle_protocol::game::ExperienceMode;
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let quiz = test_quiz();
+    let last_question = quiz.questions.len() - 1;
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz.clone());
+    let (game_id, invite_code, _) = registry
+        .create_game(
+            "manager".into(),
+            Some("test-quiz".into()),
+            "host".into(),
+            None,
+            false,
+            serde_json::Value::Null,
+            None,
+        )
+        .unwrap();
+    let game = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game.lock().unwrap();
+        game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
+        game.add_player("socket".into(), "player".into(), "Alice".into(), None)
+            .unwrap();
+        game.add_player("socket-2".into(), "player-2".into(), "Bob".into(), None)
+            .unwrap();
+        for player in game.players.iter_mut() {
+            player.team_id = Some("blue".into());
+        }
+        game.engine.players = game.players.clone();
+        game.flower_battle_effects.set_stage("blue", 10);
+        game.engine.start().unwrap();
+        game.engine.show_question(last_question).unwrap();
+        game.engine.open_answers().unwrap();
+    }
+
+    // The last periodic snapshot caught the open question. None follows it.
+    let registry = tokio::sync::RwLock::new(registry);
+    snapshot::save_snapshot(&registry).await.unwrap();
+    {
+        let mut game = game.lock().unwrap();
+        game.engine.players[0].points = 700;
+        game.engine.players[1].points = 900;
+    }
+    let io = make_socket_io();
+    assert!(
+        crate::socket::lifecycle::flower_battle_tick::after_reveal_tick(
+            &io,
+            &game,
+            &game_id,
+            Some(&registry),
+        )
+        .await
+    );
+    let (shown_status_revision, shown_results) = {
+        let game = game.lock().unwrap();
+        assert!(game.finish_broadcast_done);
+        (
+            game.flower_battle_player_status_revision,
+            game.final_results_projection.clone().unwrap(),
+        )
+    };
+
+    let mut restarted = GameRegistry::new(&None, quiz).await;
+    let mut plans = restarted.load_snapshot().await;
+    let pending = restarted
+        .result_outbox
+        .get(&game_id)
+        .and_then(Option::as_ref)
+        .expect("the shown result must be on disk before the finale");
+    assert_eq!(
+        serde_json::to_value(pending.as_ref()).unwrap()["players"],
+        serde_json::json!([
+            {"username": "Bob", "points": 900, "rank": 1},
+            {"username": "Alice", "points": 700, "rank": 2},
+        ])
+    );
+    assert!(
+        restarted
+            .get_game_by_id(&game_id)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .flower_battle_player_status_revision
+            < shown_status_revision,
+        "the only write comes before the winner events"
+    );
+
+    // The restart repeats the finale and does not reopen the last question.
+    let plan = plans.pop().expect("the finale must be repeated");
+    assert!(plan.finish_now);
+    let restarted = Arc::new(tokio::sync::RwLock::new(restarted));
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+    sockets[0].join(game_id.clone()).unwrap();
+    sockets[0].join(format!("display:{game_id}")).unwrap();
+    crate::socket::lifecycle::resume_game_lifecycle(io.clone(), Arc::clone(&restarted), plan).await;
+    let expected = serde_json::json!({ "gameId": game_id, "winnerTeamIds": ["blue"] });
+    let events = socket_events_until(&clients[0], constants::experience::TRANSITION).await;
+    assert_eq!(
+        event_payload(&events, constants::flower_battle::GAME_COMPLETED),
+        Some(&expected)
+    );
+    assert_eq!(
+        event_payload(&events, constants::experience::TRANSITION).unwrap()["phase"],
+        "game_complete"
+    );
+
+    let ctx = finale_test_context(&restarted, &io, "beamer");
+    crate::socket::display::register(&sockets[1], ctx.clone());
+    crate::socket::manager::auth::register(&sockets[1], ctx);
+    clients[1]
+        .emit(
+            constants::display::PIN_JOIN,
+            serde_json::json!({ "pin": invite_code, "gameId": game_id }),
+        )
+        .await;
+    let paired = socket_events_until(&clients[1], constants::display::PAIR_SUCCESS).await;
+    assert_eq!(
+        event_payload(&paired, constants::flower_battle::GAME_COMPLETED),
+        Some(&expected)
+    );
+    // The results name the winner themselves: Blue won with fewer points than Red.
+    assert_eq!(
+        event_payload(&paired, constants::experience::TRANSITION).unwrap()["resultsProjection"]
+            ["winnerTeamIds"],
+        expected["winnerTeamIds"]
+    );
+    clients[1]
+        .emit(
+            constants::manager::RECONNECT,
+            serde_json::json!({ "gameId": game_id }),
+        )
+        .await;
+    let replay = socket_events_until(&clients[1], constants::flower_battle::GAME_COMPLETED).await;
+    assert_eq!(
+        event_payload(&replay, constants::flower_battle::GAME_COMPLETED),
+        Some(&expected)
+    );
+    socket_role::release(&sockets[1].id.to_string());
+    server.abort();
+    let game = restarted.read().await.get_game_by_id(&game_id).unwrap();
+    let game = game.lock().unwrap();
+    assert_eq!(game.engine.phase, GamePhase::Finished);
+    assert!(game.finish_broadcast_done);
+    assert_eq!(game.final_results_projection, Some(shown_results.clone()));
+    assert_eq!(
+        serde_json::to_value(&shown_results).unwrap()["displayResults"],
+        serde_json::json!([
+            {"username": "Bob", "points": 900, "rank": 1},
+            {"username": "Alice", "points": 700, "rank": 2},
+        ])
+    );
+}
+
+fn finale_test_context(
+    registry: &Arc<tokio::sync::RwLock<GameRegistry>>,
+    io: &SocketIo,
+    client_id: &str,
+) -> HandlerCtx {
+    HandlerCtx {
+        registry: registry.clone(),
+        io: io.clone(),
+        client_id: client_id.into(),
+        db_pool: None,
+        session_token: None,
+        satellite_token: None,
+        user_cache: Arc::new(tokio::sync::RwLock::new(None)),
+    }
+}
+
+async fn socket_events_until(
+    client: &PollingSocketClient,
+    name: &str,
+) -> Vec<(String, serde_json::Value)> {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        let mut events = Vec::new();
+        loop {
+            let batch = client.poll_events().await;
+            let found = batch.iter().any(|(event, _)| event == name);
+            events.extend(batch);
+            if found {
+                return events;
+            }
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("socket event {name} did not arrive"))
+}
+
+fn event_payload<'a>(
+    events: &'a [(String, serde_json::Value)],
+    name: &str,
+) -> Option<&'a serde_json::Value> {
+    events
+        .iter()
+        .find(|(event, _)| event == name)
+        .map(|(_, data)| data)
+}
+
+fn pause_finale_rename() -> (
+    tokio::sync::oneshot::Receiver<()>,
+    std::sync::mpsc::Sender<()>,
+) {
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    assert!(snapshot::BEFORE_FINALE_RENAME
+        .lock()
+        .unwrap()
+        .replace((ready_tx, release_rx))
+        .is_none());
+    (ready_rx, release_tx)
+}
+
+/// A registry with one Classic game on its last question, already finished.
+async fn registry_with_finished_game() -> (tokio::sync::RwLock<GameRegistry>, String) {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz.clone());
+    let (game_id, _, _) = registry
+        .create_game(
+            "manager".into(),
+            Some("test-quiz".into()),
+            "host".into(),
+            None,
+            false,
+            serde_json::Value::Null,
+            None,
+        )
+        .unwrap();
+    {
+        let game = registry.get_game_by_id(&game_id).unwrap();
+        let mut game = game.lock().unwrap();
+        game.add_player("socket".into(), "player".into(), "Alice".into(), None)
+            .unwrap();
+        game.engine.players[0].points = 700;
+        game.engine.current_question_index = quiz.questions.len() - 1;
+        game.engine.phase = GamePhase::Finished;
+    }
+    (tokio::sync::RwLock::new(registry), game_id)
+}
+
+#[test]
+fn t4_snapshot_restores_scoring_and_answer_randomization() {
+    use razzoozle_protocol::status::ScoringMode;
+
+    let mut game = Game::new(
+        "game".into(),
+        "123456".into(),
+        "manager".into(),
+        "quiz".into(),
+        test_quiz(),
+    );
+    game.selected_modes.scoring_mode = Some("accuracy".into());
+    game.engine.set_scoring_mode(ScoringMode::Accuracy);
+    game.engine.set_randomize_answers(true);
+    game.add_player("socket".into(), "alice".into(), "Alice".into(), None)
+        .unwrap();
+    game.engine.start().unwrap();
+    game.engine.show_question(0).unwrap();
+    game.engine.open_answers().unwrap();
+
+    let mut saved = snapshot::game_to_snapshot(&game);
+    let mut restored = snapshot::game_from_snapshot(&saved).unwrap();
+    assert_eq!(restored.engine.scoring_mode, ScoringMode::Accuracy);
+    restored.engine.show_question(1).unwrap();
+    assert!(restored
+        .engine
+        .current_show_question_data()
+        .display_order
+        .is_some());
+    restored.engine.open_answers().unwrap();
+    restored.engine.set_clock_ms(5_000);
+    restored
+        .engine
+        .record_answer("alice", Some(2), None, None)
+        .unwrap();
+    let result = restored
+        .engine
+        .reveal(restored.engine.scoring_mode)
+        .unwrap();
+    assert_eq!(result[0].points, 1_100);
+
+    saved.as_object_mut().unwrap().remove("randomizeAnswers");
+    let legacy = snapshot::game_from_snapshot(&saved).unwrap();
+    assert!(!legacy.engine.randomize_answers);
+    assert_eq!(legacy.engine.scoring_mode, ScoringMode::Accuracy);
+    saved.as_object_mut().unwrap().remove("selectedModes");
+    assert_eq!(
+        snapshot::game_from_snapshot(&saved)
+            .unwrap()
+            .engine
+            .scoring_mode,
+        ScoringMode::Speed
+    );
+}
+
+#[tokio::test]
+async fn t4_roster_updates_find_engine_player_after_sorting() {
+    let (registry, game_id) = registry_with_finished_game().await;
+    let registry = registry.read().await;
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.add_player("other".into(), "bob".into(), "Bob".into(), None)
+            .unwrap();
+        game.engine.players.swap(0, 1);
+        game.engine.phase = GamePhase::ShowRoom;
+    }
+    registry.set_player_team("socket", "red".into()).unwrap();
+    registry
+        .set_player_avatar("socket", "avatar".into())
+        .unwrap()
+        .unwrap();
+    let too_large = format!("data:image/jpeg;base64,{}", "A".repeat(AVATAR_MAX_CHARS));
+    assert_eq!(
+        registry.set_player_avatar("socket", too_large).err(),
+        Some("errors:avatar.tooLarge")
+    );
+    let game = game_ref.lock().unwrap();
+    assert_eq!(game.engine.players[1].id, "socket");
+    assert_eq!(game.engine.players[1].team_id.as_deref(), Some("red"));
+    assert_eq!(game.engine.players[1].avatar.as_deref(), Some("avatar"));
+    assert!(game.engine.players[0].team_id.is_none());
+    assert!(game.engine.players[0].avatar.is_none());
+}
+
+#[tokio::test]
+async fn t4_team_selection_is_rejected_once_the_game_starts() {
+    let (registry, game_id) = registry_with_finished_game().await;
+    let registry = registry.read().await;
+    let game = registry.get_game_by_id(&game_id).unwrap();
+    game.lock().unwrap().engine.phase = GamePhase::ShowRoom;
+    registry.set_player_team("socket", "red".into()).unwrap();
+    game.lock().unwrap().engine.start().unwrap();
+
+    assert!(registry.set_player_team("socket", "blue".into()).is_none());
+    let game = game.lock().unwrap();
+    assert_eq!(game.players[0].team_id.as_deref(), Some("red"));
+    assert_eq!(game.engine.players[0].team_id.as_deref(), Some("red"));
+}
+
+#[tokio::test]
+async fn t4_bots_do_not_keep_stale_lobbies_or_finished_games_alive() {
+    for phase in [GamePhase::ShowRoom, GamePhase::Finished] {
+        let (registry, game_id) = registry_with_finished_game().await;
+        let mut registry = registry.write().await;
+        let game = registry.get_game_by_id(&game_id).unwrap();
+        let invite_code = {
+            let mut game = game.lock().unwrap();
+            game.players = vec![test_bot_player("bot")];
+            game.engine.players = game.players.clone();
+            game.engine.phase = phase;
+            game.last_activity_ms = 0;
+            game.invite_code.clone()
+        };
+        registry.evict_stale_games(&make_socket_io());
+        assert_eq!(registry.game_count(), 0, "phase: {phase:?}");
+        assert!(registry.get_game_by_code(&invite_code).is_none());
+    }
+}
+
+#[tokio::test]
+async fn t4_periodic_snapshot_with_an_unconfirmed_result_is_durable() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, _) = registry_with_finished_game().await;
+    let (ready, release) = pause_finale_rename();
+    let save = snapshot::save_snapshot(&registry);
+    tokio::pin!(save);
+    tokio::select! {
+        started = ready => started.unwrap(),
+        _ = &mut save => {
+            snapshot::BEFORE_FINALE_RENAME.lock().unwrap().take();
+            panic!("snapshot skipped the sync before rename");
+        }
+    }
+    release.send(()).unwrap();
+    assert_eq!(save.await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn t4_saved_finale_wakes_the_result_writer() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let wake = Arc::clone(&registry.read().await.finale_snapshot_saved);
+    let game = registry.read().await.get_game_by_id(&game_id).unwrap();
+    crate::socket::lifecycle::finish_and_broadcast(
+        &make_socket_io(),
+        &game,
+        &game_id,
+        Some(&registry),
+    )
+    .await;
+
+    tokio::time::timeout(std::time::Duration::ZERO, wake.notified())
+        .await
+        .expect("the saved finale must wake the result writer before the next interval");
+    assert!(snapshot::snapshot_file().exists());
+}
+
+#[tokio::test]
+async fn finale_waits_until_the_result_is_on_disk() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let game = registry.read().await.get_game_by_id(&game_id).unwrap();
+    // A file in place of the state directory makes every write fail.
+    std::fs::write(snapshot::snapshot_dir(), "").unwrap();
+
+    let io = make_socket_io();
+    let finale =
+        crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, Some(&registry));
+    tokio::pin!(finale);
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(200), &mut finale)
+            .await
+            .is_err(),
+        "the finale must wait for the write"
+    );
+    {
+        let game = game.lock().unwrap();
+        assert!(!game.finish_broadcast_done);
+        assert!(game.last_manager_status.is_none());
+        assert!(game.final_results_projection.is_none());
+    }
+
+    std::fs::remove_file(snapshot::snapshot_dir()).unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(10), finale)
+        .await
+        .expect("the finale follows once the write succeeds");
+    assert!(game.lock().unwrap().finish_broadcast_done);
+    let mut restarted = GameRegistry::new(&None, test_quiz()).await;
+    restarted.load_snapshot().await;
+    assert!(restarted.result_outbox[&game_id].is_some());
+}
+
+#[tokio::test]
+async fn late_display_gets_the_winners_from_a_snapshot_without_them_in_the_results() {
+    use razzoozle_protocol::game::ExperienceMode;
+
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let game = registry.read().await.get_game_by_id(&game_id).unwrap();
+    let invite_code = {
+        let mut game = game.lock().unwrap();
+        game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
+        game.flower_battle_effects.victory_resolved = true;
+        game.flower_battle_winner_team_ids = Some(vec!["red".into()]);
+        game.invite_code.clone()
+    };
+    crate::socket::lifecycle::finish_and_broadcast(
+        &make_socket_io(),
+        &game,
+        &game_id,
+        Some(&registry),
+    )
+    .await;
+    snapshot::save_snapshot(&registry).await.unwrap();
+
+    // Older servers stored the results without the winners.
+    let file = snapshot::snapshot_file();
+    let mut stored: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let results = stored["games"][0]["finalResultsProjection"]
+        .as_object_mut()
+        .unwrap();
+    assert!(results.remove("winnerTeamIds").is_some());
+    std::fs::write(&file, stored.to_string()).unwrap();
+
+    let mut restarted = GameRegistry::new(&None, test_quiz()).await;
+    assert!(restarted.load_snapshot().await.is_empty());
+    let restarted = Arc::new(tokio::sync::RwLock::new(restarted));
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(1).await;
+    crate::socket::display::register(&sockets[0], finale_test_context(&restarted, &io, "beamer"));
+    clients[0]
+        .emit(
+            constants::display::PIN_JOIN,
+            serde_json::json!({ "pin": invite_code, "gameId": game_id }),
+        )
+        .await;
+    let paired = socket_events_until(&clients[0], constants::display::PAIR_SUCCESS).await;
+    let transition = event_payload(&paired, constants::experience::TRANSITION).unwrap();
+    assert_eq!(transition["phase"], "game_complete");
+    assert_eq!(
+        transition["resultsProjection"]["winnerTeamIds"],
+        serde_json::json!(["red"])
+    );
+    socket_role::release(&sockets[0].id.to_string());
+    server.abort();
+}
+
+#[tokio::test]
+async fn reconnect_and_display_wait_for_the_finale_snapshot_on_wire() {
+    use razzoozle_protocol::game::ExperienceMode;
+
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let registry = Arc::new(registry);
+    let game = registry.read().await.get_game_by_id(&game_id).unwrap();
+    let (invite_code, token) = {
+        let mut game = game.lock().unwrap();
+        game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
+        game.flower_battle_effects.victory_resolved = true;
+        game.flower_battle_winner_team_ids = Some(vec!["blue".into()]);
+        game.players[0].team_id = Some("blue".into());
+        (
+            game.invite_code.clone(),
+            game.players[0].player_token.clone().unwrap(),
+        )
+    };
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+    crate::socket::player::register(&sockets[0], finale_test_context(&registry, &io, "player"));
+    crate::socket::display::register(&sockets[1], finale_test_context(&registry, &io, "beamer"));
+
+    let (ready, release) = pause_finale_rename();
+    let finale = tokio::spawn({
+        let (registry, io, game_id) = (registry.clone(), io.clone(), game_id.clone());
+        async move {
+            crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, Some(&registry))
+                .await;
+        }
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(5), ready)
+        .await
+        .unwrap()
+        .unwrap();
+    clients[0]
+        .emit(
+            constants::player::RECONNECT,
+            serde_json::json!({
+                "gameId": game_id, "playerToken": token
+            }),
+        )
+        .await;
+    let player = socket_events_until(&clients[0], constants::player::SUCCESS_RECONNECT).await;
+    let reconnect = event_payload(&player, constants::player::SUCCESS_RECONNECT).unwrap();
+    assert_ne!(reconnect["status"]["name"], "FINISHED");
+    assert_eq!(
+        reconnect["flowerBattlePlayerStatus"]["victoryResolved"],
+        false
+    );
+    assert_eq!(
+        reconnect["flowerBattlePlayerStatus"]["winnerTeamIds"],
+        serde_json::json!([])
+    );
+    assert!(event_payload(&player, constants::experience::TRANSITION).is_none());
+
+    clients[1]
+        .emit(
+            constants::display::PIN_JOIN,
+            serde_json::json!({
+                "pin": invite_code, "gameId": game_id
+            }),
+        )
+        .await;
+    let display = socket_events_until(&clients[1], constants::display::PAIR_SUCCESS).await;
+    let transition = event_payload(&display, constants::experience::TRANSITION).unwrap();
+    assert_ne!(transition["phase"], "game_complete");
+    assert_ne!(transition["payload"]["data"]["state"]["phase"], "end");
+    assert!(event_payload(&display, constants::flower_battle::GAME_COMPLETED).is_none());
+    assert!(!snapshot::snapshot_file().exists());
+
+    release.send(()).unwrap();
+    finale.await.unwrap();
+    assert!(snapshot::snapshot_file().is_file());
+    let player = socket_events_until(&clients[0], constants::game::STATUS).await;
+    let finished = event_payload(&player, constants::game::STATUS).unwrap();
+    assert_eq!(finished["name"], "FINISHED");
+    assert_eq!(finished["data"]["top"][0]["points"], 700);
+    let display = socket_events_until(&clients[1], constants::experience::TRANSITION).await;
+    assert_eq!(
+        event_payload(&display, constants::flower_battle::GAME_COMPLETED).unwrap()["winnerTeamIds"],
+        serde_json::json!(["blue"])
+    );
+    assert_eq!(
+        event_payload(&display, constants::experience::TRANSITION).unwrap()["phase"],
+        "game_complete"
+    );
+    for socket in &sockets {
+        socket_role::release(&socket.id.to_string());
+    }
+    server.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn finale_falls_back_after_five_seconds_of_failed_writes() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let game = registry.read().await.get_game_by_id(&game_id).unwrap();
+    std::fs::write(snapshot::snapshot_dir(), "").unwrap();
+
+    let start = tokio::time::Instant::now();
+    crate::socket::lifecycle::finish_and_broadcast(
+        &make_socket_io(),
+        &game,
+        &game_id,
+        Some(&registry),
+    )
+    .await;
+    assert_eq!(start.elapsed(), std::time::Duration::from_secs(5));
+    assert!(game.lock().unwrap().finish_broadcast_done);
+    assert!(!snapshot::snapshot_file().exists());
+}
+
+#[tokio::test]
+async fn reset_during_successful_snapshot_io_suppresses_the_finale_on_wire() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let registry = Arc::new(registry);
+    let game = registry.read().await.get_game_by_id(&game_id).unwrap();
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    socket.join(game_id.clone()).unwrap();
+    socket.join(format!("display:{game_id}")).unwrap();
+    game.lock().unwrap().manager_socket_id = socket.id.to_string();
+
+    let (ready, release) = pause_finale_rename();
+    let finale = tokio::spawn({
+        let (registry, io, game_id, game) =
+            (registry.clone(), io.clone(), game_id.clone(), game.clone());
+        async move {
+            crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, Some(&registry))
+                .await;
+        }
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(5), ready)
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        crate::socket::manager::games_list::remove_game_and_reset(&registry, &io, &game_id),
+    )
+    .await
+    .expect("the host removes the game while the write is blocked");
+    socket.emit("test:resetSentinel", &true).unwrap();
+    let reset = socket_events_until(&client, "test:resetSentinel").await;
+    assert_eq!(
+        event_payload(&reset, constants::game::RESET),
+        Some(&serde_json::json!("errors:game.managerDisconnected"))
+    );
+    assert!(event_payload(&reset, constants::game::STATUS).is_none());
+    assert!(registry.read().await.get_game_by_id(&game_id).is_none());
+    release.send(()).unwrap();
+    finale.await.unwrap();
+
+    assert!(
+        snapshot::snapshot_file().is_file(),
+        "snapshot write must succeed"
+    );
+    assert!(!game.lock().unwrap().finish_broadcast_done);
+    socket.emit("test:sentinel", &true).unwrap();
+    let after = socket_events_until(&client, "test:sentinel").await;
+    assert!(
+        after.iter().all(|(event, _)| event == "test:sentinel"),
+        "{after:?}"
+    );
+    server.abort();
+}
+
+#[tokio::test]
+async fn failing_writes_do_not_hold_the_finale_of_a_removed_game() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let game = registry.read().await.get_game_by_id(&game_id).unwrap();
+    std::fs::write(snapshot::snapshot_dir(), "").unwrap();
+    assert!(registry.write().await.remove_game(&game_id));
+
+    let io = make_socket_io();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, Some(&registry)),
+    )
+    .await
+    .expect("nothing is left to wait for");
+    assert!(!game.lock().unwrap().finish_broadcast_done);
+}
+
+#[tokio::test]
+async fn restart_repairs_a_finale_marked_done_without_its_result() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let game = registry.read().await.get_game_by_id(&game_id).unwrap();
+    game.lock().unwrap().finish_broadcast_done = true;
+    snapshot::save_snapshot(&registry).await.unwrap();
+
+    let mut restarted = GameRegistry::new(&None, test_quiz()).await;
+    let plan = restarted
+        .load_snapshot()
+        .await
+        .pop()
+        .expect("an incomplete finale must be repeated");
+    let restarted = Arc::new(tokio::sync::RwLock::new(restarted));
+    crate::socket::lifecycle::resume_game_lifecycle(make_socket_io(), Arc::clone(&restarted), plan)
+        .await;
+
+    // A display paired now gets the podium, not the last round.
+    let game = restarted.read().await.get_game_by_id(&game_id).unwrap();
+    let (name, data) = game.lock().unwrap().display_join_status();
+    assert_eq!(name, "FINISHED");
+    assert_eq!(data["top"][0]["points"], 700);
+}
+
+#[tokio::test]
+async fn shutdown_saves_snapshot_before_waiting_for_results() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let registry = Arc::new(registry);
+    let saved = Arc::clone(&registry.read().await.finale_snapshot_saved);
+    let (release, blocked) = tokio::sync::oneshot::channel();
+    let result_task = tokio::spawn({
+        let (registry, game_id) = (registry.clone(), game_id.clone());
+        async move {
+            blocked.await.unwrap();
+            registry.write().await.acknowledge_result(&game_id);
+        }
+    });
+    let shutdown = tokio::spawn(async move {
+        snapshot::save_shutdown_snapshot(&registry, Some(result_task)).await;
+    });
+
+    let early_save =
+        tokio::time::timeout(std::time::Duration::from_secs(5), saved.notified()).await;
+    let before_ack = snapshot::load_snapshot().await;
+    release.send(()).unwrap();
+    shutdown.await.unwrap();
+
+    early_save.expect("the snapshot must be saved while the result task is still blocked");
+    assert_eq!(before_ack.games[0].0.game_id, game_id);
+    assert_eq!(before_ack.games[0].0.engine.players[0].points, 700);
+    assert_eq!(before_ack.pending_results[0].game_id, game_id);
+    assert!(snapshot::load_snapshot().await.pending_results.is_empty());
+}
+
+#[tokio::test]
+async fn shutdown_returns_durable_results_when_no_writer_was_active() {
+    let (game_id, pending, saved) = {
+        let _guard = ConfigPathGuard::acquire().unwrap();
+        let (registry, game_id) = registry_with_finished_game().await;
+        let pending = snapshot::save_shutdown_snapshot(&registry, None).await;
+        (game_id, pending, snapshot::load_snapshot().await)
+    };
+
+    assert_eq!(saved.pending_results.len(), 1);
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].game_id, game_id);
+    assert_eq!(
+        serde_json::to_value(pending[0].as_ref()).unwrap(),
+        serde_json::to_value(&saved.pending_results[0]).unwrap()
+    );
+}
+
+#[tokio::test]
+async fn concurrent_snapshots_do_not_break_each_other() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let registry = tokio::sync::RwLock::new(GameRegistry::new(&None, test_quiz()).await);
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        for _ in 0..20 {
+            let (first, second, third) = tokio::join!(
+                snapshot::save_snapshot(&registry),
+                snapshot::save_snapshot(&registry),
+                snapshot::save_snapshot(&registry),
+            );
+            first.unwrap();
+            second.unwrap();
+            third.unwrap();
+        }
+    })
+    .await
+    .expect("all queued snapshot writers must make progress");
+}
+
+/// Throwaway databases this destructive test may use: the migrated lane
+/// databases and the one from scripts/test-postgres-harness.sh.
+fn is_disposable_test_db(options: &sqlx::postgres::PgConnectOptions) -> bool {
+    matches!(options.get_host(), "127.0.0.1" | "localhost")
+        && options.get_socket().is_none()
+        && options.get_port() != 5432
+        && options
+            .get_database()
+            .is_some_and(|name| name == "testdb" || name.starts_with("rzz_"))
+}
+
+#[test]
+fn only_local_throwaway_databases_are_accepted() {
+    let accepted = |url: &str| is_disposable_test_db(&url.parse().unwrap());
+    assert!(accepted("postgres://u:p@127.0.0.1:55439/rzz_int"));
+    assert!(accepted("postgres://u:p@127.0.0.1:54321/testdb"));
+    for url in [
+        "postgres://u:p@127.0.0.1:55439/razzoozle",
+        "postgres://u:p@127.0.0.1:5432/testdb",
+        "postgres://u:p@db.example.org:55439/rzz_int",
+        "postgres://u:p@127.0.0.1:55439/rzz_int?host=/run/postgresql",
+    ] {
+        assert!(!accepted(url), "{url} must be rejected");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires a migrated disposable PostgreSQL database"]
+async fn finished_result_retries_after_removal_and_restart_without_duplicates() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let options: sqlx::postgres::PgConnectOptions = std::env::var("DATABASE_URL")
+        .expect("disposable DATABASE_URL required")
+        .parse()
+        .unwrap();
+    assert!(
+        is_disposable_test_db(&options),
+        "DATABASE_URL is not a known throwaway test database"
+    );
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect_with(options.clone())
+        .await
+        .unwrap();
+    let unavailable = sqlx::postgres::PgPoolOptions::new().connect_lazy_with(options);
+    unavailable.close().await;
+
+    let quiz = test_quiz();
+    let quiz_id = uuid::Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO quizzes (id, subject) VALUES ($1, $2)")
+        .bind(&quiz_id)
+        .bind(&quiz.subject)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, &quiz_id, quiz.clone());
+    let (game_id, invite_code, _) = registry
+        .create_game(
+            "manager".into(),
+            Some(quiz_id.clone()),
+            "host".into(),
+            None,
+            false,
+            serde_json::Value::Null,
+            None,
+        )
+        .unwrap();
+    let game = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game.lock().unwrap();
+        game.selected_modes.end_screen = Some(razzoozle_protocol::game::EndScreen::Private);
+        game.add_player("socket".into(), "player".into(), "Alice".into(), None)
+            .unwrap();
+    }
+    let (_layer, io) = SocketIo::new_layer();
+    io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+    let registry = tokio::sync::RwLock::new(registry);
+    crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, Some(&registry)).await;
+
+    // A crash right after the finale, before any periodic snapshot.
+    let mut crashed = GameRegistry::new(&None, quiz.clone()).await;
+    crashed.load_snapshot().await;
+    assert!(crashed.result_outbox[&game_id].is_some());
+
+    let pending = snapshot::save_snapshot(&registry).await.unwrap();
+    snapshot::persist_pending_results(&registry, &Some(unavailable), pending).await;
+    assert!(registry.read().await.result_outbox[&game_id].is_some());
+    assert!(registry.write().await.remove_game(&game_id));
+    snapshot::save_snapshot(&registry).await.unwrap();
+
+    let live_pool = Some(pool.clone());
+    let mut restarted = GameRegistry::new(&None, quiz.clone()).await;
+    restarted.load_snapshot().await;
+    assert!(restarted.get_game_by_code(&invite_code).is_none());
+    assert!(restarted.result_outbox[&game_id].is_some());
+    let restarted = tokio::sync::RwLock::new(restarted);
+    let pending = snapshot::save_snapshot(&restarted).await.unwrap();
+    snapshot::persist_pending_results(&restarted, &live_pool, pending).await;
+    assert!(restarted.read().await.result_outbox.is_empty());
+    let result_id: String = sqlx::query_scalar("SELECT id FROM game_results WHERE quiz_id = $1")
+        .bind(&quiz_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let public_lookup = crate::db::get_result_by_id(&live_pool, &game_id, None).await;
+    let saved = crate::db::get_result_by_id(&live_pool, &result_id, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        saved["players"],
+        serde_json::json!([{"username": "Alice", "points": 0, "rank": 1}])
+    );
+
+    // A crash after commit can leave the already inserted result in the last snapshot.
+    let mut replayed = GameRegistry::new(&None, quiz).await;
+    replayed.load_snapshot().await;
+    assert!(replayed.result_outbox[&game_id].is_some());
+    let replayed = tokio::sync::RwLock::new(replayed);
+    let pending = snapshot::save_snapshot(&replayed).await.unwrap();
+    snapshot::persist_pending_results(&replayed, &live_pool, pending).await;
+    assert!(replayed.read().await.result_outbox.is_empty());
+    assert_eq!(
+        crate::db::get_result_by_id(&live_pool, &result_id, None).await,
+        Some(saved)
+    );
+    let result_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM game_results WHERE quiz_id = $1")
+            .bind(&quiz_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(result_count, 1);
+
+    assert!(crate::db::delete_result(&live_pool, &result_id, None).await);
+    sqlx::query("DELETE FROM quizzes WHERE id = $1")
+        .bind(&quiz_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        public_lookup.is_none(),
+        "the public game ID can read the private result"
     );
 }
 
@@ -1204,6 +2611,9 @@ async fn test_evict_running_abandoned_game_with_stale_last_activity() {
         .unwrap();
         game.engine.start().unwrap();
         game.engine.phase = GamePhase::SelectAnswer;
+        game.players[0].connected = false;
+        // Bots stay `connected` for the whole game and must not keep it alive.
+        game.players.push(test_bot_player("bot-client-1"));
         // Mark as stale (>5 min old)
         game.last_activity_ms = 0;
     }
@@ -1282,10 +2692,10 @@ async fn test_dont_evict_running_game_with_fresh_activity() {
 // ever reaching the reaper.
 
 #[tokio::test]
-async fn test_evict_running_abandoned_even_with_connected_players() {
-    // W1-1b: RUNNING game with dead manager + stale activity should be evicted
-    // even if players are still connected (new logic overrides has_connected_players).
-    // Should be RED on origin/main — fix not yet implemented.
+async fn test_evict_running_abandoned_only_after_last_player_disconnects() {
+    // A host who closes the tab during the manual leaderboard phase leaves a
+    // stale RUNNING game with a dead manager. It must survive while a real
+    // player is connected and be evicted a full TTL after the last disconnect.
     let quiz = test_quiz();
     let mut registry = GameRegistry::new(&None, quiz.clone()).await;
     seed_quiz(&mut registry, "test-quiz", quiz);
@@ -1321,86 +2731,81 @@ async fn test_evict_running_abandoned_even_with_connected_players() {
         )
         .unwrap();
         game.engine.start().unwrap();
-        game.engine.phase = GamePhase::SelectAnswer;
-        // Mark as stale
+        game.engine.phase = GamePhase::ShowLeaderboard;
+        // Mark as stale; both players are connected (default from add_player)
         game.last_activity_ms = 0;
-        // Both players still connected (default from add_player)
-        assert!(
-            game.has_connected_players(),
-            "setup: should have connected players"
-        );
     }
+    registry.index_player_socket("player-socket-1".to_string(), game_id.clone());
+    registry.index_player_socket("player-socket-2".to_string(), game_id.clone());
+    let make_stale = |registry: &GameRegistry| {
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        game_ref.lock().unwrap().last_activity_ms = 0;
+    };
 
     let io = make_socket_io();
     registry.evict_stale_games(&io);
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "two connected players keep the game"
+    );
 
+    registry.mark_player_disconnected("player-socket-1", false);
+    make_stale(&registry);
+    registry.evict_stale_games(&io);
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "one connected player still keeps the game"
+    );
+
+    registry.mark_player_disconnected("player-socket-2", false);
+    registry.evict_stale_games(&io);
+    assert!(
+        registry.get_game_by_id(&game_id).is_some(),
+        "the idle clock restarts at the last sweep with a connected player"
+    );
+
+    make_stale(&registry);
+    registry.evict_stale_games(&io);
     assert!(
         registry.get_game_by_id(&game_id).is_none(),
-        "RUNNING game with dead manager and stale activity should be evicted \
-         even if players are still connected (new eviction logic override)"
+        "with nobody connected the stale game is evicted"
     );
 }
 
 #[tokio::test]
-async fn test_kick_player_cleans_socket_to_game_index() {
-    // W5-1: Verify that when a player is kicked, they are removed from
-    // registry.socket_to_game index (was leaking stale entries before fix #144).
-    let quiz = test_quiz();
-    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
-    seed_quiz(&mut registry, "test-quiz", quiz);
+async fn test_pyramid_kick_player_reveals_and_cleans_socket_to_game_index() {
+    use crate::socket::manager::players::remove_kicked_player;
+    use std::time::Duration;
 
-    let (game_id, _, _) = registry
-        .create_game(
-            "manager-socket".to_string(),
-            Some("test-quiz".to_string()),
-            "manager-client".to_string(),
-            None,
-            false,
-            serde_json::json!({"enabled": false, "clockSync": true}),
-            None,
-        )
-        .unwrap();
-
-    // Add a player to the game
-    let player_socket_id = "player-socket-1".to_string();
-    {
-        let game_ref = registry.get_game_by_id(&game_id).unwrap();
-        let mut game = game_ref.lock().unwrap();
-        game.add_player(
-            player_socket_id.clone(),
-            "player-client-1".to_string(),
-            "Alice".to_string(),
-            None,
-        )
-        .unwrap();
-    }
-
-    // Manually index the player socket (simulating what happens in the real join flow)
-    registry.index_player_socket(player_socket_id.clone(), game_id.clone());
-
+    let (mut registry, game_id, abort) = pyramid_round_with_pending_player().await;
+    let player_socket_id = "ben-socket";
     // Verify player is indexed in socket_to_game
     assert!(
-        registry.is_socket_indexed(&player_socket_id),
+        registry.is_socket_indexed(player_socket_id),
         "Player socket should be indexed after join"
     );
 
-    // Simulate the kick-handler cleanup: remove player from game, then deindex
+    // The kick handler removes the player under the game lock, then deindexes.
     {
         let game_ref = registry.get_game_by_id(&game_id).unwrap();
         let mut game = game_ref.lock().unwrap();
-        if let Some(pos) = game.players.iter().position(|p| p.id == player_socket_id) {
-            game.players.remove(pos);
-        }
+        assert_eq!(
+            remove_kicked_player(&mut game, player_socket_id).as_deref(),
+            Some("ben")
+        );
     }
 
     // This is the fix: deindex the player socket after removal (#144)
-    registry.deindex_player_socket(&player_socket_id);
+    registry.deindex_player_socket(player_socket_id);
 
     // Verify player is NO LONGER indexed in socket_to_game
     assert!(
-        !registry.is_socket_indexed(&player_socket_id),
+        !registry.is_socket_indexed(player_socket_id),
         "Player socket should NOT be indexed after kick and deindex (fix for #144)"
     );
+    tokio::time::timeout(Duration::ZERO, abort.notified())
+        .await
+        .expect("kicking the last pending player should trigger a reveal");
 }
 
 // ── #477: configurable per-game participant cap ──────────────────────────────

@@ -20,20 +20,20 @@ import type { Question } from "@razzoozle/common/types/game"
 describe("buildTypePatch — Characterization Matrix", () => {
   /**
    * BOOLEAN: solutions filter branch
-   * Branch 1: filter result non-empty (keep filtered)
+   * Branch 1: filter result non-empty (keep the first one)
    * Branch 2: filter result empty (default to [0])
    */
   describe("boolean type transitions", () => {
-    it("boolean: solutions < 2 preserved when filter non-empty", () => {
+    it("boolean: keeps one solution < 2 when filter non-empty", () => {
       const current = {
         type: "choice" as const,
-        solutions: [0, 1, 5, 10], // Only 0, 1 pass filter
+        solutions: [5, 1, 0, 10], // Only 1, 0 pass filter
       }
       const patch = buildTypePatch(current, "boolean")
 
       expect(patch.type).toBe("boolean")
       expect(patch.answers).toEqual(["Wahr", "Falsch"])
-      expect(patch.solutions).toEqual([0, 1])
+      expect(patch.solutions).toEqual([1])
       expect(patch.min).toBeUndefined()
       expect(patch.max).toBeUndefined()
       expect(patch.correct).toBeUndefined()
@@ -236,7 +236,7 @@ describe("buildTypePatch — Characterization Matrix", () => {
       expect(patch.solutions).toEqual([0, 2])
     })
 
-    it("multiple-select: defaults answers/solutions when < 2", () => {
+    it("multiple-select: defaults answers when < 2 and adds no solution", () => {
       const current = {
         type: "choice" as const,
         answers: ["A"],
@@ -246,7 +246,7 @@ describe("buildTypePatch — Characterization Matrix", () => {
 
       expect(patch.type).toBe("multiple-select")
       expect(patch.answers).toEqual(["", ""])
-      expect(patch.solutions).toEqual([0, 1])
+      expect(patch.solutions).toEqual([0])
     })
   })
 
@@ -380,12 +380,13 @@ describe("buildTypePatch — Characterization Matrix", () => {
   })
 
   describe("drop-pin type transitions", () => {
-    it("drop-pin: initializes hotspots with default template", () => {
+    it("drop-pin: starts in image space without a stored placeholder zone", () => {
       const current = { type: "choice" as const }
       const patch = buildTypePatch(current, "drop-pin")
 
       expect(patch.type).toBe("drop-pin")
-      expect(patch.hotspots).toEqual([{ x: 0.25, y: 0.25, w: 0.25, h: 0.25 }])
+      expect(patch.hotspots).toBeUndefined()
+      expect(patch.hotspotSpace).toBe("image")
       expect(patch.answers).toBeUndefined()
       expect(patch.solutions).toBeUndefined()
     })
@@ -425,17 +426,17 @@ describe("buildTypePatch — Characterization Matrix", () => {
   })
 
   describe("choice type transitions (default fallback)", () => {
-    it("choice: preserves answers and solutions when present", () => {
+    it("choice: preserves answers and one valid solution when present", () => {
       const current = {
         type: "poll" as const,
         answers: ["Yes", "No"],
-        solutions: [0, 2],
+        solutions: [2, 1],
       }
       const patch = buildTypePatch(current, "choice")
 
       expect(patch.type).toBe("choice")
       expect(patch.answers).toEqual(["Yes", "No"])
-      expect(patch.solutions).toEqual([0, 2])
+      expect(patch.solutions).toEqual([1])
     })
 
     it("choice: defaults to ['', ''] and [0] when missing", () => {
@@ -453,7 +454,7 @@ describe("getClearedNonEmptyFields — Characterization Matrix", () => {
   it("returns fields that are undefined in patch AND non-empty in current", () => {
     const current = {
       answers: ["a", "b"],
-      solutions: [0],
+      solutions: [1],
       min: 10,
     }
     const patch: Partial<Question> = {
@@ -508,7 +509,8 @@ describe("getClearedNonEmptyFields — Characterization Matrix", () => {
     const cleared = getClearedNonEmptyFields(current, patch)
 
     expect(cleared).not.toContain("answers")
-    expect(cleared).toContain("solutions")
+    // solutions [0] is the untouched choice default on a question without a type.
+    expect(cleared).not.toContain("solutions")
     expect(cleared).not.toContain("items")
   })
 
@@ -543,7 +545,7 @@ describe("getClearedNonEmptyFields — Characterization Matrix", () => {
 
     expect(cleared).toContain("min")
     expect(cleared).toContain("max")
-    expect(cleared).not.toContain("answers")
+    expect(cleared).toContain("answers")
   })
 
   it("realistic scenario: choice → slider", () => {
@@ -564,7 +566,7 @@ describe("getClearedNonEmptyFields — Characterization Matrix", () => {
     const current = {
       type: "choice" as const,
       answers: ["Answer 1"],
-      solutions: [0],
+      solutions: [1],
       acceptedAnswers: ["backup"],
       chunks: ["chunk1"],
     }

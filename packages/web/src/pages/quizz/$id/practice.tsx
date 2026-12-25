@@ -27,14 +27,13 @@ const PracticePage = () => {
     setPlayerName,
     startGame,
     nextQuestion,
-    finishGame,
     finishPractice,
     reset,
   } = useSoloStore()
   const finishedRef = useRef(false)
 
   useEffect(() => {
-    void loadQuiz(id)
+    void loadQuiz(id, undefined, "practice")
     return () => reset()
     // oxlint-disable-next-line
   }, [id])
@@ -109,7 +108,7 @@ const PracticePage = () => {
             onClick={() => {
               finishedRef.current = false
               reset()
-              void loadQuiz(id)
+              void loadQuiz(id, undefined, "practice")
             }}
           >
             {t("game:solo.replay")}
@@ -127,10 +126,7 @@ const PracticePage = () => {
         <button
           type="button"
           className="mx-auto my-4 min-h-12 rounded-xl border px-6"
-          onClick={() => {
-            if (currentIndex >= questions.length - 1) void finishGame(id)
-            else nextQuestion()
-          }}
+          onClick={nextQuestion}
         >
           {currentIndex >= questions.length - 1
             ? t("game:solo.finish")

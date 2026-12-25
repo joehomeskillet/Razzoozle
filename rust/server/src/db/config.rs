@@ -510,6 +510,18 @@ pub async fn update_game_config(
         .map_err(|e| e.to_string())
 }
 
+#[cfg(test)]
+pub(crate) async fn test_config_pg_pool() -> PgPool {
+    use sqlx::postgres::PgPoolOptions;
+
+    let url = std::env::var("DATABASE_URL").expect("set DATABASE_URL to a test database");
+    PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&url)
+        .await
+        .expect("connect to test PostgreSQL")
+}
+
 /// Update achievements config with a partial patch. Deep-merges by id.
 /// Each key in the patch is an achievement id; the value is a partial override
 /// that is merged with the existing record (if any).
@@ -527,7 +539,10 @@ pub async fn update_achievements_config(
         None => return Ok(()), // Non-object patch is a silent no-op
     };
 
-    // Iterate over each achievement id in the patch
+    // One transaction: a later row must not leave the earlier upserts applied
+    // when the manager already shows the save as failed.
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+
     for (id, override_val) in patch_obj {
         let enabled = override_val.get("enabled").and_then(|v| v.as_bool());
         let name = override_val.get("name").and_then(|v| v.as_str());
@@ -542,7 +557,7 @@ pub async fn update_achievements_config(
             .map(|v| v as i32);
 
         // UPSERT: if the row exists, update only the non-None fields; if it doesn't, insert
-        sqlx::query(
+        if let Err(e) = sqlx::query(
             "INSERT INTO achievements_config (id, enabled, name, description, threshold, bonus) \
              VALUES ($1, $2, $3, $4, $5, $6) \
              ON CONFLICT (id) DO UPDATE SET \
@@ -558,12 +573,15 @@ pub async fn update_achievements_config(
         .bind(description)
         .bind(threshold)
         .bind(bonus)
-        .execute(pool)
+        .execute(&mut *tx)
         .await
-        .map_err(|e| e.to_string())?;
+        {
+            let _ = tx.rollback().await;
+            return Err(e.to_string());
+        }
     }
 
-    Ok(())
+    tx.commit().await.map_err(|e| e.to_string())
 }
 
 /// Upsert an installed plugin into the database with metadata and files jsonb.
@@ -678,6 +696,95 @@ mod tests {
             "flowerBattlePowerupThreshold": 5,
         });
         assert!(update_game_config(&None, &patch).await.is_err());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a PostgreSQL test database in DATABASE_URL"]
+    async fn achievement_reset_preserves_copy_and_bonus_in_postgres() {
+        let pool = test_config_pg_pool().await;
+        sqlx::query(
+            "CREATE TEMP TABLE achievements_config (
+                id text PRIMARY KEY, enabled boolean, name varchar(100),
+                description text, threshold integer, bonus integer
+            )",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let pool = Some(pool);
+        update_achievements_config(
+            &pool,
+            &serde_json::json!({
+                "streak_3": {
+                    "enabled": false, "name": "Pokal", "description": "Drei Siege in Folge",
+                    "threshold": 12, "bonus": 999
+                }
+            }),
+        )
+        .await
+        .unwrap();
+        update_achievements_config(
+            &pool,
+            &serde_json::json!({
+                "streak_3": {"enabled": true, "threshold": 3}
+            }),
+        )
+        .await
+        .unwrap();
+
+        let rows = get_achievements(&pool).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["enabled"], true);
+        assert_eq!(rows[0]["threshold"], 3);
+        assert_eq!(rows[0]["name"], "Pokal");
+        assert_eq!(rows[0]["description"], "Drei Siege in Folge");
+        assert_eq!(rows[0]["bonus"], 999);
+    }
+
+    /// A patch that fails on a later achievement must not keep the earlier
+    /// upserts. The check constraint rejects only the second row.
+    #[tokio::test]
+    #[ignore = "requires a PostgreSQL test database in DATABASE_URL"]
+    async fn update_achievements_config_is_all_or_nothing() {
+        let pool = test_config_pg_pool().await;
+        sqlx::query(
+            "CREATE TEMP TABLE achievements_config (
+                id text PRIMARY KEY, enabled boolean, name varchar(100),
+                description text, threshold integer, bonus integer,
+                CONSTRAINT achievements_threshold_nonneg CHECK (threshold IS NULL OR threshold >= 0)
+            )",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO achievements_config (id, enabled, name, threshold) \
+             VALUES ('keep', true, 'alt', 1)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let pool = Some(pool);
+        let err = update_achievements_config(
+            &pool,
+            &serde_json::json!({
+                "keep": {"name": "neu", "threshold": 4},
+                "reject": {"name": "kaputt", "threshold": -1}
+            }),
+        )
+        .await
+        .expect_err("the second achievement must fail the threshold check");
+        assert!(
+            err.to_lowercase().contains("check"),
+            "expected a check-constraint error, got: {err}"
+        );
+
+        let rows = get_achievements(&pool).await;
+        assert_eq!(rows.len(), 1, "the rejected row must not be inserted");
+        assert_eq!(rows[0]["id"], "keep");
+        assert_eq!(rows[0]["name"], "alt", "the earlier upsert must roll back");
+        assert_eq!(rows[0]["threshold"], 1);
     }
 
     #[tokio::test]

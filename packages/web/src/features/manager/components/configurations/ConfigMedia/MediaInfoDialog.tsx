@@ -132,7 +132,8 @@ const MediaInfoDialog = ({
         <Dialog.Overlay className="data-[state=open]:animate-fade-in fixed inset-0 z-50 bg-black/40" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed top-1/2 left-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]"
+          // Portaled out of .console-shell: re-pin the console tokens here.
+          className="console-shell fixed top-1/2 left-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]"
         >
           <div className="flex items-start justify-between gap-3">
             <Dialog.Title className="truncate text-lg font-semibold text-[var(--ink)]">

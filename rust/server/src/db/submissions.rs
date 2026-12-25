@@ -131,8 +131,8 @@ pub async fn count_pending_submissions(pool: &Option<PgPool>) -> i64 {
 }
 
 /// Persist a public question submission (status 'pending') into the shared DB.
-/// Upserts by id so a re-submitted identical question overwrites rather than
-/// duplicating (mirrors Node's slug-id save). Returns Err on DB failure.
+/// Only a matching, known owner can reuse an existing id. Returns Err on a
+/// conflicting id or DB failure.
 ///
 /// `category` is optional (WP-17 public topic); when `None` the column stays NULL.
 /// `owner_id` stamps the receiving manager (from submit_token) when known.
@@ -149,7 +149,7 @@ pub async fn insert_submission(
         None => return Err("no database configured".to_string()),
     };
 
-    sqlx::query(
+    let result = sqlx::query(
         "INSERT INTO submissions (id, status, submitted_by, submitted_at, question, source, category, owner_id) \
          VALUES ($1, 'pending', $2, now(), $3, 'submission', $4, $5) \
          ON CONFLICT (id) DO UPDATE SET \
@@ -158,7 +158,8 @@ pub async fn insert_submission(
              submitted_at = now(), \
              question = EXCLUDED.question, \
              category = EXCLUDED.category, \
-             updated_at = now()",
+             updated_at = now() \
+         WHERE submissions.owner_id = EXCLUDED.owner_id",
     )
     .bind(id)
     .bind(submitted_by)
@@ -167,8 +168,70 @@ pub async fn insert_submission(
     .bind(owner_id)
     .execute(pool)
     .await
-    .map(|_| ())
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+
+    if result.rows_affected() == 0 {
+        return Err("submission id already in use".into());
+    }
+    Ok(())
+}
+
+/// Approve a pending submission and insert its catalog entry in one transaction.
+///
+/// The question is read under a row lock, then validated and normalized here.
+/// A correction committed by another session is the copy that is checked and stored.
+pub async fn approve_submission_to_catalog(
+    pool: &Option<PgPool>,
+    id: &str,
+    user_id: i64,
+    me: Option<i64>,
+) -> Result<(), String> {
+    let pool = pool.as_ref().ok_or("errors:catalog.saveFailed")?;
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|_| "errors:catalog.saveFailed")?;
+    let locked: Option<(serde_json::Value,)> = sqlx::query_as(
+        "SELECT question FROM submissions \
+         WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) AND status = 'pending' \
+         FOR UPDATE",
+    )
+    .bind(id)
+    .bind(me)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|_| "errors:submission.saveFailed")?;
+    let Some((mut question,)) = locked else {
+        return Err("errors:submission.notFound".into());
+    };
+    crate::socket::validation::validate_and_normalize_question(&mut question)
+        .map_err(str::to_string)?;
+    let approval = sqlx::query(
+        "UPDATE submissions SET status = 'approved', updated_at = now() \
+         WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) AND status = 'pending'",
+    )
+    .bind(id)
+    .bind(me)
+    .execute(&mut *tx)
+    .await
+    .map_err(|_| "errors:submission.saveFailed")?;
+
+    if approval.rows_affected() == 0 {
+        return Err("errors:submission.notFound".into());
+    }
+
+    super::catalog::insert_catalog_entry_on(
+        &mut tx,
+        &question,
+        "submission",
+        &serde_json::json!([]),
+        chrono::Utc::now(),
+        Some(user_id),
+    )
+    .await?;
+    tx.commit()
+        .await
+        .map_err(|_| "errors:catalog.saveFailed".into())
 }
 
 /// Update submission with a partial patch. Only updates fields present in the patch.
@@ -303,11 +366,204 @@ pub async fn get_submission_by_id(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use serde_json::json;
+
     #[tokio::test]
     async fn update_without_pool_returns_err() {
         let patch = serde_json::json!({ "status": "approved" });
         assert!(super::update_submission(&None, "id", &patch, Some(1))
             .await
             .is_err());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn submission_upsert_preserves_ownership() {
+        let connection = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+        let id = format!("t7-upsert-{}", uuid::Uuid::new_v4());
+        let owner = crate::db::users::create_user(&connection, &id, "test-only", "user")
+            .await
+            .unwrap();
+        let pool = Some(connection.clone());
+        let original = json!({ "question": "Original" });
+        let revision = json!({ "question": "Revised" });
+
+        insert_submission(&pool, &id, "Author", &original, None, Some(owner))
+            .await
+            .unwrap();
+        update_submission(&pool, &id, &json!({ "status": "approved" }), Some(owner))
+            .await
+            .unwrap();
+        let before = get_submission_by_id(&pool, &id, Some(owner)).await.unwrap();
+
+        assert!(
+            insert_submission(&pool, &id, "Guest", &revision, None, None)
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            get_submission_by_id(&pool, &id, Some(owner)).await,
+            Some(before)
+        );
+
+        insert_submission(&pool, &id, "Author", &revision, None, Some(owner))
+            .await
+            .unwrap();
+        let updated = get_submission_by_id(&pool, &id, Some(owner)).await.unwrap();
+        assert_eq!(updated["question"], revision);
+        assert_eq!(updated["status"], "pending");
+
+        let guest_id = format!("{id}-guest");
+        insert_submission(&pool, &guest_id, "Guest", &original, None, None)
+            .await
+            .unwrap();
+        assert!(
+            insert_submission(&pool, &guest_id, "Guest", &revision, None, None)
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            get_submission_by_id(&pool, &guest_id, None).await.unwrap()["question"],
+            original
+        );
+
+        sqlx::query("DELETE FROM submissions WHERE id IN ($1, $2)")
+            .bind(&id)
+            .bind(&guest_id)
+            .execute(&connection)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(owner)
+            .execute(&connection)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn catalog_approval_stores_the_question_locked_in_the_transaction() {
+        let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+        let id = format!("k2-lock-{}", uuid::Uuid::new_v4());
+        let owner = crate::db::users::create_user(&pool, &id, "test-only", "user")
+            .await
+            .unwrap();
+        let original = json!({
+            "question": "Old text",
+            "type": "choice",
+            "answers": ["No", "Yes"],
+            "solutions": 1,
+            "cooldown": 5,
+            "time": 20
+        });
+        let corrected = json!({
+            "question": "Corrected text",
+            "type": "choice",
+            "answers": ["No", "Yes"],
+            "solutions": 0,
+            "cooldown": 5,
+            "time": 20
+        });
+        let expected = json!({
+            "question": "Corrected text",
+            "type": "choice",
+            "answers": ["No", "Yes"],
+            "solutions": [0],
+            "cooldown": 5,
+            "time": 20
+        });
+        let scoped = Some(pool.clone());
+        insert_submission(&scoped, &id, "Author", &original, None, Some(owner))
+            .await
+            .unwrap();
+
+        let mut hold = pool.begin().await.unwrap();
+        sqlx::query_as::<_, (serde_json::Value,)>(
+            "SELECT question FROM submissions WHERE id = $1 FOR UPDATE",
+        )
+        .bind(&id)
+        .fetch_one(&mut *hold)
+        .await
+        .unwrap();
+        let (holder_pid,): (i32,) = sqlx::query_as("SELECT pg_backend_pid()")
+            .fetch_one(&mut *hold)
+            .await
+            .unwrap();
+
+        let approve_pool = Some(pool.clone());
+        let approve_id = id.clone();
+        let approve = tokio::spawn(async move {
+            crate::socket::manager::submissions::approve_submission_to_catalog(
+                &approve_pool,
+                &approve_id,
+                owner,
+                Some(owner),
+            )
+            .await
+        });
+
+        let mut waiting = false;
+        for _ in 0..500 {
+            waiting = sqlx::query_scalar(
+                "SELECT EXISTS(\
+                     SELECT 1 FROM pg_stat_activity \
+                     WHERE wait_event_type = 'Lock' AND $1 = ANY (pg_blocking_pids(pid))\
+                 )",
+            )
+            .bind(holder_pid)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if waiting {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        if !waiting {
+            hold.rollback().await.ok();
+            let _ = approve.await;
+            panic!("approval did not wait for the submission row lock");
+        }
+
+        sqlx::query("UPDATE submissions SET question = $2, updated_at = now() WHERE id = $1")
+            .bind(&id)
+            .bind(&corrected)
+            .execute(&mut *hold)
+            .await
+            .unwrap();
+        hold.commit().await.unwrap();
+
+        let approval = approve.await.unwrap();
+        let stored: Option<(serde_json::Value,)> = sqlx::query_as(
+            "SELECT question FROM catalog_entries \
+             WHERE owner_id = $1 AND source = 'submission'",
+        )
+        .bind(owner)
+        .fetch_optional(&pool)
+        .await
+        .unwrap();
+        sqlx::query("DELETE FROM catalog_entries WHERE owner_id = $1")
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM submissions WHERE id = $1")
+            .bind(&id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        approval.unwrap();
+        assert_eq!(stored.map(|(question,)| question), Some(expected));
     }
 }

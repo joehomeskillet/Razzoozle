@@ -44,10 +44,6 @@ export interface Player {
   avatar?: string
   achievements?: string[]
   teamId?: string
-  // NEW — pseudonymous salted hash for opt-in assignment tracking (Welle-2).
-  // Only set by server when an assignment requires identification; absent for
-  // legacy games or guest play. Optional for back-compat.
-  identifierHash?: string
 }
 
 export interface Answer {
@@ -139,7 +135,12 @@ export interface GameResult {
 // Solo play / team mode contracts.
 export type SoloQuestion = Omit<
   Question,
-  "solutions" | "correct" | "acceptedAnswers" | "chunks"
+  | "solutions"
+  | "correct"
+  | "acceptedAnswers"
+  | "chunks"
+  | "items"
+  | "correctOrder"
 > & { shuffledChunks?: string[]; shuffledItems?: SequencingItem[] }
 
 export interface SoloCheckAnswerRequest {

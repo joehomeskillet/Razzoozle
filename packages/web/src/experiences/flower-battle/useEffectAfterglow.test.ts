@@ -1,7 +1,76 @@
-import { describe, expect, it, vi } from "vitest"
+import { act, createElement } from "react"
+import { createRoot } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { detectDisappearedEffects } from "./useEffectAfterglow"
+import { createDomDocument } from "../shared/test-utils/dom-shim"
+import { detectDisappearedEffects, useEffectAfterglow } from "./useEffectAfterglow"
 import type { FlowerBattleActiveEffect } from "./FlowerBattlePlayerStatus"
+
+describe("useEffectAfterglow", () => {
+  let current: ReturnType<typeof useEffectAfterglow>
+  let root: ReturnType<typeof createRoot>
+
+  function Probe({ kinds }: { kinds: FlowerBattleActiveEffect[] }) {
+    current = useEffectAfterglow(kinds)
+    return null
+  }
+
+  // A fresh array per render, like normalizeEffectKinds produces it.
+  const render = (...kinds: FlowerBattleActiveEffect[]) =>
+    act(() => root.render(createElement(Probe, { kinds })))
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    const doc = createDomDocument()
+    vi.stubGlobal("document", doc)
+    vi.stubGlobal("window", doc.defaultView)
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    root = createRoot(doc.createElement("div") as unknown as HTMLElement)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it("drops an ended effect after 4s even when the parent keeps re-rendering", () => {
+    render("acid_rain")
+    render()
+    expect(current.displayedEffects).toEqual(["acid_rain"])
+    expect(current.isAfterglowing("acid_rain")).toBe(true)
+
+    act(() => void vi.advanceTimersByTime(2_000))
+    render()
+    act(() => void vi.advanceTimersByTime(2_000))
+    expect(current.displayedEffects).toEqual([])
+  })
+
+  it("shows a returning effect once, fully active, and grants a new full afterglow", () => {
+    render("acid_rain")
+    render()
+    act(() => void vi.advanceTimersByTime(3_000))
+
+    render("acid_rain")
+    expect(current.displayedEffects).toEqual(["acid_rain"])
+    expect(current.isAfterglowing("acid_rain")).toBe(false)
+
+    render()
+    act(() => void vi.advanceTimersByTime(3_000))
+    expect(current.displayedEffects).toEqual(["acid_rain"])
+    act(() => void vi.advanceTimersByTime(1_000))
+    expect(current.displayedEffects).toEqual([])
+  })
+
+  it("keeps one effect's afterglow running while another one changes", () => {
+    render("acid_rain", "sunbeam")
+    render("sunbeam")
+    act(() => void vi.advanceTimersByTime(2_000))
+    render()
+    act(() => void vi.advanceTimersByTime(2_000))
+    expect(current.displayedEffects).toEqual(["sunbeam"])
+  })
+})
 
 describe("detectDisappearedEffects", () => {
   it("returns empty set when no effects disappear", () => {

@@ -142,6 +142,10 @@ pub struct SelectAnswerData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub answers: Option<Vec<String>>,
+    /// Same permutation as in SHOW_QUESTION, which a reconnecting player misses.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub display_order: Option<Vec<i32>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub media: Option<QuestionMedia>,
@@ -153,13 +157,13 @@ pub struct SelectAnswerData {
     pub question_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub min: Option<i32>,
+    pub min: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub max: Option<i32>,
+    pub max: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub step: Option<i32>,
+    pub step: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub unit: Option<String>,
@@ -208,6 +212,10 @@ pub struct SelectAnswerData {
     #[serde(skip_serializing_if = "Option::is_none", rename = "matchItems")]
     #[ts(optional)]
     pub match_items: Option<Vec<MatchItemPlay>>,
+    /// Drop-pin coordinate space. Zones stay on the server. Absent means legacy frame.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub hotspot_space: Option<String>,
 }
 
 /// Matching play-time row (no correctIndex — anti-cheat).
@@ -267,6 +275,9 @@ pub struct ShowResultData {
     pub correct_matches: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub correct_match_pairs: Option<Vec<(String, String)>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub correct_hotspot_index: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -316,7 +327,7 @@ pub struct ShowResponsesData {
     pub question_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub correct: Option<i32>,
+    pub correct: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "correctAnswer")]
     #[ts(optional)]
@@ -331,13 +342,13 @@ pub struct ShowResponsesData {
     pub time: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub min: Option<i32>,
+    pub min: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub max: Option<i32>,
+    pub max: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub step: Option<i32>,
+    pub step: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub average_guess: Option<f64>,
@@ -362,6 +373,9 @@ pub struct ShowResponsesData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub correct_matches: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub correct_match_pairs: Option<Vec<(String, String)>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub correct_hotspot_index: Option<i32>,
@@ -529,6 +543,7 @@ mod tests {
             correct_chunks: None,
             correct_options,
             correct_matches,
+            correct_match_pairs: None,
             correct_hotspot_index,
             correct_order: None,
             items: None,
@@ -558,6 +573,7 @@ mod tests {
 
         assert!(value.get("correctOptions").is_none());
         assert!(value.get("correctMatches").is_none());
+        assert!(value.get("correctMatchPairs").is_none());
         assert!(value.get("correctHotspotIndex").is_none());
     }
 

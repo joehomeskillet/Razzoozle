@@ -290,15 +290,9 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                     }
                                 }
                             }
-                            ctx.io
-                                .to(game_id.to_string())
-                                .emit(
-                                    constants::player::UPDATE_LEADERBOARD,
-                                    &razzoozle_protocol::player::PlayerUpdateLeaderboard {
-                                        leaderboard: auto_team_leaderboard.clone(),
-                                    },
-                                )
-                                .ok();
+                            crate::socket::player::emit_leaderboard(
+                                &ctx.io, &game_id, &auto_team_leaderboard,
+                            );
                         }
 
                         let start_result = {
@@ -318,12 +312,11 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                 // After the SHOW_START lead-time, hand off to the single
                                 // game-lifecycle task (3-2-1 intro -> Q1 -> ... -> FINISHED).
                                 let io_handle = ctx.io.clone();
-                                let db_pool = ctx.db_pool.clone();
                                 let registry = ctx.registry.clone();
 
                                 tokio::spawn(async move {
                                     tokio::time::sleep(Duration::from_secs(3)).await;
-                                    lifecycle::run_game_lifecycle(io_handle, registry, game_id, db_pool).await;
+                                    lifecycle::run_game_lifecycle(io_handle, registry, game_id).await;
                                 });
                             }
                             Err(e) => {
@@ -879,6 +872,7 @@ mod tests {
                 correct_chunks: None,
                 correct_options: None,
                 correct_matches: None,
+                correct_match_pairs: None,
                 correct_hotspot_index: None,
                 correct_order: None,
                 items: None,

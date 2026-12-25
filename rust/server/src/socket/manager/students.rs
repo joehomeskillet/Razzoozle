@@ -8,8 +8,9 @@
 //! class:bulkRemoveStudent — bulk unenroll from a class
 //! class:getPins — batch PIN fetch for one class (unicast to requester)
 //!
-//! All ops are owner-scoped (student.owner_id or membership in an owned class),
-//! max 200 IDs, deduped. Failed / unauthorized IDs always report reason `"not_found"`.
+//! Active, assign, and remove are owner-scoped (student.owner_id or membership
+//! in an owned class). Bulk delete matches `remove_student`: student owner or
+//! admin only. Max 200 IDs, deduped. Unauthorized IDs report `"not_found"`.
 
 use super::super::HandlerCtx;
 use crate::db;
@@ -70,7 +71,11 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
 }
 
 /// Re-emit `class:allStudentsData` so the manager list reflects the mutation.
-async fn emit_student_list_refresh(socket: &SocketRef, ctx: &HandlerCtx, me: Option<i64>) {
+pub(crate) async fn emit_student_list_refresh(
+    socket: &SocketRef,
+    ctx: &HandlerCtx,
+    me: Option<i64>,
+) {
     match db::list_all_students(&ctx.db_pool, me).await {
         Ok(students) => {
             socket
@@ -130,10 +135,10 @@ fn register_set_student_active(socket: &SocketRef, ctx: HandlerCtx) {
                 .await
                 {
                     Ok(0) => {
-                        // No ownership leak: treat missing/unauthorized as unauthorized ack.
                         socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .emit(constants::class::ERROR, "errors:class.cannotManageStudent")
                             .ok();
+                        emit_student_list_refresh(&socket, &ctx, me).await;
                     }
                     Ok(_) => {
                         socket

@@ -1,24 +1,77 @@
+import type { Question } from "@razzoozle/common/types/game"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import type { VokabelDraft } from "@razzoozle/web/features/quizz/questionTypeTransition"
+import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { useState } from "react"
 import { X, Plus } from "lucide-react"
 import clsx from "clsx"
 
-interface VokabelRow {
-  word: string
-  translation: string
+const EMPTY_DRAFT: VokabelDraft = {
+  rows: [{ word: "", translation: "" }],
+  direction: "word-to-translation",
 }
 
-const QuestionEditorVokabel = () => {
-  const { currentIndex, addQuestion, removeQuestion, updateQuestion } =
+/**
+ * Build the type-answer questions that replace one vocabulary list.
+ * Neighbours stay untouched because the caller swaps this id in one update.
+ * The list has one medium at most; it goes to the first question.
+ */
+export function planVokabelReplacement(
+  id: string,
+  rows: VokabelDraft["rows"],
+  direction: VokabelDraft["direction"],
+  settings: Pick<Question, "cooldown" | "time" | "bonus" | "practice" | "media">,
+): { id: string; questions: Question[] } | { incompleteRow: number } | null {
+  const questions: Question[] = []
+
+  for (const [index, row] of rows.entries()) {
+    const word = row.word.trim()
+    const translation = row.translation.trim()
+    if (!word && !translation) continue
+    if (!word || !translation) return { incompleteRow: index + 1 }
+    const prompt = direction === "word-to-translation" ? word : translation
+    const answer = direction === "word-to-translation" ? translation : word
+    questions.push({
+      type: "type-answer",
+      question: prompt,
+      acceptedAnswers: [answer],
+      matchMode: "normalized",
+      cooldown: settings.cooldown,
+      time: settings.time,
+      bonus: settings.bonus,
+      practice: settings.practice,
+      media: questions.length === 0 ? settings.media : undefined,
+    })
+  }
+
+  if (questions.length === 0) return null
+  return { id, questions }
+}
+
+interface Props {
+  /** The list became questions; `_firstId` is the one that took over its medium. */
+  onReplaced: (_listId: string, _firstId: string) => void
+}
+
+const QuestionEditorVokabel = ({ onReplaced }: Props) => {
+  const { currentQuestion, currentIndex, updateQuestion, replaceQuestionWithMany } =
     useQuizzEditor()
   const { t } = useTranslation("quizz")
-  const [rows, setRows] = useState<VokabelRow[]>([
-    { word: "", translation: "" },
-  ])
-  const [direction, setDirection] = useState<
-    "word-to-translation" | "translation-to-word"
-  >("word-to-translation")
+  const [incompleteRow, setIncompleteRow] = useState<number | null>(null)
+  const [confirmReplace, setConfirmReplace] = useState(false)
+  const createButtonId = useId()
+  const draft = currentQuestion.vokabel ?? EMPTY_DRAFT
+  const { rows, direction } = draft
+
+  const updateDraft = (changes: Partial<VokabelDraft>) => {
+    updateQuestion(currentIndex, { vokabel: { ...draft, ...changes } })
+  }
+
+  const setRows = (next: VokabelDraft["rows"]) => {
+    setIncompleteRow(null)
+    updateDraft({ rows: next })
+  }
 
   const addRow = () => {
     setRows([...rows, { word: "", translation: "" }])
@@ -40,53 +93,44 @@ const QuestionEditorVokabel = () => {
     setRows(newRows)
   }
 
-  const createQuestions = () => {
-    // Filter out empty rows
-    const validRows = rows.filter(
-      (row) => row.word.trim() && row.translation.trim(),
-    )
-
-    if (validRows.length === 0) {
-      return
-    }
-
-    const vokabelIdx = currentIndex
-
-    // Create type-answer questions for each row
-    validRows.forEach(() => addQuestion())
-
-    // Update each new question to be a type-answer question with the corresponding pair
-    const startIdx = vokabelIdx + 1 // First new question is after the vokabelliste position
-    for (let i = 0; i < validRows.length; i++) {
-      const [prompt, answer] =
-        direction === "word-to-translation"
-          ? [validRows[i].word, validRows[i].translation]
-          : [validRows[i].translation, validRows[i].word]
-
-      updateQuestion(startIdx + i, {
-        type: "type-answer",
-        question: prompt,
-        acceptedAnswers: [answer],
-        matchMode: "normalized",
-        cooldown: 5,
-        time: 20,
-        answers: undefined,
-        solutions: undefined,
-        chunks: undefined,
-        min: undefined,
-        max: undefined,
-        correct: undefined,
-        step: undefined,
-        unit: undefined,
-      })
-    }
-
-    // Remove the vokabelliste pseudo-question
-    removeQuestion(vokabelIdx)
+  const applyReplacement = (plan: { id: string; questions: Question[] }) => {
+    const firstId = replaceQuestionWithMany(plan.id, plan.questions)
+    if (firstId) onReplaced(plan.id, firstId)
   }
 
-  const hasValidRows = rows.some(
-    (row) => row.word.trim() && row.translation.trim(),
+  const createQuestions = () => {
+    const plan = planVokabelReplacement(
+      currentQuestion.id,
+      rows,
+      direction,
+      currentQuestion,
+    )
+    if (!plan) return
+    if ("incompleteRow" in plan) {
+      setIncompleteRow(plan.incompleteRow)
+      return
+    }
+    if (currentQuestion.question.trim() !== "") {
+      setConfirmReplace(true)
+      return
+    }
+    applyReplacement(plan)
+  }
+
+  const confirmCreateQuestions = () => {
+    setConfirmReplace(false)
+    const plan = planVokabelReplacement(
+      currentQuestion.id,
+      rows,
+      direction,
+      currentQuestion,
+    )
+    if (!plan || "incompleteRow" in plan) return
+    applyReplacement(plan)
+  }
+
+  const hasInput = rows.some(
+    (row) => row.word.trim() || row.translation.trim(),
   )
 
   return (
@@ -98,7 +142,7 @@ const QuestionEditorVokabel = () => {
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={() => setDirection("word-to-translation")}
+            onClick={() => updateDraft({ direction: "word-to-translation" })}
             className={clsx(
               "flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
               direction === "word-to-translation"
@@ -110,7 +154,7 @@ const QuestionEditorVokabel = () => {
           </button>
           <button
             type="button"
-            onClick={() => setDirection("translation-to-word")}
+            onClick={() => updateDraft({ direction: "translation-to-word" })}
             className={clsx(
               "flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
               direction === "translation-to-word"
@@ -172,14 +216,37 @@ const QuestionEditorVokabel = () => {
         </button>
       </div>
 
+      {incompleteRow !== null && (
+        <p role="alert" className="text-sm font-medium text-status-offline-text">
+          {t("quizz:vokabel.incompleteRow", { row: incompleteRow })}
+        </p>
+      )}
       <button
+        id={createButtonId}
         type="button"
         onClick={createQuestions}
-        disabled={!hasValidRows}
+        disabled={!hasInput}
         className="rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {t("quizz:vokabel.createQuestions", "Create Questions")}
       </button>
+
+      <AlertDialog
+        open={confirmReplace}
+        onOpenChange={setConfirmReplace}
+        title={t("quizz:vokabel.replaceConfirmTitle", "Discard question text?")}
+        description={t(
+          "quizz:vokabel.replaceConfirmDescription",
+          "Creating individual questions will replace this slide and discard your typed question text.",
+        )}
+        confirmLabel={t("quizz:vokabel.replaceConfirmButton", "Create anyway")}
+        onConfirm={confirmCreateQuestions}
+        onCloseAutoFocus={(event) => {
+          // No trigger to return to: after cancel or Escape, focus the button that opened it.
+          event.preventDefault()
+          document.getElementById(createButtonId)?.focus()
+        }}
+      />
     </div>
   )
 }

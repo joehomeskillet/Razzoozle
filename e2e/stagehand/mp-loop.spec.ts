@@ -10,6 +10,7 @@ import { Stagehand } from '@browserbasehq/stagehand';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
 import { z } from 'zod';
 import { newStagehand } from './config';
+import { seededQuizIds } from './seed-quiz-id';
 import quizFixture from '../fixtures/all-types-quiz.json';
 
 const BASE_URL = 'https://rust.razzoozle.xyz';
@@ -141,19 +142,13 @@ async function clickButtonByText(page: Page, ...textCandidates: string[]): Promi
     solo already does, makes the quiz selection deterministic instead of
     "first DOM match wins". */
 async function resolveQuizId(page: Page): Promise<string> {
-  const ids = await page.evaluate(async (url) => {
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error(`GET ${url} failed with status ${res.status}`);
-    }
-    return (await res.json()) as string[];
-  }, `${BASE_URL}/api/quizzes`);
+  const ids = seededQuizIds();
 
   const prefix = 'e2e-all-ty-';
   const candidates = ids.filter((id) => id.startsWith(prefix));
   if (candidates.length === 0) {
     throw new Error(
-      `No seeded quiz id starting with "${prefix}" found via /api/quizzes — ` +
+      `No seeded quiz id starting with "${prefix}" in E2E_QUIZ_ID or e2e/.seed-quiz-ids.json — ` +
         'run e2e/scripts/upsert-quiz.mjs against e2e/fixtures/all-types-quiz.json first.',
     );
   }

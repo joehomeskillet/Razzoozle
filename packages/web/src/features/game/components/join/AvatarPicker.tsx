@@ -1,4 +1,8 @@
-import { AVATAR_MAX_BYTES, EVENTS } from "@razzoozle/common/constants"
+import {
+  AVATAR_MAX_BYTES,
+  AVATAR_MAX_CHARS,
+  EVENTS,
+} from "@razzoozle/common/constants"
 import Avatar from "@razzoozle/web/components/Avatar"
 import Button from "@razzoozle/web/components/Button"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
@@ -15,10 +19,6 @@ import { useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
-interface Props {
-  onDone?: () => void
-}
-
 // Compact style-bar icons (visual emphasis; labels stay in i18n for a11y).
 const STYLE_ICONS: Record<AvatarStyle, ReactNode> = {
   bottts: <Bot className="size-5" aria-hidden="true" />,
@@ -29,6 +29,46 @@ const STYLE_ICONS: Record<AvatarStyle, ReactNode> = {
 
 // Preview must read clearly above the compact style bar (design: ≥128px).
 const PREVIEW_SIZE = 144
+
+const PHOTO_SIZE = 192
+// A detailed photo can exceed AVATAR_MAX_CHARS at the first quality.
+const PHOTO_QUALITIES = [0.85, 0.7, 0.5, 0.3]
+
+// Scale to fit PHOTO_SIZE. JPEG because Safari cannot encode WebP; it has no
+// transparency, hence the white ground.
+const shrinkPhoto = async (file: File): Promise<string> => {
+  const url = URL.createObjectURL(file)
+
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+
+    // An SVG file can come without a size of its own.
+    const width = image.naturalWidth || PHOTO_SIZE
+    const height = image.naturalHeight || PHOTO_SIZE
+    const scale = Math.min(1, PHOTO_SIZE / Math.max(width, height))
+    const canvas = document.createElement("canvas")
+    canvas.width = Math.max(1, Math.round(width * scale))
+    canvas.height = Math.max(1, Math.round(height * scale))
+    const context = canvas.getContext("2d")!
+    context.fillStyle = "white"
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+
+    for (const quality of PHOTO_QUALITIES) {
+      const uri = canvas.toDataURL("image/jpeg", quality)
+
+      if (uri.length <= AVATAR_MAX_CHARS) {
+        return uri
+      }
+    }
+
+    throw new Error("Photo exceeds AVATAR_MAX_CHARS at every quality")
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
 
 // Fresh seed for a DiceBear re-roll. Prefers a UUID; falls back to a
 // username/time/counter combo where crypto.randomUUID is unavailable.
@@ -41,7 +81,7 @@ const makeSeed = (username: string, counter: number): string => {
 }
 
 // Lobby avatar picker: generate a DiceBear avatar (pick a style + re-roll a
-// seed) or upload an image (converted to a size-capped data-URL). The selection
+// seed) or upload an image (scaled down to a small JPEG data-URL). The selection
 // is persisted to the player store and broadcast to the server via
 // PLAYER.SET_AVATAR so the host roster / leaderboard / podium can render it.
 //
@@ -52,7 +92,7 @@ const makeSeed = (username: string, counter: number): string => {
 // value when they drift. Deriving the preview from the store (instead of a local
 // useState seeded once at mount) means the preview self-heals with that
 // reconciliation, so preview === store === lobby roster at all times.
-const AvatarPicker = ({ onDone }: Props) => {
+const AvatarPicker = () => {
   const { socket } = useSocket()
   const { player, setAvatar } = usePlayerStore()
   const username = player?.username ?? ""
@@ -78,7 +118,7 @@ const AvatarPicker = ({ onDone }: Props) => {
   // preview reads straight from it) and broadcast to the server so the lobby
   // updates live. This deliberately does NOT close the picker — the player keeps
   // tweaking (style / re-roll / upload) until they explicitly tap "Fertig"
-  // (onDone).
+  // (the action row in Wait.tsx).
   const choose = (value: string) => {
     setAvatar(value)
     // Typed socket maps SET_AVATAR payload to `unknown`; server validates.
@@ -111,7 +151,7 @@ const AvatarPicker = ({ onDone }: Props) => {
     void applyGenerated(nextStyle, seed)
   }
 
-  const handleFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     // Reset the input so picking the same file again re-fires onChange.
     event.target.value = ""
@@ -128,47 +168,30 @@ const AvatarPicker = ({ onDone }: Props) => {
       return
     }
 
+    setUploading(true)
+
     try {
-      setUploading(true)
-      const reader = new FileReader()
-
-      reader.onload = () => {
-        const result = reader.result
-
-        if (typeof result === "string") {
-          choose(result)
-          const message = t("game:avatar.uploaded")
-          setStatus({ tone: "success", message })
-          toast.success(message)
-        }
-
-        setUploading(false)
-      }
-
-      reader.onerror = () => {
-        const message = t("game:avatar.uploadFailed")
-        setStatus({ tone: "error", message })
-        toast.error(message)
-        setUploading(false)
-      }
-
-      reader.readAsDataURL(file)
+      choose(await shrinkPhoto(file))
+      const message = t("game:avatar.uploaded")
+      setStatus({ tone: "success", message })
+      toast.success(message)
     } catch {
       const message = t("game:avatar.uploadFailed")
       setStatus({ tone: "error", message })
       toast.error(message)
+    } finally {
       setUploading(false)
     }
   }
 
   return (
-    <div className="flex w-full flex-col items-center gap-5">
+    <div className="flex w-full flex-col items-center gap-3 sm:gap-5">
       <p className="text-lg font-bold text-[var(--ink)]">
         {t("game:avatar.title")}
       </p>
 
       {/* Generator card: large preview → compact style segment → central re-roll */}
-      <div className="flex w-full flex-col items-center gap-4 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]">
+      <div className="flex w-full flex-col items-center gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-3.5 shadow-[var(--shadow-flat)] sm:gap-4 sm:p-5">
         <button
           type="button"
           aria-label={t("game:avatar.previewSelected")}
@@ -220,7 +243,7 @@ const AvatarPicker = ({ onDone }: Props) => {
           size="sm"
           disabled={generating}
           onClick={reroll}
-          className="w-full max-w-xs"
+          className="h-auto min-h-11 w-full max-w-xs"
         >
           {t("game:avatar.reroll")}
         </Button>
@@ -255,25 +278,14 @@ const AvatarPicker = ({ onDone }: Props) => {
       <p
         role={status?.tone === "error" ? "alert" : "status"}
         className={clsx(
-          "min-h-5 text-sm font-semibold",
+          "min-h-5 text-center text-sm font-semibold",
           status?.tone === "error"
             ? "text-[var(--state-wrong)]"
             : "text-[var(--ink-medium)]",
         )}
       >
-        {status?.message ?? ""}
+        {status?.message ?? t("game:avatar.uploadHint")}
       </p>
-
-      {onDone && (
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => onDone()}
-          className="w-full max-w-xs"
-        >
-          {t("game:avatar.done")}
-        </Button>
-      )}
     </div>
   )
 }

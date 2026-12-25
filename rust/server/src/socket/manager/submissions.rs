@@ -91,7 +91,7 @@ fn register_edit_submission(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                let question = match payload.get("question") {
+                let mut question = match payload.get("question") {
                     Some(q) if q.is_object() => q.clone(),
                     _ => {
                         socket
@@ -119,7 +119,7 @@ fn register_edit_submission(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 // Full questionValidator parity (Node emits issue.message = i18n key)
-                if let Err(key) = validation::validate_question(&question) {
+                if let Err(key) = validation::validate_and_normalize_question(&mut question) {
                     socket.emit(constants::manager::SUBMISSION_ERROR, key).ok();
                     return;
                 }
@@ -208,41 +208,10 @@ fn register_approve_submission(socket: &SocketRef, ctx: HandlerCtx) {
 
                 // Approve-to-catalog path
                 if to_catalog {
-                    // Save to catalog
-                    let question = submission
-                        .get("question")
-                        .cloned()
-                        .unwrap_or(serde_json::json!({}));
-                    // Timestamp at handler level (Node parity: Date.now() in the handler)
-                    let added_at = chrono::Utc::now();
-                    match db::insert_catalog_entry(
-                        &ctx.db_pool,
-                        &question,
-                        "submission",
-                        added_at,
-                        Some(user.user_id),
-                    )
-                    .await
+                    match approve_submission_to_catalog(&ctx.db_pool, &id, user.user_id, me).await
                     {
-                        Ok(_) => {
-                            // Update submission status to "approved" (owner-scoped)
-                            let patch = serde_json::json!({ "status": "approved" });
-                            match db::update_submission(&ctx.db_pool, &id, &patch, me).await {
-                                Ok(n) if n > 0 => {
-                                    config_helper::build_and_emit_config(&socket, &ctx).await;
-                                }
-                                Ok(_) => {
-                                    socket
-                                        .emit(
-                                            constants::manager::UNAUTHORIZED,
-                                            &serde_json::json!([]),
-                                        )
-                                        .ok();
-                                }
-                                Err(e) => {
-                                    socket.emit(constants::manager::SUBMISSION_ERROR, &e).ok();
-                                }
-                            }
+                        Ok(()) => {
+                            config_helper::build_and_emit_config(&socket, &ctx).await;
                         }
                         Err(e) => {
                             socket.emit(constants::manager::SUBMISSION_ERROR, &e).ok();
@@ -275,53 +244,29 @@ fn register_approve_submission(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 // Validate before append (Node updateQuizz runs quizzValidator)
-                if let Err(key) = validation::validate_question(&question_to_append) {
+                if let Err(key) =
+                    validation::validate_and_normalize_question(&mut question_to_append)
+                {
                     socket.emit(constants::manager::SUBMISSION_ERROR, key).ok();
                     return;
                 }
 
-                // Append question to quiz (owner-scoped)
-                match db::append_question_to_quiz(&ctx.db_pool, &quiz_id, &question_to_append, me)
-                    .await
+                // Approve and append atomically, scoped to the owner of both rows.
+                match db::append_question_to_quiz(
+                    &ctx.db_pool,
+                    &quiz_id,
+                    &id,
+                    &question_to_append,
+                    me,
+                )
+                .await
                 {
-                    Ok(n) if n > 0 => {
-                        // Update submission status to "approved" (owner-scoped)
-                        let patch = serde_json::json!({ "status": "approved" });
-                        match db::update_submission(&ctx.db_pool, &id, &patch, me).await {
-                            Ok(n) if n > 0 => {
-                                // Reload quiz registry and emit config
-                                {
-                                    let quizzes = db::get_quizzes(&ctx.db_pool, None).await;
-                                    let mut registry = ctx.registry.write().await;
-                                    registry.reload_quizzes(quizzes);
-                                }
-
-                                config_helper::build_and_emit_config(&socket, &ctx).await;
-                            }
-                            Ok(_) => {
-                                socket
-                                    .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                                    .ok();
-                            }
-                            Err(e) => {
-                                socket.emit(constants::manager::SUBMISSION_ERROR, &e).ok();
-                            }
-                        }
-                    }
-                    Ok(_) => {
-                        // Not found or not owned quiz
-                        socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                            .ok();
+                    Ok(()) => {
+                        db::refresh_quiz(&ctx.db_pool, &ctx.registry, &quiz_id).await;
+                        config_helper::build_and_emit_config(&socket, &ctx).await;
                     }
                     Err(e) => {
-                        // Node maps missing quiz to errors:submission.quizzNotFound
-                        let msg = if e.contains("not found") || e.contains("notFound") {
-                            "errors:submission.quizzNotFound".to_string()
-                        } else {
-                            e
-                        };
-                        socket.emit(constants::manager::SUBMISSION_ERROR, &msg).ok();
+                        socket.emit(constants::manager::SUBMISSION_ERROR, &e).ok();
                     }
                 }
             });
@@ -429,4 +374,158 @@ fn register_reject_submission(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+pub(crate) async fn approve_submission_to_catalog(
+    pool: &Option<sqlx::PgPool>,
+    id: &str,
+    user_id: i64,
+    me: Option<i64>,
+) -> Result<(), String> {
+    db::approve_submission_to_catalog(pool, id, user_id, me).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::approve_submission_to_catalog;
+    use serde_json::json;
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn catalog_approval_is_atomic_and_accepts_only_pending_submissions() {
+        let connection = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+        let pool = Some(connection.clone());
+        let id = format!("t7-approval-{}", uuid::Uuid::new_v4());
+        let owner = crate::db::users::create_user(&connection, &id, "test-only", "user")
+            .await
+            .unwrap();
+        let question = json!({
+            "question": id, "type": "slider", "min": 0, "max": 10,
+            "correct": 5, "step": 1, "cooldown": 5, "time": 20
+        });
+        let owner_scope = Some(owner);
+        crate::db::insert_submission(&pool, &id, "Author", &question, None, owner_scope)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            approve_submission_to_catalog(&pool, &id, -owner, owner_scope)
+                .await
+                .unwrap_err(),
+            "errors:catalog.saveFailed"
+        );
+        assert_eq!(
+            crate::db::get_submission_by_id(&pool, &id, owner_scope)
+                .await
+                .unwrap()["status"],
+            "pending"
+        );
+
+        let approve = || approve_submission_to_catalog(&pool, &id, owner, owner_scope);
+        match tokio::join!(approve(), approve()) {
+            (Ok(()), Err(error)) | (Err(error), Ok(())) => {
+                assert_eq!(error, "errors:submission.notFound");
+            }
+            results => panic!("expected exactly one successful approval, got {results:?}"),
+        }
+
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM catalog_entries WHERE question->>'question' = $1 AND source = 'submission' AND owner_id = $2")
+            .bind(&id)
+            .bind(owner)
+            .fetch_one(&connection)
+            .await
+            .unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(
+            crate::db::get_submission_by_id(&pool, &id, owner_scope)
+                .await
+                .unwrap()["status"],
+            "approved"
+        );
+
+        sqlx::query("DELETE FROM catalog_entries WHERE question->>'question' = $1")
+            .bind(&id)
+            .execute(&connection)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM submissions WHERE id = $1")
+            .bind(&id)
+            .execute(&connection)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(owner)
+            .execute(&connection)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore] // Requires DATABASE_URL
+    async fn both_catalog_write_paths_reject_slider_step_zero_in_db() {
+        let db_url = std::env::var("DATABASE_URL").expect("set disposable test DATABASE_URL");
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .connect(&db_url)
+            .await
+            .expect("connect to DATABASE_URL");
+        let opt_pool = Some(pool.clone());
+
+        let unique_q = format!(
+            "R2 slider step 0 parity {}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let bad_question = json!({
+            "question": unique_q,
+            "type": "slider",
+            "min": 0,
+            "max": 10,
+            "correct": 5,
+            "step": 0,
+            "cooldown": 5,
+            "time": 20
+        });
+
+        let direct_err = super::super::catalog::add_catalog_entry_from_payload(
+            &opt_pool,
+            &json!({ "question": bad_question.clone() }),
+            1,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(direct_err, "errors:quizz.sliderStepPositive");
+
+        let sub_id = format!("r2-step-{}", uuid::Uuid::new_v4().simple());
+        crate::db::insert_submission(&opt_pool, &sub_id, "Author", &bad_question, None, None)
+            .await
+            .unwrap();
+        let sub_err = approve_submission_to_catalog(&opt_pool, &sub_id, 1, None)
+            .await
+            .unwrap_err();
+        assert_eq!(sub_err, "errors:quizz.sliderStepPositive");
+        assert_eq!(
+            crate::db::get_submission_by_id(&opt_pool, &sub_id, None)
+                .await
+                .unwrap()["status"],
+            "pending"
+        );
+
+        let count: (i64,) =
+            sqlx::query_as("SELECT COUNT(*) FROM catalog_entries WHERE question->>'question' = $1")
+                .bind(&unique_q)
+                .fetch_one(&pool)
+                .await
+                .expect("count catalog entries");
+        assert_eq!(count.0, 0);
+        sqlx::query("DELETE FROM submissions WHERE id = $1")
+            .bind(&sub_id)
+            .execute(&pool)
+            .await
+            .expect("delete submission");
+    }
 }

@@ -3,6 +3,7 @@ import {
   Draggable,
   Droppable,
   type DropResult,
+  type ResponderProvided,
 } from "@hello-pangea/dnd"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
@@ -11,19 +12,23 @@ import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import CatalogPickerModal from "@razzoozle/web/features/quizz/components/CatalogPickerModal"
-import QuizzEditorCard from "@razzoozle/web/features/quizz/components/QuizzEditorCard"
-import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import {
+  useCatalogSave,
+  type CatalogSaveItem,
+} from "@razzoozle/web/features/manager/components/configurations/catalog/useCatalogSave"
+import { prepareCatalogQuestion } from "@razzoozle/web/features/manager/components/configurations/catalog/utils"
+import QuizzEditorCard, {
+  slideElementId,
+} from "@razzoozle/web/features/quizz/components/QuizzEditorCard"
+import {
+  useQuizzEditor,
+  type QuestionWithId,
+} from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import useScreenSize from "@razzoozle/web/hooks/useScreenSize"
 import clsx from "clsx"
-import {
-  BookmarkPlus,
-  BookOpen,
-  GripVertical,
-  Plus,
-  Trash2,
-  X,
-} from "lucide-react"
+import { BookmarkPlus, BookOpen, Plus, Trash2, X } from "lucide-react"
 import { type MouseEvent, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -38,10 +43,11 @@ const QuizzEditorSidebar = () => {
     currentQuestion,
     setCurrentIndex,
     addQuestion,
+    insertQuestions,
     removeQuestion,
     removeQuestions,
     reorderQuestions,
-    updateQuestion,
+    duplicateQuestion,
     themeId,
   } = useQuizzEditor()
   const { socket } = useSocket()
@@ -52,10 +58,28 @@ const QuizzEditorSidebar = () => {
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [templates, setTemplates] = useState<ThemeTemplate[]>([])
 
-  // Multi-select state. `selected` is the working set; `anchor` is the pivot for
-  // Shift+click range selection (set on the last plain/ctrl click).
-  const [selected, setSelected] = useState<Set<number>>(new Set())
-  const [anchor, setAnchor] = useState<number | null>(null)
+  // Multi-select state, keyed by question id so it survives deleting, inserting
+  // and reordering. `anchor` is the pivot for Shift+click range selection (set
+  // on the last ctrl click). Ids of deleted questions simply match nothing.
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [anchor, setAnchor] = useState<string | null>(null)
+  const selectedQuestions = questions.filter((q) => selected.has(q.id))
+  const selectionActive = selectedQuestions.length > 0
+
+  // Position whose card gets the focus once a deletion has been rendered: the
+  // deleted card takes the focused button with it.
+  const focusIndexRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (focusIndexRef.current === null) {
+      return
+    }
+
+    const target =
+      questions[Math.min(focusIndexRef.current, questions.length - 1)]
+    focusIndexRef.current = null
+    document.getElementById(slideElementId(target.id))?.focus()
+  }, [questions])
 
   // < md (768px): the rail collapses to a horizontal slide scroller above the
   // canvas; ≥ md it's a vertical rail beside it. The DnD `direction` follows so
@@ -86,31 +110,26 @@ const QuizzEditorSidebar = () => {
     setAnchor(null)
   }
 
-  const toggleSelect = (index: number) => {
+  const toggleSelect = (id: string) => {
     setSelected((prev) => {
       const next = new Set(prev)
 
-      if (next.has(index)) {
-        next.delete(index)
+      if (next.has(id)) {
+        next.delete(id)
       } else {
-        next.add(index)
+        next.add(id)
       }
 
       return next
     })
-    setAnchor(index)
+    setAnchor(id)
   }
 
   const selectRange = (from: number, to: number) => {
     const lo = Math.min(from, to)
     const hi = Math.max(from, to)
-    const next = new Set<number>()
 
-    for (let i = lo; i <= hi; i++) {
-      next.add(i)
-    }
-
-    setSelected(next)
+    setSelected(new Set(questions.slice(lo, hi + 1).map((q) => q.id)))
   }
 
   const handleSlideClick =
@@ -121,14 +140,15 @@ const QuizzEditorSidebar = () => {
 
       // Ctrl (Win/Linux) / Cmd (macOS) → toggle membership, keep the rest.
       if (event.ctrlKey || event.metaKey) {
-        toggleSelect(index)
+        toggleSelect(questions[index].id)
 
         return
       }
 
       // Shift → contiguous range from the anchor (or this card if no anchor).
       if (event.shiftKey) {
-        selectRange(anchor ?? index, index)
+        const anchorIndex = questions.findIndex((q) => q.id === anchor)
+        selectRange(anchorIndex === -1 ? index : anchorIndex, index)
         setCurrentIndex(index)
 
         return
@@ -141,74 +161,91 @@ const QuizzEditorSidebar = () => {
     }
 
   const handleDelete = (index: number) => () => {
+    focusIndexRef.current = index
     removeQuestion(index)
-    setSelected((prev) => {
-      if (!prev.has(index)) {
-        return prev
-      }
-
-      const next = new Set(prev)
-      next.delete(index)
-
-      return next
-    })
   }
 
-  const handleDragEnd = (result: DropResult) => {
+  const handleDragEnd = (
+    { source, destination, mode }: DropResult,
+    provided: ResponderProvided,
+  ) => {
     isDragging.current = false
 
-    if (
-      !result.destination ||
-      result.destination.index === result.source.index
-    ) {
+    if (!destination) {
+      provided?.announce(
+        t("quizz:reorderSlide.cancelled", { index: source.index + 1 }),
+      )
+
       return
     }
 
-    // Reordering invalidates index-based selection; clear it to avoid the set
-    // pointing at the wrong slides after the move.
-    clearSelection()
-    reorderQuestions(result.source.index, result.destination.index)
+    const from = source.index
+    const to = destination.index
+    provided?.announce(t("quizz:reorderSlide.dropped", { index: to + 1 }))
+
+    if (from === to) {
+      return
+    }
+
+    reorderQuestions(from, to)
+
+    // The context selects the moved question. Keep the canvas selection for
+    // keyboard reordering, where focusing a handle does not select its slide.
+    if (mode === "SNAP" && currentIndex !== from) {
+      const indexAfterRemoval = currentIndex - Number(from < currentIndex)
+      setCurrentIndex(indexAfterRemoval + Number(to <= indexAfterRemoval))
+    }
   }
 
   const handlePick = (question: Question) => {
-    const newIndex = questions.length
-
-    addQuestion()
-    updateQuestion(newIndex, question)
+    insertQuestions(questions.length, [projectQuestionForSave(question)])
     toast.success(t("manager:catalog.insertSuccess"))
   }
 
-  const handleSaveToCatalog = () => {
-    const { id: _id, ...question } = currentQuestion
+  const { save, saving } = useCatalogSave((id) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      next.delete(id)
 
-    socket.emit(EVENTS.CATALOG.ADD, { question, source: "editor" })
-    toast.success(t("manager:catalog.saved"))
-  }
+      return next
+    }),
+  )
 
-  const handleBulkSaveToCatalog = () => {
-    const indices = [...selected].sort((a, b) => a - b)
+  // Check everything before sending anything: the first incomplete question is
+  // opened, so the teacher can fix it and repeat without creating duplicates.
+  const saveToCatalog = (targets: QuestionWithId[]) => {
+    const items: CatalogSaveItem[] = []
 
-    indices.forEach((index) => {
-      const target = questions[index]
+    for (const target of targets) {
+      const index = questions.indexOf(target)
+      const label = t("quizz:slideLabel", { index: index + 1 })
+      const { question, error } = prepareCatalogQuestion(target)
 
-      if (!target) {
+      if (error !== undefined) {
+        setCurrentIndex(index)
+        toast.error(`${label}: ${t(error)}`)
+
         return
       }
 
-      const { id: _id, ...question } = target
-      socket.emit(EVENTS.CATALOG.ADD, { question, source: "editor" })
-    })
+      items.push({ id: target.id, label, question })
+    }
 
-    toast.success(t("manager:catalog.saved"))
+    save(items)
   }
 
   const handleBulkDelete = () => {
-    removeQuestions([...selected])
+    const indices = selectedQuestions.map((q) => questions.indexOf(q))
+
+    // The last remaining question is never deleted, so no card would change.
+    if (questions.length > 1) {
+      focusIndexRef.current = Math.min(...indices)
+    }
+
+    removeQuestions(indices)
     clearSelection()
     setBulkDeleteOpen(false)
   }
-
-  const selectionActive = selected.size > 0
 
   return (
     <>
@@ -216,18 +253,20 @@ const QuizzEditorSidebar = () => {
         {selectionActive && (
           <div
             role="toolbar"
-            aria-label={t("quizz:bulkSelected", { count: selected.size })}
+            aria-label={t("quizz:bulkSelected", {
+              count: selectedQuestions.length,
+            })}
             className="order-first flex shrink-0 flex-col gap-2 rounded-xl bg-gray-50 p-2 md:sticky md:top-0 md:z-20"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-gray-700">
-                {t("quizz:bulkSelected", { count: selected.size })}
+                {t("quizz:bulkSelected", { count: selectedQuestions.length })}
               </span>
               <button
                 type="button"
                 onClick={clearSelection}
                 aria-label={t("common:cancel")}
-                className="focus-visible:outline-primary rounded-md p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-600 focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="flex size-11 shrink-0 items-center justify-center rounded-lg text-[var(--ink-subtle)] hover:bg-[var(--surface-4)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
               >
                 <X className="size-4" aria-hidden />
               </button>
@@ -235,7 +274,9 @@ const QuizzEditorSidebar = () => {
             <Button
               size="sm"
               variant="secondary"
-              onClick={handleBulkSaveToCatalog}
+              className="min-h-11"
+              disabled={saving}
+              onClick={() => saveToCatalog(selectedQuestions)}
               classNameContent="min-w-0 gap-1"
             >
               <BookmarkPlus className="size-4 shrink-0" aria-hidden />
@@ -246,6 +287,7 @@ const QuizzEditorSidebar = () => {
             <Button
               size="sm"
               variant="danger"
+              className="min-h-11"
               onClick={() => setBulkDeleteOpen(true)}
               classNameContent="min-w-0 gap-1"
             >
@@ -256,8 +298,17 @@ const QuizzEditorSidebar = () => {
         )}
 
         <DragDropContext
-          onDragStart={() => {
+          dragHandleUsageInstructions={t("quizz:reorderSlide.instructions")}
+          onDragStart={({ source }, { announce }) => {
             isDragging.current = true
+            announce(t("quizz:reorderSlide.pickedUp", { index: source.index + 1 }))
+          }}
+          onDragUpdate={({ destination }, { announce }) => {
+            announce(
+              destination
+                ? t("quizz:reorderSlide.moved", { index: destination.index + 1 })
+                : t("quizz:reorderSlide.outside"),
+            )
           }}
           onDragEnd={handleDragEnd}
         >
@@ -272,44 +323,34 @@ const QuizzEditorSidebar = () => {
                 className="flex flex-row gap-2 md:flex-col"
               >
                 {questions.map((q, index) => (
-                  <Draggable key={q.id} draggableId={q.id} index={index}>
+                  // The handle is a <button>, which the library would otherwise
+                  // refuse as a drag start.
+                  <Draggable
+                    key={q.id}
+                    draggableId={q.id}
+                    index={index}
+                    disableInteractiveElementBlocking
+                  >
                     {(draggableProvided, snapshot) => (
                       <div
                         ref={draggableProvided.innerRef}
                         {...draggableProvided.draggableProps}
                         className={clsx(
-                          "group relative w-36 shrink-0 md:w-auto",
+                          "w-48 shrink-0 md:w-auto",
                           snapshot.isDragging && "shadow-lg",
                         )}
                       >
-                        {/*
-                          Dedicated drag handle. Spreading dragHandleProps here
-                          keeps the library's keyboard sensor wiring intact
-                          (tabIndex, role, aria-describedby, onKeyDown, draggable):
-                          focus the handle, press Space to lift, arrows to move,
-                          Space to drop. The card itself stays a separate
-                          role="button" for slide selection.
-                        */}
-                        <button
-                          type="button"
-                          {...draggableProvided.dragHandleProps}
-                          aria-label={t("quizz:reorderSlideLabel", {
-                            index: index + 1,
-                          })}
-                          className="absolute top-1/2 left-0.5 z-10 -translate-y-1/2 rounded-sm bg-white p-0.5 text-gray-400 opacity-0 transition-opacity group-hover:opacity-100 hover:text-gray-600 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-                        >
-                          <GripVertical className="size-3.5" />
-                        </button>
                         <QuizzEditorCard
                           question={q}
                           index={index}
                           isActive={currentIndex === index}
                           canDelete={questions.length > 1}
-                          selected={selected.has(index)}
-                          selectionActive={selectionActive}
+                          selected={selected.has(q.id)}
                           onClick={handleSlideClick(index)}
-                          onToggleSelect={() => toggleSelect(index)}
+                          onToggleSelect={() => toggleSelect(q.id)}
+                          onDuplicate={() => duplicateQuestion(q.id)}
                           onDelete={handleDelete(index)}
+                          dragHandleProps={draggableProvided.dragHandleProps}
                           backgroundImage={bgImage}
                           backgroundGradient={bgGradient}
                         />
@@ -335,6 +376,7 @@ const QuizzEditorSidebar = () => {
           </span>
         </Button>
         <Button
+          id="catalog-picker-trigger"
           size="sm"
           onClick={() => setPickerOpen(true)}
           className={actionButtonClass}
@@ -347,7 +389,8 @@ const QuizzEditorSidebar = () => {
         </Button>
         <Button
           size="sm"
-          onClick={handleSaveToCatalog}
+          disabled={saving}
+          onClick={() => saveToCatalog([currentQuestion])}
           className={clsx(actionButtonClass, "md:mb-2")}
           classNameContent="min-w-0 gap-1"
         >

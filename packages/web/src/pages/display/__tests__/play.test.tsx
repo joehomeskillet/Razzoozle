@@ -1,0 +1,719 @@
+// A beamer that joins by PIN after a Classic finale: the server sends the
+// FINISHED status and the terminal game:experience envelope (payloads as asserted
+// in rust/server/src/socket/display.rs). The page must end on the podium.
+import { DISPLAY_HEARTBEAT_INTERVAL_MS, EVENTS } from "@razzoozle/common/constants"
+import { act, createElement, useEffect } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+const { store, handlers, socket, search, navigate } = vi.hoisted(() => {
+  const state: Record<string, unknown> = {
+    token: null as string | null,
+    status: null,
+    experienceTransition: null,
+    setGameId: () => {},
+    setPlayers: () => {},
+    setTotalPlayers: () => {},
+    resetStatus: () => {
+      state.status = null
+    },
+    setStatus: (name: string, data: unknown) => {
+      state.status = { name, data }
+    },
+    setExperienceTransition: (transition: unknown) => {
+      state.experienceTransition = transition
+    },
+    setFlowerBattleWinnerTeamIds: vi.fn(),
+  }
+
+  return {
+    store: state,
+    handlers: new Map<string, Set<(_payload: unknown) => void>>(),
+    socket: { connected: false, emit: vi.fn() },
+    search: { gameId: "game-a" as string | undefined },
+    navigate: vi.fn(),
+  }
+})
+
+vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
+  useManagerStore: Object.assign(
+    (selector?: (_s: typeof store) => unknown) => selector ? selector(store) : store,
+    { setState: (state: Partial<typeof store>) => Object.assign(store, state) },
+  ),
+}))
+
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
+  socketClient: socket,
+  useSocket: () => ({
+    isConnected: socket.connected,
+    socket,
+  }),
+  useEvent: (event: string, handler: (_payload: unknown) => void) => {
+    const set = handlers.get(event) ?? new Set()
+    set.add(handler)
+    handlers.set(event, set)
+    useEffect(
+      () => () => {
+        set.delete(handler)
+      },
+      [event, handler],
+    )
+  },
+}))
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (opts: unknown) => opts,
+  useNavigate: () => navigate,
+  useSearch: () => search,
+  Outlet: () => <RegisterPage />,
+}))
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: { defaultValue?: string }) =>
+      options?.defaultValue ?? key,
+  }),
+}))
+
+vi.mock("use-sound", () => ({
+  default: () => [vi.fn(), { stop: vi.fn() }],
+}))
+
+vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
+  default: ({ children }: { children?: React.ReactNode }) => (
+    <main>{children}</main>
+  ),
+}))
+
+import { Route as RegisterRoute } from "../index"
+import { Route as LayoutRoute } from "../layout"
+import { Route } from "../play"
+
+const Page = (Route as unknown as { component: () => React.ReactElement })
+  .component
+const RegisterPage = (RegisterRoute as unknown as { component: typeof Page }).component
+const Layout = (LayoutRoute as unknown as { component: typeof Page }).component
+
+const receive = (event: string, payload?: unknown) => {
+  const set = handlers.get(event)
+
+  if (!set || set.size === 0) {
+    throw new Error(`display/play does not listen to ${event}`)
+  }
+
+  const fire = () => {
+    for (const handler of [...set]) {
+      handler(payload)
+    }
+  }
+
+  if (
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean })
+      .IS_REACT_ACT_ENVIRONMENT
+  ) {
+    act(fire)
+    return
+  }
+
+  fire()
+}
+
+const sent = (event: string) =>
+  socket.emit.mock.calls.filter((call) => call[0] === event)
+
+const player = (username: string, points: number) => ({
+  id: "",
+  clientId: "",
+  connected: true,
+  username,
+  points,
+  streak: 0,
+})
+
+// Three players keep the reveal on step 0, so the client render does not fire
+// the game-win cue. One player skips straight to the last step.
+const finished = {
+  name: "FINISHED",
+  data: {
+    subject: "Quiz Night",
+    top: [player("Alice", 300), player("Bob", 200), player("Cara", 100)],
+  },
+}
+
+type FakeNode = { children: FakeNode[]; textContent?: string } & Record<
+  string,
+  unknown
+>
+
+const createFakeDocument = () => {
+  const noop = () => {}
+  const createElementNode = (tag: string): FakeNode => {
+    const attrs: Record<string, string> = {}
+    const node: FakeNode = {
+      nodeType: 1,
+      nodeName: tag.toUpperCase(),
+      tagName: tag.toUpperCase(),
+      namespaceURI: "http://www.w3.org/1999/xhtml",
+      ownerDocument: doc,
+      style: {},
+      children: [],
+      appendChild: (child: FakeNode) => {
+        node.children.push(child)
+        return child
+      },
+      insertBefore: (child: FakeNode) => {
+        node.children.unshift(child)
+        return child
+      },
+      removeChild: (child: FakeNode) => {
+        node.children = node.children.filter((other) => other !== child)
+        return child
+      },
+      attrs,
+      focus: noop,
+      addEventListener: noop,
+      removeEventListener: noop,
+      setAttribute: (name: string, value: unknown) => {
+        attrs[name] = String(value)
+      },
+      getAttribute: (name: string) => attrs[name] ?? null,
+      removeAttribute: (name: string) => {
+        delete attrs[name]
+      },
+    }
+
+    return node
+  }
+  const doc = {
+    nodeType: 9,
+    createElement: createElementNode,
+    createElementNS: (_namespace: string, tag: string) => createElementNode(tag),
+    createTextNode: (text: string) => ({
+      nodeType: 3,
+      textContent: text,
+      children: [],
+    }),
+    getElementById: () => null,
+    addEventListener: noop,
+    removeEventListener: noop,
+  }
+  const documentElement = createElementNode("html")
+  const body = createElementNode("body")
+
+  return { ...doc, documentElement, body }
+}
+
+const allText = (node: FakeNode): string =>
+  [node.textContent ?? "", ...node.children.map(allText)].join(" ")
+
+const markup = (node: FakeNode): string => {
+  const parts: string[] = []
+  const walk = (current: FakeNode) => {
+    if (current.textContent) {
+      parts.push(current.textContent)
+    }
+
+    const attrs = current.attrs as Record<string, string> | undefined
+
+    if (attrs) {
+      for (const [key, value] of Object.entries(attrs)) {
+        parts.push(`${key}="${value}"`)
+      }
+    }
+
+    if (typeof current.href === "string") {
+      parts.push(`href="${current.href}"`)
+    }
+
+    for (const child of current.children) {
+      walk(child)
+    }
+  }
+
+  walk(node)
+  return parts.join(" ")
+}
+
+const memoryStorage = () => {
+  const values = new Map<string, string>()
+
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      values.set(key, value)
+    },
+    removeItem: (key: string) => {
+      values.delete(key)
+    },
+  }
+}
+
+describe("display/play after a Classic finale", () => {
+  beforeEach(() => {
+    store.token = null
+    store.status = null
+    store.experienceTransition = null
+    handlers.clear()
+    socket.connected = false
+    socket.emit.mockClear()
+    search.gameId = "game-a"
+  })
+
+  it("shows the podium to a display that joins late", () => {
+    expect(renderToStaticMarkup(<Page />)).toContain("Waiting for the game")
+
+    receive(EVENTS.GAME.STATUS, {
+      name: "FINISHED",
+      data: {
+        subject: "Quiz Night",
+        top: [
+          {
+            id: "",
+            clientId: "",
+            connected: true,
+            username: "Alice",
+            points: 300,
+            streak: 0,
+          },
+        ],
+      },
+    })
+    receive(EVENTS.EXPERIENCE.TRANSITION, {
+      mode: "classic",
+      phase: "game_complete",
+      terminalView: "final_results",
+      resultsProjection: {
+        displayResults: [{ username: "Alice", points: 300, rank: 1 }],
+      },
+    })
+
+    const html = renderToStaticMarkup(<Page />)
+    expect(html).toContain('data-testid="podium"')
+    expect(html).toContain("Quiz Night")
+    expect(html).toContain("Alice")
+  })
+
+  it("does not mount the podium when the finale status has no rows", () => {
+    store.status = { name: "FINISHED", data: { subject: "Quiz Night" } }
+    store.experienceTransition = {
+      mode: "classic",
+      phase: "game_complete",
+      terminalView: "final_results",
+      resultsProjection: {},
+    }
+
+    expect(renderToStaticMarkup(<Page />)).toContain("Waiting for the game")
+  })
+})
+
+describe("display/play reconnect", () => {
+  let root: Root
+  let container: FakeNode
+  let session: ReturnType<typeof memoryStorage>
+  const location = {
+    search: "",
+    pathname: "/display/play",
+    hash: "",
+    origin: "http://fixture.test",
+  }
+
+  const mount = () => {
+    act(() => {
+      root.render(createElement(Page))
+    })
+  }
+
+  const paint = () => {
+    act(() => {
+      root.render(createElement(Page))
+    })
+  }
+
+  beforeEach(() => {
+    store.token = null
+    store.status = null
+    store.experienceTransition = null
+    handlers.clear()
+    socket.connected = false
+    socket.emit.mockClear()
+    search.gameId = "game-a"
+    location.search = ""
+    location.pathname = "/display/play"
+    session = memoryStorage()
+    const doc = createFakeDocument()
+    vi.stubGlobal("document", doc)
+    vi.stubGlobal("window", {
+      document: doc,
+      sessionStorage: session,
+      location,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      matchMedia: () => ({
+        matches: false,
+        media: "",
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }),
+      requestAnimationFrame: () => 0,
+      cancelAnimationFrame: () => {},
+      getComputedStyle: () => ({ getPropertyValue: () => "" }),
+      HTMLIFrameElement: function HTMLIFrameElement() {},
+      setInterval,
+      clearInterval,
+    })
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    container = doc.createElement("div")
+    root = createRoot(container as unknown as HTMLElement)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  const rememberPin = () => {
+    search.gameId = undefined
+    session.setItem("display.pin", "123456")
+  }
+
+  const connect = () => {
+    socket.connected = true
+    receive("connect")
+    paint()
+  }
+
+  const disconnect = () => {
+    socket.connected = false
+    paint()
+  }
+
+  it("rejoins only by the PIN and confirmed game on a new socket", () => {
+    store.token = "session"
+    rememberPin()
+    mount()
+    connect()
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    disconnect()
+    connect()
+
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toEqual([
+      [EVENTS.DISPLAY.PIN_JOIN, { pin: "123456" }],
+      [EVENTS.DISPLAY.PIN_JOIN, { pin: "123456", gameId: "game-a" }],
+    ])
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([])
+  })
+
+  it("takes the Flower Battle winners only from the PIN's confirmed game", () => {
+    rememberPin()
+    mount()
+    connect()
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-b" })
+
+    receive(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, { gameId: "game-a", winnerTeamIds: ["red"] })
+    expect(store.setFlowerBattleWinnerTeamIds).not.toHaveBeenCalled()
+    receive(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, { gameId: "game-b", winnerTeamIds: ["blue"] })
+    expect(store.setFlowerBattleWinnerTeamIds).toHaveBeenCalledExactlyOnceWith(["blue"])
+  })
+
+  it("retains the PIN's confirmed game after the page remounts", () => {
+    rememberPin()
+    mount()
+    connect()
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+
+    act(() => root.unmount())
+    root = createRoot(container as unknown as HTMLElement)
+    socket.emit.mockClear()
+    mount()
+
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toEqual([
+      [EVENTS.DISPLAY.PIN_JOIN, { pin: "123456", gameId: "game-a" }],
+    ])
+  })
+
+  it("uses the code-paired game when the session still has an old PIN", () => {
+    rememberPin()
+    search.gameId = "game-b"
+    socket.connected = true
+    mount()
+
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toEqual([])
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([
+      [EVENTS.MANAGER.RECONNECT, { gameId: "game-b", displayOnly: true }],
+    ])
+  })
+
+  it("drops the previous game stage before opening a new code pairing", () => {
+    socket.connected = true
+    mount()
+    receive(EVENTS.GAME.STATUS, finished)
+    receive(EVENTS.EXPERIENCE.TRANSITION, {
+      mode: "classic",
+      phase: "game_complete",
+      terminalView: "final_results",
+      resultsProjection: {
+        displayResults: [{ username: "Alice", points: 300, rank: 1 }],
+      },
+    })
+    paint()
+    expect(allText(container)).toContain("Alice")
+
+    act(() => root.render(createElement(RegisterPage)))
+    expect(sent(EVENTS.DISPLAY.REGISTER)).toHaveLength(1)
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-b" })
+    expect(navigate).toHaveBeenLastCalledWith({
+      to: "/display/play",
+      search: { gameId: "game-b" },
+    })
+    search.gameId = "game-b"
+    mount()
+    expect(allText(container)).toContain("Waiting for the game")
+
+    receive(EVENTS.GAME.STATUS, {
+      name: "SHOW_QUESTION",
+      data: { question: "Question from game B", cooldown: 0 },
+    })
+    paint()
+    expect(allText(container)).toContain("Question from game B")
+    expect(allText(container)).not.toContain("Alice")
+  })
+
+  it("lets a display join a new game after its repeat join is rejected", () => {
+    rememberPin()
+    mount()
+    connect()
+    receive(EVENTS.GAME.STATUS, finished)
+    receive(EVENTS.EXPERIENCE.TRANSITION, {
+      mode: "classic",
+      phase: "game_complete",
+      terminalView: "final_results",
+      resultsProjection: {
+        displayResults: finished.data.top.map(({ username, points }, index) => ({
+          username,
+          points,
+          rank: index + 1,
+        })),
+      },
+    })
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    expect(allText(container)).toContain("Alice")
+
+    store.gameId = "game-a"
+    disconnect()
+    connect()
+    receive(EVENTS.DISPLAY.PAIR_ERROR, "errors:game.notFound")
+
+    const html = markup(container)
+    expect(html).toContain("errors:game.notFound")
+    expect(html).toContain('data-testid="display-pin-input"')
+    expect(html).not.toContain("display:pairingLost")
+    expect(session.getItem("display.pin")).toBeNull()
+    expect(session.getItem("display.pinGameId")).toBeNull()
+    expect(store.status).toBeNull()
+    expect(store.gameId).toBeNull()
+
+    const form = container.children.find((node) => node.nodeName === "FORM")!
+    const pinInput = form.children.find(
+      (node) =>
+        (node.attrs as Record<string, string>)?.["data-testid"] === "display-pin-input",
+    )!
+    const fire = (
+      node: FakeNode,
+      event: "onPaste" | "onSubmit",
+      clipboardData?: Pick<DataTransfer, "getData">,
+    ) => {
+      const key = Object.keys(node).find((name) => name.startsWith("__reactProps$"))
+      const props = key ? (node[key] as Record<string, unknown>) : undefined
+      const handler = props?.[event]
+      if (typeof handler !== "function") throw new Error(`Missing ${event}`)
+      act(() => {
+        handler({ preventDefault: () => {}, clipboardData })
+      })
+    }
+    fire(pinInput.children[0], "onPaste", { getData: () => "654321" })
+    fire(form, "onSubmit")
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN).at(-1)).toEqual([
+      EVENTS.DISPLAY.PIN_JOIN,
+      { pin: "654321" },
+    ])
+    receive(EVENTS.GAME.STATUS, {
+      name: "SHOW_QUESTION",
+      data: { question: "Question from game B", cooldown: 0 },
+    })
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-b" })
+    expect(allText(container)).toContain("Question from game B")
+    expect(allText(container)).not.toContain("Alice")
+  })
+
+  it("tells a code-paired display to pair again when the session is gone", () => {
+    mount()
+    receive("connect")
+    receive(EVENTS.MANAGER.UNAUTHORIZED)
+
+    const html = markup(container)
+    expect(html).toContain("display:pairingLost")
+    expect(html).toContain('href="/display"')
+    expect(html).toContain("text-field-ink")
+  })
+
+  it("requests a read-only reconnect even with a manager session", () => {
+    store.token = "fixture-session"
+    socket.connected = true
+    mount()
+    receive("connect")
+
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([
+      [EVENTS.MANAGER.RECONNECT, { gameId: "game-a", displayOnly: true }],
+      [EVENTS.MANAGER.RECONNECT, { gameId: "game-a", displayOnly: true }],
+    ])
+  })
+
+  it("hides the cursor on the game stage while keeping it for kiosk controls", () => {
+    act(() => root.render(createElement(Layout)))
+    expect(markup(container)).toContain('aria-label="Vollbild"')
+    expect(document.body.style.cursor).not.toBe("none")
+
+    search.gameId = undefined
+    mount()
+    expect(markup(container)).toContain('data-testid="display-pin-input"')
+    expect(markup(container)).not.toContain("cursor-none")
+
+    session.setItem("display.pin", "123456")
+    act(() => root.render(createElement(Layout)))
+    mount()
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    receive(EVENTS.GAME.STATUS, finished)
+    paint()
+    expect(markup(container)).toContain("cursor-none")
+  })
+
+  it("ignores unauthorized that arrives before the PIN join succeeds", () => {
+    rememberPin()
+    mount()
+    receive("connect")
+    receive(EVENTS.MANAGER.UNAUTHORIZED)
+
+    expect(allText(container)).not.toContain("display:pairingLost")
+    expect(allText(container)).toContain("Waiting for the game")
+  })
+
+  it("leaves a signed-in browser and a satellite token on the game", () => {
+    store.token = "session"
+    mount()
+    receive(EVENTS.MANAGER.UNAUTHORIZED)
+    expect(allText(container)).not.toContain("display:pairingLost")
+
+    act(() => root.unmount())
+    store.token = null
+    location.search = "?satellite=true&token=kiosk"
+    container = (
+      document as unknown as { createElement: (tag: string) => FakeNode }
+    ).createElement("div")
+    root = createRoot(container as unknown as HTMLElement)
+    mount()
+    receive(EVENTS.MANAGER.UNAUTHORIZED)
+
+    expect(allText(container)).not.toContain("display:pairingLost")
+  })
+
+  it("shows the new snapshot and resumes the heartbeat after the PIN join", () => {
+    vi.useFakeTimers()
+    rememberPin()
+    mount()
+    connect()
+    receive(EVENTS.GAME.STATUS, {
+      name: "SHOW_QUESTION",
+      data: { question: "First snapshot", cooldown: 0 },
+    })
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    expect(allText(container)).toContain("First snapshot")
+    act(() => {
+      vi.advanceTimersByTime(DISPLAY_HEARTBEAT_INTERVAL_MS)
+    })
+    expect(sent(EVENTS.DISPLAY.PING)).toHaveLength(1)
+
+    disconnect()
+    act(() => {
+      vi.advanceTimersByTime(DISPLAY_HEARTBEAT_INTERVAL_MS)
+    })
+    expect(sent(EVENTS.DISPLAY.PING)).toHaveLength(1)
+    connect()
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toHaveLength(2)
+    act(() => {
+      vi.advanceTimersByTime(DISPLAY_HEARTBEAT_INTERVAL_MS)
+    })
+    expect(sent(EVENTS.DISPLAY.PING)).toHaveLength(1)
+
+    receive(EVENTS.GAME.STATUS, {
+      name: "SHOW_QUESTION",
+      data: { question: "Reconnected snapshot", cooldown: 0 },
+    })
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    paint()
+    expect(allText(container)).toContain("Reconnected snapshot")
+    expect(allText(container)).not.toContain("First snapshot")
+    act(() => {
+      vi.advanceTimersByTime(DISPLAY_HEARTBEAT_INTERVAL_MS)
+    })
+    expect(sent(EVENTS.DISPLAY.PING)).toHaveLength(2)
+    expect(sent(EVENTS.DISPLAY.PING)[1]?.[1]).toMatchObject({
+      gameId: "game-a",
+    })
+  })
+
+  it("keeps the podium when a later finale status arrives without data", () => {
+    mount()
+    receive(EVENTS.GAME.STATUS, finished)
+    paint()
+    expect(allText(container)).toContain("Alice")
+
+    receive(EVENTS.MANAGER.SUCCESS_RECONNECT, {
+      gameId: "game-a",
+      status: { name: "FINISHED" },
+      players: [],
+      currentQuestion: { current: 1, total: 1 },
+    })
+    receive(EVENTS.EXPERIENCE.TRANSITION, {
+      mode: "classic",
+      phase: "game_complete",
+      terminalView: "final_results",
+      resultsProjection: {},
+    })
+    paint()
+
+    expect(allText(container)).toContain("Alice")
+    expect(allText(container)).toContain("Quiz Night")
+  })
+
+  it("clears the podium on game:reset even if an incomplete status follows", () => {
+    mount()
+    receive(EVENTS.GAME.STATUS, finished)
+    paint()
+    expect(allText(container)).toContain("Alice")
+
+    receive(EVENTS.GAME.RESET, "errors:game.expired")
+    paint()
+    expect(allText(container)).toContain("Waiting for the game")
+    receive(EVENTS.GAME.STATUS, { name: "FINISHED" })
+    paint()
+    expect(allText(container)).toContain("Waiting for the game")
+    expect(allText(container)).not.toContain("Alice")
+  })
+
+  it("does not use the previous phase for an incomplete status", () => {
+    mount()
+    receive(EVENTS.GAME.STATUS, finished)
+    paint()
+    expect(allText(container)).toContain("Alice")
+
+    receive(EVENTS.GAME.STATUS, { name: "SHOW_QUESTION" })
+    paint()
+    expect(allText(container)).toContain("Waiting for the game")
+    expect(allText(container)).not.toContain("Alice")
+  })
+})

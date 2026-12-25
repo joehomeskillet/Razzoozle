@@ -22,6 +22,7 @@ import {
   SearchField,
 } from "@razzoozle/web/features/manager/components/console"
 import { useLabelManager } from "@razzoozle/web/features/manager/components/configurations/labels/useLabelManager"
+import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import { Library, Pencil, Plus, SearchX, Trash2 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
 import { useTranslation } from "react-i18next"
@@ -29,7 +30,7 @@ import {
   listContainerMotion,
   listItemMotion,
 } from "@razzoozle/web/features/manager/components/console/listMotion"
-import { TYPE_LABEL_KEY } from "./constants"
+import type { ClickEvent } from "./types"
 import { useCatalogManager } from "./useCatalogManager"
 import { formatDate } from "./utils"
 import { CatalogQuestionModal } from "./CatalogQuestionModal"
@@ -50,6 +51,7 @@ const ConfigCatalog = () => {
     modalMode,
     editingEntry,
     modalOpen,
+    opener,
     pendingDelete,
     setPendingDelete,
     bulkDeleteOpen,
@@ -65,7 +67,8 @@ const ConfigCatalog = () => {
     selection,
     handleBulkDelete,
     handleLabelAssign,
-    setPendingOp,
+    startSave,
+    saving,
   } = useCatalogManager()
 
   return (
@@ -195,14 +198,16 @@ const ConfigCatalog = () => {
                         <Library className="size-5 shrink-0 text-[var(--ink-muted)]" />
                       }
                       title={entry.question.question}
-                      onClick={() => openEditModal(entry)}
+                      onClick={(event?: ClickEvent) =>
+                        openEditModal(entry, event)
+                      }
                       bodyLabel={t("manager:catalog.editEntry", {
                         name: entry.question.question,
                       })}
                       meta={
                         <span className="flex flex-wrap items-center gap-2">
                           <Badge>
-                            {t(TYPE_LABEL_KEY[type] ?? "quizz:type.choice")}
+                            {t(TYPE_META_BY_ID[type].labelKey)}
                           </Badge>
                           <Badge className="bg-[var(--surface-3)] text-[var(--ink-medium)]">
                             {t(`manager:catalog.source.${source}`)}
@@ -292,7 +297,8 @@ const ConfigCatalog = () => {
                           key: "edit",
                           icon: Pencil,
                           label: t("manager:catalog.edit"),
-                          onClick: () => openEditModal(entry),
+                          onClick: (event?: ClickEvent) =>
+                            openEditModal(entry, event),
                         },
                         {
                           key: "delete",
@@ -318,8 +324,10 @@ const ConfigCatalog = () => {
           open={modalOpen}
           mode={modalMode}
           editingEntry={editingEntry}
+          opener={opener}
           onClose={closeModal}
-          onSaveStart={setPendingOp}
+          onSaveStart={startSave}
+          saving={saving}
         />
 
         <AlertDialog

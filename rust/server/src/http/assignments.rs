@@ -277,7 +277,7 @@ pub async fn handle_validate_pin(
 
     // WP-3c: Atomically create solo session with attempt-limit enforcement
     // create_solo_session handles atomicity via advisory lock + transaction
-    // Returns Some(id) if created, None if limit exceeded
+    // Returns Some(id) if created, None if the student cannot mint a token
     match crate::db::pins::create_solo_session(
         pool,
         &token,
@@ -296,9 +296,9 @@ pub async fn handle_validate_pin(
             }))
         }
         Ok(None) => {
-            // Attempt limit exceeded (fail-closed)
+            // The student may have lost their roster membership since the PIN check.
             tracing::warn!(
-                "assignment={} student={} attempt_limit_exceeded",
+                "assignment={} student={} solo_session_denied",
                 id,
                 payload.student_id
             );
@@ -412,29 +412,58 @@ pub async fn handle_get_assignment_results(
         ));
     }
 
-    // Fetch solo_results for this assignment
-    let results: Vec<(String, i32, chrono::DateTime<chrono::Utc>, Option<String>)> = sqlx::query_as(
-        "SELECT player_name, score, answered_at, assignment_id FROM solo_results WHERE assignment_id = $1"
-    )
-    .bind(&id)
-    .fetch_all(pool)
-    .await
-    .map_err(|e| json_error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Database error: {}", e)))?;
+    // Fetch solo_results for this assignment. playerName is freely chosen; the
+    // verified student comes from the token session named in the result id
+    // (see store_solo_result) and is only shown here, never in the leaderboard.
+    #[allow(clippy::type_complexity)]
+    let results: Vec<(
+        String,
+        i32,
+        chrono::DateTime<chrono::Utc>,
+        Option<String>,
+        Option<i64>,
+        Option<String>,
+    )> = {
+        use crate::db::pins::{SOLO_RESULT_SESSION_MATCH, STUDENT_IN_ASSIGNMENT_SCOPE};
+        sqlx::query_as(&format!(
+            "SELECT r.player_name, r.score, r.answered_at, r.assignment_id, st.id, st.display_name
+             FROM solo_results r JOIN assignments a ON a.id = r.assignment_id
+             LEFT JOIN solo_sessions s ON {SOLO_RESULT_SESSION_MATCH}
+             LEFT JOIN students st ON st.id = s.student_id AND {STUDENT_IN_ASSIGNMENT_SCOPE}
+             WHERE r.assignment_id = $1 AND a.owner_id IS NOT DISTINCT FROM $2"
+        ))
+        .bind(&id)
+        .bind(owner_id)
+        .fetch_all(pool)
+        .await
+        .map_err(|e| {
+            json_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Database error: {}", e),
+            )
+        })?
+    };
 
     // Convert to entry JSON format
     let results = results
         .into_iter()
-        .map(|(player_name, score, answered_at, assignment_id)| {
-            let mut entry = serde_json::json!({
-                "playerName": player_name,
-                "score": score,
-                "answeredAt": answered_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-            });
-            if let Some(aid) = assignment_id {
-                entry["assignmentId"] = serde_json::Value::String(aid);
-            }
-            entry
-        })
+        .map(
+            |(player_name, score, answered_at, assignment_id, student_id, student_name)| {
+                let mut entry = serde_json::json!({
+                    "playerName": player_name,
+                    "score": score,
+                    "answeredAt": answered_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                });
+                if let Some(aid) = assignment_id {
+                    entry["assignmentId"] = serde_json::Value::String(aid);
+                }
+                if let (Some(id), Some(name)) = (student_id, student_name) {
+                    entry["studentId"] = id.into();
+                    entry["studentName"] = name.into();
+                }
+                entry
+            },
+        )
         .collect();
 
     Ok(Json(GetAssignmentResultsResponse { results }))

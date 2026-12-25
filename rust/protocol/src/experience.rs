@@ -70,6 +70,11 @@ pub struct FinalResultsProjection {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub team_standings: Option<Vec<TeamStanding>>,
+    /// Flower Battle winners. Growth decides the battle, so they can have fewer
+    /// points than other teams.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub winner_team_ids: Option<Vec<String>>,
 }
 
 /// Experience-mode phase within a live game (exactly 8 values).
@@ -557,6 +562,10 @@ pub struct PowerupVotePayload {
     pub option_index: usize,
     /// Server-minted per-player secret from `game:successJoin` / localStorage.
     pub player_token: String,
+    // Echoed in PowerupVoteAck; without it a denial is only a generic error event. (line-comment avoids ts-rs 10.x trailing-whitespace bug)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub client_message_id: Option<String>,
 }
 
 /// C2S payload for `player:flowerBattle:submitPowerupTargetVote`.
@@ -570,6 +579,10 @@ pub struct TargetVotePayload {
     pub target_team_id: String,
     /// Server-minted per-player secret from `game:successJoin` / localStorage.
     pub player_token: String,
+    // Echoed in PowerupVoteAck; without it a denial is only a generic error event. (line-comment avoids ts-rs 10.x trailing-whitespace bug)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub client_message_id: Option<String>,
 }
 
 // ============================================================================
@@ -600,9 +613,36 @@ pub struct PowerupSelected {
     // Index into the active offer option list. (line-comment avoids ts-rs 10.x trailing-whitespace bug)
     pub option_index: usize,
     pub option_id: String,
-    // Server epoch ms — anchors client-side target-vote window. (line-comment avoids ts-rs 10.x trailing-whitespace bug)
+    // Server epoch ms — deadline of the resolved vote, not the emit time. (line-comment avoids ts-rs 10.x trailing-whitespace bug)
     #[ts(type = "number")]
     pub selected_at_server_ms: i64,
+    // Present only while a target vote is open for this selection. (line-comment avoids ts-rs 10.x trailing-whitespace bug)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub target_vote: Option<PowerupTargetVote>,
+}
+
+/// Open target vote carried by [`PowerupSelected`] — mirrors the server's vote state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PowerupTargetVote {
+    // Server epoch ms — votes after this are rejected. (line-comment avoids ts-rs 10.x trailing-whitespace bug)
+    #[ts(type = "number")]
+    pub deadline_at_server_ms: i64,
+    pub candidates: Vec<PowerupTargetCandidate>,
+}
+
+/// One opposing team in a [`PowerupTargetVote`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PowerupTargetCandidate {
+    pub team_id: String,
+    // Umbrella shield active — still a legal target. (line-comment avoids ts-rs 10.x trailing-whitespace bug)
+    pub shielded: bool,
+    // False when the anti-repeat rule blocks this team. (line-comment avoids ts-rs 10.x trailing-whitespace bug)
+    pub selectable: bool,
 }
 
 /// Stable wire shape for the power-up application result.
@@ -781,13 +821,13 @@ pub struct PyramidPayload {
 /// stays mode-agnostic (`username`, `points`, shared by every experience
 /// mode) on purpose.
 ///
-/// Emitted only on `player:successReconnect`, built from the SAME stateless
-/// team-step projection the broadcast uses, keyed by the reconnecting
-/// player's own `team_id` — never a guessed/first team (pattern:
+/// Sent on `player:successReconnect` and live as `player:pyramidStatus`, built
+/// from the SAME stateless team-step projection the broadcast uses, keyed by
+/// the receiving player's own `team_id` — never a guessed/first team (pattern:
 /// `FlowerBattlePlayerStatus`). No `name` field: pyramid teams have no
 /// separate display name, `PyramidTeamState.name` already equals `team_id`.
-/// No `revision`: unlike FlowerBattle there is no live personalized push
-/// event (yet) to LWW-guard against — client-wiring for one is a follow-up.
+/// No `revision`: every status is a full snapshot, built and sent under one Game
+/// guard on both paths, so the ordered socket delivers them oldest to newest.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -807,6 +847,10 @@ pub struct PyramidPlayerStatus {
     pub answered_count: i32,
     pub member_count: i32,
     pub item_counts: PyramidItemCounts,
+    /// Teams this player may push down now (above step 0, own team excluded),
+    /// sorted by id. Ids only: the standings of other teams stay on the
+    /// display. Empty without an own team.
+    pub target_team_ids: Vec<String>,
 }
 
 /// DeepSeaEscape payload body — fish race projection (stateless per emit).
@@ -1176,6 +1220,7 @@ mod tests {
             game_id: "g1".into(),
             option_index: 1,
             player_token: "tok-a".into(),
+            client_message_id: None,
         };
         let v = serde_json::to_value(&p).unwrap();
         assert_eq!(v["gameId"], "g1");
@@ -1195,11 +1240,13 @@ mod tests {
             game_id: "g1".into(),
             target_team_id: "blue".into(),
             player_token: "tok-b".into(),
+            client_message_id: Some("msg-1".into()),
         };
         let v = serde_json::to_value(&p).unwrap();
         assert_eq!(v["gameId"], "g1");
         assert_eq!(v["targetTeamId"], "blue");
         assert_eq!(v["playerToken"], "tok-b");
+        assert_eq!(v["clientMessageId"], "msg-1");
         let back: TargetVotePayload = serde_json::from_value(v).unwrap();
         assert_eq!(back, p);
 
@@ -1252,6 +1299,7 @@ mod tests {
             option_index: 1,
             option_id: "sunbeam".into(),
             selected_at_server_ms: 1_700_000_001_000,
+            target_vote: None,
         };
         let v = serde_json::to_value(&selected).unwrap();
         assert_eq!(
@@ -1263,6 +1311,45 @@ mod tests {
                 "optionIndex": 1,
                 "optionId": "sunbeam",
                 "selectedAtServerMs": 1_700_000_001_000_i64
+            })
+        );
+        let back: PowerupSelected = serde_json::from_value(v).unwrap();
+        assert_eq!(back, selected);
+    }
+
+    // The web test TargetTeamVote.test.tsx feeds this exact payload to the client.
+    #[test]
+    fn powerup_selected_target_vote_golden() {
+        let selected = PowerupSelected {
+            game_id: "game-1".into(),
+            team_id: "red".into(),
+            offer_id: "offer-1".into(),
+            option_index: 2,
+            option_id: "acid_rain".into(),
+            selected_at_server_ms: 1_700_000_001_000,
+            target_vote: Some(PowerupTargetVote {
+                deadline_at_server_ms: 1_700_000_020_000,
+                candidates: vec![PowerupTargetCandidate {
+                    team_id: "blue".into(),
+                    shielded: true,
+                    selectable: true,
+                }],
+            }),
+        };
+        let v = serde_json::to_value(&selected).unwrap();
+        assert_eq!(
+            v,
+            json!({
+                "gameId": "game-1",
+                "teamId": "red",
+                "offerId": "offer-1",
+                "optionIndex": 2,
+                "optionId": "acid_rain",
+                "selectedAtServerMs": 1_700_000_001_000_i64,
+                "targetVote": {
+                    "deadlineAtServerMs": 1_700_000_020_000_i64,
+                    "candidates": [{ "teamId": "blue", "shielded": true, "selectable": true }]
+                }
             })
         );
         let back: PowerupSelected = serde_json::from_value(v).unwrap();
@@ -1738,6 +1825,7 @@ mod tests {
                 },
             ],
             team_standings: None,
+            winner_team_ids: None,
         };
         let v = serde_json::to_value(&proj).unwrap();
         assert_eq!(v["playerRank"], 2);
@@ -1777,6 +1865,7 @@ mod tests {
                     rank: 1,
                 }],
                 team_standings: None,
+                winner_team_ids: None,
             }),
             payload: ExperiencePayload::Pyramid(PyramidPayload {
                 team_steps: vec![],
@@ -1827,6 +1916,7 @@ mod tests {
                 rank: 1,
             }],
             team_standings: None,
+            winner_team_ids: None,
         };
         let v = serde_json::to_value(&proj).unwrap();
 

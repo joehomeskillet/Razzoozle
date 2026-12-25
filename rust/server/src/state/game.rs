@@ -3,12 +3,15 @@ use rand::Rng;
 use razzoozle_engine::flower_battle::{EffectsState, OfferCacheKey, SeasonState, VoteState};
 use razzoozle_engine::state::{GamePhase, GameState};
 use razzoozle_protocol::experience::{
-    FinalResultsProjection, PowerupOffer, PyramidConfidenceOutcome, TerminalViewKind,
+    FinalResultsProjection, GameResultPlayerProjection, PowerupOffer, PyramidConfidenceOutcome,
+    TerminalViewKind,
 };
 use razzoozle_protocol::game::SelectedModes;
 use razzoozle_protocol::player::{ItemTypeId, Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
-use razzoozle_protocol::status::{GameStatus, RoundRecapAward, ShowResultData, Status};
+use razzoozle_protocol::status::{
+    FinishedData, GameStatus, RoundRecapAward, ShowResultData, Status,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicI32;
@@ -19,6 +22,15 @@ use tracing::warn;
 use uuid::Uuid;
 
 use super::{get_now_ms, GAME_EVICTION_TTL_MS};
+use crate::socket::lifecycle::flower_battle_emit::migrate_socket_keyed_cache as rekey;
+
+fn new_player_token() -> String {
+    const URLSAFE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut rng = rand::thread_rng();
+    (0..43)
+        .map(|_| URLSAFE[rng.gen_range(0..URLSAFE.len())] as char)
+        .collect()
+}
 
 /// Server-authoritative PyramidClimb inventory for one real player.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,6 +180,10 @@ pub struct Game {
     // Last status broadcast to the manager room (mirrors Node's lastBroadcastStatus),
     // replayed on manager:reconnect so status.data is not an empty object.
     pub last_manager_status: Option<(Status, serde_json::Value)>,
+    // Last status the displays received: room-wide as is, round results in their
+    // display projection. Differs from last_manager_status in both content and,
+    // while the manager alone holds a newer status, in the status itself.
+    pub last_display_status: Option<(Status, serde_json::Value)>,
     /// Current terminal presentation and its safe, precomputed results payload.
     /// Cached once from manager FINISHED so view navigation never reconstructs
     /// or exposes the richer FinishedData wire value.
@@ -380,6 +396,7 @@ impl Game {
             paused: false,
             paused_state: None,
             last_manager_status: None,
+            last_display_status: None,
             terminal_view: None,
             final_results_projection: None,
             experience_revision: AtomicI32::new(0),
@@ -472,12 +489,17 @@ impl Game {
         }
     }
 
+    /// The engine has settled the result, but the lifecycle has yet to release it.
+    pub(crate) fn finale_pending(&self) -> bool {
+        self.engine.phase == GamePhase::Finished && !self.finish_broadcast_done
+    }
+
     /// Status block for manager:successReconnect — last recorded manager status
     /// when available; otherwise phase wire-name + waitingForPlayers fallback.
     /// ShowRoom (lobby) without a recorded status returns SHOW_ROOM with invite
     /// + teamMode so the manager UI can restore the lobby, not a bare WAIT.
     pub fn manager_reconnect_status(&self) -> (String, serde_json::Value) {
-        if let Some((s, data)) = &self.last_manager_status {
+        if let Some((s, data)) = self.reconnect_status() {
             return (Self::status_wire_name(s), data.clone());
         }
         if self.engine.phase == GamePhase::ShowRoom {
@@ -491,21 +513,221 @@ impl Game {
             );
         }
         (
-            Self::phase_wire_name(self.engine.phase),
+            self.reconnect_phase_name(),
             serde_json::json!({ "text": "game:waitingForPlayers" }),
         )
     }
 
-    /// Status block for player:successReconnect — replay a recorded status when
-    /// available; otherwise preserve the player phase fallback (ShowRoom = WAIT).
-    pub fn player_reconnect_status(&self) -> (String, serde_json::Value) {
-        if let Some((s, data)) = &self.last_manager_status {
-            return (Self::status_wire_name(s), data.clone());
+    /// `game:status` for a display that joins a Classic game: the status the
+    /// displays already in the room are showing, round results in the same
+    /// projection. The manager's own payload is never replayed, since a PIN is
+    /// enough to become a display.
+    /// The finale is the exception: displays get it as a results projection, and
+    /// a late one needs that projection as a status to render the podium.
+    pub fn display_join_status(&self) -> (String, serde_json::Value) {
+        if !self.finale_pending() {
+            if let Some(finished) = self.display_finished_data() {
+                return ("FINISHED".to_string(), serde_json::json!(finished));
+            }
+        }
+        if let Some((status, data)) = self
+            .last_display_status
+            .as_ref()
+            .filter(|(status, _)| *status != Status::Finished || !self.finale_pending())
+        {
+            // Older snapshots stored this payload before the projector filter
+            // existed. A display that joins after restart must not receive it raw.
+            return (
+                Self::status_wire_name(status),
+                Self::sanitize_projector_replay(data),
+            );
+        }
+        if self.engine.phase == GamePhase::ShowRoom {
+            return self.manager_reconnect_status();
         }
         (
-            Self::phase_wire_name(self.engine.phase),
+            "WAIT".to_string(),
             serde_json::json!({ "text": "game:waitingForPlayers" }),
         )
+    }
+
+    /// A child-chosen DiceBear id is short and has no photo in it.
+    /// `dicebear:<style>:<seed>`, at most 256 characters. Data-URLs and any
+    /// other value stay off the projector.
+    pub(crate) fn projector_avatar(avatar: Option<&str>) -> Option<String> {
+        let avatar = avatar?;
+        if avatar.chars().count() > 256 {
+            return None;
+        }
+        let mut parts = avatar.splitn(3, ':');
+        let (prefix, style, seed) = (parts.next(), parts.next(), parts.next());
+        if prefix == Some("dicebear")
+            && style.is_some_and(|part| !part.is_empty())
+            && seed.is_some_and(|part| !part.is_empty())
+        {
+            Some(avatar.to_string())
+        } else {
+            None
+        }
+    }
+
+    /// Same DiceBear rule as a live projection, applied when a stored display
+    /// status is replayed. Leaderboard rows and round-recap awards are the
+    /// fields the beamer already draws.
+    fn sanitize_projector_replay(data: &serde_json::Value) -> serde_json::Value {
+        let mut data = data.clone();
+        let Some(obj) = data.as_object_mut() else {
+            return data;
+        };
+        for key in ["oldLeaderboard", "leaderboard"] {
+            if let Some(rows) = obj.get_mut(key).and_then(|value| value.as_array_mut()) {
+                for row in rows {
+                    // Live rows serialize a dropped avatar as JSON null.
+                    Self::sanitize_avatar_field(row, "avatar", false);
+                }
+            }
+        }
+        if let Some(awards) = obj
+            .get_mut("roundRecap")
+            .and_then(|value| value.as_array_mut())
+        {
+            for award in awards {
+                // RoundRecapAward skips a missing winner avatar on the wire.
+                Self::sanitize_avatar_field(award, "winnerAvatar", true);
+            }
+        }
+        data
+    }
+
+    fn sanitize_avatar_field(value: &mut serde_json::Value, key: &str, omit: bool) {
+        let Some(obj) = value.as_object_mut() else {
+            return;
+        };
+        if !obj.contains_key(key) {
+            return;
+        }
+        match obj
+            .get(key)
+            .and_then(|avatar| avatar.as_str())
+            .and_then(|avatar| Self::projector_avatar(Some(avatar)))
+        {
+            Some(avatar) => {
+                obj.insert(key.to_string(), serde_json::Value::String(avatar));
+            }
+            None if omit => {
+                obj.remove(key);
+            }
+            None => {
+                obj.insert(key.to_string(), serde_json::Value::Null);
+            }
+        }
+    }
+
+    /// Rank follows the finale standings (`points` desc, `username` asc), which
+    /// is the order `display_results` was numbered in. A mismatch yields no
+    /// avatar rather than another child's picture.
+    fn ranked_projector_avatar(
+        ranked: &[&Player],
+        result: &GameResultPlayerProjection,
+    ) -> Option<String> {
+        let index = usize::try_from(result.rank).ok()?.checked_sub(1)?;
+        let player = ranked.get(index)?;
+        if player.username != result.username || player.points != result.points {
+            return None;
+        }
+        Self::projector_avatar(player.avatar.as_deref())
+    }
+
+    /// FINISHED payload for a display, from the results projection: no client
+    /// ids, student ids or recap. DiceBear ids are copied from the ranked
+    /// player; photos and data-URLs stay unset.
+    fn display_finished_data(&self) -> Option<FinishedData> {
+        let results = self.final_results_projection.as_ref()?;
+        let mut ranked: Vec<&Player> = self.engine.players.iter().collect();
+        ranked.sort_by(|left, right| {
+            right
+                .points
+                .cmp(&left.points)
+                .then_with(|| left.username.cmp(&right.username))
+        });
+        Some(FinishedData {
+            subject: self.engine.quiz.subject.clone(),
+            top: results
+                .display_results
+                .iter()
+                .map(|result| Player {
+                    id: String::new(),
+                    client_id: String::new(),
+                    connected: true,
+                    username: result.username.clone(),
+                    points: result.points,
+                    streak: 0,
+                    player_token: None,
+                    is_bot: None,
+                    avatar: Self::ranked_projector_avatar(&ranked, result),
+                    achievements: None,
+                    team_id: None,
+                    identifier_hash: None,
+                })
+                .collect(),
+            rank: None,
+            team_standings: results.team_standings.clone(),
+            recap: None,
+            auto_mode: None,
+            end_screen: self.selected_modes.end_screen,
+        })
+    }
+
+    /// Status block for player:successReconnect: what this player would see now
+    /// without the interruption. The recorded status is the host's, so the ones
+    /// a player never receives live (reveal, recap, leaderboard) become a WAIT.
+    pub fn player_reconnect_status(&self) -> (String, serde_json::Value) {
+        let phase = self.engine.phase;
+        match self.reconnect_status() {
+            Some((Status::Paused, data)) => (Self::status_wire_name(&Status::Paused), data.clone()),
+            _ if phase == GamePhase::ShowRoom => (
+                "WAIT".to_string(),
+                serde_json::json!({
+                    "text": "game:waitingForPlayers",
+                    "teamMode": self.selected_modes.team_mode.unwrap_or(false),
+                }),
+            ),
+            Some((Status::SelectAnswer, data)) if phase == GamePhase::SelectAnswer => {
+                let mut data = data.clone();
+                // The deadline is absolute: with the current clock next to it the
+                // client knows the time left before its first clock sync.
+                if data.get("serverNowMs").is_some() {
+                    data["serverNowMs"] = serde_json::json!(get_now_ms());
+                }
+                (Self::status_wire_name(&Status::SelectAnswer), data)
+            }
+            Some((
+                status @ (Status::ShowStart
+                | Status::ShowPrepared
+                | Status::ShowQuestion
+                | Status::Finished
+                | Status::Wait),
+                data,
+            )) => (Self::status_wire_name(status), data.clone()),
+            _ => (
+                "WAIT".to_string(),
+                serde_json::json!({ "text": "game:waitingToContinue" }),
+            ),
+        }
+    }
+
+    fn reconnect_status(&self) -> Option<&(Status, serde_json::Value)> {
+        self.last_manager_status
+            .as_ref()
+            .filter(|(status, _)| *status != Status::Finished || !self.finale_pending())
+    }
+
+    fn reconnect_phase_name(&self) -> String {
+        if self.finale_pending() {
+            "WAIT".to_owned()
+        } else {
+            Self::phase_wire_name(self.engine.phase)
+        }
     }
 
     /// Full `GameStatus` round-trip from the stored `(Status, data)` tuple.
@@ -545,25 +767,38 @@ impl Game {
         }
     }
 
-    /// Milliseconds remaining until `deadline_instant` on tokio's clock — 0 if
-    /// no question is currently live or the deadline has already passed. This
+    /// Seconds remaining until `deadline_instant` on tokio's clock — 0 if no
+    /// question is currently live or the deadline has already passed. This
     /// is what the lifecycle's per-question tick loop polls once a second to
     /// decide whether to keep counting down or resolve (see the field doc on
     /// `deadline_instant` for why tokio's clock, not wall-clock `SystemTime`).
-    pub fn remaining_answer_ms(&self) -> i64 {
+    /// Rounded up like the clients' own countdown: 0 means the time is really
+    /// over, never up to 999 ms early.
+    pub fn remaining_answer_secs(&self) -> i32 {
         match self.deadline_instant {
             Some(deadline) => deadline
                 .saturating_duration_since(tokio::time::Instant::now())
-                .as_millis() as i64,
+                .as_nanos()
+                .div_ceil(1_000_000_000) as i32,
             None => 0,
         }
+    }
+
+    /// Whether an answer still counts. The phase alone is not enough: it stays
+    /// SelectAnswer while a FlowerBattle target vote delays the reveal. Check it
+    /// under the same lock that records the answer.
+    pub fn answer_window_open(&self) -> bool {
+        self.engine.phase == GamePhase::SelectAnswer
+            && self
+                .deadline_instant
+                .is_some_and(|deadline| tokio::time::Instant::now() < deadline)
     }
 
     /// `manager:adjustTimer`: shifts BOTH clock representations of the current
     /// question's answer-window deadline by `delta_seconds` (may be negative).
     /// `deadline_ms` (wall-clock, client-facing) and `deadline_instant`
     /// (tokio-clock, drives the actual server tick loop via
-    /// `remaining_answer_ms`) MUST move together, or the moment the reveal
+    /// `remaining_answer_secs`) MUST move together, or the moment the reveal
     /// really fires and what clients are told about it desync. No-op on
     /// `deadline_instant` when no question is currently live.
     pub fn shift_deadline(&mut self, delta_seconds: i64) {
@@ -593,8 +828,17 @@ impl Game {
     /// is_stale can go true under them. The reaper needs this second
     /// signal before reaping: any live player slot means the game is not
     /// actually abandoned.
+    #[cfg(test)]
     pub fn has_connected_players(&self) -> bool {
         self.players.iter().any(|p| p.connected)
+    }
+
+    /// A human player can keep a game alive by staying connected. Bots are
+    /// connected for the whole game and cannot keep it alive on their own.
+    pub fn has_connected_humans(&self) -> bool {
+        self.players
+            .iter()
+            .any(|p| p.connected && p.is_bot != Some(true))
     }
 
     /// #477: resolved per-game player cap — the configured value if one was
@@ -648,6 +892,71 @@ impl Game {
         Some(old_socket_id)
     }
 
+    /// Hand a student's disconnected slot to the browser they just signed in
+    /// from, keeping score, team and answers. The caller has checked the PIN.
+    /// The old browser's token stops working, so only one of them can play.
+    /// `None` when the student has no slot, is still connected, or this browser
+    /// already plays as somebody else. Returns the player and the old socket id.
+    pub fn resume_student_slot(
+        &mut self,
+        student_id: i64,
+        client_id: &str,
+        socket_id: &str,
+    ) -> Option<(Player, String)> {
+        let student = Some(student_id.to_string());
+        if self
+            .players
+            .iter()
+            .any(|p| p.identifier_hash == student && p.connected)
+        {
+            return None;
+        }
+        let idx = self
+            .players
+            .iter()
+            .position(|p| p.identifier_hash == student)?;
+        let old_client_id = self.players[idx].client_id.clone();
+        let old_socket_id = self.players[idx].id.clone();
+        if old_client_id != client_id && self.players.iter().any(|p| p.client_id == client_id) {
+            return None;
+        }
+
+        self.engine.rename_client(&old_client_id, client_id);
+        rekey(&mut self.player_item_inventories, &old_client_id, client_id);
+        rekey(
+            &mut self.pyramid_skipped_question_by_player,
+            &old_client_id,
+            client_id,
+        );
+        rekey(
+            &mut self.pyramid_confidence_votes,
+            &old_client_id,
+            client_id,
+        );
+        for vote in self.flower_battle_votes.values_mut() {
+            rekey(&mut vote.votes, &old_client_id, client_id);
+        }
+        rekey(&mut self.last_show_result_data, &old_socket_id, socket_id);
+
+        let token = new_player_token();
+        self.players[idx].client_id = client_id.to_string();
+        let mut resumed = None;
+        // The engine copy comes last: it holds the authoritative points.
+        for player in self
+            .players
+            .iter_mut()
+            .chain(&mut self.engine.players)
+            .filter(|p| p.client_id == client_id)
+        {
+            player.id = socket_id.to_string();
+            player.connected = true;
+            player.player_token = Some(token.clone());
+            resumed = Some(player.clone());
+        }
+        self.touch();
+        resumed.map(|player| (player, old_socket_id))
+    }
+
     /// Add a player to the game and return their player data.
     /// Rejects a clientId that's already connected (parity with Node's
     /// player-manager.ts join(): `findByClientId` dup-guard —
@@ -664,12 +973,6 @@ impl Game {
             return Err("errors:game.playerAlreadyConnected");
         }
 
-        let mut rng = rand::thread_rng();
-        const URLSAFE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-        let player_token_str: String = (0..43)
-            .map(|_| URLSAFE[rng.gen_range(0..URLSAFE.len())] as char)
-            .collect();
-
         let player = Player {
             id: socket_id,
             client_id: client_id.clone(),
@@ -678,7 +981,7 @@ impl Game {
             points: 0,
             streak: 0,
             is_bot: None,
-            player_token: Some(player_token_str),
+            player_token: Some(new_player_token()),
             avatar,
             achievements: None,
             team_id: None,
@@ -837,5 +1140,211 @@ mod tests {
                 "Each call with same seed must be identical"
             );
         }
+    }
+
+    /// Beamer podium: a chosen DiceBear id is shown, a data-URL is not.
+    /// Socket, client and student ids stay off the projection.
+    #[test]
+    fn display_finished_keeps_dicebear_avatar_and_drops_data_urls() {
+        let mut game = Game::new(
+            "podium".into(),
+            "INV".into(),
+            "mgr".into(),
+            "quiz".into(),
+            empty_quiz("Podium"),
+        );
+        let kept = "dicebear:people:ada-seed";
+        let at_limit = format!("dicebear:bottts:{}", "s".repeat(240));
+        let over_limit = format!("dicebear:bottts:{}", "s".repeat(241));
+        assert_eq!(at_limit.chars().count(), 256);
+        assert_eq!(over_limit.chars().count(), 257);
+        let rows = [
+            ("sock-ada", "client-ada", "Ada", 40, Some(kept)),
+            (
+                "sock-bea",
+                "client-bea",
+                "Bea",
+                90,
+                Some("data:image/png;base64,AAAA"),
+            ),
+            (
+                "sock-cal",
+                "client-cal",
+                "Cal",
+                70,
+                Some("https://cdn.example/photo.png"),
+            ),
+            ("sock-dee", "client-dee", "Dee", 20, Some(at_limit.as_str())),
+            (
+                "sock-eve",
+                "client-eve",
+                "Eve",
+                10,
+                Some(over_limit.as_str()),
+            ),
+            ("sock-fay", "client-fay", "Fay", 30, Some("dicebear:bottts")),
+        ];
+        for (socket_id, client_id, username, points, avatar) in rows {
+            game.add_player(
+                socket_id.into(),
+                client_id.into(),
+                username.into(),
+                avatar.map(str::to_string),
+            )
+            .unwrap();
+            for player in game
+                .players
+                .iter_mut()
+                .chain(game.engine.players.iter_mut())
+                .filter(|player| player.username == username)
+            {
+                player.points = points;
+                player.identifier_hash = Some(format!("student-{username}"));
+            }
+        }
+        // Points desc, then username: Bea, Cal, Ada, Fay, Dee, Eve.
+        game.final_results_projection = Some(FinalResultsProjection {
+            player_rank: None,
+            display_results: vec![
+                GameResultPlayerProjection {
+                    username: "Bea".into(),
+                    points: 90,
+                    rank: 1,
+                },
+                GameResultPlayerProjection {
+                    username: "Cal".into(),
+                    points: 70,
+                    rank: 2,
+                },
+                GameResultPlayerProjection {
+                    username: "Ada".into(),
+                    points: 40,
+                    rank: 3,
+                },
+                GameResultPlayerProjection {
+                    username: "Fay".into(),
+                    points: 30,
+                    rank: 4,
+                },
+                GameResultPlayerProjection {
+                    username: "Dee".into(),
+                    points: 20,
+                    rank: 5,
+                },
+                GameResultPlayerProjection {
+                    username: "Eve".into(),
+                    points: 10,
+                    rank: 6,
+                },
+            ],
+            team_standings: None,
+            winner_team_ids: None,
+        });
+
+        let (name, data) = game.display_join_status();
+        assert_eq!(name, "FINISHED");
+        let top = data["top"].as_array().unwrap();
+        assert_eq!(top[2]["avatar"], kept);
+        assert_eq!(top[4]["avatar"], at_limit);
+        for index in [0, 1, 3, 5] {
+            assert!(top[index].get("avatar").is_none(), "{index}: {top:?}");
+        }
+        let wire = data.to_string();
+        assert!(!wire.contains("data:image"));
+        assert!(!wire.contains("https://"));
+        assert!(!wire.contains(&over_limit));
+        for (socket_id, client_id, username, _, _) in rows {
+            assert_eq!(
+                top.iter().find(|row| row["username"] == username).unwrap()["id"],
+                ""
+            );
+            assert_eq!(
+                top.iter().find(|row| row["username"] == username).unwrap()["clientId"],
+                ""
+            );
+            assert!(!wire.contains(socket_id), "{wire}");
+            assert!(!wire.contains(client_id), "{wire}");
+            assert!(!wire.contains(&format!("student-{username}")), "{wire}");
+        }
+        assert!(data.get("recap").is_none());
+    }
+
+    /// A snapshot saved before the projector filter still holds photos. Replay
+    /// after restore must drop them and keep a short DiceBear id.
+    #[test]
+    fn restored_display_replay_keeps_dicebear_and_drops_photos() {
+        use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
+
+        let game = Game::new(
+            "replay-old".into(),
+            "OLD01".into(),
+            "mgr".into(),
+            "quiz".into(),
+            empty_quiz("Replay"),
+        );
+        let kept = "dicebear:people:ada-seed";
+        let at_limit = format!("dicebear:bottts:{}", "s".repeat(240));
+        let over_limit = format!("dicebear:bottts:{}", "s".repeat(241));
+        let data_url = "data:image/png;base64,AAAA";
+        let photo = "https://cdn.example/photo.png";
+        let mut snap = game_to_snapshot(&game);
+        snap["lastDisplayStatus"] = serde_json::json!({
+            "name": "SHOW_LEADERBOARD",
+            "data": {
+                "oldLeaderboard": [
+                    {"id": "0", "username": "Ada", "points": 40, "streak": 1, "avatar": kept},
+                    {"id": "1", "username": "Bea", "points": 90, "streak": 0, "avatar": data_url},
+                    {"id": "2", "username": "Cal", "points": 70, "streak": 0, "avatar": photo},
+                ],
+                "leaderboard": [
+                    {"id": "1", "username": "Bea", "points": 90, "streak": 0, "avatar": data_url},
+                    {"id": "0", "username": "Ada", "points": 40, "streak": 1, "avatar": at_limit},
+                    {"id": "2", "username": "Eve", "points": 10, "streak": 0, "avatar": over_limit},
+                    {"id": "3", "username": "Fay", "points": 30, "streak": 0, "avatar": "dicebear:bottts"},
+                ],
+                "roundRecap": [
+                    {"key": "fastest_finger", "winnerName": "Ada", "winnerAvatar": kept, "value": 12},
+                    {"key": "first_correct", "winnerName": "Bea", "winnerAvatar": data_url},
+                    {"key": "streak", "winnerName": "Cal", "winnerAvatar": photo},
+                    {"key": "rank_climber", "winnerName": "Dee", "winnerAvatar": at_limit},
+                    {"key": "most_wrong", "winnerName": "Eve", "winnerAvatar": over_limit},
+                ],
+            },
+        });
+        assert!(snap["lastDisplayStatus"]["data"].to_string().contains(data_url));
+
+        let restored = game_from_snapshot(&snap).expect("old snapshot restores");
+        let stored = restored
+            .last_display_status
+            .as_ref()
+            .expect("stored display status")
+            .1
+            .to_string();
+        assert!(stored.contains(data_url), "{stored}");
+        assert!(stored.contains(photo), "{stored}");
+
+        let (name, data) = restored.display_join_status();
+        assert_eq!(name, "SHOW_LEADERBOARD");
+        let old = data["oldLeaderboard"].as_array().unwrap();
+        assert_eq!(old[0]["avatar"], kept);
+        assert!(old[1]["avatar"].is_null(), "{old:?}");
+        assert!(old[2]["avatar"].is_null(), "{old:?}");
+        let board = data["leaderboard"].as_array().unwrap();
+        assert!(board[0]["avatar"].is_null(), "{board:?}");
+        assert_eq!(board[1]["avatar"], at_limit);
+        assert!(board[2]["avatar"].is_null(), "{board:?}");
+        assert!(board[3]["avatar"].is_null(), "{board:?}");
+        let recap = data["roundRecap"].as_array().unwrap();
+        assert_eq!(recap[0]["winnerAvatar"], kept);
+        assert!(recap[1].get("winnerAvatar").is_none(), "{recap:?}");
+        assert!(recap[2].get("winnerAvatar").is_none(), "{recap:?}");
+        assert_eq!(recap[3]["winnerAvatar"], at_limit);
+        assert!(recap[4].get("winnerAvatar").is_none(), "{recap:?}");
+        let wire = data.to_string();
+        assert!(!wire.contains("data:image"), "{wire}");
+        assert!(!wire.contains("https://"), "{wire}");
+        assert!(!wire.contains(&over_limit), "{wire}");
+        assert_eq!(old[0]["username"], "Ada");
+        assert_eq!(board[1]["points"], 40);
     }
 }

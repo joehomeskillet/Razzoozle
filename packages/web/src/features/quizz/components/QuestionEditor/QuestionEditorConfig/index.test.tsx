@@ -49,12 +49,6 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock("@razzoozle/web/features/quizz/questionTypeTransition", () => ({
-  buildTypePatch: (_current: Question, next: string) => ({
-    type: next,
-  }),
-}))
-
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditorAIAssist", () => ({
   default: () => null,
 }))
@@ -127,6 +121,19 @@ describe("QuestionEditorConfig", () => {
     expect(html).toContain("practiceQuestion")
     expect(html).toContain('type="checkbox"')
   })
+
+  it.each(["poll", "word-cloud", "brainstorm", "confidence", "micro-lesson"] as const)(
+    "hides the scoring settings but keeps timing controls for %s",
+    (type) => {
+      mockQuestion = { ...mockQuestion, type, bonus: true }
+      const html = renderToStaticMarkup(<QuestionEditorConfig />)
+
+      expect(html).not.toContain("bonusQuestion")
+      expect(html).not.toContain("practiceQuestion")
+      expect(html).not.toContain("Optionen")
+      expect(html).toContain("question.config.timings")
+    },
+  )
 
   it("does not render QuestionEditorType slider/checkbox controls (avoiding double render)", () => {
     mockQuestion = { ...mockQuestion, type: "slider" }

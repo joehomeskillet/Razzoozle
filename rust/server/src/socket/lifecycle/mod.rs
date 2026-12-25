@@ -32,14 +32,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::{Notify, RwLock};
 use tracing::{info, warn};
-use uuid::Uuid;
 
 use super::cooldown::{run_cooldown, run_cooldown_with_deadline};
 use super::reveal_helpers::perform_reveal_and_broadcast;
 use super::status_emit::emit_plugin_lifecycle;
 use super::status_emit::{
     begin_result_resolution_window, broadcast_status, build_player_finale_replay,
-    emit_post_reveal_resolution, send_status_to_manager,
+    emit_post_reveal_resolution, send_locked_status_to_manager, send_status_to_manager,
 };
 
 pub(crate) mod deep_sea_tick;
@@ -51,7 +50,7 @@ pub(crate) use payloads::build_select_answer_data;
 pub(crate) mod offer_timing_test;
 pub(crate) mod pyramid_items_emit;
 pub(crate) mod timing;
-use pyramid_items_emit::emit_pyramid_item_grants;
+use pyramid_items_emit::{emit_pyramid_item_grants, emit_pyramid_player_statuses};
 pub(crate) use timing::dwell_auto_or_manual;
 pub use timing::request_abort;
 
@@ -151,6 +150,7 @@ async fn open_question(
         server_now_ms,
         deadline_ms,
         server_seq,
+        display_order,
         shuffled_chunks,
         shuffled_items,
     ) = {
@@ -226,6 +226,7 @@ async fn open_question(
             server_now_ms,
             deadline_ms,
             server_seq,
+            game.engine.current_display_order.clone(),
             shuffled,
             shuffled_items_opt,
         )
@@ -238,9 +239,12 @@ async fn open_question(
         server_now_ms,
         deadline_ms,
         server_seq,
+        display_order,
         shuffled_chunks,
         shuffled_items,
     );
+    // Before SELECT_ANSWER, so the item buttons are there when answering opens.
+    emit_pyramid_player_statuses(io, game_id, &game_ref.lock().unwrap());
     let select_status = GameStatus::SelectAnswer(select_data);
     broadcast_status(io, game_ref, game_id, &select_status);
 
@@ -281,10 +285,9 @@ pub async fn run_game_lifecycle(
     io: SocketIo,
     registry: Arc<RwLock<GameRegistry>>,
     game_id: String,
-    db_pool: Option<sqlx::PgPool>,
 ) {
     // Fresh start: run the 3-2-1 intro, then play from question 0.
-    run_lifecycle_from(io, registry, game_id, db_pool, 0, true).await;
+    run_lifecycle_from(io, registry, game_id, 0, true).await;
 }
 
 /// Shared driver behind BOTH the fresh start (`run_game_lifecycle`: 3-2-1 intro,
@@ -296,7 +299,6 @@ async fn run_lifecycle_from(
     io: SocketIo,
     registry: Arc<RwLock<GameRegistry>>,
     game_id: String,
-    db_pool: Option<sqlx::PgPool>,
     start_index: usize,
     run_intro: bool,
 ) {
@@ -360,18 +362,21 @@ async fn run_lifecycle_from(
                     .ok();
             },
             move || {
-                // Drive the tick loop off tokio's clock (`Game::remaining_answer_ms`),
+                // Drive the tick loop off tokio's clock (`Game::remaining_answer_secs`),
                 // NOT wall-clock `SystemTime`/`deadline_ms`: under `tokio::time::pause()`
                 // (the whole test suite) `SystemTime::now()` never advances even as
                 // virtual time does, so a wall-clock remaining-time computation here
                 // would desync from the tick interval and the loop would spin/hang.
                 // `deadline_ms` stays wall-clock — it's only for the client-facing
                 // `answer_deadline_at_server_ms` payload field.
-                let remaining_ms = game_ref_cooldown.lock().unwrap().remaining_answer_ms();
-                (remaining_ms / 1000) as i32
+                game_ref_cooldown.lock().unwrap().remaining_answer_secs()
             },
         )
         .await;
+
+        // Time is up: no more answers, even though the phase stays SelectAnswer
+        // until the reveal (a FlowerBattle target vote holds it for 12 s).
+        game_ref.lock().unwrap().deadline_instant = None;
 
         {
             let bm = game_ref.lock().unwrap().bot_manager.clone();
@@ -379,19 +384,6 @@ async fn run_lifecycle_from(
                 bm.cancel_pending(None).await;
             }
         }
-
-        // FIX #9 (last-question showLeaderboard race): arm the RESULT-dwell abort
-        // BEFORE the reveal flips the phase to ShowResult. `engine.reveal()` sets
-        // ShowResult early, then `perform_reveal_and_broadcast` keeps broadcasting
-        // SHOW_RESULT/SHOW_RESPONSES to every socket. A manager:showLeaderboard
-        // firing anywhere in that window calls `request_abort(ShowResult)` — which
-        // now matches the phase — and its `signal_abort()` must land on THIS Notify.
-        // Arming AFTER the reveal (the old order) left `cooldown_abort` pointing at
-        // the already-resolved SELECT_ANSWER Notify (no waiter), so the `notify_one`
-        // was swallowed and the fresh dwell Notify never got it — the (manual-mode,
-        // 3600s) result dwell then hung forever on the last question. Notify buffers
-        // one permit, so a click landing before the dwell awaits still wakes it.
-        let abort_result = { game_ref.lock().unwrap().arm_abort() };
 
         // FlowerBattle: evaluate open power-up/target votes BEFORE reveal
         // (L-04: after vote-loop wait, before reveal). Non-FLB is a no-op.
@@ -405,7 +397,20 @@ async fn run_lifecycle_from(
         // resolution instead of projecting the pre-growth ShowResult state.
         let result_resolution_window = begin_result_resolution_window(&game_id);
         info!("Question cooldown resolved: gameId={}, revealing", game_id);
-        perform_reveal_and_broadcast(game_ref.clone(), game_id.clone(), io.clone(), true).await;
+        // FIX #9 (last-question showLeaderboard race): the RESULT-dwell abort is
+        // armed under the same lock that flips the phase to ShowResult. The
+        // broadcast of SHOW_RESULT/SHOW_RESPONSES follows. A manager:showLeaderboard
+        // firing anywhere in that window calls `request_abort(ShowResult)` — which
+        // now matches the phase — and its `signal_abort()` must land on THIS Notify.
+        // Arming AFTER the reveal left `cooldown_abort` pointing at the
+        // already-resolved SELECT_ANSWER Notify (no waiter), so the `notify_one`
+        // was swallowed and the fresh dwell Notify never got it — the (manual-mode,
+        // 3600s) result dwell then hung forever on the last question. Notify buffers
+        // one permit, so a click landing before the dwell awaits still wakes it.
+        // Arming BEFORE it is wrong too: skip, revealAnswer and a last answer
+        // still see SelectAnswer then, and their permit would end the result at once.
+        let abort_result =
+            perform_reveal_and_broadcast(game_ref.clone(), game_id.clone(), io.clone(), true).await;
 
         // Touch activity on reveal (phase transition)
         {
@@ -428,10 +433,11 @@ async fn run_lifecycle_from(
 
         let should_finish = match game_mode {
             Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle) => {
-                flower_battle_tick::after_reveal_tick(&io, &game_ref, &game_id, &db_pool).await
+                flower_battle_tick::after_reveal_tick(&io, &game_ref, &game_id, Some(&registry))
+                    .await
             }
             Some(razzoozle_protocol::game::ExperienceMode::DeepSeaEscape) => {
-                deep_sea_tick::after_reveal_tick(&io, &game_ref, &game_id, &db_pool).await
+                deep_sea_tick::after_reveal_tick(&io, &game_ref, &game_id, Some(&registry)).await
             }
             _ => false,
         };
@@ -444,7 +450,7 @@ async fn run_lifecycle_from(
         result_resolution_window.complete();
 
         // RESULT dwell: host betrachtet die Result-Screens (SHOW_RESULT/SHOW_RESPONSES)
-        // before the leaderboard. The abort Notify was armed BEFORE the reveal
+        // before the leaderboard. The abort Notify was armed WITH the reveal
         // above, so no showLeaderboard signal can be lost in the reveal window.
         dwell_auto_or_manual(&game_ref, 3600, RESULT_DWELL_SECS, abort_result).await;
 
@@ -564,7 +570,7 @@ async fn run_lifecycle_from(
                     &mut game,
                 );
             }
-            flower_battle_tick::finish_once(&io, &game_ref, &game_id, &db_pool).await;
+            flower_battle_tick::finish_once(&io, &game_ref, &game_id, Some(&registry)).await;
             return;
         }
 
@@ -612,7 +618,7 @@ async fn run_lifecycle_from(
 
         match next_phase {
             Ok(GamePhase::Finished) => {
-                flower_battle_tick::finish_once(&io, &game_ref, &game_id, &db_pool).await;
+                flower_battle_tick::finish_once(&io, &game_ref, &game_id, Some(&registry)).await;
                 return;
             }
             Ok(GamePhase::ShowQuestion) => {
@@ -636,118 +642,185 @@ async fn run_lifecycle_from(
     }
 }
 
-/// Persist the final result and broadcast FINISHED to the manager and every
-/// player (personalized rank + own recap). Reached from both FINISHED sites in
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct PendingGameResult {
+    pub(crate) game_id: String,
+    // This UUID is also the share capability. The game ID is sent to players.
+    #[serde(default = "uuid::Uuid::new_v4")]
+    result_id: uuid::Uuid,
+    quiz_id: String,
+    subject: String,
+    date: chrono::DateTime<chrono::Utc>,
+    players: serde_json::Value,
+    questions: serde_json::Value,
+    recap: Option<serde_json::Value>,
+    owner_user_id: Option<i64>,
+}
+
+impl PendingGameResult {
+    pub(crate) fn from_game(game: &Game) -> Self {
+        let players: Vec<_> = game
+            .engine
+            .sorted_leaderboard()
+            .into_iter()
+            .enumerate()
+            .map(
+                |(index, player)| razzoozle_protocol::results_display::GameResultPlayer {
+                    username: player.username,
+                    points: player.points,
+                    rank: (index + 1) as i32,
+                },
+            )
+            .collect();
+        let (recap, questions) = payloads::build_recap_and_questions(&game.engine);
+        Self {
+            game_id: game.game_id.clone(),
+            result_id: uuid::Uuid::new_v4(),
+            quiz_id: game.quiz_id.clone(),
+            subject: game.engine.quiz.subject.clone(),
+            date: chrono::Utc::now(),
+            players: serde_json::json!(players),
+            questions,
+            recap,
+            owner_user_id: game.owner_user_id,
+        }
+    }
+
+    pub(crate) async fn persist(&self, pool: &Option<sqlx::PgPool>) -> Result<(), String> {
+        let result_id = self.result_id.to_string();
+        let result = db::insert_result(
+            pool,
+            &result_id,
+            Some(&self.quiz_id),
+            &self.subject,
+            self.date,
+            &self.players,
+            Some(&self.questions),
+            self.recap.as_ref(),
+            self.owner_user_id,
+        )
+        .await;
+        match result {
+            Ok(_) => Ok(()),
+            Err(error) => {
+                // An earlier attempt can have committed before its snapshot was acknowledged.
+                if db::get_result_by_id(pool, &result_id, None).await.is_some() {
+                    Ok(())
+                } else {
+                    Err(error)
+                }
+            }
+        }
+    }
+}
+
+const RESULT_SAVE_RETRY: Duration = Duration::from_secs(1);
+const RESULT_SAVE_DEADLINE: Duration = Duration::from_secs(5);
+
+async fn save_finished_result(registry: &RwLock<GameRegistry>, game_id: &str) {
+    let save = async {
+        while let Err(error) = crate::state::snapshot::save_finale_snapshot(registry).await {
+            warn!("Finale waits for the result to be saved: gameId={game_id}: {error}");
+            if registry.read().await.get_game_by_id(game_id).is_none() {
+                return;
+            }
+            tokio::time::sleep(RESULT_SAVE_RETRY).await;
+        }
+    };
+    if tokio::time::timeout(RESULT_SAVE_DEADLINE, save)
+        .await
+        .is_err()
+    {
+        warn!(
+            "Finale snapshot deadline exceeded; publishing with result still pending: gameId={game_id}"
+        );
+    }
+}
+
+/// Save the result, then broadcast the finale. Reached from both FINISHED sites in
 /// the loop (leaderboard_view on the last round, and next_or_finish) and from
 /// `resume_game_lifecycle` when a restart landed post-reveal on the last
 /// question. Assumes `engine.phase == Finished` and the leaderboard order is
 /// already settled in `engine.players`.
 ///
 /// Callers should prefer [`flower_battle_tick::finish_once`] so double-reveal /
-/// retry never re-persists or re-broadcasts (WP #933 idempotency).
+/// retry never re-broadcasts (WP #933 idempotency).
 pub(crate) async fn finish_and_broadcast(
     io: &SocketIo,
     game_ref: &Arc<Mutex<Game>>,
     game_id: &str,
-    db_pool: &Option<sqlx::PgPool>,
+    registry: Option<&RwLock<GameRegistry>>,
 ) {
-    // Idempotency: network-retry / double early-finish must never re-persist
-    // or re-broadcast FINISHED (WP #933).
+    finish_with(io, game_ref, game_id, registry, || {}).await;
+}
+
+async fn finish_with(
+    io: &SocketIo,
+    game_ref: &Arc<Mutex<Game>>,
+    game_id: &str,
+    registry: Option<&RwLock<GameRegistry>>,
+    before_broadcast: impl FnOnce(),
+) {
     {
         let mut game = game_ref.lock().unwrap();
         if game.finish_broadcast_done {
-            warn!(
-                "finish_and_broadcast skipped (already done): gameId={}",
-                game_id
-            );
             return;
         }
-        game.finish_broadcast_done = true;
         game.engine.phase = GamePhase::Finished;
+    }
+    // Saved while the broadcast is still pending, so a restart repeats it. The
+    // snapshot worker moves the saved result to the database.
+    if let Some(registry) = registry {
+        save_finished_result(registry, game_id).await;
+        let registry = registry.read().await;
+        // Removal and RESET hold the registry write guard. Keep the read guard
+        // through the synchronous emit so RESET cannot overtake the finale.
+        if registry
+            .get_game_by_id(game_id)
+            .is_some_and(|current| Arc::ptr_eq(&current, game_ref))
+        {
+            broadcast_finale(io, game_ref, game_id, before_broadcast);
+        }
+    } else {
+        broadcast_finale(io, game_ref, game_id, before_broadcast);
+    }
+}
+
+/// Broadcast FINISHED to the manager and every player (personalized rank + own
+/// recap), at most once per game. The caller has saved the result. One lock
+/// covers the marker, FINISHED and the results projection, so a snapshot sees
+/// either all of them or none.
+fn broadcast_finale(
+    io: &SocketIo,
+    game_ref: &Arc<Mutex<Game>>,
+    game_id: &str,
+    before_broadcast: impl FnOnce(),
+) {
+    let mut game = game_ref.lock().unwrap();
+    if game.finish_broadcast_done {
+        warn!("Finale skipped (already done): gameId={}", game_id);
+        return;
+    }
+    game.finish_broadcast_done = true;
+    before_broadcast();
+    if let Some(completed) = flower_battle_emit::completed_payload(&game) {
+        io.to(game_id.to_string())
+            .emit(constants::flower_battle::GAME_COMPLETED, &completed)
+            .ok();
+        flower_battle_emit::emit_flb_snapshot(io, game_id, &game);
+        flower_battle_emit::emit_player_statuses(io, game_id, &mut game);
     }
 
     info!("Game finished: gameId={}", game_id);
-    let (subject, players_json, quiz_id, owner_user_id) = {
-        let game = game_ref.lock().unwrap();
-        let players: Vec<razzoozle_protocol::results_display::GameResultPlayer> = {
-            let mut sorted = game.engine.players.clone();
-            sorted.sort_by(|a, b| {
-                b.points
-                    .cmp(&a.points)
-                    .then_with(|| a.username.cmp(&b.username))
-            });
-            sorted
-                .iter()
-                .enumerate()
-                .map(
-                    |(idx, p)| razzoozle_protocol::results_display::GameResultPlayer {
-                        username: p.username.clone(),
-                        points: p.points,
-                        rank: (idx + 1) as i32,
-                    },
-                )
-                .collect()
-        };
-        (
-            game.engine.quiz.subject.clone(),
-            serde_json::to_value(&players).unwrap_or(serde_json::json!([])),
-            Some(game.quiz_id.clone()),
-            game.owner_user_id,
-        )
-    };
-
-    // L104: Fire-and-forget result persistence (mirror Node's behavior)
-    let (recap_json, questions_json) = {
-        let game = game_ref.lock().unwrap();
-        payloads::build_recap_and_questions(&game.engine)
-    };
-    let db = db_pool.clone();
-    let gid = game_id.to_string();
-    let questions_json_clone = questions_json.clone();
-    let recap_json_clone = recap_json.clone();
-    tokio::spawn(async move {
-        let now = chrono::Utc::now();
-        let rand8: String = Uuid::new_v4()
-            .simple()
-            .to_string()
-            .chars()
-            .take(8)
-            .collect();
-        let result_id = format!("{}-{}", now.timestamp_millis(), rand8);
-        if let Err(e) = db::insert_result(
-            &db,
-            &result_id,
-            quiz_id.as_deref(),
-            &subject,
-            now,
-            &players_json,
-            Some(&questions_json_clone),
-            recap_json_clone.as_ref(),
-            owner_user_id,
-        )
-        .await
-        {
-            warn!("Result persistence failed for gameId={}: {}", gid, e);
-        }
-    });
-
-    let finished = {
-        let game = game_ref.lock().unwrap();
-        payloads::build_finished_data(&game, recap_json.clone())
-    };
+    let (recap, _) = payloads::build_recap_and_questions(&game.engine);
+    let finished = payloads::build_finished_data(&game, recap);
 
     // Personalized FINISHED: send to manager with rank: None, then per-player with personalized rank.
     // Also mirrors GameComplete experience to the display room (works without manager socket).
-    send_status_to_manager(
-        io,
-        game_ref,
-        game_id,
-        &GameStatus::Finished(finished.clone()),
-    );
+    send_locked_status_to_manager(io, &mut game, game_id, &GameStatus::Finished(finished));
 
     // Send each connected human player personalized FINISHED followed by the
     // same safe terminal projection the display received, with playerRank set.
-    let game = game_ref.lock().unwrap();
     for player in &game.players {
         let Some((personalized_status, terminal_transition)) =
             build_player_finale_replay(&game, &player.client_id)
@@ -776,11 +849,11 @@ pub async fn resume_game_lifecycle(
     io: SocketIo,
     registry: Arc<RwLock<GameRegistry>>,
     plan: crate::state::snapshot::ResumePlan,
-    db_pool: Option<sqlx::PgPool>,
 ) {
     if plan.finish_now {
-        // Post-reveal on the last question: the game is effectively over —
-        // drive straight to FINISHED instead of re-opening/double-counting it.
+        // Post-reveal on the last question, or finished without a broadcast on
+        // record: the game is effectively over — drive straight to FINISHED
+        // instead of re-opening/double-counting it.
         let game_ref = {
             let reg = registry.read().await;
             match reg.get_game_by_id(&plan.game_id) {
@@ -796,7 +869,7 @@ pub async fn resume_game_lifecycle(
             "Resuming restored game straight to FINISHED (post-reveal on last question): gameId={}",
             plan.game_id
         );
-        flower_battle_tick::finish_once(&io, &game_ref, &plan.game_id, &db_pool).await;
+        flower_battle_tick::finish_once(&io, &game_ref, &plan.game_id, Some(&registry)).await;
         return;
     }
 
@@ -804,7 +877,7 @@ pub async fn resume_game_lifecycle(
         "Resuming restored game lifecycle: gameId={}, startIndex={}",
         plan.game_id, plan.start_index
     );
-    run_lifecycle_from(io, registry, plan.game_id, db_pool, plan.start_index, false).await;
+    run_lifecycle_from(io, registry, plan.game_id, plan.start_index, false).await;
 }
 
 #[cfg(test)]

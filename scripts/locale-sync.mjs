@@ -194,6 +194,14 @@ function computeDiff(sourceLocale, nsFilter) {
   return result;
 }
 
+// i18next reads the bare key only for a plural category without its own form:
+// es/fr/it have "many" and need it, de and zh cover every category.
+function coversAllPlurals(flat, key, locale) {
+  return new Intl.PluralRules(locale)
+    .resolvedOptions()
+    .pluralCategories.every((category) => `${key}_${category}` in flat);
+}
+
 // Deep key-parity report across ALL locales (pairwise vs. union of all keys
 // seen for that namespace). Returns { [ns]: { [loc]: [dottedPath, ...] } }.
 function computeCheck() {
@@ -223,7 +231,7 @@ function computeCheck() {
     const nsReport = {};
     for (const locale of locales) {
       const flat = flatByLocale[locale] ?? {};
-      const missing = [...allKeys].filter((k) => !(k in flat)).sort((a, b) => a.localeCompare(b));
+      const missing = [...allKeys].filter((k) => !(k in flat) && !coversAllPlurals(flat, k, locale)).sort((a, b) => a.localeCompare(b));
       if (missing.length > 0) nsReport[locale] = missing;
     }
     if (Object.keys(nsReport).length > 0) report[ns] = nsReport;

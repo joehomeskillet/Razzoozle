@@ -9,6 +9,7 @@ import ListRow from "@razzoozle/web/features/manager/components/console/ListRow"
 import {
   EmptyState,
 } from "@razzoozle/web/features/manager/components/console"
+import OverflowMenu from "@razzoozle/web/components/manager/OverflowMenu"
 import RowSelectionControl from "@razzoozle/web/components/manager/RowSelectionControl"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import {
@@ -17,6 +18,7 @@ import {
   GraduationCap,
   Plus,
   Power,
+  SearchX,
   SquarePen,
   Trash2,
 } from "lucide-react"
@@ -26,13 +28,12 @@ import { useLabelManager } from "../labels/useLabelManager"
 import Button from "@razzoozle/web/components/Button"
 
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
+import type { Student } from "./useClassManager"
 
-interface Student {
-  id: number
-  displayName: string
-  createdAt?: string
-  birthdate?: string | null
-}
+// design.md D13 is "<600px", while Tailwind `sm` starts at 640px.
+// Tailwind v4 compiles max-[600px] to "width < 600px".
+const HIDE_BELOW_600 = "max-[600px]:hidden"
+const HIDE_FROM_600 = "min-[600px]:hidden"
 
 interface Class {
   id: number
@@ -51,15 +52,12 @@ interface ClassListProps {
   onToggleSelect?: (id: number) => void
   onToggleSingleAction?: (id: number, action: 'activate' | 'deactivate') => void
   onCreateClass: () => void
+  onResetFilters?: () => void
   onEditClass: (classObj: { id: number; name: string }) => void
   onDeleteClass: (classObj: { id: number; name: string }) => void
   onAddStudent: (classId: number) => void
-  onEditStudent: (student: {
-    id: number
-    displayName: string
-    birthdate?: string | null
-  }) => void
-  onDeleteStudent: (student: { id: number; displayName: string }) => void
+  onEditStudent: (student: Student) => void
+  onDeleteStudent: (student: { id: number; displayName: string; classId: number }) => void
   onFetchStudents?: (classId: number) => void
   onAssignLabels?: (classId: number, labelIds: number[]) => void
 }
@@ -70,6 +68,7 @@ const ClassList = ({
   onToggleSelect,
   onToggleSingleAction,
   onCreateClass,
+  onResetFilters,
   onEditClass,
   onDeleteClass,
   onAddStudent,
@@ -87,13 +86,12 @@ const ClassList = ({
     return (
       <div className="flex flex-1 flex-col justify-center">
         <EmptyState
-          icon={GraduationCap}
-          headline={t("manager:classes.none")}
-          hint={t("manager:classes.pleaseCreate")}
-          action={{
-            label: t("manager:classes.create"),
-            onClick: onCreateClass,
-          }}
+          icon={onResetFilters ? SearchX : GraduationCap}
+          headline={t(onResetFilters ? "manager:classes.noResults" : "manager:classes.none")}
+          hint={onResetFilters ? undefined : t("manager:classes.pleaseCreate")}
+          action={onResetFilters
+            ? { label: t("manager:classes.resetFilters"), onClick: onResetFilters }
+            : { label: t("manager:classes.create"), onClick: onCreateClass }}
         />
       </div>
     )
@@ -120,18 +118,18 @@ const ClassList = ({
           }
         }
 
-        const actions: ListRowAction[] = [
-          {
-            key: `expand-${classObj.id}`,
-            icon:
-              expandedClassId === classObj.id ? ChevronDown : ChevronRight,
-            label:
-              expandedClassId === classObj.id
-                ? t("common:collapse")
-                : t("common:expand"),
-            onClick: handleToggleExpand,
-            "aria-expanded": expandedClassId === classObj.id,
-          },
+        const expandAction: ListRowAction = {
+          key: `expand-${classObj.id}`,
+          icon:
+            expandedClassId === classObj.id ? ChevronDown : ChevronRight,
+          label:
+            expandedClassId === classObj.id
+              ? t("common:collapse")
+              : t("common:expand"),
+          onClick: handleToggleExpand,
+          "aria-expanded": expandedClassId === classObj.id,
+        }
+        const overflowActions: ListRowAction[] = [
           {
             key: `toggle-${classObj.id}`,
             icon: Power,
@@ -155,6 +153,13 @@ const ClassList = ({
               onDeleteClass({ id: classObj.id, name: classObj.name }),
             destructive: true,
           },
+        ]
+        const actions: ListRowAction[] = [
+          expandAction,
+          ...overflowActions.map((action) => ({
+            ...action,
+            className: HIDE_BELOW_600,
+          })),
         ]
 
         const studentCount =
@@ -260,6 +265,11 @@ const ClassList = ({
             }
             footer={footer}
             actions={actions}
+            overflow={
+              <span className={HIDE_FROM_600}>
+                <OverflowMenu actions={overflowActions} />
+              </span>
+            }
             expanded={expandedClassId === classObj.id}
             details={
               expandedClassId === classObj.id ? (
@@ -276,12 +286,7 @@ const ClassList = ({
                               key: "edit",
                               icon: SquarePen,
                               label: t("manager:classes.editStudent"),
-                              onClick: () =>
-                                onEditStudent({
-                                  id: student.id,
-                                  displayName: student.displayName,
-                                  birthdate: student.birthdate,
-                                }),
+                              onClick: () => onEditStudent(student),
                             },
                             {
                               key: "delete",
@@ -292,6 +297,7 @@ const ClassList = ({
                                 onDeleteStudent({
                                   id: student.id,
                                   displayName: student.displayName,
+                                  classId: classObj.id,
                                 }),
                             },
                           ]}

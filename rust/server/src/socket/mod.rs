@@ -6,9 +6,11 @@
 use crate::db::users::AuthUser;
 use crate::state::GameRegistry;
 use socketioxide::{extract::SocketRef, SocketIo};
-use std::sync::Arc;
+use std::future::Future;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tokio::sync::RwLock;
+use tokio::task::JoinHandle;
 
 /// Cache time-to-live: how long a cached user session remains valid before re-validation.
 /// In production: 30 seconds balances security against DB load (sessions are revoked infrequently).
@@ -62,7 +64,18 @@ impl HandlerCtx {
             }
         }
 
-        // Not cached or cache expired; try to resolve from token
+        // Not cached or cache expired; try to resolve from token.
+        // Test builds can name a user without a database. The token is ignored
+        // whenever a pool is configured, so a real session still has to match.
+        #[cfg(test)]
+        if self.db_pool.is_none() {
+            if let Some(token) = &self.session_token {
+                if let Some(user) = user_from_p1_test_token(token) {
+                    return Some(user);
+                }
+            }
+        }
+
         if let Some(ref token) = self.session_token {
             if let Some(ref pool) = self.db_pool {
                 if let Ok(Some(user)) = crate::db::users::session_user(pool, token).await {
@@ -87,6 +100,37 @@ impl HandlerCtx {
         self.require_user()
             .await
             .and_then(|u| if u.role == "admin" { Some(u) } else { None })
+    }
+}
+
+/// Runs the roster operations of one socket (login, leave, reconnect, disconnect)
+/// one after another in arrival order. As independent tasks they could overtake
+/// each other, e.g. a reconnect could find a player that a leave is about to remove.
+#[derive(Clone, Default)]
+pub struct SocketOps(Arc<Mutex<Option<JoinHandle<()>>>>);
+
+impl SocketOps {
+    /// The queue shared by all handlers of `socket`. Call it while registering
+    /// handlers: registration is sequential, so exactly one queue is created.
+    pub fn of(socket: &SocketRef) -> Self {
+        if let Some(ops) = socket.extensions.get::<Self>() {
+            return ops;
+        }
+        let ops = Self::default();
+        socket.extensions.insert(ops.clone());
+        ops
+    }
+
+    pub fn spawn(&self, op: impl Future<Output = ()> + Send + 'static) {
+        let mut last = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let previous = last.take();
+        *last = Some(tokio::spawn(async move {
+            if let Some(previous) = previous {
+                // A panicked predecessor must not block the ones after it.
+                previous.await.ok();
+            }
+            op.await;
+        }));
     }
 }
 
@@ -116,6 +160,26 @@ pub mod reveal_helpers;
 pub mod status_emit;
 pub mod validation;
 
+/// Session token understood only by test builds with no database pool.
+/// Shape: `p1-test:<user id>:<role>`.
+#[cfg(test)]
+pub(crate) fn p1_test_session(user_id: i64, role: &str) -> String {
+    format!("p1-test:{user_id}:{role}")
+}
+
+#[cfg(test)]
+fn user_from_p1_test_token(token: &str) -> Option<crate::db::users::AuthUser> {
+    let rest = token.strip_prefix("p1-test:")?;
+    let (id, role) = rest.split_once(':')?;
+    if role.is_empty() || !role.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    Some(crate::db::users::AuthUser {
+        user_id: id.parse().ok()?,
+        role: role.to_string(),
+    })
+}
+
 /// Register every extracted handler on a freshly-connected socket.
 /// Handlers still inline in main.rs are registered there until they migrate here.
 pub fn register_all(socket: &SocketRef, ctx: &HandlerCtx) {
@@ -131,60 +195,87 @@ pub fn register_all(socket: &SocketRef, ctx: &HandlerCtx) {
 }
 
 #[cfg(test)]
+pub(crate) mod test_support {
+    use super::HandlerCtx;
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use crate::state::GameRegistry;
+    use razzoozle_protocol::quizz::Quizz;
+    use socketioxide::extract::SocketRef;
+    use std::sync::Arc;
+    use tokio::sync::RwLock;
+    use tokio::task::JoinHandle;
+
+    pub(crate) async fn empty_registry() -> Arc<RwLock<GameRegistry>> {
+        let quiz = Quizz {
+            subject: "p1".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        Arc::new(RwLock::new(GameRegistry::new(&None, quiz).await))
+    }
+
+    pub(crate) async fn connect_with_role(
+        user_id: i64,
+        role: &str,
+        client_id: &str,
+        registry: Arc<RwLock<GameRegistry>>,
+    ) -> (
+        PollingSocketClient,
+        SocketRef,
+        HandlerCtx,
+        JoinHandle<()>,
+    ) {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let ctx = HandlerCtx {
+            registry,
+            io,
+            client_id: client_id.into(),
+            db_pool: None,
+            session_token: Some(super::p1_test_session(user_id, role)),
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+        (client, socket, ctx, server)
+    }
+
+    pub(crate) struct AbortOnDrop(pub JoinHandle<()>);
+    impl Drop for AbortOnDrop {
+        fn drop(&mut self) {
+            self.0.abort();
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use sqlx::postgres::PgPoolOptions;
 
-    /// Helper: get test pool from DATABASE_URL env var
-    async fn get_test_pool() -> Option<sqlx::PgPool> {
-        let db_url = std::env::var("DATABASE_URL").ok()?;
+    /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
+    /// A missing or unreachable database must fail instead of passing unasserted.
+    async fn get_test_pool() -> sqlx::PgPool {
+        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
         PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .ok()
+            .expect("DATABASE_URL must point to a reachable test database")
     }
 
-    /// Helper: cleanup test data
-    async fn cleanup_test_users(pool: &sqlx::PgPool) {
-        let _ = sqlx::query("DELETE FROM users WHERE username LIKE 'test_socket_revoked_%'")
-            .execute(pool)
-            .await;
-    }
-
-    /// SECURITY ISSUE: Session revoked on open socket connection remains valid (#712–#714)
-    ///
-    /// Reproduces a security gap where a session is revoked (deleted/user deactivated)
-    /// in the database, but an existing Socket-connected HandlerCtx still accepts it
-    /// because require_user() caches the result and never re-validates against the DB.
-    ///
-    /// **TEST RESULT:** This test PASSES TODAY, demonstrating the bug exists. After
-    /// delete_session() invalidates the token in the database, require_user() still
-    /// returns Some(user) because the cache was populated on the first call and is
-    /// never re-checked. If this test FAILS, it means the bug has been fixed.
-    ///
-    /// **PRODUCTION IMPACT:** A manager/teacher whose session is revoked (disabled
-    /// account, logout in another browser tab) can continue sending privileged events
-    /// (game:start, skipQuestion, etc.) on the same socket connection because the
-    /// handler uses the cached user without re-validating the session token.
+    /// Regression test for #712–#714: a session revoked in the database must be
+    /// rejected on an already open socket connection. require_user() caches the
+    /// user, but only for USER_CACHE_TTL_SECS (0 in tests), then checks the DB again.
     #[tokio::test]
     #[ignore] // Runs only when DATABASE_URL is set
-    async fn session_revoked_on_open_socket_connection_remains_valid_bug() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
-
-        cleanup_test_users(&pool).await;
+    async fn session_revoked_on_open_socket_connection_is_rejected() {
+        let pool = get_test_pool().await;
 
         // Step 1: Create a user
-        let user_id =
-            crate::db::users::create_user(&pool, "test_socket_revoked_user", "pass123", "user")
-                .await
-                .expect("Failed to create test user");
+        let username = format!("test_socket_revoked_{}", uuid::Uuid::new_v4());
+        let user_id = crate::db::users::create_user(&pool, &username, "pass123", "user")
+            .await
+            .expect("Failed to create test user");
 
         // Step 2: Mint a session token
         let session_token = crate::db::users::mint_session(&pool, user_id, 7)
@@ -245,13 +336,15 @@ mod tests {
         // With TTL-based cache (0 seconds in tests), this should now detect the revocation
         let second_require = ctx.require_user().await;
 
-        // EXPECTED (secure): second_require should be None
-        // ACTUAL (if TTL works): second_require is None — cache was re-validated and session not found
         assert!(
             second_require.is_none(),
-            "SECURITY BUG FIXED: require_user() correctly rejected the revoked session after TTL re-validation.",
+            "require_user() must reject the revoked session once the cache TTL has expired",
         );
 
-        cleanup_test_users(&pool).await;
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .expect("clean up own user");
     }
 }

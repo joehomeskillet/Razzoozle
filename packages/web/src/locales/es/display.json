@@ -1,7 +1,9 @@
 {
+  "fullscreen": "Pantalla completa",
   "enterCode": "Introduce este código en la administración de Razzoozle en tu teléfono",
   "registering": "Preparando la pantalla…",
   "waitingForManager": "Esperando a que la gestión vincule…",
   "waitingForGame": "Esperando a que empiece el juego…",
-  "defaultName": "Pantalla"
+  "defaultName": "Pantalla",
+  "pairingLost": "Se cortó la conexión con el juego. Empareja la pantalla de nuevo."
 }

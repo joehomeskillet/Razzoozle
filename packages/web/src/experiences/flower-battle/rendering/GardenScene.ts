@@ -95,12 +95,6 @@ import {
   type PowerupEffectKind,
   type PowerupEffectPalette,
 } from "./PowerupEffectController"
-import {
-  buildEventBannerController,
-  resolveEventBannerPalette,
-  type EventBannerController,
-  type EventBannerPalette,
-} from "./eventBanner"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
 import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
@@ -108,25 +102,6 @@ import {
   PresenterHud,
   createGardenHudEntries,
 } from "../../_core/presenter-hud"
-
-/**
- * Default German banner labels for the three status power-ups (WP-11).
- * Mirrors `flowerPowerupEffects.banner.*` locale keys; GardenScene is
- * non-React so it cannot call useTranslation — host strings stay DE defaults.
- */
-const POWERUP_BANNER_LABELS: Record<PowerupEffectKind, string> = {
-  acid_rain: "Saurer Regen",
-  sunbeam: "Sonnenstrahl",
-  umbrella_shield: "Schirm",
-}
-
-/** Vitest / non-DOM fallback when resolveEventBannerPalette throws. */
-const EVENT_BANNER_TEST_PALETTE: EventBannerPalette = {
-  bubbleFill: 0xfaf6e8,
-  bubbleOutline: 0xb0b0b0,
-  bubbleText: 0x222222,
-  bubbleAccent: 0xffd54a,
-}
 
 /**
  * Hand-mirrored from rust/protocol/bindings/FlowerBattleWeatherKind.ts.
@@ -246,7 +221,10 @@ function derivePlantSeed(
 }
 
 export interface GardenSceneTeamSnapshot {
+  /** Stable team identity (server team_id) — never shown when `displayName` is set. */
   name: string
+  /** Translated name for the ranking and the event banner. */
+  displayName?: string
   growthStage: number
   /**
    * Active power-up effect kinds for this team this tick (server wire
@@ -475,6 +453,7 @@ export function createGardenScene(
     (c) => typeof c.label === "string" && c.label.startsWith("cloud-sprite-"),
   )
   const cloudBaseX = cloudSprites.map((c) => c.x)
+  const cloudBaseScaleX = cloudSprites.map((c) => c.scale.x)
 
   // WP-SEASON-1B: single global weather controller (rain/snow/thunderstorm)
   // mounted into `layers.weather` as a sibling of GardenWindLineController.
@@ -598,28 +577,25 @@ export function createGardenScene(
   let parallaxT = 0
   const onTick = (ticker: { deltaTime: number }): void => {
     if (destroyed) return
-    parallaxT += ticker.deltaTime * 0.012
-    for (let i = 0; i < cloudSprites.length; i += 1) {
-      const spr = cloudSprites[i]!
-      const far = String(spr.label).includes("far")
-      const amp = far ? 18 : 36
-      const speed = far ? 0.35 : 0.7
-      spr.x = cloudBaseX[i]! + Math.sin(parallaxT * speed + i) * amp
-    }
-    // FU-P: cloud stretch rides the same wind envelope as the speed-
-    // lines + gust leaves. We compute the band-limited wind sample
-    // inline (same `parallaxT` phase as the parallax loop, same
-    // primary/secondary frequencies as WIND_FREQ_PRIMARY /
-    // WIND_FREQ_SECONDARY) so the visible stretch is in lock-step
-    // with the parallax drift and the wind-lines alpha.
-    if (cloudSprites.length > 0) {
+    if (!prefersReducedMotion && cloudSprites.length > 0) {
+      parallaxT += ticker.deltaTime * 0.012
+      // FU-P: cloud stretch rides the same wind envelope as the speed-
+      // lines + gust leaves. We compute the band-limited wind sample
+      // inline (same `parallaxT` phase as the parallax loop, same
+      // primary/secondary frequencies as WIND_FREQ_PRIMARY /
+      // WIND_FREQ_SECONDARY) so the visible stretch is in lock-step
+      // with the parallax drift and the wind-lines alpha.
       const windSample =
         Math.sin(parallaxT * 0.55) * 0.55 +
         Math.sin(parallaxT * 0.17) * 0.25
       const stretch = Math.min(0.05, Math.abs(windSample) * 0.05)
       for (let i = 0; i < cloudSprites.length; i += 1) {
         const spr = cloudSprites[i]!
-        spr.scale.x = 1 + stretch
+        const far = String(spr.label).includes("far")
+        const amp = far ? 18 : 36
+        const speed = far ? 0.35 : 0.7
+        spr.x = cloudBaseX[i]! + Math.sin(parallaxT * speed + i) * amp
+        spr.scale.x = cloudBaseScaleX[i]! * (1 + stretch)
       }
     }
     // Atmosphere + growth-puff pools drive off the SAME ticker delta,
@@ -648,8 +624,6 @@ export function createGardenScene(
     for (const fx of powerupEffects) {
       fx.update(deltaMs)
     }
-    // WP-11: event-banner queue/timeline rides the same clamped delta.
-    eventBanner.tick(deltaMs)
     // Drive per-plant stage transitions (SkeletonPlantView only; no-op otherwise).
     for (const plant of plants) {
       if (plant instanceof SkeletonPlantView) {
@@ -692,30 +666,6 @@ export function createGardenScene(
   // `team.effects[]` the same way locust_swarm fires attack/release.
   const powerupEffects: GardenPowerupEffectController[] = []
   const powerupActive: Array<Record<PowerupEffectKind, boolean>> = []
-  // WP-11: single scene-wide event-banner (queue + 3 s hold) on
-  // `layers.eventBanner`. Pushed in parallel with powerupEffects.spawn on
-  // edge-trigger; lifecycle mirrors growth-puff create/tick/destroy.
-  let eventBannerPalette: EventBannerPalette
-  try {
-    eventBannerPalette = resolveEventBannerPalette(resolveColor)
-  } catch (err) {
-    if (
-      err instanceof ThemeTokenColorError ||
-      (err as { code?: string }).code === THEME_TOKEN_COLOR_ERROR
-    ) {
-      eventBannerPalette = EVENT_BANNER_TEST_PALETTE
-    } else {
-      throw err
-    }
-  }
-  const eventBanner: EventBannerController = buildEventBannerController({
-    palette: eventBannerPalette,
-    onAdvance: () => {},
-    prefersReducedMotion,
-  })
-  // Distinguish the mounted controller root from the empty layer anchor.
-  eventBanner.container.label = "event-banner-layer"
-  layers.eventBanner?.addChild(eventBanner.container)
   const teamNames: string[] = []
   // FB-HUD4: per-plot Pixi team HUD (pill + meters) is gone. Per-team cards
   // live under each plant in the DOM (PlantTeamCard). The canvas
@@ -1199,26 +1149,13 @@ export function createGardenScene(
         // WP-3 power-up bursts: edge-trigger spawn() only when a tracked
         // kind newly appears in team.effects[] (never on every snapshot).
         // Off-transitions do not re-fire — the one-shot lifetime handles fade.
-        // WP-11: also push a text moment onto the scene event-banner queue.
         const prevPower = powerupActive[i] ?? emptyPowerupActive()
         const nextEffects = team?.effects ?? []
-        const teamLabel = team?.name ?? teamNames[i] ?? ""
-        // R20 / #1346: banner identity dot uses the named team's plot tint,
-        // never PowerupEffectController kind colors (ink/sun/cloud).
-        const teamBannerTint = teamTints[i] ?? teamTints[0] ?? palette.plantPetal
         for (const kind of POWERUP_EFFECT_KINDS) {
           const nextOn = nextEffects.includes(kind)
           if (anchor && nextOn && !prevPower[kind]) {
             const floorY = kind === "acid_rain" ? anchor.y + potFootOffset() : undefined
             powerupEffects[i]?.spawn(kind, anchor.x, anchor.y, floorY)
-            eventBanner.push({
-              id: `${teamLabel}-${kind}`,
-              priority: 10,
-              teamName: teamLabel,
-              powerupName: POWERUP_BANNER_LABELS[kind],
-              accentColor: teamBannerTint,
-              kind,
-            })
           }
           prevPower[kind] = nextOn
         }
@@ -1233,14 +1170,6 @@ export function createGardenScene(
               if (!prevPower[kind]) {
                 const floorY = kind === "acid_rain" ? anchor.y + potFootOffset() : undefined
                 powerupEffects[i].spawn(kind, anchor.x, anchor.y, floorY)
-                eventBanner.push({
-                  id: `${teamLabel}-${kind}`,
-                  priority: 10,
-                  teamName: teamLabel,
-                  powerupName: POWERUP_BANNER_LABELS[kind],
-                  accentColor: teamBannerTint,
-                  kind,
-                })
                 prevPower[kind] = true
               }
             }
@@ -1359,8 +1288,6 @@ export function createGardenScene(
       }
       powerupEffects.length = 0
       powerupActive.length = 0
-      // WP-11: drop banner queue + hide before the layer is swept by root.destroy.
-      eventBanner.clear()
       for (const plant of plants) {
         plant.destroy()
       }

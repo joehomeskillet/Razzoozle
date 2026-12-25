@@ -48,43 +48,53 @@ const ConfigManageQuizz = () => {
     handleDuplicate,
     handleArchived,
     handleImport,
+    importPreview,
+    confirmImport,
+    dismissImportPreview,
   } = useQuizzManager()
   const { t } = useTranslation()
+  const importPreviewId = "quizz-csv-preview"
   const { klassenEnabled } = useConfig()
   const { labels } = useLabelManager()
   const [activeFilterId, setActiveFilterId] = useState<number | null>(null)
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
   const [templateMetaOpen, setTemplateMetaOpen] = useState(false)
-  const [selectedTemplate, setSelectedTemplate] = useState<TemplateMeta | undefined>(undefined)
+  const [selectedTemplate, setSelectedTemplate] = useState<
+    TemplateMeta | undefined
+  >(undefined)
 
-  const { filteredActive, filteredArchived, hasFilteredMatches } = useMemo(() => {
-    if (!klassenEnabled || activeFilterId === null) {
-      return {
-        filteredActive: activeQuizz,
-        filteredArchived: archivedQuizz,
-        hasFilteredMatches: hasMatches,
+  const { filteredActive, filteredArchived, hasFilteredMatches } =
+    useMemo(() => {
+      if (!klassenEnabled || activeFilterId === null) {
+        return {
+          filteredActive: activeQuizz,
+          filteredArchived: archivedQuizz,
+          hasFilteredMatches: hasMatches,
+        }
       }
-    }
 
-    const filtered = activeQuizz.filter((q) =>
-      (q.labelIds ?? []).includes(activeFilterId),
-    )
-    const filteredArch = archivedQuizz.filter((q) =>
-      (q.labelIds ?? []).includes(activeFilterId),
-    )
+      const filtered = activeQuizz.filter((q) =>
+        (q.labelIds ?? []).includes(activeFilterId),
+      )
+      const filteredArch = archivedQuizz.filter((q) =>
+        (q.labelIds ?? []).includes(activeFilterId),
+      )
 
-    return {
-      filteredActive: filtered,
-      filteredArchived: filteredArch,
-      hasFilteredMatches: filtered.length > 0 || filteredArch.length > 0,
-    }
-  }, [klassenEnabled, activeFilterId, activeQuizz, archivedQuizz, hasMatches])
+      return {
+        filteredActive: filtered,
+        filteredArchived: filteredArch,
+        hasFilteredMatches: filtered.length > 0 || filteredArch.length > 0,
+      }
+    }, [klassenEnabled, activeFilterId, activeQuizz, archivedQuizz, hasMatches])
 
   const selectableQuizIds = useMemo(
     () => filteredActive.map((quiz) => quiz.id),
     [filteredActive],
   )
   const selection = useEntitySelection(selectableQuizIds)
+  const selectedSubjects = filteredActive
+    .filter((quiz) => selection.selected.has(quiz.id))
+    .map((quiz) => quiz.subject)
 
   const handleBulkDeleteConfirm = () => {
     handleBulkDelete(Array.from(selection.selected))
@@ -110,7 +120,7 @@ const ConfigManageQuizz = () => {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".json"
+          accept=".json,.csv"
           className="hidden"
           data-testid="quizz-file-input"
           onChange={handleImport}
@@ -222,10 +232,15 @@ const ConfigManageQuizz = () => {
           bulkDeleteOpen={bulkDeleteOpen}
           setBulkDeleteOpen={setBulkDeleteOpen}
           selectionCount={selection.selected.size}
+          selectedSubjects={selectedSubjects}
           handleBulkDelete={handleBulkDeleteConfirm}
           pendingDuplicate={pendingDuplicate}
           setPendingDuplicate={setPendingDuplicate}
           handleDuplicate={handleDuplicate}
+          importPreview={importPreview}
+          importPreviewId={importPreviewId}
+          confirmImport={confirmImport}
+          dismissImportPreview={dismissImportPreview}
         />
       </div>
 
@@ -246,6 +261,7 @@ const ConfigManageQuizz = () => {
             intent: "secondary",
             testId: "quizz-import-btn",
             label: t("manager:quizz.import"),
+            popup: { hasPopup: "dialog", controls: importPreviewId, expanded: Boolean(importPreview) },
             onClick: () => fileInputRef.current?.click(),
           },
           {

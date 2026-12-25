@@ -2,9 +2,11 @@ import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import clsx from "clsx"
 import { ThumbsUp, Plus } from "lucide-react"
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ANSWERS_COLORS } from "@razzoozle/web/features/game/utils/answers"
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import type { TextAnswerFieldProps } from "./TypeAnswerInput"
 
 export interface BrainstormIdea {
   id: string
@@ -19,6 +21,7 @@ export interface BrainstormBoardProps {
   onAddIdea?: (text: string) => void
   onUpvoteIdea?: (ideaId: string) => void
   disabled?: boolean
+  textField?: TextAnswerFieldProps
   maxIdeasPerPlayer?: number
   testIdPrefix?: string
   className?: string
@@ -29,17 +32,20 @@ export function BrainstormBoard({
   onAddIdea,
   onUpvoteIdea,
   disabled = false,
+  textField,
   testIdPrefix = "",
   className,
 }: BrainstormBoardProps) {
   const { t } = useTranslation()
-  const [newIdeaText, setNewIdeaText] = useState("")
+  const formId = useId()
+  const [draft, setDraft] = useState("")
+  const newIdeaText = textField?.value ?? draft
 
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!newIdeaText.trim() || disabled) return
     onAddIdea?.(newIdeaText.trim())
-    setNewIdeaText("")
+    if (!textField) setDraft("")
   }
 
   // Sort ideas by upvotes descending
@@ -56,31 +62,39 @@ export function BrainstormBoard({
       {/* Idea submission input form */}
       {!disabled && onAddIdea && (
         <form
+          id={formId}
           onSubmit={handleAddSubmit}
-          className="flex items-center gap-3"
+          className="flex flex-col gap-3 sm:flex-row sm:items-center"
           data-testid={`${testIdPrefix}brainstorm-form`}
         >
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <Input
+              className="w-full"
               type="text"
               value={newIdeaText}
-              onChange={(e) => setNewIdeaText(e.target.value)}
+              onChange={(e) => (textField?.onChange ?? setDraft)(e.target.value)}
               placeholder={t("game:brainstorm.inputPlaceholder", {
                 defaultValue: "Deine Idee eingeben...",
               })}
               disabled={disabled}
               data-testid={`${testIdPrefix}brainstorm-input`}
+              {...textField?.inputProps}
             />
+            {textField?.error}
           </div>
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={disabled || !newIdeaText.trim()}
-            data-testid={`${testIdPrefix}brainstorm-submit`}
-          >
-            <Plus className="mr-1 h-4 w-4" />
-            {t("game:brainstorm.addIdea", { defaultValue: "Idee hinzufügen" })}
-          </Button>
+          <StageAction className="max-w-4xl flex-col px-4">
+            <Button
+              className="w-full sm:w-auto sm:shrink-0"
+              type="submit"
+              form={formId}
+              variant="primary"
+              disabled={disabled || !newIdeaText.trim()}
+              data-testid={`${testIdPrefix}brainstorm-submit`}
+            >
+              <Plus className="mr-1 h-4 w-4" />
+              {t("game:brainstorm.addIdea", { defaultValue: "Idee hinzufügen" })}
+            </Button>
+          </StageAction>
         </form>
       )}
 

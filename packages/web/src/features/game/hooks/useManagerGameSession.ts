@@ -1,5 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
+import { STATUS } from "@razzoozle/common/types/game/status"
 import {
   useEvent,
   useSocket,
@@ -23,6 +24,9 @@ interface ManagerGameSessionOptions {
   // When true, also fire MANAGER.RECONNECT immediately on mount if the socket
   // is already connected (in-app navigation that skips a fresh `connect`).
   reconnectIfConnected?: boolean
+  // The game on screen when no `gameId` is passed: a PIN-paired display must not
+  // send MANAGER.RECONNECT. Defaults to `gameId`.
+  shownGameId?: string
 }
 
 // UseManagerGameSession — shared socket wiring for the three manager-presentation
@@ -40,14 +44,26 @@ export const useManagerGameSession = (
   gameId: string | undefined,
   options: ManagerGameSessionOptions = {},
 ) => {
-  const { onConnect, onReset, reconnectIfConnected } = options
+  const {
+    onConnect,
+    onReset,
+    reconnectIfConnected,
+    shownGameId = gameId,
+  } = options
   const { socket } = useSocket()
-  const { status, experienceTransition, setGameId, setStatus, setPlayers, resetStatus, setExperienceTransition } =
+  const { status, experienceTransition, setGameId, setStatus, setPlayers, setTotalPlayers, resetStatus, setExperienceTransition, setFlowerBattleWinnerTeamIds } =
     useManagerStore()
   const { setQuestionStates } = useQuestionStore()
 
   useEvent(EVENTS.EXPERIENCE.TRANSITION, (data: ExperienceTransition) => {
     setExperienceTransition(data)
+  })
+
+  useEvent(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, (payload) => {
+    // A display paired to another game can still get events of the previous one.
+    if ("winnerTeamIds" in payload && payload.gameId === shownGameId) {
+      setFlowerBattleWinnerTeamIds(payload.winnerTeamIds)
+    }
   })
 
   useEvent(EVENTS.GAME.STATUS, ({ name, data }) => {
@@ -93,6 +109,10 @@ export const useManagerGameSession = (
     },
   )
 
+  // Recorded here, not in Room: right after a reconnect the total arrives before
+  // the lobby is mounted.
+  useEvent(EVENTS.GAME.TOTAL_PLAYERS, setTotalPlayers)
+
   useEvent(EVENTS.GAME.RESET, (message) => {
     if (onReset) {
       onReset(message)
@@ -105,10 +125,24 @@ export const useManagerGameSession = (
     setExperienceTransition(null)
   })
 
+  // A satellite reconnects with the bare status name: the server withholds
+  // `data` from it and sends only the safe game:experience envelope.
   const CurrentComponent =
-    status && isKeyOf(GAME_STATE_COMPONENTS_MANAGER, status.name)
+    status?.data && isKeyOf(GAME_STATE_COMPONENTS_MANAGER, status.name)
       ? GAME_STATE_COMPONENTS_MANAGER[status.name]
       : null
 
-  return { status, CurrentComponent, experienceTransition }
+  // At FINISHED the server also sends classic games a terminal envelope. The host
+  // holds the richer FINISHED status, so CurrentComponent (Podium) keeps the
+  // stage; only screens without its results (beamer, satellite) need the envelope.
+  const hasOwnPodium =
+    experienceTransition?.mode === "classic" &&
+    status?.name === STATUS.FINISHED &&
+    Array.isArray(status.data?.top)
+
+  return {
+    status,
+    CurrentComponent,
+    experienceTransition: hasOwnPodium ? null : experienceTransition,
+  }
 }

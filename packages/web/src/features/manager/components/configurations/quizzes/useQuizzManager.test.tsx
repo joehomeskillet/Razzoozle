@@ -1,0 +1,284 @@
+import { EVENTS } from "@razzoozle/common/constants"
+import { act, type ChangeEvent } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import {
+  FakeFileReader,
+  mountHook,
+  reconnect,
+  reply,
+  resetHarness,
+  sent,
+  setConnected,
+  toast,
+  unmount,
+} from "../testHarness"
+import { useQuizzManager } from "./useQuizzManager"
+
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("../testHarness")).socketContext)
+vi.mock("react-i18next", async () => (await import("../testHarness")).i18n)
+vi.mock("react-hot-toast", async () => ({ default: (await import("../testHarness")).toast }))
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
+vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
+  useConfig: () => ({ quizz: [] }),
+}))
+
+afterEach(resetHarness)
+
+const importFile = async (
+  manager: () => ReturnType<typeof useQuizzManager>,
+  file: File,
+) => {
+  vi.stubGlobal("FileReader", FakeFileReader)
+  await act(async () => {
+    manager().handleImport({
+      target: { files: [file], value: "" },
+    } as unknown as ChangeEvent<HTMLInputElement>)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+}
+
+describe("quiz actions wait for the server", () => {
+  it("reports a duplicate only after its confirmation", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await act(async () => manager().setPendingDuplicate({ id: "a", subject: "A" }))
+    await act(async () => manager().handleDuplicate())
+
+    expect(sent(EVENTS.QUIZZ.DUPLICATE)).toEqual(["a"])
+    expect(toast.success).not.toHaveBeenCalled()
+
+    await reply(EVENTS.QUIZZ.DUPLICATE_SUCCESS, { id: "b", sourceId: "other" })
+    expect(toast.success).not.toHaveBeenCalled()
+
+    await reply(EVENTS.QUIZZ.DUPLICATE_SUCCESS, { id: "b", sourceId: "a" })
+    expect(toast.success).toHaveBeenCalledWith("manager:quizz.duplicated")
+  })
+
+  it("shows the server error when a delete is refused", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await act(async () => manager().setPendingDelete({ id: "a", subject: "A" }))
+    await act(async () => manager().handleDelete())
+    await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound")
+
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.notFound")
+  })
+
+  it("deletes one quiz at a time and counts the failures", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await act(async () => manager().handleBulkDelete(["a", "b", "c"]))
+    expect(sent(EVENTS.QUIZZ.DELETE)).toEqual(["a"])
+
+    await reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "a" })
+    await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound")
+    expect(toast.error).not.toHaveBeenCalled()
+    await reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "c" })
+
+    expect(sent(EVENTS.QUIZZ.DELETE)).toEqual(["a", "b", "c"])
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "manager:bulk.resultSucceeded=2 · manager:bulk.resultFailed=1 · errors:quizz.notFound",
+    )
+  })
+
+  it("fails the open actions on a disconnect and refuses new ones offline", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await act(async () => manager().handleBulkDelete(["a", "b"]))
+    await setConnected(false)
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "manager:bulk.resultFailed=2 · errors:connection.interrupted",
+    )
+
+    await act(async () => manager().handleArchived("a", true))
+    expect(sent(EVENTS.QUIZZ.SET_ARCHIVED)).toEqual([])
+    expect(toast.error).toHaveBeenLastCalledWith("errors:connection.offline")
+  })
+
+  it("fails when the server never answers", async () => {
+    const manager = await mountHook(useQuizzManager)
+    vi.useFakeTimers()
+    await act(async () => manager().handleExport("a"))
+    await act(async () => vi.advanceTimersByTime(8000))
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.timeout")
+  })
+
+  it("reports archiving when the refreshed config carries the flag", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await act(async () => manager().handleArchived("a", true))
+    await reply(EVENTS.MANAGER.CONFIG, { quizz: [{ id: "a", archived: false }] })
+    expect(toast.success).not.toHaveBeenCalled()
+    await reply(EVENTS.MANAGER.CONFIG, { quizz: [{ id: "a", archived: true }] })
+    expect(toast.success).toHaveBeenCalledWith("manager:quizz.archivedToast")
+  })
+
+  it("finishes a bulk delete and reports its failures after the tab is left", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await act(async () => manager().handleBulkDelete(["a", "b", "c"]))
+    await unmount()
+    expect(sent(EVENTS.QUIZZ.DELETE)).toEqual(["a"])
+
+    await reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "a" })
+    await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound")
+    expect(sent(EVENTS.QUIZZ.DELETE)).toEqual(["a", "b", "c"])
+    expect(toast.error).not.toHaveBeenCalled()
+
+    await reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "c" })
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "manager:bulk.resultSucceeded=2 · manager:bulk.resultFailed=1 · errors:quizz.notFound",
+    )
+  })
+
+  it("queues a new action behind the bulk delete of the previous visit", async () => {
+    const before = await mountHook(useQuizzManager)
+    await act(async () => before().handleBulkDelete(["a", "b"]))
+    await unmount()
+    const manager = await mountHook(useQuizzManager)
+    await act(async () => manager().handleArchived("x", true))
+    expect(sent(EVENTS.QUIZZ.SET_ARCHIVED)).toEqual([])
+
+    await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound")
+    await reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "b" })
+    expect(sent(EVENTS.QUIZZ.SET_ARCHIVED)).toEqual([{ id: "x", archived: true }])
+    expect(toast.error).toHaveBeenCalledOnce()
+  })
+
+  it("retries a timed-out import on a new connection, where one reply confirms it", async () => {
+    const quiz = (subject: string) =>
+      new File(
+        [`question,answer1,answer2,correctIndex\n${subject}?,Ja,Nein,0`],
+        `${subject}.csv`,
+        { type: "text/csv" },
+      )
+    const manager = await mountHook(useQuizzManager)
+    await importFile(manager, quiz("A"))
+    vi.useFakeTimers()
+    await act(async () => manager().confirmImport())
+    await act(async () => vi.advanceTimersByTime(8000))
+    vi.useRealTimers()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.timeout")
+    expect(reconnect).not.toHaveBeenCalled()
+
+    // A never answers. B must still settle from its first reply.
+    await importFile(manager, quiz("B"))
+    await act(async () => manager().confirmImport())
+    expect(reconnect).toHaveBeenCalledOnce()
+    expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(1)
+
+    await setConnected(true)
+    expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(2)
+    expect(toast.success).not.toHaveBeenCalled()
+    await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "b" })
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.imported")
+    expect(toast.error).toHaveBeenCalledOnce()
+  })
+
+  it("ignores replies that name another request", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await importFile(
+      manager,
+      new File(["question,answer1,answer2,correctIndex\nA?,Ja,Nein,0"], "A.csv", { type: "text/csv" }),
+    )
+    await act(async () => manager().confirmImport())
+    await act(async () => manager().handleBulkDelete(["a"]))
+
+    await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "x", requestId: "foreign-id" })
+    await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.conflict", "foreign-id")
+    expect(sent(EVENTS.QUIZZ.DELETE)).toEqual([])
+    expect(toast.success).not.toHaveBeenCalled()
+
+    await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "a" })
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.imported")
+
+    // A delete carries no ID, so an error that names a request is not its own.
+    await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.conflict", "foreign-id")
+    expect(toast.error).not.toHaveBeenCalled()
+    await reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "a" })
+    expect(toast.success).toHaveBeenLastCalledWith("manager:quizz.deleted")
+  })
+
+  it("imports without an ID, so the server keeps no replay entry", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await importFile(
+      manager,
+      new File(["question,answer1,answer2,correctIndex\nA?,Ja,Nein,0"], "A.csv", { type: "text/csv" }),
+    )
+    await act(async () => manager().confirmImport())
+    expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([expect.not.objectContaining({ requestId: expect.anything() })])
+    await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave")
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.failedToSave")
+  })
+
+  it("sends what waited behind a timed-out action on the new connection", async () => {
+    const manager = await mountHook(useQuizzManager)
+    vi.useFakeTimers()
+    await act(async () => manager().handleBulkDelete(["a", "b"]))
+    await act(async () => manager().handleArchived("x", true))
+    await act(async () => vi.advanceTimersByTime(8000))
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "manager:bulk.resultFailed=2 · errors:connection.timeout",
+    )
+    expect(sent(EVENTS.QUIZZ.SET_ARCHIVED)).toEqual([])
+
+    await setConnected(true)
+    expect(sent(EVENTS.QUIZZ.DELETE)).toEqual(["a"])
+    expect(sent(EVENTS.QUIZZ.SET_ARCHIVED)).toEqual([{ id: "x", archived: true }])
+  })
+
+  it("gives up when the new connection does not come", async () => {
+    const manager = await mountHook(useQuizzManager)
+    vi.useFakeTimers()
+    await act(async () => manager().handleExport("a"))
+    await act(async () => vi.advanceTimersByTime(8000))
+    await act(async () => manager().handleExport("b"))
+    await act(async () => vi.advanceTimersByTime(8000))
+    expect(sent(EVENTS.QUIZZ.GET)).toEqual(["a"])
+    expect(toast.error).toHaveBeenLastCalledWith("errors:connection.offline")
+  })
+
+  it("shows the question-type error when a JSON import has an unknown type", async () => {
+    const manager = await mountHook(useQuizzManager)
+    const quiz = {
+      subject: "Geografie",
+      questions: [{
+        question: "Is Bern the capital?",
+        type: "unknown",
+        answers: ["Yes", "No"],
+        solutions: [0],
+        cooldown: 5,
+        time: 20,
+      }],
+    }
+    await importFile(manager, new File([JSON.stringify(quiz)], "quiz.json", { type: "application/json" }))
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.invalidQuestionType")
+    expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  })
+
+  it("previews a CSV and saves it only after the confirmation", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await importFile(
+      manager,
+      new File(
+        ['question;answer1;answer2;correctIndex\n"Ja; oder?";Ja;Nein;0\n;A;B;0'],
+        "Geografie.csv",
+        { type: "text/csv" },
+      ),
+    )
+
+    expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+    expect(manager().importPreview?.errors).toEqual([
+      { line: 3, message: "errors:quizz.questionEmpty", field: "" },
+    ])
+
+    await act(async () => manager().confirmImport())
+    expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([
+      expect.objectContaining({
+        subject: "Geografie",
+        questions: [expect.objectContaining({ question: "Ja; oder?", solutions: [0] })],
+      }),
+    ])
+    expect(toast.success).not.toHaveBeenCalled()
+    await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "new" })
+    expect(toast.success).toHaveBeenCalledWith("manager:quizz.imported")
+  })
+})

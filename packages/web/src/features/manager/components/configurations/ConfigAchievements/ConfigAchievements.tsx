@@ -5,7 +5,7 @@ import {
 } from "@razzoozle/common/achievements"
 import { EVENTS } from "@razzoozle/common/constants"
 import { TIER_ORDER } from "@razzoozle/web/features/game/utils/achievements"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import BadgeRow from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/BadgeRow"
 import TierHeader from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/TierHeader"
@@ -14,12 +14,19 @@ import {
   type LocalState,
   type RowState,
 } from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/types"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
+import {
+  resetTriggerFromClick,
+  restoreResetFocus,
+} from "@razzoozle/web/features/manager/components/configurations/ConfigSkeleton"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { AnimatePresence, useReducedMotion } from "motion/react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+
+const ACHIEVEMENTS_SAVE_TOAST_ID = "achievements-config-save"
 
 // ---------------------------------------------------------------------------
 // Main component
@@ -29,8 +36,8 @@ import { useTranslation } from "react-i18next"
  * ConfigAchievements — manager tab to enable/disable badges and edit their
  * names, descriptions, and numeric thresholds. Initial values come from
  * useConfig().achievements (server-merged). Emits SET_ACHIEVEMENTS_CONFIG
- * with the full current state on save. "Auf Standard zurücksetzen" resets
- * all rows to registry defaults and emits that as well.
+ * with the full current state on save. "Auf Standard zurücksetzen" asks for
+ * confirmation, then resets activation and thresholds to registry defaults.
  */
 const ConfigAchievements = () => {
   const { socket } = useSocket()
@@ -58,29 +65,23 @@ const ConfigAchievements = () => {
     return result
   }, [config.achievements])
 
-  /** Registry defaults — used by "Auf Standard zurücksetzen" */
-  const buildDefaults = (): LocalState => {
-    const result = {} as LocalState
-    for (const entry of ACHIEVEMENTS_REGISTRY) {
-      const thresholdDef = "threshold" in entry ? entry.threshold : undefined
-      result[entry.id as AchievementId] = {
-        enabled: true,
-        name: "",
-        description: "",
-        threshold: thresholdDef !== undefined ? thresholdDef.default : null,
-        bonus: TIER_BONUS_DEFAULT[entry.tier],
-      }
-    }
-    return result
-  }
-
   const [local, setLocal] = useState<LocalState>(buildInitial)
   const [saved, setSaved] = useState(false)
+  const [confirmingReset, setConfirmingReset] = useState(false)
+  const [resetPending, setResetPending] = useState(false)
+  const resetTriggerRef = useRef<HTMLElement | null>(null)
 
   // Re-sync when server emits fresh config (emitConfig round-trip after save)
   useEffect(() => {
     setLocal(buildInitial())
   }, [buildInitial])
+
+  useEvent(EVENTS.MANAGER.ERROR_MESSAGE, (message) => {
+    if (message !== "errors:manager.saveFailed") return
+
+    setSaved(false)
+    toast.error(t(message), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
+  })
 
   // Calculate isDirty: true if local state differs from server (buildInitial)
   const isDirty = useMemo(
@@ -125,19 +126,36 @@ const ConfigAchievements = () => {
       config: buildConfigPatch(local),
     })
     setSaved(true)
-    toast.success(t("manager:achievementsConfig.saved"))
+    toast.success(t("manager:achievementsConfig.saved"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
   }
 
-  const handleReset = () => {
-    const defaults = buildDefaults()
-    setLocal(defaults)
-    setSaved(false)
-    socket.emit(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG, {
-      config: buildConfigPatch(defaults),
-    })
-    toast.success(
-      t("manager:achievementsConfig.resetDone"),
-    )
+  const handleReset = async () => {
+    if (resetPending) return
+    if (!socket.connected) {
+      toast.error(t("errors:connection.offline"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
+      return
+    }
+
+    const config = Object.fromEntries(ACHIEVEMENTS_REGISTRY.map((entry) => {
+      const threshold = "threshold" in entry ? entry.threshold.default : undefined
+      return [entry.id, { enabled: true, threshold }]
+    }))
+    setResetPending(true)
+    const transport = socket.timeout(10_000)
+    // The ordinary save still emits this event without an acknowledgement.
+    const emit = transport.emitWithAck.bind(transport) as (
+      event: typeof EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG,
+      payload: { config: typeof config },
+    ) => Promise<boolean>
+    const confirmed = await emit(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG, { config })
+      .catch(() => false)
+    setResetPending(false)
+    if (confirmed === true) {
+      setSaved(false)
+      toast.success(t("manager:achievementsConfig.resetDone"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
+    } else {
+      toast.error(t("errors:manager.saveFailed"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
+    }
   }
 
   const saveLabel = saved
@@ -233,7 +251,11 @@ const ConfigAchievements = () => {
             intent: "secondary",
             testId: "achievements-reset-btn",
             label: t("manager:achievementsConfig.reset"),
-            onClick: handleReset,
+            disabled: resetPending,
+            onClick: (event?: { currentTarget: EventTarget | null }) => {
+              resetTriggerRef.current = resetTriggerFromClick(event)
+              setConfirmingReset(true)
+            },
           },
           {
             key: "achievements-save",
@@ -242,7 +264,7 @@ const ConfigAchievements = () => {
             testId: "achievements-save-btn",
             label: saveLabel,
             onClick: handleSave,
-            disabled: !isDirty,
+            disabled: resetPending || !isDirty,
             disabledReason: !isDirty
               ? t("manager:achievementsConfig.saved", {
                   defaultValue: "Saved",
@@ -250,6 +272,22 @@ const ConfigAchievements = () => {
               : undefined,
           },
         ]}
+      />
+
+      <AlertDialog
+        open={confirmingReset}
+        onOpenChange={(open) => {
+          if (open) return
+          setConfirmingReset(false)
+          restoreResetFocus(resetTriggerRef.current)
+        }}
+        title={t("manager:achievementsConfig.resetTitle")}
+        description={t("manager:achievementsConfig.resetDescription")}
+        confirmLabel={t("manager:achievementsConfig.reset")}
+        onConfirm={() => {
+          setConfirmingReset(false)
+          handleReset()
+        }}
       />
     </>
   )

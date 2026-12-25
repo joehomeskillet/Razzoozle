@@ -20,109 +20,72 @@ mod tests {
         DB_ISOLATION_LOCK.lock().await
     }
 
-    /// Pool from DATABASE_URL, or None if unset / unreachable.
-    async fn get_test_pool() -> Option<sqlx::PgPool> {
-        let db_url = std::env::var("DATABASE_URL").ok()?;
+    /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
+    /// A missing or unreachable database must fail instead of passing unasserted.
+    async fn get_test_pool() -> sqlx::PgPool {
+        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
         PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .ok()
+            .expect("DATABASE_URL must point to a reachable test database")
     }
 
-    /// Scoped cleanup for Group 1 fixtures (display_name / class name / owner user).
-    async fn cleanup_test_fixtures(pool: &sqlx::PgPool) {
-        let _ = sqlx::query("DELETE FROM students WHERE display_name LIKE 'test_f6_set_%'")
-            .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM classes WHERE name LIKE 'test_f6_set_%'")
-            .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM users WHERE username LIKE 'test_f6_set_%'")
-            .execute(pool)
-            .await;
+    /// Fresh owner user with a per-run unique name.
+    async fn create_owner(pool: &sqlx::PgPool, tag: &str) -> i64 {
+        let username = format!("{tag}_{}", uuid::Uuid::new_v4());
+        create_user(pool, &username, "pass123", "user")
+            .await
+            .expect("Failed to create owner")
     }
 
-    /// Scoped cleanup for Group 2 fixtures (bulk_delete_students).
-    async fn cleanup_delete_fixtures(pool: &sqlx::PgPool) {
-        let _ = sqlx::query("DELETE FROM students WHERE display_name LIKE 'test_f6_delete_%'")
-            .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM classes WHERE name LIKE 'test_f6_delete_%'")
-            .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM users WHERE username LIKE 'test_f6_delete_%'")
-            .execute(pool)
-            .await;
+    /// Deletes exactly the rows owned by the user this test created. IDs instead of
+    /// name patterns: `_` is a LIKE wildcard, so a pattern also hits foreign rows.
+    async fn cleanup_owner(pool: &sqlx::PgPool, owner_id: i64) {
+        for sql in [
+            "DELETE FROM students WHERE owner_id = $1",
+            "DELETE FROM classes WHERE owner_id = $1",
+            "DELETE FROM users WHERE id = $1",
+        ] {
+            sqlx::query(sql)
+                .bind(owner_id)
+                .execute(pool)
+                .await
+                .expect("clean up own fixtures");
+        }
     }
 
-    /// Scoped cleanup for Group 3 fixtures (bulk_assign / bulk_remove).
-    async fn cleanup_assign_fixtures(pool: &sqlx::PgPool) {
-        let _ = sqlx::query("DELETE FROM students WHERE display_name LIKE 'test_f6_assign_%'")
+    /// Deletes exactly the quiz (assignments cascade) created by `create_assignment`.
+    async fn cleanup_quiz(pool: &sqlx::PgPool, quiz_id: &str) {
+        sqlx::query("DELETE FROM quizzes WHERE id = $1")
+            .bind(quiz_id)
             .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM classes WHERE name LIKE 'test_f6_assign_%'")
-            .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM users WHERE username LIKE 'test_f6_assign_%'")
-            .execute(pool)
-            .await;
-    }
-
-    /// Scoped cleanup for Group 3 remove fixtures.
-    async fn cleanup_remove_fixtures(pool: &sqlx::PgPool) {
-        let _ = sqlx::query("DELETE FROM students WHERE display_name LIKE 'test_f6_remove_%'")
-            .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM classes WHERE name LIKE 'test_f6_remove_%'")
-            .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM users WHERE username LIKE 'test_f6_remove_%'")
-            .execute(pool)
-            .await;
-    }
-
-    /// Scoped cleanup for Group 4 PIN validation fixtures.
-    async fn cleanup_pin_fixtures(pool: &sqlx::PgPool) {
-        // Assignments reference quizzes; students/classes before users (FK).
-        let _ = sqlx::query("DELETE FROM assignments WHERE id LIKE 'test_validate_pin_%'")
-            .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM quizzes WHERE id LIKE 'test_validate_pin_%'")
-            .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM students WHERE display_name LIKE 'test_validate_pin_%'")
-            .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM classes WHERE name LIKE 'test_validate_pin_%'")
-            .execute(pool)
-            .await;
-        let _ = sqlx::query("DELETE FROM users WHERE username LIKE 'test_validate_pin_%'")
-            .execute(pool)
-            .await;
+            .await
+            .expect("clean up own quiz");
     }
 
     /// Minimal quiz + assignment so `validate_student_pin` can pass the assignment gate.
-    async fn ensure_assignment(pool: &sqlx::PgPool, assignment_id: &str, quiz_id: &str) {
+    /// Both use the same per-run unique id, which is returned.
+    async fn create_assignment(pool: &sqlx::PgPool, owner_id: i64) -> String {
+        let id = format!("test_validate_pin_{}", uuid::Uuid::new_v4());
         sqlx::query(
-            "INSERT INTO quizzes (id, subject, questions) VALUES ($1, 'pin-test', '[]'::jsonb) \
-             ON CONFLICT (id) DO NOTHING",
+            "INSERT INTO quizzes (id, subject, questions) VALUES ($1, 'pin-test', '[]'::jsonb)",
         )
-        .bind(quiz_id)
+        .bind(&id)
         .execute(pool)
         .await
         .expect("Failed to insert test quiz");
 
         sqlx::query(
-            "INSERT INTO assignments (id, quiz_id, assigned_to, assigned_at, metadata, version) \
-             VALUES ($1, $2, NULL, now(), '{}'::jsonb, 0) \
-             ON CONFLICT (id) DO NOTHING",
+            "INSERT INTO assignments (id, quiz_id, assigned_at, owner_id) \
+             VALUES ($1, $1, now(), $2)",
         )
-        .bind(assignment_id)
-        .bind(quiz_id)
+        .bind(&id)
+        .bind(owner_id)
         .execute(pool)
         .await
         .expect("Failed to insert test assignment");
+        id
     }
 
     async fn fetch_student_pin(pool: &sqlx::PgPool, student_id: i64) -> String {
@@ -180,21 +143,12 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_set_student_active_idempotent() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
-        cleanup_test_fixtures(&pool).await;
 
         let opt = Some(pool.clone());
-        let owner_id = create_user(&pool, "test_f6_set_group1_idem_owner", "pass123", "user")
-            .await
-            .expect("Failed to create owner");
+        let owner_id = create_owner(&pool, "test_f6_set_group1_idem_owner").await;
 
         let class_id = create_class(&opt, "test_f6_set_group1_idem_class", owner_id)
             .await
@@ -269,28 +223,19 @@ mod tests {
         assert!(fetch_student_active(&pool, s1).await, "s1 remains active");
         assert!(fetch_student_active(&pool, s2).await, "s2 remains active");
 
-        cleanup_test_fixtures(&pool).await;
+        cleanup_owner(&pool, owner_id).await;
     }
 
     /// Missing student IDs land in failed with reason not_found.
     #[tokio::test]
     #[ignore]
     async fn test_bulk_set_student_active_not_found() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
-        cleanup_test_fixtures(&pool).await;
 
         let opt = Some(pool.clone());
-        let owner_id = create_user(&pool, "test_f6_set_group1_nf_owner", "pass123", "user")
-            .await
-            .expect("Failed to create owner");
+        let owner_id = create_owner(&pool, "test_f6_set_group1_nf_owner").await;
 
         let result =
             bulk_set_student_active(&opt, vec![99999, 88888], true, Some(owner_id), BULK_MAX_IDS)
@@ -313,28 +258,19 @@ mod tests {
         assert_eq!(result.failed[1].id, 88888);
         assert_eq!(result.failed[1].reason, "not_found");
 
-        cleanup_test_fixtures(&pool).await;
+        cleanup_owner(&pool, owner_id).await;
     }
 
     /// Duplicate IDs are normalized; each student appears once in succeeded.
     #[tokio::test]
     #[ignore]
     async fn test_bulk_set_student_active_dedupe() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
-        cleanup_test_fixtures(&pool).await;
 
         let opt = Some(pool.clone());
-        let owner_id = create_user(&pool, "test_f6_set_group1_dedup_owner", "pass123", "user")
-            .await
-            .expect("Failed to create owner");
+        let owner_id = create_owner(&pool, "test_f6_set_group1_dedup_owner").await;
 
         let class_id = create_class(&opt, "test_f6_set_group1_dedup_class", owner_id)
             .await
@@ -392,29 +328,20 @@ mod tests {
             result.failed
         );
 
-        cleanup_test_fixtures(&pool).await;
+        cleanup_owner(&pool, owner_id).await;
     }
 
     /// Wrong owner sees owned students as not_found (no ownership leak).
     #[tokio::test]
     #[ignore]
     async fn test_bulk_set_student_active_owner_scope_reject() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
-        cleanup_test_fixtures(&pool).await;
 
         let opt = Some(pool.clone());
         // Real owner creates fixtures; call uses a different me (999).
-        let owner_id = create_user(&pool, "test_f6_set_group1_scope_owner", "pass123", "user")
-            .await
-            .expect("Failed to create owner");
+        let owner_id = create_owner(&pool, "test_f6_set_group1_scope_owner").await;
 
         let class_id = create_class(&opt, "test_f6_set_group1_scope_class", owner_id)
             .await
@@ -482,7 +409,7 @@ mod tests {
             "s2 must remain active after rejected bulk"
         );
 
-        cleanup_test_fixtures(&pool).await;
+        cleanup_owner(&pool, owner_id).await;
     }
 
     // ── Group 2: bulk_delete_students ─────────────────────────────────────
@@ -491,21 +418,12 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_delete_students_cascade() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
-        cleanup_delete_fixtures(&pool).await;
 
         let opt = Some(pool.clone());
-        let owner_id = create_user(&pool, "test_f6_delete_cascade_owner", "pass123", "user")
-            .await
-            .expect("Failed to create owner");
+        let owner_id = create_owner(&pool, "test_f6_delete_cascade_owner").await;
 
         let class_id = create_class(&opt, "test_f6_delete_cascade_class", owner_id)
             .await
@@ -556,7 +474,7 @@ mod tests {
             "class_students must CASCADE when student is deleted"
         );
 
-        cleanup_delete_fixtures(&pool).await;
+        cleanup_owner(&pool, owner_id).await;
     }
 
     /// bulk_delete_students is a hard delete (not soft via active=false).
@@ -569,21 +487,12 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_delete_students_student_retained_class_nulled() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
-        cleanup_delete_fixtures(&pool).await;
 
         let opt = Some(pool.clone());
-        let owner_id = create_user(&pool, "test_f6_delete_hard_owner", "pass123", "user")
-            .await
-            .expect("Failed to create owner");
+        let owner_id = create_owner(&pool, "test_f6_delete_hard_owner").await;
 
         let class_a = create_class(&opt, "test_f6_delete_hard_class_a", owner_id)
             .await
@@ -643,7 +552,7 @@ mod tests {
             "all class_students memberships must CASCADE"
         );
 
-        cleanup_delete_fixtures(&pool).await;
+        cleanup_owner(&pool, owner_id).await;
     }
 
     // ── Group 3: bulk_assign_students / bulk_remove_students ─────────────
@@ -653,21 +562,12 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_assign_students_already_member_skipped() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
-        cleanup_assign_fixtures(&pool).await;
 
         let opt = Some(pool.clone());
-        let owner_id = create_user(&pool, "test_f6_assign_skip_owner", "pass123", "user")
-            .await
-            .expect("Failed to create owner");
+        let owner_id = create_owner(&pool, "test_f6_assign_skip_owner").await;
 
         let class_id = create_class(&opt, "test_f6_assign_skip_class", owner_id)
             .await
@@ -727,28 +627,19 @@ mod tests {
             "must not create duplicate class_students rows"
         );
 
-        cleanup_assign_fixtures(&pool).await;
+        cleanup_owner(&pool, owner_id).await;
     }
 
     /// Assigning the same student repeatedly yields a single class_students row.
     #[tokio::test]
     #[ignore]
     async fn test_bulk_assign_students_no_duplicate_rows() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
-        cleanup_assign_fixtures(&pool).await;
 
         let opt = Some(pool.clone());
-        let owner_id = create_user(&pool, "test_f6_assign_nodup_owner", "pass123", "user")
-            .await
-            .expect("Failed to create owner");
+        let owner_id = create_owner(&pool, "test_f6_assign_nodup_owner").await;
 
         let class_id = create_class(&opt, "test_f6_assign_nodup_class", owner_id)
             .await
@@ -852,7 +743,7 @@ mod tests {
             "SELECT COUNT(*) FROM class_students WHERE student_id = X AND class_id = Y must stay 1"
         );
 
-        cleanup_assign_fixtures(&pool).await;
+        cleanup_owner(&pool, owner_id).await;
     }
 
     /// bulk_remove_students removes the junction row; re-call does not error
@@ -860,21 +751,12 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_remove_students_idempotent() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
-        cleanup_remove_fixtures(&pool).await;
 
         let opt = Some(pool.clone());
-        let owner_id = create_user(&pool, "test_f6_remove_idem_owner", "pass123", "user")
-            .await
-            .expect("Failed to create owner");
+        let owner_id = create_owner(&pool, "test_f6_remove_idem_owner").await;
 
         let class_id = create_class(&opt, "test_f6_remove_idem_class", owner_id)
             .await
@@ -967,7 +849,7 @@ mod tests {
         assert_eq!(second.failed[0].id, student_id);
         assert_eq!(second.failed[0].reason, "not_found");
 
-        cleanup_remove_fixtures(&pool).await;
+        cleanup_owner(&pool, owner_id).await;
     }
 
     // ── Group 4: validate_student_pin / validate_student_pin_plain ────────
@@ -976,21 +858,12 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_validate_student_pin_inactive_returns_false() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
-        cleanup_pin_fixtures(&pool).await;
 
         let opt = Some(pool.clone());
-        let owner_id = create_user(&pool, "test_validate_pin_inactive_owner", "pass123", "user")
-            .await
-            .expect("Failed to create owner");
+        let owner_id = create_owner(&pool, "test_validate_pin_inactive_owner").await;
 
         let class_id = create_class(&opt, "test_validate_pin_inactive_class", owner_id)
             .await
@@ -1023,10 +896,9 @@ mod tests {
         let stored_pin = fetch_student_pin(&pool, student_id).await;
         assert_eq!(stored_pin, PLAIN_PIN, "stored pin must match create input");
 
-        let assignment_id = "test_validate_pin_inactive_asgn";
-        ensure_assignment(&pool, assignment_id, "test_validate_pin_inactive_quiz").await;
+        let assignment_id = create_assignment(&pool, owner_id).await;
 
-        let result = validate_student_pin(&pool, assignment_id, student_id, &stored_pin)
+        let result = validate_student_pin(&pool, &assignment_id, student_id, &stored_pin)
             .await
             .expect("validate_student_pin must not Err");
 
@@ -1035,28 +907,20 @@ mod tests {
             "inactive student with correct PIN must return Ok(false)"
         );
 
-        cleanup_pin_fixtures(&pool).await;
+        cleanup_quiz(&pool, &assignment_id).await;
+        cleanup_owner(&pool, owner_id).await;
     }
 
     /// Active student + correct PIN + existing assignment → Ok(true).
     #[tokio::test]
     #[ignore]
     async fn test_validate_student_pin_active_correct_pin_returns_true() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let pool = get_test_pool().await;
 
         let _lock = lock_db_isolation().await;
-        cleanup_pin_fixtures(&pool).await;
 
         let opt = Some(pool.clone());
-        let owner_id = create_user(&pool, "test_validate_pin_active_owner", "pass123", "user")
-            .await
-            .expect("Failed to create owner");
+        let owner_id = create_owner(&pool, "test_validate_pin_active_owner").await;
 
         let class_id = create_class(&opt, "test_validate_pin_active_class", owner_id)
             .await
@@ -1084,10 +948,9 @@ mod tests {
         let stored_pin = fetch_student_pin(&pool, student_id).await;
         assert_eq!(stored_pin, PLAIN_PIN);
 
-        let assignment_id = "test_validate_pin_active_asgn";
-        ensure_assignment(&pool, assignment_id, "test_validate_pin_active_quiz").await;
+        let assignment_id = create_assignment(&pool, owner_id).await;
 
-        let result = validate_student_pin(&pool, assignment_id, student_id, &stored_pin)
+        let result = validate_student_pin(&pool, &assignment_id, student_id, &stored_pin)
             .await
             .expect("validate_student_pin must not Err");
 
@@ -1096,6 +959,7 @@ mod tests {
             "active student with correct PIN must return Ok(true)"
         );
 
-        cleanup_pin_fixtures(&pool).await;
+        cleanup_quiz(&pool, &assignment_id).await;
+        cleanup_owner(&pool, owner_id).await;
     }
 }

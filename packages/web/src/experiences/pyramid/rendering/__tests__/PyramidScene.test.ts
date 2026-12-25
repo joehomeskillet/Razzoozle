@@ -183,6 +183,15 @@ describe("PyramidScene", () => {
   })
 
   describe("updateSnapshot", () => {
+    it("destroys replaced layers and their children", () => {
+      const layers = [...scene.root.children]
+      const child = layers.flatMap((layer) => layer.children)[0]!
+      scene.updateSnapshot({ teamSteps: [], stepCount: 6, background: { seed: "1", recipeVersion: 1 } })
+
+      expect(layers.every((layer) => layer.destroyed)).toBe(true)
+      expect(child.destroyed).toBe(true)
+    })
+
     const mockTeams: PyramidTeamState[] = [
       {
         teamId: "team-1",
@@ -234,6 +243,18 @@ describe("PyramidScene", () => {
 
       const revisionAfter = scene.getE2EIdentity().revision
       expect(revisionAfter).toBe(revisionBefore + 1)
+    })
+
+    it("leaves the standings to the HTML rank row (no second strip in the canvas)", () => {
+      scene.updateSnapshot({
+        teamSteps: mockTeams,
+        stepCount: 3,
+        background: mockBackground,
+      })
+
+      expect(
+        findLayer(scene.root, "layer-presenter-hud")?.children,
+      ).toHaveLength(0)
     })
 
     it("populates teamIds from snapshot", () => {

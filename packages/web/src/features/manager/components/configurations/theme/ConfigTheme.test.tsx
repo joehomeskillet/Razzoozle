@@ -65,13 +65,16 @@ vi.mock("react-dom", async () => {
 // upload refs. The shell still pulls draft + the two handlers.
 const mockedHandleReset = vi.fn()
 const mockedHandleSave = vi.fn()
+let uploading = false
 const noopRef = { current: null } as React.RefObject<HTMLInputElement | null>
 const noop = () => undefined
 
 vi.mock("./useConfigTheme", () => ({
   useConfigTheme: () => ({
+    leaveBlocker: { status: "idle" },
     draft: DEFAULT_THEME,
     setDraft: noop,
+    uploading,
     pendingSlot: null,
     slotErrors: {},
     templates: [],
@@ -209,6 +212,18 @@ vi.mock(
 const renderTheme = () => renderToStaticMarkup(<ConfigTheme />)
 
 describe("ConfigTheme — ActionFooterCompact (WP-b-6)", () => {
+  it("disables the save action and explains why during an upload", () => {
+    uploading = true
+    try {
+      const html = renderTheme()
+      const saveButton = /<button[^>]*data-action-key="design-save"[^>]*>/.exec(html)?.[0]
+      expect(saveButton).toContain('aria-disabled="true"')
+      expect(html).toContain("manager:media.uploading")
+    } finally {
+      uploading = false
+    }
+  })
+
   it("renders an ActionFooterCompact bar with instanceId=design", () => {
     const html = renderTheme()
 
@@ -245,8 +260,7 @@ describe("ConfigTheme — ActionFooterCompact (WP-b-6)", () => {
     expect(resetButton).toBeTruthy()
     expect(saveButton).toBeTruthy()
 
-    // aria-label, title and tooltip text must all carry the same i18n key
-    // so screen readers, hover tooltips and the visible bar agree.
+    // aria-label carries the i18n key; the designed hint repeats it.
     //
     // WP-1..WP-8 (2026-08-02): manager:theme.reset / manager:theme.save do not
     // exist in any locale's manager.json. The fix reuses the closest existing
@@ -254,12 +268,8 @@ describe("ConfigTheme — ActionFooterCompact (WP-b-6)", () => {
     // already used by ConfigAchievements.tsx for its own footer).
     const labelOf = (button: string | undefined) =>
       /aria-label="([^"]+)"/.exec(button ?? "")?.[1]
-    const titleOf = (button: string | undefined) =>
-      /title="([^"]+)"/.exec(button ?? "")?.[1]
     expect(labelOf(resetButton)).toBe("manager:achievementsConfig.reset")
     expect(labelOf(saveButton)).toBe("manager:achievementsConfig.save")
-    expect(titleOf(resetButton)).toBe("manager:achievementsConfig.reset")
-    expect(titleOf(saveButton)).toBe("manager:achievementsConfig.save")
   })
 
   it("stamps the 44×44 touch target and a reset/save pairing on both actions", () => {

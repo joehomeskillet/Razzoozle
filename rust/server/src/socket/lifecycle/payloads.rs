@@ -39,13 +39,14 @@ pub(crate) fn build_select_answer_data(
     question_start_at_server_ms: i64,
     deadline_ms: i64,
     server_seq: Option<i32>,
-
+    display_order: Option<Vec<i32>>,
     shuffled_chunks: Option<Vec<String>>,
     shuffled_items: Option<Vec<razzoozle_protocol::quizz::SequencingItem>>,
 ) -> SelectAnswerData {
     SelectAnswerData {
         question: question.question.clone(),
         answers: question.answers.clone(),
+        display_order,
         media: question.media.clone(),
         time: question.time,
         total_player: total_players,
@@ -53,9 +54,9 @@ pub(crate) fn build_select_answer_data(
             .r#type
             .as_ref()
             .map(|t| question_type_wire(t).to_string()),
-        min: question.min.map(|v| v as i32),
-        max: question.max.map(|v| v as i32),
-        step: question.step.map(|v| v as i32),
+        min: question.min,
+        max: question.max,
+        step: question.step,
         unit: question.unit.clone(),
         shuffled_chunks,
         shuffled_items,
@@ -83,6 +84,7 @@ pub(crate) fn build_select_answer_data(
                 })
                 .collect()
         }),
+        hotspot_space: question.hotspot_space.clone(),
     }
 }
 

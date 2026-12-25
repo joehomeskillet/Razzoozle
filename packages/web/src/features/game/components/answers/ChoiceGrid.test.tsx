@@ -90,3 +90,69 @@ describe("ChoiceGrid — unscored feedback suppression (#504)", () => {
     }
   })
 })
+
+describe("ChoiceGrid — multiplayer shape icons during question (REQ-10/11)", () => {
+  it("passes colorIndex and renders each tile's ShapeIcon SVG in multiplayer mode", () => {
+    const html = renderToStaticMarkup(
+      <ChoiceGrid
+        value={null}
+        onChange={() => {}}
+        onSubmit={() => {}}
+        disabled={false}
+        testIdPrefix=""
+        answers={["Alpha", "Beta", "Gamma", "Delta"]}
+      />,
+    )
+
+    expect(html.match(/<svg\b/g)?.length).toBe(4)
+    expect(html).toContain('<polygon points="12,3 22,21 2,21"')
+    expect(html).toContain('<polygon points="12,2 22,12 12,22 2,12"')
+    expect(html).toContain('<circle cx="12" cy="12" r="10"')
+    expect(html).toContain('<rect x="3" y="3" width="18" height="18" rx="1.5"')
+    expect(html).toContain("bg-answer-1 text-answer-text")
+    expect(html).toContain("bg-answer-2 text-answer-text")
+    expect(html).toContain("bg-answer-3 text-answer-text")
+    expect(html).toContain("bg-answer-4 text-answer-text")
+    expect(html).toContain("border-[var(--border-hairline)]")
+  })
+
+  it("keeps ShapeIcon and color bound to canonical answer key with displayOrder", () => {
+    const html = renderToStaticMarkup(
+      <ChoiceGrid
+        value={null}
+        onChange={() => {}}
+        onSubmit={() => {}}
+        disabled={false}
+        testIdPrefix=""
+        answers={["Alpha", "Beta", "Gamma"]}
+        displayOrder={[2, 0, 1]}
+      />,
+    )
+
+    const circleIdx = html.indexOf('<circle cx="12" cy="12" r="10"')
+    const triangleIdx = html.indexOf('<polygon points="12,3 22,21 2,21"')
+    expect(circleIdx).toBeGreaterThan(-1)
+    expect(triangleIdx).toBeGreaterThan(-1)
+    expect(circleIdx).toBeLessThan(triangleIdx)
+    expect(html).toContain("bg-answer-3 text-answer-text")
+    expect(html).toContain("bg-answer-1 text-answer-text")
+  })
+
+  it.each([[[0, 1, 2, 3]], [[1]], [[1, 1]], [[0, 1.5]], [[-1, 0]]])(
+    "shows the authored order when displayOrder %j does not fit the answers",
+    (displayOrder) => {
+      const html = renderToStaticMarkup(
+        <ChoiceGrid
+          value={null}
+          onChange={() => {}}
+          onSubmit={() => {}}
+          disabled={false}
+          answers={["Wahr", "Falsch"]}
+          displayOrder={displayOrder}
+        />,
+      )
+
+      expect(html.match(/answer-btn-[^"]+/g)).toEqual(["answer-btn-0", "answer-btn-1"])
+    },
+  )
+})

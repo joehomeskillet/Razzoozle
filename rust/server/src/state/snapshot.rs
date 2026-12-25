@@ -1,8 +1,16 @@
-use crate::state::{Game, PlayerItemInventory, PyramidSpawnState};
+use crate::socket::lifecycle::PendingGameResult;
+use crate::state::{Game, GameRegistry, PlayerItemInventory, PyramidSpawnState};
 use razzoozle_engine::state::GamePhase;
+use razzoozle_protocol::experience::FinalResultsProjection;
+use razzoozle_protocol::status::ScoringMode;
+use serde::Deserialize;
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::RwLock;
 use tracing::{info, warn};
 
 /// Snapshot format version — bump when changing the structure.
@@ -26,7 +34,11 @@ use tracing::{info, warn};
 // v12: pyramidItemSpawns (PyramidClimb Collect-Grant Phase 2, W1-A). v1–v11 omit → initialize with default slot positions on restore.
 // v13: questionOrderSeed + shuffledQuestionIndices (WP #476 seeded question shuffle).
 //     v1–v12 omit → None (no shuffle, natural question order).
-const SNAPSHOT_VERSION: u32 = 13;
+// v14: Durable pending results, including results for games removed from the registry.
+// v15: Independent result IDs. v14 pending writes receive a fresh ID on restore.
+// v16: Persist answer randomization (older snapshots default to false), and
+// playerIdentifierHashes keeps student IDs separate from the wire roster.
+const SNAPSHOT_VERSION: u32 = 16;
 
 /// Get the snapshot directory path. Uses CONFIG_PATH env var or falls back to relative path.
 pub fn snapshot_dir() -> PathBuf {
@@ -75,7 +87,10 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
             serde_json::json!({
                 "clientId": client_id,
                 "answerInput": {
-                    "answerKey": answer.answer_input.answer_key,
+                    "answerKey": answer
+                        .answer_input
+                        .answer_key
+                        .map(razzoozle_protocol::results_display::answer_number),
                     "answerKeys": &answer.answer_input.answer_keys,
                     "answerText": &answer.answer_input.answer_text,
                 },
@@ -120,7 +135,22 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         })
         .collect::<Vec<_>>();
 
-    serde_json::json!({
+    // Scoring happens in the engine. The registry copy keeps the roster order
+    // and connection state, but never receives points.
+    let mut players = game.players.clone();
+    for player in &mut players {
+        if let Some(scored) = game
+            .engine
+            .players
+            .iter()
+            .find(|scored| scored.client_id == player.client_id)
+        {
+            player.points = scored.points;
+            player.streak = scored.streak;
+        }
+    }
+
+    let mut snapshot = serde_json::json!({
         "gameId": game.game_id,
         "inviteCode": game.invite_code,
         "managerClientId": game.manager_client_id,
@@ -141,7 +171,7 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         "quizz": &game.engine.quiz,
         "quizId": game.quiz_id,
         "lowLatencyConfig": game.low_latency_config,
-        "players": &game.players,
+        "players": players,
         "playerTokens": player_tokens,
         "autoMode": game.auto_mode,
         "currentQuestionIndex": game.engine.current_question_index,
@@ -213,7 +243,24 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         "questionOrderSeed": game.question_order_seed,
         "shuffledQuestionIndices": &game.shuffled_question_indices,
         "snapshotInstanceId": &game.snapshot_instance_id,
-    })
+    });
+    // Set these separately: the json! literal above is at the macro recursion limit.
+    snapshot["randomizeAnswers"] = serde_json::Value::Bool(game.engine.randomize_answers);
+    let identifier_hashes: std::collections::HashMap<_, _> = players
+        .iter()
+        .filter_map(|player| {
+            player
+                .identifier_hash
+                .as_ref()
+                .map(|hash| (&player.id, hash))
+        })
+        .collect();
+    snapshot["playerIdentifierHashes"] = serde_json::json!(identifier_hashes);
+    // Last status the displays received, for late display joins.
+    if let Some((status, data)) = &game.last_display_status {
+        snapshot["lastDisplayStatus"] = serde_json::json!({ "name": status, "data": data });
+    }
+    snapshot
 }
 
 fn flower_battle_offers_to_json(
@@ -553,6 +600,18 @@ fn game_from_snapshot_with_version(
         if let Some(token) = player_tokens.get(&player.id) {
             player.player_token = Some(token.clone());
         }
+        if let Some(identifier) = snap
+            .get("playerIdentifierHashes")
+            .and_then(|hashes| hashes.get(&player.id))
+            .and_then(serde_json::Value::as_str)
+        {
+            player.identifier_hash = Some(identifier.to_owned());
+        }
+        // No socket survives a restart. A slot restored as connected would keep
+        // the game from ever being reaped; player:reconnect sets it again.
+        if player.is_bot != Some(true) {
+            player.connected = false;
+        }
     }
 
     // Create the engine with the restored quiz and players
@@ -628,6 +687,14 @@ fn game_from_snapshot_with_version(
             experience_mode: None,
             team_assignment: Default::default(),
         });
+    if selected_modes.scoring_mode.as_deref() == Some("accuracy") {
+        engine.set_scoring_mode(ScoringMode::Accuracy);
+    }
+    engine.set_randomize_answers(
+        snap.get("randomizeAnswers")
+            .and_then(|value| value.as_bool())
+            .unwrap_or_default(),
+    );
 
     // W1-1 Fix: Restore in-flight answers with backward compatibility
     if let Some(answers_array) = snap.get("currentAnswers").and_then(|v| v.as_array()) {
@@ -638,10 +705,7 @@ fn game_from_snapshot_with_version(
                 answer_obj.get("responseTimeMs").and_then(|v| v.as_i64()),
             ) {
                 // Manually deserialize AnswerInput from JSON object
-                let answer_key = answer_input_obj
-                    .get("answerKey")
-                    .and_then(|v| v.as_i64())
-                    .map(|k| k as i32);
+                let answer_key = answer_input_obj.get("answerKey").and_then(|v| v.as_f64());
                 let answer_keys = answer_input_obj
                     .get("answerKeys")
                     .and_then(|v| v.as_array())
@@ -843,6 +907,7 @@ fn game_from_snapshot_with_version(
         paused: false,
         paused_state: None,
         last_manager_status: None,
+        last_display_status: None,
         terminal_view: snap
             .get("terminalView")
             .and_then(|value| serde_json::from_value(value.clone()).ok()),
@@ -886,10 +951,8 @@ fn game_from_snapshot_with_version(
         flower_battle_winner_team_ids: snap
             .get("flowerBattleWinnerTeamIds")
             .and_then(|v| serde_json::from_value(v.clone()).ok()),
-        finish_broadcast_done: snap
-            .get("finishBroadcastDone")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false),
+        finish_broadcast_done: finale_broadcast_done(snap)
+            .unwrap_or_else(|| snap.get("phase").and_then(|v| v.as_str()) == Some("FINISHED")),
         // WP #939A: garden-background seed (v7); v1–v6 snapshots omit it →
         // safe static default (0), never re-rolled at restore time so a
         // restore stays idempotent/deterministic given the same raw snapshot.
@@ -920,6 +983,13 @@ fn game_from_snapshot_with_version(
         pyramid_item_spawns: pyramid_item_spawns_from_json(snap.get("pyramidItemSpawns")),
     };
 
+    // Results saved before they named the winners: the game still knows them.
+    if let Some(results) = game.final_results_projection.as_mut() {
+        if results.winner_team_ids.is_none() {
+            results.winner_team_ids = game.flower_battle_winner_team_ids.clone();
+        }
+    }
+
     // Restore last manager status if present
     if let Some(status_obj) = snap.get("lastManagerStatus") {
         if let (Some(name_val), Some(data)) = (status_obj.get("name"), status_obj.get("data")) {
@@ -928,8 +998,27 @@ fn game_from_snapshot_with_version(
             }
         }
     }
+    if let Some(status_obj) = snap.get("lastDisplayStatus") {
+        if let (Some(name_val), Some(data)) = (status_obj.get("name"), status_obj.get("data")) {
+            if let Ok(status) = serde_json::from_value(name_val.clone()) {
+                game.last_display_status = Some((status, data.clone()));
+            }
+        }
+    }
 
     Some(game)
+}
+
+/// Whether the finale went out, or `None` for older snapshots without the flag.
+/// A marker without its results projection is an unfinished finale: a late
+/// display would find no result to show.
+fn finale_broadcast_done(snap: &serde_json::Value) -> Option<bool> {
+    let done = snap.get("finishBroadcastDone")?.as_bool()?;
+    Some(
+        done && snap
+            .get("finalResultsProjection")
+            .is_some_and(|projection| FinalResultsProjection::deserialize(projection).is_ok()),
+    )
 }
 
 /// How a snapshot-restored game should resume its per-game lifecycle task
@@ -960,7 +1049,10 @@ pub struct ResumePlan {
 /// PAST it to the next question — or finish, when it was the last one, to avoid
 /// re-revealing and double-counting it.
 ///
-/// Lobby (WAIT) / FINISHED / unknown → `None` (no lifecycle to resume).
+/// FINISHED with the broadcast pending or incomplete → repeat the finale. The
+/// result was saved first, and the crash came before the broadcast was on record.
+///
+/// Lobby (WAIT) / other FINISHED / unknown → `None` (no lifecycle to resume).
 pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan> {
     let game_id = snap.get("gameId")?.as_str()?.to_string();
     let started = snap
@@ -1003,77 +1095,204 @@ pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan>
                 })
             }
         }
+        // Older snapshots without the flag stay as they are.
+        "FINISHED" if finale_broadcast_done(snap) == Some(false) => Some(ResumePlan {
+            game_id,
+            start_index: index,
+            finish_now: true,
+        }),
         _ => None,
     }
 }
 
+/// Held from reading the games until the rename. An older state must not replace
+/// a newer file, and all writers share one temp file.
+static SNAPSHOT_WRITE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+#[cfg(test)]
+type FinaleRenameBarrier = (
+    tokio::sync::oneshot::Sender<()>,
+    std::sync::mpsc::Receiver<()>,
+);
+#[cfg(test)]
+pub(super) static BEFORE_FINALE_RENAME: std::sync::Mutex<Option<FinaleRenameBarrier>> =
+    std::sync::Mutex::new(None);
+
 /// Save all in-flight games to disk. Filters out trivially-empty games (no players, not started).
 /// Atomic write via temp file + rename to prevent corruption on crash mid-write.
 /// Crash-guarded: a write failure logs a warning but never throws.
-pub async fn save_snapshot(
-    games: Vec<std::sync::Arc<std::sync::Mutex<Game>>>,
-) -> Result<(), String> {
-    // Filter: only save games with players or that have started
-    let mut snapshots = Vec::new();
-    for game_ref in games {
-        if let Ok(game) = game_ref.lock() {
-            if game.engine.phase != GamePhase::ShowRoom || !game.players.is_empty() {
-                snapshots.push(game_to_snapshot(&game));
-            }
+pub(crate) async fn save_snapshot(
+    registry: &RwLock<GameRegistry>,
+) -> Result<Vec<Arc<PendingGameResult>>, String> {
+    save_snapshot_impl(registry, false).await
+}
+
+pub(crate) async fn save_finale_snapshot(registry: &RwLock<GameRegistry>) -> Result<(), String> {
+    let pending = save_snapshot_impl(registry, true).await?;
+    if !pending.is_empty() {
+        registry.read().await.finale_snapshot_saved.notify_one();
+    }
+    Ok(())
+}
+
+/// Checkpoint the registry and return the durably saved results still awaiting persistence.
+pub(crate) async fn save_shutdown_snapshot(
+    registry: &RwLock<GameRegistry>,
+    result_task: Option<tokio::task::JoinHandle<()>>,
+) -> Vec<Arc<PendingGameResult>> {
+    if let Some(task) = result_task {
+        // Protect current games and the outbox before a slow database can delay shutdown.
+        if let Err(error) = save_finale_snapshot(registry).await {
+            warn!("Failed to save snapshot before draining results: {}", error);
+        }
+        if let Err(error) = task.await {
+            warn!("Result task stopped unexpectedly: {}", error);
         }
     }
-
-    if snapshots.is_empty() {
-        // No games to save; if a snapshot exists, leave it alone (could be stale but valid).
-        return Ok(());
+    // Record any acknowledgements received while the result task drained.
+    match save_snapshot_impl(registry, true).await {
+        Ok(pending) => {
+            info!("Final snapshot saved");
+            pending
+        }
+        Err(error) => {
+            warn!("Failed to save final snapshot: {}", error);
+            Vec::new()
+        }
     }
+}
 
-    let payload = serde_json::json!({
-        "version": SNAPSHOT_VERSION,
-        "savedAt": std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis())
-            .unwrap_or(0),
-        "games": snapshots,
-    });
+async fn save_snapshot_impl(
+    registry: &RwLock<GameRegistry>,
+    durable: bool,
+) -> Result<Vec<Arc<PendingGameResult>>, String> {
+    let (mut registry, write_guard) = loop {
+        let write_guard = SNAPSHOT_WRITE_LOCK.lock().await;
+        if let Ok(registry) = registry.try_write() {
+            break (registry, write_guard);
+        }
+        drop(write_guard);
+        // Back off while the registry is busy without holding either guard.
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    };
+    let (payload, pending_results) = {
+        let GameRegistry {
+            games_by_id,
+            result_outbox,
+            ..
+        } = &mut *registry;
+        let mut games = Vec::new();
+        for game_ref in games_by_id.values() {
+            let game = GameRegistry::lock_game_recover(game_ref);
+            GameRegistry::queue_finished_result(result_outbox, &game);
+            if game.engine.phase != GamePhase::ShowRoom || !game.players.is_empty() {
+                games.push(game_to_snapshot(&game));
+            }
+        }
+        let pending_results: Vec<_> = result_outbox.values().filter_map(Clone::clone).collect();
+        let payload = serde_json::json!({
+            "version": SNAPSHOT_VERSION,
+            "savedAt": std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0),
+            "games": games,
+            "pendingResults": pending_results.iter().map(Arc::as_ref).collect::<Vec<_>>(),
+        });
+        (payload, pending_results)
+    };
+    drop(registry);
 
-    let dir = snapshot_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create snapshot directory: {}", e))?;
-
+    // Periodic checkpoints must preserve the durability of an unconfirmed result.
+    let durable = durable || !pending_results.is_empty();
     let file = snapshot_file();
-    let tmp = file.with_extension("json.tmp");
-
-    tokio::fs::write(
-        &tmp,
-        serde_json::to_string(&payload).map_err(|e| e.to_string())?,
-    )
+    // A finale may time out while the disk is busy. The writer keeps its guard
+    // until the blocking operation ends, even when the caller has stopped waiting.
+    tokio::task::spawn_blocking(move || {
+        let _write_guard = write_guard;
+        let dir = file.parent().expect("snapshot file has a directory");
+        fs::create_dir_all(dir).map_err(|e| format!("Failed to create snapshot directory: {e}"))?;
+        let tmp = file.with_extension("json.tmp");
+        let payload = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
+        let mut temp_file = fs::File::create(&tmp)
+            .map_err(|e| format!("Failed to create snapshot temp file: {e}"))?;
+        temp_file
+            .write_all(&payload)
+            .map_err(|e| format!("Failed to write snapshot temp file: {e}"))?;
+        if durable {
+            temp_file
+                .sync_all()
+                .map_err(|e| format!("Failed to sync finale snapshot file: {e}"))?;
+            #[cfg(test)]
+            {
+                let barrier = BEFORE_FINALE_RENAME.lock().unwrap().take();
+                if let Some((ready, release)) = barrier {
+                    ready.send(()).ok();
+                    release.recv().ok();
+                }
+            }
+        }
+        drop(temp_file);
+        fs::rename(&tmp, &file).map_err(|e| format!("Failed to rename snapshot temp file: {e}"))?;
+        if durable {
+            fs::File::open(dir)
+                .and_then(|directory| directory.sync_all())
+                .map_err(|e| format!("Failed to sync finale snapshot directory: {e}"))?;
+            // The snapshot directory can be new on the first write.
+            if let Some(parent) = dir.parent().filter(|path| !path.as_os_str().is_empty()) {
+                fs::File::open(parent)
+                    .and_then(|directory| directory.sync_all())
+                    .map_err(|e| format!("Failed to sync finale snapshot parent directory: {e}"))?;
+            }
+        }
+        Ok(pending_results)
+    })
     .await
-    .map_err(|e| format!("Failed to write snapshot temp file: {}", e))?;
+    .map_err(|e| format!("Snapshot writer failed: {e}"))?
+}
 
-    tokio::fs::rename(&tmp, &file)
-        .await
-        .map_err(|e| format!("Failed to rename snapshot temp file: {}", e))?;
+/// Retry each write from the saved snapshot once per pass. This keeps the
+/// result ID durable before any insert, including IDs assigned on v14 restore.
+pub(crate) async fn persist_pending_results(
+    registry: &RwLock<GameRegistry>,
+    pool: &Option<sqlx::PgPool>,
+    pending: Vec<Arc<PendingGameResult>>,
+) {
+    for result in pending {
+        match tokio::time::timeout(Duration::from_secs(5), result.persist(pool)).await {
+            Ok(Ok(())) => registry.write().await.acknowledge_result(&result.game_id),
+            Ok(Err(error)) => warn!(
+                "Result persistence failed for gameId={}: {}",
+                result.game_id, error
+            ),
+            Err(_) => warn!("Result persistence timed out for gameId={}", result.game_id),
+        }
+    }
+}
 
-    Ok(())
+#[derive(Default)]
+pub(super) struct RestoredSnapshot {
+    pub(super) games: Vec<(Game, Option<ResumePlan>)>,
+    pub(super) pending_results: Vec<PendingGameResult>,
 }
 
 /// Load games from the snapshot file on boot. Returns each loaded game (detached,
 /// no socket bindings) paired with its lifecycle `ResumePlan` (`None` unless the
 /// game was restored mid-flight and needs its lifecycle task re-spawned).
-/// Missing file => returns empty Vec (no-op).
-/// Corrupt/wrong-version file => logs a warning and returns empty Vec (never throws).
-pub async fn load_snapshot() -> Vec<(Game, Option<ResumePlan>)> {
+/// Pending writes restore separately, even when their games have been removed.
+/// Missing, corrupt or unsupported snapshots restore no games or pending writes.
+pub(super) async fn load_snapshot() -> RestoredSnapshot {
     let file = snapshot_file();
 
     if !file.exists() {
-        return Vec::new();
+        return RestoredSnapshot::default();
     }
 
     let raw = match tokio::fs::read_to_string(&file).await {
         Ok(content) => content,
         Err(e) => {
             warn!("Failed to read snapshot file: {}", e);
-            return Vec::new();
+            return RestoredSnapshot::default();
         }
     };
 
@@ -1081,7 +1300,7 @@ pub async fn load_snapshot() -> Vec<(Game, Option<ResumePlan>)> {
         Ok(v) => v,
         Err(e) => {
             warn!("Corrupt snapshot file (JSON parse failed), ignoring: {}", e);
-            return Vec::new();
+            return RestoredSnapshot::default();
         }
     };
 
@@ -1093,14 +1312,14 @@ pub async fn load_snapshot() -> Vec<(Game, Option<ResumePlan>)> {
             "Unrecognized snapshot version {} (expected 1..={}), ignoring",
             version, SNAPSHOT_VERSION
         );
-        return Vec::new();
+        return RestoredSnapshot::default();
     }
 
     let games_array = match parsed.get("games") {
         Some(serde_json::Value::Array(arr)) => arr,
         _ => {
             warn!("Snapshot has no 'games' array, ignoring");
-            return Vec::new();
+            return RestoredSnapshot::default();
         }
     };
 
@@ -1127,7 +1346,23 @@ pub async fn load_snapshot() -> Vec<(Game, Option<ResumePlan>)> {
         info!("Restored {} game(s) from snapshot", restored.len());
     }
 
-    restored
+    let pending_results = parsed
+        .get("pendingResults")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|result| match PendingGameResult::deserialize(result) {
+            Ok(result) => Some(result),
+            Err(error) => {
+                warn!("Invalid pending game result in snapshot: {}", error);
+                None
+            }
+        })
+        .collect();
+    RestoredSnapshot {
+        games: restored,
+        pending_results,
+    }
 }
 
 #[cfg(test)]
@@ -1155,6 +1390,7 @@ mod tests {
                 {
                     "id": "p1",
                     "clientId": "c1",
+                    "identifierHash": "1001",
                     "connected": true,
                     "username": "Alice",
                     "points": 100,
@@ -1200,6 +1436,21 @@ mod tests {
             Some("token-bob-secret".to_string()),
             "p2 token mismatch"
         );
+        assert_eq!(p1.identifier_hash.as_deref(), Some("1001"));
+
+        let saved = game_to_snapshot(&restored);
+        assert!(saved["players"][0].get("identifierHash").is_none());
+        assert_eq!(saved["playerIdentifierHashes"]["p1"], "1001");
+        let roundtrip = game_from_snapshot(&saved).unwrap();
+        assert_eq!(
+            roundtrip.players[0].identifier_hash.as_deref(),
+            Some("1001")
+        );
+        assert_eq!(
+            roundtrip.engine.players[0].identifier_hash.as_deref(),
+            Some("1001")
+        );
+        assert!(roundtrip.players[1].identifier_hash.is_none());
     }
 
     /// Test that Player wire serialization does NOT include playerToken (security regression guard).
@@ -1403,6 +1654,23 @@ mod tests {
             None
         );
 
+        // Finished, but saved before the broadcast → only the finale is repeated.
+        let mut finished = snap("FINISHED", 2, 3, true);
+        finished["finishBroadcastDone"] = serde_json::json!(true);
+        finished["finalResultsProjection"] = serde_json::json!({"displayResults": []});
+        assert_eq!(resume_plan_from_snapshot(&finished), None);
+        let repeat_finale = Some(ResumePlan {
+            game_id: "game-1".into(),
+            start_index: 2,
+            finish_now: true,
+        });
+        finished["finishBroadcastDone"] = serde_json::json!(false);
+        assert_eq!(resume_plan_from_snapshot(&finished), repeat_finale);
+        // Marked as done, but without the result.
+        finished["finishBroadcastDone"] = serde_json::json!(true);
+        finished["finalResultsProjection"] = serde_json::Value::Null;
+        assert_eq!(resume_plan_from_snapshot(&finished), repeat_finale);
+
         // Pre-reveal → replay the current question (start_index == index).
         for phase in ["SHOW_START", "SHOW_QUESTION", "SELECT_ANSWER"] {
             assert_eq!(
@@ -1500,7 +1768,7 @@ mod tests {
                 },
                 {
                     "clientId": "c2",
-                    "answerInput": {"answerKey": 0},
+                    "answerInput": {"answerKey": 0.5},
                     "responseTimeMs": 800
                 }
             ],
@@ -1526,6 +1794,19 @@ mod tests {
             restored.engine.current_answers.contains_key("c2"),
             "Answer from c2 missing"
         );
+
+        // Whole keys stay JSON integers, decimal slider values survive the roundtrip.
+        let key_of = |client_id: &str| {
+            game_to_snapshot(&restored)["currentAnswers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["clientId"] == client_id)
+                .unwrap()["answerInput"]["answerKey"]
+                .clone()
+        };
+        assert_eq!(key_of("c1"), serde_json::json!(1));
+        assert_eq!(key_of("c2"), serde_json::json!(0.5));
 
         // Verify answer order was restored
         assert_eq!(
@@ -1623,10 +1904,10 @@ mod tests {
         );
     }
 
-    /// WP-ITEMS-SRV: v11 persists authoritative item inventory/effects.
+    /// v16 adds answer randomization and stores player identifiers outside the wire roster.
     #[test]
-    fn test_snapshot_version_is_11() {
-        assert_eq!(SNAPSHOT_VERSION, 13, "SNAPSHOT_VERSION must be 13");
+    fn test_snapshot_version() {
+        assert_eq!(SNAPSHOT_VERSION, 16);
     }
 
     fn restore_single_game_from_envelope(envelope: &serde_json::Value) -> Game {
@@ -1643,6 +1924,35 @@ mod tests {
             .expect("snapshot envelope game");
 
         game_from_snapshot_with_version(game, version).expect("restore game from envelope")
+    }
+
+    /// After a restart no socket is alive, and a late display must still get the
+    /// status the room saw last rather than the manager's.
+    #[test]
+    fn restore_disconnects_players_and_keeps_last_display_status() {
+        use razzoozle_protocol::status::Status;
+        let mut game = Game::new(
+            "game-restore".into(),
+            "RESTOR".into(),
+            "mgr".into(),
+            "quiz".into(),
+            crate::state::QuizFixture::load().expect("fixture quiz loads"),
+        );
+        game.add_player("socket-1".into(), "client-1".into(), "Alice".into(), None)
+            .unwrap();
+        let question = serde_json::json!({ "question": "Q" });
+        game.last_display_status = Some((Status::ShowQuestion, question.clone()));
+        game.last_manager_status = Some((Status::ShowLeaderboard, serde_json::json!({})));
+
+        let restored = game_from_snapshot(&game_to_snapshot(&game)).expect("restores");
+
+        assert_eq!(restored.players.len(), 1);
+        assert!(!restored.has_connected_humans());
+        assert!(!restored.engine.players[0].connected);
+        assert_eq!(
+            restored.display_join_status(),
+            ("SHOW_QUESTION".to_string(), question)
+        );
     }
 
     #[test]
@@ -2098,6 +2408,7 @@ mod tests {
                     rank: 1,
                 }],
                 team_standings: None,
+                winner_team_ids: Some(vec!["blue".into()]),
             });
             game.experience_revision
                 .store(37, std::sync::atomic::Ordering::Relaxed);

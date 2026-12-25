@@ -53,6 +53,7 @@ import { useReducedMotion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
 import type { PyramidTeamState } from "@razzoozle/common/types/game/experience"
+import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 
 import {
   ExperienceHud,
@@ -143,6 +144,28 @@ export function deriveHotStreakTeamIds(
   return hot
 }
 
+/**
+ * Rubik has no OpenType `zero` feature, so `slashed-zero` has no effect on it.
+ * Each zero carries Rubik's fraction slash (as tall as the digits) instead.
+ */
+const Numerals = ({ children }: { children: string }) =>
+  children.split(/(0)/).map((part, index) =>
+    part === "0" ? (
+      <span
+        key={index}
+        data-slashed-zero
+        className="relative inline-block"
+      >
+        0
+        <span aria-hidden="true" className="absolute top-0 left-1/2 -translate-x-1/2">
+          ⁄
+        </span>
+      </span>
+    ) : (
+      part
+    ),
+  )
+
 interface PyramidTeamRankRowProps {
   teams: ReadonlyArray<PyramidTeamState>
   stepCount: number
@@ -207,6 +230,7 @@ const PyramidTeamRankRow = ({
           ? safeRatioPercent(team.lastRatio as number)
           : null
         const isHotStreak = hotStreakTeamIds.has(team.teamId)
+        const dotClass = teamDot(team.teamId)
         const cardAria = t("pyramidPresenter.teamCard.ariaLabel", {
           defaultValue:
             "Team {{name}} — Stufe {{step}} von {{maxStep}}, Rang {{rank}}",
@@ -248,7 +272,7 @@ const PyramidTeamRankRow = ({
             data-hot-streak={isHotStreak ? "true" : "false"}
             data-final-stretch={isFinalStretch ? "true" : "false"}
             aria-label={cardAria}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-1 font-display text-lg font-semibold text-[var(--game-fg)] tabular-nums"
           >
             <span className="sr-only">{progressAria}</span>
             {ratioAria ? <span className="sr-only">{ratioAria}</span> : null}
@@ -258,9 +282,16 @@ const PyramidTeamRankRow = ({
             {finalStretchAria ? (
               <span className="sr-only">{finalStretchAria}</span>
             ) : null}
-            <span aria-hidden="true" className="font-bold tabular-nums">
-              {`#${team.rank}`}
+            <span aria-hidden="true" className="font-bold">
+              <Numerals>{`#${team.rank}`}</Numerals>
             </span>
+            {dotClass ? (
+              <span
+                aria-hidden="true"
+                data-testid={`pyramid-team-dot-${team.teamId}`}
+                className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`}
+              />
+            ) : null}
             <span aria-hidden="true">{team.name}</span>
             {isHotStreak ? (
               <span
@@ -278,21 +309,21 @@ const PyramidTeamRankRow = ({
               >
                 <Sparkles
                   size={16}
-                  className="text-surface-accent"
+                  className="text-field-ink"
                   strokeWidth={2.5}
                 />
               </span>
             ) : null}
-            <span aria-hidden="true" className="opacity-70 tabular-nums">
-              {`${safeStep}/${safeStepCount}`}
+            <span aria-hidden="true" className="opacity-70">
+              <Numerals>{`${safeStep}/${safeStepCount}`}</Numerals>
             </span>
             {ratioPercent !== null ? (
               <span
                 aria-hidden="true"
                 data-testid={`pyramid-team-ratio-${team.teamId}`}
-                className="opacity-70 tabular-nums"
+                className="opacity-70"
               >
-                {`${ratioPercent}%`}
+                <Numerals>{`${ratioPercent}%`}</Numerals>
               </span>
             ) : null}
           </li>

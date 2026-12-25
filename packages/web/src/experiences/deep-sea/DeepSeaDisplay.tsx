@@ -13,8 +13,11 @@
  * canvas, rendering live fish rankings, status messages, countdown timer, and
  * answer counters (dshud-1). Rank pills are hidden (Pixi HUD shows them instead).
  */
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { useTranslation } from "react-i18next"
 
+import { EVENTS } from "@razzoozle/common/constants"
+import { computeClockOffset } from "@razzoozle/common/utils/clock-sync"
 import type {
   DeepSeaBackground,
   DeepSeaPlayerState,
@@ -24,9 +27,14 @@ import type {
 import {
   ExperienceCanvasHost,
   type ExperienceAttachFn,
+  type ExperienceFinaleCallbacks,
   type ExperienceRenderQuality,
 } from "../_core/pixi-host"
 import { useSceneAmbient } from "@razzoozle/web/features/game/hooks/useSceneAmbient"
+import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
+import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
+import type { CountdownDisplayProps } from "../shared/hud/CountdownDisplay"
 import {
   attachTrenchPixiApplication,
   DEEP_SEA_CANVAS_BACKGROUND,
@@ -37,7 +45,7 @@ import {
 import type { TrenchSceneSnapshot } from "./rendering/TrenchScene"
 import { DeepSeaPresenterHud } from "./DeepSeaPresenterHud"
 
-export interface DeepSeaDisplayProps {
+export interface DeepSeaDisplayProps extends ExperienceFinaleCallbacks {
   data: ExperienceTransition
   /** Render quality tier — omitted defaults to "high" (see ExperienceCanvasHost). */
   quality?: ExperienceRenderQuality
@@ -93,67 +101,170 @@ const attachTrench: ExperienceAttachFn<
   )
 }
 
-export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
-  const players: DeepSeaPlayerState[] = data.payload?.data?.players ?? []
-  const isFinalStretch: boolean = data.payload?.data?.isFinalStretch ?? false
-  const background: DeepSeaBackground =
-    data.payload?.data?.background ?? DEFAULT_DEEP_SEA_BACKGROUND
+export function DeepSeaDisplay({
+  data,
+  quality,
+  onSceneReady,
+  onFinaleShown,
+}: DeepSeaDisplayProps) {
+  const { t } = useTranslation(["experience_hud", "game"])
+  const race = data.payload?.mode === "deepSea" ? data.payload.data : undefined
+  const players: DeepSeaPlayerState[] = race?.players ?? []
+  const background = race?.background ?? DEFAULT_DEEP_SEA_BACKGROUND
 
   // Background ambient loop — under the cue sounds, respects global mute.
   useSceneAmbient("/sounds/ambient/deepsea-ambient.mp3")
 
-  // WP-TIMER-1: Ticking countdown from server-local phaseStartedAtServerMs + phaseDurationMs.
-  // Recalculated every 100ms so the display shows real remaining time, not static duration.
-  // Respects prefers-reduced-motion by using the static fallback.
   const prefersReducedMotion =
     typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
 
-  const [tickingSeconds, setTickingSeconds] = useState<number | undefined>(undefined)
+  const syncedClockOffset = useLowLatencyStore((state) =>
+    state.synced ? state.offsetMs : null,
+  )
+  const [healthClockOffset, setHealthClockOffset] = useState<number | null>(null)
+  const clockOffsetMs = syncedClockOffset ?? healthClockOffset
+  const [tickingCountdown, setTickingCountdown] =
+    useState<CountdownDisplayProps>()
+
+  const { phaseDurationMs, phaseStartedAtServerMs } = data
+  useEffect(() => {
+    if (
+      clockOffsetMs !== null ||
+      phaseStartedAtServerMs == null ||
+      !Number.isFinite(phaseStartedAtServerMs) ||
+      phaseDurationMs == null ||
+      !Number.isFinite(phaseDurationMs) ||
+      phaseDurationMs <= 0
+    ) {
+      return
+    }
+
+    // Paired displays cannot use player/manager clock pings. Rust health returns
+    // a server timestamp without authentication or a database query.
+    const controller = new AbortController()
+    const clientSendMonoMs = monoNow()
+    const timeoutMs = 2000
+    const timeout = setTimeout(() => controller.abort(), timeoutMs)
+    void fetch("/api/v1/health", {
+      cache: "no-store",
+      credentials: "omit",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const clientRecvMonoMs = monoNow()
+        if (!response.ok || clientRecvMonoMs - clientSendMonoMs > timeoutMs) return
+        const { ts }: { ts?: unknown } = await response.json()
+        if (controller.signal.aborted || typeof ts !== "string") return
+
+        const sample = computeClockOffset([
+          { clientSendMonoMs, clientRecvMonoMs, serverNowMs: Date.parse(ts) },
+        ])
+        if (sample) setHealthClockOffset(sample.offsetMs)
+      })
+      .catch(() => {
+        // Local timing stays available if the health route cannot be reached.
+      })
+      .finally(() => clearTimeout(timeout))
+
+    return () => {
+      clearTimeout(timeout)
+      controller.abort()
+    }
+  }, [clockOffsetMs, phaseDurationMs, phaseStartedAtServerMs])
 
   useEffect(() => {
     // Only tick if we have a valid duration and phase start time
     if (
-      data.phaseDurationMs == null ||
-      !Number.isFinite(data.phaseDurationMs) ||
-      data.phaseDurationMs < 0 ||
-      data.phaseStartedAtServerMs == null ||
-      !Number.isFinite(data.phaseStartedAtServerMs) ||
-      prefersReducedMotion
+      phaseDurationMs == null ||
+      !Number.isFinite(phaseDurationMs) ||
+      phaseDurationMs < 0 ||
+      phaseStartedAtServerMs == null ||
+      !Number.isFinite(phaseStartedAtServerMs)
     ) {
-      setTickingSeconds(undefined)
+      setTickingCountdown(undefined)
       return
     }
 
-    // Calculate and update remaining seconds
     const updateCountdown = () => {
-      const now = Date.now()
-      const endTime = data.phaseStartedAtServerMs + data.phaseDurationMs
-      const remainingMs = Math.max(0, endTime - now)
-      const remainingSeconds = Math.round(remainingMs / 1000)
-      setTickingSeconds(remainingSeconds)
+      const now = clockOffsetMs === null ? Date.now() : monoNow() + clockOffsetMs
+      const endTime = phaseStartedAtServerMs + phaseDurationMs
+      const remainingMs = Math.min(phaseDurationMs, Math.max(0, endTime - now))
+      const seconds = Math.ceil(remainingMs / 1000)
+      const variant = remainingMs <= phaseDurationMs / 4 ? "critical" : "default"
+      setTickingCountdown((previous) =>
+        previous?.seconds === seconds && previous.variant === variant
+          ? previous
+          : { seconds, variant },
+      )
     }
 
-    // Update immediately
     updateCountdown()
-
-    // Update every 100ms for smooth ticking
-    const interval = setInterval(updateCountdown, 100)
+    const interval = setInterval(updateCountdown, prefersReducedMotion ? 1000 : 100)
 
     return () => clearInterval(interval)
-  }, [data.phaseDurationMs, data.phaseStartedAtServerMs, prefersReducedMotion])
+  }, [
+    phaseDurationMs,
+    phaseStartedAtServerMs,
+    prefersReducedMotion,
+    clockOffsetMs,
+  ])
 
   const countdown =
-    tickingSeconds != null
-      ? { seconds: tickingSeconds }
-      : data.phaseDurationMs != null && Number.isFinite(data.phaseDurationMs) && data.phaseDurationMs > 0
-        ? { seconds: Math.max(0, Math.round(data.phaseDurationMs / 1000)) }
-        : undefined
+    tickingCountdown ??
+    (phaseDurationMs != null && Number.isFinite(phaseDurationMs) && phaseDurationMs > 0
+      ? { seconds: Math.ceil(phaseDurationMs / 1000) }
+      : undefined)
 
+  const isQuestion = data.phase === "question"
+  const isBeforeReveal = isQuestion || data.phase === "intro"
+  const phaseIndicator =
+    data.answered != null &&
+    data.total != null &&
+    Number.isFinite(data.answered) &&
+    Number.isFinite(data.total) &&
+    data.total > 0
+      ? {
+          current: Math.min(
+            data.total,
+            Math.max(1, data.answered + (isBeforeReveal ? 1 : 0)),
+          ),
+          total: data.total,
+        }
+      : undefined
+
+  // The race snapshot seeds joins/reconnects. Answer events update the active question.
+  const [liveAnswers, setLiveAnswers] = useState<{
+    startedAt?: number
+    question?: number
+    count: number
+  }>()
+  const question = phaseIndicator?.current
+  const onPlayerAnswer = useCallback(
+    (count: number) => {
+      if (isQuestion && Number.isFinite(count)) {
+        setLiveAnswers({ startedAt: phaseStartedAtServerMs, question, count })
+      }
+    },
+    [isQuestion, phaseStartedAtServerMs, question],
+  )
+  useEvent(EVENTS.GAME.PLAYER_ANSWER, onPlayerAnswer)
+
+  const liveCount =
+    liveAnswers &&
+    liveAnswers.startedAt === phaseStartedAtServerMs &&
+    liveAnswers.question === question
+      ? liveAnswers.count
+      : undefined
   const answerCounter =
-    data.answered != null && data.total != null &&
-    Number.isFinite(data.answered) && Number.isFinite(data.total)
-      ? { answered: Math.max(0, data.answered), total: Math.max(0, data.total) }
+    isQuestion && race
+      ? {
+          answered: Math.min(
+            players.length,
+            liveCount ?? players.filter((player) => player.answered).length,
+          ),
+          total: players.length,
+        }
       : undefined
 
   const snapshot = useMemo<TrenchSceneSnapshot>(
@@ -166,20 +277,28 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
       data-testid="deep-sea-static-fallback"
       className="relative h-full w-full overflow-hidden"
       role="region"
-      aria-label="Deep-Sea trench scene (static)"
+      aria-label={t("display.deepSeaTrenchScene")}
     >
       <ol
-        className="absolute inset-x-8 bottom-[var(--experience-safe-bottom)] z-20"
+        className="absolute inset-x-8 z-20 space-y-1 overflow-y-auto text-[var(--game-fg)]"
         data-testid="deep-sea-standings"
+        tabIndex={players.length > 0 ? 0 : undefined}
+        style={{
+          bottom: "var(--experience-safe-bottom, 7.5rem)",
+          maxHeight:
+            "calc(100% - var(--experience-safe-top, 4.75rem) - var(--experience-safe-bottom, 7.5rem))",
+        }}
       >
         {players.map((p) => (
-          <li key={p.playerId} data-progress={p.progress} data-rank={p.rank}>
-            <span
-              className="inline-block"
-              style={{ marginInlineStart: `${Math.round(p.progress * 100)}%` }}
-            >
-              {p.name}
-            </span>
+          <li
+            key={p.playerId}
+            data-progress={p.progress}
+            data-rank={p.rank}
+            className="flex items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2"
+          >
+            <span className="shrink-0 tabular-nums">{`${p.rank}.`}</span>
+            <span className="min-w-0 flex-1 wrap-anywhere font-semibold">{p.name}</span>
+            <span className="shrink-0 tabular-nums">{`${p.score} ${t("game:podium.points")}`}</span>
           </li>
         ))}
       </ol>
@@ -190,12 +309,7 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
     <div
       className="relative h-full w-full overflow-hidden"
       data-testid="deep-sea-display"
-      style={{
-        background: "var(--deep-sea-water-mid)",
-        ["--experience-safe-top" as string]: "var(--experience-safe-top, 4rem)",
-        ["--experience-safe-bottom" as string]:
-          "var(--experience-safe-bottom, 4rem)",
-      }}
+      style={{ background: "var(--deep-sea-water-mid)" }}
     >
       <ExperienceCanvasHost<
         TrenchSceneSnapshot,
@@ -205,13 +319,15 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
       >
         testId="deep-sea-canvas-slot"
         canvasTestId="deep-sea-pixi-canvas"
-        ariaLabel="Deep-Sea trench scene"
+        ariaLabel={t("display.deepSeaTrenchScene")}
         className="absolute inset-0"
         quality={quality}
         seed={background.seed}
         recipeVersion={background.recipeVersion}
         defaultRecipeVersion={1}
         phase={data.phase}
+        onSceneReady={onSceneReady}
+        onFinaleShown={onFinaleShown}
         fallback={fallback}
         backgroundToken={DEEP_SEA_CANVAS_BACKGROUND}
         attach={attachTrench}
@@ -222,7 +338,7 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
       />
 
       {/* Presenter HUD overlay — rank pills hidden (Pixi HUD shows them).
-          Timer and answer counter (bottom-HUD) remain visible.
+          Question progress, timer and answer counter remain visible.
 
           NOTE: statusBanner is intentionally omitted from DeepSeaPresenterHud props.
           No envelope-backed signal (phase/lead-change/streak) has a verified UX source.
@@ -234,6 +350,7 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
           for precedent. */}
       <DeepSeaPresenterHud
         players={players}
+        phaseIndicator={phaseIndicator}
         countdown={countdown}
         answerCounter={answerCounter}
         hideRankPills={true}

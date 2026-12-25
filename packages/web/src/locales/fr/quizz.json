@@ -7,7 +7,7 @@
   "markAnswerCorrectLabel": "Marquer la réponse {{label}} comme correcte",
   "noQuestionYet": "Aucune question pour l'instant",
   "question": {
-    "addMediaHint": "Ajoutez une image, une vidéo ou un audio à votre question",
+    "addMediaHint": "Ajoute une image, une vidéo ou un audio à ta question",
     "config": {
       "answerTime": "Temps de réponse",
       "answerTimeHint": "Temps dont disposent les joueurs pour répondre ({{min}}–{{max}} s).",
@@ -15,10 +15,13 @@
       "questionDisplayHint": "Délai avant l'apparition des réponses ({{min}}–{{max}} s).",
       "timings": "Durées",
       "rangeMin": "Au moins {{min}} secondes.",
-      "rangeMax": "Au plus {{max}} secondes."
+      "rangeMax": "Au plus {{max}} secondes.",
+      "wholeSeconds": "Saisis un nombre entier de secondes.",
+      "questionType": "Type de question",
+      "options": "Options"
     },
     "deleteQuestion": "Supprimer la question",
-    "deleteQuestionConfirm": "Êtes-vous sûr de vouloir supprimer cette question ?",
+    "deleteQuestionConfirm": "Veux-tu vraiment supprimer cette question ?",
     "inputLabel": "Question",
     "media": {
       "audio": "Audio",
@@ -38,10 +41,14 @@
       "rawLabel": "Ta saisie",
       "editPromptPlaceholder": "Décris la modification de l'image",
       "editButton": "Modifier l'image par texte",
-      "editing": "Modification en cours"
+      "editing": "Modification en cours",
+      "chooseTypeHint": "Choisis image, vidéo ou audio pour joindre le média.",
+      "targetGone": "La question liée à cette image n'existe plus. L'image n'a pas été appliquée.",
+      "targetChanged": "La nouvelle image n'a pas été insérée, car tu en as choisi une autre entre-temps."
     },
-    "mediaUrlPlaceholder": "Entrez l'URL...",
-    "placeholder": "Commencez à écrire votre question..."
+    "mediaUrlPlaceholder": "Saisis l'URL...",
+    "placeholder": "Commence à écrire ta question...",
+    "duplicateQuestion": "Dupliquer la question"
   },
   "quizzSaved": "Quizz enregistré avec succès",
   "quizzUpdated": "Quizz mis à jour avec succès",
@@ -114,7 +121,31 @@
       "normalized": "Normalisé (recommandé)",
       "fuzzy": "Tolérant (fautes ok)"
     },
-    "minAnswersRequired": "Au moins une réponse requise"
+    "minAnswersRequired": "Au moins une réponse requise",
+    "acceptedAnswerItemLabel": "Réponse acceptée {{index}}",
+    "emptyAcceptedAnswer": "La réponse ne peut pas être vide"
+  },
+  "wordCloud": {
+    "termsCountSuffix": " termes",
+    "addTermPlaceholder": "Ajouter un terme de départ...",
+    "termInputLabel": "Terme de départ {{label}}",
+    "addTermCountLabel": "Ajouter un terme de départ",
+    "removeTermCountLabel": "Supprimer un terme de départ"
+  },
+  "brainstorm": {
+    "ideasCountSuffix": " idées",
+    "addIdeaPlaceholder": "Ajouter une idée...",
+    "ideaInputLabel": "Idée {{label}}",
+    "addIdeaCountLabel": "Ajouter une idée",
+    "removeIdeaCountLabel": "Supprimer une idée"
+  },
+  "microLesson": {
+    "linesCount_one": "{{count}} ligne",
+    "linesCount_other": "{{count}} lignes",
+    "addLinePlaceholder": "Ajouter un texte de leçon...",
+    "lineInputLabel": "Texte de leçon {{label}}",
+    "addLineCountLabel": "Ajouter une ligne",
+    "removeLineCountLabel": "Supprimer une ligne"
   },
   "addAnswerCountLabel": "Ajouter une réponse",
   "removeAnswerCountLabel": "Supprimer une réponse",
@@ -128,7 +159,7 @@
   },
   "sentenceBuilder": {
     "sentenceLabel": "Phrase correcte",
-    "sentencePlaceholder": "Saisissez la phrase correcte...",
+    "sentencePlaceholder": "Saisis la phrase correcte...",
     "autoGenerate": "Générer automatiquement",
     "chunksLabel": "Jetons",
     "addChunk": "Ajouter un jeton",
@@ -148,7 +179,11 @@
     "translationPlaceholder": "Traduction",
     "removeRow": "Supprimer la ligne",
     "addRow": "Ajouter une ligne",
-    "createQuestions": "Créer des Questions"
+    "createQuestions": "Créer des Questions",
+    "incompleteRow": "Ajoute le mot ou la traduction qui manque à la ligne {{row}}.",
+    "replaceConfirmTitle": "Ignorer le texte de la question ?",
+    "replaceConfirmDescription": "La création de questions individuelles remplacera cette diapositive et le texte que tu as saisi pour la question sera perdu.",
+    "replaceConfirmButton": "Créer quand même"
   },
   "wortarten": {
     "sentence": "Phrase",
@@ -167,23 +202,52 @@
       "Konjunktion": "Conjonction"
     },
     "selectLabel": "Sélectionner la partie du discours",
-    "tapHint": "Appuyez sur chaque mot pour sélectionner sa partie du discours",
+    "tapHint": "Appuie sur chaque mot pour sélectionner sa partie du discours",
     "disableTokenLabel": "Désactiver le mot",
     "enableTokenLabel": "Activer le mot",
-    "allTokensDisabledError": "Au moins un mot doit être actif"
+    "allTokensDisabledError": "Au moins un mot doit être actif",
+    "tokensOutdated": "La liste de mots ne correspond plus à la phrase.",
+    "rebuildTokens": "Recréer la liste de mots"
   },
   "editor": {
-    "testPlay": "Test"
+    "testPlay": "Test",
+    "offline": "Connexion interrompue. Tes modifications sont conservées.",
+    "saveInterrupted": "L’enregistrement a été interrompu. Vérifie la version enregistrée après la reconnexion.",
+    "saveTimeout": "Le serveur n’a pas encore confirmé l’enregistrement. Recharge l’éditeur pour pouvoir enregistrer à nouveau. Tes modifications seront conservées dans un brouillon local.",
+    "saveTimeoutCreate": "Avant d’enregistrer à nouveau, vérifie dans la liste des quiz si le quiz a déjà été créé.",
+    "saveRetryPending": "Le serveur n’a pas encore confirmé l’enregistrement. Tu peux réessayer ici.",
+    "retrySave": "Réessayer l’enregistrement",
+    "saveUnauthorized": "Impossible d’enregistrer. Reconnecte-toi.",
+    "draftPersistFailed": "Le brouillon n’a pas pu être enregistré localement. L’éditeur reste ouvert.",
+    "loadError": "Impossible de charger le quiz.",
+    "saveFailed": "Impossible d’enregistrer le quiz.",
+    "invalidField": "Vérifie la valeur de ce champ.",
+    "draftFound": "Brouillon local du {{date}}",
+    "restoreDraft": "Restaurer",
+    "conflictTitle": "Ce quiz a été modifié ailleurs",
+    "conflictDescription": "Recharge la dernière version ou remplace-la par tes modifications.",
+    "reload": "Recharger",
+    "overwrite": "Remplacer quand même",
+    "testDirty": "L’essai ouvre la version enregistrée. Enregistre d’abord pour tester tes modifications.",
+    "templateDirty": "Le modèle utilise la version enregistrée. Enregistre d’abord pour inclure tes modifications.",
+    "useSaved": "Utiliser la version enregistrée",
+    "saveReconciling": "Connexion interrompue. L’état enregistré sera vérifié après la reconnexion.",
+    "sessionExpired": "Ta session a expiré. Ton brouillon reste enregistré sur cet appareil. Reconnecte-toi.",
+    "deletedTitle": "Ce quiz a été supprimé",
+    "deletedDescription": "Tu peux enregistrer ta version comme nouveau quiz.",
+    "saveAsNew": "Enregistrer comme nouveau quiz",
+    "openDraftAsNew": "Ouvrir le brouillon comme nouveau quiz",
+    "startBlank": "Commencer à vide"
   },
   "sequencing": {
-    "itemsLabel": "Éléments à trier",
-    "newItemPlaceholder": "Saisissez un nouvel élément...",
+    "itemsLabel": "Éléments dans le bon ordre",
+    "newItemPlaceholder": "Saisis un nouvel élément...",
     "itemPlaceholder": "Texte de l'élément",
     "addItem": "Ajouter un élément",
     "moveUp": "Déplacer vers le haut",
     "moveDown": "Déplacer vers le bas",
     "removeItem": "Supprimer l'élément",
-    "preview": "Les joueurs vont trier ces éléments",
+    "preview": "Les joueurs voient ces éléments mélangés",
     "minItemsRequired": "Au moins 2 éléments sont requis"
   },
   "fillBlank": {
@@ -208,7 +272,23 @@
     "prompt": "Clique sur le bon endroit",
     "addZone": "Ajouter une zone",
     "removeZone": "Supprimer la zone",
-    "minZonesRequired": "Au moins une zone requise"
+    "minZonesRequired": "Au moins une zone requise",
+    "editorHint": "Trace une zone directement sur l'image. Déplace-la et change sa taille à la souris, au toucher ou avec les flèches.",
+    "zoneLabel": "Zone {{index}}, x {{x}}, y {{y}}, largeur {{w}}, hauteur {{h}}",
+    "moved": "Zone {{index}} déplacée, x {{x}}, y {{y}}",
+    "resized": "Zone {{index}} redimensionnée, largeur {{w}}, hauteur {{h}}",
+    "zoneCount": "{{count}} zones",
+    "useImageSpace": "Passer aux coordonnées de l'image",
+    "keyboardHint": "Les flèches gardent un brouillon. Entrée l'applique, Échap l'annule.",
+    "dropZonesTitle": "Supprimer des zones ?",
+    "dropZonesDescription": "Ces zones se trouvent dans la marge, à côté de l'image, et seront supprimées :",
+    "dropZonesConfirm": "Changer et supprimer",
+    "outOfRange": "{{field}} n'a pas été appliqué. Autorisé : de {{min}} à {{max}}.",
+    "left": "Gauche",
+    "top": "Haut",
+    "width": "Largeur",
+    "height": "Hauteur",
+    "percent": "{{value}} %"
   },
   "typeCategory": {
     "basic": "Choix",
@@ -243,8 +323,35 @@
       "sentence": "Phrase",
       "tokens": "Mots",
       "posSet": "Parties du Discours",
+      "disabledTokens": "Mots Désactivés",
       "tolerance": "Tolérance",
       "decimals": "Décimales"
     }
+  },
+  "selectSlideLabel": "Sélectionner la diapositive {{index}}",
+  "reorderSlide": {
+    "instructions": "Appuie sur la barre d’espace pour saisir la diapositive. Déplace-la avec les flèches. Appuie sur la barre d’espace pour la déposer ou sur Échap pour annuler.",
+    "pickedUp": "Diapositive {{index}} saisie.",
+    "moved": "Diapositive déplacée en position {{index}}.",
+    "dropped": "Diapositive déposée en position {{index}}.",
+    "cancelled": "Déplacement annulé. La diapositive reste en position {{index}}.",
+    "outside": "La diapositive est hors de la liste."
+  },
+  "boolean": {
+    "true": "Vrai",
+    "false": "Faux"
+  },
+  "mathematik": {
+    "correct": "Bonne réponse",
+    "tolerance": "Tolérance",
+    "decimals": "Décimales",
+    "correctRequired": "Une bonne réponse est nécessaire.",
+    "toleranceRequired": "Une tolérance est nécessaire.",
+    "toleranceNonNegative": "La tolérance doit être 0 ou plus.",
+    "decimalsRange": "Décimales de 0 à 6."
+  },
+  "preview": {
+    "zoneCount_one": "{{count}} zone",
+    "zoneCount_other": "{{count}} zones"
   }
 }

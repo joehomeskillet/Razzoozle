@@ -52,6 +52,9 @@ export interface CommonStatusDataMap {
   SELECT_ANSWER: {
     question: string
     answers?: string[]
+    // Same permutation as in SHOW_QUESTION, so a player who reconnects into the
+    // open question sees the same tile order.
+    displayOrder?: number[]
     media?: QuestionMedia
     time: number
     totalPlayer: number
@@ -77,6 +80,8 @@ export interface CommonStatusDataMap {
     slotOptions?: string[][]
     // Matching: label + options only (correctIndex stripped).
     matchItems?: Array<{ label: string; options: string[] }>
+    // Drop-pin coordinate space. Absent means a legacy zone on the letterbox.
+    hotspotSpace?: "image" | "frame"
     // Low-latency mode: server-authoritative timing anchors. All OPTIONAL —
     // absent in normal mode and ignored by old clients. Client uses these only
     // to drive the countdown/UI (never for scoring — scoring is server-side).
@@ -115,6 +120,7 @@ export interface CommonStatusDataMap {
     correctOptions?: string[]
     // Matching: correct option label per left item (additive).
     correctMatches?: string[]
+    correctMatchPairs?: [left: string, right: string][]
     // Drop-pin: primary correct hotspot index (additive).
     correctHotspotIndex?: number
     // Sequencing: correct order and items, revealed after the round.
@@ -163,7 +169,7 @@ export interface CommonStatusDataMap {
 }
 
 interface ManagerExtraStatus {
-  SHOW_ROOM: { text: string; inviteCode?: string }
+  SHOW_ROOM: { text: string; inviteCode?: string; totalPlayers?: number }
   SHOW_RESPONSES: {
     question: string
     responses: Record<number, number>
@@ -194,6 +200,7 @@ interface ManagerExtraStatus {
     correctOptions?: string[]
     // Matching: correct option label per left item (additive).
     correctMatches?: string[]
+    correctMatchPairs?: [left: string, right: string][]
     // Drop-pin: primary correct hotspot index (additive).
     correctHotspotIndex?: number
     // Per-round recap awards (same as players see on SHOW_RESULT) so the

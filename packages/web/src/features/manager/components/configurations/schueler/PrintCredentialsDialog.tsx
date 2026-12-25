@@ -1,8 +1,9 @@
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
+import { popoverContentClass, popoverItemClass } from "@razzoozle/web/components/manager/popover"
 import Button from "@razzoozle/web/components/Button"
 import Radio from "@razzoozle/web/components/Radio"
 import { useTranslation } from "react-i18next"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
 import { useSchuelerManager } from "./useSchuelerManager"
 import { useClassManager } from "../klassen/useClassManager"
@@ -12,14 +13,14 @@ import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socke
 import { EVENTS } from "@razzoozle/common/constants"
 import PrintSheets from "./PrintSheets"
 import PrintSummary from "./PrintSummary"
-import type { PinView } from "./useSchuelerManager"
 
 type PrintPinEntry = {
   studentId: number
-  displayName: string
   pin: string
   active: boolean
 }
+
+type PrintPinsData = { classId: number; pins: PrintPinEntry[] }
 
 interface PrintCredentialsDialogProps {
   open: boolean
@@ -31,29 +32,14 @@ const PrintCredentialsDialog = ({ open, onOpenChange }: PrintCredentialsDialogPr
   const { students } = useSchuelerManager()
   const { classes } = useClassManager()
   const { socket } = useSocket()
-  const printContainerRef = useRef<HTMLDivElement>(null)
+  const classSelectId = useId()
 
   const [selectedClassId, setSelectedClassId] = useState<string>("")
   const [scope, setScope] = useState<"active" | "all" | "selected">("active")
   const [format, setFormat] = useState<"sheets" | "summary">("sheets")
   const [isPrinting, setIsPrinting] = useState(false)
   // Local pin store for print dialog only — unicast PINS_DATA, not global STUDENT_PIN_DATA
-  const [printPinData, setPrintPinData] = useState<PrintPinEntry[]>([])
-  const [isLoadingPins, setIsLoadingPins] = useState(false)
-
-  // Batch pins response (unicast). Isolated from PinDialog's STUDENT_PIN_DATA listener.
-  useEvent(
-    EVENTS.CLASS.PINS_DATA,
-    useCallback(
-      (data: { classId: number; pins: PrintPinEntry[] }) => {
-        if (data.classId === Number(selectedClassId)) {
-          setPrintPinData(data.pins)
-          setIsLoadingPins(false)
-        }
-      },
-      [selectedClassId],
-    ),
-  )
+  const [printPinData, setPrintPinData] = useState<PrintPinsData | null>(null)
 
   // Classes with students
   const classesWithStudents = useMemo(() => {
@@ -63,46 +49,36 @@ const PrintCredentialsDialog = ({ open, onOpenChange }: PrintCredentialsDialogPr
     })
   }, [classes, students])
 
-  // Set default class on open
-  useMemo(() => {
-    if (open && classesWithStudents.length > 0 && !selectedClassId) {
-      setSelectedClassId(String(classesWithStudents[0].id))
-    }
-  }, [open, classesWithStudents, selectedClassId])
+  const selectedClass = classesWithStudents.find(c => c.id === Number(selectedClassId)) ?? classesWithStudents[0]
+  const classId = selectedClass?.id
 
-  const selectedClass = classesWithStudents.find(c => c.id === Number(selectedClassId))
-
-  const filteredStudents = useMemo(() => {
-    if (!selectedClass) return []
-    return students.filter(s => s.classes.some(cls => cls.id === selectedClass.id))
-  }, [selectedClass, students])
+  // Batch pins response (unicast). Isolated from PinDialog's STUDENT_PIN_DATA listener.
+  useEvent(
+    EVENTS.CLASS.PINS_DATA,
+    useCallback((data: PrintPinsData) => {
+      if (open && data.classId === classId) setPrintPinData(data)
+    }, [open, classId]),
+  )
 
   // Single batch request on class selection (no per-student STUDENT_PIN loop)
   useEffect(() => {
-    if (!open || !selectedClassId) return
+    setPrintPinData(null)
+    if (open && classId !== undefined) socket.emit(EVENTS.CLASS.GET_PINS, { classId })
+  }, [open, classId, socket])
 
-    setIsLoadingPins(true)
-    setPrintPinData([])
-    socket.emit(EVENTS.CLASS.GET_PINS, { classId: Number(selectedClassId) })
-  }, [open, selectedClassId, socket])
+  const isLoadingPins = open && classId !== undefined && printPinData?.classId !== classId
 
-  // Clear local pins when dialog closes
-  useEffect(() => {
-    if (!open) setPrintPinData([])
-  }, [open])
-
-  // Map for PrintSheets / PrintSummary (still expect Map<studentId, PinView>)
   const pinMap = useMemo(() => {
-    const map = new Map<number, PinView>()
-    for (const p of printPinData) {
-      map.set(p.studentId, {
-        studentId: p.studentId,
-        pin: p.pin,
-        labels: [],
-      })
-    }
-    return map
-  }, [printPinData])
+    const pins = printPinData?.classId === classId ? printPinData?.pins : undefined
+    return new Map(pins?.map(pin => [pin.studentId, pin]))
+  }, [classId, printPinData])
+
+  const filteredStudents = useMemo(() => {
+    return students
+      .filter(student => student.classes.some(cls => cls.id === classId))
+      .map(student => ({ ...student, active: student.active ?? pinMap.get(student.id)?.active }))
+      .filter(student => scope !== "active" || student.active !== false)
+  }, [classId, students, pinMap, scope])
 
   const handlePrint = useCallback(() => {
     setIsPrinting(true)
@@ -125,13 +101,18 @@ const PrintCredentialsDialog = ({ open, onOpenChange }: PrintCredentialsDialogPr
         <div className="space-y-4">
           {/* Class Selection */}
           <div>
-            <label className="block text-sm font-medium mb-2">
+            <label htmlFor={classSelectId} className="block text-sm font-medium mb-2">
               {t("manager:selectQuizz.selectClass")}
             </label>
-            <Select.Root value={selectedClassId} onValueChange={setSelectedClassId}>
+            <Select.Root
+              value={selectedClass ? String(selectedClass.id) : ""}
+              onValueChange={setSelectedClassId}
+              disabled={!selectedClass}
+            >
               <Select.Trigger
+                id={classSelectId}
                 data-testid="print-dialog-class-select"
-                className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm"
+                className="inline-flex min-h-11 min-w-11 items-center gap-2 rounded-lg border border-(--border-hairline) bg-(--surface) px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <Select.Value />
                 <ChevronDown className="size-4" />
@@ -139,17 +120,19 @@ const PrintCredentialsDialog = ({ open, onOpenChange }: PrintCredentialsDialogPr
               <Select.Portal>
                 <Select.Content
                   position="popper"
-                  className="z-50 min-w-40 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] shadow-lg"
+                  className={`z-50 min-w-40 overflow-hidden ${popoverContentClass}`}
                 >
                   <Select.Viewport className="p-1">
                     {classesWithStudents.map(c => (
                       <Select.Item
                         key={c.id}
                         value={String(c.id)}
-                        className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--surface-2)] cursor-pointer"
+                        className={`gap-2 ${popoverItemClass}`}
                       >
                         <Select.ItemText>{c.name}</Select.ItemText>
-                        <Check className="size-4 ml-auto" />
+                        <Select.ItemIndicator className="ml-auto">
+                          <Check className="size-4" />
+                        </Select.ItemIndicator>
                       </Select.Item>
                     ))}
                   </Select.Viewport>
@@ -225,8 +208,7 @@ const PrintCredentialsDialog = ({ open, onOpenChange }: PrintCredentialsDialogPr
           <Button
             variant="primary"
             onClick={handlePrint}
-            disabled={!selectedClass || isPrinting || isLoadingPins}
-            aria-label={selectedClass ? t("manager:schueler.printCredentials") : ""}
+            disabled={filteredStudents.length === 0 || isPrinting || isLoadingPins}
           >
             {t("manager:schueler.printCredentials")}
           </Button>
@@ -236,9 +218,9 @@ const PrintCredentialsDialog = ({ open, onOpenChange }: PrintCredentialsDialogPr
       {/* Hidden print container — portaled to <body> so the console-shell's
           @media-print display:none cannot swallow it (structural, not CSS). */}
       {createPortal(
-        <div ref={printContainerRef} className="print-only" style={{ display: "none" }}>
+        <div className="print-only" style={{ display: "none" }}>
           {format === "sheets" ? (
-            <PrintSheets students={filteredStudents} pins={pinMap} loginUrl={window.location.origin} />
+            <PrintSheets students={filteredStudents} pins={pinMap} className={selectedClass?.name ?? ""} loginUrl={window.location.origin} />
           ) : (
             <PrintSummary
               students={filteredStudents}

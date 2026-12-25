@@ -61,6 +61,8 @@ type Props = PropsWithChildren & {
   hidePlayerTopbar?: boolean
   onNext?: () => void
   onBack?: () => void
+  /** Extra phase action, rendered next to the exit button in the flow toolbar. */
+  toolbarAction?: ReactNode
   manager?: boolean
   controls?: boolean
   /**
@@ -92,6 +94,7 @@ const GameWrapper = ({
   hidePlayerTopbar = false,
   onNext,
   onBack,
+  toolbarAction,
   manager,
   controls = true,
   managerKioskFullBleed = false,
@@ -214,10 +217,18 @@ const GameWrapper = ({
           // fallback derived height from width (1080px at 1920w), pushing the
           // toolbar + HUD ~304px past the viewport fold on /party/manager.
           // With a definite root the whole chain resolves and the scene fills
-          // exactly the space the presenter chrome leaves behind. The player
-          // client keeps the legacy min-h-dvh growth (long grids scroll).
-          manager ? "h-dvh overflow-hidden" : "min-h-dvh",
+          // exactly the space the presenter chrome leaves behind.
+          // GK-09: the player section uses that same definite h-dvh box. The
+          // old min-h-dvh growth let the page scroll, so sticky answer-actions
+          // pinned to the viewport and sat under the name bar. The content
+          // area now scrolls inside the box (long grids stay reachable) and
+          // the name bar stays below that scroller.
+          manager
+            ? "h-dvh overflow-hidden"
+            : "h-dvh flex-col overflow-hidden outline-none",
         )}
+        // Focus target when a vote dialog closes (player/voteDialog.ts).
+        tabIndex={manager ? undefined : -1}
         style={
           {
             "--game-fg": "#0E1120",
@@ -250,7 +261,10 @@ const GameWrapper = ({
         <div
           className={clsx(
             "z-10 flex w-full flex-1 flex-col",
-            isContentFullBleed ? "min-h-0" : "justify-between",
+            // Player needs min-h-0 so this column shrinks to the h-dvh section
+            // and the content scroller takes the overflow. Manager full-bleed
+            // already used min-h-0; classic manager keeps justify-between.
+            isContentFullBleed || !manager ? "min-h-0" : "justify-between",
           )}
         >
           {!isConnected && !statusName ? (
@@ -445,6 +459,7 @@ const GameWrapper = ({
                           {t(next)}
                         </Button>
                       )}
+                    {toolbarAction}
                     {onBack && (
                       <Button
                         variant="secondary"
@@ -671,7 +686,12 @@ const GameWrapper = ({
                   "flex min-h-0 flex-1 flex-col",
                   isContentFullBleed
                     ? "relative w-full overflow-hidden"
-                    : "justify-center overflow-y-auto px-4 pt-2 pb-4",
+                    : manager
+                      ? "justify-center overflow-y-auto px-4 pt-2 pb-4"
+                      // justify-center on the scrollport clips the top of a
+                      // long grid. Short player screens center via my-auto
+                      // on the content shell below.
+                      : "overflow-y-auto px-4 pt-2",
                   // FB-HUD5 (WP-G): the toolbar is `absolute inset-x-0 top-0`
                   // AND the canvas now extends full-bleed behind it
                   // (FlowerBattleDisplay's root is `absolute inset-0`, no
@@ -684,8 +704,11 @@ const GameWrapper = ({
                   // A/B/C below), so the canvas reads through.
                   // The rejoin QR now lives inline in the top host-icon row (no
                   // longer a fixed bottom-left badge), so the old manager-only
-                  // pb-24 pad that cleared it is gone — manager and player share
-                  // the same small bottom pad.
+                  // pb-24 pad that cleared it is gone. Manager keeps pb-4 on
+                  // this scrollport. The player pad sits on the inner shell:
+                  // Chromium offsets sticky bottom-0 by the scrollport's
+                  // padding-bottom, which left answer-actions 16px above the
+                  // name bar with tappable cards in the gap (GK-09).
                   !isConnected && "pointer-events-none opacity-60 select-none",
                 )}
               >
@@ -704,8 +727,21 @@ const GameWrapper = ({
                       contentTransitionKey ?? statusName ?? "none"
                     }
                     className={clsx(
-                      "flex min-h-0 w-full flex-1 flex-col",
-                      isContentFullBleed ? "h-full" : "justify-center",
+                      "flex w-full flex-col",
+                      // my-auto centers a short player screen and collapses
+                      // when the content is taller, so the scroller starts
+                      // at the top. pb-4 is the player bottom pad (see the
+                      // scrollport comment): it must not live on the scroller
+                      // or sticky answer-actions float above the name bar.
+                      // A screen with an action row drops that pad and the
+                      // margin of the row's parent, so the row also sits on
+                      // the name bar at the end of the scroll.
+                      // Manager keeps the flex-1 height chain and its own pad.
+                      !manager && !isContentFullBleed
+                        ? "my-auto justify-center pb-4 has-[[data-testid=answer-actions]]:pb-0 [&_div:has(>[data-testid=answer-actions])]:mb-0"
+                        : "min-h-0 flex-1",
+                      isContentFullBleed && "h-full",
+                      manager && !isContentFullBleed && "justify-center",
                     )}
                     initial={reveal.reduced ? false : { opacity: 0, y: 8 }}
                     animate={
@@ -736,7 +772,7 @@ const GameWrapper = ({
               {!manager && (
                 <div
                   data-testid="player-footer"
-                  className="sticky bottom-0 z-50 flex items-center justify-between bg-[var(--footer-bg)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-lg font-bold text-[var(--footer-text)]"
+                  className="sticky bottom-0 z-50 flex shrink-0 items-center justify-between bg-[var(--footer-bg)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-lg font-bold text-[var(--footer-text)]"
                 >
                   <p className="text-[var(--footer-text)]">
                     {player?.username}

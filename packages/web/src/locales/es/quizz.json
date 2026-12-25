@@ -15,7 +15,10 @@
       "questionDisplayHint": "Tiempo antes de que aparezcan las respuestas ({{min}}–{{max}} s).",
       "timings": "Tiempos",
       "rangeMin": "Al menos {{min}} segundos.",
-      "rangeMax": "Como máximo {{max}} segundos."
+      "rangeMax": "Como máximo {{max}} segundos.",
+      "wholeSeconds": "Introduce un número entero de segundos.",
+      "questionType": "Tipo de pregunta",
+      "options": "Opciones"
     },
     "deleteQuestion": "Eliminar pregunta",
     "deleteQuestionConfirm": "¿Estás seguro de que quieres eliminar esta pregunta?",
@@ -38,10 +41,14 @@
       "rawLabel": "Tu entrada",
       "editPromptPlaceholder": "Describe el cambio en la imagen",
       "editButton": "Editar imagen con texto",
-      "editing": "Editando"
+      "editing": "Editando",
+      "chooseTypeHint": "Elige imagen, vídeo o audio para adjuntar el medio.",
+      "targetGone": "La pregunta de esta imagen ya no existe. La imagen no se ha aplicado.",
+      "targetChanged": "La nueva imagen no se ha insertado porque mientras tanto elegiste otra."
     },
     "mediaUrlPlaceholder": "Introduce la URL...",
-    "placeholder": "Empieza a escribir tu pregunta..."
+    "placeholder": "Empieza a escribir tu pregunta...",
+    "duplicateQuestion": "Duplicar pregunta"
   },
   "quizzSaved": "Cuestionario guardado con éxito",
   "quizzUpdated": "Cuestionario actualizado con éxito",
@@ -114,7 +121,31 @@
       "normalized": "Normalizado (recomendado)",
       "fuzzy": "Tolerante (errores ok)"
     },
-    "minAnswersRequired": "Se requiere al menos una respuesta"
+    "minAnswersRequired": "Se requiere al menos una respuesta",
+    "acceptedAnswerItemLabel": "Respuesta aceptada {{index}}",
+    "emptyAcceptedAnswer": "La respuesta no puede estar vacía"
+  },
+  "wordCloud": {
+    "termsCountSuffix": " términos",
+    "addTermPlaceholder": "Añadir término inicial...",
+    "termInputLabel": "Término inicial {{label}}",
+    "addTermCountLabel": "Añadir término inicial",
+    "removeTermCountLabel": "Eliminar término inicial"
+  },
+  "brainstorm": {
+    "ideasCountSuffix": " ideas",
+    "addIdeaPlaceholder": "Añadir idea...",
+    "ideaInputLabel": "Idea {{label}}",
+    "addIdeaCountLabel": "Añadir idea",
+    "removeIdeaCountLabel": "Eliminar idea"
+  },
+  "microLesson": {
+    "linesCount_one": "{{count}} línea",
+    "linesCount_other": "{{count}} líneas",
+    "addLinePlaceholder": "Añadir texto de lección...",
+    "lineInputLabel": "Texto de lección {{label}}",
+    "addLineCountLabel": "Añadir línea",
+    "removeLineCountLabel": "Eliminar línea"
   },
   "addAnswerCountLabel": "Añadir respuesta",
   "removeAnswerCountLabel": "Eliminar respuesta",
@@ -148,7 +179,11 @@
     "translationPlaceholder": "Traducción",
     "removeRow": "Eliminar fila",
     "addRow": "Añadir fila",
-    "createQuestions": "Crear Preguntas"
+    "createQuestions": "Crear Preguntas",
+    "incompleteRow": "Completa la palabra o la traducción que falta en la fila {{row}}.",
+    "replaceConfirmTitle": "¿Descartar el texto de la pregunta?",
+    "replaceConfirmDescription": "Al crear preguntas individuales se reemplazará esta diapositiva y se perderá el texto de la pregunta que escribiste.",
+    "replaceConfirmButton": "Crear de todos modos"
   },
   "wortarten": {
     "sentence": "Frase",
@@ -170,20 +205,49 @@
     "tapHint": "Toca cada palabra para seleccionar su parte del discurso",
     "disableTokenLabel": "Desactivar palabra",
     "enableTokenLabel": "Activar palabra",
-    "allTokensDisabledError": "Debe haber al menos una palabra activa"
+    "allTokensDisabledError": "Debe haber al menos una palabra activa",
+    "tokensOutdated": "La lista de palabras ya no coincide con la oración.",
+    "rebuildTokens": "Volver a generar la lista de palabras"
   },
   "editor": {
-    "testPlay": "Prueba"
+    "testPlay": "Prueba",
+    "offline": "Se perdió la conexión. Tus cambios se conservan.",
+    "saveInterrupted": "Se interrumpió el guardado. Comprueba la versión guardada al reconectar.",
+    "saveTimeout": "El servidor aún no ha confirmado el guardado. Recarga el editor para volver a guardar. Tus cambios se conservarán como borrador local.",
+    "saveTimeoutCreate": "Antes de volver a guardar, comprueba en la lista de cuestionarios si el cuestionario ya se ha creado.",
+    "saveRetryPending": "El servidor aún no ha confirmado el guardado. Puedes volver a intentarlo aquí.",
+    "retrySave": "Reintentar el guardado",
+    "saveUnauthorized": "No se puede guardar. Vuelve a iniciar sesión.",
+    "draftPersistFailed": "No se ha podido guardar el borrador localmente. El editor seguirá abierto.",
+    "loadError": "No se pudo cargar el cuestionario.",
+    "saveFailed": "No se pudo guardar el cuestionario.",
+    "invalidField": "Comprueba el valor de este campo.",
+    "draftFound": "Borrador local del {{date}}",
+    "restoreDraft": "Restaurar",
+    "conflictTitle": "El cuestionario se modificó en otro lugar",
+    "conflictDescription": "Vuelve a cargar la versión actual o sobrescríbela con tus cambios.",
+    "reload": "Volver a cargar",
+    "overwrite": "Sobrescribir de todos modos",
+    "testDirty": "La prueba abre la versión guardada. Guarda primero para probar tus cambios.",
+    "templateDirty": "La plantilla usa la versión guardada. Guarda primero para incluir tus cambios.",
+    "useSaved": "Usar la versión guardada",
+    "saveReconciling": "Conexión interrumpida. El estado guardado se comprobará al reconectar.",
+    "sessionExpired": "Tu sesión ha caducado. Tu borrador sigue guardado en este dispositivo. Vuelve a iniciar sesión.",
+    "deletedTitle": "Este cuestionario se ha eliminado",
+    "deletedDescription": "Puedes guardar tu versión como un cuestionario nuevo.",
+    "saveAsNew": "Guardar como cuestionario nuevo",
+    "openDraftAsNew": "Abrir el borrador como cuestionario nuevo",
+    "startBlank": "Empezar en blanco"
   },
   "sequencing": {
-    "itemsLabel": "Elementos para ordenar",
+    "itemsLabel": "Elementos en el orden correcto",
     "newItemPlaceholder": "Escribe un nuevo elemento...",
     "itemPlaceholder": "Texto del elemento",
     "addItem": "Añadir elemento",
     "moveUp": "Mover arriba",
     "moveDown": "Mover abajo",
     "removeItem": "Eliminar elemento",
-    "preview": "Los jugadores ordenarán estos elementos",
+    "preview": "Los jugadores ven estos elementos mezclados",
     "minItemsRequired": "Se requieren al menos 2 elementos"
   },
   "fillBlank": {
@@ -208,7 +272,23 @@
     "prompt": "Haz clic en el punto correcto",
     "addZone": "Añadir zona",
     "removeZone": "Quitar zona",
-    "minZonesRequired": "Se requiere al menos una zona"
+    "minZonesRequired": "Se requiere al menos una zona",
+    "editorHint": "Dibuja una zona sobre la imagen. Muévela y cambia su tamaño con el ratón, el toque o las flechas.",
+    "zoneLabel": "Zona {{index}}, x {{x}}, y {{y}}, ancho {{w}}, alto {{h}}",
+    "moved": "Zona {{index}} movida, x {{x}}, y {{y}}",
+    "resized": "Zona {{index}} cambiada, ancho {{w}}, alto {{h}}",
+    "zoneCount": "{{count}} zonas",
+    "useImageSpace": "Pasar a coordenadas de la imagen",
+    "keyboardHint": "Las flechas guardan un borrador. Enter lo aplica, Escape lo descarta.",
+    "dropZonesTitle": "¿Eliminar zonas?",
+    "dropZonesDescription": "Estas zonas quedan en el margen, fuera de la imagen, y se eliminarán:",
+    "dropZonesConfirm": "Cambiar y eliminar",
+    "outOfRange": "{{field}} no se ha aplicado. Permitido: de {{min}} a {{max}}.",
+    "left": "Izquierda",
+    "top": "Arriba",
+    "width": "Ancho",
+    "height": "Alto",
+    "percent": "{{value}} %"
   },
   "typeCategory": {
     "basic": "Selección",
@@ -243,8 +323,35 @@
       "sentence": "Oración",
       "tokens": "Palabras",
       "posSet": "Partes de la Oración",
+      "disabledTokens": "Palabras Desactivadas",
       "tolerance": "Tolerancia",
       "decimals": "Lugares Decimales"
     }
+  },
+  "selectSlideLabel": "Seleccionar diapositiva {{index}}",
+  "reorderSlide": {
+    "instructions": "Pulsa la barra espaciadora para agarrar la diapositiva. Muévela con las flechas. Pulsa la barra espaciadora para soltarla o Escape para cancelar.",
+    "pickedUp": "Has agarrado la diapositiva {{index}}.",
+    "moved": "Has movido la diapositiva a la posición {{index}}.",
+    "dropped": "Has soltado la diapositiva en la posición {{index}}.",
+    "cancelled": "Movimiento cancelado. La diapositiva sigue en la posición {{index}}.",
+    "outside": "La diapositiva está fuera de la lista de diapositivas."
+  },
+  "boolean": {
+    "true": "Verdadero",
+    "false": "Falso"
+  },
+  "mathematik": {
+    "correct": "Respuesta correcta",
+    "tolerance": "Tolerancia",
+    "decimals": "Decimales",
+    "correctRequired": "Hace falta una respuesta correcta.",
+    "toleranceRequired": "Hace falta una tolerancia.",
+    "toleranceNonNegative": "La tolerancia debe ser 0 o mayor.",
+    "decimalsRange": "Decimales de 0 a 6."
+  },
+  "preview": {
+    "zoneCount_one": "{{count}} zona",
+    "zoneCount_other": "{{count}} zonas"
   }
 }

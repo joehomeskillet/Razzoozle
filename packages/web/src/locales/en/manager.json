@@ -24,7 +24,8 @@
       "revealAnswer": "Reveal answer",
       "subtractTime": "Subtract 10 seconds",
       "addTime": "Add 10 seconds"
-    }
+    },
+    "actionFooter": "Page actions"
   },
   "kickPlayer": {
     "aria": "Remove {{name}} from the game",
@@ -54,13 +55,15 @@
     "duplicate": "Duplicate “{{name}}”",
     "duplicated": "Quiz duplicated",
     "export": "Export “{{name}}” as JSON",
+    "exportMenu": "Export",
     "exported": "Quiz exported as JSON",
-    "import": "Import quiz from JSON",
+    "import": "Import quiz from JSON or CSV",
     "none": "No quiz created yet",
     "notFound": "No quiz found",
     "pleaseCreate": "Please create a quiz first",
     "pleaseSelect": "Please select a quiz",
     "startGame": "Start game",
+    "openLobby": "To the waiting room",
     "invalidJson": "Invalid or incomplete JSON file",
     "edit": "Edit “{{name}}”",
     "archive": "Archive",
@@ -68,7 +71,7 @@
     "archived": "Archived",
     "archivedSection": "Archive",
     "archivedHint": "Archived quizzes are hidden from the play list but kept and still editable.",
-    "archivedToast": "Quiz archived",
+    "archivedToast": "Quiz archived. You can find it at the bottom of the list under “Archive”.",
     "unarchivedToast": "Quiz restored",
     "showArchived": "Show archive",
     "hideArchived": "Hide archive",
@@ -90,7 +93,24 @@
     "selectQuiz": "Select “{{name}}”",
     "moreActions": "More options",
     "intro": "Create, edit and organise quizzes.",
-    "readError": "Could not read file"
+    "readError": "Could not read file",
+    "imported": "Quiz imported",
+    "csv": {
+      "title": "Check CSV import",
+      "ready_one": "{{count}} question will be imported.",
+      "ready_other": "{{count}} questions will be imported.",
+      "skipped_one": "{{count}} line will be skipped:",
+      "skipped_other": "{{count}} lines will be skipped:",
+      "line": "Line {{line}}",
+      "confirm": "Import",
+      "emptyFile": "The file is empty.",
+      "missingHeaders": "The columns question, answer1, answer2 and correctIndex are required.",
+      "unclosedQuote": "A quotation mark is never closed. Nothing was read from here on.",
+      "textAfterQuote": "There is more text after a closing quotation mark.",
+      "extraColumns": "This row has more fields than the header.",
+      "invalidCorrectIndex": "correctIndex must point to a filled-in answer. Only filled-in answers are counted, starting at 0.",
+      "invalidField": "Invalid value in “{{field}}”."
+    }
   },
   "result": {
     "delete": "Delete result",
@@ -119,12 +139,14 @@
       "incorrect": " Incorrect",
       "player": "Player",
       "points": "Points",
+      "totalPoints": "Total points",
       "rank": "Rank",
       "questionNo": "Question",
       "question": "Question",
       "responseMs": "Response time (ms)",
       "yes": "Yes",
-      "no": "No"
+      "no": "No",
+      "label": "Player table"
     },
     "playerCount": "{{count}} player(s)",
     "timeLimitSuffix": "s time limit",
@@ -141,7 +163,10 @@
     "share": {
       "action": "Share link",
       "copied": "Link copied",
-      "copyFailed": "Could not copy the link"
+      "copyFailed": "Could not copy the link",
+      "confirmTitle": "Share this result?",
+      "confirmDescription": "Anyone with this link can see names and scores, without signing in.",
+      "confirmAction": "Copy link"
     },
     "export": {
       "csv": "Export as CSV",
@@ -230,7 +255,10 @@
     },
     "animatedCss": {
       "title": "Animated CSS",
-      "description": "Custom CSS for the animated background. Saving applies the current theme."
+      "description": "Custom CSS for the animated background. Saving applies the current theme.",
+      "resetTitle": "Reset animated CSS?",
+      "resetDescription": "Animated CSS is cleared and the theme is saved.",
+      "resetConfirm": "Reset"
     },
     "title": "Developer tools",
     "intro": "Diagnostics, test data and API tools for development mode.",
@@ -290,7 +318,7 @@
     "details": "Details",
     "scope": {
       "own": "Own",
-      "global": "Global",
+      "global": "For all teachers",
       "all": "All",
       "label": "Visibility"
     },
@@ -303,7 +331,8 @@
       "count": "Used in 1 question",
       "count_other": "Used in {{count}} questions"
     },
-    "usageBadge": "{{count}}×"
+    "usageBadge": "{{count}}×",
+    "unsupported": "{{name}}: unsupported format (PNG, JPEG, WebP, MP3, WAV, OGG)"
   },
   "catalog": {
     "title": "Question catalog",
@@ -338,7 +367,7 @@
     "approveToCatalogHint": "Put the approved question into the catalog rather than directly into a quiz.",
     "scope": {
       "own": "Own",
-      "global": "Global",
+      "global": "For all teachers",
       "all": "All",
       "label": "Visibility"
     },
@@ -347,7 +376,9 @@
     "bulkSelected": "{{count}} selected",
     "bulkDelete": "Delete",
     "bulkDeleteTitle": "Delete questions",
-    "bulkDeleteConfirm": "{{count}} selected questions will be permanently removed from the catalog."
+    "bulkDeleteConfirm": "{{count}} selected questions will be permanently removed from the catalog.",
+    "savedCount": "{{count}} questions saved to the catalog",
+    "discardDescription": "Your changes to this question will be lost."
   },
   "ai": {
     "title": "AI settings",
@@ -413,7 +444,8 @@
         "noQuestion": "(No question)",
         "emptyAnswer": "(empty)",
         "apply": "Apply",
-        "discard": "Discard"
+        "discard": "Discard",
+        "typeChanged": "The question type has changed since. Discard the suggestion and generate it again."
       },
       "distractorsCountValue": "Answers: {{count}}"
     },
@@ -438,19 +470,20 @@
   "satellite": {
     "title": "Satellite Display",
     "description": "Attach a Raspberry Pi or a beamer PC as a big screen. The satellite shows the host view (lobby, questions, results) on the big screen, while you drive the whole game from your phone. No laptop needed at the party.",
-    "howto": "Open razzoozle.joelduss.xyz/display on the beamer and enter the code it shows here.",
+    "howto": "On the projector, open the address of this page, but replace /party and everything after it with /display. Enter the code it shows here.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Pairing code",
     "pair": "Pair",
+    "openHere": "Open on this device",
     "paired": "Display paired",
-    "step1": "Connect the Pi or beamer to the internet and open razzoozle.joelduss.xyz/display — the big screen shows a pairing code.",
+    "step1": "Connect the Pi or projector to the internet. Open the address of this console there, but replace /manager and everything after it with /display — the big screen then shows a pairing code.",
     "step3": "Your phone stays the remote: start, next and auto-mode are all driven from here.",
     "hint": "Pairing only works once a game is running — the code needs the live game and your manager password.",
     "step1Result": "The big screen then shows a 6-digit code like «ABC123».",
     "step2Enter": "Start a game and tap «Satellite» at the top of the game header. Enter the code shown on the big screen there.",
     "step2Result": "Tap «Pair» to test the connection. If it works, «Display paired» appears.",
     "troubleCode": "«Invalid or expired code»: The code is wrong or too old (it is valid for only 5 minutes). Reload the /display page on the big screen — it then shows a fresh code — and type it exactly as shown.",
-    "troubleNotConnected": "«Display not connected»: The projector or Pi lost the connection. Check that it is still online and reload the /display page. On your own network a firewall may block it — then the ports for razzoozle.joelduss.xyz must be opened.",
+    "troubleNotConnected": "«Display not connected»: The projector or Pi lost the connection. Check that it is still online and reload the /display page. On your own network a firewall may block it — then the ports for the Razzoozle server must be opened.",
     "troubleGame": "«Game not found» or «Invalid password»: Pairing only works while your game is running and you are signed in as the host. Restart the game or sign in again, then try once more right away.",
     "troubleTitle": "If pairing doesn’t work"
   },
@@ -480,8 +513,25 @@
     }
   },
   "theme": {
+    "contrast": {
+      "hint": "Contrast",
+      "fail": "Low contrast"
+    },
     "sounds": {
       "slots": {
+        "answersMusic": "Answer music",
+        "answersSound": "Answer sound",
+        "podiumThree": "Podium 3rd place",
+        "podiumSecond": "Podium 2nd place",
+        "podiumFirst": "Podium 1st place",
+        "podiumSnearRoll": "Podium drumroll",
+        "results": "Results sound",
+        "show": "Reveal sound",
+        "boump": "Bump sound",
+        "tierBronze": "Bronze tier",
+        "tierSilver": "Silver tier",
+        "tierGold": "Gold tier",
+        "tierDiamant": "Diamond tier",
         "flowerFertilizer": "Fertilizer Sound (Flower Battle)",
         "flowerSunbeam": "Sunbeam Sound (Flower Battle)",
         "flowerAcidRain": "Acid Rain Sound (Flower Battle)"
@@ -567,7 +617,8 @@
       "imageUploaded": "Image uploaded",
       "saved": "Theme saved"
     },
-    "upload": "Upload"
+    "upload": "Upload",
+    "leaveDescription": "Your design changes are not saved and will be lost if you leave."
   },
   "submissions": {
     "empty": "No pending suggestions.",
@@ -615,7 +666,10 @@
       "other": "Other"
     },
     "submitLinkUnavailable": "Not yet available — your personal link will be activated soon.",
-    "intro": "Review submitted questions and approve them."
+    "intro": "Review submitted questions and approve them.",
+    "approved": "Submission approved",
+    "rejected": "Submission rejected",
+    "edited": "Submission saved"
   },
   "selectQuizz": {
     "copySoloLink": "Copy solo link",
@@ -632,10 +686,12 @@
     "selectClass": "Select class",
     "chooseClass": "Choose a class …",
     "klassenModeNeedsClass": "Please select a class",
+    "playWithClassList": "Play with the class list",
+    "playWithClassListDescription": "Children join with their name from your class list.",
     "intro": "Pick a quiz and start a game.",
     "optionsTitle": "Game options",
     "applyOptions": "Apply options",
-    "optionsActivateHint": "Settings take effect once you click “Start game”.",
+    "optionsActivateHint": "The settings apply as soon as you open the lobby.",
     "discardChangesDialog": {
       "title": "Discard changes?",
       "description": "You changed options that have not been applied yet. Do you want to save them?",
@@ -723,7 +779,7 @@
     "endScreenModeDescription": {
       "full": "Shows the full leaderboard at the end of the game.",
       "top3": "Shows only the top three at the end of the game.",
-      "private": "Results are visible to the teacher only."
+      "private": "At the end, students see no leaderboard on their devices. It stays visible on your screen and on the projector."
     },
     "endScreenMinOneActive": "At least one end screen option must remain active.",
     "experienceModesTitle": "Experience modes",
@@ -757,7 +813,8 @@
         "description": "Sun points required before a power-up is offered."
       },
       "powerupThresholdSavedLocally": "Threshold {{threshold}} saved locally — server sync coming soon"
-    }
+    },
+    "intro": "Set how games run and how they are scored."
   },
   "achievementsConfig": {
     "title": "Configure Achievements",
@@ -772,6 +829,8 @@
     "saved": "Saved",
     "reset": "Reset to defaults",
     "resetDone": "Reset to defaults",
+    "resetTitle": "Reset achievements?",
+    "resetDescription": "Thresholds return to their defaults and disabled achievements are re-enabled. Saved custom names, descriptions and bonus points are preserved. Unsaved edits will be discarded. The change is saved.",
     "thresholdHint": {
       "lastPercent": "Last % of the time window",
       "maxMs": "Max answer time (ms)",
@@ -839,6 +898,8 @@
     },
     "aiKeys": {
       "title": "Custom AI Providers",
+      "statusLoadFailed": "Could not load your AI key status.",
+      "retryStatus": "Try again",
       "description": "Set up your own API key for AI generation. Without your own key, the instance default will be used if available. A stored key will never be shown again.",
       "configured": "Custom key configured",
       "notConfigured": "No custom key",
@@ -847,7 +908,8 @@
       "removed": "Key removed",
       "emptyHeadline": "No external providers",
       "empty": "The administrator has not set up any external AI providers yet.",
-      "remove": "Remove"
+      "remove": "Remove",
+      "unavailable": "Personal keys are not set up on this instance. You don’t need to do anything."
     }
   },
   "classes": {
@@ -865,6 +927,8 @@
     "deleted": "Class deleted",
     "none": "No classes created yet",
     "pleaseCreate": "Please create a class first",
+    "noResults": "No matching classes",
+    "resetFilters": "Reset filters",
     "search": "Search class",
     "searchPlaceholder": "Search classes or students …",
     "classNamePlaceholder": "Class name",
@@ -968,8 +1032,8 @@
   },
   "schueler": {
     "title": "Student Management",
-    "description": "Manage students across classes and view their game results at a glance.",
-    "empty": "No students created yet. Add students in the class management.",
+    "description": "Manage students across classes and see their game results at a glance.",
+    "empty": "No students yet. Add the first student with the plus button at the bottom right.",
     "create": "Create student",
     "createTitle": "Create student",
     "createDescription": "Create a new student and optionally assign them to one or more classes right away.",
@@ -1011,6 +1075,11 @@
     "selectFiltered": "Select all filtered students",
     "printCredentials": "Print credentials",
     "printDialogTitle": "Print credentials",
+    "printSummaryTitle": "Student login codes",
+    "printName": "Name",
+    "printStatus": "Status",
+    "printQrAria": "Login QR code: {{url}}",
+    "printQrError": "Could not generate the QR code.",
     "printScopeActiveOnly": "Active students only",
     "printScopeAll": "All students",
     "printScopeSelected": "Currently selected",
@@ -1127,6 +1196,7 @@
   "templates": {
     "title": "Templates",
     "use": "Use",
+    "draft": "Draft",
     "open": "From Template",
     "dialogTitle": "Choose Template",
     "searchPlaceholder": "Search templates",
@@ -1177,5 +1247,8 @@
     "custom": "Custom"
   },
   "showLeaderboard": "Overall standings",
-  "backToFinale": "Back"
+  "backToFinale": "Back",
+  "actionFooter": {
+    "options": "Options"
+  }
 }

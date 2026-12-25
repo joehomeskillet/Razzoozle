@@ -1,10 +1,16 @@
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
+use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::Player;
 use socketioxide::SocketIo;
+use std::{sync::Arc, time::Duration};
+use tokio::time::{sleep_until, Instant};
 use tracing::warn;
 
 use super::{get_now_ms, GameRegistry};
+use crate::socket::items::maybe_advance_pyramid;
+
+const PYRAMID_RECONNECT_GRACE: Duration = Duration::from_secs(3);
 
 impl GameRegistry {
     /// C4 — Game eviction: remove stale/finished games and clear their player sessions.
@@ -14,17 +20,19 @@ impl GameRegistry {
     /// #85 — the staleness touch heuristic (last_activity_ms) never moves while
     /// a connected lobby player just sits there (no join/answer/reveal event),
     /// so is_stale alone can misfire on a perfectly live game. Abandoned means
-    /// stale AND nobody connected: skip a stale game if any player is still
+    /// stale AND nobody connected: skip a stale game if any human player is still
     /// connected, or if the manager's socket is still alive (they just haven't
     /// started yet). Connectivity is only checked once is_stale is already
     /// true, keeping the common (not-stale) path cheap. Manager-less games are
     /// the empty-grace reaper's job, handled separately (cleanup_empty_games).
     ///
     /// #128 — Additionally, games in RUNNING phase with an unresolvable manager
-    /// socket are evicted immediately once stale, without waiting for all players
-    /// to disconnect. This prevents crashed manager sessions from leaving zombies
-    /// (the manager dies mid-game, never sends LEAVE, so empty_grace never triggers).
-    /// RESET is emitted to the room before removal so connected players are notified.
+    /// socket are evicted once stale, even if bots still count as connected. This
+    /// prevents crashed manager sessions from leaving zombies (the manager dies
+    /// mid-game, never sends LEAVE, so empty_grace never triggers).
+    /// While real players are connected the game is kept. The TTL runs from the
+    /// last disconnect, which mark_player_disconnected records.
+    /// RESET is emitted to the room before removal so the room is notified.
     pub fn evict_stale_games(&mut self, io: &SocketIo) {
         let now = get_now_ms();
 
@@ -33,7 +41,7 @@ impl GameRegistry {
         let mut abandoned_running_games: Vec<String> = Vec::new(); // game_ids
 
         for game_ref in self.games_by_id.values() {
-            let game = Self::lock_game_recover(game_ref);
+            let mut game = Self::lock_game_recover(game_ref);
             if !game.is_stale(now) {
                 continue;
             }
@@ -46,11 +54,13 @@ impl GameRegistry {
                 .is_some();
 
             // #128: Check if this is a RUNNING game with an unresolvable manager.
-            // If so, evict immediately — don't wait for has_connected_players to clear.
+            // If so, evict unless real players are still connected.
             let is_running = game.engine.phase != GamePhase::ShowRoom
                 && game.engine.phase != GamePhase::Finished;
 
-            if is_running && !manager_alive {
+            if is_running && !manager_alive && game.has_connected_humans() {
+                game.touch();
+            } else if is_running && !manager_alive {
                 warn!(
                     "Evicting abandoned RUNNING game: gameId={}, inviteCode={}, phase={:?}, \
                      manager_socket_id={}, last_activity_ms={}, now_ms={}",
@@ -62,34 +72,27 @@ impl GameRegistry {
                     now
                 );
                 abandoned_running_games.push(game.game_id.clone());
-            } else if game.has_connected_players() {
-                // Original #85 Guard: skip if players still connected
+            } else if game.has_connected_humans() {
+                // Original #85 Guard: skip if humans are still connected
                 continue;
             } else if manager_alive {
                 // Original #85 Guard: skip if manager still alive
                 continue;
             } else {
                 // Stale with no connected players and no manager: normal eviction
-                stale_games.push(game.invite_code.clone());
+                stale_games.push(game.game_id.clone());
             }
         }
 
         // Handle normal stale games (no players, no manager, not RUNNING)
-        for invite_code in stale_games {
-            if let Some(game_ref) = self.games_by_code.remove(&invite_code) {
-                let game = Self::lock_game_recover(&game_ref);
-                self.games_by_id.remove(&game.game_id);
-                for player in &game.players {
-                    self.socket_to_game.remove(&player.id);
-                }
-                crate::socket::metrics::clear_room(&game.game_id);
-            }
+        for game_id in stale_games {
+            self.remove_game(&game_id);
         }
 
         // Handle abandoned RUNNING games: emit RESET to room before removal
         // (same pattern as register_end_game, ensuring all registry indices are cleaned)
         for game_id in abandoned_running_games {
-            // Emit RESET to notify any still-connected players
+            // Emit RESET to notify displays still in the room
             io.to(game_id.clone())
                 .emit(constants::game::RESET, "errors:game.managerDisconnected")
                 .ok();
@@ -107,8 +110,18 @@ impl GameRegistry {
         // Try to find the game by id and remove it
         if let Some(game_ref) = self.games_by_id.remove(game_id) {
             let game = Self::lock_game_recover(&game_ref);
-            // Also remove from games_by_code lookup
-            self.games_by_code.remove(&game.invite_code);
+            Self::queue_finished_result(&mut self.result_outbox, &game);
+            if self.result_outbox.get(game_id).is_some_and(Option::is_none) {
+                self.result_outbox.remove(game_id);
+            }
+            // Older snapshots can carry duplicate codes.
+            if self
+                .games_by_code
+                .get(&game.invite_code)
+                .is_some_and(|indexed| std::sync::Arc::ptr_eq(indexed, &game_ref))
+            {
+                self.games_by_code.remove(&game.invite_code);
+            }
             // Remove all players from the socket_to_game index
             for player in &game.players {
                 self.socket_to_game.remove(&player.id);
@@ -146,6 +159,7 @@ impl GameRegistry {
             {
                 let removed_player_socket_id = game.players[player_index].id.clone();
                 let client_id = game.players[player_index].client_id.clone();
+                let was_connected = game.players[player_index].connected;
 
                 let removed = if game.engine.phase == razzoozle_engine::state::GamePhase::ShowRoom
                     && lobby_hard_remove
@@ -168,6 +182,43 @@ impl GameRegistry {
                     false
                 };
 
+                // Both idle deadlines run from the moment the last real player
+                // left, not from the last time a sweep saw them connected.
+                let last_human_left = was_connected && !game.has_connected_humans();
+                if last_human_left {
+                    game.touch();
+                }
+                if was_connected
+                    && game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb)
+                    && game.engine.phase == GamePhase::SelectAnswer
+                {
+                    if lobby_hard_remove {
+                        maybe_advance_pyramid(&game);
+                    } else if let Some(abort) = game.cooldown_abort.clone() {
+                        let game_ref = Arc::downgrade(&game_ref);
+                        let socket_id = removed_player_socket_id.clone();
+                        let retry_at = Instant::now() + PYRAMID_RECONNECT_GRACE;
+                        tokio::spawn(async move {
+                            sleep_until(retry_at).await;
+                            if let Some(game_ref) = game_ref.upgrade() {
+                                let game = game_ref.lock().unwrap();
+                                // Only this answer window and this transport loss may trigger a reveal.
+                                if game
+                                    .cooldown_abort
+                                    .as_ref()
+                                    .is_some_and(|current| Arc::ptr_eq(current, &abort))
+                                    && game
+                                        .players
+                                        .iter()
+                                        .any(|p| p.id == socket_id && !p.connected)
+                                {
+                                    maybe_advance_pyramid(&game);
+                                }
+                            }
+                        });
+                    }
+                }
+
                 let result = (
                     game.game_id.clone(),
                     game.manager_socket_id.clone(),
@@ -176,6 +227,12 @@ impl GameRegistry {
                     removed,
                 );
                 drop(game);
+                if last_human_left {
+                    if let Some(entry) = self.empty_games.iter_mut().find(|e| e.game_id == result.0)
+                    {
+                        entry.marked_at_ms = get_now_ms();
+                    }
+                }
                 // Either way this socket_id is dead: hard-removed, or kept as
                 // a disconnected slot that will get a BRAND NEW socket_id on
                 // reconnect (this one is never looked up again).
@@ -187,7 +244,7 @@ impl GameRegistry {
         None
     }
 
-    /// Updates the player's team and returns their updated snapshot plus the
+    /// Updates the player's team in the lobby and returns their updated snapshot plus the
     /// game_id/manager_socket_id a caller needs to broadcast MANAGER.NEW_PLAYER
     /// / PLAYER.UPDATE_LEADERBOARD (the Game is locked here anyway, so reading
     /// them out costs nothing extra). No broadcast happens here.
@@ -198,11 +255,14 @@ impl GameRegistry {
     ) -> Option<(Player, String, String)> {
         for game_ref in self.socket_lookup_candidates(socket_id) {
             let mut game = game_ref.lock().unwrap();
+            if game.engine.phase != GamePhase::ShowRoom {
+                continue;
+            }
 
             if let Some(pos) = game.players.iter().position(|p| p.id == socket_id) {
                 game.players[pos].team_id = Some(team_id.clone());
-                if pos < game.engine.players.len() && game.engine.players[pos].id == socket_id {
-                    game.engine.players[pos].team_id = Some(team_id);
+                if let Some(player) = game.engine.players.iter_mut().find(|p| p.id == socket_id) {
+                    player.team_id = Some(team_id);
                 }
                 return Some((
                     game.players[pos].clone(),
@@ -215,28 +275,30 @@ impl GameRegistry {
     }
 
     /// Updates the player's avatar and returns their updated snapshot plus the
-    /// game_id/manager_socket_id (see set_player_team above). No broadcast
-    /// happens here.
+    /// game_id/manager_socket_id (see set_player_team above). An invalid avatar
+    /// is rejected and leaves the previous one in place. No broadcast happens
+    /// here.
     pub fn set_player_avatar(
         &self,
         socket_id: &str,
         avatar: String,
-    ) -> Option<(Player, String, String)> {
+    ) -> Result<Option<(Player, String, String)>, &'static str> {
+        Self::validate_avatar(&avatar)?;
         for game_ref in self.socket_lookup_candidates(socket_id) {
             let mut game = game_ref.lock().unwrap();
 
             if let Some(pos) = game.players.iter().position(|p| p.id == socket_id) {
                 game.players[pos].avatar = Some(avatar.clone());
-                if pos < game.engine.players.len() && game.engine.players[pos].id == socket_id {
-                    game.engine.players[pos].avatar = Some(avatar);
+                if let Some(player) = game.engine.players.iter_mut().find(|p| p.id == socket_id) {
+                    player.avatar = Some(avatar);
                 }
-                return Some((
+                return Ok(Some((
                     game.players[pos].clone(),
                     game.game_id.clone(),
                     game.manager_socket_id.clone(),
-                ));
+                )));
             }
         }
-        None
+        Ok(None)
     }
 }

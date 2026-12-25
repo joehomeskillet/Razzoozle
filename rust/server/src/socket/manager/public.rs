@@ -196,7 +196,7 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                     .unwrap_or("")
                     .trim()
                     .to_string();
-                let question = payload
+                let mut question = payload
                     .get("question")
                     .cloned()
                     .unwrap_or(serde_json::Value::Null);
@@ -227,7 +227,7 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 // Full questionValidator (Node submissionValidator includes questionValidator)
-                if let Err(key) = validation::validate_question(&question) {
+                if let Err(key) = validation::validate_and_normalize_question(&mut question) {
                     socket.emit(constants::manager::SUBMISSION_ERROR, key).ok();
                     return;
                 }
@@ -263,7 +263,8 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                let id = slug_id(&q_text);
+                // Guests have no owner identity to authorize updates to an existing id.
+                let id = uuid::Uuid::new_v4().to_string();
 
                 match db::insert_submission(
                     &ctx.db_pool,
@@ -292,28 +293,4 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
-}
-
-/// Slug a question text into a `safe_id` (`^[A-Za-z0-9_-]+`), mirroring Node's
-/// slug-id save so a re-submitted identical question upserts instead of
-/// duplicating. Falls back to a uuid when the text has no alphanumerics.
-fn slug_id(text: &str) -> String {
-    let mut s = String::new();
-    let mut last_dash = false;
-    for c in text.chars() {
-        if c.is_ascii_alphanumeric() {
-            s.push(c.to_ascii_lowercase());
-            last_dash = false;
-        } else if !last_dash {
-            s.push('-');
-            last_dash = true;
-        }
-    }
-    let trimmed: String = s.trim_matches('-').chars().take(80).collect();
-    let trimmed = trimmed.trim_matches('-').to_string();
-    if trimmed.is_empty() {
-        uuid::Uuid::new_v4().to_string()
-    } else {
-        trimmed
-    }
 }

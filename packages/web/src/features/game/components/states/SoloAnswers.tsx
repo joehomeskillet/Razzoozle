@@ -12,6 +12,7 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { SoloQuestion } from "@razzoozle/common/types/game"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
+import { GameHud } from "@razzoozle/web/features/game/components/stage/GameHud"
 import { QuestionStage } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { buildWortartenAnswer } from "@razzoozle/web/features/game/components/answers/buildWortartenAnswer"
@@ -24,6 +25,7 @@ import { HotspotImage, type PinPoint } from "@razzoozle/web/features/game/compon
 import { SequencingBoard } from "@razzoozle/web/features/game/components/answers/SequencingBoard"
 import type { SequencingItem } from "@razzoozle/web/features/game/components/answers/SequencingBoard"
 import SliderInput from "@razzoozle/web/features/game/components/answers/SliderInput"
+import { sliderMidpoint } from "@razzoozle/web/features/game/utils/slider"
 import TypeAnswerInput from "@razzoozle/web/features/game/components/answers/TypeAnswerInput"
 import WortartenPicker from "@razzoozle/web/features/game/components/answers/WortartenPicker"
 import { WordCloudDisplay } from "@razzoozle/web/features/game/components/answers/WordCloudDisplay"
@@ -141,7 +143,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   }
 
   const [sliderValue, setSliderValue] = useState(
-    isSlider ? Math.round(((question.min ?? 0) + (question.max ?? 100)) / 2) : 0,
+    isSlider ? sliderMidpoint(question.min ?? 0, question.max ?? 100, question.step) : 0,
   )
 
   // Sentence-builder: bank (shuffled chips) and placed (in tap order)
@@ -287,12 +289,20 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   }
 
   const submitDropPin = () => {
-    if (!pinPoint) return
+    if (submitted || !pinPoint) return
+    setSubmitted(true)
+    sfxPop()
+    hapticTap()
+    if (timerRef.current) clearInterval(timerRef.current)
     void submitAnswer(quizzId, { answerText: JSON.stringify(pinPoint) })
   }
 
   const submitSlotAnswer = () => {
-    if (slotSelections.some((v) => v === null || v === undefined)) return
+    if (submitted || slotSelections.some((v) => v === null || v === undefined)) return
+    setSubmitted(true)
+    sfxPop()
+    hapticTap()
+    if (timerRef.current) clearInterval(timerRef.current)
     void submitAnswer(quizzId, { answerText: JSON.stringify(slotSelections) })
   }
 
@@ -409,23 +419,23 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     : undefined
 
   return (
-    <div className="flex h-full flex-1 flex-col justify-between">
-      <QuestionStage
-        question={question.question}
-        media={question.media ? <QuestionMedia media={question.media} alt={question.question} /> : undefined}
-        hud={
-          <div className="mx-auto mb-4 flex w-full max-w-7xl items-center justify-between gap-1 px-2 text-lg font-bold text-[color:var(--game-fg)] md:text-xl lg:max-w-[85vw] lg:text-[clamp(1rem,2.5vh,2rem)]" role="status">
-            {/* Kahoot-style circular countdown — same as the live game. `countdown`
-                is the remaining seconds; `question.time` is the total. */}
-            <div className="flex flex-col items-center gap-1">
-              <span className="text-sm">{t("game:hud.time")}</span>
-              <CircularTimer seconds={countdown} total={question.time} size={72} />
-            </div>
-          </div>
-        }
-      />
-
-      <div>
+    <QuestionStage
+      question={question.question}
+      media={
+        question.media && !isDropPin
+          ? <QuestionMedia media={question.media} alt={question.question} />
+          : undefined
+      }
+      hud={<GameHud timer={<CircularTimer seconds={countdown} total={question.time} size={72} />} />}
+      fitContent
+    >
+      {/* Drop-pin shrinks its 16:9 frame first, so the frame and submit stay in view together. */}
+      <div className={isDropPin
+        ? `h-full [&>div]:@container [&>div]:mb-0 [&>div]:h-full [&>div]:pb-2 [&>div>*]:shrink-0
+           [&_[role=application]]:min-h-[min(56.25cqw,12rem,45dvh)] [&_[role=application]]:w-auto
+           [&_[role=application]]:shrink [&_[role=application]]:basis-[min(56.25cqw,45dvh)] [&_[role=application]]:self-center`
+        : `[&>div>form]:sticky [&>div>form]:top-0 [&>div>form]:z-10 [&>div>form]:bg-surface-1
+           ${question.media ? "lg:[&_[data-testid^=solo-choice-tile-]>button]:py-1" : ""}`}>
         {isTypeAnswer ? (
           <TypeAnswerInput
             value={textAnswer}
@@ -490,6 +500,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           disabled={submitted}
           testIdPrefix="solo-"
           imageUrl={question.media!.url}
+          coordSpace={question.hotspotSpace === "image" ? "image" : "frame"}
           feedback={resultReady ? { correct: lastResult.correct } : undefined}
         />
       ) : isFillBlank || isMatching ? (
@@ -545,19 +556,21 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             disabled={submitted}
             min={question.min ?? 0}
             max={question.max ?? 100}
-            step={question.step ?? 1}
+            step={question.step}
             unit={question.unit}
             feedback={resultReady ? { correct: lastResult.correct } : undefined}
             testIdPrefix="solo-"
           />
         ) : isWordCloud ? (
           <WordCloudDisplay
+            className="mb-2"
             words={question.answers?.map((text) => ({ text, count: 1 })) ?? []}
             onSubmitWord={submitWordCloudWord}
             disabled={submitted}
           />
         ) : isBrainstorm ? (
           <BrainstormBoard
+            className="mb-2"
             ideas={question.answers?.map((text, i) => ({ id: String(i), text, upvotes: 1 })) ?? []}
             onAddIdea={submitBrainstormIdea}
             disabled={submitted}
@@ -573,6 +586,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           />
         ) : isMicroLesson ? (
           <MicroLessonViewer
+            className="mb-2 [&>[data-testid^=microlesson-slide-]]:min-h-0"
             slides={[
               { id: "s1", title: question.question, content: question.answers?.join("\n") ?? "", type: "text" },
             ]}
@@ -595,7 +609,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           />
         )}
       </div>
-    </div>
+    </QuestionStage>
   )
 }
 

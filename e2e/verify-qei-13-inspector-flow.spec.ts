@@ -1,4 +1,8 @@
+import { execFile } from "node:child_process"
+import { fileURLToPath } from "node:url"
+import { promisify } from "node:util"
 import { test, expect, type Page } from "@playwright/test"
+import { ensureKlassenModeEnabled } from "./helpers/flower-battle"
 
 const E2E_USER = process.env.E2E_USER ?? "admin"
 
@@ -10,6 +14,17 @@ async function managerLogin(page: Page) {
   await page.getByTestId("login-password").fill(password)
   await page.getByTestId("login-submit").click()
   await expect(page).toHaveURL(/\/manager\/config/, { timeout: 30_000 })
+}
+
+/** Creates or refreshes the "E2E All Types" quiz and returns its server id. */
+async function upsertAllTypesQuiz() {
+  const { stdout } = await promisify(execFile)(process.execPath, [
+    fileURLToPath(new URL("./scripts/upsert-quiz.mjs", import.meta.url)),
+    fileURLToPath(new URL("./fixtures/all-types-quiz.json", import.meta.url)),
+  ])
+  const id = stdout.match(/^\s*ID: (\S+)$/m)?.[1]
+  if (!id) throw new Error("The upsert script reported no quiz id")
+  return id
 }
 
 async function openTypePicker(page: Page) {
@@ -66,17 +81,7 @@ async function saveQuiz(page: Page) {
 
   const saveBtn = page.getByRole("button", { name: /^Speichern/ })
   await saveBtn.click()
-  await page.waitForLoadState("networkidle")
-
-  // Wait for success message OR navigation away
-  try {
-    await expect(page.getByText("Quiz erfolgreich gespeichert")).toBeVisible({
-      timeout: 5_000,
-    })
-  } catch {
-    // If no message, just wait a bit more for any async save operations
-    await page.waitForLoadState("networkidle")
-  }
+  await expect(page.getByText("Quiz erfolgreich gespeichert", { exact: true })).toBeVisible()
 }
 
 async function hardReload(page: Page) {
@@ -99,9 +104,10 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     page,
   }) => {
     test.setTimeout(120_000)
+    const quizId = await upsertAllTypesQuiz()
     await managerLogin(page)
 
-    await page.goto("/manager/quizz/e2e-all-ty-pKcA4Qj2")
+    await page.goto(`/manager/quizz/${quizId}`)
     await expect(page.locator("#quizz-subject-input")).toBeVisible({
       timeout: 30_000,
     })
@@ -140,13 +146,31 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     await page.goto("/manager/quizz")
     await page.locator("#quizz-subject-input").fill(subject)
 
-    await fillQuestionText(page, "What is 2+2?")
+    await fillQuestionText(page, "Which numbers are less than five?")
     await page.getByLabel("Antwort A", { exact: true }).fill("3")
     await page.getByLabel("Antwort B", { exact: true }).fill("4")
 
-    await selectType(page, "Mehrfachauswahl")
-    const dialog = page.getByRole("alertdialog")
-    expect(await dialog.count()).toBe(0)
+    await openTypePicker(page)
+    await page.getByRole("option", { name: /Mehrfachauswahl/ }).click()
+    await expect(page.getByTestId("question-type-trigger")).toContainText("Mehrfachauswahl")
+    await expect(page.getByRole("alertdialog")).toHaveCount(0)
+    await expect(page.getByLabel("Antwort A", { exact: true })).toHaveValue("3")
+    await expect(page.getByLabel("Antwort B", { exact: true })).toHaveValue("4")
+    await expect(page.getByRole("button", { name: "Antwort A als richtig markieren" })).toHaveAttribute("aria-pressed", "true")
+    // One correct answer is not enough for this type. Older builds mark a
+    // second one on the switch, so start from exactly one.
+    const markB = page.getByRole("button", {
+      name: "Antwort B als richtig markieren",
+      exact: true,
+    })
+    if ((await markB.getAttribute("aria-pressed")) === "true") await markB.click()
+    await expect(markB).toHaveAttribute("aria-pressed", "false")
+    await page.getByRole("button", { name: /^Speichern/ }).click()
+    await expect(
+      page.getByText("Wähle mindestens zwei richtige Antworten aus.").first(),
+    ).toBeVisible()
+    await markB.click()
+    await expect(markB).toHaveAttribute("aria-pressed", "true")
 
     await saveQuiz(page)
 
@@ -301,11 +325,6 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
         expect(scrollWidth).toBeLessThanOrEqual(vp.width)
       })
     }
-
-    await saveQuiz(page)
-
-    // NOTE: Quiz not appearing in list after save — known issue #950 (catalog exclusion test)
-    // Skipping cleanup for this test (manual delete required if quiz needs cleanup)
   })
 
   test("exactly one question-type-trigger on manager editor page", async ({ page }) => {
@@ -349,8 +368,9 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
   }) => {
     test.setTimeout(120_000)
     await managerLogin(page)
+    // Vokabelliste is only offered in class mode; a fresh instance has it off.
+    await ensureKlassenModeEnabled(page)
 
-    // Check Manager Editor has vokabelliste
     await test.step("manager editor: vokabelliste present", async () => {
       await page.goto("/manager/quizz")
       await openTypePicker(page)
@@ -359,36 +379,17 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
       await closeTypePicker(page)
     })
 
-    // Check Catalog Editor excludes vokabelliste
-    // The catalog editor is under manager/config/catalog or similar
     await test.step("catalog editor: vokabelliste excluded", async () => {
-      // Navigate to catalog — typically /manager/config/catalog or /manager/config/quizz with different context
-      // For this test, we navigate to the catalog editor add question flow
-      await page.goto("/manager/config")
-      // Click into "Fragen" oder "Katalog" section
-      const catalogLink = page.getByRole("link", { name: /katalog|fragen/i }).first()
-      if (await catalogLink.isVisible().catch(() => false)) {
-        await catalogLink.click()
-        await page.waitForLoadState("networkidle")
-
-        // Try to add/edit a question in catalog context
-        // Look for "add question" or similar button
-        const addBtn = page.getByRole("button", { name: /frage.*hinzufügen|neu/i }).first()
-        if (await addBtn.isVisible().catch(() => false)) {
-          await addBtn.click()
-          await page.waitForLoadState("networkidle")
-
-          // Now check: vokabelliste should NOT be present
-          const triggerExists = await page.getByTestId("question-type-trigger").isVisible().catch(() => false)
-          if (triggerExists) {
-            await openTypePicker(page)
-            const vokOption = page.getByTestId("question-type-option-vokabelliste")
-            const vokVisible = await vokOption.isVisible().catch(() => false)
-            expect(vokVisible).toBe(false)
-            await closeTypePicker(page)
-          }
-        }
-      }
+      await page.goto("/manager/config/catalog")
+      await page.getByTestId("catalog-create-btn").click()
+      const form = page.getByRole("dialog", { name: "Neue Frage anlegen" })
+      await expect(form.getByTestId("question-type-trigger")).toBeVisible()
+      await openTypePicker(page)
+      await expect(page.getByTestId("question-type-option-choice")).toBeVisible()
+      await expect(
+        page.getByTestId("question-type-option-vokabelliste"),
+      ).toHaveCount(0)
+      await closeTypePicker(page)
     })
   })
 })

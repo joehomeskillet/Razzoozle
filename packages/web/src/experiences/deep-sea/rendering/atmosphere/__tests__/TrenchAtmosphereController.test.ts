@@ -12,6 +12,8 @@ import { Container } from "pixi.js"
 import { describe, it, expect } from "vitest"
 
 import { createTrenchAtmosphere } from "../TrenchAtmosphereController"
+import { createLightRayController } from "../TrenchLightRaysController"
+import { TRENCH_LOGICAL_WIDTH } from "../trench-atmosphere.constants"
 import type { DeepSeaPalette } from "../../deepSeaPalette"
 
 const TEST_PALETTE: DeepSeaPalette = {
@@ -46,6 +48,28 @@ function mount(
   })
   return { atmosphere, palette: TEST_PALETTE }
 }
+
+it.each([true, false])("keeps light rays visible after long runs (reduced motion %s)", (reducedMotion) => {
+  const container = new Container()
+  const rays = createLightRayController({
+    container, palette: TEST_PALETTE, quality: "high", reducedMotion, seed: 42,
+  })
+  const initial = container.children.map(({ x }) => x)
+  expect(initial.length).toBeGreaterThan(0)
+  for (let frame = 0; frame < 20_000; frame += 1) rays.update(50)
+  const positions = container.children.map(({ x }) => x)
+  if (reducedMotion) {
+    expect(positions).toEqual(initial)
+  } else {
+    expect(positions).not.toEqual(initial)
+    const overlapsViewport = () => container.children.some(
+      (ray) => ray.x + ray.width / 2 > 0 && ray.x - ray.width / 2 < TRENCH_LOGICAL_WIDTH,
+    )
+    expect(overlapsViewport()).toBe(true)
+    expect(new Set(positions).size).toBe(initial.length)
+  }
+  rays.destroy()
+})
 
 describe("trench atmosphere aggregator — facade delegation", () => {
   it("delegates to bubble sub-controller", () => {
@@ -272,7 +296,6 @@ describe("trench atmosphere aggregator — burst propagation", () => {
     const { atmosphere } = mount("high")
 
     atmosphere.burstBubbles(100, 100)
-    const countBeforeDestroy = atmosphere.getActiveBubbleCount()
 
     atmosphere.destroy()
 
@@ -286,7 +309,6 @@ describe("trench atmosphere aggregator — burst propagation", () => {
     const { atmosphere } = mount("high")
 
     atmosphere.burstBubbles(100, 100)
-    const firstCount = atmosphere.getActiveBubbleCount()
 
     // Wait for burst to decay
     for (let i = 0; i < 200; i += 1) {

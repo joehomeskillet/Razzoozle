@@ -7,13 +7,11 @@ import type {
   AITestResult,
 } from "@razzoozle/common/types/ai"
 import type { Quizz } from "@razzoozle/common/types/game"
-import { EmptyState } from "@razzoozle/web/features/manager/components/console"
 import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
-import { Sparkles } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -21,6 +19,7 @@ import TextProviderSection from "./TextProviderSection"
 import ImageSection from "./ImageSection"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import QuizGenSection from "./QuizGenSection"
+import { useAckQueue } from "../useAckQueue"
 
 // Serialize only the user-editable fields so the dirty snapshot excludes
 // server-only state (e.g. `keyConfigured`) and provider ordering noise.
@@ -42,6 +41,8 @@ const savableForm = (s: AISettingsPublic) => ({
 const ConfigAI = () => {
   const { socket } = useSocket()
   const { t } = useTranslation()
+  // Shared with the import and the editor, whose replies use the same events.
+  const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR)
   const [settings, setSettings] = useState<AISettingsPublic | null>(null)
   const [keyInput, setKeyInput] = useState("")
   const [testing, setTesting] = useState(false)
@@ -110,18 +111,26 @@ const ConfigAI = () => {
     }, [t]),
   )
 
-  useEvent(
-    EVENTS.AI.QUIZ_GENERATED,
-    useCallback(
-      ({ quizz }: { quizz: Quizz }) => {
-        socket.emit(EVENTS.QUIZZ.SAVE, quizz)
+  useEvent(EVENTS.AI.QUIZ_GENERATED, ({ quizz }: { quizz: Quizz }) => {
+    enqueue(
+      [
+        {
+          // Never repeated: no requestId, see saveImport.
+          send: () => socket.emit(EVENTS.QUIZZ.SAVE, quizz),
+          replies: { [EVENTS.QUIZZ.SAVE_SUCCESS]: () => true },
+        },
+      ],
+      ({ error }) => {
         setGenerating(false)
+        if (error) {
+          toast.error(t(error))
+          return
+        }
         setGenerated(true)
         toast.success(t("manager:ai.generate.quizCreated"))
       },
-      [socket, t],
-    ),
-  )
+    )
+  })
 
   useEvent(
     EVENTS.AI.ERROR,
@@ -129,7 +138,10 @@ const ConfigAI = () => {
       (message: string) => {
         setTesting(false)
         setGenerating(false)
-        toast.error(t(message))
+        const key = message.startsWith("errors:ai.saveFailed:")
+          ? "errors:ai.saveFailed"
+          : message
+        toast.error(t(key))
       },
       [t],
     ),
@@ -261,11 +273,13 @@ const ConfigAI = () => {
   if (settings === null) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <EmptyState
-          icon={Sparkles}
-          headline={t("manager:ai.title")}
-          hint={t("manager:ai.intro")}
+        <PageHeader
+          title={t("manager:ai.title")}
+          subtitle={t("manager:ai.intro")}
         />
+        <p role="status" className="text-sm text-[var(--ink-subtle)]">
+          {t("common:loading")}
+        </p>
       </div>
     )
   }

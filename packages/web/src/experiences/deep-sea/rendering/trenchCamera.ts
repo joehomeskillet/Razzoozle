@@ -6,6 +6,7 @@
  * - Lerp-smoothed follow of the leader (60% viewport width bias).
  * - Deadzone to suppress idle-sway jitter.
  * - Phase-gated: only pans in Resolution/WorldTransition, frozen in Question.
+ *   GameComplete cuts to the leader: the end is celebrated there.
  * - Clamped to [0, worldWidth − viewportWidth].
  * - Reduced-motion: snap instead of lerp.
  */
@@ -105,7 +106,7 @@ export function snapTo(
 /**
  * Determine if camera should pan during the given phase.
  * Only pans in Resolution and WorldTransition (after answer boost).
- * Frozen in Question (readability), eased once in GameComplete.
+ * Frozen in Question (readability) and GameComplete (updatePhase cuts there).
  *
  * @param phase - Experience phase (snake_case from wire, e.g., "question", "resolution", "game_complete").
  * @returns true if camera should pan; false if frozen.
@@ -166,8 +167,12 @@ export function createTrenchCamera(config: TrenchCameraConfig): TrenchCamera {
     },
     updatePhase(nextPhase: ExperiencePhase): void {
       phase = normalizePhase(nextPhase)
+      // Ticks may have been missing since the last points (background tab).
+      if (phase === "game_complete" && Math.abs(targetX - cameraX) > deadzone) {
+        cameraX = targetX
+      }
     },
-    tick(deltaMs?: number): void {
+    tick(): void {
       if (!shouldUpdateCameraForPhase(phase)) {
         return
       }

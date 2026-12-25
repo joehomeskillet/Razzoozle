@@ -101,9 +101,8 @@ pub(crate) fn is_game_host(
     }
 }
 
-/// Signal handler for graceful shutdown: waits for SIGINT/SIGTERM, then saves final snapshot.
-/// Returns normally (async) when a signal is received, allowing axum to drain in-flight requests.
-async fn shutdown_signal(registry: Arc<RwLock<GameRegistry>>) {
+/// Wait for SIGINT or SIGTERM so axum can drain in-flight requests.
+async fn shutdown_signal() {
     let mut sigint = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
         .expect("Failed to install SIGINT handler");
     let mut sigterm = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
@@ -117,10 +116,6 @@ async fn shutdown_signal(registry: Arc<RwLock<GameRegistry>>) {
             info!("SIGTERM received, initiating graceful shutdown");
         }
     }
-
-    // Save final snapshot before returning (this allows axum to drain in-flight requests).
-    registry.read().await.save_snapshot().await;
-    info!("Final snapshot saved, waiting for in-flight requests to complete");
 }
 
 /// Start the server with the given configuration.
@@ -137,6 +132,8 @@ async fn start_server() {
             .with(http::logs::RingLayer)
             .init();
     }
+
+    http::solo::sequencing_wire_key();
 
     // Create database pool first (if DATABASE_URL is set)
     let db_pool = crate::db::create_pool().await;
@@ -173,18 +170,46 @@ async fn start_server() {
         reg.cleanup_stale_avatars();
         plans
     };
-    {
+    let (stop_snapshots, mut stop_requested) = tokio::sync::oneshot::channel();
+    let snapshot_task = {
         // Start the periodic snapshot task (5s interval, matching Node)
         let snapshot_registry = Arc::clone(&registry);
+        let finale_snapshot_saved = Arc::clone(&registry.read().await.finale_snapshot_saved);
+        let result_pool = db_pool.clone();
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(5));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            let mut result_task: Option<tokio::task::JoinHandle<()>> = None;
             loop {
-                interval.tick().await;
-                let reg = snapshot_registry.read().await;
-                reg.save_snapshot().await;
+                tokio::select! {
+                    biased;
+                    _ = &mut stop_requested => break,
+                    _ = async { result_task.as_mut().unwrap().await }, if result_task.is_some() => {
+                        result_task = None;
+                        continue;
+                    }
+                    _ = finale_snapshot_saved.notified(), if result_pool.is_some() && result_task.is_none() => {}
+                    _ = interval.tick() => {}
+                }
+                let can_persist = result_pool.is_some() && result_task.is_none();
+                let pending = match state::snapshot::save_snapshot(&snapshot_registry).await {
+                    Ok(pending) => pending,
+                    Err(error) => {
+                        tracing::warn!("Failed to save snapshot: {}", error);
+                        continue;
+                    }
+                };
+                if can_persist && !pending.is_empty() {
+                    let registry = Arc::clone(&snapshot_registry);
+                    let pool = result_pool.clone();
+                    result_task = Some(tokio::spawn(async move {
+                        state::snapshot::persist_pending_results(&registry, &pool, pending).await;
+                    }));
+                }
             }
-        });
-    }
+            result_task
+        })
+    };
     info!("Snapshot task started");
 
     // Node parity: WS_MAX_HTTP_BUFFER_BYTES = ceil(8_000_000 * 4 / 3) + 256_000
@@ -263,15 +288,8 @@ async fn start_server() {
     for plan in resume_plans {
         let io_resume = io.clone();
         let registry_resume = Arc::clone(&registry);
-        let db_pool_resume = db_pool.clone();
         tokio::spawn(async move {
-            socket::lifecycle::resume_game_lifecycle(
-                io_resume,
-                registry_resume,
-                plan,
-                db_pool_resume,
-            )
-            .await;
+            socket::lifecycle::resume_game_lifecycle(io_resume, registry_resume, plan).await;
         });
     }
 
@@ -350,21 +368,28 @@ async fn start_server() {
 
     // Graceful shutdown (DCK-04): use axum's with_graceful_shutdown instead of
     // spawning a separate signal handler with std::process::exit.
-    // This allows in-flight requests to complete while saving the final snapshot.
-    let registry_shutdown = Arc::clone(&registry);
+    // Drain requests before stopping the periodic writer and taking the final snapshot.
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(shutdown_signal(registry_shutdown))
+    .with_graceful_shutdown(shutdown_signal())
     .await
     .expect("Failed to start server");
 
-    // After axum::serve returns (graceful shutdown completed), the periodic
-    // snapshot task and background reapers are still running in the background.
-    // They will naturally exit when their spawn handles are dropped at the end
-    // of start_server.
-    // The DB pool (if configured) is automatically closed here via drop().
+    let _ = stop_snapshots.send(());
+    let result_task = match snapshot_task.await {
+        Ok(task) => task,
+        Err(error) => {
+            tracing::warn!("Snapshot task stopped unexpectedly: {}", error);
+            None
+        }
+    };
+    let pending = state::snapshot::save_shutdown_snapshot(&registry, result_task).await;
+    if db_pool.is_some() && !pending.is_empty() {
+        state::snapshot::persist_pending_results(&registry, &db_pool, pending).await;
+        let _ = state::snapshot::save_shutdown_snapshot(&registry, None).await;
+    }
     info!("Server shutdown complete");
 }
 

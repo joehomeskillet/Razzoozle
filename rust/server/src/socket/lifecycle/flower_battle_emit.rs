@@ -1,12 +1,13 @@
 //! FlowerBattle S2C emitters (WP #933 L-01).
 //! Real call-sites for every `game:flowerBattle:*` constant.
 
-use crate::state::Game;
-use razzoozle_engine::flower_battle::AppliedEffect;
+use crate::state::{get_now_ms, Game};
+use razzoozle_engine::flower_battle::{AppliedEffect, VoteKind};
+use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::experience::{
-    FlowerBattlePlayerStatus, PowerupApplied, PowerupAppliedResult, PowerupOffer, PowerupOffered,
-    PowerupSelected,
+    FlowerBattleCompleted, FlowerBattlePlayerStatus, PowerupApplied, PowerupAppliedResult,
+    PowerupOffer, PowerupOffered, PowerupSelected, PowerupTargetVote,
 };
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::Player;
@@ -41,8 +42,8 @@ pub fn emit_flb_snapshot(io: &SocketIo, game_id: &str, game: &Game) {
         "gameId": game_id,
         "growthStage": game.flower_battle_effects.growth_stage,
         "sunPoints": game.flower_battle_sun_points,
-        "winnerTeamIds": game.flower_battle_winner_team_ids,
-        "victoryResolved": game.flower_battle_effects.victory_resolved,
+        "winnerTeamIds": game.flower_battle_winner_team_ids.as_ref().filter(|_| !game.finale_pending()),
+        "victoryResolved": game.flower_battle_effects.victory_resolved && !game.finale_pending(),
         "offers": game.flower_battle_offers.values().cloned().collect::<Vec<_>>(),
     });
     io.to(game_id.to_string())
@@ -76,7 +77,9 @@ pub fn build_player_status(
         .unwrap_or_default();
     let winner_team_ids = game
         .flower_battle_winner_team_ids
-        .clone()
+        .as_ref()
+        .filter(|_| !game.finale_pending())
+        .cloned()
         .unwrap_or_default();
     let is_winner = team_id
         .as_ref()
@@ -91,7 +94,7 @@ pub fn build_player_status(
         max_growth_stage: game.flower_battle_effects.max_growth_stage,
         sun_points,
         active_effects,
-        victory_resolved: game.flower_battle_effects.victory_resolved,
+        victory_resolved: game.flower_battle_effects.victory_resolved && !game.finale_pending(),
         winner_team_ids,
         is_winner,
     }
@@ -113,6 +116,40 @@ pub fn player_status_for_reconnect(
     }
     let revision = reserve_player_status_revision(game)?;
     Some(build_player_status(game_id, game, player, revision))
+}
+
+/// The power-up offer a returning player can still vote on: `POWERUP_OFFERED` is
+/// sent only once, and their new socket missed it.
+///
+/// `None` without an open vote of the player's own team, after their vote, and
+/// once the next question is shown (live screens drop the offer there).
+pub fn open_offer_for_reconnect(
+    game_id: &str,
+    game: &Game,
+    player: &Player,
+) -> Option<PowerupOffered> {
+    let team_id = player.team_id.as_deref()?;
+    let vote = game.flower_battle_votes.get(team_id)?;
+    if vote.kind != VoteKind::Powerup
+        || vote.deadline_ms <= get_now_ms() as i64
+        || vote.votes.contains_key(&player.client_id)
+        || matches!(
+            game.engine.phase,
+            GamePhase::ShowQuestion | GamePhase::SelectAnswer
+        )
+    {
+        return None;
+    }
+    let (_, offer) = game
+        .flower_battle_offers
+        .iter()
+        .filter(|((gid, tid, _), _)| gid == game_id && tid == team_id)
+        .max_by_key(|((_, _, q), _)| *q)?;
+    Some(PowerupOffered {
+        game_id: game_id.to_string(),
+        team_id: team_id.to_string(),
+        offer: offer.clone(),
+    })
 }
 
 /// Re-key a game-local socket-keyed cache when a player reconnects with a new
@@ -183,6 +220,7 @@ pub fn emit_powerup_offered(io: &SocketIo, game_id: &str, team_id: &str, offer: 
         .ok();
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn emit_powerup_selected(
     io: &SocketIo,
     game_id: &str,
@@ -191,6 +229,7 @@ pub fn emit_powerup_selected(
     option_index: usize,
     option_id: &str,
     selected_at_server_ms: i64,
+    target_vote: Option<PowerupTargetVote>,
 ) {
     info!(
         "FLB emit_powerup_selected: gameId={} team={} offer_id={} option_index={} option_id={}",
@@ -203,6 +242,7 @@ pub fn emit_powerup_selected(
         option_index,
         option_id: option_id.to_string(),
         selected_at_server_ms,
+        target_vote,
     };
     io.to(game_id.to_string())
         .emit(constants::flower_battle::POWERUP_SELECTED, &payload)
@@ -248,14 +288,14 @@ pub fn emit_powerup_applied(
         .ok();
 }
 
-pub fn emit_game_completed(io: &SocketIo, game_id: &str, winner_team_ids: &[String]) {
-    let payload = serde_json::json!({
-        "gameId": game_id,
-        "winnerTeamIds": winner_team_ids,
-    });
-    io.to(game_id.to_string())
-        .emit(constants::flower_battle::GAME_COMPLETED, &payload)
-        .ok();
+pub(crate) fn completed_payload(game: &Game) -> Option<FlowerBattleCompleted> {
+    if !game.finish_broadcast_done || !is_flower_battle(game) {
+        return None;
+    }
+    Some(FlowerBattleCompleted {
+        game_id: game.game_id.clone(),
+        winner_team_ids: game.flower_battle_winner_team_ids.clone()?,
+    })
 }
 
 #[cfg(test)]

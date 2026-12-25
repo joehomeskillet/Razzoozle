@@ -387,15 +387,16 @@ export function createTrenchScene(
 
   // Winner sparkle burst pool — the finale accent (WP dsfin-1),
   // same lifecycle/parent layer as atmosphere.
+  const effectQuality = quality === "medium" ? "low" : quality
   let celebrationPool: CelebrationPool = createCelebrationSparklePool(
     layers.particles,
     palette,
-    quality,
+    effectQuality,
   )
   let roundStartPool: RoundStartEffectPool = createRoundStartEffectPool(
     layers.particles,
     palette,
-    quality,
+    effectQuality,
   )
 
   const slots = new Map<string, FishSlot>()
@@ -588,6 +589,8 @@ export function createTrenchScene(
 
         // Winner celebration (WP dsfin-1) — sparkle burst at the leading fish.
         if (isGameCompleteEdge && player.rank === 1) {
+          // The camera is there already; a glide still pending would start off-screen.
+          slot.reaction.snapTo(targetX)
           if (!reducedMotion) {
             celebrationPool.burst(targetX, slot.laneY)
           }
@@ -645,6 +648,9 @@ export function createTrenchScene(
       slots.clear()
       fernSections.clear()
       mittelSections.clear()
+      // The section manager mounts its own instances, so root does not own these.
+      layers.farRock.destroy({ children: true })
+      layers.bioDecor.destroy({ children: true })
       hud.destroy()
       if (root.parent) {
         root.parent.removeChild(root)

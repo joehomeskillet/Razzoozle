@@ -27,10 +27,8 @@ import {
   type ExperienceHudProps,
 } from "../shared/hud/ExperienceHud"
 import { AnswerCounter } from "../shared/hud/AnswerCounter"
-import {
-  CountdownDisplay,
-  type CountdownDisplayProps,
-} from "../shared/hud/CountdownDisplay"
+import { CountdownDisplay } from "../shared/hud/CountdownDisplay"
+import { PhaseIndicator } from "../shared/hud/PhaseIndicator"
 import { StatusBanner } from "../shared/hud/StatusBanner"
 
 const safeInt = (value: number, fallback = 0): number => {
@@ -60,17 +58,13 @@ const COMPACT_RANK_COUNT = 7
 const MAX_VISIBLE_CARDS = DETAILED_RANK_COUNT + COMPACT_RANK_COUNT
 
 /**
- * Chip skins. `bg-secondary`/`text-text` are registered theme colors
- * (`--color-secondary`, `--color-text` in index.css `@theme`) — the previous
- * `bg-surface`/`text-ink` pair generated NO css (no `--color-surface` /
- * `--color-ink` is registered), so every pill was a transparent box with
- * body-inherited near-black text sitting on near-black water. Alpha keeps the
- * reef readable through the chip so the canvas stays the dominant surface.
+ * Chip skins. Surface and ink are static tokens: a theme may set text and
+ * secondary to the same color, and a translucent chip takes on the scene.
  */
 const CHIP_BASE =
-  "inline-flex shrink-0 items-center gap-1 rounded-full text-text"
-const DETAILED_CHIP = `${CHIP_BASE} gap-1 bg-secondary/85 px-2 py-0.5 text-xs font-semibold`
-const COMPACT_CHIP = `${CHIP_BASE} bg-secondary/70 px-1.5 py-px text-[0.6875rem] font-medium`
+  "inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] text-field-ink"
+const DETAILED_CHIP = `${CHIP_BASE} px-2 py-0.5 text-xs font-semibold`
+const COMPACT_CHIP = `${CHIP_BASE} px-1.5 py-px text-[0.6875rem] font-medium`
 
 interface TrenchSeaFishRankRowProps {
   players: ReadonlyArray<DeepSeaPlayerState>
@@ -161,7 +155,7 @@ const TrenchSeaFishRankRow = ({
               >
                 <Sparkles
                   size={16}
-                  className="text-surface-accent"
+                  className="text-field-ink"
                   strokeWidth={2.5}
                 />
               </span>
@@ -273,6 +267,7 @@ export const DeepSeaPresenterHud = ({
   isFinalStretch,
   countdown,
   answerCounter,
+  phaseIndicator,
   statusBanner,
   variant = "overlay",
   className = "",
@@ -280,7 +275,7 @@ export const DeepSeaPresenterHud = ({
   ...experienceHudProps
 }: DeepSeaPresenterHudProps) => {
   const { t } = useTranslation("experience_hud")
-  const showBottomHud = Boolean(countdown || answerCounter)
+  const showBottomHud = Boolean(phaseIndicator || countdown || answerCounter)
   const showRankRow = !hideRankPills && players.length > 0
   const regionLabel = t("hud.regionLabel", {
     defaultValue: "Deep-Sea presenter HUD",
@@ -293,7 +288,7 @@ export const DeepSeaPresenterHud = ({
         data-hud-variant="overlay"
         role="region"
         aria-label={regionLabel}
-        className={`relative h-full w-full bg-transparent ${className}`.trim()}
+        className={`pointer-events-none relative h-full w-full bg-transparent ${className}`.trim()}
       >
         {showRankRow ? (
           <div
@@ -333,16 +328,19 @@ export const DeepSeaPresenterHud = ({
         {showBottomHud ? (
           <div
             data-testid="deep-sea-bottom-hud"
-            className="pointer-events-none absolute z-20 flex items-end justify-between gap-2 sm:gap-3"
+            className="pointer-events-none absolute z-20 grid grid-cols-3 items-end gap-2 sm:gap-3"
             style={{
               right: "var(--experience-safe-right, 0.75rem)",
               bottom: "var(--experience-safe-bottom-pad, 0.75rem)",
               left: "var(--experience-safe-left, 0.75rem)",
             }}
           >
+            <div className="pointer-events-auto flex items-end">
+              {phaseIndicator ? <PhaseIndicator {...phaseIndicator} /> : null}
+            </div>
             <div
               data-testid="deep-sea-timer-slot"
-              className="pointer-events-auto flex flex-1 items-end justify-center"
+              className="pointer-events-auto flex items-end justify-center"
             >
               {countdown ? <CountdownDisplay {...countdown} /> : null}
             </div>
@@ -376,6 +374,7 @@ export const DeepSeaPresenterHud = ({
         {...experienceHudProps}
         answerCounter={answerCounter}
         countdown={countdown}
+        phaseIndicator={phaseIndicator}
         statusBanner={statusBanner}
         className="shrink-0"
       />

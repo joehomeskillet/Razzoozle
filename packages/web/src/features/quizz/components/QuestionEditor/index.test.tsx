@@ -1,0 +1,312 @@
+// The real question canvas: what survives when the media card is taken away.
+import { EVENTS } from "@razzoozle/common/constants"
+import QuestionEditorAIAssist from "@razzoozle/web/features/quizz/components/QuestionEditorAIAssist"
+import {
+  button,
+  choice,
+  cleanup,
+  click,
+  editor,
+  emitted,
+  find,
+  findAll,
+  fire,
+  focused,
+  mountEditor,
+  perform,
+  setupDom,
+} from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { buildTypePatch } from "@razzoozle/web/features/quizz/questionTypeTransition"
+import type { PropsWithChildren, ReactNode } from "react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import QuestionEditor from "."
+
+let alertOnOpenChange: ((_open: boolean) => void) | undefined
+let alertOnCloseAutoFocus: ((_event: Event) => void) | undefined
+vi.mock("@radix-ui/react-alert-dialog", () => ({
+  Root: ({
+    open,
+    onOpenChange,
+    children,
+  }: PropsWithChildren<{ open: boolean; onOpenChange: (_open: boolean) => void }>) => {
+    alertOnOpenChange = onOpenChange
+    return open ? <div>{children}</div> : null
+  },
+  Portal: ({ children }: PropsWithChildren) => <div>{children}</div>,
+  Overlay: () => null,
+  Content: ({
+    children,
+    onCloseAutoFocus,
+  }: PropsWithChildren<{ onCloseAutoFocus?: (_event: Event) => void }>) => {
+    alertOnCloseAutoFocus = onCloseAutoFocus
+    return <div role="alertdialog">{children}</div>
+  },
+  Title: ({ children }: PropsWithChildren) => <h2>{children}</h2>,
+  Description: ({ children }: PropsWithChildren) => <p>{children}</p>,
+  Cancel: ({ children }: PropsWithChildren) => (
+    <span onClick={() => alertOnOpenChange?.(false)}>{children}</span>
+  ),
+  Action: ({ children }: PropsWithChildren) => children,
+}))
+
+vi.mock(
+  "react-i18next",
+  async () =>
+    (
+      await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
+    ).i18nMock,
+)
+vi.mock(
+  "@razzoozle/web/features/game/contexts/socket-context",
+  async () =>
+    (
+      await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
+    ).socketContextMock,
+)
+vi.mock("motion/react", () => ({
+  motion: {
+    div: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  },
+  useReducedMotion: () => true,
+}))
+vi.mock("@razzoozle/web/features/quizz/components/MediaPickerModal", () => ({
+  default: () => null,
+}))
+vi.mock(
+  "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig",
+  () => ({ default: () => <QuestionEditorAIAssist /> }),
+)
+vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
+  default: ({ open, children }: { open: boolean; children: ReactNode }) =>
+    open ? <div>{children}</div> : null,
+}))
+
+const PROMPT = "quizz:question.media.aiPromptPlaceholder"
+
+const typeInto = (placeholder: string, value: string) =>
+  perform(() =>
+    find((p) => p.placeholder === placeholder).onChange({ target: { value } }),
+  )
+
+beforeEach(setupDom)
+afterEach(cleanup)
+
+it("keeps a running image generation while the question is a word list", () => {
+  mountEditor(<QuestionEditor />, [choice("A")])
+  perform(() =>
+    find((p) => p.placeholder === PROMPT).onChange({ target: { value: "Igel" } }),
+  )
+  click(button("quizz:question.media.aiGenerate"))
+
+  perform(() =>
+    editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
+  )
+  expect(findAll((p) => p.placeholder === PROMPT)).toEqual([])
+  fire(EVENTS.MANAGER.IMAGE_GENERATED, { url: "/media/igel.webp" })
+
+  expect(editor.currentQuestion.media).toEqual({
+    type: "image",
+    url: "/media/igel.webp",
+  })
+})
+
+describe("media requested before the word list becomes questions", () => {
+  const replyToManagerUpload = () => {
+    const uploads = emitted(EVENTS.MEDIA.UPLOAD)
+    expect(uploads).toHaveLength(1)
+    const { filename } = uploads[0] as { filename: string }
+    const savedFilename = `${filename.slice(0, -4)}-9ce1f56a.webp`
+    const url = `/media/questions/${savedFilename}`
+
+    fire(EVENTS.MEDIA.UPLOAD_SUCCESS)
+    expect(emitted(EVENTS.MEDIA.LIST)).toHaveLength(1)
+    fire(EVENTS.MEDIA.DATA, [{ filename: savedFilename, url, category: "questions", type: "image" }])
+
+    return url
+  }
+
+  const requests = {
+    "generated image": {
+      start: () => {
+        typeInto(PROMPT, "Igel")
+        click(button("quizz:question.media.aiGenerate"))
+      },
+      answer: () => {
+        const url = "/media/igel.webp"
+        fire(EVENTS.MANAGER.IMAGE_GENERATED, { url })
+        return url
+      },
+    },
+    upload: {
+      start: () => {
+        vi.stubGlobal(
+          "FileReader",
+          class {
+            result = "data:image/png;base64,AA=="
+            onload = () => {}
+            readAsDataURL() {
+              this.onload()
+            }
+          },
+        )
+        perform(() =>
+          find((p) => p.type === "file").onChange({
+            target: { files: [{ name: "igel.png", size: 10 }], value: "igel.png" },
+          }),
+        )
+      },
+      answer: replyToManagerUpload,
+    },
+  }
+
+  it.each([
+    { kind: "generated image", arrives: "before" },
+    { kind: "generated image", arrives: "after" },
+    { kind: "upload", arrives: "before" },
+    { kind: "upload", arrives: "after" },
+  ] as const)("keeps the $kind that arrives $arrives the replacement", ({ kind, arrives }) => {
+    const { start, answer } = requests[kind]
+    mountEditor(<QuestionEditor />, [choice("A"), choice("B")])
+    start()
+    perform(() =>
+      editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
+    )
+    typeInto("quizz:vokabel.wordPlaceholder", "Igel")
+    typeInto("quizz:vokabel.translationPlaceholder", "hérisson")
+    click(button("quizz:vokabel.addRow"))
+    perform(() =>
+      findAll((p) => p.placeholder === "quizz:vokabel.wordPlaceholder")[1].onChange({
+        target: { value: "Hund" },
+      }),
+    )
+    perform(() =>
+      findAll((p) => p.placeholder === "quizz:vokabel.translationPlaceholder")[1].onChange({
+        target: { value: "chien" },
+      }),
+    )
+
+    const earlyUrl = arrives === "before" ? answer() : undefined
+    click(button("quizz:vokabel.createQuestions"))
+    const url = earlyUrl ?? answer()
+
+    expect(editor.questions.map((q) => [q.question, q.media?.url])).toEqual([
+      ["Igel", url],
+      ["Hund", undefined],
+      ["B", undefined],
+    ])
+    expect(new Set(editor.questions.map((q) => q.id)).size).toBe(3)
+  })
+
+  it("sends a file that is still being read during the replacement", () => {
+    let read = () => {}
+    vi.stubGlobal(
+      "FileReader",
+      class {
+        result = "data:image/png;base64,AA=="
+        onload = () => {}
+        readAsDataURL() {
+          read = () => this.onload()
+        }
+      },
+    )
+    mountEditor(<QuestionEditor />, [choice("A")])
+    perform(() =>
+      find((p) => p.type === "file").onChange({
+        target: { files: [{ name: "igel.png", size: 10 }], value: "igel.png" },
+      }),
+    )
+    perform(() =>
+      editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
+    )
+    typeInto("quizz:vokabel.wordPlaceholder", "Igel")
+    typeInto("quizz:vokabel.translationPlaceholder", "hérisson")
+    click(button("quizz:vokabel.createQuestions"))
+    expect(emitted(EVENTS.MEDIA.UPLOAD)).toEqual([])
+    perform(() => read())
+    const url = replyToManagerUpload()
+
+    expect(editor.currentQuestion.media?.url).toBe(url)
+  })
+})
+
+it.each(["before", "after"])(
+  "does not offer an AI text that arrives %s the word list replaced its question",
+  (arrives) => {
+    const TOPIC = "manager:ai.generate.topicPlaceholder"
+    const answer = () =>
+      fire(EVENTS.AI.QUESTION_GENERATED, {
+        question: { type: "type-answer", question: "KI", acceptedAnswers: ["x"], cooldown: 5, time: 20 },
+      })
+    mountEditor(<QuestionEditor />, [
+      { type: "type-answer", question: "A", acceptedAnswers: ["a"], cooldown: 5, time: 20 },
+    ])
+    click(button("manager:ai.generate.title"))
+    typeInto(TOPIC, "Tiere")
+    click(button("manager:ai.generate.fromTopic"))
+    if (arrives === "before") answer()
+    perform(() =>
+      editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
+    )
+    typeInto("quizz:vokabel.wordPlaceholder", "Igel")
+    typeInto("quizz:vokabel.translationPlaceholder", "hérisson")
+    click(button("quizz:vokabel.createQuestions"))
+    if (arrives === "after") answer()
+
+    expect(findAll((p) => p.placeholder === TOPIC)).toHaveLength(1)
+    expect(findAll((p) => p.children === "manager:ai.generate.preview.apply")).toEqual([])
+    expect(editor.currentQuestion).toMatchObject({ question: "Igel", acceptedAnswers: ["hérisson"] })
+  },
+)
+
+it("asks via AlertDialog before discarding typed question text when creating questions from a vocabulary list", () => {
+  mountEditor(<QuestionEditor />, [choice("A")])
+  perform(() =>
+    editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
+  )
+  typeInto("quizz:question.placeholder", "Tiernamen")
+  typeInto("quizz:vokabel.wordPlaceholder", "Igel")
+  typeInto("quizz:vokabel.translationPlaceholder", "hérisson")
+
+  click(button("quizz:vokabel.createQuestions"))
+
+  // Dialog is open and replacement has not happened yet.
+  expect(findAll((p) => p.role === "alertdialog")).toHaveLength(1)
+  expect(editor.currentQuestion.type as string).toBe("vokabelliste")
+  expect(editor.currentQuestion.question).toBe("Tiernamen")
+
+  // Cancelling keeps the vocabulary list and typed question text.
+  click(button("common:cancel"))
+  expect(findAll((p) => p.role === "alertdialog")).toEqual([])
+  expect(editor.currentQuestion.type as string).toBe("vokabelliste")
+  expect(editor.currentQuestion.question).toBe("Tiernamen")
+
+  // Confirming replaces the list with the individual type-answer questions.
+  click(button("quizz:vokabel.createQuestions"))
+  click(button("quizz:vokabel.replaceConfirmButton"))
+  expect(findAll((p) => p.role === "alertdialog")).toEqual([])
+  expect(editor.questions.map((q) => [q.type, q.question, q.acceptedAnswers])).toEqual([
+    ["type-answer", "Igel", ["hérisson"]],
+  ])
+})
+
+it("returns focus to the create button after the vocabulary confirm dialog is cancelled", () => {
+  mountEditor(<QuestionEditor />, [choice("A")])
+  perform(() =>
+    editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
+  )
+  typeInto("quizz:question.placeholder", "Tiernamen")
+  typeInto("quizz:vokabel.wordPlaceholder", "Igel")
+  typeInto("quizz:vokabel.translationPlaceholder", "hérisson")
+  const createButtonId = button("quizz:vokabel.createQuestions").id as string
+
+  click(button("quizz:vokabel.createQuestions"))
+  click(button("common:cancel"))
+  // Radix calls this when the dialog closes, by Cancel or by Escape alike.
+  const event = { preventDefault: vi.fn() } as unknown as Event
+  perform(() => alertOnCloseAutoFocus?.(event))
+
+  expect(createButtonId).toBeTruthy()
+  expect(event.preventDefault).toHaveBeenCalled()
+  expect(focused).toEqual([createButtonId])
+})

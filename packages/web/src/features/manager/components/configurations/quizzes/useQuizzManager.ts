@@ -1,17 +1,16 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import type { QuizzWithId } from "@razzoozle/common/types/game"
+import type { Quizz, QuizzWithId } from "@razzoozle/common/types/game"
 import { quizzValidator } from "@razzoozle/common/validators/quizz"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useNavigate } from "@tanstack/react-router"
 import { type ChangeEvent, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
+import { type AckSummary, describeBatch, useAckQueue } from "../useAckQueue"
 import { downloadQuizzJson } from "./downloadQuizzJson"
+import { prepareCsvImport, type CsvImportPreview } from "./importQuizzFile"
 import type { SortKey } from "./types"
 
 export const useQuizzManager = () => {
@@ -19,12 +18,10 @@ export const useQuizzManager = () => {
   const { socket } = useSocket()
   const navigate = useNavigate()
   const fileInputRef = useRef<HTMLInputElement>(null)
-  // Holds the ids of quizzes awaiting a QUIZZ.DATA response for export. The
-  // QUIZZ.DATA event is shared (also used by the editor), so we only act on the
-  // response whose id is in this pending set. A Set (not a single ref) keeps
-  // concurrent exports from overwriting each other's pending id.
-  const pendingExportIds = useRef<Set<string>>(new Set())
   const { t } = useTranslation()
+  const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR, (message) =>
+    toast.error(t(message)),
+  )
   const [showArchived, setShowArchived] = useState(false)
   const [search, setSearch] = useState("")
   const [sortKey, setSortKey] = useState<SortKey>("name-asc")
@@ -40,6 +37,9 @@ export const useQuizzManager = () => {
   } | null>(null)
   // Bulk delete dialog state; selection now managed by useEntitySelection in ConfigManageQuizz
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
+  const [importPreview, setImportPreview] = useState<CsvImportPreview | null>(
+    null,
+  )
 
   // Live search + sort applied to both the active and archived sections.
   const { activeQuizz, archivedQuizz, hasMatches } = useMemo(() => {
@@ -76,34 +76,47 @@ export const useQuizzManager = () => {
     }
   }, [quizz, search, sortKey])
 
-  useEvent(EVENTS.QUIZZ.ERROR, (message) => {
-    toast.error(t(message))
-  })
+  const notify = (successKey: string) => (summary: AckSummary) => {
+    if (summary.error) toast.error(describeBatch(t, summary))
+    else if (summary.ok > 1) toast.success(describeBatch(t, summary))
+    else toast.success(t(successKey))
+  }
 
-  // Export: when the QUIZZ.DATA response for the quiz we requested arrives,
-  // serialize it to JSON and download. Reuses the EXISTING auth-gated QUIZZ.GET
-  // event (no new socket event).
-  useEvent(EVENTS.QUIZZ.DATA, (data: QuizzWithId) => {
-    if (!pendingExportIds.current.has(data.id)) {
-      return
-    }
-
-    pendingExportIds.current.delete(data.id)
-    downloadQuizzJson(data)
-    toast.success(t("manager:quizz.exported"))
-  })
+  const deleteQuizz = (ids: string[]) =>
+    enqueue(
+      ids.map((id) => ({
+        send: () => socket.emit(EVENTS.QUIZZ.DELETE, id),
+        replies: {
+          [EVENTS.QUIZZ.DELETE_SUCCESS]: (deleted) => deleted.id === id,
+        },
+      })),
+      notify("manager:quizz.deleted"),
+    )
 
   const handleExport = (id: string) => {
-    pendingExportIds.current.add(id)
-    socket.emit(EVENTS.QUIZZ.GET, id)
+    let exported: QuizzWithId | null = null
+    enqueue(
+      [
+        {
+          send: () => socket.emit(EVENTS.QUIZZ.GET, id),
+          replies: {
+            [EVENTS.QUIZZ.DATA]: (data) => {
+              if (data.id !== id) return false
+              exported = data
+              return true
+            },
+          },
+        },
+      ],
+      (summary) => {
+        if (!summary.error && exported) downloadQuizzJson(exported)
+        notify("manager:quizz.exported")(summary)
+      },
+    )
   }
 
   const handleBulkDelete = (ids: string[]) => {
-    ids.forEach((id) => {
-      socket.emit(EVENTS.QUIZZ.DELETE, id)
-    })
-    // ponytail: optimistic; failures surface via QUIZZ.ERROR
-    toast.success(t("manager:quizz.deleted"))
+    deleteQuizz(ids)
     setBulkDeleteOpen(false)
   }
 
@@ -112,9 +125,7 @@ export const useQuizzManager = () => {
       return
     }
 
-    socket.emit(EVENTS.QUIZZ.DELETE, pendingDelete.id)
-    // ponytail: optimistic; failures surface via QUIZZ.ERROR
-    toast.success(t("manager:quizz.deleted"))
+    deleteQuizz([pendingDelete.id])
     setPendingDelete(null)
   }
 
@@ -123,23 +134,55 @@ export const useQuizzManager = () => {
       return
     }
 
-    socket.emit(EVENTS.QUIZZ.DUPLICATE, pendingDuplicate.id)
-    // ponytail: optimistic; failures surface via QUIZZ.ERROR
-    toast.success(t("manager:quizz.duplicated"))
+    const { id } = pendingDuplicate
+    enqueue(
+      [
+        {
+          send: () => socket.emit(EVENTS.QUIZZ.DUPLICATE, id),
+          replies: {
+            [EVENTS.QUIZZ.DUPLICATE_SUCCESS]: ({ sourceId }) => sourceId === id,
+          },
+        },
+      ],
+      notify("manager:quizz.duplicated"),
+    )
     setPendingDuplicate(null)
   }
 
-  const handleArchived = (id: string, archived: boolean) => {
-    socket.emit(EVENTS.QUIZZ.SET_ARCHIVED, { id, archived })
-    // ponytail: optimistic; failures surface via QUIZZ.ERROR
-    toast.success(
-      t(
+  const handleArchived = (id: string, archived: boolean) =>
+    enqueue(
+      [
+        {
+          send: () => socket.emit(EVENTS.QUIZZ.SET_ARCHIVED, { id, archived }),
+          // No reply of its own; the refreshed config carries the flag.
+          replies: {
+            [EVENTS.MANAGER.CONFIG]: (config) =>
+              config.quizz.some(
+                (item) =>
+                  item.id === id && Boolean(item.archived) === archived,
+              ),
+          },
+        },
+      ],
+      notify(
         archived
           ? "manager:quizz.archivedToast"
           : "manager:quizz.unarchivedToast",
       ),
     )
-  }
+
+  const saveImport = (imported: Quizz) =>
+    enqueue(
+      [
+        {
+          // Never repeated, so it needs no requestId and no place in the
+          // server's limited replay cache.
+          send: () => socket.emit(EVENTS.QUIZZ.SAVE, imported),
+          replies: { [EVENTS.QUIZZ.SAVE_SUCCESS]: () => true },
+        },
+      ],
+      notify("manager:quizz.imported"),
+    )
 
   const handleImport = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -149,12 +192,21 @@ export const useQuizzManager = () => {
     }
 
     const reader = new FileReader()
+    const isCsv = /\.csv$/i.test(file.name) || file.type === "text/csv"
 
     reader.onload = (event) => {
+      const text = event.target?.result as string
+
+      if (isCsv) {
+        const subject = file.name.replace(/\.csv$/i, "").trim() || file.name
+        setImportPreview(prepareCsvImport(subject, text))
+        return
+      }
+
       let data: unknown = null
 
       try {
-        data = JSON.parse(event.target?.result as string)
+        data = JSON.parse(text)
       } catch {
         toast.error(t("manager:quizz.invalidJson"))
 
@@ -164,12 +216,12 @@ export const useQuizzManager = () => {
       const result = quizzValidator.safeParse(data)
 
       if (!result.success) {
-        toast.error(t("manager:quizz.invalidJson"))
+        toast.error(t([result.error.issues[0].message, "manager:quizz.invalidJson"]))
 
         return
       }
 
-      socket.emit(EVENTS.QUIZZ.SAVE, result.data)
+      saveImport(result.data)
     }
 
     reader.onerror = () => {
@@ -183,6 +235,15 @@ export const useQuizzManager = () => {
 
     reader.readAsText(file)
     e.target.value = ""
+  }
+
+  const confirmImport = () => {
+    if (importPreview?.quizz) saveImport(importPreview.quizz)
+    setImportPreview(null)
+  }
+
+  const dismissImportPreview = () => {
+    setImportPreview(null)
   }
 
   return {
@@ -210,5 +271,8 @@ export const useQuizzManager = () => {
     handleDuplicate,
     handleArchived,
     handleImport,
+    importPreview,
+    confirmImport,
+    dismissImportPreview,
   }
 }

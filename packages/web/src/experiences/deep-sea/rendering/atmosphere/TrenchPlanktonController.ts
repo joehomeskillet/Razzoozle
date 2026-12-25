@@ -88,7 +88,6 @@ function createParticles(
 function spawnPlankton(
   particle: Particle,
   rng: SeededRandom,
-  container: Container,
 ): void {
   particle.x = rng.range(0, TRENCH_LOGICAL_WIDTH)
   particle.y = rng.range(TRENCH_LOGICAL_HEIGHT * 0.3, TRENCH_LOGICAL_HEIGHT)
@@ -128,7 +127,7 @@ export function createPlanktonController(
         spawnCounter -= spawnInterval
         const inactive = particles.find((p) => !p.active)
         if (inactive) {
-          spawnPlankton(inactive, rng, options.container)
+          spawnPlankton(inactive, rng)
         }
       }
 

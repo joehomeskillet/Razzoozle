@@ -1,0 +1,213 @@
+// The Classic lobby on the satellite: the server answers a display that joins
+// before the start with SHOW_ROOM (Game::display_join_status). Real page, session
+// hook, component map, Room and store; socket, router and shell are stubbed.
+import { EVENTS } from "@razzoozle/common/constants"
+import {
+  createDomDocument,
+  flushAct,
+} from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import Room from "@razzoozle/web/features/game/components/states/Room"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import type { ReactElement, ReactNode } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+type Handler = (data: unknown) => void
+
+const h = vi.hoisted(() => ({
+  handlers: new Map<string, Set<(data: unknown) => void>>(),
+  socket: { connected: true, emit: vi.fn() },
+}))
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: object) => options,
+  useNavigate: () => vi.fn(),
+  useParams: () => ({ gameId: "game-a" }),
+  useSearch: () => ({ gameId: "game-a" }),
+}))
+vi.mock("react-i18next", () => {
+  const t = (key: string) => key
+
+  return { useTranslation: () => ({ t }) }
+})
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
+  const { useEffect } = await import("react")
+
+  return {
+    useSocket: () => ({ socket: h.socket, isConnected: true }),
+    useEvent: (event: string, callback: Handler) => {
+      useEffect(() => {
+        const set = h.handlers.get(event) ?? new Set()
+        set.add(callback)
+        h.handlers.set(event, set)
+
+        return () => {
+          set.delete(callback)
+        }
+      }, [event, callback])
+    },
+  }
+})
+vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
+  default: ({ children }: { children?: ReactNode }) => children,
+}))
+// The DOM shim cannot create SVG elements or run animations.
+vi.mock("@razzoozle/web/components/QRCode", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/Avatar", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/Loader", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/CreamBackdrop", async (original) => ({
+  ...(await original<object>()),
+  Sparkle4: () => null,
+}))
+vi.mock("lucide-react", async (original) => ({
+  ...(await original<object>()),
+  Maximize2: () => null,
+  Scale: () => null,
+}))
+vi.mock("motion/react", async (original) => ({
+  ...(await original<object>()),
+  AnimatePresence: ({ children }: { children?: ReactNode }) => children,
+  motion: {
+    div: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  },
+}))
+
+import { SatelliteManagerPage } from "../$gameId"
+import { Route as DisplayPlayRoute } from "../../display/play"
+const DisplayPlayPage = (DisplayPlayRoute as unknown as { component: typeof SatelliteManagerPage }).component
+
+type FakeNode = {
+  tagName?: string
+  textContent?: string
+  children?: FakeNode[]
+  getAttribute?: (name: string) => string | null
+}
+
+const textOf = (node: FakeNode): string =>
+  [node.textContent ?? "", ...(node.children ?? []).map(textOf)].join(" ")
+const countHostButtons = (node: FakeNode): number =>
+  (node.children ?? []).reduce(
+    (sum, child) => sum + countHostButtons(child),
+    node.tagName === "BUTTON" && node.getAttribute?.("aria-label") !== "game:enlargeQr"
+      ? 1
+      : 0,
+  )
+
+const LOBBY = {
+  text: "game:waitingForPlayers",
+  inviteCode: "123456",
+  teamMode: true,
+}
+const PLAYERS = [
+  { id: "p1", username: "Ada", teamId: "red" },
+  { id: "p2", username: "Bo", teamId: "red" },
+  { id: "p3", username: "Cy", teamId: "red" },
+]
+
+describe("satellite lobby", () => {
+  let root: Root
+  let container: FakeNode
+
+  const render = (element: ReactElement) => flushAct(() => root.render(element))
+  const receive = (event: string, data: unknown) =>
+    flushAct(() => {
+      for (const handler of [...(h.handlers.get(event) ?? [])]) {
+        handler(data)
+      }
+    })
+
+  beforeEach(() => {
+    const doc = Object.assign(createDomDocument(), {
+      createTextNode: (text: string) => ({
+        nodeType: 3,
+        nodeValue: text,
+        get textContent() {
+          return this.nodeValue
+        },
+      }),
+    })
+    Object.assign(doc, {
+      documentElement: doc.createElement("html"),
+      getElementById: () => null,
+    })
+    vi.stubGlobal("document", doc)
+    vi.stubGlobal(
+      "window",
+      Object.assign(doc.defaultView, {
+        location: { hash: "", origin: "https://quiz.test", replace: vi.fn() },
+      }),
+    )
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    useManagerStore.setState({ status: null, gameId: null, players: [] })
+    const element = doc.createElement("div")
+    container = element as unknown as FakeNode
+    root = createRoot(element as unknown as HTMLElement)
+  })
+
+  afterEach(async () => {
+    await flushAct(() => root.unmount())
+    h.handlers.clear()
+    vi.unstubAllGlobals()
+  })
+
+  it("shows PIN and players without any host action", async () => {
+    window.location.hash = "#pin=123456"
+    await render(<SatelliteManagerPage />)
+    await receive(EVENTS.GAME.STATUS, { name: "SHOW_ROOM", data: LOBBY })
+    await receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    for (const player of PLAYERS) {
+      await receive(EVENTS.MANAGER.NEW_PLAYER, player)
+    }
+
+    expect(textOf(container)).toContain("123456")
+    expect(textOf(container)).toContain("Ada")
+    expect(countHostButtons(container)).toBe(0)
+  })
+
+  it("shows the paired beamer lobby without team or roster actions", async () => {
+    await render(<DisplayPlayPage />)
+    await receive(EVENTS.GAME.STATUS, { name: "SHOW_ROOM", data: LOBBY })
+    for (const player of PLAYERS) {
+      await receive(EVENTS.MANAGER.NEW_PLAYER, player)
+    }
+
+    expect(textOf(container)).toContain("123456")
+    expect(textOf(container)).toContain("Ada")
+    expect(countHostButtons(container)).toBe(0)
+  })
+
+  it("shows the snapshot count on PIN join and reconnect, then follows live totals", async () => {
+    window.location.hash = "#pin=123456"
+    await render(<SatelliteManagerPage />)
+
+    const pairInLobby = async (totalPlayers: number) => {
+      await receive(EVENTS.GAME.STATUS, {
+        name: "SHOW_ROOM",
+        data: { ...LOBBY, totalPlayers },
+      })
+      await receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    }
+
+    await pairInLobby(5)
+    expect(textOf(container)).toMatch(/game:playersJoined\s*5/)
+    expect(textOf(container)).not.toContain(LOBBY.text)
+
+    await receive(EVENTS.GAME.TOTAL_PLAYERS, 6)
+    expect(textOf(container)).toMatch(/game:playersJoined\s*6/)
+
+    await receive("connect", undefined)
+    await pairInLobby(4)
+    expect(textOf(container)).toMatch(/game:playersJoined\s*4/)
+    expect(textOf(container)).not.toContain(LOBBY.text)
+  })
+
+  it("keeps the host actions in the host's own lobby", async () => {
+    await render(<Room data={LOBBY} />)
+    for (const player of PLAYERS) {
+      await receive(EVENTS.MANAGER.NEW_PLAYER, player)
+    }
+
+    // One per player, plus the team balancing.
+    expect(countHostButtons(container)).toBe(PLAYERS.length + 1)
+  })
+})

@@ -1,6 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import type { PowerupVoteAck } from "@razzoozle/common/types/game/socket"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
-import { act, createElement, type ReactNode } from "react"
+import { act, createElement, useEffect, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -9,7 +10,13 @@ import {
   FlowerPowerupVoteCards,
   type FlowerPowerupVoteCardsProps,
 } from "../FlowerPowerupVote"
-import { parsePowerupOptions, type PowerupOfferView } from "../flower-battle.types"
+import {
+  parsePowerupOptions,
+  POWERUP_VOTE_WINDOW_MS,
+  VOTE_CLOSE_DELAY_MS,
+  type PowerupOfferView,
+} from "../flower-battle.types"
+import { VOTE_ACK_GRACE_MS } from "../hooks/useVoteAck"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -17,8 +24,10 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-const { emitMock, cardsElementRef } = vi.hoisted(() => ({
+const { emitMock, ackHandlerRef, dialogRef, cardsElementRef } = vi.hoisted(() => ({
   emitMock: vi.fn(),
+  ackHandlerRef: { current: null as ((_ack: PowerupVoteAck) => void) | null },
+  dialogRef: { onOpenChange: null as ((_open: boolean) => void) | null },
   // The Content mock stashes the <FlowerPowerupVoteCards …/> element so the
   // emit tests can drive the real component's onSelect/onSubmit handlers.
   cardsElementRef: {
@@ -31,19 +40,50 @@ const { emitMock, cardsElementRef } = vi.hoisted(() => ({
 // real connection and the live emit path is assertable.
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({ socket: { emit: emitMock } }),
+  useEvent: (event: string, handler: (_ack: PowerupVoteAck) => void) => {
+    if (event === EVENTS.FLOWER_BATTLE.POWERUP_VOTE_ACK) {
+      ackHandlerRef.current = handler
+    }
+  },
 }))
+
+/** The server's answer to the vote emitted last. */
+const answerVote = (answer: Pick<PowerupVoteAck, "accepted" | "reason">) =>
+  act(() =>
+    ackHandlerRef.current?.({
+      ...answer,
+      battleRevision: "1",
+      clientMessageId: emitMock.mock.lastCall?.[1].clientMessageId as string,
+    }),
+  )
 
 // Portal-free pass-through: Content captures its Cards child element instead
 // of rendering it, so the whole mounted tree produces no DOM nodes (vitest
 // env is node) while the handlers stay reachable via the element's props.
 vi.mock("@radix-ui/react-alert-dialog", () => ({
-  Root: ({ children }: { children?: ReactNode }) => children,
+  Root: ({
+    children,
+    onOpenChange,
+  }: {
+    children?: ReactNode
+    onOpenChange: (_open: boolean) => void
+  }) => {
+    dialogRef.onOpenChange = onOpenChange
+    return children
+  },
   Portal: ({ children }: { children?: ReactNode }) => children,
   Overlay: () => null,
   Content: ({ children }: { children?: ReactNode }) => {
     cardsElementRef.current = children as {
       props: FlowerPowerupVoteCardsProps
     }
+    // Unmounted Content = closed dialog, so tests can observe the closing.
+    useEffect(
+      () => () => {
+        cardsElementRef.current = null
+      },
+      [],
+    )
     return null
   },
 }))
@@ -162,16 +202,62 @@ describe("FlowerPowerupVoteCards (Player Client, WP-FLB-16)", () => {
     expect(sunbeamCard.slice(0, 260)).toContain('aria-checked="true"')
   })
 
-  it("renders the submit button testid and a spinner once locked", () => {
+  it("renders the submit button testid and a spinner until the server answered", () => {
     const unsubmitted = renderCards(parsePowerupOptions("fertilizer,sunbeam,umbrella_shield"))
     expect(unsubmitted).toContain('data-testid="flb-powerup-submit"')
+
+    const pending = renderCards(parsePowerupOptions("fertilizer,sunbeam,umbrella_shield"), {
+      pending: true,
+      cardsDisabled: true,
+    })
+    expect(pending).toContain('data-testid="flb-powerup-submit"')
+    expect(pending).toContain("animate-spin")
+    expect(pending).not.toContain("powerupVote.status.submitted")
 
     const locked = renderCards(parsePowerupOptions("fertilizer,sunbeam,umbrella_shield"), {
       locked: true,
       cardsDisabled: true,
     })
-    expect(locked).toContain('data-testid="flb-powerup-submit"')
-    expect(locked).toContain("animate-spin")
+    expect(locked).not.toContain("animate-spin")
+    expect(locked).toContain("powerupVote.status.submitted")
+  })
+
+  it("shows its own text without a spinner when the time ran out unsubmitted", () => {
+    const html = renderCards(parsePowerupOptions("fertilizer,sunbeam,umbrella_shield"), {
+      cardsDisabled: true,
+      expired: true,
+      cooldownSec: 0,
+    })
+    const submit = html.slice(html.indexOf('data-testid="flb-powerup-submit"'))
+
+    expect(submit).toContain("powerupVote.status.expired")
+    expect(html).not.toContain("powerupVote.status.submitted")
+    expect(html).not.toContain("animate-spin")
+  })
+
+  it("renders the error visibly, outside the sr-only status region", () => {
+    const html = renderCards(parsePowerupOptions("fertilizer,sunbeam,umbrella_shield"), {
+      errorMessage: "Fehler",
+    })
+    const errorTag = /<p[^>]*data-testid="flb-powerup-error"[^>]*>/.exec(html)?.[0]
+
+    expect(errorTag).toContain('role="alert"')
+    expect(errorTag).not.toContain("sr-only")
+    expect(html).toContain("Fehler</p>")
+  })
+})
+
+describe("FlowerPowerupVoteCards — answer after the deadline", () => {
+  it("tells a late and a missing answer apart from an expired vote", () => {
+    const options = parsePowerupOptions("fertilizer,sunbeam,umbrella_shield")
+    const awaiting = renderCards(options, { pending: true, awaiting: true })
+    expect(awaiting).toContain("powerupVote.status.awaiting")
+    expect(awaiting).toContain("animate-spin")
+
+    const unconfirmed = renderCards(options, { unconfirmed: true })
+    expect(unconfirmed).toContain("powerupVote.status.unconfirmed")
+    expect(unconfirmed).not.toContain("animate-spin")
+    expect(awaiting + unconfirmed).not.toContain("powerupVote.status.expired")
   })
 })
 
@@ -309,15 +395,14 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
     const container = domDocument.createElement("div")
     domDocument.body.appendChild(container)
     const root = createRoot(container as unknown as HTMLElement)
-    act(() => {
-      root.render(
-        createElement(FlowerPowerupVote, {
-          mode: "flowerBattle",
-          offer: futureOffer("fertilizer,sunbeam,umbrella_shield"),
-        }),
-      )
-    })
+    const render = (offer: PowerupOfferView) =>
+      act(() => {
+        root.render(createElement(FlowerPowerupVote, { mode: "flowerBattle", offer }))
+      })
+    render(futureOffer("fertilizer,sunbeam,umbrella_shield"))
     return {
+      render,
+      isOpen: () => cardsElementRef.current !== null,
       cards: (): FlowerPowerupVoteCardsProps => {
         const element = cardsElementRef.current
         if (!element) throw new Error("Cards element was not captured")
@@ -348,11 +433,12 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.clearAllMocks()
   })
 
-  it("emits exactly one SUBMIT_POWERUP_VOTE with { gameId, optionIndex, playerToken }", () => {
+  it("emits exactly one SUBMIT_POWERUP_VOTE with { gameId, optionIndex, playerToken, clientMessageId }", () => {
     const mounted = mountVote()
 
     act(() => mounted.cards().onSelect("sunbeam"))
@@ -365,8 +451,39 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
       gameId: "game-1",
       optionIndex: 1,
       playerToken: "tok-abc",
+      clientMessageId: expect.any(String),
     })
-    expect(mounted.cards().locked).toBe(true)
+    expect(mounted.cards()).toMatchObject({ pending: true, locked: false })
+
+    answerVote({ accepted: true })
+    expect(mounted.cards()).toMatchObject({ pending: false, locked: true })
+    mounted.unmount()
+  })
+
+  it("never shows a denied vote as submitted", () => {
+    const mounted = mountVote()
+
+    act(() => mounted.cards().onSelect("sunbeam"))
+    act(() => mounted.cards().onSubmit())
+    answerVote({ accepted: false, reason: "invalid_choice" })
+    expect(mounted.cards()).toMatchObject({
+      locked: false,
+      cardsDisabled: false,
+      errorMessage: "game:flowerBattle.powerupVote.status.rejected",
+    })
+
+    act(() => mounted.cards().onSubmit())
+    answerVote({ accepted: false, reason: "vote_closed" })
+    expect(mounted.cards()).toMatchObject({ locked: false, expired: true })
+    mounted.unmount()
+  })
+
+  it("closes on Escape without casting a vote", () => {
+    const mounted = mountVote()
+
+    act(() => dialogRef.onOpenChange?.(false))
+    expect(mounted.isOpen()).toBe(false)
+    expect(emitMock).not.toHaveBeenCalled()
     mounted.unmount()
   })
 
@@ -379,6 +496,105 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
 
     expect(emitMock).not.toHaveBeenCalled()
     expect(mounted.cards().locked).toBe(false)
+    expect(mounted.cards().errorMessage).toBe("game:flowerBattle.powerupVote.status.error")
+    mounted.unmount()
+  })
+
+  it("expires without claiming a submitted vote, then closes and reopens for the next offer", () => {
+    vi.useFakeTimers()
+    const mounted = mountVote()
+
+    // No clock sync ran (offset 0): the countdown must still be the vote window.
+    expect(mounted.cards().cooldownSec).toBe(POWERUP_VOTE_WINDOW_MS / 1000)
+    act(() => void vi.advanceTimersByTime(POWERUP_VOTE_WINDOW_MS))
+    expect(mounted.cards()).toMatchObject({
+      locked: false,
+      expired: true,
+      cardsDisabled: true,
+    })
+    expect(emitMock).not.toHaveBeenCalled()
+
+    act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))
+    expect(mounted.isOpen()).toBe(false)
+
+    mounted.render({
+      ...futureOffer("fertilizer,sunbeam,umbrella_shield"),
+      id: "offer-2",
+    })
+    expect(mounted.cards()).toMatchObject({ expired: false, cardsDisabled: false })
+    mounted.unmount()
+  })
+
+  // Submits just before the deadline and lets it pass without an answer.
+  const submitAtTheLastMoment = () => {
+    vi.useFakeTimers()
+    const mounted = mountVote()
+    act(() => mounted.cards().onSelect("sunbeam"))
+    act(() => void vi.advanceTimersByTime(POWERUP_VOTE_WINDOW_MS - 500))
+    act(() => mounted.cards().onSubmit())
+    act(() => void vi.advanceTimersByTime(500))
+    return mounted
+  }
+
+  it("confirms a timely vote whose answer arrives after the deadline", () => {
+    const mounted = submitAtTheLastMoment()
+    act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS + 500))
+    expect(mounted.cards()).toMatchObject({ awaiting: true, expired: false })
+
+    answerVote({ accepted: true })
+    expect(mounted.cards()).toMatchObject({
+      locked: true,
+      awaiting: false,
+      expired: false,
+    })
+    mounted.unmount()
+  })
+
+  it("stops waiting for a missing answer and closes without calling it expired", () => {
+    const mounted = submitAtTheLastMoment()
+
+    act(() => void vi.advanceTimersByTime(VOTE_ACK_GRACE_MS))
+    expect(mounted.cards()).toMatchObject({
+      unconfirmed: true,
+      cardsDisabled: true,
+      locked: false,
+      expired: false,
+    })
+
+    act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))
+    expect(mounted.isOpen()).toBe(false)
+    mounted.unmount()
+  })
+
+  it("keeps the full window on an unsynced phone whose clock runs 15 s ahead", () => {
+    vi.useFakeTimers()
+    const mounted = mountVote()
+    const offer = {
+      ...futureOffer("fertilizer,sunbeam,umbrella_shield"),
+      id: "offer-2",
+      expiresAt: Date.now() + POWERUP_VOTE_WINDOW_MS,
+    }
+    vi.setSystemTime(Date.now() + 15_000)
+    mounted.render(offer)
+
+    expect(mounted.cards()).toMatchObject({
+      expired: false,
+      cooldownSec: POWERUP_VOTE_WINDOW_MS / 1000,
+    })
+    mounted.unmount()
+  })
+
+  it("closes shortly after a submitted vote instead of covering the result", () => {
+    vi.useFakeTimers()
+    const mounted = mountVote()
+
+    act(() => mounted.cards().onSelect("sunbeam"))
+    act(() => mounted.cards().onSubmit())
+    answerVote({ accepted: true })
+    expect(mounted.cards()).toMatchObject({ locked: true, expired: false })
+
+    act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))
+    expect(mounted.isOpen()).toBe(false)
     mounted.unmount()
   })
 })

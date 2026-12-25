@@ -24,10 +24,15 @@ import type {
 import type {
   ExperienceTransition,
   FlowerBattleSeasonState,
+  PyramidItemCounts,
 } from "@razzoozle/common/types/game/experience"
 import type { Status, StatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DeepSeaPlayerStatus } from "../../../../../rust/protocol/bindings/DeepSeaPlayerStatus"
+import type { LeaderboardPlayer } from "../../../../../rust/protocol/bindings/LeaderboardPlayer"
 import type { PlayerItemGranted } from "../../../../../rust/protocol/bindings/PlayerItemGranted"
+import type { PlayerItemResult } from "../../../../../rust/protocol/bindings/PlayerItemResult"
+import type { PlayerSelectConfidence } from "../../../../../rust/protocol/bindings/PlayerSelectConfidence"
+import type { PlayerUpdateLeaderboard } from "../../../../../rust/protocol/bindings/PlayerUpdateLeaderboard"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import type { Submission } from "@razzoozle/common/types/submission"
 import type {
@@ -38,6 +43,8 @@ import type {
 import type { MediaMeta } from "@razzoozle/common/types/media"
 import type { InstalledPlugin } from "@razzoozle/common/validators/plugin"
 import type { Server as ServerIO, Socket as SocketIO } from "socket.io"
+
+export type { DeepSeaPlayerStatus, LeaderboardPlayer, PlayerItemGranted, PlayerItemResult }
 
 export type Server = ServerIO<ClientToServerEvents, ServerToClientEvents>
 
@@ -179,7 +186,7 @@ export interface UpdateStudentPayload {
   firstName?: string | null;
   lastName?: string | null;
   classIds?: number[];
-  birthdate?: string;
+  birthdate?: string | null;
 }
 
 export interface AllStudentsData {
@@ -338,8 +345,36 @@ export interface PowerupSelected {
   /** Index into the active offer option list. */
   optionIndex: number
   optionId: string
-  /** Server epoch ms — anchors the derived target-vote window client-side. */
+  /** Server epoch ms — deadline of the resolved vote, not the emit time. */
   selectedAtServerMs: number
+  /** Present only while a target vote is open for this selection. */
+  targetVote?: PowerupTargetVote
+}
+
+/** Open target vote — mirrors rust/protocol PowerupTargetVote. */
+export interface PowerupTargetVote {
+  /** Server epoch ms — votes after this are rejected. */
+  deadlineAtServerMs: number
+  candidates: PowerupTargetCandidate[]
+}
+
+/** One opposing team in a target vote — mirrors rust/protocol PowerupTargetCandidate. */
+export interface PowerupTargetCandidate {
+  teamId: string
+  /** Umbrella shield active — still a legal target. */
+  shielded: boolean
+  /** False when the anti-repeat rule blocks this team. */
+  selectable: boolean
+}
+
+/** S2C `game:flowerBattle:powerupVoteAck` — mirrors rust/protocol PowerupVoteAck. */
+export interface PowerupVoteAck {
+  clientMessageId: string
+  accepted: boolean
+  /** Only on denial; "vote_closed" means no vote is open any more. */
+  reason?: string
+  battleRevision: string
+  voteId?: string
 }
 
 /**
@@ -398,6 +433,9 @@ export interface PyramidPlayerStatus {
   delta: number
   answeredCount: number
   memberCount: number
+  itemCounts: PyramidItemCounts
+  /** Teams this player may push down now (ids only: above step 0, not the own team). */
+  targetTeamIds: string[]
 }
 
 /** Legacy server payload from earlier FlowerBattle completions. */
@@ -422,6 +460,8 @@ export interface FlowerBattlePowerupVote {
   optionIndex: number
   /** Server-minted per-player secret from game:successJoin / localStorage (SEC-01). */
   playerToken: string
+  /** Echoed in PowerupVoteAck. */
+  clientMessageId?: string
 }
 
 /**
@@ -438,10 +478,12 @@ export type ItemTypeId = "skip" | "push-down"
  * `rust/protocol/bindings/PlayerItemApply.ts` (ts-rs generated). SEC-01:
  * `playerToken` required (same gate as FlowerBattle / PyramidConfidence).
  * `targetTeamId` is optional and only meaningful for `push-down` (skip
- * ignores it).
+ * ignores it). `questionIndex` is the zero-based question on screen when the
+ * item was tapped; the server refuses it once another question is open.
  */
 export interface PlayerItemApply {
   gameId: string
+  questionIndex: number
   itemId: ItemTypeId
   targetTeamId?: string
   playerToken: string
@@ -454,6 +496,8 @@ export interface FlowerBattleTargetVote {
   targetTeamId: string
   /** SEC-01, same gate as FlowerBattlePowerupVote. */
   playerToken: string
+  /** Echoed in PowerupVoteAck. */
+  clientMessageId?: string
 }
 
 export interface ServerToClientEvents {
@@ -490,6 +534,7 @@ export interface ServerToClientEvents {
   [EVENTS.FLOWER_BATTLE.POWERUP_OFFERED]: (_data: PowerupOffered) => void
   [EVENTS.FLOWER_BATTLE.POWERUP_SELECTED]: (_data: PowerupSelected) => void
   [EVENTS.FLOWER_BATTLE.POWERUP_APPLIED]: (_data: PowerupApplied) => void
+  [EVENTS.FLOWER_BATTLE.POWERUP_VOTE_ACK]: (_data: PowerupVoteAck) => void
   [EVENTS.FLOWER_BATTLE.GAME_COMPLETED]: (_data: FlowerBattleGameCompletedEvent) => void
   [EVENTS.FLOWER_BATTLE.PLAYER_STATUS]: (_data: FlowerBattlePlayerStatus) => void
 
@@ -497,11 +542,11 @@ export interface ServerToClientEvents {
   [EVENTS.PLAYER.SUCCESS_RECONNECT]: (_data: {
     gameId: string
     status: { name: Status; data: StatusDataMap[Status] }
-    player: { username: string; points: number }
+    player: { username: string; points: number; avatar?: string }
     currentQuestion: GameUpdateQuestion
-    // Low-latency mode: true if this player already answered the current
-    // question (resume shows "answered" instead of re-enabling buttons).
-    // OPTIONAL — absent in normal mode; client must default to false.
+    // True if this player already answered or skipped the current question
+    // (resume shows "answered" instead of re-enabling buttons).
+    // OPTIONAL — client must default to false.
     alreadyAnswered?: boolean
     /** Optional personalized FlowerBattle state for reconnect-capable clients. */
     flowerBattlePlayerStatus?: FlowerBattlePlayerStatus
@@ -510,12 +555,15 @@ export interface ServerToClientEvents {
     /** Optional personalized DeepSeaEscape state for reconnect-capable clients. */
     deepSeaPlayerStatus?: DeepSeaPlayerStatus
   }) => void
-  [EVENTS.PLAYER.UPDATE_LEADERBOARD]: (_data: { leaderboard: Player[] }) => void
+  [EVENTS.PLAYER.UPDATE_LEADERBOARD]: (_data: PlayerUpdateLeaderboard) => void
   // Low-latency mode: optional ack for a submitted answer.
   [EVENTS.PLAYER.ANSWER_ACK]: (_ack: AnswerAck) => void
 
-  // Manager events
   [EVENTS.PLAYER.ITEM_GRANTED]: (_data: PlayerItemGranted) => void
+  [EVENTS.PLAYER.ITEM_RESULT]: (_data: PlayerItemResult) => void
+  [EVENTS.PLAYER.PYRAMID_STATUS]: (_data: PyramidPlayerStatus) => void
+
+  // Manager events
   [EVENTS.MANAGER.SUCCESS_RECONNECT]: (_data: {
     gameId: string
     status: { name: Status; data: StatusDataMap[Status] }
@@ -523,7 +571,7 @@ export interface ServerToClientEvents {
     currentQuestion: GameUpdateQuestion
   }) => void
   [EVENTS.MANAGER.CONFIG]: (_config: ManagerConfig) => void
-  [EVENTS.QUIZZ.DATA]: (_quizz: QuizzWithId) => void
+  [EVENTS.QUIZZ.DATA]: (_quizz: QuizzWithId & { updatedAt: string }) => void
   [EVENTS.MANAGER.GAME_CREATED]: (_data: {
     gameId: string
     inviteCode: string
@@ -609,13 +657,22 @@ export interface ServerToClientEvents {
   [EVENTS.MANAGER.PROMPT_ENHANCED]: (_data: { prompt: string }) => void
 
   // Quizz events
-  [EVENTS.QUIZZ.SAVE_SUCCESS]: (_data: { id: string }) => void
-  [EVENTS.QUIZZ.UPDATE_SUCCESS]: (_data: { id: string }) => void
+  [EVENTS.QUIZZ.SAVE_SUCCESS]: (_data: { id: string; updatedAt: string }) => void
+  [EVENTS.QUIZZ.UPDATE_SUCCESS]: (_data: { id: string; updatedAt: string }) => void
+  [EVENTS.QUIZZ.DELETE_SUCCESS]: (_data: { id: string }) => void
+  [EVENTS.QUIZZ.DUPLICATE_SUCCESS]: (_data: { id: string; sourceId: string }) => void
   [EVENTS.QUIZZ.ERROR]: (_message: string) => void
 
   // Catalog (question bank) — server → client
-  [EVENTS.CATALOG.DATA]: (_entries: CatalogEntry[]) => void
-  [EVENTS.CATALOG.ADD_SUCCESS]: (_payload: { id: string }) => void
+  // `_deletedId` is set when the list answers a DELETE.
+  [EVENTS.CATALOG.DATA]: (
+    _entries: CatalogEntry[],
+    _deletedId?: string,
+  ) => void
+  [EVENTS.CATALOG.ADD_SUCCESS]: (_payload: {
+    id?: string
+    clientRef?: string
+  }) => void
   [EVENTS.CATALOG.ERROR]: (_message: string) => void
 
   // AI provider config + generation — server → client. Settings carry only a
@@ -678,8 +735,8 @@ export interface ServerToClientEvents {
   [EVENTS.CLASS.DELETE_SUCCESS]: (_data: { id: number }) => void
   [EVENTS.CLASS.STUDENT_ADDED]: (_student: { id: number; displayName: string; classId: number }) => void
   [EVENTS.CLASS.STUDENT_REMOVED]: (_data: { studentId: number }) => void
-  [EVENTS.CLASS.STUDENT_UPDATED]: (_data: { id: number; displayName: string; firstName?: string | null; lastName?: string | null }) => void
-  [EVENTS.CLASS.STUDENTS_DATA]: (_data: { classId: number; students: Array<{ id: number; displayName: string; firstName?: string | null; lastName?: string | null }> }) => void
+  [EVENTS.CLASS.STUDENT_UPDATED]: (_data: { id: number; displayName: string; firstName?: string | null; lastName?: string | null; birthdate: string | null }) => void
+  [EVENTS.CLASS.STUDENTS_DATA]: (_data: { classId: number; students: Array<{ id: number; displayName: string; firstName?: string | null; lastName?: string | null; birthdate: string | null }> }) => void
   [EVENTS.CLASS.ERROR]: (_message: string) => void
   [EVENTS.CLASS.STUDENT_MOVED]: (_data: { studentId: number; classId: number; joinedAt: string }) => void
   [EVENTS.CLASS.REMOVED_FROM_CLASS]: (_data: { studentId: number; classId: number; studentDeleted: boolean }) => void
@@ -749,7 +806,7 @@ export interface ClientToServerEvents {
   }) => void
   [EVENTS.MANAGER.REVEAL_ANSWER]: (_message: MessageGameId) => void
   [EVENTS.MANAGER.GET_CONFIG]: () => void
-  [EVENTS.MANAGER.LOGOUT]: () => void
+  [EVENTS.MANAGER.LOGOUT]: (_ack: (_revoked: boolean) => void) => void
 
   // Manager plugin system (client -> server, all manager-auth-gated server-side).
   // INSTALL ships a base64 ZIP (mirrors UPLOAD_BACKGROUND's data-carrying shape);
@@ -803,6 +860,9 @@ export interface ClientToServerEvents {
     gameId: string
   }) => void
   [EVENTS.DISPLAY.DISCONNECT]: (_data: { code: string }) => void
+  // gameId: the game the display expects behind the PIN. PINs are reused, so an
+  // old satellite link may name a different game.
+  [EVENTS.DISPLAY.PIN_JOIN]: (_data: { pin: string; gameId?: string }) => void
   // WP-15 — display heartbeat (C2S). name optional; clamped server-side.
   [EVENTS.DISPLAY.PING]: (_data: { gameId: string; name?: string }) => void
 
@@ -839,7 +899,7 @@ export interface ClientToServerEvents {
   // Quizz actions
   [EVENTS.QUIZZ.GET]: (_id: string) => void
   [EVENTS.QUIZZ.SAVE]: (_quizz: unknown) => void
-  [EVENTS.QUIZZ.UPDATE]: (_data: QuizzWithId) => void
+  [EVENTS.QUIZZ.UPDATE]: (_data: QuizzWithId & { expectedUpdatedAt?: string }) => void
   [EVENTS.QUIZZ.DELETE]: (_id: string) => void
   [EVENTS.QUIZZ.DUPLICATE]: (_id: string) => void
   [EVENTS.QUIZZ.SET_ARCHIVED]: (_payload: {
@@ -854,6 +914,8 @@ export interface ClientToServerEvents {
   [EVENTS.CATALOG.LIST]: (
     _payload?: { scope?: "own" | "global" | "all" },
   ) => void
+  // `{ entry, clientRef }` can be repeated: a server either stores the clientRef
+  // or refuses this form. The flat form is the one older servers understand.
   [EVENTS.CATALOG.ADD]: (_payload: unknown) => void
   [EVENTS.CATALOG.UPDATE]: (_payload: unknown) => void
   [EVENTS.CATALOG.DELETE]: (_payload: { id: string }) => void
@@ -888,6 +950,7 @@ export interface ClientToServerEvents {
   // Player avatar selection/upload (generic id or data URL)
   [EVENTS.PLAYER.SET_AVATAR]: (_payload: unknown) => void
   [EVENTS.PLAYER.SELECT_TEAM]: (_payload: { teamId: string }) => void
+  [EVENTS.PLAYER.SELECT_CONFIDENCE]: (_payload: PlayerSelectConfidence) => void
   [EVENTS.PLAYER.RECONNECT]: (_message: {
     gameId: string
     playerToken?: string
@@ -911,6 +974,9 @@ export interface ClientToServerEvents {
       // sobald der Spieler ein Token besitzt (alle regulär gejointen Spieler);
       // OPTIONAL nur für Legacy-Spieler ohne Token (Snapshot-Restores von vor SEC-04).
       playerToken?: string
+      // Zero-based question the player saw. The server drops an answer that
+      // arrives after the next question opened; without it nothing is checked.
+      questionIndex?: number
     }>,
   ) => void
 
@@ -971,7 +1037,11 @@ export interface ClientToServerEvents {
     _payload?: { scope?: "own" | "global" | "all" },
   ) => void
   [EVENTS.MEDIA.UPLOAD]: (_payload: unknown) => void
-  [EVENTS.MEDIA.DELETE]: (_payload: { id: string }) => void
+  // The scope applies to the refreshed list the server answers with.
+  [EVENTS.MEDIA.DELETE]: (_payload: {
+    id: string
+    scope?: "own" | "global" | "all"
+  }) => void
 
   // Per-user external AI credentials (client -> server, require_user — every
   // user manages only their own keys, never admin-only).

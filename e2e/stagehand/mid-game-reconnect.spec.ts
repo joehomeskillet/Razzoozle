@@ -11,6 +11,7 @@ import { Stagehand } from '@browserbasehq/stagehand';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
 import { z } from 'zod';
 import { newStagehand } from './config';
+import { seededQuizIds } from './seed-quiz-id';
 import quizFixture from '../fixtures/all-types-quiz.json';
 
 const BASE_URL = process.env.E2E_BASE_URL ?? 'https://rust.razzoozle.xyz';
@@ -41,11 +42,7 @@ async function isTestIdVisible(page: Page, id: string) {
 
 async function resolveQuizId(page: Page): Promise<string> {
   if (!page.url().startsWith(BASE_URL)) await page.goto(BASE_URL);
-  const ids = await page.evaluate(async (url) => {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`GET ${url} → ${res.status}`);
-    return (await res.json()) as string[];
-  }, `${BASE_URL}/api/quizzes`);
+  const ids = seededQuizIds();
   for (const candidate of ids.filter((id) => id.startsWith('e2e-all-ty-'))) {
     const ok = await page.evaluate(
       async ({ url, n, first }) => {

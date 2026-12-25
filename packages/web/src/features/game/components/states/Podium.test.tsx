@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { act } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
+import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { mount, resetHarness } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import Podium, {
   deriveApparitionFromElapsed,
   shouldFireGameWinCelebration,
@@ -35,14 +39,17 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
+const motionPref = vi.hoisted(() => ({ reduced: false }))
+
+vi.mock("@razzoozle/web/features/game/animation/presets", async (original) => ({
+  ...(await original<object>()),
   useReveal: () => ({
     container: () => ({}),
     item: () => ({}),
     spring: {},
     snap: {},
     pop: () => ({}),
-    reduced: false,
+    reduced: motionPref.reduced,
   }),
 }))
 
@@ -78,7 +85,31 @@ const base: Finished = {
 }
 
 const render = (data: Partial<Finished> = {}) =>
-  renderToStaticMarkup(<Podium data={{ ...base, ...data }} />)
+  renderToStaticMarkup(<Podium stickers data={{ ...base, ...data }} />)
+
+describe("Podium standings toggle", () => {
+  afterEach(async () => {
+    await resetHarness()
+    useManagerStore.setState({ terminalView: null })
+  })
+
+  it("returns to the same podium without enabling the heading entrance again", async () => {
+    const root = await mount(<Podium data={base} />)
+    const wrapper = root.children[0] as DomElement
+    const podium = wrapper.children[0] as DomElement
+    const heading = podium.children[0] as DomElement
+    expect(heading.tagName).toBe("H2")
+    expect(heading.getAttribute("class")).toContain("anim-show")
+
+    await act(async () => useManagerStore.setState({ terminalView: "recap_leaderboard" }))
+    expect(wrapper.getAttribute("class")).toBe("hidden")
+
+    await act(async () => useManagerStore.setState({ terminalView: "final_results" }))
+    expect(wrapper.children[0]).toBe(podium)
+    expect(podium.children[0]).toBe(heading)
+    expect(heading.getAttribute("class")).not.toContain("anim-show")
+  })
+})
 
 describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
   it("renders the podium structure without throwing (react-confetti's lazy+Suspense pattern is gone)", () => {
@@ -88,6 +119,38 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
     expect(html).toContain("Alice")
     expect(html).toContain("Bob")
     expect(html).toContain("Cleo")
+  })
+
+  it("skips the staged reveal under reduced motion: the podium is complete at once", () => {
+    // The sticker buttons only mount at the last reveal step.
+    const lastStep = "game:recap.sticker.create"
+    expect(render()).not.toContain(lastStep)
+
+    motionPref.reduced = true
+    try {
+      expect(render()).toContain(lastStep)
+    } finally {
+      motionPref.reduced = false
+    }
+  })
+
+  it("does not hide the podium behind the award recap under reduced motion", () => {
+    const recap: Finished["recap"] = {
+      superlatives: [{ key: "fastest_finger", winnerName: "Alice", value: 1200 }],
+    }
+    expect(render({ recap })).toContain('data-testid="recap-sequence"')
+
+    motionPref.reduced = true
+    try {
+      const html = render({ recap })
+      expect(html).not.toContain('data-testid="recap-sequence"')
+      expect(html).toContain("game:recap.sticker.create")
+      expect(html.match(/<section data-testid="podium"[^>]*>/)?.[0]).not.toContain(
+        "opacity-0",
+      )
+    } finally {
+      motionPref.reduced = false
+    }
   })
 
   it("renders the single-winner layout without throwing", () => {

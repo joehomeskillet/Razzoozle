@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import type { UpdateStudentPayload } from "@razzoozle/common/types/game/socket"
 import {
   useEvent,
   useSocket,
@@ -18,7 +19,7 @@ interface Class {
   active?: boolean
 }
 
-interface Student {
+export interface Student {
   id: number
   displayName: string
   firstName?: string | null
@@ -36,7 +37,7 @@ export interface AllStudent {
   birthdate?: string | null
 }
 
-interface UseClassManagerOptions { onBulkSettled?: () => void }
+interface UseClassManagerOptions { onBulkSettled?: (success: boolean) => void }
 
 export const useClassManager = (options: UseClassManagerOptions = {}) => {
   const { socket, isConnected } = useSocket()
@@ -54,6 +55,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   const [pendingDeleteStudent, setPendingDeleteStudent] = useState<{
     studentId: number
     studentName: string
+    classId: number
   } | null>(null)
 
   const filteredClasses = useMemo(() => {
@@ -80,7 +82,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
 
   useEvent(
     EVENTS.CLASS.STUDENTS_DATA,
-    (data: { classId: number; students: Array<{ id: number; displayName: string; firstName?: string | null; lastName?: string | null }> }) => {
+    (data: { classId: number; students: Student[] }) => {
       setClasses((prev) =>
         prev.map((c) =>
           c.id === data.classId
@@ -106,6 +108,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   )
 
   useEvent(EVENTS.CLASS.UPDATE_SUCCESS, () => {
+    socket.emit(EVENTS.CLASS.LIST)
     toast.success(t("manager:classes.updated"))
   })
 
@@ -163,6 +166,41 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
     toast.success(t("manager:classes.studentRemoved"))
   })
 
+  // Class view unlinks this class only (`class:removeFromClass`). The student
+  // row and every other class stay. Permanent delete is the student screen.
+  useEvent(
+    EVENTS.CLASS.REMOVED_FROM_CLASS,
+    (data: { studentId: number; classId: number }) => {
+      setClasses((prev) =>
+        prev.map((c) => {
+          if (c.id !== data.classId) {
+            return c
+          }
+          const hadStudent = (c.students ?? []).some((s) => s.id === data.studentId)
+          return {
+            ...c,
+            studentCount: hadStudent
+              ? Math.max(0, (c.studentCount ?? (c.students ?? []).length) - 1)
+              : c.studentCount,
+            students: (c.students ?? []).filter((s) => s.id !== data.studentId),
+          }
+        }),
+      )
+      setAllStudents((prev) =>
+        prev.map((s) =>
+          s.id === data.studentId
+            ? { ...s, classes: s.classes.filter((c) => c.id !== data.classId) }
+            : s,
+        ),
+      )
+      setPendingDeleteStudent(null)
+      // The add-student picker is the permission-filtered roster. A foreign
+      // student with no shared class left must disappear; only the reload knows.
+      socket.emit(EVENTS.CLASS.LIST_ALL_STUDENTS)
+      toast.success(t("manager:schueler.removedFromClass"))
+    },
+  )
+
   useEvent(
     EVENTS.CLASS.STUDENT_MOVED,
     (data: { studentId: number; classId: number; joinedAt: string }) => {
@@ -188,6 +226,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
                 displayName: student?.displayName ?? "",
                 firstName: student?.firstName,
                 lastName: student?.lastName,
+                birthdate: student?.birthdate,
                 createdAt: data.joinedAt,
               },
             ],
@@ -200,21 +239,22 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   useEvent(
     EVENTS.CLASS.STUDENT_UPDATED,
     (data: { id: number; displayName: string; firstName?: string | null; lastName?: string | null; birthdate?: string | null }) => {
+      const changes = {
+        displayName: data.displayName,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        ...(data.birthdate !== undefined ? { birthdate: data.birthdate } : {}),
+      }
       setClasses((prev) =>
         prev.map((c) => ({
           ...c,
           students: (c.students ?? []).map((s) =>
-            s.id === data.id
-              ? {
-                  ...s,
-                  displayName: data.displayName,
-                  firstName: data.firstName,
-                  lastName: data.lastName,
-                  birthdate: data.birthdate,
-                }
-              : s
+            s.id === data.id ? { ...s, ...changes } : s
           ),
         }))
+      )
+      setAllStudents((prev) =>
+        prev.map((s) => s.id === data.id ? { ...s, ...changes } : s)
       )
       toast.success(t("manager:classes.studentUpdated"))
     }
@@ -239,7 +279,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
       toast.error(t("manager:bulk.resultFailed", { count: totalFailed }))
     }
     socket.emit(EVENTS.CLASS.LIST)
-    onBulkSettled?.()
+    onBulkSettled?.(true)
   })
 
   useEvent(EVENTS.CLASS.BULK_DELETED, (data: { succeeded: number[]; failed: Array<{ id: number; reason: string }> }) => {
@@ -252,11 +292,19 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
       toast.error(t("manager:bulk.resultFailed", { count: totalFailed }))
     }
     socket.emit(EVENTS.CLASS.LIST)
-    onBulkSettled?.()
+    onBulkSettled?.(true)
   })
 
   useEvent(EVENTS.CLASS.ERROR, (message: string) => {
     toast.error(t(message))
+    if ([
+      "errors:class.bulkEmpty",
+      "errors:class.bulkTooMany",
+      "errors:class.updateFailed",
+      "errors:class.deleteFailed",
+    ].includes(message)) {
+      onBulkSettled?.(false)
+    }
   })
 
   useEffect(() => {
@@ -300,31 +348,21 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
 
   const handleDeleteStudent = (): void => {
     if (pendingDeleteStudent) {
-      socket.emit(EVENTS.CLASS.REMOVE_STUDENT, pendingDeleteStudent.studentId)
+      socket.emit(EVENTS.CLASS.REMOVE_FROM_CLASS, {
+        studentId: pendingDeleteStudent.studentId,
+        classId: pendingDeleteStudent.classId,
+      })
     }
   }
 
-  const handleUpdateStudent = (
-    studentId: number,
-    firstName: string,
-    lastName?: string | null,
-    birthdate?: string,
-  ): void => {
-    if (!firstName.trim()) {
+  const handleUpdateStudent = ({ id, ...changes }: Pick<UpdateStudentPayload, "id" | "firstName" | "lastName" | "birthdate">): void => {
+    if (changes.firstName !== undefined && !changes.firstName?.trim()) {
       toast.error(t("manager:classes.errorEmptyName"))
       return
     }
-    const computedDisplayName = [firstName.trim(), lastName?.trim()]
-      .filter(Boolean)
-      .join(" ")
-    const payload: { id: number; displayName: string; firstName?: string | null; lastName?: string | null; birthdate?: string } = {
-      id: studentId,
-      displayName: computedDisplayName,
-      firstName: firstName.trim(),
-      ...(lastName && lastName.trim() ? { lastName: lastName.trim() } : {}),
-      ...(birthdate ? { birthdate } : {}),
+    if (Object.keys(changes).length > 0) {
+      socket.emit(EVENTS.CLASS.UPDATE_STUDENT, { id, ...changes })
     }
-    socket.emit(EVENTS.CLASS.UPDATE_STUDENT, payload)
   }
 
   const handleAssignLabels = useCallback(
@@ -340,6 +378,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
 
   return {
     classes: filteredClasses,
+    hasClasses: classes.length > 0,
     allStudents,
     search,
     setSearch,

@@ -153,6 +153,20 @@ pub fn format_correct_matches(question: &Question) -> Option<Vec<String>> {
     }
 }
 
+fn format_correct_match_pairs(
+    question: &Question,
+    correct_matches: Option<&[String]>,
+) -> Option<Vec<(String, String)>> {
+    let left_items = question.left_items.as_ref()?;
+    Some(
+        left_items
+            .iter()
+            .zip(correct_matches?)
+            .map(|(item, target)| (item.label.clone(), target.clone()))
+            .collect(),
+    )
+}
+
 /// Return the primary hotspot index when a drop-pin question has hit zones.
 pub fn format_correct_hotspot_index(question: &Question) -> Option<i32> {
     match question.r#type.as_ref() {
@@ -251,8 +265,37 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
     }
 
     let average_guess = if is_slider && !slider_values.is_empty() {
-        let sum: i32 = slider_values.iter().sum();
-        Some((sum as f64 / slider_values.len() as f64).round())
+        // Round to the precision of the step: 1 → whole numbers, 0.25 → two decimals.
+        let average = slider_values.iter().sum::<f64>() / slider_values.len() as f64;
+        let decimal_places = |value: f64| {
+            value
+                .to_string()
+                .split_once('.')
+                .map_or(0, |(_, fraction)| fraction.len() as i32)
+        };
+        let decimals = question.step.map_or_else(
+            || {
+                // Match sliderDefaultStep and the default bounds of the web input.
+                let min = question.min.unwrap_or(0.0);
+                let max = question.max.unwrap_or(100.0);
+                let range_decimals = if max > min {
+                    (-((max - min) / 10.0).log10()).ceil() as i32
+                } else {
+                    0
+                };
+                decimal_places(min)
+                    .max(decimal_places(max))
+                    .max(range_decimals)
+            },
+            decimal_places,
+        );
+        let factor = 10f64.powi(decimals);
+        let scaled = average * factor;
+        Some(if scaled.is_finite() {
+            scaled.round() / factor
+        } else {
+            average
+        })
     } else {
         None
     };
@@ -326,6 +369,8 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
         Some(round_recap_for_manager)
     };
 
+    let correct_matches = format_correct_matches(question);
+    let correct_match_pairs = format_correct_match_pairs(question, correct_matches.as_deref());
     GameStatus::ShowResponses(ShowResponsesData {
         question: question.question.clone(),
         responses,
@@ -336,15 +381,15 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
             .r#type
             .as_ref()
             .map(|t| question_type_wire(t).to_string()),
-        correct: question.correct.map(|v| v as i32),
+        correct: question.correct,
         correct_answer: format_correct_answer(question),
         unit: question.unit.clone(),
         // WP-H gap 4: Node parity (results-broadcast.ts spreads `...question`).
         cooldown: question.cooldown,
         time: question.time,
-        min: question.min.map(|v| v as i32),
-        max: question.max.map(|v| v as i32),
-        step: question.step.map(|v| v as i32),
+        min: question.min,
+        max: question.max,
+        step: question.step,
         average_guess,
         text_responses: if text_responses.is_empty() {
             None
@@ -372,7 +417,8 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
             None
         },
         correct_options: format_correct_options(question),
-        correct_matches: format_correct_matches(question),
+        correct_matches,
+        correct_match_pairs,
         correct_hotspot_index: format_correct_hotspot_index(question),
         correct_order: if is_sequencing {
             question.correct_order.clone()
@@ -397,18 +443,19 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
 ///
 /// What happens AFTER the reveal (result dwell -> leaderboard -> next
 /// question or FINISHED) is owned by `socket::lifecycle::run_game_lifecycle`
-/// — this function does not schedule anything further.
+/// — this function does not schedule anything further. It returns the abort
+/// handle for that result dwell, armed under the same lock as the phase change.
 pub async fn perform_reveal_and_broadcast(
     game_ref: Arc<Mutex<Game>>,
     game_id: String,
     io_handle: SocketIo,
     is_auto_advance: bool,
-) {
+) -> Arc<tokio::sync::Notify> {
     // Call reveal on engine
-    let reveal_result = {
+    let (reveal_result, abort_result) = {
         let mut game = game_ref.lock().unwrap();
         let scoring_mode = game.engine.scoring_mode;
-        game.engine.reveal(scoring_mode).ok()
+        (game.engine.reveal(scoring_mode).ok(), game.arm_abort())
     };
 
     if let Some(_results) = reveal_result {
@@ -427,6 +474,8 @@ pub async fn perform_reveal_and_broadcast(
             let question = game.engine.current_question().clone();
             let correct_options = format_correct_options(&question);
             let correct_matches = format_correct_matches(&question);
+            let correct_match_pairs =
+                format_correct_match_pairs(&question, correct_matches.as_deref());
             let correct_hotspot_index = format_correct_hotspot_index(&question);
             let is_unscored = question.r#type.as_ref().is_some_and(|t| t.is_unscored());
             let bonus_flag = question.bonus.unwrap_or(false);
@@ -602,6 +651,7 @@ pub async fn perform_reveal_and_broadcast(
                     show_result_data.correct_chunks = correct_chunks.clone();
                     show_result_data.correct_options = correct_options.clone();
                     show_result_data.correct_matches = correct_matches.clone();
+                    show_result_data.correct_match_pairs = correct_match_pairs.clone();
                     show_result_data.correct_hotspot_index = correct_hotspot_index;
                     show_result_data.correct_order = correct_order.clone();
                     show_result_data.items = items.clone();
@@ -670,6 +720,7 @@ pub async fn perform_reveal_and_broadcast(
         };
         send_status_to_manager(&io_handle, &game_ref, &game_id, &manager_status);
     }
+    abort_result
 }
 
 #[cfg(test)]
@@ -721,8 +772,100 @@ mod tests {
             "cooldown must always ride along (Node parity)"
         );
         assert_eq!(data.time, 22, "time must always ride along (Node parity)");
-        assert_eq!(data.min, Some(0), "slider min must be present");
-        assert_eq!(data.max, Some(10), "slider max must be present");
+        assert_eq!(data.min, Some(0.0), "slider min must be present");
+        assert_eq!(data.max, Some(10.0), "slider max must be present");
+    }
+
+    #[test]
+    fn manager_show_responses_keeps_decimal_slider_values() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"S","questions":[{"question":"How much?","type":"slider","min":0.5,"max":5.5,"step":0.5,"correct":2.5,"cooldown":7,"time":22}]}"#,
+        );
+        game.add_player(
+            "player-socket-2".to_string(),
+            "client-2".to_string(),
+            "Bob".to_string(),
+            None,
+        )
+        .unwrap();
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        for (client_id, value) in [("client-1", 2.5), ("client-2", 3.0)] {
+            game.engine
+                .record_answer_input(
+                    client_id,
+                    razzoozle_engine::eval::AnswerInput {
+                        answer_key: Some(value),
+                        answer_keys: None,
+                        answer_text: None,
+                    },
+                )
+                .unwrap();
+        }
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+
+        let GameStatus::ShowResponses(data) = build_manager_show_responses(&game) else {
+            panic!("expected ShowResponses");
+        };
+        assert_eq!(
+            (data.min, data.max, data.step, data.correct),
+            (Some(0.5), Some(5.5), Some(0.5), Some(2.5))
+        );
+        assert_eq!(data.average_guess, Some(2.8));
+        assert_eq!(data.responses.get("2.5"), Some(&1));
+        assert_eq!(data.responses.get("3"), Some(&1));
+        assert_eq!(
+            game.engine.questions_history[0].player_answers[0].answer_id,
+            Some(2.5)
+        );
+    }
+
+    #[test]
+    fn manager_show_responses_rounds_average_without_explicit_step() {
+        for (min, max, values, expected) in [
+            (0.0, 100.0, [33.0, 33.0, 34.0], 33.0),
+            (0.0, 0.5, [0.37, 0.37, 0.4], 0.38),
+            (0.25, 100.25, [33.25, 33.25, 34.25], 33.58),
+        ] {
+            let mut game = game_with_quiz(
+                r#"{"subject":"S","questions":[{"question":"How much?","type":"slider","cooldown":7,"time":22}]}"#,
+            );
+            let question = &mut game.engine.quiz.questions[0];
+            question.min = Some(min);
+            question.max = Some(max);
+            question.correct = Some(values[0]);
+            for client_id in ["client-2", "client-3"] {
+                game.add_player(
+                    format!("socket-{client_id}"),
+                    client_id.into(),
+                    client_id.into(),
+                    None,
+                )
+                .unwrap();
+            }
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            for (client_id, value) in ["client-1", "client-2", "client-3"].into_iter().zip(values) {
+                game.engine
+                    .record_answer_input(
+                        client_id,
+                        razzoozle_engine::eval::AnswerInput {
+                            answer_key: Some(value),
+                            answer_keys: None,
+                            answer_text: None,
+                        },
+                    )
+                    .unwrap();
+            }
+            game.engine.reveal(ScoringMode::Speed).unwrap();
+
+            let GameStatus::ShowResponses(data) = build_manager_show_responses(&game) else {
+                panic!("expected ShowResponses");
+            };
+            assert_eq!(data.average_guess, Some(expected), "range {min}..{max}");
+        }
     }
 
     /// WP-H gap 2 regression: sentence-builder SHOW_RESULT must reveal the
@@ -758,6 +901,37 @@ mod tests {
             ]),
             "sentence-builder SHOW_RESULT must reveal the authored chunk order"
         );
+    }
+
+    #[tokio::test]
+    async fn matching_reveal_preserves_separators_in_both_payloads() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"S","questions":[{"question":"Match","type":"matching","leftItems":[{"label":"Genf · Schweiz","options":["Schweiz"],"correctIndex":0},{"label":"Rom","options":["Italien · Europa"],"correctIndex":0}],"time":30,"cooldown":5}]}"#,
+        );
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        let game_ref = Arc::new(Mutex::new(game));
+        let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+
+        perform_reveal_and_broadcast(game_ref.clone(), "game-rh".to_string(), io, false).await;
+
+        let game = game_ref.lock().unwrap();
+        let GameStatus::ShowResponses(responses) = build_manager_show_responses(&game) else {
+            panic!("expected ShowResponses");
+        };
+        let expected =
+            serde_json::json!([["Genf · Schweiz", "Schweiz"], ["Rom", "Italien · Europa"]]);
+        let manager = serde_json::to_value(responses).unwrap();
+        let player = serde_json::to_value(&game.last_show_result_data["player-socket"]).unwrap();
+        for payload in [manager, player] {
+            assert_eq!(payload["correctMatchPairs"], expected);
+            assert_eq!(
+                payload["correctMatches"],
+                serde_json::json!(["Schweiz", "Italien · Europa"])
+            );
+        }
     }
 
     /// WP-B1: format_correct_answer helper test

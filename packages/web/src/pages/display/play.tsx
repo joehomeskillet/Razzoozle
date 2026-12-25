@@ -2,18 +2,25 @@ import {
   DISPLAY_HEARTBEAT_INTERVAL_MS,
   EVENTS,
 } from "@razzoozle/common/constants"
+import { STATUS } from "@razzoozle/common/types/game/status"
+import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
+import PinInput from "@razzoozle/web/components/PinInput"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import {
-  socketClient,
   useSocket,
   useEvent,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import {
+  GAME_STATE_COMPONENTS_MANAGER,
+  isKeyOf,
+} from "@razzoozle/web/features/game/utils/constants"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, useSearch } from "@tanstack/react-router"
-import { useEffect, useState, useRef } from "react"
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
 
@@ -36,28 +43,125 @@ const searchSchema = z.object({
   gameId: z.coerce.string().optional(),
 })
 
+const PIN_LENGTH = 6
+const PIN_STORAGE_KEY = "display.pin"
+const PIN_GAME_STORAGE_KEY = "display.pinGameId"
+
+// A manager session, or a satellite handshake that still carries its token,
+// reconnects through manager:reconnect. A URL token is removed at startup, so
+// only a token that is still visible (or the kiosk env token) counts here.
+const hasDisplaySession = (sessionToken: string | null | undefined) => {
+  if (sessionToken) {
+    return true
+  }
+
+  if (typeof window === "undefined") {
+    return false
+  }
+
+  const params = new URLSearchParams(window.location.search)
+  const satellite =
+    params.get("satellite") === "true" ||
+    window.location.pathname.startsWith("/satellite/")
+
+  if (!satellite) {
+    return false
+  }
+
+  return Boolean(
+    params.get("token") || import.meta.env.VITE_SATELLITE_TOKEN,
+  )
+}
+
+// A finale status without `top` mounts Podium and throws. Keep the last status
+// that can render, so a reconnect that repeats the name without data does not
+// replace the snapshot the display already showed.
+type ShownStatus = { name: string; data: unknown }
+
+const isShownStatus = (
+  value: { name?: string; data?: unknown } | null | undefined,
+): value is ShownStatus => {
+  if (!value?.name || value.data === null || value.data === undefined) {
+    return false
+  }
+
+  return (
+    value.name !== "FINISHED" ||
+    Array.isArray((value.data as { top?: unknown }).top)
+  )
+}
+
+const hasResultRows = (transition: {
+  terminalView?: string | null
+  resultsProjection?: { displayResults?: unknown } | null
+} | null) =>
+  !transition?.terminalView ||
+  Array.isArray(transition.resultsProjection?.displayResults)
+
 const DisplayPlayPage = () => {
   const { gameId: gameIdParam } = useSearch({ from: "/display/play" })
   const { t } = useTranslation()
   const { socket, isConnected } = useSocket()
+  const sessionToken = useManagerStore((s) => s.token)
+  const resetStatus = useManagerStore((s) => s.resetStatus)
+  const setExperienceTransition = useManagerStore((s) => s.setExperienceTransition)
   const appTitle = useThemeStore((s) => s.theme.appTitle)
-  const [gameId, setGameId] = useState<string | undefined>(gameIdParam)
-  const pinJoinSentRef = useRef(false)
+  // A game ID in the URL comes from code pairing and takes precedence.
+  const [pin, setPin] = useState<string | null>(() =>
+    typeof window === "undefined" || gameIdParam
+      ? null
+      : window.sessionStorage.getItem(PIN_STORAGE_KEY),
+  )
+  const [gameId, setGameId] = useState(() =>
+    pin
+      ? window.sessionStorage.getItem(PIN_GAME_STORAGE_KEY) ?? undefined
+      : gameIdParam,
+  )
+  const [pinDraft, setPinDraft] = useState("")
+  const [pinError, setPinError] = useState<string | null>(null)
+  const [pairingLost, setPairingLost] = useState(false)
+  // One PIN join per socket connection.
+  const joinedThisConnection = useRef(false)
+  const awaitingPin = useRef(false)
+  const pinRejected = useRef(false)
+  const heldStatus = useRef<{ gameId: string; status: ShownStatus } | null>(null)
 
-  // WP-6c: Handle PIN-based join (late-join path for E2E)
-  useEffect(() => {
-    if (gameId) return // Already have gameId
-    if (!isConnected || pinJoinSentRef.current) return
-
-    const pinFromStorage = typeof window !== "undefined" 
-      ? window.sessionStorage.getItem("display.pin") 
-      : null
-
-    if (pinFromStorage) {
-      pinJoinSentRef.current = true
-      socket.emit(EVENTS.DISPLAY.PIN_JOIN, { pin: pinFromStorage })
+  const sendPinJoin = useCallback(() => {
+    if (!pin || joinedThisConnection.current) {
+      return
     }
-  }, [isConnected, gameId, socket])
+
+    joinedThisConnection.current = true
+    awaitingPin.current = true
+    pinRejected.current = false
+    socket.emit(EVENTS.DISPLAY.PIN_JOIN, gameId ? { pin, gameId } : { pin })
+  }, [pin, gameId, socket])
+
+  // Each connect is a new socket, so the stored PIN is sent again. The typed
+  // event map has no "disconnect", so the guard resets here.
+  useEvent("connect", () => {
+    joinedThisConnection.current = false
+    sendPinJoin()
+  })
+
+  // Already connected when this page opens (navigation from /display).
+  useEffect(() => {
+    if (isConnected) {
+      sendPinJoin()
+    }
+  }, [isConnected, sendPinJoin])
+
+  const handlePinSubmit = (event: FormEvent) => {
+    event.preventDefault()
+
+    if (pinDraft.length !== PIN_LENGTH) {
+      return
+    }
+
+    window.sessionStorage.setItem(PIN_STORAGE_KEY, pinDraft)
+    setPinError(null)
+    setPin(pinDraft)
+  }
 
   // Best-effort fullscreen for the beamer (kiosk Chromium already covers this).
   useEffect(() => {
@@ -68,9 +172,59 @@ const DisplayPlayPage = () => {
 
   // WP-6c: Listen for PAIR_SUCCESS (both from PAIR and PIN_JOIN handlers)
   useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, ({ gameId: successGameId }) => {
+    awaitingPin.current = false
+    pinRejected.current = false
+    setPairingLost(false)
+
+    if (successGameId && successGameId !== gameId) {
+      heldStatus.current = null
+    }
+
     if (successGameId) {
+      if (pin) {
+        window.sessionStorage.setItem(PIN_GAME_STORAGE_KEY, successGameId)
+      }
       setGameId(successGameId)
     }
+  })
+
+  // A rejected repeat join (the game has ended) drops the stored game so the
+  // operator can enter another PIN. A stray error during a code-paired game
+  // is not that reply and leaves the running game alone.
+  useEvent(EVENTS.DISPLAY.PAIR_ERROR, (message) => {
+    if (gameId && !awaitingPin.current) {
+      return
+    }
+
+    awaitingPin.current = false
+    joinedThisConnection.current = false
+    pinRejected.current = true
+    heldStatus.current = null
+    resetStatus()
+    setExperienceTransition(null)
+    useManagerStore.setState({ gameId: null })
+    window.sessionStorage.removeItem(PIN_STORAGE_KEY)
+    window.sessionStorage.removeItem(PIN_GAME_STORAGE_KEY)
+    setPairingLost(false)
+    setGameId(undefined)
+    setPin(null)
+    setPinDraft("")
+    setPinError(message)
+  })
+
+  // Code-paired displays have no PIN and no session. Unauthorized after a
+  // reconnect is the end of that pairing. PIN joins use PAIR_ERROR instead.
+  useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => {
+    if (
+      awaitingPin.current ||
+      pinRejected.current ||
+      pin ||
+      hasDisplaySession(sessionToken)
+    ) {
+      return
+    }
+
+    setPairingLost(true)
   })
 
   // WP-15 — once paired, the display heartbeats so the manager's live status
@@ -79,7 +233,7 @@ const DisplayPlayPage = () => {
   // window flips the card to offline and the 60s sweep prunes a dead kiosk.
   // Cleared on unmount (e.g. navigating away) so no orphaned interval.
   useEffect(() => {
-    if (!gameId) {
+    if (!gameId || pairingLost) {
       return
     }
 
@@ -88,26 +242,112 @@ const DisplayPlayPage = () => {
       t("display:defaultName", { defaultValue: "Beamer" })
 
     const id = setInterval(() => {
-      socket.emit(EVENTS.DISPLAY.PING, { gameId, name })
+      if (socket.connected && !awaitingPin.current) {
+        socket.emit(EVENTS.DISPLAY.PING, { gameId, name })
+      }
     }, DISPLAY_HEARTBEAT_INTERVAL_MS)
 
     return () => {
       clearInterval(id)
     }
-  }, [socket, gameId, appTitle, t])
+  }, [socket, gameId, appTitle, pairingLost, t])
 
-  // Join the paired game. We reconnect as a manager-equivalent display; the
-  // socket was already authenticated during the display pairing handshake.
-  // `reconnectIfConnected` also fires the reconnect immediately when we land
-  // here already connected (in-app navigation from /display).
-  const { status, CurrentComponent, experienceTransition } =
-    useManagerGameSession(gameId, {
-      reconnectIfConnected: true,
-    })
+  useEvent(EVENTS.GAME.RESET, () => {
+    heldStatus.current = null
+  })
 
-  const isExperienceImmersive = Boolean(
-    experienceTransition && experienceTransition.mode !== "classic",
+  const { status, experienceTransition } = useManagerGameSession(undefined, {
+    shownGameId: gameId,
+  })
+
+  // PIN_JOIN already replays the snapshot. A code-paired or token kiosk
+  // reconnect must stay read-only even if the socket has a manager session.
+  const reconnectDisplay = useCallback(() => {
+    if (!pin && gameId) {
+      const request = { gameId, displayOnly: true }
+      socket.emit(EVENTS.MANAGER.RECONNECT, request)
+    }
+  }, [pin, gameId, socket])
+
+  useEvent("connect", reconnectDisplay)
+  useEffect(() => {
+    if (socket.connected) {
+      reconnectDisplay()
+    }
+  }, [socket, reconnectDisplay])
+
+  const cached = heldStatus.current
+  let visibleStatus: ShownStatus | null = null
+  if (gameId && isShownStatus(status)) {
+    heldStatus.current = { gameId, status }
+    visibleStatus = status
+  } else if (
+    cached &&
+    cached.gameId === gameId &&
+    cached.status.name === status?.name
+  ) {
+    visibleStatus = cached.status
+  }
+
+  const showExperience = Boolean(
+    experienceTransition &&
+      hasResultRows(experienceTransition) &&
+      (experienceTransition.terminalView ||
+        experienceTransition.phase !== "game_complete"),
   )
+  const isExperienceImmersive = Boolean(
+    showExperience &&
+      experienceTransition &&
+      experienceTransition.mode !== "classic",
+  )
+  const isPlayerLobby =
+    visibleStatus?.name === STATUS.WAIT &&
+    (visibleStatus.data as { text?: string }).text === "game:waitingForPlayers"
+  const VisibleState =
+    visibleStatus &&
+    isKeyOf(GAME_STATE_COMPONENTS_MANAGER, visibleStatus.name)
+      ? GAME_STATE_COMPONENTS_MANAGER[visibleStatus.name]
+      : null
+
+  if (pairingLost) {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] px-[5vw] text-center">
+        <a
+          href="/display"
+          className="focus-visible:outline-primary text-field-ink inline-flex min-h-11 max-w-3xl items-center justify-center rounded-lg px-4 text-center text-[3vh] font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          {t("display:pairingLost")}
+        </a>
+      </div>
+    )
+  }
+
+  if (!gameId && !pin) {
+    return (
+      <form
+        onSubmit={handlePinSubmit}
+        className="flex h-full w-full flex-col items-center justify-center gap-[3vh] text-center"
+      >
+        <h1 className="text-[4vh] font-bold text-[color:var(--color-field-ink)]">
+          {t("game:pinLabel")}
+        </h1>
+        {pinError && (
+          <p role="alert" className="text-field-ink text-[3vh] font-bold">
+            {t(pinError)}
+          </p>
+        )}
+        <PinInput
+          data-testid="display-pin-input"
+          value={pinDraft}
+          onChange={setPinDraft}
+          length={PIN_LENGTH}
+        />
+        <Button type="submit" disabled={pinDraft.length !== PIN_LENGTH}>
+          {t("common:submit")}
+        </Button>
+      </form>
+    )
+  }
 
   // Idle screen between pairing and the first status push. `status` (raw
   // game:status) is deliberately wire-excluded from the display room while
@@ -117,7 +357,7 @@ const DisplayPlayPage = () => {
   // on this idle screen forever for pyramid_climb / deep_sea_escape /
   // flower_battle (crit-1): the manager's own screen never showed the bug
   // because broadcast_status backfills it a raw STATUS directly.
-  if (!status && !experienceTransition) {
+  if (!gameId || ((!visibleStatus || isPlayerLobby) && !showExperience)) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] text-center">
         <Loader className="h-[12vh]" />
@@ -133,7 +373,7 @@ const DisplayPlayPage = () => {
   // GameWrapper with `manager` chrome but `controls={false}` → a clean,
   // distraction-free presentation sized for a beamer/TV.
   return (
-    <div className="display-stage h-full w-full">
+    <div className="display-stage h-full w-full cursor-none">
       <GameWrapper
         statusName={status?.name}
         // WP-958F-W: stable content key while a non-classic ExperienceDisplay is
@@ -151,13 +391,19 @@ const DisplayPlayPage = () => {
         managerKioskFullBleed
         controls={false}
       >
-        {experienceTransition &&
-        (experienceTransition.terminalView
-          ? isExperienceImmersive
-          : experienceTransition.phase !== "game_complete") ? (
+        {showExperience && experienceTransition ? (
           <ExperienceDisplay data={experienceTransition} />
         ) : (
-          CurrentComponent && <CurrentComponent data={status.data as never} />
+          visibleStatus &&
+          VisibleState && (
+            <VisibleState
+              data={visibleStatus.data as never}
+              {...((visibleStatus.name === STATUS.SHOW_ROOM ||
+                visibleStatus.name === STATUS.SHOW_ROUND_RECAP) && {
+                controls: false,
+              })}
+            />
+          )
         )}
       </GameWrapper>
     </div>
@@ -167,11 +413,4 @@ const DisplayPlayPage = () => {
 export const Route = createFileRoute("/display/play")({
   component: DisplayPlayPage,
   validateSearch: searchSchema,
-  onLeave: ({ search }) => {
-    const gameId = (search as { gameId?: string })?.gameId
-
-    if (gameId) {
-      socketClient.emit(EVENTS.MANAGER.LEAVE, { gameId })
-    }
-  },
 })

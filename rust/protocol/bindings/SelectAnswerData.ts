@@ -3,7 +3,11 @@ import type { MatchItemPlay } from "./MatchItemPlay";
 import type { QuestionMedia } from "./QuestionMedia";
 import type { SequencingItem } from "./SequencingItem";
 
-export type SelectAnswerData = { question: string, answers?: Array<string>, media?: QuestionMedia, time: number, totalPlayer: number, type?: string, min?: number, max?: number, step?: number, unit?: string, shuffledChunks?: Array<string>, shuffledItems?: Array<SequencingItem>, serverSeq?: number, serverNowMs?: bigint, questionStartAtServerMs?: bigint, answerDeadlineAtServerMs?: bigint, submittedBy?: string, sentence?: string, tokens?: Array<string>, posSet?: Array<string>, disabledTokens?: Array<number>, 
+export type SelectAnswerData = { question: string, answers?: Array<string>, 
+/**
+ * Same permutation as in SHOW_QUESTION, which a reconnecting player misses.
+ */
+displayOrder?: Array<number>, media?: QuestionMedia, time: number, totalPlayer: number, type?: string, min?: number, max?: number, step?: number, unit?: string, shuffledChunks?: Array<string>, shuffledItems?: Array<SequencingItem>, serverSeq?: number, serverNowMs?: bigint, questionStartAtServerMs?: bigint, answerDeadlineAtServerMs?: bigint, submittedBy?: string, sentence?: string, tokens?: Array<string>, posSet?: Array<string>, disabledTokens?: Array<number>, 
 /**
  * Fill-blank: text segments around slots (no solutions).
  */
@@ -15,4 +19,8 @@ slotOptions?: Array<Array<string>>,
 /**
  * Matching: left labels + option lists only (correctIndex stripped).
  */
-matchItems?: Array<MatchItemPlay>, };
+matchItems?: Array<MatchItemPlay>, 
+/**
+ * Drop-pin coordinate space. Zones stay on the server. Absent means legacy frame.
+ */
+hotspotSpace?: string, };

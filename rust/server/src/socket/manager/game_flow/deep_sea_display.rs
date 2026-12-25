@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::socket::status_emit::display_player_id;
 use crate::state::Game;
 use razzoozle_engine::scoring::is_final_stretch;
 use razzoozle_protocol::experience::{
@@ -22,6 +23,7 @@ use super::projection::in_post_reveal_window;
 /// `last_correct` must be EMPTY outside the post-reveal window — the caller
 /// owns reveal discipline, this function just maps.
 fn project_players(
+    scope: &str,
     standings: &[Player],
     answered: &HashSet<String>,
     last_correct: &HashMap<String, bool>,
@@ -31,9 +33,11 @@ fn project_players(
         .iter()
         .enumerate()
         .map(|(idx, p)| DeepSeaPlayerState {
-            player_id: p.client_id.clone(),
+            player_id: display_player_id(scope, &p.client_id),
             name: p.username.clone(),
-            avatar: p.avatar.clone(),
+            // The trench never draws this field. Omitting it keeps uploaded
+            // photos off the beamer, live and on reconnect.
+            avatar: None,
             team_id: p.team_id.clone(),
             rank: (idx as i32) + 1,
             score: p.points,
@@ -69,7 +73,7 @@ fn build_player_states(game: &Game) -> Vec<DeepSeaPlayerState> {
     } else {
         HashMap::new()
     };
-    project_players(&standings, &answered, &last_correct)
+    project_players(&game.host_token, &standings, &answered, &last_correct)
 }
 
 /// Build the race payload from live game state (pattern: flower_battle_display).
@@ -99,10 +103,8 @@ fn is_deep_sea_escape(game: &Game) -> bool {
 /// - Non-DeepSeaEscape experience modes → `None` (field omitted on the wire).
 /// - DeepSeaEscape → `Some`, built from the SAME stateless race projection
 ///   the room broadcast uses, keyed by the reconnecting player's own
-///   `client_id` — never the first standings row (pattern:
-///   `pyramid_display::player_status_for_reconnect`). A fish belongs to
-///   exactly one player, so `player_id` is always the reconnecting player's
-///   own `client_id` (no absent-identity case like Pyramid's `team_id`); if
+///   game-scoped display ID — never the first standings row (pattern:
+///   `pyramid_display::player_status_for_reconnect`). If
 ///   no matching standings row exists yet, `rank`/`score`/`streak`/`progress`
 ///   zero out — never a guess.
 pub fn player_status_for_reconnect(
@@ -115,13 +117,12 @@ pub fn player_status_for_reconnect(
     }
 
     let player_states = build_player_states(game);
-    let own = player_states
-        .iter()
-        .find(|p| p.player_id == player.client_id);
+    let player_id = display_player_id(&game.host_token, &player.client_id);
+    let own = player_states.iter().find(|p| p.player_id == player_id);
 
     Some(DeepSeaPlayerStatus {
         game_id: game_id.to_string(),
-        player_id: player.client_id.clone(),
+        player_id,
         rank: own.map_or(0, |p| p.rank),
         score: own.map_or(0, |p| p.score),
         streak: own.map_or(0, |p| p.streak),
@@ -157,26 +158,27 @@ mod tests {
             player("c2", "zoe", 150, 0),
             player("c3", "mid", 0, 0),
         ];
-        let out = project_players(&standings, &HashSet::new(), &HashMap::new());
+        let out = project_players("scope", &standings, &HashSet::new(), &HashMap::new());
         assert_eq!(out[0].rank, 1);
         assert_eq!(out[0].progress, 1.0);
         assert_eq!(out[1].rank, 2);
         assert!((out[1].progress - 0.5).abs() < 1e-9);
         assert_eq!(out[2].progress, 0.0);
-        assert_eq!(out[0].player_id, "c1", "player_id must be client_id");
+        assert_ne!(out[0].player_id, "c1");
+        assert_ne!(out[0].player_id, out[1].player_id);
     }
 
     #[test]
     fn all_zero_scores_mean_zero_progress_everywhere() {
         let standings = vec![player("c1", "ada", 0, 0), player("c2", "zoe", 0, 0)];
-        let out = project_players(&standings, &HashSet::new(), &HashMap::new());
+        let out = project_players("scope", &standings, &HashSet::new(), &HashMap::new());
         assert!(out.iter().all(|p| p.progress == 0.0));
     }
 
     #[test]
     fn negative_scores_clamp_to_zero_progress() {
         let standings = vec![player("c1", "ada", 100, 0), player("c2", "zoe", -50, 0)];
-        let out = project_players(&standings, &HashSet::new(), &HashMap::new());
+        let out = project_players("scope", &standings, &HashSet::new(), &HashMap::new());
         assert_eq!(out[1].progress, 0.0);
     }
 
@@ -185,7 +187,7 @@ mod tests {
         let standings = vec![player("c1", "ada", 10, 1), player("c2", "zoe", 5, 0)];
         let answered: HashSet<String> = ["c1".to_string()].into_iter().collect();
         let last_correct: HashMap<String, bool> = [("c1".to_string(), true)].into_iter().collect();
-        let out = project_players(&standings, &answered, &last_correct);
+        let out = project_players("scope", &standings, &answered, &last_correct);
         assert!(out[0].answered);
         assert_eq!(out[0].last_correct, Some(true));
         assert!(!out[1].answered);
@@ -234,6 +236,23 @@ mod tests {
     }
 
     #[test]
+    fn display_projection_omits_player_avatars() {
+        let mut game = game_with_players();
+        game.engine.players[0].avatar = Some("data:image/png;base64,AAAA".into());
+        game.engine.players[1].avatar = Some("dicebear:people:ada-seed".into());
+
+        let ExperiencePayload::DeepSea(payload) = build_deep_sea_payload_from_game(&game) else {
+            panic!("DeepSea payload");
+        };
+        assert!(payload.players.iter().all(|player| player.avatar.is_none()));
+        let wire = serde_json::to_string(&payload).expect("payload serializes");
+        assert!(!wire.contains("data:image"), "{wire}");
+        assert!(!wire.contains("dicebear:"), "{wire}");
+        assert!(wire.contains("zoe"));
+        assert!(wire.contains("ada"));
+    }
+
+    #[test]
     fn reconnect_resolves_own_row_not_first_standings() {
         let game = game_with_players();
         // "zoe" leads (300 > 100), so a naive "first row" read would wrongly
@@ -243,8 +262,8 @@ mod tests {
         let status = player_status_for_reconnect("game-1", &game, &reconnecting)
             .expect("DeepSeaEscape reconnect status");
 
-        assert_eq!(status.player_id, "c-second");
-        assert_ne!(status.player_id, "c-leader");
+        assert_eq!(status.player_id, build_player_states(&game)[1].player_id);
+        assert_ne!(status.player_id, "c-second");
         assert_eq!(status.rank, 2);
         assert_eq!(status.score, 100);
         assert!((status.progress - (100.0 / 300.0)).abs() < 1e-9);
@@ -260,7 +279,7 @@ mod tests {
         let status = player_status_for_reconnect("game-1", &game, &reconnecting)
             .expect("DeepSeaEscape reconnect status");
 
-        assert_eq!(status.player_id, "c-unlisted");
+        assert_ne!(status.player_id, "c-unlisted");
         assert_eq!(status.rank, 0);
         assert_eq!(status.score, 0);
         assert_eq!(status.streak, 0);

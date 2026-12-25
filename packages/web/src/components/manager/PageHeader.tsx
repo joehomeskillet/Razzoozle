@@ -9,7 +9,7 @@ interface PageHeaderProps {
 const PageHeader = ({ title, subtitle, action }: PageHeaderProps) => (
   <div className="flex flex-wrap items-start justify-between gap-3">
     <div className="min-w-0">
-      <h2 className="text-lg font-semibold text-[var(--ink)]">{title}</h2>
+      <h1 className="text-lg font-bold text-[var(--ink)]">{title}</h1>
       {subtitle && (
         <p className="mt-1 text-sm leading-6 text-[var(--ink-subtle)]">
           {subtitle}

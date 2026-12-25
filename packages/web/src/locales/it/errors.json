@@ -1,18 +1,26 @@
 {
+  "assignment": {
+    "notFound": "Compito non trovato",
+    "closed": "Questo compito è chiuso",
+    "networkLoad": "Impossibile caricare il compito. Controlla la connessione e riprova.",
+    "quizMismatch": "Il link di questo compito rimanda al quiz sbagliato."
+  },
   "auth": {
     "invalidInviteCode": "Codice di invito non valido",
     "usernameTooLong": "Il nome utente non può superare i 20 caratteri",
-    "usernameTooShort": "Il nome utente non può avere meno di 4 caratteri"
+    "usernameTooShort": "Il nome utente non può avere meno di 4 caratteri",
+    "roleConflict": "Questo account è già connesso con un altro ruolo."
   },
   "avatar": {
     "tooLarge": "Il tuo avatar è troppo grande.",
     "invalid": "Questo avatar non è supportato."
   },
   "game": {
-    "expired": "Partita terminata",
+    "expired": "Partita scaduta",
     "gameEnded": "La partita è terminata",
     "gameFull": "Questa partita è piena",
     "invalidAnswer": "Risposta non valida",
+    "answerTextTooLong": "La tua risposta è troppo lunga. Accorciala un po'.",
     "kickedByManager": "Sei stato espulso dal gestore",
     "managerAlreadyConnected": "Gestore già connesso",
     "managerDisconnected": "Gestore disconnesso",
@@ -34,14 +42,22 @@
     "submitRejectedOther": "Il tuo invio non è stato accettato.",
     "submitNetworkTitle": "Invio non riuscito",
     "submitNetworkMessage": "Il tuo invio non è arrivato. Controlla la connessione e riprova.",
-    "submitRetry": "Invia di nuovo"
+    "submitRetry": "Invia di nuovo",
+    "submitDiscard": "Scarta l'invio",
+    "submitDiscardConfirmTitle": "Scartare questo invio?",
+    "submitDiscardConfirmMessage": "L'invio salvato su questo dispositivo andrà perso.",
+    "invalidPayload": "I dati della partita non sono validi.",
+    "noScoredQuestions": "Questo quiz non contiene domande con punteggio."
   },
   "manager": {
     "failedToReadConfig": "Impossibile leggere la configurazione del gioco",
+    "gameConfigAdminRequired": "Solo gli amministratori possono modificare le impostazioni globali del gioco.",
     "invalidPassword": "Password non valida",
     "passwordNotConfigured": "La password del gestore non è configurata",
     "simModeDisabled": "La modalità simulazione non è attivata sul server",
-    "simWindowOpen": "Puoi aggiungere bot solo nella lobby o tra una domanda e l'altra, non mentre una domanda è aperta"
+    "simWindowOpen": "Puoi aggiungere bot solo nella lobby o tra una domanda e l'altra, non mentre una domanda è aperta",
+    "saveFailed": "Impossibile salvare le impostazioni.",
+    "logoutUnconfirmed": "Hai effettuato la disconnessione su questo dispositivo. Il server non ha confermato la revoca della sessione."
   },
   "notFound": {
     "back": "Torna alla home",
@@ -97,6 +113,8 @@
     ]
   },
   "quizz": {
+    "conflict": "Il quiz è stato modificato. Ricaricalo prima di continuare.",
+    "invalidPayload": "I dati del quiz non sono validi.",
     "answerEmpty": "Una risposta non può essere vuota",
     "failedToDelete": "Impossibile eliminare il quiz",
     "failedToSave": "Il quiz è incompleto, assicurati che tutte le domande abbiano un titolo e almeno una risposta corretta",
@@ -105,7 +123,8 @@
     "noQuestions": "Un quiz deve avere almeno una domanda",
     "notFound": "Quiz non trovato",
     "questionEmpty": "La domanda non può essere vuota",
-    "subjectEmpty": "Il soggetto non può essere vuoto",
+    "invalidQuestionType": "Il tipo di domanda non è valido.",
+    "subjectEmpty": "Il titolo del quiz non può essere vuoto",
     "tooFewAnswers": "Una domanda deve avere almeno 2 risposte",
     "tooManyAnswers": "Una domanda non può avere più di 4 risposte",
     "fillBlankMinSlots": "Serve almeno uno spazio",
@@ -114,7 +133,53 @@
     "slotCorrectIndex": "Indice dell'opzione corretta non valido",
     "dropPinMediaRequired": "Immagine obbligatoria",
     "dropPinMinHotspots": "Serve almeno una zona",
-    "dropPinHotspotBounds": "La zona esce dall'immagine"
+    "dropPinHotspotBounds": "La zona esce dall'immagine",
+    "dropPinHotspotSize": "Larghezza e altezza della zona devono essere almeno 1 %",
+    "noSolution": "Questa domanda non ha una soluzione.",
+    "solutionsMin2": "Seleziona almeno due risposte corrette.",
+    "invalidSolutionIndex": "L'indice di una risposta corretta non è valido",
+    "integerOutOfRange": "Il numero intero è fuori dall'intervallo consentito",
+    "invalidMediaType": "Tipo di media non valido (solo immagine, video o audio)",
+    "cooldownRange": "Il tempo di preparazione deve essere compreso tra 3 e 15 secondi",
+    "timeRange": "Il tempo limite deve essere compreso tra 5 e 120 secondi",
+    "sliderMissing": "Indica il minimo, il massimo e la risposta corretta.",
+    "sliderRange": "Il minimo deve essere inferiore al massimo.",
+    "sliderCorrect": "La risposta corretta deve rientrare nell’intervallo del cursore.",
+    "sliderBounds": "I valori devono essere compresi tra -9007199254740991 e 9007199254740991.",
+    "sliderStepPositive": "Il passo deve essere maggiore di 0",
+    "acceptedAnswersMin": "Indica almeno una risposta accettata.",
+    "acceptedAnswersMax": "Sono consentite al massimo 20 risposte accettate",
+    "acceptedAnswerEmpty": "Una risposta accettata non può essere vuota",
+    "acceptedAnswerTooLong": "Una risposta accettata non può superare i 200 caratteri",
+    "invalidMatchMode": "Modalità di confronto non valida",
+    "tooFewChunks": "Indica almeno due frammenti di frase.",
+    "tooManyChunks": "Sono consentiti al massimo 16 frammenti di frase",
+    "chunkEmpty": "Un frammento di frase non può essere vuoto.",
+    "chunkTooLong": "Un frammento di frase non può superare i 40 caratteri.",
+    "mathematikCorrectMissing": "Inserisci un numero valido come risposta corretta",
+    "mathematikToleranceMissing": "Inserisci una tolleranza",
+    "mathematikToleranceNegative": "La tolleranza non può essere negativa",
+    "mathematikDecimalsRange": "Le cifre decimali devono essere comprese tra 0 e 6",
+    "sentenceEmpty": "La frase non può essere vuota.",
+    "wortartenTokensEmpty": "Dividi prima la frase in parole",
+    "wortartenTooManyTokens": "La frase non può contenere più di 100 parole",
+    "wortartenTokenEmpty": "Una parola non può essere vuota",
+    "wortartenPosSetEmpty": "È richiesta almeno una parte del discorso",
+    "wortartenPosEmpty": "Una parte del discorso non può essere vuota",
+    "wortartenSolutionsLength": "Ogni parola deve avere una soluzione associata",
+    "invalidDisabledToken": "L'indice di una parola disattivata non è valido",
+    "sequencingMinItems": "Sono richiesti almeno 2 elementi",
+    "sequencingItemIdEmpty": "Ogni elemento deve avere un ID valido",
+    "sequencingItemLabelEmpty": "Ogni elemento deve avere un'etichetta",
+    "sequencingDuplicateItemId": "Gli ID degli elementi devono essere univoci",
+    "sequencingOrderInvalid": "L'ordine corretto deve contenere ogni elemento esattamente una volta",
+    "slotTooFewOptions": "Sono richieste almeno 2 opzioni",
+    "slotTooManyOptions": "Sono consentite al massimo 12 opzioni",
+    "slotOptionEmpty": "Un'opzione non può essere vuota",
+    "matchingLabelEmpty": "Un'etichetta di abbinamento non può essere vuota",
+    "themeIdTooLong": "L'ID del tema non può superare gli 80 caratteri",
+    "storageFailed": "Non è stato possibile salvare il quiz. Riprova più tardi.",
+    "subjectTooLong": "Il titolo del quiz non può superare i 255 caratteri."
   },
   "route": {
     "back": "Torna alla home",
@@ -122,22 +187,38 @@
     "title": "Qualcosa è andato storto"
   },
   "theme": {
+    "invalidAppTitle": "Il titolo dell’app deve contenere al massimo 40 caratteri.",
     "imageTooLarge": "L'immagine è troppo grande (max 8 MB)",
     "uploadFailed": "Impossibile caricare l'immagine",
+    "uploadInterrupted": "La connessione si è interrotta prima della conferma. Carica di nuovo l'immagine.",
     "saveFailed": "Impossibile salvare il design",
     "audioTooLarge": "Il file audio è troppo grande (max 4 MB)",
+    "audioPlaybackFailed": "Impossibile riprodurre questo suono",
+    "audioUploadFailed": "Impossibile caricare il file audio",
     "invalidSlot": "Slot non valido",
     "invalidAudio": "Formato audio non supportato (solo MP3, WAV, OGG)",
     "invalidColor": "Valore di colore non valido",
     "invalidImage": "Questo formato di immagine non è supportato",
-    "invalidAsset": "Percorso della risorsa non valido"
+    "invalidAsset": "Percorso della risorsa non valido",
+    "invalidStyle": "Lo stile del tema non è valido.",
+    "missingColorPrimary": "Manca il colore principale.",
+    "missingColorSecondary": "Manca il colore secondario.",
+    "invalidAnswerColors": "Indica quattro colori per le risposte.",
+    "missingAnswerColors": "Mancano i colori delle risposte.",
+    "invalidRadius": "Il raggio degli angoli deve essere compreso tra 0 e 40.",
+    "invalidScrim": "L’opacità della sovrapposizione deve essere compresa tra 0 e 100.",
+    "invalidLogo": "Il logo non è valido.",
+    "invalidShowBranding": "L’impostazione di visibilità del marchio non è valida.",
+    "invalidBackgrounds": "Le impostazioni dello sfondo non sono valide."
   },
   "media": {
     "tooLarge": "L’immagine è troppo grande. Massimo 8 MB.",
-    "invalidDataUrl": "Questo formato di immagine non è supportato.",
+    "invalidDataUrl": "Questo formato multimediale non è supportato.",
     "invalidUrl": "Questa sorgente immagine non è valida.",
     "notFound": "Media non trovato.",
-    "invalidCategory": "Categoria di media non valida."
+    "invalidCategory": "Categoria di media non valida.",
+    "invalidId": "L’ID del contenuto multimediale non è valido.",
+    "saveFailed": "Impossibile salvare il file multimediale."
   },
   "plugin": {
     "notFound": "Plugin non trovato",
@@ -149,7 +230,8 @@
     "tooLarge": "Il pacchetto del plugin è troppo grande",
     "assetTooLarge": "Un file nel pacchetto del plugin è troppo grande",
     "missingManifest": "Nel pacchetto del plugin manca il file plugin.json",
-    "idCollision": "È già installato un plugin con questo ID"
+    "idCollision": "È già installato un plugin con questo ID",
+    "invalidId": "L’ID del plugin non è valido."
   },
   "skeleton": {
     "invalidKind": "Tipo di skeleton non valido",
@@ -157,10 +239,12 @@
     "tooManyEntries": "Il pacchetto dello skeleton contiene troppi file",
     "tooLarge": "Il pacchetto dello skeleton è troppo grande",
     "assetTooLarge": "Un file nel pacchetto dello skeleton è troppo grande",
-    "missingManifest": "Nel pacchetto dello skeleton manca il file skeleton.json"
+    "missingManifest": "Nel pacchetto dello skeleton manca il file skeleton.json",
+    "invalidZip": "L’archivio ZIP del modello di layout non è valido."
   },
   "themeTemplate": {
-    "notFound": "Modello di design non trovato"
+    "notFound": "Modello di design non trovato",
+    "deleteFailed": "Impossibile eliminare il modello di design"
   },
   "submission": {
     "rateLimited": "Hai inviato troppe domande. Aspetta un attimo.",
@@ -172,7 +256,13 @@
     "imageGenFailed": "Impossibile creare l’immagine IA. Riprova più tardi.",
     "promptInvalid": "La descrizione dell’immagine non è valida. Modificala.",
     "promptRejected": "La descrizione dell’immagine è stata rifiutata. Riformulala.",
-    "saveFailed": "Impossibile salvare la proposta. Riprova più tardi."
+    "saveFailed": "Impossibile salvare la proposta. Riprova più tardi.",
+    "invalidId": "L’ID del suggerimento non è valido.",
+    "invalidQuestion": "La domanda proposta non è valida.",
+    "reasonTooLong": "La motivazione è troppo lunga.",
+    "invalidCategory": "La categoria del suggerimento non è valida.",
+    "invalid": "Il suggerimento contiene dati non validi.",
+    "imageGenTimeout": "La generazione dell’immagine ha richiesto troppo tempo. Riprova."
   },
   "display": {
     "invalidCode": "Codice di abbinamento non valido o scaduto",
@@ -186,6 +276,8 @@
     "invalid": "La domanda è incompleta."
   },
   "class": {
+    "bulkEmpty": "Seleziona almeno una classe o uno studente.",
+    "bulkTooMany": "Seleziona al massimo 200 elementi alla volta.",
     "invalidName": "Nome della classe non valido",
     "createFailed": "Impossibile creare la classe. Potrebbe già esistere una classe con questo nome.",
     "invalidId": "ID classe non valido",
@@ -218,7 +310,12 @@
     "rateLimited": "Troppe richieste all'IA. Attendi un momento.",
     "testFailed": "Impossibile connettersi al provider IA.",
     "saveFailed": "Impossibile salvare le impostazioni IA.",
-    "unsupported": "Questa funzione non è supportata dal provider selezionato."
+    "unsupported": "Questa funzione non è supportata dal provider selezionato.",
+    "unsupportedType": "L'IA non può generare domande di questo tipo.",
+    "userKeysUnavailable": "Le chiavi IA personali non sono configurate su questa istanza.",
+    "userKeyOperationFailed": "Non è stato possibile elaborare le tue chiavi IA. Riprova.",
+    "invalidUserKeyProvider": "Scegli un fornitore di IA valido.",
+    "invalidUserKey": "Inserisci una chiave API da 1 a 400 caratteri."
   },
   "back": "Torna alla home",
   "detail": {
@@ -226,16 +323,31 @@
   },
   "connection": {
     "lost": "Connessione persa — tentativo di riconnessione",
-    "restored": "Connessione ripristinata"
+    "restored": "Connessione ripristinata",
+    "timeout": "Il server non ha risposto. Controlla lo stato attuale.",
+    "interrupted": "Connessione interrotta. Controlla lo stato attuale dopo la riconnessione.",
+    "offline": "Nessuna connessione. Riprova dopo la riconnessione."
   },
   "label": {
     "nameExists": "Un'etichetta con questo nome esiste già.",
     "entityNotOwned": "Non hai il permesso di modificare questa entità.",
-    "invalid": "Richiesta etichetta non valida."
+    "invalid": "Richiesta etichetta non valida.",
+    "nameRequired": "Inserisci un nome per l’etichetta.",
+    "idRequired": "L’ID dell’etichetta è mancante o non valido.",
+    "invalidEntityId": "L’ID di destinazione per l’assegnazione dell’etichetta non è valido.",
+    "assignFailed": "Impossibile assegnare le etichette."
   },
   "results": {
     "bulkEmpty": "Nessun risultato selezionato.",
     "bulkTooMany": "Troppi risultati in una volta (max. 200).",
-    "bulkFailed": "Eliminazione multipla non riuscita."
+    "bulkFailed": "Eliminazione multipla non riuscita.",
+    "notFound": "Risultato non trovato."
+  },
+  "result": {
+    "failedToSave": "Impossibile salvare il risultato della partita."
+  },
+  "themeRevision": {
+    "notFound": "Questa versione del tema non è stata trovata.",
+    "restoreFailed": "Impossibile ripristinare questa versione del tema."
   }
 }

@@ -1,10 +1,39 @@
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackRouter } from "@tanstack/router-plugin/vite"
 import react from "@vitejs/plugin-react"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { fileURLToPath } from "url"
-import { defineConfig } from "vite"
+import { defineConfig, type Manifest } from "vite"
 import { VitePWA } from "vite-plugin-pwa"
 import { version } from "../../package.json"
+
+const CORE_ROUTES = new Set([
+  "src/pages/(auth)/layout.tsx",
+  "src/pages/(auth)/index.tsx",
+  "src/pages/party/$gameId.tsx",
+])
+const noGfmAutolink = fileURLToPath(
+  new URL("./src/utils/noGfmAutolink.ts", import.meta.url),
+)
+let manifestPath: string
+
+function coreAssets(manifest: Manifest) {
+  const files = new Set<string>()
+  function addStaticImports(key: string) {
+    const chunk = manifest[key]
+    if (files.has(chunk.file)) return
+    files.add(chunk.file)
+    chunk.css?.forEach((file) => files.add(file))
+    chunk.imports?.forEach(addStaticImports)
+  }
+
+  addStaticImports("index.html")
+  for (const key of Object.keys(manifest)) {
+    if (CORE_ROUTES.has(key.split("?")[0])) addStaticImports(key)
+  }
+  return files
+}
 
 export default defineConfig({
   define: {
@@ -20,6 +49,15 @@ export default defineConfig({
     }),
     react(),
     tailwindcss(),
+    {
+      name: "resolve-precache-manifest",
+      apply: "build",
+      configResolved({ root, build }) {
+        const manifest =
+          typeof build.manifest === "string" ? build.manifest : ".vite/manifest.json"
+        manifestPath = resolve(root, build.outDir, manifest)
+      },
+    },
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: false, // manual register via virtual:pwa-register in main.tsx
@@ -51,15 +89,19 @@ export default defineConfig({
         // (no double-reload). This app needs the websocket to function, so an
         // online-first shell is the right tradeoff (offline play is impossible
         // anyway); the runtime cache still covers a brief static-side blip.
-        globPatterns: ["**/*.{js,css,woff2,woff,svg,png,webp}"],
-        // The @dicebear avatar-gen chunk is large but loaded lazily on demand (only
-        // when the avatar UI mounts), so it must NOT be precached — otherwise that
-        // 3MB chunk blows the SW precache limit and fails the build. Exclude it; it
-        // is fetched at runtime when first needed. Similarly, mode-* chunks
-        // (Pyramid/DeepSea/FlowerBattle) are on-demand mode modules that must NOT be
-        // precached — exclude them so they're fetched at runtime when the user
-        // selects a game mode.
-        globIgnores: ["**/dicebear-*.js", "**/mode-*.js"],
+        globPatterns: ["assets/**/*.{js,css,woff2,woff}"],
+        manifestTransforms: [
+          (entries) => {
+            const core = coreAssets(
+              JSON.parse(readFileSync(manifestPath, "utf8")),
+            )
+            return {
+              manifest: entries.filter(
+                ({ url }) => core.has(url) || /\.woff2?$/u.test(url),
+              ),
+            }
+          },
+        ],
         // vite-plugin-pwa defaults navigateFallback to "index.html", which would
         // auto-register a cache-first NavigationRoute *before* (and thus shadow)
         // our NetworkFirst navigate route below. Null it out so the only handler
@@ -83,6 +125,26 @@ export default defineConfig({
             handler: "CacheFirst",
             options: { cacheName: "sounds", expiration: { maxEntries: 20 } },
           },
+          {
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin && url.pathname.startsWith("/assets/"),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "web-assets",
+              expiration: { maxEntries: 96, maxAgeSeconds: 7 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin && url.pathname.startsWith("/items/"),
+            handler: "StaleWhileRevalidate",
+            options: {
+              cacheName: "experience-items",
+              expiration: { maxEntries: 32, maxAgeSeconds: 7 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
         ],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
@@ -98,18 +160,25 @@ export default defineConfig({
       "@razzoozle/common": fileURLToPath(
         new URL("../common/src", import.meta.url),
       ),
+      "mdast-util-gfm-autolink-literal": noGfmAutolink,
+      "micromark-extension-gfm-autolink-literal": noGfmAutolink,
     },
   },
   server: {
     port: 3000,
     host: "0.0.0.0",
     proxy: {
-      "/ws": {
-        target: "http://localhost:3001",
+      "/_rust": {
+        target: "http://localhost:3020",
+        ws: true,
+        rewrite: (path) => path.replace(/^\/_rust/, ""),
+      },
+      "/socket.io": {
+        target: "http://localhost:3020",
         ws: true,
       },
       "/api": {
-        target: "http://localhost:3001",
+        target: "http://localhost:3020",
       },
     },
   },
@@ -118,9 +187,26 @@ export default defineConfig({
     host: "0.0.0.0",
   },
   build: {
+    // Oldest supported phones. Vite's default starts at Safari 16.4 and lets
+    // class static blocks through, a syntax error on iOS 16.0-16.3.
+    target: ["chrome100", "ios16.0"],
+    manifest: true,
     chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {
+        chunkFileNames(chunk) {
+          const style = /\/@dicebear\/([^/]+)\/lib\/index\.js$/u.exec(
+            chunk.facadeModuleId ?? "",
+          )
+          if (style) return `assets/dicebear-${style[1]}-[hash].js`
+          if (
+            chunk.moduleIds.length > 0 &&
+            chunk.moduleIds.every((id) => id.includes("/@dicebear/core/"))
+          ) {
+            return "assets/dicebear-shared-[hash].js"
+          }
+          return "assets/[name]-[hash].js"
+        },
         // Split heavy vendor libs into their own chunks for better caching
         // and parallel loading instead of one monolithic app bundle.
         manualChunks(id) {
@@ -316,12 +402,6 @@ export default defineConfig({
           // fetched on demand when a burst first fires.
           if (id.includes("/canvas-confetti/")) {
             return "confetti"
-          }
-          // @dicebear/core + collection are heavy (~3MB) and dynamically imported
-          // (see features/game/utils/dicebear.ts), so route them to their OWN chunk
-          // — kept out of the eager "vendor" bundle and loaded lazily on demand.
-          if (id.includes("/@dicebear/")) {
-            return "dicebear"
           }
         },
       },

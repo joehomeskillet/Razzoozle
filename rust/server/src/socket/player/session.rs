@@ -1,28 +1,32 @@
 use super::broadcast_player_update;
 use super::HandlerCtx;
 use crate::socket::lifecycle::flower_battle_emit::{
-    migrate_socket_keyed_cache, player_status_for_reconnect as flower_battle_status_for_reconnect,
+    migrate_socket_keyed_cache, open_offer_for_reconnect,
+    player_status_for_reconnect as flower_battle_status_for_reconnect,
 };
 use crate::socket::manager::game_flow::deep_sea_display::player_status_for_reconnect as deep_sea_status_for_reconnect;
 use crate::socket::manager::game_flow::pyramid_display::player_status_for_reconnect as pyramid_status_for_reconnect;
 use crate::socket::status_emit::build_player_finale_replay;
+use crate::socket::SocketOps;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::player::{GameUpdateQuestion, PlayerReconnectInfo, PlayerSuccessReconnect};
 use serde_json;
 use socketioxide::extract::{Data, SocketRef};
+use std::sync::{Arc, Mutex};
 
 pub(super) fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::player::LEAVE, {
         let registry = ctx.registry.clone();
         let io_handle = ctx.io.clone();
         let socket_id = socket.id.to_string();
+        let ops = SocketOps::of(socket);
 
         move |_socket: SocketRef, Data::<serde_json::Value>(_payload)| {
             let registry = registry.clone();
             let io_handle = io_handle.clone();
             let socket_id = socket_id.clone();
 
-            tokio::spawn(async move {
+            ops.spawn(async move {
                 // #3: mark_player_disconnected is already phase-aware (lobby =
                 // hard-remove, started = keep the slot + mark disconnected) —
                 // exactly the split Node's handlePlayerLeave implements
@@ -200,29 +204,19 @@ pub(super) fn register_set_avatar(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                // SVG data-URIs are stored verbatim (no transcode) but are
-                // still capped by AVATAR_SVG_MAX_CHARS (Node's resolveAvatar
-                // svg branch: length > AVATAR_SVG_MAX_CHARS -> avatar.tooLarge).
-                if avatar.starts_with("data:image/svg+xml")
-                    && avatar.len() > crate::state::AVATAR_SVG_MAX_CHARS
-                {
-                    socket
-                        .emit(constants::game::ERROR_MESSAGE, "errors:avatar.tooLarge")
-                        .ok();
-                    return;
-                }
-
                 let registry = registry.read().await;
-                if let Some((player, game_id, manager_socket_id)) =
-                    registry.set_player_avatar(&socket_id, avatar)
-                {
-                    broadcast_player_update(
+                match registry.set_player_avatar(&socket_id, avatar) {
+                    Ok(Some((player, game_id, manager_socket_id))) => broadcast_player_update(
                         &registry,
                         &io_handle,
                         &game_id,
                         &manager_socket_id,
                         player,
-                    );
+                    ),
+                    Ok(None) => {}
+                    Err(error) => {
+                        socket.emit(constants::game::ERROR_MESSAGE, error).ok();
+                    }
                 }
             });
         }
@@ -237,7 +231,9 @@ fn personalize_finished_reconnect(
     serde_json::Value,
     Option<razzoozle_protocol::experience::ExperienceTransition>,
 ) {
-    let fallback_status = if game.engine.phase == razzoozle_engine::state::GamePhase::Finished {
+    let fallback_status = if game.engine.phase == razzoozle_engine::state::GamePhase::Finished
+        && !game.finale_pending()
+    {
         serde_json::json!({ "name": "FINISHED", "data": {} })
     } else {
         fallback_status
@@ -265,12 +261,109 @@ fn personalize_finished_reconnect(
     }
 }
 
+/// Full player state for `player:successReconnect` (parity with Node), plus the
+/// terminal transition of a finished game. `None` if the player is gone.
+fn build_reconnect_payload(
+    game: &mut crate::state::Game,
+    game_id: &str,
+    client_id: &str,
+    socket_id: &str,
+) -> Option<(
+    PlayerSuccessReconnect,
+    Option<razzoozle_protocol::experience::ExperienceTransition>,
+)> {
+    let player = game
+        .players
+        .iter()
+        .find(|player| player.client_id == client_id)?
+        .clone();
+    // Read points from engine.players (where scoring happens)
+    let scored = game
+        .engine
+        .players
+        .iter()
+        .find(|scored| scored.client_id == client_id)
+        .unwrap_or(&player);
+    let player_info = PlayerReconnectInfo {
+        username: scored.username.clone(),
+        points: scored.points,
+        avatar: player.avatar.clone(),
+    };
+
+    let (status_name, status_data) = game.player_reconnect_status();
+    let (status, terminal_transition) = personalize_finished_reconnect(
+        game,
+        socket_id,
+        serde_json::json!({ "name": status_name, "data": status_data }),
+    );
+
+    // The engine takes one answer per question, so the lock applies in every mode.
+    let already_answered = game.has_skipped_current_question(client_id)
+        || game.engine.current_answers.contains_key(client_id);
+
+    let payload = PlayerSuccessReconnect {
+        game_id: game_id.to_string(),
+        status,
+        player: player_info,
+        // Mirrors Node's round.getReconnectInfo()
+        current_question: GameUpdateQuestion {
+            current: game.engine.current_question_index as i32 + 1,
+            total: game.engine.quiz.questions.len() as i32,
+        },
+        already_answered: Some(already_answered),
+        // Authoritative status for this player only (team from player record —
+        // never first map key / guess).
+        flower_battle_player_status: flower_battle_status_for_reconnect(game_id, game, &player),
+        pyramid_player_status: pyramid_status_for_reconnect(game_id, game, &player),
+        deep_sea_player_status: deep_sea_status_for_reconnect(game_id, game, &player),
+    };
+    Some((payload, terminal_transition))
+}
+
+/// Send a player the state of the game they are in. Every way back into a
+/// running game (reload, network change, signing in again) ends here.
+///
+/// Built and sent under one Game guard, like every live status: an older state
+/// can therefore never reach this socket after a newer one. Returns username and
+/// player count, or `None` if the player was removed in the meantime.
+pub(crate) fn send_player_state(
+    socket: &SocketRef,
+    game_ref: &Arc<Mutex<crate::state::Game>>,
+    game_id: &str,
+    client_id: &str,
+) -> Option<(String, i32)> {
+    let mut game = game_ref.lock().unwrap();
+    let (payload, terminal_transition) =
+        build_reconnect_payload(&mut game, game_id, client_id, &socket.id.to_string())?;
+    socket
+        .emit(constants::player::SUCCESS_RECONNECT, &payload)
+        .ok();
+    // After the state: the client matches the offer against its team in there.
+    let open_offer = game
+        .players
+        .iter()
+        .find(|player| player.client_id == client_id)
+        .and_then(|player| open_offer_for_reconnect(game_id, &game, player));
+    if let Some(offer) = open_offer {
+        socket
+            .emit(constants::flower_battle::POWERUP_OFFERED, &offer)
+            .ok();
+    }
+    if let Some(transition) = terminal_transition {
+        socket
+            .emit(constants::experience::TRANSITION, &transition)
+            .ok();
+    }
+    Some((payload.player.username, game.players.len() as i32))
+}
+
 pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::player::RECONNECT, {
         let registry = ctx.registry.clone();
         let io_handle = ctx.io.clone();
         let socket_id = socket.id.to_string();
         let client_id = ctx.client_id.clone();
+        let ops = SocketOps::of(socket);
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let registry = registry.clone();
@@ -278,7 +371,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
             let socket_id = socket_id.clone();
             let client_id = client_id.clone();
 
-            tokio::spawn(async move {
+            ops.spawn(async move {
                 let game_id_opt = payload.get("gameId").and_then(|v| v.as_str());
                 let player_token_opt = payload.get("playerToken").and_then(|v| v.as_str());
 
@@ -328,10 +421,13 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                             }
 
                             pos_opt.map(|pos| {
-                                let game_id_ret = game.game_id.clone();
                                 let old_socket_id = game.players[pos].id.clone();
                                 let manager_socket_id = game.manager_socket_id.clone();
                                 let player_client_id = game.players[pos].client_id.clone();
+                                // The page asks for the state after every sign-in,
+                                // still on the socket the player just joined with.
+                                let is_return =
+                                    !game.players[pos].connected || old_socket_id != socket_id;
 
                                 game.players[pos].id = socket_id.clone();
                                 game.players[pos].connected = true;
@@ -355,110 +451,20 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                     &socket_id,
                                 );
 
-                                // Read points from engine.players (where scoring happens)
-                                let username = if let Some(engine_pos) = game
-                                    .engine
-                                    .players
-                                    .iter()
-                                    .position(|p| p.client_id == game.players[pos].client_id)
-                                {
-                                    game.engine.players[engine_pos].username.clone()
-                                } else {
-                                    game.players[pos].username.clone()
-                                };
-                                let points = if let Some(engine_pos) = game
-                                    .engine
-                                    .players
-                                    .iter()
-                                    .position(|p| p.client_id == game.players[pos].client_id)
-                                {
-                                    game.engine.players[engine_pos].points
-                                } else {
-                                    game.players[pos].points
-                                };
-
-                                // Build currentQuestion (mirrors Node's round.getReconnectInfo())
-                                let current_question_index =
-                                    game.engine.current_question_index as i32;
-                                let total_questions = game.engine.quiz.questions.len() as i32;
-
-                                // Get the game status (mirrors Node's playerStatus.get or lastBroadcastStatus)
-                                let (status_name, status_data) = game.player_reconnect_status();
-                                let status =
-                                    serde_json::json!({ "name": status_name, "data": status_data });
-
-                                // Check if player already answered current question (low-latency mode)
-                                let skipped_current =
-                                    game.has_skipped_current_question(&player_client_id);
-                                let already_answered = if game.low_latency || skipped_current {
-                                    Some(
-                                        game.engine.current_answers.contains_key(&player_client_id)
-                                            || skipped_current,
-                                    )
-                                } else {
-                                    None
-                                };
-
-                                // Authoritative FlowerBattle status for this player only
-                                // (team from player record — never first map key / guess).
-                                let reconnecting_player = game.players[pos].clone();
-                                let flower_battle_player_status =
-                                    flower_battle_status_for_reconnect(
-                                        &game_id_ret,
-                                        &mut game,
-                                        &reconnecting_player,
-                                    );
-
-                                // Same pattern for PyramidClimb (WP-1306/pyws-1): stateless,
-                                // so no `&mut` needed — no revision counter to reserve.
-                                let pyramid_player_status = pyramid_status_for_reconnect(
-                                    &game_id_ret,
-                                    &game,
-                                    &reconnecting_player,
-                                );
-
-                                // Same pattern for DeepSeaEscape (WP-1307/dsws-1): also
-                                // stateless, keyed by client_id instead of team_id.
-                                let deep_sea_player_status = deep_sea_status_for_reconnect(
-                                    &game_id_ret,
-                                    &game,
-                                    &reconnecting_player,
-                                );
-
-                                let total_players = game.players.len() as i32;
-
                                 (
-                                    game_id_ret,
                                     old_socket_id,
                                     manager_socket_id,
-                                    username,
-                                    points,
-                                    current_question_index,
-                                    total_questions,
-                                    status,
-                                    already_answered,
-                                    total_players,
-                                    flower_battle_player_status,
-                                    pyramid_player_status,
-                                    deep_sea_player_status,
+                                    player_client_id,
+                                    is_return,
                                 )
                             })
                         };
 
                         if let Some((
-                            game_id_ret,
                             old_socket_id,
                             manager_socket_id,
-                            username,
-                            points,
-                            current_question_index,
-                            total_questions,
-                            status,
-                            already_answered,
-                            total_players,
-                            flower_battle_player_status,
-                            pyramid_player_status,
-                            deep_sea_player_status,
+                            player_client_id,
+                            is_return,
                         )) = update_result
                         {
                             // Keep the O(1) socket_id -> game_id index (state.rs)
@@ -466,49 +472,33 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                             {
                                 let mut registry = registry.write().await;
                                 registry.deindex_player_socket(&old_socket_id);
-                                registry
-                                    .index_player_socket(socket_id.clone(), game_id_ret.clone());
+                                registry.index_player_socket(socket_id.clone(), game_id.clone());
                             }
-                            let (status, terminal_transition) = {
-                                let game = game_ref.lock().unwrap();
-                                personalize_finished_reconnect(&game, &socket_id, status)
-                            };
 
                             // Join the room
-                            socket.join(game_id_ret.clone());
+                            socket.join(game_id.clone());
 
-                            // Emit reconnect success with full player state (parity with Node)
-                            let reconnect_payload = PlayerSuccessReconnect {
-                                game_id: game_id_ret.clone(),
-                                status,
-                                player: PlayerReconnectInfo { username, points },
-                                current_question: GameUpdateQuestion {
-                                    current: current_question_index + 1,
-                                    total: total_questions,
-                                },
-                                already_answered,
-                                flower_battle_player_status,
-                                pyramid_player_status,
-                                deep_sea_player_status,
-                            };
-                            socket
-                                .emit(constants::player::SUCCESS_RECONNECT, &reconnect_payload)
-                                .ok();
-                            if let Some(transition) = terminal_transition {
+                            // The game may have moved on while this task waited for the
+                            // registry, so the state is read only now.
+                            let Some((username, total_players)) =
+                                send_player_state(&socket, &game_ref, &game_id, &player_client_id)
+                            else {
+                                // Removed from the game while waiting.
                                 socket
-                                    .emit(constants::experience::TRANSITION, &transition)
+                                    .emit(constants::game::RESET, "errors:game.playerNotFound")
                                     .ok();
-                            }
+                                return;
+                            };
 
                             // Notify manager of player reconnect (Node game-reconnect.ts:134)
-                            if let Ok(sid) = manager_socket_id.parse() {
+                            if let (true, Ok(sid)) = (is_return, manager_socket_id.parse()) {
                                 if let Some(mgr) = io_handle.get_socket(sid) {
                                     mgr.emit(
                                         constants::manager::PLAYER_RECONNECTED,
                                         &serde_json::json!({
                                             "id": socket_id,
                                             "oldId": old_socket_id,
-                                            "username": reconnect_payload.player.username,
+                                            "username": username,
                                         }),
                                     )
                                     .ok();
@@ -532,6 +522,11 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                             .emit(constants::game::RESET, "errors:game.notFound")
                             .ok();
                     }
+                } else {
+                    // Every reconnect gets an answer: success or RESET.
+                    socket
+                        .emit(constants::game::RESET, "errors:game.notFound")
+                        .ok();
                 }
             });
         }
@@ -547,8 +542,508 @@ mod tests {
     use razzoozle_engine::state::{GamePhase, RecapStat};
     use razzoozle_protocol::game::ExperienceMode;
     use razzoozle_protocol::status::{FinishedData, GameStatus, TeamStanding};
-    use std::sync::Arc;
     use tokio::sync::RwLock;
+
+    #[test]
+    fn lobby_reconnect_carries_the_players_avatar() {
+        let quiz = QuizFixture::load().unwrap();
+        let mut game = crate::state::Game::new(
+            "game".into(),
+            "1234".into(),
+            "manager".into(),
+            "quiz".into(),
+            quiz,
+        );
+        let avatar = "dicebear:micah:Ada";
+        game.add_player(
+            "socket-a".into(),
+            "client-a".into(),
+            "Ada".into(),
+            Some(avatar.into()),
+        )
+        .unwrap();
+
+        let (payload, _) =
+            build_reconnect_payload(&mut game, "game", "client-a", "socket-a").unwrap();
+        let wire = serde_json::to_value(payload).unwrap();
+        assert_eq!(wire["status"]["data"]["text"], "game:waitingForPlayers");
+        assert_eq!(wire["player"]["avatar"], avatar);
+    }
+
+    /// Everything that changes between the state migration and the reconnect
+    /// payload must be in that payload: an older one would overwrite newer live
+    /// events on the client (inventory, open question, answer lock).
+    #[tokio::test]
+    async fn reconnect_payload_carries_the_state_at_send_time() {
+        use crate::socket::lifecycle::pyramid_items_emit::emit_pyramid_player_statuses;
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _invite_code, _host_token) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let token = {
+            let mut game = game_ref.lock().unwrap();
+            game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+            let player = game
+                .add_player("old-socket".into(), "client-a".into(), "Ada".into(), None)
+                .unwrap();
+            game.players[0].team_id = Some("red".into());
+            game.engine.players[0].team_id = Some("red".into());
+            game.pyramid_skipped_question_by_player
+                .insert("client-a".into(), 0);
+            player.player_token.unwrap()
+        };
+        let registry = Arc::new(RwLock::new(registry));
+        register_reconnect(
+            &socket,
+            HandlerCtx {
+                registry: registry.clone(),
+                io: io.clone(),
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+
+        // The held read guard stops the handler at its registry write, after it
+        // moved the player to the new socket and before it sends the payload.
+        let blocked = registry.read().await;
+        client
+            .emit(
+                constants::player::RECONNECT,
+                serde_json::json!({ "gameId": game_id, "playerToken": token }),
+            )
+            .await;
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while game_ref.lock().unwrap().players[0].id != socket.id.to_string() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("handler migrates the socket id");
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.player_item_inventories
+                .entry("client-a".into())
+                .or_default()
+                .skip = 3;
+            emit_pyramid_player_statuses(&io, &game_id, &game);
+            // The next question opens. This player skipped only the first one.
+            game.engine.current_question_index = 1;
+            game.engine.phase = GamePhase::SelectAnswer;
+        }
+        let opened: GameStatus = serde_json::from_value(serde_json::json!({
+            "name": "SELECT_ANSWER",
+            "data": { "question": "Two?", "time": 20, "totalPlayer": 1 }
+        }))
+        .unwrap();
+        status_emit::broadcast_status(&io, &game_ref, &game_id, &opened);
+        drop(blocked);
+
+        let mut skips = Vec::new();
+        while skips.len() < 2 {
+            for (event, payload) in client.poll_events().await {
+                if event == constants::player::PYRAMID_STATUS {
+                    skips.push(("live", payload["itemCounts"]["skip"].clone()));
+                } else if event == constants::player::SUCCESS_RECONNECT {
+                    assert_eq!(payload["status"]["name"], "SELECT_ANSWER");
+                    assert_eq!(payload["status"]["data"]["question"], "Two?");
+                    assert_eq!(payload["currentQuestion"]["current"], 2);
+                    assert_eq!(payload["alreadyAnswered"], false, "{payload}");
+                    let counts = &payload["pyramidPlayerStatus"]["itemCounts"];
+                    skips.push(("reconnect", counts["skip"].clone()));
+                }
+            }
+        }
+        assert_eq!(skips, [("live", 3.into()), ("reconnect", 3.into())]);
+
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn set_avatar_rejects_every_data_uri_over_the_limit() {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let socket_id = socket.id.to_string();
+        game_ref
+            .lock()
+            .unwrap()
+            .add_player(socket_id.clone(), "client-a".into(), "Ada".into(), None)
+            .unwrap();
+        registry.index_player_socket(socket_id, game_id.clone());
+        socket.join(game_id).unwrap();
+        register_set_avatar(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+
+        let limit = crate::state::AVATAR_MAX_CHARS;
+        for prefix in ["data:image/svg+xml;utf8,", "data:image/jpeg;base64,"] {
+            for (length, accepted) in [(limit, true), (limit + 1, false)] {
+                let avatar = format!("{prefix}{}", "A".repeat(length - prefix.len()));
+                client
+                    .emit(
+                        constants::player::SET_AVATAR,
+                        serde_json::json!({ "avatar": avatar }),
+                    )
+                    .await;
+                let (event, payload) = client
+                    .poll_events()
+                    .await
+                    .into_iter()
+                    .find(|(event, _)| {
+                        event == constants::game::ERROR_MESSAGE
+                            || event == constants::player::UPDATE_LEADERBOARD
+                    })
+                    .expect("the player gets an answer");
+                if accepted {
+                    assert_eq!(event, constants::player::UPDATE_LEADERBOARD, "{prefix}");
+                } else {
+                    assert_eq!(event, constants::game::ERROR_MESSAGE, "{prefix}");
+                    assert_eq!(payload, "errors:avatar.tooLarge");
+                }
+                let stored = game_ref.lock().unwrap().players[0].avatar.clone();
+                assert_eq!(stored.unwrap().len(), limit, "{prefix}");
+            }
+        }
+
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn reconnect_reports_answer_without_low_latency() {
+        for mode in [ExperienceMode::Classic, ExperienceMode::PyramidClimb] {
+            let (client, io, socket, server) = PollingSocketClient::connect().await;
+            let quiz = QuizFixture::load().unwrap();
+            let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+            registry.quizzes.insert("test-quiz".into(), quiz);
+            let (game_id, _, _) = registry
+                .create_game(
+                    "offline-manager".into(),
+                    Some("test-quiz".into()),
+                    "manager-client".into(),
+                    None,
+                    false,
+                    serde_json::json!({"enabled": false}),
+                    None,
+                )
+                .unwrap();
+            let token = {
+                let game_ref = registry.get_game_by_id(&game_id).unwrap();
+                let mut game = game_ref.lock().unwrap();
+                game.selected_modes.experience_mode = Some(mode);
+                let player = game
+                    .add_player("old-socket".into(), "client-a".into(), "Ada".into(), None)
+                    .unwrap();
+                game.engine.start().unwrap();
+                game.engine.show_question(0).unwrap();
+                game.engine.open_answers().unwrap();
+                game.engine
+                    .record_answer("client-a", Some(1), None, None)
+                    .unwrap();
+                game.last_manager_status = Some((
+                    razzoozle_protocol::status::Status::SelectAnswer,
+                    serde_json::json!({ "question": "Open?" }),
+                ));
+                player.player_token.unwrap()
+            };
+            register_reconnect(
+                &socket,
+                HandlerCtx {
+                    registry: Arc::new(RwLock::new(registry)),
+                    io,
+                    client_id: "client-a".into(),
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+            client
+                .emit(
+                    constants::player::RECONNECT,
+                    serde_json::json!({ "gameId": game_id, "playerToken": token }),
+                )
+                .await;
+            let (_, payload) = client
+                .poll_events()
+                .await
+                .into_iter()
+                .find(|(event, _)| event == constants::player::SUCCESS_RECONNECT)
+                .expect("reconnecting player receives their status");
+            assert_eq!(payload["status"]["name"], "SELECT_ANSWER");
+            assert_eq!(payload["alreadyAnswered"], true, "mode={mode:?}");
+
+            server.abort();
+        }
+    }
+
+    /// A child who reloads during a Flower Battle vote gets the offer of their
+    /// own team again, as long as their vote can still count.
+    #[tokio::test]
+    async fn reconnect_repeats_the_open_power_up_offer() {
+        use razzoozle_engine::flower_battle::{VoteChoice, VoteState};
+        use razzoozle_protocol::experience::PowerupOffer;
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let expires_at = crate::state::get_now_ms() as i64 + 60_000;
+        let token = {
+            let mut game = game_ref.lock().unwrap();
+            game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
+            let player = game
+                .add_player("old-socket".into(), "client-a".into(), "Ada".into(), None)
+                .unwrap();
+            game.players[0].team_id = Some("red".into());
+            game.engine.players[0].team_id = Some("red".into());
+            game.engine.phase = GamePhase::ShowResult;
+            for (team, question) in [("red", 0), ("red", 1), ("blue", 1)] {
+                game.flower_battle_offers.insert(
+                    (game_id.clone(), team.into(), question),
+                    PowerupOffer {
+                        id: format!("{team}-{question}"),
+                        offer_type: "fertilizer,sunbeam,acid_rain".into(),
+                        expires_at,
+                    },
+                );
+                game.flower_battle_votes.insert(
+                    team.into(),
+                    VoteState::new_powerup(expires_at, 1, vec!["fertilizer".into()], team),
+                );
+            }
+            player.player_token.unwrap()
+        };
+        register_reconnect(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+        // Names of the state events and the offer ids, in wire order.
+        let reconnect = || async {
+            client
+                .emit(
+                    constants::player::RECONNECT,
+                    serde_json::json!({ "gameId": game_id, "playerToken": token }),
+                )
+                .await;
+            let mut events = Vec::new();
+            while !events
+                .iter()
+                .any(|(event, _)| event == constants::game::TOTAL_PLAYERS)
+            {
+                events.extend(client.poll_events().await);
+            }
+            events
+                .into_iter()
+                .filter_map(|(event, payload)| match event.as_str() {
+                    constants::player::SUCCESS_RECONNECT => Some("state".to_string()),
+                    constants::flower_battle::POWERUP_OFFERED => {
+                        assert_eq!(payload["teamId"], "red");
+                        payload["offer"]["id"].as_str().map(str::to_string)
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let set_deadline = |deadline_ms: i64| {
+            let mut game = game_ref.lock().unwrap();
+            game.flower_battle_votes.get_mut("red").unwrap().deadline_ms = deadline_ms;
+        };
+
+        assert_eq!(reconnect().await, ["state", "red-1"]);
+
+        set_deadline(1);
+        assert_eq!(reconnect().await, ["state"], "window over");
+        set_deadline(expires_at);
+
+        game_ref.lock().unwrap().engine.phase = GamePhase::SelectAnswer;
+        assert_eq!(reconnect().await, ["state"], "next question open");
+        game_ref.lock().unwrap().engine.phase = GamePhase::ShowResult;
+
+        game_ref
+            .lock()
+            .unwrap()
+            .flower_battle_votes
+            .get_mut("red")
+            .unwrap()
+            .vote("client-a", VoteChoice::PowerupOption(0), 1)
+            .unwrap();
+        assert_eq!(reconnect().await, ["state"], "already voted");
+
+        server.abort();
+    }
+
+    /// A child who signs in while a question is open gets that question, not the
+    /// lobby. The page then asks for the state once more on the same socket; the
+    /// host must not be told about a reconnect that never happened.
+    #[tokio::test]
+    async fn login_delivers_the_running_game_instead_of_its_lobby() {
+        for running in [false, true] {
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+            let quiz = QuizFixture::load().unwrap();
+            let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+            registry.quizzes.insert("test-quiz".into(), quiz);
+            let (game_id, _, _) = registry
+                .create_game(
+                    sockets[1].id.to_string(),
+                    Some("test-quiz".into()),
+                    "manager-client".into(),
+                    None,
+                    false,
+                    serde_json::json!({"enabled": false}),
+                    None,
+                )
+                .unwrap();
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            if running {
+                {
+                    let mut game = game_ref.lock().unwrap();
+                    game.add_player("ben-socket".into(), "client-b".into(), "Ben".into(), None)
+                        .unwrap();
+                    game.engine.start().unwrap();
+                    game.engine.show_question(0).unwrap();
+                    game.engine.open_answers().unwrap();
+                }
+                let opened: GameStatus = serde_json::from_value(serde_json::json!({
+                    "name": "SELECT_ANSWER",
+                    "data": { "question": "Open?", "time": 20, "totalPlayer": 0 }
+                }))
+                .unwrap();
+                status_emit::broadcast_status(&io, &game_ref, &game_id, &opened);
+            }
+            crate::socket::player::register(
+                &sockets[0],
+                HandlerCtx {
+                    registry: Arc::new(RwLock::new(registry)),
+                    io: io.clone(),
+                    client_id: "client-a".into(),
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+            // Both handlers send the player count last.
+            let answer = || async {
+                let mut events = Vec::new();
+                while !events
+                    .iter()
+                    .any(|(event, _)| event == constants::game::TOTAL_PLAYERS)
+                {
+                    events.extend(clients[0].poll_events().await);
+                }
+                events
+            };
+            let payload = |events: &[(String, serde_json::Value)], name: &str| {
+                events
+                    .iter()
+                    .find(|(event, _)| event == name)
+                    .map(|(_, payload)| payload.clone())
+            };
+
+            clients[0]
+                .emit(
+                    constants::player::LOGIN,
+                    serde_json::json!({ "gameId": game_id, "data": { "username": "Alice" } }),
+                )
+                .await;
+            let events = answer().await;
+            let joined = payload(&events, constants::game::SUCCESS_JOIN).expect("joined");
+            let lobby = payload(&events, constants::game::STATUS);
+            let state = payload(&events, constants::player::SUCCESS_RECONNECT);
+            if running {
+                assert_eq!(lobby, None, "{events:?}");
+                let state = state.expect("state of the running game");
+                assert_eq!(state["status"]["name"], "SELECT_ANSWER");
+                assert_eq!(state["status"]["data"]["question"], "Open?");
+                assert_eq!(state["alreadyAnswered"], false);
+            } else {
+                assert_eq!(state, None, "{events:?}");
+                assert_eq!(lobby.unwrap()["data"]["text"], "game:waitingForPlayers");
+            }
+
+            clients[0]
+                .emit(
+                    constants::player::RECONNECT,
+                    serde_json::json!({ "gameId": game_id, "playerToken": joined["playerToken"] }),
+                )
+                .await;
+            let events = answer().await;
+            assert!(
+                payload(&events, constants::player::SUCCESS_RECONNECT).is_some(),
+                "{events:?}"
+            );
+            sockets[1].emit("test:done", &true).unwrap();
+            let mut host_events = Vec::new();
+            while payload(&host_events, "test:done").is_none() {
+                host_events.extend(clients[1].poll_events().await);
+            }
+            assert!(payload(&host_events, constants::manager::NEW_PLAYER).is_some());
+            assert_eq!(
+                payload(&host_events, constants::manager::PLAYER_RECONNECTED),
+                None
+            );
+
+            server.abort();
+        }
+    }
 
     #[tokio::test]
     async fn finished_player_reconnect_wire_is_personalized_and_replays_safe_terminal() {
@@ -739,5 +1234,207 @@ mod tests {
 
             server.abort();
         }
+    }
+
+    /// A player who left the lobby keeps the socket and possibly the old view.
+    /// Every player:reconnect must then be answered with a RESET, never silence.
+    #[tokio::test]
+    async fn reconnect_after_lobby_removal_is_answered_with_reset() {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(std::collections::HashMap::from([(
+            "test-quiz".to_string(),
+            quiz,
+        )]));
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let token = game_ref
+            .lock()
+            .unwrap()
+            .add_player(
+                socket.id.to_string(),
+                "client-alice".into(),
+                "Alice".into(),
+                None,
+            )
+            .unwrap()
+            .player_token;
+        registry.index_player_socket(socket.id.to_string(), game_id.clone());
+        socket.join(game_id.clone()).unwrap();
+        let ctx = HandlerCtx {
+            registry: Arc::new(RwLock::new(registry)),
+            io: io.clone(),
+            client_id: "client-alice".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+        register_leave(&socket, ctx.clone());
+        register_reconnect(&socket, ctx);
+
+        client
+            .emit(
+                constants::player::LEAVE,
+                serde_json::json!({ "gameId": game_id }),
+            )
+            .await;
+        assert_eq!(
+            client.poll_events().await,
+            vec![(constants::game::TOTAL_PLAYERS.into(), serde_json::json!(0))]
+        );
+        assert!(game_ref.lock().unwrap().players.is_empty());
+
+        for (payload, expected) in [
+            (
+                serde_json::json!({ "gameId": game_id, "playerToken": token }),
+                "errors:game.playerNotFound",
+            ),
+            (
+                serde_json::json!({ "gameId": game_id }),
+                "errors:game.playerNotFound",
+            ),
+            (serde_json::json!({}), "errors:game.notFound"),
+        ] {
+            client.emit(constants::player::RECONNECT, payload).await;
+            assert_eq!(
+                client.poll_events().await,
+                vec![(constants::game::RESET.into(), serde_json::json!(expected))]
+            );
+        }
+        server.abort();
+    }
+
+    /// Login, leave, reconnect and disconnect of one socket must run in arrival
+    /// order even when an earlier one is still busy. A gate at the head of the
+    /// queue stands in for the busy one, so the test does not depend on timing.
+    #[tokio::test]
+    async fn roster_operations_of_one_socket_run_in_arrival_order() {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(std::collections::HashMap::from([(
+            "test-quiz".to_string(),
+            quiz,
+        )]));
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let token = game_ref
+            .lock()
+            .unwrap()
+            .add_player(
+                socket.id.to_string(),
+                "client-alice".into(),
+                "Alice".into(),
+                None,
+            )
+            .unwrap()
+            .player_token;
+        registry.index_player_socket(socket.id.to_string(), game_id.clone());
+        socket.join(game_id.clone()).unwrap();
+        let ctx = HandlerCtx {
+            registry: Arc::new(RwLock::new(registry)),
+            io: io.clone(),
+            client_id: "client-alice".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+        crate::socket::player::register(&socket, ctx.clone());
+        crate::socket::game::register(&socket, ctx);
+        // Its reply proves that every event sent before it was dispatched.
+        socket.on("test:ping", |socket: SocketRef| {
+            socket.emit("test:pong", &true).ok();
+        });
+        let pong = vec![("test:pong".to_string(), serde_json::json!(true))];
+        let ops = SocketOps::of(&socket);
+        let close_gate = || {
+            let gate = Arc::new(tokio::sync::Notify::new());
+            let wait = gate.clone();
+            ops.spawn(async move { wait.notified().await });
+            gate
+        };
+
+        // Back and forward in quick succession: the leave removes the player, so
+        // the reconnect right behind it must be refused.
+        let gate = close_gate();
+        client
+            .emit(
+                constants::player::LEAVE,
+                serde_json::json!({ "gameId": game_id }),
+            )
+            .await;
+        client
+            .emit(
+                constants::player::RECONNECT,
+                serde_json::json!({ "gameId": game_id, "playerToken": token }),
+            )
+            .await;
+        client.emit("test:ping", serde_json::json!({})).await;
+        assert_eq!(client.poll_events().await, pong);
+        assert_eq!(game_ref.lock().unwrap().players.len(), 1);
+        gate.notify_one();
+        let mut events = Vec::new();
+        while events.len() < 2 {
+            events.extend(client.poll_events().await);
+        }
+        assert_eq!(
+            events,
+            vec![
+                (constants::game::TOTAL_PLAYERS.into(), serde_json::json!(0)),
+                (
+                    constants::game::RESET.into(),
+                    serde_json::json!("errors:game.playerNotFound")
+                ),
+            ]
+        );
+        assert!(game_ref.lock().unwrap().players.is_empty());
+
+        // A disconnect during a login must not leave a player marked connected.
+        let gate = close_gate();
+        client
+            .emit(
+                constants::player::LOGIN,
+                serde_json::json!({ "gameId": game_id, "data": { "username": "Alice" } }),
+            )
+            .await;
+        client.emit("test:ping", serde_json::json!({})).await;
+        assert_eq!(client.poll_events().await, pong);
+        assert!(game_ref.lock().unwrap().players.is_empty());
+        socket.clone().disconnect().unwrap();
+        gate.notify_one();
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+        ops.spawn(async move {
+            done_tx.send(()).ok();
+        });
+        done_rx.await.unwrap();
+        {
+            let game = game_ref.lock().unwrap();
+            assert_eq!(game.players.len(), 1);
+            assert!(!game.players[0].connected);
+        }
+        server.abort();
     }
 }

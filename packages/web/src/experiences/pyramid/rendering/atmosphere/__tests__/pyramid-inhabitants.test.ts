@@ -11,8 +11,6 @@ import { resolvePyramidPalette } from "../../pyramidPalette"
 import { createBirdsController } from "../pyramid-birds.controller"
 import {
   GROUND_SHADOW_ALPHA,
-  GROUND_SHADOW_DRIFT_MAX,
-  GROUND_SHADOW_DRIFT_MIN,
   GROUND_SHADOW_HEIGHT,
   GROUND_SHADOW_SPEED,
   GROUND_SHADOW_WIDTH,

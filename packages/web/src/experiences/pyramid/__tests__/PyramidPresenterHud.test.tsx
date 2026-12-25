@@ -362,7 +362,8 @@ describe("PyramidPresenterHud — lastRatio badge (WP pyrmech-1)", () => {
       <PyramidPresenterHud teams={teamsWithRatio} stepCount={9} />,
     )
     expect(html).toContain('data-testid="pyramid-team-ratio-t-adler"')
-    expect(html).toContain(">100%<")
+    // Every zero sits in its own slashed-zero span.
+    expect(html.replace(/<[^>]*>/g, "").replaceAll("⁄", "")).toContain("100%")
   })
 })
 

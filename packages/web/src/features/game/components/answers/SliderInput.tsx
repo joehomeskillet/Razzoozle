@@ -1,5 +1,10 @@
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { AnswerViewProps } from "@razzoozle/web/features/game/components/answers/types"
 import SubmitButton from "@razzoozle/web/features/game/components/answers/SubmitButton"
+import {
+  sliderDefaultStep,
+  sliderMidpoint,
+} from "@razzoozle/web/features/game/utils/slider"
 import { useTranslation } from "react-i18next"
 import clsx from "clsx"
 
@@ -17,13 +22,14 @@ export default function SliderInput({
   disabled,
   min,
   max,
-  step = 1,
+  step = sliderDefaultStep(min, max),
   unit,
   feedback,
   testIdPrefix = "",
 }: SliderInputProps) {
   const { t } = useTranslation()
-  const midpoint = min + Math.round((max - min) / 2)
+  // Label under the centre of the track, not the start value: no step here.
+  const midpoint = sliderMidpoint(min, max)
 
   return (
     <div className="mx-auto mb-4 flex w-full max-w-2xl flex-col items-center gap-4 px-4">
@@ -80,13 +86,15 @@ export default function SliderInput({
       </div>
 
       {/* Submit button */}
-      <SubmitButton
-        onClick={onSubmit}
-        disabled={disabled}
-        testId={`${testIdPrefix}slider-submit`}
-      >
-        {disabled ? t("game:slider.submitted") : t("game:slider.submit")}
-      </SubmitButton>
+      <StageAction className="max-w-2xl flex-col items-center px-4">
+        <SubmitButton
+          onClick={onSubmit}
+          disabled={disabled}
+          testId={`${testIdPrefix}slider-submit`}
+        >
+          {disabled ? t("game:slider.submitted") : t("game:slider.submit")}
+        </SubmitButton>
+      </StageAction>
     </div>
   )
 }

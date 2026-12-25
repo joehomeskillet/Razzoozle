@@ -1,8 +1,15 @@
 {
+  "assignment": {
+    "notFound": "Assignment not found",
+    "closed": "This assignment is closed",
+    "networkLoad": "Could not load the assignment. Check your connection and try again.",
+    "quizMismatch": "This assignment link points to the wrong quiz."
+  },
   "auth": {
     "invalidInviteCode": "Invalid invite code",
     "usernameTooLong": "Username cannot exceed 20 characters",
-    "usernameTooShort": "Username cannot be less than 4 characters"
+    "usernameTooShort": "Username cannot be less than 4 characters",
+    "roleConflict": "This account is already connected in another role."
   },
   "avatar": {
     "tooLarge": "Your avatar is too large.",
@@ -18,6 +25,7 @@
     "gameEnded": "The game has ended",
     "gameFull": "This game is full",
     "invalidAnswer": "Invalid answer",
+    "answerTextTooLong": "Your answer is too long. Shorten it a bit.",
     "kickedByManager": "You have been kicked by the manager",
     "managerAlreadyConnected": "Manager already connected",
     "managerDisconnected": "Manager disconnected",
@@ -39,14 +47,22 @@
     "submitRejectedOther": "Your submission was not accepted.",
     "submitNetworkTitle": "Submission not sent",
     "submitNetworkMessage": "Your submission didn't arrive. Check your connection and try again.",
-    "submitRetry": "Send again"
+    "submitRetry": "Send again",
+    "submitDiscard": "Discard submission",
+    "submitDiscardConfirmTitle": "Discard this submission?",
+    "submitDiscardConfirmMessage": "The saved submission on this device will be lost.",
+    "invalidPayload": "The game data is invalid.",
+    "noScoredQuestions": "This quiz has no scored questions."
   },
   "manager": {
     "failedToReadConfig": "Failed to read game config",
+    "gameConfigAdminRequired": "Only admins can change the global game settings.",
     "invalidPassword": "Invalid password",
     "passwordNotConfigured": "Manager password is not configured",
     "simModeDisabled": "Simulation mode is not enabled on the server",
-    "simWindowOpen": "You can only add bots in the lobby or between questions, not while a question is open"
+    "simWindowOpen": "You can only add bots in the lobby or between questions, not while a question is open",
+    "saveFailed": "Could not save the settings.",
+    "logoutUnconfirmed": "You signed out locally. The server did not confirm that your session was revoked."
   },
   "notFound": {
     "back": "Go back home",
@@ -102,6 +118,8 @@
     ]
   },
   "quizz": {
+    "conflict": "This quiz has changed. Reload it before continuing.",
+    "invalidPayload": "The quiz data is invalid.",
     "answerEmpty": "An answer cannot be empty",
     "failedToDelete": "Failed to delete quiz",
     "failedToSave": "Quiz is incomplete, make sure all questions have a title and at least one correct answer",
@@ -110,7 +128,8 @@
     "noQuestions": "A quiz must have at least one question",
     "notFound": "Quiz not found",
     "questionEmpty": "Question cannot be empty",
-    "subjectEmpty": "Subject cannot be empty",
+    "invalidQuestionType": "The question type is invalid.",
+    "subjectEmpty": "The quiz title cannot be empty",
     "tooFewAnswers": "A question must have at least 2 answers",
     "tooManyAnswers": "A question cannot have more than 4 answers",
     "fillBlankMinSlots": "At least one blank is required",
@@ -119,7 +138,53 @@
     "slotCorrectIndex": "Correct option index is invalid",
     "dropPinMediaRequired": "Image required",
     "dropPinMinHotspots": "At least one zone required",
-    "dropPinHotspotBounds": "Zone is outside the image"
+    "dropPinHotspotBounds": "Zone is outside the image",
+    "dropPinHotspotSize": "Zone width and height must be at least 1%",
+    "noSolution": "This question has no solution.",
+    "solutionsMin2": "Select at least two correct answers.",
+    "invalidSolutionIndex": "A correct answer index is invalid",
+    "integerOutOfRange": "Integer is outside the allowed range",
+    "invalidMediaType": "Invalid media type (image, video, or audio only)",
+    "cooldownRange": "Cooldown must be between 3 and 15 seconds",
+    "timeRange": "Time limit must be between 5 and 120 seconds",
+    "sliderMissing": "Provide the minimum, maximum and correct answer.",
+    "sliderRange": "The minimum must be lower than the maximum.",
+    "sliderCorrect": "The correct answer must be within the slider range.",
+    "sliderBounds": "Values must be between -9007199254740991 and 9007199254740991.",
+    "sliderStepPositive": "Step size must be greater than 0",
+    "acceptedAnswersMin": "Provide at least one accepted answer.",
+    "acceptedAnswersMax": "At most 20 accepted answers are allowed",
+    "acceptedAnswerEmpty": "An accepted answer cannot be empty",
+    "acceptedAnswerTooLong": "An accepted answer cannot exceed 200 characters",
+    "invalidMatchMode": "Invalid match mode",
+    "tooFewChunks": "Provide at least two sentence fragments.",
+    "tooManyChunks": "At most 16 sentence fragments are allowed",
+    "chunkEmpty": "A sentence fragment cannot be empty.",
+    "chunkTooLong": "A sentence fragment cannot exceed 40 characters.",
+    "mathematikCorrectMissing": "Please enter a valid number as the correct answer",
+    "mathematikToleranceMissing": "Please enter a tolerance",
+    "mathematikToleranceNegative": "Tolerance cannot be negative",
+    "mathematikDecimalsRange": "Decimal places must be between 0 and 6",
+    "sentenceEmpty": "The sentence cannot be empty.",
+    "wortartenTokensEmpty": "Please split the sentence into words first",
+    "wortartenTooManyTokens": "The sentence cannot have more than 100 words",
+    "wortartenTokenEmpty": "A word cannot be empty",
+    "wortartenPosSetEmpty": "At least one part of speech is required",
+    "wortartenPosEmpty": "A part of speech label cannot be empty",
+    "wortartenSolutionsLength": "Each word must have a corresponding solution",
+    "invalidDisabledToken": "A disabled word index is invalid",
+    "sequencingMinItems": "At least 2 items are required",
+    "sequencingItemIdEmpty": "Each item must have a non-empty ID",
+    "sequencingItemLabelEmpty": "Each item must have a non-empty label",
+    "sequencingDuplicateItemId": "Item IDs must be unique",
+    "sequencingOrderInvalid": "Correct order must contain each item exactly once",
+    "slotTooFewOptions": "At least 2 options are required",
+    "slotTooManyOptions": "At most 12 options are allowed",
+    "slotOptionEmpty": "An option cannot be empty",
+    "matchingLabelEmpty": "A matching label cannot be empty",
+    "themeIdTooLong": "Theme ID cannot exceed 80 characters",
+    "storageFailed": "The quiz could not be saved. Try again later.",
+    "subjectTooLong": "The quiz title cannot exceed 255 characters."
   },
   "route": {
     "back": "Go back home",
@@ -127,22 +192,38 @@
     "title": "Something went wrong"
   },
   "theme": {
+    "invalidAppTitle": "The app title must be at most 40 characters.",
     "imageTooLarge": "Image is too large (max 8 MB)",
     "uploadFailed": "Image upload failed",
+    "uploadInterrupted": "The connection was lost before the image was confirmed. Upload the image again.",
     "saveFailed": "Could not save the design",
     "audioTooLarge": "Audio file is too large (max 4 MB)",
+    "audioPlaybackFailed": "Could not play this sound",
+    "audioUploadFailed": "Could not upload the audio file",
     "invalidSlot": "Invalid slot",
     "invalidAudio": "Unsupported audio format (MP3, WAV, OGG only)",
     "invalidColor": "Invalid color value",
     "invalidImage": "This image format is not supported",
-    "invalidAsset": "Invalid asset path"
+    "invalidAsset": "Invalid asset path",
+    "invalidStyle": "The design style is invalid.",
+    "missingColorPrimary": "The primary color is missing.",
+    "missingColorSecondary": "The secondary color is missing.",
+    "invalidAnswerColors": "Provide four answer colors.",
+    "missingAnswerColors": "The answer colors are missing.",
+    "invalidRadius": "The corner radius must be between 0 and 40.",
+    "invalidScrim": "The overlay opacity must be between 0 and 100.",
+    "invalidLogo": "The logo is invalid.",
+    "invalidShowBranding": "The branding visibility setting is invalid.",
+    "invalidBackgrounds": "The background settings are invalid."
   },
   "media": {
     "tooLarge": "The image is too large. Maximum 8 MB.",
-    "invalidDataUrl": "This image format is not supported.",
+    "invalidDataUrl": "This media format is not supported.",
     "invalidUrl": "This image source is invalid.",
     "notFound": "Media not found.",
-    "invalidCategory": "Invalid media category."
+    "invalidCategory": "Invalid media category.",
+    "invalidId": "The media ID is invalid.",
+    "saveFailed": "Could not save the media file."
   },
   "plugin": {
     "notFound": "Plugin not found",
@@ -154,7 +235,8 @@
     "tooLarge": "The plugin package is too large",
     "assetTooLarge": "A file in the plugin package is too large",
     "missingManifest": "The plugin package is missing plugin.json",
-    "idCollision": "A plugin with this ID is already installed"
+    "idCollision": "A plugin with this ID is already installed",
+    "invalidId": "The plugin ID is invalid."
   },
   "skeleton": {
     "invalidKind": "Invalid skeleton type",
@@ -162,10 +244,12 @@
     "tooManyEntries": "The skeleton package contains too many files",
     "tooLarge": "The skeleton package is too large",
     "assetTooLarge": "A file in the skeleton package is too large",
-    "missingManifest": "The skeleton package is missing skeleton.json"
+    "missingManifest": "The skeleton package is missing skeleton.json",
+    "invalidZip": "The layout template ZIP archive is invalid."
   },
   "themeTemplate": {
-    "notFound": "Theme template not found"
+    "notFound": "Theme template not found",
+    "deleteFailed": "The design template could not be deleted"
   },
   "submission": {
     "rateLimited": "You've submitted too many questions. Please wait a moment.",
@@ -177,7 +261,13 @@
     "imageGenFailed": "The AI image could not be created. Please try again later.",
     "promptInvalid": "The image description is invalid. Please adjust it.",
     "promptRejected": "The image description was rejected. Please rephrase it.",
-    "saveFailed": "The suggestion could not be saved. Please try again later."
+    "saveFailed": "The suggestion could not be saved. Please try again later.",
+    "invalidId": "The suggestion ID is invalid.",
+    "invalidQuestion": "The suggested question is invalid.",
+    "reasonTooLong": "The reason is too long.",
+    "invalidCategory": "The suggestion category is invalid.",
+    "invalid": "The suggestion contains invalid data.",
+    "imageGenTimeout": "Image generation took too long. Please try again."
   },
   "catalog": {
     "notFound": "Catalog question not found.",
@@ -186,6 +276,8 @@
     "invalid": "The question is incomplete."
   },
   "class": {
+    "bulkEmpty": "Select at least one class or student.",
+    "bulkTooMany": "Select at most 200 entries at a time.",
     "invalidName": "Invalid class name",
     "createFailed": "Could not create the class. A class with this name may already exist.",
     "invalidId": "Invalid class ID",
@@ -218,7 +310,12 @@
     "rateLimited": "Too many AI requests. Please wait a moment.",
     "testFailed": "Could not connect to the AI provider.",
     "saveFailed": "Could not save the AI settings.",
-    "unsupported": "This capability is not supported by the selected provider."
+    "unsupported": "This capability is not supported by the selected provider.",
+    "unsupportedType": "The AI cannot generate questions of this type.",
+    "userKeysUnavailable": "Personal AI keys are not set up on this instance.",
+    "userKeyOperationFailed": "Your AI keys could not be processed. Please try again.",
+    "invalidUserKeyProvider": "Choose a valid AI provider.",
+    "invalidUserKey": "Enter an API key with 1 to 400 characters."
   },
   "back": "Go back home",
   "detail": {
@@ -226,16 +323,31 @@
   },
   "connection": {
     "lost": "Connection lost — trying to reconnect",
-    "restored": "Connection restored"
+    "restored": "Connection restored",
+    "timeout": "The server did not respond. Check the current state.",
+    "interrupted": "Connection interrupted. Check the current state after reconnecting.",
+    "offline": "No connection. Try again after reconnecting."
   },
   "label": {
     "nameExists": "A label with this name already exists.",
     "entityNotOwned": "You don't have permission to edit this entity.",
-    "invalid": "Invalid label request."
+    "invalid": "Invalid label request.",
+    "nameRequired": "Enter a name for the label.",
+    "idRequired": "The label ID is missing or invalid.",
+    "invalidEntityId": "The target ID for the label assignment is invalid.",
+    "assignFailed": "Could not assign the labels."
   },
   "results": {
     "bulkEmpty": "No results selected.",
     "bulkTooMany": "Too many results at once (max. 200).",
-    "bulkFailed": "Bulk deletion failed."
+    "bulkFailed": "Bulk deletion failed.",
+    "notFound": "Result not found."
+  },
+  "result": {
+    "failedToSave": "Could not save the game result."
+  },
+  "themeRevision": {
+    "notFound": "This design revision was not found.",
+    "restoreFailed": "Could not restore the design revision."
   }
 }

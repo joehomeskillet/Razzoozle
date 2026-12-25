@@ -5,18 +5,35 @@
 // lands unlinked to its assignment. Stub the global fetch (vi.stubGlobal) per
 // case, same pattern as features/theme/apply.test.ts.
 
+import type { SoloQuestion } from "@razzoozle/common/types/game"
+import { getSoloSubmitErrorContent } from "@razzoozle/web/features/game/components/solo/soloSubmitError"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { useSoloStore } from "./solo"
+import { SOLO_SCORE_TIMEOUT_MS, useSoloStore } from "./solo"
+
+function makeQuestion(text: string): SoloQuestion {
+  return {
+    question: text,
+    type: "choice",
+    answers: ["A", "B"],
+    time: 20,
+    cooldown: 3,
+  }
+}
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
-  useSoloStore.setState({
-    assignmentId: undefined,
-    playerName: "",
-    totalPoints: 0,
-    answers: [],
-    submitError: null,
-  })
+  useSoloStore.getState().reset()
 })
 
 describe("useSoloStore.finishGame", () => {
@@ -80,8 +97,40 @@ describe("useSoloStore.finishGame", () => {
     expect(useSoloStore.getState().submitError).toEqual({
       kind: "rejected",
       reason: "deadline",
+      status: 403,
     })
     expect(useSoloStore.getState().leaderboard).toEqual([])
+  })
+
+  it("keeps a 504 retryable when the body says upstream request deadline exceeded", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("upstream request deadline exceeded", { status: 504 }),
+      ),
+    )
+
+    useSoloStore.setState({
+      quizzId: "quizz-1",
+      playerName: "Alex",
+      totalPoints: 40,
+      answers: [],
+    })
+
+    await useSoloStore.getState().finishGame("quizz-1")
+
+    const submitError = useSoloStore.getState().submitError
+    expect(submitError).toEqual({
+      kind: "rejected",
+      reason: "deadline",
+      status: 504,
+    })
+    if (submitError?.kind !== "rejected") throw new Error("expected a rejected score")
+    expect(getSoloSubmitErrorContent(submitError)).toEqual({
+      titleKey: "errors:game.submitRejectedTitle",
+      messageKey: "errors:game.submitRejectedOther",
+      canRetry: true,
+    })
   })
 
   it("sets a rejected submitError with reason attemptLimit when the server responds 403 with an attempt-limit message", async () => {
@@ -104,7 +153,112 @@ describe("useSoloStore.finishGame", () => {
     expect(useSoloStore.getState().submitError).toEqual({
       kind: "rejected",
       reason: "attemptLimit",
+      status: 403,
     })
+  })
+
+  it("preserves HTTP status on generic server rejections (429 vs 500)", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        text: async () => "Rate limit exceeded",
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        text: async () => "Failed to fetch leaderboard",
+      })
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({
+      quizzId: "quizz-1",
+      playerName: "Alex",
+      totalPoints: 40,
+      answers: [],
+    })
+
+    await useSoloStore.getState().finishGame("quizz-1")
+    expect(useSoloStore.getState().submitError).toEqual({
+      kind: "rejected",
+      reason: "other",
+      status: 429,
+    })
+
+    await useSoloStore.getState().finishGame("quizz-1")
+    expect(useSoloStore.getState().submitError).toEqual({
+      kind: "rejected",
+      reason: "other",
+      status: 500,
+    })
+  })
+
+  it("aborts a hung score POST and retries the same answers with the same submissionId", async () => {
+    vi.useFakeTimers()
+    const answers = [
+      {
+        questionIndex: 0,
+        correct: true,
+        points: 100,
+        achievements: [],
+        answerId: 1,
+      },
+    ]
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      return new Promise((_resolve, reject) => {
+        const signal = init?.signal
+        const abort = () => {
+          reject(new DOMException("The operation was aborted.", "AbortError"))
+        }
+        if (!signal) return
+        if (signal.aborted) {
+          abort()
+          return
+        }
+        signal.addEventListener("abort", abort)
+      })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({
+      quizzId: "quizz-1",
+      assignmentId: "assign-123",
+      playerName: "Alex",
+      totalPoints: 100,
+      answers,
+      phase: "finished",
+    })
+
+    const pending = useSoloStore.getState().finishGame("quizz-1")
+    expect(useSoloStore.getState().isSubmittingScore).toBe(true)
+    await vi.advanceTimersByTimeAsync(SOLO_SCORE_TIMEOUT_MS)
+    await pending
+
+    expect(useSoloStore.getState().isSubmittingScore).toBe(false)
+    expect(useSoloStore.getState().submitError).toEqual({ kind: "network" })
+    expect(useSoloStore.getState().submissionId).toEqual(expect.any(String))
+    expect(useSoloStore.getState().answers).toEqual(answers)
+
+    const firstBody = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as {
+      submissionId: string
+      answers: unknown
+    }
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ leaderboard: [] }),
+    })
+    await useSoloStore.getState().finishGame("quizz-1")
+
+    const retryBody = JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string) as {
+      submissionId: string
+      answers: unknown
+      assignmentId?: string
+    }
+    expect(retryBody.submissionId).toBe(firstBody.submissionId)
+    expect(retryBody.answers).toEqual(firstBody.answers)
+    expect(retryBody.assignmentId).toBe("assign-123")
+    expect(useSoloStore.getState().submitError).toBeNull()
   })
 
   it("sets a network submitError when the request throws, distinct from a server rejection", async () => {
@@ -121,5 +275,688 @@ describe("useSoloStore.finishGame", () => {
     await useSoloStore.getState().finishGame("quizz-1")
 
     expect(useSoloStore.getState().submitError).toEqual({ kind: "network" })
+  })
+
+  it("ignores concurrent duplicate finishGame calls and allows retry after failure", async () => {
+    const first = createDeferred<Response>()
+    const fetchMock = vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          leaderboard: [{ playerName: "Alex", score: 100, answeredAt: "2026-01-01T00:00:00Z" }],
+        }),
+      })
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({
+      quizzId: "quizz-1",
+      playerName: "Alex",
+      totalPoints: 100,
+      answers: [],
+    })
+
+    const p1 = useSoloStore.getState().finishGame("quizz-1")
+    const p2 = useSoloStore.getState().finishGame("quizz-1")
+
+    // Second call while first is in-flight is ignored.
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(useSoloStore.getState().isSubmittingScore).toBe(true)
+
+    first.reject(new Error("offline"))
+    await Promise.all([p1, p2])
+
+    expect(useSoloStore.getState().isSubmittingScore).toBe(false)
+    expect(useSoloStore.getState().submitError).toEqual({ kind: "network" })
+
+    // Retry after failure succeeds and clears submitError.
+    await useSoloStore.getState().finishGame("quizz-1")
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const ids = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).submissionId)
+    expect(ids[0]).toEqual(expect.any(String))
+    expect(ids[1]).toBe(ids[0])
+    expect(useSoloStore.getState().submitError).toBeNull()
+    expect(useSoloStore.getState().leaderboard).toHaveLength(1)
+
+    useSoloStore.getState().reset()
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ leaderboard: [] }) })
+    await useSoloStore.getState().finishGame("quizz-1")
+    expect(JSON.parse(fetchMock.mock.lastCall![1].body).submissionId).not.toBe(ids[0])
+  })
+
+  it("discards a late finishGame response after switching to another quiz", async () => {
+    const deferred = createDeferred<Response>()
+    const fetchMock = vi.fn().mockReturnValueOnce(deferred.promise)
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({
+      quizzId: "quiz-a",
+      playerName: "Alex",
+      totalPoints: 500,
+      answers: [],
+    })
+
+    const pendingFinish = useSoloStore.getState().finishGame("quiz-a")
+
+    // Switch to quiz B before A's score POST settles.
+    useSoloStore.getState().reset()
+    useSoloStore.setState({ quizzId: "quiz-b", phase: "name" })
+
+    deferred.resolve({
+      ok: true,
+      json: async () => ({
+        leaderboard: [{ playerName: "Alex", score: 500, answeredAt: "2026-01-01T00:00:00Z" }],
+      }),
+    } as unknown as Response)
+    await pendingFinish
+
+    expect(useSoloStore.getState().quizzId).toBe("quiz-b")
+    expect(useSoloStore.getState().leaderboard).toEqual([])
+    expect(useSoloStore.getState().submitError).toBeNull()
+  })
+
+  it("treats a 200 OK response with invalid JSON body as succeeded without setting submitError", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw new SyntaxError("Unexpected end of JSON input")
+      },
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({
+      quizzId: "quizz-1",
+      playerName: "Alex",
+      totalPoints: 100,
+      answers: [],
+      submitError: { kind: "network" },
+    })
+
+    await useSoloStore.getState().finishGame("quizz-1")
+
+    expect(useSoloStore.getState().submitError).toBeNull()
+    expect(useSoloStore.getState().isSubmittingScore).toBe(false)
+    expect(useSoloStore.getState().leaderboard).toEqual([])
+  })
+})
+
+describe("useSoloStore pending score", () => {
+  const scoreBody = (call: unknown[]) =>
+    JSON.parse((call[1] as RequestInit).body as string) as Record<string, unknown>
+
+  // A reload keeps sessionStorage and starts with a fresh store module.
+  async function reload(assignmentId?: string) {
+    vi.resetModules()
+    const store = (await import("./solo")).useSoloStore
+    store.getState().setAssignmentId(assignmentId)
+    return store
+  }
+
+  function stubPendingStorage(fetchMock: ReturnType<typeof vi.fn>) {
+    const storage = new Map<string, string>()
+    vi.stubGlobal("window", {
+      sessionStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+        removeItem: (key: string) => storage.delete(key),
+      },
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    return storage
+  }
+
+  // Plays to the last result and on to "finished"; no score is sent yet.
+  async function playToFinish(fetchMock: ReturnType<typeof vi.fn>, assignmentId?: string) {
+    const storage = stubPendingStorage(fetchMock)
+    const store = await reload(assignmentId)
+    store.setState({
+      quizzId: "quiz-a",
+      subject: "Quiz",
+      questions: [makeQuestion("Q1")],
+      phase: "question",
+      playerName: "Alex",
+      submissionId: "run-1",
+    })
+    store.setState({
+      phase: "result",
+      totalPoints: 700,
+      answers: [{ questionIndex: 0, correct: true, points: 700, achievements: [], answerId: 1 }],
+    })
+    store.getState().nextQuestion()
+    return { storage, store }
+  }
+
+  async function finishOffline(fetchMock: ReturnType<typeof vi.fn>, assignmentId?: string) {
+    const { storage, store } = await playToFinish(fetchMock, assignmentId)
+    fetchMock.mockRejectedValueOnce(new Error("offline"))
+    await store.getState().finishGame("quiz-a")
+    expect(store.getState().submitError).toEqual({ kind: "network" })
+    return storage
+  }
+
+  it("keeps a finished run when the page reloads before the first score request", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ leaderboard: [] }))
+    const { storage } = await playToFinish(fetchMock, "assign-1")
+
+    const store = await reload("assign-1")
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
+    expect(store.getState()).toMatchObject({ phase: "finished", playerName: "Alex", totalPoints: 700 })
+    await store.getState().finishGame("quiz-a")
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(scoreBody(fetchMock.mock.lastCall!)).toMatchObject({
+      submissionId: "run-1", assignmentId: "assign-1", answers: [{ questionIndex: 0, answerId: 1 }],
+    })
+    expect(storage.size).toBe(0)
+  })
+
+  it("keeps the finished run until the server answers if storage has no room for a second copy", async () => {
+    const fetchMock = vi.fn()
+    const { storage, store: played } = await playToFinish(fetchMock, "assign-1")
+    window.sessionStorage.setItem = (key, value) => {
+      if (!storage.has(key)) throw new DOMException("full", "QuotaExceededError")
+      storage.set(key, value)
+    }
+    fetchMock.mockRejectedValueOnce(new Error("offline"))
+    await played.getState().finishGame("quiz-a")
+    played.getState().reset()
+
+    fetchMock.mockResolvedValueOnce(Response.json({ leaderboard: [] }))
+    const store = await reload("assign-1")
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
+    await store.getState().finishGame("quiz-a")
+
+    const bodies = fetchMock.mock.calls.map(scoreBody)
+    expect(bodies[0]).toMatchObject({
+      submissionId: "run-1", assignmentId: "assign-1", answers: [{ questionIndex: 0, answerId: 1 }],
+    })
+    expect(bodies[1]).toEqual(bodies[0])
+    expect(storage.size).toBe(0)
+  })
+
+  it("keeps the only saved submission when a quiz switch cannot move it to the pending list", async () => {
+    const fetchMock = vi.fn()
+    const { storage, store: played } = await playToFinish(fetchMock)
+    window.sessionStorage.setItem = (key, value) => {
+      if (!storage.has(key)) throw new DOMException("full", "QuotaExceededError")
+      storage.set(key, value)
+    }
+    fetchMock.mockRejectedValueOnce(new Error("offline"))
+    await played.getState().finishGame("quiz-a")
+
+    fetchMock.mockResolvedValueOnce(Response.json({ subject: "Other", questions: [makeQuestion("Q2")] }))
+    await played.getState().loadQuiz("quiz-b")
+    expect(played.getState()).toMatchObject({ phase: "name", quizzId: "quiz-b" })
+    played.getState().startGame()
+    played.getState().reset()
+
+    const store = await reload()
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
+    expect(store.getState()).toMatchObject({ submissionId: "run-1", answers: [{ answerId: 1 }] })
+
+    fetchMock.mockResolvedValueOnce(new Response("Deadline passed", { status: 403 }))
+    await store.getState().finishGame("quiz-a")
+    const reopened = await reload()
+    expect(reopened.getState().resumePendingScore("quiz-a")).toBe(true)
+    expect(reopened.getState()).toMatchObject({
+      submissionId: "run-1",
+      answers: [{ answerId: 1 }],
+      submitError: { kind: "rejected", reason: "deadline", status: 403 },
+    })
+  })
+
+  it.each(["result", "finished"])("never ranks a practice run reloaded from %s", async (phase) => {
+    const fetchMock = vi.fn()
+    const storage = stubPendingStorage(fetchMock)
+    const practice = await reload()
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ subject: "Quiz", questions: [makeQuestion("Q1")] }))
+      .mockResolvedValueOnce(Response.json({ correct: true, points: 700 }))
+    await practice.getState().loadQuiz("quiz-a", undefined, "practice")
+    practice.getState().setPlayerName("Alex")
+    practice.getState().startGame()
+    await practice.getState().submitAnswer("quiz-a", { answerId: 1 })
+    if (phase === "finished") practice.getState().nextQuestion()
+    expect(practice.getState().phase).toBe(phase)
+    expect(JSON.parse(storage.get("razzoozle_solo_progress")!)).toMatchObject({ mode: "practice" })
+
+    const ranked = await reload()
+    expect(ranked.getState().resumePendingScore("quiz-a")).toBe(false)
+    fetchMock.mockResolvedValueOnce(Response.json({ subject: "Quiz", questions: [makeQuestion("Q1")] }))
+    await ranked.getState().loadQuiz("quiz-a")
+    expect(ranked.getState()).toMatchObject({ phase: "name", playerName: "", answers: [] })
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/quizz/quiz-a/solo", "/api/quizz/quiz-a/check-answer", "/api/quizz/quiz-a/solo",
+    ])
+  })
+
+  it("does not auto-submit a legacy finished free-play snapshot with no mode", async () => {
+    const fetchMock = vi.fn()
+    const { storage } = await playToFinish(fetchMock)
+    const key = "razzoozle_solo_progress"
+    const { mode: _mode, ...legacy } = JSON.parse(storage.get(key)!)
+    storage.set(key, JSON.stringify(legacy))
+
+    expect((await reload()).getState().resumePendingScore("quiz-a")).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each(["assign-2", undefined])("never reopens a finished run of another assignment (%s)", async (other) => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      Response.json({ subject: "Quiz", questions: [makeQuestion("Q1")] }),
+    )
+    await playToFinish(fetchMock, "assign-1")
+
+    let store = await reload(other)
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(false)
+    await store.getState().loadQuiz("quiz-a")
+    expect(store.getState()).toMatchObject({ phase: "name", assignmentId: other, answers: [] })
+    store.getState().reset()
+
+    store = await reload("assign-1")
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
+    expect(store.getState()).toMatchObject({ submissionId: "run-1", totalPoints: 700 })
+  })
+
+  it("keeps every unsent run of the same quiz", async () => {
+    const fetchMock = vi.fn()
+    const storage = await finishOffline(fetchMock)
+
+    let store = await reload()
+    store.setState({
+      quizzId: "quiz-a", questions: [makeQuestion("Q1")], phase: "result", submissionId: "run-2",
+    })
+    store.getState().nextQuestion()
+    fetchMock.mockRejectedValueOnce(new Error("offline"))
+    await store.getState().finishGame("quiz-a")
+
+    for (let run = 0; run < 2; run++) {
+      fetchMock.mockResolvedValueOnce(Response.json({ leaderboard: [] }))
+      store = await reload()
+      expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
+      await store.getState().finishGame("quiz-a")
+    }
+
+    expect(fetchMock.mock.calls.map((call) => scoreBody(call).submissionId))
+      .toEqual(["run-1", "run-2", "run-1", "run-2"])
+    expect(storage.size).toBe(0)
+  })
+
+  it("offers an unsent score again after a reload until the server confirms it", async () => {
+    const fetchMock = vi.fn()
+    const storage = await finishOffline(fetchMock, "assign-1")
+
+    fetchMock.mockResolvedValueOnce(new Response("down", { status: 503 }))
+    let store = await reload("assign-1")
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
+    expect(store.getState()).toMatchObject({
+      phase: "finished", playerName: "Alex", totalPoints: 700, subject: "Quiz",
+    })
+    await store.getState().finishGame("quiz-a")
+
+    fetchMock.mockResolvedValueOnce(Response.json({ leaderboard: [] }))
+    store = await reload("assign-1")
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
+    await store.getState().finishGame("quiz-a")
+
+    const bodies = fetchMock.mock.calls.map(scoreBody)
+    expect(bodies[0]).toMatchObject({ submissionId: "run-1", assignmentId: "assign-1" })
+    expect(bodies[1]).toEqual(bodies[0])
+    expect(bodies[2]).toEqual(bodies[0])
+    expect(storage.size).toBe(0)
+    expect((await reload("assign-1")).getState().resumePendingScore("quiz-a")).toBe(false)
+  })
+
+  it("keeps an in-flight score and lets replay discard it after a 500", async () => {
+    const response = createDeferred<Response>()
+    const fetchMock = vi.fn().mockReturnValueOnce(response.promise)
+    const { store } = await playToFinish(fetchMock)
+
+    const sending = store.getState().finishGame("quiz-a")
+    store.getState().discardPendingScore()
+    response.resolve(new Response("database not configured", { status: 500 }))
+    await sending
+
+    const reopened = await reload()
+    expect(reopened.getState().resumePendingScore("quiz-a")).toBe(true)
+    expect(reopened.getState()).toMatchObject({ submissionId: "run-1", answers: [{ answerId: 1 }] })
+
+    store.getState().discardPendingScore()
+    expect((await reload()).getState().resumePendingScore("quiz-a")).toBe(false)
+  })
+
+  it("keeps an unsent score for its own quiz and assignment", async () => {
+    await finishOffline(vi.fn(), "assign-1")
+
+    for (const [quizzId, assignmentId] of [
+      ["quiz-a", undefined], ["quiz-a", "assign-2"], ["quiz-b", "assign-1"],
+    ] as const) {
+      const store = await reload(assignmentId)
+      expect(store.getState().resumePendingScore(quizzId)).toBe(false)
+    }
+    expect((await reload("assign-1")).getState().resumePendingScore("quiz-a")).toBe(true)
+  })
+
+  it("continues a newer run first and keeps a finally rejected score until discarded", async () => {
+    const fetchMock = vi.fn()
+    const storage = await finishOffline(fetchMock)
+
+    let store = await reload()
+    store.setState({
+      quizzId: "quiz-a",
+      questions: [makeQuestion("Q1"), makeQuestion("Q2")],
+      phase: "result",
+      answers: [{ questionIndex: 0, correct: false, points: 0, achievements: [] }],
+    })
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(false)
+    store.getState().reset()
+
+    fetchMock.mockResolvedValueOnce(new Response("Maximum number of attempts reached", { status: 403 }))
+    store = await reload()
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
+    await store.getState().finishGame("quiz-a")
+    const rejection = { kind: "rejected", reason: "attemptLimit", status: 403 }
+    expect(store.getState().submitError).toEqual(rejection)
+    expect(store.getState().isSubmittingScore).toBe(false)
+
+    store = await reload()
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
+    expect(store.getState()).toMatchObject({
+      submissionId: "run-1", answers: [{ answerId: 1 }], submitError: rejection,
+    })
+    await store.getState().finishGame("quiz-a")
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    store.getState().discardPendingScore()
+    expect(storage.size).toBe(0)
+    expect((await reload()).getState().resumePendingScore("quiz-a")).toBe(false)
+  })
+})
+
+describe("useSoloStore.loadQuiz stale-response guards", () => {
+  it("does not let a late loadQuiz(A) response overwrite newer quiz B", async () => {
+    const deferredA = createDeferred<Response>()
+    const fetchMock = vi
+      .fn()
+      .mockReturnValueOnce(deferredA.promise)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          subject: "Subject B",
+          questions: [makeQuestion("Question B")],
+        }),
+      })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const loadA = useSoloStore.getState().loadQuiz("quiz-a")
+    const loadB = useSoloStore.getState().loadQuiz("quiz-b")
+    await loadB
+
+    expect(useSoloStore.getState().quizzId).toBe("quiz-b")
+    expect(useSoloStore.getState().subject).toBe("Subject B")
+    expect(useSoloStore.getState().questions[0]?.question).toBe("Question B")
+    expect(useSoloStore.getState().phase).toBe("name")
+
+    // Now A resolves late — must be ignored completely.
+    deferredA.resolve({
+      ok: true,
+      json: async () => ({
+        subject: "Subject A",
+        questions: [makeQuestion("Question A")],
+      }),
+    } as unknown as Response)
+    await loadA
+
+    expect(useSoloStore.getState().quizzId).toBe("quiz-b")
+    expect(useSoloStore.getState().subject).toBe("Subject B")
+    expect(useSoloStore.getState().questions[0]?.question).toBe("Question B")
+    expect(useSoloStore.getState().phase).toBe("name")
+  })
+
+  it("does not let a late loadQuiz(A) failure overwrite newer quiz B with an error", async () => {
+    const deferredA = createDeferred<Response>()
+    const fetchMock = vi
+      .fn()
+      .mockReturnValueOnce(deferredA.promise)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          subject: "Subject B",
+          questions: [makeQuestion("Question B")],
+        }),
+      })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const loadA = useSoloStore.getState().loadQuiz("quiz-a")
+    await useSoloStore.getState().loadQuiz("quiz-b")
+
+    deferredA.reject(new Error("late failure"))
+    await loadA
+
+    expect(useSoloStore.getState().quizzId).toBe("quiz-b")
+    expect(useSoloStore.getState().phase).toBe("name")
+    expect(useSoloStore.getState().error).toBeNull()
+  })
+
+  it("ignores loadQuiz rejection when aborted via AbortController", async () => {
+    const deferred = createDeferred<Response>()
+    const fetchMock = vi.fn().mockReturnValueOnce(deferred.promise)
+    vi.stubGlobal("fetch", fetchMock)
+
+    const controller = new AbortController()
+    const loadPromise = useSoloStore.getState().loadQuiz("quiz-a", controller.signal)
+    controller.abort()
+    deferred.reject(new DOMException("Aborted", "AbortError"))
+    await loadPromise
+
+    expect(useSoloStore.getState().error).toBeNull()
+  })
+})
+
+describe("useSoloStore.submitAnswer late-response and duplicate guards", () => {
+  it("ignores a late submitAnswer(A) response after switching to quiz B", async () => {
+    const deferredAnswer = createDeferred<Response>()
+    const fetchMock = vi.fn().mockReturnValueOnce(deferredAnswer.promise)
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({
+      quizzId: "quiz-a",
+      phase: "answering",
+      currentIndex: 0,
+      questions: [makeQuestion("Q1")],
+      answers: [],
+      totalPoints: 0,
+    })
+
+    const submitPromise = useSoloStore
+      .getState()
+      .submitAnswer("quiz-a", { answerId: 0 })
+
+    // Switch to quiz B before check-answer resolves.
+    useSoloStore.getState().reset()
+    useSoloStore.setState({
+      quizzId: "quiz-b",
+      phase: "name",
+      questions: [makeQuestion("QB1")],
+    })
+
+    deferredAnswer.resolve({
+      ok: true,
+      json: async () => ({ correct: true, points: 900 }),
+    } as unknown as Response)
+    await submitPromise
+
+    expect(useSoloStore.getState().quizzId).toBe("quiz-b")
+    expect(useSoloStore.getState().phase).toBe("name")
+    expect(useSoloStore.getState().totalPoints).toBe(0)
+    expect(useSoloStore.getState().answers).toEqual([])
+  })
+
+  it("prevents duplicate check-answer requests for the same question", async () => {
+    const deferred = createDeferred<Response>()
+    const fetchMock = vi.fn().mockReturnValueOnce(deferred.promise)
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({
+      quizzId: "quiz-a",
+      phase: "answering",
+      currentIndex: 0,
+      questions: [makeQuestion("Q1")],
+      answers: [],
+    })
+
+    const p1 = useSoloStore.getState().submitAnswer("quiz-a", { answerId: 0 })
+    const p2 = useSoloStore.getState().submitAnswer("quiz-a", { answerId: 1 })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    deferred.resolve({
+      ok: true,
+      json: async () => ({ correct: true, points: 500 }),
+    } as unknown as Response)
+    await Promise.all([p1, p2])
+
+    expect(useSoloStore.getState().answers).toHaveLength(1)
+    expect(useSoloStore.getState().totalPoints).toBe(500)
+  })
+})
+
+describe("useSoloStore.loadQuiz sessionStorage resume", () => {
+  function stubSessionStorage() {
+    const storageMap = new Map<string, string>()
+    const sessionStorage = {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storageMap.set(key, value)
+      },
+      removeItem: (key: string) => {
+        storageMap.delete(key)
+      },
+    }
+    vi.stubGlobal("window", { sessionStorage })
+    return { storageMap, sessionStorage }
+  }
+
+  it.each([
+    {
+      format: "pre-R3 item ids",
+      question: {
+        items: [{ id: "item-0", label: "Z" }, { id: "item-1", label: "A" }],
+        shuffledItems: ["item-1", "item-0"],
+      },
+      savedIds: ["item-0", "item-1"],
+      submittedIds: ["v0:item-0", "v0:item-1"],
+    },
+    {
+      format: "interim R3 positions",
+      question: { shuffledItems: [{ id: "1", label: "Z" }, { id: "0", label: "A" }] },
+      savedIds: ["1", "0"],
+      submittedIds: ["v1:1", "v1:0"],
+    },
+  ])("continues a saved sequencing round with $format", async ({ question, savedIds, submittedIds }) => {
+    const { sessionStorage } = stubSessionStorage()
+    sessionStorage.setItem("razzoozle_solo_progress", JSON.stringify({
+      quizzId: "quiz-old",
+      assignmentId: "assign-old",
+      subject: "Quiz",
+      questions: [{ ...makeQuestion("Order"), ...question, type: "sequencing" }],
+      currentIndex: 0,
+      phase: "result",
+      playerName: "Alex",
+      totalPoints: 1000,
+      streak: 1,
+      answers: [{
+        questionIndex: 0, correct: true, points: 1000, answerText: JSON.stringify(savedIds),
+      }],
+    }))
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ leaderboard: [] }))
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.getState().setAssignmentId("assign-old")
+    await useSoloStore.getState().loadQuiz("quiz-old")
+    expect(useSoloStore.getState().questions[0].shuffledItems?.map(({ id }) => id))
+      .toEqual(expect.arrayContaining(submittedIds))
+    useSoloStore.getState().nextQuestion()
+    await useSoloStore.getState().finishGame("quiz-old")
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const { answers } = JSON.parse(fetchMock.mock.lastCall![1].body)
+    expect(JSON.parse(answers[0].answerText)).toEqual(submittedIds)
+  })
+
+  it("restores lastResult and lastAchievements when resuming phase=result after a reload", async () => {
+    const { sessionStorage } = stubSessionStorage()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          subject: "Resume Quiz",
+          questions: [makeQuestion("Q1"), makeQuestion("Q2")],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          correct: true,
+          points: 750,
+          achievements: ["sharpshooter"],
+        }),
+      })
+    vi.stubGlobal("fetch", fetchMock)
+
+    await useSoloStore.getState().loadQuiz("quiz-resume")
+    useSoloStore.getState().startGame()
+    await useSoloStore.getState().submitAnswer("quiz-resume", { answerId: 0 })
+
+    expect(useSoloStore.getState().phase).toBe("result")
+    const savedRaw = sessionStorage.getItem("razzoozle_solo_progress")
+    expect(savedRaw).not.toBeNull()
+
+    // Simulate full page reload: clear in-memory store, restore sessionStorage snapshot, re-run loadQuiz.
+    useSoloStore.getState().reset()
+    sessionStorage.setItem("razzoozle_solo_progress", savedRaw!)
+
+    await useSoloStore.getState().loadQuiz("quiz-resume")
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(useSoloStore.getState().phase).toBe("result")
+    expect(useSoloStore.getState().lastResult).toEqual({
+      correct: true,
+      points: 750,
+      achievements: ["sharpshooter"],
+    })
+    expect(useSoloStore.getState().lastAchievements).toEqual(["sharpshooter"])
+
+    // Continuing after reload advances cleanly instead of hanging.
+    useSoloStore.getState().nextQuestion()
+    expect(useSoloStore.getState().phase).toBe("question")
+    expect(useSoloStore.getState().currentIndex).toBe(1)
+  })
+
+  it("falls back to question phase if a persisted result snapshot lacks a matching answer", async () => {
+    const { sessionStorage } = stubSessionStorage()
+    sessionStorage.setItem(
+      "razzoozle_solo_progress",
+      JSON.stringify({
+        quizzId: "quiz-corrupt",
+        mode: "ranked",
+        subject: "Broken Resume",
+        questions: [makeQuestion("Q1")],
+        currentIndex: 0,
+        phase: "result",
+        playerName: "Alex",
+        totalPoints: 0,
+        streak: 0,
+        answers: [],
+      }),
+    )
+
+    await useSoloStore.getState().loadQuiz("quiz-corrupt")
+
+    expect(useSoloStore.getState().phase).toBe("question")
+    expect(useSoloStore.getState().lastResult).toBeNull()
   })
 })

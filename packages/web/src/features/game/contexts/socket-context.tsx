@@ -31,32 +31,17 @@ type TypedSocket = Socket<ServerToClientEvents, ClientToServerEvents>
 // in sync with the constant exported by the /satellite/$gameId route.
 const SATELLITE_TOKEN_HEADER = "X-Satellite-Token"
 
-// Channel for cross-tab satellite-manager communication with nonce-based
-// authentication (SEC-WP 964: Satellite Session Handoff without localStorage).
-// Manager tab generates a cryptographically random nonce and broadcasts its
-// session token ONLY to the satellite tab that presents the matching nonce,
-// preventing unauthorized same-origin interception.
-const SATELLITE_BROADCAST_CHANNEL = "razzoozle-satellite-auth"
-
-// Time window (ms) for satellite handoff after manager tab load. After this,
-// the nonce expires and cannot be reused (one-shot window).
-const SATELLITE_NONCE_VALIDITY_MS = 60000
-
 interface SatelliteAuth {
   /** Token to send in the handshake, or `undefined` for normal clients. */
   token?: string
   /** True when the current client booted with `?satellite=true`. */
   enabled: boolean
-  /** Nonce for authenticating BroadcastChannel requests. */
-  nonce?: string
 }
 
-// Detect a satellite boot from the URL and resolve its token and nonce.
+// Detect a satellite boot from the URL and resolve its token.
 // The kiosk boots on `/satellite/$gameId` (optionally `?satellite=true&token=...`);
-// the token is passed via URL or environment variable. The nonce is passed via
-// URL fragment (`#satellite=<nonce>`) to prevent server-side logging.
-// Cross-tab satellites use BroadcastChannel with nonce authentication to request
-// the token from the manager tab at connection time (SEC-WP 964).
+// the token is passed via URL or environment variable. A satellite without a
+// token pairs as a display instead (see pages/satellite/$gameId.tsx).
 const resolveSatelliteAuth = (): SatelliteAuth => {
   try {
     if (typeof window === "undefined") {
@@ -86,29 +71,20 @@ const resolveSatelliteAuth = (): SatelliteAuth => {
       window.history.replaceState({}, "", stripped)
     }
 
-    // SEC-WP 964: Extract nonce from URL fragment (#satellite=<nonce>).
-    // Fragment is not sent to server, preventing nonce logging.
-    let nonce: string | undefined
-    const hash = window.location.hash
-    if (hash.startsWith("#satellite=")) {
-      nonce = decodeURIComponent(hash.slice("#satellite=".length))
-      // Clean the fragment from browser history
-      window.history.replaceState({}, "", window.location.pathname + window.location.search)
-    }
-
-    // Fallback to environment variable (production kiosk token).
-    // BroadcastChannel request happens at connection time in the socket auth
-    // callback if the satellite doesn't have a token from URL or env.
+    // Fallback to environment variable (production kiosk token). A `#pin=` link
+    // pairs as a plain display; the kiosk token would let it steer the game.
+    const hasPin = new URLSearchParams(window.location.hash.slice(1)).has("pin")
     const token =
       urlToken ??
-      (import.meta.env.VITE_SATELLITE_TOKEN as string | undefined) ??
+      (hasPin
+        ? undefined
+        : (import.meta.env.VITE_SATELLITE_TOKEN as string | undefined)) ??
       ""
 
     // Treat an empty token as "no token" so we never send an empty header.
     return {
       enabled,
       token: token === "" ? undefined : token,
-      nonce,
     }
   } catch {
     return { enabled: false }
@@ -116,37 +92,6 @@ const resolveSatelliteAuth = (): SatelliteAuth => {
 }
 
 const satelliteAuth = resolveSatelliteAuth()
-
-// Promise-based utility for satellite tab to request token from manager tab
-// via BroadcastChannel with nonce authentication. Times out after 2 seconds
-// (covers normal load + async BroadcastChannel delivery).
-const requestSatelliteTokenViaBroadcastChannel = (
-  nonce?: string
-): Promise<string | undefined> => {
-  return new Promise((resolve) => {
-    const timeout = setTimeout(() => {
-      resolve(undefined)
-    }, 2000)
-
-    try {
-      const channel = new BroadcastChannel(SATELLITE_BROADCAST_CHANNEL)
-      const handleMessage = (event: MessageEvent) => {
-        if (event.data.type === "satellite-token-response") {
-          clearTimeout(timeout)
-          channel.close()
-          resolve(event.data.token)
-        }
-      }
-
-      channel.addEventListener("message", handleMessage)
-      // SEC-WP 964: Include nonce in request for authentication.
-      channel.postMessage({ type: "get-satellite-token", nonce })
-    } catch {
-      // BroadcastChannel not supported; resolve with undefined
-      resolve(undefined)
-    }
-  })
-}
 
 export interface SocketContextValue {
   socket: TypedSocket
@@ -222,6 +167,7 @@ export function getGameBackend(): "rust" | "node" {
 //   so the browser hits "/_rust/socket.io/". (Verified: Node=/ws, Rust=/_rust/socket.io/.)
 const chosenBackend = getGameBackend()
 const socketPath = chosenBackend === "rust" ? "/_rust/socket.io/" : "/ws"
+let handshakeSessionToken: string | undefined
 
 export const socketClient: TypedSocket = io("/", {
   path: socketPath,
@@ -244,36 +190,60 @@ export const socketClient: TypedSocket = io("/", {
   // namespace never connects, `isConnected` never flips, and the login splash hangs
   // forever in every real browser. (Node/object-form auth is unaffected, which is
   // why backend/curl smokes passed.) Regression from dd33e187 (W0-A6 login).
-  auth: async (cb) => {
+  auth: (cb) => {
     const store = useManagerStore.getState()
     const payload: SocketAuthPayload = { clientId }
 
-    let satelliteToken = satelliteAuth.token
-
-    // If this is a satellite without a URL/env token, request it from the
-    // manager tab via BroadcastChannel with nonce authentication (SEC-WP 964).
-    if (satelliteAuth.enabled && !satelliteToken && satelliteAuth.nonce) {
-      satelliteToken = await requestSatelliteTokenViaBroadcastChannel(satelliteAuth.nonce)
+    if (satelliteAuth.token) {
+      payload.satelliteToken = satelliteAuth.token
     }
 
-    if (satelliteToken) {
-      payload.satelliteToken = satelliteToken
-    }
-
-    if (store.token) {
+    // A satellite is display-only: with a manager session the server would
+    // treat it as the host and could hand it the manager slot.
+    if (store.token && !satelliteAuth.enabled) {
       payload.sessionToken = store.token
     }
 
+    handshakeSessionToken = payload.sessionToken
     cb(payload)
   },
   // Also expose the token as an HTTP handshake header on the initial polling
   // request, so a server-side validator can read whichever source it prefers.
-  // Only set when this client booted as a satellite and has a token from URL or
-  // env (BroadcastChannel tokens are only available in async auth callback).
+  // Only set when this client booted as a satellite and has a token.
   ...(satelliteAuth.token
     ? { extraHeaders: { [SATELLITE_TOKEN_HEADER]: satelliteAuth.token } }
     : {}),
 })
+
+const LOGOUT_TIMEOUT_MS = 3_000
+
+/** The server revokes the session from the authenticated handshake. */
+export const revokeSession = (sessionToken: string): Promise<boolean> =>
+  new Promise((resolve) => {
+    const deadline = Date.now() + LOGOUT_TIMEOUT_MS
+    const stopWaiting = () => {
+      clearTimeout(timer)
+      socketClient.off("connect", send)
+    }
+    const send = () => {
+      stopWaiting()
+      const remaining = deadline - Date.now()
+      if (handshakeSessionToken !== sessionToken || remaining <= 0) {
+        resolve(false)
+        return
+      }
+      socketClient.timeout(remaining).emit(EVENTS.MANAGER.LOGOUT, (error, revoked: unknown) => {
+        resolve(!error && revoked === true)
+      })
+    }
+    const timer = setTimeout(() => {
+      stopWaiting()
+      resolve(false)
+    }, LOGOUT_TIMEOUT_MS)
+    socketClient.once("connect", send)
+    if (socketClient.connected) send()
+    else socketClient.connect()
+  })
 
 // Number of consecutive failed connect/reconnect attempts before we surface the
 // "connection lost" notice. A single dropped frame on flaky wifi recovers within
@@ -318,66 +288,6 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   const tRef = useRef(t)
   tRef.current = t
 
-  // SEC-WP 964: Set up BroadcastChannel listener for nonce-authenticated
-  // satellite-manager handoff. Manager tab generates a one-time nonce on load,
-  // responds to satellite tab's token requests ONLY if the request includes the
-  // matching nonce, invalidates the nonce after first use, and expires the
-  // handoff window after 60 seconds (preventing unauthorized same-origin
-  // interception).
-  useEffect(() => {
-    if (typeof BroadcastChannel === "undefined") {
-      return
-    }
-
-    try {
-      const channel = new BroadcastChannel(SATELLITE_BROADCAST_CHANNEL)
-      const store = useManagerStore.getState()
-
-      // Generate a cryptographically random one-time nonce for this manager session.
-      const managerNonce =
-        typeof crypto !== "undefined" && crypto.getRandomValues
-          ? Array.from(crypto.getRandomValues(new Uint8Array(16)))
-              .map((b) => b.toString(16).padStart(2, "0"))
-              .join("")
-          : uuid()
-
-      const managerLoadTime = Date.now()
-      let nonceUsed = false
-
-      const handleMessage = (event: MessageEvent) => {
-        if (event.data.type === "get-satellite-token") {
-          // Validate nonce: request must include the correct nonce, nonce must
-          // not have been used before (one-shot), and request must arrive within
-          // the validity window (60s from manager tab load).
-          const requestNonce = event.data.nonce
-          const isWithinWindow = Date.now() - managerLoadTime < SATELLITE_NONCE_VALIDITY_MS
-          const isNonceValid = requestNonce === managerNonce && !nonceUsed && isWithinWindow
-
-          if (isNonceValid) {
-            nonceUsed = true
-            // Manager tab responds with session token to authenticated satellite tab.
-            channel.postMessage({
-              type: "satellite-token-response",
-              token: store.token || undefined,
-            })
-          }
-          // Silently ignore requests with invalid/missing nonce or expired window.
-        }
-      }
-
-      channel.addEventListener("message", handleMessage)
-
-      return () => {
-        channel.removeEventListener("message", handleMessage)
-        channel.close()
-      }
-    } catch {
-      // BroadcastChannel not supported or failed to initialize; satellite
-      // handoff falls back to URL token or environment variable. Future
-      // phases (ADR #858/#964) may implement server-side scoped token exchange.
-    }
-  }, [])
-
   useEffect(() => {
     const showLostNotice = () => {
       failedAttemptsRef.current += 1
@@ -419,6 +329,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     }
 
     const onDisconnect = () => {
+      handshakeSessionToken = undefined
       setIsConnected(false)
       // A clean server-initiated close still leaves reconnection running; treat
       // the drop itself as the first failed "attempt" so a sustained outage
@@ -427,26 +338,77 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     }
 
     const onConnectError = (err: Error) => {
+      console.error("Connection error:", err.message)
       showLostNotice()
     }
 
     socketClient.on("connect", onConnect)
     socketClient.on("disconnect", onDisconnect)
     socketClient.on("connect_error", onConnectError)
+    // The socket.io Manager's own reconnection attempts also count toward the
+    // threshold so a slow-to-recover link surfaces the notice even if the very
+    // first connect_error was swallowed.
+    socketClient.io.on("reconnect_attempt", showLostNotice)
+
+    // #77: iOS/Android freeze on lock keeps the WS falsely "open" — socket.io
+    // then never re-fires `connect`, so the token re-emit in $gameId.tsx never
+    // runs. Force a hard reconnect on resume when we were hidden long enough
+    // that the server (ping_timeout ~8s) may already have dropped us.
+    let hiddenAtMs = 0
+    const STALE_AFTER_MS = 10000 // > ping_interval (10s)
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAtMs = Date.now()
+        return
+      }
+      const wasHiddenMs = hiddenAtMs === 0 ? 0 : Date.now() - hiddenAtMs
+      hiddenAtMs = 0
+      if (!socketClient.connected) {
+        socketClient.connect()
+      } else if (wasHiddenMs > STALE_AFTER_MS) {
+        socketClient.disconnect()
+        socketClient.connect()
+      }
+    }
+    const onOnline = () => {
+      if (!socketClient.connected) socketClient.connect()
+    }
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted && socketClient.connected) {
+        socketClient.disconnect()
+        socketClient.connect()
+      } else if (!socketClient.connected) {
+        socketClient.connect()
+      }
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    window.addEventListener("online", onOnline)
+    window.addEventListener("pageshow", onPageShow)
 
     return () => {
-      socketClient.removeListener("connect", onConnect)
-      socketClient.removeListener("disconnect", onDisconnect)
-      socketClient.removeListener("connect_error", onConnectError)
+      document.removeEventListener("visibilitychange", onVisibility)
+      window.removeEventListener("online", onOnline)
+      window.removeEventListener("pageshow", onPageShow)
+      socketClient.off("connect", onConnect)
+      socketClient.off("disconnect", onDisconnect)
+      socketClient.off("connect_error", onConnectError)
+      socketClient.io.off("reconnect_attempt", showLostNotice)
+      // Dismiss any lingering notice so it doesn't outlive this provider.
+      toast.dismiss(CONNECTION_TOAST_ID)
+      socketClient.disconnect()
     }
   }, [])
 
   const connect = useCallback(() => {
-    socketClient.connect()
+    if (!socketClient.connected) {
+      socketClient.connect()
+    }
   }, [])
 
   const disconnect = useCallback(() => {
-    socketClient.disconnect()
+    if (socketClient.connected) {
+      socketClient.disconnect()
+    }
   }, [])
 
   const reconnect = useCallback(() => {
@@ -470,10 +432,191 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   )
 }
 
-export const useSocket = () => {
-  const context = useContext(SocketContext)
-  if (!context) {
-    throw new Error("useSocket must be used within SocketProvider")
-  }
-  return context
+export { SocketContext }
+export const useSocket = () => useContext(SocketContext)
+
+export const useEvent = <E extends keyof ServerToClientEvents>(
+  event: E,
+  callback: ServerToClientEvents[E],
+) => {
+  const { socket } = useSocket()
+
+  useEffect(() => {
+    // Bind on/off through a signature generic over the event map so the event
+    // and its callback stay tied to the same `E`. socket.io's per-key overloads
+    // can't be resolved against a still-generic `E`, so we narrow the methods
+    // (not the callback to `any`) — the typed-socket contract is preserved.
+    type Listen = (_event: E, _callback: ServerToClientEvents[E]) => void
+    const on = socket.on.bind(socket) as Listen
+    const off = socket.off.bind(socket) as Listen
+
+    on(event, callback)
+
+    return () => {
+      off(event, callback)
+    }
+  }, [socket, event, callback])
+}
+
+// Number of ping/pong samples to collect per sync burst. Capped so a venue-wide
+// reconnect storm on flaky wifi can't amplify into a ping flood — we sample 5
+// then go idle until the next re-sync trigger.
+const CLOCK_SYNC_SAMPLES = 5
+// Spacing between pings in a burst, so the samples are spread across slightly
+// different network conditions instead of all hitting one congested instant.
+const CLOCK_SYNC_INTERVAL_MS = 250
+// Hard ceiling on a single round-trip; a pong slower than this is dropped as an
+// outlier rather than poisoning the offset estimate.
+const CLOCK_SYNC_TIMEOUT_MS = 2000
+
+// UseClockSync — UI-only clock synchronisation for low-latency mode.
+//
+// When low-latency mode is detected (server-timing anchors present), this runs a
+// single burst of CLOCK_SYNC_SAMPLES clock:ping → clock:pong round-trips, derives
+// a robust median offset (outliers discarded) and publishes it to the
+// low-latency store for the countdown to consume. It is purely a UI aid: the
+// offset is NEVER sent to the server and NEVER influences scoring (scoring is
+// server-receive-authoritative). When low-latency mode is off, this is a no-op
+// and not a single ping is sent — normal mode is byte-identical.
+export const useClockSync = (): void => {
+  const { socket, isConnected } = useSocket()
+  const active = useLowLatencyStore((s) => s.active)
+  const setOffset = useLowLatencyStore((s) => s.setOffset)
+  // Guards against overlapping bursts (e.g. a re-render while one is in flight).
+  const runningRef = useRef(false)
+
+  useEffect(() => {
+    if (!active || !isConnected) {
+      return
+    }
+
+    if (runningRef.current) {
+      return
+    }
+
+    runningRef.current = true
+
+    const samples: ClockSample[] = []
+    // Maps an in-flight ping's send timestamp by its clientSendMonoMs key so the
+    // pong handler can pair them and compute the recv timestamp.
+    const pending = new Map<number, number>()
+    let cancelled = false
+    let sent = 0
+    let intervalId: ReturnType<typeof setInterval> | undefined
+
+    const finish = () => {
+      if (cancelled) {
+        return
+      }
+
+      cancelled = true
+
+      if (intervalId !== undefined) {
+        clearInterval(intervalId)
+      }
+
+      socket.off(EVENTS.CLOCK.PONG, onPong)
+      runningRef.current = false
+
+      const result = computeClockOffset(samples)
+
+      if (result) {
+        setOffset(result.offsetMs, result.rttMs)
+
+        // Observability: report the measured RTT + clock offset so the host's
+        // "Low Latency Health" widget can show room-wide percentiles. These are
+        // UI-derived measurements only; they never influence scoring. Guarded so
+        // a malformed result can't throw, and only sent in low-latency mode
+        // (this burst only runs when `active`).
+        if (Number.isFinite(result.rttMs)) {
+          socket.emit(EVENTS.METRICS.REPORT, {
+            kind: "rtt",
+            value: result.rttMs,
+          })
+        }
+
+        if (Number.isFinite(result.offsetMs)) {
+          socket.emit(EVENTS.METRICS.REPORT, {
+            kind: "clockOffset",
+            value: result.offsetMs,
+          })
+        }
+      }
+    }
+
+    const onPong = (
+      data: Parameters<ServerToClientEvents[typeof EVENTS.CLOCK.PONG]>[0],
+    ) => {
+      // Crash-guard every field: a malformed/legacy pong must never throw.
+      const clientSendMonoMs = data?.clientSendMonoMs
+      const serverNowMs = data?.serverNowMs
+
+      if (
+        typeof clientSendMonoMs !== "number" ||
+        typeof serverNowMs !== "number"
+      ) {
+        return
+      }
+
+      const sendAt = pending.get(clientSendMonoMs)
+
+      if (sendAt === undefined) {
+        return
+      }
+
+      pending.delete(clientSendMonoMs)
+
+      const clientRecvMonoMs = monoNow()
+
+      // Drop a stale pong whose round-trip blew the timeout ceiling.
+      if (clientRecvMonoMs - sendAt <= CLOCK_SYNC_TIMEOUT_MS) {
+        samples.push({
+          clientSendMonoMs: sendAt,
+          clientRecvMonoMs,
+          serverNowMs,
+        })
+      }
+
+      // Finish as soon as we have a full set of answers (or have run dry).
+      if (samples.length >= CLOCK_SYNC_SAMPLES) {
+        finish()
+      }
+    }
+
+    socket.on(EVENTS.CLOCK.PONG, onPong)
+
+    const sendPing = () => {
+      if (cancelled) {
+        return
+      }
+
+      const clientSendMonoMs = monoNow()
+      pending.set(clientSendMonoMs, clientSendMonoMs)
+      socket.emit(EVENTS.CLOCK.PING, { clientSendMonoMs })
+      sent += 1
+
+      if (sent >= CLOCK_SYNC_SAMPLES && intervalId !== undefined) {
+        clearInterval(intervalId)
+        intervalId = undefined
+      }
+    }
+
+    // Fire the first ping immediately, then space out the rest.
+    sendPing()
+    intervalId = setInterval(sendPing, CLOCK_SYNC_INTERVAL_MS)
+
+    // Backstop: never leave the burst hanging if some pongs are lost.
+    const guardTimer = setTimeout(
+      finish,
+      CLOCK_SYNC_INTERVAL_MS * CLOCK_SYNC_SAMPLES + CLOCK_SYNC_TIMEOUT_MS,
+    )
+
+    return () => {
+      clearTimeout(guardTimer)
+      finish()
+    }
+    // We deliberately re-run only when activation / connection state flips, not
+    // on every render. setOffset/socket are stable.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, isConnected, socket, setOffset])
 }

@@ -28,6 +28,7 @@ import {
   GARDEN_LOGICAL_WIDTH,
 } from "../gardenViewport"
 import { computePlotAnchors } from "../plotAnchors"
+import { PresenterHud } from "../../../_core/presenter-hud"
 import {
   ThemeTokenColorError,
   THEME_TOKEN_COLOR_ERROR,
@@ -99,6 +100,29 @@ function collectLabels(root: Container): string[] {
 }
 
 describe("createGardenScene", () => {
+  it.each([true, false])("preserves the authored cloud scale (reduced motion %s)", (prefersReducedMotion) => {
+    const app = fakeApp()
+    const add = vi.fn<(callback: (ticker: { deltaTime: number }) => void) => void>()
+    Object.assign(app.ticker, { add })
+    const scene = createGardenScene(app, {
+      palette: TEST_PALETTE, prefersReducedMotion, layerAssets: { cloud01: Texture.WHITE },
+    })
+    const cloud = scene.layers.sky.children.find(({ label }) => label === "cloud-sprite-far-0")!
+    const initialX = cloud.x
+    const initialScale = cloud.scale.x
+    add.mock.calls[0]![0]({ deltaTime: 20 })
+
+    if (prefersReducedMotion) {
+      expect(cloud.x).toBe(initialX)
+      expect(cloud.scale.x).toBe(initialScale)
+    } else {
+      expect(cloud.x).not.toBe(initialX)
+      expect(cloud.scale.x).toBeGreaterThan(initialScale)
+      expect(cloud.scale.x).toBeLessThanOrEqual(initialScale * 1.05)
+    }
+    scene.destroy()
+  })
+
   it("builds one root with stable ordered layers", () => {
     const app = fakeApp()
     const scene = createGardenScene(app, { palette: TEST_PALETTE })
@@ -707,99 +731,36 @@ describe("WP-3: power-up effect edge-trigger wiring", () => {
     scene.destroy()
   })
 
-  it("fires eventBanner.push() when acid_rain / sunbeam / umbrella_shield newly appear", () => {
-    // Spy the queue class so the live ESM import binding in GardenScene still hits it.
+  it("keeps the power-up effects without a second announcement on the canvas", () => {
     const pushSpy = vi.spyOn(EventBannerQueue.prototype, "push")
-
-    const app = fakeApp()
-    // Distinct per-index team tints so the banner-dot identity is testable.
-    const teamColors = [0xef4444, 0x3b82f6, 0x22c55e, 0xfacc15] as const
-    const scene = createGardenScene(app, {
-      palette: TEST_PALETTE,
-      resolveColor: (token) => {
-        if (token === "--team-red") return teamColors[0]
-        if (token === "--team-blue") return teamColors[1]
-        if (token === "--team-green") return teamColors[2]
-        if (token === "--team-yellow") return teamColors[3]
-        return 0x888888
-      },
-    })
-
+    const spawnSpy = vi.spyOn(GardenPowerupEffectController.prototype, "spawn")
+    const scene = createGardenScene(fakeApp(), { palette: TEST_PALETTE })
     scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
-    expect(pushSpy).not.toHaveBeenCalled()
-
-    // Same empty effects again — no banner push.
-    scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
-    expect(pushSpy).not.toHaveBeenCalled()
-
-    // Team A gains sunbeam → one text moment.
     scene.updateSnapshot({
-      teams: [team("A", 0, ["sunbeam"]), team("B", 0)],
+      teams: [team("A", 0, ["sunbeam", "umbrella_shield"]), team("B", 0, ["acid_rain"])],
     })
-    expect(pushSpy).toHaveBeenCalledTimes(1)
-    expect(pushSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "A-sunbeam",
-        teamName: "A",
-        powerupName: "Sonnenstrahl",
-        kind: "sunbeam",
-        // Team A = slot 0 = team-red tint (not sunbeam yellow).
-        accentColor: teamColors[0],
-      }),
-    )
 
-    // Still active — no repeat.
-    scene.updateSnapshot({
-      teams: [team("A", 0, ["sunbeam"]), team("B", 0)],
-    })
-    expect(pushSpy).toHaveBeenCalledTimes(1)
+    expect(spawnSpy).toHaveBeenCalledTimes(3)
+    expect(pushSpy).not.toHaveBeenCalled()
+    scene.destroy()
+  })
 
-    // Team B gains acid_rain; team A also gains umbrella_shield.
+  it("shows the translated team name but keeps the team id as identity", () => {
+    const hudSpy = vi.spyOn(PresenterHud.prototype, "update")
+    const scene = createGardenScene(fakeApp(), { palette: TEST_PALETTE })
+
     scene.updateSnapshot({
       teams: [
-        team("A", 0, ["sunbeam", "umbrella_shield"]),
-        team("B", 0, ["acid_rain"]),
+        { ...team("red", 2, ["sunbeam"]), displayName: "Rot" },
+        { ...team("blue", 1), displayName: "Blau" },
       ],
     })
-    expect(pushSpy).toHaveBeenCalledTimes(3)
-    expect(pushSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        teamName: "A",
-        powerupName: "Schirm",
-        kind: "umbrella_shield",
-        accentColor: teamColors[0],
-      }),
-    )
-    // WP-15 / #1346: acid_rain banner dot is the NAMED team's tint (blue),
-    // never the effect ink color and never brand/bubble accent pink.
-    expect(pushSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        teamName: "B",
-        powerupName: "Saurer Regen",
-        kind: "acid_rain",
-        accentColor: teamColors[1],
-      }),
-    )
-    const acidCall = pushSpy.mock.calls.find(
-      (c) => (c[0] as { kind?: string }).kind === "acid_rain",
-    )
-    expect(acidCall?.[0]).toMatchObject({ accentColor: teamColors[1] })
-    expect((acidCall?.[0] as { accentColor: number }).accentColor).not.toBe(
-      TEST_PALETTE.ink,
-    )
-    expect((acidCall?.[0] as { accentColor: number }).accentColor).not.toBe(
-      TEST_PALETTE.sun,
-    )
 
-    // locust_swarm is not a banner kind.
-    scene.updateSnapshot({
-      teams: [
-        team("A", 0, ["sunbeam", "umbrella_shield", "locust_swarm"]),
-        team("B", 0, ["acid_rain"]),
-      ],
-    })
-    expect(pushSpy).toHaveBeenCalledTimes(3)
-
+    expect(hudSpy).toHaveBeenLastCalledWith([
+      { id: "red", label: "Rot", value: 2 },
+      { id: "blue", label: "Blau", value: 1 },
+    ])
+    expect(scene.getE2EIdentity().teamNames).toEqual(["red", "blue"])
     scene.destroy()
   })
 

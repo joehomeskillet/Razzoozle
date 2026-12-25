@@ -3,18 +3,19 @@
 //! Wire contract (R23 — additive):
 //!   - C2S Event: `razzoozle_protocol::constants::player::ITEM_APPLY`
 //!     Payload: `razzoozle_protocol::player::PlayerItemApply`
-//!     { game_id, item_id, target_team_id?, player_token }
+//!     { game_id, question_index, item_id, target_team_id?, player_token }
 //!   - S2C Event: `razzoozle_protocol::constants::player::ITEM_RESULT` (NEW)
 //!     Payload: `razzoozle_protocol::player::PlayerItemResult`
 //!     { accepted, item_id, target_team_id? }
 //!     Emitted to the requesting socket on BOTH success and denial.
 //!
+use super::lifecycle::pyramid_items_emit::emit_pyramid_player_status;
 use super::HandlerCtx;
 use crate::state::Game;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
-use razzoozle_protocol::player::{ItemTypeId, PlayerItemApply, PlayerItemResult};
+use razzoozle_protocol::player::{ItemTypeId, Player, PlayerItemApply, PlayerItemResult};
 use razzoozle_protocol::status::{GameStatus, WaitData};
 use socketioxide::extract::{Data, SocketRef};
 
@@ -22,6 +23,7 @@ use socketioxide::extract::{Data, SocketRef};
 enum ItemApplyError {
     InvalidMode,
     InvalidPhase,
+    StaleQuestion,
     InvalidPlayer,
     InvalidToken,
     IneligiblePlayer,
@@ -35,7 +37,41 @@ enum ItemApplyError {
 struct ItemApplyOutcome {
     item_id: ItemTypeId,
     completed_players: usize,
-    total_players: usize,
+}
+
+pub(crate) fn can_cast_pyramid_wager(player: &Player) -> bool {
+    player.connected
+        && player.is_bot != Some(true)
+        && player
+            .team_id
+            .as_deref()
+            .is_some_and(|id| !id.trim().is_empty())
+}
+
+/// Wake the round lifecycle once everyone connected has completed their turn
+/// and every eligible team member has wagered. Skipping counts as completion
+/// and preserves the player's vote in their team's wager.
+pub(crate) fn maybe_advance_pyramid(game: &Game) {
+    if game.engine.phase != GamePhase::SelectAnswer {
+        return;
+    }
+
+    let mut connected = game
+        .players
+        .iter()
+        .filter(|player| player.connected)
+        .peekable();
+    if connected.peek().is_some()
+        && connected.all(|player| {
+            let client_id = &player.client_id;
+            (game.engine.current_answers.contains_key(client_id)
+                || game.has_skipped_current_question(client_id))
+                && (!can_cast_pyramid_wager(player)
+                    || game.pyramid_confidence_votes.contains_key(client_id))
+        })
+    {
+        game.signal_abort();
+    }
 }
 
 fn apply_item_to_game(
@@ -48,6 +84,10 @@ fn apply_item_to_game(
     }
     if game.engine.phase != GamePhase::SelectAnswer {
         return Err(ItemApplyError::InvalidPhase);
+    }
+    // Tapped for an earlier question and delivered late: must not hit this one.
+    if payload.question_index as usize != game.engine.current_question_index {
+        return Err(ItemApplyError::StaleQuestion);
     }
 
     let player = game
@@ -141,7 +181,6 @@ fn apply_item_to_game(
     Ok(ItemApplyOutcome {
         item_id: payload.item_id,
         completed_players: game.completed_player_count(),
-        total_players: game.players.len(),
     })
 }
 
@@ -201,6 +240,12 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                             reason
                         );
                         emit_item_result(&socket, false, payload.item_id, target_team_id);
+                        // The client acted on stale data: hand it the current counts and targets.
+                        let game = game_ref.lock().unwrap();
+                        if let Some(player) = game.players.iter().find(|p| p.client_id == client_id)
+                        {
+                            emit_pyramid_player_status(&io, &game_id, &game, player);
+                        }
                         return;
                     }
                 };
@@ -225,11 +270,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                 &(outcome.completed_players as i32),
                             )
                             .ok();
-                        if outcome.total_players > 0
-                            && outcome.completed_players >= outcome.total_players
-                        {
-                            super::lifecycle::request_abort(&game_ref, GamePhase::SelectAnswer);
-                        }
+                        maybe_advance_pyramid(&game_ref.lock().unwrap());
                     }
                     ItemTypeId::PushDown => {
                         super::status_emit::emit_pyramid_item_update(&io, &game_ref, &game_id);

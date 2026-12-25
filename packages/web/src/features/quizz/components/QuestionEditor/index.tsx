@@ -4,7 +4,8 @@ import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-edi
 import QuestionEditorAcceptedAnswers from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorAcceptedAnswers"
 import QuestionEditorAnswers from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorConfig from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig"
-import QuestionEditorMedia from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia"
+import { QuestionEditorMediaView } from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia/QuestionEditorMedia"
+import { useMediaGeneration } from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia/useMediaGeneration"
 import QuestionEditorSentence from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorSentence"
 import QuestionEditorFillBlank from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorFillBlank"
 import QuestionEditorMatching from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMatching"
@@ -14,7 +15,7 @@ import QuestionEditorMathe from "@razzoozle/web/features/quizz/components/Questi
 import QuestionEditorWortarten from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorWortarten"
 import QuestionEditorVokabel from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorVokabel"
 import { motion, useReducedMotion } from "motion/react"
-import { type ReactNode } from "react"
+import type { ReactNode } from "react"
 
 type QuestionTypeKey = QuestionType | "vokabelliste"
 
@@ -67,6 +68,9 @@ interface QuestionEditorProps {
  */
 const QuestionEditor = ({ excludeTypes }: QuestionEditorProps) => {
   const { currentQuestion } = useQuizzEditor()
+  // A vocabulary list hides the media card; a running request has to survive that.
+  const mediaGeneration = useMediaGeneration()
+
   const isSlider = currentQuestion.type === "slider"
   const isTypeAnswer = currentQuestion.type === "type-answer"
   const isSentenceBuilder = currentQuestion.type === "sentence-builder"
@@ -88,7 +92,7 @@ const QuestionEditor = ({ excludeTypes }: QuestionEditorProps) => {
         {!isVokabelliste && (
           <Reveal index={1}>
             <div className="overflow-hidden rounded-2xl bg-white shadow-sm [&_audio]:max-w-full [&_img]:max-w-full [&_video]:max-w-full">
-              <QuestionEditorMedia />
+              <QuestionEditorMediaView generation={mediaGeneration} />
             </div>
           </Reveal>
         )}
@@ -104,52 +108,55 @@ const QuestionEditor = ({ excludeTypes }: QuestionEditorProps) => {
           !isWortarten &&
           !isVokabelliste && (
             <Reveal index={2}>
-              <QuestionEditorAnswers />
+              <QuestionEditorAnswers key={currentQuestion.id} />
             </Reveal>
           )}
         {isTypeAnswer && (
           <Reveal index={2}>
-            <QuestionEditorAcceptedAnswers />
+            <QuestionEditorAcceptedAnswers key={currentQuestion.id} />
           </Reveal>
         )}
         {isSentenceBuilder && (
           <Reveal index={2}>
-            <QuestionEditorSentence />
+            <QuestionEditorSentence key={currentQuestion.id} />
           </Reveal>
         )}
         {isFillBlank && (
           <Reveal index={2}>
-            <QuestionEditorFillBlank />
+            <QuestionEditorFillBlank key={currentQuestion.id} />
           </Reveal>
         )}
         {isDropPin && (
           <Reveal index={2}>
-            <QuestionEditorDropPin />
+            <QuestionEditorDropPin key={currentQuestion.id} />
           </Reveal>
         )}
         {isMatching && (
           <Reveal index={2}>
-            <QuestionEditorMatching />
+            <QuestionEditorMatching key={currentQuestion.id} />
           </Reveal>
         )}
         {isSequencing && (
           <Reveal index={2}>
-            <QuestionEditorSequencing />
+            <QuestionEditorSequencing key={currentQuestion.id} />
           </Reveal>
         )}
         {isMathematik && (
           <Reveal index={2}>
-            <QuestionEditorMathe />
+            <QuestionEditorMathe key={currentQuestion.id} />
           </Reveal>
         )}
         {isWortarten && (
           <Reveal index={2}>
-            <QuestionEditorWortarten />
+            <QuestionEditorWortarten key={currentQuestion.id} />
           </Reveal>
         )}
         {isVokabelliste && (
           <Reveal index={2}>
-            <QuestionEditorVokabel />
+            <QuestionEditorVokabel
+              key={currentQuestion.id}
+              onReplaced={mediaGeneration.moveRequest}
+            />
           </Reveal>
         )}
       </main>

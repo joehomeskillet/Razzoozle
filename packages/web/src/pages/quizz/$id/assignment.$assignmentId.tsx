@@ -5,9 +5,10 @@
  * passing assignmentId through to score submission.
  */
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 import { motion } from "motion/react"
+import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
@@ -23,6 +24,7 @@ import {
   SoloAutoAdvance,
   SoloResultAutoAdvance,
 } from "@razzoozle/web/features/game/components/solo/SoloAutoAdvance"
+import { getSoloSubmitErrorContent } from "@razzoozle/web/features/game/components/solo/soloSubmitError"
 
 // ─────────────────────────────────────────────────────────────────────────
 // Error screen for closed/invalid assignments
@@ -30,9 +32,10 @@ import {
 
 interface AssignmentErrorScreenProps {
   title: string
-  message: string
+  message?: string
   onRetry?: () => void
   retryLabel?: string
+  onDiscard?: () => void
 }
 
 const AssignmentErrorScreen = ({
@@ -40,20 +43,22 @@ const AssignmentErrorScreen = ({
   message,
   onRetry,
   retryLabel,
+  onDiscard,
 }: AssignmentErrorScreenProps) => {
   const { t } = useTranslation()
   const navigate = useNavigate()
 
   return (
-    <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-color-field-cream px-6 text-center">
+    <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream px-6 text-center">
       <motion.div
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.3 }}
         className="flex flex-col items-center gap-3"
+        role="alert"
       >
-        <h1 className="text-3xl font-bold text-[color:var(--color-field-ink)]">{title}</h1>
-        <p className="max-w-md text-lg text-[color:var(--color-field-ink)]/70">{message}</p>
+        <h1 className="text-3xl font-bold text-field-ink">{title}</h1>
+        {message && <p className="max-w-md text-lg text-field-ink/70">{message}</p>}
       </motion.div>
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row">
@@ -66,12 +71,17 @@ const AssignmentErrorScreen = ({
             {retryLabel}
           </button>
         )}
+        {onDiscard && (
+          <Button type="button" variant="secondary" size="md" onClick={onDiscard}>
+            {t("errors:game.submitDiscard")}
+          </Button>
+        )}
         <button
           type="button"
           onClick={() => navigate({ to: "/" })}
           className="rounded-xl bg-white px-6 py-3 font-bold text-black transition-all hover:bg-gray-100 active:scale-95"
         >
-          {t("common:home", { defaultValue: "Zur Startseite" })}
+          {t("common:home")}
         </button>
       </div>
     </section>
@@ -82,6 +92,17 @@ const AssignmentErrorScreen = ({
 // Main assignment play page
 // ─────────────────────────────────────────────────────────────────────────
 
+type AssignmentLoad = { routeQuizId: string; routeAssignmentId: string } & (
+  | { quizzId: string; deadline?: number }
+  | { error: "notFound" | "closed" | "networkLoad" | "quizMismatch" }
+)
+
+const isPast = (deadline?: number) => Boolean(deadline && deadline < Date.now())
+
+// A lasting 500 keeps canRetry true, so this tab would stay on the error screen.
+// After several failed sends, offer the same discard as a final rejection.
+const ASSIGNMENT_DISCARD_AFTER_FAILURES = 3
+
 const AssignmentPlayPage = () => {
   const { id, assignmentId } = useParams({
     from: "/quizz/$id/assignment/$assignmentId",
@@ -90,10 +111,12 @@ const AssignmentPlayPage = () => {
   const navigate = useNavigate()
   const { updatePoints } = usePlayerStore()
 
-  const [assignmentStatus, setAssignmentStatus] = useState<
-    "loading" | "valid" | "closed" | "error"
-  >("loading")
-  const [assignmentError, setAssignmentError] = useState<string>("")
+  const [loaded, setLoaded] = useState<AssignmentLoad | null>(null)
+  const [retryableFailures, setRetryableFailures] = useState(0)
+  const assignment = loaded?.routeQuizId === id && loaded.routeAssignmentId === assignmentId
+    ? loaded
+    : null
+  const quizzId = assignment && "quizzId" in assignment ? assignment.quizzId : null
 
   const {
     phase,
@@ -108,7 +131,9 @@ const AssignmentPlayPage = () => {
     answers,
     error,
     submitError,
+    isSubmittingScore,
     loadQuiz,
+    resumePendingScore,
     setPlayerName,
     setAssignmentId,
     startGame,
@@ -116,6 +141,7 @@ const AssignmentPlayPage = () => {
     autoAdvance,
     toggleAutoAdvance,
     finishGame,
+    discardPendingScore,
     reset,
   } = useSoloStore()
 
@@ -124,6 +150,7 @@ const AssignmentPlayPage = () => {
   // 1. Load and validate assignment
   useEffect(() => {
     let cancelled = false
+    const route = { routeQuizId: id, routeAssignmentId: assignmentId }
 
     const loadAssignment = async () => {
       try {
@@ -132,12 +159,8 @@ const AssignmentPlayPage = () => {
         )
         if (!res.ok) {
           if (!cancelled) {
-            setAssignmentStatus("error")
-            setAssignmentError(
-              t("assignment:error.notFound", {
-                defaultValue: "Aufgabe nicht gefunden",
-              }),
-            )
+            const error = res.status === 400 || res.status === 404 ? "notFound" : "networkLoad"
+            setLoaded({ ...route, error })
           }
           return
         }
@@ -148,35 +171,26 @@ const AssignmentPlayPage = () => {
           deadline?: number
         }
 
-        // Check deadline
-        if (
-          assignment.deadline &&
-          assignment.deadline < Date.now()
-        ) {
-          if (!cancelled) {
-            setAssignmentStatus("closed")
-            setAssignmentError(
-              t("assignment:error.closed", {
-                defaultValue: "Diese Aufgabe ist geschlossen",
-              }),
-            )
-          }
+        if (cancelled) return
+        if (assignment.quizzId !== id) {
+          setLoaded({ ...route, error: "quizMismatch" })
           return
         }
 
-        if (!cancelled) {
-          setAssignmentStatus("valid")
-          setAssignmentId(assignmentId)
+        // An unsent score comes before the deadline check: the server may have
+        // stored it in time and confirms that even now.
+        setAssignmentId(assignment.id)
+        if (!resumePendingScore(assignment.quizzId)) {
+          if (isPast(assignment.deadline)) {
+            setLoaded({ ...route, error: "closed" })
+            return
+          }
           void loadQuiz(assignment.quizzId)
         }
+        setLoaded({ ...route, quizzId: assignment.quizzId, deadline: assignment.deadline })
       } catch (err) {
         if (!cancelled) {
-          setAssignmentStatus("error")
-          setAssignmentError(
-            t("assignment:error.networkLoad", {
-              defaultValue: "Netzwerkfehler beim Laden der Aufgabe",
-            }),
-          )
+          setLoaded({ ...route, error: "networkLoad" })
           console.error("Assignment load error:", err)
         }
       }
@@ -186,19 +200,31 @@ const AssignmentPlayPage = () => {
 
     return () => {
       cancelled = true
+      finishedRef.current = false
       reset()
     }
-    // oxlint-disable-next-line
-  }, [assignmentId])
+  }, [assignmentId, id, loadQuiz, resumePendingScore, reset, setAssignmentId])
+
+  const sendScore = useCallback((quizId: string) => {
+    void finishGame(quizId).then(() => {
+      const error = useSoloStore.getState().submitError
+      if (error && getSoloSubmitErrorContent(error).canRetry) {
+        setRetryableFailures((count) => count + 1)
+      }
+    })
+  }, [finishGame])
 
   // 2. When phase = "finished", submit score with assignmentId
   useEffect(() => {
-    if (phase === "finished" && !finishedRef.current) {
-      finishedRef.current = true
-      void finishGame(id)
-    }
-    // oxlint-disable-next-line
+    if (phase !== "finished") setRetryableFailures(0)
   }, [phase])
+
+  useEffect(() => {
+    if (quizzId !== null && phase === "finished" && !finishedRef.current) {
+      finishedRef.current = true
+      sendScore(quizzId)
+    }
+  }, [phase, quizzId, sendScore])
 
   // 3. Keep player store points in sync
   useEffect(() => {
@@ -206,11 +232,11 @@ const AssignmentPlayPage = () => {
   }, [totalPoints, updatePoints])
 
   // ─ Loading state
-  if (assignmentStatus === "loading") {
+  if (!assignment) {
     return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-color-field-cream">
+      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream">
         <Loader className="h-20" />
-        <p className="text-xl font-bold text-[color:var(--color-field-ink)]">
+        <p className="text-xl font-bold text-field-ink">
           {t("common:connecting")}
         </p>
       </section>
@@ -218,26 +244,15 @@ const AssignmentPlayPage = () => {
   }
 
   // ─ Assignment closed or error
-  if (assignmentStatus === "closed" || assignmentStatus === "error") {
-    return (
-      <AssignmentErrorScreen
-        title={assignmentStatus === "closed" ? t(
-          "assignment:error.closed",
-          { defaultValue: "Diese Aufgabe ist geschlossen" },
-        ) : t(
-          "assignment:error.notFound",
-          { defaultValue: "Aufgabe nicht gefunden" },
-        )}
-        message={assignmentError}
-      />
-    )
+  if ("error" in assignment) {
+    return <AssignmentErrorScreen title={t(`errors:assignment.${assignment.error}`)} />
   }
 
   // ─ Solo quiz error
   if (error) {
     return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-color-field-cream px-6 text-center">
-        <p className="text-2xl font-bold text-[color:var(--color-field-ink)]">{error}</p>
+      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream px-6 text-center">
+        <p className="text-2xl font-bold text-field-ink">{t(error)}</p>
         <button
           type="button"
           onClick={() => navigate({ to: "/" })}
@@ -252,9 +267,9 @@ const AssignmentPlayPage = () => {
   // ─ Solo quiz loading
   if (phase === "idle" || phase === "loading") {
     return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-color-field-cream">
+      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream">
         <Loader className="h-20" />
-        <p className="text-xl font-bold text-[color:var(--color-field-ink)]">{t("common:connecting")}</p>
+        <p className="text-xl font-bold text-field-ink">{t("common:connecting")}</p>
       </section>
     )
   }
@@ -265,7 +280,7 @@ const AssignmentPlayPage = () => {
       <NameScreen
         subject={subject}
         onStart={(name) => {
-          setPlayerName(name.trim() || "Anonym")
+          setPlayerName(name.trim() || t("game:solo.anonymousName"))
           startGame()
         }}
       />
@@ -274,37 +289,52 @@ const AssignmentPlayPage = () => {
 
   // ─ Finished
   if (phase === "finished") {
-    // #471: the score POST came back rejected (deadline/attempt limit) or
-    // never reached the server — don't show the local result as if the submit
-    // had landed; tell the player what happened. A network failure offers a
-    // retry, a definitive rejection does not.
+    // finishGame clears submitError as soon as a retry starts. Until the
+    // response arrives, keep the result screen (and its replay) hidden so a
+    // second run cannot drop the in-flight submission.
+    if (isSubmittingScore) {
+      return (
+        <section
+          role="status"
+          className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream"
+          style={
+            {
+              "--game-fg": "var(--color-field-ink)",
+              color: "var(--game-fg)",
+            } as CSSProperties
+          }
+        >
+          <Loader className="h-20" />
+          <p className="text-xl font-bold">{t("game:sending")}</p>
+        </section>
+      )
+    }
+
+    // #471: the score POST was rejected or never reached the server. Same
+    // mapping as free solo: retry on network, 429 and 503; a definitive
+    // rejection (including 403) does not offer a retry.
     if (submitError) {
-      const title =
-        submitError.kind === "network"
-          ? t("errors:game.submitNetworkTitle", { defaultValue: "Abgabe nicht gesendet" })
-          : t("errors:game.submitRejectedTitle", { defaultValue: "Abgabe nicht angenommen" })
-      const message =
-        submitError.kind === "network"
-          ? t("errors:game.submitNetworkMessage", {
-              defaultValue:
-                "Deine Abgabe ist nicht angekommen. Prüfe deine Verbindung und versuche es noch einmal.",
-            })
-          : submitError.reason === "deadline"
-            ? t("errors:game.submitDeadlinePassed", { defaultValue: "Die Abgabefrist ist abgelaufen." })
-            : submitError.reason === "attemptLimit"
-              ? t("errors:game.submitAttemptLimitReached", {
-                  defaultValue: "Du hast schon so oft abgegeben, wie erlaubt ist.",
-                })
-              : t("errors:game.submitRejectedOther", {
-                  defaultValue: "Deine Abgabe wurde nicht angenommen.",
-                })
+      const submitErrorContent = getSoloSubmitErrorContent(submitError)
 
       return (
         <AssignmentErrorScreen
-          title={title}
-          message={message}
-          onRetry={submitError.kind === "network" ? () => void finishGame(id) : undefined}
+          title={t(submitErrorContent.titleKey)}
+          message={t(submitErrorContent.messageKey)}
+          onRetry={
+            submitErrorContent.canRetry
+              ? () => sendScore(assignment.quizzId)
+              : undefined
+          }
           retryLabel={t("errors:game.submitRetry", { defaultValue: "Erneut senden" })}
+          onDiscard={
+            !submitErrorContent.canRetry ||
+            retryableFailures >= ASSIGNMENT_DISCARD_AFTER_FAILURES
+              ? () => {
+                  discardPendingScore()
+                  void navigate({ to: "/" })
+                }
+              : undefined
+          }
         />
       )
     }
@@ -316,10 +346,19 @@ const AssignmentPlayPage = () => {
         leaderboard={leaderboard}
         playerName={playerName}
         answers={answers}
-        onReplay={() => {
-          finishedRef.current = false
-          void loadQuiz(id)
-        }}
+        onReplay={
+          isPast(assignment.deadline)
+            ? undefined
+            : () => {
+                // The deadline may have passed while the result was on screen.
+                if (isPast(assignment.deadline)) {
+                  setLoaded({ routeQuizId: id, routeAssignmentId: assignmentId, error: "closed" })
+                  return
+                }
+                finishedRef.current = false
+                void loadQuiz(assignment.quizzId)
+              }
+        }
       />
     )
   }
@@ -369,7 +408,7 @@ const AssignmentPlayPage = () => {
         {(phase === "answering" || phase === "result") && (
           <SoloAnswers
             key={currentIndex}
-            quizzId={id}
+            quizzId={assignment.quizzId}
             question={currentQuestion}
           />
         )}

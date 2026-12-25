@@ -14,6 +14,24 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     register_disconnect(socket, ctx);
 }
 
+fn resolve_end_screen(requested: Option<EndScreen>, allowed: Option<&str>) -> EndScreen {
+    let allowed = || {
+        allowed
+            .unwrap_or("full,top3,private")
+            .split(',')
+            .filter_map(|token| match token.trim() {
+                "full" => Some(EndScreen::Full),
+                "top3" => Some(EndScreen::Top3),
+                "private" => Some(EndScreen::Private),
+                _ => None,
+            })
+    };
+    requested
+        .filter(|mode| allowed().any(|candidate| candidate == *mode))
+        .or_else(|| allowed().next())
+        .unwrap_or(EndScreen::Full)
+}
+
 fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::game::CREATE, {
         let ctx = ctx.clone();
@@ -100,30 +118,7 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                         ScoringMode::Speed
                     };
 
-                    // End-screen: validate against CSV allow-list with exact token matching.
-                    // Fall back to first allowed mode if requested is not in allow-list.
-                    let end_screen = if let Some(es) = req_end_screen {
-                        let allow_list_str = end_screen_modes.unwrap_or_else(|| "full,top3,private".to_string());
-                        let allowed_tokens: Vec<&str> = allow_list_str.split(',').map(|s| s.trim()).collect();
-                        let es_str = format!("{:?}", es).to_lowercase();
-
-                        if allowed_tokens.contains(&es_str.as_str()) {
-                            // Requested mode is in allow-list
-                            es
-                        } else if let Some(first_allowed) = allowed_tokens.first() {
-                            // Fall back to first allowed mode
-                            match *first_allowed {
-                                "top3" => EndScreen::Top3,
-                                "private" => EndScreen::Private,
-                                _ => EndScreen::Full,
-                            }
-                        } else {
-                            // Fallback to Full if allow-list is empty (should not happen)
-                            EndScreen::Full
-                        }
-                    } else {
-                        EndScreen::Full
-                    };
+                    let end_screen = resolve_end_screen(req_end_screen, end_screen_modes.as_deref());
 
                     // Experience mode: clamp not-enabled → None (no error). Empty CSV = none unlocked.
                     let allowed_modes_str =
@@ -291,13 +286,15 @@ fn register_disconnect(socket: &SocketRef, ctx: HandlerCtx) {
     let registry = ctx.registry.clone();
     let io_handle = ctx.io.clone();
     let socket_id = socket.id.to_string();
+    let ops = super::SocketOps::of(socket);
 
     socket.on_disconnect(move |_: SocketRef| {
         let registry = registry.clone();
         let io_handle = io_handle.clone();
         let socket_id = socket_id.clone();
 
-        tokio::spawn(async move {
+        ops.spawn(async move {
+            super::display::on_disconnect(&socket_id, &io_handle, &registry);
             socket_role::release(&socket_id);
             let removed_player = {
                 let mut registry = registry.write().await;
@@ -337,9 +334,81 @@ fn register_disconnect(socket: &SocketRef, ctx: HandlerCtx) {
             } else {
                 info!("Client disconnected: socketId={}", socket_id);
             }
-
-            // WP #877: Display-room cleanup würde hier gehören (display:<gameId>),
-            // aber ohne Game-ID-Mapping. Wird in Reconnect-WP (Folge-Ticket) ergänzt.
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::socket::lifecycle::finish_and_broadcast;
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use crate::state::Game;
+    use razzoozle_protocol::game::TeamAssignment;
+    use razzoozle_protocol::quizz::Quizz;
+    use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn omitted_end_screen_defaults_to_private_at_game_creation() {
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let game_id = "private-finale";
+        let mut game = Game::new(
+            game_id.into(),
+            "INV".into(),
+            sockets[0].id.to_string(),
+            "quiz".into(),
+            Quizz {
+                subject: "Wintertiere".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            },
+        );
+        game.selected_modes = experience::build_selected_modes_snapshot(
+            ScoringMode::Speed,
+            false,
+            false,
+            resolve_end_screen(None, Some("private")),
+            None,
+            None,
+            TeamAssignment::default(),
+        );
+        sockets[0].join(format!("display:{game_id}")).unwrap();
+        for (index, username) in ["Fuchs", "Igel", "Dachs", "Hase", "Eule", "Reh"]
+            .into_iter()
+            .enumerate()
+        {
+            let socket_id = if index == 1 {
+                sockets[1].id.to_string()
+            } else {
+                format!("socket-{index}")
+            };
+            game.add_player(socket_id, format!("client-{index}"), username.into(), None)
+                .unwrap();
+            game.engine.players.last_mut().unwrap().points = 600 - index as i32 * 100;
+        }
+        let game_ref = Arc::new(Mutex::new(game));
+        finish_and_broadcast(&io, &game_ref, game_id, None).await;
+
+        let events = clients[1].poll_events().await;
+        let status = &events
+            .iter()
+            .find(|(event, _)| event == constants::game::STATUS)
+            .expect("personalized FINISHED")
+            .1;
+        let transition = &events
+            .iter()
+            .find(|(event, _)| event == constants::experience::TRANSITION)
+            .expect("terminal player transition")
+            .1;
+        assert_eq!(status["data"]["endScreen"], "private");
+        assert_eq!(status["data"]["rank"], 2);
+        assert_eq!(status["data"]["top"].as_array().unwrap().len(), 1);
+        assert_eq!(status["data"]["top"][0]["username"], "Igel");
+        assert_eq!(
+            transition["resultsProjection"]["displayResults"],
+            serde_json::json!([{ "username": "Igel", "points": 500, "rank": 2 }])
+        );
+        server.abort();
+    }
 }
