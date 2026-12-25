@@ -12,9 +12,14 @@ import {
   useEvent,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import {
+  GAME_STATE_COMPONENTS_MANAGER,
+  isKeyOf,
+} from "@razzoozle/web/features/game/utils/constants"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, useSearch } from "@tanstack/react-router"
-import { type FormEvent, useEffect, useState } from "react"
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
 
@@ -40,10 +45,62 @@ const searchSchema = z.object({
 const PIN_LENGTH = 6
 const PIN_STORAGE_KEY = "display.pin"
 
+// A manager session, or a satellite handshake that still carries its token,
+// reconnects through manager:reconnect. A URL token is removed at startup, so
+// only a token that is still visible (or the kiosk env token) counts here.
+const hasDisplaySession = (sessionToken: string | null | undefined) => {
+  if (sessionToken) {
+    return true
+  }
+
+  if (typeof window === "undefined") {
+    return false
+  }
+
+  const params = new URLSearchParams(window.location.search)
+  const satellite =
+    params.get("satellite") === "true" ||
+    window.location.pathname.startsWith("/satellite/")
+
+  if (!satellite) {
+    return false
+  }
+
+  return Boolean(
+    params.get("token") || import.meta.env.VITE_SATELLITE_TOKEN,
+  )
+}
+
+// A finale status without `top` mounts Podium and throws. Keep the last status
+// that can render, so a reconnect that repeats the name without data does not
+// replace the snapshot the display already showed.
+type ShownStatus = { name: string; data: unknown }
+
+const isShownStatus = (
+  value: { name?: string; data?: unknown } | null | undefined,
+): value is ShownStatus => {
+  if (!value?.name || value.data === null || value.data === undefined) {
+    return false
+  }
+
+  return (
+    value.name !== "FINISHED" ||
+    Array.isArray((value.data as { top?: unknown }).top)
+  )
+}
+
+const hasResultRows = (transition: {
+  terminalView?: string | null
+  resultsProjection?: { displayResults?: unknown } | null
+} | null) =>
+  !transition?.terminalView ||
+  Array.isArray(transition.resultsProjection?.displayResults)
+
 const DisplayPlayPage = () => {
   const { gameId: gameIdParam } = useSearch({ from: "/display/play" })
   const { t } = useTranslation()
   const { socket, isConnected } = useSocket()
+  const sessionToken = useManagerStore((s) => s.token)
   const appTitle = useThemeStore((s) => s.theme.appTitle)
   const [gameId, setGameId] = useState<string | undefined>(gameIdParam)
   // The PIN being joined with; null asks the operator to enter one.
@@ -54,13 +111,38 @@ const DisplayPlayPage = () => {
   )
   const [pinDraft, setPinDraft] = useState("")
   const [pinError, setPinError] = useState<string | null>(null)
+  const [pairingLost, setPairingLost] = useState(false)
+  // One PIN join per connection. manager:unauthorized before PAIR_SUCCESS
+  // belongs to that attempt and is not a lost pairing.
+  const joinedThisConnection = useRef(false)
+  const awaitingPin = useRef(false)
+  const pinRejected = useRef(false)
+  const heldStatus = useRef<ShownStatus | null>(null)
 
-  // WP-6c: Handle PIN-based join (late-join path for E2E)
-  useEffect(() => {
-    if (!gameId && isConnected && pin) {
-      socket.emit(EVENTS.DISPLAY.PIN_JOIN, { pin })
+  const sendPinJoin = useCallback(() => {
+    if (!pin || joinedThisConnection.current) {
+      return
     }
-  }, [isConnected, gameId, pin, socket])
+
+    joinedThisConnection.current = true
+    awaitingPin.current = true
+    pinRejected.current = false
+    socket.emit(EVENTS.DISPLAY.PIN_JOIN, { pin })
+  }, [pin, socket])
+
+  // Each connect is a new socket, so the stored PIN is sent again. The typed
+  // event map has no "disconnect", so the guard resets here.
+  useEvent("connect", () => {
+    joinedThisConnection.current = false
+    sendPinJoin()
+  })
+
+  // Already connected when this page opens (navigation from /display).
+  useEffect(() => {
+    if (isConnected) {
+      sendPinJoin()
+    }
+  }, [isConnected, sendPinJoin])
 
   const handlePinSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -83,21 +165,53 @@ const DisplayPlayPage = () => {
 
   // WP-6c: Listen for PAIR_SUCCESS (both from PAIR and PIN_JOIN handlers)
   useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, ({ gameId: successGameId }) => {
+    awaitingPin.current = false
+    pinRejected.current = false
+    setPairingLost(false)
+
+    if (successGameId && successGameId !== gameId) {
+      heldStatus.current = null
+    }
+
     if (successGameId) {
       setGameId(successGameId)
     }
   })
 
-  // A rejected PIN is dropped so the operator can enter another one.
+  // A rejected repeat join (the game has ended) drops the stored game so the
+  // operator can enter another PIN. A stray error during a code-paired game
+  // is not that reply and leaves the running game alone.
   useEvent(EVENTS.DISPLAY.PAIR_ERROR, (message) => {
-    if (gameId) {
+    if (gameId && !awaitingPin.current) {
       return
     }
 
+    awaitingPin.current = false
+    joinedThisConnection.current = false
+    pinRejected.current = true
+    heldStatus.current = null
     window.sessionStorage.removeItem(PIN_STORAGE_KEY)
+    setPairingLost(false)
+    setGameId(undefined)
     setPin(null)
     setPinDraft("")
     setPinError(message)
+  })
+
+  // Code-paired displays have no PIN and no session. Unauthorized after a
+  // reconnect is the end of that pairing. A PIN rejoin may receive the same
+  // event before PAIR_SUCCESS; that one is the rejected manager:reconnect.
+  useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => {
+    if (
+      awaitingPin.current ||
+      pinRejected.current ||
+      pin ||
+      hasDisplaySession(sessionToken)
+    ) {
+      return
+    }
+
+    setPairingLost(true)
   })
 
   // WP-15 — once paired, the display heartbeats so the manager's live status
@@ -127,14 +241,44 @@ const DisplayPlayPage = () => {
   // socket was already authenticated during the display pairing handshake.
   // `reconnectIfConnected` also fires the reconnect immediately when we land
   // here already connected (in-app navigation from /display).
-  const { status, CurrentComponent, experienceTransition } =
-    useManagerGameSession(gameId, {
-      reconnectIfConnected: true,
-    })
+  const { status, experienceTransition } = useManagerGameSession(gameId, {
+    reconnectIfConnected: true,
+  })
 
-  const isExperienceImmersive = Boolean(
-    experienceTransition && experienceTransition.mode !== "classic",
+  if (isShownStatus(status)) {
+    heldStatus.current = status
+  }
+
+  const visibleStatus = isShownStatus(status) ? status : heldStatus.current
+  const showExperience = Boolean(
+    experienceTransition &&
+      hasResultRows(experienceTransition) &&
+      (experienceTransition.terminalView ||
+        experienceTransition.phase !== "game_complete"),
   )
+  const isExperienceImmersive = Boolean(
+    showExperience &&
+      experienceTransition &&
+      experienceTransition.mode !== "classic",
+  )
+  const VisibleState =
+    visibleStatus &&
+    isKeyOf(GAME_STATE_COMPONENTS_MANAGER, visibleStatus.name)
+      ? GAME_STATE_COMPONENTS_MANAGER[visibleStatus.name]
+      : null
+
+  if (pairingLost) {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] px-[5vw] text-center">
+        <a
+          href="/display"
+          className="focus-visible:outline-primary inline-flex min-h-11 max-w-3xl items-center justify-center rounded-lg px-4 text-center text-[3vh] font-bold text-state-wrong focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          {t("display:pairingLost")}
+        </a>
+      </div>
+    )
+  }
 
   if (!gameId && !pin) {
     return (
@@ -171,7 +315,7 @@ const DisplayPlayPage = () => {
   // on this idle screen forever for pyramid_climb / deep_sea_escape /
   // flower_battle (crit-1): the manager's own screen never showed the bug
   // because broadcast_status backfills it a raw STATUS directly.
-  if (!status && !experienceTransition) {
+  if (!visibleStatus && !showExperience) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] text-center">
         <Loader className="h-[12vh]" />
@@ -205,12 +349,11 @@ const DisplayPlayPage = () => {
         managerKioskFullBleed
         controls={false}
       >
-        {experienceTransition &&
-        (experienceTransition.terminalView ||
-          experienceTransition.phase !== "game_complete") ? (
+        {showExperience && experienceTransition ? (
           <ExperienceDisplay data={experienceTransition} />
         ) : (
-          status && CurrentComponent && <CurrentComponent data={status.data as never} />
+          visibleStatus &&
+          VisibleState && <VisibleState data={visibleStatus.data as never} />
         )}
       </GameWrapper>
     </div>

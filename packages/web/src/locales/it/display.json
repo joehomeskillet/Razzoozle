@@ -4,5 +4,6 @@
   "registering": "Preparazione dello schermo…",
   "waitingForManager": "In attesa dell'abbinamento dalla regia…",
   "waitingForGame": "In attesa dell'inizio del gioco…",
-  "defaultName": "Schermo"
+  "defaultName": "Schermo",
+  "pairingLost": "Il collegamento al gioco si è interrotto. Associa di nuovo lo schermo."
 }
