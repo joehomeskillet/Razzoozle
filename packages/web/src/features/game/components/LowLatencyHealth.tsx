@@ -125,7 +125,7 @@ const LowLatencyHealth = () => {
         onClick={() => setOpen((v) => !v)}
         title={t("manager:lowLatency.title")}
         aria-label={t("manager:lowLatency.title")}
-        className="flex items-center gap-1.5 rounded-md bg-white px-3 py-2 text-sm font-bold text-black hover:bg-gray-200"
+        className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md bg-white px-3 py-2 text-sm font-bold text-black hover:bg-gray-200"
       >
         <Activity className="size-4" />
         <span

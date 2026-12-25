@@ -62,7 +62,7 @@ type Props = PropsWithChildren & {
   hidePlayerTopbar?: boolean
   onNext?: () => void
   onBack?: () => void
-  /** Extra phase action, rendered next to the exit button in the flow toolbar. */
+  /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode
   manager?: boolean
   controls?: boolean
@@ -403,10 +403,15 @@ const GameWrapper = ({
                         />
                       </span>
                       <span className="hidden sm:inline">
-                        {t("game:controls.autoMode")}{" "}
-                        {autoOn
-                          ? t("game:controls.autoOn")
-                          : t("game:controls.autoOff")}
+                        {t("game:controls.autoMode")}
+                        {/* The switch and aria-pressed carry the state. The
+                            word only fits beside a paired display from 2xl. */}
+                        <span className="hidden 2xl:inline">
+                          {" "}
+                          {autoOn
+                            ? t("game:controls.autoOn")
+                            : t("game:controls.autoOff")}
+                        </span>
                       </span>
                     </Button>
                   </div>
@@ -609,10 +614,15 @@ const GameWrapper = ({
                         />
                       </span>
                       <span className="hidden sm:inline">
-                        {t("game:controls.autoMode")}{" "}
-                        {autoOn
-                          ? t("game:controls.autoOn")
-                          : t("game:controls.autoOff")}
+                        {t("game:controls.autoMode")}
+                        {/* The switch and aria-pressed carry the state. The
+                            word only fits beside a paired display from 2xl. */}
+                        <span className="hidden 2xl:inline">
+                          {" "}
+                          {autoOn
+                            ? t("game:controls.autoOn")
+                            : t("game:controls.autoOff")}
+                        </span>
                       </span>
                     </Button>
                   </div>
@@ -674,6 +684,7 @@ const GameWrapper = ({
                           {t(next)}
                         </Button>
                       )}
+                    {toolbarAction}
                     {onBack && (
                       <Button
                         variant="secondary"
