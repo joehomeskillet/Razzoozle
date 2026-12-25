@@ -162,7 +162,7 @@ const ConfigKlassen = () => {
     setIsCreateDialogOpen(false)
     if (!token) return
     let current = true
-    socket.emit(EVENTS.MANAGER.GET_CONFIG, (signedIn, userId?: string) => {
+    socket.emit(EVENTS.MANAGER.GET_CONFIG, (signedIn, userId) => {
       if (!current || !signedIn || !userId) return
       const key = `razzoozle_class_draft_id:${userId}`
       setDraftKey(key)

@@ -7,7 +7,7 @@ use crate::state::socket_role;
 use crate::state::{Game, GameRegistry};
 use razzoozle_protocol::constants;
 use serde_json::json;
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{AckSender, Data, SocketRef};
 use socketioxide::SocketIo;
 use tokio::sync::RwLock;
 use tracing::{info, warn};
@@ -130,13 +130,16 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::END_GAME, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
                 let game_id = match payload.get("gameId").and_then(|v| v.as_str()) {
                     Some(id) => id.to_string(),
-                    None => return,
+                    None => {
+                        ack.send(&false).ok();
+                        return;
+                    }
                 };
 
                 // Auth-gate
@@ -146,6 +149,7 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
+                        ack.send(&false).ok();
                         return;
                     }
                 };
@@ -157,7 +161,9 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
                         let game = game_ref.lock().unwrap();
                         is_game_host(&game, &payload, &ctx.client_id, Some(&user))
                     } else {
-                        false
+                        // Already ended, for example by an attempt whose answer was lost.
+                        ack.send(&true).ok();
+                        return;
                     }
                 };
 
@@ -167,10 +173,12 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
                         game_id,
                         crate::http::logs::log_device_ref(&ctx.client_id)
                     );
+                    ack.send(&false).ok();
                     return;
                 }
 
-                if registry.remove_game(&game_id) {
+                let removed = registry.remove_game(&game_id);
+                if removed {
                     // The requester may still be reconnecting. Notify it once
                     // even if it has not joined the room yet.
                     let reset = ("errors:game.managerDisconnected", &game_id);
@@ -180,6 +188,7 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
                         .emit(constants::game::RESET, &reset)
                         .ok();
                 }
+                ack.send(&removed).ok();
             });
         }
     });
@@ -188,14 +197,24 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
 fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::LEAVE, {
         let ctx = ctx.clone();
+        // A RECONNECT still checking the session must finish before detaching.
+        let ops = crate::socket::SocketOps::of(socket);
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        // Legacy leave acknowledges even a denied host. The console switch
+        // instead confirms that this socket released the controls.
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
-                let game_id = match payload.get("gameId").and_then(|v| v.as_str()) {
+            ops.spawn(async move {
+                // Keep the payloads disjoint: an older server must never interpret
+                // a console switch as a request to delete the lobby.
+                let detach = payload.get("detachGameId");
+                let game_id = match detach.or_else(|| payload.get("gameId")).and_then(|v| v.as_str()) {
                     Some(id) => id.to_string(),
-                    None => return,
+                    None => {
+                        ack.send(&false).ok();
+                        return;
+                    }
                 };
 
                 // Auth-gate: must be authenticated to leave a game
@@ -203,9 +222,27 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(user) => user,
                     None => {
                         warn!("LEAVE denied: not authenticated (game={})", game_id);
+                        if detach.is_some() {
+                            socket.emit(constants::manager::UNAUTHORIZED, &json!([])).ok();
+                        }
+                        ack.send(&detach.is_none()).ok();
                         return;
                     }
                 };
+
+                if detach.is_some() {
+                    let registry = ctx.registry.write().await;
+                    if let Some(game_ref) = registry.get_game_by_id(&game_id) {
+                        let mut game = game_ref.lock().unwrap();
+                        if !is_game_host(&game, &payload, &ctx.client_id, Some(&user)) {
+                            ack.send(&false).ok();
+                            return;
+                        }
+                        detach_host(&socket, &mut game);
+                    }
+                    ack.send(&true).ok();
+                    return;
+                }
 
                 // Ownership: require is_game_host check (W0-A3 with admin bypass + legacy fallback)
                 // Also determine leave action based on game phase
@@ -227,6 +264,7 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                         "LEAVE denied: not game host (game={}, client_id={})",
                         game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                     );
+                    ack.send(&true).ok();
                     return;
                 }
 
@@ -251,6 +289,7 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                         registry.mark_game_as_empty(game_id);
                     }
                 }
+                ack.send(&true).ok();
             });
         }
     });
@@ -325,6 +364,172 @@ mod tests {
         assert_eq!(leave_action(GamePhase::ShowRoundRecap), LeaveAction::Park);
         assert_eq!(leave_action(GamePhase::ShowLeaderboard), LeaveAction::Park);
         assert_eq!(leave_action(GamePhase::ShowStart), LeaveAction::Park);
+    }
+
+    /// The host only leaves the screen, or reads "ended", once this answer is there.
+    #[tokio::test]
+    async fn ending_and_leaving_a_game_is_confirmed_after_it_happened() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::state::{GameRegistry, QuizFixture};
+
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let _server = crate::socket::test_support::AbortOnDrop(server);
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("quiz".into(), quiz);
+        let mut create = |owner| {
+            registry
+                .create_game(
+                    format!("socket-{owner}"),
+                    Some("quiz".into()),
+                    format!("client-{owner}"),
+                    Some(owner),
+                    false,
+                    serde_json::json!({ "enabled": false }),
+                    None,
+                )
+                .unwrap()
+                .0
+        };
+        let (ended, left, foreign) = (create(7), create(7), create(9));
+        let registry = std::sync::Arc::new(RwLock::new(registry));
+        let ctx = HandlerCtx {
+            registry: registry.clone(),
+            io,
+            client_id: "host-client".into(),
+            db_pool: None,
+            session_token: Some(crate::socket::p1_test_session(7, "user")),
+            satellite_token: None,
+            user_cache: std::sync::Arc::new(RwLock::new(None)),
+        };
+        register(&sockets[0], ctx);
+        sockets[0].join(ended.clone()).unwrap();
+        sockets[1].join(ended.clone()).unwrap();
+
+        let reset = json!([
+            constants::game::RESET,
+            "errors:game.managerDisconnected",
+            ended
+        ]);
+        let confirmed = format!("42{reset}\u{1e}431[true]");
+        for (event, game_id, answer, still_there) in [
+            (
+                constants::manager::END_GAME,
+                &ended,
+                confirmed.as_str(),
+                false,
+            ),
+            // The answer to the first attempt was lost, the host tries again.
+            (constants::manager::END_GAME, &ended, "431[true]", false),
+            (constants::manager::END_GAME, &foreign, "431[false]", true),
+            (constants::manager::LEAVE, &left, "431[true]", false),
+        ] {
+            clients[0]
+                .emit_with_ack(event, Some(serde_json::json!({ "gameId": game_id })))
+                .await;
+            assert_eq!(through_ack(&clients[0]).await, answer, "{event}");
+            assert_eq!(
+                registry.read().await.get_game_by_id(game_id).is_some(),
+                still_there
+            );
+        }
+        assert_reset(&clients[1], "errors:game.managerDisconnected", &ended).await;
+    }
+
+    async fn through_ack(
+        client: &crate::socket::status_emit::tests::PollingSocketClient,
+    ) -> String {
+        let mut packets = client.poll_packets().await;
+        while !packets.contains("431[") {
+            packets.push('\u{1e}');
+            packets.push_str(&client.poll_packets().await);
+        }
+        packets
+    }
+
+    #[tokio::test]
+    async fn console_releases_control_without_removing_or_parking_the_game() {
+        use crate::socket::manager::auth;
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use constants::manager::{LEAVE, RECONNECT, SUCCESS_RECONNECT};
+
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let _server = AbortOnDrop(server);
+        let registry = empty_registry().await;
+        let quiz = crate::state::QuizFixture::load().unwrap();
+        let ctx = HandlerCtx {
+            registry: registry.clone(),
+            io,
+            client_id: "console".into(),
+            db_pool: None,
+            session_token: Some(crate::socket::p1_test_session(7, "user")),
+            satellite_token: None,
+            user_cache: std::sync::Arc::new(RwLock::new(None)),
+        };
+        let phone = HandlerCtx {
+            client_id: "phone".into(),
+            ..ctx.clone()
+        };
+        auth::register(&sockets[0], ctx.clone());
+        auth::register(&sockets[1], phone);
+        register(&sockets[0], ctx.clone());
+        for phase in [GamePhase::ShowRoom, GamePhase::SelectAnswer] {
+            let id = {
+                let mut reg = registry.write().await;
+                reg.quizzes.insert("q".into(), quiz.clone());
+                let (id, _, _) = reg
+                    .create_game(
+                        sockets[0].id.to_string(),
+                        Some("q".into()),
+                        ctx.client_id.clone(),
+                        Some(7),
+                        false,
+                        json!({ "enabled": false }),
+                        None,
+                    )
+                    .unwrap();
+                let game = reg.get_game_by_id(&id).unwrap();
+                game.lock().unwrap().engine.phase = phase;
+                id
+            };
+            // A slow session lookup must not reclaim the controls after the switch.
+            let cap = crate::db::users::SESSION_CAP.write().await;
+            clients[0].emit(RECONNECT, json!({ "gameId": id })).await;
+            clients[0]
+                .emit_with_ack(LEAVE, Some(json!({ "detachGameId": id })))
+                .await;
+            drop(cap);
+            let packets = through_ack(&clients[0]).await;
+            assert!(packets.contains(SUCCESS_RECONNECT), "{packets}");
+            assert!(packets.ends_with("431[true]"), "{packets}");
+            assert!(!packets.contains(constants::game::RESET));
+            {
+                let reg = registry.read().await;
+                assert!(!reg.empty_games_contains(&id));
+                assert_eq!(reg.hosting_sessions(&ctx.io), (vec![], vec![]));
+                let game = reg
+                    .get_game_by_id(&id)
+                    .expect("game must survive the console switch");
+                let game = game.lock().unwrap();
+                assert_eq!(game.engine.phase, phase);
+                assert!(game.manager_socket_id.is_empty());
+                assert!(game.manager_session.is_none());
+            }
+            assert!(sockets[0].connected());
+            let display = format!("display:{id}");
+            assert!(sockets[0]
+                .rooms()
+                .unwrap()
+                .iter()
+                .all(|r| r.as_ref() != id && r.as_ref() != display));
+            clients[1].emit(RECONNECT, json!({ "gameId": id })).await;
+            assert_eq!(
+                wait_for(&clients[1], SUCCESS_RECONNECT).await["hasControl"],
+                true
+            );
+            registry.write().await.remove_game(&id);
+        }
     }
 
     #[tokio::test]
@@ -462,8 +667,8 @@ mod tests {
         );
     }
 
-    /// «To the console, the game goes on» sends nothing. The next game this socket
-    /// opens must end its tie to the previous one, whichever way it is opened.
+    /// Even without a console switch, opening another game must end this
+    /// socket's tie to the previous one, whichever way it is opened.
     #[tokio::test]
     async fn opening_another_game_detaches_the_host_from_the_previous_one() {
         use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};

@@ -86,11 +86,11 @@ const ManagerPassword = ({ onSubmit, signedOut = false }: Props) => {
     <div className="z-10 w-full max-w-80 animate-console-enter">
       <Card>
         <div className="flex items-center gap-3">
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-theme)] bg-accent-tint text-[var(--color-primary)]">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-theme bg-accent-tint text-brand-primary">
             <Lock className="size-5" aria-hidden />
           </div>
           <div className="min-w-0">
-            <h1 className="text-lg font-bold text-[color:var(--color-field-ink)]">
+            <h1 className="text-lg font-bold text-field-ink">
               {t("manager:auth.title")}
             </h1>
             {signedOut ? (
@@ -98,7 +98,7 @@ const ManagerPassword = ({ onSubmit, signedOut = false }: Props) => {
                 {t("manager:auth.signedOut")}
               </p>
             ) : (
-              <p className="text-sm text-[color:var(--color-field-ink)]/60">
+              <p className="text-sm text-field-ink/60">
                 {t("manager:auth.subtitle")}
               </p>
             )}

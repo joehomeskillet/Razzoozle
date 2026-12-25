@@ -4,4 +4,4 @@
  * WP-H gap 1: one player's own end-of-game recap card. Node parity:
  * game-recap.ts's `PlayerRecap["myRecap"]`.
  */
-export type MyRecap = { rank: number, accuracyPct: number, correct: number, wrong: number, fastestMs: number | null, peakStreak: number, achievements: Array<string>, };
+export type MyRecap = { rank: number, accuracyPct: number, correct: number, wrong: number, missed: number, fastestMs: number | null, peakStreak: number, achievements: Array<string>, };

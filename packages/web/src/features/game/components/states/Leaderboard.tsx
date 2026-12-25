@@ -13,6 +13,7 @@ import {
   loadAchievementMeta,
 } from "@razzoozle/web/features/game/utils/achievements"
 import type { AchievementTier } from "@razzoozle/web/features/game/utils/achievements"
+import { competitionRanks } from "@razzoozle/web/features/game/utils/rank"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { type CSSProperties, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -43,9 +44,9 @@ const StreakBadge = ({ streak }: { streak: number }) => {
           animate={{ opacity: 1, scale: 1, x: 0 }}
           exit={{ opacity: 0, scale: reveal.reduced ? 1 : 0.5, x: reveal.reduced ? 0 : -10 }}
           transition={reveal.spring}
-          className="ml-2 flex items-center gap-1 rounded-full bg-[var(--streak-color)] p-1"
+          className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--streak-color)] p-1 sm:ml-2"
         >
-          <Fire className="size-7" />
+          <Fire className="size-5 sm:size-7" />
         </motion.div>
       )}
     </AnimatePresence>
@@ -70,7 +71,7 @@ const RankDeltaChip = ({ move, delta }: { move: RankMove; delta: number }) => {
     <span
       role="status"
       aria-label={label}
-      className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-xl font-bold leading-none tabular-nums lg:text-2xl xl:text-3xl ${up ? "bg-rank-up/25" : "bg-rank-down/25"}`}
+      className={`flex shrink-0 items-center gap-1 rounded-full px-1 py-1 text-sm font-bold leading-none tabular-nums sm:px-2 sm:text-xl lg:text-2xl xl:text-3xl ${up ? "bg-rank-up/25" : "bg-rank-down/25"}`}
     >
       <span aria-hidden="true">{up ? "▲" : "▼"}</span>
       {delta}
@@ -260,12 +261,15 @@ const Leaderboard = ({
     }
   }, [oldLeaderboard, leaderboard])
 
-  // Climber / faller emphasis — rank delta (old index → new index) per player.
+  const displayedRanks = useMemo(() => competitionRanks(displayedLeaderboard), [displayedLeaderboard])
+
+  // Climber / faller emphasis — change in shared place per player.
   // Cheap O(n) map built once per leaderboard change; consulted with a Map lookup
-  // in render so a top-5 (server-sliced) list stays light (no per-row .findIndex scans).
+  // in render so a full class stays light (no per-row .findIndex scans).
   const rankMoves = useMemo(() => {
     const oldRank = new Map<string, number>()
-    oldLeaderboard.forEach((p, i) => oldRank.set(p.id, i))
+    competitionRanks(oldLeaderboard).forEach((rank, index) => oldRank.set(oldLeaderboard[index].id, rank))
+    const newRanks = competitionRanks(leaderboard)
 
     const moves = new Map<string, { move: RankMove; delta: number }>()
     leaderboard.forEach((p, newIndex) => {
@@ -274,7 +278,7 @@ const Leaderboard = ({
         moves.set(p.id, { move: "same", delta: 0 })
         return
       }
-      const diff = prev - newIndex
+      const diff = prev - newRanks[newIndex]
       moves.set(p.id, {
         move: diff > 0 ? "up" : diff < 0 ? "down" : "same",
         delta: Math.abs(diff),
@@ -285,7 +289,7 @@ const Leaderboard = ({
 
   // Old/new point maps — built once per leaderboard change so the per-row
   // AnimatedPoints from/to lookups are O(1) Map gets instead of O(n) .find()
-  // scans over both arrays on every row of a top-5 (server-sliced) list.
+  // scans over both arrays on every row of the full leaderboard.
   const oldPoints = useMemo(() => {
     const m = new Map<string, number>()
     oldLeaderboard.forEach((p) => m.set(p.id, p.points))
@@ -360,8 +364,8 @@ const Leaderboard = ({
   }, [leaderboard, mergedList, t])
 
   return (
-    <section className="relative mx-auto flex w-full max-w-7xl lg:max-w-[85vw] flex-1 flex-col items-center justify-start px-2">
-      <h2 className="mb-6 text-3xl md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)] font-bold text-[color:var(--game-fg)] drop-shadow-md">
+    <section className="relative mx-auto flex min-h-0 w-full max-w-7xl lg:max-w-[85vw] flex-1 flex-col items-center justify-start px-2">
+      <h2 className="mb-6 shrink-0 text-3xl md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)] font-bold text-[color:var(--game-fg)] drop-shadow-md">
         {t("game:leaderboard.title")}
       </h2>
 
@@ -382,12 +386,12 @@ const Leaderboard = ({
         </div>
       )}
 
-      {/* Team standings — rendered above the per-player list when present. */}
-      {teamStandings && teamStandings.length > 0 && (
-        <TeamLeaderboard standings={teamStandings} />
-      )}
+      <div data-testid="leaderboard-table" className="flex w-full flex-col items-center gap-2 overflow-x-hidden overflow-y-auto min-h-0 touch-pan-y overscroll-contain [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        {/* Team standings scroll with the players so four teams cannot crowd out the list. */}
+        {teamStandings && teamStandings.length > 0 && (
+          <TeamLeaderboard standings={teamStandings} />
+        )}
 
-      <div data-testid="leaderboard-table" className="flex w-full flex-col gap-2 overflow-x-hidden overflow-y-auto min-h-0 touch-pan-y overscroll-contain [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         <AnimatePresence mode="popLayout">
           {displayedLeaderboard.map(
             ({ id, username, points, streak, avatar }, index) => {
@@ -417,19 +421,19 @@ const Leaderboard = ({
                       ? reveal.spring
                       : { ...reveal.spring, delay: index * 0.04 },
                   }}
-                  className="relative flex w-full flex-col gap-1 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-3xl font-bold text-[color:var(--game-fg)] lg:text-[clamp(1.5rem,4vh,4rem)]"
+                  className="relative flex w-full flex-col gap-1 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2 text-base font-bold text-[color:var(--game-fg)] sm:px-4 sm:text-3xl lg:text-[clamp(1.5rem,4vh,4rem)]"
                 >
                   {/* Main row: rank + avatar + name + streak + points */}
-                  <div className="flex w-full items-center justify-between gap-3">
-                    <span className="flex min-w-0 items-center gap-2">
+                  <div className="flex w-full items-center justify-between gap-2 sm:gap-3">
+                    <span className="flex min-w-0 items-center gap-1 sm:gap-2">
                       <span className="shrink-0 tabular-nums">
                         <span className="sr-only">
-                          {t("game:leaderboard.place", { rank: index + 1 })}
+                          {t("game:leaderboard.place", { rank: displayedRanks[index] })}
                         </span>
-                        <span aria-hidden="true">{index + 1}</span>
+                        <span aria-hidden="true">{displayedRanks[index]}</span>
                       </span>
                       <Avatar src={avatar} name={username} size={36} />
-                      <span className="truncate" title={username}>{username}</span>
+                      <span className="line-clamp-2 min-w-0 wrap-anywhere sm:line-clamp-1" title={username}>{username}</span>
                       <StreakBadge streak={streak} />
                       {emphasize && (
                         <RankDeltaChip move={rank.move} delta={rank.delta} />

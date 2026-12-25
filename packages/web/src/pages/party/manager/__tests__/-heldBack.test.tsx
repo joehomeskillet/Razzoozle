@@ -4,7 +4,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import {
-  button, cleanup, click, emitted, fire, render, setupDom,
+  button, cleanup, click, emit, emitted, fire, render, setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { Route as HostRoute } from "@razzoozle/web/pages/party/manager/$gameId"
 import {
@@ -48,6 +48,8 @@ vi.mock("@radix-ui/react-alert-dialog", () => {
 })
 
 const settle = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 10) }) })
+const confirm = (event: string) =>
+  act(async () => emit.mock.calls.find(([name]) => name === event)?.[2](null, true))
 
 /** A session history that, as in browsers, moves later and then reports it. */
 const installBrowserHistory = () => {
@@ -134,6 +136,10 @@ it("goes to the console, not to the page before the game", async () => {
   click(button("manager:exit.keepRunning"))
   await settle()
 
+  expect(emitted(EVENTS.MANAGER.LEAVE)).toEqual([{ detachGameId: "game-a" }])
+  expect(path()).toBe("/party/manager/game-a")
+  await confirm(EVENTS.MANAGER.LEAVE)
+  await settle()
   expect(path()).toBe("/manager/config")
   expect(pages()).toEqual(["/start", "/party/manager/game-a", "[/manager/config]"])
   expect(emitted(EVENTS.MANAGER.END_GAME)).toEqual([])
@@ -150,7 +156,9 @@ it("stays in the game until the server has ended it, then goes to the console", 
   expect(path()).toBe("/party/manager/game-a")
   expect(pages()).toEqual(["/start", "[/party/manager/game-a]"])
 
-  fire(EVENTS.GAME.RESET, "errors:game.managerDisconnected")
+  fire(EVENTS.GAME.RESET, "errors:game.managerDisconnected", "game-a")
+  expect(path()).toBe("/party/manager/game-a")
+  await confirm(EVENTS.MANAGER.END_GAME)
   await settle()
   expect(path()).toBe("/manager/config")
   expect(pages()).toEqual(["/start", "/party/manager/game-a", "[/manager/config]"])

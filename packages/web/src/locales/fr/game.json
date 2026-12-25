@@ -46,7 +46,7 @@
     "streakValue": "+{{percent}}%"
   },
   "usernameLabel": "Pseudo",
-  "usernameRequired": "Saisis un pseudo",
+  "usernameRequired": "Saisis un nom",
   "pollThanks": "Merci pour ton vote",
   "pollNoVote": "Aucun vote envoyé",
   "submittedBy": "proposée par {{name}}",
@@ -199,7 +199,7 @@
     "rank": "Place {{rank}}",
     "replay": "Rejouer",
     "trophies": "Mes trophées",
-    "noScores": "—"
+    "noScores": "Aucun résultat pour le moment"
   },
   "reward": {
     "bonusPoints": "Bonus",
@@ -217,6 +217,7 @@
       "accuracy": "Précision",
       "correct": "Bonnes",
       "wrong": "Mauvaises",
+      "missed": "Sans réponse",
       "fastest": "Réponse la plus rapide",
       "peakStreak": "Meilleure série",
       "noFastest": "—",
@@ -792,7 +793,7 @@
     "slotWrong": "Faux",
     "correctAnswer": "Bonne réponse : {{option}}",
     "selectOption": "Choisir une option",
-    "fillAllSlots": "Remplis tous les trous",
+    "fillAllSlots": "Associe chaque élément à une option",
     "correctMatches": "Correspondances correctes"
   },
   "dropPin": {
@@ -811,7 +812,8 @@
     "reveal": "Zone correcte",
     "correct": "Touché !",
     "incorrect": "Raté",
-    "correctLocation": "Bonne position"
+    "correctLocation": "Bonne position",
+    "markedOnScreen": "Les cibles sont aussi indiquées sur le grand écran."
   },
   "study": {
     "badge": "Étude",
@@ -1024,6 +1026,7 @@
         "label": "Faire descendre",
         "description": "Fais descendre une autre équipe d'une marche."
       },
+      "collected": "Objet récupéré : {{item}} ({{amount}})",
       "denied": "{{item}} : ça n'a pas marché.",
       "applied": "{{item}} : utilisé !"
     },

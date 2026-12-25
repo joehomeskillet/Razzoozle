@@ -225,6 +225,7 @@ export interface PlayerRecap {
     accuracyPct: number
     correct: number
     wrong: number
+    missed?: number
     fastestMs: number | null
     peakStreak: number
     achievements: string[]

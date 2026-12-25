@@ -27,6 +27,8 @@ export const emit = vi.fn()
 export const connection = { isConnected: true }
 const socket = {
   emit,
+  sendBuffer: [],
+  timeout: () => ({ emit }),
   get connected() { return connection.isConnected },
   on: (event: string, handler: Handler) => {
     handlers.set(event, (handlers.get(event) ?? new Set()).add(handler))

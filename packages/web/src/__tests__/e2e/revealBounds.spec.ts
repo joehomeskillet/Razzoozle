@@ -1,0 +1,241 @@
+// Browser checks without a server. Set STAGE_SHOTS_DIR to keep the CSS-pixel screenshots.
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { expect, test, type Page } from "@playwright/test"
+import tailwindcss from "@tailwindcss/vite"
+import { build } from "vite"
+import de from "../../locales/de/game.json" with { type: "json" }
+
+const src = fileURLToPath(new URL("../../", import.meta.url))
+const entry = "reveal-fixture"
+const socket = "reveal-socket"
+const fixture = { js: "", css: "" }
+
+test.use({ contextOptions: { reducedMotion: "reduce" } })
+
+test.beforeAll(async () => {
+  test.setTimeout(180_000)
+  const bundle = await build({
+    root: join(src, ".."),
+    configFile: false,
+    envDir: false,
+    logLevel: "error",
+    resolve: {
+      alias: {
+        "@razzoozle/web/features/game/contexts/socket-context": socket,
+        "@razzoozle/web": src.replace(/\/$/, ""),
+        "@razzoozle/common": join(src, "../../common/src"),
+      },
+    },
+    plugins: [
+      tailwindcss(),
+      {
+        name: entry,
+        enforce: "pre",
+        resolveId(id) {
+          if (id === entry || id === socket) return `\0${id}`
+        },
+        load(id) {
+          if (id === `\0${socket}`) return `
+            export const useEvent = () => {}
+            export const useClockSync = useEvent
+            export const socketClient = { connected: true, on: useEvent, off: useEvent, emit: useEvent }
+            export const getClientId = () => "player"
+            export const useSocket = () => ({ socket: socketClient, isConnected: true, clientId: "player" })
+          `
+          if (id !== `\0${entry}`) return
+          return `
+            import "@fontsource-variable/rubik/wght.css"
+            import "@razzoozle/web/index.css"
+            import { createElement as h } from "react"
+            import { createRoot } from "react-dom/client"
+            import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
+            import Result from "@razzoozle/web/features/game/components/states/Result"
+            import Responses from "@razzoozle/web/features/game/components/states/Responses"
+            import Answers from "@razzoozle/web/features/game/components/states/Answers"
+            import SoloFinishedScreen from "@razzoozle/web/features/game/components/solo/SoloFinishedScreen"
+            import SubmitPage from "@razzoozle/web/features/submission/SubmitPage/SubmitPage"
+            import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+            import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+            import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
+            import i18n from "@razzoozle/web/i18n"
+
+            const root = createRoot(document.getElementById("root"))
+            useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players: [] })
+            usePlayerStore.setState({ gameId: "game-1", player: { username: "Lena", points: 0 } })
+            useQuestionStore.setState({ questionStates: { current: 1, total: 6 } })
+            window.showReveal = async ({ status, data, beamer, lang }) => {
+              await i18n.changeLanguage(lang)
+              await i18n.loadNamespaces(["quizz", "manager", "display"])
+              if (status === "submit") return root.render(h(SubmitPage))
+              if (status === "solo") return root.render(h(SoloFinishedScreen, {
+                subject: "Hauptstädte", leaderboard: [], playerName: "Lena", totalPoints: 100, onReplay: () => {},
+              }))
+              const manager = status === "SHOW_RESPONSES"
+              const content = h(manager ? Responses : status === "SELECT_ANSWER" ? Answers : Result, { data, audience: "player" })
+              const stage = h(GameWrapper, {
+                key: status + data.type, statusName: status,
+                manager, controls: !beamer, managerKioskFullBleed: beamer, onNext: () => {},
+              }, content)
+              root.render(beamer
+                ? h("div", { className: "display-kiosk cream-field relative h-dvh w-dvw overflow-hidden" },
+                    h("div", { className: "display-stage h-full w-full" }, stage))
+                : stage)
+            }
+          `
+        },
+      },
+    ],
+    build: {
+      write: false, assetsInlineLimit: Infinity, target: ["chrome100", "ios16.0"],
+      rolldownOptions: { input: entry, output: { codeSplitting: false } },
+    },
+  })
+  if (!("output" in bundle)) throw new Error("Expected a single bundle")
+  for (const file of bundle.output) {
+    if (file.type === "chunk") fixture.js += file.code
+    else if (file.fileName.endsWith(".css")) fixture.css += String(file.source)
+  }
+})
+
+test.beforeEach(async ({ page }) => {
+  const url = "https://reveal.invalid/"
+  await page.route("**/*", (route) => route.request().url() === url
+    ? route.fulfill({ contentType: "text/html", body: '<!doctype html><html lang="de"><meta name="viewport" content="width=device-width"><body><div id="root"></div></body></html>' })
+    : route.abort())
+  await page.goto(url)
+  await page.addStyleTag({ content: fixture.css })
+  await page.addScriptTag({ type: "module", content: fixture.js })
+  await page.waitForFunction(() => "showReveal" in window)
+})
+
+async function show(page: Page, status: string, data: object, beamer = false, lang = "de") {
+  await page.evaluate((options) =>
+    (window as unknown as { showReveal: (_: unknown) => Promise<void> }).showReveal(options),
+  { status, data, beamer, lang })
+}
+
+async function shot(page: Page, name: string) {
+  await page.evaluate(() => document.fonts.ready)
+  const dir = process.env.STAGE_SHOTS_DIR
+  if (dir) await page.screenshot({ path: join(dir, `${name}-${page.viewportSize()!.width}.png`), scale: "css" })
+}
+
+const responses = { answers: [], solutions: [], responses: {} }
+const result = { correct: true, message: "game:correct", points: 100, myPoints: 100, rank: 2, aheadOfMe: "Anna", playerCount: 3 }
+const dropPin = {
+  imageUrl: "data:image/svg+xml," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="400"><rect width="200" height="400" opacity=".05"/><text x="32" y="122" font-size="40">A</text><text x="133" y="313" font-size="36">B</text></svg>',
+  ),
+  hotspotSpace: "image",
+  hotspots: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.4 }, { x: 0.65, y: 0.7, w: 0.2, h: 0.1 }],
+}
+
+async function checkMap(page: Page, player: boolean) {
+  const map = page.getByTestId("drop-pin-reveal")
+  const first = page.getByTestId("drop-pin-reveal-zone-0")
+  await expect(page.getByTestId("drop-pin-reveal-zone-1")).toBeInViewport()
+  const image = await map.locator("img").boundingBox()
+  const zone = await first.boundingBox()
+  if (!zone || !image) throw new Error("Missing target or image")
+  // The 1:2 portrait fills the height of the 16:9 frame.
+  const width = image.height / 2
+  const left = image.x + (image.width - width) / 2
+  expect(Math.abs(zone.x - left - width * 0.1)).toBeLessThanOrEqual(2)
+  expect(Math.abs(zone.y - image.y - image.height * 0.2)).toBeLessThanOrEqual(2)
+  expect(Math.abs(zone.width - width * 0.3)).toBeLessThanOrEqual(2)
+  expect(Math.abs(zone.height - image.height * 0.4)).toBeLessThanOrEqual(2)
+  const pin = page.getByTestId("drop-pin-reveal-pin")
+  if (player) {
+    const point = await pin.boundingBox()
+    if (!point) throw new Error("Missing player pin")
+    expect(Math.abs(point.x + point.width / 2 - left - width * 0.25)).toBeLessThanOrEqual(2)
+    expect(Math.abs(point.y + point.height / 2 - image.y - image.height * 0.45)).toBeLessThanOrEqual(2)
+  } else await expect(pin).toHaveCount(0)
+  await expect(page.locator("body")).not.toContainText("zone(s)")
+  expect.soft(await map.textContent()).toContain("2 Zonen")
+}
+
+const phones = [[375, 667, 2], [390, 844, 3], [440, 956, 3]]
+for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [1920, 1080, 1]]) {
+  test.describe(`${width}x${height}`, () => {
+    test.use({ viewport: { width, height }, deviceScaleFactor: dpr })
+
+    test("presenter reveals zones, word pairs and confidence", async ({ page }) => {
+      const beamer = width >= 1366 || width === 375
+      await show(page, "SHOW_RESPONSES", { ...responses, question: "Wo ist A oder B?", type: "drop-pin", dropPin }, beamer)
+      await checkMap(page, false)
+      await shot(page, "zones")
+
+      await show(page, "SHOW_RESPONSES", {
+        ...responses, question: "Welche Wortarten sind das?", type: "wortarten",
+        correctAnswer: "Artikel, Nomen, Verb, Adverb",
+        correctTokenPos: [
+          { token: "Der", pos: "Artikel" }, { token: "Hund", pos: "Nomen" },
+          { token: "bellt", pos: "Verb" }, { token: "heute", pos: "Adverb" },
+        ],
+      }, beamer)
+      const word = page.getByText("Hund", { exact: true })
+      await expect(word).toBeInViewport()
+      const pos = word.locator("..").getByText("Nomen")
+      await expect(pos).toBeInViewport()
+      if (width >= 1366) {
+        for (const item of [word, pos]) {
+          expect(await item.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(28)
+        }
+      }
+      await shot(page, "words")
+
+      await show(page, "SHOW_RESPONSES", { ...responses, type: "confidence", question: de.confidence.prompt, responses: { 0: 3, 1: 1 } }, beamer)
+      await expect(page.getByText(de.confidence.low, { exact: true })).toBeInViewport()
+      await expect(page.getByTestId("responses-view").getByText("0", { exact: true })).toHaveCSS("opacity", "1")
+      await shot(page, "confidence")
+    })
+
+    if (width > 820) return
+
+    test("player sees the pin and centered solution chips", async ({ page }) => {
+      await show(page, "SHOW_RESULT", { ...result, type: "drop-pin", dropPin: { ...dropPin, playerPin: { x: 0.25, y: 0.45 } } })
+      await checkMap(page, true)
+      await expect(page.getByText("Du bist auf dem 2. Platz, hinter Anna")).toBeInViewport({ ratio: 1 })
+      await shot(page, "pin")
+      await show(page, "SHOW_RESULT", { ...result, type: "sentence-builder", correctChunks: ["Der", "Hund", "bellt."] })
+      const chip = page.getByText("Hund", { exact: true })
+      await expect(chip).toBeInViewport()
+      await shot(page, "chips")
+      const { offset, fill, expected } = await chip.evaluate(el => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const text = range.getBoundingClientRect()
+        const box = el.getBoundingClientRect()
+        const probe = document.createElement("div")
+        probe.style.backgroundColor = "var(--state-correct-soft)"
+        el.append(probe)
+        const expected = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        return { offset: (text.top + text.bottom - box.top - box.bottom) / 2, fill: getComputedStyle(el).backgroundColor, expected }
+      })
+      expect.soft(Math.abs(offset)).toBeLessThanOrEqual(2)
+      expect(fill).toBe(expected)
+    })
+
+    test("matching, empty leaderboard and missing name", async ({ page }) => {
+      await show(page, "SELECT_ANSWER", {
+        question: "Ordne die Hauptstädte zu.", type: "matching", time: 30, cooldown: 30,
+        matchItems: ["Schweiz", "Frankreich"].map(label => ({ label, options: ["Bern", "Paris"] })),
+      })
+      await expect(page.getByText(de.matching.fillAllSlots)).toBeInViewport()
+      await shot(page, "matching")
+      await show(page, "solo", {})
+      await expect(page.getByText(de.solo.noScores, { exact: true })).toBeInViewport()
+      await expect(page.getByTestId("solo-finished-score")).toContainText("100")
+      await expect(page.getByTestId("solo-finished-score").locator("..")).toHaveCSS("opacity", "1")
+      await shot(page, "empty")
+      const lang = width === 390 ? "fr" : "de"
+      await show(page, "submit", {}, false, lang)
+      await page.getByRole("button", { name: lang === "fr" ? "Envoyer la question" : "Frage einreichen" }).click()
+      await expect(page.getByRole("alert")).toBeInViewport()
+      await shot(page, "name")
+    })
+  })
+}

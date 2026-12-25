@@ -3,6 +3,7 @@ import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { ReactNode } from "react"
 import type { QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import { calculatePercentages } from "@razzoozle/web/features/game/utils/score"
 import { motion } from "motion/react"
 import { AnswerDistributionDisplay } from "./AnswerDistributionDisplay"
@@ -130,7 +131,11 @@ export const QUESTION_TYPE_DISPLAYS: Partial<
     />
   ),
   mathematik: mathematikWortarten,
-  wortarten: mathematikWortarten,
+  wortarten: (props) => props.correctTokenPos?.length ? (
+    <ResultShell>
+      <AnswerRevealPanel variant="tokenPos" tokenPos={props.correctTokenPos} />
+    </ResultShell>
+  ) : mathematikWortarten(props),
   "fill-blank": (props) => (
     <ResultShell>
       <FillBlankDisplay correctOptions={props.correctOptions} />
@@ -167,6 +172,7 @@ export const QUESTION_TYPE_DISPLAYS: Partial<
   choice: answerDistribution,
   boolean: answerDistribution,
   poll: answerDistribution,
+  confidence: answerDistribution,
   "multiple-select": answerDistribution,
 }
 
