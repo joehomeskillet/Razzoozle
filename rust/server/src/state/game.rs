@@ -535,7 +535,12 @@ impl Game {
             .as_ref()
             .filter(|(status, _)| *status != Status::Finished || !self.finale_pending())
         {
-            return (Self::status_wire_name(status), data.clone());
+            // Older snapshots stored this payload before the projector filter
+            // existed. A display that joins after restart must not receive it raw.
+            return (
+                Self::status_wire_name(status),
+                Self::sanitize_projector_replay(data),
+            );
         }
         if self.engine.phase == GamePhase::ShowRoom {
             return self.manager_reconnect_status();
@@ -563,6 +568,58 @@ impl Game {
             Some(avatar.to_string())
         } else {
             None
+        }
+    }
+
+    /// Same DiceBear rule as a live projection, applied when a stored display
+    /// status is replayed. Leaderboard rows and round-recap awards are the
+    /// fields the beamer already draws.
+    fn sanitize_projector_replay(data: &serde_json::Value) -> serde_json::Value {
+        let mut data = data.clone();
+        let Some(obj) = data.as_object_mut() else {
+            return data;
+        };
+        for key in ["oldLeaderboard", "leaderboard"] {
+            if let Some(rows) = obj.get_mut(key).and_then(|value| value.as_array_mut()) {
+                for row in rows {
+                    // Live rows serialize a dropped avatar as JSON null.
+                    Self::sanitize_avatar_field(row, "avatar", false);
+                }
+            }
+        }
+        if let Some(awards) = obj
+            .get_mut("roundRecap")
+            .and_then(|value| value.as_array_mut())
+        {
+            for award in awards {
+                // RoundRecapAward skips a missing winner avatar on the wire.
+                Self::sanitize_avatar_field(award, "winnerAvatar", true);
+            }
+        }
+        data
+    }
+
+    fn sanitize_avatar_field(value: &mut serde_json::Value, key: &str, omit: bool) {
+        let Some(obj) = value.as_object_mut() else {
+            return;
+        };
+        if !obj.contains_key(key) {
+            return;
+        }
+        match obj
+            .get(key)
+            .and_then(|avatar| avatar.as_str())
+            .and_then(|avatar| Self::projector_avatar(Some(avatar)))
+        {
+            Some(avatar) => {
+                obj.insert(key.to_string(), serde_json::Value::String(avatar));
+            }
+            None if omit => {
+                obj.remove(key);
+            }
+            None => {
+                obj.insert(key.to_string(), serde_json::Value::Null);
+            }
         }
     }
 
@@ -1210,5 +1267,84 @@ mod tests {
             assert!(!wire.contains(&format!("student-{username}")), "{wire}");
         }
         assert!(data.get("recap").is_none());
+    }
+
+    /// A snapshot saved before the projector filter still holds photos. Replay
+    /// after restore must drop them and keep a short DiceBear id.
+    #[test]
+    fn restored_display_replay_keeps_dicebear_and_drops_photos() {
+        use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
+
+        let game = Game::new(
+            "replay-old".into(),
+            "OLD01".into(),
+            "mgr".into(),
+            "quiz".into(),
+            empty_quiz("Replay"),
+        );
+        let kept = "dicebear:people:ada-seed";
+        let at_limit = format!("dicebear:bottts:{}", "s".repeat(240));
+        let over_limit = format!("dicebear:bottts:{}", "s".repeat(241));
+        let data_url = "data:image/png;base64,AAAA";
+        let photo = "https://cdn.example/photo.png";
+        let mut snap = game_to_snapshot(&game);
+        snap["lastDisplayStatus"] = serde_json::json!({
+            "name": "SHOW_LEADERBOARD",
+            "data": {
+                "oldLeaderboard": [
+                    {"id": "0", "username": "Ada", "points": 40, "streak": 1, "avatar": kept},
+                    {"id": "1", "username": "Bea", "points": 90, "streak": 0, "avatar": data_url},
+                    {"id": "2", "username": "Cal", "points": 70, "streak": 0, "avatar": photo},
+                ],
+                "leaderboard": [
+                    {"id": "1", "username": "Bea", "points": 90, "streak": 0, "avatar": data_url},
+                    {"id": "0", "username": "Ada", "points": 40, "streak": 1, "avatar": at_limit},
+                    {"id": "2", "username": "Eve", "points": 10, "streak": 0, "avatar": over_limit},
+                    {"id": "3", "username": "Fay", "points": 30, "streak": 0, "avatar": "dicebear:bottts"},
+                ],
+                "roundRecap": [
+                    {"key": "fastest_finger", "winnerName": "Ada", "winnerAvatar": kept, "value": 12},
+                    {"key": "first_correct", "winnerName": "Bea", "winnerAvatar": data_url},
+                    {"key": "streak", "winnerName": "Cal", "winnerAvatar": photo},
+                    {"key": "rank_climber", "winnerName": "Dee", "winnerAvatar": at_limit},
+                    {"key": "most_wrong", "winnerName": "Eve", "winnerAvatar": over_limit},
+                ],
+            },
+        });
+        assert!(snap["lastDisplayStatus"]["data"].to_string().contains(data_url));
+
+        let restored = game_from_snapshot(&snap).expect("old snapshot restores");
+        let stored = restored
+            .last_display_status
+            .as_ref()
+            .expect("stored display status")
+            .1
+            .to_string();
+        assert!(stored.contains(data_url), "{stored}");
+        assert!(stored.contains(photo), "{stored}");
+
+        let (name, data) = restored.display_join_status();
+        assert_eq!(name, "SHOW_LEADERBOARD");
+        let old = data["oldLeaderboard"].as_array().unwrap();
+        assert_eq!(old[0]["avatar"], kept);
+        assert!(old[1]["avatar"].is_null(), "{old:?}");
+        assert!(old[2]["avatar"].is_null(), "{old:?}");
+        let board = data["leaderboard"].as_array().unwrap();
+        assert!(board[0]["avatar"].is_null(), "{board:?}");
+        assert_eq!(board[1]["avatar"], at_limit);
+        assert!(board[2]["avatar"].is_null(), "{board:?}");
+        assert!(board[3]["avatar"].is_null(), "{board:?}");
+        let recap = data["roundRecap"].as_array().unwrap();
+        assert_eq!(recap[0]["winnerAvatar"], kept);
+        assert!(recap[1].get("winnerAvatar").is_none(), "{recap:?}");
+        assert!(recap[2].get("winnerAvatar").is_none(), "{recap:?}");
+        assert_eq!(recap[3]["winnerAvatar"], at_limit);
+        assert!(recap[4].get("winnerAvatar").is_none(), "{recap:?}");
+        let wire = data.to_string();
+        assert!(!wire.contains("data:image"), "{wire}");
+        assert!(!wire.contains("https://"), "{wire}");
+        assert!(!wire.contains(&over_limit), "{wire}");
+        assert_eq!(old[0]["username"], "Ada");
+        assert_eq!(board[1]["points"], 40);
     }
 }
