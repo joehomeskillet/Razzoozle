@@ -90,44 +90,51 @@ const shown = () =>
     Number((screen.style as unknown as { opacity?: string }).opacity ?? 1),
   ])
 
-it("shows the new status within 500 ms when the old screen never finishes leaving", async () => {
+/** The new status is the only screen and fully visible, now and later on. */
+const expectOnly = async (statusName: Status) => {
+  for (let frame = 0; frame < 40; frame += 1) {
+    expect(shown()).toEqual([[statusName, 1]])
+    await wait(16)
+  }
+}
+
+const resumeFrames = () =>
+  act(async () => {
+    frames.stopped = false
+    frames.held.splice(0).forEach((callback) => callback(performance.now()))
+  })
+
+it("shows a new status at once while no frame runs and keeps it when frames return", async () => {
   await show(STATUS.SHOW_PREPARED)
+  await wait(500)
   frames.stopped = true
   await show(STATUS.SHOW_RESULT)
-  await wait(500)
+  await expectOnly(STATUS.SHOW_RESULT)
 
-  expect(shown()).toEqual([[STATUS.SHOW_RESULT, 1]])
+  await resumeFrames()
+  await expectOnly(STATUS.SHOW_RESULT)
 })
 
-it("does not get stuck when the status changes in the same render as the end of an exit", async () => {
-  await show(STATUS.SHOW_RESULT)
-  await wait(100)
+it("keeps a status visible when the frames stop during its entrance", async () => {
   await show(STATUS.SHOW_PREPARED)
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(300)
-    root.render(<GameWrapper statusName={STATUS.SELECT_ANSWER}><p>open</p></GameWrapper>)
-  })
   await wait(500)
-
-  expect(shown()).toEqual([[STATUS.SELECT_ANSWER, 1]])
-})
-
-it("shows the new status within 500 ms when its entrance never finishes", async () => {
-  await show(STATUS.SHOW_PREPARED)
-  await wait(100)
   await show(STATUS.SHOW_RESULT)
-  let elapsed = 0
-  while (screens()[0].getAttribute("data-content-transition-key") !== STATUS.SHOW_RESULT) {
-    expect(elapsed).toBeLessThan(400)
-    await wait(10)
-    elapsed += 10
-  }
+  await wait(48)
   frames.stopped = true
   const entering = screens()[0]
-  expect(shown()[0][1]).toBeLessThan(1)
-  await wait(500 - elapsed)
+  await expectOnly(STATUS.SHOW_RESULT)
 
-  expect(shown()).toEqual([[STATUS.SHOW_RESULT, 1]])
-  // The screen that already mounted keeps its state.
+  await resumeFrames()
+  await expectOnly(STATUS.SHOW_RESULT)
+  // The mounted screen keeps its state.
   expect(screens()[0]).toBe(entering)
+})
+
+it("follows status changes in quick succession", async () => {
+  await show(STATUS.SHOW_RESULT)
+  await wait(100)
+  await show(STATUS.SHOW_PREPARED)
+  await wait(32)
+  await show(STATUS.SELECT_ANSWER)
+  await expectOnly(STATUS.SELECT_ANSWER)
 })

@@ -23,7 +23,7 @@ import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { MANAGER_SKIP_BTN } from "@razzoozle/web/features/game/utils/constants"
 import { GameAudienceContext, audienceFromWrapperProps } from "../../audience"
 import clsx from "clsx"
-import { AnimatePresence, motion } from "motion/react"
+import { motion } from "motion/react"
 import {
   useReveal,
   DURATION,
@@ -41,9 +41,6 @@ import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 type PresenterLayout = "normal" | "experience-immersive"
-
-/** A new screen is fully visible this long after its status, animated or not. */
-const SCREEN_DEADLINE_MS = 400
 
 type Props = PropsWithChildren & {
   statusName: Status | undefined
@@ -121,33 +118,7 @@ const GameWrapper = ({
   // Unlock audio on first user gesture (bypass browser autoplay policy)
   useAudioUnlock()
 
-  // mode="wait" shows a new screen only after the old one reports its exit. That
-  // report can get lost (frozen frames, a status change in the same render as
-  // the end of an exit), and the old screen then stays for good.
   const screenKey = contentTransitionKey ?? statusName ?? "none"
-  const screenRef = useRef<HTMLDivElement>(null)
-  const [presenceRun, setPresenceRun] = useState(0)
-
-  useEffect(() => {
-    const deadline = setTimeout(() => {
-      const screen = screenRef.current
-      if (!screen) {
-        return
-      }
-
-      if (screen.getAttribute("data-content-transition-key") !== screenKey) {
-        // A fresh AnimatePresence mounts the new screen without an entrance.
-        setPresenceRun((run) => run + 1)
-        return
-      }
-
-      // Already mounted: end the entrance, a remount would drop its state.
-      screen.getAnimations().forEach((animation) => animation.finish())
-      screen.style.opacity = "1"
-    }, SCREEN_DEADLINE_MS)
-
-    return () => clearTimeout(deadline)
-  }, [screenKey])
 
   const toggleAuto = () => {
     const nextAuto = !autoOn
@@ -743,60 +714,43 @@ const GameWrapper = ({
                   !isConnected && "pointer-events-none opacity-60 select-none",
                 )}
               >
-                {/* State-transition choreography: each game screen cross-fades as
-                    the status changes, giving one continuous flow across the whole
-                    game loop. Default key is statusName so classic per-phase
+                {/* Each game screen replaces the previous one in the same render
+                    and slides in, always at full opacity: the frame loop may
+                    stall (throttled tab, slow phone), so no screen may need a
+                    finished animation to leave or to become visible. That rules
+                    out AnimatePresence mode="wait" and a fade here.
+                    Default key is statusName so classic per-phase
                     remount/re-animation stays inside Question.tsx. Presenter
                     routes with a live non-classic experience pass
                     contentTransitionKey so the React/Pixi scene is not torn down
                     on Question → Result → next Question (WP-958F-W plant jump).
-                    Reduced motion -> instant opacity. */}
-                <AnimatePresence key={presenceRun} mode="wait" initial={false}>
-                  <motion.div
-                    ref={screenRef}
-                    key={screenKey}
-                    data-content-transition-key={screenKey}
-                    className={clsx(
-                      "flex w-full flex-col",
-                      // my-auto centers a short player screen and collapses
-                      // when the content is taller, so the scroller starts
-                      // at the top. pb-4 is the player bottom pad (see the
-                      // scrollport comment): it must not live on the scroller
-                      // or sticky answer-actions float above the name bar.
-                      // A screen with an action row drops that pad and the
-                      // margin of the row's parent, so the row also sits on
-                      // the name bar at the end of the scroll.
-                      // Manager keeps the flex-1 height chain and its own pad.
-                      !manager && !isContentFullBleed
-                        ? "my-auto justify-center pb-4 has-[[data-testid=answer-actions]]:pb-0 [&_div:has(>[data-testid=answer-actions])]:mb-0"
-                        : "min-h-0 flex-1",
-                      isContentFullBleed && "h-full",
-                      manager && !isContentFullBleed && "justify-center",
-                    )}
-                    initial={reveal.reduced ? false : { opacity: 0, y: 8 }}
-                    animate={
-                      reveal.reduced ? { opacity: 1 } : { opacity: 1, y: 0 }
-                    }
-                    // Exit is a fast pure-opacity fade (no upward jump) so the
-                    // mode="wait" swap stays tight — no long blank gap on the
-                    // frequent Question -> Result -> Leaderboard loop.
-                    exit={
-                      reveal.reduced
-                        ? { opacity: 0 }
-                        : {
-                            opacity: 0,
-                            transition: { duration: DURATION.fast },
-                          }
-                    }
-                    transition={
-                      reveal.reduced
-                        ? { duration: DURATION.instant }
-                        : { duration: DURATION.base, ease: EASE.out }
-                    }
-                  >
-                    {children}
-                  </motion.div>
-                </AnimatePresence>
+                    Reduced motion -> no slide. */}
+                <motion.div
+                  key={screenKey}
+                  data-content-transition-key={screenKey}
+                  className={clsx(
+                    "flex w-full flex-col",
+                    // my-auto centers a short player screen and collapses
+                    // when the content is taller, so the scroller starts
+                    // at the top. pb-4 is the player bottom pad (see the
+                    // scrollport comment): it must not live on the scroller
+                    // or sticky answer-actions float above the name bar.
+                    // A screen with an action row drops that pad and the
+                    // margin of the row's parent, so the row also sits on
+                    // the name bar at the end of the scroll.
+                    // Manager keeps the flex-1 height chain and its own pad.
+                    !manager && !isContentFullBleed
+                      ? "my-auto justify-center pb-4 has-[[data-testid=answer-actions]]:pb-0 [&_div:has(>[data-testid=answer-actions])]:mb-0"
+                      : "min-h-0 flex-1",
+                    isContentFullBleed && "h-full",
+                    manager && !isContentFullBleed && "justify-center",
+                  )}
+                  initial={reveal.reduced ? false : { y: 8 }}
+                  animate={{ y: 0 }}
+                  transition={{ duration: DURATION.base, ease: EASE.out }}
+                >
+                  {children}
+                </motion.div>
               </div>
 
               {!manager && (
