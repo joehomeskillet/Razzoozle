@@ -17,6 +17,8 @@ import {
 import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
 
+const CONFIG_REQUEST_TIMEOUT_MS = 5_000
+
 /**
  * Layout + bare-path redirect for `/manager/config`.
  *
@@ -41,12 +43,6 @@ const ManagerConfigLayout = () => {
   const router = useRouter()
   const { t } = useTranslation()
 
-  useEffect(() => {
-    if (isConnected && !config) {
-      socket.emit(EVENTS.MANAGER.GET_CONFIG)
-    }
-  }, [isConnected, socket, config])
-
   useEvent(EVENTS.MANAGER.CONFIG, (data) => {
     setConfig(data)
   })
@@ -62,6 +58,32 @@ const ManagerConfigLayout = () => {
     if (!pathname.startsWith("/manager/config")) return
     navigate({ to: "/manager", search: { redirect: pathname }, replace: true })
   })
+
+  useEffect(() => {
+    if (!isConnected || config) return
+
+    let active = true
+    let retry: ReturnType<typeof setTimeout> | undefined
+    const requestConfig = () => {
+      if (!active || !socket.connected || useManagerStore.getState().config) return
+
+      socket.timeout(CONFIG_REQUEST_TIMEOUT_MS).emit(EVENTS.MANAGER.GET_CONFIG, (error, signedIn) => {
+        if (!active || signedIn === false) return
+        if (error) {
+          requestConfig()
+        } else {
+          // The acknowledgement confirms the session before CONFIG is built.
+          retry = setTimeout(requestConfig, CONFIG_REQUEST_TIMEOUT_MS)
+        }
+      })
+    }
+
+    requestConfig()
+    return () => {
+      active = false
+      clearTimeout(retry)
+    }
+  }, [isConnected, socket, config])
 
   if (!config) {
     return (

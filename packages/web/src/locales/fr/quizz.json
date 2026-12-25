@@ -109,7 +109,6 @@
     "selectType": "Sélectionner le type de question"
   },
   "multipleSelect": {
-    "minSolutionsHint": "Marquer au moins 2 bonnes réponses",
     "submitButton": "Soumettre les réponses",
     "selectHint": "Plusieurs réponses possibles"
   },
