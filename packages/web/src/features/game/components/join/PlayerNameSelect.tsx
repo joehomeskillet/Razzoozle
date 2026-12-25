@@ -134,13 +134,16 @@ const PlayerNameSelect = ({
           ref={searchInputRef}
           id="student-search"
           type="text"
-          value={collapsed ? selectedName ?? "" : search}
+          value={search}
           onChange={handleSearchChange}
           onClick={() => setCollapsed(false)}
           onKeyDown={handleSearchKeyDown}
-          placeholder={t("game:nameSelect.searchPlaceholder", {
-            defaultValue: "Type to find yourself",
-          })}
+          placeholder={
+            (collapsed ? selectedName : undefined) ??
+            t("game:nameSelect.searchPlaceholder", {
+              defaultValue: "Type to find yourself",
+            })
+          }
           maxLength={40}
           disabled={disabled}
           aria-invalid={describedBy ? true : undefined}

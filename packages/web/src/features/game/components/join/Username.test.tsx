@@ -485,7 +485,7 @@ function mountClassJoin() {
 
 function expectAttemptKept() {
   expect(pinSlots().map((slot) => slot.textContent).join("")).toBe(PIN)
-  expect(studentSearchNode()?.value).toBe(CLASS_NAME)
+  expect(studentSearchNode()?.getAttribute("placeholder")).toBe(CLASS_NAME)
   expect(container?.textContent).toContain(`Beitreten als ${CLASS_NAME}`)
 }
 
@@ -665,10 +665,37 @@ describe("PlayerAuthPage error messages", () => {
     mountClassJoin()
     const roster = findNode(container as DomNode, (node) => node.getAttribute("role") === "listbox")
     expect(roster?.tagName).toBeUndefined()
-    expect(studentSearchNode()?.value).toBe(CLASS_NAME)
+    expect(studentSearchNode()?.getAttribute("placeholder")).toBe(CLASS_NAME)
     act(() => reactHandler(studentSearchNode()!, "onKeyDown")({ key: "ArrowDown", preventDefault() {} }))
     const option = findNode(container as DomNode, (node) => node.getAttribute("role") === "option")
     expect(option?.getAttribute("aria-selected")).toBe("true")
+  })
+
+  it("starts a new search when typing after selecting a name with the keyboard", () => {
+    usePlayerStore.getState().join("game-1", {
+      klassen: true,
+      roster: [
+        { studentId: 1, displayName: CLASS_NAME, alreadyJoined: false },
+        { studentId: 2, displayName: "Bruno", alreadyJoined: false },
+      ],
+    })
+    mount(<PlayerAuthPage />)
+    const search = studentSearchNode()!
+    const roster = findNode(container as DomNode, (node) => node.getAttribute("role") === "listbox")!
+    search.focus()
+    act(() => reactHandler(search, "onKeyDown")({ key: "ArrowDown", preventDefault() {} }))
+    act(() => reactHandler(roster, "onKeyDown")({ key: "Enter", preventDefault() {} }))
+    expect(search.ownerDocument.activeElement).toBe(search)
+
+    act(() => reactHandler(search, "onChange")({ target: { value: search.value + "B" } }))
+
+    const options: DomNode[] = []
+    walk(container as DomNode, (node) => {
+      if (node.getAttribute("role") === "option") options.push(node)
+    })
+    expect(options).toHaveLength(1)
+    expect(options[0]?.textContent).toContain("Bruno")
+    expect(search.value).toBe("B")
   })
 
   it("sends one class login per attempt and unlocks on rejection", () => {
