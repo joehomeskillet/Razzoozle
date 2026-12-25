@@ -133,7 +133,7 @@
   "achievements": {
     "gallery": {
       "title": "Trophäen",
-      "empty": "Noch keine Trophäen – spiel eine Runde, um deine erste zu verdienen."
+      "empty": "Noch keine Trophäen. Die meisten holst du im Live-Spiel. Im Solo gibt es sie zum Beispiel für Serien richtiger Antworten."
     },
     "first_correct": {
       "name": "Erster Treffer",
@@ -842,6 +842,7 @@
     "assignmentOpen": "Dieses Quiz gehört noch zu einem Auftrag. Wenn der Auftrag vorbei ist, kannst du hier lernen.",
     "gameLive": "Mit diesem Quiz spielt gerade eine Gruppe. Nach dem Spiel kannst du hier lernen.",
     "denied": "Du kannst hier gerade keine Lösungen sehen. Du kannst aber alleine spielen.",
+    "checkAgain": "Nochmals prüfen",
     "badge": "Lernen",
     "progress": "Frage {{n}} von {{total}}",
     "correctAnswer": "Richtige Antwort",

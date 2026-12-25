@@ -101,6 +101,28 @@ describe("partly right answers", () => {
     expect(byTestId("solo-note")?.children).toBe("game:partlyCorrect +667")
   })
 
+  it.each([
+    ["mathematik", ask("mathematik", {}), { answerText: "42" }],
+    ["choice", ask("choice", { answers: ["Bern", "Basel"] }), { answerId: 1 }],
+    ["matching", matching, { answerText: "[1,1,1]" }],
+  ])("says right or wrong in words on the practice page (%s)", (_type, question, answer) => {
+    showResult(question, { ...answer, correct: true, points: 1000 }, "practice")
+    expect(byTestId("solo-note")).toMatchObject({ role: "status", children: "game:correct" })
+    render(null)
+    showResult(question, { ...answer, points: 0 }, "practice")
+    expect(byTestId("solo-note")?.children).toBe("game:wrong")
+  })
+
+  it("gives no verdict on a poll", () => {
+    showResult(ask("poll", { answers: ["A", "B"] }), { poll: true, answerId: 0 }, "practice")
+    expect(byTestId("solo-note")?.children).toBeFalsy()
+  })
+
+  it("calls partly right word classes submitted instead of sending them forever", () => {
+    showResult(wortarten, { points: 667, answerText: '["","Nomen","Nomen"]' })
+    expect(byTestId("solo-wortarten-submit")?.children).toBe("game:slider.submitted")
+  })
+
   it("leaves them to the toast elsewhere", () => {
     showResult(matching, { points: 667, answerText: "[0,0,1]" })
     expect(byTestId("solo-note")).toBeUndefined()
@@ -143,6 +165,16 @@ it.each([
 ])("rings the number field after the verdict (%s)", (correct, colour) => {
   showResult(ask("mathematik", {}), { correct, answerText: "42" }, "practice")
   expect(byTestId("mathematik-input")?.className).toContain(`ring-[var(${colour})]`)
+})
+
+it("names the exact value beside an accepted slider value", () => {
+  const slider = ask("slider", { min: 0, max: 50, unit: "Kantone" })
+  showResult(slider, { correct: true, points: 980, answerId: 27, correctAnswer: "26 Kantone" })
+  expect(byTestId("solo-solution")).toBeDefined()
+  expect(hasText("26 Kantone")).toBe(true)
+  render(null)
+  showResult(slider, { correct: true, points: 1000, answerId: 26 })
+  expect(byTestId("solo-solution")).toBeUndefined()
 })
 
 it.each([

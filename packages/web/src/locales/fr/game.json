@@ -128,7 +128,7 @@
   "achievements": {
     "gallery": {
       "title": "Trophées",
-      "empty": "Aucun trophée pour l'instant — joue une partie pour en gagner un."
+      "empty": "Aucun trophée pour l’instant. La plupart se gagnent dans les parties en direct. En Solo, tu peux en gagner par exemple avec des séries de bonnes réponses."
     },
     "first_correct": {
       "name": "Premier succès",
@@ -843,6 +843,7 @@
     "assignmentOpen": "Ce quiz fait partie d’un devoir. Tu pourras réviser ici quand le devoir sera terminé.",
     "gameLive": "Un groupe joue à ce quiz en ce moment. Tu pourras réviser ici après la partie.",
     "denied": "Tu ne peux pas voir les réponses pour le moment. Tu peux jouer en solo.",
+    "checkAgain": "Vérifier à nouveau",
     "badge": "Étude",
     "progress": "Question {{n}} sur {{total}}",
     "correctAnswer": "Bonne réponse",

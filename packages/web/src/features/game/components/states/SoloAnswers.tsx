@@ -351,12 +351,27 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     return selectedKey !== null ? { answerId: selectedKey } : {}
   }
 
+  const hasEntry = (): boolean => {
+    if (isSlider) return sliderTouched
+    if (isMultiSelect) return multiSelectedKeys.length > 0
+    if (isTypeAnswer) return textAnswer.trim() !== ""
+    if (isSentenceBuilder) return placedChips.length > 0
+    if (isSequencing) return placedSequencingItems.length > 0
+    if (isFillBlank || isMatching) return slotSelections.some((slot) => slot != null)
+    if (isDropPin) return pinPoint !== null
+    if (isMathematik) return mathematikAnswer.trim() !== ""
+    if (isWortarten) return wortartenChoices.some((choice) => choice !== null)
+    return selectedKey !== null
+  }
+
   const handleExpire = () => {
     if (locked) return
     setExpired(true)
     // What was submitted stays the answer; a later draft does not replace it.
     // A word or idea counts only once it was submitted, so its draft never goes out.
-    sendAnswer(sentPayload ?? (isWordCloud || isBrainstorm ? {} : currentEntry()))
+    sendAnswer(sentPayload ?? (isWordCloud || isBrainstorm
+      ? {}
+      : { ...currentEntry(), ...(!hasEntry() && { missed: true }) }))
   }
 
   // Every edit and submit asks this first. Past the deadline it closes the
@@ -499,9 +514,9 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   // Show result feedback inline when server responded (phase === "result")
   const resultReady = phase === "result" && lastResult !== null
   // Assignments are graded and can be repeated, so they keep the solution back.
-  const correctAnswer = resultReady && !lastResult.correct && assignmentId === undefined
-    ? lastResult.correctAnswer
-    : undefined
+  // The server names it after a miss and beside a slider value that was only close.
+  const revealed = resultReady && assignmentId === undefined ? lastResult : undefined
+  const correctAnswer = revealed?.correctAnswer
   const solution = correctAnswer && question.type === "wortarten"
     ? correctAnswer.split(", ").map((pos) => posLabel(pos, t)).join(", ")
     : correctAnswer
@@ -511,14 +526,24 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   const ownText = resultReady && lastResult.poll ? sentPayload?.answerText : undefined
   // As in the live game, the result shows what was sent and no examples.
   const contributions = ownText ? [ownText] : question.answers ?? []
+  // Solo and assignments give the verdict in the score toast, practice has none.
+  // Its line keeps its place from the start, so the answers do not move.
+  const verdictLine = mode === "practice" && !isUnscored
   const note = ownText && isWordCloud
     ? t("game:wordCloud.thanks")
     : ownText && isBrainstorm
       ? t("game:brainstorm.thanks")
-      // Solo and assignments say this in the score toast, practice has none.
-      : partial && mode === "practice"
-        ? `${t("game:partlyCorrect")} +${lastResult.points}`
-        : undefined
+      : !verdictLine || !resultReady
+        ? undefined
+        : partial
+          ? `${t("game:partlyCorrect")} +${lastResult.points}`
+          : t(lastResult.correct ? "game:correct" : "game:wrong")
+
+  // On low screens the verdict and the solution start below the fold.
+  const outcomeRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (resultReady) outcomeRef.current?.scrollIntoView({ block: "nearest" })
+  }, [resultReady])
 
   // Format decimals hint for mathematik input
   const decimalsHint = question.decimals
@@ -545,7 +570,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       fitContent
     >
       <div className={isDropPin
-        ? "h-full"
+        ? "flex h-full flex-col"
         : `[&>div>form]:sticky [&>div>form]:top-0 [&>div>form]:z-10 [&>div>form]:bg-surface-1
            ${question.media ? "lg:[&_[data-testid^=solo-choice-tile-]>button]:py-1" : ""}`}>
         {checkRetry && (
@@ -605,6 +630,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             }}
             onSubmit={submitWortarten}
             disabled={locked}
+            submitted={resultReady}
             feedback={boardFeedback}
             testIdPrefix="solo-"
             sentence={question.sentence}
@@ -636,6 +662,8 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           imageUrl={question.media!.url}
           coordSpace={question.hotspotSpace === "image" ? "image" : "frame"}
           feedback={resultReady ? { correct: lastResult.correct } : undefined}
+          hotspots={revealed?.dropPin?.hotspots}
+          showZones={revealed?.dropPin !== undefined}
         />
       ) : isFillBlank || isMatching ? (
         <SlotDropdownBoard
@@ -751,18 +779,22 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             answers={question.answers}
           />
         )}
-        {note && (
-          <p
-            role="status"
-            data-testid="solo-note"
-            className="mx-auto mb-2 w-full max-w-xl px-4 text-center text-base font-bold text-[color:var(--game-fg)]"
-          >
-            {note}
-          </p>
-        )}
-        {solution && (
-          <div data-testid="solo-solution" className="mx-auto mb-2 w-full max-w-xl px-4">
-            <AnswerRevealPanel variant="text" text={solution} className="text-center wrap-anywhere" />
+        {(verdictLine || note || solution) && (
+          <div ref={outcomeRef} className="flow-root shrink-0">
+            {(verdictLine || note) && (
+              <p
+                role="status"
+                data-testid="solo-note"
+                className="mx-auto mb-2 min-h-6 w-full max-w-xl px-4 text-center text-base font-bold text-[color:var(--game-fg)]"
+              >
+                {note}
+              </p>
+            )}
+            {solution && (
+              <div data-testid="solo-solution" className="mx-auto mb-2 w-full max-w-xl px-4">
+                <AnswerRevealPanel variant="text" text={solution} className="text-center wrap-anywhere" />
+              </div>
+            )}
           </div>
         )}
       </div>

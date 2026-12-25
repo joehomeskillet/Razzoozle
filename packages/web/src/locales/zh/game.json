@@ -127,7 +127,7 @@
   "achievements": {
     "gallery": {
       "title": "奖杯",
-      "empty": "还没有奖杯 —— 玩一局来赢取你的第一个奖杯吧。"
+      "empty": "还没有奖杯。大多数奖杯要在现场游戏中获得。Solo 模式也能获得一些，例如连续答对时。"
     },
     "first_correct": {
       "name": "首中",
@@ -841,6 +841,7 @@
     "assignmentOpen": "这个测验是作业的一部分。等作业结束后，你就可以来这里学习了。",
     "gameLive": "大家正在玩这个测验。游戏结束后，你就可以来这里学习了。",
     "denied": "现在还不能看答案。你可以先自己玩。",
+    "checkAgain": "再次检查",
     "badge": "学习",
     "progress": "第 {{n}} / {{total}} 题",
     "correctAnswer": "正确答案",

@@ -1,3 +1,4 @@
+import clsx from "clsx"
 import { motion, useReducedMotion } from "motion/react"
 import { useTranslation } from "react-i18next"
 import Button from "@razzoozle/web/components/Button"
@@ -34,6 +35,7 @@ interface FinishedScreenProps {
 export interface RecapStats {
   correct: number
   wrong: number
+  missed: number
   accuracyPct: number
   peakStreak: number
 }
@@ -45,7 +47,9 @@ export function calculateSoloRecapStats(
   const scoredAnswers = answers.filter((a) => !a.poll)
 
   const correct = scoredAnswers.filter((a) => a.correct).length
-  const wrong = scoredAnswers.filter((a) => !a.correct).length
+  // Counted apart, as in the live game.
+  const missed = scoredAnswers.filter((a) => a.missed).length
+  const wrong = scoredAnswers.length - correct - missed
   const accuracyPct =
     scoredAnswers.length > 0
       ? Math.round((correct / scoredAnswers.length) * 100)
@@ -60,7 +64,7 @@ export function calculateSoloRecapStats(
     peakStreak = Math.max(peakStreak, streak)
   }
 
-  return { correct, wrong, accuracyPct, peakStreak }
+  return { correct, wrong, missed, accuracyPct, peakStreak }
 }
 
 // Personal recap for a solo round, parity with PlayerFinished's MyRecapCard
@@ -68,13 +72,14 @@ export function calculateSoloRecapStats(
 // nothing to report there (not a gap, just no such measurement in solo).
 const SoloRecapCard = ({ answers }: { answers: SoloQuestionResult[] }) => {
   const { t } = useTranslation()
-  const { correct, wrong, accuracyPct, peakStreak } =
+  const { correct, wrong, missed, accuracyPct, peakStreak } =
     calculateSoloRecapStats(answers)
 
   const stats: { label: string; value: string }[] = [
     { label: t("game:recap.myCard.accuracy"), value: `${accuracyPct}%` },
     { label: t("game:recap.myCard.correct"), value: `${correct}` },
     { label: t("game:recap.myCard.wrong"), value: `${wrong}` },
+    ...(missed > 0 ? [{ label: t("game:recap.myCard.missed"), value: `${missed}` }] : []),
     {
       label: t("game:recap.myCard.peakStreak"),
       value: t("game:recap.myCard.streakValue", { count: peakStreak }),
@@ -87,10 +92,14 @@ const SoloRecapCard = ({ answers }: { answers: SoloQuestionResult[] }) => {
         {t("game:recap.title")}
       </h2>
       <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4">
-        {stats.map((s) => (
+        {stats.map((s, i) => (
           <div
             key={s.label}
-            className="flex flex-col items-center gap-0.5 rounded-2xl border border-[var(--border-hairline)] bg-white px-3 py-3 text-center shadow-sm"
+            className={clsx(
+              "flex flex-col items-center gap-0.5 rounded-2xl border border-[var(--border-hairline)] bg-white px-2 py-3 text-center shadow-sm",
+              // With five tiles the rate leads, so no tile stands alone in the last row.
+              i === 0 && stats.length % 2 === 1 && "col-span-full",
+            )}
           >
             <span className="text-2xl font-extrabold text-[color:var(--color-field-ink)] tabular-nums">
               {s.value}

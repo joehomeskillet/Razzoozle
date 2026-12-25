@@ -133,7 +133,7 @@
   "achievements": {
     "gallery": {
       "title": "Trophies",
-      "empty": "No trophies yet — play a round to earn your first one."
+      "empty": "No trophies yet. Most of them are won in live games. In solo you can earn some, for example for streaks of correct answers."
     },
     "first_correct": {
       "name": "First Hit",
@@ -843,6 +843,7 @@
     "assignmentOpen": "This quiz is part of an assignment. You can study here when the assignment ends.",
     "gameLive": "A group is playing this quiz right now. You can study here when the game ends.",
     "denied": "You can’t see the answers here right now. You can still play on your own.",
+    "checkAgain": "Check again",
     "badge": "Study",
     "progress": "Question {{n}} of {{total}}",
     "correctAnswer": "Correct answer",

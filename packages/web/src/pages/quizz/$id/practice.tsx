@@ -10,6 +10,7 @@ import { SoloResultAutoAdvance } from "@razzoozle/web/features/game/components/s
 import SoloFooterControls from "@razzoozle/web/features/game/components/solo/SoloFooterControls"
 import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
 import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
+import SoloMessageCard from "@razzoozle/web/features/game/components/solo/SoloMessageCard"
 import NameScreen from "@razzoozle/web/features/game/components/solo/SoloNameScreen"
 import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 
@@ -36,9 +37,12 @@ const PracticePage = () => {
   } = useSoloStore()
   const finishedRef = useRef(false)
 
+  const load = () => void loadQuiz(id, undefined, "practice")
+
   useEffect(() => {
-    void loadQuiz(id, undefined, "practice")
-    return () => reset()
+    load()
+    // Back and forth inside the app continues the run, like a reload.
+    return () => reset({ keepProgress: true })
     // oxlint-disable-next-line
   }, [id])
 
@@ -52,10 +56,10 @@ const PracticePage = () => {
   const goHome = () => void navigate({ to: "/" })
   if (error) {
     return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream px-6 text-center">
-        <p role="alert" className="text-2xl font-bold text-field-ink">{t(error)}</p>
-        <Button onClick={goHome}>{t("common:home")}</Button>
-      </section>
+      <SoloMessageCard message={t(error)}>
+        <Button size="lg" onClick={load}>{t("common:offlinePage.retry")}</Button>
+        <Button size="lg" variant="stage" onClick={goHome}>{t("common:home")}</Button>
+      </SoloMessageCard>
     )
   }
   if (phase === "loading" || phase === "idle") return <Loader className="mx-auto h-20" />
@@ -130,7 +134,7 @@ const PracticePage = () => {
             onClick={() => {
               finishedRef.current = false
               reset()
-              void loadQuiz(id, undefined, "practice")
+              load()
             }}
           >
             {t("game:solo.replay")}

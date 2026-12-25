@@ -580,6 +580,33 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         }
       })
 
+      test("a sent result survives a reload and a visit to the study page", async ({ page }) => {
+        const scores: string[] = []
+        page.on("request", request => {
+          if (request.url().endsWith("/solo-score")) scores.push(request.url())
+        })
+        await open(page, "/quizz/learn/solo")
+        await page.getByRole("textbox").fill("Lena")
+        await page.getByRole("button", { name: game.startGame }).click()
+        await page.getByTestId("solo-choice-tile-1").click()
+        await page.getByRole("button", { name: game.solo.finish }).click()
+        const score = page.getByTestId("solo-finished-score")
+        const learn = page.getByRole("button", { name: game.study.badge, exact: true })
+        await expect(learn).toBeVisible()
+
+        await page.reload()
+        await renderPage(page, "/quizz/learn/solo")
+        await expect(score).toBeVisible()
+        await expect(page.getByText(common.loading)).toHaveCount(0)
+        await learn.click()
+        await page.getByRole("button", { name: game.solo.play }).click()
+        await expect(score).toBeVisible()
+        expect(scores).toHaveLength(1)
+
+        await page.getByTestId("solo-finished-restart").click()
+        await expect(page.getByRole("textbox")).toBeVisible()
+      })
+
       for (const [id, studyAllowed] of [["learn", false], ["live", true]] as const) {
         test(`solo finish ${studyAllowed ? "shows" : "hides"} study when access changes during play`, async ({ page }) => {
           await open(page, `/quizz/${id}/solo`)
@@ -696,6 +723,10 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           await expect(alert).toHaveCSS("opacity", "1")
           const home = page.getByRole("button", { name: common.home })
           await checkVisible(home)
+          if (key === "solo" || key === "study" || key === "practice") {
+            await checkMargins(alert.locator(".."))
+            await checkVisible(page.getByRole("button", { name: common.offlinePage.retry }))
+          }
           await shoot(page, "error-" + key)
           await home.click()
           await expect(alert).toHaveCount(0)
@@ -703,4 +734,52 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
       }
     }
   })
+}
+
+// The submit row stays at the bottom, so the verdict must not end up below it.
+const outcomes = [
+  {
+    question: { type: "wortarten", question: "Bestimme die Wortarten.", sentence: "Der kleine Hund bellt laut.", tokens: ["Der", "kleine", "Hund", "bellt", "laut"], posSet: ["Artikel", "Adjektiv", "Nomen", "Verb"] },
+    solution: "Artikel, Adjektiv, Nomen, Verb, Adjektiv",
+    answer: async (page: Page) => {
+      for (let i = 0; i < 5; i += 1) {
+        await page.getByTestId(`solo-wortarten-token-${i}`).click()
+        await page.getByTestId(`solo-wortarten-pos-${i}-Verb`).click()
+      }
+      await page.getByTestId("solo-wortarten-submit").click()
+    },
+  },
+  {
+    question: { type: "multiple-select", question: "Welche Zahlen sind gerade?", answers: ["1", "2", "3", "4"] },
+    solution: "2, 4",
+    answer: async (page: Page) => {
+      await page.getByTestId("solo-multiple-select-tile-0").click()
+      await page.getByTestId("solo-multiple-select-submit").click()
+    },
+  },
+]
+for (const [width, height] of [[360, 640], [360, 740], [1366, 768]]) {
+  for (const mode of ["solo", "practice"]) {
+    for (const { question, solution, answer } of outcomes) {
+      test(`${mode} shows the solution of ${question.type} above the submit row at ${width}x${height}`, async ({ page }) => {
+        await page.setViewportSize({ width, height })
+        await open(page, "/404")
+        await page.route("**/api/quizz/outcome/solo", route => route.fulfill({ json: { subject: "Schule", questions: [{ ...question, time: 60, cooldown: 0 }] } }))
+        await page.route("**/api/quizz/outcome/check-answer", route => route.fulfill({ json: { correct: false, points: 0, correctAnswer: solution } }))
+        await page.reload()
+        await renderPage(page, `/quizz/outcome/${mode}`)
+        await page.getByRole("textbox").fill("Lena")
+        await page.getByRole("button", { name: game.startGame }).click()
+        await answer(page)
+        const card = page.getByTestId("solo-solution")
+        await expect(card).toContainText(solution)
+        await checkVisible(card.locator(":scope > div"))
+        const note = page.getByTestId("solo-note")
+        if (mode === "practice") {
+          await expect(note).toHaveText(game.wrong)
+          await checkVisible(note)
+        }
+      })
+    }
+  }
 }
