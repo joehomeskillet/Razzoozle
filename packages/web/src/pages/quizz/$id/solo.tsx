@@ -251,7 +251,8 @@ const SoloPlayPage = () => {
     return (
       <div className="flex h-dvh flex-col bg-field-cream">
         {submitErrorContent && (
-          <div className="w-full px-4 pt-6">
+          // Starts below the two-line connection notice at the top of the screen.
+          <div className="w-full px-4 pt-24">
             <div
               role="alert"
               data-testid="solo-score-submit-error"

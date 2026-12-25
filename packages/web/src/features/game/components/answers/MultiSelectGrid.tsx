@@ -91,7 +91,8 @@ export default function MultiSelectGrid({
               >
                 <AnswerButton
                   colorIndex={key}
-                  correct={feedback && isPicked ? feedback.correct : undefined}
+                  // The verdict covers the whole choice: when it is wrong, single tiles may still be right.
+                  correct={feedback?.correct && isPicked ? true : undefined}
                   muted={disabled && !isPicked}
                   reserveFeedback
                   aria-pressed={isPicked}
@@ -100,6 +101,8 @@ export default function MultiSelectGrid({
                     !disabled && PRESS_FEEDBACK,
                     !reveal.reduced && !disabled && "hover:scale-[1.02]",
                     selectionRing,
+                    // Next to a wrong verdict a check mark would read as "this one was right".
+                    feedback && !feedback.correct && "[&>svg]:invisible",
                   )}
                   label={ANSWERS_LABELS[key]}
                   disabled={disabled}

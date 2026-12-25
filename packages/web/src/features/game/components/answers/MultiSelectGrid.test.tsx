@@ -41,6 +41,26 @@ describe("MultiSelectGrid — Parity RED Characterization (Issue #319 / WP #435)
     ])
   })
 
+  test("marks the picked solo tiles only when the whole choice is right", () => {
+    const show = (correct: boolean) =>
+      renderToStaticMarkup(
+        <MultiSelectGrid
+          value={[0, 1]}
+          onChange={() => {}}
+          onSubmit={() => {}}
+          disabled
+          feedback={{ correct }}
+          testIdPrefix="solo-"
+          answers={["2", "3", "4"]}
+        />,
+      )
+    expect(show(false)).not.toMatch(/state-(wrong|correct)/)
+    expect(show(false).match(/ring-\(--game-fg\)/g)).toHaveLength(2)
+    expect(show(false)).toContain("svg]:invisible")
+    expect(show(true)).not.toContain("svg]:invisible")
+    expect(show(true).match(/state-correct/g)).toHaveLength(2)
+  })
+
   describe("Passing baseline characterization", () => {
     test("renders all answer choices and submit button", () => {
       const html = renderToStaticMarkup(
