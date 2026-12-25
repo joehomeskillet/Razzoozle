@@ -73,13 +73,12 @@ export const ResultModalProvider = ({ children, result, onClose }: Props) => {
 
   const answeredCount = questionResult.playerAnswers.filter(
     // A record counts as answered if it carries any answer payload: the scalar
-    // answerId (choice/boolean/slider/poll), the multiple-select set, or the
-    // type-answer free-text. New types use a sentinel answerId, so the scalar
-    // check alone would miss "no answer" — hence the explicit field checks.
+    // answerId, the multiple-select set, free text, or a legacy answer order.
     (pa) =>
       Boolean(pa.answerText) ||
       (pa.answerIds != null && pa.answerIds.length > 0) ||
-      pa.answerId !== null,
+      (pa.answerOrder != null && pa.answerOrder.length > 0) ||
+      pa.answerId != null,
   ).length
 
   // Single source of truth for per-player correctness, so the table and the

@@ -56,13 +56,16 @@ const ResultModalAnswers = () => {
   const isUnscored = isUnscoredQuestionType(questionResult.type)
   const isSlider = questionResult.type === "slider"
   const isTypeAnswer = questionResult.type === "type-answer"
+  const isFreeText =
+    isTypeAnswer || questionResult.type === "word-cloud" || questionResult.type === "brainstorm"
+  const isLesson = questionResult.type === "micro-lesson"
   const zones = questionResult.type === "drop-pin" ? questionResult.hotspots : undefined
   const showZones = Boolean(zones?.length && questionResult.media?.url)
   const solution = formatResultSolution(questionResult)
 
-  // Type-answer: bucket the submitted free-text by its normalized form so
+  // Bucket the submitted free-text by its normalized form so
   // case/diacritic variants with the same verdict collapse into one row.
-  const textBuckets = isTypeAnswer
+  const textBuckets = isFreeText
     ? (() => {
         const buckets: Record<
           string,
@@ -74,7 +77,7 @@ const ResultModalAnswers = () => {
             continue
           }
 
-          const isMatch = isAnswerCorrect(pa)
+          const isMatch = !isUnscored && isAnswerCorrect(pa)
           const key = `${isMatch}:${normalizeText(pa.answerText)}`
 
           if (!buckets[key]) {
@@ -102,7 +105,7 @@ const ResultModalAnswers = () => {
   const unit = questionResult.unit ? ` ${questionResult.unit}` : ""
 
   const rows: AnswerRow[] = [
-    ...(solution || showZones ? [] : resultAnswerOptions(questionResult, t) ?? []).map((label, ai) => ({
+    ...(solution || showZones || isFreeText || isLesson ? [] : resultAnswerOptions(questionResult, t) ?? []).map((label, ai) => ({
       label,
       count: questionResult.playerAnswers.filter(
         // Multiple-select stores the selected set in answerIds; choice/boolean/
@@ -144,19 +147,21 @@ const ResultModalAnswers = () => {
           <Markdown>{questionResult.question}</Markdown>
         </p>
 
-        {isTypeAnswer ? (
+        {isFreeText ? (
           <div className="flex flex-col gap-2">
             {/* Accepted answers legend */}
-            <div className="mb-2 flex flex-wrap gap-2">
-              {(questionResult.acceptedAnswers ?? []).map((a) => (
-                <Badge
-                  key={a}
-                  className="bg-status-online-bg text-status-online-text"
-                >
-                  {a}
-                </Badge>
-              ))}
-            </div>
+            {isTypeAnswer && (
+              <div className="mb-2 flex flex-wrap gap-2">
+                {(questionResult.acceptedAnswers ?? []).map((a) => (
+                  <Badge
+                    key={a}
+                    className="bg-status-online-bg text-status-online-text"
+                  >
+                    {a}
+                  </Badge>
+                ))}
+              </div>
+            )}
 
             {/* Submitted answers, ranked by frequency */}
             {textBuckets.map(({ display, count, isMatch }) => (
@@ -164,11 +169,11 @@ const ResultModalAnswers = () => {
                 key={`${isMatch}:${display}`}
                 className="flex items-center gap-3 rounded-lg border border-[var(--line)] px-3 py-2"
               >
-                {isMatch ? (
+                {!isUnscored && (isMatch ? (
                   <Check className="size-5 shrink-0 rounded-full bg-status-online-bg p-0.5 text-status-online-text" />
                 ) : (
                   <X className="size-5 shrink-0 rounded-full bg-status-offline-bg p-0.5 text-status-offline-text" />
-                )}
+                ))}
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--ink)]">
                   {display}
                 </span>
@@ -184,6 +189,11 @@ const ResultModalAnswers = () => {
                 <span className="text-sm font-semibold">{noAnswerCount}</span>
               </div>
             )}
+          </div>
+        ) : isLesson ? (
+          <div className="flex flex-col gap-1 text-sm text-ink-medium">
+            <p>{t("game:microLesson.done")} ({answeredCount})</p>
+            <p>{t("manager:result.noAnswer")} ({noAnswerCount})</p>
           </div>
         ) : isSlider ? (
           <div className="flex flex-col gap-1 text-sm">

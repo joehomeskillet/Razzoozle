@@ -169,6 +169,8 @@ const formatSequence = (question: QuestionResult, order: unknown[]) => {
 }
 
 export const formatResultAnswer = (question: QuestionResult, pa: PlayerAnswerRecord, t: TFunction, correct: boolean): string => {
+  if (question.type === "micro-lesson") return pa.answerId != null ? t("game:microLesson.done") : ""
+
   if (pa.answerText != null || (question.type === "sequencing" && pa.answerOrder?.length)) {
     switch (question.type) {
       case "mathematik":

@@ -289,10 +289,9 @@ async fn start_server() {
     };
     info!("Snapshot task started");
 
-    // Node parity: WS_MAX_HTTP_BUFFER_BYTES = ceil(8_000_000 * 4 / 3) + 256_000
-    // (packages/socket/src/index.ts:48-52) — covers base64-inflated avatar/media
-    // uploads (up to 8MB raw) sent over the socket transport.
-    const WS_MAX_HTTP_BUFFER_BYTES: u64 = 10_922_667;
+    // Match the web transport limit with room for Base64 and the event envelope.
+    const WS_MAX_HTTP_BUFFER_BYTES: u64 =
+        (media_ai::MEDIA_UPLOAD_MAX_BYTES as u64 * 4).div_ceil(3) + 256_000;
 
     // Create Socket.IO instance
     let (layer, io) = SocketIo::builder()

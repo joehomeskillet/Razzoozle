@@ -249,10 +249,10 @@ export const useMediaGeneration = () => {
       return
     }
 
-    if (file.size >= MEDIA_UPLOAD_MAX_BYTES) {
+    if (file.size > MEDIA_UPLOAD_MAX_BYTES) {
       toast.error(
         t("errors:media.tooLarge", {
-          defaultValue: "Das Bild ist zu groß. Maximal 8 MB.",
+          defaultValue: "Das Bild ist zu gross. Maximal 8 MB.",
         }),
       )
 

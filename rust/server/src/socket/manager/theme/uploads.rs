@@ -2,6 +2,7 @@ use super::super::super::HandlerCtx;
 use super::apply::load_current_theme;
 use super::decode_base64;
 use crate::db;
+use crate::media_ai::MEDIA_UPLOAD_MAX_BYTES;
 use chrono::Utc;
 use lazy_static::lazy_static;
 use razzoozle_protocol::constants;
@@ -16,7 +17,6 @@ lazy_static! {
     static ref DATA_URL_REGEX: Regex = Regex::new(r"^data:([^;,]+);base64,(.+)$").unwrap();
 }
 
-const BACKGROUND_SIZE_CAP: usize = 8 * 1024 * 1024; // 8 MB
 const SOUND_SIZE_CAP: usize = 4 * 1024 * 1024; // 4 MB
 const SOUND_MEDIA_DIR: &str = "config/media/sounds";
 static SOUND_UPLOAD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -82,7 +82,7 @@ async fn save_background_image(
         "errors:theme.invalidImage",
     )?;
 
-    if buffer.len() > BACKGROUND_SIZE_CAP {
+    if buffer.len() > MEDIA_UPLOAD_MAX_BYTES {
         return Err("errors:theme.imageTooLarge".to_string());
     }
 

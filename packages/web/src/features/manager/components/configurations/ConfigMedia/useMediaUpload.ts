@@ -1,5 +1,4 @@
-import { EVENTS } from "@razzoozle/common/constants"
-import type { MediaCategory } from "@razzoozle/common/constants"
+import { EVENTS, MEDIA_UPLOAD_MAX_BYTES, type MediaCategory } from "@razzoozle/common/constants"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { type ChangeEvent, useRef, useState } from "react"
 import toast from "react-hot-toast"
@@ -12,9 +11,6 @@ import {
   type useAckQueue,
 } from "../useAckQueue"
 import { isAcceptedManagerMedia } from "./acceptedMedia"
-
-// 8 MiB cap mirrors the theme-background upload ceiling (ConfigTheme.tsx).
-const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 
 // Categories the manager may upload into. AI-generated and theme-managed
 // buckets are populated by other flows, so a manual upload defaults to the
@@ -43,7 +39,7 @@ export const useMediaUpload = (
         return false
       }
 
-      if (file.size > MAX_UPLOAD_BYTES) {
+      if (file.size > MEDIA_UPLOAD_MAX_BYTES) {
         toast.error(t("manager:media.tooLarge", { name: file.name }))
 
         return false

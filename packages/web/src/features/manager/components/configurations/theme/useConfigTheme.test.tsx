@@ -1,4 +1,4 @@
-import { EVENTS } from "@razzoozle/common/constants"
+import { EVENTS, MEDIA_UPLOAD_MAX_BYTES } from "@razzoozle/common/constants"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
@@ -87,6 +87,17 @@ it("translates a refused save and keeps the draft unsaved", async () => {
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:theme.invalidAppTitle")
   expect(toast.success).not.toHaveBeenCalled()
   expect(mocks.shouldBlock(leaving)).toBe(true)
+})
+
+it("rejects an oversized logo before starting an upload", async () => {
+  const theme = await mountHook(useConfigTheme)
+  const logo = new File(["x"], "logo.png", { type: "image/png" })
+  Object.defineProperty(logo, "size", { value: MEDIA_UPLOAD_MAX_BYTES + 1 })
+
+  await act(async () => theme().handleUpload("logo")(logo))
+
+  expect(theme().slotErrors.logo).toBe("errors:theme.imageTooLarge")
+  expect(sent(EVENTS.MANAGER.UPLOAD_BACKGROUND)).toEqual([])
 })
 
 it("ends a running image upload on a disconnect", async () => {
