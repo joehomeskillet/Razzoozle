@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next"
 import clsx from "clsx"
 
 // ---------------------------------------------------------------------------
-// Tier section header — gradient pill with label + enabled-count badge
+// Tier section header — tier pill with label + enabled-count badge
 // ---------------------------------------------------------------------------
 
 interface TierHeaderProps {
@@ -21,17 +21,17 @@ interface TierHeaderProps {
 const TierHeader = ({ tier, enabledCount, totalCount }: TierHeaderProps) => {
   const { t } = useTranslation()
   const label = t(`game:tier.${tier}`)
-  const gradient = TIER_GRADIENT[tier]
+  const fill = TIER_GRADIENT[tier]
   const textCls = TIER_TEXT[tier]
   const ringCls = TIER_RING[tier]
 
   return (
     <div className="flex items-center gap-3">
-      {/* Gradient pill — layers gradient + text + ring on chipBase structure */}
+      {/* Tier pill — layers fill + text + ring on chipBase structure */}
       <Badge
         className={clsx(
-          "bg-gradient-to-r px-3 py-1 font-bold tracking-wide ring-2",
-          gradient,
+          "px-3 py-1 font-bold tracking-wide ring-2",
+          fill,
           textCls,
           ringCls,
         )}

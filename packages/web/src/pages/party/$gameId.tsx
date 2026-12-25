@@ -726,13 +726,16 @@ const PlayerGamePage = () => {
       ? experienceTransition?.resultsProjection
       : undefined
   const ownRow = experienceFinalResults && ownFinalResult(experienceFinalResults, player?.username)
+  const showResultCard = !(
+    experienceFinalResults?.playerRank && experienceFinalResults.displayResults?.length
+  )
 
   return (
     <>
       {gameStatusRegion}
       <GameWrapper
         statusName={status.name}
-        hidePlayerPoints={Boolean(experienceFinalResults)}
+        hidePlayerPoints={Boolean(experienceFinalResults && (ownRow || showResultCard))}
         contentTransitionKey={flowerBattleGameplay ? "flowerBattle" : undefined}
       >
         {flowerBattleGameplay && flowerBattlePlayerStatus && (
@@ -798,10 +801,7 @@ const PlayerGamePage = () => {
               ? {
                   showStandings: !experienceFinalResults?.displayResults?.length,
                   finalPoints: ownRow?.points,
-                  showResultCard: !(
-                    experienceFinalResults?.playerRank &&
-                    experienceFinalResults.displayResults?.length
-                  ),
+                  showResultCard,
                 }
               : {})}
             data={status.data as never}

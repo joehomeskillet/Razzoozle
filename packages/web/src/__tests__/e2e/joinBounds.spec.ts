@@ -306,7 +306,7 @@ for (const viewport of VIEWPORTS) {
     await expect(cards).toHaveCount(14)
     await expect(cards.first()).toContainText(name)
     await expect(cards.first()).toContainText(desc)
-    for (const text of await cards.locator("p").all()) {
+    for (const text of await cards.locator('p, [role="img"] + span').all()) {
       expect(await contrast(text), (await text.textContent()) ?? "").toBeGreaterThanOrEqual(4.5)
       expect(await text.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12)
       expect(await text.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
@@ -355,6 +355,11 @@ test("the unlock count is readable on every tier with white answer text", async 
   for (const count of ["×1", "×2", "×3", "×10"]) {
     const badge = page.getByText(count, { exact: true })
     expect(await contrast(badge), count).toBeGreaterThanOrEqual(4.5)
+    const card = badge.locator("..")
+    const disc = card.getByRole("img")
+    const surface = await card.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await expect(disc).not.toHaveCSS("background-color", surface)
+    expect((await box(disc.locator("svg"))).width).toBeGreaterThanOrEqual(40)
   }
   await shoot(page, "trophaeen-erreicht-390x844")
 })

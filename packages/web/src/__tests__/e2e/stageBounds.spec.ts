@@ -469,6 +469,8 @@ test.describe("HV3 touch actions", () => {
         await openStage(page, viewport, { status: "HOVER", data: "diamond" })
         const title = page.getByRole("listitem").getByText(deGame.achievements.streak_10.name)
         await expect(title).toBeVisible()
+        const medal = page.getByRole("listitem").getByRole("img")
+        expect((await box(medal.locator("svg"))).width).toBeGreaterThanOrEqual(40)
         await page.evaluate(() => document.fonts.ready)
         const overflow = await title.evaluate((el) => ({
           width: el.scrollWidth - el.clientWidth,
@@ -964,6 +966,31 @@ async function openFinale(page: Page, viewport: Viewport, theme?: Partial<Theme>
   await expect(page.getByTestId("finale-container")).toBeVisible()
 }
 
+test("top3 keeps the fifth player's points in the name bar", async ({ page }) => {
+  await openStage(page, PHONE, { status: "PARTY", data: null })
+  await expect(page.getByTestId("waiting-room")).toBeVisible()
+  await receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
+    gameId: "game-1", player: { username: "Lena", points: 1850 },
+    currentQuestion: { current: 6, total: 6 },
+    status: { name: "FINISHED", data: { subject: "Wintertiere", rank: 5, endScreen: "top3" } },
+  })
+  await receive(page, EVENTS.EXPERIENCE.TRANSITION, {
+    mode: "pyramidClimb", phase: "game_complete", phaseStartedAtServerMs: 0, revision: 1, answered: 5, total: 5,
+    terminalView: "final_results",
+    resultsProjection: {
+      playerRank: 5,
+      displayResults: [
+        { username: "Ada", points: 2400, rank: 1 },
+        { username: "Noa", points: 2300, rank: 2 },
+        { username: "Mia", points: 2000, rank: 3 },
+      ],
+    },
+  })
+  await expect(page.getByTestId("finale-container")).toContainText("5. Platz")
+  await expect(page.getByTestId("player-footer").getByText("1850")).toBeVisible()
+  await expect(page.getByText(/1850/)).toHaveCount(1)
+})
+
 test("finishing restores missed unlocks and opens the gallery without losing the sticker", async ({ page }) => {
   await openStage(page, PHONE, { status: "PARTY", data: null })
   await expect(page.getByTestId("waiting-room")).toBeVisible()
@@ -1059,6 +1086,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
     await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
     const waiting = page.locator("p").filter({ hasText: deGame.sending })
     await expect(waiting).toBeVisible()
+    await expect(waiting.locator("..").locator("svg")).toHaveCount(0)
     expect(await hiddenEdges(waiting)).toEqual([])
     await receive(page, EVENTS.PLAYER.ANSWER_ACK, {
       accepted: true, reason: "ok", serverReceivedAtMs: 1, clientMessageId: answer!.data.clientMessageId,
@@ -1068,6 +1096,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
     await expect(saved).toHaveText(deGame.hud.answerSaved)
     await shoot(page, `te1/answer-saved-wait-${size}`)
     await expect(saved).toHaveCSS("font-size", "24px")
+    await expect(saved.locator("..").locator("svg[aria-hidden=true]")).toBeVisible()
     await expect(page.locator(".animate-loader")).toHaveCount(0)
     expect(await hiddenEdges(saved)).toEqual([])
 
@@ -3333,7 +3362,6 @@ test.describe("DP8 answer boards and tiles", () => {
     [deGame.partlyCorrect, { correct: false, points: 667 }],
     [deGame.wrong, { correct: false, points: 0 }],
   ] as const) {
-
     test(`the solo toast "${verdict}" covers neither the header nor the question`, async ({ page }) => {
       await openStage(page, PHONE, { status: "SOLO", data: soloQuestion, result })
       await expect(page.getByRole("status").filter({ hasText: verdict })).toHaveText(
@@ -3495,9 +3523,13 @@ test.describe("FX5 phone solo layout & focus ring checks", () => {
           await fineSteps.click()
           await expect(fineSteps).toHaveAttribute("aria-pressed", "true")
         }
-        if (viewport.width < 640) {
-          expect((await box(page.getByTestId("stage-action-row"))).width).toBe(viewport.width)
-        }
+        const row = page.getByTestId("stage-action-row")
+        const scroller = page.locator(".overflow-y-auto").filter({ has: row })
+        const { scrollWidth, clientWidth } = await scroller.evaluate((el) => ({
+          scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
+        }))
+        expect(scrollWidth, item.name).toBe(clientWidth)
+        expect((await box(row)).width).toBe(clientWidth)
       }
     })
   }

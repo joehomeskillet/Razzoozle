@@ -87,6 +87,8 @@ export function QuestionStage({
   // On low phones without media, question and timer share the top row so answers keep room.
   const compactNoMedia = fitContent && !media && audience === "player" && !wideHud
   const compactWideHud = fitContent && !media && audience === "player" && wideHud
+  // Only the live scroller has horizontal padding inside its scrollport.
+  const paddedScroller = audience === "player" && wideHud
   const [scrollBody, setScrollBody] = useState<HTMLDivElement | null>(null)
   const [moreBelow, setMoreBelow] = useState(false)
 
@@ -292,7 +294,10 @@ export function QuestionStage({
 
       {/* Direct child of the stage, so it sticks to the bottom at every scroll position. */}
       {fitContent && (
-        <div className={clsx("sticky bottom-0 z-10 -mt-(--game-space-4) shrink-0", audience === "player" && "-mx-4")}>
+        <div className={clsx(
+          "sticky bottom-0 z-10 -mt-(--game-space-4) shrink-0",
+          paddedScroller && "-mx-4",
+        )}>
           {moreBelow && (
             <div
               aria-hidden="true"
@@ -304,7 +309,7 @@ export function QuestionStage({
           <div
             ref={setActionRow}
             data-testid="stage-action-row"
-            className="bg-field-cream px-4 py-1 empty:hidden"
+            className={clsx("bg-field-cream py-1 empty:hidden", paddedScroller && "px-4")}
           />
         </div>
       )}

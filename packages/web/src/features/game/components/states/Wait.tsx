@@ -14,7 +14,7 @@ import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useStickyActions } from "@razzoozle/web/features/game/audience"
 import { isTeamsUnbalanced } from "@razzoozle/web/features/game/utils/teamBalance"
 import { teamSwatch } from "@razzoozle/web/features/game/utils/teams"
-import { Scale } from "lucide-react"
+import { Check, Scale } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import { useCallback, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -28,6 +28,7 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
   const { t } = useTranslation()
   const { socket } = useSocket()
   const reveal = useReveal()
+  const saved = waitAnswer === "game:hud.answerSaved"
   const [showPicker, setShowPicker] = useState(true)
   const moveAvatarFocus = useRef(false)
   // Kept in the store, because the server decides: the host can balance the teams,
@@ -208,7 +209,7 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
               animate="visible"
               exit="hidden"
               transition={reveal.spring}
-              className="mt-3 w-full max-w-md rounded-theme border border-hairline bg-surface p-4 shadow-flat sm:mt-8"
+              className="mt-3 w-full max-w-md rounded-theme border border-hairline bg-surface p-4 sm:mt-8"
             >
               <AvatarPicker />
             </motion.div>
@@ -240,10 +241,21 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
       {/* Not behind the open avatar choice: "done" leads to it. */}
       {!isLobby && (
         <div className="flex flex-col items-center gap-2 text-center text-field-ink">
+          {saved && (
+            <motion.span
+              className="mb-2 flex size-16 items-center justify-center rounded-full bg-brand-primary text-primary-contrast-text"
+              variants={reveal.pop()}
+              initial="hidden"
+              animate="visible"
+              transition={reveal.spring}
+            >
+              <Check className="size-10" strokeWidth={3} aria-hidden />
+            </motion.span>
+          )}
           {/* Announced by the live region of the page. */}
           {waitAnswer ? (
             <p
-              data-testid={waitAnswer === "game:hud.answerSaved" ? "answer-submitted" : undefined}
+              data-testid={saved ? "answer-submitted" : undefined}
               className="text-2xl font-bold"
             >
               {t(waitAnswer)}
