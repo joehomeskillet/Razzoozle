@@ -119,16 +119,14 @@ const GameWrapper = ({
   // Unlock audio on first user gesture (bypass browser autoplay policy)
   useAudioUnlock()
 
-<<<<<<< HEAD
   const screenKey = contentTransitionKey ?? statusName ?? "none"
-=======
+
   // Phone players may sleep once the podium is up. Host and display keep
   // the scoreboard lit for as long as a status is on screen.
   const keepScreenAwake =
     statusName != null &&
     (manager === true || statusName !== STATUS.FINISHED)
   useWakeLock(keepScreenAwake)
->>>>>>> stream/grok2
 
   const toggleAuto = () => {
     const nextAuto = !autoOn
