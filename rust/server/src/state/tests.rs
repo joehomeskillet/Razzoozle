@@ -1635,7 +1635,9 @@ async fn g1_duplicate_invite_code_does_not_overwrite_game() {
     snapshot::save_snapshot(&registry).await.unwrap();
 
     let mut fresh = GameRegistry::new(&None, test_quiz()).await;
+    crate::socket::test_support::capture_logs();
     fresh.load_snapshot().await;
+    let logs = crate::socket::test_support::captured_logs();
     assert!(fresh.get_game_by_id(&id_first).is_some());
     assert!(fresh.get_game_by_id(&id_second).is_some());
     let kept = fresh.get_game_by_code(&code).unwrap();
@@ -1655,6 +1657,11 @@ async fn g1_duplicate_invite_code_does_not_overwrite_game() {
     assert_ne!(
         other_code, code,
         "the later snapshot game kept the code and replaced the earlier one"
+    );
+    assert!(logs.contains("snapshot invite code"), "{logs}");
+    assert!(
+        !logs.contains(&code) && !logs.contains(&other_code),
+        "{logs}"
     );
     assert_eq!(
         fresh
@@ -2896,7 +2903,7 @@ async fn test_evict_running_abandoned_game_with_stale_last_activity() {
     let mut registry = GameRegistry::new(&None, quiz.clone()).await;
     seed_quiz(&mut registry, "test-quiz", quiz);
 
-    let (game_id, _, _) = registry
+    let (game_id, invite_code, _) = registry
         .create_game(
             "manager-socket-dead".to_string(),
             Some("test-quiz".to_string()),
@@ -2929,12 +2936,16 @@ async fn test_evict_running_abandoned_game_with_stale_last_activity() {
     }
 
     let io = make_socket_io();
+    crate::socket::test_support::capture_logs();
     registry.evict_stale_games(&io);
+    let logs = crate::socket::test_support::captured_logs();
 
     assert!(
         registry.get_game_by_id(&game_id).is_none(),
         "RUNNING game with dead manager and stale activity should be evicted"
     );
+    assert!(logs.contains("Evicting abandoned RUNNING game"), "{logs}");
+    assert!(!logs.contains(&invite_code), "{logs}");
 }
 
 #[tokio::test]

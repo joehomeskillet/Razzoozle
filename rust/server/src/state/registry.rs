@@ -422,7 +422,7 @@ impl GameRegistry {
                 let replacement =
                     self.generate_invite_code(|| rand::thread_rng().gen_range(100_000..1_000_000));
                 warn!(
-                    "snapshot invite code {colliding} already used by game {kept_by}; game {game_id} receives {replacement}"
+                    "snapshot invite code already used by game {kept_by}; game {game_id} receives a new one"
                 );
                 game.invite_code = replacement;
             }

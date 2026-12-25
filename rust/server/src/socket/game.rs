@@ -203,10 +203,7 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
 
                 match create_result {
                     Ok((game_id, invite_code, host_token)) => {
-                        info!(
-                            "Game created: gameId={}, inviteCode={}",
-                            game_id, invite_code
-                        );
+                        info!("Game created: gameId={}", game_id);
 
                         // Join socket to the game room
                         socket.join(game_id.clone()).ok();
@@ -413,6 +410,38 @@ mod tests {
             transition["resultsProjection"]["displayResults"],
             serde_json::json!([])
         );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn game_pin_stays_out_of_the_creation_log() {
+        use crate::socket::test_support::{capture_logs, captured_logs, connect_with_role};
+        use crate::state::{GameRegistry, QuizFixture};
+
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let registry = Arc::new(tokio::sync::RwLock::new(registry));
+        let (client, socket, ctx, server) =
+            connect_with_role(91_001, "user", "log-host", registry).await;
+        register_create(&socket, ctx);
+
+        capture_logs();
+        client
+            .emit(constants::game::CREATE, serde_json::json!("test-quiz"))
+            .await;
+        let events = client.poll_events().await;
+        let created = &events
+            .iter()
+            .find(|(event, _)| event == constants::manager::GAME_CREATED)
+            .unwrap_or_else(|| panic!("game should be created: {events:?}"))
+            .1;
+        let pin = created["inviteCode"].as_str().unwrap();
+        assert_eq!(pin.len(), 6);
+        let logs = captured_logs();
+        assert!(logs.contains("Game created"), "{logs}");
+        assert!(logs.contains(created["gameId"].as_str().unwrap()), "{logs}");
+        assert!(!logs.contains(pin), "{logs}");
         server.abort();
     }
 }
