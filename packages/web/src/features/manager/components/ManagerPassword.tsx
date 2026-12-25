@@ -10,9 +10,11 @@ import { useTranslation } from "react-i18next"
 
 interface Props {
   onSubmit: (_username: string, _password: string) => void
+  /** The stored session is gone: say so instead of the usual greeting. */
+  signedOut?: boolean
 }
 
-const ManagerPassword = ({ onSubmit }: Props) => {
+const ManagerPassword = ({ onSubmit, signedOut = false }: Props) => {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [isLoading, setIsLoading] = useState(false)
@@ -52,7 +54,11 @@ const ManagerPassword = ({ onSubmit }: Props) => {
       })
 
       if (!response.ok) {
-        setError(response.status === 401 ? "manager:auth.invalidCredentials" : "manager:auth.error")
+        if (response.status === 409) {
+          setError("manager:auth.sessionsFull")
+        } else {
+          setError(response.status === 401 ? "manager:auth.invalidCredentials" : "manager:auth.error")
+        }
         return
       }
 
@@ -78,6 +84,11 @@ const ManagerPassword = ({ onSubmit }: Props) => {
   return (
     <form className="entry-login" onSubmit={handleSubmit}>
       <h1 className="entry-heading">{t("common:entry.teachers")}</h1>
+      {signedOut && (
+        <p role="alert" className="text-sm font-semibold">
+          {t("manager:auth.signedOut")}
+        </p>
+      )}
       <label htmlFor="manager-username">{t("manager:auth.usernameLabel")}</label>
       <Input
         ref={usernameRef}

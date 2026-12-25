@@ -241,7 +241,7 @@
     "templateDirty": "Die Vorlage übernimmt den gespeicherten Stand. Speichere zuerst, um deine Änderungen zu übernehmen.",
     "useSaved": "Gespeicherten Stand verwenden",
     "saveReconciling": "Verbindung unterbrochen. Der Speicherstand wird nach dem Verbinden abgeglichen.",
-    "sessionExpired": "Deine Sitzung ist abgelaufen. Dein Entwurf bleibt auf diesem Gerät gespeichert. Melde dich neu an.",
+    "sessionExpired": "Du bist nicht mehr angemeldet. Dein Entwurf bleibt auf diesem Gerät gespeichert. Melde dich neu an.",
     "deletedTitle": "Dieses Quiz wurde gelöscht",
     "deletedDescription": "Du kannst deinen Stand als neues Quiz speichern.",
     "saveAsNew": "Als neues Quiz speichern",

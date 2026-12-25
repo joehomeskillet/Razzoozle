@@ -241,7 +241,7 @@
     "templateDirty": "Le modèle utilise la version enregistrée. Enregistre d’abord pour inclure tes modifications.",
     "useSaved": "Utiliser la version enregistrée",
     "saveReconciling": "Connexion interrompue. L’état enregistré sera vérifié après la reconnexion.",
-    "sessionExpired": "Ta session a expiré. Ton brouillon reste enregistré sur cet appareil. Reconnecte-toi.",
+    "sessionExpired": "Ta session n’est plus active. Ton brouillon reste enregistré sur cet appareil. Reconnecte-toi.",
     "deletedTitle": "Ce quiz a été supprimé",
     "deletedDescription": "Tu peux enregistrer ta version comme nouveau quiz.",
     "saveAsNew": "Enregistrer comme nouveau quiz",

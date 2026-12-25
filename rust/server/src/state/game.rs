@@ -140,6 +140,12 @@ pub struct Game {
     // verified manager:reconnect. `None` only ever for a Game built directly
     // via `Game::new()` in a test that doesn't set it.
     pub manager_client_id: Option<String>,
+    // Token hash of the login session that controls this game, set with
+    // manager_socket_id. Logins elsewhere must not sign it out. Not snapshotted:
+    // the host's reconnect after a restart sets it again.
+    pub manager_session: Option<String>,
+    // When the host explicitly returned to the console and left the game running.
+    pub console_detached_at_ms: Option<u64>,
     // W0-A3: Owner user ID (from authenticated creator). `None` for legacy games
     // created before this field existed or when created without auth.
     // Used with admin bypass for ownership checks via is_game_host.
@@ -389,6 +395,8 @@ impl Game {
             invite_code,
             manager_socket_id,
             manager_client_id: None,
+            manager_session: None,
+            console_detached_at_ms: None,
             owner_user_id: None,
             class_id: None,
             host_token,

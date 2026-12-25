@@ -5,10 +5,12 @@
     "signIn": "Iniciar sesión",
     "title": "Manager",
     "subtitle": "Inicia sesión para gestionar tu partida.",
+    "signedOut": "Tu sesión ya no está activa. Vuelve a iniciar sesión.",
     "usernameLabel": "Nombre de usuario",
     "usernamePlaceholder": "Nombre de usuario",
     "invalidInput": "Se requiere nombre de usuario y contraseña",
     "invalidCredentials": "Nombre de usuario o contraseña inválido",
+    "sessionsFull": "Todas las sesiones de esta cuenta están dirigiendo un juego. Termina primero uno de esos juegos.",
     "passwordLabel": "Contraseña",
     "error": "Autenticación fallida",
     "networkError": "Error de conexión"
@@ -931,7 +933,8 @@
   "exit": {
     "title": "¿Seguro que quieres finalizar la partida?",
     "description": "Se notificará a todos los jugadores y la partida finalizará.",
-    "confirm": "Finalizar"
+    "confirm": "Finalizar",
+    "keepRunning": "Ir a la consola, la partida sigue"
   },
   "classes": {
     "create": "Crear clase",

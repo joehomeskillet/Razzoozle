@@ -56,9 +56,11 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
             tokio::spawn(async move {
                 // W0-A3: Require authentication to create a game; get owner_user_id from session
                 // SEC-03 (User-Policy): only authenticated hosts, fail-closed.
-                let user = match ctx.require_user().await {
-                    Some(u) => u,
-                    None => {
+                // Held until the new game names this session as its host.
+                let _claim = crate::db::users::SESSION_CAP.read().await;
+                let user = match ctx.recheck_user().await {
+                    Ok(Some(u)) => u,
+                    Ok(None) | Err(_) => {
                         tracing::warn!(
                             "game:create denied: unauthenticated (client_id={})",
                             crate::http::logs::log_device_ref(&ctx.client_id)
@@ -212,6 +214,9 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                 match create_result {
                     Ok((game_id, invite_code, host_token)) => {
                         info!("Game created: gameId={}", game_id);
+                        super::manager::games_list::detach_from_other_games(
+                            &socket, &registry, &game_id,
+                        );
 
                         // Join socket to the game room
                         socket.join(game_id.clone()).ok();
@@ -231,6 +236,7 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                         let cfg = razzoozle_engine::achievements::merge_config(&overrides);
                         if let Some(game_arc) = registry.get_game_by_id(&game_id) {
                             let mut g = game_arc.lock().unwrap();
+                            g.manager_session = ctx.session_hash();
                             g.engine.set_achievements_config(cfg);
                             g.engine.set_randomize_answers(randomize_answers.unwrap_or(false));
                             g.engine.set_scoring_mode(validated_scoring_mode);

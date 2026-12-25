@@ -5,10 +5,12 @@
     "signIn": "Anmelden",
     "title": "Manager",
     "subtitle": "Melde dich an, um dein Spiel zu verwalten.",
+    "signedOut": "Du bist nicht mehr angemeldet. Melde dich neu an.",
     "usernameLabel": "Benutzername",
     "usernamePlaceholder": "Benutzername",
     "invalidInput": "Benutzername und Passwort erforderlich",
     "invalidCredentials": "Ungültiger Benutzername oder Passwort",
+    "sessionsFull": "Alle Anmeldungen dieses Kontos leiten gerade ein Spiel. Beende zuerst eines dieser Spiele.",
     "passwordLabel": "Passwort",
     "error": "Authentifizierung fehlgeschlagen",
     "networkError": "Verbindungsfehler"
@@ -931,7 +933,8 @@
   "exit": {
     "title": "Spiel wirklich beenden?",
     "description": "Alle Spieler werden benachrichtigt und das Spiel wird beendet.",
-    "confirm": "Beenden"
+    "confirm": "Beenden",
+    "keepRunning": "Zur Konsole, Spiel läuft weiter"
   },
   "classes": {
     "create": "Klasse erstellen",

@@ -316,7 +316,10 @@ beforeEach(() => {
     document: doc,
     sessionStorage,
     location: { hash: "", replace: h.replaceLocation },
-    addEventListener: () => {},
+    addEventListener: (type: string, listener: () => void) => {
+      // Simulate the forward step when a blocked Back is reset.
+      if (type === "popstate") listener()
+    },
     removeEventListener: () => {},
     HTMLIFrameElement: function HTMLIFrameElement() {},
     setInterval,
@@ -358,6 +361,20 @@ describe("host route", () => {
       .getState()
       .setStatus(STATUS.SHOW_ROOM, { text: "x", inviteCode: "123456" })
     mount(hostRoute)
+  }
+  const confirmEnd = () => {
+    openRunningGame()
+    act(() => h.hostDialog?.onOpenChange(true))
+    act(() => h.hostConfirm?.())
+  }
+  const answerSessionCheck = (error: Error | null, signedIn?: boolean) => {
+    const answer = sent(EVENTS.MANAGER.GET_CONFIG).at(-1)?.[1] as Handler
+    act(() => answer(error, signedIn))
+  }
+  const loginForThisGame = {
+    to: "/manager",
+    search: { redirect: "/party/manager/game-a" },
+    replace: true,
   }
 
   it("asks for the running game when entered on a live socket", () => {
@@ -486,31 +503,171 @@ describe("host route", () => {
     // Enter still reaches the focused button while the dialog fades out.
     act(() => h.hostConfirm?.())
 
+    expect(sent(EVENTS.MANAGER.END_GAME)).toEqual([])
+    expect(h.navigate).not.toHaveBeenCalled()
+  })
+
+  it("leaves for the console only once the server has ended the game", async () => {
+    confirmEnd()
+    expect(sent(EVENTS.MANAGER.END_GAME)).toEqual([
+      [EVENTS.MANAGER.END_GAME, { gameId: "game-a" }, expect.any(Function)],
+    ])
     expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
+    expect(h.navigate).not.toHaveBeenCalled()
+
+    await answer(null, true)
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
+    expect(h.toastError).not.toHaveBeenCalled()
+  })
+
+  it("ignores the end of the game the host left before this one", () => {
+    openRunningGame()
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected", "game-b")
+    expect(h.navigate).not.toHaveBeenCalled()
+    expect(h.toastError).not.toHaveBeenCalled()
+
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected", "game-a")
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
+    expect(h.toastError).toHaveBeenCalledExactlyOnceWith("errors:game.managerDisconnected")
+  })
+
+  it("uses a reset for this game to confirm the end if the acknowledgement is lost", async () => {
+    confirmEnd()
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected", "game-a")
+    expect(h.navigate).not.toHaveBeenCalled()
+
+    await answer(new Error("operation has timed out"))
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
+    expect(h.toastError).not.toHaveBeenCalled()
+  })
+
+  it("keeps the current game when only another game reset before the timeout", async () => {
+    confirmEnd()
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected", "game-b")
+
+    await answer(new Error("operation has timed out"))
+    expect(h.navigate).not.toHaveBeenCalled()
+    expect(h.toastError).toHaveBeenLastCalledWith("errors:connection.timeout", expect.anything())
+  })
+
+  it("does not clear a new game when the old page gets a late acknowledgement", async () => {
+    confirmEnd()
+    act(() => root.render(null))
+    useManagerStore.getState().setGameId("game-b")
+    await answer(null, true)
+
+    expect(h.navigate).not.toHaveBeenCalled()
+    expect(useManagerStore.getState().gameId).toBe("game-b")
+  })
+
+  it("opens the login for this game when ending it is refused", async () => {
+    confirmEnd()
+    const refused = sent(EVENTS.MANAGER.END_GAME)[0]?.[2]
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    await act(async () => refused(null, false))
+    expect(sent(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(1)
+    answerSessionCheck(null, false)
+
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith(loginForThisGame)
+  })
+
+  it("checks the session on a denied acknowledgement even without a separate event", async () => {
+    confirmEnd()
+    await answer(null, false)
+    expect(h.navigate).not.toHaveBeenCalled()
+    answerSessionCheck(null, false)
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith(loginForThisGame)
+  })
+
+  it("returns to the console once the host is detached without ending the game", async () => {
+    openRunningGame()
+    act(() => h.hostDialog?.onOpenChange(true))
+    const button = findNode(container, "BUTTON") ?? {}
+    const props = Object.entries(button).find(([key]) =>
+      key.startsWith("__reactProps$"),
+    )?.[1] as { className: string; onClick: () => void }
+    expect(allText(container)).toContain("manager:exit.keepRunning")
+    act(() => props.onClick())
+
+    expect(h.navigate).not.toHaveBeenCalled()
+    expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([
+      [EVENTS.MANAGER.LEAVE, { detachGameId: "game-a" }, expect.any(Function)],
+    ])
+    await answer(null, true)
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
+    expect(sent(EVENTS.MANAGER.END_GAME)).toEqual([])
+    expect(props.className).toContain("button-stage")
+    expect(props.className).toContain("focus-visible:outline-2")
+  })
+
+  it("opens the login for this game once the session is confirmed lost", () => {
+    openRunningGame()
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    // The refused check itself and other requests of the page.
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    expect(sent(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(1)
+    expect(h.navigate).not.toHaveBeenCalled()
+
+    answerSessionCheck(null, false)
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith(loginForThisGame)
+  })
+
+  it("checks again when the session check got no answer", () => {
+    openRunningGame()
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    answerSessionCheck(new Error("operation has timed out"))
+    expect(h.navigate).not.toHaveBeenCalled()
+
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    expect(sent(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(2)
+  })
+
+  it("stays in the game when only another window holds the controls", () => {
+    openRunningGame()
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    answerSessionCheck(null, true)
+
+    expect(h.toastError).toHaveBeenCalledExactlyOnceWith(
+      "errors:game.managerAlreadyConnected",
+    )
+    expect(h.navigate).not.toHaveBeenCalled()
+
+    // The next refusal is checked again.
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    expect(sent(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(2)
     expect(h.navigate).not.toHaveBeenCalled()
   })
 
   it("leaves once, after the server's answer, and ignores the reset it caused", async () => {
     h.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() }
     openRunningGame()
-    const confirmExit = () =>
-      act(() => {
-        h.hostConfirm?.()
-        // Radix closes the dialog with the same click.
-        h.hostDialog?.onOpenChange(false)
-      })
-    confirmExit()
-    confirmExit()
-    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")
+    const confirmExit = () => {
+      h.hostConfirm?.()
+      // Radix closes the dialog with the same click.
+      h.hostDialog?.onOpenChange(false)
+    }
+    await act(async () => {
+      confirmExit()
+      confirmExit()
+    })
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected", "game-b")
+    expect(h.navigate).not.toHaveBeenCalled()
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected", "game-a")
 
-    expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([
-      [EVENTS.MANAGER.LEAVE, { gameId: "game-a" }, expect.any(Function)],
+    expect(sent(EVENTS.MANAGER.END_GAME)).toEqual([
+      [EVENTS.MANAGER.END_GAME, { gameId: "game-a" }, expect.any(Function)],
     ])
+    expect(h.navigate).not.toHaveBeenCalled()
     expect(h.blocker.proceed).not.toHaveBeenCalled()
 
     await answer(null, true)
-    expect(h.blocker.proceed).toHaveBeenCalledOnce()
-    expect(h.blocker.reset).not.toHaveBeenCalled()
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
+    expect(h.blocker.proceed).not.toHaveBeenCalled()
+    expect(h.blocker.reset).toHaveBeenCalledOnce()
     expect(h.toastError).not.toHaveBeenCalled()
   })
 
@@ -527,7 +684,8 @@ describe("host route", () => {
       await answer(new Error("socket has been disconnected"))
     }
 
-    expect(sent(EVENTS.MANAGER.LEAVE)).toHaveLength(connected ? 1 : 0)
+    expect(sent(EVENTS.MANAGER.END_GAME)).toHaveLength(connected ? 1 : 0)
+    expect(h.navigate).not.toHaveBeenCalled()
     expect(h.toastError).toHaveBeenLastCalledWith(message, expect.anything())
     expect(h.blocker.proceed).not.toHaveBeenCalled()
     expect(h.blocker.reset).toHaveBeenCalledOnce()

@@ -527,7 +527,8 @@ export interface ServerToClientEvents {
   ) => void
   [EVENTS.GAME.START_COOLDOWN]: () => void
   [EVENTS.GAME.COOLDOWN]: (_count: number) => void
-  [EVENTS.GAME.RESET]: (_message: string) => void
+  // `_gameId` is set when a game ends for everyone in it.
+  [EVENTS.GAME.RESET]: (_message: string, _gameId?: string) => void
   [EVENTS.GAME.UPDATE_QUESTION]: (_data: {
     current: number
     total: number
@@ -802,7 +803,9 @@ export interface ClientToServerEvents {
     // This tab's last confirmed connection, replaced if it still holds the host slot.
     previousSocketId?: string
   }) => void
-  [EVENTS.MANAGER.LEAVE]: (_message: { gameId: string }) => void
+  [EVENTS.MANAGER.LEAVE]: (
+    _message: { gameId: string } | { detachGameId: string },
+  ) => void
   [EVENTS.MANAGER.KICK_PLAYER]: (_message: {
     gameId: string
     playerId: string
@@ -834,7 +837,10 @@ export interface ClientToServerEvents {
     deltaSeconds: number
   }) => void
   [EVENTS.MANAGER.REVEAL_ANSWER]: (_message: MessageGameId) => void
-  [EVENTS.MANAGER.GET_CONFIG]: () => void
+  // The optional acknowledgement says whether the session is still signed in.
+  [EVENTS.MANAGER.GET_CONFIG]: (
+    ..._args: [] | [_ack: (_signedIn: boolean, _userId?: string) => void]
+  ) => void
   [EVENTS.MANAGER.LOGOUT]: (_ack: (_revoked: boolean) => void) => void
 
   // Manager plugin system (client -> server, all manager-auth-gated server-side).

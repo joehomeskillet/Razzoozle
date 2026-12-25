@@ -8,7 +8,7 @@ import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import { EmptyState, SearchField } from "@razzoozle/web/features/manager/components/console"
 import ListRow from "@razzoozle/web/features/manager/components/console/ListRow"
-import { Children, isValidElement, type ComponentProps, type ElementType, type ReactNode } from "react"
+import { Children, isValidElement, useEffect, type ComponentProps, type ElementType, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import ConfigSchueler from "../schueler/ConfigSchueler"
@@ -27,13 +27,19 @@ interface RenderState {
 
 const mocks = vi.hoisted(() => ({
   state: undefined as RenderState | undefined,
-  listeners: new Map<string, (data: unknown) => void>(),
+  listeners: new Map<string, Set<(data: unknown) => void>>(),
   reconnect: vi.fn(),
   socket: {
     connected: true,
     emit: vi.fn(),
-    on: vi.fn((event: string, handler: (data: unknown) => void) => { mocks.listeners.set(event, handler) }),
-    off: vi.fn((event: string) => { mocks.listeners.delete(event) }),
+    on: vi.fn((event: string, handler: (data: unknown) => void) => {
+      const listeners = mocks.listeners.get(event) ?? new Set()
+      listeners.add(handler)
+      mocks.listeners.set(event, listeners)
+    }),
+    off: vi.fn((event: string, handler: (data: unknown) => void) => {
+      mocks.listeners.get(event)?.delete(handler)
+    }),
   },
 }))
 
@@ -95,7 +101,10 @@ vi.mock("react", async (importOriginal) => {
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({ socket: mocks.socket, isConnected: mocks.socket.connected, reconnect: mocks.reconnect }),
   useEvent: (event: string, handler: (data: unknown) => void) => {
-    mocks.listeners.set(event, handler)
+    useEffect(() => {
+      mocks.socket.on(event, handler)
+      return () => { mocks.socket.off(event, handler) }
+    }, [event, handler])
   },
 }))
 vi.mock("../labels/useLabelManager", () => ({ useLabelManager: () => ({ labels: [] }) }))
@@ -156,9 +165,9 @@ const student = {
 }
 
 function receive(event: string, data: unknown) {
-  const handler = mocks.listeners.get(event)
-  if (!handler) throw new Error(`No handler for ${event}`)
-  handler(data)
+  const listeners = mocks.listeners.get(event)
+  if (!listeners?.size) throw new Error(`No handler for ${event}`)
+  for (const handler of listeners) handler(data)
 }
 
 function mountClasses(state = createState()) {
@@ -508,7 +517,7 @@ describe("class management", () => {
       expect(mocks.reconnect).toHaveBeenCalledTimes(1)
     }
     mocks.socket.connected = false
-    mocks.listeners.get("disconnect")?.("transport close")
+    receive("disconnect", "transport close")
     expect(confirmation().confirmDisabled).toBe(true)
     mocks.socket.emit.mockClear()
     confirmation().onConfirm()
@@ -549,7 +558,7 @@ describe("class management", () => {
         expect(mocks.reconnect).toHaveBeenCalledTimes(1)
       }
       mocks.socket.connected = false
-      mocks.listeners.get("disconnect")?.("transport close")
+      receive("disconnect", "transport close")
       expect(deleteButton().disabled).toBe(true)
       confirmation().onConfirm()
       expect(mocks.socket.emit).not.toHaveBeenCalled()

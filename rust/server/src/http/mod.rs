@@ -18,6 +18,8 @@ mod submit;
 pub(crate) use submit::submitted_by_rejected;
 mod templates;
 #[cfg(test)]
+mod tests_login_sessions;
+#[cfg(test)]
 mod tests_solo_score;
 mod users;
 

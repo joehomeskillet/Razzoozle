@@ -5,6 +5,10 @@ import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
+import {
+  useEvent,
+  useSocket,
+} from "@razzoozle/web/features/game/contexts/socket-context"
 import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useBackConfirmation } from "@razzoozle/web/features/game/hooks/useBackConfirmation"
 import Podium from "@razzoozle/web/features/game/components/states/Podium"
@@ -91,9 +95,12 @@ const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
   )
 }
 
+const SESSION_CHECK_TIMEOUT_MS = 5_000
+
 const ManagerGamePage = () => {
   const navigate = useNavigate()
   const { gameId: gameIdParam } = useParams({ from: "/party/manager/$gameId" })
+  const { socket } = useSocket()
   const { sendCommand, sendNow } = useHostCommand()
   const { gameId, reset, terminalView } = useManagerStore()
   const { setQuestionStates } = useQuestionStore()
@@ -102,9 +109,18 @@ const ManagerGamePage = () => {
   const exitOpenerRef = useRef<HTMLElement | null>(null)
   const exitButtonRef = useRef<HTMLButtonElement>(null)
   const startButtonRef = useRef<HTMLButtonElement | null>(null)
-  // Set while the host ends the game, so the server's GAME.RESET echo of our own
-  // MANAGER.LEAVE is not reported as an error while the route is still leaving.
-  const hasLeftRef = useRef(false)
+  const exitPendingRef = useRef<{ ended: boolean } | null>(null)
+  const activeGameRef = useRef<string | null>(gameIdParam)
+  const checkingSessionRef = useRef(false)
+  const hasLeft = () => activeGameRef.current !== gameIdParam
+
+  // An acknowledgement can outlive this page or belong to the previous game.
+  useEffect(() => {
+    activeGameRef.current = gameIdParam
+    exitPendingRef.current = null
+    checkingSessionRef.current = false
+    return () => { activeGameRef.current = null }
+  }, [gameIdParam])
 
   const { status, CurrentComponent, experienceTransition } =
     useManagerGameSession(gameIdParam, {
@@ -112,47 +128,105 @@ const ManagerGamePage = () => {
     // Returning to a running game (browser Forward, "take over") never re-fires
     // `connect`, so ask for the current state on mount.
     reconnectIfConnected: true,
-    onReset: (message) => {
-      if (hasLeftRef.current) {
+    onReset: (message, endedGameId) => {
+      // Until the server has switched this socket over, the end of the game the
+      // host left for the console can still arrive here.
+      if (hasLeft() || (endedGameId ?? gameIdParam) !== gameIdParam) {
         return
       }
 
-      navigate({ to: "/manager/config" })
-      reset()
-      setQuestionStates(null)
+      // END_GAME sends RESET before its acknowledgement. Keep the RESET as
+      // confirmation in case the acknowledgement is lost.
+      if (exitPendingRef.current) {
+        if (endedGameId === gameIdParam) exitPendingRef.current.ended = true
+        return
+      }
+
       toast.error(t(message))
+      afterHeldBack(leaveToConsole)
     },
   })
 
+  // The server refuses a lost session, but also a second window of a host who is
+  // still signed in. Only the acknowledgement of GET_CONFIG tells the two apart:
+  // further refusals can arrive while it is pending.
+  const checkSession = () => {
+    if (hasLeft() || checkingSessionRef.current) {
+      return
+    }
+
+    checkingSessionRef.current = true
+    socket
+      .timeout(SESSION_CHECK_TIMEOUT_MS)
+      .emit(EVENTS.MANAGER.GET_CONFIG, (error, signedIn) => {
+        if (hasLeft()) return
+        checkingSessionRef.current = false
+
+        // No answer: the next refusal is checked again.
+        if (error) {
+          return
+        }
+
+        if (signedIn) {
+          toast.error(t("errors:game.managerAlreadyConnected"))
+
+          return
+        }
+
+        // The login page explains itself and leads back to this game.
+        activeGameRef.current = null
+        navigate({
+          to: "/manager",
+          search: { redirect: `/party/manager/${gameIdParam}` },
+          replace: true,
+        })
+      })
+  }
+  useEvent(EVENTS.MANAGER.UNAUTHORIZED, checkSession)
+
   const backConfirmation = useBackConfirmation(Boolean(status))
 
-  // The only place that tells the server the host is gone for good. Merely
-  // leaving the route must not park or end the running game. The route is only
-  // left once the server has confirmed, so a lost exit is not taken for done.
-  const performExit = async () => {
-    if (hasLeftRef.current) {
-      return true
+  // A held browser Back has already moved the history. Dismissing it steps
+  // forward again; a navigation before that step landed would be lost.
+  const afterHeldBack = (next: () => void) => {
+    if (backConfirmation.status !== "blocked") {
+      next()
+
+      return
     }
 
-    hasLeftRef.current = true
+    window.addEventListener("popstate", next, { once: true })
+    backConfirmation.reset()
+  }
 
-    if (!(await sendNow(EVENTS.MANAGER.LEAVE, { gameId: gameIdParam }))) {
-      hasLeftRef.current = false
-      handleExitDialogChange(false)
-
-      return false
-    }
-
-    if (backConfirmation.status === "blocked") {
-      backConfirmation.proceed()
-    } else {
-      navigate({ to: "/manager/config" })
-    }
-
+  const leaveToConsole = () => {
+    if (hasLeft()) return
+    activeGameRef.current = null
+    navigate({ to: "/manager/config" })
     reset()
     setQuestionStates(null)
+  }
 
-    return true
+  const performExit = async (keepRunning = false) => {
+    if (exitPendingRef.current || hasLeft()) return false
+    const exit = { ended: false }
+    exitPendingRef.current = exit
+    setConfirmExit(false)
+    if (backConfirmation.status === "blocked") {
+      await new Promise<void>((resolve) => afterHeldBack(resolve))
+      if (hasLeft()) return false
+    }
+
+    const gameEnded = () => exit.ended
+    const done = keepRunning
+      ? await sendNow(EVENTS.MANAGER.LEAVE, { detachGameId: gameIdParam }, gameEnded)
+      : await sendNow(EVENTS.MANAGER.END_GAME, { gameId: gameIdParam }, gameEnded)
+    if (hasLeft()) return done
+    exitPendingRef.current = null
+    if (done) leaveToConsole()
+    if (done === null) checkSession()
+
+    return done
   }
 
   const exitOpen = confirmExit || backConfirmation.status === "blocked"
@@ -160,10 +234,10 @@ const ManagerGamePage = () => {
   const handleExitDialogChange = (open: boolean) => {
     setConfirmExit(open)
 
-    // While the exit is on its way, the held browser Back stays open for it.
+    // Radix closes the dialog on the same click that already reset Back.
     if (
       !open &&
-      !hasLeftRef.current &&
+      !exitPendingRef.current &&
       backConfirmation.status === "blocked"
     ) {
       backConfirmation.reset()
@@ -370,7 +444,17 @@ const ManagerGamePage = () => {
                   "Alle Spieler werden benachrichtigt und das Spiel wird beendet.",
               })}
             </AlertDialog.Description>
-            <div className="mt-6 flex justify-end gap-3">
+            <div className="mt-6 flex flex-wrap justify-end gap-3">
+              <Button
+                type="button"
+                variant="stage"
+                disabled={!exitOpen}
+                onClick={() => {
+                  if (exitOpen) void performExit(true)
+                }}
+              >
+                {t("manager:exit.keepRunning")}
+              </Button>
               <AlertDialog.Cancel className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] px-4 py-2 text-base font-semibold text-gray-700 hover:bg-gray-100 focus-visible:ring-2 focus-visible:outline-none">
                 {t("common:cancel", { defaultValue: "Abbrechen" })}
               </AlertDialog.Cancel>

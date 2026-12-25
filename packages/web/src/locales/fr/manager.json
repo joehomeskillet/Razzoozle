@@ -5,10 +5,12 @@
     "signIn": "Se connecter",
     "title": "Manager",
     "subtitle": "Connecte-toi pour gérer ta partie.",
+    "signedOut": "Ta session n’est plus active. Reconnecte-toi.",
     "usernameLabel": "Nom d'utilisateur",
     "usernamePlaceholder": "Nom d'utilisateur",
     "invalidInput": "Le nom d'utilisateur et le mot de passe sont requis",
     "invalidCredentials": "Nom d'utilisateur ou mot de passe invalide",
+    "sessionsFull": "Toutes les sessions de ce compte animent une partie en ce moment. Termine d’abord l’une de ces parties.",
     "passwordLabel": "Mot de passe",
     "error": "Authentification échouée",
     "networkError": "Erreur de connexion"
@@ -931,7 +933,8 @@
   "exit": {
     "title": "Vraiment mettre fin à la partie ?",
     "description": "Tous les joueurs seront notifiés et la partie prendra fin.",
-    "confirm": "Terminer"
+    "confirm": "Terminer",
+    "keepRunning": "Vers la console, la partie continue"
   },
   "classes": {
     "create": "Créer une classe",
