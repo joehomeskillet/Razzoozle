@@ -954,6 +954,13 @@ fn game_from_snapshot_with_version(
         pyramid_item_spawns: pyramid_item_spawns_from_json(snap.get("pyramidItemSpawns")),
     };
 
+    // Results saved before they named the winners: the game still knows them.
+    if let Some(results) = game.final_results_projection.as_mut() {
+        if results.winner_team_ids.is_none() {
+            results.winner_team_ids = game.flower_battle_winner_team_ids.clone();
+        }
+    }
+
     // Restore last manager status if present
     if let Some(status_obj) = snap.get("lastManagerStatus") {
         if let (Some(name_val), Some(data)) = (status_obj.get("name"), status_obj.get("data")) {
