@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import {
   FakeFileReader,
   mountHook,
+  reconnect,
   reply,
   resetHarness,
   sent,
@@ -15,6 +16,7 @@ import {
   toast,
   unmount,
 } from "../testHarness"
+import { UPLOAD_TIMEOUT_MS } from "../useAckQueue"
 import { useConfigTheme } from "./useConfigTheme"
 
 const mocks = vi.hoisted(() => ({
@@ -99,7 +101,80 @@ it("ends a running image upload on a disconnect", async () => {
 
   await setConnected(false)
   expect(theme().pendingSlot).toBeNull()
-  expect(theme().slotErrors.logo).toBe("errors:connection.interrupted")
+  expect(theme().slotErrors.logo).toBe("errors:theme.uploadInterrupted")
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:theme.uploadInterrupted", expect.anything())
+})
+
+it("asks for a new upload when the connection is lost after the timeout", async () => {
+  const tab = await mountHook(useConfigTheme)
+  vi.stubGlobal("FileReader", FakeFileReader)
+  vi.useFakeTimers()
+  await act(async () => {
+    tab().handleUpload("auth")(new File(["x"], "large.png", { type: "image/png" }))
+  })
+  await act(async () => vi.advanceTimersByTime(UPLOAD_TIMEOUT_MS))
+  expect(tab().slotErrors.auth).toBe("errors:connection.timeout")
+
+  await setConnected(false)
+  expect(tab().slotErrors.auth).toBe("errors:theme.uploadInterrupted")
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:theme.uploadInterrupted", expect.anything())
+})
+
+it.each([
+  ["cleared", null],
+  ["replaced", "/media/backgrounds/auth-template.png"],
+])("keeps a slot that was %s while the image reply was overdue", async (_change, chosen) => {
+  useThemeStore.setState({
+    theme: { ...saved, backgrounds: { ...saved.backgrounds, auth: "/media/backgrounds/auth-old.png" } },
+  })
+  const tab = await mountHook(useConfigTheme)
+  vi.stubGlobal("FileReader", FakeFileReader)
+  vi.useFakeTimers()
+  await act(async () => {
+    tab().handleUpload("auth")(new File(["x"], "large.png", { type: "image/png" }))
+  })
+  await act(async () => vi.advanceTimersByTime(UPLOAD_TIMEOUT_MS))
+  await act(async () =>
+    tab().preview({ ...tab().draft, backgrounds: { ...tab().draft.backgrounds, auth: chosen } }),
+  )
+
+  await reply(EVENTS.MANAGER.BACKGROUND_UPLOADED, { slot: "auth", path: "/media/backgrounds/auth-late.png" })
+  expect(tab().draft.backgrounds.auth).toBe(chosen)
+  expect(tab().slotErrors.auth).toBeUndefined()
+  expect(toast.success).not.toHaveBeenCalled()
+})
+
+it.each([false, true])("stores a saved theme after the tab is left (reply overdue: %s)", async (overdue) => {
+  const next = { ...saved, appTitle: "Neu" }
+  const tab = await mountHook(useConfigTheme)
+  vi.useFakeTimers()
+  await act(async () => tab().preview(next))
+  await act(async () => tab().handleSave())
+  await unmount()
+  // Longer than the queue waits for a normal reply.
+  if (overdue) await act(async () => vi.advanceTimersByTime(UPLOAD_TIMEOUT_MS))
+
+  await reply(EVENTS.MANAGER.SET_THEME_SUCCESS, next)
+  expect(useThemeStore.getState().theme.appTitle).toBe("Neu")
+  expect(mocks.applyTheme).toHaveBeenLastCalledWith(next)
+})
+
+it.each([false, true])("counts an uploaded sound as saved (reply overdue: %s)", async (overdue) => {
+  const tab = await mountHook(useConfigTheme)
+  vi.stubGlobal("FileReader", FakeFileReader)
+  vi.useFakeTimers()
+  await act(async () => {
+    void tab().setSoundSlot("answersMusic", new File(["x"], "sound.mp3", { type: "audio/mpeg" }))
+  })
+  if (overdue) await act(async () => vi.advanceTimersByTime(UPLOAD_TIMEOUT_MS))
+  await reply(EVENTS.MANAGER.SOUND_UPLOADED, { slot: "answersMusic", assetRef: "/theme/new.mp3" })
+  expect(mocks.shouldBlock(leaving)).toBe(false)
+  expect(useThemeStore.getState().theme.sounds.answersMusic).toBe("/theme/new.mp3")
+
+  await act(async () => tab().handleReset())
+  await act(async () => tab().preview({ ...tab().draft, appTitle: saved.appTitle }))
+  expect(tab().draft.sounds.answersMusic).toBeNull()
+  expect(mocks.shouldBlock(leaving)).toBe(true)
 })
 
 it("does not queue a save while a logo upload is running", async () => {
@@ -190,4 +265,97 @@ it.each([true, false])("retains an uploaded sound across tab changes (return bef
       sounds: expect.objectContaining({ [slot]: assetRef }),
     }),
   ])
+})
+
+it.each([true, false])(
+  "applies a late BACKGROUND_UPLOADED reply after the upload queue timed out (unmounted: %s)",
+  async (leaveWhileWaiting) => {
+    const slot = "auth"
+    const path = "/media/backgrounds/auth-late.png"
+    let tab = await mountHook(useConfigTheme)
+    vi.stubGlobal("FileReader", FakeFileReader)
+    vi.useFakeTimers()
+
+    await act(async () => {
+      tab().handleUpload(slot)(new File(["x"], "large.png", { type: "image/png" }))
+    })
+    expect(sent(EVENTS.MANAGER.UPLOAD_BACKGROUND)).toHaveLength(1)
+    expect(tab().pendingSlot).toBe(slot)
+
+    await act(async () => vi.advanceTimersByTime(UPLOAD_TIMEOUT_MS))
+    expect(tab().pendingSlot).toBeNull()
+    expect(tab().slotErrors[slot]).toBe("errors:connection.timeout")
+    expect(tab().uploading).toBe(false)
+
+    if (leaveWhileWaiting) await unmount()
+
+    await reply(EVENTS.MANAGER.BACKGROUND_UPLOADED, { slot, path })
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:theme.toast.imageUploaded")
+
+    if (leaveWhileWaiting) tab = await mountHook(useConfigTheme)
+
+    expect(tab().slotErrors[slot]).toBeUndefined()
+    expect(tab().draft.backgrounds[slot]).toBe(path)
+    expect(mocks.shouldBlock(leaving)).toBe(true)
+  },
+)
+
+it("does not let an earlier upload overwrite a newer upload for the same slot", async () => {
+  const slot = "auth"
+  const tab = await mountHook(useConfigTheme)
+  vi.stubGlobal("FileReader", FakeFileReader)
+  vi.useFakeTimers()
+
+  await act(async () => {
+    tab().handleUpload(slot)(new File(["old"], "old.png", { type: "image/png" }))
+  })
+  await act(async () => vi.advanceTimersByTime(UPLOAD_TIMEOUT_MS))
+  expect(tab().slotErrors[slot]).toBe("errors:connection.timeout")
+
+  // Start a newer upload on the same slot; the timed-out job is dropped on reconnect.
+  await act(async () => {
+    tab().handleUpload(slot)(new File(["new"], "new.png", { type: "image/png" }))
+  })
+  expect(reconnect).toHaveBeenCalledOnce()
+  expect(tab().slotErrors[slot]).toBeUndefined()
+  expect(tab().pendingSlot).toBe(slot)
+
+  await setConnected(true)
+  expect(sent(EVENTS.MANAGER.UPLOAD_BACKGROUND)).toHaveLength(2)
+
+  await reply(EVENTS.MANAGER.BACKGROUND_UPLOADED, {
+    slot,
+    path: "/media/backgrounds/auth-new.png",
+  })
+  expect(tab().draft.backgrounds[slot]).toBe("/media/backgrounds/auth-new.png")
+  expect(tab().pendingSlot).toBeNull()
+  expect(tab().slotErrors[slot]).toBeUndefined()
+})
+
+it("keeps the newer queued upload when an older in-flight upload finishes first", async () => {
+  const slot = "auth"
+  const tab = await mountHook(useConfigTheme)
+  vi.stubGlobal("FileReader", FakeFileReader)
+
+  await act(async () => {
+    tab().handleUpload(slot)(new File(["old"], "old.png", { type: "image/png" }))
+    tab().handleUpload(slot)(new File(["new"], "new.png", { type: "image/png" }))
+  })
+  expect(sent(EVENTS.MANAGER.UPLOAD_BACKGROUND)).toHaveLength(1)
+
+  await reply(EVENTS.MANAGER.BACKGROUND_UPLOADED, {
+    slot,
+    path: "/media/backgrounds/auth-old.png",
+  })
+  expect(tab().draft.backgrounds[slot]).toBeNull()
+  expect(tab().pendingSlot).toBe(slot)
+  expect(toast.success).not.toHaveBeenCalled()
+
+  await reply(EVENTS.MANAGER.BACKGROUND_UPLOADED, {
+    slot,
+    path: "/media/backgrounds/auth-new.png",
+  })
+  expect(tab().draft.backgrounds[slot]).toBe("/media/backgrounds/auth-new.png")
+  expect(tab().pendingSlot).toBeNull()
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:theme.toast.imageUploaded")
 })

@@ -195,6 +195,7 @@
     "invalidAppTitle": "应用标题最多可包含 40 个字符。",
     "imageTooLarge": "图片太大（最大 8 MB）",
     "uploadFailed": "图片上传失败",
+    "uploadInterrupted": "图片确认前连接已中断。请重新上传图片。",
     "saveFailed": "无法保存设计",
     "audioTooLarge": "音频文件太大（最大 4 MB）",
     "audioPlaybackFailed": "无法播放该声音",

@@ -4,6 +4,7 @@ node_modules/
 # e2e/ lives outside the pnpm workspace — its deps + run artifacts must never be committed
 e2e/node_modules/
 e2e/.stagehand-cache/
+e2e/.seed-quiz-ids.json
 e2e/*-logs*.txt
 e2e/userdelete-logs.txt
 .env

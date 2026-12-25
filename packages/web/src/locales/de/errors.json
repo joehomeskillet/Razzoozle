@@ -195,6 +195,7 @@
     "invalidAppTitle": "Der App-Titel darf höchstens 40 Zeichen enthalten.",
     "imageTooLarge": "Das Bild ist zu gross (max. 8 MB)",
     "uploadFailed": "Bild konnte nicht hochgeladen werden",
+    "uploadInterrupted": "Die Verbindung wurde vor der Bestätigung unterbrochen. Lade das Bild erneut hoch.",
     "saveFailed": "Design konnte nicht gespeichert werden",
     "audioTooLarge": "Die Audiodatei ist zu gross (max. 4 MB)",
     "audioPlaybackFailed": "Der Sound konnte nicht abgespielt werden",

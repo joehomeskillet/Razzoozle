@@ -11,6 +11,7 @@
  * of e2e/).
  */
 import { newStagehand } from './config';
+import { seededQuizIds } from './seed-quiz-id';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
 import quizFixture from '../fixtures/all-types-quiz.json';
 
@@ -18,10 +19,10 @@ const BASE_URL = 'https://rust.razzoozle.xyz';
 
 // normalize_filename("E2E All Types") (rust/server/src/socket/manager/quizz.rs)
 // = lowercase, spaces->hyphens, take(10 chars) = "e2e-all-ty", then "-" plus an
-// 8-hex-char UUID suffix. The suffix is random per seed run, so the id is
-// resolved dynamically from the public quiz list instead of a stale hardcoded
-// value (the original spec's 'e2e-all-ty-pKcA4Qj2' only ever matched one
-// specific seed run).
+// 8-hex-char UUID suffix. The suffix is random per seed run. Org fixtures are
+// hidden from the anonymous quiz index, so the id comes from upsert-quiz.mjs
+// (E2E_QUIZ_ID or e2e/.seed-quiz-ids.json), then the direct solo link confirms
+// the fixture.
 const QUIZ_ID_PREFIX = 'e2e-all-ty-';
 
 const VIEWPORTS = [
@@ -108,17 +109,11 @@ async function resolveQuizId(page: Page): Promise<string> {
     await page.goto(BASE_URL);
   }
 
-  const ids = await page.evaluate(async (url) => {
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error(`GET ${url} failed with status ${res.status}`);
-    }
-    return (await res.json()) as string[];
-  }, `${BASE_URL}/api/quizzes`);
+  const ids = seededQuizIds();
   const candidates = ids.filter((id) => id.startsWith(QUIZ_ID_PREFIX));
   if (candidates.length === 0) {
     throw new Error(
-      `No seeded quiz id starting with "${QUIZ_ID_PREFIX}" found via /api/quizzes — ` +
+      `No seeded quiz id starting with "${QUIZ_ID_PREFIX}" in E2E_QUIZ_ID or e2e/.seed-quiz-ids.json — ` +
         'run e2e/scripts/upsert-quiz.mjs against e2e/fixtures/all-types-quiz.json first.',
     );
   }

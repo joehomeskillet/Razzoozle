@@ -13,6 +13,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
 import { newStagehand } from './config';
+import { seededQuizIds } from './seed-quiz-id';
 
 const BASE_URL = process.env.E2E_BASE_URL ?? 'https://rust.razzoozle.xyz';
 const testIdSel = (id: string) => `[data-testid="${id}"]`;
@@ -56,9 +57,9 @@ async function createKlassenGame(): Promise<{ inviteCode: string; gameId: string
   if (!loginRes.ok) throw new Error(`login failed ${loginRes.status}`);
   const { token } = (await loginRes.json()) as { token: string };
 
-  const quizzes = (await (await fetch(`${BASE_URL}/api/quizzes`)).json()) as string[];
+  const quizzes = seededQuizIds();
   const quizzId = quizzes.find((q) => q.startsWith('e2e-all-ty-'));
-  if (!quizzId) throw new Error('No e2e-all-ty quiz — run upsert-quiz.mjs');
+  if (!quizzId) throw new Error('No e2e-all-ty quiz — run upsert-quiz.mjs and pass E2E_QUIZ_ID');
 
   const socket = io(BASE_URL, {
     path: '/socket.io/',
