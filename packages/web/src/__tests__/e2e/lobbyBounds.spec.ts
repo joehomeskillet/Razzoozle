@@ -1079,6 +1079,43 @@ for (const viewport of CLASS_VIEWPORTS) {
   }
 }
 
+// Below 1280 px the centre is narrower, so that ordinary first names stay whole.
+const firstNames = [
+  "Maximilian", "Charlotte", "Mohammed", "Jonathan", "Alexander", "Lena", "Benjamin", "Katharina", "Leon", "Elisabeth",
+  "Sebastian", "Valentina", "Noah", "Emma", "Christian", "Franziska", "Gabriel", "Annalena", "Matteo", "Seraina",
+  "Frederik", "Johanna", "Dominic", "Magdalena", "Konstantin", "Mia", "Nathanael", "Theodora",
+]
+for (const viewport of [
+  { width: 1024, height: 768 }, { width: 1024, height: 720 }, { width: 1080, height: 810 },
+  { width: 1180, height: 820 }, { width: 1024, height: 1366 }, { width: 1279, height: 720 },
+]) {
+  for (const [screen, path] of [["host", HOST], ["beamer", BEAMER]] as const) {
+    test(`class lobby keeps first names whole at ${sizeOf(viewport)} on ${screen}`, async ({ page }) => {
+      let first = true
+      for (const lang of ["de", "fr"]) {
+        for (const [count, withTeams] of [[28, false], [36, true]] as const) {
+          const roster = classPlayers(count, withTeams)
+            .map((p, i) => ({ ...p, username: firstNames[i % firstNames.length]! }))
+          const opts: PageOptions = { path, lang, players: roster }
+          if (first) await openPage(page, viewport, opts)
+          else await remountPage(page, opts)
+          first = false
+          await assertClassSideColumns(page, viewport, screen, count, withTeams, lang)
+          await shoot(page, `class-lobby-vornamen-${count}-${lang}-${screen}-${sizeOf(viewport)}`)
+          const broken = await page.locator('[data-testid^="roster-card-"] span:last-child').evaluateAll((labels) =>
+            labels.filter((label) => {
+              const range = document.createRange()
+              range.selectNodeContents(label)
+              return new Set(Array.from(range.getClientRects(), (line) => Math.round(line.top))).size > 1
+            }).map((label) => label.textContent),
+          )
+          expect(broken).toEqual([])
+        }
+      }
+    })
+  }
+}
+
 test("class lobby 45 players: host can reach and remove any player, then collapse", async ({ page }) => {
   await openPage(page, { width: 1280, height: 720 }, { path: HOST, players: classPlayers(45) })
   await expect(page.locator('[data-testid^="roster-card-"]')).toHaveCount(35)

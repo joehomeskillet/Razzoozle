@@ -25,6 +25,8 @@ import { useTranslation } from "react-i18next"
 const SHORT_STAGE_QUERY = "(max-height: 719px)"
 // Tailwind's `lg`, negated.
 const NARROW_STAGE_QUERY = "not all and (min-width: 1024px)"
+// Tailwind's `xl`, negated: XGA projectors and tablets held sideways.
+const TIGHT_STAGE_QUERY = "not all and (min-width: 1280px)"
 
 // From the 21st player: two side columns of three cards per row, six rows each.
 const SIDE_COLS = 3
@@ -102,6 +104,7 @@ const Room = ({ data, controls = true }: Props) => {
   const [qrOpen, setQrOpen] = useState(false)
   const shortStage = useMedia(SHORT_STAGE_QUERY)
   const narrowStage = useMedia(NARROW_STAGE_QUERY)
+  const tightStage = useMedia(TIGHT_STAGE_QUERY)
   // The game whose lobby has once held more players than there are floating places.
   const [classGameId, setClassGameId] = useState<string | null>(null)
   const [showAllPlayers, setShowAllPlayers] = useState(false)
@@ -173,6 +176,8 @@ const Room = ({ data, controls = true }: Props) => {
     classLobby && !shortStage && !narrowStage && !(controls && teamsUnbalanced)
   const expanded = sideColumnsFit && showAllPlayers && playerList.length > SIDE_PLACES
   const sideColumns = sideColumnsFit && !expanded
+  // A narrower centre with the PIN below the address leaves room for whole names.
+  const tightCentre = sideColumns && tightStage
   const useRosterGrid =
     !sideColumns && (shortStage || teamsUnbalanced || showTeamControls || expanded)
   const floating = !sideColumns && !useRosterGrid
@@ -349,7 +354,8 @@ const Room = ({ data, controls = true }: Props) => {
     <>
       <h1
         className={clsx(
-          "flex h-20 w-full max-w-lg shrink-0 items-center justify-center text-3xl font-extrabold text-field-ink select-none max-sm:mb-2 max-sm:h-10 md:h-24",
+          "flex w-full shrink-0 items-center justify-center text-3xl font-extrabold text-field-ink select-none max-sm:mb-2 max-sm:h-10",
+          tightCentre ? "h-16 max-w-xs" : "h-20 max-w-lg md:h-24",
           sideColumns && showTeamControls ? "mb-2" : "mb-3",
         )}
       >
@@ -362,25 +368,51 @@ const Room = ({ data, controls = true }: Props) => {
         )}
       >
         <div className="flex flex-col gap-3 md:flex-row">
-          <div className="flex flex-col items-center justify-center rounded-xl bg-white px-6 py-4 shadow-sm max-sm:py-3 md:flex-row">
-            <div>
-              <p className="text-2xl font-bold lg:text-[clamp(1.5rem,min(3.5vh,2.2vw),2.75rem)]">
+          <div
+            className={clsx(
+              "flex flex-col items-center justify-center rounded-xl bg-white shadow-sm",
+              tightCentre
+                ? clsx("px-4", showTeamControls ? "py-2" : "gap-1 py-3")
+                : "px-6 py-4 max-sm:py-3 md:flex-row",
+            )}
+          >
+            <div className={tightCentre ? "text-center" : undefined}>
+              <p
+                className={clsx(
+                  "font-bold",
+                  tightCentre ? "text-xl" : "text-2xl lg:text-[clamp(1.5rem,min(3.5vh,2.2vw),2.75rem)]",
+                )}
+              >
                 {t("game:joinInstruction")}
               </p>
-              <p className="max-w-64 text-lg font-extrabold break-words lg:max-w-[11em] lg:text-[clamp(1.5rem,min(3.5vh,2.2vw),2.75rem)] lg:leading-tight">
+              <p
+                className={clsx(
+                  "text-lg font-extrabold break-words lg:text-[clamp(1.5rem,min(3.5vh,2.2vw),2.75rem)] lg:leading-tight",
+                  tightCentre ? "max-w-96" : "max-w-64 lg:max-w-[11em]",
+                )}
+              >
                 {webUrl.replace(/^https:\/\//, "")}
               </p>
             </div>
 
-            <div className="my-4 h-0.5 w-full max-sm:my-2 bg-[var(--border-hairline)] md:mx-4 md:h-full md:w-0.5" />
+            {!tightCentre && (
+              <div className="my-4 h-0.5 w-full max-sm:my-2 bg-[var(--border-hairline)] md:mx-4 md:h-full md:w-0.5" />
+            )}
 
-            <div>
-              <p className="text-2xl font-bold">{t("game:gamePinLabel")}</p>
+            <div className={tightCentre ? "flex items-center gap-3" : undefined}>
+              <p className={tightCentre ? "max-w-26 text-lg leading-tight font-bold" : "text-2xl font-bold"}>
+                {t("game:gamePinLabel")}
+              </p>
               <p
                 data-testid="game-pin"
                 data-invite-code={inviteCode}
                 data-join-url={buildJoinUrl(inviteCode, webUrl)}
-                className="text-5xl font-extrabold tabular-nums slashed-zero lg:text-[clamp(3rem,9vh,7rem)]"
+                className={clsx(
+                  "font-extrabold tabular-nums slashed-zero",
+                  tightCentre
+                    ? "text-[clamp(3rem,min(8vh,6vw),7rem)] leading-none"
+                    : "text-5xl lg:text-[clamp(3rem,9vh,7rem)]",
+                )}
               >
                 {formattedPin}
               </p>
@@ -389,7 +421,12 @@ const Room = ({ data, controls = true }: Props) => {
         </div>
 
         <div className={clsx("flex flex-col items-center", sideColumns && showTeamControls ? "gap-1.5" : "gap-2")}>
-          <div className="flex items-center justify-center gap-2.5 rounded-lg bg-white px-6 py-3 shadow-sm">
+          <div
+            className={clsx(
+              "flex items-center justify-center gap-2.5 rounded-lg bg-white px-6 shadow-sm",
+              tightCentre && showTeamControls ? "py-2" : "py-3",
+            )}
+          >
             <span className="text-2xl font-bold text-field-ink max-sm:text-xl">
               {t("game:playersJoined")}
               {displayedTotalPlayers}
@@ -577,7 +614,7 @@ const Room = ({ data, controls = true }: Props) => {
           change to side columns. */}
       <div className={sideColumns ? "grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-1.5 2xl:gap-x-6" : "contents"}>
         {sideColumns && sideGrid(0)}
-        <div className={sideColumns ? "flex min-w-0 flex-col items-center" : "contents"}>
+        <div className={sideColumns ? clsx("flex min-w-0 flex-col items-center", tightCentre && "max-w-md") : "contents"}>
           {centerLobby}
         </div>
         {sideColumns && sideGrid(1)}
