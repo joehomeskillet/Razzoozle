@@ -148,7 +148,7 @@
       "points": "Punkte",
       "totalPoints": "Gesamtpunkte",
       "rank": "Rang",
-      "questionNo": "Frage",
+      "questionNo": "Nr.",
       "question": "Frage",
       "responseMs": "Antwortzeit (ms)",
       "yes": "Ja",
@@ -177,7 +177,7 @@
     },
     "export": {
       "csv": "Als CSV exportieren",
-      "done": "CSV heruntergeladen",
+      "done": "Datei heruntergeladen",
       "json": "Als JSON exportieren"
     },
     "intro": "Vergangene Spiele ansehen und teilen.",

@@ -476,8 +476,9 @@ impl GameState {
         let player_answers: Vec<razzoozle_protocol::results_display::PlayerAnswerRecord> = self
             .players
             .iter()
-            .filter(|p| p.is_bot != Some(true))
-            .map(|p| {
+            .zip(&results)
+            .filter(|(p, _)| p.is_bot != Some(true))
+            .map(|(p, result)| {
                 let a = self.current_answers.get(&p.client_id);
                 razzoozle_protocol::results_display::PlayerAnswerRecord {
                     player_name: p.username.clone(),
@@ -485,6 +486,7 @@ impl GameState {
                     answer_ids: a.and_then(|ans| ans.answer_input.answer_keys.clone()),
                     answer_text: a.and_then(|ans| ans.answer_input.answer_text.clone()),
                     response_ms: a.map(|ans| ans.response_time_ms as i32),
+                    correct: result.answered.then_some(result.correct),
                 }
             })
             .collect();

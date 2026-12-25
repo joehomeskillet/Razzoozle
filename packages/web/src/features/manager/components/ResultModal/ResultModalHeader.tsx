@@ -13,7 +13,7 @@ import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 const ResultModalHeader = () => {
-  const { result, questionIndex, total, goNext, goPrev, displayName } =
+  const { result, questionIndex, total, goNext, goPrev, displayName, showNames } =
     useResultModal()
   const { t } = useTranslation()
 
@@ -34,16 +34,15 @@ const ResultModalHeader = () => {
     toast.success(t("manager:result.export.done"))
   }
 
-  // Export full GameResult as JSON for complete data ownership.
   const handleExportJson = () => {
-    exportResultJson(result)
+    exportResultJson(result, displayName, showNames)
     toast.success(t("manager:result.export.done"))
   }
 
   // Export per-question per-player answers as CSV.
   const handleExportQuestionsCsv = () => {
     const labels: QuestionsCsvLabels = {
-      questionNo: t("manager:result.table.questionNo", { defaultValue: "Frage" }),
+      questionNo: t("manager:result.table.questionNo"),
       question: t("manager:result.table.question", { defaultValue: "Frage" }),
       player: t("manager:result.table.player"),
       answer: t("manager:result.table.answered", { defaultValue: "Antwort" }),
@@ -57,7 +56,7 @@ const ResultModalHeader = () => {
       no: t("manager:result.table.no", { defaultValue: "Nein" }),
     }
 
-    exportQuestionsCsv(result, labels, displayName)
+    exportQuestionsCsv(result, labels, displayName, t)
     toast.success(t("manager:result.export.done"))
   }
 

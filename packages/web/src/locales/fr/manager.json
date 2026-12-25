@@ -153,7 +153,7 @@
       "points": "Points",
       "totalPoints": "Points totaux",
       "rank": "Rang",
-      "questionNo": "Question",
+      "questionNo": "N°",
       "question": "Question",
       "responseMs": "Temps de réponse (ms)",
       "yes": "Oui",
@@ -177,7 +177,7 @@
     },
     "export": {
       "csv": "Exporter en CSV",
-      "done": "CSV téléchargé",
+      "done": "Fichier téléchargé",
       "json": "Exporter en JSON"
     },
     "intro": "Consulte les parties passées et partage les résultats.",
