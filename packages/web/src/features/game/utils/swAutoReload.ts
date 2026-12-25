@@ -2,20 +2,35 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { safeSwCall } from "@razzoozle/web/utils/safeSwCall"
 
-// The "answering" phases during which an auto-reload would disrupt a live quiz.
-// A reload that lands here would yank the question/answer UI out from under the
-// player (or the manager's running timer), so we always defer until the game
-// leaves these states.
+// Presenter screens (/display, /satellite) stay on their route between games, so
+// there a running question decides.
 const ACTIVE_QUESTION_STATUSES = new Set(["SHOW_QUESTION", "SELECT_ANSWER"])
+
+// Live game (player and host) and every solo mode under /quizz/$id. A reload
+// there interrupts the game or loses the solo run, whatever the status is.
+const GAME_ROUTE = /^\/(?:party|quizz)\//u
+
+// The part of the TanStack router used here. Its location is used instead of
+// window.location, which is already the previous page while the player is still
+// asked whether to leave.
+interface AppRouter {
+  state: { location: { pathname: string } }
+  subscribe: (event: "onResolved", listener: () => void) => () => void
+}
 
 // Reentry / loop guards. `refreshing` blocks a second reload within this page
 // life. `RELOAD_ONCE_KEY` (sessionStorage) survives the reload itself so a
 // freshly-activated SW that *still* reports a controllerchange race can't put
 // us in an infinite reload cycle within the same tab session.
 let refreshing = false
+let updatePending = false
+let router: AppRouter | undefined
 const RELOAD_ONCE_KEY = "rzl_sw_reloaded"
 
-const isActiveQuestion = (): boolean => {
+const isInGame = (): boolean => {
+  if (router && GAME_ROUTE.test(router.state.location.pathname)) {
+    return true
+  }
   const playerStatus = usePlayerStore.getState().status
   const managerStatus = useManagerStore.getState().status
   return (
@@ -45,35 +60,18 @@ const doReload = (): void => {
   window.location.reload()
 }
 
-// Triggered when a freshly-activated SW takes control. Reload immediately when
-// safe; otherwise arm a one-shot store subscription that fires the reload the
-// moment the game leaves an active-question phase.
-export const handleSwUpdateActivated = (): void => {
-  if (refreshing) {
-    return
-  }
-  if (!isActiveQuestion()) {
+const reloadWhenSafe = (): void => {
+  if (updatePending && !isInGame()) {
+    updatePending = false
     doReload()
-    return
   }
+}
 
-  // Pending: defer until status leaves the active-question phase. Subscribe to
-  // BOTH stores; whichever transitions first (the player or manager view that
-  // this tab is actually driving) clears the guard and reloads.
-  let done = false
-  const tryReload = () => {
-    if (done || refreshing) {
-      return
-    }
-    if (!isActiveQuestion()) {
-      done = true
-      unsubPlayer()
-      unsubManager()
-      doReload()
-    }
-  }
-  const unsubPlayer = usePlayerStore.subscribe(tryReload)
-  const unsubManager = useManagerStore.subscribe(tryReload)
+// Triggered when a freshly-activated SW takes control. Reloads now when safe,
+// otherwise on the first route or status change after the game.
+export const handleSwUpdateActivated = (): void => {
+  updatePending = true
+  reloadWhenSafe()
 }
 
 const probeSwUpdate = (): void => {
@@ -91,10 +89,15 @@ const probeSwUpdate = (): void => {
 // initial SW activation also fires controllerchange, and reloading then is both
 // pointless and surprising. Capturing the controller presence at module init
 // lets us reload only on genuine UPDATES.
-export const initSwAutoReload = (): void => {
+export const initSwAutoReload = (appRouter: AppRouter): void => {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
     return
   }
+  router = appRouter
+  router.subscribe("onResolved", reloadWhenSafe)
+  usePlayerStore.subscribe(reloadWhenSafe)
+  useManagerStore.subscribe(reloadWhenSafe)
+
   const hadControllerAtStartup = !!navigator.serviceWorker.controller
   probeSwUpdate()
 
