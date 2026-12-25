@@ -421,15 +421,18 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       hud={<GameHud timer={<CircularTimer seconds={countdown} total={question.time} size={72} />} />}
       fitContent
     >
-      {/* Drop-pin reserves a row for submit so the 16:9 pin frame stays tappable. */}
-      <div className={isDropPin
-        ? `h-full [&>div]:@container [&>div]:mb-0 [&>div]:h-full [&>div]:grid [&>div]:grid-rows-[auto_1fr_auto]
-           [&>div>div]:h-full [&>div>div]:min-h-[min(56.25cqw,12rem)] [&>div>div]:max-h-[56.25cqw]
-           [&>div>div]:w-auto [&>div>div]:place-self-center`
-        : `[@media(height>=34rem)]:[&>div>button[data-testid$=-submit]]:sticky
+      {/* Drop-pin shrinks its 16:9 frame first, so the frame and submit stay in view together.
+          A locked submit is opaque, because answers scroll underneath it. */}
+      <div className={`[&>div>button:disabled]:bg-[color-mix(in_srgb,var(--color-primary)_50%,var(--color-field-cream))]
+        [&>div>button:disabled]:opacity-100 ${isDropPin
+        ? `h-full [&>div]:@container [&>div]:mb-0 [&>div]:h-full [&>div>*]:shrink-0
+           [&_[role=application]]:min-h-[min(56.25cqw,12rem,45dvh)] [&_[role=application]]:w-auto
+           [&_[role=application]]:shrink [&_[role=application]]:basis-[min(56.25cqw,45dvh)] [&_[role=application]]:self-center
+           [&>div>button]:sticky [&>div>button]:bottom-0 [&>div>button]:z-10`
+        : `[&>div>button[data-testid$=-submit]]:sticky
            [&>div>button[data-testid$=-submit]]:bottom-0 [&>div>button[data-testid$=-submit]]:z-10
-           [@media(height>=34rem)]:[&>div>form]:sticky [&>div>form]:top-0 [&>div>form]:z-10 [&>div>form]:bg-surface-1
-           ${question.media ? "lg:[&_[data-testid^=solo-choice-tile-]>button]:py-1" : ""}`}>
+           [&>div>form]:sticky [&>div>form]:top-0 [&>div>form]:z-10 [&>div>form]:bg-surface-1
+           ${question.media ? "lg:[&_[data-testid^=solo-choice-tile-]>button]:py-1" : ""}`}`}>
         {isTypeAnswer ? (
           <TypeAnswerInput
             value={textAnswer}
@@ -578,7 +581,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           />
         ) : isMicroLesson ? (
           <MicroLessonViewer
-            className="[&>[data-testid^=microlesson-slide-]]:min-h-0 [@media(height>=34rem)]:[&>div:has(>button[data-testid=microlesson-next])]:sticky [&>div:has(>button[data-testid=microlesson-next])]:bottom-0 [&>div:has(>button[data-testid=microlesson-next])]:bg-surface-1"
+            className="[&>[data-testid^=microlesson-slide-]]:min-h-0 [&>div:has(>button[data-testid=microlesson-next])]:sticky [&>div:has(>button[data-testid=microlesson-next])]:bottom-0 [&>div:has(>button[data-testid=microlesson-next])]:bg-surface-1"
             slides={[
               { id: "s1", title: question.question, content: question.answers?.join("\n") ?? "", type: "text" },
             ]}
