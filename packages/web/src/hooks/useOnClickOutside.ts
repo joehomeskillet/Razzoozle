@@ -46,20 +46,9 @@ export const useOnClickOutside = <T extends HTMLElement = HTMLElement>({
       eventListenerOptions,
     )
 
-    // A focus change out of the document has no matching focusin event.
-    const onFocusLoss = (event: FocusEvent) => {
-      if (event.relatedTarget !== null) return
-      const target = event.target as Node
-      // A focused control can also blur while React removes it on explicit close.
-      queueMicrotask(() => {
-        if (target.isConnected && document.activeElement === document.body) handler(event)
-      })
-    }
-    const view = document.defaultView
-    if (eventType === "focusin") {
-      document.addEventListener("focusout", onFocusLoss)
-      view?.addEventListener("blur", handler)
-    }
+    // A window blur has no matching document focusin event.
+    const view = eventType === "focusin" ? document.defaultView : null
+    view?.addEventListener("blur", handler)
 
     return () => {
       document.removeEventListener(
@@ -67,10 +56,7 @@ export const useOnClickOutside = <T extends HTMLElement = HTMLElement>({
         listener as EventListener,
         eventListenerOptions,
       )
-      if (eventType === "focusin") {
-        document.removeEventListener("focusout", onFocusLoss)
-        view?.removeEventListener("blur", handler)
-      }
+      view?.removeEventListener("blur", handler)
     }
   }, [ref, handler, eventType, eventListenerOptions])
 }

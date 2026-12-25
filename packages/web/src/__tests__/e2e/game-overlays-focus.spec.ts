@@ -6,6 +6,7 @@ import { build } from "vite"
 declare global {
   interface Window {
     __mountFixture: (name: string) => void
+    __displayPairCode: () => string | undefined
     __fireHealth: () => void
     __fireGameStatus: (name: string, data: unknown) => void
     __firePlayerKicked: (playerId: string) => void
@@ -152,7 +153,7 @@ test.beforeAll(async () => {
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
             import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
-            import { fireSocketEvent } from "virtual:mock-socket-bus"
+            import { emitLog, fireSocketEvent } from "virtual:mock-socket-bus"
             import { EVENTS } from "@razzoozle/common/constants"
             import { STATUS } from "@razzoozle/common/types/game/status"
             import Room from "@razzoozle/web/features/game/components/states/Room"
@@ -241,6 +242,9 @@ test.beforeAll(async () => {
                 onChange: setVal,
               })
             }
+
+            window.__displayPairCode = () =>
+              emitLog.find(([event]) => event === EVENTS.DISPLAY.PAIR)?.[1].code
 
             window.__fireHealth = () => {
               fireSocketEvent(EVENTS.METRICS.HEALTH, {
@@ -522,7 +526,40 @@ test("DisplayControl and SimControl close when the focus moves on to another con
   }
 })
 
-test("Toolbar popovers close when focus leaves the document", async ({ page }) => {
+test("DisplayControl stays open when its text is clicked", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+
+  await page.locator('button[aria-controls="display-control-popover"]').click()
+  const popover = page.locator("#display-control-popover")
+  await expect(popover.locator("input")).toBeFocused()
+  await popover.locator("p").first().click()
+  await expect(popover).toBeVisible()
+})
+
+test("DisplayControl pairs when a button click blurs the input without moving focus", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+
+  await page.locator('button[aria-controls="display-control-popover"]').click()
+  const popover = page.locator("#display-control-popover")
+  await popover.locator("input").fill("abc123")
+  const pairButton = popover.getByRole("button", { name: "Koppeln" })
+  // Safari can blur the input on mousedown without focusing the clicked button.
+  await pairButton.evaluate((button) => {
+    button.addEventListener("mousedown", (event) => {
+      event.preventDefault()
+      if (document.activeElement instanceof HTMLInputElement) {
+        document.activeElement.blur()
+      }
+    }, { once: true })
+  })
+
+  await pairButton.click()
+  await expect.poll(() => page.evaluate(() => window.__displayPairCode())).toBe("ABC123")
+})
+
+test("Toolbar popovers close when the window blurs", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 })
   await page.evaluate(() => window.__mountFixture("toolbar"))
 
@@ -535,13 +572,6 @@ test("Toolbar popovers close when focus leaves the document", async ({ page }) =
     if (id === "low-latency-health-popover") await page.evaluate(() => window.__fireHealth())
     const trigger = page.locator(`button[aria-controls="${id}"]`)
     const popover = page.locator(`#${id}`)
-    await trigger.focus()
-    await page.keyboard.press("Enter")
-    await expect(popover).toBeVisible()
-    await page.evaluate(() => (document.activeElement as HTMLElement).blur())
-    await expect(popover).toHaveCount(0)
-    await expect(trigger).not.toBeFocused()
-
     await trigger.focus()
     await page.keyboard.press("Enter")
     await expect(popover).toBeVisible()
