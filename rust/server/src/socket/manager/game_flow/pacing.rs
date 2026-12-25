@@ -24,12 +24,15 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+#[cfg(test)]
+type AdjustTimerHook = Box<dyn FnOnce(&mut crate::state::Game) + Send>;
+
 /// Answer recorded after the deadline moves and before the fan-out. The handler
 /// test uses it to stand in for that arrival; recipients are chosen afterwards,
 /// still under the same guard. Bound to one game id, other tests adjust timers in
 /// parallel. Production builds have no gap to hook.
 #[cfg(test)]
-type AdjustTimerRaceHook = (String, Box<dyn FnOnce(&mut crate::state::Game) + Send>);
+type AdjustTimerRaceHook = (String, AdjustTimerHook);
 #[cfg(test)]
 static ADJUST_TIMER_RACE_HOOK: std::sync::Mutex<Option<AdjustTimerRaceHook>> =
     std::sync::Mutex::new(None);

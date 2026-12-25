@@ -184,7 +184,7 @@ fn user_from_p1_test_token(token: &str) -> Option<crate::db::users::AuthUser> {
 /// Handlers still inline in main.rs are registered there until they migrate here.
 pub fn register_all(socket: &SocketRef, ctx: &HandlerCtx) {
     ai::register(socket, ctx.clone());
-    clock_ping::register(socket, ctx.clone());
+    clock_ping::register(socket);
     display::register(socket, ctx.clone());
     game::register(socket, ctx.clone());
     items::register(socket, ctx.clone());

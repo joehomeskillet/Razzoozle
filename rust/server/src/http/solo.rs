@@ -364,10 +364,11 @@ async fn quiz_index_meta(
     let Some(pool) = pool else {
         return std::collections::HashMap::new();
     };
-    let rows: Result<Vec<(String, Option<i64>, Option<String>)>, _> =
-        sqlx::query_as("SELECT id, owner_id, CAST(visibility AS TEXT) FROM quizzes")
-            .fetch_all(pool)
-            .await;
+    let rows = sqlx::query_as::<_, (String, Option<i64>, Option<String>)>(
+        "SELECT id, owner_id, CAST(visibility AS TEXT) FROM quizzes",
+    )
+    .fetch_all(pool)
+    .await;
     match rows {
         Ok(rows) => rows
             .into_iter()

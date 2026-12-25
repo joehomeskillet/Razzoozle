@@ -639,6 +639,7 @@
       "generated": "Généré",
       "applied": "Appliqué",
       "quizCreated": "Quizz créé",
+      "quizDraft": "Brouillon ouvert dans l’éditeur. Indiquez les bonnes réponses manquantes.",
       "notConfigured": "Aucun fournisseur de texte configuré. Configure d'abord l'IA.",
       "openInEditor": "Ouvrir dans l'éditeur",
       "countValue": "Questions : {{count}}",

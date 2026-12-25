@@ -15,6 +15,8 @@ import type { AISettingsPublic } from "@razzoozle/common/types/ai"
 
 import ConfigAI from "./ConfigAI"
 
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
+
 const state = vi.hoisted(() => ({
   emit: vi.fn(),
   register: vi.fn(() => () => undefined),

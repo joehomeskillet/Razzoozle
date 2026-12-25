@@ -435,6 +435,7 @@
       "generated": "Generiert",
       "applied": "Übernommen",
       "quizCreated": "Quiz erstellt",
+      "quizDraft": "Entwurf im Editor geöffnet. Markiere die fehlenden richtigen Antworten.",
       "notConfigured": "Kein Text-Anbieter konfiguriert. Richte zuerst die KI ein.",
       "openInEditor": "Im Editor öffnen",
       "countValue": "Fragen: {{count}}",

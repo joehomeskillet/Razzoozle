@@ -1,4 +1,4 @@
-import type { Question } from "@razzoozle/common/types/game"
+import type { Question, Quizz } from "@razzoozle/common/types/game"
 import Button from "@razzoozle/web/components/Button"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
@@ -35,6 +35,12 @@ export interface StoredDraft {
   draft: EditorDraft
 }
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    aiQuizDraftKey?: string
+  }
+}
+
 interface QuizzEditorShellProps extends QuizzEditorHeaderProps {
   /** Take over this draft as a new quiz right away. */
   openDraft?: StoredDraft
@@ -68,6 +74,30 @@ const storeDraft = (key: string, draft: EditorDraft) => {
   } catch {
     return false
   }
+}
+
+// Keep the handoff usable when the browser blocks local storage.
+let unstoredDraft: StoredDraft | undefined
+
+export const stageGeneratedQuizDraft = (quizz: Quizz) => {
+  const { username } = useManagerStore.getState()
+  const key = draftKey(username, "quiz", null, uuid())
+  const draft: EditorDraft = {
+    subject: quizz.subject,
+    themeId: quizz.themeId ?? "",
+    questions: quizz.questions,
+    savedAt: Date.now(),
+    updatedAt: null,
+  }
+  unstoredDraft = storeDraft(key, draft) ? undefined : { key, draft }
+  return key
+}
+
+export const readGeneratedQuizDraft = (username: string | null, key: string): StoredDraft | undefined => {
+  if (!key.startsWith(draftKey(username, "quiz", null).slice(0, -1))) return
+  const draft = readDraft(key)
+  if (draft) return { key, draft }
+  if (unstoredDraft?.key === key) return unstoredDraft
 }
 
 /** Gives up the entry of a closed editor, so that restoring may move it. */
@@ -290,6 +320,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     if (!openDraft || openedDraft.current) return
     openedDraft.current = true
     restoreDraft(openDraft)
+    if (unstoredDraft?.key === openDraft.key) unstoredDraft = undefined
   })
 
   // Use the existing controls' labels while the question components retain

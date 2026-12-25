@@ -1071,8 +1071,7 @@ async fn deep_sea_phones_match_the_beamer_after_each_resolution_and_reload_on_wi
         assert!(payloads(&display, constants::player::DEEP_SEA_STATUS).is_empty());
         let resolution = payloads(&display, constants::experience::TRANSITION)
             .into_iter()
-            .filter(|transition| transition["phase"] == "resolution")
-            .next_back()
+            .rfind(|transition| transition["phase"] == "resolution")
             .expect("resolution on the display socket");
         let beamer = &resolution["payload"]["data"]["players"];
         let assert_level_with_beamer = |status: &serde_json::Value| {

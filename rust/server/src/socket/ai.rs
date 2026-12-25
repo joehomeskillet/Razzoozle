@@ -458,10 +458,10 @@ mod tests {
     async fn p1_ai_events_reject_teacher_and_keep_settings() {
         use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
         use razzoozle_protocol::constants::{ai, manager};
-        use std::sync::Mutex;
+        use tokio::sync::Mutex;
 
-        static LOCK: Mutex<()> = Mutex::new(());
-        let _lock = LOCK.lock().unwrap_or_else(|err| err.into_inner());
+        static LOCK: Mutex<()> = Mutex::const_new(());
+        let _lock = LOCK.lock().await;
         let file = SettingsFile::snapshot();
         let registry = empty_registry().await;
 

@@ -21,17 +21,15 @@ interface AppRouter {
   subscribe: (event: "onResolved", listener: () => void) => () => void
 }
 
-// Reentry / loop guards. `refreshing` blocks a second reload within this page
-// life. `RELOAD_ONCE_KEY` (sessionStorage) survives the reload itself so a
-// freshly-activated SW that *still* reports a controllerchange race can't put
-// us in an infinite reload cycle within the same tab session.
+// A new page starts with the controller that already served it. Worker
+// identity distinguishes activations even when the script URL stays the same.
+let controller: ServiceWorker | null = null
 let refreshing = false
 let updatePending = false
 let router: AppRouter | undefined
 // The router names the next page as soon as a navigation starts. This one stays
 // on screen until the next has loaded.
 let shownPath: string | undefined
-const RELOAD_ONCE_KEY = "rzl_sw_reloaded"
 
 const isInGame = (): boolean => {
   const playerStatus = usePlayerStore.getState().status
@@ -61,19 +59,6 @@ const doReload = (): void => {
   if (refreshing) {
     return
   }
-  // sessionStorage once-flag bound to __APP_VERSION__: if we already reloaded
-  // for this version in this tab session, never reload again — defends against
-  // a controllerchange that re-fires immediately after the reload. New versions
-  // will reload again.
-  try {
-    if (sessionStorage.getItem(RELOAD_ONCE_KEY) === __APP_VERSION__) {
-      return
-    }
-    sessionStorage.setItem(RELOAD_ONCE_KEY, __APP_VERSION__)
-  } catch {
-    // sessionStorage may be unavailable (private mode / blocked); fall through
-    // and rely on the in-memory `refreshing` guard only.
-  }
   refreshing = true
   window.location.reload()
 }
@@ -88,8 +73,15 @@ const reloadWhenSafe = (): void => {
 // Triggered when a freshly-activated SW takes control. Reloads now when safe,
 // otherwise on the first route or status change after the game.
 export const handleSwUpdateActivated = (): void => {
-  updatePending = true
-  reloadWhenSafe()
+  const next = navigator.serviceWorker.controller
+  if (!next || next === controller) return
+  // The first install claims an uncontrolled page without requiring a reload.
+  const isUpdate = controller !== null
+  controller = next
+  if (isUpdate) {
+    updatePending = true
+    reloadWhenSafe()
+  }
 }
 
 const probeSwUpdate = (): void => {
@@ -103,10 +95,6 @@ const probeSwUpdate = (): void => {
 // "autoUpdate") service worker. A new deploy -> new SW installs, skipWaiting +
 // clientsClaim activate it -> `controllerchange` fires -> guarded reload.
 //
-// Guard against the FIRST-EVER install: on a page with no prior controller, the
-// initial SW activation also fires controllerchange, and reloading then is both
-// pointless and surprising. Capturing the controller presence at module init
-// lets us reload only on genuine UPDATES.
 export const initSwAutoReload = (appRouter: AppRouter): void => {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
     return
@@ -119,14 +107,8 @@ export const initSwAutoReload = (appRouter: AppRouter): void => {
   usePlayerStore.subscribe(reloadWhenSafe)
   useManagerStore.subscribe(reloadWhenSafe)
 
-  const hadControllerAtStartup = !!navigator.serviceWorker.controller
+  controller = navigator.serviceWorker.controller
   probeSwUpdate()
 
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (!hadControllerAtStartup) {
-      // First-ever SW taking control of this client — not an update.
-      return
-    }
-    handleSwUpdateActivated()
-  })
+  navigator.serviceWorker.addEventListener("controllerchange", handleSwUpdateActivated)
 }

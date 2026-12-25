@@ -16,6 +16,8 @@ import type { ServerToClientEvents } from "@razzoozle/common/types/game/socket"
 
 import {
   SocketContext,
+  SocketProvider,
+  socketClient,
   type SocketContextValue,
   useClockSync,
   useEvent,
@@ -225,6 +227,61 @@ describe("useEvent", () => {
     expect(callback).toHaveBeenCalledTimes(1)
     expect(socket.listenerCount("connect")).toBe(0)
   })
+})
+
+it("probes on wake and online, reconnecting once only if the pong is missing", () => {
+  const doc = installDom()
+  const visibility = new EventTarget()
+  const network = new EventTarget()
+  Object.assign(doc, {
+    visibilityState: "hidden",
+    addEventListener: visibility.addEventListener.bind(visibility),
+    removeEventListener: visibility.removeEventListener.bind(visibility),
+  })
+  Object.assign(doc.defaultView, {
+    addEventListener: network.addEventListener.bind(network),
+    removeEventListener: network.removeEventListener.bind(network),
+  })
+  vi.useFakeTimers()
+  socketClient.connected = true
+  const emit = vi.spyOn(socketClient, "emit").mockReturnValue(socketClient)
+  const disconnect = vi.spyOn(socketClient, "disconnect").mockReturnValue(socketClient)
+  const connect = vi.spyOn(socketClient, "connect").mockReturnValue(socketClient)
+  const root = createRoot(doc.createElement("div") as unknown as HTMLElement)
+
+  try {
+    act(() => root.render(<SocketProvider>{null}</SocketProvider>))
+    visibility.dispatchEvent(new Event("visibilitychange"))
+    expect(emit).not.toHaveBeenCalled()
+
+    Object.assign(doc, { visibilityState: "visible" })
+    visibility.dispatchEvent(new Event("visibilitychange"))
+    network.dispatchEvent(new Event("online"))
+    expect(emit).toHaveBeenCalledExactlyOnceWith(EVENTS.CLOCK.PING, {
+      clientSendMonoMs: expect.any(Number),
+    })
+    const [{ clientSendMonoMs }] = emit.mock.calls[0].slice(1) as [{ clientSendMonoMs: number }]
+    for (const pong of socketClient.listeners(EVENTS.CLOCK.PONG)) {
+      pong({ clientSendMonoMs, serverNowMs: 1000 })
+    }
+    vi.advanceTimersByTime(2_000)
+    expect(disconnect).not.toHaveBeenCalled()
+
+    network.dispatchEvent(new Event("online"))
+    expect(emit).toHaveBeenCalledTimes(2)
+    vi.advanceTimersByTime(1_999)
+    expect(disconnect).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    vi.advanceTimersByTime(10_000)
+    expect(disconnect).toHaveBeenCalledTimes(1)
+    expect(connect).toHaveBeenCalledTimes(1)
+  } finally {
+    act(() => root.unmount())
+    socketClient.connected = false
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
 })
 
 describe("socket handshake", () => {

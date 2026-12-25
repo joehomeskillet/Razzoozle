@@ -201,10 +201,7 @@ mod tests {
                 };
                 let mut buf = Vec::new();
                 let mut tmp = [0u8; 2048];
-                loop {
-                    let Ok(n) = socket.read(&mut tmp).await else {
-                        break;
-                    };
+                while let Ok(n) = socket.read(&mut tmp).await {
                     if n == 0 {
                         break;
                     }
