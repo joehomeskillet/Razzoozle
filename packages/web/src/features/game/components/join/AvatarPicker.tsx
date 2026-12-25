@@ -13,7 +13,6 @@ import clsx from "clsx"
 import { Bot, Smile, ThumbsUp, UserRound } from "lucide-react"
 import type { ReactNode } from "react"
 import { useRef, useState } from "react"
-import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 // Compact style-bar icons (visual emphasis; labels stay in i18n for a11y).
@@ -100,8 +99,7 @@ const AvatarPicker = () => {
   const [uploading, setUploading] = useState(false)
   const [style, setStyle] = useState<AvatarStyle>(AVATAR_STYLES[0]!)
   const [seed, setSeed] = useState<string>(() => makeSeed(username, 0))
-  // Upload outcome surfaced to assistive tech via a live region (the toasts are
-  // visual-only). Errors use role="alert" (assertive); successes role="status".
+  // Upload outcomes stay beside the control and are announced by its live region.
   const [status, setStatus] = useState<
     { tone: "error" | "success"; message: string } | undefined
   >(undefined)
@@ -143,7 +141,6 @@ const AvatarPicker = () => {
     if (file.size > AVATAR_MAX_BYTES) {
       const message = t("game:avatar.tooLarge")
       setStatus({ tone: "error", message })
-      toast.error(message)
 
       return
     }
@@ -154,11 +151,9 @@ const AvatarPicker = () => {
       choose(await shrinkPhoto(file))
       const message = t("game:avatar.uploaded")
       setStatus({ tone: "success", message })
-      toast.success(message)
     } catch {
       const message = t("game:avatar.uploadFailed")
       setStatus({ tone: "error", message })
-      toast.error(message)
     } finally {
       setUploading(false)
     }
@@ -251,8 +246,7 @@ const AvatarPicker = () => {
         {uploading ? t("game:avatar.uploading") : t("game:avatar.upload")}
       </button>
 
-      {/* AT announcement for upload outcomes (the toasts are visual-only). The
-          role drives politeness, so no explicit aria-live is needed. */}
+      {/* The role drives politeness, so no explicit aria-live is needed. */}
       <p
         role={status?.tone === "error" ? "alert" : "status"}
         className={clsx(

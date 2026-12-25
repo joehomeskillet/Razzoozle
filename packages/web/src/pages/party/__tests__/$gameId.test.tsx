@@ -356,6 +356,9 @@ it("renders a polite status outside the game wrapper for waiting and results", (
 
     setGameStatus(STATUS.SHOW_RESULT, { message: "game:pollThanks", poll: true, correctAnswer: "Bern" })
     expectAnnouncement("game:pollThanks")
+
+    setGameStatus(STATUS.PAUSED, {})
+    expectAnnouncement("game:pause.paused — game:pause.resumeHint")
   } finally {
     playerStore.status = previousStatus
   }

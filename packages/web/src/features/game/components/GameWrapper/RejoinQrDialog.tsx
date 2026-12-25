@@ -9,7 +9,7 @@ import { buildJoinUrl } from "@razzoozle/web/features/game/utils/joinUrl"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
 import { Pause, Play, QrCode, X } from "lucide-react"
 import QRCode from "@razzoozle/web/components/QRCode"
-import { useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 type Props = {
@@ -23,6 +23,7 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
   const { t } = useTranslation()
   const [qrOpen, setQrOpen] = useState(false)
   const qrContentRef = useRef<HTMLDivElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
 
   useOnClickOutside({ ref: qrContentRef, handler: () => setQrOpen(false) })
 
@@ -31,6 +32,12 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
   // game is held in STATUS.PAUSED.
   const isPaused = statusName === STATUS.PAUSED
   const canPause = statusName === STATUS.SHOW_LEADERBOARD
+  const canChangePause = isPaused || canPause
+  useLayoutEffect(() => {
+    if (qrOpen && !canChangePause && document.activeElement === document.body) {
+      closeRef.current?.focus({ preventScroll: true })
+    }
+  }, [qrOpen, canChangePause])
   const pauseGame = () => {
     void sendCommand(EVENTS.MANAGER.PAUSE_GAME, { gameId: gameId ?? undefined })
   }
@@ -65,6 +72,7 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
           {/* Cancel (not a bare button) so Radix moves focus here on open. */}
           <AlertDialog.Cancel asChild>
             <button
+              ref={closeRef}
               type="button"
               onClick={() => setQrOpen(false)}
               className="absolute -top-3 -right-3 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-flat)] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
@@ -81,7 +89,7 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
           <div className="font-mono text-3xl font-bold tracking-widest">
             {inviteCode}
           </div>
-          {(isPaused || canPause) && (
+          {canChangePause && (
             <>
               <p className="text-center text-sm text-[color:var(--color-field-ink)] opacity-70">
                 {t("game:pause.resumeHint")}

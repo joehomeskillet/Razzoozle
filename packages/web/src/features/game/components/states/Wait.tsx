@@ -16,7 +16,7 @@ import { isTeamsUnbalanced } from "@razzoozle/web/features/game/utils/teamBalanc
 import { teamSwatch } from "@razzoozle/web/features/game/utils/teams"
 import { Scale } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
-import { useCallback, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
@@ -29,6 +29,7 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
   const { socket } = useSocket()
   const reveal = useReveal()
   const [showPicker, setShowPicker] = useState(true)
+  const moveAvatarFocus = useRef(false)
   const [selectedTeam, setSelectedTeam] = useState<Team | null>(null)
   const [roster, setRoster] = useState<LeaderboardPlayer[]>([])
 
@@ -71,6 +72,17 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
   const teamsUnbalanced =
     isLobby && Boolean(teamMode) && isTeamsUnbalanced(roster)
 
+  const toggleAvatarPicker = (open: boolean) => {
+    moveAvatarFocus.current = true
+    setShowPicker(open)
+  }
+
+  const focusAvatarControl = (button: HTMLButtonElement | null | undefined) => {
+    if (!button || !moveAvatarFocus.current) return
+    moveAvatarFocus.current = false
+    button.focus()
+  }
+
   return (
     <section
       data-testid={isLobby ? "waiting-room" : undefined}
@@ -81,6 +93,16 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
           {showPicker ? (
             <motion.div
               key="avatar-picker"
+              ref={(card) => {
+                const style = card?.querySelector<HTMLButtonElement>('[role="group"] button[aria-pressed="true"]')
+                focusAvatarControl(style)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && !event.defaultPrevented) {
+                  event.preventDefault()
+                  toggleAvatarPicker(false)
+                }
+              }}
               variants={reveal.item()}
               initial="hidden"
               animate="visible"
@@ -101,8 +123,9 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
               className="mt-8 flex w-full justify-center"
             >
               <Button
+                ref={focusAvatarControl}
                 variant="secondary"
-                onClick={() => setShowPicker(true)}
+                onClick={() => toggleAvatarPicker(true)}
               >
                 {t("game:avatar.change")}
               </Button>
@@ -225,7 +248,7 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
           <Button
             variant="primary"
             size="sm"
-            onClick={() => setShowPicker(false)}
+            onClick={() => toggleAvatarPicker(false)}
             className="h-auto min-h-11 w-full max-w-xs"
           >
             {t("game:avatar.done")}

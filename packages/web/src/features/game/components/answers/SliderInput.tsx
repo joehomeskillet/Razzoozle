@@ -44,7 +44,6 @@ export default function SliderInput({
       {/* Slider value display */}
       {!readOnly && <div
         data-testid="slider-value-display"
-        aria-live="polite"
         className={clsx(
           "text-5xl font-bold text-[color:var(--game-fg)] [font-variant-numeric:tabular-nums_slashed-zero]",
           testIdPrefix === "solo-" && "drop-shadow-lg",

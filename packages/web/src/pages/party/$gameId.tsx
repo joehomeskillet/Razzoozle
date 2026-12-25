@@ -580,6 +580,8 @@ const PlayerGamePage = () => {
     announcement = waitAnswer
       ? `${t(waitAnswer)}. ${t(status.data.text)}`
       : t(status.data.text)
+  } else if (!endedMessage && status?.name === STATUS.PAUSED) {
+    announcement = `${t("game:pause.paused")} — ${status.data.reason ?? t("game:pause.resumeHint")}`
   } else if (!endedMessage && status?.name === STATUS.SHOW_RESULT) {
     const { message, poll, correctAnswer, correctChunks, correctOrder, items, correctTokenPos } = status.data
     announcement = t(message)
