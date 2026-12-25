@@ -107,7 +107,15 @@ function SoloQuestionClock({
     }
   }, [paused, endsAt])
 
-  return <CircularTimer seconds={seconds} total={totalSeconds} size={72} />
+  return (
+    <CircularTimer
+      seconds={seconds}
+      total={totalSeconds}
+      paused={paused}
+      endsAt={endsAt}
+      size={72}
+    />
+  )
 }
 
 const SoloAnswers = ({ quizzId, question }: Props) => {
@@ -264,6 +272,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       return
     }
     resultFiredRef.current = true
+    const confetti = new AbortController()
 
     // Ensure the answer music is silenced before the chime plays.
     stopMusic()
@@ -271,11 +280,14 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     if (lastResult.correct) {
       sfxCorrect()
       hapticSuccess()
-      fireCenterSalvo(reduced)
+      void fireCenterSalvo(reduced, undefined, confetti.signal)
     } else if (!isUnscored) {
       sfxWrong()
       hapticError()
     }
+
+    // The burst must not fall over the next question.
+    return () => confetti.abort()
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, lastResult])
 

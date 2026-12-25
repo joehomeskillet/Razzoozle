@@ -1,6 +1,10 @@
 import React from "react"
-import { AnimatePresence, motion, useReducedMotion } from "motion/react"
+import { AnimatePresence, motion } from "motion/react"
 import { useTranslation } from "react-i18next"
+import {
+  DURATION,
+  EASE,
+} from "@razzoozle/web/features/game/animation/presets"
 
 // ---------------------------------------------------------------------------
 // Minimal solo shell — replaces GameWrapper to avoid socket coupling
@@ -18,12 +22,11 @@ interface SoloShellProps {
   playerName: string
   totalPoints: number
   /**
-   * Key for the AnimatePresence transition around the content slot. Keyed on
-   * the question index (NOT the phase) so SoloAnswers stays mounted across the
-   * answering→result transition — remounting it would restart its countdown
-   * and answer-music lifecycle.
+   * Key for the AnimatePresence transition around the content slot. Question
+   * and answers are two screens; answering→result must keep its key, because
+   * remounting SoloAnswers would restart its countdown and answer music.
    */
-  phaseKey: number
+  phaseKey: React.Key
   // Optional action rendered in the bottom bar next to the score — e.g. the
   // result-phase "next question" button, so it is always reachable without
   // scrolling and never crowds the answer content.
@@ -41,7 +44,6 @@ const SoloShell = ({
   footerAction,
   variant,
 }: SoloShellProps) => {
-  const reduced = useReducedMotion() ?? false
   const { t } = useTranslation()
 
   return (
@@ -78,14 +80,14 @@ const SoloShell = ({
             <motion.div
               key={phaseKey}
               className="flex min-h-0 flex-1 flex-col justify-center-safe overflow-y-auto scroll-pb-20"
-              initial={
-                reduced ? { opacity: 0 } : { opacity: 0, y: 20 }
-              }
-              animate={
-                reduced ? { opacity: 1 } : { opacity: 1, y: 0 }
-              }
-              exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
-              transition={{ duration: 0.3 }}
+              // Same screen change as GameWrapper.
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{
+                opacity: 0,
+                transition: { duration: DURATION.instant },
+              }}
+              transition={{ duration: DURATION.fast, ease: EASE.out }}
             >
               {children}
             </motion.div>

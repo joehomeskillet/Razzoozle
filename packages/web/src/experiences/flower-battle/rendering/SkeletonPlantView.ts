@@ -491,19 +491,20 @@ export class SkeletonPlantView {
    *  GardenScene.arePlantTransitionsSettled() (screenshot gates). */
   isTransitionSettled(): boolean { return this.transitionT >= 1 }
 
-  setGrowthStage(stage: number): void {
+  setGrowthStage(stage: number, immediate = false): void {
     const next = Math.min(MAX_GROWTH, Math.max(0, Math.floor(stage)))
     if (next === this.growthStage) return
     this.growthStage = next
     this.fromGrowth = this.currentGrowth
     this.toGrowth = next / MAX_GROWTH
-    this.transitionT = this.reducedMotion ? 1 : 0
+    this.transitionT = this.reducedMotion || immediate ? 1 : 0
     this.rebuildFoliage()
     this.updatePotVisibility()
   }
 
   /** Per-frame: geometry rebuild only mid-transition, sway always. */
   update(deltaTime: number): void {
+    if (this.reducedMotion || (this.growthStage === 0 && this.isTransitionSettled())) return
     this.elapsed += deltaTime / TICKER_BASELINE_FPS
     if (this.transitionT < 1) {
       this.transitionT = this.reducedMotion
@@ -541,7 +542,9 @@ export class SkeletonPlantView {
 
   private rebuildFoliage(): void {
     const ease = this.reducedMotion ? 1 : easeOutBackClamped(this.transitionT)
-    this.currentGrowth = this.fromGrowth + (this.toGrowth - this.fromGrowth) * ease
+    const growth = this.fromGrowth + (this.toGrowth - this.fromGrowth) * ease
+    if (growth === this.currentGrowth) return
+    this.currentGrowth = growth
     const skeleton = applyStemSCurve(
       buildPlantSkeleton({
         seed: this.seed, growth: this.currentGrowth,

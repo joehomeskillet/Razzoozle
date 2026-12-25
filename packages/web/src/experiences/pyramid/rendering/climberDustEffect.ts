@@ -57,7 +57,7 @@ interface DustMote {
 
 export interface DustPool {
   readonly motes: readonly DustMote[]
-  burst(x: number, y: number): void
+  burst(x: number, y: number, index?: number, total?: number): void
   update(deltaMs: number): void
   destroy(): void
 }
@@ -91,8 +91,9 @@ export function createClimbDustPool(
     motes,
 
     /** Relaunches every mote in the pool from (x, y) — restrained by design, a puff not a firework; concurrent bursts share the pool (rare, acceptable for an ambient accent). */
-    burst(x: number, y: number): void {
-      for (const mote of motes) {
+    burst(x: number, y: number, index = 0, total = 1): void {
+      for (let i = index; i < motes.length; i += total) {
+        const mote = motes[i]!
         const angle = random.range(0, Math.PI * 2)
         const speed = DUST_BURST_BASE_SPEED + random.range(0, DUST_BURST_SPREAD)
         mote.vx = Math.cos(angle) * speed

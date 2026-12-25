@@ -1,10 +1,9 @@
 use axum::{
-    extract::{ConnectInfo, Path, State},
+    extract::{Path, State},
     http::{HeaderMap, StatusCode},
     Json,
 };
 use serde::{Deserialize, Serialize};
-use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -212,13 +211,12 @@ pub async fn handle_create_assignment(
 }
 
 pub async fn handle_validate_pin(
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(id): Path<String>,
     State(state): State<AppState>,
     Json(payload): Json<ValidatePinRequest>,
 ) -> Result<Json<ValidatePinResponse>, (StatusCode, Json<serde_json::Value>)> {
-    // Brute-force guard (F-08): 3 failed attempts / 60s per assignment+IP; failures recorded below
-    let rate_key = format!("{}:{}", id, addr.ip());
+    // F-08: Each student has a separate failure budget for each assignment.
+    let rate_key = format!("assignment:{id}:{}", payload.student_id);
     if !super::RATE_LIMITER.check_pin_rate(&rate_key, false) {
         return Err(json_error_response(
             StatusCode::TOO_MANY_REQUESTS,
@@ -555,5 +553,69 @@ mod tests {
         assert!(!can_view_assignment_results("user", Some(42), 42));
         assert!(!can_view_assignment_results("moderator", Some(42), 42));
         assert!(!can_view_assignment_results("guest", None, 42));
+    }
+
+    async fn send_validate_pin(
+        app: &axum::Router,
+        assignment_id: &str,
+        student_id: i64,
+        forwarded_ip: &str,
+    ) -> StatusCode {
+        use axum::body::Body;
+        use axum::extract::ConnectInfo;
+        use axum::http::Request;
+        use std::net::SocketAddr;
+        use tower::ServiceExt;
+
+        let mut req = Request::builder()
+            .method(axum::http::Method::POST)
+            .uri(format!("/api/assignment/{assignment_id}/validate-pin"))
+            .header("content-type", "application/json")
+            .header("x-forwarded-for", forwarded_ip)
+            .header("x-real-ip", forwarded_ip)
+            .body(Body::from(
+                serde_json::json!({ "studentId": student_id, "pin": "invalid" }).to_string(),
+            ))
+            .unwrap();
+        let peer: SocketAddr = "127.0.0.1:40003".parse().unwrap();
+        req.extensions_mut().insert(ConnectInfo(peer));
+        app.clone().oneshot(req).await.unwrap().status()
+    }
+
+    #[tokio::test]
+    async fn validate_pin_throttles_per_assignment_and_student() {
+        let quiz = razzoozle_protocol::quizz::Quizz {
+            subject: "Test".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let state = AppState {
+            registry: Arc::new(RwLock::new(GameRegistry::new(&None, quiz).await)),
+            db_pool: None,
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        };
+        let app = super::super::router(state);
+        let school_ip = "198.51.100.80";
+
+        for _ in 0..=crate::state::PIN_RATE_MAX_PER_CLIENT {
+            assert_eq!(
+                send_validate_pin(&app, "assign-proxy-1", 1, school_ip).await,
+                StatusCode::BAD_REQUEST
+            );
+        }
+        assert_eq!(
+            [
+                send_validate_pin(&app, "assign-proxy-1", 1, "198.51.100.81").await,
+                send_validate_pin(&app, "assign-proxy-1", 2, school_ip).await,
+                send_validate_pin(&app, "assign-proxy-2", 1, school_ip).await,
+            ],
+            [
+                StatusCode::TOO_MANY_REQUESTS,
+                StatusCode::BAD_REQUEST,
+                StatusCode::BAD_REQUEST,
+            ],
+            "forwarded addresses must not affect the budget, and students and assignments have separate budgets"
+        );
     }
 }

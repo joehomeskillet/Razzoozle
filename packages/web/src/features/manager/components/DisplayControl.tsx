@@ -41,6 +41,15 @@ const DisplayControl = () => {
       setOpen(false)
     },
   })
+  // Tabbing on to another control closes it too; the focus stays there.
+  useOnClickOutside({
+    ref: panelRef,
+    handler: () => {
+      restoreFocusRef.current = false
+      setOpen(false)
+    },
+    eventType: "focusin",
+  })
 
   // Focus the code field when the popover opens; restore focus to the trigger
   // button when it closes via Escape, pairing success, or toggle (not when

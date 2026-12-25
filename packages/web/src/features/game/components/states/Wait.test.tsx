@@ -29,6 +29,17 @@ describe("Wait", () => {
     expect(html.slice(row)).toContain(deGame.avatar.done)
   })
 
+  it("moves nothing but the CSS spinner", () => {
+    const html = renderToStaticMarkup(
+      <Wait data={{ text: "game:waitingForAnswers" }} />,
+    )
+
+    expect(html).toContain("animate-loader")
+    // SMIL repaints every frame and ignores prefers-reduced-motion.
+    expect(html).not.toContain("<animate")
+    expect(html).not.toContain("will-change")
+  })
+
   it("shows no done row between questions", () => {
     const html = renderToStaticMarkup(
       <Wait data={{ text: "game:waitingForAnswers" }} />,

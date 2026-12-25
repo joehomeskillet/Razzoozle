@@ -18,7 +18,7 @@
  * Motion is fully self-contained — NO `layout` prop / shared-layout spring — so
  * it is safe inside `Leaderboard`, a player-scaled list. When `animated === false`
  * OR the user prefers reduced motion, the badge renders fully static (no
- * transform / sweep / sparkle / pulsing ring).
+ * transform / sweep / sparkle).
  *
  * No socket, store, or network imports — presentation only.
  */
@@ -71,30 +71,6 @@ export interface AchievementBadgeColorOverride {
   icon?: string
 }
 
-// ─── Animated pulsing ring (gold / diamant) ──────────────────────────────────
-
-const PulseRing = ({ tier }: { tier: AchievementTier }) => {
-  if (tier === "gold") {
-    return (
-      <motion.span
-        className="absolute inset-0 rounded-full ring-4 ring-yellow-300/60"
-        animate={{ opacity: [0.4, 0.9, 0.4], scale: [1, 1.08, 1] }}
-        transition={{ duration: 1.8, repeat: Infinity, ease: EASE.inOut }}
-        aria-hidden
-      />
-    )
-  }
-  // diamant
-  return (
-    <motion.span
-      className="absolute -inset-0.5 rounded-full ring-2 ring-cyan-300"
-      animate={{ opacity: [0.3, 0.8, 0.3] }}
-      transition={{ duration: 2.2, repeat: Infinity, ease: EASE.inOut }}
-      aria-hidden
-    />
-  )
-}
-
 // ─── Props ───────────────────────────────────────────────────────────────────
 
 export interface AchievementBadgeProps {
@@ -113,8 +89,6 @@ export interface AchievementBadgeProps {
   colorOverride?: AchievementBadgeColorOverride
   /** Optional text label rendered beneath the disc. */
   label?: string
-  /** Force the pulsing ring regardless of tier (only honoured when animated). */
-  pulse?: boolean
   className?: string
 }
 
@@ -127,7 +101,6 @@ const AchievementBadge = ({
   animated = true,
   colorOverride,
   label,
-  pulse = false,
   className = "",
 }: AchievementBadgeProps) => {
   const reveal = useReveal()
@@ -143,8 +116,6 @@ const AchievementBadge = ({
   // Motion only when explicitly animated AND the user has not opted out.
   const motionOn = animated && !reveal.reduced
   const usingOverride = colorOverride !== undefined
-
-  const showPulseRing = motionOn && (pulse || tier === "gold" || tier === "diamant")
 
   // Inline literal-hex styles for the capture path (no Tailwind/CSS var/oklch).
   const discStyle = usingOverride
@@ -173,9 +144,6 @@ const AchievementBadge = ({
   // The disc element: animated pop when motionOn, otherwise a plain static span.
   const discInner = (
     <>
-      {/* Pulsing ring — only when motion is on (gated above). */}
-      {showPulseRing && <PulseRing tier={tier} />}
-
       {/* One-shot gloss sweep — only when motion is on. */}
       {motionOn && (
         <motion.span

@@ -840,6 +840,7 @@
     "upvoteAria": "Soutenir l'idée '{{text}}' ({{count}} votes)"
   },
   "flowerBattlePlayerStatus": {
+    "ended": " (terminé)",
     "effect": {
       "umbrellaShield": "☂ Bouclier actif",
       "acidRain": "☁ Prochaine croissance −1",

@@ -839,6 +839,7 @@
     "upvoteAria": "支持想法'{{text}}'（{{count}} 票）"
   },
   "flowerBattlePlayerStatus": {
+    "ended": " (已结束)",
     "effect": {
       "umbrellaShield": "☂ 保护已启动",
       "acidRain": "☁ 下次成长 −1",

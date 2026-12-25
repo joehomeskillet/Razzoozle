@@ -89,7 +89,7 @@ const TopThreeLeaderboard = ({
 
       <motion.div
         className="flex flex-col gap-2"
-        variants={reveal.container()}
+        variants={reveal.container(undefined, undefined, displayPlayers.length)}
         initial="hidden"
         animate="visible"
       >

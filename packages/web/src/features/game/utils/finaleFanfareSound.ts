@@ -30,7 +30,7 @@ export const preloadFinaleFanfareSound = () => {
 export const playFinaleFanfareSound = () => {
   // Respect the global mute toggle. Read straight from the store (this is a
   // plain module fn, not a hook) so it stays in sync with the useSound calls.
-  if (useSoundStore.getState().muted) {
+  if (useSoundStore.getState().muted || (typeof document !== "undefined" && document.hidden)) {
     return
   }
 
@@ -42,5 +42,6 @@ export const playFinaleFanfareSound = () => {
       // Ignore autoplay rejection and missing-asset (404) rejections — the
       // fanfare is optional and must degrade silently.
     })
+    return () => audio?.pause()
   }
 }

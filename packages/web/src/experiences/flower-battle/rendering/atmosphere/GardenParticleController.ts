@@ -462,6 +462,8 @@ export class GardenParticleController {
                   slot.ageSec * 2.4 * Math.PI * 2 + slot.pulsePhase,
                 ))
         slot.sprite.alpha = slot.baseAlpha * pulse
+      } else {
+        slot.sprite.alpha = slot.baseAlpha * Math.min(1, (slot.lifetimeSec - slot.ageSec) / 0.15)
       }
     }
   }
@@ -671,7 +673,7 @@ export class GardenParticleController {
   }
 
   private updateGrass(windSample: number): void {
-    const sweep = (GRASS_WIND_SWEEP_RANGE[0] + GRASS_WIND_SWEEP_RANGE[1]) / 2
+    const sweep = (GRASS_WIND_SWEEP_RANGE[1] - GRASS_WIND_SWEEP_RANGE[0]) / 2
     for (let i = 0; i < this.grassTufts.length; i += 1) {
       const tuft = this.grassTufts[i]!
       const phase = this.grassPhases[i]!

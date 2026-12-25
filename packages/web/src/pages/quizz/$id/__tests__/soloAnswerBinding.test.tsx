@@ -223,6 +223,8 @@ beforeEach(() => {
   })
   vi.stubGlobal("document", document)
   vi.stubGlobal("window", document.defaultView)
+  // Motion checks for it before it starts a tween (the picked tile's jump).
+  vi.stubGlobal("HTMLElement", document.defaultView.HTMLIFrameElement)
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} })
   vi.stubGlobal("fetch", fetchMock)
