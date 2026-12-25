@@ -84,6 +84,19 @@ const buildSequencingItemValidator = (strict: boolean) => {
 export const sequencingItemValidator = buildSequencingItemValidator(true)
 const sequencingReadItemValidator = buildSequencingItemValidator(false)
 
+// Answers are scored by index: of two equal options, one would count as wrong.
+const rejectRepeatedOptions = (options: string[], ctx: z.RefinementCtx) => {
+  const seen = new Set<string>()
+  options.forEach((option, i) => {
+    const normalized = option.trim()
+    if (!normalized) return
+    if (seen.has(normalized)) {
+      ctx.addIssue({ code: "custom", message: "errors:quizz.duplicateAnswer", path: [i] })
+    }
+    seen.add(normalized)
+  })
+}
+
 // Fill-blank / matching shared slot: option list + correct option index.
 // Transport: answerText = JSON.stringify(selectedIndices: number[])
 const buildSlotValidator = (strict: boolean) => {
@@ -95,7 +108,8 @@ const buildSlotValidator = (strict: boolean) => {
       options: z
         .array(optionSchema, { error: "errors:quizz.slotTooFewOptions" })
         .min(2, "errors:quizz.slotTooFewOptions")
-        .max(12, "errors:quizz.slotTooManyOptions"),
+        .max(12, "errors:quizz.slotTooManyOptions")
+        .superRefine(strict ? rejectRepeatedOptions : () => {}),
       correctIndex: nonNegI32("errors:quizz.slotCorrectIndex", strict),
     },
     { error: "errors:quizz.invalidPayload" },
@@ -120,7 +134,8 @@ const buildMatchingItemValidator = (strict: boolean) => {
       options: z
         .array(optionSchema, { error: "errors:quizz.slotTooFewOptions" })
         .min(2, "errors:quizz.slotTooFewOptions")
-        .max(12, "errors:quizz.slotTooManyOptions"),
+        .max(12, "errors:quizz.slotTooManyOptions")
+        .superRefine(strict ? rejectRepeatedOptions : () => {}),
       correctIndex: nonNegI32("errors:quizz.slotCorrectIndex", strict),
     },
     { error: "errors:quizz.invalidPayload" },

@@ -337,6 +337,15 @@ fn validate_slot_base(
     if options.len() > 12 {
         return Err("errors:quizz.slotTooManyOptions");
     }
+    // Answers are scored by index: of two equal options, one would count as wrong.
+    if writing {
+        let mut seen = HashSet::with_capacity(options.len());
+        for option in options {
+            if !seen.insert(trim_js(option)) {
+                return Err("errors:quizz.duplicateAnswer");
+            }
+        }
+    }
     if correct_index < 0 {
         return Err("errors:quizz.slotCorrectIndex");
     }
