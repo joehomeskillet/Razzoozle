@@ -16,10 +16,8 @@
  * Run directly: `npx tsx e2e/stagehand/manager-console.spec.ts` (per
  * stagehand/README.md — plain script, not Playwright Test/Jest).
  */
-import { newStagehand } from './config';
+import { BASE_URL, newStagehand } from './config';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
-
-const BASE_URL = 'https://rust.razzoozle.xyz';
 
 function requireE2EPassword(): string {
   const pw = process.env.E2E_PW;

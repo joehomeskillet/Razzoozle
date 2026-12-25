@@ -1,10 +1,8 @@
 /**
  * e2e/stagehand/manager-media-tab.spec.ts — Manager Media tab usage assertions.
  */
-import { newStagehand } from './config';
+import { BASE_URL, newStagehand } from './config';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
-
-const BASE_URL = 'https://rust.razzoozle.xyz';
 
 function requireAdminPassword(): string {
   let pw = process.env.RAZZOOZLE_ADMIN_PW || process.env.E2E_PW;

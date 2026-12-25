@@ -2,10 +2,9 @@
  * e2e/stagehand/manager-config-storage-edge-case.spec.ts
  * Test: invalid/stale localStorage tab key → silent fallback to first allowed tab
  */
-import { newStagehand } from './config';
+import { BASE_URL, newStagehand } from './config';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
 
-const BASE_URL = 'https://rust.razzoozle.xyz';
 const TAB_STORAGE_KEY = 'rahoot_manager_tab';
 
 function requireAdminPassword(): string {
