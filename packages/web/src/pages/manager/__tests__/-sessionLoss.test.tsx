@@ -5,7 +5,7 @@ import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ConfigKlassen from "@razzoozle/web/features/manager/components/configurations/klassen/ConfigKlassen"
 import {
-  button, cleanup, click, emitted, find, findAll, fire, hasText, perform, render, setupDom,
+  button, cleanup, click, emit, emitted, find, findAll, fire, hasText, perform, render, setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { Route as LoginRoute } from "@razzoozle/web/pages/(auth)/manager/index"
 import { Route as ConfigRoute } from "@razzoozle/web/pages/manager/config"
@@ -60,7 +60,10 @@ const type = (props: ReturnType<typeof find>, value: string) =>
 const submitForm = () =>
   perform(() => find((props) => !!props.onSubmit).onSubmit({ preventDefault: () => {} }))
 
-const signIn = async (username: string) => {
+let accountId: string
+
+const signIn = async (username: string, id = "7") => {
+  accountId = id
   vi.stubGlobal("fetch", async () => ({
     ok: true, json: async () => ({ token: "new-token", role: "user", username }),
   }))
@@ -73,6 +76,12 @@ const signIn = async (username: string) => {
 
 beforeEach(() => {
   setupDom()
+  accountId = "7"
+  emit.mockImplementation((event, ack) => {
+    if (accountId && event === EVENTS.MANAGER.GET_CONFIG && typeof ack === "function") {
+      ack(true, accountId)
+    }
+  })
   const items = new Map<string, string>()
   Object.assign(window, {
     sessionStorage: {
@@ -131,12 +140,27 @@ it("brings the class name back after the login", async () => {
 
 it("keeps the class name for its account when another one signs in first", async () => {
   await loseSessionWhileCreating("7b")
-  await signIn("berta")
+  await signIn("berta", "8")
   expect(classNameInput()).toBeUndefined()
 
   fire(EVENTS.MANAGER.UNAUTHORIZED, [])
   await settle()
   await signIn("anna")
+  expect(classNameInput()?.value).toBe("7b")
+})
+
+it("hides a draft when a deleted username belongs to a new account", async () => {
+  await loseSessionWhileCreating("7b")
+  await signIn("anna", "42")
+  expect(classNameInput()).toBeUndefined()
+})
+
+it("does not restore a draft before the server confirms the account", async () => {
+  await loseSessionWhileCreating("7b")
+  await signIn("anna", "")
+  expect(classNameInput()).toBeUndefined()
+  const confirmAccount = emitted(EVENTS.MANAGER.GET_CONFIG).at(-1)
+  perform(() => confirmAccount(true, "7"))
   expect(classNameInput()?.value).toBe("7b")
 })
 
@@ -154,6 +178,8 @@ it("keeps the restored class name over a reload until the class exists", async (
 
   type(classNameInput(), "7c")
   submitForm()
+  await reload()
+  expect(classNameInput()?.value).toBe("7c")
   fire(EVENTS.CLASS.CREATE_SUCCESS, { id: 1, name: "7c" })
   await reload()
   expect(classNameInput()).toBeUndefined()

@@ -31,23 +31,21 @@ const BULK_TIMEOUT_MS = 8_000
 // A lost session leads to the login and back here. The name of a class that was
 // not created yet waits in this tab, one per account, until the class exists or
 // the host cancels.
-const classDraftKey = () =>
-  `razzoozle_class_draft:${useManagerStore.getState().username}`
-
-const readClassDraft = () => {
+const readClassDraft = (key: string) => {
   try {
-    return window.sessionStorage.getItem(classDraftKey()) ?? ""
+    return window.sessionStorage.getItem(key) ?? ""
   } catch {
     return ""
   }
 }
 
-const storeClassDraft = (name: string) => {
+const storeClassDraft = (key: string | null, name: string) => {
+  if (!key) return
   try {
     if (name) {
-      window.sessionStorage.setItem(classDraftKey(), name)
+      window.sessionStorage.setItem(key, name)
     } else {
-      window.sessionStorage.removeItem(classDraftKey())
+      window.sessionStorage.removeItem(key)
     }
   } catch {
     // Storage blocked: the name is only lost together with the session.
@@ -129,8 +127,10 @@ const ConfigKlassen = () => {
   }
 
   // Dialog states. createName is kept until the server confirms the class.
-  const [createName, setCreateName] = useState(readClassDraft)
-  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(createName !== "")
+  const token = useManagerStore((state) => state.token)
+  const [draftKey, setDraftKey] = useState<string | null>(null)
+  const [createName, setCreateName] = useState("")
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [editingClass, setEditingClass] = useState<{
     id: number
@@ -156,19 +156,36 @@ const ConfigKlassen = () => {
   const [editStudentLastName, setEditStudentLastName] = useState("")
   const [editStudentBirthdate, setEditStudentBirthdate] = useState("")
 
-  useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => storeClassDraft(createName))
+  useEffect(() => {
+    setDraftKey(null)
+    setCreateName("")
+    setIsCreateDialogOpen(false)
+    if (!token) return
+    let current = true
+    socket.emit(EVENTS.MANAGER.GET_CONFIG, (signedIn, userId?: string) => {
+      if (!current || !signedIn || !userId) return
+      const key = `razzoozle_class_draft_id:${userId}`
+      setDraftKey(key)
+      const saved = readClassDraft(key)
+      if (saved) {
+        setCreateName((name) => name || saved)
+        setIsCreateDialogOpen(true)
+      }
+    })
+    return () => { current = false }
+  }, [socket, token])
+
+  useEffect(() => storeClassDraft(draftKey, createName), [draftKey, createName])
 
   useEvent(EVENTS.CLASS.CREATE_SUCCESS, ({ name }) => {
     // A name typed since then is not created yet.
     if (createName !== name) return
     setCreateName("")
-    storeClassDraft("")
   })
 
   const handleCreateDialogChange = (open: boolean) => {
     if (!open) {
       setCreateName("")
-      storeClassDraft("")
     }
     setIsCreateDialogOpen(open)
   }
