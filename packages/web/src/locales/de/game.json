@@ -214,7 +214,8 @@
     "byHost": {
       "title": "Die Lehrperson hat das Spiel beendet.",
       "hint": "Du kannst das Gerät weglegen."
-    }
+    },
+    "resumeHere": "Hier weiterspielen"
   },
   "recap": {
     "title": "Deine Bilanz",

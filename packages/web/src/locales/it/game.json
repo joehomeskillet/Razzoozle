@@ -209,7 +209,8 @@
     "byHost": {
       "title": "L'insegnante ha terminato la partita.",
       "hint": "Puoi mettere via il dispositivo."
-    }
+    },
+    "resumeHere": "Continua qui"
   },
   "recap": {
     "title": "Il tuo riepilogo",

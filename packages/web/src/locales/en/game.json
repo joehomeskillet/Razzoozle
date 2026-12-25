@@ -214,7 +214,8 @@
     "byHost": {
       "title": "Your teacher ended the game.",
       "hint": "You can put your device away."
-    }
+    },
+    "resumeHere": "Continue here"
   },
   "recap": {
     "title": "Your recap",
