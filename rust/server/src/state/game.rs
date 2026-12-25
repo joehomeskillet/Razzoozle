@@ -194,8 +194,8 @@ pub struct Game {
     pub cooldown_abort: Option<Arc<tokio::sync::Notify>>,
     // Pause state: when true, the game is paused; paused_state holds the pre-pause status to resume from
     pub paused: bool,
-    // Snapshot of the status + data at the time of pause, for replay on resume
-    pub paused_state: Option<(Status, serde_json::Value)>,
+    // Status to replay and remaining reading time, if paused before answers open.
+    pub paused_state: Option<(GameStatus, Option<Duration>)>,
     // Last status broadcast to the manager room (mirrors Node's lastBroadcastStatus),
     // replayed on manager:reconnect so status.data is not an empty object.
     pub last_manager_status: Option<(Status, serde_json::Value)>,
@@ -224,8 +224,8 @@ pub struct Game {
     // `tokio::time::pause()` (as the test suite drives time), `SystemTime` never
     // moves while `tokio::time::Instant` advances with the virtual clock, so a
     // wall-clock deadline would desync from the tick loop and hang forever.
-    // `None` while no question is live; set alongside `deadline_ms` when a
-    // question opens, shifted alongside it by adjustTimer.
+    // During ShowQuestion this holds the reading deadline. SelectAnswer sets
+    // it alongside `deadline_ms`, and adjustTimer shifts both answer clocks.
     pub deadline_instant: Option<tokio::time::Instant>,
     // Wall-clock moment (ms since UNIX epoch) the CURRENT question's answer
     // window opened. Immutable for the life of the question — unlike
@@ -514,7 +514,9 @@ impl Game {
                 Status::SelectAnswer => GamePhase::SelectAnswer,
                 Status::ShowResult | Status::ShowResponses => GamePhase::ShowResult,
                 Status::ShowRoundRecap => GamePhase::ShowRoundRecap,
-                Status::ShowLeaderboard | Status::Paused => GamePhase::ShowLeaderboard,
+                Status::ShowLeaderboard => GamePhase::ShowLeaderboard,
+                Status::Paused if self.paused => self.engine.phase,
+                Status::Paused => return true,
                 Status::Finished => GamePhase::Finished,
             };
             phase != self.engine.phase
@@ -905,6 +907,9 @@ impl Game {
     /// Rounded up like the clients' own countdown: 0 means the time is really
     /// over, never up to 999 ms early.
     pub fn remaining_answer_secs(&self) -> i32 {
+        if self.engine.phase == GamePhase::ShowQuestion {
+            return 0;
+        }
         match self.deadline_instant {
             Some(deadline) => deadline
                 .saturating_duration_since(tokio::time::Instant::now())
@@ -942,7 +947,7 @@ impl Game {
 
     /// Players connected when the answer window closed, or now while it is open.
     pub fn window_participants(&self) -> Option<HashSet<String>> {
-        if self.deadline_instant.is_none() {
+        if self.engine.phase == GamePhase::ShowQuestion || self.deadline_instant.is_none() {
             return self.window_participants.clone();
         }
         let connected = self.players.iter().filter(|player| player.connected);

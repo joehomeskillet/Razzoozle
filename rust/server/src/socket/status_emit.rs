@@ -357,12 +357,14 @@ fn build_experience_transition(
     bump_revision: bool,
 ) -> ExperienceTransition {
     let (answered, total, phase_duration_ms) = experience_progress(game, phase);
-    let phase_started_at_server_ms =
-        if matches!(phase, ExperiencePhase::Question) && game.question_start_at_server_ms > 0 {
-            game.question_start_at_server_ms
-        } else {
-            get_now_ms() as i64
-        };
+    let phase_started_at_server_ms = if matches!(phase, ExperiencePhase::Question)
+        && game.engine.phase == GamePhase::SelectAnswer
+        && game.question_start_at_server_ms > 0
+    {
+        game.question_start_at_server_ms
+    } else {
+        get_now_ms() as i64
+    };
     let revision = if bump_revision {
         game.experience_revision
             .fetch_add(1, Ordering::Relaxed)
@@ -512,6 +514,8 @@ fn experience_progress(
     };
     let phase_duration_ms: Option<i64> = match phase {
         ExperiencePhase::Intro => Some(3_000),
+        // SHOW_QUESTION has no answer clock yet, even on a second question or reconnect.
+        ExperiencePhase::Question if game.engine.phase == GamePhase::ShowQuestion => None,
         ExperiencePhase::Question => game
             .engine
             .quiz
@@ -2500,6 +2504,42 @@ pub(crate) mod tests {
                 text_responses: None,
             })),
             None
+        );
+    }
+
+    #[tokio::test]
+    async fn fa1_deep_sea_second_question_hides_the_answer_clock_while_reading() {
+        let mut game = flower_game(GamePhase::ShowQuestion);
+        game.engine.quiz = crate::state::QuizFixture::load().unwrap();
+        let mode = ExperienceMode::DeepSeaEscape;
+        game.selected_modes.experience_mode = Some(mode);
+        game.engine.current_question_index = 1;
+        game.question_start_at_server_ms = 1_000;
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        socket.join("display:reading").unwrap();
+        let status = GameStatus::ShowQuestion(game.engine.current_show_question_data());
+        broadcast_status_locked(&io, &mut game, "reading", &status, &[]);
+
+        let live = client.poll_experience().await;
+        assert_eq!(live[0]["phase"], "question");
+        assert!(live[0]["phaseStartedAtServerMs"].as_i64().unwrap() > 1_000);
+        assert!(live[0]["phaseDurationMs"].is_null());
+        server.abort();
+        for transition in [
+            build_current_experience_transition(&game, mode),
+            reconnect_experience_transitions(&game, false).remove(0),
+        ] {
+            assert_eq!(transition.phase, ExperiencePhase::Question);
+            assert!(transition.phase_started_at_server_ms > 1_000);
+            assert_eq!(transition.phase_duration_ms, None);
+        }
+
+        game.engine.phase = GamePhase::SelectAnswer;
+        let transition = build_experience_transition(&game, mode, ExperiencePhase::Question, true);
+        assert_eq!(transition.phase_started_at_server_ms, 1_000);
+        assert_eq!(
+            transition.phase_duration_ms,
+            Some(i64::from(game.engine.current_question().time) * 1000)
         );
     }
 

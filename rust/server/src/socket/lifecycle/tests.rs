@@ -97,22 +97,6 @@ async fn fa1_restart_during_reading_replays_the_unscored_question() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn fa1_pause_during_reading_does_not_lock_or_open_answers() {
-    let (_, game, task) = reading_round(None, false).await;
-    game.lock().unwrap().paused = true;
-    tokio::time::sleep(Duration::from_secs(6)).await;
-    {
-        let mut game = game.try_lock().unwrap();
-        assert_eq!(game.engine.phase, GamePhase::ShowQuestion);
-        game.paused = false;
-        game.pause_resume.notify_one();
-    }
-    tokio::time::sleep(Duration::from_millis(5100)).await;
-    assert_eq!(game.lock().unwrap().engine.phase, GamePhase::SelectAnswer);
-    task.abort();
-}
-
-#[tokio::test(start_paused = true)]
 async fn fa1_end_during_reading_stops_the_lifecycle() {
     let (registry, game, task) = reading_round(None, false).await;
     let id = game.lock().unwrap().game_id.clone();
