@@ -5,7 +5,9 @@ import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
+import { soloScoreSubmitValidator } from "@razzoozle/common/validators/solo"
 import { socketClient } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import errorsDe from "../../../../locales/de/errors.json"
 import gameDe from "../../../../locales/de/game.json"
 
@@ -313,6 +315,7 @@ afterEach(() => {
   root = null
   container = null
   vi.unstubAllGlobals()
+  useSoloStore.getState().reset()
 })
 
 function mount(node: ReactNode) {
@@ -373,19 +376,65 @@ describe("SoloNameScreen", () => {
     expect(onStart).not.toHaveBeenCalled()
   })
 
-  it("shows usernameTooShort for Mia and keeps length 4 valid", () => {
+  it("shows usernameTooShort for one character and keeps length 2 valid", () => {
     mount(<NameScreen subject="Mathe" onStart={onStart} />)
-    typeName("Mia")
+    typeName("M")
     submit()
     expectFieldError(TOO_SHORT)
     expect(errorNode()?.textContent).not.toBe(REQUIRED)
     expect(onStart).not.toHaveBeenCalled()
 
-    typeName("Mias")
+    typeName("Mi")
     submit()
     expect(errorNode()).toBeNull()
     expect(inputNode().getAttribute("aria-describedby")).toBeNull()
-    expect(onStart).toHaveBeenCalledWith("Mias")
+    expect(onStart).toHaveBeenCalledWith("Mi")
+  })
+
+  it("counts one emoji as one character, then saves a two-scalar name", async () => {
+    const quizId = "quiz-emoji"
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ correct: true, points: 3 }))
+      .mockResolvedValueOnce(Response.json({ leaderboard: [{ playerName: "👍a", score: 3 }] }))
+    vi.stubGlobal("fetch", fetchMock)
+    useSoloStore.setState({
+      quizzId: quizId,
+      mode: "ranked",
+      phase: "name",
+      questions: [{ question: "Pick one", type: "choice", answers: ["A", "B"], time: 20, cooldown: 3 }],
+    })
+    onStart.mockImplementation((name: string) => {
+      useSoloStore.getState().setPlayerName(name)
+      useSoloStore.getState().startGame()
+    })
+    mount(<NameScreen subject="Mathe" onStart={onStart} />)
+    typeName(" \u0085😀 ")
+    submit()
+    expectFieldError(TOO_SHORT)
+    expect(onStart).not.toHaveBeenCalled()
+    expect(useSoloStore.getState().phase).toBe("name")
+
+    typeName(" \u0085👍a ")
+    submit()
+    expect(errorNode()).toBeNull()
+    expect(onStart).toHaveBeenCalledWith("👍a")
+    expect(useSoloStore.getState().phase).toBe("question")
+
+    await useSoloStore.getState().submitAnswer(quizId, { answerId: 0 })
+    useSoloStore.getState().nextQuestion()
+    expect(useSoloStore.getState().phase).toBe("finished")
+    await useSoloStore.getState().finishGame(quizId)
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const [url, request] = fetchMock.mock.calls[1] as [string, RequestInit]
+    expect(url).toBe("/api/quizz/quiz-emoji/solo-score")
+    const body = JSON.parse(request.body as string)
+    expect(soloScoreSubmitValidator.parse(body)).toMatchObject({
+      playerName: "👍a",
+      score: 3,
+    })
+    expect(body.answers).toMatchObject([{ questionIndex: 0, answerId: 0 }])
+    expect(useSoloStore.getState().submitError).toBeNull()
   })
 
   it("applies the server's name rule before the quiz starts", () => {
@@ -394,7 +443,7 @@ describe("SoloNameScreen", () => {
     typeName("\u0085".repeat(4))
     submit()
     expectFieldError(REQUIRED)
-    typeName("\u0085Mia\u0085")
+    typeName("\u0085M\u0085")
     submit()
     expectFieldError(TOO_SHORT)
     typeName("An\u0000na")
@@ -422,10 +471,10 @@ describe("SoloNameScreen", () => {
     submit()
     expectFieldError(REQUIRED)
 
-    typeName("Mia")
+    typeName("M")
     expectFieldError(TOO_SHORT)
 
-    typeName("Mias")
+    typeName("Mi")
     expect(errorNode()).toBeNull()
     expect(inputNode().getAttribute("aria-invalid")).toBe("false")
   })

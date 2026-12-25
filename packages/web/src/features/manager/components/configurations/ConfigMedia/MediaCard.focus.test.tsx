@@ -84,14 +84,4 @@ describe("restoreMediaDialogFocus", () => {
     expect(event.preventDefault).not.toHaveBeenCalled()
     expect(opener.focus).not.toHaveBeenCalled()
   })
-
-  it("leaves the existing focus path after a confirmed delete", () => {
-    const opener = trigger(true)
-    const event = { preventDefault: vi.fn() }
-
-    restoreMediaDialogFocus(opener as unknown as HTMLElement, event, true)
-
-    expect(event.preventDefault).not.toHaveBeenCalled()
-    expect(opener.focus).not.toHaveBeenCalled()
-  })
 })

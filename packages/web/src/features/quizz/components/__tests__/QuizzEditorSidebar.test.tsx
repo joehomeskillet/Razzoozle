@@ -27,6 +27,7 @@ const dnd = vi.hoisted(() => ({
   buttonsMayDrag: false,
 }))
 const picker = vi.hoisted(() => ({ onPick: (_question: unknown) => {} }))
+const screen = vi.hoisted(() => ({ width: 1200, height: 800 }))
 
 vi.mock("react-hot-toast", () => ({ default: toast }))
 vi.mock("react-i18next", async () => (await import("./editorHarness")).i18nMock)
@@ -35,7 +36,7 @@ vi.mock(
   async () => (await import("./editorHarness")).socketContextMock,
 )
 vi.mock("@razzoozle/web/hooks/useScreenSize", () => ({
-  default: () => ({ width: 1200, height: 800 }),
+  default: () => screen,
 }))
 vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: (select: (_state: unknown) => unknown) =>
@@ -157,6 +158,38 @@ describe("selection", () => {
 })
 
 describe("card actions", () => {
+  it.each([
+    [375, "moveLeft", "moveRight", "arrow-left", "arrow-right"],
+    [768, "moveUp", "moveDown", "arrow-up", "arrow-down"],
+  ])("matches the rail direction and names both move controls at %i px", (width, back, forward, backIcon, forwardIcon) => {
+    screen.width = width
+    vi.stubGlobal("matchMedia", () => ({
+      get matches() { return screen.width >= 768 },
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    try {
+      mountEditor(<QuizzEditorSidebar />, [choice("A"), choice("B")])
+      const previous = findAll((p) => p["aria-label"] === `quizz:sequencing.${back}`)[1]
+      const next = findAll((p) => p["aria-label"] === `quizz:sequencing.${forward}`)[1]
+
+      expect(previous?.title).toBe(`quizz:sequencing.${back}`)
+      expect(next?.title).toBe(`quizz:sequencing.${forward}`)
+      expect(findAll((p) => p.className?.split(" ").includes(`lucide-${backIcon}`))).toHaveLength(2)
+      expect(findAll((p) => p.className?.split(" ").includes(`lucide-${forwardIcon}`))).toHaveLength(2)
+      const actions = find((p) => p.children?.[0]?.props?.id === previous.id)
+      expect(actions.children[1].props.id).toBe(next.id)
+      expect(actions.children[2].props["aria-label"]).toBe("quizz:question.duplicateQuestion")
+      for (const move of [previous, next]) {
+        expect(move.className.split(" ")).toEqual(expect.arrayContaining(["min-w-11", "min-h-11"]))
+      }
+      click(previous)
+      expect(titles()).toEqual(["B", "A"])
+    } finally {
+      screen.width = 1200
+    }
+  })
+
   it("moves a slide by clicking its arrows and keeps selection, focus and feedback", () => {
     mountEditor(<QuizzEditorSidebar />, [choice("A"), choice("B"), choice("C")])
     const [a, b, c] = editor.questions

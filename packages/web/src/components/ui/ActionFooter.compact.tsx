@@ -9,8 +9,9 @@ import type { CompactIconBarProps } from "@razzoozle/web/components/ui/ActionFoo
 /**
  * AF07 / WP-1.2 — CompactIconBar portal-consumer.
  *
- * Renders an icon-only footer (44×44 buttons) into
- * the shell-local `ConsoleActionFooterHost` portal target. Tabs opt-in by
+ * Renders the compact footer into the shell-local `ConsoleActionFooterHost`
+ * portal target. The primary action keeps a visible label; other actions stay
+ * 44×44. Tabs opt-in by
  * setting `TabDef.actionFooterVariant: "compact"`; ConsoleShell flips the
  * host's `variant` to `"compact"` so `ActionFooterHostSlot` swaps chrome.
  *
@@ -36,19 +37,17 @@ export function ActionFooterCompact({
     return register(instanceId)
   }, [register, instanceId])
 
-  if (!portalTarget) return null
+  if (!portalTarget || actions.length === 0) return null
 
   return createPortal(
     <div
       data-testid="action-footer-compact"
       className={clsx("flex items-center justify-end gap-2", className)}
     >
-      {actions.length > 0 && (
-        <IconBarDock
-          actions={actions}
-          ariaLabel={t("aria.actionFooter", { defaultValue: "Page actions" })}
-        />
-      )}
+      <IconBarDock
+        actions={actions}
+        ariaLabel={t("aria.actionFooter", { defaultValue: "Page actions" })}
+      />
     </div>,
     portalTarget,
   )

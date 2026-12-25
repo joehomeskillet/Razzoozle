@@ -806,7 +806,10 @@ mod tests {
     /// mistake a resolved-but-never-removed map entry for a still-open vote.
     #[tokio::test]
     async fn second_threshold_offer_opens_after_first_vote_resolves() {
-        let io = make_io();
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use razzoozle_protocol::constants::flower_battle::POWERUP_OFFERED;
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
         let mut game = flb_game();
         // Season Off (default) + no second team → offer pool is exactly
         // {fertilizer, sunbeam, umbrella_shield} (no target required), so
@@ -816,17 +819,24 @@ mod tests {
         game.flower_battle_sun_points.insert("blue".to_string(), 3);
         let game_id = game.game_id.clone();
         let game_ref = Arc::new(Mutex::new(game));
+        socket.join(game_id.clone()).unwrap();
 
         // First threshold crossing (question index 1) opens an offer + vote.
         {
             let mut g = game_ref.lock().unwrap();
             generate_offers_after_growth(&io, &mut g, &game_id, &[]);
         }
+        let events = client.poll_events().await;
+        let sent = events
+            .iter()
+            .find(|(name, payload)| name == POWERUP_OFFERED && payload["teamId"] == "blue")
+            .expect("the first offer must be sent to the room");
         let first_offer_id = {
             let g = game_ref.lock().unwrap();
-            assert!(
-                g.flower_battle_votes.contains_key("blue"),
-                "the first threshold crossing must open a vote"
+            assert_eq!(
+                sent.1["offer"]["id"].as_str(),
+                Some(g.flower_battle_votes["blue"].offer_id.as_str()),
+                "the first vote must use the offer id sent to clients"
             );
             g.flower_battle_offers
                 .get(&(game_id.clone(), "blue".to_string(), 1))
@@ -868,10 +878,11 @@ mod tests {
             second_offer.id, first_offer_id,
             "second offer must be a distinct offer for question index 2"
         );
-        assert!(
-            g.flower_battle_votes.contains_key("blue"),
-            "the second threshold crossing must re-open a vote for the team"
+        assert_eq!(
+            g.flower_battle_votes["blue"].offer_id, second_offer.id,
+            "the second threshold crossing must open a vote for the new offer"
         );
+        server.abort();
     }
 
     #[tokio::test]
