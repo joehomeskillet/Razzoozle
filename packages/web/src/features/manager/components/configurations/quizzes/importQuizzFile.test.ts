@@ -33,8 +33,8 @@ describe("prepareCsvImport", () => {
 
     expect(preview.quizz?.questions).toHaveLength(1)
     expect(preview.errors).toEqual([
-      { line: 3, message: "manager:quizz.csv.invalidField", field: "timeLimit" },
-      { line: 5, message: "manager:quizz.csv.invalidField", field: "type" },
+      { line: 3, message: "errors:quizz.timeRange", field: "timeLimit" },
+      { line: 5, message: "errors:quizz.invalidQuestionType", field: "type" },
       { line: 6, message: "errors:quizz.solutionsMin2", field: "solutions" },
     ])
   })

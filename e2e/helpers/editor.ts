@@ -8,7 +8,7 @@ export const saveButton = (page: Page) =>
     name: /^Speichern(?: Ungespeicherte Änderungen)?$/,
   })
 export const titleField = (page: Page) =>
-  page.getByRole("textbox", { name: "Quizz-Titel", exact: true })
+  page.getByRole("textbox", { name: "Quiz-Titel", exact: true })
 export const questionField = (page: Page) =>
   page.getByRole("textbox", { name: "Frage", exact: true })
 const quizSearchField = (page: Page) =>
