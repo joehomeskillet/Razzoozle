@@ -25,7 +25,7 @@ const SoloFooterControls = ({
   const reduced = useReducedMotion() ?? false
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center justify-between gap-3">
       <button
         type="button"
         aria-pressed={autoAdvance}
@@ -57,6 +57,7 @@ const SoloFooterControls = ({
         </span>
       </button>
       <motion.div
+        className="shrink-0"
         animate={reduced ? undefined : { scale: [1, 1.05, 1] }}
         transition={
           reduced

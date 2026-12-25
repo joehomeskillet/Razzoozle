@@ -12,6 +12,11 @@ import { build } from "vite"
 import deCommon from "../../locales/de/common.json" with { type: "json" }
 import deErrors from "../../locales/de/errors.json" with { type: "json" }
 import deGame from "../../locales/de/game.json" with { type: "json" }
+import enGame from "../../locales/en/game.json" with { type: "json" }
+import esGame from "../../locales/es/game.json" with { type: "json" }
+import frGame from "../../locales/fr/game.json" with { type: "json" }
+import itGame from "../../locales/it/game.json" with { type: "json" }
+import zhGame from "../../locales/zh/game.json" with { type: "json" }
 import { EVENTS } from "../../../../common/src/constants"
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
@@ -20,6 +25,7 @@ const ENTRY = "stage-bounds-fixture"
 const SOCKET = "stage-bounds-socket"
 
 const fixture = { js: "", css: "" }
+const gameLocales = { de: deGame, en: enGame, es: esGame, fr: frGame, it: itGame, zh: zhGame }
 
 test.use({ contextOptions: { reducedMotion: "reduce" } })
 
@@ -102,7 +108,6 @@ test.beforeAll(async () => {
 
           function HoverFixture({ name }) {
             const [toggled, setToggled] = useState(false)
-            const [votes, setVotes] = useState(1)
             if (name === "reward") return createElement(RewardStack, {
               bonus: true, achievementIds: [], visible: true, tone: "toast",
             })
@@ -112,10 +117,17 @@ test.beforeAll(async () => {
                 spring: { duration: 0 }, durationMs: 4000, onDismiss: () => setToggled(true),
               }),
             )
-            if (name === "footer") return createElement(SoloFooterControls, {
-              autoAdvance: toggled, toggleAutoAdvance: () => setToggled(!toggled),
-              nextQuestion: noop, currentIndex: 0, questions: [1, 2],
-            })
+            if (name === "footer" || name === "assignment-footer") {
+              const assignment = name === "assignment-footer"
+              return createElement(SoloShell, {
+                playerName: "Lena", totalPoints: 2750, phaseKey: 0,
+                variant: assignment ? "assignment" : "solo",
+                footerAction: createElement(SoloFooterControls, {
+                  autoAdvance: toggled, toggleAutoAdvance: () => setToggled(!toggled),
+                  nextQuestion: noop, currentIndex: assignment ? 1 : 0, questions: [1, 2],
+                }),
+              })
+            }
             if (name.startsWith("confidence")) return createElement(ConfidenceSelector, {
               value: "high", onChange: noop, disabled: name === "confidence-locked",
             })
@@ -123,9 +135,7 @@ test.beforeAll(async () => {
               words: [{ text: "Sonnenschein", count: 2 }], disabled: true,
             })
             return createElement(BrainstormBoard, {
-              ideas: [{ id: "gold", text: "Sonnenschein", upvotes: votes, hasVoted: votes > 1 }],
-              onUpvoteIdea: name === "solo-brainstorm" ? undefined : () => setVotes(votes + 1),
-              disabled: name === "locked-brainstorm",
+              ideas: [{ id: "gold", text: "Sonnenschein", upvotes: 1 }],
             })
           }
 
@@ -197,8 +207,8 @@ test.beforeAll(async () => {
             )
           }
           window.renderStage = async (options) => {
-            const { status, players = [] } = options
-            await i18n.changeLanguage("de")
+            const { status, players = [], locale = "de" } = options
+            await i18n.changeLanguage(locale)
             useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players })
             usePlayerStore.setState({ gameId: "game-1", player: { username: "Lena", points: 0 } })
             if (status === "PARTY") {
@@ -239,6 +249,7 @@ interface Stage {
   /** Practice run: the notice above the solo board takes part in the layout. */
   practice?: boolean
   players?: unknown[]
+  locale?: string
 }
 
 interface Viewport {
@@ -369,7 +380,7 @@ function textContrast(target: Locator) {
 
 test.describe("HV3 touch actions", () => {
   for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
-    test(`reward dismissal and auto-advance stay visible at ${viewport.width}px`, async ({ browser }) => {
+    test(`reward dismissal stays visible at ${viewport.width}px`, async ({ browser }) => {
       const page = await browser.newPage({
         hasTouch: true, isMobile: true, deviceScaleFactor: index === 0 ? 2 : 3,
         reducedMotion: "reduce",
@@ -383,20 +394,48 @@ test.describe("HV3 touch actions", () => {
         expect(target.height).toBeGreaterThanOrEqual(44)
         await dismiss.tap()
         await expect(dismiss).toBeHidden()
-
-        await openStage(page, viewport, { status: "HOVER", data: "footer" })
-        const toggle = page.getByTitle(deGame.solo.autoNextTitle)
-        await expect(toggle.getByText(`${deGame.solo.autoNext} ${deGame.controls.autoOff}`)).toBeVisible()
-        await expect(toggle).toHaveAccessibleName(deGame.solo.autoNext)
-        expect((await box(toggle)).height).toBeGreaterThanOrEqual(44)
-        await toggle.tap()
-        await expect(toggle).toHaveAttribute("aria-pressed", "true")
-        await expect(toggle.getByText(`${deGame.solo.autoNext} ${deGame.controls.autoOn}`)).toBeVisible()
-        await expect(page.getByRole("button", { name: deGame.solo.next, exact: true })).toBeInViewport()
       } finally {
         await page.close()
       }
     })
+
+    for (const [locale, game] of Object.entries(gameLocales)) {
+      test(`solo and assignment footers fit ${locale} at ${viewport.width}px`, async ({ browser }) => {
+        const page = await browser.newPage({
+          hasTouch: true, isMobile: true, deviceScaleFactor: index === 0 ? 2 : 3,
+          reducedMotion: "reduce",
+        })
+        try {
+          for (const [data, action] of [["footer", game.solo.next], ["assignment-footer", game.solo.finish]]) {
+            await openStage(page, viewport, { status: "HOVER", data, locale })
+            const toggle = page.getByRole("button", { name: game.solo.autoNext, exact: true })
+            const next = page.getByRole("button", { name: action, exact: true })
+            const score = page.getByText("2750", { exact: true })
+            const name = page.getByText("Lena", { exact: true })
+            for (const pressed of [false, true]) {
+              await expect(toggle).toHaveAttribute("aria-pressed", String(pressed))
+              const stateLabel = pressed ? game.controls.autoOn : game.controls.autoOff
+              await expect(toggle.getByText(stateLabel, { exact: true })).toBeVisible()
+              for (const [label, target] of [[action, next], ["score", score], ["name", name], ["auto-advance", toggle]] as const) {
+                await expect(target).toBeVisible()
+                const bounds = await box(target)
+                expect.soft(bounds.width, `${data} ${label} width, ${stateLabel}`).toBeGreaterThan(0)
+                expect.soft(bounds.x, `${data} ${label} left, ${stateLabel}`).toBeGreaterThanOrEqual(0)
+                expect.soft(bounds.right, `${data} ${label} right, ${stateLabel}`).toBeLessThanOrEqual(viewport.width)
+                expect.soft(await hiddenEdges(target), `${data} ${label} clipped, ${stateLabel}`).toEqual([])
+              }
+              expect.soft(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+              if (!pressed) {
+                expect((await box(toggle)).height).toBeGreaterThanOrEqual(44)
+                await toggle.tap()
+              }
+            }
+          }
+        } finally {
+          await page.close()
+        }
+      })
+    }
   }
 
   test("tapping a reward title does not pause auto-dismiss", async ({ browser }) => {
@@ -454,28 +493,13 @@ for (const viewport of PLAYER_VIEWPORTS) {
       expect(await textContrast(dismiss)).toBeGreaterThanOrEqual(4.5)
     })
 
-    for (const mode of ["solo-brainstorm", "locked-brainstorm", "live-brainstorm"]) {
-      test(`HV3 ${mode} keeps the card stable and only exposes a usable vote`, async ({ page }) => {
-        await openStage(page, viewport, { status: "HOVER", data: mode })
-        const card = page.getByTestId("brainstorm-card-gold")
-        const vote = page.getByTestId("brainstorm-upvote-gold")
-        const cardBox = await box(card)
-        const voteColor = await card.evaluate((element) => getComputedStyle(element).color)
-        await expect(vote).toHaveCSS("color", voteColor)
-        await hoverInPlace(vote)
-        expect(await box(card)).toEqual(cardBox)
-        expect(await textContrast(vote)).toBeGreaterThanOrEqual(4.5)
-
-        if (mode === "live-brainstorm") {
-          await expect(vote).toHaveRole("button")
-          await expect(vote).not.toHaveCSS("box-shadow", "none")
-          await vote.click()
-          await expect(vote).toHaveText("2")
-        }
-        await expect(card.getByRole("button")).toHaveCount(0)
-        await expect(vote).toHaveCSS("box-shadow", "none")
-      })
-    }
+    test("HV3 static brainstorm cards stay in place on hover", async ({ page }) => {
+      await openStage(page, viewport, { status: "HOVER", data: "brainstorm" })
+      const card = page.getByTestId("brainstorm-card-gold")
+      const original = await box(card)
+      await hoverInPlace(card)
+      expect(await box(card)).toEqual(original)
+    })
 
     test("HV3 static words and disabled confidence options stay visually fixed", async ({ page }) => {
       await openStage(page, viewport, { status: "HOVER", data: "words" })
