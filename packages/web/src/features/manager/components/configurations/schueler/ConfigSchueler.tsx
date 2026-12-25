@@ -35,6 +35,7 @@ const ConfigSchueler = () => {
     statusFilter,
     setStatusFilter,
     classes,
+    classesByRecency,
     pinView,
     clearPinView,
     pendingDeleteStudent,
@@ -251,7 +252,7 @@ const ConfigSchueler = () => {
             <div className="ml-auto">
               <PrintCredentialsTrigger
                 students={allStudents}
-                classes={classes}
+                classes={classesByRecency}
               />
             </div>
           </div>
