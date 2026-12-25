@@ -3,15 +3,12 @@
 use super::super::super::HandlerCtx;
 use crate::is_game_host;
 use crate::socket::auth;
-use crate::socket::lifecycle::build_select_answer_data;
-use crate::socket::reveal_helpers::build_manager_show_responses;
-use crate::socket::status_emit::{
-    broadcast_status, broadcast_status_locked, emit_post_reveal_resolution, send_status_to_manager,
-};
+use crate::socket::lifecycle::{broadcast_open_question, build_select_answer_data};
+use crate::socket::status_emit::{broadcast_status_locked, send_locked_status_to_manager};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::status::{
-    GameStatus, ShowLeaderboardData, ShowRoundRecapData, ShowStartData, Status, WaitData,
+    GameStatus, ShowLeaderboardData, ShowStartData, Status, WaitData,
 };
 use socketioxide::extract::{Data, SocketRef};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -181,21 +178,6 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                     shuffled_chunks,
                     shuffled_items,
                 );
-                // Confirmed answers stay on the wait screen. A fresh SELECT_ANSWER
-                // (or a reconnect envelope that carries one) mounts the question
-                // again and restarts its music. The new time is the room cooldown;
-                // the lock is the same WAIT the answer itself already uses.
-                let answered_socket_ids: Vec<String> = game
-                    .players
-                    .iter()
-                    .filter(|player| {
-                        player.connected
-                            && player.is_bot != Some(true)
-                            && (game.has_skipped_current_question(&player.client_id)
-                                || game.engine.current_answers.contains_key(&player.client_id))
-                    })
-                    .map(|player| player.id.clone())
-                    .collect();
 
                 info!(
                     "manager:adjustTimer deadline shifted by {}s, new countdown: {}s, gameId={}",
@@ -208,28 +190,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                     .to(game_id.clone())
                     .emit(constants::game::COOLDOWN, &new_remaining_secs)
                     .ok();
-                broadcast_status_locked(
-                    &ctx.io,
-                    &mut game,
-                    &game_id,
-                    &GameStatus::SelectAnswer(select_data),
-                    &answered_socket_ids,
-                );
-                let wait_status = GameStatus::Wait(WaitData {
-                    text: "game:waitingForAnswers".to_string(),
-                    team_mode: None,
-                });
-                for socket_id in &answered_socket_ids {
-                    let Ok(sid) = socket_id.parse() else {
-                        continue;
-                    };
-                    let Some(player_socket) = ctx.io.get_socket(sid) else {
-                        continue;
-                    };
-                    player_socket
-                        .emit(constants::game::STATUS, &wait_status)
-                        .ok();
-                }
+                broadcast_open_question(&ctx.io, &mut game, &game_id, select_data);
             });
         }
     });
@@ -381,15 +342,37 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                 let paused_status = GameStatus::Paused(razzoozle_protocol::status::PausedData {
                     reason: Some("paused".to_string()),
                 });
-                // Drop before chokepoint: record re-locks non-reentrant Mutex.
-                drop(game);
-                broadcast_status(&ctx.io, &game_ref, &game_id, &paused_status);
+                // Under the lock that set `paused`: after a resume in between, PAUSED
+                // would cover the next question.
+                broadcast_status_locked(&ctx.io, &mut game, &game_id, &paused_status, &[]);
             });
         }
     });
 }
 
-/// Host-only: resume a paused game. Wakes dwell pause-loops, then broadcasts the pre-pause status.
+#[cfg(test)]
+type ReleaseBarrier = (
+    String,
+    tokio::sync::oneshot::Sender<()>,
+    tokio::sync::oneshot::Receiver<()>,
+);
+#[cfg(test)]
+static AFTER_RELEASE: std::sync::Mutex<Option<ReleaseBarrier>> = std::sync::Mutex::new(None);
+
+/// Lets a test move the round on before the resume handler continues.
+#[cfg(test)]
+async fn hold_after_release(game_id: &str) {
+    let barrier = AFTER_RELEASE
+        .lock()
+        .unwrap()
+        .take_if(|(held, _, _)| held == game_id);
+    if let Some((_, released, go)) = barrier {
+        released.send(()).ok();
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(10), go).await;
+    }
+}
+
+/// Host-only: resume a paused game. Broadcasts the pre-pause status, then wakes dwell pause-loops.
 /// Handler now supports fallback resolution: when gameId is absent, resolve via manager_client_id.
 pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::RESUME_GAME, {
@@ -466,7 +449,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 }
 
-                let (saved_status, manager_socket_id) = {
+                let players: Vec<(String, String)> = {
                     let mut game = game_ref.lock().unwrap();
 
                     if !game.paused {
@@ -474,129 +457,54 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                         return;
                     }
 
-                    let Some((status, data)) = game.paused_state.take() else {
-                        game.paused = false;
-                        game.pause_resume.notify_one();
-                        info!(
-                            "manager:resumeGame resumed with empty paused_state: gameId={}",
-                            game_id
-                        );
-                        return;
-                    };
-
-                    game.paused = false;
-                    game.pause_resume.notify_one();
-
-                    info!("manager:resumeGame resumed successfully: gameId={}", game_id);
-
-                    (Some((status, data)), game.manager_socket_id.clone())
-                };
-
-                let Some((status, data)) = saved_status else {
-                    return;
-                };
-
-                match status {
-                    Status::ShowResult => {
-                        let (payloads, manager_status) = {
-                            let game = game_ref.lock().unwrap();
-                            (
-                                game.last_show_result_data.clone(),
-                                build_manager_show_responses(&game),
-                            )
-                        };
-                        // Per-player SHOW_RESULT stays raw (personalized — not manager status).
-                        for (socket_id, show_result_data) in payloads {
-                            let status_to_broadcast = GameStatus::ShowResult(show_result_data);
-                            if let Ok(sid) = socket_id.parse() {
-                                if let Some(sock) = ctx.io.get_socket(sid) {
-                                    sock.emit(constants::game::STATUS, &status_to_broadcast)
-                                        .ok();
-                                }
-                            }
-                        }
-                        // Manager SHOW_RESPONSES + content-free answers_locked (no manager
-                        // socket required for display), then post-state resolution.
-                        // Same order as live reveal (WP-958F-R resume).
-                        send_status_to_manager(
-                            &ctx.io,
-                            &game_ref,
-                            &game_id,
-                            &manager_status,
-                        );
-                        emit_post_reveal_resolution(&ctx.io, &game_ref, &game_id);
-                    }
-                    Status::ShowStart => {
-                        if let Ok(start_data) = serde_json::from_value::<ShowStartData>(data) {
-                            broadcast_status(
-                                &ctx.io,
-                                &game_ref,
-                                &game_id,
-                                &GameStatus::ShowStart(start_data),
-                            );
-                        }
-                    }
-                    Status::Wait => {
-                        if let Ok(wait_data) = serde_json::from_value::<WaitData>(data) {
-                            broadcast_status(
-                                &ctx.io,
-                                &game_ref,
-                                &game_id,
-                                &GameStatus::Wait(wait_data),
-                            );
-                        }
-                    }
-                    Status::ShowRoundRecap => {
-                        if let Ok(recap_data) = serde_json::from_value::<ShowRoundRecapData>(data) {
-                            let _ = manager_socket_id; // looked up inside chokepoint
-                            send_status_to_manager(
-                                &ctx.io,
-                                &game_ref,
-                                &game_id,
-                                &GameStatus::ShowRoundRecap(recap_data),
-                            );
-                        }
-                    }
-                    Status::ShowLeaderboard => {
+                    // Only the leaderboard can be paused. The lifecycle opens the next
+                    // question once it gets this lock and finds the pause gone, so the
+                    // standings go out before that.
+                    if let Some((Status::ShowLeaderboard, data)) = game.paused_state.take() {
                         if let Ok(leaderboard_data) =
                             serde_json::from_value::<ShowLeaderboardData>(data)
                         {
-                            // Players have no leaderboard screen. Same state as a
-                            // reconnect: host and beamer keep the standings, each
-                            // device gets player_reconnect_status.
-                            let players: Vec<(String, String)> = {
-                                let game = game_ref.lock().unwrap();
-                                game.players
-                                    .iter()
-                                    .filter(|player| {
-                                        player.connected && player.is_bot != Some(true)
-                                    })
-                                    .map(|player| (player.id.clone(), player.client_id.clone()))
-                                    .collect()
-                            };
-                            send_status_to_manager(
+                            send_locked_status_to_manager(
                                 &ctx.io,
-                                &game_ref,
+                                &mut game,
                                 &game_id,
                                 &GameStatus::ShowLeaderboard(leaderboard_data),
                             );
-                            for (socket_id, client_id) in players {
-                                let Ok(sid) = socket_id.parse() else {
-                                    continue;
-                                };
-                                let Some(player_socket) = ctx.io.get_socket(sid) else {
-                                    continue;
-                                };
-                                crate::socket::player::send_player_state(
-                                    &player_socket,
-                                    &game_ref,
-                                    &game_id,
-                                    &client_id,
-                                );
-                            }
                         }
                     }
-                    _ => {}
+                    game.paused = false;
+                    game.pause_resume.notify_one();
+                    info!("manager:resumeGame resumed successfully: gameId={}", game_id);
+
+                    game.players
+                        .iter()
+                        .filter(|player| player.connected && player.is_bot != Some(true))
+                        .map(|player| (player.id.clone(), player.client_id.clone()))
+                        .collect()
+                };
+                #[cfg(test)]
+                hold_after_release(&game_id).await;
+
+                // Players have no leaderboard screen. Same state as a reconnect: host
+                // and beamer keep the standings, each device gets
+                // player_reconnect_status. Once the next question is announced, the
+                // devices have that instead.
+                for (socket_id, client_id) in players {
+                    if game_ref.lock().unwrap().engine.phase != GamePhase::ShowLeaderboard {
+                        return;
+                    }
+                    let Ok(sid) = socket_id.parse() else {
+                        continue;
+                    };
+                    let Some(player_socket) = ctx.io.get_socket(sid) else {
+                        continue;
+                    };
+                    crate::socket::player::send_player_state(
+                        &player_socket,
+                        &game_ref,
+                        &game_id,
+                        &client_id,
+                    );
                 }
             });
         }
@@ -1044,6 +952,110 @@ mod tests {
             status_named(&beamer, constants::game::STATUS, "SHOW_LEADERBOARD").is_some(),
             "{beamer:?}"
         );
+        server.abort();
+    }
+
+    /// The dwell ended during the pause, so the round moves on the moment resume
+    /// releases it. The handler is held there until the next question is announced.
+    #[tokio::test]
+    async fn resume_leaves_the_next_question_on_screen() {
+        async fn wait_until(game_ref: &Arc<Mutex<Game>>, reached: impl Fn(&Game) -> bool) {
+            tokio::time::timeout(Duration::from_secs(10), async {
+                while !reached(&game_ref.lock().unwrap()) {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .expect("the round moves on");
+        }
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                sockets[0].id.to_string(),
+                Some("test-quiz".into()),
+                "host-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.add_player(sockets[1].id.to_string(), "ada".into(), "Ada".into(), None)
+                .unwrap();
+            game.engine.start().unwrap();
+        }
+        sockets[0].join(game_id.clone()).unwrap();
+        sockets[1].join(game_id.clone()).unwrap();
+        let registry = Arc::new(RwLock::new(registry));
+        register_pause_game(&sockets[0], host_ctx(registry.clone(), io.clone()));
+        register_resume_game(&sockets[0], host_ctx(registry.clone(), io.clone()));
+        let lifecycle = tokio::spawn(crate::socket::lifecycle::resume_game_lifecycle(
+            io,
+            registry,
+            crate::state::snapshot::ResumePlan {
+                game_id: game_id.clone(),
+                start_index: 0,
+                finish_now: false,
+            },
+        ));
+        for phase in [GamePhase::SelectAnswer, GamePhase::ShowResult] {
+            wait_until(&game_ref, |game| game.engine.phase == phase).await;
+            crate::socket::lifecycle::request_abort(&game_ref, phase);
+        }
+        let shows = |status| {
+            move |game: &Game| {
+                let shown = game.last_manager_status.as_ref();
+                shown.is_some_and(|(name, _)| *name == status)
+            }
+        };
+        wait_until(&game_ref, shows(Status::ShowLeaderboard)).await;
+        let command = serde_json::json!({"gameId": game_id});
+        clients[0]
+            .emit(constants::manager::PAUSE_GAME, command.clone())
+            .await;
+        wait_until(&game_ref, shows(Status::Paused)).await;
+        crate::socket::lifecycle::request_abort(&game_ref, GamePhase::ShowLeaderboard);
+
+        let (released_tx, released) = tokio::sync::oneshot::channel();
+        let (go, go_rx) = tokio::sync::oneshot::channel();
+        *AFTER_RELEASE.lock().unwrap() = Some((game_id, released_tx, go_rx));
+        clients[0]
+            .emit(constants::manager::RESUME_GAME, command)
+            .await;
+        tokio::time::timeout(Duration::from_secs(5), released)
+            .await
+            .expect("resume releases the round")
+            .unwrap();
+        wait_until(&game_ref, shows(Status::ShowPrepared)).await;
+        go.send(()).unwrap();
+        // Up to the open question: nothing the handler sent may be in between.
+        wait_until(&game_ref, shows(Status::SelectAnswer)).await;
+
+        for (client, is_host) in clients.iter().zip([true, false]) {
+            let mut names = Vec::new();
+            while names.iter().filter(|name| *name == "SELECT_ANSWER").count() < 2 {
+                let batch = tokio::time::timeout(Duration::from_secs(5), client.poll_events());
+                for (event, payload) in batch.await.expect("the second question") {
+                    if event == constants::game::STATUS {
+                        names.push(payload["name"].as_str().unwrap().to_string());
+                    } else if event == constants::player::SUCCESS_RECONNECT {
+                        names.push(event);
+                    }
+                }
+            }
+            let paused = names.iter().position(|name| name == "PAUSED").unwrap();
+            let after_pause: Vec<_> = names[paused + 1..].iter().map(String::as_str).collect();
+            let question = ["SHOW_PREPARED", "SHOW_QUESTION", "SELECT_ANSWER"];
+            let standings: &[&str] = if is_host { &["SHOW_LEADERBOARD"] } else { &[] };
+            assert_eq!(after_pause, [standings, &question].concat());
+        }
+        lifecycle.abort();
         server.abort();
     }
 

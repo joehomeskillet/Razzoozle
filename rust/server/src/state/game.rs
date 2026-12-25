@@ -116,6 +116,15 @@ impl PyramidSpawnState {
     }
 }
 
+/// Progress of an answer window for the snapshot. Relative, because the clock
+/// runs on while the server is down. Nothing remaining means it was closed.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnswerWindow {
+    pub elapsed_ms: i64,
+    pub remaining_ms: i64,
+}
+
 /// In-memory game state, wrapping the engine's GameState.
 #[derive(Debug)]
 pub struct Game {
@@ -214,6 +223,9 @@ pub struct Game {
     // (adjustTimer re-emitting SELECT_ANSWER) can report the true original
     // start alongside the shifted deadline instead of resetting it to "now".
     pub question_start_at_server_ms: i64,
+    // Set on restore until the question a restart interrupted is open again. Its
+    // confirmed answers are in the engine.
+    pub interrupted_question: Option<AnswerWindow>,
     // Wakes lifecycle dwell pause-loops on resume (separate from cooldown_abort).
     pub pause_resume: Arc<tokio::sync::Notify>,
     // Per-player SHOW_RESULT payloads cached at reveal time — used by setAuto to
@@ -402,6 +414,7 @@ impl Game {
             deadline_ms: 0,
             deadline_instant: None,
             question_start_at_server_ms: 0,
+            interrupted_question: None,
             pause_resume: Arc::new(tokio::sync::Notify::new()),
             last_show_result_data: HashMap::new(),
             answer_count_push_pending: false,
@@ -819,6 +832,20 @@ impl Game {
             && self
                 .deadline_instant
                 .is_some_and(|deadline| tokio::time::Instant::now() < deadline)
+    }
+
+    /// The answer window to continue after a restart, `None` outside a question.
+    pub fn answer_window(&self) -> Option<AnswerWindow> {
+        if self.engine.phase != GamePhase::SelectAnswer {
+            return self.interrupted_question;
+        }
+        let remaining = self.deadline_instant.map_or(Duration::ZERO, |deadline| {
+            deadline.saturating_duration_since(tokio::time::Instant::now())
+        });
+        Some(AnswerWindow {
+            elapsed_ms: self.engine.response_time_at(get_now_ms() as i64),
+            remaining_ms: remaining.as_millis() as i64,
+        })
     }
 
     /// `manager:adjustTimer`: shifts BOTH clock representations of the current

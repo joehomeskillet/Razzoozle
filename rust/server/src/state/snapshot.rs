@@ -1,5 +1,5 @@
 use crate::socket::lifecycle::PendingGameResult;
-use crate::state::{Game, GameRegistry, PlayerItemInventory, PyramidSpawnState};
+use crate::state::{AnswerWindow, Game, GameRegistry, PlayerItemInventory, PyramidSpawnState};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::FinalResultsProjection;
 use razzoozle_protocol::status::ScoringMode;
@@ -159,6 +159,10 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         "hostToken": game.host_token,
         "started": game.engine.phase != GamePhase::ShowRoom,
         "phase": match game.engine.phase {
+            // Restored but not open again yet: a second restart must find the
+            // question still open, not as already scored.
+            GamePhase::ShowLeaderboard | GamePhase::ShowQuestion
+                if game.interrupted_question.is_some() => "SELECT_ANSWER",
             GamePhase::ShowRoom => "WAIT",
             GamePhase::ShowStart => "SHOW_START",
             GamePhase::ShowQuestion => "SHOW_QUESTION",
@@ -256,6 +260,9 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         })
         .collect();
     snapshot["playerIdentifierHashes"] = serde_json::json!(identifier_hashes);
+    if let Some(window) = game.answer_window() {
+        snapshot["answerWindow"] = serde_json::json!(window);
+    }
     // Last status the displays received, for late display joins.
     if let Some((status, data)) = &game.last_display_status {
         snapshot["lastDisplayStatus"] = serde_json::json!({ "name": status, "data": data });
@@ -551,6 +558,24 @@ fn restore_phase(phase_str: &str, started: bool) -> GamePhase {
     }
 }
 
+/// Remove avatars above today's size limit, at any depth. Snapshots from before
+/// photos were limited hold larger ones, and every device would receive them.
+fn drop_oversized_avatars(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(fields) => {
+            fields.retain(|key, value| {
+                !matches!(key.as_str(), "avatar" | "winnerAvatar")
+                    || value
+                        .as_str()
+                        .is_none_or(|avatar| GameRegistry::validate_avatar(avatar).is_ok())
+            });
+            fields.values_mut().for_each(drop_oversized_avatars);
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(drop_oversized_avatars),
+        _ => {}
+    }
+}
+
 /// Deserialize a game snapshot back into a Game instance.
 /// Returns None if the snapshot is malformed; logs the error but never panics.
 ///
@@ -569,6 +594,10 @@ fn game_from_snapshot_with_version(
     snap: &serde_json::Value,
     snapshot_version: u32,
 ) -> Option<Game> {
+    // Players, stored statuses and results all carry avatars.
+    let mut snap = snap.clone();
+    drop_oversized_avatars(&mut snap);
+    let snap = &snap;
     let game_id = snap.get("gameId")?.as_str()?.to_string();
     let invite_code = snap.get("inviteCode")?.as_str()?.to_string();
     let manager_client_id = snap
@@ -740,6 +769,15 @@ fn game_from_snapshot_with_version(
             .iter()
             .filter_map(|v| v.as_str().map(|s| s.to_string()))
             .collect();
+    }
+
+    // Older snapshots have no answerWindow: their question starts over.
+    let answer_window = snap
+        .get("answerWindow")
+        .and_then(|window| AnswerWindow::deserialize(window).ok());
+    if answer_window.is_some_and(|window| window.remaining_ms <= 0) {
+        // Time was up, only the reveal was missing (FlowerBattle target vote).
+        engine.phase = GamePhase::SelectAnswer;
     }
 
     // W1-1 Fix: Restore recap_stats (per-player statistics collected across all questions)
@@ -923,6 +961,7 @@ fn game_from_snapshot_with_version(
         deadline_ms: 0,
         deadline_instant: None,
         question_start_at_server_ms: 0,
+        interrupted_question: answer_window.filter(|window| window.remaining_ms > 0),
         pause_resume: std::sync::Arc::new(tokio::sync::Notify::new()),
         last_show_result_data: std::collections::HashMap::new(),
         answer_count_push_pending: false,
@@ -1041,8 +1080,9 @@ pub struct ResumePlan {
 ///
 /// Pre-reveal phases (SHOW_START/SHOW_QUESTION/SELECT_ANSWER) replay the
 /// in-flight question: its points were not applied yet (reveal applies them), so
-/// re-opening it is correct and cannot double-count. Per-round answer state is
-/// not persisted, so the answer window simply restarts fresh.
+/// re-opening it is correct and cannot double-count. Confirmed answers stay, and
+/// the answer window continues with the time it had left. If it was already
+/// closed, the question goes straight to its reveal.
 ///
 /// Post-reveal phases (SHOW_RESULT/SHOW_ROUND_RECAP/SHOW_LEADERBOARD) already
 /// scored question `index` (points are persisted in the players), so we advance

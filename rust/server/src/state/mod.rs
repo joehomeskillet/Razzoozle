@@ -18,7 +18,7 @@ pub mod socket_role;
 #[cfg(test)]
 pub(crate) mod tests;
 
-pub use game::{Game, PlayerItemInventory, PyramidSpawnState};
+pub use game::{AnswerWindow, Game, PlayerItemInventory, PyramidSpawnState};
 pub use rate_limit::{client_throttle_key, RateLimiter};
 pub use registry::GameRegistry;
 
