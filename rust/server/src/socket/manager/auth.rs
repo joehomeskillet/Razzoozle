@@ -131,14 +131,12 @@ pub(in crate::socket) async fn reconnect_session(
         return;
     };
 
-    let game_opt = {
-        let registry = ctx.registry.read().await;
-        registry.get_game_by_id(game_id)
-    };
-
-    let Some(game_ref) = game_opt else {
+    // Serialize lookup through room join and session assignment with game
+    // removal, creation and other takeovers on the same socket.
+    let mut registry = ctx.registry.write().await;
+    let Some(game_ref) = registry.get_game_by_id(game_id) else {
         socket
-            .emit(constants::game::RESET, "errors:game.expired")
+            .emit(constants::game::RESET, &("errors:game.expired", game_id))
             .ok();
 
         return;
@@ -154,18 +152,18 @@ pub(in crate::socket) async fn reconnect_session(
 
         if !is_owner {
             // Beamer browser signed in as somebody other than the host.
+            drop(registry);
             if display::resend_join_snapshot(socket, &ctx.registry, game_id).await {
                 return;
             }
             socket
-                .emit(constants::game::RESET, "errors:game.expired")
+                .emit(constants::game::RESET, &("errors:game.expired", game_id))
                 .ok();
 
             return;
         }
 
         if !display_only {
-            let mut registry = ctx.registry.write().await;
             if !socket.connected() {
                 return;
             }
@@ -352,21 +350,33 @@ mod tests {
             let (client, socket, mut ctx, server) =
                 connect_with_role(7, "lehrkraft", "browser", empty_registry().await).await;
             let _server = AbortOnDrop(server);
-            if !signed_in {
+            let cache = ctx.user_cache.clone();
+            let _parallel_request = if signed_in {
+                Some(cache.write().await)
+            } else {
+                ctx.require_user().await.unwrap();
                 ctx.session_token = None;
-            }
+                None
+            };
             crate::socket::manager::register(&socket, ctx);
 
             client
                 .emit_with_ack(constants::manager::GET_CONFIG, None)
                 .await;
 
-            let ack = format!("431[{signed_in}]");
+            let ack = if signed_in {
+                r#"431[true,"7"]"#
+            } else {
+                "431[false]"
+            };
             let mut packets = String::new();
             while !packets.contains("431[") {
                 packets = client.poll_packets().await;
             }
             assert!(packets.split('\u{1e}').any(|p| p == ack), "{packets}");
+            if !signed_in {
+                assert!(cache.read().await.is_none());
+            }
         }
     }
 }

@@ -151,8 +151,8 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 // Ownership: require is_game_host check (W0-A3 with admin bypass + legacy fallback)
+                let mut registry = ctx.registry.write().await;
                 let owns_game = {
-                    let registry = ctx.registry.read().await;
                     if let Some(game_ref) = registry.get_game_by_id(&game_id) {
                         let game = game_ref.lock().unwrap();
                         is_game_host(&game, &payload, &ctx.client_id, Some(&user))
@@ -170,7 +170,16 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                remove_game_and_reset(&ctx.registry, &ctx.io, &game_id).await;
+                if registry.remove_game(&game_id) {
+                    // The requester may still be reconnecting. Notify it once
+                    // even if it has not joined the room yet.
+                    let reset = ("errors:game.managerDisconnected", &game_id);
+                    socket.emit(constants::game::RESET, &reset).ok();
+                    socket
+                        .to(game_id.clone())
+                        .emit(constants::game::RESET, &reset)
+                        .ok();
+                }
             });
         }
     });
@@ -497,6 +506,7 @@ mod tests {
         let assert_leads_only = |game_id: String| {
             let (registry, socket, io, session) = (&registry, &socket, &ctx.io, &session);
             async move {
+                let registry = registry.read().await;
                 let mut rooms: Vec<String> = socket
                     .rooms()
                     .unwrap()
@@ -507,8 +517,8 @@ mod tests {
                 rooms.sort_by_key(String::len);
                 assert_eq!(rooms, [game_id.clone(), format!("display:{game_id}")]);
                 assert_eq!(
-                    registry.read().await.hosting_sessions(io),
-                    (vec![session.clone()], vec![]),
+                    registry.hosting_sessions(io),
+                    (vec![session.clone()], vec![])
                 );
             }
         };
@@ -519,26 +529,32 @@ mod tests {
         client.emit(CREATE, json!("q")).await;
         let second = answer(GAME_CREATED).await;
         assert_leads_only(second.clone()).await;
+
+        // A reader queued between two takeovers must see the first one complete.
+        let guard = registry.write().await;
+        let user = ctx.require_user().await;
+        let first_payload = json!({ "gameId": first });
+        let second_payload = json!({ "gameId": second });
+        use crate::socket::manager::auth::reconnect_session;
+        tokio::join!(biased;
+            reconnect_session(&socket, &ctx, &first_payload, user.as_ref()),
+            assert_leads_only(first.clone()),
+            reconnect_session(&socket, &ctx, &second_payload, user.as_ref()),
+            async { drop(guard) },
+        );
+        assert_leads_only(second.clone()).await;
+        socket.emit("te4:ready", &true).unwrap();
+        wait_for(&client, "te4:ready").await;
+
         client.emit(RECONNECT, json!({ "gameId": first })).await;
         assert_eq!(answer(SUCCESS_RECONNECT).await, first);
         assert_leads_only(first.clone()).await;
 
-        // Only the end of the game on screen arrives, and it names that game.
-        client.emit(END_GAME, json!({ "gameId": second })).await;
-        while registry.read().await.get_game_by_id(&second).is_some() {
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        // An explicit END_GAME also confirms the off-screen game by ID.
+        for id in [second, first] {
+            client.emit(END_GAME, json!({ "gameId": id })).await;
+            assert_reset(&client, "errors:game.managerDisconnected", &id).await;
         }
-        client.emit(END_GAME, json!({ "gameId": first })).await;
-        let mut packets = String::new();
-        while !packets.contains(RESET) {
-            packets = client.poll_packets().await;
-        }
-        let resets: Vec<&str> = packets
-            .split('\u{1e}')
-            .filter(|packet| packet.contains(RESET))
-            .collect();
-        let expected = json!([RESET, "errors:game.managerDisconnected", first]);
-        assert_eq!(resets, [format!("42{expected}")]);
     }
 
     #[tokio::test]
@@ -765,6 +781,29 @@ mod tests {
         }
     }
 
+    async fn assert_reset(
+        client: &crate::socket::status_emit::tests::PollingSocketClient,
+        reason: &str,
+        game_id: &str,
+    ) {
+        let expected = json!([constants::game::RESET, reason, game_id]);
+        loop {
+            let packets = client.poll_packets().await;
+            assert!(
+                !packets.contains(constants::manager::SUCCESS_RECONNECT),
+                "{packets}"
+            );
+            let resets: Vec<_> = packets
+                .split('\u{1e}')
+                .filter(|packet| packet.contains(constants::game::RESET))
+                .collect();
+            if !resets.is_empty() {
+                assert_eq!(resets, [format!("42{expected}")]);
+                return;
+            }
+        }
+    }
+
     /// The host ends a game mid-question: it is gone, and the host and the
     /// child that joined both get the reset that shows them the end.
     #[tokio::test]
@@ -806,10 +845,6 @@ mod tests {
         crate::socket::manager::register(&sockets[0], ctx("host-browser", Some(session)));
         crate::socket::player::register(&sockets[1], ctx("tablet", None));
 
-        clients[0]
-            .emit(manager::RECONNECT, json!({ "gameId": game_id }))
-            .await;
-        wait_for(&clients[0], manager::SUCCESS_RECONNECT).await;
         let login = json!({ "gameId": game_id, "data": { "username": "Ada" } });
         clients[1].emit(player::LOGIN, login).await;
         wait_for(&clients[1], game::SUCCESS_JOIN).await;
@@ -822,14 +857,20 @@ mod tests {
             assert_eq!(leave_action(running.engine.phase), LeaveAction::Park);
         }
 
+        // The host is still authenticating and has not rejoined the room.
+        let cap = crate::db::users::SESSION_CAP.write().await;
+        clients[0]
+            .emit(manager::RECONNECT, json!({ "gameId": game_id }))
+            .await;
         clients[0]
             .emit(manager::END_GAME, json!({ "gameId": game_id }))
             .await;
 
         for client in &clients {
-            let reason = wait_for(client, game::RESET).await;
-            assert_eq!(reason, "errors:game.managerDisconnected");
+            assert_reset(client, "errors:game.managerDisconnected", &game_id).await;
         }
+        drop(cap);
+        assert_reset(&clients[0], "errors:game.expired", &game_id).await;
         assert!(registry.read().await.get_game_by_id(&game_id).is_none());
     }
 }

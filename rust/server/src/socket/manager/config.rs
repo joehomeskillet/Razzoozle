@@ -22,7 +22,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
 // to (re)load the full manager config. Rust silently dropped it before, so the
 // editor/manager tabs saw stale/empty config on navigation. No-payload handler
 // signature must have no Data::<Value> (it silently blocks the callback).
-// The acknowledgement tells a client that asks for it whether it is signed in.
+// Keep the signed-in flag first. The second argument identifies the account
+// for tab-local drafts, even if a username has since been reassigned.
 fn register_get_config(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::GET_CONFIG, {
         let ctx = ctx.clone();
@@ -31,16 +32,14 @@ fn register_get_config(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
-                let signed_in = ctx.require_user().await.is_some();
-                if !signed_in {
+                let Some(user) = ctx.recheck_user().await else {
                     socket
                         .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                         .ok();
-                }
-                ack.send(&signed_in).ok();
-                if !signed_in {
+                    ack.send(&false).ok();
                     return;
-                }
+                };
+                ack.send(&(true, user.user_id.to_string())).ok();
 
                 config_helper::build_and_emit_config(&socket, &ctx).await;
             });
