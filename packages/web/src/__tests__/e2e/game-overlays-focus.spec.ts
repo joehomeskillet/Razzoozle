@@ -999,11 +999,11 @@ test("Join overlays (EmojiPinInput, PlayerNameSelect, LanguageSwitcher)", async 
   await page.keyboard.press("Escape")
   await expect(search).toBeFocused()
 
-  // ArrowDown into listbox and clicking row collapses roster and restores focus to #student-search.
+  // ArrowDown into listbox and clicking row collapses roster; focus does not return to #student-search (it moves on to the PIN).
   await page.keyboard.press("ArrowDown")
   await page.getByRole("option", { name: /Anna/i }).click()
   await expect(page.getByRole("listbox")).toHaveCount(0)
-  await expect(search).toBeFocused()
+  await expect(search).not.toBeFocused()
 
   // Re-opening via click when value !== null then pressing Escape collapses back to search input.
   await search.click()

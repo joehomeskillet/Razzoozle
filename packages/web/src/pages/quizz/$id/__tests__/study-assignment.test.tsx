@@ -69,13 +69,13 @@ vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () =>
 vi.mock("@razzoozle/web/features/game/components/ScoreToast", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/game/components/SoloRewardToast", () => ({ default: () => null }))
 
-function readText(element: DomElement): string {
+function readText(element: DomElement, separator = " "): string {
   // Text beside elements is its own node.
   if (!element.children) return (element as unknown as { nodeValue?: string }).nodeValue ?? ""
   return [
     (element as DomElement & { textContent?: string }).textContent ?? "",
-    ...element.children.map((child) => readText(child as DomElement)),
-  ].join(" ")
+    ...element.children.map((child) => readText(child as DomElement, separator)),
+  ].join(separator)
 }
 
 beforeAll(async () => {
@@ -189,13 +189,22 @@ it.each([
 
 const visibleText = () => readText(container).replace(/\s+/g, " ")
 
-it("puts the solutions into the sentence with the blanks", async () => {
-  ok(await study({
+it.each([
+  [["Der Himmel ist", "und die Wiese", "im Mai."], "Der Himmel ist blau und die Wiese grün im Mai."],
+  [["Der Himmel ist ", " und die Wiese ", " im Mai."], "Der Himmel ist blau und die Wiese grün im Mai."],
+  [["Der Himmel (", ") und die Wiese", "."], "Der Himmel (blau) und die Wiese grün."],
+  [["", "", "!"], "blau grün!"],
+  [["Das Wort „", "“ und l'", '"Gras"'], "Das Wort „blau“ und l'grün \"Gras\""],
+])("puts the solutions into the sentence with the blanks %j", async (segments, sentence) => {
+  const solution = await study({
     type: "fill-blank",
-    segments: ["Der Himmel ist", "und die Wiese", "im Mai."],
+    segments,
     slots: [{ options: ["rot", "blau"], correctIndex: 1 }, { options: ["grün", "lila"], correctIndex: 0 }],
-  }))
-  expect(visibleText()).toContain("Der Himmel ist blau und die Wiese grün im Mai.")
+  })
+  ok(solution)
+  // Joined without a separator: missing spaces between the text nodes must show.
+  const text = readText(solution, "").replace(/\s+/g, " ").replace(game.study.correctAnswer, "").trim()
+  expect(text).toBe(sentence)
 })
 
 it("shows the whole sentence for word classes", async () => {

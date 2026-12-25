@@ -24,7 +24,7 @@ const longQuestion = "Welche dieser Städte ist seit dem Mittelalter fast ohne U
 const study = [
   { ...choice, solutions: [0] },
   { type: "matching", question: "Ordne die Hauptstädte zu.", leftItems: [{ label: "Frankreich", options: ["Rom", "Paris"], correctIndex: 1 }] },
-  { type: "fill-blank", question: "Ergänze den Satz.", segments: ["Der Himmel ist ", " und klar."], slots: [{ options: ["grün", "blau"], correctIndex: 1 }] },
+  { type: "fill-blank", question: "Ergänze den Satz.", segments: ["Der Himmel ist", "und klar."], slots: [{ options: ["grün", "blau"], correctIndex: 1 }] },
   { type: "wortarten", question: "Bestimme die Wortarten.", sentence: "Der Ball rollt.", tokens: ["Der", "Ball", "rollt"], disabledTokens: [0], solutions: [0, 1, 2], posSet: ["Artikel", "Nomen", "Verb"] },
   { type: "sequencing", question: "Was kommt zuerst?", items: [{ id: "b", label: "Ende" }, { id: "a", label: "Anfang" }], correctOrder: ["a", "b"] },
   { type: "drop-pin", question: "Wo ist der Kreis?", media: { type: "image", url: "/circle.svg" }, hotspots: [{ x: 0.25, y: 0.25, w: 0.5, h: 0.5 }], hotspotSpace: "image" },
