@@ -837,7 +837,8 @@
         "description": "Anzahl Sonnenpunkte, ab der ein Power-up angeboten wird."
       },
       "powerupThresholdSavedLocally": "Schwelle {{threshold}} lokal gespeichert — Server-Synchronisierung folgt"
-    }
+    },
+    "intro": "Lege fest, wie Spiele ablaufen und gewertet werden."
   },
   "achievements": {
     "active": "aktiv"
