@@ -120,7 +120,7 @@ const StudyPage = () => {
 
   return (
     <div
-      className="mx-auto flex h-dvh max-w-2xl touch-pan-y flex-col gap-4 overflow-y-auto p-4 wrap-anywhere *:shrink-0"
+      className="mx-auto flex h-dvh max-w-2xl touch-pan-y touch-pinch-zoom flex-col gap-4 overflow-y-auto p-4 wrap-anywhere *:shrink-0"
       style={{ "--game-fg": "var(--color-field-ink)", color: "var(--game-fg)" } as CSSProperties}
       data-testid="study-page"
     >

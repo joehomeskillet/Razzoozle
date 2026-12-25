@@ -88,10 +88,10 @@ const PERFECT_ROUND_RATIO = 1
 interface TeamRoundStreakEntry {
   /** Consecutive fully-correct post-reveal rounds seen so far. */
   count: number
-  /** Whether `lastRatio` was defined (post-reveal) on the previous call —
-   * detects the undefined -> defined flank so a round is only ever
-   * counted once, no matter how many re-renders land during the same
-   * post-reveal window (countdown ticks, other prop churn). */
+  // Whether `lastRatio` was defined (post-reveal) on the previous call —
+  // detects the undefined -> defined flank so a round is only ever
+  // counted once, no matter how many re-renders land during the same
+  // post-reveal window (countdown ticks, other prop churn). 
   hadRatioLastCall: boolean
 }
 
@@ -225,10 +225,8 @@ const PyramidTeamRankRow = ({
     >
       {sorted.map((team) => {
         const safeStep = safeInt(team.step)
-        const hasRatio = team.lastRatio !== undefined
-        const ratioPercent = hasRatio
-          ? safeRatioPercent(team.lastRatio as number)
-          : null
+        const { lastRatio } = team
+        const ratioPercent = lastRatio === undefined ? null : safeRatioPercent(lastRatio)
         const isHotStreak = hotStreakTeamIds.has(team.teamId)
         const dotClass = teamDot(team.teamId)
         const cardAria = t("pyramidPresenter.teamCard.ariaLabel", {

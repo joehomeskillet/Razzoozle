@@ -106,8 +106,8 @@ function findContrastViolations(code) {
   const violations = []
   const blocks = extractClassNameBlocks(code)
   for (const block of blocks) {
-    const surfaceMatch = block.value.match(LIGHT_SURFACE_RE)
-    const fgMatch = block.value.match(GAME_FG_RE)
+    const surfaceMatch = LIGHT_SURFACE_RE.exec(block.value)
+    const fgMatch = GAME_FG_RE.exec(block.value)
     if (surfaceMatch && fgMatch) {
       violations.push({
         line: lineOf(code, block.index),

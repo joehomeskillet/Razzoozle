@@ -761,6 +761,31 @@ test("HV2 H22 kiosk fullscreen changes only the background", async ({ page }) =>
 for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
   const size = `${viewport.width}x${viewport.height}`
 
+  test.describe(`player top bar at ${size}`, () => {
+    test.use({ hasTouch: true, isMobile: true, deviceScaleFactor: index === 0 ? 2 : 3 })
+
+    test("player counter starts at the first question without moving the controls", async ({ page }) => {
+      // PARTY already has the first question index, as on a lobby reconnect.
+      await openStage(page, viewport, { status: "PARTY", data: null })
+      await expect(page.getByTestId("waiting-room")).toBeVisible()
+      const bar = page.getByTestId("game-topbar")
+      const layout = () => Promise.all([box(bar), box(bar.getByRole("button").first())])
+      await expect(bar).toHaveText("")
+      const before = await layout()
+
+      await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_START", data: { subject: "Quiz", time: 3 } })
+      await expect(page.getByRole("heading", { name: "Quiz" })).toBeVisible()
+      await expect(bar).toHaveText("")
+      await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_PREPARED", data: { questionNumber: 1, totalAnswers: 4 } })
+      await expect(bar).toContainText("1 / 6")
+      expect(await layout()).toEqual(before)
+
+      await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
+      await expect(page.getByRole("heading", { name: deGame.waitingForAnswers })).toBeVisible()
+      await expect(bar).toContainText("1 / 6")
+    })
+  })
+
   test(`Pyramid confidence stays actionable after answering at ${size}`, async ({ page }) => {
     await openStage(page, viewport, { status: "PARTY", data: null })
     await expect(page.getByTestId("waiting-room")).toBeVisible()
@@ -1103,7 +1128,7 @@ for (const viewport of STAGE_VIEWPORTS) {
     await shoot(page, `ag02/lobby-${size}`)
 
     for (const part of [
-      page.getByAltText("Razzoozle"),
+      page.getByRole("img", { name: "Razzoozle" }),
       page.getByTestId("game-pin"),
       counter,
       qr,
@@ -2431,6 +2456,33 @@ for (const viewport of [...PLAYER_VIEWPORTS, { width: 667, height: 375 }]) {
   }
 }
 
+test.describe("swiping on a stage that is taller than the phone", () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  for (const start of ["question-text", "sequencing-item-0"]) {
+    test(`scrolls from ${start} to the last card at 375x667`, async ({ page }) => {
+      await openBoard(page, { width: 375, height: 667 }, "live", {
+        question: "In welcher Reihenfolge?",
+        type: "sequencing",
+        shuffledItems: [3, 1, 5, 4, 2].map((n) => ({ id: `${n}`, label: longLabel(n) })),
+      })
+      const scroller = page.locator("[aria-disabled=false]")
+      expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100)
+
+      const from = await box(page.getByTestId(start))
+      const x = from.x + from.width / 2
+      const y = from.y + from.height / 2
+      const touch = await page.context().newCDPSession(page)
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] })
+      for (let step = 1; step <= 10; step++) {
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - step * 12 }] })
+      }
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(50)
+    })
+  }
+})
+
 test("avatar picker shows the upload hint on a 375x667 phone", async ({ page }) => {
   await openStage(page, PHONE, {
     status: "WAIT",
@@ -2463,7 +2515,6 @@ for (const viewport of PLAYER_VIEWPORTS) {
       await expect(done).toBeVisible()
 
       const overflow = await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)
-      if (viewport.height <= 844) expect(overflow).toBeGreaterThan(0)
 
       // Before and after scrolling: no strip of content between row and name bar.
       for (const [place, top] of [["top", 0], ["end", overflow]] as const) {

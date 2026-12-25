@@ -54,7 +54,7 @@ vi.mock("react-i18next", () => ({
     // fixed placeholder list per new key.
     t: (
       key: string,
-      options?: Record<string, unknown> & { defaultValue?: string },
+      options?: Record<string, string | number | boolean> & { defaultValue?: string },
     ) => {
       if (options?.defaultValue) {
         return Object.keys(options).reduce((str, optKey) => {
@@ -385,7 +385,6 @@ describe("PyramidPresenterHud — hot-streak badge (WP pyrmech-1)", () => {
     )
     expect(html).not.toContain("data-testid=\"pyramid-team-streak-")
   })
-
 })
 describe("deriveHotStreakTeamIds — pure edge-triggered derivation", () => {
   const teamAt = (
@@ -488,8 +487,6 @@ describe("PyramidPresenterHud — final-stretch badge (WP w5-tension-w2)", () =>
     )
     expect(html).not.toContain('data-testid="pyramid-team-final-stretch-')
   })
-
-
 })
 
 

@@ -5,5 +5,6 @@
   "waitingForManager": "Waiting for manager to pair…",
   "waitingForGame": "Waiting for the game to start…",
   "defaultName": "Display",
-  "pairingLost": "The connection to the game was lost. Pair the display again."
+  "pairingLost": "The connection to the game was lost. Pair the display again.",
+  "pairAgain": "Pair again"
 }

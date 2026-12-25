@@ -34,9 +34,9 @@ import { TRENCH_LOGICAL_HEIGHT } from "./trenchLayers"
 import { createSeededRandom } from "../../_core/random"
 import { FALLBACK_FONT, FONT_FAMILY } from "../../_core/presenter-hud"
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Reaction FX — boost glide/hop, shake/sink, label bump.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Reaction FX — boost glide/hop, shake/sink, label bump.
+// ────────────────────────────────────────────────────────────────────── 
 const BOOST_DURATION_MS = 300
 const SHAKE_DURATION_MS = 260
 const SHAKE_AMPLITUDE = 6
@@ -226,11 +226,11 @@ export class FishReactionController {
   }
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Local color helpers — same tiny per-file idiom as
- * flower-battle/rendering/gardenLayers.ts darkenColor/lightenColor (no
- * shared export; every painter keeps its own copy by established pattern).
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Local color helpers — same tiny per-file idiom as
+// flower-battle/rendering/gardenLayers.ts darkenColor/lightenColor (no
+// shared export; every painter keeps its own copy by established pattern).
+// ────────────────────────────────────────────────────────────────────── 
 function darkenColor(color: number, factor: number): number {
   const red = Math.round(((color >> 16) & 0xff) * factor)
   const green = Math.round(((color >> 8) & 0xff) * factor)
@@ -244,9 +244,9 @@ function lightenColor(color: number, factor: number): number {
   const blue = Math.round((color & 0xff) + (255 - (color & 0xff)) * factor)
   return (red << 16) | (green << 8) | blue
 }
-/** Bioluminescent aura — soft concentric circles fading outward, not a hard disc.
- * Multiple rings from inner (opaque) to outer (transparent) create a glow
- * effect without filters or shape changes (perf-critical with 30 fish). */
+// Bioluminescent aura — soft concentric circles fading outward, not a hard disc.
+// Multiple rings from inner (opaque) to outer (transparent) create a glow
+// effect without filters or shape changes (perf-critical with 30 fish). 
 function drawBioGlowAura(aura: Graphics, palette: DeepSeaPalette): void {
   // Inner core — visible bright center
   aura.circle(0, 0, FISH_AURA_RADIUS * 0.25)
@@ -262,14 +262,14 @@ function drawBioGlowAura(aura: Graphics, palette: DeepSeaPalette): void {
 }
 
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Fish ensemble — procedural Graphics, teardrop body + fins + face.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Fish ensemble — procedural Graphics, teardrop body + fins + face.
+// ────────────────────────────────────────────────────────────────────── 
 const FISH_BODY_WIDTH = 64
 const FISH_BODY_HEIGHT = 34
 const FISH_TAIL_LENGTH = 26
-/** Contour tone: a darkened shade of the fill it outlines, not flat ink —
- * "keine schwarzen 100%-Konturen" (visual-polish checklist #5). */
+// Contour tone: a darkened shade of the fill it outlines, not flat ink —
+// "keine schwarzen 100%-Konturen" (visual-polish checklist #5). 
 const FISH_OUTLINE_ALPHA = 0.45
 const FISH_OUTLINE_WIDTH = 2.5
 const FISH_AURA_RADIUS = 46
@@ -285,8 +285,8 @@ const FISH_LABEL_PILL_PAD_Y = 4
 const FISH_LABEL_STAGGER_OFFSET_Y = 30
 /** Maximale Pill-Breite — Prinzip 4 (safe-zones: nichts überdeckt den Fisch). */
 const FISH_LABEL_MAX_PILL_WIDTH = 120
-/** Rough glyph-width estimate for the pill (avoids depending on canvas text
- * metrics, which are not reliably available under the Node test env). */
+// Rough glyph-width estimate for the pill (avoids depending on canvas text
+// metrics, which are not reliably available under the Node test env). 
 const FISH_LABEL_CHAR_WIDTH = 10.5
 const FISH_LABEL_PILL_MIN_WIDTH = 32
 

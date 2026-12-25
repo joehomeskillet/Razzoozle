@@ -509,7 +509,7 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
   })
 })
 
-function reactProps(element: { [key: string]: unknown }): Record<string, unknown> | undefined {
+function reactProps(element: Record<string, unknown>): Record<string, unknown> | undefined {
   const key = Object.keys(element).find((name) => name.startsWith("__reactProps$"))
   return key ? (element[key] as Record<string, unknown>) : undefined
 }
@@ -569,7 +569,7 @@ describe("SoloPlayPage replay keeps a sendable score", () => {
   function clickTestId(container: { children?: unknown[] }, testId: string) {
     const element = findElement(container, (node) => node.getAttribute?.("data-testid") === testId)
     expect(element, testId).toBeDefined()
-    const onClick = reactProps(element as { [key: string]: unknown })?.onClick as (() => void) | undefined
+    const onClick = reactProps(element as Record<string, unknown>)?.onClick as (() => void) | undefined
     onClick?.()
   }
 
@@ -636,10 +636,11 @@ describe("SoloPlayPage replay keeps a sendable score", () => {
     const doc = (globalThis as { document: { querySelector?: (selector: string) => unknown } }).document
     doc.querySelector = (selector: string) =>
       selector === '[data-testid="solo-finished-restart"]' ? { focus } : null
-    const event = { preventDefault: vi.fn() } as unknown as Event
+    const preventDefault = vi.fn()
+    const event = { preventDefault } as unknown as Event
     discardCloseFocus?.(event)
 
-    expect(event.preventDefault).toHaveBeenCalledOnce()
+    expect(preventDefault).toHaveBeenCalledOnce()
     expect(focus).toHaveBeenCalledOnce()
     expect(focus).toHaveBeenCalledWith({ preventScroll: true })
     await flushAct(() => root.unmount())

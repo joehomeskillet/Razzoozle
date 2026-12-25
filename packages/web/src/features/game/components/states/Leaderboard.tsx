@@ -386,7 +386,7 @@ const Leaderboard = ({
         </div>
       )}
 
-      <div data-testid="leaderboard-table" className="flex w-full flex-col items-center gap-2 overflow-x-hidden overflow-y-auto min-h-0 touch-pan-y overscroll-contain [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+      <div data-testid="leaderboard-table" className="flex w-full flex-col items-center gap-2 overflow-x-hidden overflow-y-auto min-h-0 touch-pan-y touch-pinch-zoom overscroll-contain [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         {/* Team standings scroll with the players so four teams cannot crowd out the list. */}
         {teamStandings && teamStandings.length > 0 && (
           <TeamLeaderboard standings={teamStandings} />

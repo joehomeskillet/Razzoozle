@@ -22,8 +22,8 @@
 
 import type { SeededRandom } from "../random"
 
-/** One controller: no own ticker, pool fixed at construction, reducedMotion
- *  frozen at construction (Referenz §2.1, Punkte 1-5). */
+// One controller: no own ticker, pool fixed at construction, reducedMotion
+//  frozen at construction (Referenz §2.1, Punkte 1-5). 
 export interface AtmosphereController {
   update(deltaMs: number): void
   /** Idempotent — safe to call more than once. */
@@ -35,8 +35,8 @@ export type AtmosphereQuality = "static" | "low" | "high"
 export interface AtmosphereBaseOptions {
   quality: AtmosphereQuality
   reducedMotion: boolean
-  /** Seeded RNG from `_core/random` — never `Math.random()` in the
-   *  animation path. */
+  // Seeded RNG from `_core/random` — never `Math.random()` in the
+  //  animation path. 
   random: SeededRandom
   /** Injected logical stage instead of per-game `*_LOGICAL_*` constants. */
   stage: { width: number; height: number }

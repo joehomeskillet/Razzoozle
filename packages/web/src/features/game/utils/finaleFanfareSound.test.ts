@@ -6,9 +6,9 @@ import * as constants from "@razzoozle/common/constants"
 // Minimal fake Audio class for Node.js test environment
 class AudioFake {
   preload: string | null = null
-  volume: number = 1
-  currentTime: number = 0
-  private listeners: Record<string, Function[]> = {}
+  volume = 1
+  currentTime = 0
+  private listeners: Record<string, (() => void)[]> = {}
 
   load() {
     // no-op
@@ -18,14 +18,14 @@ class AudioFake {
     return Promise.resolve()
   }
 
-  addEventListener(event: string, callback: Function) {
+  addEventListener(event: string, callback: () => void) {
     if (!this.listeners[event]) {
       this.listeners[event] = []
     }
     this.listeners[event].push(callback)
   }
 
-  removeEventListener(event: string, callback: Function) {
+  removeEventListener(event: string, callback: () => void) {
     if (this.listeners[event]) {
       const index = this.listeners[event].indexOf(callback)
       if (index > -1) {

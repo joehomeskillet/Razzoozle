@@ -32,8 +32,8 @@ const TEST_PALETTE: PyramidPalette = {
   ink: 0x2b1a12,
 }
 
-/** Pixi 8 records draw calls as `context.instructions`; count them as a
- *  cheap proxy for "did this Graphics actually draw something". */
+// Pixi 8 records draw calls as `context.instructions`; count them as a
+//  cheap proxy for "did this Graphics actually draw something". 
 function drawCallCount(g: Graphics): number {
   const top = (
     g as Graphics & { context?: { instructions?: unknown[] } }

@@ -144,7 +144,7 @@ const ConfigAchievements = () => {
     const emit = transport.emitWithAck.bind(transport) as (
       event: typeof EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG,
       payload: { config: typeof config },
-    ) => Promise<boolean>
+    ) => Promise<unknown>
     const confirmed = await emit(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG, { config })
       .catch(() => false)
     setResetPending(false)

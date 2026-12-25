@@ -15,8 +15,8 @@ import { describe, expect, it } from "vitest"
 import { createGardenAtmosphere } from "../GardenAtmosphereController"
 import type { GardenPalette } from "../../gardenPalette"
 
-/** Deterministic palette for atmosphere aggregator tests — non-zero
- *  foreground so tint wiring (where it matters) is observable. */
+// Deterministic palette for atmosphere aggregator tests — non-zero
+//  foreground so tint wiring (where it matters) is observable. 
 const TEST_PALETTE: GardenPalette = {
   sky: 0,
   skyNight: 0,

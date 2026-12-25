@@ -39,8 +39,8 @@ export interface AllStudent {
 
 interface UseClassManagerOptions {
   onBulkSettled?: (success: boolean) => void
-  /** A create or rename was answered with the saved form, or a class error
-   *  arrived that may belong to another action. */
+  // A create or rename was answered with the saved form, or a class error
+  //  arrived that may belong to another action. 
   onFormSettled?: (saved?: "create" | "edit", error?: string) => void
 }
 

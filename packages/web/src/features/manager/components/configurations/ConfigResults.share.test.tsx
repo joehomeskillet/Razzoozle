@@ -115,7 +115,7 @@ const { createDomDocument } = vi.hoisted(() => {
     type: string
     target: DomNode | null
     currentTarget: DomNode | null
-    bubbles: boolean
+    bubbles?: boolean
     cancelable: boolean
     defaultPrevented: boolean
     cancelBubble: boolean
@@ -367,7 +367,7 @@ const { createDomDocument } = vi.hoisted(() => {
         if (eq < 0) return node.hasAttribute(body)
         return node.getAttribute(body.slice(0, eq)) === body.slice(eq + 1).replace(/^['"]|['"]$/g, "")
       }
-      const tag = part.split(/[#.\[]/)[0]
+      const tag = part.split(/[#.[]/)[0]
       return tag === "" || tag === "*" || node.tagName === tag.toUpperCase()
     }
     element.querySelectorAll = (selector: string) => {
@@ -430,12 +430,12 @@ const { createDomDocument } = vi.hoisted(() => {
         FILTER_SKIP: 3,
       },
       CSS: { escape: (value: string) => value },
-      HTMLElement: class {},
-      HTMLInputElement: class {},
-      Element: class {},
-      Node: class {},
-      HTMLIFrameElement: class {},
-      ShadowRoot: class {},
+      HTMLElement: function HTMLElement() {},
+      HTMLInputElement: function HTMLInputElement() {},
+      Element: function Element() {},
+      Node: function Node() {},
+      HTMLIFrameElement: function HTMLIFrameElement() {},
+      ShadowRoot: function ShadowRoot() {},
       addEventListener() {},
       removeEventListener() {},
       requestAnimationFrame: (callback: (time: number) => void) => setTimeout(() => callback(0), 0),

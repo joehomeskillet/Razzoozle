@@ -48,9 +48,9 @@ const DETAIL_CONTOUR_RATIO = 0.72 // 65–80% of outer contour (rule 1)
 const DETAIL_ALPHA = 0.55
 const SHADE_ALPHA = 1.0 // shade is its own HSL-derived color, not an alpha tint
 
-/** Pixi-y offset of the pot foot from the shared plant/plot anchor. The
- *  procedural pot hangs DOWN (rim at POT_INSERTION_PX, foot further down by
- *  pot height) — soil-contact shadows must use this offset, not raw anchor y. */
+// Pixi-y offset of the pot foot from the shared plant/plot anchor. The
+//  procedural pot hangs DOWN (rim at POT_INSERTION_PX, foot further down by
+//  pot height) — soil-contact shadows must use this offset, not raw anchor y. 
 export function potFootOffset(maxHeight: number = DEFAULT_MAX_HEIGHT): number {
   return POT_INSERTION_PX + maxHeight * POT_WIDTH_RATIO * POT_HEIGHT_RATIO
 }
@@ -67,12 +67,12 @@ const PLANT_SINK_FRAC = 0.35
 // while the base remains occluded. Render-checked 0-10.
 const PLANT_SINK_HEIGHT_CAP_FRAC = 0.20
 
-/** Pixi-y offset (from the shared plant/plot anchor) the stem/leaf/bloom
- *  group's own local origin sinks to -- a conservative fraction of the pot's
- *  body height below the rim (see `PLANT_SINK_FRAC`), applied as a pure
- *  `.position.y` on those Graphics so it never touches the skeleton's own
- *  y-values (leaf/bloom sizing stays derived from the true, unshifted stem
- *  length). */
+// Pixi-y offset (from the shared plant/plot anchor) the stem/leaf/bloom
+//  group's own local origin sinks to -- a conservative fraction of the pot's
+//  body height below the rim (see `PLANT_SINK_FRAC`), applied as a pure
+//  `.position.y` on those Graphics so it never touches the skeleton's own
+//  y-values (leaf/bloom sizing stays derived from the true, unshifted stem
+//  length). 
 export function plantSinkOffset(maxHeight: number = DEFAULT_MAX_HEIGHT): number {
   return POT_INSERTION_PX + maxHeight * POT_WIDTH_RATIO * POT_HEIGHT_RATIO * PLANT_SINK_FRAC
 }
@@ -110,8 +110,8 @@ interface Vec2 { x: number; y: number }
 /** Attach-point + orientation for placing a `plant-parts` shape in world space. */
 interface PartTransform { attachX: number; attachY: number; angle: number; scale: number }
 
-/** Local `plant-parts` point (+y-up) → Pixi (+y-down): scale, rotate (Pixi
- *  rotation is CW-positive on screen — the skeleton's `angle`), translate. */
+// Local `plant-parts` point (+y-up) → Pixi (+y-down): scale, rotate (Pixi
+//  rotation is CW-positive on screen — the skeleton's `angle`), translate. 
 function transformPoint(x: number, y: number, t: PartTransform): Vec2 {
   const cos = Math.cos(t.angle), sin = Math.sin(t.angle)
   return {
@@ -160,8 +160,8 @@ function rgbToHsl(color: number): { h: number; s: number; l: number } {
 /** HSL (all channels 0..1, hue as fraction of a turn) → Pixi 0xRRGGBB. */
 function hslToRgb(h: number, s: number, l: number): number {
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q
-  const hue2rgb = (t: number): number => {
-    t = (t + 1) % 1
+  const hue2rgb = (hue: number): number => {
+    const t = (hue + 1) % 1
     return t < 1 / 6 ? p + (q - p) * 6 * t
       : t < 1 / 2 ? q
       : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6
@@ -173,16 +173,16 @@ function hslToRgb(h: number, s: number, l: number): number {
   return ((nr & 0xff) << 16) | ((ng & 0xff) << 8) | (nb & 0xff)
 }
 
-/** RGB → HSL → RGB with rule-4 cel-shade (hue ±5..10°, sat +10..15%,
- *  light −15..25%). Two owner-polish decisions live here:
- *  1. Lightness drops RELATIVE (−21% of the fill's own L), not the old
- *     absolute −0.24 — that crushed dark fills (terracotta pot, deep stem)
- *     to a near-ink banana ("NICHT Ink-nah").
- *  2. Hue shift is direction-aware: warm orange→yellow fills (30–90°) shift
- *     TOWARD orange (−8°); the old blanket +9° pushed yellow toward green
- *     and its shade read olive-dirty. All other hues keep the +9° drift
- *     (red→orange-warm, green→cyan-cool, blue→violet-cool — all verified
- *     on the 4 team colors). */
+// RGB → HSL → RGB with rule-4 cel-shade (hue ±5..10°, sat +10..15%,
+//  light −15..25%). Two owner-polish decisions live here:
+//  1. Lightness drops RELATIVE (−21% of the fill's own L), not the old
+//     absolute −0.24 — that crushed dark fills (terracotta pot, deep stem)
+//     to a near-ink banana ("NICHT Ink-nah").
+//  2. Hue shift is direction-aware: warm orange→yellow fills (30–90°) shift
+//     TOWARD orange (−8°); the old blanket +9° pushed yellow toward green
+//     and its shade read olive-dirty. All other hues keep the +9° drift
+//     (red→orange-warm, green→cyan-cool, blue→violet-cool — all verified
+//     on the 4 team colors). 
 function deriveShadeColor(fillColor: number): number {
   const { h, s, l } = rgbToHsl(fillColor)
   const hueDeg = h * 360
@@ -190,18 +190,18 @@ function deriveShadeColor(fillColor: number): number {
   return hslToRgb((h + hueShift + 1) % 1, Math.min(1, s + 0.14), l * 0.79)
 }
 
-/** Flat, only-slightly-lighter "pollen disc" for the bloom center — same
- *  hue AND saturation as the petal fill (not hue-shifted like the
- *  cel-shade, not desaturated either), just a touch lighter so the middle
- *  reads as a soft accent instead of a near-white golf ball. */
+// Flat, only-slightly-lighter "pollen disc" for the bloom center — same
+//  hue AND saturation as the petal fill (not hue-shifted like the
+//  cel-shade, not desaturated either), just a touch lighter so the middle
+//  reads as a soft accent instead of a near-white golf ball. 
 function deriveCenterColor(fillColor: number): number {
   const { h, s, l } = rgbToHsl(fillColor)
   return hslToRgb(h, s, Math.min(1, l + 0.12))
 }
 
-/** Sparse "highlight" tone (rule 6: max 1 per part, small) — lighter and a
- *  touch less saturated than the center accent so pollen dots read as a
- *  bright fleck of light, not a second, brighter fill color. */
+// Sparse "highlight" tone (rule 6: max 1 per part, small) — lighter and a
+//  touch less saturated than the center accent so pollen dots read as a
+//  bright fleck of light, not a second, brighter fill color. 
 function deriveHighlightColor(fillColor: number): number {
   const { h, s, l } = rgbToHsl(fillColor)
   return hslToRgb(h, Math.max(0, s - 0.1), Math.min(1, l + 0.28))
@@ -337,11 +337,11 @@ function applyStemSCurve(skeleton: PlantSkeleton, seed: number, growth: number):
   }
 }
 
-/** Purely cosmetic taper exaggeration layered on top of the skeleton's own
- *  base→tip width falloff (rig contract, TABU file) — view-layer only, the
- *  skeleton's raw widths are untouched. `t` is 0 at a branch's own base, 1
- *  at its own tip. Makes rule 3's "Basis spürbar dicker" read more clearly
- *  without inventing new skeleton numbers. */
+// Purely cosmetic taper exaggeration layered on top of the skeleton's own
+//  base→tip width falloff (rig contract, TABU file) — view-layer only, the
+//  skeleton's raw widths are untouched. `t` is 0 at a branch's own base, 1
+//  at its own tip. Makes rule 3's "Basis spürbar dicker" read more clearly
+//  without inventing new skeleton numbers. 
 const STEM_TAPER_BOOST_BASE = 1.12
 const STEM_TAPER_BOOST_TIP = 0.88
 function stemTaperBoost(t: number): number {
@@ -351,10 +351,10 @@ function stemTaperBoost(t: number): number {
 
 interface StemVertex { x: number; y: number; nx: number; ny: number; halfWidth: number }
 
-/** Per-vertex center + outward normal + (taper-boosted) half-width for one
- *  branch — shared by the ribbon outline and its shade band so both stay
- *  geometrically consistent (the shade's outer edge exactly coincides with
- *  the ribbon's own left edge, never floating). */
+// Per-vertex center + outward normal + (taper-boosted) half-width for one
+//  branch — shared by the ribbon outline and its shade band so both stay
+//  geometrically consistent (the shade's outer edge exactly coincides with
+//  the ribbon's own left edge, never floating). 
 function stemVertices(branch: PlantBranch): StemVertex[] | null {
   const segments = branch.segments
   if (segments.length === 0) return null
@@ -378,10 +378,10 @@ function stemVertices(branch: PlantBranch): StemVertex[] | null {
   return out
 }
 
-/** One tapered ribbon polygon (+y up) for a whole branch. Segment widths give
- *  the width at each segment's UPPER end — the lowest vertex reuses its first
- *  segment's width; adjacent segments are short enough that this reads as a
- *  smooth taper. Multiplied by STEM_WIDTH_MULTIPLIER (rule 3). */
+// One tapered ribbon polygon (+y up) for a whole branch. Segment widths give
+//  the width at each segment's UPPER end — the lowest vertex reuses its first
+//  segment's width; adjacent segments are short enough that this reads as a
+//  smooth taper. Multiplied by STEM_WIDTH_MULTIPLIER (rule 3). 
 function buildStemRibbon(branch: PlantBranch): Vec2[] | null {
   const vs = stemVertices(branch)
   if (!vs) return null
@@ -390,11 +390,11 @@ function buildStemRibbon(branch: PlantBranch): Vec2[] | null {
   return [...left, ...right.reverse()]
 }
 
-/** Rule 6's ONE cel-shade tone for the stem — a strip hugging the LEFT
- *  contour edge (outer boundary = same points as the ribbon's own left edge,
- *  so it touches the true silhouette exactly, never a free-floating band).
- *  The stem drew with zero shading before this; it also doubles as a taper
- *  cue since the strip narrows with the ribbon itself. */
+// Rule 6's ONE cel-shade tone for the stem — a strip hugging the LEFT
+//  contour edge (outer boundary = same points as the ribbon's own left edge,
+//  so it touches the true silhouette exactly, never a free-floating band).
+//  The stem drew with zero shading before this; it also doubles as a taper
+//  cue since the strip narrows with the ribbon itself. 
 const STEM_SHADE_INNER_FRAC = 0.32
 function buildStemShadeBand(branch: PlantBranch): Vec2[] | null {
   const vs = stemVertices(branch)
@@ -407,8 +407,8 @@ function buildStemShadeBand(branch: PlantBranch): Vec2[] | null {
   return [...inner, ...outer.reverse()]
 }
 
-/** Fills one absolute-space (+y-up) polygon after flipping it into Pixi space,
- *  then strokes the same path with the shared contour (rule 1). */
+// Fills one absolute-space (+y-up) polygon after flipping it into Pixi space,
+//  then strokes the same path with the shared contour (rule 1). 
 function fillPolygon(
   g: Graphics, points: readonly Vec2[], color: number, inkColor: number,
 ): void {
@@ -422,9 +422,9 @@ function fillPolygon(
   }
 }
 
-/** Fills one absolute-space (+y-up) polygon, no stroke — used for the stem's
- *  cel-shade band, which sits under the ribbon's own outline (drawn first)
- *  and must not add a second, redundant contour. */
+// Fills one absolute-space (+y-up) polygon, no stroke — used for the stem's
+//  cel-shade band, which sits under the ribbon's own outline (drawn first)
+//  and must not add a second, redundant contour. 
 function fillShadePolygon(g: Graphics, points: readonly Vec2[], color: number): void {
   if (points.length < 3) return
   g.moveTo(points[0].x, -points[0].y)
@@ -487,8 +487,8 @@ export class SkeletonPlantView {
 
   getGrowthStage(): number { return this.growthStage }
 
-  /** True once the stage's overshoot-ease transition settled. Used by
-   *  GardenScene.arePlantTransitionsSettled() (screenshot gates). */
+  // True once the stage's overshoot-ease transition settled. Used by
+  //  GardenScene.arePlantTransitionsSettled() (screenshot gates). 
   isTransitionSettled(): boolean { return this.transitionT >= 1 }
 
   setGrowthStage(stage: number, immediate = false): void {
@@ -634,9 +634,9 @@ export class SkeletonPlantView {
     }
   }
 
-  /** Pure transform, never a redraw. Stem + leaves rotate around (0,0),
-   *  giving "calm at the foot, strongest at the tip" since displacement
-   *  scales with distance from the pivot. */
+  // Pure transform, never a redraw. Stem + leaves rotate around (0,0),
+  //  giving "calm at the foot, strongest at the tip" since displacement
+  //  scales with distance from the pivot. 
   private applySway(): void {
     if (this.reducedMotion) return
     const amp = 0.4 + 0.6 * this.currentGrowth

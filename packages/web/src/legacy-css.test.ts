@@ -20,9 +20,8 @@ it.each([
       // Tokens inside this block override a plain base value and need no backup.
       .replace(/@supports \(color: color-mix\([\s\S]*?\n\}/g, "")
     const mixedTokens = Array.from(css.matchAll(/(--[\w-]+):\s*color-mix\(/g), ([, token]) => token)
-    const fallback = css
-      .split("@supports not (color: color-mix(in srgb, red, blue)) {")[1]
-      ?.match(new RegExp(`^\\s*${scope}\\s*\\{([^{}]*)\\}`))?.[1] ?? ""
+    const block = css.split("@supports not (color: color-mix(in srgb, red, blue)) {")[1] ?? ""
+    const fallback = new RegExp(`^\\s*${scope}\\s*\\{([^{}]*)\\}`).exec(block)?.[1] ?? ""
 
     expect(mixedTokens.length).toBeGreaterThan(0)
     expect(fallback).not.toBe("")

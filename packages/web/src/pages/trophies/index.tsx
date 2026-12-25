@@ -11,7 +11,7 @@ const TrophiesPage = () => {
     <Background field="cream" align="top">
       {/* Internal scroll container (the only place that should scroll).
           h-dvh effective area via parent + flex-1 min-h-0. Body is touch-none. */}
-      <div className="flex w-full min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain touch-pan-y pt-2 pb-4">
+      <div className="flex w-full min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom pt-2 pb-4">
         <div className="mx-auto w-full max-w-3xl px-4">
           <a
             href="/"

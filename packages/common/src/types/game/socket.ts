@@ -529,7 +529,7 @@ export interface ServerToClientEvents {
   [EVENTS.GAME.START_COOLDOWN]: () => void
   [EVENTS.GAME.COOLDOWN]: (_count: number) => void
   // `_gameId` is set when a game ends for everyone in it.
-  [EVENTS.GAME.RESET]: (_message: string, _gameId?: string) => void
+  [EVENTS.GAME.RESET]: (_message: string, _gameId?: string, _retainedGameId?: string) => void
   [EVENTS.GAME.UPDATE_QUESTION]: (_data: {
     current: number
     total: number

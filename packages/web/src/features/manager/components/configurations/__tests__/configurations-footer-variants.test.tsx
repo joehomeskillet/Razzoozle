@@ -488,8 +488,8 @@ function installHostDom(): HostDomElement {
   doc.documentElement.appendChild(doc.body)
   vi.stubGlobal("window", win)
   vi.stubGlobal("document", doc)
-  vi.stubGlobal("HTMLElement", class HTMLElement {})
-  vi.stubGlobal("Node", class Node {})
+  vi.stubGlobal("HTMLElement", function HTMLElement() {})
+  vi.stubGlobal("Node", function Node() {})
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   const container = create("div")
   doc.body.appendChild(container)
@@ -612,12 +612,13 @@ describe("tabs without footer actions", () => {
 
     it("does not warn AF03 when switching across tabs with no footer", async () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+      const renderTab = () => act(async () => {
+        root?.render(<Configurations data={data} />)
+      })
       try {
         for (const key of TABS_WITHOUT_FOOTER_ACTIONS) {
           activeTab = key
-          await act(async () => {
-            root?.render(<Configurations data={data} />)
-          })
+          await renderTab()
           await flushHostTurn()
         }
         const af03 = warn.mock.calls.filter((call) =>
@@ -629,9 +630,7 @@ describe("tabs without footer actions", () => {
         // effect stopped calling assertPolicy, the none-tabs above would
         // stay silent and this switch would too.
         activeTab = "play"
-        await act(async () => {
-          root?.render(<Configurations data={data} />)
-        })
+        await renderTab()
         await flushHostTurn()
         const afterRequired = warn.mock.calls.filter((call) =>
           String(call[0]).includes("[AF03]"),

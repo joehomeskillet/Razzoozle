@@ -9,7 +9,7 @@ import QRCode from "@razzoozle/web/components/QRCode"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
 import clsx from "clsx"
-import { ExternalLink, Monitor, MonitorCheck } from "lucide-react"
+import { ExternalLink, MonitorCheck, ScreenShare } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -182,7 +182,7 @@ const DisplayControl = () => {
         {paired ? (
           <MonitorCheck className="size-5" aria-hidden />
         ) : (
-          <Monitor className="size-5" aria-hidden />
+          <ScreenShare className="size-5" aria-hidden />
         )}
         {/* The long paired label only fits beside the host controls from 2xl.
             Below that the green fill and the check carry the state. */}

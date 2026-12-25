@@ -333,16 +333,16 @@ function stubLiveSocket(t, { dropSaveReply = false } = {}) {
   const events = []
   const quizzes = [{ id: "unrelated", subject: "Unrelated quiz" }]
   t.mock.method(globalThis, "fetch", async () => Response.json({ token: "offline-token" }))
-  t.mock.method(Socket.prototype, "connect", function () {
+  t.mock.method(Socket.prototype, "connect", function connect() {
     events.push("connect")
     this.emitReserved("connect")
     return this
   })
-  t.mock.method(Socket.prototype, "disconnect", function () {
+  t.mock.method(Socket.prototype, "disconnect", function disconnect() {
     events.push("disconnect")
     return this
   })
-  t.mock.method(Socket.prototype, "emit", function (event, payload) {
+  t.mock.method(Socket.prototype, "emit", function emit(event, payload) {
     events.push(event)
     if (event === "quizz:save") {
       quizzes.push({ id: "owned", subject: payload.subject })

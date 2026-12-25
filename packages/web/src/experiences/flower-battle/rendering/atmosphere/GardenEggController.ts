@@ -62,9 +62,9 @@ export interface GardenEggControllerOptions {
   /** Plant anchor positions (logical px). Empty → fall-line default. */
   flowerAnchors?: readonly { x: number; y: number }[]
   seed?: number
-  /** Enable egg spawning for this instance. Defaults to EGGS_ENABLED constant.
-   *  Tests can pass `true` here to enable egg mechanics; production uses the
-   *  global constant. */
+  // Enable egg spawning for this instance. Defaults to EGGS_ENABLED constant.
+  //  Tests can pass `true` here to enable egg mechanics; production uses the
+  //  global constant. 
   enableEggs?: boolean
 }
 
@@ -81,8 +81,8 @@ interface EggSlot {
   y: number
   vy: number
   impactY: number
-  /** Shard/yolk size multiplier for THIS specific egg (set per-spawn from
-   *  the dropping bird's width). */
+  // Shard/yolk size multiplier for THIS specific egg (set per-spawn from
+  //  the dropping bird's width). 
   scaleFactor: number
 }
 

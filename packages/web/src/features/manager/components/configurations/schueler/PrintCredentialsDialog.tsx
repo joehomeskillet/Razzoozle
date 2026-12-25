@@ -205,7 +205,7 @@ const PrintCredentialsDialog = ({
               <Select.Trigger
                 id={classSelectId}
                 data-testid="print-dialog-class-select"
-                className="inline-flex min-h-11 w-full min-w-11 items-center justify-between gap-2 sm:w-72 rounded-lg border border-(--border-hairline) bg-(--surface) px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="inline-flex min-h-11 w-full min-w-11 items-center justify-between gap-2 sm:w-72 rounded-lg border border-(--border-hairline) bg-(--surface) px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
               >
                 <Select.Value />
                 <ChevronDown className="size-4" />

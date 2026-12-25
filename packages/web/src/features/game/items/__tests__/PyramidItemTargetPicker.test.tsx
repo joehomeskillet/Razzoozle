@@ -136,7 +136,7 @@ class FakeElement {
   }
 }
 
-class FakeDocument extends FakeElement {
+const FakeDocument = class FakeDocument extends FakeElement {
   documentElement: FakeElement
   head: FakeElement
   body: FakeElement
@@ -169,6 +169,7 @@ class FakeDocument extends FakeElement {
     return this.all().find((e) => e.getAttribute("id") === id) ?? null
   }
 }
+type FakeDocument = InstanceType<typeof FakeDocument>
 
 let doc: FakeDocument
 let root: Root

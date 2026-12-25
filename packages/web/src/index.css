@@ -407,19 +407,8 @@ body {
   color: var(--color-field-ink);
 }
 
-/* Chrome before 108 has no dvh and would drop the height altogether. A plain
-   `height: 100vh` before it does not survive the minifier. */
-@supports not (height: 100dvh) {
-  .h-dvh { height: 100vh; }
-  .min-h-dvh { min-height: 100vh; }
-  .max-h-dvh { max-height: 100vh; }
-}
-
 /* Auto margins centre the dialog without a persistent transform on fixed menus. */
 .dialog-center { inset: 0; height: fit-content; margin: auto; }
-@supports not (height: 100dvh) {
-  .dialog-center.max-h-dvh { max-height: 100vh; }
-}
 
 .cb-blob {
   position: absolute;
@@ -1121,6 +1110,8 @@ button:not(:disabled, [aria-disabled="true"]),
   }
 }
 
+/* Chrome before 108 has no dvh and would drop the height altogether. A plain
+   `height: 100vh` before it does not survive the minifier. */
 @supports not (height: 100dvh) {
   .h-dvh,
   .h-svh,
@@ -1140,6 +1131,11 @@ button:not(:disabled, [aria-disabled="true"]),
 
   .max-h-dvh {
     max-height: var(--app-height, 100vh);
+  }
+
+  /* A dialog keeps the plain viewport height, not the measured one. */
+  .dialog-center.max-h-dvh {
+    max-height: 100vh;
   }
 }
 

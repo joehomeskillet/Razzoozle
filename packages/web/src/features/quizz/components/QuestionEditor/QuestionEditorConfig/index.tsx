@@ -1,5 +1,6 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
+import { sliderNearestTarget } from "@razzoozle/common/utils/slider"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Input from "@razzoozle/web/components/Input"
 import ConfigField from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigField"
@@ -189,6 +190,12 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
   const setUnit = (e: React.ChangeEvent<HTMLInputElement>) =>
     updateQuestion(currentIndex, { unit: e.target.value })
 
+  const { min, max, correct, step } = currentQuestion
+  const nearestTarget = min != null && max != null && correct != null
+    ? sliderNearestTarget(min, max, correct, step)
+    : undefined
+  const offGridHintId = `${sliderErrorId}-off-grid`
+
   const issueProps = (field: string) => ({
     name: field,
     "aria-invalid": issue?.field === field || undefined,
@@ -307,6 +314,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                   const stepErrorId = `${sliderErrorId}-step`
                   const boundsErrorId = `${sliderErrorId}-${field}-bounds`
                   const ownErrors = clsx(stepError && stepErrorId, boundsError && boundsErrorId)
+                  const offGrid = field === "correct" && nearestTarget !== undefined
 
                   return (
                     <div key={field} className="flex flex-col gap-2">
@@ -320,7 +328,11 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                           onChange={setNum(field)}
                           className="min-h-11 w-full"
                           {...issueProps(field)}
-                          {...(ownErrors && { "aria-invalid": true, "aria-describedby": ownErrors })}
+                          {...(ownErrors && { "aria-invalid": true })}
+                          aria-describedby={clsx(
+                            ownErrors || issueProps(field)["aria-describedby"],
+                            offGrid && offGridHintId,
+                          ) || undefined}
                         />
                       </label>
                       {stepError && (
@@ -339,6 +351,15 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                   )
                 })}
               </div>
+              {nearestTarget !== undefined && (
+                <p
+                  id={offGridHintId}
+                  role="status"
+                  className="w-full rounded-lg bg-status-pending-bg px-3 py-1.5 text-sm font-medium text-status-pending-text"
+                >
+                  {t("quizz:slider.offGridHint", { value: nearestTarget })}
+                </p>
+              )}
               <label className="flex flex-col gap-2">
                 <span className="text-xs font-semibold text-ink-muted">{t("quizz:slider.unit")}</span>
                 <Input

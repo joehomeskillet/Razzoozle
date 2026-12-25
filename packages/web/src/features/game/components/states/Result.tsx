@@ -429,7 +429,7 @@ const Result = ({
       )}
 
       {showRank && (
-        <p className="mt-1 text-xl font-bold text-[color:var(--game-fg)]">
+        <p className="mt-1 text-center text-xl font-bold text-[color:var(--game-fg)]">
           {t("game:resultTop")}
           {t(rankKey, { rank })}
           {aheadOfMe ? `${t("game:resultBehind")}${aheadOfMe}` : ""}

@@ -508,7 +508,7 @@ mod tests {
                 id
             };
             // A slow session lookup must not reclaim the controls after the switch.
-            let cap = crate::db::users::SESSION_CAP.write().await;
+            let cap = crate::db::users::session_cap_for(7).write_owned().await;
             clients[0].emit(RECONNECT, json!({ "gameId": id })).await;
             clients[0]
                 .emit_with_ack(LEAVE, Some(json!({ "detachGameId": id })))
@@ -785,14 +785,13 @@ mod tests {
 
         // A reader queued between two takeovers must see the first one complete.
         let guard = registry.write().await;
-        let user = ctx.require_user().await;
         let first_payload = json!({ "gameId": first });
         let second_payload = json!({ "gameId": second });
         use crate::socket::manager::auth::reconnect_session;
         tokio::join!(biased;
-            reconnect_session(&socket, &ctx, &first_payload, user.as_ref()),
+            reconnect_session(&socket, &ctx, &first_payload),
             assert_leads_only(first.clone()),
-            reconnect_session(&socket, &ctx, &second_payload, user.as_ref()),
+            reconnect_session(&socket, &ctx, &second_payload),
             async { drop(guard) },
         );
         assert_leads_only(second.clone()).await;
@@ -1111,7 +1110,7 @@ mod tests {
         }
 
         // The host is still authenticating and has not rejoined the room.
-        let cap = crate::db::users::SESSION_CAP.write().await;
+        let cap = crate::db::users::session_cap_for(7).write_owned().await;
         clients[0]
             .emit(manager::RECONNECT, json!({ "gameId": game_id }))
             .await;

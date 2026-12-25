@@ -57,7 +57,7 @@ const Background = ({
     // It ends above the version link, so the link never covers content.
     <section
       className={`relative flex h-dvh flex-col items-center ${
-        scrollable ? "touch-pan-y overflow-x-hidden overflow-y-auto px-4 py-6 *:shrink-0" : "overflow-hidden"
+        scrollable ? "touch-pan-y touch-pinch-zoom overflow-x-hidden overflow-y-auto px-4 py-6 *:shrink-0" : "overflow-hidden"
       } ${
         align === "top" ? "pt-8" : "before:mt-auto after:mb-auto"
       }`}

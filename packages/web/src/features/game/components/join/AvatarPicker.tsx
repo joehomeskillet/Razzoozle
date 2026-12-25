@@ -97,7 +97,14 @@ const AvatarPicker = () => {
   const selected = player?.avatar
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
-  const [style, setStyle] = useState<AvatarStyle>(AVATAR_STYLES[0]!)
+  // The shown avatar names its style. Initials and photos have none: nothing is
+  // marked then, and a re-roll uses the last chosen style.
+  const shownStyle = AVATAR_STYLES.find((value) =>
+    selected?.startsWith(`dicebear:${value}:`),
+  )
+  const [lastStyle, setLastStyle] = useState<AvatarStyle>(
+    shownStyle ?? AVATAR_STYLES[0]!,
+  )
   const [seed, setSeed] = useState<string>(() => makeSeed(username, 0))
   // Upload outcomes stay beside the control and are announced by its live region.
   const [status, setStatus] = useState<
@@ -121,11 +128,11 @@ const AvatarPicker = () => {
     rollCount.current += 1
     const nextSeed = makeSeed(username, rollCount.current)
     setSeed(nextSeed)
-    choose(`dicebear:${style}:${nextSeed}`)
+    choose(`dicebear:${shownStyle ?? lastStyle}:${nextSeed}`)
   }
 
   const handleStyleChange = (nextStyle: AvatarStyle) => {
-    setStyle(nextStyle)
+    setLastStyle(nextStyle)
     choose(`dicebear:${nextStyle}:${seed}`)
   }
 
@@ -165,8 +172,9 @@ const AvatarPicker = () => {
         {t("game:avatar.title")}
       </p>
 
-      {/* Generator card: large preview → compact style segment → central re-roll */}
-      <div className="flex w-full flex-col items-center gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-3.5 shadow-[var(--shadow-flat)] sm:gap-4 sm:p-5">
+      {/* Large preview → compact style segment → central re-roll. The card around
+          the whole choice is in Wait.tsx. */}
+      <div className="flex w-full flex-col items-center gap-3 sm:gap-4">
         <button
           type="button"
           aria-label={t("game:avatar.previewSelected")}
@@ -174,8 +182,9 @@ const AvatarPicker = () => {
           disabled={!selected}
           onClick={() => selected && choose(selected)}
           className={clsx(
-            "rounded-full outline-3 outline-offset-2 outline-[var(--color-primary)] transition",
-            "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-primary)]",
+            // A shadow, because Safari before 16.4 draws outlines without round corners.
+            "rounded-full ring-3 ring-[var(--color-primary)] ring-offset-2 ring-offset-[var(--surface)] transition",
+            "focus-visible:outline-2 focus-visible:outline-offset-7 focus-visible:outline-[var(--color-primary)]",
           )}
         >
           <Avatar src={selected} name={username} size={PREVIEW_SIZE} />
@@ -187,7 +196,7 @@ const AvatarPicker = () => {
           className="grid w-full grid-cols-4 gap-1.5"
         >
           {AVATAR_STYLES.map((value) => {
-            const active = style === value
+            const active = shownStyle === value
 
             return (
               <button

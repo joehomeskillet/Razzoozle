@@ -63,11 +63,11 @@ export interface TrenchLayerSet {
   ordered: Container[]
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Color helpers — derive tints/shades from palette tokens only. Kept local
- * (no shared export) to match the established per-file pattern used by
- * gardenLayers.ts / GardenParticleController.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Color helpers — derive tints/shades from palette tokens only. Kept local
+// (no shared export) to match the established per-file pattern used by
+// gardenLayers.ts / GardenParticleController.
+// ────────────────────────────────────────────────────────────────────── 
 function darkenColor(color: number, factor: number): number {
   const red = Math.round(((color >> 16) & 0xff) * factor)
   const green = Math.round(((color >> 8) & 0xff) * factor)
@@ -108,10 +108,10 @@ function paintSoftVerticalFade(
   }
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Water gradient — multi-stage vertical fade (top → mid → deep) built from
- * overlapping stacked-alpha zones instead of three hard-edged bands.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Water gradient — multi-stage vertical fade (top → mid → deep) built from
+// overlapping stacked-alpha zones instead of three hard-edged bands.
+// ────────────────────────────────────────────────────────────────────── 
 export function buildWaterGradientLayer(palette: DeepSeaPalette): Container {
   const layer = new Container()
   layer.label = "layer-water-gradient"
@@ -136,11 +136,11 @@ export function buildWaterGradientLayer(palette: DeepSeaPalette): Container {
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Light rays — slanted trapezoid shafts, each with a wide dim outer halo
- * and a narrower brighter inner core (two brightness tiers = alpha
- * falloff without a blur filter). Seeded jitter keeps the row organic.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Light rays — slanted trapezoid shafts, each with a wide dim outer halo
+// and a narrower brighter inner core (two brightness tiers = alpha
+// falloff without a blur filter). Seeded jitter keeps the row organic.
+// ────────────────────────────────────────────────────────────────────── 
 const LIGHT_RAY_COUNT = 4
 const LIGHT_RAY_WIDTH = 90
 const LIGHT_RAY_SLANT = 140
@@ -210,16 +210,16 @@ export function buildLightRaysLayer(palette: DeepSeaPalette): Container {
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Far rock — two silhouette ridges with organic bezier edges (far, lighter/
- * behind; near, darker/front), plus seafloor decor (sand wave, stone
- * scatter, starfish/shell landmarks) riding the near ridge's bottom edge.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Far rock — two silhouette ridges with organic bezier edges (far, lighter/
+// behind; near, darker/front), plus seafloor decor (sand wave, stone
+// scatter, starfish/shell landmarks) riding the near ridge's bottom edge.
+// ────────────────────────────────────────────────────────────────────── 
 const SEAFLOOR_SEED = 0x5ea1f0
 
-/* Seafloor decoration configuration: stone scatter and shell/starfish density
- * controlled by named constants to allow easy tuning. All positions/sizes/rotations
- * derived from seeded RNG (never Math.random). */
+// Seafloor decoration configuration: stone scatter and shell/starfish density
+// controlled by named constants to allow easy tuning. All positions/sizes/rotations
+// derived from seeded RNG (never Math.random). 
 const SEAFLOOR_STONE_COUNT = 32
 const SEAFLOOR_STONE_SIZES = [0.8, 1.0, 1.3] as const // Scale factors for 3 size tiers
 const SEAFLOOR_DECOR_COUNT = 16 // Total starfish/shell spots
@@ -230,8 +230,8 @@ function drawStarfish(
   cx: number,
   cy: number,
   color: number,
-  scale: number = 1.0,
-  rotationDeg: number = 0,
+  scale = 1.0,
+  rotationDeg = 0,
 ): void {
   const g = new Graphics()
   g.label = `seafloor-starfish-${Math.round(cx)}`
@@ -257,8 +257,8 @@ function drawShell(
   cx: number,
   cy: number,
   color: number,
-  scale: number = 1.0,
-  rotationDeg: number = 0,
+  scale = 1.0,
+  rotationDeg = 0,
 ): void {
   const g = new Graphics()
   g.label = `seafloor-shell-${Math.round(cx)}`
@@ -307,7 +307,7 @@ function drawShell(
 function paintSeafloorDecor(
   layer: Container,
   palette: DeepSeaPalette,
-  sectionIndex: number = 0,
+  sectionIndex = 0,
   terrainTextures?: Texture[],
   decorTextures?: Texture[],
 ): void {
@@ -428,7 +428,7 @@ function paintSeafloorDecor(
 
 export function buildFarRockLayer(
   palette: DeepSeaPalette,
-  sectionIndex: number = 0,
+  sectionIndex = 0,
   _sectionWidth: number = SECTION_WIDTH,
   terrainTextures?: Texture[],
   decorTextures?: Texture[],
@@ -470,10 +470,10 @@ export function buildFarRockLayer(
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Bio decor — bioluminescent glow dots (alpha-falloff halo), kelp stalk
- * groups (bezier, seeded sway) and coral fans (seeded blade length).
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Bio decor — bioluminescent glow dots (alpha-falloff halo), kelp stalk
+// groups (bezier, seeded sway) and coral fans (seeded blade length).
+// ────────────────────────────────────────────────────────────────────── 
 const BIO_DECOR_SPOTS: ReadonlyArray<readonly [number, number, number]> = [
   [0.08, 0.9, 5],
   [0.24, 0.86, 4],
@@ -646,7 +646,7 @@ function paintCoralFans(layer: Container, palette: DeepSeaPalette, sectionIndex:
   }
 }
 
-export function buildBioDecorLayer(palette: DeepSeaPalette, sectionIndex: number = 0, sectionWidth: number = SECTION_WIDTH, coralTextures?: Texture[], kelpTextures?: Texture[]): Container {
+export function buildBioDecorLayer(palette: DeepSeaPalette, sectionIndex = 0, sectionWidth: number = SECTION_WIDTH, coralTextures?: Texture[], kelpTextures?: Texture[]): Container {
   const layer = new Container()
   layer.label = "layer-bio-decor"
   const h = TRENCH_LOGICAL_HEIGHT
@@ -664,47 +664,47 @@ export function buildBioDecorLayer(palette: DeepSeaPalette, sectionIndex: number
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Predators — empty anchor container; populated by a later wave.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Predators — empty anchor container; populated by a later wave.
+// ────────────────────────────────────────────────────────────────────── 
 export function buildPredatorsLayer(): Container {
   const layer = new Container()
   layer.label = "layer-predators"
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Player fish — empty anchor container; TrenchScene mounts fish slots here.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Player fish — empty anchor container; TrenchScene mounts fish slots here.
+// ────────────────────────────────────────────────────────────────────── 
 export function buildPlayerFishLayer(): Container {
   const layer = new Container()
   layer.label = "layer-player-fish"
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Bubbles — empty anchor container; TrenchScene mounts the bubble pool here.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Bubbles — empty anchor container; TrenchScene mounts the bubble pool here.
+// ────────────────────────────────────────────────────────────────────── 
 export function buildBubblesLayer(): Container {
   const layer = new Container()
   layer.label = "layer-bubbles"
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Particles — empty anchor container; TrenchScene mounts effects here.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Particles — empty anchor container; TrenchScene mounts effects here.
+// ────────────────────────────────────────────────────────────────────── 
 export function buildParticlesLayer(): Container {
   const layer = new Container()
   layer.label = "layer-particles"
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Foreground — bottom vignette so the frame edge reads as trench floor haze.
- * Uses stacked translucent rects (same pattern as water gradient) to create
- * a soft fade instead of a hard edge.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Foreground — bottom vignette so the frame edge reads as trench floor haze.
+// Uses stacked translucent rects (same pattern as water gradient) to create
+// a soft fade instead of a hard edge.
+// ────────────────────────────────────────────────────────────────────── 
 export function buildForegroundLayer(palette: DeepSeaPalette): Container {
   const layer = new Container()
   layer.label = "layer-foreground"
@@ -735,9 +735,9 @@ export function buildForegroundLayer(palette: DeepSeaPalette): Container {
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Presenter HUD — reserved empty layer for a future DOM/canvas overlay.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Presenter HUD — reserved empty layer for a future DOM/canvas overlay.
+// ────────────────────────────────────────────────────────────────────── 
 export function buildPresenterHudLayer(): Container {
   const layer = new Container()
   layer.label = "layer-presenter-hud"

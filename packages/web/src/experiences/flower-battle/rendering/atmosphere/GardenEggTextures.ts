@@ -125,8 +125,8 @@ function buildIrregularOvalPoints(
   })
 }
 
-/** `lineTo`-only path: the first `lineTo` on an empty subpath behaves as
- *  `moveTo`, so this closes a polygon in one loop. */
+// `lineTo`-only path: the first `lineTo` on an empty subpath behaves as
+//  `moveTo`, so this closes a polygon in one loop. 
 function traceClosedPath(ctx: CanvasRenderingContext2D, points: readonly Point2D[]): void {
   ctx.beginPath()
   for (const point of points) ctx.lineTo(point.x, point.y)
@@ -163,8 +163,8 @@ function bufferTexture(w: number, h: number, pick: (x: number, y: number) => num
   return new Texture({ source: TextureSource.from({ resource: buf, width: w, height: h }) })
 }
 
-/** Composite `overlay` over `base` at `alpha` — mirrors what
- *  `ctx.globalAlpha` compositing does, for the buffer-fallback path. */
+// Composite `overlay` over `base` at `alpha` — mirrors what
+//  `ctx.globalAlpha` compositing does, for the buffer-fallback path. 
 function blendOverlay(base: number, overlay: number, alpha: number): number {
   const br = (base >> 16) & 0xff
   const bg = (base >> 8) & 0xff
@@ -185,8 +185,8 @@ function blendOverlay(base: number, overlay: number, alpha: number): number {
 const EGG_TINT = 0xfff4ba
 const EGG_OUTLINE = 0x6b4423
 
-/** Bake canvas size (px) — well above the ~12-19 logical-px eggs
- *  FU-EGGPROP produces, so the contour stays crisp after scale-down. */
+// Bake canvas size (px) — well above the ~12-19 logical-px eggs
+//  FU-EGGPROP produces, so the contour stays crisp after scale-down. 
 export const EGG_BAKE_WIDTH = 64
 export const EGG_BAKE_HEIGHT = 74
 const EGG_OUTLINE_FRACTION = 0.06 // mid of the plant style rule's 5-8% band
@@ -266,8 +266,8 @@ const SHARD_VARIANT_COUNT = 3
  */
 export const SHARD_BAKE_SIZES = [18, 20, 22].map((s) => s * SHARD_BAKE_OVERSAMPLE)
 const SHARD_TINTS = [0xfff4ba, 0xfff9d6, 0xffe6b3] as const
-/** Same relative-contour rule as the egg (Regel 1) — was a fixed 0.5px
- *  stroke that went matschig once shards shrink with the egg. */
+// Same relative-contour rule as the egg (Regel 1) — was a fixed 0.5px
+//  stroke that went matschig once shards shrink with the egg. 
 const SHARD_OUTLINE_FRACTION = 0.06
 const SHARD_ANGLE_COUNT = 8
 const SHARD_RADIUS_MIN_FRACTION = 0.45

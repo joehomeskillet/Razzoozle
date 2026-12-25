@@ -101,7 +101,7 @@ const MediaCard = ({
           aria-label={t("manager:media.details")}
           aria-description={usageCount > 0 ? t("manager:media.usage.count", { count: usageCount }) : undefined}
           onClick={() => setDialogOpen(true)}
-          className="flex w-full flex-col bg-surface-2 text-ink transition-colors duration-150 hover:bg-surface-3 focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+          className="flex w-full flex-col bg-surface-2 text-ink transition-colors duration-150 hover:bg-surface-3 focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary"
         >
           <span className="flex aspect-square w-full items-center justify-center overflow-hidden bg-surface-2">
             {item.type === "audio" ? (

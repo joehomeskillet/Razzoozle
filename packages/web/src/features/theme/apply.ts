@@ -64,9 +64,10 @@ export const applyTheme = (theme: Theme) => {
   // Use the accent's first mix directly for browsers without color-mix().
   const darkened = mixRgb(primary, 0, 0.34)
   const accentFallback = readableOnLight(darkened) ? undefined : "var(--color-field-ink)"
-  // Both states lighten if the darker pressed fill would fail with black text.
+  // Lighten near black for a visible change, or when darkening would fail contrast.
   const shade = mixRgb(primary, 0, PRIMARY_PRESS_MIX)
-  const tint = primaryTokens["--primary-contrast-text"] === "black" && (relativeLuminance(shade) + 0.05) / 0.05 < MIN_CONTRAST ? 255 : 0
+  const tint = relativeLuminance(primary) < 0.025 ||
+    (primaryTokens["--primary-contrast-text"] === "black" && (relativeLuminance(shade) + 0.05) / 0.05 < MIN_CONTRAST) ? 255 : 0
 
   style.setProperty("--color-primary", themedPrimary ? t.colorPrimary : DEFAULT_THEME.colorPrimary)
   for (const [token, value] of Object.entries(primaryTokens)) {

@@ -68,7 +68,7 @@ const AlertDialog = ({
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.
             !gameTheme && "console-shell",
-            "fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! z-50 w-full max-w-lg rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]",
+            "fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! z-50 w-[calc(100%-2rem)] max-w-lg rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]",
           )}
         >
           <RadixAlertDialog.Title

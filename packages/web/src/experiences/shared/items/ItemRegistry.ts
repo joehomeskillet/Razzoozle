@@ -52,21 +52,21 @@ export const SKELETON_STARTING_INVENTORY = (): ItemInventory => ({
 export const createEmptyInventoryMap = (): InventoryMap => new Map()
 
 export interface ConsumeResult {
-  /** True iff the inventory had ≥1 of the requested item and we
-   *  decremented it. False when the item was already at 0 (caller
-   *  should NOT emit the socket event in that case). */
+  // True iff the inventory had ≥1 of the requested item and we
+  //  decremented it. False when the item was already at 0 (caller
+  //  should NOT emit the socket event in that case). 
   readonly consumeOk: boolean
-  /** The new inventory map (always fresh). Equal to the input map when
-   *  nothing changed (consumeOk=false), so callers can swap refs in
-   *  O(1). */
+  // The new inventory map (always fresh). Equal to the input map when
+  //  nothing changed (consumeOk=false), so callers can swap refs in
+  //  O(1). 
   readonly next: InventoryMap
 }
 
 export interface GrantResult {
   /** True iff the grant succeeded (row existed and item was incremented). */
   readonly grantOk: boolean
-  /** The new inventory map (always fresh). Equal to the input map when
-   *  nothing changed (grantOk=false), so callers can swap refs in O(1). */
+  // The new inventory map (always fresh). Equal to the input map when
+  //  nothing changed (grantOk=false), so callers can swap refs in O(1). 
   readonly next: InventoryMap
 }
 
@@ -198,7 +198,7 @@ export const grantItem = (
   gameId: string,
   playerId: string,
   itemId: ItemTypeId,
-  amount: number = 1,
+  amount = 1,
 ): GrantResult => {
   const key = inventoryKey(gameId, playerId)
   const inventory = map.get(key)

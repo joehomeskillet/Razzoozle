@@ -200,7 +200,7 @@ describe("Podium standings toggle", () => {
       expect(starts).toHaveBeenCalledWith(expect.any(Function), 3000)
       const timer = starts.mock.results.at(-1)!.value
       Object.assign(document, { hidden: true })
-      const visibility = vi.mocked(document.addEventListener).mock.calls.find(([name]) => name === "visibilitychange")
+      const visibility = vi.mocked(document).addEventListener.mock.calls.find(([name]) => name === "visibilitychange")
       const onVisibility = visibility![1] as () => void
       onVisibility()
       expect(stops).toHaveBeenCalledWith(timer)
@@ -335,14 +335,14 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
     const podiumTag = /<section data-testid="podium"[^>]*>/
     const animated = render({ recap })
     expect(animated).toContain('data-testid="recap-sequence"')
-    expect(animated.match(podiumTag)?.[0]).toMatch(/\bhidden\b/)
+    expect((podiumTag.exec(animated))?.[0]).toMatch(/\bhidden\b/)
 
     motionPref.reduced = true
     try {
       const html = render({ recap })
       expect(html).not.toContain('data-testid="recap-sequence"')
       expect(html).toContain("game:recap.sticker.create")
-      const podium = html.match(podiumTag)?.[0]
+      const podium = (podiumTag.exec(html))?.[0]
       expect(podium).not.toMatch(/\bhidden\b/)
       expect(podium).toMatch(/\bflex\b/)
     } finally {

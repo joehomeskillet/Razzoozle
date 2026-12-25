@@ -35,8 +35,8 @@ function createMinimalDom(): { doc: any; win: any } {
       nodeType,
       nodeName: tag.toUpperCase(),
       tagName: tag.toUpperCase(),
-      parentNode: null as ReturnType<typeof makeNode> | null,
-      ownerDocument: null as ReturnType<typeof createMinimalDom>["doc"] | null,
+      parentNode: null,
+      ownerDocument: null,
       children,
       childNodes: children,
       className: "",
@@ -59,7 +59,7 @@ function createMinimalDom(): { doc: any; win: any } {
         children.push(child)
         return child
       },
-      insertBefore(child: ReturnType<typeof makeNode>, ref: ReturnType<typeof makeNode> | null) {
+      insertBefore(child: ReturnType<typeof makeNode>, ref: ReturnType<typeof makeNode>) {
         if (child.parentNode) child.parentNode.removeChild(child)
         child.parentNode = node
         const idx = ref ? children.indexOf(ref) : -1
@@ -120,7 +120,7 @@ function createMinimalDom(): { doc: any; win: any } {
   }
 
   const win: any = {
-    document: null as ReturnType<typeof makeNode> | null,
+    document: null,
     HTMLIFrameElement: class HTMLIFrameElement {
       readonly tagName = "IFRAME"
     },
@@ -133,7 +133,7 @@ function createMinimalDom(): { doc: any; win: any } {
     visibilityState: "visible",
     activeElement: null,
     defaultView: win,
-    body: null as ReturnType<typeof makeNode> | null,
+    body: null,
     createElement(tag: string) {
       const el = makeNode(1, tag)
       el.ownerDocument = doc

@@ -75,7 +75,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", (url: string, { signal }: { signal: AbortSignal }) =>
     new Promise<Response>((resolve, reject) => {
       downloads.push({ url, signal, resolve })
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+      signal.addEventListener("abort", () => reject(signal.reason as DOMException), { once: true })
     }),
   )
 })

@@ -133,7 +133,6 @@ describe("rowStyles Contract (SDD §3.1, R13)", () => {
     expect(rowActionBase).toContain("shrink-0")
     expect(rowActionBase).toContain("text-ink-muted")
   })
-
 })
 
 describe("ListRow — API contract (SDD §3.2, R12)", () => {

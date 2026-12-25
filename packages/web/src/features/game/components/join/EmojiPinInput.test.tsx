@@ -25,11 +25,12 @@ vi.mock("react", async (importOriginal) => {
     ...react,
     useState(initial: unknown) {
       // SSR has no effects or interactions. Seed the loaded picker state.
-      if (Array.isArray(initial)) initial = search.entries
-      if (initial === true) initial = false
-      if (initial === null) initial = 0
-      if (initial === "") initial = search.query
-      return react.useState(initial)
+      let seeded = initial
+      if (Array.isArray(seeded)) seeded = search.entries
+      if (seeded === true) seeded = false
+      if (seeded === null) seeded = 0
+      if (seeded === "") seeded = search.query
+      return react.useState(seeded)
     },
   }
 })

@@ -381,12 +381,12 @@ export function createTrenchScene(
   // Winner sparkle burst pool — the finale accent (WP dsfin-1),
   // same lifecycle/parent layer as atmosphere.
   const effectQuality = quality === "medium" ? "low" : quality
-  let celebrationPool: CelebrationPool = createCelebrationSparklePool(
+  const celebrationPool: CelebrationPool = createCelebrationSparklePool(
     layers.particles,
     palette,
     effectQuality,
   )
-  let roundStartPool: RoundStartEffectPool = createRoundStartEffectPool(
+  const roundStartPool: RoundStartEffectPool = createRoundStartEffectPool(
     layers.particles,
     palette,
     effectQuality,
@@ -592,7 +592,6 @@ export function createTrenchScene(
             }
             slot.lastRank = player.rank
           }
-
         }
 
         // Winner celebration (WP dsfin-1) — sparkle burst at the leading fish.

@@ -55,7 +55,7 @@ describe("createRoundStartEffectPool", () => {
     pool.burst(10, 20)
     expect(pool.motes.some((mote) => mote.gfx.visible)).toBe(true)
     pool.update(LIFETIME_MS)
-    expect(pool.motes.every((mote) => mote.gfx.visible === false)).toBe(true)
+    for (const mote of pool.motes) expect(mote.gfx.visible).toBe(false)
     pool.destroy()
   })
 

@@ -94,7 +94,10 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
             <motion.div
               key="avatar-picker"
               ref={(card) => {
-                const style = card?.querySelector<HTMLButtonElement>('[role="group"] button[aria-pressed="true"]')
+                // After a photo upload no style is pressed: start at the first one.
+                const style =
+                  card?.querySelector<HTMLButtonElement>('[role="group"] button[aria-pressed="true"]') ??
+                  card?.querySelector<HTMLButtonElement>('[role="group"] button')
                 focusAvatarControl(style)
               }}
               onKeyDown={(event) => {
@@ -108,7 +111,7 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
               animate="visible"
               exit="hidden"
               transition={reveal.spring}
-              className="mt-8 w-full max-w-md rounded-xl bg-white p-4 shadow-lg"
+              className="mt-8 w-full max-w-md rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]"
             >
               <AvatarPicker />
             </motion.div>
@@ -220,22 +223,25 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
         </motion.div>
       )}
 
-      <div className={`flex flex-col items-center ${isLobby ? "gap-4 mt-6" : "gap-2 mt-8"}`}>
-        {/* The turning ring is the only motion: phones stay on this screen longest. */}
-        <Loader className="h-30" />
-        <h2 className="text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]">
-          {t(text)}
-        </h2>
-        {/* Announced by the live region of the page. */}
-        {waitAnswer && (
-          <p
-            data-testid={waitAnswer === "game:hud.answerSaved" ? "answer-submitted" : undefined}
-            className="rounded-full border border-hairline bg-white px-4 py-2 text-sm font-bold text-field-ink shadow-sm"
-          >
-            {t(waitAnswer)}
-          </p>
-        )}
-      </div>
+      {/* Not behind the open avatar choice: "done" leads to it. */}
+      {!(isLobby && showPicker) && (
+        <div className={`flex flex-col items-center ${isLobby ? "gap-4 mt-6" : "gap-2 mt-8"}`}>
+          {/* The turning ring is the only motion: phones stay on this screen longest. */}
+          <Loader className="h-30" />
+          <h2 className="text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]">
+            {t(text)}
+          </h2>
+          {/* Announced by the live region of the page. */}
+          {waitAnswer && (
+            <p
+              data-testid={waitAnswer === "game:hud.answerSaved" ? "answer-submitted" : undefined}
+              className="rounded-full border border-hairline bg-white px-4 py-2 text-sm font-bold text-field-ink shadow-sm"
+            >
+              {t(waitAnswer)}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Last child of the screen, not of the avatar card: a sticky row stops at
           the end of its parent, so inside the card it left the name bar as soon

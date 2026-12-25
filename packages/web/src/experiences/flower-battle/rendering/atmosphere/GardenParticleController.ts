@@ -70,8 +70,8 @@ export interface GardenParticleControllerOptions {
   grass: Container
   moteTexture?: Texture | null
   windLeafTextures?: readonly Texture[]
-  /** Resolved palette — used to tint motes and gust leaves so they
-   *  read as green/foliage, not the source PNG's raw white fill. */
+  // Resolved palette — used to tint motes and gust leaves so they
+  //  read as green/foliage, not the source PNG's raw white fill. 
   palette: GardenPalette
   /**
    * Shared `WindField` instance (FU-Q). The controller reads
@@ -111,8 +111,8 @@ interface GustLeafSlot {
   sprite: Container
   /** Constant horizontal velocity (px/s) for the lifetime of the leaf. */
   vx: number
-  /** Vertical velocity (px/s). Decays under drag and grows under
-   *  gravity modulated by the spin-driven lift factor. */
+  // Vertical velocity (px/s). Decays under drag and grows under
+  //  gravity modulated by the spin-driven lift factor. 
   vy: number
   /** Angular velocity (rad/s). Decays under angular drag. */
   angVel: number
@@ -128,8 +128,8 @@ interface GustLeafSlot {
   currentRotation: number
   ageSec: number
   lifetimeSec: number
-  /** Seconds spent above the stuck threshold. Resets when currentY
-   *  drops back below it. FU-O. */
+  // Seconds spent above the stuck threshold. Resets when currentY
+  //  drops back below it. FU-O. 
   stuckSec: number
   active: boolean
 }
@@ -193,10 +193,10 @@ function darkenColor(color: number, factor: number): number {
   return (red << 16) | (green << 8) | blue
 }
 
-/** Tiny default wind field used when the controller is constructed
- *  without a `windField` option (legacy single-controller tests, where
- *  the direction is fixed = 1 and the corridor midline sits at the
- *  traditional garden-centre). */
+// Tiny default wind field used when the controller is constructed
+//  without a `windField` option (legacy single-controller tests, where
+//  the direction is fixed = 1 and the corridor midline sits at the
+//  traditional garden-centre). 
 const DEFAULT_WIND_MIDLINE_FRAC = 0.4
 function defaultWindFieldState(): WindFieldState {
   return {
@@ -227,8 +227,8 @@ export class GardenParticleController {
   private destroyed = false
   /** Finale-Nacht firefly mode (WP-SEASON-1B / SDD §14). */
   private nightMode = false
-  /** fix/flb-leaves-autumn-only: gates new gust-leaf spawns. Defaults to
-   *  `true` so season-less callers keep today's wind-only behavior. */
+  // fix/flb-leaves-autumn-only: gates new gust-leaf spawns. Defaults to
+  //  `true` so season-less callers keep today's wind-only behavior. 
   private seasonalLeavesEnabled: boolean
 
   constructor(options: GardenParticleControllerOptions) {
@@ -248,9 +248,9 @@ export class GardenParticleController {
     this.initGrass()
   }
 
-  /** Read-only accessor for the windfield state (test seam — the FU-Q
-   *  brief asks the corridor-margin test to assert leaf spawn Y
-   *  against `WindField.midlineY`). */
+  // Read-only accessor for the windfield state (test seam — the FU-Q
+  //  brief asks the corridor-margin test to assert leaf spawn Y
+  //  against `WindField.midlineY`). 
   getWindFieldState(): WindFieldState {
     return this.windField.getState()
   }
@@ -552,7 +552,7 @@ export class GardenParticleController {
         )
         slot.vy =
           slot.vy * dragFactor + LEAF_GRAVITY * liftFactor * dt
-        slot.angVel = slot.angVel * Math.exp(-LEAF_ROT_DRAG_K * dt)
+        slot.angVel *= Math.exp(-LEAF_ROT_DRAG_K * dt)
         slot.currentX += slot.vx * dt
         slot.currentY += slot.vy * dt
         slot.currentRotation += slot.angVel * dt

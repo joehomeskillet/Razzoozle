@@ -40,8 +40,8 @@ function makeController(
   return { c, smokeContainer, sparkContainer }
 }
 
-/** Sample the drifted x-position of the first active spark after one tick
- * — a stand-in for the seed-driven launch angle/speed. */
+// Sample the drifted x-position of the first active spark after one tick
+// — a stand-in for the seed-driven launch angle/speed. 
 function sampleSparkDriftX(seed: number): number {
   const { c, sparkContainer } = makeController({ seed })
   c.spawn(30, 40)

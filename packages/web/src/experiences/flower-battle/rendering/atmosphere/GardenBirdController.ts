@@ -81,31 +81,31 @@ export interface GardenBirdControllerOptions {
   skyLifeForeground?: Container
   /** Pair of textures for wings-up / wings-down. Null = graceful empty pool. */
   birdTextures?: GardenBirdTextures | null
-  /** Rectangles (logical px) the controller must avoid. Tests pass plot
-   *  anchors / HUD strips here. */
+  // Rectangles (logical px) the controller must avoid. Tests pass plot
+  //  anchors / HUD strips here. 
   safeZones?: readonly BirdSafeZone[]
-  /** Override the spawn interval (ms). Tests tighten to make assertions
-   *  deterministic. */
+  // Override the spawn interval (ms). Tests tighten to make assertions
+  //  deterministic. 
   spawnIntervalRangeMs?: readonly [number, number]
-  /** Override the first-spawn delay (ms). Same purpose as the interval
-   *  override — keeps the test surface symmetric. */
+  // Override the first-spawn delay (ms). Same purpose as the interval
+  //  override — keeps the test surface symmetric. 
   firstSpawnRangeMs?: readonly [number, number]
-  /** Sun-holder world position (logical px). When non-null, the controller
-   *  rejects spawn destinations within `SUN_SAFE_RADIUS` of this point.
-   *  When null (default), the sun safe zone is disabled — back-compatible
-   *  with callers that do not have a sun holder. */
+  // Sun-holder world position (logical px). When non-null, the controller
+  //  rejects spawn destinations within `SUN_SAFE_RADIUS` of this point.
+  //  When null (default), the sun safe zone is disabled — back-compatible
+  //  with callers that do not have a sun holder. 
   sunPosition?: { x: number; y: number } | null
-  /** FU-R: egg-drop callback (birdX, birdY, birdWidthPx) — invoked when
-   *  an active bird is over the flower-bed corridor. The bird's rendered
-   *  width (logical px) is passed too so the egg can be sized
-   *  proportionally to the specific bird that dropped it. Default = no-op. */
+  // FU-R: egg-drop callback (birdX, birdY, birdWidthPx) — invoked when
+  //  an active bird is over the flower-bed corridor. The bird's rendered
+  //  width (logical px) is passed too so the egg can be sized
+  //  proportionally to the specific bird that dropped it. Default = no-op. 
   eggDropper?: (x: number, y: number, birdWidthPx: number) => void
-  /** FU-R: override the egg drop interval band (ms). Tests tighten to
-   *  make assertions deterministic. */
+  // FU-R: override the egg drop interval band (ms). Tests tighten to
+  //  make assertions deterministic. 
   eggDropIntervalRangeMs?: readonly [number, number]
-  /** FU-R: x-range fraction of the atmosphere width inside which a
-   *  bird is considered to be over the flower bed (default
-   *  `[0.15, 0.85]`). */
+  // FU-R: x-range fraction of the atmosphere width inside which a
+  //  bird is considered to be over the flower bed (default
+  //  `[0.15, 0.85]`). 
   eggDropRangeXFrac?: readonly [number, number]
 }
 

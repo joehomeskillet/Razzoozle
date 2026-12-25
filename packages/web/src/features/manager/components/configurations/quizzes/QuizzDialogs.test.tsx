@@ -601,7 +601,7 @@ describe("QuizzList narrow actions", () => {
       expect(textOf(duplicate).trim()).toBe("Duplizieren")
       expect(textOf(duplicate)).not.toContain(longName)
       expect(duplicate.getAttribute("title")).toContain(longName)
-      const onKeyDown = reactProps(duplicate.parentElement?.parentElement as HostNode)
+      const onKeyDown = reactProps(duplicate.parentElement!.parentElement!)
         ?.onKeyDown
       if (typeof onKeyDown !== "function") throw new Error("menu has no keyboard handler")
       await flushAct(() => {
@@ -676,11 +676,11 @@ describe("QuizzList narrow actions", () => {
 
       await click(buttonsOf(rowsOf(view.doc)[0]).find(
         (button) => button.getAttribute("aria-haspopup") === "menu",
-      ) as HostNode)
+      )!)
       const exportItem = menuItems(view.doc).find(
         (item) => item.getAttribute("data-testid") === "export",
       )
-      expect(reactProps(exportItem as HostNode)?.disabled).toBe(true)
+      expect(reactProps(exportItem!)?.disabled).toBe(true)
     } finally {
       await view.unmount()
     }

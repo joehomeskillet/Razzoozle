@@ -64,8 +64,8 @@ export class GardenWindController {
   /** Override period for tests. */
   private gustPeriodMin: number
   private gustPeriodMax: number
-  /** Forced next gust (ms from now). Tests use this to deterministically
-   *  trigger an active gust without waiting on the schedule. */
+  // Forced next gust (ms from now). Tests use this to deterministically
+  //  trigger an active gust without waiting on the schedule. 
   private forcedNextGustFromNowMs: number | null = null
 
   constructor(options: WindControllerOptions = {}) {
@@ -84,16 +84,12 @@ export class GardenWindController {
     )
   }
 
-  /** Override the gust schedule. Tests pass tighter ranges to trigger
-   *  gusts deterministically. */
+  // Override the gust schedule. Tests pass tighter ranges to trigger
+  //  gusts deterministically. 
   setGustPeriod(minMs: number, maxMs: number): void {
-    if (minMs > maxMs) {
-      const tmp = minMs
-      minMs = maxMs
-      maxMs = tmp
-    }
-    this.gustPeriodMin = Math.max(1, minMs)
-    this.gustPeriodMax = Math.max(this.gustPeriodMin, maxMs)
+    const [lowerMs, upperMs] = minMs > maxMs ? [maxMs, minMs] : [minMs, maxMs]
+    this.gustPeriodMin = Math.max(1, lowerMs)
+    this.gustPeriodMax = Math.max(this.gustPeriodMin, upperMs)
     // Re-anchor the next gust window so the change takes effect promptly.
     this.nextGustAtMs = Math.min(
       this.nextGustAtMs,

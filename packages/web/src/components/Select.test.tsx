@@ -6,7 +6,7 @@ import Select from "./Select"
 describe("Select", () => {
   it("reserves room for the arrow on the right", () => {
     const classes =
-      renderToStaticMarkup(<Select />).match(/class="([^"]*)"/)?.[1].split(" ") ?? []
+      (/class="([^"]*)"/.exec(renderToStaticMarkup(<Select />)))?.[1].split(" ") ?? []
 
     expect(classes).toContain("pl-3")
     expect(classes).toContain("pr-9")

@@ -95,8 +95,8 @@ interface ItemRegistryStore {
    */
   resetForGame: (gameId: string) => void
 
-  /** Read-only count helper — selectors use this to keep their
-   *  subscription tight to the (gameId, playerId, itemId) triple. */
+  // Read-only count helper — selectors use this to keep their
+  //  subscription tight to the (gameId, playerId, itemId) triple. 
   countFor: (gameId: string, playerId: string, itemId: ItemTypeId) => number
 }
 

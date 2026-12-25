@@ -138,6 +138,18 @@ beforeEach(() => {
   socketState.isConnected = true
 })
 
+it.each([
+  { audience: "player", lobby: STATUS.WAIT, props: {} },
+  { audience: "host", lobby: STATUS.SHOW_ROOM, props: { manager: true } },
+  { audience: "display", lobby: STATUS.SHOW_ROOM, props: { manager: true, controls: false } },
+  { audience: "overlay", lobby: STATUS.SHOW_ROOM, props: { manager: true, presenterLayout: "experience-immersive" } },
+] as const)("shows $audience progress only from the first question", ({ lobby, props }) => {
+  for (const statusName of [lobby, STATUS.SHOW_START]) {
+    expect(renderToStaticMarkup(<GameWrapper statusName={statusName} {...props} />)).not.toContain("1 / 2")
+  }
+  expect(renderToStaticMarkup(<GameWrapper statusName={STATUS.SHOW_PREPARED} {...props} />)).toContain("1 / 2")
+})
+
 describe("GameWrapper champions sting", () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -355,7 +367,7 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
 
   const toolbarClassOf = (html: string, variant: "flow" | "overlay") => {
     const match = new RegExp(
-      `<div[^>]*data-testid="presenter-toolbar"[^>]*data-toolbar-variant="${variant}"[^>]*class="([^\"]*)"`,
+      `<div[^>]*data-testid="presenter-toolbar"[^>]*data-toolbar-variant="${variant}"[^>]*class="([^"]*)"`,
     ).exec(html)
     expect(match).not.toBeNull()
     return match![1]
@@ -933,7 +945,6 @@ describe("GameWrapper player Flower HUD chrome (WP-946-C3)", () => {
     expect(shellOf(classic)).toEqual(expect.arrayContaining(["my-auto", "justify-center"]))
     expect(shellOf(flower)).toContain("grow")
     expect(shellOf(flower)).not.toContain("my-auto")
-
   })
 
   it("portrait geometry invariants — compact HUD slot does not force full-bleed overflow chrome", () => {

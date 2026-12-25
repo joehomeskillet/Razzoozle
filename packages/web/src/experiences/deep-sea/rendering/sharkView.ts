@@ -20,9 +20,9 @@ import { Container, Graphics, Sprite, Texture } from "pixi.js"
 
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Timing constants — deterministic across renders.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Timing constants — deterministic across renders.
+// ────────────────────────────────────────────────────────────────────── 
 const PATROL_SPEED_PX_PER_MS = 0.015 // slow, background patrol
 const DASH_SPEED_PX_PER_MS = 0.18 // 12× faster for reaction
 const PATROL_SWAY_AMP = 4 // subtle vertical wiggle
@@ -30,9 +30,9 @@ const PATROL_SWAY_FREQ = 0.001 // slow oscillation
 const DASH_DURATION_MS = 800
 const DASH_RETURN_TO_PATROL_MS = 400 // glide back to patrol altitude after dash
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Procedural silhouette dimensions (scaled to fit container bounds).
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Procedural silhouette dimensions (scaled to fit container bounds).
+// ────────────────────────────────────────────────────────────────────── 
 const FALLBACK_BODY_LENGTH = 60
 const FALLBACK_BODY_HEIGHT = 16
 const FALLBACK_DORSAL_HEIGHT = 12
@@ -191,7 +191,7 @@ export function createSharkView(options: CreateSharkViewOptions): SharkView {
             // Glide back to center Y
             const returnProgress = dashReturnT / DASH_RETURN_TO_PATROL_MS
             const patrolCenterY = bounds.top + (bounds.bottom - bounds.top) / 2
-            y = y + (patrolCenterY - y) * (returnProgress * 0.5) // ease-out (slower at start)
+            y += (patrolCenterY - y) * (returnProgress * 0.5) // ease-out (slower at start)
 
             root.position.y = y
           }

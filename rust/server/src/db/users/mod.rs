@@ -7,7 +7,9 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use rand::Rng;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
-use tokio::sync::{Semaphore, SemaphorePermit};
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex, Weak};
+use tokio::sync::{RwLock, Semaphore, SemaphorePermit};
 use tokio::time::{timeout, Duration};
 use tracing::info;
 
@@ -54,11 +56,20 @@ async fn hash_password(plain: &str) -> Result<String, PasswordError> {
 /// background job. Sessions that lead a game count too and are never deleted.
 const MAX_SESSIONS_PER_USER: i64 = 30;
 
-/// Keeps the session cap and the takeover of a game apart. A host holds `read`
-/// from the check of its session until the game names that session; the login
-/// holds `write` from reading the hosting sessions until `open_session` is done.
-/// Lock it before the registry.
-pub static SESSION_CAP: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+/// Coordinate session eviction with game takeovers for this account. A host holds
+/// `read` from session revalidation through takeover; a login holds `write` from
+/// listing protected sessions through commit. Acquire it before the registry.
+pub(crate) fn session_cap_for(user_id: i64) -> Arc<RwLock<()>> {
+    static CAPS: LazyLock<Mutex<HashMap<i64, Weak<RwLock<()>>>>> = LazyLock::new(Mutex::default);
+    let mut caps = CAPS.lock().unwrap();
+    if let Some(cap) = caps.get(&user_id).and_then(Weak::upgrade) {
+        return cap;
+    }
+    caps.retain(|_, cap| cap.strong_count() != 0);
+    let cap = Arc::new(RwLock::new(()));
+    caps.insert(user_id, Arc::downgrade(&cap));
+    cap
+}
 
 /// Hash a bearer session token for storage/lookup. sessions.token_hash only
 /// ever holds this digest — the raw token itself is never persisted (X2a).
@@ -235,7 +246,7 @@ pub async fn mint_session(
 /// sessions, those in `leading` stay first, then the new one, then by last use.
 /// A disconnected host (`away`) wins only a tie in last use.
 /// `None`: sessions that lead a game hold every place, so nothing was changed.
-/// Call it under `SESSION_CAP.write()`.
+/// Call it with the account's write guard to protect the hosting sessions.
 pub async fn open_session(
     pool: &PgPool,
     user_id: i64,
@@ -244,6 +255,12 @@ pub async fn open_session(
     away: &[String],
 ) -> Result<Option<String>, String> {
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    // Serialize mint and eviction at the database too, including across processes.
+    sqlx::query_scalar::<_, i64>("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(user_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
     let token = mint_session(&mut *tx, user_id, ttl_days).await?;
     let token_hash = hash_token(&token);
     let dropped: Vec<String> = sqlx::query_scalar(

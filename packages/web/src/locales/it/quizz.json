@@ -106,7 +106,8 @@
     "correct": "Corretto",
     "step": "Passo",
     "unit": "Unità",
-    "unitPlaceholder": "es. kWh"
+    "unitPlaceholder": "es. kWh",
+    "offGridHint": "La risposta corretta non è selezionabile con questo passo. Valore selezionabile più vicino: {{value}}."
   },
   "multipleSelect": {
     "submitButton": "Invia le risposte",

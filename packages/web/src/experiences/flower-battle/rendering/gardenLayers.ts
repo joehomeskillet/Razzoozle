@@ -217,9 +217,9 @@ function withBottomSprite(
   }
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Sky layer — full-bleed sky + sun + soft cloud sprites (or procedural).
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Sky layer — full-bleed sky + sun + soft cloud sprites (or procedural).
+// ────────────────────────────────────────────────────────────────────── 
 export function buildSkyLayer(
   palette: GardenPalette,
   assets?: LayerAssets,
@@ -430,43 +430,43 @@ export function buildSkyLayer(
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Sky life — empty anchor container for airborne atmosphere objects (birds,
- * drifting leaf/petal bursts, far-off balloon glints, etc.). Sits between
- * the sky and distant hills so depth reads top→bottom. The container starts
- * empty; the atmosphere controller (Task 2) populates it.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Sky life — empty anchor container for airborne atmosphere objects (birds,
+// drifting leaf/petal bursts, far-off balloon glints, etc.). Sits between
+// the sky and distant hills so depth reads top→bottom. The container starts
+// empty; the atmosphere controller (Task 2) populates it.
+// ────────────────────────────────────────────────────────────────────── 
 export function buildSkyLifeLayer(): Container {
   const layer = new Container()
   layer.label = "layer-sky-life"
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Sky life foreground — FU-I z-index fix. Empty anchor container for
- * airborne atmosphere objects that must render ABOVE distant hills / bushes
- * (so birds don't disappear behind the hill silhouettes) but BELOW grass /
- * trees / fence / plots / flowers (so the foreground still occludes them).
- * Sits between distant-bushes and grass in LAYER_LABELS. The bird controller
- * mounts into this layer by default; the older `layer-sky-life` stays behind
- * distant hills for future background sky objects.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Sky life foreground — FU-I z-index fix. Empty anchor container for
+// airborne atmosphere objects that must render ABOVE distant hills / bushes
+// (so birds don't disappear behind the hill silhouettes) but BELOW grass /
+// trees / fence / plots / flowers (so the foreground still occludes them).
+// Sits between distant-bushes and grass in LAYER_LABELS. The bird controller
+// mounts into this layer by default; the older `layer-sky-life` stays behind
+// distant hills for future background sky objects.
+// ────────────────────────────────────────────────────────────────────── 
 export function buildSkyLifeForegroundLayer(): Container {
   const layer = new Container()
   layer.label = "layer-sky-life-foreground"
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Sky safe-area relayout (WP immersive §11/§12.4).
- *
- * Cover-fit cropping can amputate sky objects on non-16:9 hosts (4:3 crops
- * left/right, ultrawide crops top). `layoutSkyForVisibleRect` pulls the sun
- * holder and every cloud sprite back inside the *visible* logical band so
- * they always render fully — never clipped by the canvas edge. Pure position
- * update: object identity, textures, and the parallax ticker are untouched
- * (the scene re-reads cloud base X after calling this).
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Sky safe-area relayout (WP immersive §11/§12.4).
+// 
+// Cover-fit cropping can amputate sky objects on non-16:9 hosts (4:3 crops
+// left/right, ultrawide crops top). `layoutSkyForVisibleRect` pulls the sun
+// holder and every cloud sprite back inside the *visible* logical band so
+// they always render fully — never clipped by the canvas edge. Pure position
+// update: object identity, textures, and the parallax ticker are untouched
+// (the scene re-reads cloud base X after calling this).
+// ────────────────────────────────────────────────────────────────────── 
 
 /** Radius (logical px) of the sun incl. glow rays — clamp margin. */
 const SUN_SAFE_RADIUS = 130
@@ -594,9 +594,9 @@ export function setGroundNightTintAmount(layers: GardenLayerSet, t: number): voi
   }
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Distant hills — gentle, lightest greens; depth 1
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Distant hills — gentle, lightest greens; depth 1
+// ────────────────────────────────────────────────────────────────────── 
 export function buildDistantHillsLayer(
   palette: GardenPalette,
   assets?: LayerAssets,
@@ -650,9 +650,9 @@ export function buildDistantHillsLayer(
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Distant bushes — silhouette row behind the fence
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Distant bushes — silhouette row behind the fence
+// ────────────────────────────────────────────────────────────────────── 
 export function buildDistantBushesLayer(
   palette: GardenPalette,
   assets?: LayerAssets,
@@ -722,21 +722,21 @@ export function buildDistantBushesLayer(
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Tree layering (FB-HUD4 / Gartenmodus-Korrektur) — three independent
- * depth layers (far, mid, near) so nearer trees fully occlude farther ones.
- *
- * Rule (SDD §7.2): opacity is applied to the *whole* layer, not to
- * individual trees. Per-tree alpha would let the silhouette of a near
- * tree let a far tree bleed through.
- *
- * Rule (SDD §7.3): the near-trees layer is fully opaque — no inherited
- * transparency, no tint alpha, no blend mode that bleeds the background.
- *
- * Rule (SDD §7.4): within a layer, trees are sorted by depth, then by x
- * (stable, reproducible). `assets.trees` provides the variant set; we
- * spread the variants round-robin across the placements.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Tree layering (FB-HUD4 / Gartenmodus-Korrektur) — three independent
+// depth layers (far, mid, near) so nearer trees fully occlude farther ones.
+// 
+// Rule (SDD §7.2): opacity is applied to the *whole* layer, not to
+// individual trees. Per-tree alpha would let the silhouette of a near
+// tree let a far tree bleed through.
+// 
+// Rule (SDD §7.3): the near-trees layer is fully opaque — no inherited
+// transparency, no tint alpha, no blend mode that bleeds the background.
+// 
+// Rule (SDD §7.4): within a layer, trees are sorted by depth, then by x
+// (stable, reproducible). `assets.trees` provides the variant set; we
+// spread the variants round-robin across the placements.
+// ────────────────────────────────────────────────────────────────────── 
 
 interface TreePlacement {
   x: number
@@ -810,8 +810,8 @@ const FAR_TREE_PLACEMENTS: readonly TreePlacement[] = [
   { x: 1850, y: 0.69, height: 200, flip: false, tint: 0, tree: 1 },
 ]
 
-/** Mid trees — intermediate depth band, between the soft far row and the
- *  tall near-fence row. */
+// Mid trees — intermediate depth band, between the soft far row and the
+//  tall near-fence row. 
 export const MID_TREE_LAYER_OPACITY = 0.72
 
 const MID_TREE_PLACEMENTS: readonly TreePlacement[] = [
@@ -967,12 +967,12 @@ export function buildNearTreesLayer(
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Fence — white vertical picket fence along the mid horizon
- * Target height ≈ 8–10 % of scene so it never reads as a solid white slab.
- * It is a background separator: pickets must stay below the flower heads
- * (tallest stage tops out ~0.72 H) so it never obscures team flowers.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Fence — white vertical picket fence along the mid horizon
+// Target height ≈ 8–10 % of scene so it never reads as a solid white slab.
+// It is a background separator: pickets must stay below the flower heads
+// (tallest stage tops out ~0.72 H) so it never obscures team flowers.
+// ────────────────────────────────────────────────────────────────────── 
 /** Max fence band height as a fraction of logical scene height. */
 export const FENCE_MAX_HEIGHT_RATIO = 0.095
 
@@ -1045,9 +1045,9 @@ export function buildFenceLayer(
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Grass — soft lawn with scattered grass tufts
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Grass — soft lawn with scattered grass tufts
+// ────────────────────────────────────────────────────────────────────── 
 export function buildGrassLayer(
   palette: GardenPalette,
   assets?: LayerAssets,
@@ -1184,49 +1184,49 @@ export function buildGrassLayer(
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Soil plots — empty anchor container; per-plot mounds are managed by
- * `syncPlotSoil` (procedural). A `soilPlots` Texture would be a full-bleed
- * soil bed (currently we keep the procedural per-plot mounds).
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Soil plots — empty anchor container; per-plot mounds are managed by
+// `syncPlotSoil` (procedural). A `soilPlots` Texture would be a full-bleed
+// soil bed (currently we keep the procedural per-plot mounds).
+// ────────────────────────────────────────────────────────────────────── 
 export function buildSoilPlotLayer(): Container {
   const layer = new Container()
   layer.label = "layer-soil-plots"
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Flower teams — plant containers (anchors driven by scene, not by this fn)
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Flower teams — plant containers (anchors driven by scene, not by this fn)
+// ────────────────────────────────────────────────────────────────────── 
 export function buildFlowerTeamsLayer(): Container {
   const layer = new Container()
   layer.label = "layer-flower-teams"
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Weather effects — sun glints + drifting leaves (mostly empty stub layer;
- * hosted effects append children here via the public weather container).
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Weather effects — sun glints + drifting leaves (mostly empty stub layer;
+// hosted effects append children here via the public weather container).
+// ────────────────────────────────────────────────────────────────────── 
 export function buildWeatherEffectsLayer(): Container {
   const layer = new Container()
   layer.label = "layer-weather"
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Powerup effects — overlay container for collectible activation effects
- * (managed by FlowerPowerupEffects in host code; this layer is the anchor).
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Powerup effects — overlay container for collectible activation effects
+// (managed by FlowerPowerupEffects in host code; this layer is the anchor).
+// ────────────────────────────────────────────────────────────────────── 
 export function buildPowerupEffectsLayer(): Container {
   const layer = new Container()
   layer.label = "layer-powerup"
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Ambient effects — slow drifting particles (pollen, dust)
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Ambient effects — slow drifting particles (pollen, dust)
+// ────────────────────────────────────────────────────────────────────── 
 export function buildAmbientEffectsLayer(palette: GardenPalette): Container {
   const layer = new Container()
   layer.label = "layer-ambient"
@@ -1247,32 +1247,32 @@ export function buildAmbientEffectsLayer(palette: GardenPalette): Container {
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Presenter HUD — top score strip + countdown tracker (hook for DOM HUD)
- * Layer is intentionally empty; the DOM `FlowerBattlePresenterHud` overlays
- * the canvas with the same vertical band.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Presenter HUD — top score strip + countdown tracker (hook for DOM HUD)
+// Layer is intentionally empty; the DOM `FlowerBattlePresenterHud` overlays
+// the canvas with the same vertical band.
+// ────────────────────────────────────────────────────────────────────── 
 export function buildPresenterHudLayer(): Container {
   const layer = new Container()
   layer.label = "layer-presenter-hud"
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Event banner — temporary comic speech-bubble anchors for power-up events
- * Children are appended by the host when a powerup fires (e.g. "x2!").
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Event banner — temporary comic speech-bubble anchors for power-up events
+// Children are appended by the host when a powerup fires (e.g. "x2!").
+// ────────────────────────────────────────────────────────────────────── 
 export function buildEventBannerLayer(): Container {
   const layer = new Container()
   layer.label = "layer-event-banner"
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Foreground frame — 2 large leaves at the bottom for cinematic framing.
- * Sprite path mounts the leaf SVGs at the bottom corners with anchor (1, 1)
- * and (0, 1) so they tile into the canvas edges.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Foreground frame — 2 large leaves at the bottom for cinematic framing.
+// Sprite path mounts the leaf SVGs at the bottom corners with anchor (1, 1)
+// and (0, 1) so they tile into the canvas edges.
+// ────────────────────────────────────────────────────────────────────── 
 export function buildForegroundFrame(
   palette: GardenPalette,
   assets?: LayerAssets,
@@ -1353,15 +1353,15 @@ export function buildForegroundFrame(
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Public layer set factory — returns the 13-layer ordered container set.
- * Backward-compatible aliases (`plots`, `actors`) preserve the
- * inherited GardenScene.layers.plots / layers.actors test contract.
- *
- * `assets` is optional; when provided, the relevant layers swap their
- * procedural Graphics for a Sprite. Layers without an asset entry keep
- * the procedural fallback so existing tests remain stable.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Public layer set factory — returns the 13-layer ordered container set.
+// Backward-compatible aliases (`plots`, `actors`) preserve the
+// inherited GardenScene.layers.plots / layers.actors test contract.
+// 
+// `assets` is optional; when provided, the relevant layers swap their
+// procedural Graphics for a Sprite. Layers without an asset entry keep
+// the procedural fallback so existing tests remain stable.
+// ────────────────────────────────────────────────────────────────────── 
 export function createGardenLayers(
   palette: GardenPalette,
   assets?: LayerAssets,
@@ -1439,10 +1439,10 @@ export function createGardenLayers(
   }
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Plot soil sync — draws soft circular mounds at fixed anchors.
- * Called whenever the team count changes (not on growth/phase updates).
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Plot soil sync — draws soft circular mounds at fixed anchors.
+// Called whenever the team count changes (not on growth/phase updates).
+// ────────────────────────────────────────────────────────────────────── 
 /**
  * Darken a Pixi 0xRRGGBB color by scaling each channel toward black.
  * `factor` in (0, 1); lower = darker. Mirrors the same tiny helper used
@@ -1456,8 +1456,8 @@ function darkenColor(color: number, factor: number): number {
   return (red << 16) | (green << 8) | blue
 }
 
-/** Lighten a Pixi 0xRRGGBB color by blending each channel toward white.
- *  `factor` in (0, 1); higher = lighter. Mirror of darkenColor above. */
+// Lighten a Pixi 0xRRGGBB color by blending each channel toward white.
+//  `factor` in (0, 1); higher = lighter. Mirror of darkenColor above. 
 function lightenColor(color: number, factor: number): number {
   const red = Math.round(((color >> 16) & 0xff) + (255 - ((color >> 16) & 0xff)) * factor)
   const green = Math.round(((color >> 8) & 0xff) + (255 - ((color >> 8) & 0xff)) * factor)

@@ -187,6 +187,7 @@ export const Route = createFileRoute("/satellite/$gameId")({
     // Bleibt im Schema: dokumentiert den Kiosk-URL-Contract (?token=...) und
     // verhindert, dass der Router den Param strippt — GELESEN wird der Token
     // modulglobal in socket-context.tsx (resolveSatelliteAuth), nicht hier.
+    // oxlint-disable-next-line typescript/no-base-to-string -- Preserve String coercion for all defined router search values.
     token: token === undefined ? undefined : String(token),
   }),
 })

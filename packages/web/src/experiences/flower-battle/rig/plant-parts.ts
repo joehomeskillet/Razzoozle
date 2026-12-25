@@ -48,18 +48,18 @@ export interface PartPaths {
   fill: PathCommand[]
   /** Eine einzige Schattenfläche (Spec §7/§9: maximal eine). */
   shade: PathCommand[]
-  /** Optionale Akzentlinien (Blattadern) — höchstens drei fuer Blatt/Topf.
-   *  Ausnahme Bluete: eine Trennlinie pro Tal zwischen den Lappen, also
-   *  petalCount (5-7) Linien -- Anzahl Linien == Anzahl sichtbarer Taeler. */
+  // Optionale Akzentlinien (Blattadern) — höchstens drei fuer Blatt/Topf.
+  //  Ausnahme Bluete: eine Trennlinie pro Tal zwischen den Lappen, also
+  //  petalCount (5-7) Linien -- Anzahl Linien == Anzahl sichtbarer Taeler. 
   detail: PathCommand[][]
-  /** Optional flat lighter disc — bloom center only. Leaf/pot omit it
-   *  (undefined), so existing consumers/tests that only look at
-   *  fill/shade/detail are unaffected. */
+  // Optional flat lighter disc — bloom center only. Leaf/pot omit it
+  //  (undefined), so existing consumers/tests that only look at
+  //  fill/shade/detail are unaffected. 
   center?: PathCommand[]
-  /** Optional small light-catch fill patch — rule 6's "max 1 highlight per
-   *  part, small". Bloom only (the center's required pollen-dot accent,
-   *  Rule 2 §Blüte); leaf/stem/pot omit it (undefined). Concatenated closed
-   *  sub-loops in ONE array so a single `g.fill()` paints all of them. */
+  // Optional small light-catch fill patch — rule 6's "max 1 highlight per
+  //  part, small". Bloom only (the center's required pollen-dot accent,
+  //  Rule 2 §Blüte); leaf/stem/pot omit it (undefined). Concatenated closed
+  //  sub-loops in ONE array so a single `g.fill()` paints all of them. 
   highlight?: PathCommand[]
 }
 

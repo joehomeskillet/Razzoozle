@@ -77,8 +77,8 @@ export const emitted = (event: string) =>
   emit.mock.calls.filter(([name]) => name === event).map(([, data]) => data)
 
 // ---- translations ---------------------------------------------------------
-const t = (key: string, opts?: { index?: number; count?: number }) =>
-  [key, opts?.index ?? opts?.count].filter((v) => v !== undefined).join(" ")
+const t = (key: string, opts?: { index?: number; count?: number; value?: number }) =>
+  [key, opts?.index ?? opts?.count ?? opts?.value].filter((v) => v !== undefined).join(" ")
 const translation = { t, i18n: { resolvedLanguage: "fr", language: "fr-CH" } }
 export const i18nMock = { useTranslation: () => translation }
 
