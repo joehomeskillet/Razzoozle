@@ -838,7 +838,7 @@ mod tests {
         assert_eq!(blank.0, StatusCode::BAD_REQUEST);
         assert_eq!(blank.1, "errors:quizz.subjectEmpty");
 
-        for _ in 0..10 {
+        for _ in 0..crate::state::GAME_CREATE_RATE_MAX_PER_USER {
             let axum::Json(created) = handle_create_from_template(
                 headers.clone(),
                 State(state.clone()),
