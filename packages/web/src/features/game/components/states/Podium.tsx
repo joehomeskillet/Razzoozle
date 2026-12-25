@@ -274,7 +274,7 @@ const PodiumMedals = ({
       : shown.slice(0, 3)
 
   return (
-    <div className="flex items-center justify-center gap-2 pt-3">
+    <div className="flex items-center justify-center gap-2">
       {displayed.map(({ id, meta }) => (
         <AchievementMedal key={id} id={id} tier={meta.tier} size="sm" />
       ))}
@@ -649,7 +649,7 @@ const Podium = ({
                     initial="hidden"
                     animate={apparition >= 2 ? "visible" : "hidden"}
                     transition={reveal.spring}
-                    className={clsx("z-20 flex w-full min-w-0 flex-col items-center gap-2 px-1 sm:gap-3", podiumHeights[secondRank])}
+                    className={clsx("z-20 flex min-h-min w-full min-w-0 flex-col items-center gap-2 px-1 sm:gap-3", podiumHeights[secondRank])}
                   >
                     <Avatar
                       src={topThree[1].avatar}
@@ -667,7 +667,7 @@ const Podium = ({
                     >
                       {topThree[1].username}
                     </p>
-                    <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 rounded-t-xl bg-brand-accent pt-4 text-center shadow-2xl">
+                    <div className="flex w-full flex-1 flex-col items-center gap-1 rounded-t-xl bg-brand-accent py-2 text-center shadow-2xl">
                       <motion.div
                         variants={reveal.pop()}
                         initial="hidden"
@@ -713,7 +713,8 @@ const Podium = ({
                   animate={apparition >= 3 ? "visible" : "hidden"}
                   transition={reveal.spring}
                   className={clsx(
-                    "z-30 flex h-full w-full min-w-0 flex-col items-center gap-2 px-1 sm:h-11/12 sm:gap-3",
+                    "z-30 flex min-h-min w-full min-w-0 flex-col items-center gap-2 px-1 sm:gap-3",
+                    podiumHeights[1],
                     {
                       "md:min-w-64": topThree.length < 2,
                     },
@@ -728,7 +729,7 @@ const Podium = ({
                   {/* The climax: same step as fanfare, haptics and confetti. */}
                   <motion.p
                     data-testid="podium-winner-name"
-                    className="line-clamp-2 min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-[color:var(--game-fg)] sm:min-h-0 sm:text-2xl lg:text-[clamp(2rem,4vh,5rem)]"
+                    className="min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-[color:var(--game-fg)] sm:min-h-0 sm:text-2xl lg:text-[clamp(2rem,4vh,5rem)]"
                     initial={{ opacity: 0 }}
                     animate={
                       apparition < 4
@@ -753,14 +754,14 @@ const Podium = ({
                   >
                     {/* Own box: a CSS animation would replace the scale above. */}
                     <span
-                      className={clsx("inline-block", {
+                      className={clsx("line-clamp-2", {
                         "anim-balanced": apparition >= 4 && !revisited,
                       })}
                     >
                       {topThree[0].username}
                     </span>
                   </motion.p>
-                  <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 rounded-t-xl bg-brand-accent pt-4 text-center shadow-2xl">
+                  <div className="flex w-full flex-1 flex-col items-center gap-1 rounded-t-xl bg-brand-accent py-2 text-center shadow-2xl">
                     <motion.div
                       variants={reveal.pop()}
                       initial="hidden"
@@ -805,7 +806,7 @@ const Podium = ({
                     initial="hidden"
                     animate={apparition >= 1 ? "visible" : "hidden"}
                     transition={reveal.spring}
-                    className={clsx("z-10 flex w-full min-w-0 flex-col items-center gap-2 px-1 sm:gap-3", podiumHeights[thirdRank])}
+                    className={clsx("z-10 flex min-h-min w-full min-w-0 flex-col items-center gap-2 px-1 sm:gap-3", podiumHeights[thirdRank])}
                   >
                     <Avatar
                       src={topThree[2].avatar}
@@ -823,7 +824,7 @@ const Podium = ({
                     >
                       {topThree[2].username}
                     </p>
-                    <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 rounded-t-xl bg-brand-accent pt-4 text-center shadow-2xl">
+                    <div className="flex w-full flex-1 flex-col items-center gap-1 rounded-t-xl bg-brand-accent py-2 text-center shadow-2xl">
                       <motion.div
                         variants={reveal.pop()}
                         initial="hidden"
