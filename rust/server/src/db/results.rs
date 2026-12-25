@@ -272,37 +272,24 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn r5a_player_count_from_sql_keeps_non_array_rows() {
-        let url = match std::env::var("DATABASE_URL") {
-            Ok(url) => url,
-            Err(_) => return,
-        };
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(1)
             .connect(&url)
             .await
-            .expect("pool");
+            .expect("DATABASE_URL must point to a reachable test database");
         let opt = Some(pool.clone());
-        let _ = sqlx::query("DELETE FROM game_results WHERE id LIKE 'test-r5a-results-%'")
-            .execute(&pool)
-            .await;
-        let _ = sqlx::query(
-            "DELETE FROM sessions WHERE user_id IN \
-             (SELECT id FROM users WHERE username LIKE 'test_r5a_results%')",
-        )
-        .execute(&pool)
-        .await;
-        let _ = sqlx::query("DELETE FROM users WHERE username LIKE 'test_r5a_results%'")
-            .execute(&pool)
-            .await;
-
-        let owner =
-            crate::db::users::create_user(&pool, "test_r5a_results_owner", "pass123", "user")
-                .await
-                .unwrap();
+        let suffix = uuid::Uuid::new_v4().simple();
+        let username = format!("test_r5a_results_{suffix}");
+        let array_id = format!("test-r5a-results-arr-{suffix}");
+        let object_id = format!("test-r5a-results-obj-{suffix}");
+        let owner = crate::db::users::create_user(&pool, &username, "pass123", "user")
+            .await
+            .unwrap();
         let when = chrono::Utc::now();
         insert_result(
             &opt,
-            "test-r5a-results-arr",
+            &array_id,
             None,
             "r5a",
             when,
@@ -315,7 +302,7 @@ mod tests {
         .unwrap();
         insert_result(
             &opt,
-            "test-r5a-results-obj",
+            &object_id,
             None,
             "r5a",
             when,
@@ -328,28 +315,27 @@ mod tests {
         .unwrap();
 
         let rows = get_results(&opt, Some(owner)).await;
+        sqlx::query("DELETE FROM game_results WHERE id IN ($1, $2)")
+            .bind(&array_id)
+            .bind(&object_id)
+            .execute(&pool)
+            .await
+            .expect("clean up own results");
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .expect("clean up own user");
+
         let arr = rows
             .iter()
-            .find(|row| row["id"] == "test-r5a-results-arr")
+            .find(|row| row["id"] == array_id.as_str())
             .expect("array row");
         let obj = rows
             .iter()
-            .find(|row| row["id"] == "test-r5a-results-obj")
+            .find(|row| row["id"] == object_id.as_str())
             .expect("non-array players still returns the row");
         assert_eq!(arr["playerCount"], 2);
         assert_eq!(obj["playerCount"], 0);
-
-        let _ = sqlx::query("DELETE FROM game_results WHERE id LIKE 'test-r5a-results-%'")
-            .execute(&pool)
-            .await;
-        let _ = sqlx::query(
-            "DELETE FROM sessions WHERE user_id IN \
-             (SELECT id FROM users WHERE username LIKE 'test_r5a_results%')",
-        )
-        .execute(&pool)
-        .await;
-        let _ = sqlx::query("DELETE FROM users WHERE username LIKE 'test_r5a_results%'")
-            .execute(&pool)
-            .await;
     }
 }
