@@ -453,17 +453,53 @@ pub async fn update_quiz_archived(
 }
 
 /// Approve a pending submission and append its question in one transaction.
-/// `me`: None = admin/unguarded; Some(id) = only that owner's rows.
+///
+/// The question is read under a row lock, as catalog approval does, so a
+/// correction committed while this transaction waits is the copy that is
+/// checked and stored. `me`: None = admin; Some(id) = only that owner's rows.
 pub async fn append_question_to_quiz(
     pool: &Option<PgPool>,
     quiz_id: &str,
     submission_id: &str,
-    question: &serde_json::Value,
     me: Option<i64>,
 ) -> Result<(), String> {
     let pool = pool.as_ref().ok_or("no database configured")?;
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
     // Lock the quiz first, as deletion can also update its linked submissions.
+    let quiz_locked: Option<(String,)> = sqlx::query_as(
+        "SELECT id FROM quizzes \
+         WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) \
+           AND jsonb_typeof(questions) = 'array' \
+         FOR UPDATE",
+    )
+    .bind(quiz_id)
+    .bind(me)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?;
+    if quiz_locked.is_none() {
+        return Err("errors:submission.quizzNotFound".into());
+    }
+
+    let locked: Option<(serde_json::Value, Option<String>)> = sqlx::query_as(
+        "SELECT question, submitted_by FROM submissions \
+         WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) AND status = 'pending' \
+         FOR UPDATE",
+    )
+    .bind(submission_id)
+    .bind(me)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some((mut question, submitted_by)) = locked else {
+        return Err("errors:submission.notFound".into());
+    };
+    if let Some(name) = submitted_by {
+        question["submittedBy"] = serde_json::json!(name);
+    }
+    crate::socket::validation::validate_and_normalize_question(&mut question)
+        .map_err(str::to_string)?;
+
     let result = sqlx::query(
         "UPDATE quizzes SET questions = questions || $1::jsonb, \
          updated_at = GREATEST(clock_timestamp(), COALESCE(updated_at, created_at, 'epoch') + interval '1 microsecond') \
@@ -543,10 +579,177 @@ mod tests {
         assert!(update_quiz_archived(&None, "x", true, Some(1))
             .await
             .is_err());
-        assert!(
-            append_question_to_quiz(&None, "x", "submission", &serde_json::json!({}), Some(1))
+        assert!(append_question_to_quiz(&None, "x", "submission", Some(1))
+            .await
+            .is_err());
+    }
+
+    async fn disposable_pool() -> sqlx::PgPool {
+        let url = std::env::var("DATABASE_URL")
+            .or_else(|_| std::env::var("TEST_DATABASE_URL"))
+            .expect("set disposable test DATABASE_URL");
+        std::env::set_var("DATABASE_URL", &url);
+        assert_eq!(crate::migrate::execute_migrate().await, 0);
+        sqlx::PgPool::connect(&url)
+            .await
+            .expect("connect disposable test database")
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn g2_submission_quiz_approval_uses_locked_question() {
+        let pool = disposable_pool().await;
+        let id = format!("g2-quiz-{}", uuid::Uuid::new_v4());
+        let owner = crate::db::users::create_user(&pool, &id, "test-only", "user")
+            .await
+            .unwrap();
+        let quiz_id = format!("{id}-quiz");
+        let original = serde_json::json!({
+            "question": "Old text",
+            "type": "choice",
+            "answers": ["No", "Yes"],
+            "solutions": [1],
+            "cooldown": 5,
+            "time": 20
+        });
+        let corrected = serde_json::json!({
+            "question": "Corrected text",
+            "type": "choice",
+            "answers": ["No", "Yes"],
+            "solutions": [0],
+            "cooldown": 5,
+            "time": 20
+        });
+        let scoped = Some(pool.clone());
+        create_quiz(
+            &scoped,
+            &quiz_id,
+            "Freigabe",
+            serde_json::json!([{
+                "question": "Existing",
+                "answers": ["A", "B"],
+                "solutions": [0],
+                "cooldown": 5,
+                "time": 20
+            }]),
+            None,
+            Some(owner),
+        )
+        .await
+        .unwrap();
+        crate::db::insert_submission(&scoped, &id, "Author", &original, None, Some(owner))
+            .await
+            .unwrap();
+
+        let mut hold = pool.begin().await.unwrap();
+        sqlx::query_as::<_, (serde_json::Value,)>(
+            "SELECT question FROM submissions WHERE id = $1 FOR UPDATE",
+        )
+        .bind(&id)
+        .fetch_one(&mut *hold)
+        .await
+        .unwrap();
+        let (holder_pid,): (i32,) = sqlx::query_as("SELECT pg_backend_pid()")
+            .fetch_one(&mut *hold)
+            .await
+            .unwrap();
+
+        let approve_pool = Some(pool.clone());
+        let approve_quiz = quiz_id.clone();
+        let approve_id = id.clone();
+        let approve = tokio::spawn(async move {
+            append_question_to_quiz(&approve_pool, &approve_quiz, &approve_id, Some(owner)).await
+        });
+
+        let mut waiting = false;
+        for _ in 0..500 {
+            waiting = sqlx::query_scalar(
+                "SELECT EXISTS(\
+                     SELECT 1 FROM pg_stat_activity \
+                     WHERE wait_event_type = 'Lock' AND $1 = ANY (pg_blocking_pids(pid))\
+                 )",
+            )
+            .bind(holder_pid)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if waiting {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        if !waiting {
+            hold.rollback().await.ok();
+            let _ = approve.await;
+            panic!("quiz approval did not wait for the submission row lock");
+        }
+
+        sqlx::query("UPDATE submissions SET question = $2, updated_at = now() WHERE id = $1")
+            .bind(&id)
+            .bind(&corrected)
+            .execute(&mut *hold)
+            .await
+            .unwrap();
+        hold.commit().await.unwrap();
+
+        let approval = approve.await.unwrap();
+        let stored: Option<(serde_json::Value,)> =
+            sqlx::query_as("SELECT questions FROM quizzes WHERE id = $1")
+                .bind(&quiz_id)
+                .fetch_optional(&pool)
                 .await
-                .is_err()
-        );
+                .unwrap();
+
+        let bad_id = format!("{id}-bad");
+        let bad = serde_json::json!({
+            "question": "Bad slider",
+            "type": "slider",
+            "min": 0,
+            "max": 10,
+            "correct": 5,
+            "step": 0,
+            "cooldown": 5,
+            "time": 20
+        });
+        crate::db::insert_submission(&scoped, &bad_id, "Author", &bad, None, Some(owner))
+            .await
+            .unwrap();
+        let bad_approval = append_question_to_quiz(&scoped, &quiz_id, &bad_id, Some(owner)).await;
+        let bad_status = crate::db::get_submission_by_id(&scoped, &bad_id, Some(owner)).await;
+        let after_bad: Option<(serde_json::Value,)> =
+            sqlx::query_as("SELECT questions FROM quizzes WHERE id = $1")
+                .bind(&quiz_id)
+                .fetch_optional(&pool)
+                .await
+                .unwrap();
+
+        sqlx::query("DELETE FROM quizzes WHERE id = $1")
+            .bind(&quiz_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM submissions WHERE owner_id = $1")
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        approval.unwrap();
+        let stored = stored.unwrap().0;
+        let texts: Vec<&str> = stored
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|question| question["question"].as_str().unwrap())
+            .collect();
+        assert_eq!(texts, ["Existing", "Corrected text"]);
+        assert_eq!(bad_approval, Err("errors:quizz.sliderStepPositive".into()));
+        assert_eq!(bad_status.unwrap()["status"], "pending");
+        assert_eq!(after_bad.unwrap().0.as_array().unwrap().len(), texts.len());
     }
 }

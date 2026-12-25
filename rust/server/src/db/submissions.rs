@@ -131,8 +131,10 @@ pub async fn count_pending_submissions(pool: &Option<PgPool>) -> i64 {
 }
 
 /// Persist a public question submission (status 'pending') into the shared DB.
-/// Only a matching, known owner can reuse an existing id. Returns Err on a
-/// conflicting id or DB failure.
+///
+/// Inserts a new row. The same person and an identical question for the same
+/// owner inside 60 seconds stay one row: nothing is written, so a reviewed
+/// status is not set back to pending. A conflicting id is an error.
 ///
 /// `category` is optional (WP-17 public topic); when `None` the column stays NULL.
 /// `owner_id` stamps the receiving manager (from submit_token) when known.
@@ -149,17 +151,19 @@ pub async fn insert_submission(
         None => return Err("no database configured".to_string()),
     };
 
+    // ponytail: one statement, so a single transaction cannot insert twice.
+    // Two transactions that both pass the 60s check can still both insert;
+    // a partial unique index cannot express that window.
     let result = sqlx::query(
         "INSERT INTO submissions (id, status, submitted_by, submitted_at, question, source, category, owner_id) \
-         VALUES ($1, 'pending', $2, now(), $3, 'submission', $4, $5) \
-         ON CONFLICT (id) DO UPDATE SET \
-             status = 'pending', \
-             submitted_by = EXCLUDED.submitted_by, \
-             submitted_at = now(), \
-             question = EXCLUDED.question, \
-             category = EXCLUDED.category, \
-             updated_at = now() \
-         WHERE submissions.owner_id = EXCLUDED.owner_id",
+         SELECT $1, 'pending', $2, now(), $3::jsonb, 'submission', $4, $5::bigint \
+         WHERE NOT EXISTS ( \
+             SELECT 1 FROM submissions \
+             WHERE submitted_by = $2 \
+               AND question = $3::jsonb \
+               AND owner_id IS NOT DISTINCT FROM $5::bigint \
+               AND submitted_at >= now() - interval '60 seconds' \
+         )",
     )
     .bind(id)
     .bind(submitted_by)
@@ -171,7 +175,7 @@ pub async fn insert_submission(
     .map_err(|e| e.to_string())?;
 
     if result.rows_affected() == 0 {
-        return Err("submission id already in use".into());
+        return Ok(());
     }
     Ok(())
 }
@@ -258,17 +262,32 @@ pub async fn update_submission(
     let owner_clause = " AND ($3::bigint IS NULL OR owner_id = $3)";
     let mut max_affected: u64 = 0;
 
+    // A status change, including rejection, may only move a still-pending row.
     if let Some(status) = patch_obj.get("status").and_then(|v| v.as_str()) {
-        let result = sqlx::query(&format!(
-            "UPDATE submissions SET status = $1, updated_at = now() WHERE id = $2{owner_clause}"
-        ))
+        let reason = patch_obj.get("rejectionReason").and_then(|v| v.as_str());
+        let category = patch_obj.get("category").and_then(|v| v.as_str());
+        let question = patch_obj.get("question").cloned();
+        let result = sqlx::query(
+            "UPDATE submissions SET status = $1, \
+                rejection_reason = COALESCE($4, rejection_reason), \
+                category = COALESCE($5, category), \
+                question = COALESCE($6, question), \
+                updated_at = now() \
+             WHERE id = $2 AND ($3::bigint IS NULL OR owner_id = $3) AND status = 'pending'",
+        )
         .bind(status)
         .bind(id)
         .bind(me)
+        .bind(reason)
+        .bind(category)
+        .bind(question)
         .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
-        max_affected = max_affected.max(result.rows_affected());
+        if result.rows_affected() == 0 {
+            return Err("errors:submission.notFound".into());
+        }
+        return Ok(result.rows_affected());
     }
 
     if let Some(reason) = patch_obj.get("rejectionReason").and_then(|v| v.as_str()) {
@@ -379,10 +398,8 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
-    async fn submission_upsert_preserves_ownership() {
-        let connection = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-            .await
-            .unwrap();
+    async fn repeated_submission_id_does_not_replace_a_reviewed_row() {
+        let connection = disposable_pool().await;
         let id = format!("t7-upsert-{}", uuid::Uuid::new_v4());
         let owner = crate::db::users::create_user(&connection, &id, "test-only", "user")
             .await
@@ -406,15 +423,18 @@ mod tests {
         );
         assert_eq!(
             get_submission_by_id(&pool, &id, Some(owner)).await,
-            Some(before)
+            Some(before.clone())
         );
 
-        insert_submission(&pool, &id, "Author", &revision, None, Some(owner))
-            .await
-            .unwrap();
-        let updated = get_submission_by_id(&pool, &id, Some(owner)).await.unwrap();
-        assert_eq!(updated["question"], revision);
-        assert_eq!(updated["status"], "pending");
+        assert!(
+            insert_submission(&pool, &id, "Author", &revision, None, Some(owner))
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            get_submission_by_id(&pool, &id, Some(owner)).await,
+            Some(before)
+        );
 
         let guest_id = format!("{id}-guest");
         insert_submission(&pool, &guest_id, "Guest", &original, None, None)
@@ -565,5 +585,90 @@ mod tests {
 
         approval.unwrap();
         assert_eq!(stored.map(|(question,)| question), Some(expected));
+    }
+
+    async fn disposable_pool() -> PgPool {
+        let url = std::env::var("DATABASE_URL")
+            .or_else(|_| std::env::var("TEST_DATABASE_URL"))
+            .expect("set disposable test DATABASE_URL");
+        std::env::set_var("DATABASE_URL", &url);
+        assert_eq!(crate::migrate::execute_migrate().await, 0);
+        PgPool::connect(&url)
+            .await
+            .expect("connect disposable test database")
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn g2_submission_reject_does_not_overwrite_approval() {
+        let pool = disposable_pool().await;
+        let id = format!("g2-reject-{}", uuid::Uuid::new_v4());
+        let owner = crate::db::users::create_user(&pool, &id, "test-only", "user")
+            .await
+            .unwrap();
+        let scoped = Some(pool.clone());
+        let question = json!({ "question": "Keep the approval" });
+        insert_submission(&scoped, &id, "Author", &question, None, Some(owner))
+            .await
+            .unwrap();
+        update_submission(&scoped, &id, &json!({ "status": "approved" }), Some(owner))
+            .await
+            .unwrap();
+
+        let rejected = update_submission(
+            &scoped,
+            &id,
+            &json!({
+                "status": "rejected",
+                "rejectionReason": "too late",
+                "category": "other"
+            }),
+            Some(owner),
+        )
+        .await;
+        let after_reject = get_submission_by_id(&scoped, &id, Some(owner)).await;
+
+        let pending_id = format!("{id}-pending");
+        let pending_question = json!({ "question": "Still pending" });
+        insert_submission(
+            &scoped,
+            &pending_id,
+            "Author",
+            &pending_question,
+            None,
+            Some(owner),
+        )
+        .await
+        .unwrap();
+        let pending_reject = update_submission(
+            &scoped,
+            &pending_id,
+            &json!({ "status": "rejected", "rejectionReason": "duplicate" }),
+            Some(owner),
+        )
+        .await;
+        let pending_row = get_submission_by_id(&scoped, &pending_id, Some(owner)).await;
+
+        sqlx::query("DELETE FROM submissions WHERE id IN ($1, $2)")
+            .bind(&id)
+            .bind(&pending_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert_eq!(rejected, Err("errors:submission.notFound".into()));
+        let after_reject = after_reject.unwrap();
+        assert_eq!(after_reject["status"], "approved");
+        assert!(after_reject.get("rejectionReason").is_none());
+        assert!(after_reject.get("category").is_none());
+        assert_eq!(pending_reject, Ok(1));
+        let pending_row = pending_row.unwrap();
+        assert_eq!(pending_row["status"], "rejected");
+        assert_eq!(pending_row["rejectionReason"], "duplicate");
     }
 }
