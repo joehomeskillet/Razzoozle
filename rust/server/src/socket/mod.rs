@@ -168,56 +168,30 @@ mod tests {
     use super::*;
     use sqlx::postgres::PgPoolOptions;
 
-    /// Helper: get test pool from DATABASE_URL env var
-    async fn get_test_pool() -> Option<sqlx::PgPool> {
-        let db_url = std::env::var("DATABASE_URL").ok()?;
+    /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
+    /// A missing or unreachable database must fail instead of passing unasserted.
+    async fn get_test_pool() -> sqlx::PgPool {
+        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
         PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .ok()
+            .expect("DATABASE_URL must point to a reachable test database")
     }
 
-    /// Helper: cleanup test data
-    async fn cleanup_test_users(pool: &sqlx::PgPool) {
-        let _ = sqlx::query("DELETE FROM users WHERE username LIKE 'test_socket_revoked_%'")
-            .execute(pool)
-            .await;
-    }
-
-    /// SECURITY ISSUE: Session revoked on open socket connection remains valid (#712–#714)
-    ///
-    /// Reproduces a security gap where a session is revoked (deleted/user deactivated)
-    /// in the database, but an existing Socket-connected HandlerCtx still accepts it
-    /// because require_user() caches the result and never re-validates against the DB.
-    ///
-    /// **TEST RESULT:** This test PASSES TODAY, demonstrating the bug exists. After
-    /// delete_session() invalidates the token in the database, require_user() still
-    /// returns Some(user) because the cache was populated on the first call and is
-    /// never re-checked. If this test FAILS, it means the bug has been fixed.
-    ///
-    /// **PRODUCTION IMPACT:** A manager/teacher whose session is revoked (disabled
-    /// account, logout in another browser tab) can continue sending privileged events
-    /// (game:start, skipQuestion, etc.) on the same socket connection because the
-    /// handler uses the cached user without re-validating the session token.
+    /// Regression test for #712–#714: a session revoked in the database must be
+    /// rejected on an already open socket connection. require_user() caches the
+    /// user, but only for USER_CACHE_TTL_SECS (0 in tests), then checks the DB again.
     #[tokio::test]
     #[ignore] // Runs only when DATABASE_URL is set
-    async fn session_revoked_on_open_socket_connection_remains_valid_bug() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
-
-        cleanup_test_users(&pool).await;
+    async fn session_revoked_on_open_socket_connection_is_rejected() {
+        let pool = get_test_pool().await;
 
         // Step 1: Create a user
-        let user_id =
-            crate::db::users::create_user(&pool, "test_socket_revoked_user", "pass123", "user")
-                .await
-                .expect("Failed to create test user");
+        let username = format!("test_socket_revoked_{}", uuid::Uuid::new_v4());
+        let user_id = crate::db::users::create_user(&pool, &username, "pass123", "user")
+            .await
+            .expect("Failed to create test user");
 
         // Step 2: Mint a session token
         let session_token = crate::db::users::mint_session(&pool, user_id, 7)
@@ -278,13 +252,15 @@ mod tests {
         // With TTL-based cache (0 seconds in tests), this should now detect the revocation
         let second_require = ctx.require_user().await;
 
-        // EXPECTED (secure): second_require should be None
-        // ACTUAL (if TTL works): second_require is None — cache was re-validated and session not found
         assert!(
             second_require.is_none(),
-            "SECURITY BUG FIXED: require_user() correctly rejected the revoked session after TTL re-validation.",
+            "require_user() must reject the revoked session once the cache TTL has expired",
         );
 
-        cleanup_test_users(&pool).await;
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .expect("clean up own user");
     }
 }
