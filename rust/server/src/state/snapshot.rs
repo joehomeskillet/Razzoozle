@@ -1292,7 +1292,10 @@ async fn save_snapshot_impl(
         for game_ref in games_by_id.values() {
             let game = GameRegistry::lock_game_recover(game_ref);
             GameRegistry::queue_finished_result(result_outbox, &game);
-            if game.engine.phase != GamePhase::ShowRoom || !game.players.is_empty() {
+            if game.engine.phase != GamePhase::ShowRoom
+                || !game.players.is_empty()
+                || game.console_detached_at_ms.is_some()
+            {
                 games.push(game_to_snapshot(&game));
             }
         }

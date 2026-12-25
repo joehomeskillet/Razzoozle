@@ -1,12 +1,10 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import Background from "@razzoozle/web/components/Background"
 import Loader from "@razzoozle/web/components/Loader"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { resolveDefaultManagerTab } from "@razzoozle/web/features/manager/components/configurations/tabRules"
+import { useManagerConfig } from "@razzoozle/web/features/manager/hooks/useManagerConfig"
 import {
   createFileRoute,
   Outlet,
@@ -14,10 +12,7 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/react-router"
-import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
-
-const CONFIG_REQUEST_TIMEOUT_MS = 5_000
 
 /**
  * Layout + bare-path redirect for `/manager/config`.
@@ -33,19 +28,13 @@ const CONFIG_REQUEST_TIMEOUT_MS = 5_000
  * but the manager store's `config` is in-memory only and starts null on every
  * fresh page load. Nothing on this route used to fetch it, so the child bounced
  * to `/manager`, which then redirected to the *bare* dashboard — discarding the
- * intended $tab and landing on "play". We emit GET_CONFIG here — mirroring the
- * `/manager/quizz` layout — so deep-links load config in place and keep their tab.
+ * intended $tab and landing on "play". The shared config hook loads config in
+ * place so deep-links keep their tab.
  */
 const ManagerConfigLayout = () => {
-  const { socket, isConnected } = useSocket()
-  const { config, setConfig } = useManagerStore()
   const navigate = useNavigate()
   const router = useRouter()
   const { t } = useTranslation()
-
-  useEvent(EVENTS.MANAGER.CONFIG, (data) => {
-    setConfig(data)
-  })
 
   // Expired/invalid token: the server denies GET_CONFIG with UNAUTHORIZED. Only
   // then bounce to the login page — a healthy session never reaches this.
@@ -59,32 +48,7 @@ const ManagerConfigLayout = () => {
     navigate({ to: "/manager", search: { redirect: pathname }, replace: true })
   })
 
-  useEffect(() => {
-    if (!isConnected || config) return
-
-    let active = true
-    let retry: ReturnType<typeof setTimeout> | undefined
-    const requestConfig = () => {
-      if (!active || !socket.connected || useManagerStore.getState().config) return
-
-      socket.timeout(CONFIG_REQUEST_TIMEOUT_MS).emit(EVENTS.MANAGER.GET_CONFIG, (error, signedIn) => {
-        if (!active || signedIn === false) return
-        if (error) {
-          requestConfig()
-        } else {
-          // The acknowledgement confirms the session before CONFIG is built.
-          retry = setTimeout(requestConfig, CONFIG_REQUEST_TIMEOUT_MS)
-        }
-      })
-    }
-
-    requestConfig()
-    return () => {
-      active = false
-      clearTimeout(retry)
-    }
-  }, [isConnected, socket, config])
-
+  const { config, isConnected } = useManagerConfig()
   if (!config) {
     return (
       <Background plain>
