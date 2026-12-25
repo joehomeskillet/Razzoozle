@@ -26,6 +26,7 @@ const MAX_SUBJECT_LENGTH: usize = 255;
 const STORAGE_FAILED: &str = "errors:quizz.storageFailed";
 const WRITE_REQUEST_TTL: Duration = Duration::from_secs(600);
 const WRITE_REQUEST_LIMIT: usize = 4096;
+const WRITE_REQUEST_USER_LIMIT: usize = 128;
 
 #[derive(Clone)]
 struct WriteSuccess {
@@ -208,19 +209,25 @@ async fn write_once(
         if let Some(entry) = requests.get(&key) {
             Arc::clone(entry)
         } else {
-            if requests.len() >= WRITE_REQUEST_LIMIT {
-                requests.retain(|_, entry| {
-                    // Keep entries held by either a writer or a waiting retry.
-                    Arc::strong_count(entry) > 1
-                        || entry.try_lock().is_ok_and(|cached| {
-                            cached
-                                .as_ref()
-                                .is_some_and(|(until, _)| *until > Instant::now())
-                        })
-                });
-                if requests.len() >= WRITE_REQUEST_LIMIT {
-                    return Err(STORAGE_FAILED);
+            let now = Instant::now();
+            let mut user_requests = 0;
+            requests.retain(|(owner, _), entry| {
+                // Keep entries held by either a writer or a waiting retry.
+                let active = Arc::strong_count(entry) > 1
+                    || entry
+                        .try_lock()
+                        .is_ok_and(|cached| cached.as_ref().is_some_and(|(until, _)| *until > now));
+                if active && *owner == user_id {
+                    user_requests += 1;
                 }
+                active
+            });
+            if requests.len() >= WRITE_REQUEST_LIMIT {
+                tracing::warn!(limit = WRITE_REQUEST_LIMIT, "Quiz write request cache full");
+                return Err(STORAGE_FAILED);
+            }
+            if user_requests >= WRITE_REQUEST_USER_LIMIT {
+                return Err(STORAGE_FAILED);
             }
             let entry = Arc::new(Mutex::new(None));
             requests.insert(key, Arc::clone(&entry));

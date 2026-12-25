@@ -1,4 +1,4 @@
-use super::{register, WRITE_REQUESTS};
+use super::{register, write_once, WriteSuccess, STORAGE_FAILED, WRITE_REQUESTS};
 use crate::db::users;
 use crate::http::{solo::handle_get_quiz_solo, AppState};
 use crate::socket::HandlerCtx;
@@ -21,6 +21,33 @@ use uuid::Uuid;
 const POLLING: &str = "/socket.io/?EIO=4&transport=polling";
 const REQUEST_ID: &str = "save_123-xyz";
 const TIMEOUT: Duration = Duration::from_secs(15);
+
+#[tokio::test]
+async fn v13_write_capacity_is_isolated_per_person() {
+    let user_id = i64::MIN;
+    let success = || async {
+        Ok(WriteSuccess {
+            event: "quizz:saveSuccess",
+            response: json!({ "id": "quiz" }),
+        })
+    };
+    for index in 0..128 {
+        let request_id = format!("request_{index}");
+        let (_, replayed) = write_once(user_id, &request_id, success()).await.unwrap();
+        assert!(!replayed);
+    }
+
+    let extra = write_once(user_id, "request_extra", success()).await;
+    assert_eq!(extra.err(), Some(STORAGE_FAILED));
+    let (_, replayed) = write_once(user_id, "request_0", async { panic!("replayed write") })
+        .await
+        .unwrap();
+    assert!(replayed);
+    let (_, replayed) = write_once(user_id + 1, "request_extra", success())
+        .await
+        .unwrap();
+    assert!(!replayed);
+}
 
 fn quiz(subject: &str) -> Value {
     json!({
