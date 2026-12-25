@@ -23,6 +23,7 @@ import {
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
+import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { MANAGER_SKIP_BTN } from "@razzoozle/web/features/game/utils/constants"
 import {
   GameAudienceContext,
@@ -141,9 +142,29 @@ const GameWrapper = ({
     presenting && (manager === true || statusName !== STATUS.FINISHED)
   useWakeLock(keepScreenAwake)
 
+  const pendingDisplayMute = useRef<{ gameId: string; muted: boolean } | null>(null)
+  useEffect(() => {
+    if (!manager || !controls || pendingDisplayMute.current?.gameId !== gameId) {
+      pendingDisplayMute.current = null
+    }
+    if (!manager || !controls || !ready || !gameId || !socket.connected) return
+
+    // Only the server knows if a previous host has already set the volume.
+    socket.emit(EVENTS.DISPLAY.SET_MUTED, pendingDisplayMute.current ?? {
+      gameId,
+      muted: useSoundStore.getState().localMuted,
+      initialize: true,
+    })
+    pendingDisplayMute.current = null
+  }, [manager, controls, ready, gameId, socket])
+
   const changeDisplayMute = (muted: boolean) => {
-    if (ready && gameId) {
-      socket.emit(EVENTS.DISPLAY.SET_MUTED, { gameId, muted })
+    if (!gameId) return
+    const change = { gameId, muted }
+    if (ready && socket.connected) {
+      socket.emit(EVENTS.DISPLAY.SET_MUTED, change)
+    } else {
+      pendingDisplayMute.current = change
     }
   }
 

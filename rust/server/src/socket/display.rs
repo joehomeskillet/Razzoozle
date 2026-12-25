@@ -767,6 +767,11 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     warn!("display:setMuted denied: gameId={game_id} check=host_socket_or_proof");
                     return;
                 }
+                if game.display_muted.is_some()
+                    && payload.get("initialize").and_then(|v| v.as_bool()) == Some(true)
+                {
+                    return;
+                }
                 game.display_muted = Some(muted);
                 ctx.io
                     .to(format!("display:{game_id}"))
@@ -1229,6 +1234,39 @@ mod tests {
         assert_eq!(muted(&fixture.events_so_far(1).await), None);
         switch(true).await;
         assert_eq!(muted(&fixture.events_so_far(1).await), Some(true));
+    }
+
+    #[tokio::test]
+    async fn host_sound_initializer_only_sets_an_unset_value() {
+        let fixture = DisplayFixture::new(2, false).await;
+        fixture.join_by_pin(1).await;
+        let initialize = |muted| {
+            fixture.clients[0].emit(
+                constants::display::SET_MUTED,
+                json!({
+                    "gameId": fixture.game_id, "muted": muted, "hostToken": fixture.host_token,
+                    "initialize": true,
+                }),
+            )
+        };
+
+        initialize(true).await;
+        let events = fixture.events_so_far(1).await;
+        assert_eq!(
+            payload(&events, constants::display::MUTED).unwrap()["muted"],
+            true
+        );
+
+        initialize(false).await;
+        let events = fixture.events_so_far(1).await;
+        assert!(payload(&events, constants::display::MUTED).is_none());
+        let game = fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap();
+        assert_eq!(game.lock().unwrap().display_muted, Some(true));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

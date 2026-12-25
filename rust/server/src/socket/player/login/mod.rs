@@ -1,6 +1,7 @@
 use super::session::send_player_state;
 use super::HandlerCtx;
 use crate::socket::lifecycle::flower_battle_emit::migrate_socket_keyed_cache;
+use crate::socket::manager::balance_teams;
 use crate::socket::SocketOps;
 use crate::state::{socket_role, Game};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
@@ -475,6 +476,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                         ),
                                         game_already_started,
                                     ) {
+                                        let game = &mut *game;
                                         let counts: Vec<(bool, Option<&str>)> = game
                                             .players
                                             .iter()
@@ -482,9 +484,9 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                             .map(|p| (p.connected, p.team_id.as_deref()))
                                             .collect();
                                         if game_already_started {
-                                            crate::socket::manager::balance_teams::smallest_team_in_use(&counts, game.starting_teams)
+                                            balance_teams::assign_late_join_team(&counts, &mut game.starting_teams)
                                         } else {
-                                            Some(crate::socket::manager::balance_teams::smallest_team(&counts))
+                                            Some(balance_teams::smallest_team(&counts))
                                         }
                                     } else {
                                         None

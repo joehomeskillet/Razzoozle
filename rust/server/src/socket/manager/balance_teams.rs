@@ -56,16 +56,25 @@ pub(crate) fn smallest_team(players: &[(bool, Option<&str>)]) -> &'static str {
     TEAMS[smallest_of(&[0, 1, 2, 3], &team_counts(players))]
 }
 
-/// Pick the smallest team among the original teams, including now-empty teams.
-pub(crate) fn smallest_team_in_use(
+/// Open a team until there are two opponents, then keep those teams eligible
+/// even if they empty.
+pub(crate) fn assign_late_join_team(
     players: &[(bool, Option<&str>)],
-    starting_teams: [bool; TEAMS.len()],
+    starting_teams: &mut [bool; TEAMS.len()],
 ) -> Option<&'static str> {
     let counts = team_counts(players);
-    (0..TEAMS.len())
-        .filter(|&i| starting_teams[i])
-        .min_by_key(|&i| counts[i])
-        .map(|i| TEAMS[i])
+    let open_another_team = starting_teams.iter().filter(|&&used| used).count() < 2;
+    let team = (0..TEAMS.len())
+        .filter(|&i| {
+            if open_another_team {
+                !starting_teams[i]
+            } else {
+                starting_teams[i]
+            }
+        })
+        .min_by_key(|&i| counts[i])?;
+    starting_teams[team] = true;
+    Some(TEAMS[team])
 }
 
 /// Numeric-aware player-id order (numeric ids by value; else lexicographic).
