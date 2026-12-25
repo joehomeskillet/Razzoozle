@@ -162,3 +162,23 @@ it("renders the same rank and podium height for a four-way tie in a legacy share
     cleanup()
   }
 })
+
+it("renders the combined dated title without a separate uppercase eyebrow", async () => {
+  const result: SharedResult = {
+    id: "share-1",
+    subject: "Quiz",
+    date: "2026-12-25",
+    players: [{ username: "Ada", points: 100, rank: 1 }],
+  }
+  setupDom()
+  try {
+    await renderDom(<SharePage id={result.id} />)
+    await fire(EVENTS.RESULTS.SHARED_DATA, result)
+
+    expect(hasText("results:share.datedTitle")).toBe(true)
+    expect(hasText("results:share.title")).toBe(false)
+    expect(findAll((props) => typeof props.className === "string" && props.className.includes("uppercase"))).toHaveLength(0)
+  } finally {
+    cleanup()
+  }
+})

@@ -445,7 +445,7 @@ const ManagerGamePage = () => {
               restoreManagerFocus(exitOpenerRef.current)
               exitOpenerRef.current = null
             }}
-            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
+            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,37rem)] rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
           >
             <AlertDialog.Title className="text-xl font-bold">
               {t("manager:exit.title", {
@@ -458,7 +458,7 @@ const ManagerGamePage = () => {
                   "Alle Spieler werden benachrichtigt und das Spiel wird beendet.",
               })}
             </AlertDialog.Description>
-            <div className="mt-6 flex flex-wrap justify-end gap-3">
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-end">
               <Button
                 type="button"
                 variant="stage"

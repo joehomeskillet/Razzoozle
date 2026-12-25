@@ -38,8 +38,8 @@ vi.mock(
   }),
 )
 
-it("offers only the types with inputs", () => {
-  renderToStaticMarkup(<SubmitPage />)
+it("offers only the types with inputs and renders section labels without uppercase", () => {
+  const html = renderToStaticMarkup(<SubmitPage />)
 
   expect([...config.excludeTypes].sort()).toEqual([
     "drop-pin",
@@ -51,4 +51,7 @@ it("offers only the types with inputs", () => {
     "wortarten",
   ])
   expect(TYPE_META.length - config.excludeTypes.length).toBe(11)
+  expect(html).toContain("text-sm font-semibold text-field-ink")
+  expect(html).not.toContain("uppercase")
+  expect(html).not.toContain("tracking-wide")
 })

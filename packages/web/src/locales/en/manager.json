@@ -124,7 +124,7 @@
     "deleteConfirm": "Delete result for \"{{name}}\"? This cannot be undone.",
     "deleted": "Result deleted",
     "noAnswer": "No answer",
-    "none": "No results yet, finish a game to see reports here",
+    "none": "After your first game, you’ll find the leaderboard and all answers here.",
     "emptyHeadline": "No results yet",
     "open": "Open result for \"{{name}}\"",
     "paginationOf": " of ",
@@ -199,7 +199,7 @@
     "submissions": "Suggestions",
     "media": "Media",
     "gamemode": "Mode",
-    "achievements": "Achievements",
+    "achievements": "Trophies",
     "running": "Running Games",
     "dev": "Dev",
     "profile": "My Profile",
@@ -347,7 +347,7 @@
   "catalog": {
     "title": "Question catalog",
     "intro": "Collect reusable questions and insert them into any quiz.",
-    "empty": "No questions in the catalog yet.",
+    "empty": "Save good questions here and insert them into any quiz.",
     "emptyHeadline": "Catalog is empty",
     "addManual": "Create new question",
     "saveToCatalog": "Save to catalog",
@@ -485,7 +485,7 @@
   },
   "satellite": {
     "title": "Satellite Display",
-    "description": "Attach a Raspberry Pi or a beamer PC as a big screen. The satellite shows the host view (lobby, questions, results) on the big screen, while you drive the whole game from your phone. No laptop needed at the party.",
+    "description": "Attach a Raspberry Pi or a beamer PC as a big screen. The satellite shows the host view (waiting room, questions, results) on the big screen, while you drive the whole game from your phone. No laptop needed at the party.",
     "howto": "Open this address on the projector or scan the QR code. Enter the pairing code from the projector in the field below.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Pairing code",
@@ -507,7 +507,7 @@
     "button": "Bots (Sim)",
     "count": "Count",
     "add": "Add",
-    "windowHint": "Add bots in the lobby or between questions"
+    "windowHint": "Add bots in the waiting room or between questions"
   },
   "lowLatency": {
     "title": "Low Latency Health",
@@ -750,7 +750,7 @@
     "intro": "Pick a quiz and start a game.",
     "optionsTitle": "Game options",
     "applyOptions": "Apply options",
-    "optionsActivateHint": "The settings apply as soon as you open the lobby.",
+    "optionsActivateHint": "The settings apply as soon as you open the waiting room.",
     "discardChangesDialog": {
       "title": "Discard changes?",
       "description": "You changed options that have not been applied yet. Do you want to save them?",
@@ -798,23 +798,23 @@
     "teamModeEnabled": "Team mode enabled",
     "teamModeDisabled": "Team mode disabled",
     "lowLatency": "Low-latency mode",
-    "lowLatencyDescription": "Tunes timing for fast play: clock sync, answer acknowledgement and throttled leaderboard updates. Also shows the latency health panel for the host.",
+    "lowLatencyDescription": "Keeps the countdown in sync on slow Wi-Fi. You also see how fast the connection is.",
     "lowLatencyEnabled": "Low-latency mode enabled",
     "lowLatencyDisabled": "Low-latency mode disabled",
     "klassenTitle": "Class Mode",
-    "klassenDescription": "Enables class mode, where students join from a teacher-managed student directory.",
+    "klassenDescription": "Children join with their name from your class list.",
     "klassenMode": "Class mode available",
     "klassenEnabled": "Class mode enabled",
     "klassenDisabled": "Class mode disabled",
     "endScreenTitle": "End Screen Options",
     "endScreenDescription": "Select which end screen display options should be available to the teacher.",
     "endScreenModesUpdated": "End screen options updated",
-    "lobbyTitle": "Lobby Lock",
-    "lobbyDescription": "When enabled, new players can no longer join the lobby. Existing players and their reconnections are unaffected.",
-    "lobbyLocked": "Lock lobby",
-    "lobbyUnlocked": "Lobby unlocked",
-    "randomizeAnswersTitle": "Answer Order",
-    "randomizeAnswersDescription": "Randomly shuffles the order of answer options per question while keeping canonical indices for scoring.",
+    "lobbyTitle": "Lock waiting room",
+    "lobbyDescription": "New children can no longer join. Anyone already in stays in.",
+    "lobbyLocked": "Waiting room locked",
+    "lobbyUnlocked": "Waiting room open",
+    "randomizeAnswersTitle": "Shuffle answers",
+    "randomizeAnswersDescription": "Answers appear in random order. Scoring stays the same.",
     "randomizeAnswersEnabled": "Answers will be shuffled",
     "randomizeAnswersDisabled": "Answer order fixed",
     "scoringTitle": "Scoring",
@@ -832,8 +832,7 @@
       "scoring": "Scoring",
       "school": "School",
       "endScreen": "End screen",
-      "experience": "Experience modes",
-      "flowerBattle": "Flower Battle"
+      "experience": "Experience modes"
     },
     "endScreenModeDescription": {
       "full": "Shows the full leaderboard at the end of the game.",
@@ -842,14 +841,13 @@
     },
     "endScreenMinOneActive": "At least one end screen option must remain active.",
     "experienceModesTitle": "Experience modes",
-    "experienceModesDescription": "Unlocks alternative presentation modes selectable in the Game mode tab. Questions appear on player devices only.",
+    "experienceModesDescription": "Unlocks extra game worlds. Questions then appear only on the children’s devices.",
     "experienceModesEnabled": "Experience modes enabled",
     "experienceModesDisabled": "Experience modes disabled",
     "flowerBattle": {
       "name": "Flower Battle",
       "description": "Teams grow their plants by answering correctly — first team to reach the target level wins the round.",
       "recommendedParticipants": "Recommended: at least two teams (same as Pyramid Climb).",
-      "backgroundHint": "The garden background is generated automatically and deterministically per game — no manual selection needed.",
       "targetLevel": {
         "label": "Target level",
         "description": "Growth level a team must reach to win."
@@ -876,8 +874,8 @@
     "intro": "Set how games run and how they are scored."
   },
   "achievementsConfig": {
-    "title": "Configure Achievements",
-    "hint": "Enable or disable badges, customize their names and descriptions, and adjust numeric thresholds.",
+    "title": "Trophies",
+    "hint": "Turn trophies on or off and edit names, descriptions and points.",
     "enabled": "Enabled",
     "name": "Name",
     "description": "Description",
@@ -888,8 +886,8 @@
     "saved": "Saved",
     "reset": "Reset to defaults",
     "resetDone": "Reset to defaults",
-    "resetTitle": "Reset achievements?",
-    "resetDescription": "Thresholds return to their defaults and disabled achievements are re-enabled. Saved custom names, descriptions and bonus points are preserved. Unsaved edits will be discarded. The change is saved.",
+    "resetTitle": "Reset trophies?",
+    "resetDescription": "Thresholds return to their defaults and disabled trophies are turned back on. Saved custom names, descriptions and bonus points are preserved. Unsaved edits will be discarded. The change is saved.",
     "thresholdHint": {
       "lastPercent": "Last % of the time window",
       "maxMs": "Max answer time (ms)",
@@ -919,7 +917,7 @@
     "pin": "PIN {{pin}}",
     "playerCount": "{{count}} players",
     "phase": {
-      "lobby": "Lobby",
+      "lobby": "Waiting room",
       "running": "Running"
     },
     "hostOffline": "Host offline",

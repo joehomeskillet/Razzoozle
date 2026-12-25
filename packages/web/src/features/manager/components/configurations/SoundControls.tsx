@@ -147,8 +147,9 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
                 </Button>
 
                 <Button
-                  variant="primary"
-                  size="md"
+                  variant="secondary"
+                  size="sm"
+                  className="min-h-11 sm:min-h-0"
                   type="button"
                   onClick={() => fileInputRefs.current[slot]?.click()}
                   disabled={uploading}

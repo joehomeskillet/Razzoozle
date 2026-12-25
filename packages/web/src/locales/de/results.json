@@ -1,6 +1,7 @@
 {
   "share": {
     "title": "Endstand",
+    "datedTitle": "Endstand vom {{date}}",
     "subtitle": "So ist das Quiz ausgegangen",
     "copyLink": "Link kopieren",
     "copied": "Link kopiert",

@@ -90,7 +90,7 @@ export const CatalogQuestionForm = ({
               <label
                 id="catalog-tags-label"
                 htmlFor="catalog-tags"
-                className="w-fit text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase"
+                className="w-fit text-sm font-semibold text-[var(--ink)]"
               >
                 {t("manager:catalog.tags")}
               </label>
@@ -132,7 +132,7 @@ export const CatalogQuestionForm = ({
 
             {klassenEnabled && labels.length > 0 && (
               <section className="flex flex-col gap-2">
-                <label className="w-fit text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase">
+                <label className="w-fit text-sm font-semibold text-[var(--ink)]">
                   {t("manager:labels.assignLabel")}
                 </label>
                 <div className="rounded-[var(--radius-theme)] bg-[var(--surface)] p-4 shadow-sm">

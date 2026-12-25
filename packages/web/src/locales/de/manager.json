@@ -124,7 +124,7 @@
     "deleteConfirm": "Ergebnis für «{{name}}» löschen? Dies kann nicht rückgängig gemacht werden.",
     "deleted": "Ergebnis gelöscht",
     "noAnswer": "Keine Antwort",
-    "none": "Noch keine Ergebnisse, beende ein Spiel, um Berichte hier zu sehen",
+    "none": "Nach deinem ersten Spiel findest du hier die Rangliste und alle Antworten.",
     "emptyHeadline": "Noch keine Ergebnisse",
     "open": "Ergebnis für «{{name}}» öffnen",
     "paginationOf": " von ",
@@ -199,7 +199,7 @@
     "submissions": "Vorschläge",
     "media": "Medien",
     "gamemode": "Modus",
-    "achievements": "Erfolge",
+    "achievements": "Trophäen",
     "running": "Laufende Spiele",
     "dev": "Dev",
     "klassen": "Klassen",
@@ -347,7 +347,7 @@
   "catalog": {
     "title": "Fragenkatalog",
     "intro": "Wiederverwendbare Fragen sammeln und in jedes Quiz einfügen.",
-    "empty": "Noch keine Fragen im Katalog.",
+    "empty": "Speichere gute Fragen hier und füge sie in jedes Quiz ein.",
     "emptyHeadline": "Katalog ist leer",
     "addManual": "Neue Frage anlegen",
     "saveToCatalog": "In Katalog speichern",
@@ -485,7 +485,7 @@
   },
   "satellite": {
     "title": "Anzeige",
-    "description": "Schliess einen Raspberry Pi oder einen Beamer-PC als grosse Anzeige an. Die Anzeige zeigt die Host-Ansicht (Lobby, Fragen, Resultate) auf dem grossen Bildschirm – gesteuert wird das Spiel komplett von deinem Handy. Du brauchst keinen Laptop am Fest.",
+    "description": "Schliess einen Raspberry Pi oder einen Beamer-PC als grosse Anzeige an. Die Anzeige zeigt die Host-Ansicht (Warteraum, Fragen, Resultate) auf dem grossen Bildschirm – gesteuert wird das Spiel komplett von deinem Handy. Du brauchst keinen Laptop am Fest.",
     "howto": "Öffne diese Adresse auf dem Beamer oder scanne den QR-Code. Gib den angezeigten Kopplungscode unten ein.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Kopplungscode",
@@ -507,7 +507,7 @@
     "button": "Bots (Sim)",
     "count": "Anzahl",
     "add": "Hinzufügen",
-    "windowHint": "Bots in der Lobby oder zwischen Fragen hinzufügen"
+    "windowHint": "Bots im Warteraum oder zwischen Fragen hinzufügen"
   },
   "lowLatency": {
     "title": "Schnellmodus-Status",
@@ -792,8 +792,8 @@
     }
   },
   "achievementsConfig": {
-    "title": "Achievements konfigurieren",
-    "hint": "Hier kannst du Trophäen aktivieren oder deaktivieren, ihre Namen und Beschreibungen anpassen und die Schwellenwerte für numerische Bedingungen festlegen.",
+    "title": "Trophäen",
+    "hint": "Schalte Trophäen ein oder aus und passe Namen, Texte und Punkte an.",
     "enabled": "Aktiviert",
     "name": "Name",
     "description": "Beschreibung",
@@ -804,8 +804,8 @@
     "saved": "Gespeichert",
     "reset": "Auf Standard zurücksetzen",
     "resetDone": "Auf Standard zurückgesetzt",
-    "resetTitle": "Achievements zurücksetzen?",
-    "resetDescription": "Die Schwellenwerte werden auf die Standardwerte gesetzt und deaktivierte Achievements wieder aktiviert. Gespeicherte eigene Namen, Beschreibungen und Bonuspunkte bleiben erhalten. Ungespeicherte Änderungen werden verworfen. Die Änderung wird gespeichert.",
+    "resetTitle": "Trophäen zurücksetzen?",
+    "resetDescription": "Die Schwellenwerte werden auf die Standardwerte gesetzt und ausgeschaltete Trophäen wieder aktiviert. Gespeicherte eigene Namen, Beschreibungen und Bonuspunkte bleiben erhalten. Ungespeicherte Änderungen werden verworfen. Die Änderung wird gespeichert.",
     "thresholdHint": {
       "lastPercent": "Letzte % des Zeitfensters",
       "maxMs": "Maximale Antwortzeit (ms)",
@@ -824,23 +824,23 @@
     "teamModeEnabled": "Team-Modus aktiviert",
     "teamModeDisabled": "Team-Modus deaktiviert",
     "lowLatency": "Schnellmodus",
-    "lowLatencyDescription": "Optimiert das Timing fürs schnelle Spielen: Uhr-Synchronisierung, Antwort-Bestätigung und gedrosselte Ranglisten-Updates. Blendet zudem die Latenz-Anzeige für den Host ein.",
+    "lowLatencyDescription": "Hält den Countdown bei langsamem WLAN im Takt. Du siehst zusätzlich, wie schnell die Verbindung ist.",
     "lowLatencyEnabled": "Schnellmodus aktiviert",
     "lowLatencyDisabled": "Schnellmodus deaktiviert",
     "klassenTitle": "Klassen-Modus",
-    "klassenDescription": "Aktiviert den Klassen-Modus, in dem Spieler aus einem von der Lehrperson verwalteten Schülerverzeichnis beitreten können.",
+    "klassenDescription": "Kinder treten mit ihrem Namen aus deiner Klassenliste bei.",
     "klassenMode": "Klassen-Modus verfügbar",
     "klassenEnabled": "Klassen-Modus verfügbar",
     "klassenDisabled": "Klassen-Modus deaktiviert",
     "endScreenTitle": "Endbildschirm-Optionen",
     "endScreenDescription": "Wähle aus, welche Endbildschirm-Optionen für die Lehrperson verfügbar sein sollen.",
     "endScreenModesUpdated": "Endbildschirm-Optionen aktualisiert",
-    "lobbyTitle": "Lobby-Sperre",
-    "lobbyDescription": "Wenn aktiviert, können neue Spieler nicht mehr der Lobby beitreten. Bestehende Spieler und deren Wiederverbindungen sind nicht betroffen.",
-    "lobbyLocked": "Lobby sperren",
-    "lobbyUnlocked": "Lobby entsperrt",
-    "randomizeAnswersTitle": "Antwortreihenfolge",
-    "randomizeAnswersDescription": "Mischt die Reihenfolge der Antwortoptionen pro Frage zufällig, während die kanonischen Indizes für die Bewertung erhalten bleiben.",
+    "lobbyTitle": "Warteraum sperren",
+    "lobbyDescription": "Neue Kinder können nicht mehr beitreten. Wer schon dabei ist, bleibt dabei.",
+    "lobbyLocked": "Warteraum gesperrt",
+    "lobbyUnlocked": "Warteraum offen",
+    "randomizeAnswersTitle": "Antworten mischen",
+    "randomizeAnswersDescription": "Die Antworten erscheinen in zufälliger Reihenfolge. Die Wertung bleibt gleich.",
     "randomizeAnswersEnabled": "Antworten werden gemischt",
     "randomizeAnswersDisabled": "Antwortreihenfolge fest",
     "scoringTitle": "Wertung",
@@ -858,8 +858,7 @@
       "scoring": "Wertung",
       "school": "Schule",
       "endScreen": "Endbildschirm",
-      "experience": "Spielwelten",
-      "flowerBattle": "Blüten-Battle"
+      "experience": "Spielwelten"
     },
     "endScreenModeDescription": {
       "full": "Zeigt am Spielende die komplette Rangliste.",
@@ -868,14 +867,13 @@
     },
     "endScreenMinOneActive": "Mindestens eine Endbildschirm-Option muss aktiv bleiben.",
     "experienceModesTitle": "Spielwelten",
-    "experienceModesDescription": "Schaltet alternative Spielwelten frei, die im Spielmodus-Tab ausgewählt werden können. Fragen erscheinen dabei nur auf den Spieler-Geräten.",
+    "experienceModesDescription": "Schaltet weitere Spielwelten frei. Die Fragen erscheinen dann nur auf den Geräten der Kinder.",
     "experienceModesEnabled": "Spielwelten aktiviert",
     "experienceModesDisabled": "Spielwelten deaktiviert",
     "flowerBattle": {
       "name": "Blüten-Battle",
       "description": "Teams lassen ihre Pflanzen wachsen, indem sie Fragen richtig beantworten — wer zuerst die Zielstufe erreicht, gewinnt die Runde.",
       "recommendedParticipants": "Empfohlen: mindestens zwei Teams (wie bei Pyramiden-Aufstieg).",
-      "backgroundHint": "Der Gartenhintergrund wird pro Spiel automatisch und deterministisch erzeugt — keine manuelle Auswahl nötig.",
       "targetLevel": {
         "label": "Zielstufe",
         "description": "Wachstumsstufe, die ein Team zum Sieg erreichen muss."
@@ -919,7 +917,7 @@
     "pin": "PIN {{pin}}",
     "playerCount": "{{count}} Spieler",
     "phase": {
-      "lobby": "Lobby",
+      "lobby": "Warteraum",
       "running": "Läuft"
     },
     "hostOffline": "Host offline",

@@ -73,23 +73,21 @@ const TextProviderSection = ({
         </Badge>
       }
     >
-      {/* Group: Provider-Auswahl */}
-      <FormSection title={t("manager:ai.provider")}>
-        <LabelRow label={t("manager:ai.provider")} htmlFor="ai-text-provider">
-          <Select
-            id="ai-text-provider"
-            value={settings.text.activeProvider}
-            onChange={(event) => setActiveProvider(event.target.value)}
-          >
-            <option value={AI_PROVIDER_OFF}>{t("manager:ai.off")}</option>
-            {settings.text.providers.map((provider) => (
-              <option key={provider.id} value={provider.id}>
-                {provider.label}
-              </option>
-            ))}
-          </Select>
-        </LabelRow>
-      </FormSection>
+      {/* Provider-Auswahl */}
+      <LabelRow label={t("manager:ai.provider")} htmlFor="ai-text-provider">
+        <Select
+          id="ai-text-provider"
+          value={settings.text.activeProvider}
+          onChange={(event) => setActiveProvider(event.target.value)}
+        >
+          <option value={AI_PROVIDER_OFF}>{t("manager:ai.off")}</option>
+          {settings.text.providers.map((provider) => (
+            <option key={provider.id} value={provider.id}>
+              {provider.label}
+            </option>
+          ))}
+        </Select>
+      </LabelRow>
 
       {selectedProvider &&
         (() => {

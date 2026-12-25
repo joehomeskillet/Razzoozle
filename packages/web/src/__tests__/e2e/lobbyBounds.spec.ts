@@ -758,6 +758,23 @@ for (const viewport of [PHONE, LAPTOP]) {
           await surface(dialog.getByRole("heading")),
         ])
       }
+      if (name === "beenden") {
+        const boxes = await dialog.getByRole("button").evaluateAll((els) =>
+          els.map((el) => el.getBoundingClientRect()),
+        )
+        expect(boxes).toHaveLength(3)
+        if (viewport === PHONE) {
+          expect(boxes[0]!.width).toBeCloseTo(boxes[1]!.width, 1)
+          expect(boxes[1]!.width).toBeCloseTo(boxes[2]!.width, 1)
+          expect(boxes[1]!.top).toBeGreaterThanOrEqual(boxes[0]!.bottom)
+          expect(boxes[2]!.top).toBeGreaterThanOrEqual(boxes[1]!.bottom)
+        } else {
+          expect(boxes[1]!.top).toBeCloseTo(boxes[0]!.top, 1)
+          expect(boxes[2]!.top).toBeCloseTo(boxes[0]!.top, 1)
+          expect(boxes[0]!.right).toBeLessThanOrEqual(boxes[1]!.left)
+          expect(boxes[1]!.right).toBeLessThanOrEqual(boxes[2]!.left)
+        }
+      }
       await page.keyboard.press("Escape")
       await expect(dialog).toBeHidden()
     }

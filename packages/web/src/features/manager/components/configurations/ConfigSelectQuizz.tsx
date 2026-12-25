@@ -913,7 +913,6 @@ const ConfigSelectQuizz = () => {
             label={t("manager:quizz.search")}
             className="relative w-full"
           />
-          <p className="text-sm text-ink-medium">{t("manager:selectQuizz.studyLinkHint")}</p>
         </div>
 
         {filteredList.length === 0 ? (
@@ -926,7 +925,7 @@ const ConfigSelectQuizz = () => {
           <div
             role="radiogroup"
             aria-label={t("manager:quizz.startGame")}
-            className="min-h-0 flex-1 space-y-3 p-0.5"
+            className="min-h-0 flex-1 space-y-3 -mx-0.5 p-0.5"
             ref={listMotion("play", filteredList.length)}
           >
             {filteredList.map((quizz) => (

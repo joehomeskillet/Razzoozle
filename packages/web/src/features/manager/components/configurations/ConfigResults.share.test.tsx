@@ -579,6 +579,9 @@ vi.mock("@razzoozle/web/features/manager/components/ResultModal", () => ({
     <div data-testid="result-modal">{result.id}</div>
   ),
 }))
+vi.mock("@razzoozle/web/features/manager/contexts/select-console-tab", () => ({
+  useSelectConsoleTab: () => vi.fn(),
+}))
 vi.mock("@razzoozle/web/features/manager/components/console", async () => {
   const actual = await vi.importActual<
     typeof import("@razzoozle/web/features/manager/components/console")

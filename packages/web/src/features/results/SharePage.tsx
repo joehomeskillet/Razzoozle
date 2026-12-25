@@ -300,19 +300,18 @@ const SharePage = ({ id }: Props) => {
 
         <div
           className={clsx(
-            "z-10 flex min-h-0 w-full max-w-3xl flex-1 flex-col items-center overflow-y-auto px-4 pt-6 pb-4 transition-opacity *:shrink-0",
+            "z-10 flex min-h-0 w-full max-w-3xl flex-1 flex-col items-center overflow-y-auto px-4 pt-6 pb-4 transition-opacity *:shrink-0 lg:pt-0",
             { "invisible opacity-0": hasRecap && !recapDone },
           )}
         >
-          <header className="mb-8 w-full text-center">
-            <p className="text-xs font-semibold tracking-wide uppercase text-[color:var(--color-field-ink)]/70">
-              {t("results:share.title")}
-            </p>
-            <h2 className="mt-1 max-w-full text-3xl font-extrabold tracking-tight wrap-anywhere hyphens-auto md:text-4xl lg:text-5xl">
+          <header className="mb-8 w-full text-center lg:mb-4">
+            <h2 className="max-w-full text-3xl font-extrabold tracking-tight wrap-anywhere hyphens-auto md:text-4xl">
               {result.subject}
             </h2>
             <p className="mt-2 text-sm text-[color:var(--color-field-ink)]/80">
-              {formattedDate}
+              {formattedDate
+                ? t("results:share.datedTitle", { date: formattedDate })
+                : t("results:share.title")}
             </p>
           </header>
 

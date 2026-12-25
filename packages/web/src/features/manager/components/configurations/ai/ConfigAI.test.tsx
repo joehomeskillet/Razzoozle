@@ -178,4 +178,14 @@ describe("ConfigAI — Save button in action footer", () => {
     // Verify Save button comes after the action-footer-compact wrapper
     expect(saveIdx).toBeGreaterThan(footerCompactIdx)
   })
+
+  it("avoids duplicate provider headings and duplicate quiz count numbers", () => {
+    const html = renderAI()
+    expect(html).not.toContain(">manager:ai.provider</h3>")
+    expect(html).toContain(">manager:ai.provider</label>")
+    const countSliderAt = html.indexOf('id="ai-quiz-count"')
+    expect(countSliderAt).toBeGreaterThan(-1)
+    const afterSlider = html.slice(countSliderAt, countSliderAt + 400)
+    expect(afterSlider).not.toMatch(/<span[^>]*>\s*5\s*<\/span>/)
+  })
 })

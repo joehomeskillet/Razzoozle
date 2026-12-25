@@ -1,6 +1,7 @@
 {
   "share": {
     "title": "最终排名",
+    "datedTitle": "{{date}} 最终排名",
     "subtitle": "看看这场测验的结果",
     "copyLink": "复制链接",
     "copied": "链接已复制",

@@ -129,7 +129,7 @@
     "deleteConfirm": "Supprimer le résultat \"{{name}}\" ? Cette action est irréversible.",
     "deleted": "Résultat supprimé",
     "noAnswer": "Sans réponse",
-    "none": "Aucun résultat pour l’instant, termine une partie pour voir les rapports",
+    "none": "Après ta première partie, tu trouveras ici le classement et toutes les réponses.",
     "emptyHeadline": "Aucun résultat pour l'instant",
     "open": "Ouvrir le résultat de \"{{name}}\"",
     "paginationOf": " sur ",
@@ -199,7 +199,7 @@
     "ki": "IA",
     "media": "Médias",
     "gamemode": "Mode",
-    "achievements": "Succès",
+    "achievements": "Trophées",
     "running": "Parties en cours",
     "dev": "Dev",
     "klassen": "Classes",
@@ -285,7 +285,7 @@
   "satellite": {
     "title": "Écran satellite",
     "codeLabel": "Code d'association",
-    "description": "Branche un Raspberry Pi ou un PC-vidéoprojecteur comme grand écran. Le satellite affiche la vue hôte (salon, questions, résultats) sur le grand écran, pendant que tu pilotes toute la partie depuis ton téléphone. Pas besoin d'ordinateur portable.",
+    "description": "Branche un Raspberry Pi ou un PC-vidéoprojecteur comme grand écran. Le satellite affiche la vue hôte (salle d’attente, questions, résultats) sur le grand écran, pendant que tu pilotes toute la partie depuis ton téléphone. Pas besoin d'ordinateur portable.",
     "howto": "Ouvre cette adresse sur le vidéoprojecteur ou scanne le code QR. Saisis ci-dessous le code de jumelage affiché à l’écran.",
     "codePlaceholder": "ABC123",
     "pair": "Associer",
@@ -306,7 +306,7 @@
     "button": "Bots (Sim)",
     "count": "Nombre",
     "add": "Ajouter",
-    "windowHint": "Ajoute des bots dans le salon ou entre les questions"
+    "windowHint": "Ajoute des bots dans la salle d’attente ou entre les questions"
   },
   "lowLatency": {
     "title": "État faible latence",
@@ -592,7 +592,7 @@
   "catalog": {
     "title": "Catalogue de questions",
     "intro": "Rassemble des questions réutilisables et insère-les dans n'importe quel quizz.",
-    "empty": "Aucune question dans le catalogue pour l'instant.",
+    "empty": "Enregistre ici tes meilleures questions et ajoute-les à n’importe quel quiz.",
     "emptyHeadline": "Le catalogue est vide",
     "addManual": "Créer une question",
     "saveToCatalog": "Enregistrer dans le catalogue",
@@ -750,7 +750,7 @@
     "intro": "Choisis un quiz et lance une partie.",
     "optionsTitle": "Options du jeu",
     "applyOptions": "Appliquer les options",
-    "optionsActivateHint": "Les réglages s’appliquent dès que tu ouvres le salon.",
+    "optionsActivateHint": "Les réglages s’appliquent dès que tu ouvres la salle d’attente.",
     "discardChangesDialog": {
       "title": "Ignorer les modifications ?",
       "description": "Tu as modifié des options qui n'ont pas encore été appliquées. Veux-tu les enregistrer ?",
@@ -798,23 +798,23 @@
     "teamModeEnabled": "Mode équipe activé",
     "teamModeDisabled": "Mode équipe désactivé",
     "lowLatency": "Mode faible latence",
-    "lowLatencyDescription": "Optimise la synchronisation pour un jeu rapide : synchronisation de l'horloge, accusé de réception des réponses et mises à jour limitées du classement. Affiche aussi le panneau de latence pour l'hôte.",
+    "lowLatencyDescription": "Garde le compte à rebours synchronisé quand le Wi-Fi est lent. Tu vois aussi la vitesse de la connexion.",
     "lowLatencyEnabled": "Mode faible latence activé",
     "lowLatencyDisabled": "Mode faible latence désactivé",
     "klassenTitle": "Mode Classe",
-    "klassenDescription": "Active le mode classe, où les élèves se joignent à partir d'un annuaire d'élèves géré par l'enseignant.",
+    "klassenDescription": "Les enfants rejoignent la partie avec leur nom de ta liste de classe.",
     "klassenMode": "Mode classe disponible",
     "klassenEnabled": "Mode classe activé",
     "klassenDisabled": "Mode classe désactivé",
     "endScreenTitle": "Options d'Écran Final",
     "endScreenDescription": "Sélectionne les options d'écran final disponibles pour l'enseignant.",
     "endScreenModesUpdated": "Options d'écran final mises à jour",
-    "lobbyTitle": "Verrouillage du Vestibule",
-    "lobbyDescription": "Lorsque cette option est activée, les nouveaux joueurs ne peuvent plus rejoindre le vestibule. Les joueurs existants et leurs reconnexions ne sont pas affectés.",
-    "lobbyLocked": "Verrouiller le vestibule",
-    "lobbyUnlocked": "Vestibule déverrouillé",
-    "randomizeAnswersTitle": "Ordre des Réponses",
-    "randomizeAnswersDescription": "Mélange aléatoirement l'ordre des options de réponse par question tout en conservant les indices canoniques pour la notation.",
+    "lobbyTitle": "Verrouiller la salle d’attente",
+    "lobbyDescription": "De nouveaux enfants ne peuvent plus rejoindre. Ceux qui y sont déjà restent.",
+    "lobbyLocked": "Salle d’attente verrouillée",
+    "lobbyUnlocked": "Salle d’attente ouverte",
+    "randomizeAnswersTitle": "Mélanger les réponses",
+    "randomizeAnswersDescription": "Les réponses s’affichent dans un ordre aléatoire. Le score reste le même.",
     "randomizeAnswersEnabled": "Les réponses seront mélangées",
     "randomizeAnswersDisabled": "Ordre des réponses fixe",
     "scoringTitle": "Notation",
@@ -832,8 +832,7 @@
       "scoring": "Notation",
       "school": "École",
       "endScreen": "Écran de fin",
-      "experience": "Modes d'expérience",
-      "flowerBattle": "Bataille de Fleurs"
+      "experience": "Modes d'expérience"
     },
     "endScreenModeDescription": {
       "full": "Affiche le classement complet à la fin du jeu.",
@@ -842,14 +841,13 @@
     },
     "endScreenMinOneActive": "Au moins une option d'écran de fin doit rester active.",
     "experienceModesTitle": "Modes d'expérience",
-    "experienceModesDescription": "Débloque des modes de présentation alternatifs sélectionnables dans l'onglet Mode de jeu. Les questions n'apparaissent que sur les appareils des joueurs.",
+    "experienceModesDescription": "Débloque d’autres modes de jeu. Les questions n’apparaissent alors que sur les appareils des enfants.",
     "experienceModesEnabled": "Modes d'expérience activés",
     "experienceModesDisabled": "Modes d'expérience désactivés",
     "flowerBattle": {
       "name": "Bataille de Fleurs",
       "description": "Les équipes font pousser leurs plantes en répondant correctement — la première équipe à atteindre le niveau cible remporte la manche.",
       "recommendedParticipants": "Recommandé : au moins deux équipes (comme pour Ascension de la pyramide).",
-      "backgroundHint": "L'arrière-plan du jardin est généré automatiquement et de façon déterministe à chaque partie — aucune sélection manuelle nécessaire.",
       "targetLevel": {
         "label": "Niveau cible",
         "description": "Niveau de croissance qu'une équipe doit atteindre pour gagner."
@@ -876,8 +874,8 @@
     "intro": "Définis comment les parties se déroulent et comment elles sont notées."
   },
   "achievementsConfig": {
-    "title": "Configurer les succès",
-    "hint": "Active ou désactive les badges, personnalise leurs noms et descriptions, et ajuste les seuils numériques.",
+    "title": "Trophées",
+    "hint": "Active ou désactive les trophées et ajuste noms, textes et points.",
     "enabled": "Activé",
     "name": "Nom",
     "description": "Description",
@@ -888,8 +886,8 @@
     "saved": "Enregistré",
     "reset": "Réinitialiser les valeurs par défaut",
     "resetDone": "Valeurs par défaut restaurées",
-    "resetTitle": "Réinitialiser les succès ?",
-    "resetDescription": "Les seuils reviennent à leurs valeurs par défaut et les succès désactivés sont réactivés. Les noms, les descriptions et les points bonus personnalisés déjà enregistrés sont conservés. Les modifications non enregistrées sont perdues. La modification est enregistrée.",
+    "resetTitle": "Réinitialiser les trophées ?",
+    "resetDescription": "Les seuils reviennent à leurs valeurs par défaut et les trophées désactivés sont réactivés. Les noms, les descriptions et les points bonus personnalisés déjà enregistrés sont conservés. Les modifications non enregistrées sont perdues. La modification est enregistrée.",
     "thresholdHint": {
       "lastPercent": "Derniers % du temps",
       "maxMs": "Temps de réponse max (ms)",
@@ -919,7 +917,7 @@
     "pin": "PIN {{pin}}",
     "playerCount": "{{count}} joueurs",
     "phase": {
-      "lobby": "Salon",
+      "lobby": "Salle d’attente",
       "running": "En cours"
     },
     "hostOffline": "Hôte hors ligne",

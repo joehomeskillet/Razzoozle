@@ -423,6 +423,13 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         await open(page, path)
         await checkTitle(page)
         if (path === "/podium") await expect(page.getByText("Lena", { exact: true }).locator("..")).toHaveCSS("opacity", "1")
+        if (path === "/r/shared" && width === 1366) {
+          for (const score of ["900", "800", "700"]) {
+            const field = page.getByText(score, { exact: true })
+            await expect(field).toBeInViewport({ ratio: 1 })
+            await checkVisible(field)
+          }
+        }
         if (path.endsWith("/solo")) await checkMargins(page.locator("h1").locator(".."))
         if (path === "/finished") {
           const actions = page.getByTestId("solo-finished-restart").locator("..").locator("button, a")
