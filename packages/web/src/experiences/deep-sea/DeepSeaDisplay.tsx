@@ -350,14 +350,16 @@ export function DeepSeaDisplay({
           new event logic. The Hud retains the optional prop for future use;
           DeepSeaDisplay simply does not exercise it today. See dsbug-2 (b2e923c1b)
           for precedent. */}
-      <DeepSeaPresenterHud
-        players={players}
-        phaseIndicator={phaseIndicator}
-        countdown={countdown}
-        answerCounter={answerCounter}
-        hideRankPills={true}
-        variant="overlay"
-      />
+      <div data-testid="deep-sea-display-hud" className="pointer-events-none absolute inset-0 z-20">
+        <DeepSeaPresenterHud
+          players={players}
+          phaseIndicator={phaseIndicator}
+          countdown={countdown}
+          answerCounter={answerCounter}
+          hideRankPills={true}
+          variant="overlay"
+        />
+      </div>
     </div>
   )
 }
