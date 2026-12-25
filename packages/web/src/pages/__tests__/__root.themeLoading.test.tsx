@@ -12,11 +12,12 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 let pathname = "/"
+const outlet = vi.fn(() => null)
 let pushTheme: (theme: Theme) => void = () => {}
 
 vi.mock("@tanstack/react-router", () => ({
   createRootRoute: (opts: unknown) => opts,
-  Outlet: () => null,
+  Outlet: outlet,
   useRouterState: () => pathname,
 }))
 
@@ -53,6 +54,7 @@ describe("backdrop while the theme loads", () => {
   }
 
   beforeEach(() => {
+    outlet.mockClear()
     useThemeStore.setState(useThemeStore.getInitialState(), true)
     const doc = createDomDocument()
     vi.stubGlobal("document", Object.assign(doc, {
@@ -131,25 +133,40 @@ describe("backdrop while the theme loads", () => {
     expect(backdrop()).toBe(true)
   })
 
-  it.each([
-    ["none", undefined, DEFAULT_THEME.appTitle],
-    ["one", "Vom Socket", "Vom Socket"],
-  ])("after a timeout with %s pushed over the socket, the right theme stays", async (_label, pushed, expected) => {
-    await open("/party/game-a")
+  it.each(["/manager/config/design", "/manager/config/dev"])("waits for the saved theme before mounting %s", async (path) => {
     vi.useFakeTimers()
-    // The request started on mount; mount again so its timer is a fake one.
-    act(() => root.unmount())
-    useThemeStore.setState(useThemeStore.getInitialState(), true)
-    root = createRoot(container as unknown as HTMLElement)
+    pathname = path
     await act(async () => root.render(<App />))
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(outlet).not.toHaveBeenCalled()
 
-    if (pushed) act(() => pushTheme({ ...DEFAULT_THEME, appTitle: pushed }))
+    vi.useRealTimers()
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(4000)
+      answer({ ok: true, json: async () => ({ appTitle: "Schule" }) })
+      await vi.waitFor(() => expect(useThemeStore.getState().loaded).toBe(true))
     })
+    expect(outlet).toHaveBeenCalled()
+    expect(useThemeStore.getState().theme.appTitle).toBe("Schule")
+  })
 
-    expect(useThemeStore.getState().theme.appTitle).toBe(expected)
-    expect(useThemeStore.getState().loaded).toBe(true)
+  it.each([false, true])("releases just the backdrop at 4s and respects a newer socket theme (pushed: %s)", async (pushed) => {
+    vi.useFakeTimers()
+    pathname = "/party/game-a"
+    await act(async () => root.render(<App />))
+    expect(outlet).toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(3999) })
+    expect(backdrop()).toBe(false)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
     expect(backdrop()).toBe(true)
+    expect(useThemeStore.getState().loaded).toBe(false)
+
+    if (pushed) act(() => pushTheme({ ...DEFAULT_THEME, appTitle: "Vom Socket" }))
+    vi.useRealTimers()
+    await act(async () => {
+      answer({ ok: true, json: async () => ({ appTitle: "Schule" }) })
+      await vi.dynamicImportSettled()
+    })
+    expect(useThemeStore.getState().theme.appTitle).toBe(pushed ? "Vom Socket" : "Schule")
+    expect(document.title).toBe(pushed ? "Vom Socket" : "Schule")
   })
 })

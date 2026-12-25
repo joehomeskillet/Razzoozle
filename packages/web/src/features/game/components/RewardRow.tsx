@@ -168,7 +168,7 @@ const RewardRow = ({
       </span>
 
       {/* Title — field ink on the flat white card */}
-      <span className="relative z-10 min-w-0 flex-1 truncate text-sm font-extrabold leading-tight">
+      <span className="relative z-10 min-w-0 flex-1 text-sm font-extrabold leading-tight wrap-anywhere">
         {title}
       </span>
 

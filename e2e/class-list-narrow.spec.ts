@@ -242,6 +242,12 @@ test.describe("narrow class list", () => {
     await expect(page.getByRole("menu")).toHaveCount(0)
 
     const trigger = page.getByRole("button", { name: "manager:quizz.moreActions" }).first()
+    const icon = trigger.locator("svg")
+    const color = await icon.evaluate((el) => getComputedStyle(el).color)
+    const fill = await trigger.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await trigger.hover()
+    await expect(trigger).not.toHaveCSS("background-color", fill)
+    await expect(icon).toHaveCSS("color", color)
     await trigger.focus()
     await page.keyboard.press("Enter")
     const menu = page.getByRole("menu")

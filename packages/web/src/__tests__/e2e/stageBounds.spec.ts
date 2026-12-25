@@ -94,6 +94,7 @@ test.beforeAll(async () => {
           import SoloFooterControls from "@razzoozle/web/features/game/components/solo/SoloFooterControls"
           import RewardRow from "@razzoozle/web/features/game/components/RewardRow"
           import RewardStack from "@razzoozle/web/features/game/components/RewardStack"
+          import SoloRewardToast from "@razzoozle/web/features/game/components/SoloRewardToast"
           import { BrainstormBoard } from "@razzoozle/web/features/game/components/answers/BrainstormBoard"
           import { ConfidenceSelector } from "@razzoozle/web/features/game/components/answers/ConfidenceSelector"
           import { WordCloudDisplay } from "@razzoozle/web/features/game/components/answers/WordCloudDisplay"
@@ -116,6 +117,9 @@ test.beforeAll(async () => {
 
           function HoverFixture({ name }) {
             const [toggled, setToggled] = useState(false)
+            if (name === "diamond") return createElement(SoloRewardToast, {
+              achievementIds: ["streak_10"], visible: true,
+            })
             if (name === "reward") return createElement(RewardStack, {
               bonus: true, achievementIds: [], visible: true, tone: "toast",
             })
@@ -404,13 +408,22 @@ function textContrast(target: Locator) {
 
 test.describe("HV3 touch actions", () => {
   for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
-    test(`reward dismissal stays visible at ${viewport.width}px`, async ({ browser }) => {
+    test(`reward dismissal and full diamond title fit at ${viewport.width}px`, async ({ browser }) => {
       const page = await browser.newPage({
         hasTouch: true, isMobile: true, deviceScaleFactor: index === 0 ? 2 : 3,
         reducedMotion: "reduce",
       })
       try {
-        await openStage(page, viewport, { status: "HOVER", data: "reward" })
+        await openStage(page, viewport, { status: "HOVER", data: "diamond" })
+        const title = page.getByRole("listitem").getByText(deGame.achievements.streak_10.name)
+        await expect(title).toBeVisible()
+        await page.evaluate(() => document.fonts.ready)
+        const overflow = await title.evaluate((el) => ({
+          width: el.scrollWidth - el.clientWidth,
+          height: el.scrollHeight - el.clientHeight,
+        }))
+        expect(overflow.width).toBeLessThanOrEqual(0)
+        expect(overflow.height).toBeLessThanOrEqual(1) // Fractional line height.
         const dismiss = page.getByRole("button", { name: deGame.reward.dismiss })
         await expect(dismiss).toHaveCSS("opacity", "1")
         const target = await box(dismiss)
@@ -1365,7 +1378,7 @@ test("the solo image keeps its place without :has() at 375x667", async ({ page }
   expect(await hiddenEdges(player)).toEqual([])
 })
 
-for (const viewport of [PHONE, { width: 375, height: 553 }, { width: 667, height: 375 }, { width: 844, height: 390 }]) {
+for (const viewport of [...PLAYER_VIEWPORTS, { width: 375, height: 553 }, { width: 320, height: 568 }, { width: 667, height: 375 }, { width: 844, height: 390 }]) {
   const size = `${viewport.width}x${viewport.height}`
 
   for (const mode of MODES) {
@@ -1396,6 +1409,7 @@ for (const viewport of [PHONE, { width: 375, height: 553 }, { width: 667, height
       await openBoard(page, viewport, "live", { ...choiceQuestion, question: threeLines, media: mediaFixtures[media] })
       const player = page.getByTestId("question-text").locator("..").locator(media === "image" ? "img" : media)
       await expectMediaLoaded(player, media)
+      if (viewport.width < viewport.height) expect((await box(player)).height).toBeGreaterThanOrEqual(96)
       const answers = page.getByRole("button", { name: /Basel|Bern|Genf|Lugano/ })
       await expect(answers).toHaveCount(4)
       await shoot(page, `s10/live-${media}-${size}`)
@@ -1413,6 +1427,32 @@ for (const viewport of [PHONE, { width: 375, height: 553 }, { width: 667, height
       await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(1)
     })
   }
+}
+
+for (const [width, height] of [[375, 553], [360, 560], [320, 568]]) {
+  test(`live image shows long answers above the name bar at ${width}x${height}`, async ({ page }) => {
+    const labels = [
+      "Basel am Rhein im Nordwesten",
+      "Bern an der Aare in der Mitte",
+      "Genf am Genfersee ganz im Westen",
+      "Lugano am Luganersee im Süden",
+    ]
+    await openBoard(page, { width, height }, "live", {
+      ...choiceQuestion, question: threeLines, answers: labels, media: mediaFixtures.image,
+    })
+    const image = page.getByRole("img", { name: threeLines })
+    await expectMediaLoaded(image, "image")
+    const media = await box(image)
+    expect(media.height).toBeGreaterThanOrEqual(96)
+    expect(media.width).toBeGreaterThanOrEqual(128)
+    const answers = page.getByRole("button", { name: /Basel|Bern|Genf|Lugano/ })
+    await expect(answers).toHaveCount(4)
+    expect(await hiddenEdges(answers)).toEqual([])
+    for (const part of [page.getByRole("timer"), page.getByText(deGame.hud.answers, { exact: true })]) {
+      await expect(part).toBeVisible()
+      expect(await hiddenEdges(part)).toEqual([])
+    }
+  })
 }
 
 test("reduced motion drops the backdrop blur and its layers while the page is open", async ({ page }) => {

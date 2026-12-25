@@ -142,17 +142,14 @@ export const applyTheme = (theme: Theme) => {
 // bundled default (and fill any missing fields) if missing or invalid.
 //
 // This NEVER rejects: any failure — network error, non-2xx response, malformed
-// or non-object JSON, or no response within 4s — resolves to the bundled
-// DEFAULT_THEME. A theme-fetch
+// or non-object JSON — resolves to the bundled DEFAULT_THEME. A theme-fetch
 // failure must never crash the app or surface an unhandled promise rejection,
 // so the worst case is simply that the default look is used (WP-C item 4).
-export const fetchTheme = async (): Promise<Theme> => {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 4000)
+export const fetchTheme = async (signal?: AbortSignal): Promise<Theme> => {
   try {
     const res = await fetch("/theme/theme.json", {
       cache: "no-store",
-      signal: controller.signal,
+      signal,
     })
 
     if (!res.ok) {
@@ -182,7 +179,5 @@ export const fetchTheme = async (): Promise<Theme> => {
     return result.success ? result.data : DEFAULT_THEME
   } catch {
     return DEFAULT_THEME
-  } finally {
-    clearTimeout(timer)
   }
 }

@@ -99,6 +99,7 @@ const MediaCard = ({
           ref={infoButtonRef}
           type="button"
           aria-label={t("manager:media.details")}
+          aria-description={usageCount > 0 ? t("manager:media.usage.count", { count: usageCount }) : undefined}
           onClick={() => setDialogOpen(true)}
           className="flex w-full flex-col bg-surface-2 text-ink transition-colors duration-150 hover:bg-surface-3 focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
         >
@@ -122,19 +123,15 @@ const MediaCard = ({
           <span className="mr-12 flex size-11 items-center justify-center self-end">
             <Info className="size-4" aria-hidden />
           </span>
+          {/* Usage badge — top-right, only when used */}
+          {usageCount > 0 && (
+            <span className="absolute top-2 right-2 z-20" title={quizTitles}>
+              <Badge tone="success">
+                {t("manager:media.usageBadge", { count: usageCount })}
+              </Badge>
+            </span>
+          )}
         </button>
-
-        {/* Usage badge — top-right, only when used */}
-        {usageCount > 0 && (
-          <div className="absolute top-2 right-2 z-20" title={quizTitles}>
-            <Badge
-              className="bg-status-online-bg text-status-online-text"
-              aria-label={t("manager:media.usage.count", { count: usageCount })}
-            >
-              {t("manager:media.usageBadge", { count: usageCount })}
-            </Badge>
-          </div>
-        )}
 
         <Button
           ref={deleteButtonRef}
