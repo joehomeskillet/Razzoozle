@@ -6,6 +6,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS, type Status } from "@razzoozle/common/types/game/status"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -223,6 +224,31 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
   await showHost(false)
   await showHost(true)
   expect(nextBlocked()).toBe(false)
+})
+
+it("reads auto mode when the reconnect status mounts the toolbar", async () => {
+  const data = { question: "Quiz", responses: {}, solutions: [], answers: [], autoMode: true }
+  useManagerStore.getState().setStatus(STATUS.SHOW_RESPONSES, data)
+  await act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_RESPONSES} manager />))
+  expect(hostButton("aria-pressed")?.["aria-pressed"]).toBe(true)
+  useManagerStore.getState().reset()
+})
+
+it("restores auto mode on reconnect so the first click switches it off", async () => {
+  useManagerStore.getState().setGameId("game-a")
+  connection.socket.emit.mockClear()
+  await act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_RESPONSES} manager />))
+  const handler = vi.mocked(useEvent).mock.calls
+    .filter(([event]) => event === EVENTS.MANAGER.SUCCESS_RECONNECT)
+    .at(-1)?.[1] as unknown as (_state: { gameId: string; autoMode: boolean }) => void
+  await act(async () => handler({ gameId: "game-a", autoMode: true }))
+  expect(hostButton("aria-pressed")?.["aria-pressed"]).toBe(true)
+  await act(async () => hostButton("aria-pressed")!.onClick())
+  expect(connection.socket.emit).toHaveBeenCalledWith(
+    EVENTS.MANAGER.SET_AUTO, expect.objectContaining({ auto: false }), expect.any(Function),
+  )
+  expect(hostButton("aria-pressed")?.["aria-pressed"]).toBe(false)
+  useManagerStore.getState().reset()
 })
 
 it("tells a player about the lost connection until the server has sent the current state", async () => {

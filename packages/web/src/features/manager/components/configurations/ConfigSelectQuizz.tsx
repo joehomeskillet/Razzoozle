@@ -583,7 +583,8 @@ const ConfigSelectQuizz = () => {
     if (config.teamMode === true) {
       // E-13: pyramid_climb / flower_battle imply team play — force team
       // mode + assignment even when the standalone team toggle is off.
-      const effectiveTeamMode = teamMode || selectedRequiresTeams
+      const effectiveTeamMode =
+        selectedModes.experienceMode !== "deepSeaEscape" && (teamMode || selectedRequiresTeams)
       selectedModes.teamMode = effectiveTeamMode
       if (effectiveTeamMode) {
         selectedModes.teamAssignment = teamAssignment
@@ -766,7 +767,7 @@ const ConfigSelectQuizz = () => {
         }
       />
 
-      {config.teamMode === true && (
+      {config.teamMode === true && draft.experienceMode !== "deep_sea_escape" && (
         <LabelRow
           id="play-team-mode-label"
           label={t("manager:gameMode.teamMode")}

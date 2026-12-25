@@ -2,6 +2,209 @@ use super::timing::wait_while_paused;
 use super::*;
 use crate::state::{Game, QuizFixture};
 
+async fn registered_game() -> (Arc<RwLock<GameRegistry>>, String, Arc<Mutex<Game>>) {
+    let quiz = QuizFixture::load().unwrap();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    registry.quizzes.insert("quiz".into(), quiz);
+    let (id, _, _) = registry
+        .create_game(
+            "host".into(),
+            Some("quiz".into()),
+            "host-client".into(),
+            None,
+            false,
+            serde_json::Value::Null,
+            None,
+        )
+        .unwrap();
+    let game_ref = registry.get_game_by_id(&id).unwrap();
+    (Arc::new(RwLock::new(registry)), id, game_ref)
+}
+
+async fn reading_round(
+    mode: Option<ExperienceMode>,
+    interrupted: bool,
+) -> (
+    Arc<RwLock<GameRegistry>>,
+    Arc<Mutex<Game>>,
+    tokio::task::JoinHandle<()>,
+) {
+    let (registry, id, game_ref) = registered_game().await;
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.engine.quiz.questions[0].cooldown = 5;
+        game.add_player("phone".into(), "ada".into(), "Ada".into(), None)
+            .unwrap();
+        game.engine.players[0].team_id = Some("red".into());
+        game.players[0].team_id = Some("red".into());
+        game.selected_modes.team_mode = Some(true);
+        game.selected_modes.experience_mode = mode;
+        game.engine.start().unwrap();
+        if interrupted {
+            game.interrupted_question = Some(crate::state::AnswerWindow {
+                elapsed_ms: 1000,
+                remaining_ms: 9000,
+                extra_ms: 0,
+            });
+        }
+    }
+    let (_, io) = SocketIo::builder().build_layer();
+    io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+    let task = tokio::spawn(run_lifecycle_from(io, registry.clone(), id, 0, false));
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    (registry, game_ref, task)
+}
+
+#[tokio::test(start_paused = true)]
+async fn fa1_reading_time_precedes_the_full_answer_window() {
+    let (_, game, task) = reading_round(None, false).await;
+    tokio::time::sleep(Duration::from_millis(4800)).await;
+    assert_eq!(
+        game.lock().unwrap().manager_reconnect_status().0,
+        "SHOW_QUESTION"
+    );
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(game.lock().unwrap().remaining_answer_secs(), 10);
+    task.abort();
+    let (_, game, task) = reading_round(None, true).await;
+    assert_eq!(game.lock().unwrap().engine.phase, GamePhase::SelectAnswer);
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn fa1_restart_during_reading_replays_the_unscored_question() {
+    use crate::state::snapshot::{game_from_snapshot, game_to_snapshot, resume_plan_from_snapshot};
+    let (registry, game, task) = reading_round(None, false).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let snapshot = game_to_snapshot(&game.lock().unwrap());
+    task.abort();
+    let _ = task.await;
+    let plan = resume_plan_from_snapshot(&snapshot).unwrap();
+    assert_eq!(plan.start_index, 0);
+    assert!(!plan.finish_now);
+    *game.lock().unwrap() = game_from_snapshot(&snapshot).unwrap();
+    let (_, io) = SocketIo::builder().build_layer();
+    io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+    let task = tokio::spawn(resume_game_lifecycle(io, registry, plan));
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    assert_eq!(
+        game.lock().unwrap().manager_reconnect_status().0,
+        "SHOW_QUESTION"
+    );
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    assert_eq!(game.lock().unwrap().remaining_answer_secs(), 10);
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn fa1_pause_during_reading_does_not_lock_or_open_answers() {
+    let (_, game, task) = reading_round(None, false).await;
+    game.lock().unwrap().paused = true;
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    {
+        let mut game = game.try_lock().unwrap();
+        assert_eq!(game.engine.phase, GamePhase::ShowQuestion);
+        game.paused = false;
+        game.pause_resume.notify_one();
+    }
+    tokio::time::sleep(Duration::from_millis(5100)).await;
+    assert_eq!(game.lock().unwrap().engine.phase, GamePhase::SelectAnswer);
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn fa1_end_during_reading_stops_the_lifecycle() {
+    let (registry, game, task) = reading_round(None, false).await;
+    let id = game.lock().unwrap().game_id.clone();
+    assert!(registry.write().await.remove_game(&id));
+    tokio::time::timeout(Duration::from_secs(6), task)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        game.lock().unwrap().manager_reconnect_status().0,
+        "SHOW_QUESTION"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn fa1_classic_shows_team_standings() {
+    for mode in [None, Some(ExperienceMode::Classic)] {
+        let (_, game, task) = reading_round(mode, false).await;
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        game.lock()
+            .unwrap()
+            .engine
+            .record_answer("ada", Some(1), None, None)
+            .unwrap();
+        assert!(request_abort(&game, GamePhase::SelectAnswer));
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(request_abort(&game, GamePhase::ShowResult));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let game = game.lock().unwrap();
+        let (name, data) = game.manager_reconnect_status();
+        assert_eq!(name, "SHOW_LEADERBOARD");
+        assert_eq!(data["teamStandings"][0]["teamId"], "red");
+        assert_eq!(
+            data["teamStandings"][0]["points"],
+            game.engine.players[0].points
+        );
+        task.abort();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn fa1_switching_auto_off_during_results_waits_for_the_host() {
+    let (_, game, task) = reading_round(None, true).await;
+    game.lock().unwrap().auto_mode = true;
+    assert!(request_abort(&game, GamePhase::SelectAnswer));
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(game.lock().unwrap().engine.phase, GamePhase::ShowResult);
+    game.lock().unwrap().auto_mode = false;
+    tokio::time::sleep(Duration::from_secs(RESULT_DWELL_SECS as u64)).await;
+    assert_eq!(game.lock().unwrap().engine.phase, GamePhase::ShowResult);
+    assert!(request_abort(&game, GamePhase::ShowResult));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(
+        game.lock().unwrap().engine.phase,
+        GamePhase::ShowLeaderboard
+    );
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn fa1_one_click_advances_worlds() {
+    for mode in [
+        Some(ExperienceMode::FlowerBattle),
+        Some(ExperienceMode::DeepSeaEscape),
+        Some(ExperienceMode::PyramidClimb),
+    ] {
+        let (_, game, task) = reading_round(mode, false).await;
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        {
+            let mut game = game.lock().unwrap();
+            game.engine
+                .record_answer("ada", Some(1), None, None)
+                .unwrap();
+            game.pyramid_confidence_votes.insert(
+                "ada".into(),
+                (razzoozle_protocol::player::PyramidConfidenceLevel::High, 1),
+            );
+        }
+        assert!(request_abort(&game, GamePhase::SelectAnswer));
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        if mode == Some(ExperienceMode::PyramidClimb) {
+            assert_eq!(game.lock().unwrap().pyramid_confidence_points["red"], 500);
+        }
+        assert!(request_abort(&game, GamePhase::ShowResult));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let game = game.lock().unwrap();
+        assert_eq!(game.engine.current_question_index, 1, "{mode:?}");
+        assert_eq!(game.engine.phase, GamePhase::ShowQuestion);
+        task.abort();
+    }
+}
+
 /// Reproduces the reported "driver dies silently after reveal" bug end to
 /// end: drive a full game (fixture quiz, 1 player, nobody answers) through
 /// natural per-question cooldown timeouts and assert the task actually
@@ -868,40 +1071,38 @@ async fn pyramid_players_get_their_own_status_before_answers_open_on_wire() {
     use razzoozle_protocol::game::ExperienceMode;
 
     let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
-    let game_id = "game-pyramid-status";
-    let mut game = Game::new(
-        game_id.into(),
-        "PYRA".into(),
-        "offline-manager".into(),
-        "test-quiz".into(),
-        QuizFixture::load().expect("fixture quiz loads"),
-    );
-    game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
-    for (index, team) in ["red", "blue"].into_iter().enumerate() {
-        game.add_player(
-            sockets[index].id.to_string(),
-            format!("client-{team}"),
-            team.to_uppercase(),
-            None,
-        )
-        .unwrap();
-        game.players[index].team_id = Some(team.into());
-        game.engine.players[index].team_id = Some(team.into());
-        sockets[index].join(game_id).unwrap();
+    let (registry, id, game_ref) = registered_game().await;
+    let game_id = id.as_str();
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+        for (index, team) in ["red", "blue"].into_iter().enumerate() {
+            game.add_player(
+                sockets[index].id.to_string(),
+                format!("client-{team}"),
+                team.to_uppercase(),
+                None,
+            )
+            .unwrap();
+            game.players[index].team_id = Some(team.into());
+            game.engine.players[index].team_id = Some(team.into());
+            sockets[index].join(id.clone()).unwrap();
+        }
+        sockets[2].join(id.clone()).unwrap();
+        sockets[2].join(format!("display:{game_id}")).unwrap();
+        game.player_item_inventories
+            .get_mut("client-red")
+            .unwrap()
+            .skip = 0;
+        // Only blue has climbed, so only blue can be pushed down.
+        game.players[1].points = razzoozle_engine::scoring::MAX_POINTS;
+        game.engine.players[1].points = razzoozle_engine::scoring::MAX_POINTS;
+        game.engine.start().unwrap();
     }
-    sockets[2].join(game_id).unwrap();
-    sockets[2].join(format!("display:{game_id}")).unwrap();
-    game.player_item_inventories
-        .get_mut("client-red")
-        .unwrap()
-        .skip = 0;
-    // Only blue has climbed, so only blue can be pushed down.
-    game.players[1].points = razzoozle_engine::scoring::MAX_POINTS;
-    game.engine.players[1].points = razzoozle_engine::scoring::MAX_POINTS;
-    game.engine.start().unwrap();
-    let game_ref = Arc::new(Mutex::new(game));
 
-    assert!(open_question(&io, &game_ref, game_id, 0).await.is_some());
+    assert!(open_question(&io, &registry, &game_ref, game_id, 0)
+        .await
+        .is_some());
 
     for (index, own, targets, skip) in [
         (0, "red", serde_json::json!(["blue"]), 0),
@@ -1062,9 +1263,6 @@ async fn deep_sea_phones_match_the_beamer_after_each_resolution_and_reload_on_wi
         }
         assert!(request_abort(&game_ref, GamePhase::SelectAnswer));
         reach(GamePhase::ShowResult).await;
-        // The loop repeats the resolution after the result dwell.
-        assert!(request_abort(&game_ref, GamePhase::ShowResult));
-        reach(GamePhase::ShowLeaderboard).await;
         tokio::time::resume();
 
         let display = received(2).await;
@@ -1120,7 +1318,7 @@ async fn deep_sea_phones_match_the_beamer_after_each_resolution_and_reload_on_wi
         assert_level_with_beamer(&state["deepSeaPlayerStatus"]);
 
         tokio::time::pause();
-        assert!(request_abort(&game_ref, GamePhase::ShowLeaderboard));
+        assert!(request_abort(&game_ref, GamePhase::ShowResult));
     }
 
     lifecycle.abort();
@@ -1133,20 +1331,16 @@ async fn deep_sea_phones_match_the_beamer_after_each_resolution_and_reload_on_wi
 async fn open_question_replay_keeps_the_randomized_tile_order() {
     let (_layer, io) = SocketIo::builder().build_layer();
     io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
-    let mut game = Game::new(
-        "game-tile-order".into(),
-        "TILE".into(),
-        "offline-manager".into(),
-        "test-quiz".into(),
-        QuizFixture::load().expect("fixture quiz loads"),
-    );
-    game.add_player("ada-socket".into(), "ada".into(), "Ada".into(), None)
-        .unwrap();
-    game.engine.set_randomize_answers(true);
-    game.engine.start().unwrap();
-    let game_ref = Arc::new(Mutex::new(game));
+    let (registry, id, game_ref) = registered_game().await;
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.add_player("ada-socket".into(), "ada".into(), "Ada".into(), None)
+            .unwrap();
+        game.engine.set_randomize_answers(true);
+        game.engine.start().unwrap();
+    }
 
-    assert!(open_question(&io, &game_ref, "game-tile-order", 0)
+    assert!(open_question(&io, &registry, &game_ref, &id, 0)
         .await
         .is_some());
 
@@ -1320,8 +1514,8 @@ impl TargetVoteRound {
 
     async fn open() -> Self {
         let round = Self::announced().await;
-        // 2 s "get ready", then the 10 s answer window of the fixture question.
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        // After 2 s "get ready" and 1 s reading, enter 2 s into the answer window.
+        tokio::time::sleep(Duration::from_secs(4)).await;
         round
             .game_ref
             .lock()
@@ -1503,7 +1697,11 @@ impl TargetVoteRound {
             "the result was cut short"
         );
         tokio::time::sleep(3 * step).await;
-        assert_eq!(self.phase(), GamePhase::ShowLeaderboard);
+        assert_eq!(self.phase(), GamePhase::ShowQuestion);
+        assert_eq!(
+            self.game_ref.lock().unwrap().engine.current_question_index,
+            1
+        );
     }
 }
 
@@ -1754,7 +1952,7 @@ async fn an_open_question_is_already_on_screen_with_its_deadline() {
     let game = game_ref.clone();
     let id = game_id.clone();
     let opening = tokio::spawn(OPEN_BARRIER.scope((opened, wait), async move {
-        open_question(&io, &game, &id, 0).await
+        open_question(&io, &registry, &game, &id, 0).await
     }));
 
     tokio::time::timeout(Duration::from_secs(10), async {
@@ -1805,7 +2003,7 @@ async fn reconnect_keeps_the_open_offer_until_the_question_is_shown() {
     let offer = payload_of(&announced, POWERUP_OFFERED).expect("offer is still open");
     assert_eq!(offer["offer"]["id"], "offer-blue");
 
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
     let shown = round.blue_reconnects().await;
     assert_eq!(shown[0].1["status"]["name"], "SELECT_ANSWER");
     assert_eq!(payload_of(&shown, POWERUP_OFFERED), None, "{shown:?}");

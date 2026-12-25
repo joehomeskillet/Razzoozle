@@ -467,6 +467,31 @@ it("sends the only allowed end screen when opening the lobby", async () => {
   }
 })
 
+it("drops a previous team choice when switching to Deep Sea", async () => {
+  currentUseConfig.mockReturnValue(fullConfig)
+  mockedEmit.mockClear()
+  const container = await mount(<ConfigSelectQuizz />)
+  const byId = (id: string) =>
+    findElement(container, (node) => node.getAttribute("data-testid") === id)
+  try {
+    await clickOn(container, "quizz-row-q-1")
+    await clickOn(container, "play-options-btn")
+    const self = findElement(byId("play-team-mode")!, (node) => reactProps(node)?.value === "self")
+    await React.act(async () => reactProps(self!).onChange())
+    await React.act(async () =>
+      reactProps(byId("experience-mode-select")!).onChange({ target: { value: "deep_sea_escape" } }),
+    )
+    expect(byId("play-team-mode")).toBeUndefined()
+    await clickOn(container, "play-options-apply-btn")
+    await clickOn(container, "quizz-start-btn")
+    const modes = mockedEmit.mock.calls.find(([event]) => event === EVENTS.GAME.CREATE)?.[1].selectedModes
+    expect(modes).toMatchObject({ experienceMode: "deepSeaEscape", teamMode: false })
+    expect(modes).not.toHaveProperty("teamAssignment")
+  } finally {
+    await resetHarness()
+  }
+})
+
 it("reports why the server refused to open the game and allows another try", async () => {
   currentUseConfig.mockReturnValue(fullConfig)
   mockedEmit.mockClear()

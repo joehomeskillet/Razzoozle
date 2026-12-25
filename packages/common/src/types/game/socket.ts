@@ -585,6 +585,7 @@ export interface ServerToClientEvents {
   [EVENTS.MANAGER.SUCCESS_RECONNECT]: (_data: {
     gameId: string
     hasControl: boolean
+    autoMode?: boolean
     status: { name: Status; data: StatusDataMap[Status] }
     players: Player[]
     currentQuestion: GameUpdateQuestion

@@ -749,6 +749,8 @@ pub async fn perform_reveal_and_broadcast(
                             (Some(QuestionType::Confidence), false) => "game:confidence.noAnswer",
                             _ => "game:waitingToContinue",
                         }
+                    } else if !result.answered {
+                        "game:reveal.noAnswer"
                     } else if result.correct {
                         "game:correct"
                     } else {
@@ -1416,6 +1418,10 @@ mod tests {
         assert_eq!(rank_of("player-socket"), 1);
         assert_eq!(rank_of("player-socket-2"), 1);
         assert_eq!(rank_of("player-socket-3"), 3);
+        assert_eq!(
+            game.last_show_result_data["player-socket"].message,
+            "game:reveal.noAnswer"
+        );
     }
 
     /// WP #1357: Round recap awards must be non-empty for a scored round with answered players.

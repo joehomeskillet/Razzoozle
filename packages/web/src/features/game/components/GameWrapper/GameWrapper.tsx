@@ -99,7 +99,7 @@ const GameWrapper = ({
   const { isConnected } = useSocket()
   const { ready, sendCommand } = useHostCommand()
   const { player, gameId: playerGameId, status: playerStatus } = usePlayerStore()
-  const { gameId, inviteCode } = useManagerStore()
+  const { gameId, inviteCode, status } = useManagerStore()
   const { questionStates, setQuestionStates } = useQuestionStore()
   // Host opt-in for the LowLatencyHealth diagnostic widget. Mirrors the
   // manager's persisted low-latency toggle (server config) via localStorage,
@@ -110,7 +110,15 @@ const GameWrapper = ({
   const [playerSynced, setPlayerSynced] = useState(true)
   const reconnecting = !isConnected || (!manager && !playerSynced)
   const [isDisabled, setIsDisabled] = useState(false)
-  const [autoOn, setAutoOn] = useState(false)
+  // The first reconnect status can mount this wrapper after the event has fired.
+  const [autoOn, setAutoOn] = useState(
+    () => manager === true && (status?.data as { autoMode?: boolean } | undefined)?.autoMode === true,
+  )
+  useEvent(EVENTS.MANAGER.SUCCESS_RECONNECT, (state) => {
+    if (manager && state.gameId === gameId && typeof state.autoMode === "boolean") {
+      setAutoOn(state.autoMode)
+    }
+  })
   const [stickyActionCount, setStickyActionCount] = useState(0)
   const registerStickyAction = useCallback((active: boolean) => {
     setStickyActionCount((count) => Math.max(0, count + (active ? 1 : -1)))

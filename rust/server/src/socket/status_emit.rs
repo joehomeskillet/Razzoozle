@@ -935,7 +935,11 @@ pub fn complete_manager_reconnect(
     join_room(socket, display_room);
 
     let status = if authoritative_status_allowed {
-        let (name, data) = game.manager_reconnect_status();
+        let (name, mut data) = game.manager_reconnect_status();
+        // On a cold reload the status mounts the toolbar after successReconnect.
+        if let Some(fields) = data.as_object_mut() {
+            fields.insert("autoMode".into(), game.auto_mode.into());
+        }
         serde_json::json!({ "name": name, "data": data })
     } else if game.engine.phase == GamePhase::ShowRoom
         || !status_must_exclude_display_room(game.selected_modes.experience_mode)
@@ -951,7 +955,7 @@ pub fn complete_manager_reconnect(
     } else {
         &[]
     };
-    let success_payload = serde_json::json!({
+    let mut success_payload = serde_json::json!({
         "gameId": game_id,
         "hasControl": has_control,
         "currentQuestion": {
@@ -961,6 +965,9 @@ pub fn complete_manager_reconnect(
         "status": status,
         "players": players,
     });
+    if authoritative_status_allowed {
+        success_payload["autoMode"] = game.auto_mode.into();
+    }
     emit_reconnect_event(
         socket,
         constants::manager::SUCCESS_RECONNECT,
@@ -977,12 +984,13 @@ pub fn complete_manager_reconnect(
     // replay. No-op when the game hasn't recorded a status yet — that's the
     // pure lobby case where the manager_reconnect_status fallback already
     // surfaces SHOW_ROOM inside successReconnect.
-    if authoritative_status_allowed {
-        if let Some(game_status) = game.last_manager_game_status() {
-            if !matches!(game_status, GameStatus::Finished(_)) || !game.finale_pending() {
-                emit_reconnect_event(socket, constants::game::STATUS, &game_status);
-            }
-        }
+    if authoritative_status_allowed
+        && game.last_manager_game_status().is_some_and(|status| {
+            !matches!(status, GameStatus::Finished(_)) || !game.finale_pending()
+        })
+    {
+        // Resend the same snapshot. A typed SelectAnswerData round-trip drops answeredCount.
+        emit_reconnect_event(socket, constants::game::STATUS, &status);
     }
 
     // WP #966 — for active FlowerBattle games the manager's display also needs
@@ -1882,7 +1890,13 @@ pub(crate) mod tests {
                         player_count: 1,
                     }]
                 }),
-                recap: Some(serde_json::json!({ "secret": true })),
+                recap: Some(serde_json::json!({
+                    "secret": true,
+                    "superlatives": [{
+                        "key": "fastest_finger", "winnerName": "Alice", "value": 90,
+                        "winnerAvatar": "data:image/png;base64,AAAA", "clientId": "internal"
+                    }]
+                })),
                 auto_mode: Some(false),
                 end_screen: None,
             });
@@ -1907,7 +1921,12 @@ pub(crate) mod tests {
                 assert_eq!(status["name"], "FINISHED");
                 assert_eq!(status["data"]["top"][0]["username"], "Alice");
                 assert_eq!(status["data"]["top"][0]["points"], 500);
-                assert!(status["data"].get("recap").is_none());
+                assert_eq!(
+                    status["data"]["recap"],
+                    serde_json::json!({
+                        "superlatives": [{"key":"fastest_finger","winnerName":"Alice","value":90.0}]
+                    })
+                );
                 for row in status["data"]["top"].as_array().unwrap() {
                     assert!(row.get("clientId").is_none());
                     assert!(row.get("identifierHash").is_none());
@@ -2971,6 +2990,62 @@ pub(crate) mod tests {
             }
         }
 
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn fa1_reconnect_keeps_count_on_both_events_and_auto_only_for_host() {
+        let (client, _, socket, server) = PollingSocketClient::connect().await;
+        let mut game = Game::new(
+            "rejoin".into(),
+            "1234".into(),
+            socket.id.to_string(),
+            "quiz".into(),
+            crate::state::QuizFixture::load().unwrap(),
+        );
+        game.auto_mode = true;
+        game.add_player("phone".into(), "ada".into(), "Ada".into(), None)
+            .unwrap();
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("ada", Some(1), None, None)
+            .unwrap();
+        game.last_manager_status = Some((
+            Status::SelectAnswer,
+            serde_json::json!({
+                "question": "Q", "time": 10, "totalPlayer": 1
+            }),
+        ));
+        game.last_display_status = game.last_manager_status.clone();
+        let game = Arc::new(Mutex::new(game));
+        for host in [true, false] {
+            complete_manager_reconnect(&socket, &game, host, host);
+            let events = client.poll_events().await;
+            let success = &events
+                .iter()
+                .find(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
+                .unwrap()
+                .1;
+            assert_eq!(
+                success.get("autoMode"),
+                host.then_some(&serde_json::Value::Bool(true))
+            );
+            assert_eq!(
+                success["status"]["data"].get("autoMode"),
+                success.get("autoMode")
+            );
+            assert_eq!(success["status"]["data"]["answeredCount"], 1);
+            if host {
+                let status = &events
+                    .iter()
+                    .find(|(event, _)| event == constants::game::STATUS)
+                    .unwrap()
+                    .1;
+                assert_eq!(status["data"]["answeredCount"], 1);
+            }
+        }
         server.abort();
     }
 

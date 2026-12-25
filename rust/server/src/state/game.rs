@@ -568,16 +568,20 @@ impl Game {
         data
     }
 
+    fn replay_data(&self, status: &Status, mut data: serde_json::Value) -> serde_json::Value {
+        if *status == Status::SelectAnswer {
+            data["answeredCount"] = serde_json::json!(self.completed_player_count());
+        }
+        Self::on_current_clock(data)
+    }
+
     /// Status block for manager:successReconnect — last recorded manager status
     /// when available; otherwise phase wire-name + waitingForPlayers fallback.
     /// ShowRoom (lobby) without a recorded status returns SHOW_ROOM with invite
     /// + teamMode so the manager UI can restore the lobby, not a bare WAIT.
     pub fn manager_reconnect_status(&self) -> (String, serde_json::Value) {
         if let Some((s, data)) = self.reconnect_status() {
-            return (
-                Self::status_wire_name(s),
-                Self::on_current_clock(data.clone()),
-            );
+            return (Self::status_wire_name(s), self.replay_data(s, data.clone()));
         }
         if self.engine.phase == GamePhase::ShowRoom {
             return (
@@ -616,7 +620,7 @@ impl Game {
             // existed. A display that joins after restart must not receive it raw.
             return (
                 Self::status_wire_name(status),
-                Self::on_current_clock(Self::sanitize_projector_replay(data)),
+                self.replay_data(status, Self::sanitize_projector_replay(data)),
             );
         }
         if self.engine.phase == GamePhase::ShowRoom {
@@ -715,10 +719,24 @@ impl Game {
     }
 
     /// FINISHED payload for a display, from the results projection: no client
-    /// ids, student ids or recap. DiceBear ids are copied from the ranked
+    /// ids, student ids or private recap fields. DiceBear ids are copied from the ranked
     /// player; photos and data-URLs stay unset.
     fn display_finished_data(&self) -> Option<FinishedData> {
         let results = self.final_results_projection.as_ref()?;
+        let recap = self
+            .last_manager_status
+            .as_ref()
+            .and_then(|(status, data)| {
+                if *status != Status::Finished {
+                    return None;
+                }
+                let mut awards: Vec<razzoozle_protocol::results_display::Superlative> =
+                    serde_json::from_value(data.get("recap")?.get("superlatives")?.clone()).ok()?;
+                for award in &mut awards {
+                    award.winner_avatar = Self::projector_avatar(award.winner_avatar.as_deref());
+                }
+                (!awards.is_empty()).then(|| serde_json::json!({ "superlatives": awards }))
+            });
         let mut ranked: Vec<&Player> = self.engine.players.iter().collect();
         ranked.sort_by(|left, right| {
             right
@@ -749,7 +767,7 @@ impl Game {
                 .collect(),
             rank: None,
             team_standings: results.team_standings.clone(),
-            recap: None,
+            recap,
             auto_mode: None,
             end_screen: self.selected_modes.end_screen,
         })
@@ -788,9 +806,8 @@ impl Game {
             Some((Status::SelectAnswer, data)) if phase == GamePhase::SelectAnswer => {
                 // The deadline is absolute: with the current clock next to it the
                 // client knows the time left before its first clock sync.
-                let mut data = Self::on_current_clock(data.clone());
                 // Live the count only comes with the next answer.
-                data["answeredCount"] = serde_json::json!(self.completed_player_count());
+                let data = self.replay_data(&Status::SelectAnswer, data.clone());
                 (Self::status_wire_name(&Status::SelectAnswer), data)
             }
             Some((
@@ -1418,6 +1435,18 @@ mod tests {
             winner_team_ids: None,
         });
 
+        game.last_manager_status = Some((
+            Status::Finished,
+            serde_json::json!({
+                "recap": {
+                    "superlatives": [
+                        {"key":"fastest_finger","winnerName":"Ada","winnerAvatar":kept,"value":42,"clientId":"client-ada"},
+                        {"key":"most_correct","winnerName":"Bea","winnerAvatar":"data:image/png;base64,AAAA","value":3,"studentId":"student-Bea"}
+                    ],
+                    "hardestQuestion":{"questionIndex":1,"correctPct":20}
+                }
+            }),
+        ));
         let (name, data) = game.display_join_status();
         assert_eq!(name, "FINISHED");
         let top = data["top"].as_array().unwrap();
@@ -1443,7 +1472,13 @@ mod tests {
             assert!(!wire.contains(client_id), "{wire}");
             assert!(!wire.contains(&format!("student-{username}")), "{wire}");
         }
-        assert!(data.get("recap").is_none());
+        assert_eq!(
+            data["recap"],
+            serde_json::json!({"superlatives":[
+                {"key":"fastest_finger","winnerName":"Ada","winnerAvatar":kept,"value":42.0},
+                {"key":"most_correct","winnerName":"Bea","value":3.0}
+            ]})
+        );
     }
 
     /// A snapshot saved before the projector filter still holds photos. Replay

@@ -1071,6 +1071,8 @@
   "finalResults": {
     "yourRank": "Tu rango",
     "standings": "Resultados finales",
+    "showStandings": "Mostrar clasificación",
+    "hideStandings": "Ocultar clasificación",
     "overall": "Clasificación general",
     "newGame": "Nuevo juego",
     "points_one": "{{count}} punto",

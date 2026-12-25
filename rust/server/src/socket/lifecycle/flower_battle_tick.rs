@@ -32,7 +32,6 @@ use razzoozle_engine::flower_battle::{
 use razzoozle_engine::state::{GamePhase, ModeOutcome};
 use razzoozle_engine::team_vote::compute_team_standings;
 use socketioxide::SocketIo;
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::RwLock;
 use tracing::{info, warn};
@@ -48,6 +47,14 @@ pub use super::flower_battle_votes_tick::resolve_votes_before_reveal;
 /// WP #1369 — Owner directive (2026-08-10): disable early finish.
 /// Game must run until the final question is answered, regardless of max stage.
 const EARLY_FINISH_ENABLED: bool = false;
+
+fn battle_outcome(game: &Game) -> ModeOutcome {
+    let team_scores = compute_team_standings(&game.engine.players)
+        .into_iter()
+        .map(|team| (team.team_id, team.points))
+        .collect();
+    check_mode_outcome(&game.flower_battle_effects, &team_scores)
+}
 
 /// After reveal: growth from answers, offers, early-finish check.
 ///
@@ -72,42 +79,22 @@ pub async fn after_reveal_tick(
         emit_round_resolved(io, game_id, &game);
         emit_flb_snapshot(io, game_id, &game);
 
-        // Build team scores from current standings (existing rank logic).
-        let standings = compute_team_standings(&game.engine.players);
-        let mut team_scores = HashMap::new();
-        for s in &standings {
-            team_scores.insert(s.team_id.clone(), s.points);
-        }
-        // Also fold player points without team standings edge cases.
-        for p in &game.engine.players {
-            if let Some(ref tid) = p.team_id {
-                let t = tid.trim();
-                if !t.is_empty() {
-                    *team_scores.entry(t.to_string()).or_insert(0) += 0; // ensure key
-                }
-            }
+        // The last reveal needs its own dwell. No vote can be used after it.
+        if game.engine.current_question_index + 1 >= game.engine.quiz.questions.len() {
+            emit_player_statuses(io, game_id, &mut game);
+            return false;
         }
 
-        let outcome = check_mode_outcome(&game.flower_battle_effects, &team_scores);
-
-        match &outcome {
+        match battle_outcome(&game) {
             ModeOutcome::Ongoing => {
                 // Offers only when not entering victory resolution.
                 generate_offers_after_growth(io, &mut game, game_id, &autumn_reward_teams);
                 emit_flb_snapshot(io, game_id, &game);
             }
             ModeOutcome::Completed { winner_team_ids } => {
-                // WP #1369: Only mark victory as resolved if early finish enabled OR
-                // we're answering the final question. Otherwise, let the game continue
-                // until the last question is answered.
-                let current_idx = game.engine.current_question_index;
-                let total_questions = game.engine.quiz.questions.len();
-                let is_last_question = current_idx + 1 >= total_questions;
-                let should_finish = EARLY_FINISH_ENABLED || is_last_question;
-
-                if should_finish {
+                if EARLY_FINISH_ENABLED {
                     mark_victory_resolved(&mut game.flower_battle_effects);
-                    game.flower_battle_winner_team_ids = Some(winner_team_ids.clone());
+                    game.flower_battle_winner_team_ids = Some(winner_team_ids);
                     game.engine.phase = GamePhase::Finished;
                 }
             }
@@ -384,6 +371,18 @@ pub async fn finish_once(
     game_id: &str,
     registry: Option<&RwLock<GameRegistry>>,
 ) {
+    {
+        let mut game = game_ref.lock().unwrap();
+        if is_flower_battle(&game)
+            && !game.flower_battle_effects.victory_resolved
+            && !game.finish_broadcast_done
+        {
+            if let ModeOutcome::Completed { winner_team_ids } = battle_outcome(&game) {
+                mark_victory_resolved(&mut game.flower_battle_effects);
+                game.flower_battle_winner_team_ids = Some(winner_team_ids);
+            }
+        }
+    }
     super::finish_and_broadcast(io, game_ref, game_id, registry).await;
 }
 
@@ -504,7 +503,8 @@ mod tests {
         let game_ref = Arc::new(Mutex::new(game));
 
         let early = after_reveal_tick(&io, &game_ref, &game_id, None).await;
-        assert!(early, "stage-10 finish must short-circuit lifecycle");
+        assert!(!early);
+        finish_once(&io, &game_ref, &game_id, None).await;
 
         let game = game_ref.lock().unwrap();
         assert!(game.flower_battle_effects.victory_resolved);
@@ -560,7 +560,8 @@ mod tests {
         let game_ref = Arc::new(Mutex::new(game));
 
         let early = after_reveal_tick(&io, &game_ref, &game_id, None).await;
-        assert!(early);
+        assert!(!early);
+        finish_once(&io, &game_ref, &game_id, None).await;
 
         let game = game_ref.lock().unwrap();
         assert!(game.flower_battle_effects.victory_resolved);
@@ -712,10 +713,10 @@ mod tests {
         let mut game = flb_game();
         game.season_state.mode = SeasonMode::Balanced;
         game.season_state.schedule = razzoozle_engine::flower_battle::SeasonSchedule {
-            rounds_per_season: [0, 2, 1, 0],
-            total_scored_rounds: 3,
+            rounds_per_season: [0, 2, 1, 1],
+            total_scored_rounds: 4,
         };
-        game.engine.quiz.questions = vec![choice_question(), choice_question(), choice_question()];
+        game.engine.quiz.questions = vec![choice_question(); 4];
         game.engine.players = vec![
             mk_player("s-blue", "c-blue", "blue", 0),
             mk_player("s-red", "c-red", "red", 0),
@@ -747,14 +748,7 @@ mod tests {
             autumn_offer_count,
         ) = {
             let game = game_ref.lock().unwrap();
-            // This is the last scored round (idx 2 of 3 total) — Finale fires
-            // after growth, transitioning away from Autumn. The Autumn reward
-            // grant is checked inside apply_question_growth BEFORE the Finale
-            // transition, so autumn_offer_granted is still populated correctly.
-            assert_eq!(
-                game.season_state.current,
-                razzoozle_engine::flower_battle::SeasonKind::Finale
-            );
+            assert_eq!(game.season_state.current, SeasonKind::Autumn);
             assert!(game.season_state.autumn_offer_granted.contains("blue"));
             assert!(game.season_state.autumn_offer_granted.contains("red"));
 
@@ -933,24 +927,15 @@ mod tests {
             razzoozle_engine::flower_battle::base_growth_to_sunpoints(base_growth);
         // Base sun points from base_growth PLUS the +1 Summer perfect-round bonus
         // lands exactly on the pre-existing offer threshold (2 base + 1 bonus ==
-        // 3). `generate_offers_after_growth` runs later in this SAME
-        // `after_reveal_tick` call and immediately consumes a threshold crossing
-        // into an offer + vote, so the post-tick counter reads 0, not 3 — assert
-        // the crossing via the triggered vote instead of the raw (already
-        // consumed) counter.
+        // 3). On the final question there is no next round to use the offer.
         let bonus_total = expected_base_sun + 1;
         assert!(
             should_trigger_offer(bonus_total),
             "test assumption: base growth + Summer bonus must reach the offer threshold"
         );
-        assert!(
-            game.flower_battle_votes.contains_key("blue"),
-            "reaching the threshold must have opened a powerup vote"
-        );
-        assert_eq!(
-            blue_points, 0,
-            "threshold crossing consumes sun points to 0"
-        );
+        assert!(game.flower_battle_votes.is_empty());
+        assert!(game.flower_battle_offers.is_empty());
+        assert_eq!(blue_points, bonus_total);
         // Red never answered -> eligible but not perfect -> no bonus, no base sun.
         assert_eq!(*game.flower_battle_sun_points.get("red").unwrap_or(&0), 0);
     }
@@ -1096,15 +1081,23 @@ mod tests {
         let game_id = game.game_id.clone();
         let game_ref = Arc::new(Mutex::new(game));
 
-        // Call after_reveal_tick. On the final question with stage 10, game MUST finish.
+        game_ref.lock().unwrap().engine.phase = GamePhase::ShowResult;
         let did_finish_early = after_reveal_tick(&io, &game_ref, &game_id, None).await;
 
+        assert!(!did_finish_early);
+        {
+            let game = game_ref.lock().unwrap();
+            assert_eq!(game.engine.phase, GamePhase::ShowResult);
+            assert!(!game.flower_battle_effects.victory_resolved);
+            assert!(game.flower_battle_winner_team_ids.is_none());
+            assert!(!game.finish_broadcast_done);
+        }
+        finish_once(&io, &game_ref, &game_id, None).await;
         let game = game_ref.lock().unwrap();
-
-        // PROOF: game finished because it's the final question and stage 10 is reached.
-        assert!(
-            did_finish_early,
-            "game MUST finish when final question is answered at stage 10"
+        assert!(game.finish_broadcast_done);
+        assert_eq!(
+            game.flower_battle_winner_team_ids.as_ref().unwrap(),
+            &["blue", "red"]
         );
         assert!(
             game.flower_battle_effects.victory_resolved,

@@ -84,7 +84,7 @@ mod tests {
             "qz".into(),
             Quizz {
                 subject: "FLB".into(),
-                questions: vec![choice_q(), choice_q()],
+                questions: vec![choice_q(); 3],
                 archived: None,
                 theme_id: None,
             },

@@ -1070,6 +1070,8 @@
   "finalResults": {
     "yourRank": "Deine Platzierung",
     "standings": "Endergebnisse",
+    "showStandings": "Rangliste anzeigen",
+    "hideStandings": "Rangliste ausblenden",
     "overall": "Gesamtrangliste",
     "newGame": "Neues Spiel",
     "points_one": "{{count}} Punkt",
