@@ -241,12 +241,16 @@ describe("class management", () => {
       studentId: student.id,
       classId: class5a.id,
     })
+    expect(mocks.socket.emit.mock.calls.map(([event]) => event)).not.toContain(
+      EVENTS.CLASS.REMOVE_STUDENT,
+    )
 
     receive(EVENTS.CLASS.REMOVED_FROM_CLASS, {
       studentId: student.id,
       classId: class5a.id,
       studentDeleted: false,
     })
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.LIST_ALL_STUDENTS)
     const classes = propsOf(render(), ClassList).classes
     expect(classes.find((entry) => entry.id === class5a.id)?.students).toEqual([])
     expect(classes.find((entry) => entry.id === class6a.id)?.students?.map((entry) => entry.id)).toEqual([student.id])

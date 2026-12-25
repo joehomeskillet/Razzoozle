@@ -194,6 +194,9 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
         ),
       )
       setPendingDeleteStudent(null)
+      // The add-student picker is the permission-filtered roster. A foreign
+      // student with no shared class left must disappear; only the reload knows.
+      socket.emit(EVENTS.CLASS.LIST_ALL_STUDENTS)
       toast.success(t("manager:schueler.removedFromClass"))
     },
   )
