@@ -33,7 +33,7 @@ import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 import { ACK_TIMEOUT_MS, describeBatch, useAckQueue } from "../useAckQueue"
-import { MANAGER_MEDIA_ACCEPT } from "./acceptedMedia"
+import { MANAGER_MEDIA_ACCEPT, mediaDisplayName } from "./acceptedMedia"
 import MediaCard from "./MediaCard"
 import { useMediaDragDrop } from "./useMediaDragDrop"
 import { useMediaSelection } from "./useMediaSelection"
@@ -399,7 +399,7 @@ const ConfigMedia = () => {
         onOpenChange={setBulkDeleteOpen}
         title={t("manager:media.bulk.delete")}
         description={
-          <BulkNamePreview items={selectedItems} getName={(item) => item.filename}>
+          <BulkNamePreview items={selectedItems} getName={(item) => mediaDisplayName(item.filename)}>
             {t("manager:media.bulk.deleteConfirm", { count: selected.size })}
             {totalUsageCount > 0 && (
               <span className="mt-2 block">
