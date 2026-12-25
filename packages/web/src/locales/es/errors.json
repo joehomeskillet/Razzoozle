@@ -267,7 +267,11 @@
     "testFailed": "No se pudo conectar con el proveedor de IA.",
     "saveFailed": "No se pudieron guardar los ajustes de IA.",
     "unsupported": "El proveedor seleccionado no admite esta función.",
-    "unsupportedType": "La IA no puede generar preguntas de este tipo."
+    "unsupportedType": "La IA no puede generar preguntas de este tipo.",
+    "userKeysUnavailable": "Las claves personales de IA no están habilitadas en esta instancia.",
+    "userKeyOperationFailed": "No se pudieron procesar tus claves de IA. Inténtalo de nuevo.",
+    "invalidUserKeyProvider": "Elige un proveedor de IA válido.",
+    "invalidUserKey": "Introduce una clave de API de 1 a 400 caracteres."
   },
   "back": "Volver al inicio",
   "detail": {

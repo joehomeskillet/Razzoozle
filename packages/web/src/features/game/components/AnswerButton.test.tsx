@@ -17,6 +17,9 @@ describe("AnswerButton", () => {
     expect(/<button[^>]*>/.exec(html)![0]).not.toContain("aria-label")
     expect(html).toContain('role="img" aria-label="B"')
     expect(html).toContain("<strong>Bern</strong> am Fluss")
+    // Only the shape is decorative. The computed name itself is checked in a real
+    // browser in stageBounds.spec.ts.
+    expect(html.replace(/<svg.*?<\/svg>/, "")).not.toContain("aria-hidden")
   })
 
   it("keeps the letter in the name when a caller only passes a label", () => {

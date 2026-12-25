@@ -994,7 +994,8 @@
       "removed": "密钥已删除",
       "emptyHeadline": "无外部提供商",
       "empty": "管理员尚未设置任何外部 AI 提供商。",
-      "remove": "移除"
+      "remove": "移除",
+      "unavailable": "此实例尚未配置个人密钥。你无需进行任何操作。"
     },
     "welcome": "欢迎"
   },

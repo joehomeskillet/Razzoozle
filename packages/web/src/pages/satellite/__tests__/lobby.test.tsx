@@ -115,7 +115,13 @@ describe("satellite lobby", () => {
 
   beforeEach(() => {
     const doc = Object.assign(createDomDocument(), {
-      createTextNode: (text: string) => ({ nodeType: 3, textContent: text }),
+      createTextNode: (text: string) => ({
+        nodeType: 3,
+        nodeValue: text,
+        get textContent() {
+          return this.nodeValue
+        },
+      }),
     })
     Object.assign(doc, {
       documentElement: doc.createElement("html"),
@@ -153,6 +159,31 @@ describe("satellite lobby", () => {
     expect(textOf(container)).toContain("123456")
     expect(textOf(container)).toContain("Ada")
     expect(countHostButtons(container)).toBe(0)
+  })
+
+  it("shows the snapshot count on PIN join and reconnect, then follows live totals", async () => {
+    window.location.hash = "#pin=123456"
+    await render(<SatelliteManagerPage />)
+
+    const pairInLobby = async (totalPlayers: number) => {
+      await receive(EVENTS.GAME.STATUS, {
+        name: "SHOW_ROOM",
+        data: { ...LOBBY, totalPlayers },
+      })
+      await receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    }
+
+    await pairInLobby(5)
+    expect(textOf(container)).toMatch(/game:playersJoined\s*5/)
+    expect(textOf(container)).not.toContain(LOBBY.text)
+
+    await receive(EVENTS.GAME.TOTAL_PLAYERS, 6)
+    expect(textOf(container)).toMatch(/game:playersJoined\s*6/)
+
+    await receive("connect", undefined)
+    await pairInLobby(4)
+    expect(textOf(container)).toMatch(/game:playersJoined\s*4/)
+    expect(textOf(container)).not.toContain(LOBBY.text)
   })
 
   it("keeps the host actions in the host's own lobby", async () => {
