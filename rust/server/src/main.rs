@@ -133,6 +133,8 @@ async fn start_server() {
             .init();
     }
 
+    http::solo::sequencing_wire_key();
+
     // Create database pool first (if DATABASE_URL is set)
     let db_pool = crate::db::create_pool().await;
 

@@ -82,6 +82,22 @@ it("finds a name that uses a typographic apostrophe", async () => {
   expect(html).toContain(`>${fr.emojiPin.names["🥇"]}</span>`)
 })
 
+it("finds Fussball when the search uses ß or ẞ", async () => {
+  const i18n = createInstance()
+  await i18n.init({ lng: "de", resources: { de: { game: de } } })
+  search.entries = [{ emoji: "⚽", label: "soccer ball" }]
+
+  for (const query of ["fußball", "FUẞBALL"]) {
+    search.query = query
+    const html = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <EmojiPinInput value={["", "", "", ""]} onChange={vi.fn()} />
+      </I18nextProvider>,
+    )
+    expect(html).toContain(`>${de.emojiPin.names["⚽"]}</span>`)
+  }
+})
+
 it("shows the pin error in ink on the soft wrong background with a warning icon", async () => {
   const i18n = createInstance()
   await i18n.init({ lng: "de", resources: { de: { game: de } } })

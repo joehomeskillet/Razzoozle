@@ -18,7 +18,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import ConfigAchievements from "./ConfigAchievements/ConfigAchievements"
 import ConfigDev from "./ConfigDev/ConfigDev"
-import ConfigSkeleton from "./ConfigSkeleton"
+import ConfigSkeleton, { restoreResetFocus } from "./ConfigSkeleton"
 
 // Node SSR has no DOM. A state bag keeps useState across direct renders so the
 // real click handlers can be called without jsdom.
@@ -340,6 +340,37 @@ describe("destructive resets wait for AlertDialog", () => {
         backgrounds: expect.objectContaining({ animatedCss: "" }),
       }),
     )
+  })
+})
+
+describe("focus after a confirmed reset", () => {
+  const control = (disabled: boolean, ariaDisabled: boolean) => ({
+    isConnected: true,
+    tabIndex: 0,
+    disabled,
+    getAttribute: () => (ariaDisabled ? "true" : null),
+    focus: vi.fn(),
+    parentElement: null as unknown,
+  })
+
+  it.each([
+    { name: "an aria-disabled button", disabled: false, returns: true },
+    { name: "a disabled button", disabled: true, returns: false },
+  ])("handles $name that waits for the server", ({ disabled, returns }) => {
+    vi.useFakeTimers()
+    const trigger = control(disabled, true)
+    const sibling = control(false, false)
+    trigger.parentElement = {
+      querySelectorAll: () => [trigger, sibling],
+      parentElement: null,
+    }
+
+    restoreResetFocus(trigger as unknown as HTMLElement)
+    vi.runAllTimers()
+    vi.useRealTimers()
+
+    expect(trigger.focus).toHaveBeenCalledTimes(returns ? 1 : 0)
+    expect(sibling.focus).toHaveBeenCalledTimes(returns ? 0 : 1)
   })
 })
 

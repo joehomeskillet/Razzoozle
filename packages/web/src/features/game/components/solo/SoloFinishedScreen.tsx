@@ -14,7 +14,10 @@ interface FinishedScreenProps {
   totalPoints: number
   leaderboard: import("@razzoozle/common/types/game").SoloScoreEntry[]
   playerName: string
-  onReplay: () => void
+  // Without a handler (e.g. closed assignment) there is no replay button.
+  onReplay?: () => void
+  // True while the score of this run is unsent: it has to be settled first.
+  replayDisabled?: boolean
   // Optional answer trail from the solo store — powers the personal recap
   // card below. Undefined/empty just skips the card (no data, no crash).
   answers?: SoloQuestionResult[]
@@ -105,6 +108,7 @@ const FinishedScreen = ({
   leaderboard,
   playerName,
   onReplay,
+  replayDisabled = false,
   answers,
 }: FinishedScreenProps) => {
   const { t } = useTranslation()
@@ -151,15 +155,18 @@ const FinishedScreen = ({
         {answers && answers.length > 0 && <SoloRecapCard answers={answers} />}
 
         <div className="flex flex-col gap-3 pb-10 sm:flex-row">
-          <Button
-            data-testid="solo-finished-restart"
-            type="button"
-            onClick={onReplay}
-            variant="primary"
-            size="lg"
-          >
-            {t("game:solo.replay")}
-          </Button>
+          {onReplay && (
+            <Button
+              data-testid="solo-finished-restart"
+              type="button"
+              onClick={onReplay}
+              disabled={replayDisabled}
+              variant="primary"
+              size="lg"
+            >
+              {t("game:solo.replay")}
+            </Button>
+          )}
           <a
             href="/trophies"
             className="flex items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white px-10 py-3 text-xl font-bold text-[color:var(--color-field-ink)] transition-colors hover:bg-gray-50"

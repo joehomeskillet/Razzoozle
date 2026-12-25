@@ -1790,6 +1790,61 @@ async fn finale_waits_until_the_result_is_on_disk() {
 }
 
 #[tokio::test]
+async fn late_display_gets_the_winners_from_a_snapshot_without_them_in_the_results() {
+    use razzoozle_protocol::game::ExperienceMode;
+
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let game = registry.read().await.get_game_by_id(&game_id).unwrap();
+    let invite_code = {
+        let mut game = game.lock().unwrap();
+        game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
+        game.flower_battle_effects.victory_resolved = true;
+        game.flower_battle_winner_team_ids = Some(vec!["red".into()]);
+        game.invite_code.clone()
+    };
+    crate::socket::lifecycle::finish_and_broadcast(
+        &make_socket_io(),
+        &game,
+        &game_id,
+        Some(&registry),
+    )
+    .await;
+    snapshot::save_snapshot(&registry).await.unwrap();
+
+    // Older servers stored the results without the winners.
+    let file = snapshot::snapshot_file();
+    let mut stored: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let results = stored["games"][0]["finalResultsProjection"]
+        .as_object_mut()
+        .unwrap();
+    assert!(results.remove("winnerTeamIds").is_some());
+    std::fs::write(&file, stored.to_string()).unwrap();
+
+    let mut restarted = GameRegistry::new(&None, test_quiz()).await;
+    assert!(restarted.load_snapshot().await.is_empty());
+    let restarted = Arc::new(tokio::sync::RwLock::new(restarted));
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(1).await;
+    crate::socket::display::register(&sockets[0], finale_test_context(&restarted, &io, "beamer"));
+    clients[0]
+        .emit(
+            constants::display::PIN_JOIN,
+            serde_json::json!({ "pin": invite_code, "gameId": game_id }),
+        )
+        .await;
+    let paired = socket_events_until(&clients[0], constants::display::PAIR_SUCCESS).await;
+    let transition = event_payload(&paired, constants::experience::TRANSITION).unwrap();
+    assert_eq!(transition["phase"], "game_complete");
+    assert_eq!(
+        transition["resultsProjection"]["winnerTeamIds"],
+        serde_json::json!(["red"])
+    );
+    socket_role::release(&sockets[0].id.to_string());
+    server.abort();
+}
+
+#[tokio::test]
 async fn reconnect_and_display_wait_for_the_finale_snapshot_on_wire() {
     use razzoozle_protocol::game::ExperienceMode;
 

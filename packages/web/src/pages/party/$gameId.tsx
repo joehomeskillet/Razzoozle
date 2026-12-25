@@ -126,6 +126,7 @@ export const PlayerGamePage = () => {
   } = usePlayerStore()
   const { questionStates, setQuestionStates } = useQuestionStore()
   const setLowLatencyActive = useLowLatencyStore((s) => s.setActive)
+  const setSubmissionScope = useAnswerStore((s) => s.setSubmissionScope)
   const setAlreadyAnswered = useAnswerStore((s) => s.setAlreadyAnswered)
   const alreadyAnswered = useAnswerStore((s) => s.alreadyAnswered && s.gameId === gameIdParam)
   const { t } = useTranslation()
@@ -232,6 +233,20 @@ export const PlayerGamePage = () => {
       }
 
       clearReconnectTimeout()
+
+      // A replay can open the result directly, without mounting Answers.
+      setSubmissionScope(
+        {
+          gameId: gameIdParam,
+          username: player.username,
+          playerToken: localStorage.getItem(`player_token:${gameIdParam}`) ?? undefined,
+          questionNumber: currentQuestion.current,
+          questionStartAtServerMs: reconnectStatus.name === STATUS.SELECT_ANSWER
+            ? (reconnectStatus.data as CommonStatusDataMap["SELECT_ANSWER"]).questionStartAtServerMs
+            : undefined,
+        },
+        reconnectStatus.name === STATUS.SELECT_ANSWER || (alreadyAnswered ?? false),
+      )
 
       setGameId(gameIdParam)
       syncAnswerClock(reconnectStatus.name, reconnectStatus.data)
