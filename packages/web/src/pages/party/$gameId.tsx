@@ -251,6 +251,23 @@ export const PlayerGamePage = () => {
       setGameId(gameIdParam)
       syncAnswerClock(reconnectStatus.name, reconnectStatus.data)
       setStatus(reconnectStatus.name, reconnectStatus.data)
+
+      // Live screens drop the vote with SHOW_QUESTION, but this device may have
+      // missed that status. Once the answers are closed, a selection belongs to
+      // the running target vote and stays.
+      const answersClosed =
+        reconnectStatus.name === STATUS.WAIT &&
+        (reconnectStatus.data as CommonStatusDataMap["WAIT"]).text ===
+          "game:waitingForAnswers"
+      if (
+        reconnectStatus.name === STATUS.SHOW_QUESTION ||
+        reconnectStatus.name === STATUS.SELECT_ANSWER ||
+        reconnectStatus.name === STATUS.FINISHED ||
+        (answersClosed && usePlayerStore.getState().flowerBattlePowerup.offer)
+      ) {
+        receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
+      }
+
       setPlayer(player)
       setQuestionStates(currentQuestion)
       setAlreadyAnswered(gameIdParam, alreadyAnswered ?? false)
