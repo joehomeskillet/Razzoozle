@@ -11,6 +11,11 @@ use tracing::{info, warn};
 
 use super::{json_error_response, AppState};
 use crate::db;
+use crate::db::users::PasswordError;
+
+fn password_unavailable() -> (StatusCode, Json<serde_json::Value>) {
+    json_error_response(StatusCode::SERVICE_UNAVAILABLE, "Service unavailable")
+}
 
 // ── HTTP request/response types ─────────────────────────────────────────────
 
@@ -116,7 +121,8 @@ pub async fn create(
     // Attempt to create user
     let user_id = match db::users::create_user(pool, &req.username, &req.password, role).await {
         Ok(id) => id,
-        Err(e) => {
+        Err(PasswordError::Unavailable) => return Err(password_unavailable()),
+        Err(PasswordError::Failed(e)) => {
             let msg = if e.contains("unique violation") || e.contains("duplicate") {
                 "Username already taken".to_string()
             } else {
@@ -529,11 +535,12 @@ pub async fn reset_password(
     // Both operations commit together — there's no window for old tokens to work.
     db::users::set_password_and_revoke(pool, id, &req.newPassword, None)
         .await
-        .map_err(|e| {
-            json_error_response(
+        .map_err(|e| match e {
+            PasswordError::Unavailable => password_unavailable(),
+            PasswordError::Failed(e) => json_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 format!("Failed to reset password and revoke sessions: {}", e),
-            )
+            ),
         })?;
 
     Ok(StatusCode::OK)
@@ -608,7 +615,13 @@ pub async fn change_password(
     .ok_or_else(|| json_error_response(StatusCode::UNAUTHORIZED, "User not found or inactive"))?;
 
     // Verify current password
-    if !db::users::verify_password(&hash.0, &req.currentPassword) {
+    let permit = db::users::password_permit()
+        .await
+        .map_err(|_| password_unavailable())?;
+    if !db::users::verify_password(permit, hash.0, &req.currentPassword)
+        .await
+        .map_err(|_| password_unavailable())?
+    {
         return Err(json_error_response(
             StatusCode::FORBIDDEN,
             "Current password is incorrect",
@@ -625,11 +638,12 @@ pub async fn change_password(
         Some(current_token),
     )
     .await
-    .map_err(|e| {
-        json_error_response(
+    .map_err(|e| match e {
+        PasswordError::Unavailable => password_unavailable(),
+        PasswordError::Failed(e) => json_error_response(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!("Failed to change password and revoke sessions: {}", e),
-        )
+        ),
     })?;
 
     Ok(StatusCode::OK)

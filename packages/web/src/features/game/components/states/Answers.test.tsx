@@ -1,4 +1,4 @@
-import { act } from "react"
+import { act, useLayoutEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { EVENTS } from "@razzoozle/common/constants"
@@ -934,8 +934,16 @@ describe("countdown ring after joining in the middle of a question", () => {
     serverNowMs: 1_015_900,
     answerDeadlineAtServerMs: 1_020_000,
   }
-  const animate = vi.fn((_frames: object[], _options: { duration: number }) => ({ cancel: vi.fn(), pause: vi.fn() }))
+  const animate = vi.fn((_frames: { strokeDashoffset: number }[], _options: { duration: number }) => ({ cancel: vi.fn(), pause: vi.fn() }))
   const runs = () => animate.mock.calls.map(([, { duration }]) => Math.round(duration))
+
+  let beforePaint: number[] = []
+  const Joined = ({ data }: { data: object }) => {
+    useLayoutEffect(() => {
+      beforePaint = runs()
+    }, [])
+    return <Answers data={{ ...choiceQuestion, ...midway, ...data }} />
+  }
 
   const join = (data: object) => {
     installAnswerDom()
@@ -943,7 +951,7 @@ describe("countdown ring after joining in the middle of a question", () => {
     Object.assign(document, {
       createElementNS: (ns: string, tag: string) => Object.assign(create(ns, tag), { animate }),
     })
-    act(() => activeRoot?.render(<Answers data={{ ...choiceQuestion, ...midway, ...data }} />))
+    act(() => activeRoot?.render(<Joined data={data} />))
   }
 
   beforeEach(() => {
@@ -956,7 +964,9 @@ describe("countdown ring after joining in the middle of a question", () => {
 
   it("runs once to the deadline across the server's ticks and follows an extension", () => {
     join({})
-    expect(runs()).toEqual([4100])
+    expect(beforePaint).toEqual([4100])
+    const [[start, end]] = animate.mock.calls[0]
+    expect(1 - start.strokeDashoffset / end.strokeDashoffset).toBeCloseTo(4.1 / 20)
 
     act(() => void vi.advanceTimersByTime(100))
     receive(EVENTS.GAME.COOLDOWN, 4)

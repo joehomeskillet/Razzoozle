@@ -1,5 +1,5 @@
 use crate::socket::lifecycle::PendingGameResult;
-use crate::state::{Game, GameRegistry, PlayerItemInventory, PyramidSpawnState};
+use crate::state::{AnswerWindow, Game, GameRegistry, PlayerItemInventory, PyramidSpawnState};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::FinalResultsProjection;
 use razzoozle_protocol::status::ScoringMode;
@@ -38,7 +38,8 @@ use tracing::{info, warn};
 // v15: Independent result IDs. v14 pending writes receive a fresh ID on restore.
 // v16: Persist answer randomization (older snapshots default to false), and
 // playerIdentifierHashes keeps student IDs separate from the wire roster.
-const SNAPSHOT_VERSION: u32 = 16;
+// v17: Persist missed scored questions. Older snapshots have no missed counter.
+const SNAPSHOT_VERSION: u32 = 17;
 
 /// Get the snapshot directory path. Uses CONFIG_PATH env var or falls back to relative path.
 pub fn snapshot_dir() -> PathBuf {
@@ -113,6 +114,7 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
                 "correct": stat.correct,
                 "wrong": stat.wrong,
                 "answered": stat.answered,
+                "missed": stat.missed,
                 "bestClimb": stat.best_climb,
                 "worstRankEver": stat.worst_rank_ever,
                 "achievementIds": &stat.achievement_ids,
@@ -159,6 +161,10 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         "hostToken": game.host_token,
         "started": game.engine.phase != GamePhase::ShowRoom,
         "phase": match game.engine.phase {
+            // Restored but not open again yet: a second restart must find the
+            // question still open, not as already scored.
+            GamePhase::ShowLeaderboard | GamePhase::ShowQuestion
+                if game.interrupted_question.is_some() => "SELECT_ANSWER",
             GamePhase::ShowRoom => "WAIT",
             GamePhase::ShowStart => "SHOW_START",
             GamePhase::ShowQuestion => "SHOW_QUESTION",
@@ -256,6 +262,10 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         })
         .collect();
     snapshot["playerIdentifierHashes"] = serde_json::json!(identifier_hashes);
+    if let Some(window) = game.answer_window() {
+        snapshot["answerWindow"] = serde_json::json!(window);
+        snapshot["windowParticipants"] = serde_json::json!(game.window_participants());
+    }
     // Last status the displays received, for late display joins.
     if let Some((status, data)) = &game.last_display_status {
         snapshot["lastDisplayStatus"] = serde_json::json!({ "name": status, "data": data });
@@ -551,6 +561,63 @@ fn restore_phase(phase_str: &str, started: bool) -> GamePhase {
     }
 }
 
+/// Remove avatars above today's size limit, at any depth. Snapshots from before
+/// photos were limited hold larger ones, and every device would receive them.
+fn drop_oversized_avatars(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(fields) => {
+            fields.retain(|key, value| {
+                !matches!(key.as_str(), "avatar" | "winnerAvatar")
+                    || value
+                        .as_str()
+                        .is_none_or(|avatar| GameRegistry::validate_avatar(avatar).is_ok())
+            });
+            fields.values_mut().for_each(drop_oversized_avatars);
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(drop_oversized_avatars),
+        _ => {}
+    }
+}
+
+/// Snapshots from before `answerWindow` hold the deadline of an open question, its
+/// start in the last status, and the file says when it was written. The host can
+/// move the deadline, so it only tells the time left. Without them, the time after
+/// the last confirmed answer is left.
+fn answer_window_of_older_snapshot(
+    snap: &serde_json::Value,
+    engine: &razzoozle_engine::state::GameState,
+    saved_at_ms: Option<i64>,
+) -> Option<AnswerWindow> {
+    if snap.get("phase")?.as_str()? != "SELECT_ANSWER" || !snap.get("started")?.as_bool()? {
+        return None;
+    }
+    let question = engine.quiz.questions.get(engine.current_question_index)?;
+    let question_ms = i64::from(question.time.max(0)) * 1000;
+    let answers = engine.current_answers.values();
+    let last_answer_ms = answers.map(|answer| answer.response_time_ms).max();
+    let last_answer_ms = last_answer_ms.unwrap_or(0);
+    let deadline_ms = snap
+        .get("answerDeadlineAtServerMs")
+        .and_then(|deadline| deadline.as_i64())
+        .filter(|deadline| *deadline > 0);
+    let remaining_ms = match (deadline_ms, saved_at_ms) {
+        (Some(deadline_ms), Some(saved_at_ms)) => deadline_ms - saved_at_ms,
+        _ => (question_ms - last_answer_ms).max(1),
+    };
+    let started_at_ms = snap
+        .pointer("/lastManagerStatus/data/questionStartAtServerMs")
+        .and_then(|start| start.as_i64());
+    let elapsed_ms = match (started_at_ms, saved_at_ms) {
+        (Some(started_at_ms), Some(saved_at_ms)) => saved_at_ms - started_at_ms,
+        _ => question_ms - remaining_ms,
+    };
+    Some(AnswerWindow {
+        elapsed_ms: elapsed_ms.max(last_answer_ms),
+        remaining_ms,
+        extra_ms: 0,
+    })
+}
+
 /// Deserialize a game snapshot back into a Game instance.
 /// Returns None if the snapshot is malformed; logs the error but never panics.
 ///
@@ -561,14 +628,20 @@ fn restore_phase(phase_str: &str, started: bool) -> GamePhase {
 /// W1-1 Fix:
 /// 3. Restores in-flight current_answers, answer_order, recap_stats, question_stats, questions_history
 ///    with backward compatibility (old snapshots without these fields use defaults)
+#[cfg(test)]
 pub fn game_from_snapshot(snap: &serde_json::Value) -> Option<Game> {
-    game_from_snapshot_with_version(snap, SNAPSHOT_VERSION)
+    game_from_snapshot_with_version(snap, SNAPSHOT_VERSION, None)
 }
 
 fn game_from_snapshot_with_version(
     snap: &serde_json::Value,
     snapshot_version: u32,
+    saved_at_ms: Option<i64>,
 ) -> Option<Game> {
+    // Players, stored statuses and results all carry avatars.
+    let mut snap = snap.clone();
+    drop_oversized_avatars(&mut snap);
+    let snap = &snap;
     let game_id = snap.get("gameId")?.as_str()?.to_string();
     let invite_code = snap.get("inviteCode")?.as_str()?.to_string();
     let manager_client_id = snap
@@ -595,6 +668,15 @@ fn game_from_snapshot_with_version(
         .get("playerTokens")
         .and_then(|v| serde_json::from_value(v.clone()).ok())
         .unwrap_or_default();
+
+    let window_participants = snap
+        .get("windowParticipants")
+        .and_then(|ids| serde_json::from_value(ids.clone()).ok())
+        // Not in it: whoever was connected when it was written.
+        .or_else(|| {
+            let connected = players.iter().filter(|player| player.connected);
+            Some(connected.map(|player| player.client_id.clone()).collect())
+        });
 
     for player in &mut players {
         if let Some(token) = player_tokens.get(&player.id) {
@@ -742,6 +824,15 @@ fn game_from_snapshot_with_version(
             .collect();
     }
 
+    let answer_window = snap
+        .get("answerWindow")
+        .and_then(|window| AnswerWindow::deserialize(window).ok())
+        .or_else(|| answer_window_of_older_snapshot(snap, &engine, saved_at_ms));
+    if answer_window.is_some_and(|window| window.remaining_ms <= 0) {
+        // Time was up, only the reveal was missing (FlowerBattle target vote).
+        engine.phase = GamePhase::SelectAnswer;
+    }
+
     // W1-1 Fix: Restore recap_stats (per-player statistics collected across all questions)
     if let Some(stats_array) = snap.get("recapStats").and_then(|v| v.as_array()) {
         for stat_obj in stats_array {
@@ -766,6 +857,7 @@ fn game_from_snapshot_with_version(
                         .get("answered")
                         .and_then(|v| v.as_i64())
                         .unwrap_or(0) as i32,
+                    missed: stat_obj.get("missed").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
                     best_climb: stat_obj
                         .get("bestClimb")
                         .and_then(|v| v.as_i64())
@@ -923,6 +1015,8 @@ fn game_from_snapshot_with_version(
         deadline_ms: 0,
         deadline_instant: None,
         question_start_at_server_ms: 0,
+        interrupted_question: answer_window.filter(|window| window.remaining_ms > 0),
+        window_participants,
         pause_resume: std::sync::Arc::new(tokio::sync::Notify::new()),
         last_show_result_data: std::collections::HashMap::new(),
         answer_count_push_pending: false,
@@ -985,6 +1079,13 @@ fn game_from_snapshot_with_version(
 
     // Results saved before they named the winners: the game still knows them.
     if let Some(results) = game.final_results_projection.as_mut() {
+        let ranks: Vec<_> = razzoozle_engine::scoring::competition_ranks(
+            results.display_results.iter().map(|player| player.points),
+        )
+        .collect();
+        for (player, rank) in results.display_results.iter_mut().zip(ranks) {
+            player.rank = rank;
+        }
         if results.winner_team_ids.is_none() {
             results.winner_team_ids = game.flower_battle_winner_team_ids.clone();
         }
@@ -1041,8 +1142,9 @@ pub struct ResumePlan {
 ///
 /// Pre-reveal phases (SHOW_START/SHOW_QUESTION/SELECT_ANSWER) replay the
 /// in-flight question: its points were not applied yet (reveal applies them), so
-/// re-opening it is correct and cannot double-count. Per-round answer state is
-/// not persisted, so the answer window simply restarts fresh.
+/// re-opening it is correct and cannot double-count. Confirmed answers stay, and
+/// the answer window continues with the time it had left. If it was already
+/// closed, the question goes straight to its reveal.
 ///
 /// Post-reveal phases (SHOW_RESULT/SHOW_ROUND_RECAP/SHOW_LEADERBOARD) already
 /// scored question `index` (points are persisted in the players), so we advance
@@ -1323,15 +1425,11 @@ pub(super) async fn load_snapshot() -> RestoredSnapshot {
         }
     };
 
+    let saved_at_ms = parsed.get("savedAt").and_then(|value| value.as_i64());
     let mut restored = Vec::new();
 
     for snap in games_array {
-        let restored_game = if version == SNAPSHOT_VERSION {
-            game_from_snapshot(snap)
-        } else {
-            game_from_snapshot_with_version(snap, version)
-        };
-        match restored_game {
+        match game_from_snapshot_with_version(snap, version, saved_at_ms) {
             Some(game) => {
                 let plan = resume_plan_from_snapshot(snap);
                 restored.push((game, plan));
@@ -1904,10 +2002,10 @@ mod tests {
         );
     }
 
-    /// v16 adds answer randomization and stores player identifiers outside the wire roster.
+    /// v17 adds the number of missed scored questions to the player recap.
     #[test]
     fn test_snapshot_version() {
-        assert_eq!(SNAPSHOT_VERSION, 16);
+        assert_eq!(SNAPSHOT_VERSION, 17);
     }
 
     fn restore_single_game_from_envelope(envelope: &serde_json::Value) -> Game {
@@ -1923,7 +2021,7 @@ mod tests {
             .and_then(|games| games.first())
             .expect("snapshot envelope game");
 
-        game_from_snapshot_with_version(game, version).expect("restore game from envelope")
+        game_from_snapshot_with_version(game, version, None).expect("restore game from envelope")
     }
 
     /// After a restart no socket is alive, and a late display must still get the
@@ -2402,11 +2500,14 @@ mod tests {
             game.terminal_view = Some(TerminalViewKind::RecapLeaderboard);
             game.final_results_projection = Some(FinalResultsProjection {
                 player_rank: None,
-                display_results: vec![GameResultPlayerProjection {
-                    username: "Alice".into(),
-                    points: 500,
-                    rank: 1,
-                }],
+                display_results: ["Alice", "Bob"]
+                    .into_iter()
+                    .map(|username| GameResultPlayerProjection {
+                        username: username.into(),
+                        points: 500,
+                        rank: 1,
+                    })
+                    .collect(),
                 team_standings: None,
                 winner_team_ids: Some(vec!["blue".into()]),
             });
@@ -2434,6 +2535,17 @@ mod tests {
         }
 
         let mut old_snapshot = last_snapshot.expect("snapshot fixture");
+        old_snapshot["finalResultsProjection"]["displayResults"][1]["rank"] = 2.into();
+        let restored_ordinal = game_from_snapshot(&old_snapshot).expect("legacy ordinal ranks");
+        assert_eq!(
+            restored_ordinal
+                .final_results_projection
+                .unwrap()
+                .display_results[1]
+                .rank,
+            1
+        );
+
         let old_object = old_snapshot.as_object_mut().expect("snapshot object");
         old_object.remove("terminalView");
         old_object.remove("finalResultsProjection");

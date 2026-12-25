@@ -5,7 +5,6 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import errorsDe from "@razzoozle/web/locales/de/errors.json"
 import quizzDe from "@razzoozle/web/locales/de/quizz.json"
 
 import QuestionEditorMedia from "./QuestionEditorMedia"
@@ -43,8 +42,7 @@ vi.mock("@razzoozle/web/components/Button", () => ({
   },
 }))
 
-// react-hot-toast is only used here to surface the validation failure — mock
-// it so the test can assert on the exact string handed to the user.
+// A rejected URL is reported at the field (mediaTarget.test.tsx), not by toast.
 vi.mock("react-hot-toast", () => ({
   default: { error: toastError },
 }))
@@ -97,18 +95,16 @@ vi.mock(
 )
 
 const IMAGE_LABEL = quizzDe.question.media.image
-const INVALID_MEDIA_URL_MESSAGE = errorsDe.quizz.invalidMediaUrl
 
 const renderComponent = async () => {
   const i18n = createInstance()
   await i18n.init({
     lng: "de",
     fallbackLng: false,
-    ns: ["quizz", "errors"],
+    ns: ["quizz"],
     resources: {
       de: {
         quizz: quizzDe,
-        errors: errorsDe,
       },
     },
   })
@@ -138,15 +134,13 @@ describe("QuestionEditorMedia — media type switch without a URL", () => {
     expect(await renderComponent()).toContain('alt="Bild zur Frage"')
   })
 
-  it("shows the translated invalidMediaUrl message, not raw zod text, and does not apply the type", async () => {
+  it("neither applies the type nor raises a toast without a URL", async () => {
     mockCurrentQuestion = currentQuestion(undefined)
     await renderComponent()
 
     buttonByLabel(IMAGE_LABEL).onClick?.()
 
-    expect(toastError).toHaveBeenCalledTimes(1)
-    expect(toastError).toHaveBeenCalledWith(INVALID_MEDIA_URL_MESSAGE)
-    expect(toastError.mock.calls[0][0]).not.toMatch(/invalid input|expected string/i)
+    expect(toastError).not.toHaveBeenCalled()
     expect(updateQuestion).not.toHaveBeenCalled()
   })
 

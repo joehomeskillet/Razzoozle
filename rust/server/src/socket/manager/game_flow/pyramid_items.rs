@@ -8,6 +8,7 @@
 
 use crate::state::Game;
 use rand::{Rng, SeedableRng};
+use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::ItemTypeId;
 
 /// Internal event: one team collected from one slot in this tick.
@@ -22,6 +23,9 @@ pub(crate) struct PyramidItemGrantEvent {
 /// Implements idempotency (R-2), crossing-check (R-3), tie-break (R-4), and
 /// deterministic respawn (R-5). Returns list of grants that occurred this tick.
 pub(crate) fn evaluate_pyramid_item_grants(game: &mut Game) -> Vec<PyramidItemGrantEvent> {
+    if game.selected_modes.experience_mode != Some(ExperienceMode::PyramidClimb) {
+        return Vec::new();
+    }
     let mut events = Vec::new();
 
     // Single-Winner: walk each slot and check which teams reached it.

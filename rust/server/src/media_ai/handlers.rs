@@ -21,7 +21,7 @@ use tracing::warn;
 use super::{comfyui, config_root, throttle, MEDIA_UPLOAD_MAX_BYTES, PROMPT_MAX_LEN};
 use crate::db;
 use crate::http::RATE_LIMITER;
-use crate::socket::manager::media::to_webp;
+use crate::socket::manager::media::upload_to_webp;
 use crate::state::safe_asset_id;
 
 /// Graceful enhance: enhanced prompt when the provider succeeds and its output is
@@ -355,7 +355,7 @@ pub(super) fn register_submit_upload_image(
                 }
 
                 // 5. transcode to WebP + persist to config/media/questions/ (category hardcoded)
-                // Wrap entire save (includes to_webp) in spawn_blocking to avoid starving tokio pool
+                // Wrap entire save (includes upload_to_webp) in spawn_blocking to avoid starving tokio pool
                 let mime_for_block = mime.clone();
                 let bytes_for_block = bytes.clone();
                 let filename_for_block = filename.clone();
@@ -526,8 +526,8 @@ fn save_upload_image(mime: &str, bytes: &[u8], filename: &str) -> Result<SavedUp
     }
 
     // This function is called from within spawn_blocking in the handler,
-    // so we don't need to wrap to_webp again. Just call it directly.
-    let (webp_bytes, width, height) = to_webp(bytes)?;
+    // so we don't need to wrap upload_to_webp again. Just call it directly.
+    let (webp_bytes, width, height) = upload_to_webp(bytes)?;
     let stem = normalize_stem(filename);
     let id: String = uuid::Uuid::new_v4()
         .simple()

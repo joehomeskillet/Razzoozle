@@ -1198,6 +1198,19 @@ async fn pyramid_item_grant_sends_each_member_their_own_count_on_wire() {
         };
     }
 
+    for mode in [
+        None,
+        Some(ExperienceMode::FlowerBattle),
+        Some(ExperienceMode::DeepSeaEscape),
+    ] {
+        game.selected_modes.experience_mode = mode;
+        assert!(
+            evaluate_pyramid_item_grants(&mut game).is_empty(),
+            "{mode:?}"
+        );
+        assert_eq!(game.player_item_inventories["client-0"].skip, 0);
+    }
+    game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
     let events = evaluate_pyramid_item_grants(&mut game);
     emit_pyramid_item_grants(&io, "game-grant", &game, &events);
 
@@ -1683,6 +1696,41 @@ async fn shortened_timer_never_reopens_the_closed_question() {
             .collect();
         assert!(statuses.contains(&"SELECT_ANSWER"), "{statuses:?}");
         assert_eq!(statuses.last(), Some(&"WAIT"), "{statuses:?}");
+        // The next round opens its own socket in real time.
+        tokio::time::resume();
+    }
+}
+
+/// The host moves the timer the moment the question opens. The deadline sent
+/// before that must already be out, or it would replace the new one on every
+/// device. A second thread looks at the game as soon as the lifecycle lets go of
+/// the lock.
+#[tokio::test]
+async fn an_open_question_is_already_on_screen_with_its_deadline() {
+    for _ in 0..5 {
+        let round = TargetVoteRound::announced().await;
+        let game_ref = round.game_ref.clone();
+        let host = std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            while started.elapsed() < Duration::from_secs(20) {
+                let Ok(game) = game_ref.try_lock() else {
+                    std::hint::spin_loop();
+                    continue;
+                };
+                if game.answer_window_open() {
+                    return (game.deadline_ms, game.last_manager_status.clone());
+                }
+                drop(game);
+                std::thread::yield_now();
+            }
+            panic!("the question never opened");
+        });
+        tokio::time::sleep(Duration::from_secs(3)).await;
+
+        let (deadline_ms, shown) = host.join().unwrap();
+        let (status, data) = shown.unwrap();
+        assert_eq!(status, razzoozle_protocol::status::Status::SelectAnswer);
+        assert_eq!(data["answerDeadlineAtServerMs"], deadline_ms);
         // The next round opens its own socket in real time.
         tokio::time::resume();
     }

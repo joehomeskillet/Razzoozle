@@ -231,7 +231,7 @@ describe("IconBarButton", () => {
   it.each([
     ["primary", "bg-[var(--color-primary)]", "text-[var(--surface)]"],
     ["secondary", "bg-[var(--surface)]", "border-[var(--border-hairline)]"],
-    ["danger", "bg-transparent", "text-[var(--state-wrong)]"],
+    ["danger", "bg-status-offline-bg", "text-status-offline-text"],
     ["ghost", "hover:bg-accent-tint", "text-[var(--ink)]"],
   ] as const)(
     "renders %s intent with canonical token classes",
@@ -243,15 +243,13 @@ describe("IconBarButton", () => {
     },
   )
 
-  it("renders danger as soft destructive intent without a filled white treatment", () => {
+  it("renders danger with the console status colours and scoped interaction tokens", () => {
     const html = render(
       <IconBarButton action={{ ...baseAction, intent: "danger" }} />,
     )
 
-    expect(html).toContain("hover:bg-[var(--state-wrong-soft)]")
-    expect(html).toContain("active:bg-[var(--state-wrong-soft)]")
-    expect(html).not.toContain("bg-[var(--danger-bg)]")
-    expect(html).not.toContain("text-[var(--surface)]")
+    expect(html).toContain("hover:bg-danger-hover")
+    expect(html).toContain("active:bg-danger-pressed")
   })
 
   it.each([["primary"], ["danger"]] as const)(
@@ -259,9 +257,9 @@ describe("IconBarButton", () => {
     (intent) => {
       const html = render(<IconBarButton action={{ ...baseAction, intent }} />)
       const expectedSurface =
-        intent === "primary" ? "bg-[var(--color-primary)]" : "bg-transparent"
+        intent === "primary" ? "bg-[var(--color-primary)]" : "bg-status-offline-bg"
       const expectedForeground =
-        intent === "primary" ? "text-[var(--surface)]" : "text-[var(--state-wrong)]"
+        intent === "primary" ? "text-[var(--surface)]" : "text-status-offline-text"
 
       expect(html).toContain(expectedSurface)
       expect(html).toContain(expectedForeground)

@@ -257,7 +257,7 @@ export const EndScreenModeField = ({
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
           aria-describedby={END_SCREEN_DESCRIPTION_ID}
-          className="min-h-11 min-w-[9rem]"
+          className="min-h-11 min-w-[9rem] sm:w-full"
         >
           {modes.map((mode) => (
             <option key={mode} value={mode}>
@@ -310,7 +310,7 @@ export const ExperienceModeField = ({
         onChange={(event) => onChange(event.target.value as ExperienceModeKey)}
         aria-describedby={EXPERIENCE_MODE_DESCRIPTION_ID}
         data-testid="experience-mode-select"
-        className="min-h-11 min-w-[10rem]"
+        className="min-h-11 min-w-[10rem] sm:w-full"
       >
         {EXPERIENCE_MODE_OPTIONS.map((opt) => (
           <option
@@ -716,7 +716,7 @@ const ConfigSelectQuizz = () => {
     defaultValue: "Startoptionen",
   })
   const optionsContent = (
-    <div className="grid grid-cols-1 gap-3">
+    <div className="mt-4 grid grid-cols-1 gap-3">
       {config.scoringMode !== undefined && (
         <LabelRow
           id="play-scoring-mode-label"
