@@ -1,7 +1,7 @@
 // Mounts the real manager console (Configurations + ConsoleShell + tabs) without
 // a server. Built on the fly by console-primitives.spec.ts; the spec plays the
-// server through window.serverEvent. Requests that wait for an answer (settings
-// and AI key status) are answered here.
+// server through window.serverEvent. Requests that wait for an answer (settings,
+// achievements reset and AI key status) are answered here.
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
@@ -66,6 +66,13 @@ Object.assign(socketClient, {
     if (event === EVENTS.USER.GET_AI_KEY_STATUS) {
       const acknowledge = args.at(-1) as (error: null, reply: unknown) => void
       acknowledge(null, { status: { openai: true } })
+    }
+    if (event === EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG) {
+      // Only the reset asks for an acknowledgement, an ordinary save does not.
+      const acknowledge = args.at(-1)
+      if (typeof acknowledge === "function") {
+        setTimeout(() => acknowledge(null, true))
+      }
     }
     if (event === EVENTS.MANAGER.SET_GAME_CONFIG) {
       // The server confirms a save with the whole config, after the click.
