@@ -16,6 +16,7 @@ import type { ExperienceTransition } from "@razzoozle/common/types/game/experien
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
 import type { Status } from "@razzoozle/common/types/game/status"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
 
 // --- Controllable player store mock ----------------------------------------
@@ -126,15 +127,6 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({ clientId: "player-a", isConnected: true, socket: { emit: socketEmit } }),
   useEvent: vi.fn(),
   useClockSync: vi.fn(),
-}))
-
-vi.mock("@razzoozle/web/features/game/stores/answer", () => ({
-  useAnswerStore: (
-    sel?: (s: { setAlreadyAnswered: () => void }) => unknown,
-  ) => {
-    const store = { setAlreadyAnswered: vi.fn() }
-    return typeof sel === "function" ? sel(store) : store
-  },
 }))
 
 const lowLatencyState = { offsetMs: 42 }
@@ -366,6 +358,30 @@ const handlerFor = (event: string) => {
   return call[1] as (_payload: unknown) => void
 }
 
+it("discards another player's answer on a direct result replay", () => {
+  const answers = useAnswerStore.getState()
+  answers.setSubmissionScope({ gameId: "game-a", username: "Ada", questionNumber: 1 }, false)
+  answers.setSubmittedText("Antwort von Ada")
+  vi.stubGlobal("localStorage", { getItem: () => null })
+
+  try {
+    vi.mocked(useEvent).mockClear()
+    renderToStaticMarkup(<PlayerGamePage />)
+    handlerFor(EVENTS.PLAYER.SUCCESS_RECONNECT)({
+      gameId: "game-a",
+      player: { username: "Ben", points: 50 },
+      status: { name: STATUS.SHOW_RESULT, data: {} },
+      currentQuestion: { current: 1, total: 9 },
+      alreadyAnswered: true,
+    })
+
+    expect(useAnswerStore.getState().submittedText).toBeUndefined()
+  } finally {
+    answers.reset()
+    vi.unstubAllGlobals()
+  }
+})
+
 it("uses the reconnect inventory to render Pyramid item buttons", async () => {
   const { PyramidItemButtons } = await vi.importActual<
     typeof import("@razzoozle/web/features/game/items/PyramidItemButtons")
@@ -386,6 +402,7 @@ it("uses the reconnect inventory to render Pyramid item buttons", async () => {
     targetTeamIds: ["red"],
   }
 
+  vi.stubGlobal("localStorage", { getItem: () => null })
   try {
     vi.mocked(useEvent).mockClear()
     renderToStaticMarkup(<PlayerGamePage />)
@@ -393,6 +410,7 @@ it("uses the reconnect inventory to render Pyramid item buttons", async () => {
       gameId: "game-a",
       status: { name: STATUS.SELECT_ANSWER, data: {} },
       player: { username: "Ada", points: 50 },
+      currentQuestion: { current: 1, total: 9 },
       pyramidPlayerStatus,
     })
     playerStore.pyramidPlayerStatus = { ...pyramidPlayerStatus, currentStep: 1, maxStep: 9 }
@@ -402,6 +420,7 @@ it("uses the reconnect inventory to render Pyramid item buttons", async () => {
     expect(html).toMatch(/data-testid="pyramid-item-btn-skip"[^>]*data-count="0"[^>]* disabled=""/)
     expect(html).toMatch(/data-testid="pyramid-item-btn-push-down"[^>]*data-count="3"[^>]*data-enabled="true"/)
   } finally {
+    vi.unstubAllGlobals()
     playerStore.pyramidPlayerStatus = previousStatus
     useItemRegistryStore.setState({ inventories: itemStore.inventories })
   }

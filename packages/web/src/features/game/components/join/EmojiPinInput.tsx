@@ -13,13 +13,14 @@ interface Props {
   disabled?: boolean
 }
 
-// Same fold for the query and the visible name: accents and ’ must not hide a hit.
+// Same fold for the query and the visible name: accents, ’ and ß must not hide a hit.
 function normalizeEmojiSearch(value: string): string {
   return value
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .replace(/\u2019/g, "'")
     .toLowerCase()
+    .replace(/ß/g, "ss")
 }
 
 const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
