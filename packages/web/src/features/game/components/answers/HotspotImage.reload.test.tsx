@@ -38,17 +38,22 @@ const pressArrow = () =>
 
 const picture = { naturalWidth: 0, naturalHeight: 0 }
 const focus = vi.fn()
+// A browser only asks for a failed address again when it gets a new <img>.
+let imageNodes = 0
 
 beforeEach(() => {
   setupDom()
   // The DOM shim has no layout, no pictures and no focus.
   const create = document.createElement.bind(document)
-  document.createElement = ((tag: string) =>
-    Object.assign(create(tag), {
+  imageNodes = 0
+  document.createElement = ((tag: string) => {
+    if (tag === "img") imageNodes += 1
+    return Object.assign(create(tag), {
       getBoundingClientRect: () => ({ width: 1000, height: 500 }),
       querySelector: () => picture,
       focus,
-    })) as typeof document.createElement
+    })
+  }) as typeof document.createElement
   Object.assign(picture, { naturalWidth: 0, naturalHeight: 0 })
   render(<Question imageUrl="/media/karte.webp" />)
 })
@@ -61,8 +66,11 @@ it("offers a reload when the picture fails, then lets the pin be placed", () => 
   expect(alerts()).toHaveLength(1)
   pressArrow()
   expect(byTestId("hotspot-submit").disabled).toBe(true)
+  expect(imageNodes).toBe(1)
 
   perform(() => byTestId("hotspot-reload").onClick())
+  expect(imageNodes).toBe(2)
+  expect(image().src).toBe("/media/karte.webp")
   expect(alerts()).toHaveLength(0)
   expect(focus).toHaveBeenCalledTimes(1)
 

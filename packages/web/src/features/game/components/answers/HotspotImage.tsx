@@ -209,7 +209,7 @@ export function HotspotImage({
         {failedUrl === imageUrl && (
           <div
             role="alert"
-            className="absolute inset-0 flex cursor-default flex-col items-center justify-center gap-3 bg-[var(--surface)] p-2 text-center text-base font-semibold text-[color:var(--game-fg)]"
+            className="absolute inset-0 flex cursor-default flex-col items-center justify-center gap-3 bg-surface p-2 text-center text-base font-semibold text-field-ink"
           >
             {t("game:dropPin.imageFailed", {
               defaultValue: "The image could not be loaded.",
@@ -220,7 +220,7 @@ export function HotspotImage({
               data-testid={`${testIdPrefix}hotspot-reload`}
               className={clsx(
                 CONTROL,
-                "gap-2 bg-[var(--surface)] px-4 text-sm font-semibold text-[color:var(--game-fg)]",
+                "gap-2 bg-surface px-4 text-sm font-semibold text-field-ink",
               )}
             >
               <RotateCcw className="size-5" aria-hidden />
