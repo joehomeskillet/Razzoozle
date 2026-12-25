@@ -13,6 +13,9 @@ const CORE_ROUTES = new Set([
   "src/pages/(auth)/index.tsx",
   "src/pages/party/$gameId.tsx",
 ])
+const noGfmAutolink = fileURLToPath(
+  new URL("./src/utils/noGfmAutolink.ts", import.meta.url),
+)
 let manifestPath: string
 
 function coreAssets(manifest: Manifest) {
@@ -157,6 +160,8 @@ export default defineConfig({
       "@razzoozle/common": fileURLToPath(
         new URL("../common/src", import.meta.url),
       ),
+      "mdast-util-gfm-autolink-literal": noGfmAutolink,
+      "micromark-extension-gfm-autolink-literal": noGfmAutolink,
     },
   },
   server: {
