@@ -123,14 +123,20 @@ vi.mock(
   }),
 )
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
-  default: () => {
+  // The form hands its tags and labels to the editor as children.
+  default: ({ children }: { children?: ReactNode }) => {
     modalEditor = useQuizzEditor()
 
-    if (modalEditor.currentQuestion.type === "drop-pin") {
-      return <QuestionEditorDropPin />
-    }
-
-    return <QuestionTypeSelector currentType="choice" onTypeChange={vi.fn()} />
+    return (
+      <>
+        {modalEditor.currentQuestion.type === "drop-pin" ? (
+          <QuestionEditorDropPin />
+        ) : (
+          <QuestionTypeSelector currentType="choice" onTypeChange={vi.fn()} />
+        )}
+        {children}
+      </>
+    )
   },
 }))
 

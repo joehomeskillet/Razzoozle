@@ -1,0 +1,58 @@
+import { EVENTS } from "@razzoozle/common/constants"
+import type { ReactNode } from "react"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+
+import MediaPickerModal from "../MediaPickerModal"
+import {
+  button,
+  cleanup,
+  click,
+  find,
+  findAll,
+  fire,
+  focused,
+  hasText,
+  perform,
+  render,
+  setupDom,
+} from "./editorHarness"
+
+vi.mock("react-i18next", async () => (await import("./editorHarness")).i18nMock)
+vi.mock(
+  "@razzoozle/web/features/game/contexts/socket-context",
+  async () => (await import("./editorHarness")).socketContextMock,
+)
+vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
+  default: ({ open, children }: { open: boolean; children: ReactNode }) =>
+    open ? <div>{children}</div> : null,
+}))
+
+beforeEach(setupDom)
+afterEach(cleanup)
+
+const picker = <MediaPickerModal open onClose={() => {}} onSelect={() => {}} />
+const image = { id: "1", type: "image", filename: "hedgehog.webp", category: "questions", url: "/media/hedgehog.webp" }
+const search = () => find((p) => p.id === "media-picker-search")
+
+it("shows a loading state until the first reply, not an empty library", () => {
+  render(picker)
+
+  expect(find((p) => p.role === "status")["aria-label"]).toBe("common:loading")
+  expect(hasText("manager:mediaPicker.empty")).toBe(false)
+
+  fire(EVENTS.MEDIA.DATA, [])
+  expect(hasText("manager:mediaPicker.empty")).toBe(true)
+})
+
+it("clears a search without hits and brings the images back", () => {
+  render(picker)
+  fire(EVENTS.MEDIA.DATA, [image])
+  perform(() => search().onChange({ target: { value: "zzz" } }))
+  expect(findAll((p) => p.src === image.url)).toEqual([])
+
+  click(button("quizz:picker.clearSearch"))
+
+  expect(search().value).toBe("")
+  expect(focused).toEqual(["media-picker-search"])
+  expect(findAll((p) => p.src === image.url)).toHaveLength(1)
+})

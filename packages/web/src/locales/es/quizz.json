@@ -46,7 +46,8 @@
       "editing": "Editando",
       "chooseTypeHint": "Elige imagen, vídeo o audio para adjuntar el medio.",
       "targetGone": "La pregunta de esta imagen ya no existe. La imagen no se ha aplicado.",
-      "targetChanged": "La nueva imagen no se ha insertado porque mientras tanto elegiste otra."
+      "targetChanged": "La nueva imagen no se ha insertado porque mientras tanto elegiste otra.",
+      "loadError": "No se puede cargar este medio."
     },
     "mediaUrlPlaceholder": "Introduce la URL...",
     "placeholder": "Empieza a escribir tu pregunta...",
@@ -363,5 +364,8 @@
   "preview": {
     "zoneCount_one": "{{count}} zona",
     "zoneCount_other": "{{count}} zonas"
+  },
+  "picker": {
+    "clearSearch": "Borrar búsqueda"
   }
 }

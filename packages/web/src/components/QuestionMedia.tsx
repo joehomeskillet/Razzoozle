@@ -42,7 +42,8 @@ const QuestionMedia = ({
   if (media?.type === MEDIA_TYPES.AUDIO) {
     return (
       <audio
-        className="m-4 mb-2 w-auto rounded-md"
+        // No w-auto: it drops the browser's default width and hides the controls.
+        className="mx-auto my-2 w-full max-w-md rounded-md"
         src={media.url}
         autoPlay
         controls

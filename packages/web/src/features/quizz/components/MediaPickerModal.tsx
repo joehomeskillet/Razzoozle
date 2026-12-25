@@ -2,18 +2,68 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { MediaMeta } from "@razzoozle/common/types/media"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
+import Loader from "@razzoozle/web/components/Loader"
+import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { ImageOff, Images, SearchX } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 interface MediaPickerModalProps {
   open: boolean
   onClose: () => void
   onSelect: (url: string) => void
+}
+
+/** One library image. A file that does not load cannot be chosen. */
+const MediaTile = ({
+  item,
+  onPick,
+}: {
+  item: MediaMeta
+  onPick: () => void
+}) => {
+  const { t } = useTranslation()
+  const [failed, setFailed] = useState(false)
+
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      disabled={failed}
+      title={item.filename}
+      className="group flex min-h-11 flex-col overflow-hidden rounded-xl bg-white text-left outline-2 -outline-offset-2 outline-gray-200 transition-colors enabled:hover:outline-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed"
+    >
+      <div className="flex aspect-video items-center justify-center bg-gray-50">
+        {failed ? (
+          <ImageOff
+            role="img"
+            aria-label={t("quizz:question.media.loadError")}
+            className="size-10 text-status-offline-text"
+          />
+        ) : (
+          // The file name below is the label.
+          <img
+            src={item.url}
+            alt=""
+            loading="lazy"
+            className="size-full object-cover"
+            onError={() => setFailed(true)}
+          />
+        )}
+      </div>
+      <p
+        className="truncate px-3 py-2 text-xs font-semibold text-gray-700"
+        title={item.filename}
+      >
+        {item.filename}
+      </p>
+    </button>
+  )
 }
 
 const MediaPickerModal = ({
@@ -23,7 +73,9 @@ const MediaPickerModal = ({
 }: MediaPickerModalProps) => {
   const { socket } = useSocket()
   const { t } = useTranslation()
-  const [items, setItems] = useState<MediaMeta[]>([])
+  // null until the first reply: "empty" must not be claimed before that.
+  const [items, setItems] = useState<MediaMeta[] | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState("")
 
   const requestMedia = useCallback(() => {
@@ -45,7 +97,7 @@ const MediaPickerModal = ({
 
   // Image media only — the question editor's library picker sets an image url.
   const images = useMemo(
-    () => items.filter((item) => item.type === "image"),
+    () => (items ?? []).filter((item) => item.type === "image"),
     [items],
   )
 
@@ -88,6 +140,7 @@ const MediaPickerModal = ({
           {t("manager:mediaPicker.search", { defaultValue: "Suchen" })}
         </label>
         <Input
+          ref={searchRef}
           id="media-picker-search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -97,47 +150,42 @@ const MediaPickerModal = ({
           className="min-h-11 w-full rounded-xl bg-white"
         />
 
-        {images.length === 0 ? (
-          <p className="rounded-xl bg-white p-4 text-sm text-gray-500 outline-2 -outline-offset-2 outline-gray-200">
-            {t("manager:mediaPicker.empty", {
+        {items === null ? (
+          <Loader className="mx-auto my-8 size-10 text-ink-subtle" />
+        ) : images.length === 0 ? (
+          <EmptyState
+            icon={Images}
+            headline={t("manager:media.emptyHeadline")}
+            hint={t("manager:mediaPicker.empty", {
               defaultValue:
                 "Noch keine Bilder in der Bibliothek. Lade welche im Medien-Tab hoch.",
             })}
-          </p>
+          />
         ) : filtered.length === 0 ? (
-          <p className="rounded-xl bg-white p-4 text-sm text-gray-500 outline-2 -outline-offset-2 outline-gray-200">
-            {t("manager:mediaPicker.noResults", {
+          <EmptyState
+            icon={SearchX}
+            headline={t("manager:mediaPicker.noResults", {
               defaultValue: "Keine passenden Bilder gefunden.",
             })}
-          </p>
+            action={{
+              label: t("quizz:picker.clearSearch"),
+              onClick: () => {
+                setSearch("")
+                searchRef.current?.focus()
+              },
+            }}
+          />
         ) : (
           <div className="grid auto-rows-min grid-cols-2 gap-3 p-0.5 sm:grid-cols-3">
             {filtered.map((item) => (
-              <button
+              <MediaTile
                 key={item.id}
-                type="button"
-                onClick={() => {
+                item={item}
+                onPick={() => {
                   onSelect(item.url)
                   onClose()
                 }}
-                title={item.filename}
-                className="group flex min-h-11 flex-col overflow-hidden rounded-xl bg-white text-left outline-2 -outline-offset-2 outline-gray-200 transition-colors hover:outline-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-              >
-                <div className="flex aspect-video items-center justify-center bg-gray-50">
-                  <img
-                    src={item.url}
-                    alt={item.filename}
-                    loading="lazy"
-                    className="size-full object-cover"
-                  />
-                </div>
-                <p
-                  className="truncate px-3 py-2 text-xs font-semibold text-gray-700"
-                  title={item.filename}
-                >
-                  {item.filename}
-                </p>
-              </button>
+              />
             ))}
           </div>
         )}
