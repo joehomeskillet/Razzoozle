@@ -1,4 +1,7 @@
-import { getTemplate } from "@razzoozle/web/lib/templatesApi"
+import {
+  formatTemplateApiError,
+  getTemplate,
+} from "@razzoozle/web/lib/templatesApi"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import Loader from "@razzoozle/web/components/Loader"
 import QuizzEditorShell from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
@@ -45,7 +48,7 @@ const TemplateEditPage = () => {
       })
       .catch((err) => {
         setError(
-          err instanceof Error ? err.message : t("templates.loadError"),
+          formatTemplateApiError(err, t, "manager:templates.loadError"),
         )
         setIsLoading(false)
       })
@@ -66,8 +69,7 @@ const TemplateEditPage = () => {
       <div className="flex h-svh items-center justify-center bg-[var(--surface)] p-4">
         <EmptyState
           icon={AlertCircle}
-          headline={t("templates.loadError")}
-          hint={error}
+          headline={error}
           action={{
             label: t("common:back"),
             onClick: () => navigate({ to: "/manager/config/$tab", params: { tab: "quiz" } }),

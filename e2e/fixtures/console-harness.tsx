@@ -23,6 +23,7 @@ import { applyTheme } from "@razzoozle/web/features/theme/apply"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { loadRouteTranslations } from "@razzoozle/web/i18n"
 import "@razzoozle/web/index.css"
+import { Route as TemplateRoute } from "@razzoozle/web/pages/manager/template.$templateId"
 import {
   createRootRoute,
   createRoute,
@@ -67,7 +68,14 @@ const serverEvent = (event: string, payload: unknown) => {
   }
 }
 
-Object.assign(window, { serverEvent })
+/** Replaces parts of the config, as the server's next manager:config would. */
+const setManagerConfig = (patch: Partial<ManagerConfig>) => {
+  useManagerStore.setState({
+    config: { ...useManagerStore.getState().config, ...patch } as ManagerConfig,
+  })
+}
+
+Object.assign(window, { serverEvent, setManagerConfig })
 
 Object.assign(socketClient, {
   connected: true,
@@ -149,8 +157,13 @@ const primitivesRoute = createRoute({
     </main>
   ),
 })
+const templateRoute = TemplateRoute.update({
+  id: "/manager/template/$templateId",
+  path: "/manager/template/$templateId",
+  getParentRoute: () => rootRoute,
+} as never)
 const router = createRouter({
-  routeTree: rootRoute.addChildren([tabRoute, loginRoute, primitivesRoute]),
+  routeTree: rootRoute.addChildren([tabRoute, loginRoute, primitivesRoute, templateRoute]),
 })
 
 await loadRouteTranslations(location.pathname)
