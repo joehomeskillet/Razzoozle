@@ -95,6 +95,11 @@ async fn handle_login_impl(
             ));
         }
     };
+    let hosting = state.registry.read().await.hosting_sessions();
+    if let Err(e) = db::users::drop_excess_sessions(pool, user_row.0, &hosting).await {
+        // The next login retries it.
+        tracing::warn!("session cap not applied: {e}");
+    }
 
     Ok(Json(LoginResponse {
         token,

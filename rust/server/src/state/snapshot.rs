@@ -879,6 +879,7 @@ fn game_from_snapshot_with_version(
         owner_user_id,
         class_id,
         manager_client_id,
+        manager_session: None,
         host_token,
         snapshot_instance_id,
         players,

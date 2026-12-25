@@ -256,6 +256,14 @@ impl GameRegistry {
             .cloned()
     }
 
+    /// Token hashes of the login sessions that control a game right now.
+    pub fn hosting_sessions(&self) -> Vec<String> {
+        self.games_by_id
+            .values()
+            .filter_map(|game_ref| Self::lock_game_recover(game_ref).manager_session.clone())
+            .collect()
+    }
+
     /// Resolve a game by socket ID (clock_ping gate): uses the O(1) socket_to_game
     /// index, with fallback to a full scan if the index misses (graceful degradation).
     pub fn get_game_by_socket_id(&self, socket_id: &str) -> Option<Arc<Mutex<Game>>> {

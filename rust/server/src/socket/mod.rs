@@ -95,6 +95,13 @@ impl HandlerCtx {
         None
     }
 
+    /// Hash of this connection's session token, as stored in `sessions`.
+    pub fn session_hash(&self) -> Option<String> {
+        self.session_token
+            .as_deref()
+            .map(crate::db::users::hash_token)
+    }
+
     /// Require admin role: return Some(user) if logged in AND role=="admin", None otherwise.
     pub async fn require_admin(&self) -> Option<AuthUser> {
         self.require_user()

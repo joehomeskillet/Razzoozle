@@ -10,12 +10,13 @@ use sqlx::PgPool;
 use tracing::info;
 
 /// Maximum concurrent sessions retained per user (X2a). Enforced at login by
-/// deleting the oldest rows beyond this count — no cron, no background job.
-const MAX_SESSIONS_PER_USER: i64 = 10;
+/// deleting the least recently used rows beyond this count — no cron, no
+/// background job. Sessions that host a game are kept on top of it.
+const MAX_SESSIONS_PER_USER: i64 = 30;
 
 /// Hash a bearer session token for storage/lookup. sessions.token_hash only
 /// ever holds this digest — the raw token itself is never persisted (X2a).
-fn hash_token(token: &str) -> String {
+pub(crate) fn hash_token(token: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(token.as_bytes());
     hex_encode(&hasher.finalize())
@@ -148,8 +149,7 @@ pub fn verify_password(hash: &str, plain: &str) -> bool {
 /// Mint a session token for a user. Returns a URL-safe base64-encoded 256-bit random token.
 /// Token expires after ttl_days. Inserts a NEW row into sessions (X2a: multiple
 /// concurrent sessions per user are intentional — a prior login is never revoked),
-/// storing only the SHA-256 hash of the token, then caps the user's session count
-/// at MAX_SESSIONS_PER_USER by dropping the oldest rows beyond that limit.
+/// storing only the SHA-256 hash of the token.
 pub async fn mint_session(pool: &PgPool, user_id: i64, ttl_days: i64) -> Result<String, String> {
     // Generate 256-bit (32 bytes) random token — scoped so the ThreadRng (!Send)
     // is dropped BEFORE the await below, keeping the handler future Send.
@@ -176,30 +176,45 @@ pub async fn mint_session(pool: &PgPool, user_id: i64, ttl_days: i64) -> Result<
     .await
     .map_err(|e| e.to_string())?;
 
-    // Session cap: keep only the MAX_SESSIONS_PER_USER most recent rows for
-    // this user. One DELETE, no cron/background job.
+    Ok(token)
+}
+
+/// Session cap at login: keep only the MAX_SESSIONS_PER_USER most recently used
+/// sessions of this user, plus those in `hosting` (token hashes of the sessions
+/// that host a game, see `GameRegistry::hosting_sessions`).
+pub async fn drop_excess_sessions(
+    pool: &PgPool,
+    user_id: i64,
+    hosting: &[String],
+) -> Result<(), String> {
     sqlx::query(
-        "DELETE FROM sessions WHERE user_id = $1 AND id NOT IN ( \
-           SELECT id FROM sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2 \
+        "DELETE FROM sessions WHERE user_id = $1 AND token_hash <> ALL($3) AND id NOT IN ( \
+           SELECT id FROM sessions WHERE user_id = $1 ORDER BY last_seen DESC, id DESC LIMIT $2 \
          )",
     )
     .bind(user_id)
     .bind(MAX_SESSIONS_PER_USER)
+    .bind(hosting)
     .execute(pool)
     .await
     .map_err(|e| e.to_string())?;
 
-    Ok(token)
+    Ok(())
 }
 
 /// Retrieve a user by session token. Returns AuthUser if token is valid and not expired.
 /// Looks up by the SHA-256 hash of the supplied token — the raw token is never
-/// compared or stored. Called on every authenticated socket/HTTP request, so this
-/// intentionally does NOT write to last_seen (no DB write in a hot path).
+/// compared or stored. Called on every authenticated HTTP request and every 30 s
+/// per active socket, so last_seen (the order of the session cap) is written at
+/// most once a minute, within the same round trip.
 pub async fn session_user(pool: &PgPool, token: &str) -> Result<Option<AuthUser>, String> {
     let token_hash = hash_token(token);
     let result = sqlx::query_as::<_, (i64, String)>(
-        "SELECT u.id, u.role FROM sessions s \
+        "WITH used AS ( \
+           UPDATE sessions SET last_seen = now() \
+           WHERE token_hash = $1 AND last_seen < now() - interval '1 minute' \
+         ) \
+         SELECT u.id, u.role FROM sessions s \
          JOIN users u ON s.user_id = u.id \
          WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active = true",
     )
@@ -926,7 +941,7 @@ mod tests {
     }
 
     // Multi-session behavior (two concurrent tokens valid, logout revokes only
-    // one, the 10-session cap, and 401-on-invalid-token) all require a live
+    // one, and 401-on-invalid-token) all require a live
     // Postgres — this repo has no CI Postgres service (grep: no `postgres` in
     // .gitea/workflows/ci.yml), and every other DB-touching module here follows
     // the same convention of not spinning one up in `cargo test`. These were

@@ -199,6 +199,9 @@ pub(in crate::socket) async fn reconnect_session(
     };
 
     let claim_manager = reconnect_claims_manager(display_only, same_socket, previous_manager_alive);
+    if claim_manager {
+        game_ref.lock().unwrap().manager_session = ctx.session_hash();
+    }
 
     // Pre-#959 host dual-tab got hard RESET managerAlreadyConnected and
     // never joined display:{gameId} — so no live experience + no 939B
@@ -263,5 +266,59 @@ mod tests {
         // Auth still required before that path is reachable.
         assert!(reconnect_auth_allowed(false, true));
         assert!(reconnect_auth_allowed(true, false));
+    }
+
+    /// The session cap at login spares the session that controls a game, so a
+    /// host who returns with a new login must replace the old one.
+    #[tokio::test]
+    async fn reconnect_marks_the_session_that_controls_the_game() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use razzoozle_protocol::quizz::Quizz;
+        use std::collections::HashMap;
+
+        let registry = empty_registry().await;
+        let game_id = {
+            let mut reg = registry.write().await;
+            let quiz = Quizz {
+                subject: "Sessions".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            };
+            reg.reload_quizzes(HashMap::from([("q".into(), quiz)]));
+            let low = serde_json::json!({ "enabled": false });
+            reg.create_game(
+                "closed-socket".into(),
+                Some("q".into()),
+                "old-browser".into(),
+                Some(7),
+                false,
+                low,
+                None,
+            )
+            .unwrap()
+            .0
+        };
+        let payload = serde_json::json!({ "gameId": game_id });
+
+        // Two logins of one account: the test session token differs by role.
+        let (_host, host_socket, host_ctx, host_server) =
+            connect_with_role(7, "lehrkraft", "browser-1", registry.clone()).await;
+        let _host_server = AbortOnDrop(host_server);
+        let user = host_ctx.require_user().await;
+        reconnect_session(&host_socket, &host_ctx, &payload, user.as_ref()).await;
+        let hosting = registry.read().await.hosting_sessions();
+        assert_eq!(hosting, vec![host_ctx.session_hash().unwrap()]);
+
+        // The host's socket belongs to another server instance here, so the
+        // second login finds the controls free and takes them over.
+        let (_next, next_socket, next_ctx, next_server) =
+            connect_with_role(7, "user", "browser-2", registry.clone()).await;
+        let _next_server = AbortOnDrop(next_server);
+        let user = next_ctx.require_user().await;
+        reconnect_session(&next_socket, &next_ctx, &payload, user.as_ref()).await;
+        let hosting = registry.read().await.hosting_sessions();
+        assert_eq!(hosting, vec![next_ctx.session_hash().unwrap()]);
+        assert_ne!(host_ctx.session_hash(), next_ctx.session_hash());
     }
 }

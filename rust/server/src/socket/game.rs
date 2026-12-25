@@ -226,6 +226,7 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                         let cfg = razzoozle_engine::achievements::merge_config(&overrides);
                         if let Some(game_arc) = registry.get_game_by_id(&game_id) {
                             let mut g = game_arc.lock().unwrap();
+                            g.manager_session = ctx.session_hash();
                             g.engine.set_achievements_config(cfg);
                             g.engine.set_randomize_answers(randomize_answers.unwrap_or(false));
                             g.engine.set_scoring_mode(validated_scoring_mode);
