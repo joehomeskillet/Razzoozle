@@ -44,6 +44,8 @@
     "submitNetworkMessage": "Il tuo invio non è arrivato. Controlla la connessione e riprova.",
     "submitRetry": "Invia di nuovo",
     "submitDiscard": "Scarta l'invio",
+    "submitDiscardConfirmTitle": "Scartare questo invio?",
+    "submitDiscardConfirmMessage": "Questo invio non è ancora arrivato. Giocare di nuovo lo cancella.",
     "invalidPayload": "I dati della partita non sono validi.",
     "noScoredQuestions": "Questo quiz non contiene domande con punteggio."
   },

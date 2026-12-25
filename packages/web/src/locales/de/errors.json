@@ -49,6 +49,8 @@
     "submitNetworkMessage": "Deine Abgabe ist nicht angekommen. Prüfe deine Verbindung und versuche es noch einmal.",
     "submitRetry": "Erneut senden",
     "submitDiscard": "Abgabe verwerfen",
+    "submitDiscardConfirmTitle": "Abgabe verwerfen?",
+    "submitDiscardConfirmMessage": "Die Abgabe ist noch nicht angekommen. Wenn du noch einmal spielst, geht sie verloren.",
     "invalidPayload": "Die Spieldaten sind ungültig.",
     "noScoredQuestions": "Dieses Quiz enthält keine gewerteten Fragen."
   },

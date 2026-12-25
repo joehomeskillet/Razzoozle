@@ -26,7 +26,8 @@ import {
 import Question from "@razzoozle/web/features/game/components/states/Question"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import { useTranslation } from "react-i18next"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
@@ -105,6 +106,7 @@ const SoloPlayPage = () => {
   // double-submit. Reset whenever the route quiz id changes or on replay.
   const finishedRef = useRef(false)
   const loadAbortRef = useRef<AbortController | null>(null)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
 
   // Load quiz on mount / when id changes.
   useEffect(() => {
@@ -140,6 +142,12 @@ const SoloPlayPage = () => {
   useEffect(() => {
     updatePoints(totalPoints)
   }, [totalPoints, updatePoints])
+
+  // A retry clears the error while the POST is in flight. Close a discard
+  // prompt that was opened for the previous, still-sendable failure.
+  useEffect(() => {
+    if (!submitError || isSubmittingScore) setConfirmDiscard(false)
+  }, [submitError, isSubmittingScore])
 
   // ---- Error state ----
   if (error) {
@@ -185,6 +193,15 @@ const SoloPlayPage = () => {
     const submitErrorContent = submitError
       ? getSoloSubmitErrorContent(submitError)
       : null
+    const replay = () => {
+      loadAbortRef.current?.abort()
+      const controller = new AbortController()
+      loadAbortRef.current = controller
+      finishedRef.current = false
+      discardPendingScore()
+      reset()
+      void loadQuiz(id, controller.signal)
+    }
 
     return (
       <div className="flex min-h-dvh flex-col bg-field-cream">
@@ -224,14 +241,23 @@ const SoloPlayPage = () => {
           answers={answers}
           replayDisabled={isSubmittingScore}
           onReplay={() => {
-            loadAbortRef.current?.abort()
-            const controller = new AbortController()
-            loadAbortRef.current = controller
-            finishedRef.current = false
-            discardPendingScore()
-            reset()
-            void loadQuiz(id, controller.signal)
+            if (isSubmittingScore) return
+            // Network, 408, 429 and 5xx can still be sent. Ask before dropping them.
+            if (submitErrorContent?.canRetry) {
+              setConfirmDiscard(true)
+              return
+            }
+            replay()
           }}
+        />
+        <AlertDialog
+          open={confirmDiscard}
+          onOpenChange={setConfirmDiscard}
+          title={t("errors:game.submitDiscardConfirmTitle")}
+          description={t("errors:game.submitDiscardConfirmMessage")}
+          confirmLabel={t("errors:game.submitDiscard")}
+          onConfirm={replay}
+          gameTheme
         />
       </div>
     )

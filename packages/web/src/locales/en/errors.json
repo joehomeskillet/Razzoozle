@@ -49,6 +49,8 @@
     "submitNetworkMessage": "Your submission didn't arrive. Check your connection and try again.",
     "submitRetry": "Send again",
     "submitDiscard": "Discard submission",
+    "submitDiscardConfirmTitle": "Discard this submission?",
+    "submitDiscardConfirmMessage": "This submission has not arrived yet. Playing again drops it.",
     "invalidPayload": "The game data is invalid.",
     "noScoredQuestions": "This quiz has no scored questions."
   },
