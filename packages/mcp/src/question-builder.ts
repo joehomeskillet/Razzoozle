@@ -173,10 +173,7 @@ export const buildQuestion = (input: BuildQuestionInput): Question => {
     case "drop-pin":
       draft = {
         ...base,
-        media: media ?? {
-          type: MEDIA_TYPES.IMAGE,
-          url: "/media/placeholder-map.webp",
-        },
+        // No default: without a real picture nobody can place the pin.
         hotspots: input.hotspots ?? [{ x: 0.3, y: 0.3, w: 0.2, h: 0.2 }],
       }
       break

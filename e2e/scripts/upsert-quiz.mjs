@@ -70,7 +70,14 @@ if (!existsSync(fullFixturePath)) {
   process.exit(1)
 }
 
-const fixture = JSON.parse(readFileSync(fullFixturePath, "utf-8"))
+// Pictures shipped with the app have no /media path, and the validators only take
+// that or an absolute URL. Point the default address at the server under test.
+const fixture = JSON.parse(
+  readFileSync(fullFixturePath, "utf-8").replaceAll(
+    "http://localhost:3000/",
+    `${baseUrl}/`,
+  ),
+)
 
 // Generate a unique client ID for this session
 const clientId = crypto.randomUUID()
