@@ -359,11 +359,40 @@ export const PlayerGamePage = () => {
       ? GAME_STATE_COMPONENTS[status.name]
       : null
 
+  let announcement = ""
+  if (!endedMessage && status?.name === STATUS.WAIT) {
+    announcement = t(status.data.text)
+  } else if (!endedMessage && status?.name === STATUS.SHOW_RESULT) {
+    const { message, poll, correctAnswer, correctChunks, correctOrder, items, correctTokenPos } = status.data
+    announcement = t(message)
+    if (!poll) {
+      const solution =
+        correctTokenPos?.map(({ token, pos }) => `${token}: ${pos}`).join(", ") ||
+        correctAnswer ||
+        correctOrder
+          ?.map((id) => items?.find((item) => item.id === id)?.label ?? id)
+          .join(", ") ||
+        correctChunks?.filter(Boolean).join(" ")
+      if (solution) {
+        announcement = `${announcement} — ${t("game:reveal.correctAnswer")}: ${solution}`
+      }
+    }
+  }
+  // Keep the same live region before the game content in every phase.
+  const gameStatusRegion = (
+    <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+      {announcement}
+    </div>
+  )
+
   if (endedMessage) {
     return (
-      <GameWrapper statusName={undefined}>
-        <Ended data={{ message: endedMessage }} />
-      </GameWrapper>
+      <>
+        {gameStatusRegion}
+        <GameWrapper statusName={undefined}>
+          <Ended data={{ message: endedMessage }} />
+        </GameWrapper>
+      </>
     )
   }
 
@@ -386,6 +415,7 @@ export const PlayerGamePage = () => {
   if (!status) {
     return (
       <>
+        {gameStatusRegion}
         <div
           role="status"
           className="flex min-h-dvh w-full flex-col items-center justify-center gap-4 text-center"
@@ -428,6 +458,7 @@ export const PlayerGamePage = () => {
 
   return (
     <>
+      {gameStatusRegion}
       <GameWrapper
         statusName={status.name}
         contentTransitionKey={flowerBattleGameplay ? "flowerBattle" : undefined}

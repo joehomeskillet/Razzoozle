@@ -285,7 +285,7 @@ describe("PyramidPlayerStatus (Player Client)", () => {
         <PyramidPlayerStatus teamState={baseTeamState({ delta: 50 })} />,
       )
       expect(html).toContain("bg-status-online-bg")
-      expect(html).toContain("text-status-online")
+      expect(html).toContain("text-status-online-text")
     })
 
     it("negative delta uses status-offline colors", () => {
@@ -293,7 +293,7 @@ describe("PyramidPlayerStatus (Player Client)", () => {
         <PyramidPlayerStatus teamState={baseTeamState({ delta: -25 })} />,
       )
       expect(html).toContain("bg-status-offline-bg")
-      expect(html).toContain("text-status-offline")
+      expect(html).toContain("text-status-offline-text")
     })
   })
 

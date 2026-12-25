@@ -161,7 +161,10 @@
     "share": {
       "action": "Share link",
       "copied": "Link copied",
-      "copyFailed": "Could not copy the link"
+      "copyFailed": "Could not copy the link",
+      "confirmTitle": "Share this result?",
+      "confirmDescription": "Anyone with this link can see names and scores, without signing in.",
+      "confirmAction": "Copy link"
     },
     "export": {
       "csv": "Export as CSV",
@@ -808,7 +811,8 @@
         "description": "Sun points required before a power-up is offered."
       },
       "powerupThresholdSavedLocally": "Threshold {{threshold}} saved locally — server sync coming soon"
-    }
+    },
+    "intro": "Set how games run and how they are scored."
   },
   "achievementsConfig": {
     "title": "Configure Achievements",

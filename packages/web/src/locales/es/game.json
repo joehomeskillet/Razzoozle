@@ -994,6 +994,19 @@
     "stufenLabel": "Escalón"
   },
   "pyramid": {
+    "item": {
+      "groupLabel": "Objetos",
+      "skip": {
+        "label": "Omitir",
+        "description": "Omite esta pregunta para ti."
+      },
+      "push-down": {
+        "label": "Hacer bajar",
+        "description": "Haz bajar un escalón a otro equipo."
+      },
+      "denied": "{{item}}: no ha funcionado.",
+      "applied": "{{item}}: ¡usado!"
+    },
     "targetPicker": {
       "selectingTarget": "Elige un equipo objetivo",
       "description": "Elige el equipo que baja un escalón."

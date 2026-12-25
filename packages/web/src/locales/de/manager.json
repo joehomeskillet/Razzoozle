@@ -161,7 +161,10 @@
     "share": {
       "action": "Link teilen",
       "copied": "Link kopiert",
-      "copyFailed": "Link konnte nicht kopiert werden"
+      "copyFailed": "Link konnte nicht kopiert werden",
+      "confirmTitle": "Ergebnis teilen?",
+      "confirmDescription": "Alle mit diesem Link sehen Namen und Punkte, ohne Anmeldung.",
+      "confirmAction": "Link kopieren"
     },
     "export": {
       "csv": "Als CSV exportieren",
@@ -834,7 +837,8 @@
         "description": "Anzahl Sonnenpunkte, ab der ein Power-up angeboten wird."
       },
       "powerupThresholdSavedLocally": "Schwelle {{threshold}} lokal gespeichert — Server-Synchronisierung folgt"
-    }
+    },
+    "intro": "Lege fest, wie Spiele ablaufen und gewertet werden."
   },
   "achievements": {
     "active": "aktiv"

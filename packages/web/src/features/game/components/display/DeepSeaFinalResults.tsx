@@ -15,8 +15,12 @@ const compareText = (left: string, right: string): number => {
   return 0
 }
 
+// Below this many players the list is a single column instead of a grid with
+// empty cells.
+const MIN_GRID_PLAYERS = 4
+
 /**
- * DeepSeaFinalResults — player finish order flowing from right to left.
+ * DeepSeaFinalResults — player finish order, first place at the top left.
  * Scaffolded via `pnpm g:display DeepSeaFinalResults`.
  */
 export function DeepSeaFinalResults({
@@ -48,39 +52,32 @@ export function DeepSeaFinalResults({
 
       <ol
         aria-live="polite"
-        className="mx-auto mt-8 flex min-h-0 w-full max-w-5xl flex-1 flex-row-reverse flex-wrap-reverse content-center justify-center gap-3 overflow-y-auto"
+        className={`mx-auto mt-8 grid min-h-0 w-full flex-1 content-center-safe gap-3 overflow-y-auto ${rows.length < MIN_GRID_PLAYERS ? "max-w-2xl" : "max-w-7xl sm:grid-cols-2 lg:grid-cols-4"}`}
       >
-        {rows.map((row) => {
-          return (
-            <li
-              key={`${row.rank}:${row.username}:${row.points}`}
-              className="border-primary/40 bg-primary/20 relative flex max-w-sm min-w-52 flex-1 items-center gap-4 rounded-full border px-5 py-3 text-start"
-            >
-              <span className="bg-primary text-text flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-2xl font-extrabold tabular-nums">
+        {rows.map((row) => (
+          <li
+            key={`${row.rank}:${row.username}:${row.points}`}
+            className="flex min-w-0 items-center justify-between gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-start text-xl font-semibold text-[var(--game-fg)]"
+          >
+            <span className="flex min-w-0 items-center gap-3">
+              <span className="shrink-0 font-extrabold tabular-nums slashed-zero">
                 <span className="sr-only">
                   {t("game:leaderboard.place", { rank: row.rank })}
                 </span>
                 <span aria-hidden="true">{row.rank}</span>
               </span>
-              <span
-                title={row.username}
-                className="min-w-0 flex-1 truncate text-xl font-semibold"
-              >
+              <span title={row.username} className="truncate">
                 {row.username}
               </span>
-              <span className="text-accent shrink-0 text-lg font-bold tabular-nums">
-                <span className="sr-only">
-                  {t("game:podium.points")}: {row.points}
-                </span>
-                <span aria-hidden="true">{row.points}</span>
+            </span>
+            <span className="shrink-0 font-bold tabular-nums slashed-zero">
+              <span className="sr-only">
+                {t("game:podium.points")}: {row.points}
               </span>
-              <span
-                aria-hidden="true"
-                className="bg-accent/60 absolute inset-x-6 bottom-2 h-px"
-              />
-            </li>
-          )
-        })}
+              <span aria-hidden="true">{row.points}</span>
+            </span>
+          </li>
+        ))}
       </ol>
     </section>
   )
