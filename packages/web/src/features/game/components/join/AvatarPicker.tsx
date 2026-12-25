@@ -1,4 +1,8 @@
-import { AVATAR_MAX_BYTES, EVENTS } from "@razzoozle/common/constants"
+import {
+  AVATAR_MAX_BYTES,
+  AVATAR_MAX_CHARS,
+  EVENTS,
+} from "@razzoozle/common/constants"
 import Avatar from "@razzoozle/web/components/Avatar"
 import Button from "@razzoozle/web/components/Button"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
@@ -26,6 +30,46 @@ const STYLE_ICONS: Record<AvatarStyle, ReactNode> = {
 // Preview must read clearly above the compact style bar (design: ≥128px).
 const PREVIEW_SIZE = 144
 
+const PHOTO_SIZE = 192
+// A detailed photo can exceed AVATAR_MAX_CHARS at the first quality.
+const PHOTO_QUALITIES = [0.85, 0.7, 0.5, 0.3]
+
+// Scale to fit PHOTO_SIZE. JPEG because Safari cannot encode WebP; it has no
+// transparency, hence the white ground.
+const shrinkPhoto = async (file: File): Promise<string> => {
+  const url = URL.createObjectURL(file)
+
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+
+    // An SVG file can come without a size of its own.
+    const width = image.naturalWidth || PHOTO_SIZE
+    const height = image.naturalHeight || PHOTO_SIZE
+    const scale = Math.min(1, PHOTO_SIZE / Math.max(width, height))
+    const canvas = document.createElement("canvas")
+    canvas.width = Math.max(1, Math.round(width * scale))
+    canvas.height = Math.max(1, Math.round(height * scale))
+    const context = canvas.getContext("2d")!
+    context.fillStyle = "white"
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+
+    for (const quality of PHOTO_QUALITIES) {
+      const uri = canvas.toDataURL("image/jpeg", quality)
+
+      if (uri.length <= AVATAR_MAX_CHARS) {
+        return uri
+      }
+    }
+
+    throw new Error("Photo exceeds AVATAR_MAX_CHARS at every quality")
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
 // Fresh seed for a DiceBear re-roll. Prefers a UUID; falls back to a
 // username/time/counter combo where crypto.randomUUID is unavailable.
 const makeSeed = (username: string, counter: number): string => {
@@ -37,7 +81,7 @@ const makeSeed = (username: string, counter: number): string => {
 }
 
 // Lobby avatar picker: generate a DiceBear avatar (pick a style + re-roll a
-// seed) or upload an image (converted to a size-capped data-URL). The selection
+// seed) or upload an image (scaled down to a small JPEG data-URL). The selection
 // is persisted to the player store and broadcast to the server via
 // PLAYER.SET_AVATAR so the host roster / leaderboard / podium can render it.
 //
@@ -107,7 +151,7 @@ const AvatarPicker = () => {
     void applyGenerated(nextStyle, seed)
   }
 
-  const handleFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     // Reset the input so picking the same file again re-fires onChange.
     event.target.value = ""
@@ -124,35 +168,18 @@ const AvatarPicker = () => {
       return
     }
 
+    setUploading(true)
+
     try {
-      setUploading(true)
-      const reader = new FileReader()
-
-      reader.onload = () => {
-        const result = reader.result
-
-        if (typeof result === "string") {
-          choose(result)
-          const message = t("game:avatar.uploaded")
-          setStatus({ tone: "success", message })
-          toast.success(message)
-        }
-
-        setUploading(false)
-      }
-
-      reader.onerror = () => {
-        const message = t("game:avatar.uploadFailed")
-        setStatus({ tone: "error", message })
-        toast.error(message)
-        setUploading(false)
-      }
-
-      reader.readAsDataURL(file)
+      choose(await shrinkPhoto(file))
+      const message = t("game:avatar.uploaded")
+      setStatus({ tone: "success", message })
+      toast.success(message)
     } catch {
       const message = t("game:avatar.uploadFailed")
       setStatus({ tone: "error", message })
       toast.error(message)
+    } finally {
       setUploading(false)
     }
   }

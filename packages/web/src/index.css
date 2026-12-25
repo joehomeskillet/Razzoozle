@@ -279,6 +279,14 @@ body {
   color: var(--color-field-ink);
 }
 
+/* Chrome before 108 has no dvh and would drop the height altogether. A plain
+   `height: 100vh` before it does not survive the minifier. */
+@supports not (height: 100dvh) {
+  .h-dvh { height: 100vh; }
+  .min-h-dvh { min-height: 100vh; }
+  .max-h-dvh { max-height: 100vh; }
+}
+
 .cb-blob { position: absolute; border-radius: 50%; filter: blur(64px); will-change: transform; }
 .cb-blob--a { width: 44rem; height: 44rem; top: -12rem; left: -10rem; background: color-mix(in srgb, var(--cb-color, var(--color-primary)) 22%, transparent); opacity: .5; animation: cb-drift-a calc(34s / var(--cb-speed, 1)) ease-in-out infinite; }
 .cb-blob--b { width: 40rem; height: 40rem; bottom: -14rem; right: -10rem; background: color-mix(in srgb, var(--cb-color, var(--color-accent)) 20%, transparent); opacity: .45; animation: cb-drift-b calc(42s / var(--cb-speed, 1)) ease-in-out infinite; }

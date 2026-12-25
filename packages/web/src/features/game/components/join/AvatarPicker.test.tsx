@@ -5,7 +5,7 @@
 // `renderToStaticMarkup`, and the upload-error state transition drives the real
 // AvatarPicker function through a minimal hook harness (no extra dependencies).
 
-import { AVATAR_MAX_BYTES } from "@razzoozle/common/constants"
+import { AVATAR_MAX_BYTES, AVATAR_MAX_CHARS } from "@razzoozle/common/constants"
 import deGame from "@razzoozle/web/locales/de/game.json"
 import type { ChangeEvent, ReactElement, ReactNode } from "react"
 import { isValidElement } from "react"
@@ -184,6 +184,82 @@ describe("AvatarPicker (AG-03)", () => {
       expect(errorStatus?.props.children).toBe(deGame.avatar.tooLarge)
       expect(errorStatus?.props.children).not.toBe(deGame.avatar.uploadHint)
     } finally {
+      hookHarness.active = false
+      hookHarness.clear()
+    }
+  })
+
+  // Encoder results in the order of the calls; the first one that fits is sent.
+  const tooLarge = "x".repeat(AVATAR_MAX_CHARS + 1)
+  const small = "data:image/jpeg;base64,AAAA"
+
+  it.each([
+    ["sends a small JPEG", [small], small],
+    ["compresses a detailed photo further", [tooLarge, small], small],
+    ["reports a photo that never fits", [tooLarge], undefined],
+  ])("scales a chosen photo to 192 px and %s", async (_name, encoded, sent) => {
+    mockSocketEmit.mockClear()
+    mockToastSuccess.mockClear()
+    mockToastError.mockClear()
+    hookHarness.clear()
+    hookHarness.active = true
+
+    const context = { fillStyle: "", fillRect: vi.fn(), drawImage: vi.fn() }
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => context,
+      toDataURL: vi.fn((_type: string, _quality: number) => {
+        const call = canvas.toDataURL.mock.calls.length - 1
+        return encoded[Math.min(call, encoded.length - 1)]!
+      }),
+    }
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal("document", { createElement: () => canvas })
+    vi.stubGlobal("URL", { createObjectURL: () => "blob:photo", revokeObjectURL })
+    vi.stubGlobal(
+      "Image",
+      class {
+        src = ""
+        naturalWidth = 4000
+        naturalHeight = 3000
+        decode = () => Promise.resolve()
+      },
+    )
+
+    try {
+      const fileInput = findElement(
+        AvatarPicker(),
+        (el) => el.type === "input" && el.props.type === "file",
+      )
+      const onChange = fileInput!.props.onChange as (
+        e: ChangeEvent<HTMLInputElement>,
+      ) => void
+      onChange({
+        target: { files: [{ size: 3_000_000 } as File], value: "photo.jpg" },
+      } as unknown as ChangeEvent<HTMLInputElement>)
+      await vi.waitFor(() =>
+        expect(sent ? mockToastSuccess : mockToastError).toHaveBeenCalled(),
+      )
+
+      expect([canvas.width, canvas.height]).toEqual([192, 144])
+      expect(context.drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 192, 144)
+      const qualities = canvas.toDataURL.mock.calls.map(([type, quality]) => {
+        expect(type).toBe("image/jpeg")
+        return quality
+      })
+      expect(qualities).toEqual([...new Set(qualities)].sort((a, b) => b - a))
+      if (sent) {
+        expect(mockSocketEmit).toHaveBeenCalledExactlyOnceWith("player:setAvatar", {
+          avatar: sent,
+        })
+      } else {
+        expect(mockSocketEmit).not.toHaveBeenCalled()
+        expect(mockToastSuccess).not.toHaveBeenCalled()
+      }
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:photo")
+    } finally {
+      vi.unstubAllGlobals()
       hookHarness.active = false
       hookHarness.clear()
     }

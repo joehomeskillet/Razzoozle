@@ -13,6 +13,9 @@ const CORE_ROUTES = new Set([
   "src/pages/(auth)/index.tsx",
   "src/pages/party/$gameId.tsx",
 ])
+const noGfmAutolink = fileURLToPath(
+  new URL("./src/utils/noGfmAutolink.ts", import.meta.url),
+)
 let manifestPath: string
 
 function coreAssets(manifest: Manifest) {
@@ -157,6 +160,8 @@ export default defineConfig({
       "@razzoozle/common": fileURLToPath(
         new URL("../common/src", import.meta.url),
       ),
+      "mdast-util-gfm-autolink-literal": noGfmAutolink,
+      "micromark-extension-gfm-autolink-literal": noGfmAutolink,
     },
   },
   server: {
@@ -182,6 +187,9 @@ export default defineConfig({
     host: "0.0.0.0",
   },
   build: {
+    // Oldest supported phones. Vite's default starts at Safari 16.4 and lets
+    // class static blocks through, a syntax error on iOS 16.0-16.3.
+    target: ["chrome100", "ios16.0"],
     manifest: true,
     chunkSizeWarningLimit: 700,
     rollupOptions: {

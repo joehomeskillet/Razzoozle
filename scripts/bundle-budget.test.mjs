@@ -8,6 +8,7 @@
  * Optionally runs pnpm build in packages/web (or skips with --no-build)
  * Measures the DiceBear chunks and the generated service worker's precache
  * Compares against baseline + tolerance, exits 1 if over budget
+ * Checks the built assets for syntax that old phones cannot read
  *
  * Usage:
  *   node scripts/bundle-budget.test.mjs            # Build, then test
@@ -146,6 +147,29 @@ function verifyWorker({ entries, routes }) {
   console.log('✅ Core routes precached and on-demand caches bounded');
 }
 
+function verifyOldPhones() {
+  const assetsDir = path.join(webDistPath, 'assets');
+  const read = (extension) => fs.readdirSync(assetsDir)
+    .filter((file) => file.endsWith(extension))
+    .map((file) => [file, fs.readFileSync(path.join(assetsDir, file), 'utf8')]);
+
+  // Either one is a syntax error for the whole chunk in Safari before 16.4.
+  const scripts = read('.js');
+  for (const [name, syntax] of [
+    ['RegExp lookbehind', /\(\?<[=!]/u],
+    ['Class static block', /\bstatic\s*\{/u]
+  ]) {
+    const files = scripts.filter(([, code]) => syntax.test(code)).map(([file]) => file);
+    assert.deepEqual(files, [], `${name} breaks iOS 16.0-16.3`);
+  }
+
+  // Chrome before 108 ignores dvh. The minifier must keep the vh fallback.
+  const css = read('.css').map(([, code]) => code).join('\n');
+  assert.match(css, /@supports not \(height:\s*100dvh\)\s*\{[^@]*\.h-dvh\s*\{\s*height:\s*100vh/u,
+    'Missing 100vh fallback for h-dvh');
+  console.log('✅ No syntax beyond iOS 16.0, vh fallback present');
+}
+
 function validateBudget(baseline, actual) {
   const results = [
     ['DiceBear chunks (raw)', baseline.measurements.dicebear.raw.sizeKb, actual.dicebearKb, baseline.budgetLimits.dicebearRawKb],
@@ -204,6 +228,7 @@ function main() {
     exitWithError(1, 'Bundle size budget exceeded!');
   } else {
     verifyWorker(worker);
+    verifyOldPhones();
     console.log('✅ All bundles within budget');
     process.exit(0);
   }

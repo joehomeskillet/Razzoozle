@@ -10,10 +10,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use super::{
-    Game, AVATAR_MAX_BYTES, AVATAR_SVG_MAX_CHARS, MAX_ACTIVE_GAMES, USERNAME_MAX_LEN,
-    USERNAME_MIN_LEN,
-};
+use super::{Game, AVATAR_MAX_CHARS, MAX_ACTIVE_GAMES, USERNAME_MAX_LEN, USERNAME_MIN_LEN};
 
 /// A game whose manager has left but may reconnect within the grace window.
 pub struct EmptyGame {
@@ -136,16 +133,9 @@ impl GameRegistry {
             return Ok(()); // Avatar is optional
         }
 
-        // SVG data-URIs have their own max length
-        if avatar.starts_with("data:image/svg+xml") {
-            if avatar.len() > AVATAR_SVG_MAX_CHARS {
-                return Err("errors:avatar.tooLarge");
-            }
-            return Ok(());
-        }
-
-        // Other data-URIs and regular avatars use byte-based cap
-        if avatar.len() > (AVATAR_MAX_BYTES as f64 * 1.4) as usize {
+        // Avatars are stored verbatim and broadcast to every player, so photos
+        // have the same cap as SVGs.
+        if avatar.len() > AVATAR_MAX_CHARS {
             return Err("errors:avatar.tooLarge");
         }
 

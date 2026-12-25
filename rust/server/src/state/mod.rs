@@ -44,8 +44,7 @@ pub fn resolve_player_cap(requested: Option<i64>) -> Option<usize> {
 
 pub const USERNAME_MIN_LEN: usize = 4;
 pub const USERNAME_MAX_LEN: usize = 20;
-pub const AVATAR_MAX_BYTES: usize = 4_000_000;
-pub const AVATAR_SVG_MAX_CHARS: usize = 64 * 1024;
+pub const AVATAR_MAX_CHARS: usize = 64 * 1024;
 
 // Valid team identifiers for team-mode games (parity with Node's TEAMS enum,
 // packages/common/src/constants.ts).
