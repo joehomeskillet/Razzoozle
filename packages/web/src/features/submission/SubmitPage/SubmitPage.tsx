@@ -24,7 +24,7 @@ import QuestionMarksField from "@razzoozle/web/features/submission/QuestionMarks
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { Brand } from "@razzoozle/web/components/Background"
 import { motion, useReducedMotion } from "motion/react"
-import { type SyntheticEvent, useEffect, useRef, useState } from "react"
+import { type SyntheticEvent, useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -79,14 +79,22 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   // WP-17 — optional public topic category; sibling of the question (not nested
   // in it). "" means "no category" and is simply omitted from the payload.
   const [category, setCategory] = useState<SubmissionCategory | "">("")
-  const [status, setStatus] = useState<"idle" | "awaiting" | "retry" | "success">("idle")
+  const [status, setStatus] = useState<"idle" | "awaiting" | "retry" | "acknowledged" | "success">("idle")
   const [fieldError, setFieldError] = useState<{
     message: string
     target: InvalidTarget
     field: string
   } | null>(null)
-  const attemptId = useRef("")
-  const awaiting = status === "awaiting"
+  const attempt = useRef<{ id: string; content: string } | null>(null)
+  const awaiting = status === "awaiting" || status === "acknowledged"
+
+  const prepareDraft = useCallback(() => {
+    const { id: _id, ...rest } = currentQuestion
+    // Trim unfilled answer slots (the editor defaults to four) so a 2–3 answer
+    // question doesn't fail validation on the empty trailing slots.
+    const question = dropEmptyAnswers(rest)
+    return prepareSubmission({ submittedBy, question, category })
+  }, [submittedBy, category, currentQuestion])
 
   const isSlider = currentQuestion.type === "slider"
   const isTypeAnswer = currentQuestion.type === "type-answer"
@@ -96,17 +104,27 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     setFieldError((error) => (error?.target === "name" ? error : null))
   }, [currentQuestion])
 
-  // A retry may reuse the server's idempotency key only until the next edit.
+  // Clear the missing-confirmation notice when the draft is edited.
   useEffect(() => {
     setStatus((current) => current === "retry" ? "idle" : current)
   }, [submittedBy, category, currentQuestion])
 
   useEvent(EVENTS.MANAGER.SUBMIT_SUCCESS, (reply) => {
-    if (awaiting && reply?.id === attemptId.current) setStatus("success")
+    if (status === "awaiting" && attempt.current && reply?.id === attempt.current.id) {
+      setStatus("acknowledged")
+    }
   })
 
+  // A pending upload can update the draft in the same render as the reply.
+  useEffect(() => {
+    if (status !== "acknowledged") return
+    const prepared = prepareDraft()
+    const matches = prepared.ok && JSON.stringify(prepared.body) === attempt.current?.content
+    setStatus(matches ? "success" : "idle")
+  }, [status, prepareDraft])
+
   useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message: string, id?: string) => {
-    if (!awaiting || id !== attemptId.current) return
+    if (status !== "awaiting" || !id || id !== attempt.current?.id) return
     setStatus("idle")
     toast.error(t(message))
   })
@@ -122,11 +140,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
 
   const handleSubmit = () => {
     if (awaiting) return
-    const { id: _id, ...rest } = currentQuestion
-    // Trim unfilled answer slots (the editor defaults to four) so a 2–3 answer
-    // question doesn't fail validation on the empty trailing slots.
-    const question = dropEmptyAnswers(rest)
-    const prepared = prepareSubmission({ submittedBy, question, category })
+    const prepared = prepareDraft()
 
     if (!prepared.ok) {
       const target = resolveInvalidTarget(prepared.path, prepared.message)
@@ -172,13 +186,16 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     }
 
     setFieldError(null)
-    if (status !== "retry") attemptId.current = newSubmissionId()
     if (!socket.connected) {
       setStatus("retry")
       return
     }
+    const content = JSON.stringify(prepared.body)
+    if (attempt.current?.content !== content) {
+      attempt.current = { id: newSubmissionId(), content }
+    }
     setStatus("awaiting")
-    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, { ...prepared.body, id: attemptId.current })
+    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, { ...prepared.body, id: attempt.current.id })
   }
 
   const handleReset = () => {

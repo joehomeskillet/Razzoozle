@@ -194,6 +194,48 @@ it("retries with the same id and ignores old replies after a change", async () =
   expect(unconfirmed()).toBe(false)
 })
 
+it("reuses the same id when an unchanged retry was rate limited", async () => {
+  const { submit, sentBodies, expire, unconfirmed } = await openForm()
+  await act(async () => submit().onClick())
+  const [first] = sentBodies()
+  await expire()
+  await act(async () => submit().onClick())
+  expect(sentBodies()[1]).toEqual(first)
+
+  await reply(EVENTS.MANAGER.SUBMISSION_ERROR, "errors:submission.rateLimited", first.id)
+  expect(submit().disabled).toBe(false)
+  expect(unconfirmed()).toBe(false)
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:submission.rateLimited")
+  await act(async () => submit().onClick())
+  expect(sentBodies()[2]).toEqual(first)
+})
+
+it.each(["timeout", "success"])("sends an image uploaded during submission under a new id after %s", async (result) => {
+  const { submit, sentBodies, expire, field, fileInput } = await openForm()
+  vi.stubGlobal("FileReader", FakeFileReader)
+  const file = new File(["AA=="], "quiz.png", { type: "image/png" })
+  await act(async () => props(fileInput()).onChange({ target: { files: [file], value: file.name } }))
+  expect(sent(EVENTS.MANAGER.SUBMIT_UPLOAD_IMAGE)).toHaveLength(1)
+
+  await act(async () => submit().onClick())
+  const [first] = sentBodies()
+  expect(first).not.toHaveProperty("question.media")
+  expect(submit().disabled).toBe(true)
+
+  const url = "/media/quiz.webp"
+  await act(async () => {
+    await reply(EVENTS.MANAGER.UPLOAD_IMAGE_SUCCESS, { url })
+    if (result === "success") await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
+  })
+  if (result === "timeout") await expire()
+
+  expect(field("TEXTAREA")).toBeDefined()
+  expect(submit().disabled).toBe(false)
+  await act(async () => submit().onClick())
+  const second = sentBodies()[1]
+  expect(second).toMatchObject({ question: { media: { type: "image", url } } })
+  expect(second.id).not.toBe(first.id)
+})
 
 it("keeps the URL being edited in the media field when a submission is confirmed", async () => {
   const { button, submit, sentBodies, expire, input } = await openForm()
