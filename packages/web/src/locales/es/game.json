@@ -39,6 +39,7 @@
   "usernameRequired": "Por favor, introduce un apodo",
   "waitingForAnswers": "Esperando que los jugadores respondan",
   "waitingForPlayers": "Esperando jugadores",
+  "waitingToContinue": "Continuamos enseguida",
   "wrong": "Mala suerte",
   "slider": {
     "averageGuess": "Media de las estimaciones: {{value}}",

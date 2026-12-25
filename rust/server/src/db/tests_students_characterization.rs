@@ -321,12 +321,32 @@ mod tests {
         clients[0]
             .emit(constants::player::LOGIN, login.clone())
             .await;
-        let events = clients[0].poll_events().await;
+        // The player count is the last event of a login.
+        let mut events = Vec::new();
+        while !events
+            .iter()
+            .any(|(name, _)| name == constants::game::TOTAL_PLAYERS)
+        {
+            events.extend(clients[0].poll_events().await);
+        }
         assert!(
             events
                 .iter()
                 .any(|(name, _)| name == constants::game::SUCCESS_JOIN),
             "{events:?}"
+        );
+        let state = events
+            .iter()
+            .find(|(name, _)| name == constants::player::SUCCESS_RECONNECT)
+            .map(|(_, payload)| payload)
+            .expect("state of the running game");
+        assert_eq!(state["player"]["points"], 700);
+        assert_eq!(state["status"]["data"]["text"], "game:waitingToContinue");
+        assert!(
+            events
+                .iter()
+                .all(|(name, _)| name != constants::game::STATUS),
+            "no lobby in a running game: {events:?}"
         );
         {
             let game = game_ref.lock().unwrap();

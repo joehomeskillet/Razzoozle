@@ -577,16 +577,42 @@ impl Game {
         })
     }
 
-    /// Status block for player:successReconnect — replay a recorded status when
-    /// available; otherwise preserve the player phase fallback (ShowRoom = WAIT).
+    /// Status block for player:successReconnect: what this player would see now
+    /// without the interruption. The recorded status is the host's, so the ones
+    /// a player never receives live (reveal, recap, leaderboard) become a WAIT.
     pub fn player_reconnect_status(&self) -> (String, serde_json::Value) {
-        if let Some((s, data)) = self.reconnect_status() {
-            return (Self::status_wire_name(s), data.clone());
+        let phase = self.engine.phase;
+        match self.reconnect_status() {
+            Some((Status::Paused, data)) => (Self::status_wire_name(&Status::Paused), data.clone()),
+            _ if phase == GamePhase::ShowRoom => (
+                "WAIT".to_string(),
+                serde_json::json!({
+                    "text": "game:waitingForPlayers",
+                    "teamMode": self.selected_modes.team_mode.unwrap_or(false),
+                }),
+            ),
+            Some((Status::SelectAnswer, data)) if phase == GamePhase::SelectAnswer => {
+                let mut data = data.clone();
+                // The deadline is absolute: with the current clock next to it the
+                // client knows the time left before its first clock sync.
+                if data.get("serverNowMs").is_some() {
+                    data["serverNowMs"] = serde_json::json!(get_now_ms());
+                }
+                (Self::status_wire_name(&Status::SelectAnswer), data)
+            }
+            Some((
+                status @ (Status::ShowStart
+                | Status::ShowPrepared
+                | Status::ShowQuestion
+                | Status::Finished
+                | Status::Wait),
+                data,
+            )) => (Self::status_wire_name(status), data.clone()),
+            _ => (
+                "WAIT".to_string(),
+                serde_json::json!({ "text": "game:waitingToContinue" }),
+            ),
         }
-        (
-            self.reconnect_phase_name(),
-            serde_json::json!({ "text": "game:waitingForPlayers" }),
-        )
     }
 
     fn reconnect_status(&self) -> Option<&(Status, serde_json::Value)> {

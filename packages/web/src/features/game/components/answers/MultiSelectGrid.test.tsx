@@ -172,7 +172,7 @@ describe("MultiSelectGrid — live shape icons follow the canonical key", () => 
         onChange={() => {}}
         onSubmit={() => {}}
         answers={["Alpha", "Beta", "Gamma"]}
-        displayOrder={[2, 0]}
+        displayOrder={[2, 0, 1]}
       />,
     )
 
@@ -183,5 +183,20 @@ describe("MultiSelectGrid — live shape icons follow the canonical key", () => 
     expect(circleIdx).toBeLessThan(triangleIdx)
     expect(html).toContain("bg-answer-3 text-answer-text")
     expect(html).toContain("bg-answer-1 text-answer-text")
+  })
+
+  test("shows the authored order when displayOrder does not fit the answers", () => {
+    const html = renderToStaticMarkup(
+      <MultiSelectGrid
+        value={[]}
+        disabled={false}
+        onChange={() => {}}
+        onSubmit={() => {}}
+        answers={["Alpha", "Beta"]}
+        displayOrder={[3, 1, 0, 2]}
+      />,
+    )
+
+    expect(html.match(/answer-btn-[^"]+/g)).toEqual(["answer-btn-0", "answer-btn-1"])
   })
 })

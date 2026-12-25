@@ -6,8 +6,7 @@ import { create } from "zustand"
 // to know the player already committed an answer before the reload/reconnect.
 //
 // Keyed loosely by gameId so a stale value from a previous game can't leak into
-// a new one. Everything here is OPTIONAL low-latency behaviour: in normal mode
-// `alreadyAnswered` is always false and the component behaves exactly as today.
+// a new one.
 interface AnswerState {
   // GameId the flag belongs to (guards against cross-game leakage).
   gameId: string | null

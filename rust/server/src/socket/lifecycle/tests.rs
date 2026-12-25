@@ -860,6 +860,35 @@ async fn pyramid_players_get_their_own_status_before_answers_open_on_wire() {
     server.abort();
 }
 
+/// A player who reconnects into the open question never saw SHOW_QUESTION, so
+/// the replayed SELECT_ANSWER has to carry the tile order itself.
+#[tokio::test]
+async fn open_question_replay_keeps_the_randomized_tile_order() {
+    let (_layer, io) = SocketIo::builder().build_layer();
+    io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+    let mut game = Game::new(
+        "game-tile-order".into(),
+        "TILE".into(),
+        "offline-manager".into(),
+        "test-quiz".into(),
+        QuizFixture::load().expect("fixture quiz loads"),
+    );
+    game.add_player("ada-socket".into(), "ada".into(), "Ada".into(), None)
+        .unwrap();
+    game.engine.set_randomize_answers(true);
+    game.engine.start().unwrap();
+    let game_ref = Arc::new(Mutex::new(game));
+
+    assert!(open_question(&io, &game_ref, "game-tile-order", 0).await);
+
+    let game = game_ref.lock().unwrap();
+    let order = game.engine.current_display_order.clone();
+    assert!(order.is_some(), "the fixture question has several answers");
+    let (name, data) = game.player_reconnect_status();
+    assert_eq!(name, "SELECT_ANSWER");
+    assert_eq!(data["displayOrder"], serde_json::json!(order));
+}
+
 /// Item grants used to be dropped for every real socket id, and later carried
 /// one member's count to the whole team.
 #[tokio::test]

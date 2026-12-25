@@ -285,6 +285,9 @@ pub struct PlayerSelectedAnswerData {
     pub client_message_id: Option<String>,
     #[serde(rename = "playerToken", skip_serializing_if = "Option::is_none")]
     pub player_token: Option<String>,
+    /// Zero-based question the player saw; an answer to another one is dropped.
+    #[serde(rename = "questionIndex", skip_serializing_if = "Option::is_none")]
+    pub question_index: Option<u32>,
 }
 
 /// SEC-00: canonical incoming wire shape of `player:selectedAnswer` with gameId.
@@ -498,6 +501,7 @@ mod tests {
                 answer_text: Some("typed answer".to_string()),
                 client_message_id: Some("msg-456".to_string()),
                 player_token: Some("token-abc123".to_string()),
+                question_index: Some(2),
             },
         };
 
@@ -510,6 +514,7 @@ mod tests {
         assert_eq!(json["data"]["answerText"], "typed answer");
         assert_eq!(json["data"]["clientMessageId"], "msg-456");
         assert_eq!(json["data"]["playerToken"], "token-abc123");
+        assert_eq!(json["data"]["questionIndex"], 2);
 
         let restored: PlayerSelectedAnswer = serde_json::from_str(&json_str).unwrap();
         assert_eq!(payload, restored);
@@ -544,6 +549,7 @@ mod tests {
                 answer_text: None,
                 client_message_id: None,
                 player_token: None,
+                question_index: None,
             },
         };
 

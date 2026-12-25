@@ -151,6 +151,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                     game.question_start_at_server_ms,
                     game.deadline_ms,
                     if game.low_latency { Some(game.server_seq) } else { None },
+                    game.engine.current_display_order.clone(),
                     shuffled_chunks,
                     shuffled_items,
                 );

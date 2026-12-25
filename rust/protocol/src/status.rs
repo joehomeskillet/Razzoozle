@@ -142,6 +142,10 @@ pub struct SelectAnswerData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub answers: Option<Vec<String>>,
+    /// Same permutation as in SHOW_QUESTION, which a reconnecting player misses.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub display_order: Option<Vec<i32>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub media: Option<QuestionMedia>,

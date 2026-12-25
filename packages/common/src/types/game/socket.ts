@@ -544,9 +544,9 @@ export interface ServerToClientEvents {
     status: { name: Status; data: StatusDataMap[Status] }
     player: { username: string; points: number }
     currentQuestion: GameUpdateQuestion
-    // Low-latency mode: true if this player already answered the current
-    // question (resume shows "answered" instead of re-enabling buttons).
-    // OPTIONAL — absent in normal mode; client must default to false.
+    // True if this player already answered or skipped the current question
+    // (resume shows "answered" instead of re-enabling buttons).
+    // OPTIONAL — client must default to false.
     alreadyAnswered?: boolean
     /** Optional personalized FlowerBattle state for reconnect-capable clients. */
     flowerBattlePlayerStatus?: FlowerBattlePlayerStatus
@@ -968,6 +968,9 @@ export interface ClientToServerEvents {
       // sobald der Spieler ein Token besitzt (alle regulär gejointen Spieler);
       // OPTIONAL nur für Legacy-Spieler ohne Token (Snapshot-Restores von vor SEC-04).
       playerToken?: string
+      // Zero-based question the player saw. The server drops an answer that
+      // arrives after the next question opened; without it nothing is checked.
+      questionIndex?: number
     }>,
   ) => void
 

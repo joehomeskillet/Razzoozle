@@ -331,18 +331,27 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
     await page.getByRole("button", { name: /Basel/ }).click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([
-      { gameId: "game-1", data: { answerKey: 0, playerToken: "fixture-token" } },
+      { gameId: "game-1", data: { answerKey: 0, playerToken: "fixture-token", questionIndex: 0 } },
     ])
     await expect(selector).toHaveCount(0)
     await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
     await expect(page.getByText(deGame.waitingForAnswers)).toBeVisible()
+    await expect(selector).toBeVisible()
+    // The host changes the time: the same question comes again, still answered.
+    await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
+    await expect(page.getByRole("button", { name: /Basel/ })).toBeDisabled()
     await expect(selector).toBeVisible()
     await selector.getByRole("radio", { name: deGame.pyramid.confidence.levels.high }).click()
     await page.getByRole("button", { name: deGame.pyramid.confidence.submit }).click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECT_CONFIDENCE)).toEqual([
       { gameId: "game-1", playerToken: "fixture-token", confidence: "high" },
     ])
+    await receive(page, EVENTS.GAME.UPDATE_QUESTION, { current: 2, total: 2 })
+    await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_PREPARED", data: { totalAnswers: 4, questionNumber: 2, questionType: "choice" } })
+    await expect(page.getByRole("button", { name: /Basel/ })).toHaveCount(0)
+    await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_QUESTION", data: { question: "Q2", cooldown: 5 } })
     await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
+    await expect(page.getByRole("button", { name: /Basel/ })).toBeEnabled()
     await expect(selector).toHaveCount(0)
     await receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
       gameId: "game-1",
@@ -370,7 +379,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await input.fill(draft)
     await submit.click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([
-      { gameId: "game-1", data: { answerKey: -1, answerText: draft } },
+      { gameId: "game-1", data: { answerKey: -1, answerText: draft, questionIndex: 0 } },
     ])
     await expect(page.getByTestId("answer-submitted")).toHaveCount(0)
     await receive(page, EVENTS.GAME.ERROR_MESSAGE, "errors:game.invalidAnswer")

@@ -39,13 +39,14 @@ pub(crate) fn build_select_answer_data(
     question_start_at_server_ms: i64,
     deadline_ms: i64,
     server_seq: Option<i32>,
-
+    display_order: Option<Vec<i32>>,
     shuffled_chunks: Option<Vec<String>>,
     shuffled_items: Option<Vec<razzoozle_protocol::quizz::SequencingItem>>,
 ) -> SelectAnswerData {
     SelectAnswerData {
         question: question.question.clone(),
         answers: question.answers.clone(),
+        display_order,
         media: question.media.clone(),
         time: question.time,
         total_player: total_players,
