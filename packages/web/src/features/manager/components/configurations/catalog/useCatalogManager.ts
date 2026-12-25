@@ -38,8 +38,7 @@ type PendingSave = CatalogSaveRequest & {
   awaitingLabelId?: string
 }
 
-const sameLabelIds = (left: number[] | undefined, right: number[]) =>
-  !!left &&
+const sameLabelIds = (left: number[], right: number[]) =>
   left.length === right.length &&
   left.every((id, index) => id === right[index])
 
@@ -66,8 +65,8 @@ export const useCatalogManager = () => {
   // The ref locks a second click synchronously, the state disables the dialog.
   const pendingSaveRef = useRef<PendingSave | null>(null)
   const retryAddRef = useRef<SentCatalogSave | undefined>(undefined)
-  // An add can be stored before its labels are. The next save updates that id.
-  const createdEntryIdRef = useRef<string | undefined>(undefined)
+  // The entry exists, but the next save must replace its unconfirmed labels.
+  const unconfirmedLabelEntryIdRef = useRef<string | undefined>(undefined)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const deleteBatchRef = useRef<DeleteBatch | null>(null)
@@ -98,7 +97,7 @@ export const useCatalogManager = () => {
 
     const { question, tags } = request
     // The form still says "add" after the entry exists and its labels were refused.
-    const entryId = request.entryId ?? createdEntryIdRef.current
+    const entryId = request.entryId ?? unconfirmedLabelEntryIdRef.current
     setSaving(true)
 
     if (entryId === undefined) {
@@ -160,15 +159,11 @@ export const useCatalogManager = () => {
     const request = pendingSaveRef.current
 
     if (request?.awaitingLabelId) {
-      createdEntryIdRef.current = request.awaitingLabelId
+      unconfirmedLabelEntryIdRef.current = request.awaitingLabelId
       retryAddRef.current = undefined
+    }
 
-      settleSave()
-
-      if (request.entryId !== undefined) {
-        toast.error(t("errors:catalog.saveFailed"))
-      }
-    } else if (request?.entryId !== undefined) {
+    if (request?.awaitingLabelId || request?.entryId !== undefined) {
       settleSave()
       toast.error(t("errors:catalog.saveFailed"))
     }
@@ -186,7 +181,7 @@ export const useCatalogManager = () => {
     (isAdd: boolean) => {
       setModalOpen(false)
       setEditingEntry(null)
-      createdEntryIdRef.current = undefined
+      unconfirmedLabelEntryIdRef.current = undefined
       toast.success(
         t(isAdd ? "manager:catalog.saved" : "manager:catalog.updated"),
       )
@@ -214,7 +209,10 @@ export const useCatalogManager = () => {
       // The dialog stays open until label:assigned. A refusal can still be corrected.
       const entityId = request.entryId ?? id
 
-      if (request.labelIds && entityId) {
+      if (
+        entityId &&
+        (request.labelsChanged || unconfirmedLabelEntryIdRef.current === entityId)
+      ) {
         pendingSaveRef.current = { ...request, awaitingLabelId: entityId }
         socket.emit(EVENTS.LABEL.ASSIGN, {
           entityType: "catalog",
@@ -331,7 +329,7 @@ export const useCatalogManager = () => {
         return
       }
 
-      createdEntryIdRef.current = request.awaitingLabelId
+      unconfirmedLabelEntryIdRef.current = request.awaitingLabelId
       retryAddRef.current = undefined
 
       settleSave()
@@ -392,7 +390,7 @@ export const useCatalogManager = () => {
     setModalOpen(false)
     setEditingEntry(null)
     retryAddRef.current = undefined
-    createdEntryIdRef.current = undefined
+    unconfirmedLabelEntryIdRef.current = undefined
     settleSave()
   }, [settleSave])
 

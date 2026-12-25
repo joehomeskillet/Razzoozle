@@ -732,6 +732,9 @@ describe("labels", () => {
   it("updates the stored entry when the connection drops during label assignment", () => {
     const clientRef = addWithLabel()
     setConnected(false, () => manager.setSearch("x"))
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:catalog.saveFailed")
+    expect(isOpen()).toBe(true)
+    expect(button("common:save").disabled).toBe(false)
     setConnected(true, () => manager.setSearch(""))
     expect(emitted(CATALOG.ADD)).toHaveLength(1)
     expect(emitted(CATALOG.ADD)[0].clientRef).toBe(clientRef)
@@ -747,6 +750,38 @@ describe("labels", () => {
     expect(emitted(CATALOG.UPDATE)).toEqual([
       expect.objectContaining({ id: "winterschlaf", tags: ["wald"] }),
     ])
+  })
+
+  it.each(["add", "edit"])("replaces unconfirmed labels with an empty selection on %s retry", (mode) => {
+    const entityId = mode === "add" ? "winterschlaf" : entry.id
+    if (mode === "add") {
+      addWithLabel()
+    } else {
+      perform(() => manager.openEditModal(entry))
+      toggleLabel()
+      save()
+      fire(CATALOG.ADD_SUCCESS, {})
+    }
+    expect(emitted(LABEL.ASSIGN)).toEqual([
+      { entityType: "catalog", entityId, labelIds: [7] },
+    ])
+
+    setConnected(false, () => manager.setSearch("x"))
+    setConnected(true, () => manager.setSearch(""))
+    toggleLabel()
+    save()
+    expect(emitted(CATALOG.UPDATE).at(-1)).toMatchObject({ id: entityId })
+    fire(CATALOG.ADD_SUCCESS, {})
+
+    expect(emitted(LABEL.ASSIGN)).toEqual([
+      { entityType: "catalog", entityId, labelIds: [7] },
+      { entityType: "catalog", entityId, labelIds: [] },
+    ])
+    expect(isOpen()).toBe(true)
+    expect(toast.success).not.toHaveBeenCalled()
+    fire(LABEL.ASSIGNED, { entityType: "catalog", entityId, labelIds: [] })
+    expect(isOpen()).toBe(false)
+    expect(toast.success).toHaveBeenCalledOnce()
   })
 
   it("adds a new entry after that dialog is closed", () => {
@@ -869,6 +904,8 @@ describe("entries the signed-in person may not change", () => {
         entryId: "welt",
         question: entry.question,
         tags: [],
+        labelIds: [],
+        labelsChanged: false,
       }),
     )
     expect(emitted(CATALOG.UPDATE)).toEqual([])

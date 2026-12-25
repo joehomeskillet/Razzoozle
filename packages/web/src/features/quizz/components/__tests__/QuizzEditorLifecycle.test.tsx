@@ -20,6 +20,7 @@ import wortartenTemplate from "../../../../../../../config/templates/tpl-deutsch
 import QuizzEditorShell, { stageGeneratedQuizDraft } from "../QuizzEditorShell"
 import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorConfig from "../QuestionEditor/QuestionEditorConfig"
+import QuestionEditorDropPin from "../QuestionEditor/QuestionEditorDropPin"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
 import QuestionEditorVokabel from "../QuestionEditor/QuestionEditorVokabel"
 import QuestionEditorWortarten from "../QuestionEditor/QuestionEditorWortarten"
@@ -118,6 +119,15 @@ vi.mock("@radix-ui/react-alert-dialog", () => ({
   Action: ({ children }: PropsWithChildren) => children,
 }))
 vi.mock("@razzoozle/web/features/quizz/components/QuizzEditorSidebar", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/game/components/answers/imageContain", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useObjectContainBox: () => ({
+    content: { x: 0, y: 0, width: 500, height: 500 },
+    frame: { width: 500, height: 500 },
+    ready: true,
+    measure: () => {},
+  }),
+}))
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditorAIAssist", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/quizz/components/QuestionTypeSelector", () => ({
   QuestionTypeSelector: ({ onTypeChange }: { onTypeChange: (type: string) => void }) =>
@@ -132,7 +142,8 @@ vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
     return <>
       <QuestionEditorTitle />
       {(type as string) === "vokabelliste" ? <QuestionEditorVokabel key={id} onReplaced={() => {}} />
-        : type === "wortarten" ? <QuestionEditorWortarten /> : <QuestionEditorAnswers />}
+        : type === "wortarten" ? <QuestionEditorWortarten />
+        : type === "drop-pin" ? <QuestionEditorDropPin /> : <QuestionEditorAnswers />}
       <QuestionEditorConfig />
     </>
   },
@@ -289,7 +300,12 @@ const listeners = new WeakMap<object, Array<{ type: string; listener: Listener; 
 const dispatch = (target: DomElement, type: string, init: object = {}) => {
   const path: DomElement[] = []
   for (let node: DomElement | null = target; node; node = node.parentNode as DomElement | null) path.push(node)
-  const event = { type, target, bubbles: true, timeStamp: Date.now(), preventDefault: vi.fn(), ...init }
+  const event = {
+    type, target, bubbles: true, timeStamp: Date.now(), preventDefault: vi.fn(),
+    cancelBubble: false,
+    stopPropagation() { this.cancelBubble = true },
+    ...init,
+  }
   const run = (node: DomElement, capture: boolean) => {
     for (const entry of [...(listeners.get(node) ?? [])]) {
       if (entry.type === type && entry.capture === capture) entry.listener(event)
@@ -297,8 +313,14 @@ const dispatch = (target: DomElement, type: string, init: object = {}) => {
   }
   const early = keyboardCaptures
   if (type === "keydown" && early) keyboard?.(event as unknown as KeyboardEvent)
-  for (const node of [...path].reverse()) run(node, true)
-  for (const node of path) run(node, false)
+  for (const node of [...path].reverse()) {
+    run(node, true)
+    if (event.cancelBubble) return
+  }
+  for (const node of path) {
+    run(node, false)
+    if (event.cancelBubble) return
+  }
   if (type === "keydown" && !early) keyboard?.(event as unknown as KeyboardEvent)
 }
 
@@ -1801,6 +1823,48 @@ it("disables the editor while a draft is offered", async () => {
   expect(locked.length).toBeGreaterThan(0)
   expect(locked.every((props) => props.disabled === true)).toBe(true)
   await act(async () => tabA.unmount())
+})
+
+it.each(["pointer", "keyboard"])("blocks %s movement of a drop-pin zone while a draft is offered", async (input) => {
+  const zone = { x: 0.2, y: 0.2, w: 0.2, h: 0.2 }
+  const quiz = { ...quizz, questions: [{
+    type: "drop-pin", question: "Where?", time: 20, cooldown: 5,
+    media: { type: "image", url: "/map.webp" }, hotspotSpace: "image", hotspots: [zone],
+  }] }
+  const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", "quiz-1"])
+  localStorage.setItem(key, JSON.stringify({
+    ...quiz, subject: "Draft", themeId: "", savedAt: Date.now(), updatedAt: "v1",
+  }))
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quiz, updatedAt: "v2" }))
+  expect(button(container, "quizz:editor.restoreDraft")).toBeDefined()
+
+  const sendTo = (id: string, type: string, event: object) => {
+    const target = descendants(container).find((node) => node.getAttribute("data-testid") === id)!
+    act(() => dispatch(target, type, event))
+  }
+  const moveZone = () => {
+    if (input === "pointer") {
+      const canvas = descendants(container).find((node) => node.getAttribute("data-testid") === "drop-pin-canvas")!
+      Object.assign(canvas, {
+        setPointerCapture: vi.fn(),
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+      })
+      sendTo("drop-pin-zone-0-move", "pointerdown", { clientX: 150, clientY: 150, pointerId: 1 })
+      sendTo("drop-pin-canvas", "pointermove", { clientX: 200, clientY: 150, pointerId: 1 })
+      sendTo("drop-pin-canvas", "pointerup", { clientX: 200, clientY: 150, pointerId: 1 })
+    } else {
+      sendTo("drop-pin-zone-0", "keydown", { key: "ArrowRight" })
+      sendTo("drop-pin-zone-0", "keydown", { key: "Enter" })
+    }
+  }
+
+  moveZone()
+  expect(editor.currentQuestion.hotspots).toEqual([zone])
+
+  act(() => click("quizz:editor.restoreDraft"))
+  moveZone()
+  expect(editor.currentQuestion.hotspots?.[0].x).toBeGreaterThan(zone.x)
 })
 
 it("opens an empty template draft with an editable first question", async () => {

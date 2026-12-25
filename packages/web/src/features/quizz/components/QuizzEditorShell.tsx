@@ -12,7 +12,7 @@ import QuizzEditorHeader, {
 import QuizzEditorSidebar from "@razzoozle/web/features/quizz/components/QuizzEditorSidebar"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
-import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useRef, useState, type SyntheticEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { v7 as uuid } from "uuid"
 // Side-effect: defines `--accent-tint` / `--accent-contrast`, the derived theme
@@ -395,6 +395,9 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     }
   }, [activeIssue, issueId, t])
 
+  // Older browsers ignore inert, and disabled fieldsets do not lock custom controls.
+  const blockDraftInput = draftOffered ? (event: SyntheticEvent) => event.stopPropagation() : undefined
+
   return (
     <div className="relative flex h-svh flex-col overflow-hidden">
       {/* Solid app surface — content sits here, never on the page background.
@@ -406,6 +409,8 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
             className="relative z-20 m-0 min-w-0 shrink-0 border-0 p-0"
             disabled={draftOffered}
             inert={draftOffered}
+            onPointerDownCapture={blockDraftInput}
+            onKeyDownCapture={blockDraftInput}
           >
             <QuizzEditorHeader {...props} />
           </fieldset>
@@ -439,6 +444,8 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
           className="m-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-0 p-0 md:flex-row"
           disabled={draftOffered}
           inert={draftOffered}
+          onPointerDownCapture={blockDraftInput}
+          onKeyDownCapture={blockDraftInput}
         >
           <QuizzEditorSidebar />
           <div ref={questionFrame} className="flex min-h-0 flex-1 flex-col overflow-hidden" onChange={() => clearIssueOf(currentQuestion.id)}>

@@ -57,13 +57,12 @@ export const CatalogQuestionForm = ({
     }
 
     const entryId = mode === "edit" ? editingEntry?.id : undefined
-    const labelIds = labelsChanged ? selectedLabelIds : undefined
-
     const tags = parseTags(tagsValue)
     onSaveStart({
       entryId,
       question,
-      labelIds,
+      labelIds: selectedLabelIds,
+      labelsChanged,
       tags: tags.length > 0 ? tags : undefined,
     })
   }
