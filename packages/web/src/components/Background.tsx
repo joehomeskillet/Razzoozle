@@ -50,8 +50,8 @@ const Background = ({
 
   return (
     // h-dvh keeps scrolling inside this root or its children because the
-    // body uses touch-none. justify-center-safe keeps overflowing content
-    // reachable from the top.
+    // body uses touch-none. Auto margins centre content when there is room and
+    // keep the top reachable when it overflows.
     // align="top" pages (/trophies, /r/:id) supply their own scroll container
     // as a direct flex child after the logo (min-h-0 flex-1 overflow-y-auto).
     // It ends above the version link, so the link never covers content.
@@ -59,7 +59,7 @@ const Background = ({
       className={`relative flex h-dvh flex-col items-center ${
         scrollable ? "touch-pan-y overflow-x-hidden overflow-y-auto px-4 py-6 *:shrink-0" : "overflow-hidden"
       } ${
-        align === "top" ? "pt-8" : "justify-center-safe"
+        align === "top" ? "pt-8" : "before:mt-auto after:mb-auto"
       }`}
       style={isCream ? { color: "var(--color-field-ink)" } : undefined}
     >

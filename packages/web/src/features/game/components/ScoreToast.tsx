@@ -16,7 +16,7 @@
  */
 import AnimatedPoints from "@razzoozle/web/features/game/components/AnimatedPoints"
 import {
-  accentWash,
+  accentWashStyle,
   rewardCardClass,
 } from "@razzoozle/web/features/game/components/RewardRow"
 import { DURATION, useReveal } from "@razzoozle/web/features/game/animation/presets"
@@ -70,14 +70,18 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
             <span
               aria-hidden
               className="pointer-events-none absolute inset-y-0 left-0 w-16"
-              style={{ background: accentWash(accent) }}
+              style={accentWashStyle(accent)}
             />
 
             {/* Icon circle */}
             <span
               className="relative z-10 flex size-11 shrink-0 items-center justify-center rounded-full"
-              style={{ background: `color-mix(in srgb, ${accent} 13%, transparent)` }}
             >
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-0 -z-10 rounded-full opacity-[0.13]"
+                style={{ backgroundColor: accent }}
+              />
               {correct ? (
                 <motion.span
                   initial={reduced ? false : { scale: 0.6 }}

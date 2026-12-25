@@ -33,7 +33,7 @@ const FilterPill = ({ active, onClick, children, count, activeClassName }: Filte
         <span
           className={clsx(
             "inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold tabular-nums",
-            active ? "bg-[color:var(--color-field-ink)]/10 text-[color:var(--color-field-ink)]" : "bg-[var(--surface-4)] text-[var(--ink-medium)]",
+            active ? "bg-surface-5 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/10 text-[color:var(--color-field-ink)]" : "bg-[var(--surface-4)] text-[var(--ink-medium)]",
           )}
         >
           {count}

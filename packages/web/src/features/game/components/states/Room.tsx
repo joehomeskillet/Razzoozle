@@ -257,7 +257,7 @@ const Room = ({ data, controls = true }: Props) => {
             <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
             <AlertDialog.Content
               ref={qrContentRef}
-              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,28rem,calc(100dvh-5rem))] flex-col items-center gap-2 rounded-2xl bg-white p-6"
+              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,28rem,calc(100vh-5rem))] flex-col items-center gap-2 rounded-2xl bg-white p-6 supports-[height:100dvh]:w-[min(92vw,28rem,calc(100dvh-5rem))]"
             >
               <AlertDialog.Title className="sr-only">
                 {t("game:joinInstruction")}
