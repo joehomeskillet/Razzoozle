@@ -161,7 +161,10 @@
     "share": {
       "action": "Share link",
       "copied": "Link copied",
-      "copyFailed": "Could not copy the link"
+      "copyFailed": "Could not copy the link",
+      "confirmTitle": "Share this result?",
+      "confirmDescription": "Anyone with this link can see names and scores, without signing in.",
+      "confirmAction": "Copy link"
     },
     "export": {
       "csv": "Export as CSV",
