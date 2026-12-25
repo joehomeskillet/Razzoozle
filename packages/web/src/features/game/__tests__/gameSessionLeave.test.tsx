@@ -118,6 +118,10 @@ vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
       return null
     },
   },
+}))
+
+vi.mock("@razzoozle/web/features/game/utils/presenterStates", async (original) => ({
+  ...(await original<object>()),
   GAME_STATE_COMPONENTS_MANAGER: {
     SHOW_ROOM: () => null,
     // Keyed: the DOM shim does not see in-place text updates.
