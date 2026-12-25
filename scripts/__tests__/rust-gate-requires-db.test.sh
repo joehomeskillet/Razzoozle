@@ -35,16 +35,20 @@ expect_no_go 'missing Postgres image' '[ "$1" = info ]' 'postgres:16.4-alpine im
 
 # Provided test database, Docker unreachable: cargo logs the DATABASE_URL it receives.
 PROVIDED_URL='postgres://gate-test@127.0.0.1:1/provided'
-printf '#!/bin/sh\nexit 1\n' >"$STUBS/docker"
+# shellcheck disable=SC2016 # expanded by the stub
+printf '#!/bin/sh\nprintf "%%s\\n" "$1" >>"%s/docker-calls"\nexit 1\n' "$STUBS" >"$STUBS/docker"
 # expect_provided <case> <expected exit> <expected line> <exit code of "cargo run ... migrate">
 expect_provided() {
   # shellcheck disable=SC2016 # expanded by the stub
   printf '#!/bin/sh\necho "$1 $DATABASE_URL" >>"%s/calls"\n[ "$1" != run ] || exit %s\n' "$STUBS" "$4" >"$STUBS/cargo"
   : >"$STUBS/calls"
+  : >"$STUBS/docker-calls"
   local out status=0
   out="$(PATH="$STUBS:$PATH" DATABASE_URL=postgres://must-not-be-used RUST_GATE_DATABASE_URL="$PROVIDED_URL" \
     bash "$SCRIPT_DIR/../../rust/gate.sh" 2>&1)" || status=$?
-  if [[ "$status" -ne "$2" ]] || ! grep -qF "$3" <<<"$out" || ! grep -qxF "run $PROVIDED_URL" "$STUBS/calls"; then
+  if [[ "$status" -ne "$2" || -s "$STUBS/docker-calls" ]] ||
+    ! grep -qF "$3" <<<"$out" || ! grep -qxF "run $PROVIDED_URL" "$STUBS/calls" ||
+    ! grep -qF 'ok: parallel Postgres harness runs (Docker stub)' <<<"$out"; then
     printf 'FAIL: %s: exit %s, output:\n%s\ncargo calls:\n%s\n' "$1" "$status" "$out" "$(cat "$STUBS/calls")" >&2
     exit 1
   fi

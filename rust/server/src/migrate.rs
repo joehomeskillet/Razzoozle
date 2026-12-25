@@ -296,9 +296,10 @@ pub(crate) mod tests {
     }
 
     pub(crate) async fn teardown_isolated_schema(admin_pool: &PgPool, schema: &str) {
-        let _ = sqlx::query(&format!("DROP SCHEMA IF EXISTS {schema} CASCADE"))
+        sqlx::query(&format!("DROP SCHEMA IF EXISTS {schema} CASCADE"))
             .execute(admin_pool)
-            .await;
+            .await
+            .expect("drop isolated test schema");
     }
 
     async fn make_app_state(pool: PgPool) -> crate::http::AppState {

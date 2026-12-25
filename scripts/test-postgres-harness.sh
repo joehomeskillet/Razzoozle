@@ -41,13 +41,14 @@ cleanup_test_db() {
 # Start an ephemeral PostgreSQL container
 # Does NOT set a trap; caller is responsible for cleanup
 setup_test_db() {
-  # Random per start: $$ and the clock are identical in parallel subshells of one shell.
-  local container_name
-  container_name="razzoozle-test-$(mktemp -u XXXXXXXXXX)-db"
+  # BASHPID distinguishes subshells and the suffix distinguishes starts in one shell.
+  local suffix container_name container_id
+  suffix="$(mktemp -u XXXXXXXXXX)" || exit 1
+  container_name="razzoozle-test-${BASHPID}-${suffix}-db"
   printf '[harness] starting PostgreSQL container: %s\n' "$container_name" >&2
 
   # Explicit exit: callers may run this in an `if`, where errexit is off.
-  CONTAINER_ID="$(docker run \
+  container_id="$(docker run \
     --rm \
     --name "$container_name" \
     --detach \
@@ -57,8 +58,9 @@ setup_test_db() {
     -e PGDATA=/var/lib/postgresql/data/pgdata \
     -p "127.0.0.1::5432" \
     postgres:16.4-alpine)" || exit 1
+  CONTAINER_ID="$container_id"
 
-  POSTGRES_PORT="$(docker port "$CONTAINER_ID" 5432/tcp)"
+  POSTGRES_PORT="$(docker port "$CONTAINER_ID" 5432/tcp)" || exit 1
   POSTGRES_PORT="${POSTGRES_PORT##*:}"
   if [[ -z "$POSTGRES_PORT" ]]; then
     printf 'Error: Docker assigned no host port to the PostgreSQL container\n' >&2
@@ -85,7 +87,7 @@ setup_test_db() {
   TEST_DATABASE_URL="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:${POSTGRES_PORT}/${POSTGRES_DB}"
   export TEST_DATABASE_URL
 
-  printf '[harness] PostgreSQL ready: %s\n' "$TEST_DATABASE_URL" >&2
+  printf '[harness] PostgreSQL ready on port %s\n' "$POSTGRES_PORT" >&2
 }
 
 # Run a command with test DB setup/teardown (sets trap internally)

@@ -12,7 +12,7 @@
 #
 # Usage: bash rust/gate.sh   (from repo root or rust/)
 #        RUST_GATE_DATABASE_URL=postgres://... bash rust/gate.sh
-#          runs the DB tests against this throwaway database instead of a container.
+#          runs the DB tests against a local throwaway database (rzz_* or testdb).
 #          DATABASE_URL is deliberately ignored: it may point to a real database.
 # NOTE: -e is deliberately OMITTED — this gate must run ALL checks and accumulate
 # `fail`, not abort on the first non-matching grep. -uo pipefail stay on.
@@ -72,7 +72,6 @@ if [[ -n "${RUST_GATE_DATABASE_URL:-}" ]]; then
   else
     say "NO-GO: DB ignored-test suite failed (provided test database)"; fail=1
   fi
-  say "info: parallel Postgres harness test NOT run (RUST_GATE_DATABASE_URL is set)"
 elif [[ -f "$HARNESS" ]] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   if docker image inspect postgres:16.4-alpine >/dev/null 2>&1 || docker pull -q postgres:16.4-alpine >/dev/null 2>&1; then
     if ( source "$HARNESS" && with_test_db run_db_ignored_tests ); then
@@ -80,14 +79,15 @@ elif [[ -f "$HARNESS" ]] && command -v docker >/dev/null 2>&1 && docker info >/d
     else
       say "NO-GO: DB ignored-test suite failed"; fail=1
     fi
-    if bash "$REPO_ROOT/scripts/__tests__/test-postgres-harness.test.sh"; then say "ok: parallel Postgres harness runs"
-    else say "NO-GO: parallel Postgres harness runs failed"; fail=1; fi
   else
     db_missing="postgres:16.4-alpine image unavailable (offline/no pull)"
   fi
 else
   db_missing="docker or test-postgres-harness.sh unavailable"
 fi
+
+if bash "$REPO_ROOT/scripts/__tests__/test-postgres-harness.test.sh"; then say "ok: parallel Postgres harness runs (Docker stub)"
+else say "NO-GO: parallel Postgres harness runs failed"; fail=1; fi
 
 # --- 2. anti-regression feature markers (each shipped batch leaves a fingerprint)
 # min counts are floors; a drop means a batch was reverted/deleted.

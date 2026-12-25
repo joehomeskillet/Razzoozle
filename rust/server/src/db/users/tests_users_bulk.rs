@@ -19,12 +19,22 @@ mod tests {
     impl OwnSchema {
         async fn create() -> Self {
             let name = format!("test_users_bulk_{}", uuid::Uuid::new_v4().simple());
-            // `public` stays on the path for pgcrypto; the own tables shadow its tables.
-            let (admin_pool, pool) = setup_isolated_schema_with_search_path(&name, true).await;
+            let (admin_pool, pool) = setup_isolated_schema_with_search_path(&name, false).await;
+            let mut conn = pool.acquire().await.expect("connect to own schema");
+            // Only migrations need pgcrypto from public.
+            sqlx::query(&format!("SET search_path TO {name}, public"))
+                .execute(&mut *conn)
+                .await
+                .expect("make pgcrypto available for migrations");
             sqlx::migrate!("../../db/migrations/")
-                .run(&pool)
+                .run(&mut *conn)
                 .await
                 .expect("migrate own schema");
+            sqlx::query(&format!("SET search_path TO {name}"))
+                .execute(&mut *conn)
+                .await
+                .expect("restrict the fixture to its own schema");
+            drop(conn);
             Self {
                 admin_pool,
                 pool,
