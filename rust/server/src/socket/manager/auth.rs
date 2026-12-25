@@ -204,24 +204,29 @@ pub(in crate::socket) async fn reconnect_session(
 
     let claim_manager = reconnect_claims_manager(display_only, same_socket, previous_manager_alive);
 
-    if claim_manager {
-        // Old-room broadcasts must finish before the new snapshot goes out.
-        super::games_list::detach_from_other_games(socket, &registry, game_id);
-    } else if let Some(other) = registry.get_game_by_socket_id(&socket_id) {
-        let other = other.lock().unwrap();
-        if other.game_id != game_id && other.manager_socket_id == socket_id {
-            socket
-                .emit(
-                    constants::game::RESET,
-                    &(
-                        "errors:game.managerAlreadyConnected",
-                        game_id,
-                        other.game_id.as_str(),
-                    ),
-                )
-                .ok();
-            return;
+    if !claim_manager {
+        if let Some(other) = registry.get_game_by_socket_id(&socket_id) {
+            let other = other.lock().unwrap();
+            if other.game_id != game_id && other.manager_socket_id == socket_id {
+                socket
+                    .emit(
+                        constants::game::RESET,
+                        &(
+                            "errors:game.managerAlreadyConnected",
+                            game_id,
+                            other.game_id.as_str(),
+                        ),
+                    )
+                    .ok();
+                return;
+            }
         }
+    }
+
+    // Paired displays switch rooms through pairing. For other authorized
+    // reconnects, finish old-room broadcasts before sending the new snapshot.
+    if !paired_display {
+        super::games_list::detach_from_other_games(socket, &registry, game_id);
     }
 
     // Pre-#959 host dual-tab got hard RESET managerAlreadyConnected and
@@ -264,6 +269,92 @@ pub(in crate::socket) async fn reconnect_session(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn read_only_tab_stops_receiving_events_from_the_previous_game() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use razzoozle_protocol::quizz::Quizz;
+        use razzoozle_protocol::status::{GameStatus, ShowRoomData};
+        use std::sync::Arc;
+        use tokio::sync::RwLock;
+
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+        let _server = AbortOnDrop(server);
+        let registry = empty_registry().await;
+        let games = {
+            let mut reg = registry.write().await;
+            reg.quizzes.insert(
+                "q".into(),
+                Quizz {
+                    subject: "Switch".into(),
+                    questions: vec![],
+                    archived: None,
+                    theme_id: None,
+                },
+            );
+            [&sockets[0], &sockets[1]].map(|host| {
+                reg.create_game(
+                    host.id.to_string(),
+                    Some("q".into()),
+                    "host-client".into(),
+                    Some(7),
+                    false,
+                    serde_json::json!({"enabled": false}),
+                    None,
+                )
+                .unwrap()
+                .0
+            })
+        };
+        let ctx = HandlerCtx {
+            registry,
+            io,
+            client_id: "host-client".into(),
+            db_pool: None,
+            session_token: Some(crate::socket::p1_test_session(7, "user")),
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+        let spectator = &sockets[2];
+        for game_id in &games {
+            reconnect_session(spectator, &ctx, &serde_json::json!({"gameId": game_id})).await;
+            let events = clients[2].poll_events().await;
+            let (_, reply) = events
+                .iter()
+                .find(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
+                .unwrap();
+            assert_eq!(reply["gameId"], game_id.as_str());
+            assert_eq!(reply["hasControl"], false);
+        }
+        for (game_id, host) in games.iter().zip(&sockets) {
+            let game = ctx.registry.read().await.get_game_by_id(game_id).unwrap();
+            assert_eq!(game.lock().unwrap().manager_socket_id, host.id.to_string());
+            status_emit::broadcast_status(
+                &ctx.io,
+                &game,
+                game_id,
+                &GameStatus::ShowRoom(ShowRoomData {
+                    text: game_id.clone(),
+                    invite_code: None,
+                    team_mode: None,
+                }),
+            );
+            ctx.io
+                .to(format!("display:{game_id}"))
+                .emit("test:display-room", game_id)
+                .unwrap();
+        }
+        let events = clients[2].poll_events().await;
+        assert_eq!(events.len(), 2, "{events:?}");
+        assert_eq!(events[0].0, constants::game::STATUS);
+        assert_eq!(events[0].1["data"]["text"], games[1].as_str());
+        assert_eq!(
+            events[1],
+            ("test:display-room".into(), serde_json::json!(games[1]))
+        );
+        socket_role::release(&spectator.id.to_string());
+    }
 
     #[tokio::test]
     async fn busy_game_keeps_the_previous_game_under_control() {

@@ -63,7 +63,7 @@
     "step": "Step",
     "unit": "Unit",
     "unitPlaceholder": "e.g. kWh",
-    "offGridHint": "The correct answer cannot be selected with this step size. Nearest selectable value: {{value}}."
+    "offGridHint": "No selectable answer matches the target exactly. {{value}} is as close as you can get."
   },
   "subjectInputLabel": "Quiz title",
   "titleQuizzPlaceholder": "Quiz title...",

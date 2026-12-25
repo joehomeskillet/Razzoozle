@@ -1,4 +1,5 @@
 import type { Question } from "@razzoozle/common/types/game"
+import { questionValidator } from "@razzoozle/common/validators/quizz"
 import {
   cleanup,
   editor,
@@ -10,6 +11,7 @@ import {
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { resolveInvalidTarget } from "@razzoozle/web/features/submission/SubmitPage/submitValidation"
+import englishQuizz from "@razzoozle/web/locales/en/quizz.json"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import QuestionEditorConfig from "./index"
 
@@ -94,6 +96,21 @@ describe("slider number fields", () => {
 
     type(6, "")
     expect(findAll((props) => props.role === "status")).toEqual([])
+  })
+
+  it("warns that neither selectable value hits the target and allows saving", () => {
+    mountEditor(<QuestionEditorConfig />, [{ ...slider, min: 0, max: 10, correct: 5, step: 10 }])
+
+    const target = find((props) => props.name === "correct")
+    const hint = find((props) => props.id === target["aria-describedby"])
+    expect(hint.role).toBe("status")
+    const [key, value] = String(hint.children).split(" ")
+    expect(key).toBe("quizz:slider.offGridHint")
+    expect(englishQuizz.slider.offGridHint.replace("{{value}}", value)).toBe(
+      "No selectable answer matches the target exactly. 10 is as close as you can get.",
+    )
+    expect(target["aria-invalid"]).toBeUndefined()
+    expect(questionValidator.safeParse(editor.currentQuestion).success).toBe(true)
   })
 
   it.each(["min", "max", "correct", "step", "unit", "cooldown", "time"])(
