@@ -68,23 +68,17 @@ const ConfigAchievements = () => {
   const [local, setLocal] = useState<LocalState>(buildInitial)
   const [saved, setSaved] = useState(false)
   const [confirmingReset, setConfirmingReset] = useState(false)
+  const [resetPending, setResetPending] = useState(false)
   const resetTriggerRef = useRef<HTMLElement | null>(null)
-  const resetDraft = useRef<{ defaults: LocalState; draft: LocalState } | null>(null)
 
   // Re-sync when server emits fresh config (emitConfig round-trip after save)
   useEffect(() => {
-    resetDraft.current = null
     setLocal(buildInitial())
   }, [buildInitial])
 
   useEvent(EVENTS.MANAGER.ERROR_MESSAGE, (message) => {
     if (message !== "errors:manager.saveFailed") return
 
-    const reset = resetDraft.current
-    resetDraft.current = null
-    if (reset) {
-      setLocal((current) => current === reset.defaults ? reset.draft : current)
-    }
     setSaved(false)
     toast.error(t(message), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
   })
@@ -135,21 +129,33 @@ const ConfigAchievements = () => {
     toast.success(t("manager:achievementsConfig.saved"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
   }
 
-  const handleReset = () => {
-    const defaults = { ...local }
+  const handleReset = async () => {
+    if (resetPending) return
+    if (!socket.connected) {
+      toast.error(t("errors:connection.offline"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
+      return
+    }
+
     const config = Object.fromEntries(ACHIEVEMENTS_REGISTRY.map((entry) => {
-      const threshold = "threshold" in entry ? entry.threshold.default : null
-      defaults[entry.id] = { ...local[entry.id], enabled: true, threshold }
-      return [entry.id, { enabled: true, threshold: threshold ?? undefined }]
+      const threshold = "threshold" in entry ? entry.threshold.default : undefined
+      return [entry.id, { enabled: true, threshold }]
     }))
-    resetDraft.current = { defaults, draft: resetDraft.current?.draft ?? local }
-    setLocal(defaults)
-    setSaved(false)
-    socket.emit(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG, { config })
-    toast.success(
-      t("manager:achievementsConfig.resetDone"),
-      { id: ACHIEVEMENTS_SAVE_TOAST_ID },
-    )
+    setResetPending(true)
+    const transport = socket.timeout(10_000)
+    // The ordinary save still emits this event without an acknowledgement.
+    const emit = transport.emitWithAck.bind(transport) as (
+      event: typeof EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG,
+      payload: { config: typeof config },
+    ) => Promise<boolean>
+    const confirmed = await emit(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG, { config })
+      .catch(() => false)
+    setResetPending(false)
+    if (confirmed === true) {
+      setSaved(false)
+      toast.success(t("manager:achievementsConfig.resetDone"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
+    } else {
+      toast.error(t("errors:manager.saveFailed"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
+    }
   }
 
   const saveLabel = saved
@@ -245,6 +251,7 @@ const ConfigAchievements = () => {
             intent: "secondary",
             testId: "achievements-reset-btn",
             label: t("manager:achievementsConfig.reset"),
+            disabled: resetPending,
             onClick: (event?: { currentTarget: EventTarget | null }) => {
               resetTriggerRef.current = resetTriggerFromClick(event)
               setConfirmingReset(true)
@@ -257,7 +264,7 @@ const ConfigAchievements = () => {
             testId: "achievements-save-btn",
             label: saveLabel,
             onClick: handleSave,
-            disabled: !isDirty,
+            disabled: resetPending || !isDirty,
             disabledReason: !isDirty
               ? t("manager:achievementsConfig.saved", {
                   defaultValue: "Saved",

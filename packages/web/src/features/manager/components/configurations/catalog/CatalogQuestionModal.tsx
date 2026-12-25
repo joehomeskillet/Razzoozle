@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog"
 import type { QuizzWithId } from "@razzoozle/common/types/game"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
+import { resetTriggerFromClick } from "@razzoozle/web/features/manager/components/configurations/ConfigSkeleton"
 import {
   QuizzEditorProvider,
   useQuizzEditor,
@@ -10,7 +11,7 @@ import { X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { CatalogQuestionForm } from "./CatalogQuestionForm"
-import type { CatalogQuestionModalProps } from "./types"
+import type { CatalogQuestionModalProps, ClickEvent } from "./types"
 
 const activeElement = () =>
   document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -18,6 +19,7 @@ const activeElement = () =>
 const CatalogQuestionDialog = ({
   mode,
   editingEntry,
+  opener,
   onClose,
   onSaveStart,
   saving,
@@ -31,21 +33,21 @@ const CatalogQuestionDialog = ({
   const [discardOpen, setDiscardOpen] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
   // Radix returns the focus to a Dialog.Trigger; this dialog is opened from the
-  // list, so remember the opener and the control that asked to close.
-  const [opener] = useState(activeElement)
+  // list. Remember the control that asked to close for the same reason.
   const closeRequestRef = useRef<HTMLElement | null>(null)
 
   const labelsChanged =
     selectedLabelIds.length !== initialLabelIds.length ||
     selectedLabelIds.some((id) => !initialLabelIds.includes(id))
 
-  const requestClose = () => {
+  const requestClose = (event?: ClickEvent) => {
     if (saving) {
       return
     }
 
     if (isDirty || labelsChanged || tagsValue !== initialTags) {
-      closeRequestRef.current = activeElement()
+      // Escape has no clicked control.
+      closeRequestRef.current = resetTriggerFromClick(event) ?? activeElement()
       setDiscardOpen(true)
 
       return

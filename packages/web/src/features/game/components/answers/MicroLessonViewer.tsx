@@ -3,6 +3,7 @@ import clsx from "clsx"
 import { ChevronLeft, ChevronRight, CheckCircle } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 
 export interface MicroLessonSlide {
   id: string
@@ -118,38 +119,40 @@ export function MicroLessonViewer({
       </div>
 
       {/* Controls Footer */}
-      <div className="flex items-center justify-between border-t border-[var(--border-hairline)] pt-4">
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={disabled || isFirst}
-          onClick={handlePrev}
-          data-testid={`${testIdPrefix}microlesson-prev`}
-        >
-          <ChevronLeft className="mr-1 h-4 w-4" />
-          {t("game:microLesson.prev", { defaultValue: "Zurück" })}
-        </Button>
+      <StageAction className="max-w-4xl flex-col px-6">
+        <div className="flex items-center justify-between border-t border-[var(--border-hairline)] pt-4">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={disabled || isFirst}
+            onClick={handlePrev}
+            data-testid={`${testIdPrefix}microlesson-prev`}
+          >
+            <ChevronLeft className="mr-1 h-4 w-4" />
+            {t("game:microLesson.prev", { defaultValue: "Zurück" })}
+          </Button>
 
-        <Button
-          type="button"
-          variant="primary"
-          disabled={disabled}
-          onClick={handleNext}
-          data-testid={`${testIdPrefix}microlesson-next`}
-        >
-          {isLast ? (
-            <>
-              <CheckCircle className="mr-1 h-4 w-4" />
-              {t("game:microLesson.complete", { defaultValue: "Lektion abschließen" })}
-            </>
-          ) : (
-            <>
-              {t("game:microLesson.next", { defaultValue: "Weiter" })}
-              <ChevronRight className="ml-1 h-4 w-4" />
-            </>
-          )}
-        </Button>
-      </div>
+          <Button
+            type="button"
+            variant="primary"
+            disabled={disabled}
+            onClick={handleNext}
+            data-testid={`${testIdPrefix}microlesson-next`}
+          >
+            {isLast ? (
+              <>
+                <CheckCircle className="mr-1 h-4 w-4" />
+                {t("game:microLesson.complete", { defaultValue: "Lektion abschließen" })}
+              </>
+            ) : (
+              <>
+                {t("game:microLesson.next", { defaultValue: "Weiter" })}
+                <ChevronRight className="ml-1 h-4 w-4" />
+              </>
+            )}
+          </Button>
+        </div>
+      </StageAction>
     </div>
   )
 }

@@ -40,8 +40,9 @@ pub struct Player {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub team_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
+    // Read legacy snapshots. New snapshots persist this separately from the wire roster.
+    #[serde(skip_serializing)]
+    #[ts(skip)]
     pub identifier_hash: Option<String>,
 }
 
@@ -139,7 +140,39 @@ pub struct PlayerReconnectInfo {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerUpdateLeaderboard {
-    pub leaderboard: Vec<Player>,
+    pub leaderboard: Vec<LeaderboardPlayer>,
+}
+
+/// Lobby roster row, sent to player sockets.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct LeaderboardPlayer {
+    pub id: String,
+    pub username: String,
+    pub connected: bool,
+    pub points: i32,
+    pub streak: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub avatar: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub team_id: Option<String>,
+}
+
+impl From<&Player> for LeaderboardPlayer {
+    fn from(player: &Player) -> Self {
+        Self {
+            id: player.id.clone(),
+            username: player.username.clone(),
+            connected: player.connected,
+            points: player.points,
+            streak: player.streak,
+            avatar: player.avatar.clone(),
+            team_id: player.team_id.clone(),
+        }
+    }
 }
 
 // ============================================================================
@@ -252,6 +285,9 @@ pub struct PlayerSelectedAnswerData {
     pub client_message_id: Option<String>,
     #[serde(rename = "playerToken", skip_serializing_if = "Option::is_none")]
     pub player_token: Option<String>,
+    /// Zero-based question the player saw; an answer to another one is dropped.
+    #[serde(rename = "questionIndex", skip_serializing_if = "Option::is_none")]
+    pub question_index: Option<u32>,
 }
 
 /// SEC-00: canonical incoming wire shape of `player:selectedAnswer` with gameId.
@@ -465,6 +501,7 @@ mod tests {
                 answer_text: Some("typed answer".to_string()),
                 client_message_id: Some("msg-456".to_string()),
                 player_token: Some("token-abc123".to_string()),
+                question_index: Some(2),
             },
         };
 
@@ -477,6 +514,7 @@ mod tests {
         assert_eq!(json["data"]["answerText"], "typed answer");
         assert_eq!(json["data"]["clientMessageId"], "msg-456");
         assert_eq!(json["data"]["playerToken"], "token-abc123");
+        assert_eq!(json["data"]["questionIndex"], 2);
 
         let restored: PlayerSelectedAnswer = serde_json::from_str(&json_str).unwrap();
         assert_eq!(payload, restored);
@@ -511,6 +549,7 @@ mod tests {
                 answer_text: None,
                 client_message_id: None,
                 player_token: None,
+                question_index: None,
             },
         };
 

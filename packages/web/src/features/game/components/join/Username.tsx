@@ -1,5 +1,4 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import { STATUS } from "@razzoozle/common/types/game/status"
 import type { RosterEntry } from "@razzoozle/common/types/game/socket"
 import Button from "@razzoozle/web/components/Button"
 import Card from "@razzoozle/web/components/Card"
@@ -20,6 +19,7 @@ import { useTranslation } from "react-i18next"
 
 const USERNAME_MIN_LENGTH = 4
 const USERNAME_MAX_LENGTH = 20
+const LOGIN_TIMEOUT_MS = 8000
 const CLASS_ROSTER_ERROR_ID = "class-roster-error"
 // Non-key server payloads. Not game:usernameRequired — that copy means the field was empty.
 const GENERAL_JOIN_ERROR_KEY = "game:joinTimeout"
@@ -65,7 +65,7 @@ function classServerErrorKey(message: string): string {
 
 const Username = () => {
   const { socket } = useSocket()
-  const { gameId, login, setStatus, setAvatar, pendingRoom, clearPendingRoom } =
+  const { gameId, login, setAvatar, pendingRoom, clearPendingRoom } =
     usePlayerStore()
   const navigate = useNavigate()
 
@@ -75,6 +75,8 @@ const Username = () => {
   const [identifier, setIdentifier] = useState("")
   const [requireIdentifier, setRequireIdentifier] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const submitTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   // Class-mode flow state
   const [klassen, setKlassen] = useState(false)
@@ -102,8 +104,32 @@ const Username = () => {
     clearPendingRoom()
   }, [pendingRoom, clearPendingRoom])
 
+  useEffect(() => () => clearTimeout(submitTimeout.current), [])
+
+  const finishSubmit = () => {
+    clearTimeout(submitTimeout.current)
+    submitTimeout.current = undefined
+    setIsSubmitting(false)
+  }
+
+  const handleLoginError = (message: string) => {
+    finishSubmit()
+    if (klassen) {
+      // Name and PIN stay filled for the next attempt.
+      setKlassErrorKey(classServerErrorKey(message))
+      return
+    }
+    setErrorKey(serverErrorKey(message))
+    inputRef.current?.focus()
+  }
+
+  const startSubmit = () => {
+    setIsSubmitting(true)
+    submitTimeout.current = setTimeout(() => handleLoginError(GENERAL_JOIN_ERROR_KEY), LOGIN_TIMEOUT_MS)
+  }
+
   const handleLoginFreeText = () => {
-    if (!gameId) {
+    if (!gameId || submitTimeout.current !== undefined) {
       return
     }
 
@@ -124,6 +150,7 @@ const Username = () => {
         : `${username}-${Date.now()}`
     const avatar = `dicebear:${style}:${seed}`
 
+    startSubmit()
     setAvatar(avatar)
     socket.emit(EVENTS.PLAYER.LOGIN, {
       gameId,
@@ -136,7 +163,7 @@ const Username = () => {
   }
 
   const handleLoginClassMode = () => {
-    if (!gameId || selectedStudentId === null || emojiPin.some((e) => !e)) {
+    if (!gameId || submitTimeout.current !== undefined || selectedStudentId === null || emojiPin.some((e) => !e)) {
       return
     }
 
@@ -157,6 +184,7 @@ const Username = () => {
         : `${selectedStudent.displayName}-${Date.now()}`
     const avatar = `dicebear:${style}:${seed}`
 
+    startSubmit()
     setAvatar(avatar)
     socket.emit(EVENTS.PLAYER.LOGIN, {
       gameId,
@@ -180,6 +208,7 @@ const Username = () => {
   }
 
   useEvent(EVENTS.GAME.SUCCESS_ROOM, (roomPayload) => {
+    finishSubmit()
     // Extract klassen and roster
     const isKlassen =
       typeof roomPayload === "object" &&
@@ -215,21 +244,14 @@ const Username = () => {
     }
   })
 
-  useEvent(EVENTS.GAME.ERROR_MESSAGE, (message: string) => {
-    if (klassen) {
-      // Name and PIN stay filled for the next attempt.
-      setKlassErrorKey(classServerErrorKey(message))
-      return
-    }
-    setErrorKey(serverErrorKey(message))
-    inputRef.current?.focus()
-  })
+  useEvent(EVENTS.GAME.ERROR_MESSAGE, handleLoginError)
 
   useEvent(EVENTS.GAME.SUCCESS_JOIN, (payload) => {
+    // Keep the form locked until navigation unmounts it.
+    clearTimeout(submitTimeout.current)
     if (payload.playerToken) {
       localStorage.setItem(`player_token:${payload.gameId}`, payload.playerToken)
     }
-    setStatus(STATUS.WAIT, { text: "game:waitingForPlayers" })
     login(klassen ? roster.find((s) => s.studentId === selectedStudentId)?.displayName || "" : username)
 
     navigate({ to: "/party/$gameId", params: { gameId: payload.gameId } })
@@ -242,12 +264,12 @@ const Username = () => {
         <div className="space-y-4">
           {/* Heading */}
           <div>
-            <h2 className="text-lg font-bold text-[color:var(--color-field-ink)]">
+            <h2 className="text-lg font-bold text-field-ink">
               {t("game:classJoin.heading", {
                 defaultValue: "Select your name to join",
               })}
             </h2>
-            <p className="mt-1 text-sm text-gray-600">
+            <p className="mt-1 text-sm text-ink-muted">
               {t("game:classJoin.subheading", {
                 defaultValue: "Find yourself in the class list",
               })}
@@ -263,7 +285,7 @@ const Username = () => {
               roster={roster}
               value={selectedStudentId}
               onChange={setSelectedStudentId}
-              disabled={false}
+              disabled={isSubmitting}
               describedBy={
                 klassError && selectedStudentId === null ? CLASS_ROSTER_ERROR_ID : undefined
               }
@@ -277,7 +299,7 @@ const Username = () => {
                 value={emojiPin}
                 onChange={setEmojiPin}
                 error={klassError || undefined}
-                disabled={false}
+                disabled={isSubmitting}
               />
             </div>
           )}
@@ -299,7 +321,8 @@ const Username = () => {
             data-testid="class-join-submit"
             className="mt-6 w-full"
             onClick={handleLoginClassMode}
-            disabled={selectedStudentId === null || emojiPin.some((e) => !e)}
+            disabled={isSubmitting || selectedStudentId === null || emojiPin.some((e) => !e)}
+            aria-busy={isSubmitting}
             variant="primary"
           >
             {selectedStudentId !== null
@@ -327,6 +350,7 @@ const Username = () => {
         ref={inputRef}
         className="text-center"
         value={username}
+        readOnly={isSubmitting}
         onChange={(e) => {
           setUsername(e.target.value)
 
@@ -346,7 +370,8 @@ const Username = () => {
       {errorKey && (
         <p
           id="username-error"
-          className="mt-2 text-sm font-semibold text-red-600"
+          role="alert"
+          className="mt-2 rounded-lg bg-state-wrong-soft px-3 py-2 text-sm font-semibold text-field-ink"
         >
           {t(errorKey)}
         </p>
@@ -360,6 +385,7 @@ const Username = () => {
             id="identifier"
             className="mt-2 text-center"
             value={identifier}
+            readOnly={isSubmitting}
             onChange={(e) => setIdentifier(e.target.value)}
             placeholder={t("game:join.identifier")}
             autoComplete="off"
@@ -370,7 +396,13 @@ const Username = () => {
           </p>
         </>
       )}
-      <Button data-testid="join-submit" className="mt-4" onClick={handleLoginFreeText}>
+      <Button
+        data-testid="join-submit"
+        className="mt-4"
+        onClick={handleLoginFreeText}
+        disabled={isSubmitting}
+        aria-busy={isSubmitting}
+      >
         {t("common:submit")}
       </Button>
     </Card>

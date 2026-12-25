@@ -31,9 +31,11 @@ const PlayerNameSelect = ({
 }: Props) => {
   const { t } = useTranslation()
   const [search, setSearch] = useState("")
+  const [collapsed, setCollapsed] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listContainerRef = useRef<HTMLDivElement>(null)
+  const selectedName = roster.find((entry) => entry.studentId === value)?.displayName
 
   // Filter roster by search term (case-insensitive, displayName only)
   const filteredRoster = roster.filter((entry) =>
@@ -42,6 +44,7 @@ const PlayerNameSelect = ({
 
   // Handle search input change
   const handleSearchChange = (e: ChangeEvent<HTMLInputElement>) => {
+    setCollapsed(false)
     setSearch(e.target.value)
     setHighlightedIndex(filteredRoster.length > 0 ? 0 : null)
   }
@@ -50,6 +53,9 @@ const PlayerNameSelect = ({
   const handleRowClick = (studentId: number, alreadyJoined: boolean) => {
     if (!disabled && !alreadyJoined) {
       onChange(studentId)
+      setSearch("")
+      setHighlightedIndex(null)
+      setCollapsed(true)
     }
   }
 
@@ -78,12 +84,9 @@ const PlayerNameSelect = ({
       case "Enter": {
         e.preventDefault()
         const highlightedEntry = filteredRoster[currentIndex]
-        if (
-          highlightedEntry &&
-          !disabled &&
-          !highlightedEntry.alreadyJoined
-        ) {
-          onChange(highlightedEntry.studentId)
+        if (highlightedEntry && !disabled && !highlightedEntry.alreadyJoined) {
+          handleRowClick(highlightedEntry.studentId, highlightedEntry.alreadyJoined)
+          searchInputRef.current?.focus()
         }
         break
       }
@@ -101,6 +104,12 @@ const PlayerNameSelect = ({
 
   // Handle keyboard nav from search input
   const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (collapsed && (e.key === "Enter" || e.key === "ArrowDown")) {
+      e.preventDefault()
+      setCollapsed(false)
+      return
+    }
+
     if (filteredRoster.length === 0) {
       return
     }
@@ -125,8 +134,9 @@ const PlayerNameSelect = ({
           ref={searchInputRef}
           id="student-search"
           type="text"
-          value={search}
+          value={collapsed ? selectedName ?? "" : search}
           onChange={handleSearchChange}
+          onClick={() => setCollapsed(false)}
           onKeyDown={handleSearchKeyDown}
           placeholder={t("game:nameSelect.searchPlaceholder", {
             defaultValue: "Type to find yourself",
@@ -147,7 +157,7 @@ const PlayerNameSelect = ({
       </div>
 
       {/* Roster listbox */}
-      {filteredRoster.length > 0 ? (
+      {collapsed ? null : filteredRoster.length > 0 ? (
         <div
           ref={listContainerRef}
           role="listbox"

@@ -12,6 +12,7 @@ import gameDe from "../../../../locales/de/game.json"
 import gameIt from "../../../../locales/it/game.json"
 import commonDe from "../../../../locales/de/common.json"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { fetchWithAuth } from "@razzoozle/web/lib/api"
 
 const REQUIRED = gameDe.usernameRequired
 const TOO_SHORT = errorsDe.auth.usernameTooShort
@@ -23,18 +24,18 @@ const PIN = "🐱🐶🐭🐹"
 const PIN_SYMBOLS = ["🐱", "🐶", "🐭", "🐹"]
 
 const socketHarness = vi.hoisted(() => {
-  const handlers = new Map<string, Set<(message: string) => void>>()
+  const handlers = new Map<string, Set<(message: unknown) => void>>()
   return {
     emit: vi.fn(),
-    fire(event: string, message: string) {
+    fire(event: string, message: unknown) {
       for (const cb of handlers.get(event) ?? []) cb(message)
     },
     reset() {
       handlers.clear()
       this.emit.mockReset()
     },
-    listen(event: string, cb: (message: string) => void) {
-      const set = handlers.get(event) ?? new Set<(message: string) => void>()
+    listen(event: string, cb: (message: unknown) => void) {
+      const set = handlers.get(event) ?? new Set<(message: unknown) => void>()
       set.add(cb)
       handlers.set(event, set)
       return () => {
@@ -65,7 +66,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
       isConnected: true,
       connect: () => undefined,
     }),
-    useEvent: (event: string, callback: (message: string) => void) => {
+    useEvent: (event: string, callback: (message: unknown) => void) => {
       React.useEffect(
         () => socketHarness.listen(event, callback),
         [event, callback],
@@ -410,6 +411,10 @@ function errorNode(): DomNode | null {
   return findNode(container as DomNode, (node) => node.getAttribute("id") === "username-error")
 }
 
+function pressEnter() {
+  reactHandler(inputNode(), "onKeyDown")({ key: "Enter" })
+}
+
 function typeName(value: string) {
   act(() => {
     reactHandler(inputNode(), "onChange")({ target: { value } })
@@ -480,11 +485,7 @@ function mountClassJoin() {
 
 function expectAttemptKept() {
   expect(pinSlots().map((slot) => slot.textContent).join("")).toBe(PIN)
-  const selected = findNode(
-    container as DomNode,
-    (node) => node.getAttribute("role") === "option" && node.getAttribute("aria-selected") === "true",
-  )
-  expect(selected?.textContent).toContain(CLASS_NAME)
+  expect(studentSearchNode()?.value).toBe(CLASS_NAME)
   expect(container?.textContent).toContain(`Beitreten als ${CLASS_NAME}`)
 }
 
@@ -553,6 +554,57 @@ function expectLinkedClassError(message: string) {
 }
 
 describe("Username", () => {
+  it("sends one login on repeated Enter and allows retry after a room response", () => {
+    mount(<Username />)
+    typeName("Mias")
+    act(() => {
+      pressEnter()
+      pressEnter()
+    })
+    expect(socketHarness.emit).toHaveBeenCalledTimes(1)
+
+    act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, { gameId: "game-1" }))
+    act(pressEnter)
+    expect(socketHarness.emit).toHaveBeenCalledTimes(2)
+  })
+
+  it("announces repeated asynchronous rejections after Enter", () => {
+    mount(<Username />)
+    typeName("Mias")
+    act(pressEnter)
+    const reject = () => act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.locked"))
+    reject()
+    const firstAlert = alertNode()
+    expect(firstAlert?.textContent).toBe(errorsDe.game.locked)
+    expect(document.activeElement).toBe(inputNode())
+
+    act(pressEnter)
+    expect(alertNode()).toBeNull()
+    reject()
+    expect(alertNode()?.textContent).toBe(errorsDe.game.locked)
+    expect(alertNode()).not.toBe(firstAlert)
+  })
+
+  it("allows retry after eight seconds and leaves status to the server on success", () => {
+    vi.useFakeTimers()
+    try {
+      mount(<Username />)
+      typeName("Mias")
+      submit()
+      act(() => { vi.advanceTimersByTime(8000) })
+      expectFieldError(GENERAL)
+      submit()
+      expect(socketHarness.emit).toHaveBeenCalledTimes(2)
+      act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_JOIN, { gameId: "game-1" }))
+      expect(usePlayerStore.getState().player?.username).toBe("Mias")
+      expect(usePlayerStore.getState().status).toBeNull()
+      act(() => { vi.advanceTimersByTime(8000) })
+      expect(alertNode()).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("shows usernameRequired when the field is empty", () => {
     mount(<Username />)
     submit()
@@ -608,6 +660,64 @@ describe("PlayerAuthPage error messages", () => {
     act(() => {
       socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, message)
     })
+
+  it("collapses the roster on selection and restores it on demand", () => {
+    mountClassJoin()
+    const roster = findNode(container as DomNode, (node) => node.getAttribute("role") === "listbox")
+    expect(roster?.tagName).toBeUndefined()
+    expect(studentSearchNode()?.value).toBe(CLASS_NAME)
+    act(() => reactHandler(studentSearchNode()!, "onKeyDown")({ key: "ArrowDown", preventDefault() {} }))
+    const option = findNode(container as DomNode, (node) => node.getAttribute("role") === "option")
+    expect(option?.getAttribute("aria-selected")).toBe("true")
+  })
+
+  it("sends one class login per attempt and unlocks on rejection", () => {
+    mountClassJoin()
+    const button = findNode(container as DomNode, (node) => node.getAttribute("data-testid") === "class-join-submit")!
+    act(() => {
+      const click = reactHandler(button, "onClick")
+      click({})
+      click({})
+    })
+    expect(socketHarness.emit).toHaveBeenCalledTimes(1)
+    expect(button.getAttribute("aria-busy")).toBe("true")
+    expect(button.hasAttribute("disabled")).toBe(true)
+
+    fireError("errors:game.locked")
+    expect(button.hasAttribute("disabled")).toBe(false)
+    submitClassJoin()
+    expect(socketHarness.emit).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps emoji search focused while arrow keys choose an option", async () => {
+    vi.mocked(fetchWithAuth).mockResolvedValueOnce(new Response(JSON.stringify([
+      { emoji: "🐱", label: "katze" }, { emoji: "🐶", label: "hund" },
+    ])))
+    mountClassJoin()
+    await act(async () => reactHandler(pinSlots()[0]!, "onClick")({}))
+    const search = findNode(container as DomNode, (node) => node.getAttribute("role") === "combobox")!
+    expect(search?.tagName).toBe("INPUT")
+    expect(search.getAttribute("aria-label")).toBe(gameDe.emojiPin.pickerLabel)
+    expect(search.getAttribute("aria-expanded")).toBe("true")
+    const list = findNode(container as DomNode, (node) => node.getAttribute("id") === search.getAttribute("aria-controls"))!
+    expect(list.getAttribute("role")).toBe("listbox")
+    const [cat, dog] = list.children
+    expect(dog?.getAttribute("role")).toBe("option")
+    expect(dog?.getAttribute("tabindex")).toBe("-1")
+    expect(dog?.getAttribute("aria-posinset")).toBe("2")
+    expect(dog?.getAttribute("aria-setsize")).toBe("2")
+
+    const press = (key: string) => act(() => reactHandler(search, "onKeyDown")({ key, preventDefault() {} }))
+    search.focus()
+    press("ArrowDown")
+    expect(search.getAttribute("aria-activedescendant")).toBe(cat?.getAttribute("id"))
+    press("ArrowDown")
+    expect(search.getAttribute("aria-activedescendant")).toBe(dog?.getAttribute("id"))
+    expect(document.activeElement).toBe(search)
+    press("Enter")
+    expect(pinSlots()[0]?.textContent).toBe("🐶")
+    expect(document.activeElement).toBe(pinSlots()[0])
+  })
 
   it("shows an unstructured join error only as the general field message", () => {
     usePlayerStore.getState().join("game-1", { klassen: false })

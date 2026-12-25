@@ -69,7 +69,7 @@ const TemplateEditPage = () => {
           headline={t("templates.loadError")}
           hint={error}
           action={{
-            label: t("manager:common.back"),
+            label: t("common:back"),
             onClick: () => navigate({ to: "/manager/config/$tab", params: { tab: "quiz" } }),
           }}
         />

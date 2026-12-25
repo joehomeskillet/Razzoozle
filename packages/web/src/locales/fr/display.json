@@ -4,5 +4,6 @@
   "registering": "Préparation de l'affichage…",
   "waitingForManager": "En attente du couplage par la régie…",
   "waitingForGame": "En attente du début de la partie…",
-  "defaultName": "Écran"
+  "defaultName": "Écran",
+  "pairingLost": "La connexion au jeu a été coupée. Couple l'affichage à nouveau."
 }

@@ -321,12 +321,32 @@ mod tests {
         clients[0]
             .emit(constants::player::LOGIN, login.clone())
             .await;
-        let events = clients[0].poll_events().await;
+        // The player count is the last event of a login.
+        let mut events = Vec::new();
+        while !events
+            .iter()
+            .any(|(name, _)| name == constants::game::TOTAL_PLAYERS)
+        {
+            events.extend(clients[0].poll_events().await);
+        }
         assert!(
             events
                 .iter()
                 .any(|(name, _)| name == constants::game::SUCCESS_JOIN),
             "{events:?}"
+        );
+        let state = events
+            .iter()
+            .find(|(name, _)| name == constants::player::SUCCESS_RECONNECT)
+            .map(|(_, payload)| payload)
+            .expect("state of the running game");
+        assert_eq!(state["player"]["points"], 700);
+        assert_eq!(state["status"]["data"]["text"], "game:waitingToContinue");
+        assert!(
+            events
+                .iter()
+                .all(|(name, _)| name != constants::game::STATUS),
+            "no lobby in a running game: {events:?}"
         );
         {
             let game = game_ref.lock().unwrap();
@@ -455,6 +475,65 @@ mod tests {
         );
 
         cleanup(&pool, &[owner]).await;
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn test_update_student_legacy_last_name_only_preserves_birthdate() {
+        let _lock = lock_db_isolation().await;
+        let (pool, opt, owner) = ready("test_cc_legacy_name").await;
+        let class_id = create_class(&opt, "test_cc_legacy_name_class", owner)
+            .await
+            .unwrap();
+        let student_id = add_student(&opt, class_id, "Anna Müller", owner)
+            .await
+            .unwrap();
+        let birthdate = chrono::NaiveDate::from_ymd_opt(2015, 6, 1).unwrap();
+        let original_names: (Option<String>, Option<String>) = sqlx::query_as(
+            "UPDATE students SET birthdate = $1 WHERE id = $2 RETURNING first_name, last_name",
+        )
+        .bind(birthdate)
+        .bind(student_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(original_names, (None, None));
+
+        update_student(
+            &opt,
+            student_id,
+            None,
+            None,
+            Some("Meier"),
+            BirthdatePatch::Keep,
+            Some(owner),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+
+        let row: (
+            String,
+            Option<String>,
+            Option<String>,
+            Option<chrono::NaiveDate>,
+        ) = sqlx::query_as(
+            "SELECT display_name, first_name, last_name, birthdate FROM students WHERE id = $1",
+        )
+        .bind(student_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        cleanup(&pool, &[owner]).await;
+        assert_eq!(
+            row,
+            (
+                "Anna Meier".into(),
+                Some("Anna".into()),
+                Some("Meier".into()),
+                Some(birthdate)
+            )
+        );
     }
 
     /// `BirthdatePatch::Keep` means "unchanged"; a non-owner update is a silent

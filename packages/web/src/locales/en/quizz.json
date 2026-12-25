@@ -178,7 +178,8 @@
     "translationPlaceholder": "Translation",
     "removeRow": "Remove row",
     "addRow": "Add row",
-    "createQuestions": "Create Questions"
+    "createQuestions": "Create Questions",
+    "incompleteRow": "Fill in the missing word or translation in row {{row}}."
   },
   "wortarten": {
     "sentence": "Sentence",

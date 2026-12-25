@@ -1,9 +1,10 @@
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { AnswerViewProps } from "./types"
 import Markdown from "@razzoozle/web/components/Markdown"
 import AnswerButton from "@razzoozle/web/features/game/components/AnswerButton"
 import SubmitButton from "./SubmitButton"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
-import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/answers"
+import { ANSWERS_LABELS, answerOrder } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
 import { Check } from "lucide-react"
 import { motion } from "motion/react"
@@ -38,7 +39,7 @@ export default function MultiSelectGrid({
 }: Props) {
   const { t } = useTranslation()
   const reveal = useReveal()
-  const renderOrder = displayOrder ?? answers.map((_, i) => i)
+  const renderOrder = answerOrder(answers.length, displayOrder)
 
   const handleToggle = (key: number) => () => {
     if (disabled) return
@@ -144,13 +145,15 @@ export default function MultiSelectGrid({
           )
         })}
       </div>
-      <SubmitButton
-        testId={submitTestId}
-        onClick={onSubmit}
-        disabled={disabled || value.length === 0}
-      >
-        {t("quizz:multipleSelect.submitButton")}
-      </SubmitButton>
+      <StageAction className="max-w-7xl flex-col px-2 lg:max-w-[85vw]">
+        <SubmitButton
+          testId={submitTestId}
+          onClick={onSubmit}
+          disabled={disabled || value.length === 0}
+        >
+          {t("quizz:multipleSelect.submitButton")}
+        </SubmitButton>
+      </StageAction>
     </div>
   )
 }

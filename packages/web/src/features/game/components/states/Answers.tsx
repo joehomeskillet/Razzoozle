@@ -28,9 +28,9 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
-import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { hapticTap } from "@razzoozle/web/features/game/utils/haptics"
@@ -52,7 +52,6 @@ const ACK_PENDING_HINT_MS = 800
 const MAX_ANSWER_TEXT_BYTES = 400
 
 const Answers = ({
-  data,
   data: {
     question,
     answers,
@@ -80,17 +79,26 @@ const Answers = ({
     slotOptions,
     matchItems,
     hotspotSpace,
+    displayOrder,
+    serverSeq,
+    serverNowMs,
     answerDeadlineAtServerMs,
   },
 }: Props) => {
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { player, gameId } = usePlayerStore()
   const audience = useGameAudience()
   const muted = useSoundStore((s) => s.muted)
-  const llActive = useLowLatencyStore((s) => s.active)
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
+  const clockSynced = useLowLatencyStore((s) => s.synced)
   const playerToken = localStorage.getItem(`player_token:${gameId}`) ?? undefined
-  const displayOrder = useQuestionStore((s) => s.displayOrder)
+  const questionNumber = useQuestionStore((s) => s.questionStates?.current)
+  // Sent with every answer: who answers, and which question. The server drops an
+  // answer to a question that is no longer open.
+  const answerContext = {
+    ...(playerToken ? { playerToken } : {}),
+    ...(questionNumber ? { questionIndex: questionNumber - 1 } : {}),
+  }
   // Resume signal: did the server tell us we already answered this question?
   const resumeAnswered = useAnswerStore(
     (s) => s.alreadyAnswered && s.gameId === gameId,
@@ -102,10 +110,14 @@ const Answers = ({
   const setSubmittedSlotIndices = useAnswerStore(
     (s) => s.setSubmittedSlotIndices,
   )
-  // Low-latency mode is active for THIS question when the master flag is on and
-  // the payload actually carried a server deadline to count down from.
+  // Every question carries a server deadline; only low-latency mode adds a
+  // sequence, and only then does the server ack answers.
   const hasServerDeadline = typeof answerDeadlineAtServerMs === "number"
-  const lowLatency = llActive && hasServerDeadline
+  const lowLatency = typeof serverSeq === "number" && hasServerDeadline
+  // Without a synced clock the deadline cannot be compared with this device.
+  const serverCountdown = lowLatency && clockSynced
+  // The big screen keeps the authored order it already showed with the question.
+  const tileOrder = audience === "player" ? displayOrder : undefined
 
   const isSlider = type === "slider" && min != null && max != null
   const isMultiSelect = type === "multiple-select"
@@ -126,11 +138,17 @@ const Answers = ({
   // correct-answer reveal (server never marks a right option).
   const isChoiceLike =
     type === "choice" || type === "boolean" || type === "poll"
-  const [cooldown, setCooldown] = useState(() =>
-    time > 100000
+  const [cooldown, setCooldown] = useState(() => {
+    // Both on the server clock: the full time for a new question, the rest of
+    // it for one that is replayed after a reconnect.
+    if (typeof serverNowMs === "number" && hasServerDeadline) {
+      return Math.max(0, Math.ceil((answerDeadlineAtServerMs - serverNowMs) / 1000))
+    }
+
+    return time > 100000
       ? Math.max(0, Math.ceil(((time * 1000) - Date.now()) / 1000))
-      : time,
-  )
+      : time
+  })
   const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel | undefined>()
   const [totalAnswer, setTotalAnswer] = useState(0)
   const [sliderValue, setSliderValue] = useState(
@@ -138,11 +156,15 @@ const Answers = ({
       ? sliderMidpoint(min, max, step)
       : 0,
   )
-  // `submitted` covers slider (today's behaviour) AND, in low-latency mode,
-  // multiple-choice (lock after first tap). In normal mode multiple-choice stays
-  // unlocked exactly as before. Seeded from the resume signal so a reconnected
-  // player who already answered sees the locked/answered state immediately.
+  // Locks every answer type after the first submission: the server accepts one
+  // answer per question. Seeded from the resume signal so a reconnected player
+  // who already answered sees the locked/answered state immediately.
   const [submitted, setSubmitted] = useState(resumeAnswered)
+  // False from a connection loss until the server has sent the current state:
+  // the host may have opened another question in the meantime.
+  const [synced, setSynced] = useState(true)
+  const locked =
+    submitted || (audience === "player" && (!isConnected || !synced))
   // Which answer key the player tapped (for instant local highlight). -1 = none.
   const [selectedKey, setSelectedKey] = useState<number | null>(null)
   // Multiple-select: the set of option keys the player has toggled on. Reset to
@@ -199,6 +221,16 @@ const Answers = ({
     }, ACK_PENDING_HINT_MS)
   }
 
+  const clearAckPending = () => {
+    if (ackTimerRef.current) {
+      clearTimeout(ackTimerRef.current)
+      ackTimerRef.current = null
+    }
+    pendingMessageIdRef.current = null
+    pendingSentAtRef.current = null
+    setAckPending(false)
+  }
+
   const popUrl = useSoundUrl("answersSound")
   const musicUrl = useSoundUrl("answersMusic")
   const [sfxPop] = useSound(popUrl, {
@@ -231,8 +263,7 @@ const Answers = ({
 
     setBankChips(chips)
     setPlacedChunks([])
-    setSubmittedChunks(undefined)
-  }, [isSentenceBuilder, shuffledChunks, setSubmittedChunks])
+  }, [isSentenceBuilder, shuffledChunks])
 
   useEffect(() => {
     if (!isSequencing || !shuffledItems) {
@@ -247,8 +278,7 @@ const Answers = ({
 
     setBankChips(chips)
     setPlacedChunks([])
-    setSubmittedChunks(undefined)
-  }, [isSequencing, shuffledItems, setSubmittedChunks])
+  }, [isSequencing, shuffledItems])
 
   // Wortarten: reset the per-token POS picks (and close any open picker) each
   // time a fresh Wortarten question mounts.
@@ -259,8 +289,7 @@ const Answers = ({
 
     setWortartenChoices(new Array(tokens.length).fill(null))
     setOpenTokenIndex(null)
-    setSubmittedChunks(undefined)
-  }, [isWortarten, tokens, setSubmittedChunks])
+  }, [isWortarten, tokens])
 
   useEffect(() => {
     if (isFillBlank && slotOptions) {
@@ -275,14 +304,18 @@ const Answers = ({
   // Fresh question mount (Answers remounts per SELECT_ANSWER): clear every
   // reveal field so a previous question's submission can't leak into this
   // question's SHOW_RESULT. `alreadyAnswered`/`gameId` stay untouched — they
-  // carry the reconnect/resume signal, not a reveal value.
+  // carry the reconnect/resume signal, not a reveal value. A question that is
+  // already answered mounts again too, and its reveal still needs the values.
   useEffect(() => {
+    if (resumeAnswered) return
+
     setSubmittedChunks(undefined)
     setSubmittedText(undefined)
     setSubmittedNumber(undefined)
     setSubmittedPin(undefined)
     setSubmittedSlotIndices(undefined)
   }, [
+    resumeAnswered,
     setSubmittedChunks,
     setSubmittedText,
     setSubmittedNumber,
@@ -300,18 +333,11 @@ const Answers = ({
     [],
   )
 
-  // Send a multiple-choice answer. In low-latency mode this gives instant local
-  // feedback (highlight + sfx synchronously), locks further taps, attaches a
-  // per-tap clientMessageId for server idempotency, and arms the ack-pending
-  // hint. In normal mode it behaves exactly as before (no lock, no ack tracking).
+  // Send a multiple-choice answer: instant local feedback (highlight + sfx) and
+  // a lock against further taps. Low-latency mode also attaches a per-tap
+  // clientMessageId for server idempotency and arms the ack-pending hint.
   const handleAnswer = (answerKey: number) => () => {
-    if (!player || !gameId) {
-      return
-    }
-
-    // Lock after the first tap only in low-latency mode; normal mode keeps
-    // today's multi-tap behaviour to stay byte-identical.
-    if (lowLatency && submitted) {
+    if (!player || !gameId || locked) {
       return
     }
 
@@ -329,18 +355,16 @@ const Answers = ({
         // OPTIONAL — omitted in normal mode so the server dedups by
         // player+question only (today's behaviour).
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
 
-    if (lowLatency) {
-      setSubmitted(true)
-      armAckPending(clientMessageId)
-    }
+    setSubmitted(true)
+    armAckPending(clientMessageId)
   }
 
   const submitSlider = () => {
-    if (!player || !gameId || submitted) {
+    if (!player || !gameId || locked) {
       return
     }
 
@@ -351,7 +375,7 @@ const Answers = ({
       data: {
         answerKey: sliderValue,
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
     setSubmitted(true)
@@ -365,7 +389,7 @@ const Answers = ({
   // Multiple-select: explicit submit of the toggled set. Sends the sentinel
   // answerKey: -1 plus the selected keys; the server scores the set all-or-nothing.
   const submitMultiSelect = () => {
-    if (!player || !gameId || submitted || multiSelectedKeys.length === 0) {
+    if (!player || !gameId || locked || multiSelectedKeys.length === 0) {
       return
     }
 
@@ -377,14 +401,14 @@ const Answers = ({
       data: {
         answerKey: -1,
         answerKeys: multiSelectedKeys,
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
   }
 
   // Type-answer, brainstorm and word cloud use the same free-text wire format.
   const submitTextAnswer = () => {
-    if (!player || !gameId || submitted) {
+    if (!player || !gameId || locked) {
       return
     }
 
@@ -411,7 +435,7 @@ const Answers = ({
         answerKey: -1,
         answerText: trimmed,
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
     setSubmittedText(trimmed)
@@ -421,7 +445,7 @@ const Answers = ({
 
 
   const submitMathematikAnswer = () => {
-    if (!player || !gameId || submitted || !mathematikAnswer.trim()) {
+    if (!player || !gameId || locked || !mathematikAnswer.trim()) {
       return
     }
 
@@ -436,7 +460,7 @@ const Answers = ({
         answerKey: -1,
         answerText: mathematikAnswer.trim(),
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
 
@@ -453,7 +477,7 @@ const Answers = ({
     if (
       !player ||
       !gameId ||
-      submitted ||
+      locked ||
       wortartenChoices.length === 0
     ) {
       return
@@ -484,7 +508,7 @@ const Answers = ({
         answerKey: -1,
         answerText: JSON.stringify(answerArray),
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
 
@@ -494,7 +518,7 @@ const Answers = ({
   }
 
   const submitSentenceBuilder = () => {
-    if (!player || !gameId || submitted || placedChunks.length === 0) {
+    if (!player || !gameId || locked || placedChunks.length === 0) {
       return
     }
 
@@ -511,7 +535,7 @@ const Answers = ({
         answerKey: -1,
         answerText,
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
 
@@ -522,7 +546,7 @@ const Answers = ({
 
 
   const submitDropPin = () => {
-    if (!player || !gameId || submitted || !pinPoint) return
+    if (!player || !gameId || locked || !pinPoint) return
     const clientMessageId = lowLatency ? uuid() : undefined
     setSubmitted(true)
     sfxPop()
@@ -533,7 +557,7 @@ const Answers = ({
         answerKey: -1,
         answerText: JSON.stringify(pinPoint),
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
     setSubmittedPin(pinPoint)
@@ -541,7 +565,7 @@ const Answers = ({
   }
 
   const submitSlotAnswer = () => {
-    if (!player || !gameId || submitted) {
+    if (!player || !gameId || locked) {
       return
     }
     if (slotSelections.some((v) => v === null || v === undefined)) {
@@ -563,7 +587,7 @@ const Answers = ({
         answerKey: -1,
         answerText: JSON.stringify(slotSelections),
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
     setSubmittedChunks(labels)
@@ -576,7 +600,7 @@ const Answers = ({
   }
 
   const submitSequencing = () => {
-    if (!player || !gameId || submitted || placedChunks.length === 0) {
+    if (!player || !gameId || locked || placedChunks.length === 0) {
       return
     }
 
@@ -593,7 +617,7 @@ const Answers = ({
         answerKey: -1,
         answerText,
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
 
@@ -627,7 +651,7 @@ const Answers = ({
   // to the server deadline. This keeps every client's visible timer in sync with
   // the server even on laggy links — and is UI-only; scoring is unaffected.
   useEffect(() => {
-    if (!lowLatency || typeof answerDeadlineAtServerMs !== "number") {
+    if (!serverCountdown || typeof answerDeadlineAtServerMs !== "number") {
       return
     }
 
@@ -645,18 +669,19 @@ const Answers = ({
     const id = setInterval(tick, 250)
 
     return () => clearInterval(id)
-    // data.serverNowMs restarts the timer on a re-anchored question.
+    // serverNowMs restarts the timer on a re-anchored question.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [lowLatency, answerDeadlineAtServerMs, data.serverNowMs, clockOffsetMs])
+  }, [serverCountdown, answerDeadlineAtServerMs, serverNowMs, clockOffsetMs])
 
-  // Normal-mode countdown: keep listening to the server COOLDOWN broadcast. In
-  // low-latency mode the server still emits COOLDOWN, but the local server-clock
-  // timer above is the source of truth, so we ignore it there to avoid jitter.
+  // Normal-mode countdown: keep listening to the server COOLDOWN broadcast, also
+  // until the first clock sync. After it, in low-latency mode, the server still
+  // emits COOLDOWN, but the local server-clock timer above is the source of
+  // truth, so we ignore it there to avoid jitter.
   // Defensive: if the value is suspiciously large (>100k seconds, ~27 hours),
   // it's likely an absolute deadline in seconds (Unix epoch) rather than remaining
   // seconds. Convert it back to remaining seconds.
   useEvent(EVENTS.GAME.COOLDOWN, (sec) => {
-    if (lowLatency) {
+    if (serverCountdown) {
       return
     }
 
@@ -677,17 +702,26 @@ const Answers = ({
     if (message !== "errors:game.invalidAnswer" || !submitted || resumeAnswered || textAnswerAccepted) return
 
     setSubmitted(false)
-    if (ackTimerRef.current) {
-      clearTimeout(ackTimerRef.current)
-      ackTimerRef.current = null
-    }
-    pendingMessageIdRef.current = null
-    pendingSentAtRef.current = null
-    setAckPending(false)
+    clearAckPending()
     if (isFreeText) {
       setSubmittedText(undefined)
       setTextError(message)
     }
+  })
+
+  useEffect(() => {
+    if (!isConnected) setSynced(false)
+  }, [isConnected])
+
+  // After a reconnect the server knows whether the answer arrived. If it was
+  // lost with the old connection, the player may send it again. Without a lost
+  // connection "not answered" only means the reply is older than the answer.
+  useEvent(EVENTS.PLAYER.SUCCESS_RECONNECT, (state) => {
+    if (state.gameId !== gameId || (synced && !state.alreadyAnswered)) return
+
+    setSubmitted(state.alreadyAnswered ?? false)
+    setSynced(true)
+    clearAckPending()
   })
 
   useEffect(() => {
@@ -745,12 +779,8 @@ const Answers = ({
     }
   }, [resumeAnswered])
 
-  // True when multiple-choice buttons should be disabled: low-latency mode after
-  // a tap, or a resumed already-answered state. Normal mode never disables.
-  const choiceLocked = (lowLatency && submitted) || resumeAnswered
-
   // Free text uses the server's ack or the subsequent WAIT state as confirmation.
-  const showAnswerSaved = (choiceLocked || submitted) && (!isFreeText || resumeAnswered || textAnswerAccepted)
+  const showAnswerSaved = submitted && (!isFreeText || resumeAnswered || textAnswerAccepted)
   const textField: TextAnswerFieldProps = {
     value: textAnswer,
     onChange: (value) => {
@@ -811,7 +841,7 @@ const Answers = ({
         <TypeAnswerInput
           {...textField}
           onSubmit={submitTextAnswer}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix=""
         />
       ) : isMathematik ? (
@@ -819,7 +849,7 @@ const Answers = ({
           value={mathematikAnswer}
           onChange={setMathematikAnswer}
           onSubmit={submitMathematikAnswer}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix=""
         />
       ) : isWortarten ? (
@@ -841,7 +871,7 @@ const Answers = ({
             }
           }}
           onSubmit={submitWortarten}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix=""
           sentence={sentence}
           tokens={tokens}
@@ -857,7 +887,7 @@ const Answers = ({
             sfxPop()
           }}
           onSubmit={submitSentenceBuilder}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix=""
         />
       ) : isDropPin ? (
@@ -865,7 +895,7 @@ const Answers = ({
           value={pinPoint}
           onChange={setPinPoint}
           onSubmit={submitDropPin}
-          disabled={submitted}
+          disabled={locked}
           imageUrl={media!.url}
           coordSpace={hotspotSpace === "image" ? "image" : "frame"}
         />
@@ -874,7 +904,7 @@ const Answers = ({
           value={slotSelections}
           onChange={setSlotSelections}
           onSubmit={submitSlotAnswer}
-          disabled={submitted}
+          disabled={locked}
           slotOptions={
             isFillBlank
               ? (slotOptions ?? [])
@@ -896,7 +926,7 @@ const Answers = ({
             sfxPop()
           }}
           onSubmit={submitSequencing}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix=""
         />
       ) : isMultiSelect ? (
@@ -907,17 +937,17 @@ const Answers = ({
             sfxPop()
           }}
           onSubmit={submitMultiSelect}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix=""
           answers={answers ?? []}
-          displayOrder={displayOrder}
+          displayOrder={tileOrder}
         />
       ) : isSlider ? (
         <SliderInput
           value={sliderValue}
           onChange={setSliderValue}
           onSubmit={submitSlider}
-          disabled={submitted}
+          disabled={locked}
           min={min ?? 0}
           max={max ?? 100}
           step={step}
@@ -929,14 +959,14 @@ const Answers = ({
           words={answers?.map((text) => ({ text, count: 1 })) ?? []}
           onSubmitWord={submitTextAnswer}
           textField={textField}
-          disabled={submitted}
+          disabled={locked}
         />
       ) : isBrainstorm ? (
         <BrainstormBoard
           ideas={answers?.map((text, i) => ({ id: String(i), text, upvotes: 1 })) ?? []}
           onAddIdea={submitTextAnswer}
           textField={textField}
-          disabled={submitted}
+          disabled={locked}
         />
       ) : isConfidence ? (
         <ConfidenceSelector
@@ -945,7 +975,7 @@ const Answers = ({
             setConfidenceLevel(level)
             handleAnswer(level === "high" ? 0 : level === "medium" ? 1 : 2)()
           }}
-          disabled={submitted}
+          disabled={locked}
         />
       ) : isMicroLesson ? (
         <MicroLessonViewer
@@ -955,7 +985,7 @@ const Answers = ({
           onComplete={() => {
             handleAnswer(0)()
           }}
-          disabled={submitted}
+          disabled={locked}
         />
       ) : isChoiceLike ? (
         <ChoiceGrid
@@ -964,10 +994,10 @@ const Answers = ({
             if (key !== null) handleAnswer(key)()
           }}
           onSubmit={() => {}}
-          disabled={choiceLocked}
+          disabled={locked}
           testIdPrefix=""
           answers={answers}
-          displayOrder={displayOrder}
+          displayOrder={tileOrder}
         />
       ) : null}
 

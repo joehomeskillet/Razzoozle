@@ -166,13 +166,13 @@ async function removeCatalogQuestion(page: Page, prompt: string) {
   await expect(row).toHaveCount(0)
 }
 
+// Toasts carry no role of their own; the Toaster around them is the live region.
 function saveStatus(page: Page) {
-  return page.getByRole("status").filter({
-    hasText: new RegExp(
-      `Frage .*gespeichert|${technicalSaveError.source}`,
-      "i",
-    ),
-  })
+  return page
+    .locator('[aria-live="polite"]')
+    .getByText(
+      new RegExp(`Frage .*gespeichert|${technicalSaveError.source}`, "i"),
+    )
 }
 
 test("P44 persists a catalog question containing an umlaut", async ({
@@ -223,6 +223,10 @@ test("P46 translates a catalog save failure and preserves the input", async ({
     expect
       .soft(message, "The save failure is translated without database details")
       .toBe(catalogSaveFailed)
+    await expect(
+      status.locator('xpath=ancestor-or-self::*[@aria-hidden="true"]'),
+      "The open dialog does not hide the message from screen readers",
+    ).toHaveCount(0)
     await expect(form).toBeVisible()
     await expect(questionField(page)).toHaveValue(prompt)
     await expect(tag).toHaveValue("Winter\u0000Frage")

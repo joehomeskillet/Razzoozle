@@ -9,10 +9,12 @@ import { vi } from "vitest"
 // Test support for the manager tabs: a socket whose replies and connection the
 // test controls, and a root on the repository's DOM shim.
 
-const handlers = new Map<string, Set<(value: unknown) => void>>()
+type Handler = (...args: unknown[]) => void
+
+const handlers = new Map<string, Set<Handler>>()
 const listeners = new Set<() => void>()
 
-const listen = (event: string, callback: (value: unknown) => void) => {
+const listen = (event: string, callback: Handler) => {
   const callbacks = handlers.get(event) ?? new Set()
   handlers.set(event, callbacks)
   callbacks.add(callback)
@@ -43,7 +45,7 @@ export const socketContext = {
       () => io.connected,
     ),
   }),
-  useEvent: (event: string, callback: (value: unknown) => void) => {
+  useEvent: (event: string, callback: Handler) => {
     useEffect(() => listen(event, callback), [event, callback])
   },
 }
@@ -54,9 +56,9 @@ const t = (key: string | string[], options?: { count?: number }) => {
 }
 export const i18n = { useTranslation: () => ({ t }) }
 
-export const reply = (event: string, value?: unknown) =>
+export const reply = (event: string, ...args: unknown[]) =>
   act(async () => {
-    for (const handler of [...(handlers.get(event) ?? [])]) handler(value)
+    for (const handler of [...(handlers.get(event) ?? [])]) handler(...args)
   })
 
 export const setConnected = async (connected: boolean) => {

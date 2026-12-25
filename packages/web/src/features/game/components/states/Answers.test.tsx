@@ -1,15 +1,20 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, expect, it, vi } from "vitest"
+import { EVENTS } from "@razzoozle/common/constants"
+import { GameAudienceContext } from "../../audience"
+import { useEvent } from "../../contexts/socket-context"
 import { useAnswerStore } from "../../stores/answer"
+import { useLowLatencyStore } from "../../stores/lowLatency"
 import { usePlayerStore } from "../../stores/player"
+import { useQuestionStore } from "../../stores/question"
 import { GameHud } from "../stage/GameHud"
 import Answers from "./Answers"
 import Result from "./Result"
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useEvent: vi.fn(),
-  useSocket: () => ({ socket: { emit: socketEmit } }),
+  useSocket: () => ({ socket: { emit: socketEmit }, ...connection }),
 }))
 
 vi.mock("react-i18next", () => ({
@@ -35,6 +40,7 @@ vi.mock("../../stores/answer", async (importOriginal) => {
 })
 
 const socketEmit = vi.hoisted(() => vi.fn())
+const connection = vi.hoisted(() => ({ isConnected: true }))
 
 type ListenerEntry = { fn: (ev: DomEvent) => void; capture: boolean }
 
@@ -488,6 +494,163 @@ afterEach(() => {
   usePlayerStore.getState().reset()
   useAnswerStore.getState().setAlreadyAnswered(null, false)
   useAnswerStore.getState().setSubmittedChunks(undefined)
+  useLowLatencyStore.getState().reset()
+  useQuestionStore.getState().setQuestionStates(null)
+  connection.isConnected = true
+})
+
+const choiceQuestion = {
+  question: "Welche Stadt?",
+  answers: ["Basel", "Bern", "Genf"],
+  time: 20,
+  totalPlayer: 2,
+  type: "choice" as const,
+}
+
+const renderChoice = (data: Partial<Parameters<typeof Answers>[0]["data"]> = {}) => {
+  const container = installAnswerDom()
+  usePlayerStore.getState().setGameId("game-1")
+  usePlayerStore.getState().setPlayer({ username: "Ada" })
+  socketEmit.mockClear()
+  vi.mocked(useEvent).mockClear()
+  act(() => activeRoot?.render(<Answers data={{ ...choiceQuestion, ...data }} />))
+  return container
+}
+
+const receive = (event: string, payload: unknown) => {
+  const handler = vi.mocked(useEvent).mock.calls.filter(([name]) => name === event).at(-1)?.[1]
+  if (!handler) throw new Error(`no handler for ${event}`)
+  act(() => (handler as unknown as (_payload: unknown) => void)(payload))
+}
+
+it.each(["choice", "confidence", "micro-lesson"] as const)(
+  "sends a %s answer once, also without low latency",
+  (type) => {
+    const container = renderChoice({ type })
+    const buttons = () => container.querySelectorAll("button")
+
+    for (let tap = 0; tap < 4; tap += 1) {
+      act(() => buttons().at(-1)?.click())
+    }
+
+    expect(socketEmit.mock.calls.filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(1)
+  },
+)
+
+const setConnected = (isConnected: boolean) => {
+  connection.isConnected = isConnected
+  act(() => activeRoot?.render(<Answers data={choiceQuestion} />))
+}
+const stateReply = (alreadyAnswered: boolean, gameId = "game-1") =>
+  receive(EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId, alreadyAnswered })
+const sentAnswers = () =>
+  socketEmit.mock.calls
+    .filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)
+    .map(([, message]) => (message as { data: unknown }).data)
+
+it("lets a player answer again when the first answer was lost with the connection", () => {
+  const container = renderChoice()
+  const tile = () => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!
+  act(() => tile().click())
+  setConnected(false)
+  setConnected(true)
+
+  stateReply(false, "other-game")
+  expect(tile().disabled).toBe(true)
+  stateReply(false)
+  expect(tile().disabled).toBe(false)
+})
+
+it("keeps the answer locked when a state reply from before the answer arrives late", () => {
+  const container = renderChoice()
+  const tile = () => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!
+  stateReply(false)
+  act(() => tile().click())
+
+  stateReply(false)
+  expect(tile().disabled).toBe(true)
+  stateReply(true)
+  stateReply(false)
+  expect(tile().disabled).toBe(true)
+})
+
+it("sends no answer between a connection loss and the server's current state", () => {
+  useQuestionStore.getState().setQuestionStates({ current: 3, total: 5 })
+  const container = renderChoice()
+  const tap = () =>
+    act(() => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!.click())
+
+  setConnected(false)
+  tap()
+  setConnected(true)
+  tap()
+  expect(sentAnswers()).toEqual([])
+
+  stateReply(false)
+  tap()
+  expect(sentAnswers()).toEqual([{ answerKey: 1, questionIndex: 2 }])
+})
+
+it("orders the tiles as the question says, for players only", () => {
+  const order = (container: DomNode) =>
+    container.querySelectorAll("button").map((tile) => tile.getAttribute("data-testid"))
+  const container = renderChoice({ displayOrder: [2, 0, 1] })
+  expect(order(container)).toEqual(["answer-btn-2", "answer-btn-0", "answer-btn-1"])
+
+  act(() =>
+    activeRoot?.render(
+      <GameAudienceContext.Provider value="presenter">
+        <Answers data={{ ...choiceQuestion, displayOrder: [2, 0, 1] }} />
+      </GameAudienceContext.Provider>,
+    ),
+  )
+  expect(order(container)).toEqual(["answer-btn-0", "answer-btn-1", "answer-btn-2"])
+})
+
+it("starts a replayed question with the time that is left, before any clock sync", () => {
+  const container = renderChoice({
+    serverSeq: 1,
+    serverNowMs: 1_700_000_012_500,
+    answerDeadlineAtServerMs: 1_700_000_020_000,
+  })
+  expect(container.textContent).toContain("8")
+  expect(container.textContent).not.toContain("20")
+
+  receive(EVENTS.GAME.COOLDOWN, 6)
+  expect(container.textContent).toContain("6")
+})
+
+it.each([
+  ["expects no ack in normal mode, even after a low-latency game", undefined, false],
+  ["waits for the ack in low-latency mode", 1, true],
+])("%s", (_title, serverSeq, waits) => {
+  vi.useFakeTimers()
+  try {
+    useLowLatencyStore.getState().setActive(true)
+    const container = renderChoice({
+      serverSeq,
+      serverNowMs: 1_700_000_000_000,
+      answerDeadlineAtServerMs: 1_700_000_020_000,
+    })
+    act(() => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!.click())
+    act(() => void vi.advanceTimersByTime(1000))
+
+    expect(container.textContent?.includes("game:sending")).toBe(waits)
+    expect("clientMessageId" in (sentAnswers()[0] as object)).toBe(waits)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each([
+  ["keeps the given answer for the reveal when the locked question mounts again", true, ["item-2"]],
+  ["drops the previous question's answer when a new question mounts", false, undefined],
+])("%s", (_title, answered, kept) => {
+  useAnswerStore.getState().setAlreadyAnswered("game-1", answered)
+  useAnswerStore.getState().setSubmittedChunks(["item-2"])
+  renderChoice({ type: "sequencing", shuffledItems: SEQUENCING_ITEMS })
+
+  expect(useAnswerStore.getState().submittedChunks).toEqual(kept)
 })
 
 it("keeps the HUD live region mounted and announces only the saved answer", () => {

@@ -153,7 +153,6 @@ vi.mock("@razzoozle/web/features/game/stores/question", () => ({
   useQuestionStore: () => ({
     questionStates: null,
     setQuestionStates: vi.fn(),
-    setDisplayOrder: vi.fn(),
   }),
 }))
 

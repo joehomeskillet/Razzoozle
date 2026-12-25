@@ -63,6 +63,7 @@ Sichere Ergebnisanzeige für alle drei Modi (Classic, FlowerBattle, PyramidClimb
 | `playerRank` | `Option<i32>` | Nein | Rang des aktuellen Spielers. Wird nur gesetzt, wenn der Host den Spieler verfolgt. |
 | `displayResults` | `Array<GameResultPlayerProjection>` | Ja | Geordnete Liste der Spieler im Endergebnis (Top-5 oder alle). |
 | `teamStandings` | `Option<Array<TeamStanding>>` | Nein | Team-Ergebnisse für Team-Modi (FlowerBattle, PyramidClimb). |
+| `winnerTeamIds` | `Option<Array<String>>` | Nein | Siegerteams im FlowerBattle. Das Wachstum entscheidet, ein Siegerteam kann also weniger Punkte haben. |
 
 **Serde:** `#[serde(rename_all = "camelCase")]` + `#[serde(skip_serializing_if = "Option::is_none")]` für optionale Felder.
 
@@ -214,7 +215,7 @@ Die folgenden Tests bestätigen die Integrität:
 
 - `rust/protocol/bindings/TerminalViewKind.ts` — `"final_results" | "recap_leaderboard"`
 - `rust/protocol/bindings/GameResultPlayerProjection.ts` — `username: string, points: number, rank: number`
-- `rust/protocol/bindings/FinalResultsProjection.ts` — `playerRank?: number, displayResults, teamStandings?`
+- `rust/protocol/bindings/FinalResultsProjection.ts` — `playerRank?: number, displayResults, teamStandings?, winnerTeamIds?`
 - `rust/protocol/bindings/ExperienceTransition.ts` — `terminalView?: TerminalViewKind, resultsProjection?: FinalResultsProjection`
 
 Alle ts-rs-generiert, **frisch ab Commit 885dfcac0**.

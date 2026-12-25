@@ -2,7 +2,7 @@
  * @vitest-environment node
  */
 
-import { describe, it, expect, beforeEach, vi } from "vitest"
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { fireFeedback, __clearCache__ } from "./experienceFeedbackService"
 
 // Mock the stores and haptics before any other imports.
@@ -59,6 +59,8 @@ import { useThemeStore } from "@razzoozle/web/features/theme/store"
 describe("experienceFeedbackService", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    // Test cue handling after startup and keep back-to-back calls in the same dedup window.
+    vi.spyOn(performance, "now").mockReturnValue(1000)
     __clearCache__()
     // Reset mocks to default state (sound not muted, haptics enabled).
     ;(useSoundStore.getState as any).mockReturnValue({ muted: false })
@@ -67,6 +69,8 @@ describe("experienceFeedbackService", () => {
       theme: { sounds: {} },
     })
   })
+
+  afterEach(() => vi.restoreAllMocks())
 
   it("fires all 11 cues without crashing", () => {
     const cues = [

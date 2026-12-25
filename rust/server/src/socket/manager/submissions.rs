@@ -217,13 +217,8 @@ fn register_approve_submission(socket: &SocketRef, ctx: HandlerCtx) {
                     )
                     .await
                     {
-                        Ok(true) => {
+                        Ok(()) => {
                             config_helper::build_and_emit_config(&socket, &ctx).await;
-                        }
-                        Ok(false) => {
-                            socket
-                                .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                                .ok();
                         }
                         Err(e) => {
                             socket.emit(constants::manager::SUBMISSION_ERROR, &e).ok();
@@ -394,21 +389,14 @@ async fn approve_submission_to_catalog(
     submission: &serde_json::Value,
     user_id: i64,
     me: Option<i64>,
-) -> Result<bool, String> {
+) -> Result<(), String> {
     let mut question = submission
         .get("question")
         .cloned()
         .unwrap_or(serde_json::json!({}));
     validation::validate_and_normalize_question(&mut question).map_err(str::to_string)?;
 
-    // Timestamp at handler level (Node parity: Date.now() in the handler)
-    let added_at = chrono::Utc::now();
-    db::insert_catalog_entry(pool, &question, "submission", added_at, Some(user_id)).await?;
-
-    // Update submission status to "approved" (owner-scoped)
-    let patch = serde_json::json!({ "status": "approved" });
-    let updated = db::update_submission(pool, id, &patch, me).await?;
-    Ok(updated > 0)
+    db::approve_submission_to_catalog(pool, id, &question, user_id, me).await
 }
 
 #[cfg(test)]
@@ -436,6 +424,79 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err, "errors:quizz.sliderStepPositive");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn catalog_approval_is_atomic_and_accepts_only_pending_submissions() {
+        let connection = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+        let pool = Some(connection.clone());
+        let id = format!("t7-approval-{}", uuid::Uuid::new_v4());
+        let owner = crate::db::users::create_user(&connection, &id, "test-only", "user")
+            .await
+            .unwrap();
+        let question = json!({
+            "question": id, "type": "slider", "min": 0, "max": 10,
+            "correct": 5, "step": 1, "cooldown": 5, "time": 20
+        });
+        let owner_scope = Some(owner);
+        crate::db::insert_submission(&pool, &id, "Author", &question, None, owner_scope)
+            .await
+            .unwrap();
+        let submission = crate::db::get_submission_by_id(&pool, &id, owner_scope)
+            .await
+            .unwrap();
+
+        assert!(
+            approve_submission_to_catalog(&pool, &id, &submission, -owner, owner_scope)
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            crate::db::get_submission_by_id(&pool, &id, owner_scope)
+                .await
+                .unwrap()["status"],
+            "pending"
+        );
+
+        approve_submission_to_catalog(&pool, &id, &submission, owner, owner_scope)
+            .await
+            .unwrap();
+        let repeat =
+            approve_submission_to_catalog(&pool, &id, &submission, owner, owner_scope).await;
+
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM catalog_entries WHERE question->>'question' = $1 AND source = 'submission' AND owner_id = $2")
+            .bind(&id)
+            .bind(owner)
+            .fetch_one(&connection)
+            .await
+            .unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(repeat.unwrap_err(), "errors:submission.notFound");
+        assert_eq!(
+            crate::db::get_submission_by_id(&pool, &id, owner_scope)
+                .await
+                .unwrap()["status"],
+            "approved"
+        );
+
+        sqlx::query("DELETE FROM catalog_entries WHERE question->>'question' = $1")
+            .bind(&id)
+            .execute(&connection)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM submissions WHERE id = $1")
+            .bind(&id)
+            .execute(&connection)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(owner)
+            .execute(&connection)
+            .await
+            .unwrap();
     }
 
     #[tokio::test]

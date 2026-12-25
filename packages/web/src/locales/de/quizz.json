@@ -178,7 +178,8 @@
     "translationPlaceholder": "Übersetzung",
     "removeRow": "Zeile entfernen",
     "addRow": "Zeile hinzufügen",
-    "createQuestions": "Fragen erstellen"
+    "createQuestions": "Fragen erstellen",
+    "incompleteRow": "Ergänze in Zeile {{row}} das Wort oder die Übersetzung."
   },
   "wortarten": {
     "sentence": "Satz",

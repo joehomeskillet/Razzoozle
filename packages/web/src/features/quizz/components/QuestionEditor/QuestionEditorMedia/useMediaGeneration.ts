@@ -3,10 +3,12 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { UPLOAD_TIMEOUT_MS } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useEffect, useRef, useState, type ChangeEvent } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+import { v7 as uuid } from "uuid"
 
 type MediaOp = "generate" | "edit" | "upload" | "enhance"
 
@@ -14,28 +16,31 @@ interface PendingOp {
   kind: MediaOp
   /** Editor id of the question the request was started for. */
   questionId: string
+  /** Prefix used to find the authenticated upload in the media list. */
+  uploadId?: string
 }
 
 export const useMediaGeneration = () => {
-  const { questions, updateQuestionById, currentQuestion } = useQuizzEditor()
+  const { questions, updateQuestionById, currentQuestion, isManager } =
+    useQuizzEditor()
   const { socket, isConnected } = useSocket()
   const questionId = currentQuestion.id
   const questionMedia = currentQuestion.media
   const { t } = useTranslation()
   const [aiPrompt, setAiPrompt] = useState("")
 
-  // Replies carry no request id and all failures share IMAGE_ERROR, so only one
-  // media request runs at a time: the next reply always belongs to `pending`.
+  // Only one media request runs at a time. Public media replies carry no
+  // request id and share IMAGE_ERROR.
   // The ref locks synchronously, the state drives the spinners.
   const pendingRef = useRef<PendingOp | null>(null)
   const [pending, setPending] = useState<PendingOp | null>(null)
 
-  const start = (kind: MediaOp): PendingOp | null => {
+  const start = (kind: MediaOp, uploadId?: string): PendingOp | null => {
     if (pendingRef.current) {
       return null
     }
 
-    const op = { kind, questionId }
+    const op = { kind, questionId, uploadId }
     pendingRef.current = op
     setPending(op)
 
@@ -45,6 +50,17 @@ export const useMediaGeneration = () => {
   const finish = () => {
     pendingRef.current = null
     setPending(null)
+  }
+
+  // The target of a running request was replaced by another question. An upload
+  // still being read holds the same object, so that one has to change.
+  const moveRequest = (fromId: string, toId: string) => {
+    const op = pendingRef.current
+
+    if (op?.questionId === fromId) {
+      op.questionId = toId
+      setPending({ ...op })
+    }
   }
 
   const applyImage = (kinds: MediaOp[], url: string) => {
@@ -71,7 +87,7 @@ export const useMediaGeneration = () => {
     }
   }
 
-  // #23 public upload (no auth, byte-capped client-side then server-side).
+  // The public form and manager editor share the file picker.
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // #23 prompt-enhance preview: server rewrites the rough idea via the active
@@ -96,6 +112,20 @@ export const useMediaGeneration = () => {
     }
   }, [isConnected])
 
+  useEffect(() => {
+    if (!pending?.uploadId) return
+
+    const timeout = setTimeout(() => {
+      // moveRequest copies the state object, so compare the request, not the object.
+      if (pendingRef.current?.uploadId === pending.uploadId) {
+        finish()
+        toast.error(t("errors:connection.timeout"))
+      }
+    }, UPLOAD_TIMEOUT_MS)
+
+    return () => clearTimeout(timeout)
+  }, [pending, t])
+
   // IMAGE_GENERATED is shared by AI-generate AND img2img-edit (same {url}).
   useEvent(EVENTS.MANAGER.IMAGE_GENERATED, ({ url }) => {
     applyImage(["generate", "edit"], url)
@@ -109,7 +139,40 @@ export const useMediaGeneration = () => {
   })
 
   useEvent(EVENTS.MANAGER.UPLOAD_IMAGE_SUCCESS, ({ url }) => {
-    applyImage(["upload"], url)
+    if (!pendingRef.current?.uploadId) applyImage(["upload"], url)
+  })
+
+  useEvent(EVENTS.MEDIA.UPLOAD_SUCCESS, () => {
+    // The automatic refresh can be filtered to global assets. A list request
+    // without a scope includes the new private image and preserves the filter.
+    if (pendingRef.current?.uploadId) socket.emit(EVENTS.MEDIA.LIST)
+  })
+
+  useEvent(EVENTS.MEDIA.DATA, (assets) => {
+    const uploadId = pendingRef.current?.uploadId
+    if (!uploadId) return
+
+    const asset = assets.find(
+      ({ filename, category, type }) =>
+        category === "questions" &&
+        type === "image" &&
+        filename.startsWith(`${uploadId}-`),
+    )
+    if (asset) applyImage(["upload"], asset.url)
+  })
+
+  useEvent(EVENTS.MEDIA.ERROR, (message) => {
+    if (pendingRef.current?.uploadId) {
+      finish()
+      toast.error(t(message))
+    }
+  })
+
+  useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => {
+    if (pendingRef.current?.uploadId) {
+      finish()
+      toast.error(t("errors:class.unauthorized"))
+    }
   })
 
   // #23 enhance preview: server always returns a usable prompt (enhanced, or
@@ -138,10 +201,8 @@ export const useMediaGeneration = () => {
     socket.emit(EVENTS.MANAGER.GENERATE_IMAGE, { prompt })
   }
 
-  // #23 upload: read the file as a data URL, pre-check the decoded size against
-  // the same cap the server enforces (fail fast, no wasted emit), then emit the
-  // public upload event. The server re-checks the byte cap + deep MIME allowlist
-  // and stores a server-generated WebP name, so this client guard is advisory.
+  // Check the size before reading the file. The server validates and converts
+  // the image to WebP for both upload paths.
   const handleUploadClick = () => {
     if (pendingRef.current) {
       return
@@ -170,7 +231,8 @@ export const useMediaGeneration = () => {
       return
     }
 
-    const op = start("upload")
+    const uploadId = isManager ? uuid() : undefined
+    const op = start("upload", uploadId)
 
     if (!op) {
       return
@@ -187,18 +249,28 @@ export const useMediaGeneration = () => {
           return
         }
 
-        if (typeof result === "string") {
+        if (typeof result !== "string" || !result.startsWith("data:image/")) {
+          finish()
+          toast.error(t("errors:media.invalidDataUrl"))
+        } else if (uploadId) {
+          // The library acknowledges without a URL and preserves the beginning
+          // of the filename. Cap the original name to stay within its byte limit.
+          const name = Array.from(file.name).slice(0, 40).join("")
+          socket.emit(EVENTS.MEDIA.UPLOAD, {
+            filename: `${uploadId}-${name}`,
+            dataUrl: result,
+            category: "questions",
+          })
+        } else {
           socket.emit(EVENTS.MANAGER.SUBMIT_UPLOAD_IMAGE, {
             filename: file.name,
             dataUrl: result,
           })
-        } else {
-          finish()
         }
       }
 
       reader.onerror = () => {
-        finish()
+        if (pendingRef.current === op) finish()
       }
 
       reader.readAsDataURL(file)
@@ -259,6 +331,7 @@ export const useMediaGeneration = () => {
     setEditPrompt,
     editing: isPending("edit"),
     canEditImage,
+    moveRequest,
     handleGenerate,
     handleUploadClick,
     handleFile,

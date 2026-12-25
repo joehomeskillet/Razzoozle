@@ -5,6 +5,8 @@
 // approach as contexts/socket-context.test.tsx (no jsdom in this package).
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
+import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import {
@@ -46,6 +48,7 @@ const h = vi.hoisted(() => {
     },
     hostConfirm: null as null | (() => void),
     pinInput: null as null | { onChange: (value: string) => void },
+    answerMounts: 0,
   }
 })
 
@@ -88,7 +91,18 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 
 vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
   ...(await original<object>()),
-  GAME_STATE_COMPONENTS: { WAIT: () => null, FINISHED: () => null },
+  GAME_STATE_COMPONENTS: {
+    WAIT: () => null,
+    FINISHED: () => null,
+    SHOW_QUESTION: () => null,
+    SELECT_ANSWER: () => {
+      useEffect(() => {
+        h.answerMounts += 1
+      }, [])
+
+      return null
+    },
+  },
   GAME_STATE_COMPONENTS_MANAGER: {
     SHOW_ROOM: () => null,
     // Keyed: the DOM shim does not see in-place text updates.
@@ -116,6 +130,10 @@ vi.mock(
 vi.mock("@razzoozle/web/features/game/components/states/Ended", () => ({
   default: () => null,
 }))
+vi.mock(
+  "@razzoozle/web/features/game/components/player/PyramidConfidenceSelector",
+  () => ({ default: () => <p>wager</p> }),
+)
 vi.mock("@razzoozle/web/components/Loader", () => ({
   default: () => <i data-testid="loader" />,
 }))
@@ -287,6 +305,8 @@ beforeEach(() => {
   h.playerDialog = null
   h.hostDialog = null
   usePlayerStore.getState().reset()
+  useAnswerStore.getState().reset()
+  useLowLatencyStore.getState().reset()
   useManagerStore.setState({
     status: null,
     gameId: null,
@@ -440,6 +460,90 @@ describe("player route", () => {
 
     expect(usePlayerStore.getState().status).toBeNull()
     expect(sent(EVENTS.PLAYER.RECONNECT)).toHaveLength(1)
+  })
+
+  const reconnectTo = (question: number, alreadyAnswered = false) =>
+    receive(EVENTS.PLAYER.SUCCESS_RECONNECT, {
+      gameId: "game-a",
+      status: {
+        name: STATUS.SELECT_ANSWER,
+        data: { question: `Q${question}`, serverNowMs: 1, answerDeadlineAtServerMs: 2 },
+      },
+      player: { username: "Ada", points: 300 },
+      currentQuestion: { current: question, total: 3 },
+      alreadyAnswered,
+    })
+
+  it("restores a running question like a live one", () => {
+    usePlayerStore.getState().setAvatar("dicebear:fox:1")
+    mount(playerRoute)
+    reconnectTo(2)
+
+    expect(usePlayerStore.getState().status?.name).toBe(STATUS.SELECT_ANSWER)
+    expect(usePlayerStore.getState().player).toEqual({
+      username: "Ada",
+      points: 300,
+      avatar: "dicebear:fox:1",
+    })
+  })
+
+  it("takes only a server sequence for low latency, not the time anchors", () => {
+    const data = { question: "Q1", serverNowMs: 1, answerDeadlineAtServerMs: 2 }
+    mount(playerRoute)
+    reconnectTo(1)
+    receive(EVENTS.GAME.STATUS, { name: STATUS.SELECT_ANSWER, data })
+    expect(useLowLatencyStore.getState().active).toBe(false)
+
+    receive(EVENTS.GAME.STATUS, {
+      name: STATUS.SELECT_ANSWER,
+      data: { ...data, serverSeq: 1 },
+    })
+    expect(useLowLatencyStore.getState().active).toBe(true)
+  })
+
+  it.each([
+    [
+      "after the answer was confirmed",
+      () => {
+        receive(EVENTS.GAME.STATUS, { name: STATUS.SELECT_ANSWER, data: {} })
+        receive(EVENTS.GAME.STATUS, {
+          name: STATUS.WAIT,
+          data: { text: "game:waitingForAnswers" },
+        })
+      },
+    ],
+    ["after a reconnect", () => reconnectTo(1, true)],
+  ])("keeps the answer locked when the time is extended %s", (_case, answered) => {
+    const locked = () => useAnswerStore.getState().alreadyAnswered
+    mount(playerRoute)
+    answered()
+    act(() =>
+      usePlayerStore.setState({
+        pyramidTeamSteps: [{ teamId: "red", step: 1 }] as never,
+      }),
+    )
+
+    // The host changes the time: the same question comes again.
+    receive(EVENTS.GAME.STATUS, { name: STATUS.SELECT_ANSWER, data: {} })
+    expect(locked()).toBe(true)
+    expect(allText(container)).toContain("wager")
+
+    receive(EVENTS.GAME.STATUS, { name: STATUS.SHOW_QUESTION, data: {} })
+    receive(EVENTS.GAME.STATUS, { name: STATUS.SELECT_ANSWER, data: {} })
+    expect(locked()).toBe(false)
+    expect(allText(container)).not.toContain("wager")
+  })
+
+  it("starts over when the reconnect lands in a later question", () => {
+    h.answerMounts = 0
+    mount(playerRoute)
+    reconnectTo(1)
+    // Same question: a typed draft must survive a short network drop.
+    reconnectTo(1)
+    expect(h.answerMounts).toBe(1)
+
+    reconnectTo(2)
+    expect(h.answerMounts).toBe(2)
   })
 
   it("shows a loading state until the server answers", () => {

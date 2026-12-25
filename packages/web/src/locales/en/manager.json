@@ -898,6 +898,8 @@
     },
     "aiKeys": {
       "title": "Custom AI Providers",
+      "statusLoadFailed": "Could not load your AI key status.",
+      "retryStatus": "Try again",
       "description": "Set up your own API key for AI generation. Without your own key, the instance default will be used if available. A stored key will never be shown again.",
       "configured": "Custom key configured",
       "notConfigured": "No custom key",

@@ -58,8 +58,9 @@ export async function managerLogin(host: Page) {
 }
 
 /** Enable the experience-modes allow-list toggle (idempotent). Reads
-    current aria-checked first; only clicks when off. The value is
-    persisted server-side, so a previous run may already have it on. */
+    current aria-checked first; only clicks when off, and then returns only
+    once the server has confirmed the save. The value is persisted
+    server-side, so a previous run may already have it on. */
 export async function ensureExperienceModesEnabled(host: Page) {
   await host.goto("/manager/config/gamemode")
   const toggle = host.locator("#setting-experience-modes [role='switch']")
@@ -67,10 +68,12 @@ export async function ensureExperienceModesEnabled(host: Page) {
   const checked = await toggle.getAttribute("aria-checked")
   if (checked !== "true") {
     await toggle.click()
+    // ConfigGameMode auto-saves on toggle (no action footer involved) and shows
+    // the new state at once, so aria-checked alone does not prove a save. The
+    // switch stays disabled until the server's echo carries the new value; a
+    // failed save re-enables it switched off again.
+    await expect(toggle).toBeEnabled({ timeout: 15_000 })
   }
-  // ConfigGameMode auto-saves on toggle (no action footer involved).
-  // The component re-syncs local state from the server echo after a save,
-  // so a persistent aria-checked=true IS the save-landed signal.
   await expect(toggle).toHaveAttribute("aria-checked", "true", {
     timeout: 15_000,
   })

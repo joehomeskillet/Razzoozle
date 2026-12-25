@@ -1,8 +1,9 @@
 //! FlowerBattle S2C emitters (WP #933 L-01).
 //! Real call-sites for every `game:flowerBattle:*` constant.
 
-use crate::state::Game;
-use razzoozle_engine::flower_battle::AppliedEffect;
+use crate::state::{get_now_ms, Game};
+use razzoozle_engine::flower_battle::{AppliedEffect, VoteKind};
+use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::experience::{
     FlowerBattleCompleted, FlowerBattlePlayerStatus, PowerupApplied, PowerupAppliedResult,
@@ -115,6 +116,40 @@ pub fn player_status_for_reconnect(
     }
     let revision = reserve_player_status_revision(game)?;
     Some(build_player_status(game_id, game, player, revision))
+}
+
+/// The power-up offer a returning player can still vote on: `POWERUP_OFFERED` is
+/// sent only once, and their new socket missed it.
+///
+/// `None` without an open vote of the player's own team, after their vote, and
+/// once the next question is shown (live screens drop the offer there).
+pub fn open_offer_for_reconnect(
+    game_id: &str,
+    game: &Game,
+    player: &Player,
+) -> Option<PowerupOffered> {
+    let team_id = player.team_id.as_deref()?;
+    let vote = game.flower_battle_votes.get(team_id)?;
+    if vote.kind != VoteKind::Powerup
+        || vote.deadline_ms <= get_now_ms() as i64
+        || vote.votes.contains_key(&player.client_id)
+        || matches!(
+            game.engine.phase,
+            GamePhase::ShowQuestion | GamePhase::SelectAnswer
+        )
+    {
+        return None;
+    }
+    let (_, offer) = game
+        .flower_battle_offers
+        .iter()
+        .filter(|((gid, tid, _), _)| gid == game_id && tid == team_id)
+        .max_by_key(|((_, _, q), _)| *q)?;
+    Some(PowerupOffered {
+        game_id: game_id.to_string(),
+        team_id: team_id.to_string(),
+        offer: offer.clone(),
+    })
 }
 
 /// Re-key a game-local socket-keyed cache when a player reconnects with a new

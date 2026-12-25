@@ -251,7 +251,7 @@ describe("GameWrapper route-level height chain (WP-958D)", () => {
     expect(sectionClass).toMatch(/(^|\s)overflow-hidden(\s|$)/)
   })
 
-  it("keeps the player client on the legacy min-h-dvh growth chain (non-presenter surfaces unchanged)", () => {
+  it("pins the player section to a definite h-dvh box and scrolls the content above the name bar", () => {
     const html = renderToStaticMarkup(
       <GameWrapper statusName={STATUS.SHOW_QUESTION}>
         <div>player content</div>
@@ -259,8 +259,36 @@ describe("GameWrapper route-level height chain (WP-958D)", () => {
     )
 
     const sectionClass = sectionClassOf(html)
-    expect(sectionClass).toMatch(/(^|\s)min-h-dvh(\s|$)/)
-    expect(sectionClass).not.toMatch(/(^|\s)h-dvh(\s|$)/)
+    expect(sectionClass).toMatch(/(^|\s)h-dvh(\s|$)/)
+    expect(sectionClass).toMatch(/(^|\s)overflow-hidden(\s|$)/)
+    expect(sectionClass).toMatch(/(^|\s)outline-none(\s|$)/)
+    expect(sectionClass).not.toMatch(/(^|\s)min-h-dvh(\s|$)/)
+
+    const contentMatch =
+      /<div aria-disabled="(?:true|false)" class="([^"]*)"/.exec(html)
+    expect(contentMatch).not.toBeNull()
+    const contentClass = contentMatch![1]
+    expect(contentClass).toMatch(/(^|\s)min-h-0(\s|$)/)
+    expect(contentClass).toMatch(/(^|\s)overflow-y-auto(\s|$)/)
+    // justify-center on this scrollport clips the top of a long grid.
+    expect(contentClass).not.toMatch(/(^|\s)justify-center(\s|$)/)
+    // Chromium sticks `bottom-0` to the scrollport's padding edge. pb-4
+    // here would leave a 16px gap above the name bar.
+    expect(contentClass).not.toMatch(/(^|\s)pb-4(\s|$)/)
+
+    const shellTag =
+      /<div\b[^>]*data-content-transition-key="[^"]*"[^>]*>/.exec(html)
+    expect(shellTag).not.toBeNull()
+    const shellClass = /class="([^"]*)"/.exec(shellTag![0])
+    expect(shellClass).not.toBeNull()
+    expect(shellClass![1]).toMatch(/(^|\s)my-auto(\s|$)/)
+    expect(shellClass![1]).toMatch(/(^|\s)pb-4(\s|$)/)
+
+    const scrollAt = html.indexOf('aria-disabled="false"')
+    const footerAt = html.indexOf('data-testid="player-footer"')
+    expect(scrollAt).toBeGreaterThan(-1)
+    expect(footerAt).toBeGreaterThan(scrollAt)
+    expect(html.slice(scrollAt, footerAt)).toContain("player content")
   })
 })
 
@@ -578,6 +606,11 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
       expect(contentShellClass).toContain("px-4")
       expect(contentShellClass).toContain("pt-2")
       expect(contentShellClass).toContain("pb-4")
+      const shellTag =
+        /<div\b[^>]*data-content-transition-key="[^"]*"[^>]*>/.exec(html)
+      expect(shellTag).not.toBeNull()
+      const shellClass = /class="([^"]*)"/.exec(shellTag![0])?.[1] ?? ""
+      expect(shellClass).not.toMatch(/(^|\s)pb-4(\s|$)/)
     },
   )
 
@@ -797,7 +830,7 @@ describe("GameWrapper player Flower HUD chrome (WP-946-C3)", () => {
     expect(new Set(keys).size).toBe(1)
   })
 
-  it("preserves classic player geometry (min-h-dvh, centered content shell)", () => {
+  it("preserves classic player geometry (h-dvh, centered content shell)", () => {
     const classic = renderToStaticMarkup(
       <GameWrapper statusName={STATUS.WAIT}>
         <div data-testid="wait-centered">waiting</div>
@@ -817,12 +850,16 @@ describe("GameWrapper player Flower HUD chrome (WP-946-C3)", () => {
       const sectionMatch = /<section[^>]*class="([^"]*)"/.exec(html)
       expect(sectionMatch).not.toBeNull()
       const sectionClass = sectionMatch![1]
-      // Player route keeps min-h-dvh growth (not presenter h-dvh).
-      expect(sectionClass).toMatch(/(^|\s)min-h-dvh(\s|$)/)
+      // Player route is a definite h-dvh box; the content area scrolls inside.
+      expect(sectionClass).toMatch(/(^|\s)h-dvh(\s|$)/)
+      expect(sectionClass).toMatch(/(^|\s)overflow-hidden(\s|$)/)
       expect(sectionClass).toMatch(/(^|\s)w-full(\s|$)/)
-      expect(sectionClass).not.toMatch(/(^|\s)h-dvh(\s|$)/)
-      // Content shell stays vertically centered for join/wait and gameplay.
+      expect(sectionClass).not.toMatch(/(^|\s)min-h-dvh(\s|$)/)
+      expect(html).toContain("min-h-0")
+      expect(html).toContain("overflow-y-auto")
+      // Short screens stay centered; my-auto does not clip a long grid.
       expect(html).toContain("justify-center")
+      expect(html).toContain("my-auto")
     }
 
     expect(classic).toContain('data-testid="game-topbar"')

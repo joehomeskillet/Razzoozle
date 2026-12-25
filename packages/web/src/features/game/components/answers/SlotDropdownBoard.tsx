@@ -1,6 +1,7 @@
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
 import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { AnswerViewProps } from "./types"
 
 /** Per-slot selection; null means not yet chosen. */
@@ -142,22 +143,24 @@ export function SlotDropdownBoard({
         data-testid="answer-actions"
         // Negative margins cancel the padding; below sm it also restores the 12px
         // gap to the board that the tighter gap-2 there takes away.
-        className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 flex justify-center bg-field-cream px-4 pt-3 pb-1 sm:pt-2"
+        className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 flex justify-center bg-field-cream px-4 pt-3 pb-1 empty:hidden sm:pt-2"
       >
-        <button
-          type="button"
-          disabled={disabled || !allFilled}
-          onClick={onSubmit}
-          data-testid={isSolo ? "solo-slot-submit" : "slot-submit"}
-          className={clsx(
-            "min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold text-white shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-            allFilled && !disabled
-              ? "bg-[var(--color-primary)] active:scale-[0.98]"
-              : "cursor-not-allowed bg-[var(--color-primary)]/40",
-          )}
-        >
-          {t("game:submitAnswer", { defaultValue: "Submit" })}
-        </button>
+        <StageAction className="max-w-4xl justify-center px-4">
+          <button
+            type="button"
+            disabled={disabled || !allFilled}
+            onClick={onSubmit}
+            data-testid={isSolo ? "solo-slot-submit" : "slot-submit"}
+            className={clsx(
+              "min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold text-white shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+              allFilled && !disabled
+                ? "bg-[var(--color-primary)] active:scale-[0.98]"
+                : "cursor-not-allowed bg-[var(--color-primary)]/40",
+            )}
+          >
+            {t("game:submitAnswer", { defaultValue: "Submit" })}
+          </button>
+        </StageAction>
       </div>
     </div>
   )

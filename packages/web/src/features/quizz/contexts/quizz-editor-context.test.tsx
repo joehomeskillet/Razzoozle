@@ -6,7 +6,7 @@ import type { Question } from "@razzoozle/common/types/game"
 import { createDomDocument } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { act, type ComponentProps } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { planVokabelReplacement } from "../components/QuestionEditor/QuestionEditorVokabel"
 import { QuizzEditorProvider, useQuizzEditor } from "./quizz-editor-context"
@@ -341,8 +341,8 @@ describe("replaceQuestionWithMany", () => {
       "word-to-translation",
       { cooldown: 5, time: 20 },
     )
-    expect(plan).not.toBeNull()
-    act(() => editor.replaceQuestionWithMany(plan!.id, plan!.questions))
+    assert(plan && "questions" in plan, "Expected a vocabulary replacement plan")
+    act(() => editor.replaceQuestionWithMany(plan.id, plan.questions))
     expect(titles()).toEqual(["A", "Hund", "Katze", "B"])
     expect(editor.questions[0]!.id).toBe(before[0]!.id)
     expect(editor.questions[3]!.id).toBe(before[2]!.id)

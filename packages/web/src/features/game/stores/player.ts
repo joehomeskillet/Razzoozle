@@ -121,6 +121,7 @@ interface PlayerStore<T> {
    */
   setGameId: (_gameId: string | null) => void
 
+  /** Merges, since the server's reconnect state does not carry the avatar. */
   setPlayer: (_state: PlayerState) => void
   login: (_username: string) => void
   /**
@@ -407,7 +408,8 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
       }
     }),
 
-  setPlayer: (player: PlayerState) => set({ player }),
+  setPlayer: (player: PlayerState) =>
+    set((state) => ({ player: { ...state.player, ...player } })),
   login: (username) =>
     set((state) => ({
       player: { ...state.player, username },

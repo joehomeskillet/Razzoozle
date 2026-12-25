@@ -1,6 +1,7 @@
 import clsx from "clsx"
 import type { ComponentPropsWithRef, ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { AnswerViewProps } from "./types"
 import SubmitButton from "./SubmitButton"
 import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
@@ -70,13 +71,15 @@ export default function TypeAnswerInput({
         )}
       />
       {error}
-      <SubmitButton
-        onClick={onSubmit}
-        disabled={disabled || value.trim().length === 0}
-        testId={`${testIdPrefix}type-answer-submit`}
-      >
-        {t("game:submitAnswer")}
-      </SubmitButton>
+      <StageAction className="max-w-xl flex-col px-4">
+        <SubmitButton
+          onClick={onSubmit}
+          disabled={disabled || value.trim().length === 0}
+          testId={`${testIdPrefix}type-answer-submit`}
+        >
+          {t("game:submitAnswer")}
+        </SubmitButton>
+      </StageAction>
     </div>
   )
 }

@@ -1,9 +1,10 @@
 //! Player event handlers: JOIN, LOGIN, SELECTED_ANSWER, SELECT_CONFIDENCE,
 //! FLOWER_BATTLE power-up votes, LEAVE, SELECT_TEAM, SET_AVATAR, RECONNECT
-use super::lifecycle;
 use super::HandlerCtx;
 use razzoozle_protocol::constants;
+use razzoozle_protocol::player::{Player, PlayerUpdateLeaderboard};
 use socketioxide::extract::SocketRef;
+use socketioxide::SocketIo;
 
 mod answer;
 mod login;
@@ -38,10 +39,10 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
 /// rather than a functional parity gap.
 pub(super) fn broadcast_player_update(
     registry: &crate::state::GameRegistry,
-    io_handle: &socketioxide::SocketIo,
+    io_handle: &SocketIo,
     game_id: &str,
     manager_socket_id: &str,
-    player: razzoozle_protocol::player::Player,
+    player: Player,
 ) {
     if let Ok(sid) = manager_socket_id.parse() {
         if let Some(mgr) = io_handle.get_socket(sid) {
@@ -50,13 +51,17 @@ pub(super) fn broadcast_player_update(
     }
 
     if let Some(game_ref) = registry.get_game_by_id(game_id) {
-        let leaderboard = game_ref.lock().unwrap().players.clone();
-        io_handle
-            .to(game_id.to_string())
-            .emit(
-                constants::player::UPDATE_LEADERBOARD,
-                &razzoozle_protocol::player::PlayerUpdateLeaderboard { leaderboard },
-            )
-            .ok();
+        emit_leaderboard(io_handle, game_id, &game_ref.lock().unwrap().players);
     }
+}
+
+pub(super) fn emit_leaderboard(io: &SocketIo, game_id: &str, players: &[Player]) {
+    let leaderboard = players.iter().map(Into::into).collect();
+    io.to(game_id.to_owned())
+        .except(format!("display:{game_id}"))
+        .emit(
+            constants::player::UPDATE_LEADERBOARD,
+            &PlayerUpdateLeaderboard { leaderboard },
+        )
+        .ok();
 }

@@ -40,6 +40,7 @@
   "usernameRequired": "Please enter a nickname",
   "waitingForAnswers": "Waiting for the players to answer",
   "waitingForPlayers": "Waiting for players",
+  "waitingToContinue": "Continuing shortly",
   "wrong": "Too bad",
   "slider": {
     "submit": "Confirm",
