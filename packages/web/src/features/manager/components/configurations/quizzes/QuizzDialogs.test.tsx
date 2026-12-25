@@ -308,16 +308,21 @@ const quiz = (id: string, subject: string): QuizzMeta => ({
   questionCount: 4,
 })
 
-const installDom = () => {
+const installDom = (nativePopover = true) => {
   const doc = createDomDocument() as HostDoc
   const focusIn = new Set<(event: { target: EventTarget | null }) => void>()
+  const pointerDown = new Set<(event: { target: EventTarget | null }) => void>()
   const mediaListeners = new Set<() => void>()
   let narrow = false
   doc.dispatchFocusIn = (event) => {
     for (const listener of focusIn) listener(event)
   }
   const baseCreate = doc.createElement.bind(doc)
-  doc.createElement = (tag: string) => enrich(baseCreate(tag))
+  doc.createElement = (tag: string) => {
+    const node = enrich(baseCreate(tag))
+    if (!nativePopover) Reflect.deleteProperty(node, "showPopover")
+    return node
+  }
   enrich(doc.body)
   doc.createElementNS = (_namespace, tag) => doc.createElement(tag)
   doc.createTextNode = (text: string) => ({
@@ -337,9 +342,11 @@ const installDom = () => {
   }
   doc.addEventListener = (event, listener) => {
     if (event === "focusin") focusIn.add(listener)
+    if (event === "pointerdown") pointerDown.add(listener)
   }
   doc.removeEventListener = (event, listener) => {
     if (event === "focusin") focusIn.delete(listener)
+    if (event === "pointerdown") pointerDown.delete(listener)
   }
   vi.stubGlobal("document", doc)
   vi.stubGlobal("window", doc.defaultView)
@@ -358,6 +365,7 @@ const installDom = () => {
   }))
   return {
     doc,
+    pointerDown,
     async becomeNarrow() {
       narrow = true
       await flushAct(() => {
@@ -390,8 +398,8 @@ const textOf = (node: unknown): string => {
   return typeof element.textContent === "string" ? element.textContent : ""
 }
 
-const mount = async (node: ReactNode) => {
-  const host = installDom()
+const mount = async (node: ReactNode, nativePopover = true) => {
+  const host = installDom(nativePopover)
   const container = host.doc.createElement("div")
   host.doc.body.appendChild(container)
   const root: Root = createRoot(container as unknown as HTMLElement)
@@ -466,7 +474,7 @@ const click = async (button: HostNode) => {
   const onClick = reactProps(button)?.onClick
   if (typeof onClick !== "function") throw new Error("button has no onClick")
   await flushAct(() => {
-    onClick()
+    onClick({ currentTarget: button })
   })
 }
 
@@ -514,6 +522,31 @@ describe("QuizzDialogs bulk delete viewport", () => {
 describe("QuizzList narrow actions", () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it("opens without the Popover API and dismisses only on outside presses", async () => {
+    const view = await mount(<QuizzList {...listProps()} />, false)
+    try {
+      await view.becomeNarrow()
+      const trigger = shownControls(rowsOf(view.doc)[0]).find(
+        (button) => button.getAttribute("aria-haspopup") === "menu",
+      )!
+      await click(trigger)
+      const item = menuItems(view.doc)[0]
+      expect(item.parentElement?.parentElement).toBe(view.doc.body)
+      expect(view.doc.activeElement).toBe(item)
+      const press = (target: DomElement) => flushAct(() => {
+        for (const listener of view.pointerDown) listener({ target: target as unknown as EventTarget })
+      })
+      await press(item)
+      await press(trigger)
+      expect(menuItems(view.doc)).toHaveLength(4)
+      await press(view.doc.body)
+      expect(menuItems(view.doc)).toHaveLength(0)
+      expect(view.pointerDown.size).toBe(0)
+    } finally {
+      await view.unmount()
+    }
   })
 
   it("keeps at most two rendered controls and a short overflow label", async () => {

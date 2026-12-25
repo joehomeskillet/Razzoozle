@@ -2,6 +2,7 @@ import Button from "@razzoozle/web/components/Button"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
 import { MoreVertical } from "lucide-react"
 import { useLayoutEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 
 export interface OverflowMenuProps {
@@ -32,13 +33,13 @@ function positionMenu(menu: HTMLDivElement, trigger: HTMLButtonElement) {
 
 const OverflowMenu = ({ actions }: OverflowMenuProps) => {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const triggerRef = useRef<HTMLButtonElement>(null)
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null)
+  const native = typeof trigger?.showPopover === "function"
   const menuRef = useRef<HTMLDivElement>(null)
 
   const handleClose = () => {
-    setOpen(false)
-    triggerRef.current?.focus()
+    setTrigger(null)
+    trigger?.focus()
   }
 
   const usableItems = () =>
@@ -49,7 +50,7 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
     )
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (!open) return
+    if (!trigger) return
     if (e.key === "Escape") {
       e.preventDefault()
       e.stopPropagation()
@@ -90,10 +91,17 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
 
   useLayoutEffect(() => {
     const menu = menuRef.current
-    const trigger = triggerRef.current
-    if (!open || !menu || !trigger) return
+    if (!menu || !trigger) return
 
-    menu.showPopover({ source: trigger })
+    const dismissOutside = (event: PointerEvent) => {
+      const target = event.target as Node
+      if (!menu.contains(target) && !trigger.contains(target)) setTrigger(null)
+    }
+    if (typeof menu.showPopover === "function") {
+      menu.showPopover({ source: trigger })
+    } else {
+      document.addEventListener("pointerdown", dismissOutside, true)
+    }
     positionMenu(menu, trigger)
     usableItems()[0]?.focus({ preventScroll: true })
 
@@ -103,72 +111,77 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
     window.addEventListener("resize", reposition)
     window.addEventListener("scroll", reposition, true)
     return () => {
+      document.removeEventListener("pointerdown", dismissOutside, true)
       window.removeEventListener("resize", reposition)
       window.removeEventListener("scroll", reposition, true)
     }
-  }, [open])
+  }, [trigger])
+
+  const menu = trigger && (
+    <div
+      ref={menuRef}
+      role="menu"
+      popover={native ? "auto" : undefined}
+      onToggle={(event) => {
+        if (event.newState !== "closed") return
+
+        const focused = document.activeElement
+        if (focused === document.body || event.currentTarget.contains(focused)) {
+          handleClose()
+        } else {
+          setTrigger(null)
+        }
+      }}
+      className="console-shell console-scroll animate-menu-in fixed inset-auto z-50 m-0 min-w-40 max-w-full overflow-y-auto rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]"
+    >
+      {actions.map(({ key, icon: Icon, label, onClick, disabled, title, destructive }) => (
+        <button
+          key={key}
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          onClick={() => {
+            onClick()
+            handleClose()
+          }}
+          disabled={disabled}
+          aria-label={title ?? label}
+          title={title ?? label}
+          data-testid={key}
+          className={`flex w-full min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
+            disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+          } ${
+            destructive
+              ? "text-status-offline-text enabled:hover:bg-status-offline-bg"
+              : "text-[var(--ink-muted)] enabled:hover:bg-[var(--surface-3)]"
+          }`}
+        >
+          <Icon className="size-5 flex-shrink-0" aria-hidden />
+          <span className="flex-1 text-left">{label}</span>
+        </button>
+      ))}
+    </div>
+  )
 
   return (
     <div className="relative shrink-0" onKeyDown={handleKeyDown}>
       <Button
-        ref={triggerRef}
         variant="ghost"
         size="icon"
         type="button"
-        onClick={() => setOpen(!open)}
+        onClick={(event) => setTrigger(trigger ? null : event.currentTarget)}
         aria-label={t("manager:quizz.moreActions")}
-        aria-expanded={open}
+        aria-expanded={!!trigger}
         aria-haspopup="menu"
         className="shrink-0 text-[var(--ink-faint)] hover:bg-[var(--surface-3)] hover:text-[var(--ink-muted)]"
       >
         <MoreVertical className="size-5" aria-hidden />
       </Button>
 
-      {open && (
-        <div
-          ref={menuRef}
-          role="menu"
-          popover="auto"
-          onToggle={(event) => {
-            if (event.newState !== "closed") return
-
-            const focused = document.activeElement
-            if (focused === document.body || event.currentTarget.contains(focused)) {
-              handleClose()
-            } else {
-              setOpen(false)
-            }
-          }}
-          className="console-scroll fixed inset-auto m-0 min-w-40 max-w-full overflow-y-auto rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]"
-        >
-          {actions.map(({ key, icon: Icon, label, onClick, disabled, title, destructive }) => (
-            <button
-              key={key}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                onClick()
-                handleClose()
-              }}
-              disabled={disabled}
-              aria-label={title ?? label}
-              title={title ?? label}
-              data-testid={key}
-              className={`flex w-full min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
-                disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
-              } ${
-                destructive
-                  ? "text-status-offline-text enabled:hover:bg-status-offline-bg"
-                  : "text-[var(--ink-muted)] enabled:hover:bg-[var(--surface-3)]"
-              }`}
-            >
-              <Icon className="size-5 flex-shrink-0" aria-hidden />
-              <span className="flex-1 text-left">{label}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {/* Escape transformed list rows while staying inside the Radix focus scope. */}
+      {trigger && !native
+        ? createPortal(menu, trigger.closest('[role="dialog"], dialog') ?? document.body)
+        : menu}
     </div>
   )
 }
