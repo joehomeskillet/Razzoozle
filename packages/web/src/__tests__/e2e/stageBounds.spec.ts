@@ -720,6 +720,7 @@ for (const { role, path, viewports } of [
           const image = heading.locator("..").locator("img")
           const timer = page.getByRole("timer")
           await expect(image).toBeVisible()
+          await expect(image).toHaveJSProperty("naturalWidth", 0)
           await page.evaluate(() => document.fonts.ready)
           const parts = [heading, image, timer]
           const before = await Promise.all(parts.map(box))
