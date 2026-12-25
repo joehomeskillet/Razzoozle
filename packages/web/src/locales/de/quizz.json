@@ -262,6 +262,7 @@
     "minItemsRequired": "Mindestens 2 Elemente erforderlich"
   },
   "fillBlank": {
+    "groupLegend": "Lücke {{index}}",
     "addSlot": "Lücke hinzufügen",
     "placeholder": "Text oder Lücke",
     "optionPlaceholder": "Option",
@@ -272,6 +273,7 @@
     "minSlotsRequired": "Mindestens 1 Lücke erforderlich"
   },
   "matching": {
+    "groupLegend": "Paar {{index}}",
     "addItem": "Paar hinzufügen",
     "labelPlaceholder": "Linker Text",
     "optionPlaceholder": "Rechte Option",

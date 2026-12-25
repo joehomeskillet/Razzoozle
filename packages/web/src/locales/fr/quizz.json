@@ -262,6 +262,7 @@
     "minItemsRequired": "Au moins 2 éléments sont requis"
   },
   "fillBlank": {
+    "groupLegend": "Trou {{index}}",
     "addSlot": "Ajouter un trou",
     "placeholder": "Texte ou trou",
     "optionPlaceholder": "Option",
@@ -272,6 +273,7 @@
     "minSlotsRequired": "Au moins 1 trou requis"
   },
   "matching": {
+    "groupLegend": "Paire {{index}}",
     "addItem": "Ajouter une paire",
     "labelPlaceholder": "Libellé gauche",
     "optionPlaceholder": "Option droite",

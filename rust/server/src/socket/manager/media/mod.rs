@@ -41,12 +41,14 @@ impl FromMessageParts<LocalAdapter> for MediaAck {
 }
 
 fn send_media_error(socket: &SocketRef, ack: Option<AckSender>, error: &str) {
+    let unauthorized = error == "errors:class.unauthorized";
     if let Some(ack) = ack {
         ack.send(error).ok();
-    } else if error == "errors:class.unauthorized" {
-        socket.emit(constants::manager::UNAUTHORIZED, &()).ok();
-    } else {
+    } else if !unauthorized {
         socket.emit(constants::media::ERROR, error).ok();
+    }
+    if unauthorized {
+        socket.emit(constants::manager::UNAUTHORIZED, &()).ok();
     }
 }
 
@@ -460,6 +462,39 @@ mod tests {
     use super::{to_webp, upload_to_webp};
     use crate::socket::test_support::closed_pool;
     use image::ImageEncoder;
+
+    #[tokio::test]
+    async fn unauthorized_media_requests_ack_and_signal_login() {
+        use crate::socket::test_support::{connect_with_role, empty_registry};
+        use razzoozle_protocol::constants::{
+            manager::UNAUTHORIZED,
+            media::{DELETE, LIST, UPLOAD},
+        };
+
+        let (client, socket, mut ctx, server) =
+            connect_with_role(1, "admin", "media-unauthorized", empty_registry().await).await;
+        ctx.session_token = None;
+        super::register(&socket, ctx);
+
+        for event in [LIST, UPLOAD, DELETE] {
+            client.emit_with_ack(event, None).await;
+            let mut packets = Vec::new();
+            while packets.len() < 2 {
+                packets.extend(
+                    client
+                        .poll_packets()
+                        .await
+                        .split('\u{1e}')
+                        .map(str::to_owned),
+                );
+            }
+            assert_eq!(packets[0], r#"431["errors:class.unauthorized"]"#, "{event}");
+            let notice: Vec<serde_json::Value> =
+                serde_json::from_str(packets[1].strip_prefix("42").unwrap()).unwrap();
+            assert_eq!(notice[0], UNAUTHORIZED, "{event}");
+        }
+        server.abort();
+    }
 
     #[tokio::test]
     async fn media_requests_with_an_ack_id_reply_to_that_request() {

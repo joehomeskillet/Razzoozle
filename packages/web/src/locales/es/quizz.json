@@ -262,6 +262,7 @@
     "minItemsRequired": "Se requieren al menos 2 elementos"
   },
   "fillBlank": {
+    "groupLegend": "Hueco {{index}}",
     "addSlot": "Añadir hueco",
     "placeholder": "Texto o hueco",
     "optionPlaceholder": "Opción",
@@ -272,6 +273,7 @@
     "minSlotsRequired": "Se requiere al menos 1 hueco"
   },
   "matching": {
+    "groupLegend": "Par {{index}}",
     "addItem": "Añadir par",
     "labelPlaceholder": "Etiqueta izquierda",
     "optionPlaceholder": "Opción derecha",

@@ -68,7 +68,7 @@ const MediaEmptyCard = ({
   const urlErrorId = useId()
 
   return (
-    <Card className="my-auto flex max-h-150 w-full max-w-xl flex-1 flex-col items-center justify-center gap-2 overflow-y-auto border-0 shadow-none">
+    <Card className="my-auto flex max-h-150 w-full max-w-xl flex-1 flex-col items-center justify-center gap-2 overflow-y-auto rounded-lg border-0 shadow-none">
       <ImageOff className="size-16 stroke-ink-medium" />
       <p className="text-center text-sm text-ink-medium">
         {t("quizz:question.addMediaHint")}

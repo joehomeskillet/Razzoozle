@@ -11,6 +11,7 @@ declare global {
     __fireHealth: () => void
     __firePinError: () => void
     __fireGameStatus: (name: string, data: unknown) => void
+    __fireQuestionUpdate: (current: number, total: number) => void
     __firePlayerKicked: (playerId: string) => void
     __socketEmits: [string, unknown][]
   }
@@ -101,7 +102,14 @@ test.beforeAll(async () => {
               export const socketClient = {
                 id: "sock-1",
                 connected: true,
+                sendBuffer: [],
                 emit: (ev, data) => emitLog.push([ev, data]),
+                timeout: () => ({
+                  emit: (ev, data, ack) => {
+                    socketClient.emit(ev, data)
+                    ack(null, true)
+                  },
+                }),
                 on: (ev, cb) => {
                   if (!listeners.has(ev)) listeners.set(ev, new Set())
                   listeners.get(ev).add(cb)
@@ -264,6 +272,10 @@ test.beforeAll(async () => {
               fireSocketEvent(EVENTS.GAME.STATUS, { name, data })
             }
 
+            window.__fireQuestionUpdate = (current, total) => {
+              fireSocketEvent(EVENTS.GAME.UPDATE_QUESTION, { current, total })
+            }
+
             window.__socketEmits = emitLog
             window.__firePinError = () => {
               fireSocketEvent(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound")
@@ -417,13 +429,16 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
       await expect(page.getByTestId("player-footer")).toBeVisible()
 
       const word = "Rechtsschutzversicherungsgesellschaften"
-      for (const [type, answer, message] of [
+      for (const [index, [type, answer, message]] of [
         ["word-cloud", word, "game:wordCloud.thanks"],
         ["brainstorm", word.repeat(2), "game:brainstorm.thanks"],
-      ]) {
-        await page.evaluate((type) => window.__fireGameStatus("SELECT_ANSWER", {
-          question: "Was fällt dir ein?", answers: [], type, time: 30, totalPlayer: 1,
-        }), type)
+      ].entries()) {
+        await page.evaluate(({ type, current }) => {
+          window.__fireQuestionUpdate(current, 3)
+          window.__fireGameStatus("SELECT_ANSWER", {
+            question: "Was fällt dir ein?", answers: [], type, time: 30, totalPlayer: 1,
+          })
+        }, { type, current: index + 1 })
         await page.getByTestId(`${type}-input`).fill(answer)
         await page.getByTestId(`${type}-submit`).click()
         const submission = await page.evaluate(() =>

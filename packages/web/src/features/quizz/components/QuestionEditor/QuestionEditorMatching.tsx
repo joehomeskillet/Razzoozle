@@ -83,6 +83,7 @@ const QuestionEditorMatching = () => {
           />
           <QuestionEditorSlotOptions
             slot={{ options: item.options, correctIndex: item.correctIndex }}
+            groupIndex={i}
             onChange={(s) => setItem(i, { ...item, ...s })}
             i18nPrefix="matching"
             testIdPrefix={`matching-item-${i}`}

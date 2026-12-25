@@ -262,6 +262,7 @@
     "minItemsRequired": "At least 2 items required"
   },
   "fillBlank": {
+    "groupLegend": "Blank {{index}}",
     "addSlot": "Add blank",
     "placeholder": "Text or blank",
     "optionPlaceholder": "Option",
@@ -272,6 +273,7 @@
     "minSlotsRequired": "At least 1 blank required"
   },
   "matching": {
+    "groupLegend": "Pair {{index}}",
     "addItem": "Add pair",
     "labelPlaceholder": "Left label",
     "optionPlaceholder": "Right option",
