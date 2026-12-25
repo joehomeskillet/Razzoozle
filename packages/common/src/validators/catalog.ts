@@ -1,14 +1,17 @@
 import { CATALOG_SOURCES } from "@razzoozle/common/constants"
-import { questionValidator } from "@razzoozle/common/validators/quizz"
+import {
+  questionReadValidator,
+  questionValidator,
+} from "@razzoozle/common/validators/quizz"
 import { z } from "zod"
 
-// A catalog entry wraps a full (validated) question with light metadata. The
-// question goes through the SAME questionValidator superRefine as quizzes, so a
-// catalog question can be dropped into a quiz without re-checking.
+// A stored catalog entry: a question with light metadata. Read-tolerant, so
+// entries saved under older rules stay listed; the ADD and UPDATE payloads below
+// go through the strict questionValidator like quizzes do.
 export const catalogEntryValidator = z.object({
   // Server-generated (slug of question text); optional on the wire for ADD.
   id: z.string().optional(),
-  question: questionValidator,
+  question: questionReadValidator,
   tags: z.array(z.string().min(1).max(40)).max(20).optional(),
   source: z.enum(CATALOG_SOURCES).optional(),
   // ISO timestamp; server stamps it on save.

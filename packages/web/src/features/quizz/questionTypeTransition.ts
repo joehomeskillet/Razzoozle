@@ -28,6 +28,7 @@ interface CurrentQuestion {
   sentence?: string
   tokens?: string[]
   posSet?: string[]
+  disabledTokens?: number[]
   tolerance?: number
   decimals?: number
   question?: string
@@ -51,20 +52,45 @@ const CHOICE_CLEAR = {
 }
 
 /**
- * Pure function that builds a patch for type transitions.
- * Behavior is neutral: orphaned-field inconsistencies from the original if/else chain
- * are preserved exactly as-is. No normalization or repairs are applied here.
- *
- * Each type branch follows the original logic from the former QuestionEditorType.tsx setType() (removed in WP-QEI-08)
- * and maintains the same field-clearing behavior and defaults.
- *
- * ORPHANED-FIELD NOTE: Some types like wortarten, mathematik, etc. clear fields
- * inconsistently (e.g. wortarten clears min/max/correct/step/unit individually
- * rather than via SLIDER_CLEAR spread). These behaviors are preserved as-is to
- * ensure behavioral neutrality. A dedicated WP should address field-clearing
- * consistency across all types.
+ * Every field that belongs to specific question types. The validator also checks
+ * them on other types, where the editor hides them, so none may survive a switch.
+ */
+const TYPE_FIELDS_CLEAR = {
+  ...SLIDER_CLEAR,
+  ...CHOICE_CLEAR,
+  acceptedAnswers: undefined,
+  matchMode: undefined,
+  chunks: undefined,
+  items: undefined,
+  correctOrder: undefined,
+  segments: undefined,
+  slots: undefined,
+  leftItems: undefined,
+  hotspots: undefined,
+  sentence: undefined,
+  tokens: undefined,
+  posSet: undefined,
+  disabledTokens: undefined,
+  tolerance: undefined,
+  decimals: undefined,
+}
+
+/**
+ * Pure function that builds a patch for type transitions: the fields of the
+ * previous type are cleared unless the next type sets or inherits them.
  */
 export function buildTypePatch(
+  current: CurrentQuestion,
+  next: QuestionTypeKey,
+): Partial<Question> {
+  return { ...TYPE_FIELDS_CLEAR, ...buildTypeFields(current, next) }
+}
+
+/**
+ * Fields and defaults of the next type, following the original logic of the former
+ * QuestionEditorType.tsx setType() (removed in WP-QEI-08).
+ */
+function buildTypeFields(
   current: CurrentQuestion,
   next: QuestionTypeKey,
 ): Partial<Question> {

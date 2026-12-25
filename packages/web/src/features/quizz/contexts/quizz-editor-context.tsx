@@ -156,7 +156,7 @@ const QuizzEditorState = ({
   const [subject, setSubject] = useState(initialSubject)
   const [themeId, setThemeId] = useState(initialData?.themeId ?? "")
   const [{ questions, currentIndex }, setDeck] = useState<Deck>(() => ({
-    questions: initialData
+    questions: initialData?.questions.length
       ? initialData.questions.map(toQuestionWithId)
       : [defaultQuestion()],
     currentIndex: 0,
@@ -168,9 +168,7 @@ const QuizzEditorState = ({
     snapshotOf(
       initialSubject,
       initialData?.themeId ?? "",
-      initialData
-        ? initialData.questions.map(toQuestionWithId)
-        : [defaultQuestion()],
+      questions,
     ),
   )
 
