@@ -33,7 +33,7 @@ const PracticePage = () => {
   const finishedRef = useRef(false)
 
   useEffect(() => {
-    void loadQuiz(id)
+    void loadQuiz(id, undefined, "practice")
     return () => reset()
     // oxlint-disable-next-line
   }, [id])
@@ -108,7 +108,7 @@ const PracticePage = () => {
             onClick={() => {
               finishedRef.current = false
               reset()
-              void loadQuiz(id)
+              void loadQuiz(id, undefined, "practice")
             }}
           >
             {t("game:solo.replay")}

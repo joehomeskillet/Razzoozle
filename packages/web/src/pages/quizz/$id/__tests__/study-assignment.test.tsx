@@ -49,10 +49,15 @@ vi.mock("@razzoozle/web/features/game/components/states/SoloAnswers", () => ({
 }))
 vi.mock("@razzoozle/web/features/game/components/states/Question", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () => ({
-  default: ({ onReplay }: { onReplay: () => void }) => (
-    <button type="button" onClick={onReplay}>
-      {game.solo.replay}
-    </button>
+  default: ({ onReplay }: { onReplay?: () => void }) => (
+    <div>
+      <p>{game.solo.yourScore}</p>
+      {onReplay && (
+        <button type="button" onClick={onReplay}>
+          {game.solo.replay}
+        </button>
+      )}
+    </div>
   ),
 }))
 vi.mock("@razzoozle/web/features/game/components/ScoreToast", () => ({ default: () => null }))
@@ -191,7 +196,7 @@ async function finishAssignmentWithScoreStatus(status: number) {
   await flushAct(() => useSoloStore.getState().nextQuestion())
 }
 
-it("offers a retry when the assignment score is rate-limited and none on a 403", async () => {
+it("offers retry for a rate limit and explicit discard for a rejected assignment score", async () => {
   await finishAssignmentWithScoreStatus(429)
 
   expect(readText(container)).toContain(errors.game.submitRejectedOther)
@@ -199,10 +204,67 @@ it("offers a retry when the assignment score is rate-limited and none on a 403",
 
   await flushAct(() => root.unmount())
   root = createRoot(container as unknown as HTMLElement)
+  const storage = new Map<string, string>()
+  Object.assign(window, {
+    sessionStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+  })
   await finishAssignmentWithScoreStatus(403)
 
   expect(readText(container)).toContain(errors.game.submitRejectedOther)
   expect(buttonLabels(container)).not.toContain(errors.game.submitRetry)
+  expect(storage.size).toBe(1)
+  const discard = findElement(
+    container,
+    (element) => element.tagName === "BUTTON" && readText(element).includes(errors.game.submitDiscard),
+  )
+  ok(discard)
+  await flushAct(() => reactClick(discard))
+  expect(storage.size).toBe(0)
+})
+
+it("resends an unsent assignment score when the page is opened again after the deadline", async () => {
+  const storage = new Map<string, string>()
+  Object.assign(window, {
+    sessionStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+  })
+  await finishAssignmentWithScoreStatus(503)
+  const firstBody = fetchMock.mock.lastCall?.[1]?.body
+  ok(typeof firstBody === "string")
+  await flushAct(() => root.unmount())
+
+  const closed = { id: "assignment-a", quizzId: "quiz-a", deadline: 1 }
+  fetchMock.mockReset()
+  fetchMock
+    .mockResolvedValueOnce(Response.json(closed))
+    .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
+  root = createRoot(container as unknown as HTMLElement)
+  await flushAct(() => root.render(<AssignmentPage />))
+
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    "/api/assignment/assignment-a",
+    "/api/quizz/quiz-a/solo-score",
+  ])
+  expect(fetchMock.mock.lastCall?.[1]?.body).toBe(firstBody)
+  expect(readText(container)).toContain(game.solo.yourScore)
+  expect(buttonLabels(container)).not.toContain(game.solo.replay)
+  expect(storage.size).toBe(0)
+
+  // With nothing left to send, the closed assignment stays closed.
+  await flushAct(() => root.unmount())
+  fetchMock.mockReset()
+  fetchMock.mockResolvedValueOnce(Response.json(closed))
+  root = createRoot(container as unknown as HTMLElement)
+  await flushAct(() => root.render(<AssignmentPage />))
+  expect(readText(container)).toContain(errors.assignment.closed)
+  expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
 function findElement(
@@ -227,6 +289,32 @@ function reactClick(element: DomElement) {
   const props = reactProps(element) as { onClick?: () => void } | undefined
   props?.onClick?.()
 }
+
+it("closes the assignment if the deadline passes before replay is pressed", async () => {
+  const deadline = Date.now() + 60_000
+  fetchMock
+    .mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a", deadline }))
+    .mockResolvedValueOnce(
+      Response.json({ subject: "Demo", questions: [{ question: "Why?" }] }),
+    )
+    .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
+  await flushAct(() => root.render(<AssignmentPage />))
+  await flushAct(() => nameScreen.mock.lastCall![0].onStart("Alex"))
+  await flushAct(() => useSoloStore.setState({ phase: "result" }))
+  await flushAct(() => useSoloStore.getState().nextQuestion())
+  const replay = findElement(
+    container,
+    (element) => element.tagName === "BUTTON" && readText(element).includes(game.solo.replay),
+  )
+  ok(replay)
+
+  const now = vi.spyOn(Date, "now").mockReturnValue(deadline + 1)
+  await flushAct(() => reactClick(replay))
+  now.mockRestore()
+
+  expect(readText(container)).toContain(errors.assignment.closed)
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+})
 
 it("shows a sending status and blocks replay while an assignment retry is in flight", async () => {
   await finishAssignmentWithScoreStatus(429)
