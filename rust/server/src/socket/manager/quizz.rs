@@ -430,8 +430,8 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(user.user_id)
                 };
 
-                match db::get_quiz(&ctx.db_pool, &source_id, me).await {
-                    Ok(Some((quiz, _))) => {
+                match db::get_quiz_for_duplication(&ctx.db_pool, &source_id, me).await {
+                    Ok(Some((quiz, label_ids))) => {
                         const COPY_SUFFIX: &str = " (Kopie)";
                         let mut new_subject: String = quiz
                             .subject
@@ -447,7 +447,7 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
                             return;
                         }
 
-                        // The copy is written from this checked version, not from a second read
+                        // Validate the same snapshot whose labels will be copied.
                         let mut copy = serde_json::json!(quiz);
                         let theme_id = match validate_questions(&mut copy["questions"])
                             .and_then(|()| validation::validate_theme_id(&copy))
@@ -469,6 +469,7 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
                             theme_id,
                             quiz.archived.unwrap_or(false),
                             Some(user.user_id),
+                            &label_ids,
                         )
                         .await
                         {

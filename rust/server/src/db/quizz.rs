@@ -333,7 +333,40 @@ pub async fn delete_quiz(pool: &Option<PgPool>, id: &str, me: Option<i64>) -> Re
     Ok(result.rows_affected())
 }
 
-/// Insert a checked quiz copy and its source labels in one transaction.
+/// Read the source content and label assignments from one statement snapshot.
+pub async fn get_quiz_for_duplication(
+    pool: &Option<PgPool>,
+    id: &str,
+    me: Option<i64>,
+) -> Result<Option<(Quizz, Vec<i64>)>, String> {
+    let pool = pool.as_ref().ok_or("no database configured")?;
+    let row: Option<(String, Value, Option<bool>, Option<String>, Vec<i64>)> = sqlx::query_as(
+        "SELECT subject, questions, archived, theme_id, \
+                ARRAY(SELECT label_id FROM quiz_labels WHERE quiz_id = quizzes.id ORDER BY label_id) \
+         FROM quizzes WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)",
+    )
+    .bind(id)
+    .bind(me)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| error.to_string())?;
+
+    row.map(|(subject, questions, archived, theme_id, label_ids)| {
+        let questions = decode_questions(questions).map_err(|error| error.to_string())?;
+        Ok((
+            Quizz {
+                subject,
+                questions,
+                archived,
+                theme_id,
+            },
+            label_ids,
+        ))
+    })
+    .transpose()
+}
+
+/// Insert a checked quiz copy and the label IDs captured with its questions.
 /// new_subject should be the original subject with " (Kopie)" appended (handled by caller).
 /// `archived` is preserved from the source; `owner_id` is stamped on the new row.
 /// `me`: None = admin; Some(id) = source must belong to that owner.
@@ -349,6 +382,7 @@ pub async fn duplicate_quiz(
     theme_id: Option<String>,
     archived: bool,
     owner_id: Option<i64>,
+    label_ids: &[i64],
 ) -> Result<String, String> {
     let pool = match pool {
         Some(p) => p,
@@ -378,10 +412,10 @@ pub async fn duplicate_quiz(
 
     sqlx::query(
         "INSERT INTO quiz_labels (quiz_id, label_id) \
-         SELECT $1, label_id FROM quiz_labels WHERE quiz_id = $2",
+         SELECT $1, label_id FROM UNNEST($2::bigint[]) AS labels(label_id)",
     )
     .bind(new_id)
-    .bind(source_id)
+    .bind(label_ids)
     .execute(&mut *tx)
     .await
     .map_err(|e| e.to_string())?;

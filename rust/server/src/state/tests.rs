@@ -1519,6 +1519,158 @@ async fn registry_with_finished_game() -> (tokio::sync::RwLock<GameRegistry>, St
     (tokio::sync::RwLock::new(registry), game_id)
 }
 
+#[test]
+fn t4_snapshot_restores_scoring_and_answer_randomization() {
+    use razzoozle_protocol::status::ScoringMode;
+
+    let mut game = Game::new(
+        "game".into(),
+        "123456".into(),
+        "manager".into(),
+        "quiz".into(),
+        test_quiz(),
+    );
+    game.selected_modes.scoring_mode = Some("accuracy".into());
+    game.engine.set_scoring_mode(ScoringMode::Accuracy);
+    game.engine.set_randomize_answers(true);
+    game.add_player("socket".into(), "alice".into(), "Alice".into(), None)
+        .unwrap();
+    game.engine.start().unwrap();
+    game.engine.show_question(0).unwrap();
+    game.engine.open_answers().unwrap();
+
+    let mut saved = snapshot::game_to_snapshot(&game);
+    let mut restored = snapshot::game_from_snapshot(&saved).unwrap();
+    assert_eq!(restored.engine.scoring_mode, ScoringMode::Accuracy);
+    restored.engine.show_question(1).unwrap();
+    assert!(restored
+        .engine
+        .current_show_question_data()
+        .display_order
+        .is_some());
+    restored.engine.open_answers().unwrap();
+    restored.engine.set_clock_ms(5_000);
+    restored
+        .engine
+        .record_answer("alice", Some(2), None, None)
+        .unwrap();
+    let result = restored
+        .engine
+        .reveal(restored.engine.scoring_mode)
+        .unwrap();
+    assert_eq!(result[0].points, 1_100);
+
+    saved.as_object_mut().unwrap().remove("randomizeAnswers");
+    let legacy = snapshot::game_from_snapshot(&saved).unwrap();
+    assert!(!legacy.engine.randomize_answers);
+    assert_eq!(legacy.engine.scoring_mode, ScoringMode::Accuracy);
+    saved.as_object_mut().unwrap().remove("selectedModes");
+    assert_eq!(
+        snapshot::game_from_snapshot(&saved)
+            .unwrap()
+            .engine
+            .scoring_mode,
+        ScoringMode::Speed
+    );
+}
+
+#[tokio::test]
+async fn t4_roster_updates_find_engine_player_after_sorting() {
+    let (registry, game_id) = registry_with_finished_game().await;
+    let registry = registry.read().await;
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.add_player("other".into(), "bob".into(), "Bob".into(), None)
+            .unwrap();
+        game.engine.players.swap(0, 1);
+        game.engine.phase = GamePhase::ShowRoom;
+    }
+    registry.set_player_team("socket", "red".into()).unwrap();
+    registry
+        .set_player_avatar("socket", "avatar".into())
+        .unwrap();
+    let game = game_ref.lock().unwrap();
+    assert_eq!(game.engine.players[1].id, "socket");
+    assert_eq!(game.engine.players[1].team_id.as_deref(), Some("red"));
+    assert_eq!(game.engine.players[1].avatar.as_deref(), Some("avatar"));
+    assert!(game.engine.players[0].team_id.is_none());
+    assert!(game.engine.players[0].avatar.is_none());
+}
+
+#[tokio::test]
+async fn t4_team_selection_is_rejected_once_the_game_starts() {
+    let (registry, game_id) = registry_with_finished_game().await;
+    let registry = registry.read().await;
+    let game = registry.get_game_by_id(&game_id).unwrap();
+    game.lock().unwrap().engine.phase = GamePhase::ShowRoom;
+    registry.set_player_team("socket", "red".into()).unwrap();
+    game.lock().unwrap().engine.start().unwrap();
+
+    assert!(registry.set_player_team("socket", "blue".into()).is_none());
+    let game = game.lock().unwrap();
+    assert_eq!(game.players[0].team_id.as_deref(), Some("red"));
+    assert_eq!(game.engine.players[0].team_id.as_deref(), Some("red"));
+}
+
+#[tokio::test]
+async fn t4_bots_do_not_keep_stale_lobbies_or_finished_games_alive() {
+    for phase in [GamePhase::ShowRoom, GamePhase::Finished] {
+        let (registry, game_id) = registry_with_finished_game().await;
+        let mut registry = registry.write().await;
+        let game = registry.get_game_by_id(&game_id).unwrap();
+        let invite_code = {
+            let mut game = game.lock().unwrap();
+            game.players = vec![test_bot_player("bot")];
+            game.engine.players = game.players.clone();
+            game.engine.phase = phase;
+            game.last_activity_ms = 0;
+            game.invite_code.clone()
+        };
+        registry.evict_stale_games(&make_socket_io());
+        assert_eq!(registry.game_count(), 0, "phase: {phase:?}");
+        assert!(registry.get_game_by_code(&invite_code).is_none());
+    }
+}
+
+#[tokio::test]
+async fn t4_periodic_snapshot_with_an_unconfirmed_result_is_durable() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, _) = registry_with_finished_game().await;
+    let (ready, release) = pause_finale_rename();
+    let save = snapshot::save_snapshot(&registry);
+    tokio::pin!(save);
+    tokio::select! {
+        started = ready => started.unwrap(),
+        _ = &mut save => {
+            snapshot::BEFORE_FINALE_RENAME.lock().unwrap().take();
+            panic!("snapshot skipped the sync before rename");
+        }
+    }
+    release.send(()).unwrap();
+    assert_eq!(save.await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn t4_saved_finale_wakes_the_result_writer() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let wake = Arc::clone(&registry.read().await.finale_snapshot_saved);
+    let game = registry.read().await.get_game_by_id(&game_id).unwrap();
+    crate::socket::lifecycle::finish_and_broadcast(
+        &make_socket_io(),
+        &game,
+        &game_id,
+        Some(&registry),
+    )
+    .await;
+
+    tokio::time::timeout(std::time::Duration::ZERO, wake.notified())
+        .await
+        .expect("the saved finale must wake the result writer before the next interval");
+    assert!(snapshot::snapshot_file().exists());
+}
+
 #[tokio::test]
 async fn finale_waits_until_the_result_is_on_disk() {
     let _guard = ConfigPathGuard::acquire().unwrap();
