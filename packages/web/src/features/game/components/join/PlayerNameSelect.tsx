@@ -2,7 +2,15 @@ import Avatar from "@razzoozle/web/components/Avatar"
 import StatusBadge from "@razzoozle/web/components/StatusBadge"
 import type { RosterEntry } from "@razzoozle/common/types/game/socket"
 import clsx from "clsx"
-import { type ChangeEvent, type KeyboardEvent, useId, useRef, useState } from "react"
+import {
+  type ChangeEvent,
+  type FocusEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  useId,
+  useRef,
+  useState,
+} from "react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
@@ -20,10 +28,19 @@ interface Props {
  * Renders a search input above a scrollable list of roster entries. Each row displays:
  * [Avatar] [Name] [Status/Already-Joined badge] [visual radio mark]
  *
- * The listbox is the only tab stop. aria-activedescendant points at a stable
- * option id, and the mark is not a control. Already-joined rows are greyed
- * out and not selectable.
+ * The listbox is the only tab stop. Pointer and keys keep DOM focus there, and
+ * aria-activedescendant names the row that was addressed, including a joined
+ * one. Enter commits that same row only. The active mark is a contour, not a
+ * control. Already-joined rows stay unselectable.
  */
+
+const studentIdFromTarget = (target: EventTarget | null): number | null => {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return null
+  const raw = target.closest("[data-student-id]")?.getAttribute("data-student-id")
+  if (raw == null || raw === "") return null
+  const id = Number(raw)
+  return Number.isSafeInteger(id) ? id : null
+}
 const PlayerNameSelect = ({
   roster,
   value,
@@ -110,8 +127,46 @@ const PlayerNameSelect = ({
     commitActive(next.studentId, true)
   }
 
+  // A click would otherwise focus the row (tabIndex -1). Enter then bubbles
+  // and would commit whatever other name was still active.
+  const addressRow = (studentId: number) => {
+    commitActive(studentId, false)
+    if (document.activeElement === listContainerRef.current) return
+    listContainerRef.current?.focus()
+  }
+
+  const handleOptionMouseDown = (
+    event: MouseEvent<HTMLDivElement>,
+    studentId: number,
+  ) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    addressRow(studentId)
+  }
+
+  const handleOptionFocus = (
+    event: FocusEvent<HTMLDivElement>,
+    studentId: number,
+  ) => {
+    event.stopPropagation()
+    addressRow(studentId)
+  }
+
   const handleListKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (filteredRoster.length === 0) return
+
+    const onList = e.target == null || e.target === e.currentTarget
+    const addressed = onList
+      ? activeStudentIdRef.current
+      : studentIdFromTarget(e.target)
+    if (!onList) {
+      if (addressed !== null && addressed !== activeStudentIdRef.current) {
+        commitActive(addressed, false)
+      }
+      if (document.activeElement !== listContainerRef.current) {
+        listContainerRef.current?.focus()
+      }
+    }
 
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault()
@@ -129,9 +184,9 @@ const PlayerNameSelect = ({
 
     if (e.key === "Enter") {
       e.preventDefault()
-      const entry = filteredRoster.find(
-        (item) => item.studentId === activeStudentIdRef.current,
-      )
+      const active = activeStudentIdRef.current
+      if (addressed === null || addressed !== active) return
+      const entry = filteredRoster.find((item) => item.studentId === active)
       if (entry && !disabled && !entry.alreadyJoined) {
         handleRowClick(entry.studentId, entry.alreadyJoined)
         searchInputRef.current?.focus()
@@ -231,25 +286,25 @@ const PlayerNameSelect = ({
                   optionRefs.current[index] = node
                 }}
                 role="option"
+                data-student-id={entry.studentId}
                 aria-selected={isSelected}
                 aria-disabled={isDisabledRow}
                 aria-posinset={index + 1}
                 aria-setsize={filteredRoster.length}
+                onMouseDown={(event) => handleOptionMouseDown(event, entry.studentId)}
+                onFocus={(event) => handleOptionFocus(event, entry.studentId)}
                 onClick={() => handleRowClick(entry.studentId, entry.alreadyJoined)}
                 className={clsx(
-                  "flex cursor-pointer items-center gap-3 rounded-lg border border-[var(--border-hairline)] px-4 py-3 transition-colors",
-                  "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]",
-                  isActive && !isDisabledRow
-                    ? "bg-blue-50"
-                    : "bg-[var(--surface)]",
-                  isDisabledRow && "cursor-not-allowed opacity-50",
-                  isSelected && !isDisabledRow
-                    ? "ring-2 ring-[var(--color-primary)]"
-                    : "",
+                  "flex items-center gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-3 transition-colors",
+                  isActive &&
+                    "outline-2 -outline-offset-2 outline-[var(--color-primary)]",
+                  isDisabledRow ? "cursor-not-allowed" : "cursor-pointer",
+                  isDisabledRow && !isActive && "opacity-50",
+                  isSelected && !isDisabledRow && "ring-2 ring-[var(--color-primary)]",
                 )}
                 tabIndex={-1}
                 onMouseEnter={() => {
-                  if (!isDisabledRow) commitActive(entry.studentId, false)
+                  commitActive(entry.studentId, false)
                 }}
               >
                 {/* Avatar */}
