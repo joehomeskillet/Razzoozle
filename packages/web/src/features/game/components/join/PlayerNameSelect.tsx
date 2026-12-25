@@ -52,11 +52,26 @@ const PlayerNameSelect = ({
   // Handle row click to select
   const handleRowClick = (studentId: number, alreadyJoined: boolean) => {
     if (!disabled && !alreadyJoined) {
+      const returnToSearch =
+        typeof document !== "undefined" &&
+        typeof listContainerRef.current?.contains === "function" &&
+        listContainerRef.current.contains(document.activeElement)
       onChange(studentId)
       setSearch("")
       setHighlightedIndex(null)
       setCollapsed(true)
+      if (returnToSearch) searchInputRef.current?.focus()
     }
+  }
+
+  // Shared Escape dismissal for both search input and listbox navigation.
+  const closeOnEscape = () => {
+    setHighlightedIndex(null)
+    if (value !== null) {
+      setCollapsed(true)
+      setSearch("")
+    }
+    searchInputRef.current?.focus()
   }
 
   // Handle keyboard navigation in list
@@ -92,9 +107,7 @@ const PlayerNameSelect = ({
       }
       case "Escape": {
         e.preventDefault()
-        // Clear selection/highlighting
-        setHighlightedIndex(null)
-        searchInputRef.current?.focus()
+        closeOnEscape()
         break
       }
       default:
@@ -104,6 +117,12 @@ const PlayerNameSelect = ({
 
   // Handle keyboard nav from search input
   const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape" && !collapsed && value !== null) {
+      e.preventDefault()
+      closeOnEscape()
+      return
+    }
+
     if (collapsed && (e.key === "Enter" || e.key === "ArrowDown")) {
       e.preventDefault()
       setCollapsed(false)
