@@ -38,10 +38,11 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useState,
   useRef,
 } from "react"
-import toast from "react-hot-toast"
+import toast, { useToasterStore } from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 type PresenterLayout = "normal" | "experience-immersive"
@@ -108,7 +109,16 @@ const GameWrapper = ({
   const { t } = useTranslation()
   // Players cannot answer again before the server has sent the current state.
   const [playerSynced, setPlayerSynced] = useState(true)
-  const reconnecting = !isConnected || (!manager && !playerSynced)
+  // After the finale there is nothing left to answer, and the server may have closed the game.
+  const reconnecting = statusName === STATUS.FINISHED && !manager
+    ? false
+    : !isConnected || (!manager && !playerSynced)
+  const { toasts } = useToasterStore()
+  const duplicateNotice = !manager && reconnecting && statusName &&
+    toasts.some(({ id, type }) => id === "connection-status" && type === "loading")
+  useLayoutEffect(() => {
+    if (duplicateNotice) toast.remove("connection-status")
+  }, [duplicateNotice])
   const [isDisabled, setIsDisabled] = useState(false)
   // The first reconnect status can mount this wrapper after the event has fired.
   const [autoOn, setAutoOn] = useState(
@@ -826,16 +836,16 @@ const GameWrapper = ({
                 </div>
               </div>
 
-              {!manager && (
+              {!manager && player && (
                 <div
                   data-testid="player-footer"
                   className="sticky bottom-0 z-50 flex shrink-0 items-center justify-between bg-[var(--footer-bg)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-lg font-bold text-[var(--footer-text)]"
                 >
                   <p className="text-[var(--footer-text)]">
-                    {player?.username}
+                    {player.username}
                   </p>
                   <div className="rounded-lg border border-[var(--border-hairline)] bg-white px-3 py-1 text-lg text-[color:var(--game-fg)] tabular-nums">
-                    {player?.points}
+                    {player.points}
                   </div>
                 </div>
               )}

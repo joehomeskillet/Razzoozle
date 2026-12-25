@@ -1,5 +1,6 @@
 {
   "correct": "Nice!",
+  "partlyCorrect": "Partly right",
   "enlargeQr": "Enlarge QR code",
   "gamePinLabel": "Game PIN:",
   "hud": {
@@ -30,6 +31,10 @@
   "rankSuffix": " place",
   "resultBehind": ", behind ",
   "resultTop": "You're in ",
+  "scoring": {
+    "doublePoints": "Double points",
+    "practice": "Practice, no points"
+  },
   "startGame": "Start Game",
   "streak": {
     "bonus": "Bonus ×2",
@@ -38,7 +43,7 @@
     "streakValue": "+{{percent}}%"
   },
   "usernameLabel": "Nickname",
-  "usernamePlaceholder": "Username here",
+  "usernamePlaceholder": "Your name",
   "usernameRequired": "Please enter a name",
   "waitingForAnswers": "Waiting for the players to answer",
   "waitingForPlayers": "Waiting for players",
@@ -168,7 +173,7 @@
     },
     "perfect_round": {
       "name": "Perfect Round",
-      "desc": "Flawless round performance."
+      "desc": "Answered five questions in a row correctly."
     },
     "streak_10": {
       "name": "Ten-Streak",
@@ -756,10 +761,11 @@
   },
   "reveal": {
     "correctAnswer": "Correct answer",
-    "yourAnswer": "Your answer",
-    "yourValue": "Your value",
+    "yourAnswer": "Your answer: {{answer}}",
+    "yourValue": "Your value: {{value}}",
     "correctValue": "Correct value",
-    "noAnswer": "No answer submitted"
+    "noAnswer": "No answer submitted",
+    "noAnswers": "No responses"
   },
   "podium": {
     "firstPlace": "1st place",
@@ -824,10 +830,13 @@
     "reveal": "Correct zone",
     "correct": "Hit!",
     "incorrect": "Miss",
-    "correctLocation": "Correct location",
+    "correctLocation": "Here is the correct spot",
     "markedOnScreen": "The targets are also marked on the main screen."
   },
   "study": {
+    "assignmentOpen": "This quiz is part of an assignment. You can study here when the assignment ends.",
+    "gameLive": "A group is playing this quiz right now. You can study here when the game ends.",
+    "denied": "You can’t see the answers here right now. You can still play on your own.",
     "badge": "Study",
     "progress": "Question {{n}} of {{total}}",
     "correctAnswer": "Correct answer",
@@ -841,6 +850,7 @@
     "finished": "Practice complete",
     "notRanked": "Not ranked — practice only"
   },
+  "examples": "Examples",
   "wordCloud": {
     "thanks": "Thanks for your word!",
     "noAnswer": "No word submitted",
@@ -853,7 +863,7 @@
     "thanks": "Thanks for your idea!",
     "noIdea": "No idea submitted",
     "inputPlaceholder": "Share your idea...",
-    "addIdea": "Add idea",
+    "addIdea": "Send idea",
     "emptyState": "No ideas submitted yet. Be the first!",
     "upvoteAria": "Support idea '{{text}}' ({{count}} votes)"
   },
@@ -1069,6 +1079,8 @@
     }
   },
   "finalResults": {
+    "pyramidRanking": "Rank uses the team’s total points. The step depends on the average per child. Bets and items can change the step.",
+    "flowerRanking": "If several teams reach stage 10, the team with the most quiz points wins.",
     "yourRank": "Your rank",
     "standings": "Final standings",
     "showStandings": "Show standings",

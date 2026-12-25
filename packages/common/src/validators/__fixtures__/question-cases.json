@@ -1061,6 +1061,62 @@
     }
   },
   {
+    "name": "word-cloud accepts no seed answers",
+    "valid": true,
+    "question": {
+      "type": "word-cloud",
+      "question": "What words fit?",
+      "cooldown": 5,
+      "time": 15
+    }
+  },
+  {
+    "name": "word-cloud accepts one seed answer",
+    "valid": true,
+    "question": {
+      "type": "word-cloud",
+      "question": "What words fit?",
+      "answers": ["Sun"],
+      "cooldown": 5,
+      "time": 15
+    }
+  },
+  {
+    "name": "brainstorm accepts an empty seed list",
+    "valid": true,
+    "question": {
+      "type": "brainstorm",
+      "question": "What can we do?",
+      "answers": [],
+      "cooldown": 5,
+      "time": 15
+    }
+  },
+  {
+    "name": "brainstorm discards blank seed slots around one idea",
+    "valid": true,
+    "expectedAnswers": ["Practise"],
+    "question": {
+      "type": "brainstorm",
+      "question": "What can we do?",
+      "answers": ["", "Practise", " "],
+      "cooldown": 5,
+      "time": 15
+    }
+  },
+  {
+    "name": "word-cloud discards all blank seed slots",
+    "valid": true,
+    "expectedAnswers": [],
+    "question": {
+      "type": "word-cloud",
+      "question": "What words fit?",
+      "answers": ["", " "],
+      "cooldown": 5,
+      "time": 15
+    }
+  },
+  {
     "name": "word-cloud discards an unused out-of-range solution index",
     "valid": true,
     "expectedAbsent": ["solutions"],

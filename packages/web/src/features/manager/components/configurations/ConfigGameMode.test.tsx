@@ -238,4 +238,10 @@ describe("ConfigGameMode — page subtitle", () => {
       "Im Team-Modus werden Punkte pro Team aufsummiert und eine Team-Rangliste angezeigt.",
     )
   })
+
+  it("does not display a restart-required badge on team mode or class mode", () => {
+    const html = renderGameMode(baseConfig)
+    expect(html).not.toContain("restartRequired")
+    expect(html).not.toContain("common:restartRequired")
+  })
 })

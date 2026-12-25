@@ -497,7 +497,7 @@ const ConfigGameMode = () => {
             {t("manager:gameMode.sections.flow")}
           </h2>
           <div className="flex flex-col gap-4">
-            {/* 1. Team-Modus — requires restart */}
+            {/* 1. Team-Modus */}
             <ToggleField
               id="setting-team-mode"
               label={t("manager:gameMode.teamMode")}
@@ -505,7 +505,6 @@ const ConfigGameMode = () => {
               checked={teamMode}
               onChange={handleToggle}
               pending={teamModeToggle.saving}
-              restartBadge
               statusMessage={pendingStatus(teamModeToggle.saving)}
             />
 
@@ -772,7 +771,6 @@ const ConfigGameMode = () => {
             checked={klassenEnabled}
             onChange={handleKlassenToggle}
             pending={klassenToggle.saving}
-            restartBadge
             statusMessage={pendingStatus(klassenToggle.saving)}
           />
         </div>

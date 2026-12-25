@@ -148,7 +148,7 @@
       "points": "分数",
       "totalPoints": "总分",
       "rank": "排名",
-      "questionNo": "题目",
+      "questionNo": "序号",
       "question": "题目",
       "responseMs": "作答时间（毫秒）",
       "yes": "是",
@@ -177,7 +177,7 @@
     },
     "export": {
       "csv": "导出为 CSV",
-      "done": "CSV 已下载",
+      "done": "文件已下载",
       "json": "导出为 JSON"
     },
     "intro": "查看过往游戏并分享结果。",
@@ -296,7 +296,7 @@
     "searchPlaceholder": "搜索媒体 …",
     "noResults": "无匹配媒体",
     "noResultsHint": "请调整搜索条件或筛选条件。",
-    "tooLarge": "文件太大",
+    "tooLarge": "{{name}}：文件太大",
     "uploadFailed": "上传失败",
     "filters": {
       "all": "全部",
@@ -569,7 +569,6 @@
     "branding": "品牌",
     "appTitle": "应用标题",
     "logo": "徽标",
-    "backgrounds": "背景",
     "uiColors": "界面颜色",
     "colors": {
       "primary": "主色",
@@ -580,7 +579,6 @@
     "answerColors": "答案颜色",
     "contrastNote": "对比度会自动调整，以保证清晰易读。",
     "showFooter": "显示页脚",
-    "scrim": "调暗背景（{{value}}%）",
     "tokens": {
       "teamsTiers": {
         "title": "队伍和等级"
@@ -647,7 +645,7 @@
       "color": "背景颜色",
       "mode": {
         "animated": "动画",
-        "wallpaper": "壁纸"
+        "none": "无背景"
       },
       "title": "动画背景",
       "toggle": "切换动画",
@@ -732,6 +730,8 @@
   },
   "selectQuizz": {
     "copySoloLink": "复制单人链接",
+    "copyStudyLink": "复制学习链接",
+    "studyLinkHint": "如果测验是私密的、计分作业还没结束或现场游戏正在进行，孩子们就看不到答案。",
     "meta": {
       "questions": "题目",
       "questions_one": "{{count}} 道题目",
@@ -788,7 +788,7 @@
       "previewPlaceholder": "预览即将推出",
       "teamsRequiredHint": "此模式在至少两个队伍时效果最佳。",
       "skippedQuestions": "此模式无法使用 {{count}} 个问题，将被跳过",
-      "lockedHint": "已锁定 — 请在“模式”标签页的“体验模式”中启用。"
+      "lockedHint": "已锁定。管理员可在“模式”标签页中启用体验模式。"
     }
   },
   "gameMode": {
@@ -1056,7 +1056,8 @@
     "bulkFailed": "批量操作失败",
     "searchPlaceholder": "按用户名搜索 …",
     "usernamePlaceholder": "例如 max.mustermann",
-    "passwordPlaceholder": "至少 6 个字符"
+    "passwordPlaceholder": "至少 6 个字符",
+    "passwordTooShort": "密码至少需要 6 个字符"
   },
   "profile": {
     "clearInputs": "清空输入",

@@ -57,6 +57,7 @@ test.beforeAll(async () => {
             import SoloFinishedScreen from "@razzoozle/web/features/game/components/solo/SoloFinishedScreen"
             import SubmitPage from "@razzoozle/web/features/submission/SubmitPage/SubmitPage"
             import QuestionPreview from "@razzoozle/web/features/quizz/components/QuestionPreview"
+            import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
             import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
@@ -75,6 +76,7 @@ test.beforeAll(async () => {
                 subject: "Hauptstädte", leaderboard: [], playerName: "Lena", totalPoints: 100, onReplay: () => {},
               }))
               const manager = status === "SHOW_RESPONSES"
+              useAnswerStore.getState().setSubmittedChunks(data.submittedChunks)
               const content = h(manager ? Responses : status === "SELECT_ANSWER" ? Answers : Result, { data, audience: "player" })
               const stage = h(GameWrapper, {
                 key: status + data.type, statusName: status,
@@ -326,6 +328,26 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
     }
 
     if (width > 820) return
+
+    if (width < 820) {
+      test("player sees rank and three rewards above the footer without scrolling", async ({ page }) => {
+        const chunks = ["Der Hund", "spielt", "im tiefen", "Schnee."]
+        await show(page, "SHOW_RESULT", {
+          ...result, type: "sentence-builder", correctChunks: chunks, submittedChunks: chunks,
+          achievements: ["first_correct", "speed_demon", "sharpshooter"],
+        })
+        await expect(page.getByText("Der Hund", { exact: true })).toHaveCount(1)
+        await expect(page.getByText("Du bist auf dem 2. Platz, hinter Anna")).toBeInViewport({ ratio: 1 })
+        const rewards = page.getByTestId("answer-result").getByRole("listitem")
+        await expect(rewards).toHaveCount(3)
+        const footer = (await page.getByTestId("player-footer").boundingBox())!
+        for (const reward of await rewards.all()) {
+          await expect(reward).toBeInViewport({ ratio: 1 })
+          const box = (await reward.boundingBox())!
+          expect(box.y + box.height).toBeLessThanOrEqual(footer.y)
+        }
+      })
+    }
 
     test("player sees the pin and centered solution chips", async ({ page }) => {
       await show(page, "SHOW_RESULT", { ...result, type: "drop-pin", dropPin: { ...dropPin, playerPin: { x: 0.25, y: 0.45 } } })

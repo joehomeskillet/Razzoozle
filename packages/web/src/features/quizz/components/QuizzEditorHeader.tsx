@@ -86,6 +86,7 @@ export interface UnconfirmedCreate {
 }
 
 export const EditorFeedbackContext = createContext<{
+  issue: EditorFieldIssue | null
   setIssue: (issue: EditorFieldIssue | null) => void
   clearDraft: (saved?: boolean) => void
   persistDraft: () => boolean
@@ -93,7 +94,7 @@ export const EditorFeedbackContext = createContext<{
   draftOffered: boolean
   unconfirmedCreate: RefObject<UnconfirmedCreate | null>
 }>({
-  setIssue: () => {}, clearDraft: () => {}, persistDraft: () => false,
+  issue: null, setIssue: () => {}, clearDraft: () => {}, persistDraft: () => false,
   draftVersion: undefined, draftOffered: false, unconfirmedCreate: { current: null },
 })
 
@@ -337,6 +338,17 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
         if (fieldPath[0] === "answers" && fieldPath.length === 1) {
           const empty = question.answers?.findIndex((answer) => !answer.trim()) ?? -1
           if (empty >= 0) fieldPath.push(empty)
+        } else if (fieldPath[0] === "answers" && typeof fieldPath[1] === "number") {
+          const rawAnswers = question.answers ?? []
+          const trimmedAnswers = trimmedQuestions[index].answers ?? []
+          if (trimmedAnswers.length !== rawAnswers.length) {
+            let nonEmptySeen = 0
+            const mapped = rawAnswers.findIndex((answer) => {
+              if (answer.trim() === "") return false
+              return nonEmptySeen++ === fieldPath[1]
+            })
+            if (mapped >= 0) fieldPath[1] = mapped
+          }
         }
         setCurrentIndex(index)
         setIssue({ questionId: question.id, path: fieldPath, message: translated })

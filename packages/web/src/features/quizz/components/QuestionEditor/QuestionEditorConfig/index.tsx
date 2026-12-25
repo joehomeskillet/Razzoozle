@@ -1,6 +1,6 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
-import { sliderNearestTarget } from "@razzoozle/common/utils/slider"
+import { sliderNearestTarget, sliderToleranceRange } from "@razzoozle/common/utils/slider"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Input from "@razzoozle/web/components/Input"
 import ConfigField from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigField"
@@ -195,6 +195,10 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
     ? sliderNearestTarget(min, max, correct, step)
     : undefined
   const offGridHintId = `${sliderErrorId}-off-grid`
+  const acceptedRangeId = `${sliderErrorId}-accepted-range`
+  const acceptedRange = currentType === "slider" && min != null && max != null && correct != null
+    ? sliderToleranceRange(min, max, correct, step)
+    : undefined
 
   const issueProps = (field: string) => ({
     name: field,
@@ -315,6 +319,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                   const boundsErrorId = `${sliderErrorId}-${field}-bounds`
                   const ownErrors = clsx(stepError && stepErrorId, boundsError && boundsErrorId)
                   const offGrid = field === "correct" && nearestTarget !== undefined
+                  const rangeHint = field === "correct" && acceptedRange
 
                   return (
                     <div key={field} className="flex flex-col gap-2">
@@ -332,6 +337,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                           aria-describedby={clsx(
                             ownErrors || issueProps(field)["aria-describedby"],
                             offGrid && offGridHintId,
+                            rangeHint && acceptedRangeId,
                           ) || undefined}
                         />
                       </label>
@@ -347,6 +353,11 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                       )}
                       {/* An error the field shows itself already reads the same. */}
                       {!ownErrors && issueText(field)}
+                      {rangeHint && (
+                        <p id={acceptedRangeId} className="text-xs text-ink-muted">
+                          {t("quizz:slider.acceptedRange", rangeHint)}
+                        </p>
+                      )}
                     </div>
                   )
                 })}

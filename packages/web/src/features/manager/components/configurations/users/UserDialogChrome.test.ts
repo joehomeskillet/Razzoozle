@@ -165,6 +165,18 @@ describe("manager user dialog chrome", () => {
     expect(markup).toMatch(/<button[^>]*type="submit"[^>]*disabled=""/)
   })
 
+  it("enforces minLength=6 on create and reset password inputs", () => {
+    const createMarkup = renderCreateUserDialog()
+    const resetMarkup = renderResetPasswordDialog()
+
+    expect(createMarkup).toMatch(
+      /<input[^>]*id="create-user-password"[^>]*minLength="6"/i,
+    )
+    expect(resetMarkup).toMatch(
+      /<input[^>]*id="reset-user-password"[^>]*minLength="6"/i,
+    )
+  })
+
   it.each([
     ["Create User", renderCreateUserDialog],
     ["Reset Password", renderResetPasswordDialog],

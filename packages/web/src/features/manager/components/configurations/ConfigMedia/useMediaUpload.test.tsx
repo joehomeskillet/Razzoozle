@@ -42,7 +42,25 @@ it("sends only formats the server accepts", async () => {
   expect(media().uploading).toBe(false)
 })
 
-it("counts only upload acknowledgements and reports a partial batch", async () => {
+it("includes the filename when a selected file exceeds the size limit", async () => {
+  const media = await mountHook(useUpload)
+  const huge = png("riesig.png")
+  Object.defineProperty(huge, "size", { value: 9 * 1024 * 1024 })
+  const i18nMod = await import("react-i18next")
+  const spy = vi.spyOn(i18nMod, "useTranslation")
+  await upload(media, huge)
+
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:media.tooLarge")
+  expect(sent(EVENTS.MEDIA.UPLOAD)).toEqual([])
+  spy.mockRestore()
+  const locales = ["de", "en", "es", "fr", "it", "zh"] as const
+  for (const locale of locales) {
+    const mod = await import(`@razzoozle/web/locales/${locale}/manager.json`)
+    expect(mod.default.media.tooLarge).toContain("{{name}}")
+  }
+})
+
+it("counts only upload acknowledgements and reports failed filenames in a partial batch", async () => {
   const media = await mountHook(useUpload)
   await upload(media, png("a.png"), png("b.png"))
   await reply(EVENTS.MEDIA.UPLOAD_SUCCESS, { url: "/media/generated/a-1.webp" })
@@ -55,7 +73,40 @@ it("counts only upload acknowledgements and reports a partial batch", async () =
   expect(media().uploading).toBe(false)
   expect(toast.success).not.toHaveBeenCalled()
   expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-    "manager:bulk.resultSucceeded=1 · manager:bulk.resultFailed=1 · errors:media.saveFailed",
+    "manager:bulk.resultSucceeded=1 · manager:bulk.resultFailed=1 · errors:media.saveFailed · b.png",
+  )
+})
+
+it("reports failed filenames on FileReader read errors and socket timeouts", async () => {
+  const media = await mountHook(useUpload)
+  vi.stubGlobal("FileReader", class {
+    result = "data:image/png;base64,"
+    onload = () => undefined
+    onerror = () => undefined
+    abort = vi.fn()
+    readAsDataURL(file: File) {
+      queueMicrotask(() => {
+        if (file.name === "kaputt.png") this.onerror()
+        else this.onload()
+      })
+    }
+  })
+
+  await act(async () => {
+    media().enqueueFiles([png("ok.png"), png("kaputt.png"), png("langsam.png")])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  await acknowledge(EVENTS.MEDIA.UPLOAD, true)
+  await vi.waitFor(() => expect(sent(EVENTS.MEDIA.UPLOAD)).toHaveLength(2))
+
+  // Simulate timeout on the third upload via socket.timeout callback error.
+  const { io } = await import("../testHarness")
+  const lastCall = io.emit.mock.calls.at(-1)
+  const cb = lastCall?.[2] as ((err: Error | null, reply?: unknown) => void)
+  await act(async () => cb(new Error("timeout")))
+
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+    "manager:bulk.resultSucceeded=1 · manager:bulk.resultFailed=2 · manager:media.uploadFailed · kaputt.png, langsam.png",
   )
 })
 
@@ -83,7 +134,7 @@ it("stops reading a file whose upload has already failed", async () => {
   await act(async () => readers[0].onerror())
   expect(sent(EVENTS.MEDIA.UPLOAD)).toEqual([])
   expect(media().uploading).toBe(true)
-  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.interrupted")
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.interrupted · old.png")
 
   await act(async () => readers[1].onload())
   expect(sent(EVENTS.MEDIA.UPLOAD)).toEqual([expect.objectContaining({ filename: "new.png" })])
@@ -98,6 +149,6 @@ it("releases the upload button when the connection drops", async () => {
   await setConnected(false)
   expect(media().uploading).toBe(false)
   expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-    "manager:bulk.resultFailed=2 · errors:connection.interrupted",
+    "manager:bulk.resultFailed=2 · errors:connection.interrupted · a.png, b.png",
   )
 })

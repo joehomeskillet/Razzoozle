@@ -158,7 +158,7 @@
       "points": "Puntos",
       "totalPoints": "Puntos totales",
       "rank": "Puesto",
-      "questionNo": "Pregunta",
+      "questionNo": "N.º",
       "question": "Pregunta",
       "responseMs": "Tiempo de respuesta (ms)",
       "yes": "Sí",
@@ -177,7 +177,7 @@
     },
     "export": {
       "csv": "Exportar como CSV",
-      "done": "CSV descargado",
+      "done": "Archivo descargado",
       "json": "Exportar como JSON"
     },
     "intro": "Consulta partidas anteriores y comparte resultados.",
@@ -368,7 +368,6 @@
     "branding": "Marca",
     "appTitle": "Título de la aplicación",
     "logo": "Logotipo",
-    "backgrounds": "Fondos",
     "uiColors": "Colores de la interfaz",
     "colors": {
       "primary": "Primario",
@@ -379,7 +378,6 @@
     "answerColors": "Colores de respuesta",
     "contrastNote": "El contraste se ajusta automáticamente para facilitar la lectura.",
     "showFooter": "Mostrar pie de página",
-    "scrim": "Oscurecer el fondo ({{value}} %)",
     "tokens": {
       "teamsTiers": {
         "title": "Equipos y niveles"
@@ -446,7 +444,7 @@
       "color": "Color de fondo",
       "mode": {
         "animated": "Animado",
-        "wallpaper": "Imagen de fondo"
+        "none": "Sin fondo"
       },
       "title": "Fondo animado",
       "toggle": "Activar o desactivar la animación",
@@ -543,7 +541,7 @@
     "searchPlaceholder": "Buscar medios …",
     "noResults": "No hay medios que coincidan",
     "noResultsHint": "Ajusta la búsqueda o los filtros.",
-    "tooLarge": "El archivo es demasiado grande",
+    "tooLarge": "{{name}}: El archivo es demasiado grande",
     "uploadFailed": "Error al subir",
     "filters": {
       "all": "Todos",
@@ -732,6 +730,8 @@
   },
   "selectQuizz": {
     "copySoloLink": "Copiar enlace solo",
+    "copyStudyLink": "Copiar enlace de estudio",
+    "studyLinkHint": "Los niños no pueden ver las respuestas si el cuestionario es privado, hay una tarea con nota abierta o hay una partida en directo.",
     "meta": {
       "questions": "Preguntas",
       "questions_one": "{{count}} pregunta",
@@ -788,7 +788,7 @@
       "previewPlaceholder": "La vista previa llegará pronto",
       "teamsRequiredHint": "Este modo funciona mejor con al menos dos equipos.",
       "skippedQuestions": "{{count}} preguntas no se pueden usar en este modo y se omitirán",
-      "lockedHint": "Bloqueado — actívalo en la pestaña Modo, en Modos de experiencia."
+      "lockedHint": "Bloqueado. Un admin puede activar los modos de experiencia en la pestaña Modo."
     }
   },
   "gameMode": {
@@ -1056,7 +1056,8 @@
     "bulkFailed": "Acción masiva fallida",
     "searchPlaceholder": "Buscar por nombre de usuario …",
     "usernamePlaceholder": "p. ej. max.mustermann",
-    "passwordPlaceholder": "Al menos 6 caracteres"
+    "passwordPlaceholder": "Al menos 6 caracteres",
+    "passwordTooShort": "La contraseña debe tener al menos 6 caracteres"
   },
   "profile": {
     "clearInputs": "Borrar lo introducido",

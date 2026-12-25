@@ -17,10 +17,21 @@ import QuestionEditorConfig from "./index"
 
 vi.mock(
   "react-i18next",
-  async () =>
-    (
-      await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
-    ).i18nMock,
+  async () => {
+    const { i18nMock } = await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
+    return {
+      useTranslation: () => {
+        const translation = i18nMock.useTranslation()
+        return {
+          ...translation,
+          t: (key: string, options?: { min?: number; max?: number; value?: number }) =>
+            key === "quizz:slider.acceptedRange"
+              ? `${key} ${options?.min} ${options?.max}`
+              : translation.t(key, options),
+        }
+      },
+    }
+  },
 )
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditorAIAssist", () => ({
   default: () => null,
@@ -52,6 +63,30 @@ beforeEach(setupDom)
 afterEach(cleanup)
 
 describe("slider number fields", () => {
+  it("explains the accepted numeric interval under the target", () => {
+    mountEditor(<QuestionEditorConfig />, [{ ...slider, min: 0, max: 60, correct: 31, step: 1 }])
+
+    const describedHint = () => {
+      const target = find((props) => props.name === "correct")
+      const ids = String(target["aria-describedby"] ?? "").split(" ").filter(Boolean)
+      return findAll((props) => ids.includes(props.id)).map((props) => props.children)
+    }
+    expect(describedHint()).toContain("quizz:slider.acceptedRange 28 34")
+
+    type(1, "4")
+    expect(describedHint()).toContain("quizz:slider.acceptedRange 27 35")
+    type(4, "")
+    expect(describedHint()).toContain("quizz:slider.acceptedRange 28 34")
+    type(31, "1")
+    expect(describedHint()).toContain("quizz:slider.acceptedRange 0 4")
+  })
+
+  it("shows the accepted decimal interval without floating-point noise", () => {
+    mountEditor(<QuestionEditorConfig />, [{ ...slider, min: 0, max: 1, correct: 0.3, step: 0.1 }])
+
+    expect(hasText("quizz:slider.acceptedRange 0.2 0.4")).toBe(true)
+  })
+
   it("accepts a decimal typed digit by digit and an empty field", () => {
     mountEditor(<QuestionEditorConfig />, [slider])
 
@@ -87,12 +122,12 @@ describe("slider number fields", () => {
     const correct = () => find((props) => props.name === "correct")
     const hint = find((props) => props.role === "status")
     expect(hint.children).toBe("quizz:slider.offGridHint 6")
-    expect(correct()["aria-describedby"]).toBe(hint.id)
+    expect(correct()["aria-describedby"].split(" ")).toContain(hint.id)
     expect(correct()["aria-invalid"]).toBeUndefined()
 
     type(5, "6")
     expect(findAll((props) => props.role === "status")).toEqual([])
-    expect(correct()["aria-describedby"]).toBeUndefined()
+    expect(correct()["aria-describedby"].split(" ")).not.toContain(hint.id)
 
     type(6, "")
     expect(findAll((props) => props.role === "status")).toEqual([])
@@ -102,7 +137,8 @@ describe("slider number fields", () => {
     mountEditor(<QuestionEditorConfig />, [{ ...slider, min: 0, max: 10, correct: 5, step: 10 }])
 
     const target = find((props) => props.name === "correct")
-    const hint = find((props) => props.id === target["aria-describedby"])
+    const hint = find((props) => props.role === "status")
+    expect(target["aria-describedby"].split(" ")).toContain(hint.id)
     expect(hint.role).toBe("status")
     const [key, value] = String(hint.children).split(" ")
     expect(key).toBe("quizz:slider.offGridHint")

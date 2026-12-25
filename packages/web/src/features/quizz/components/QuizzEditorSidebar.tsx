@@ -294,7 +294,7 @@ const QuizzEditorSidebar = () => {
             aria-label={t("quizz:bulkSelected", {
               count: selectedQuestions.length,
             })}
-            className="order-first flex shrink-0 flex-col gap-2 rounded-xl bg-gray-50 p-2 md:sticky md:top-0 md:z-20"
+            className="order-first flex shrink-0 flex-col gap-2 rounded-xl bg-gray-50 p-2 md:sticky md:top-0 md:z-30"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-gray-700">

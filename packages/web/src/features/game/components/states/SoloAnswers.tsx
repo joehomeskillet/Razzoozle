@@ -59,6 +59,15 @@ interface Props {
   question: SoloQuestion
 }
 
+/** The fields, pin or order that a saved answer carries as JSON. */
+function parseEntry<T>(text: string | undefined): T | null {
+  try {
+    return text ? (JSON.parse(text) as T) : null
+  } catch {
+    return null
+  }
+}
+
 function remainingSeconds(endsAt: number): number {
   const leftMs = endsAt - Date.now()
   if (!Number.isFinite(leftMs)) return 0
@@ -120,16 +129,19 @@ function SoloQuestionClock({
 }
 
 const SoloAnswers = ({ quizzId, question }: Props) => {
-  const { submitAnswer, lastResult, phase, submissionId, currentIndex, assignmentId } = useSoloStore()
+  const { submitAnswer, lastResult, phase, submissionId, currentIndex, assignmentId, answers, mode } = useSoloStore()
   const muted = useSoundStore((s) => s.muted)
   const { t } = useTranslation()
   const reveal = useReveal()
   const reduced = reveal.reduced
 
-  const [selectedKey, setSelectedKey] = useState<number | null>(null)
-  const [multiSelectedKeys, setMultiSelectedKeys] = useState<number[]>([])
+  // Set when a reload opened the result screen: the entry is shown again. The
+  // time that was left is not saved.
+  const [restored] = useState(() => answers.find((a) => a.questionIndex === currentIndex))
+  const [selectedKey, setSelectedKey] = useState<number | null>(restored?.answerId ?? null)
+  const [multiSelectedKeys, setMultiSelectedKeys] = useState<number[]>(restored?.answerIds ?? [])
   const [textAnswer, setTextAnswer] = useState("")
-  const [mathematikAnswer, setMathematikAnswer] = useState("")
+  const [mathematikAnswer, setMathematikAnswer] = useState(restored?.answerText ?? "")
   // Wortarten: the POS label string picked for each token (null = unset),
   // index-aligned with question.tokens. Which token's picker is open (one at
   // a time).
@@ -137,16 +149,23 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     Array<string | null>
   >(() =>
     question.type === "wortarten"
-      ? new Array(question.tokens?.length ?? 0).fill(null)
+      ? parseEntry<string[]>(restored?.answerText) ?? new Array(question.tokens?.length ?? 0).fill(null)
       : [],
   )
-  const [slotSelections, setSlotSelections] = useState<SlotSelections>([])
-  const [pinPoint, setPinPoint] = useState<PinPoint | null>(null)
+  const [slotSelections, setSlotSelections] = useState<SlotSelections>(() => {
+    const slots = question.type === "fill-blank" ? question.slots
+      : question.type === "matching" ? question.leftItems : undefined
+    if (!slots) return []
+    return parseEntry<SlotSelections>(restored?.answerText) ?? new Array(slots.length).fill(null)
+  })
+  const [pinPoint, setPinPoint] = useState<PinPoint | null>(() =>
+    question.type === "drop-pin" ? parseEntry<PinPoint>(restored?.answerText) : null,
+  )
   const [openTokenIndex, setOpenTokenIndex] = useState<number | null>(null)
   const [submitted, setSubmitted] = useState(false)
   const [checkRetry, setCheckRetry] = useState(false)
   // What the last check carried. A retry sends this again.
-  const [sentPayload, setSentPayload] = useState<SoloAnswerPayload | null>(null)
+  const [sentPayload, setSentPayload] = useState<SoloAnswerPayload | null>(restored ?? null)
   const [expired, setExpired] = useState(false)
   // One deadline for the clock and for every input. The clock only looks once a
   // second, so an input can arrive after the end but before the next tick.
@@ -205,19 +224,13 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   // nur Poll setzt zusaetzlich `poll: true`). Gemeinsames Merkmal fuer Ton,
   // Haptik und die Feedback-Faerbung der Antwortkacheln unten.
   const isUnscored = isUnscoredQuestionType(question.type)
-  const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel | undefined>()
+  const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel | undefined>(
+    () => (["high", "medium", "low"] as const)[restored?.answerId ?? -1],
+  )
 
   useEffect(() => {
     if (locked && openTokenIndex !== null) setOpenTokenIndex(null)
   }, [locked, openTokenIndex])
-
-  useEffect(() => {
-    if (isFillBlank && question.slots) {
-      setSlotSelections(new Array(question.slots.length).fill(null))
-    } else if (isMatching && question.leftItems) {
-      setSlotSelections(new Array(question.leftItems.length).fill(null))
-    }
-  }, [isFillBlank, isMatching, question.slots, question.leftItems])
 
   const isTokenDisabled = (i: number): boolean => {
     const disabledTokens = question.disabledTokens ?? []
@@ -225,13 +238,15 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   }
 
   const [sliderValue, setSliderValue] = useState(
-    isSlider ? sliderMidpoint(question.min ?? 0, question.max ?? 100, question.step) : 0,
+    isSlider
+      ? restored?.answerId ?? sliderMidpoint(question.min ?? 0, question.max ?? 100, question.step)
+      : 0,
   )
   const [sliderTouched, setSliderTouched] = useState(false)
 
   // Sentence-builder: bank (shuffled chips) and placed (in tap order)
   const [bankChips, setBankChips] = useState<Chip[]>(() => {
-    if (isSentenceBuilder && question.shuffledChunks) {
+    if (isSentenceBuilder && question.shuffledChunks && !restored?.answerText) {
       return question.shuffledChunks.map((text, idx) => ({
         text,
         originalIndex: idx,
@@ -240,16 +255,23 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     }
     return []
   })
-  const [placedChips, setPlacedChips] = useState<Chip[]>([])
+  // The saved answer is the joined sentence, so it comes back as one piece.
+  const [placedChips, setPlacedChips] = useState<Chip[]>(() =>
+    isSentenceBuilder && restored?.answerText
+      ? [{ text: restored.answerText, originalIndex: 0, id: "restored" }]
+      : [],
+  )
 
   // Sequencing: bank and placed items (in tap order)
-  const [bankSequencingItems, setBankSequencingItems] = useState<SequencingItem[]>(() => {
-    if (isSequencing && question.shuffledItems) {
-      return [...question.shuffledItems]
-    }
-    return []
+  const [placedSequencingItems, setPlacedSequencingItems] = useState<SequencingItem[]>(() => {
+    const ids = isSequencing ? parseEntry<string[]>(restored?.answerText) ?? [] : []
+    return ids.flatMap((id) => question.shuffledItems?.find((item) => item.id === id) ?? [])
   })
-  const [placedSequencingItems, setPlacedSequencingItems] = useState<SequencingItem[]>([])
+  const [bankSequencingItems, setBankSequencingItems] = useState<SequencingItem[]>(() =>
+    isSequencing
+      ? (question.shuffledItems ?? []).filter((item) => !placedSequencingItems.includes(item))
+      : [],
+  )
 
   // Start background music
   useEffect(() => {
@@ -264,6 +286,10 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   useEffect(() => {
     if (submitted) stopMusic()
   }, [submitted, stopMusic])
+
+  // Matching, blanks and word classes give points for each correct part. The
+  // server does not say which parts, so their fields stay neutral.
+  const partial = phase === "result" && lastResult !== null && !lastResult.correct && lastResult.points > 0
 
   // On the result transition: fire the chime + confetti once. Guarded by a ref
   // so a re-render (or the AnimatePresence float) cannot replay them.
@@ -282,7 +308,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       sfxCorrect()
       hapticSuccess()
       void fireCenterSalvo(reduced, undefined, confetti.signal)
-    } else if (!isUnscored) {
+    } else if (!isUnscored && !partial) {
       sfxWrong()
       hapticError()
     }
@@ -479,6 +505,25 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     ? correctAnswer.split(", ").map((pos) => posLabel(pos, t)).join(", ")
     : correctAnswer
 
+  const boardFeedback = resultReady && !partial ? { correct: lastResult.correct } : undefined
+  // A poll verdict means the server took the word or idea.
+  const ownText = resultReady && lastResult.poll ? sentPayload?.answerText : undefined
+  const contributions = [...(question.answers ?? []), ...(ownText ? [ownText] : [])]
+  const wordCounts = new Map<string, number>()
+  if (isWordCloud) {
+    // Examples are no votes, so only the player's own word counts.
+    for (const word of question.answers ?? []) wordCounts.set(word, 0)
+    if (ownText) wordCounts.set(ownText, 1)
+  }
+  const note = ownText && isWordCloud
+    ? t("game:wordCloud.thanks")
+    : ownText && isBrainstorm
+      ? t("game:brainstorm.thanks")
+      // Solo and assignments say this in the score toast, practice has none.
+      : partial && mode === "practice"
+        ? `${t("game:partlyCorrect")} +${lastResult.points}`
+        : undefined
+
   // Format decimals hint for mathematik input
   const decimalsHint = question.decimals
     ? t("game:mathematik.decimalHint", { count: question.decimals, defaultValue: `${question.decimals} decimal places` })
@@ -492,7 +537,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           ? <QuestionMedia media={question.media} alt={question.question} />
           : undefined
       }
-      hud={<GameHud timer={
+      hud={!restored && <GameHud timer={
         <SoloQuestionClock
           endsAt={endsAt}
           totalSeconds={question.time}
@@ -563,7 +608,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             }}
             onSubmit={submitWortarten}
             disabled={locked}
-            feedback={resultReady ? { correct: lastResult.correct } : undefined}
+            feedback={boardFeedback}
             testIdPrefix="solo-"
             sentence={question.sentence}
             tokens={question.tokens}
@@ -610,7 +655,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           labels={isMatching ? (question.leftItems ?? []).map((m) => m.label) : undefined}
           segments={isFillBlank ? question.segments : undefined}
           i18nPrefix={isMatching ? "matching" : "fillBlank"}
-          feedback={resultReady ? { correct: lastResult.correct } : undefined}
+          feedback={boardFeedback}
         />
       ) : isSequencing ? (
           <SequencingBoard
@@ -661,7 +706,8 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
         ) : isWordCloud ? (
           <WordCloudDisplay
             className="mb-2"
-            words={question.answers?.map((text) => ({ text, count: 1 })) ?? []}
+            words={Array.from(wordCounts, ([text, count]) => ({ text, count }))}
+            examples={!ownText}
             onSubmitWord={submitWordCloudWord}
             textField={{ value: textAnswer, onChange: whileOpen(setTextAnswer) }}
             disabled={locked}
@@ -669,7 +715,8 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
         ) : isBrainstorm ? (
           <BrainstormBoard
             className="mb-2"
-            ideas={question.answers?.map((text, i) => ({ id: String(i), text, upvotes: 1 })) ?? []}
+            ideas={contributions.map((text, i) => ({ id: String(i), text, upvotes: 1 }))}
+            examples={!ownText}
             onAddIdea={submitBrainstormIdea}
             textField={{ value: textAnswer, onChange: whileOpen(setTextAnswer) }}
             disabled={locked}
@@ -686,9 +733,9 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
         ) : isMicroLesson ? (
           <MicroLessonViewer
             className="mb-2"
-            slides={[
-              { id: "s1", title: "", content: question.answers?.join("\n") ?? "", type: "text" },
-            ]}
+            slides={(question.answers?.length ? question.answers : [""]).map((content, index) => ({
+              id: `s${index + 1}`, title: "", content, type: "text",
+            }))}
             onComplete={() => {
               handleAnswer(0)()
             }}
@@ -706,6 +753,15 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             testIdPrefix="solo-"
             answers={question.answers}
           />
+        )}
+        {note && (
+          <p
+            role="status"
+            data-testid="solo-note"
+            className="mx-auto mb-2 w-full max-w-xl px-4 text-center text-base font-bold text-[color:var(--game-fg)]"
+          >
+            {note}
+          </p>
         )}
         {solution && (
           <div data-testid="solo-solution" className="mx-auto mb-2 w-full max-w-xl px-4">

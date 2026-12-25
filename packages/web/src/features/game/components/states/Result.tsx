@@ -33,6 +33,7 @@ import clsx from "clsx"
 interface Props {
   audience?: "player" | "manager"
   data: CommonStatusDataMap["SHOW_RESULT"]
+  questionNumber?: number
 }
 
 // Stable empty fallback. Selecting `s.submittedChunks ?? []` INSIDE the Zustand
@@ -45,6 +46,7 @@ const tierSlots = { bronze: "tierBronze", silver: "tierSilver", gold: "tierGold"
 
 const Result = ({
   audience,
+  questionNumber,
   data: {
     correct,
     message,
@@ -55,6 +57,7 @@ const Result = ({
     streak,
     streakBonus,
     bonus,
+    practice,
     firstCorrect,
     poll,
     achievements,
@@ -105,6 +108,10 @@ const Result = ({
 
   // Hide points display for players only; managers/presenters always see them
   const showPoints = audience !== "player"
+  const showSubmittedComparison = audience !== "player" || !correct
+  // The server can append a unit to the numeric target.
+  const target = Number(correctAnswer?.split(" ", 1)[0])
+  const showNumericTarget = submittedNumber != null && Number.isFinite(target) && submittedNumber !== target
   const VerdictIcon = correct ? CricleCheck : CricleXmark
 
   // W1-D FIX 2: only show the place/rank label when the player actually scored
@@ -132,11 +139,16 @@ const Result = ({
   const playTier = useSfx(top ? tierUrl : undefined, 0.4)
 
   useEffect(() => {
+    if (achievements?.length && player.gameId && questionNumber && questionNumber > 0) {
+      persistAchievements(achievements, `${player.gameId}:${questionNumber}`)
+    }
+  }, [achievements, player.gameId, questionNumber])
+
+  useEffect(() => {
     const ids = achievements ?? []
     if (!resultStored.current) {
       resultStored.current = true
       player.updatePoints(myPoints)
-      if (ids.length) persistAchievements(ids)
     }
     if (document.hidden) return
 
@@ -189,28 +201,42 @@ const Result = ({
           animate="visible"
           transition={reveal.snap}
         >
-          <VerdictIcon className={clsx("aspect-square w-full", dropPin ? "max-h-36 sm:max-h-60" : "max-h-60")} />
+          <VerdictIcon className={clsx(
+            "aspect-square w-full",
+            audience === "player" ? "max-h-16 sm:max-h-36" : dropPin && "max-h-36",
+            // The drop-pin picture needs the height below 54rem.
+            dropPin
+              ? "[@media(height>=54rem)]:md:max-h-60"
+              : audience === "player" ? "md:max-h-60" : "max-h-60",
+          )} />
         </motion.div>
       )}
       <h2 className="mt-1 text-center text-4xl font-bold text-[color:var(--game-fg)] md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]">
         {t(message)}
       </h2>
+      {audience === "player" && practice && (
+        <p className="mt-1 text-center text-sm font-semibold text-field-ink">
+          {t("game:scoring.practice")}
+        </p>
+      )}
 
       {/* client reveal: type-answer slider mathematik fill-blank matching */}
-      <div className="mx-auto mb-4 flex w-full max-w-3xl flex-col items-center justify-center gap-2 px-4 text-center">
-        {submittedNumber != null && (
-          <div className="text-[color:var(--game-fg)] tabular-nums">
-            {t("game:reveal.yourValue")} {submittedNumber}
-          </div>
-        )}
-        {submittedText && (
-          <div className="max-w-full text-lg text-[color:var(--game-fg)] wrap-anywhere">
-            {t("game:reveal.yourAnswer")} {submittedText}
-          </div>
-        )}
-      </div>
+      {(submittedNumber != null || submittedText) && (
+        <div className="mx-auto mb-4 flex w-full max-w-3xl flex-col items-center justify-center gap-2 px-4 text-center">
+          {submittedNumber != null && (
+            <div className="text-[color:var(--game-fg)] tabular-nums">
+              {t("game:reveal.yourValue", { value: submittedNumber })}
+            </div>
+          )}
+          {submittedText && (
+            <div className="max-w-full text-lg text-[color:var(--game-fg)] wrap-anywhere">
+              {t("game:reveal.yourAnswer", { answer: submittedText })}
+            </div>
+          )}
+        </div>
+      )}
 
-      {!poll && submittedChunks.length > 0 && slotCorrectAnswers && (
+      {!poll && showSubmittedComparison && submittedChunks.length > 0 && slotCorrectAnswers && (
         <motion.div
           className="w-full"
           variants={reveal.pop()}
@@ -226,10 +252,10 @@ const Result = ({
                 <span
                   key={`${submittedSlotIndices?.[idx] ?? chunk}-${idx}`}
                   className={clsx(
-                    "text-answer-text inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
+                    "inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
                     isCorrect
-                      ? "bg-[var(--state-correct)]"
-                      : "bg-[var(--state-wrong)]",
+                      ? "bg-state-correct text-state-correct-text"
+                      : "bg-state-wrong text-state-wrong-text",
                   )}
                 >
                   {chunk}
@@ -250,6 +276,7 @@ const Result = ({
           wrong-answer fallback (slider/mathematik/… and old servers without
           correctTokenPos). Poll never carries reveal data (`!poll` gate). */}
       {!poll &&
+        showSubmittedComparison &&
         !slotCorrectAnswers &&
         correctChunks &&
         submittedChunks.length > 0 && (
@@ -269,12 +296,12 @@ const Result = ({
                   <span
                     key={`${chunk}-${idx}`}
                     className={clsx(
-                      "text-answer-text inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
+                      "inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
                       isDisabled
-                        ? "bg-[var(--tier-silver)]"
+                        ? "bg-surface-3 text-ink-muted"
                         : isCorrect
-                          ? "bg-[var(--state-correct)]"
-                          : "bg-[var(--state-wrong)]",
+                          ? "bg-state-correct text-state-correct-text"
+                          : "bg-state-wrong text-state-wrong-text",
                     )}
                   >
                     {chunk && correctTokenPos ? posLabel(chunk, t) : chunk}
@@ -286,6 +313,7 @@ const Result = ({
         )}
       {/* Sequencing: position-by-position ID compare; green/red via design tokens. */}
       {!poll &&
+        showSubmittedComparison &&
         correctOrder &&
         correctOrder.length > 0 &&
         submittedChunks.length > 0 && (
@@ -305,13 +333,13 @@ const Result = ({
                   <span
                     key={`${id}-${idx}`}
                     className={clsx(
-                      "text-answer-text inline-flex items-center gap-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
+                      "inline-flex items-center gap-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
                       isCorrect
-                        ? "bg-[var(--state-correct)]"
-                        : "bg-[var(--state-wrong)]",
+                        ? "bg-state-correct text-state-correct-text"
+                        : "bg-state-wrong text-state-wrong-text",
                     )}
                   >
-                    <span className="tabular-nums opacity-70">{idx + 1}.</span>
+                    <span className="tabular-nums">{idx + 1}.</span>
                     {sequencingLabel(id)}
                   </span>
                 )
@@ -389,7 +417,7 @@ const Result = ({
         </motion.div>
       ) : !poll && dropPin ? (
         <>
-          <DropPinReveal {...dropPin} className="mt-4 px-4" />
+          <DropPinReveal {...dropPin} className="mt-4 px-4 [@media(height<54rem)]:max-w-lg" />
           {audience === "player" && (
             <p className="mt-1 text-center text-sm text-field-ink">{t("game:dropPin.markedOnScreen")}</p>
           )}
@@ -410,11 +438,9 @@ const Result = ({
           />
         </motion.div>
       ) : (
-        // W1-D FIX 1: the question is over, so reveal the correct answer on the
-        // wrong-answer (Too bad) screen. Never shown for poll or correct.
-        // Covers choice, boolean, multiple-select (no per-type reveal branch).
+        // Show the solution after a miss or when an approximate number scored.
         !poll &&
-        !correct &&
+        (!correct || showNumericTarget) &&
         correctAnswer && (
           <motion.div
             className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4"
@@ -429,7 +455,10 @@ const Result = ({
       )}
 
       {showRank && (
-        <p className="mt-1 text-center text-xl font-bold text-[color:var(--game-fg)]">
+        <p className={clsx(
+          "mt-1 text-center font-bold text-[color:var(--game-fg)]",
+          audience === "player" ? "text-lg sm:text-xl" : "text-xl",
+        )}>
           {t("game:resultTop")}
           {t(rankKey, { rank })}
           {aheadOfMe ? `${t("game:resultBehind")}${aheadOfMe}` : ""}
@@ -439,7 +468,7 @@ const Result = ({
         // Points payoff: emphasised pop, delayed a touch behind the verdict so
         // the score reads as the reward beat. Opacity-only when reduced.
         <motion.span
-          className="text-answer-text mt-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white px-4 py-2 text-2xl font-bold tabular-nums md:text-4xl lg:text-[clamp(1.75rem,4vh,3.5rem)]"
+          className="text-field-ink mt-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white px-4 py-2 text-2xl font-bold tabular-nums md:text-4xl lg:text-[clamp(1.75rem,4vh,3.5rem)]"
           variants={reveal.pop(0.7, 0.18)}
           initial="hidden"
           animate="visible"

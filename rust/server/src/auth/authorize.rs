@@ -32,10 +32,7 @@ impl Principal {
 }
 
 /// Quiz-specific actions (ADR §4.1).
-/// `Study` is the only variant wired into an HTTP handler so far (WP-2b:
-/// GET /api/quizzes/:id/study). The others are exercised by the test matrix
-/// below but await the remaining WP-2b endpoint (GET /api/quizzes listing +
-/// manage/assign/share/create paths) before production code constructs them.
+/// Study and solo answer feedback share the `solution_access` policy in http/solo.rs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuizAction {
     #[cfg_attr(not(test), allow(dead_code))]
@@ -46,7 +43,6 @@ pub enum QuizAction {
     Share,
     #[cfg_attr(not(test), allow(dead_code))]
     Assign,
-    Study,
     #[cfg_attr(not(test), allow(dead_code))]
     Create,
 }
@@ -140,8 +136,7 @@ pub enum Decision {
 }
 
 impl Decision {
-    /// Convenience assertion helper for the test matrix; production call sites
-    /// (e.g. `handle_get_quiz_study`) pattern-match `Decision` directly instead.
+    /// Convenience assertion helper for the test matrix.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn is_allow(&self) -> bool {
         matches!(self, Decision::Allow)
@@ -232,7 +227,7 @@ fn authorize_quiz(
             }
         }
 
-        (Principal::CoTeacher, QuizAction::Read | QuizAction::Study) => {
+        (Principal::CoTeacher, QuizAction::Read) => {
             if let (Some(class_ctx), Some(class_res)) = (ctx.class_id, resource.class_id) {
                 if class_ctx == class_res {
                     Decision::Allow
@@ -244,7 +239,7 @@ fn authorize_quiz(
             }
         }
 
-        (Principal::Student, QuizAction::Read | QuizAction::Study) => {
+        (Principal::Student, QuizAction::Read) => {
             if let (Some(class_ctx), Some(class_res)) = (ctx.class_id, resource.class_id) {
                 if class_ctx == class_res {
                     Decision::Allow
@@ -256,7 +251,7 @@ fn authorize_quiz(
             }
         }
 
-        (Principal::Anonymous, QuizAction::Read | QuizAction::Study) => {
+        (Principal::Anonymous, QuizAction::Read) => {
             if let Some(visibility) = &resource.visibility {
                 if *visibility == QuizVisibility::Public {
                     Decision::Allow

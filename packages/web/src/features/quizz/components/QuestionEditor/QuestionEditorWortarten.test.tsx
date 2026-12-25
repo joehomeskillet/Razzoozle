@@ -46,13 +46,17 @@ const changeSentence = (value: string) => {
 beforeEach(setupDom)
 afterEach(cleanup)
 
+const selectOptions = (select: { children?: unknown[] }) =>
+  (select.children ?? []).flat() as Array<{ props: { value: number; children: string } }>
+
 it.each(["Nomen", "Eigenname"])("keeps the saved POS labels on mount (%s)", async (label) => {
   await mount({ ...question, posSet: ["Verb", label] })
 
   const { posSet, solutions } = editor.currentQuestion
   expect(solutions?.map((index) => posSet?.[index])).toEqual(["Verb", label])
   const select = find((props) => props["data-testid"] === "wortarten-editor-pos-1")
-  expect(select.children[select.value].props.children).toBe(label)
+  const selected = selectOptions(select).find((option) => option.props.value === select.value)
+  expect(selected?.props.children).toBe(label)
   expect(editor.isDirty).toBe(false)
   expect(findAll((props) => props.role === "status")).toHaveLength(0)
 })
@@ -66,9 +70,14 @@ it("updates the sentence and its word list in one edit", async () => {
     sentence: "Rennt heute Paul?",
     tokens: ["Rennt", "heute", "Paul"],
     posSet: ["Verb", "Nomen"],
-    solutions: [0, 0, 1],
+    solutions: [0, -1, 1],
     disabledTokens: [2],
   })
+  const insertedSelect = find((props) => props["data-testid"] === "wortarten-editor-pos-1")
+  expect(insertedSelect.value).toBe(-1)
+  expect(
+    selectOptions(insertedSelect).find((option) => option.props.value === -1)?.props.children,
+  ).toBe(quizzDe.wortarten.selectLabel)
   expect(editor.isDirty).toBe(true)
 })
 
@@ -98,7 +107,7 @@ it("keeps Paul's assignment while typing and deleting a word before it", async (
   }
 
   for (let length = 1; length <= word.length; length++) edit(word.slice(0, length))
-  expect(editor.currentQuestion).toMatchObject({ solutions: [0, 0, 1], disabledTokens: [2] })
+  expect(editor.currentQuestion).toMatchObject({ solutions: [0, -1, 1], disabledTokens: [2] })
 
   // Start the deletion from the updated list, as when returning to the field later.
   perform(() => find((props) => props.rows === 3).onBlur())
@@ -117,9 +126,9 @@ it("can pick a standard POS missing from the saved set without reindexing other 
   changeSentence("Rennt Paul")
 
   const select = find((props) => props["data-testid"] === "wortarten-editor-pos-0")
-  const noun = select.children.findIndex((option: { props: { children: string } }) => option.props.children === "Nomen")
-  expect(noun).toBeGreaterThan(1)
-  perform(() => select.onChange({ target: { value: String(noun) } }))
+  const noun = selectOptions(select).find((option) => option.props.children === "Nomen")!
+  expect(noun.props.value).toBeGreaterThan(1)
+  perform(() => select.onChange({ target: { value: String(noun.props.value) } }))
   changeSentence("Rennt Paul!")
 
   click(find((props) => props["data-testid"] === "wortarten-editor-disable-1"))
@@ -129,6 +138,15 @@ it("can pick a standard POS missing from the saved set without reindexing other 
   expect(solutions?.map((index) => posSet?.[index])).toEqual(["Nomen", "Eigenname"])
   expect(disabledTokens).toEqual([])
   expect(editor.isDirty).toBe(true)
+})
+
+it("asks for the word class again when a saved unused word is switched on", async () => {
+  // Saving stores 0 for unused words.
+  await mount({ ...question, solutions: [0, 0], disabledTokens: [1] })
+
+  click(find((props) => props["data-testid"] === "wortarten-editor-disable-1"))
+
+  expect(editor.currentQuestion).toMatchObject({ solutions: [0, -1], disabledTokens: [] })
 })
 
 it("shows stale words without changing them until the user rebuilds the list", async () => {
@@ -149,9 +167,25 @@ it("shows stale words without changing them until the user rebuilds the list", a
 
   expect(editor.currentQuestion).toMatchObject({
     tokens: ["Anna", "singt"],
-    solutions: [0, 0],
+    solutions: [-1, -1],
     disabledTokens: [],
   })
   expect(findAll((props) => props.role === "status")).toHaveLength(0)
   expect(editor.isDirty).toBe(true)
+})
+
+it("keeps other words unassigned (-1) when tagging one word", async () => {
+  await mount({
+    ...question,
+    sentence: "Die kleine Katze",
+    tokens: ["Die", "kleine", "Katze"],
+    posSet: ["Nomen", "Verb", "Artikel"],
+    solutions: [-1, -1, -1],
+    disabledTokens: [],
+  })
+
+  const select = find((props) => props["data-testid"] === "wortarten-editor-pos-2")
+  perform(() => select.onChange({ target: { value: "0" } }))
+
+  expect(editor.currentQuestion.solutions).toEqual([-1, -1, 0])
 })

@@ -287,177 +287,177 @@ const SharePage = ({ id }: Props) => {
 
   return (
     <Background field="cream" align="top">
-      {/* Superlative recap reveal — overlays the podium until it completes,
-          mirroring the live Podium. RecapSequence supplies its own absolute
-          inset-0 z-40 placement; we only mount it (never edit it). */}
-      {hasRecap && recap && !recapDone && (
-        <div style={{ "--game-fg": "var(--color-field-ink)" } as React.CSSProperties}>
-          <RecapSequence
-            superlatives={recap.superlatives}
-            onComplete={() => setRecapDone(true)}
-          />
-        </div>
-      )}
-
-      <div
-        className={clsx(
-          "z-10 flex min-h-0 w-full max-w-3xl flex-1 flex-col items-center overflow-y-auto px-4 pt-6 pb-4 transition-opacity *:shrink-0",
-          { "opacity-0": hasRecap && !recapDone },
-        )}
-      >
-        <header className="mb-8 w-full text-center">
-          <p className="text-xs font-semibold tracking-wide uppercase text-[color:var(--color-field-ink)]/70">
-            {t("results:share.title")}
-          </p>
-          <h2 className="mt-1 max-w-full text-3xl font-extrabold tracking-tight wrap-anywhere hyphens-auto md:text-4xl lg:text-5xl">
-            {result.subject}
-          </h2>
-          <p className="mt-2 text-sm text-[color:var(--color-field-ink)]/80">
-            {formattedDate}
-          </p>
-        </header>
-
-        <div className="flex w-full max-w-xl h-72 md:h-80 items-end justify-center gap-2 md:gap-4 px-2">
-          {top3[1] && (
-            <motion.div
-              initial={reducedMotion ? false : { opacity: 0, y: 80 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={
-                reducedMotion
-                  ? undefined
-                  : { duration: 0.5, ease: "easeOut", delay: 0.35 }
-              }
-              className="flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
-              style={{ height: podiumHeights[ranks[1] - 1] }}
-            >
-              <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-sm font-bold md:text-base px-1 break-words">
-                {top3[1].username}
-              </p>
-              <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-3 shadow-lg">
-                <Medal rank={ranks[1]} />
-                <p className="text-lg font-bold text-[var(--accent-contrast-text)] tabular-nums md:text-xl">
-                  {top3[1].points}
-                </p>
-              </div>
-            </motion.div>
-          )}
-
-          {top3[0] && (
-            <motion.div
-              initial={reducedMotion ? false : { opacity: 0, y: 80 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={
-                reducedMotion
-                  ? undefined
-                  : { duration: 0.5, ease: "easeOut", delay: 0.6 }
-              }
-              className="z-10 flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
-              style={{ height: podiumHeights[ranks[0] - 1] }}
-            >
-              <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-base font-bold md:text-lg px-1 break-words">
-                {top3[0].username}
-              </p>
-              <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-4 shadow-xl border-t-2 border-yellow-400/20">
-                <Medal rank={ranks[0]} />
-                <p className="text-xl font-extrabold text-[var(--accent-contrast-text)] tabular-nums md:text-2xl">
-                  {top3[0].points}
-                </p>
-              </div>
-            </motion.div>
-          )}
-
-          {top3[2] && (
-            <motion.div
-              initial={reducedMotion ? false : { opacity: 0, y: 80 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={
-                reducedMotion
-                  ? undefined
-                  : { duration: 0.5, ease: "easeOut", delay: 0.15 }
-              }
-              className="flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
-              style={{ height: podiumHeights[ranks[2] - 1] }}
-            >
-              <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-xs font-bold md:text-sm px-1 break-words">
-                {top3[2].username}
-              </p>
-              <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-3 shadow-lg">
-                <Medal rank={ranks[2]} />
-                <p className="text-base font-bold text-[var(--accent-contrast-text)] tabular-nums md:text-lg">
-                  {top3[2].points}
-                </p>
-              </div>
-            </motion.div>
-          )}
-        </div>
-
-        {restPlayers.length > 0 && (
-          <div className="mt-8 flex w-full max-w-xl flex-col gap-2 px-2">
-            {restPlayers.map((player, idx) => {
-              const displayRank = ranks[top3.length + idx]
-              return (
-                <motion.div
-                  key={player.username + idx}
-                  initial={reducedMotion ? false : { opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={
-                    reducedMotion
-                      ? undefined
-                      : { duration: 0.3, delay: idx * 0.05 + 0.8 }
-                  }
-                  className="text-field-ink flex min-h-11 w-full items-center gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-lg font-semibold"
-                >
-                  <span className="min-w-10 shrink-0 font-bold tabular-nums slashed-zero">
-                    {displayRank}.
-                  </span>
-                  <span title={player.username} className="min-w-0 flex-1 truncate">
-                    {player.username}
-                  </span>
-                  <span className="shrink-0 font-bold tabular-nums slashed-zero">
-                    {player.points}
-                  </span>
-                </motion.div>
-              )
-            })}
+      <div className="relative z-10 flex min-h-0 w-full flex-1 flex-col items-center">
+        {/* Older browsers can centre an overflowing recap despite `safe center`. */}
+        {hasRecap && recap && !recapDone && (
+          <div className="max-md:*:justify-start!" style={{ "--game-fg": "var(--color-field-ink)" } as React.CSSProperties}>
+            <RecapSequence
+              superlatives={recap.superlatives}
+              onComplete={() => setRecapDone(true)}
+            />
           </div>
         )}
 
-        <Button
-          variant="secondary"
-          size="lg"
-          onClick={handleShareClick}
-          className="mt-8 rounded-2xl"
+        <div
+          className={clsx(
+            "z-10 flex min-h-0 w-full max-w-3xl flex-1 flex-col items-center overflow-y-auto px-4 pt-6 pb-4 transition-opacity *:shrink-0",
+            { "invisible opacity-0": hasRecap && !recapDone },
+          )}
         >
-          <Share2 className="size-5" aria-hidden />
-          <span>{t("results:share.copyLink")}</span>
-        </Button>
+          <header className="mb-8 w-full text-center">
+            <p className="text-xs font-semibold tracking-wide uppercase text-[color:var(--color-field-ink)]/70">
+              {t("results:share.title")}
+            </p>
+            <h2 className="mt-1 max-w-full text-3xl font-extrabold tracking-tight wrap-anywhere hyphens-auto md:text-4xl lg:text-5xl">
+              {result.subject}
+            </h2>
+            <p className="mt-2 text-sm text-[color:var(--color-field-ink)]/80">
+              {formattedDate}
+            </p>
+          </header>
 
-        {/* ── Host-conversion CTA ── A stranger landing on /r/:id can spin up
-            their own game (primary) or self-host the project (quiet). */}
-        <div className="mt-10 flex w-full max-w-xs flex-col items-center gap-3">
-          {winner && (
-            <WinnerStickerButton
-              name={winner.username}
-              points={winner.points}
-              subject={result.subject}
-            />
+          <div className="flex w-full max-w-xl h-72 md:h-80 items-end justify-center gap-2 md:gap-4 px-2">
+            {top3[1] && (
+              <motion.div
+                initial={reducedMotion ? false : { opacity: 0, y: 80 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={
+                  reducedMotion
+                    ? undefined
+                    : { duration: 0.5, ease: "easeOut", delay: 0.35 }
+                }
+                className="flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
+                style={{ height: podiumHeights[ranks[1] - 1] }}
+              >
+                <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-sm font-bold md:text-base px-1 break-words">
+                  {top3[1].username}
+                </p>
+                <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-3 shadow-lg">
+                  <Medal rank={ranks[1]} />
+                  <p className="text-lg font-bold text-[var(--accent-contrast-text)] tabular-nums md:text-xl">
+                    {top3[1].points}
+                  </p>
+                </div>
+              </motion.div>
+            )}
+
+            {top3[0] && (
+              <motion.div
+                initial={reducedMotion ? false : { opacity: 0, y: 80 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={
+                  reducedMotion
+                    ? undefined
+                    : { duration: 0.5, ease: "easeOut", delay: 0.6 }
+                }
+                className="z-10 flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
+                style={{ height: podiumHeights[ranks[0] - 1] }}
+              >
+                <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-base font-bold md:text-lg px-1 break-words">
+                  {top3[0].username}
+                </p>
+                <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-4 shadow-xl border-t-2 border-yellow-400/20">
+                  <Medal rank={ranks[0]} />
+                  <p className="text-xl font-extrabold text-[var(--accent-contrast-text)] tabular-nums md:text-2xl">
+                    {top3[0].points}
+                  </p>
+                </div>
+              </motion.div>
+            )}
+
+            {top3[2] && (
+              <motion.div
+                initial={reducedMotion ? false : { opacity: 0, y: 80 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={
+                  reducedMotion
+                    ? undefined
+                    : { duration: 0.5, ease: "easeOut", delay: 0.15 }
+                }
+                className="flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
+                style={{ height: podiumHeights[ranks[2] - 1] }}
+              >
+                <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-xs font-bold md:text-sm px-1 break-words">
+                  {top3[2].username}
+                </p>
+                <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-3 shadow-lg">
+                  <Medal rank={ranks[2]} />
+                  <p className="text-base font-bold text-[var(--accent-contrast-text)] tabular-nums md:text-lg">
+                    {top3[2].points}
+                  </p>
+                </div>
+              </motion.div>
+            )}
+          </div>
+
+          {restPlayers.length > 0 && (
+            <div className="mt-8 flex w-full max-w-xl flex-col gap-2 px-2">
+              {restPlayers.map((player, idx) => {
+                const displayRank = ranks[top3.length + idx]
+                return (
+                  <motion.div
+                    key={player.username + idx}
+                    initial={reducedMotion ? false : { opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={
+                      reducedMotion
+                        ? undefined
+                        : { duration: 0.3, delay: idx * 0.05 + 0.8 }
+                    }
+                    className="text-field-ink flex min-h-11 w-full items-center gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-lg font-semibold"
+                  >
+                    <span className="min-w-10 shrink-0 font-bold tabular-nums slashed-zero">
+                      {displayRank}.
+                    </span>
+                    <span title={player.username} className="min-w-0 flex-1 truncate">
+                      {player.username}
+                    </span>
+                    <span className="shrink-0 font-bold tabular-nums slashed-zero">
+                      {player.points}
+                    </span>
+                  </motion.div>
+                )
+              })}
+            </div>
           )}
 
-          <a
-            href="/"
-            className="button-primary bg-brand-primary text-primary-contrast-text inline-flex min-h-11 w-full items-center justify-center rounded-xl px-5 py-2.5 text-center text-base font-bold shadow-lg focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:outline-none"
+          <Button
+            variant="secondary"
+            size="lg"
+            onClick={handleShareClick}
+            className="mt-8 rounded-2xl"
           >
-            {t("results:share.playSelf")}
-          </a>
+            <Share2 className="size-5" aria-hidden />
+            <span>{t("results:share.copyLink")}</span>
+          </Button>
 
-          <a
-            href="https://github.com/joehomeskillet/Razzoozle"
-            target="_blank"
-            rel="noreferrer"
-            className="text-primary-readable inline-flex min-h-11 items-center text-sm font-semibold underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
-          >
-            {t("results:share.hostYourOwn")}
-          </a>
+          {/* ── Host-conversion CTA ── A stranger landing on /r/:id can spin up
+              their own game (primary) or self-host the project (quiet). */}
+          <div className="mt-10 flex w-full max-w-xs flex-col items-center gap-3">
+            {winner && (
+              <WinnerStickerButton
+                name={winner.username}
+                points={winner.points}
+                subject={result.subject}
+              />
+            )}
+
+            <a
+              href="/"
+              className="button-primary bg-brand-primary text-primary-contrast-text inline-flex min-h-11 w-full items-center justify-center rounded-xl px-5 py-2.5 text-center text-base font-bold shadow-lg focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:outline-none"
+            >
+              {t("results:share.playSelf")}
+            </a>
+
+            <a
+              href="https://github.com/joehomeskillet/Razzoozle"
+              target="_blank"
+              rel="noreferrer"
+              className="text-primary-readable inline-flex min-h-11 items-center text-sm font-semibold underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+            >
+              {t("results:share.hostYourOwn")}
+            </a>
+          </div>
         </div>
       </div>
     </Background>

@@ -255,7 +255,9 @@ const versionLink = (page: Page) => page.getByRole("link", { name: /Razzoozle - 
 /** The version link stays below the scroll area, at the top and at the end. */
 async function expectFreeVersionLink(page: Page) {
   const link = versionLink(page)
-  const scroller = link.locator("xpath=preceding-sibling::*[1]")
+  const scroller = link.locator(
+    'xpath=preceding-sibling::*[1]/descendant-or-self::*[contains(concat(" ", @class, " "), " overflow-y-auto ")][1]',
+  )
   await expect(scroller).toHaveCSS("overflow-y", "auto")
   for (const place of ["top", "end"]) {
     await scroller.evaluate((el, end) => el.scrollTo(0, end ? el.scrollHeight : 0), place === "end")

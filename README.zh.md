@@ -74,7 +74,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 | 🏆 | **游戏化** —— 14 项成就、勋章、连胜、彩带和音效，加上个人奖杯库。 |
 | 🥇 | **游戏结束奖项回顾** —— 动画超级形容词序列（最快的手指、最大的爬升者、最长连胜、王者归来…），展示每个获胜者的头像和名字，自动播放。 |
 | 👥 | **游戏与团队模式** —— 经典演示测验加 3 种视觉体验模式（`pyramidClimb`、`deepSeaEscape`、`flowerBattle`），红 / 蓝 / 绿 / 黄团队模式（`self` 或 `auto` 分配与平衡）、计分模式（`speed` vs `accuracy`）、结束画面（`full`/`top3`/`private`）和低延迟模式（`lowLatencyMode`）。 |
-| 📱 | **单人、练习与学习** —— 可通过 `/quizz/:id/solo`（含得分历史）或 `/quizz/:id/practice` 独自作答。单人模式下，答错后有权限的玩家可以看到正确答案。学习模式（`/quizz/:id/study`）从一开始就显示答案。使用数据库时，匿名访客可以学习公开的测验。已保存测验的默认可见性是 `org`。 |
+| 📱 | **单人、练习与学习** —— 可通过 `/quizz/:id/solo`（含得分历史）或 `/quizz/:id/practice` 独自作答。学习模式（`/quizz/:id/study`）直接显示答案，单人模式在答错后显示答案。测验所有者和管理员随时可以查看。知道测验 ID 的人无需登录即可查看 `public`、`link` 和 `org` 测验的答案，但计分作业尚未结束或现场游戏正在进行时（包括等候室阶段）暂时无法查看。公开列表只显示 `public` 测验。 |
 | 🏫 | **学校班级模式** —— 可选的教师模式：创建班级、管理学生名单（添加学生、在班级间移动、删除），为每个学生分配 4 字符表情 PIN，并为整个班级分配测验，支持截止日期、尝试次数限制和隐私优先的匿名结果追踪。 |
 | ✍️ | **十七种题型** —— `choice`、`boolean`、`slider`、`multiple-select`、`type-answer`、`sentence-builder`、`mathematik`、`wortarten`、`sequencing`、`fill-blank`、`matching`、`drop-pin` 以及 5 种不计分题型（`poll`、`word-cloud`、`brainstorm`、`confidence`、`micro-lesson`），保留经典的彩色答题方块。 |
 | 📳 | **移动振动反馈** —— 在玩家手机上为倒计时和答题提供可选振动反馈，尊重减少动态效果偏好。 |

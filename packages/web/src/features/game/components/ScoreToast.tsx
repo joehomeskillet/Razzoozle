@@ -21,7 +21,7 @@ import {
 } from "@razzoozle/web/features/game/components/RewardRow"
 import { DURATION, useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
-import { Trophy, X } from "lucide-react"
+import { Check, Trophy, X } from "lucide-react"
 import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 
@@ -38,7 +38,10 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
   const reduced = useReducedMotion() ?? false
   const reveal = useReveal()
 
-  const accent = correct ? "var(--color-accent)" : "var(--state-wrong)"
+  // Matching, blanks and word classes give points for each correct part.
+  const partial = !correct && points > 0
+  const accent = correct || partial ? "var(--color-accent)" : "var(--state-wrong)"
+  const label = t(correct ? "game:correct" : partial ? "game:partlyCorrect" : "game:wrong")
 
   if (typeof document === "undefined") return null
 
@@ -49,7 +52,7 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
       {/* Keep the live region mounted so each result updates its text once.
           The animated card is hidden from AT, including the point count-up. */}
       <span key="announcement" className="sr-only" role="status" aria-live="polite">
-        {visible && (correct ? `${t("game:correct")} +${points}` : t("game:wrong"))}
+        {visible && (correct || partial ? `${label} +${points}` : label)}
       </span>
       {visible && (
         <motion.div
@@ -98,7 +101,9 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
                   className="flex items-center justify-center"
                   style={{ color: accent }}
                 >
-                  <X className="size-6" aria-hidden="true" />
+                  {partial
+                    ? <Check className="size-6" aria-hidden="true" />
+                    : <X className="size-6" aria-hidden="true" />}
                 </span>
               )}
             </span>
@@ -106,9 +111,9 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
             {/* Text column */}
             <span className="relative z-10 flex min-w-0 items-baseline gap-2 sm:flex-col sm:items-stretch sm:gap-0">
               <span className="text-[10px] font-bold uppercase tracking-widest text-[color:var(--color-field-ink)]/60">
-                {correct ? t("game:correct") : t("game:wrong")}
+                {label}
               </span>
-              {correct && (
+              {(correct || partial) && (
                 <span
                   aria-hidden
                   className="text-xl font-black tabular-nums text-[var(--color-accent)] sm:text-3xl"

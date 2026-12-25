@@ -148,7 +148,7 @@
       "points": "Punkte",
       "totalPoints": "Gesamtpunkte",
       "rank": "Rang",
-      "questionNo": "Frage",
+      "questionNo": "Nr.",
       "question": "Frage",
       "responseMs": "Antwortzeit (ms)",
       "yes": "Ja",
@@ -177,7 +177,7 @@
     },
     "export": {
       "csv": "Als CSV exportieren",
-      "done": "CSV heruntergeladen",
+      "done": "Datei heruntergeladen",
       "json": "Als JSON exportieren"
     },
     "intro": "Vergangene Spiele ansehen und teilen.",
@@ -296,7 +296,7 @@
     "searchPlaceholder": "Medien durchsuchen …",
     "noResults": "Keine passenden Medien",
     "noResultsHint": "Suche oder Filter anpassen.",
-    "tooLarge": "Datei ist zu gross",
+    "tooLarge": "{{name}}: Datei ist zu gross",
     "uploadFailed": "Hochladen fehlgeschlagen",
     "filters": {
       "all": "Alle",
@@ -569,7 +569,6 @@
     "branding": "Branding",
     "appTitle": "App-Titel",
     "logo": "Logo",
-    "backgrounds": "Hintergründe",
     "uiColors": "UI-Farben",
     "colors": {
       "primary": "Primärfarbe",
@@ -580,7 +579,6 @@
     "answerColors": "Antwortfarben",
     "contrastNote": "Der Kontrast wird automatisch für gute Lesbarkeit angepasst.",
     "showFooter": "Fusszeile anzeigen",
-    "scrim": "Hintergrund abdunkeln ({{value}} %)",
     "tokens": {
       "teamsTiers": {
         "title": "Teams und Stufen"
@@ -647,7 +645,7 @@
       "color": "Hintergrundfarbe",
       "mode": {
         "animated": "Animiert",
-        "wallpaper": "Hintergrundbild"
+        "none": "Kein Hintergrund"
       },
       "title": "Animierter Hintergrund",
       "toggle": "Animation umschalten",
@@ -732,6 +730,8 @@
   },
   "selectQuizz": {
     "copySoloLink": "Solo-Link kopieren",
+    "copyStudyLink": "Lern-Link kopieren",
+    "studyLinkHint": "Kinder sehen keine Lösungen, wenn das Quiz privat ist, ein bewerteter Auftrag offen ist oder ein Live-Spiel läuft.",
     "meta": {
       "questions_one": "{{count}} Frage",
       "questions_other": "{{count}} Fragen",
@@ -788,7 +788,7 @@
       "previewPlaceholder": "Vorschau folgt",
       "teamsRequiredHint": "Dieser Modus funktioniert am besten mit mindestens zwei Teams.",
       "skippedQuestions": "{{count}} Fragen können in diesem Modus nicht verwendet werden und werden übersprungen",
-      "lockedHint": "Gesperrt — im Tab «Modus» unter «Spielwelten» freischalten."
+      "lockedHint": "Gesperrt. Ein Admin kann Spielwelten im Tab «Modus» freischalten."
     }
   },
   "achievementsConfig": {
@@ -1056,7 +1056,8 @@
     "roleAll": "Alle Rollen",
     "statusAll": "Alle Status",
     "usernamePlaceholder": "z.B. max.mustermann",
-    "passwordPlaceholder": "Mindestens 6 Zeichen"
+    "passwordPlaceholder": "Mindestens 6 Zeichen",
+    "passwordTooShort": "Passwort muss mindestens 6 Zeichen lang sein"
   },
   "profile": {
     "clearInputs": "Eingaben leeren",

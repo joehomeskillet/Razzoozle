@@ -447,6 +447,10 @@ export function projectQuestionForSave<T extends object>(question: T): T {
   for (const key of TYPE_FIELDS) {
     if (!allowed.has(key)) delete next[key]
   }
+  if (type === "wortarten" && Array.isArray(next.solutions) && Array.isArray(next.disabledTokens)) {
+    const disabled = new Set(next.disabledTokens)
+    next.solutions = next.solutions.map((sol, index) => (disabled.has(index) ? 0 : sol))
+  }
   if (isUnscoredQuestionType(type as QuestionType)) {
     delete next.bonus
     delete next.practice

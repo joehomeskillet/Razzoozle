@@ -148,7 +148,7 @@
       "points": "Points",
       "totalPoints": "Total points",
       "rank": "Rank",
-      "questionNo": "Question",
+      "questionNo": "No.",
       "question": "Question",
       "responseMs": "Response time (ms)",
       "yes": "Yes",
@@ -177,7 +177,7 @@
     },
     "export": {
       "csv": "Export as CSV",
-      "done": "CSV downloaded",
+      "done": "File downloaded",
       "json": "Export as JSON"
     },
     "intro": "Review past games and share results.",
@@ -296,7 +296,7 @@
     "searchPlaceholder": "Search media …",
     "noResults": "No matching media",
     "noResultsHint": "Adjust your search or filters.",
-    "tooLarge": "File is too large",
+    "tooLarge": "{{name}}: File is too large",
     "uploadFailed": "Upload failed",
     "filters": {
       "all": "All",
@@ -569,7 +569,6 @@
     "branding": "Branding",
     "appTitle": "App title",
     "logo": "Logo",
-    "backgrounds": "Backgrounds",
     "uiColors": "UI colors",
     "colors": {
       "primary": "Primary",
@@ -580,7 +579,6 @@
     "answerColors": "Answer colors",
     "contrastNote": "Contrast automatically adjusts for readability.",
     "showFooter": "Show footer",
-    "scrim": "Dim background ({{value}}%)",
     "tokens": {
       "teamsTiers": {
         "title": "Teams and tiers"
@@ -647,7 +645,7 @@
       "color": "Background color",
       "mode": {
         "animated": "Animated",
-        "wallpaper": "Wallpaper"
+        "none": "No background"
       },
       "title": "Animated background",
       "toggle": "Toggle animation",
@@ -732,6 +730,8 @@
   },
   "selectQuizz": {
     "copySoloLink": "Copy solo link",
+    "copyStudyLink": "Copy study link",
+    "studyLinkHint": "Children can’t see answers if the quiz is private, a graded assignment is open or a live game is in progress.",
     "meta": {
       "questions_one": "{{count}} question",
       "questions_other": "{{count}} questions",
@@ -788,7 +788,7 @@
       "previewPlaceholder": "Preview coming soon",
       "teamsRequiredHint": "This mode works best with at least two teams.",
       "skippedQuestions": "{{count}} questions can't be used in this mode and will be skipped",
-      "lockedHint": "Locked — enable it in the Mode tab under Experience modes."
+      "lockedHint": "Locked. An admin can enable experience modes in the Mode tab."
     }
   },
   "gameMode": {
@@ -1090,7 +1090,8 @@
     "bulkFailed": "Bulk action failed",
     "searchPlaceholder": "Search by username …",
     "usernamePlaceholder": "e.g. max.mustermann",
-    "passwordPlaceholder": "At least 6 characters"
+    "passwordPlaceholder": "At least 6 characters",
+    "passwordTooShort": "Password must be at least 6 characters"
   },
   "schueler": {
     "title": "Student Management",

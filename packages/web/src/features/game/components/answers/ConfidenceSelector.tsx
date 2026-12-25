@@ -25,7 +25,7 @@ export function ConfidenceSelector({
   const levels: Array<{ id: ConfidenceLevel; label: string }> = [
     {
       id: "high",
-      label: t("game:confidence.high", { defaultValue: "100% Sicher" }),
+      label: t("game:confidence.high", { defaultValue: "100% sicher" }),
     },
     {
       id: "medium",
@@ -67,10 +67,10 @@ export function ConfidenceSelector({
               onClick={() => !disabled && onChange(item.id)}
               className={clsx(
                 "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-2 py-2 text-base font-bold wrap-anywhere hyphens-auto enabled:hover:shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed sm:flex-row sm:gap-3 sm:px-4 lg:py-4 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
-                disabled && value !== undefined && !isSelected
+                disabled
                   ? "bg-surface-3 text-ink-muted"
                   : answerColor(index),
-                isSelected && "ring-4 ring-[var(--color-primary)]",
+                isSelected && "ring-4 ring-ink",
               )}
               data-testid={`${testIdPrefix}confidence-option-${item.id}`}
             >

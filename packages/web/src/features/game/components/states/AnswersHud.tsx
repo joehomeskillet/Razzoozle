@@ -3,7 +3,7 @@ import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
 import { GameHud } from "@razzoozle/web/features/game/components/stage/GameHud"
-import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
@@ -52,6 +52,7 @@ const AnswersHud = ({
   submitted,
 }: Props) => {
   const audience = useGameAudience()
+  const { isConnected } = useSocket()
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
   const clockSynced = useLowLatencyStore((s) => s.synced)
   // Without a synced clock the deadline cannot be compared with this device.
@@ -116,6 +117,20 @@ const AnswersHud = ({
       setLocalEnd(deadlineHere(serverNowMs, answerDeadlineAtServerMs))
     }
   }, [serverCountdown, time, serverNowMs, answerDeadlineAtServerMs])
+
+  // The answer screen unmounts when the host pauses the question.
+  useEffect(() => {
+    if (isConnected || serverCountdown || localEnd === undefined) return
+
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const tick = () => {
+      const remaining = localEnd - Date.now()
+      setCooldown(Math.max(0, Math.ceil(remaining / 1000)))
+      if (remaining > 0) timer = setTimeout(tick, remaining % 1000 || 1000)
+    }
+    tick()
+    return () => clearTimeout(timer)
+  }, [isConnected, serverCountdown, localEnd])
 
   // Normal-mode countdown: keep listening to the server COOLDOWN broadcast, also
   // until the first clock sync. After it, in low-latency mode, the server still

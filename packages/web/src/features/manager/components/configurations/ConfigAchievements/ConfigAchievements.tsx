@@ -209,11 +209,6 @@ const ConfigAchievements = () => {
                         `manager:achievementsConfig.thresholdHint.${thresholdDef.key}`,
                       )
                     : undefined
-                  const thresholdUnit =
-                    thresholdDef?.unit === "places" ||
-                    thresholdDef?.unit === "points"
-                      ? t(`game:achievements.${thresholdDef.unit}`)
-                      : thresholdDef?.unit
                   return (
                     <BadgeRow
                       key={entry.id}
@@ -222,7 +217,7 @@ const ConfigAchievements = () => {
                       state={local[entry.id as AchievementId] ?? EMPTY_ROW}
                       defaultName={defaultName}
                       defaultDesc={defaultDesc}
-                      thresholdUnit={thresholdUnit}
+                      thresholdUnit={thresholdDef?.unit}
                       thresholdMin={thresholdDef?.min}
                       thresholdMax={thresholdDef?.max}
                       thresholdHint={thresholdHint}

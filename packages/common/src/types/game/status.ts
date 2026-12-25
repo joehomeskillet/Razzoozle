@@ -59,6 +59,8 @@ export interface CommonStatusDataMap {
   }
   SELECT_ANSWER: {
     question: string
+    bonus?: boolean
+    practice?: boolean
     answers?: string[]
     // Same permutation as in SHOW_QUESTION, so a player who reconnects into the
     // open question sees the same tile order.
@@ -112,6 +114,7 @@ export interface CommonStatusDataMap {
     streak?: number
     streakBonus?: boolean
     bonus?: boolean
+    practice?: boolean
     firstCorrect?: boolean
     poll?: boolean
     achievements?: string[]

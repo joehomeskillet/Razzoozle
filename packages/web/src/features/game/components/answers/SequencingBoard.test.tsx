@@ -141,7 +141,7 @@ describe("SequencingBoard Component (Issue #466 / SDD #466)", () => {
         feedback={{ correct: true }}
       />
     )
-    expect(htmlCorrect).toContain("bg-[var(--state-correct)]")
+    expect(htmlCorrect).toContain("bg-state-correct text-state-correct-text")
 
     const htmlWrong = renderToStaticMarkup(
       <SequencingBoard
@@ -152,7 +152,7 @@ describe("SequencingBoard Component (Issue #466 / SDD #466)", () => {
         feedback={{ correct: false }}
       />
     )
-    expect(htmlWrong).toContain("bg-[var(--state-wrong)]")
+    expect(htmlWrong).toContain("bg-state-wrong text-state-wrong-text")
   })
 
   it("exports SequencingBoard component matching AnswerViewProps contract", () => {

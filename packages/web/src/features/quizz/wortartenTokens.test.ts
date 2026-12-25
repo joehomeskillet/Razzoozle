@@ -77,7 +77,7 @@ describe("Wortarten token reconciliation", () => {
   it("shifts assignments and disabled positions on insertion in the middle", () => {
     expect(reconcileWortartenTokens(previous, "Paul rennt heute schnel weiter")).toEqual({
       tokens: ["Paul", "rennt", "heute", "schnel", "weiter"],
-      solutions: [1, 2, 0, 3, 4],
+      solutions: [1, 2, -1, 3, 4],
       disabledTokens: [1, 3, 4],
     })
   })
@@ -112,7 +112,7 @@ describe("Wortarten token reconciliation", () => {
   it("finds an unchanged word between edits and clears all state on empty input", () => {
     expect(reconcileWortartenTokens(previous, "Anna rennt heute viel schneller")).toEqual({
       tokens: ["Anna", "rennt", "heute", "viel", "schneller"],
-      solutions: [1, 2, 0, 0, 0],
+      solutions: [1, 2, -1, -1, -1],
       disabledTokens: [1],
     })
     expect(reconcileWortartenTokens(previous, " ")).toEqual({
@@ -130,8 +130,21 @@ describe("Wortarten token reconciliation", () => {
       disabledTokens: [1],
     }, "die Katze und die Katze")).toEqual({
       tokens: ["die", "Katze", "und", "die", "Katze"],
-      solutions: [1, 2, 0, 0, 0],
+      solutions: [1, 2, -1, -1, -1],
       disabledTokens: [1],
+    })
+  })
+
+  it("leaves newly split words unassigned (-1)", () => {
+    expect(reconcileWortartenTokens({
+      sentence: "",
+      tokens: [],
+      solutions: [],
+      disabledTokens: [],
+    }, "Die kleine Katze schläft.")).toEqual({
+      tokens: ["Die", "kleine", "Katze", "schläft."],
+      solutions: [-1, -1, -1, -1],
+      disabledTokens: [],
     })
   })
 })

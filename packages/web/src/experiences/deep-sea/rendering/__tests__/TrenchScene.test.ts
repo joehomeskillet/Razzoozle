@@ -17,7 +17,7 @@ import {
   type TrenchPixiApplicationHandle,
 } from "../TrenchScene"
 import type { DeepSeaPalette } from "../deepSeaPalette"
-import { laneYForPlayer, worldXForProgress } from "../fishLane"
+import { worldXForProgress } from "../fishLane"
 import { TRENCH_LAYER_LABELS } from "../trenchLayers"
 import { visibleSectionIndices } from "../trenchWorld"
 
@@ -409,6 +409,37 @@ describe("createTrenchScene", () => {
     scene.destroy()
   })
 
+  it("separates 20 starting fish and keeps lanes stable across rank changes", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, reducedMotion: true })
+    const players = Array.from({ length: 20 }, (_, i) =>
+      player({ playerId: String(i), rank: i + 1, name: `Child ${i}` }),
+    )
+    scene.updateSnapshot({ players, background: BACKGROUND })
+    const fish = fishLayer(scene).children
+    const lanes = new Map(fish.map((f) => [f.label, f.y]))
+    expect(new Set(fish.map((f) => f.x)).size).toBeGreaterThan(1)
+    for (const [i, f] of fish.entries()) {
+      expect(f.getChildByLabel("fishNameLabel")?.visible).toBe(true)
+      expect(f.y).toBeGreaterThanOrEqual(0.26 * 1080)
+      expect(f.y).toBeLessThanOrEqual(0.82 * 1080)
+      for (const other of fish.slice(i + 1)) {
+        if (Math.abs(f.x - other.x) < 120) expect(Math.abs(f.y - other.y)).toBeGreaterThan(80)
+      }
+    }
+    scene.updateSnapshot({
+      players: players.reverse().map((p, i) => ({ ...p, rank: i + 1, progress: 0.3 })),
+      background: BACKGROUND,
+    })
+    for (const f of fish) {
+      expect(f.y).toBe(lanes.get(f.label))
+      expect(f.x).toBeCloseTo(worldXForProgress(0.3, 12))
+    }
+    scene.updateSnapshot({ players: players.slice(0, 1), background: BACKGROUND })
+    expect(fish[0]!.y).toBe(540)
+    scene.destroy()
+  })
+
   it("snaps position to the target immediately under reducedMotion (no eased glide)", () => {
     const { app } = fakeApp()
     const scene = createTrenchScene(app, {
@@ -441,7 +472,7 @@ describe("createTrenchScene", () => {
       background: BACKGROUND,
     })
     const fishRoot = fishLayer(scene).children[0] as Container
-    expect(fishRoot.position.y).toBe(laneYForPlayer("solo") * 1080)
+    expect(fishRoot.position.y).toBe(540)
 
     scene.destroy()
   })
