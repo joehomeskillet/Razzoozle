@@ -4,6 +4,7 @@ import {
   hasMinPasswordLength,
   PASSWORD_MIN_LENGTH,
 } from "@razzoozle/common/validators/auth"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
@@ -410,18 +411,26 @@ const ConfigProfile = () => {
                       {t("manager:ai.saveKey")}
                     </Button>
                     {configured && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        className="min-h-11 sm:min-h-0"
-                        onClick={() => void changeKey(provider.id)}
-                        disabled={keyControlsDisabled}
-                        aria-describedby={keyControlsDescription}
-                      >
-                        <Trash2 className="size-4" aria-hidden />
-                        {t("manager:profile.aiKeys.remove")}
-                      </Button>
+                      <AlertDialog
+                        trigger={
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="min-h-11 sm:min-h-0"
+                            disabled={keyControlsDisabled}
+                            aria-describedby={keyControlsDescription}
+                          >
+                            <Trash2 className="size-4" aria-hidden />
+                            {t("manager:profile.aiKeys.remove")}
+                          </Button>
+                        }
+                        title={t("manager:profile.aiKeys.removeConfirmTitle", { label: provider.label })}
+                        description={t("manager:profile.aiKeys.removeConfirmDescription", { label: provider.label })}
+                        confirmLabel={t("manager:profile.aiKeys.remove")}
+                        confirmDisabled={keyControlsDisabled}
+                        onConfirm={() => void changeKey(provider.id)}
+                      />
                     )}
                   </div>
                 </SubGroup>

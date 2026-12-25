@@ -1,0 +1,58 @@
+import { EVENTS } from "@razzoozle/common/constants"
+import type { ManagerConfig } from "@razzoozle/common/types/manager"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
+import { useManagerConfig } from "@razzoozle/web/features/manager/hooks/useManagerConfig"
+import { afterEach, expect, it, vi } from "vitest"
+
+import { mount, reply, resetHarness, sent } from "../testHarness"
+import ConfigSubmissions from "./ConfigSubmissions"
+
+const shown = vi.hoisted(() => ({ cards: [] as unknown[], empty: false }))
+
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("../testHarness")).socketContext)
+vi.mock("react-i18next", async () => (await import("../testHarness")).i18n)
+vi.mock("react-hot-toast", async () => ({ default: (await import("../testHarness")).toast }))
+vi.mock("@razzoozle/web/features/manager/components/console", () => ({
+  EmptyState: () => {
+    shown.empty = true
+    return null
+  },
+}))
+vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/manager/FilterGroup", () => ({ default: () => null }))
+vi.mock("./SubmitLinkCard", () => ({ SubmitLinkCard: () => null }))
+vi.mock("./SubmissionCard", () => ({
+  SubmissionCard: ({ s }: { s: unknown }) => {
+    shown.cards.push(s)
+    return null
+  },
+}))
+
+const Console = () => {
+  const { config } = useManagerConfig()
+  return config ? <ConfigProvider data={config}><ConfigSubmissions /></ConfigProvider> : null
+}
+
+afterEach(async () => {
+  await resetHarness()
+  useManagerStore.setState(useManagerStore.getInitialState())
+})
+
+it("shows a question that was submitted after the console was opened", async () => {
+  useManagerStore.getState().setConfig({ quizz: [], results: [], submissions: [] } as unknown as ManagerConfig)
+  await mount(<Console />)
+  expect(shown.empty).toBe(true)
+  expect(sent(EVENTS.MANAGER.LIST_SUBMISSIONS)).toHaveLength(1)
+
+  shown.empty = false
+  const meta = { id: "s1", submittedBy: "Mia", submittedAt: "2026-12-24T10:00:00Z", status: "pending" }
+  await reply(EVENTS.MANAGER.SUBMISSIONS_DATA, [
+    { ...meta, category: "history", question: { question: "Neu?", answers: ["A", "B"] } },
+  ])
+
+  expect(shown.empty).toBe(false)
+  expect(shown.cards.at(-1)).toEqual({ ...meta, question: "Neu?" })
+  // The number next to the tab reads the same list.
+  expect(useManagerStore.getState().config?.submissions).toHaveLength(1)
+})

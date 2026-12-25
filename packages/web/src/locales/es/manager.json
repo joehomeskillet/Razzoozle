@@ -1089,7 +1089,9 @@
       "emptyHeadline": "Sin proveedores externos",
       "empty": "El administrador aún no ha configurado ningún proveedor de IA externo.",
       "remove": "Eliminar",
-      "unavailable": "Las claves personales no están habilitadas en esta instancia. No tienes que hacer nada."
+      "unavailable": "Las claves personales no están habilitadas en esta instancia. No tienes que hacer nada.",
+      "removeConfirmTitle": "¿Eliminar la clave de «{{label}}»?",
+      "removeConfirmDescription": "Se eliminará tu clave API guardada para «{{label}}». No se puede recuperar."
     },
     "welcome": "Bienvenido"
   },
@@ -1112,7 +1114,10 @@
     "createManySaving": "Añadiendo estudiantes …",
     "createManyDone": "Estudiantes añadidos: {{count}}.",
     "createManyRest": "Los demás nombres siguen en el campo.",
-    "createManyClassGone": "La clase «{{name}}» ya no está disponible. Actívala de nuevo o cierra esta ventana y vuelve a escribir los nombres restantes.",
+    "createManyClassGone": "La clase «{{name}}» ya no está disponible. Actívala de nuevo o descarta los nombres restantes.",
+    "createManyDiscard": "Descartar los nombres restantes",
+    "createManyDiscardTitle": "¿Descartar los nombres restantes?",
+    "createManyDiscardDescription": "Nombres aún sin añadir: {{count}}. Se borrarán del campo. Los estudiantes ya añadidos se conservan.",
     "firstNamePlaceholder": "Nombre",
     "firstNameInvalid": "Introduce un nombre de pila de entre 1 y 255 bytes en UTF-8.",
     "lastNamePlaceholder": "Apellido",
@@ -1160,6 +1165,7 @@
     "printScopeActiveOnly": "Solo alumnos activos",
     "printScopeAll": "Todos los alumnos",
     "printScopeSelected": "Selección actual",
+    "printSelectionEmpty": "Nadie de tu selección está en esta clase. No se imprimirá nada.",
     "printNoClass": "Primero asigna los estudiantes a una clase",
     "printFormatSheets": "Hojas individuales",
     "printFormatSummary": "Hoja resumen para el docente",

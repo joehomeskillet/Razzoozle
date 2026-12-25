@@ -1,3 +1,4 @@
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import Select from "@razzoozle/web/components/Select"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
@@ -51,23 +52,30 @@ const CreateStudentsDialog = ({
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false)
+  const names = parseNames(text)
+  // Some names of a sent list are still missing. Printing or closing in between
+  // must not lose them: the list goes only when it is done or discarded.
+  const unfinished = names.length > 0 && (createdIds.length > 0 || unconfirmed !== null)
+
+  const startOver = () => {
+    setText("")
+    setCreatedIds([])
+    setUnconfirmed(null)
+    setChosenClass((prev) => classes.find((c) => c.id === prev?.id) ?? null)
+  }
+
   // Not on close: the form is still fading out.
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
-    if (open) {
-      setText("")
-      setCreatedIds([])
-      setUnconfirmed(null)
-      setChosenClass((prev) => classes.find((c) => c.id === prev?.id) ?? null)
-    }
+    if (open && !unfinished) startOver()
   }
 
   // A chosen class stays the target, even when it is no longer offered: the rest of
   // a list must never go to another class.
   const targetClass = chosenClass ?? (classes.length === 1 ? classes[0] : undefined)
   const targetGone = targetClass !== undefined && !classes.some((c) => c.id === targetClass.id)
-  const names = parseNames(text)
   const tooMany = names.length > MAX_NAMES
   const done = createdIds.length > 0 && names.length === 0 && !saving
 
@@ -231,6 +239,17 @@ const CreateStudentsDialog = ({
         )}
 
         <div className="flex flex-wrap justify-end gap-2 pt-4">
+          {unfinished && !saving && (
+            <Button
+              type="button"
+              variant="ghost"
+              id="schueler-create-many-discard"
+              data-testid="schueler-create-many-discard"
+              onClick={() => setConfirmingDiscard(true)}
+            >
+              {t("manager:schueler.createManyDiscard")}
+            </Button>
+          )}
           <Button type="button" variant="secondary" disabled={saving} onClick={onClose}>
             {t(createdIds.length > 0 ? "common:close" : "common:cancel")}
           </Button>
@@ -257,6 +276,25 @@ const CreateStudentsDialog = ({
           )}
         </div>
       </form>
+
+      <AlertDialog
+        open={confirmingDiscard}
+        onOpenChange={setConfirmingDiscard}
+        title={t("manager:schueler.createManyDiscardTitle")}
+        description={t("manager:schueler.createManyDiscardDescription", { count: names.length })}
+        confirmLabel={t("manager:editor.discard")}
+        onConfirm={() => {
+          setConfirmingDiscard(false)
+          startOver()
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          // After discarding, the button that opened it is gone.
+          const target = document.getElementById("schueler-create-many-discard") ??
+            document.getElementById("schueler-create-many-names")
+          target?.focus()
+        }}
+      />
     </DialogPanel>
   )
 }

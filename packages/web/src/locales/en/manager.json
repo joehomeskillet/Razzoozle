@@ -969,7 +969,9 @@
       "emptyHeadline": "No external providers",
       "empty": "The administrator has not set up any external AI providers yet.",
       "remove": "Remove",
-      "unavailable": "Personal keys are not set up on this instance. You don’t need to do anything."
+      "unavailable": "Personal keys are not set up on this instance. You don’t need to do anything.",
+      "removeConfirmTitle": "Remove the key for “{{label}}”?",
+      "removeConfirmDescription": "Your stored API key for “{{label}}” will be deleted. It cannot be restored."
     }
   },
   "classes": {
@@ -1112,7 +1114,10 @@
     "createManySaving": "Adding students …",
     "createManyDone": "Students added: {{count}}.",
     "createManyRest": "The remaining names are still in the field.",
-    "createManyClassGone": "The class “{{name}}” is no longer available. Activate it again, or close this window and enter the remaining names again.",
+    "createManyClassGone": "The class “{{name}}” is no longer available. Activate it again, or discard the remaining names.",
+    "createManyDiscard": "Discard remaining names",
+    "createManyDiscardTitle": "Discard the remaining names?",
+    "createManyDiscardDescription": "Names not added yet: {{count}}. They will be removed from the field. Students already added are kept.",
     "firstNamePlaceholder": "First name",
     "firstNameInvalid": "Enter a first name of 1 to 255 UTF-8 bytes.",
     "lastNamePlaceholder": "Last name",
@@ -1160,6 +1165,7 @@
     "printScopeActiveOnly": "Active students only",
     "printScopeAll": "All students",
     "printScopeSelected": "Currently selected",
+    "printSelectionEmpty": "Nobody from your selection is in this class. Nothing will be printed.",
     "printNoClass": "Assign the students to a class first",
     "printFormatSheets": "Individual sheets",
     "printFormatSummary": "Teacher summary sheet",

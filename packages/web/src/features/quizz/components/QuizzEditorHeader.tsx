@@ -2,6 +2,7 @@ import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
+import { adoptPendingEntry } from "@razzoozle/web/features/quizz/pendingEntry"
 import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { quizzValidator } from "@razzoozle/common/validators/quizz"
 import Button from "@razzoozle/web/components/Button"
@@ -128,7 +129,7 @@ const answers = (request: SaveRequest, requestId?: string) =>
 const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: QuizzEditorHeaderProps) => {
   const {
     quizzId, updatedAt, subject, setSubject, themeId, setThemeId,
-    questions, setCurrentIndex, isDirty, createSnapshot, markSaved,
+    questions, setCurrentIndex, updateQuestionById, isDirty, createSnapshot, markSaved,
   } = useQuizzEditor()
   const {
     setIssue, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate,
@@ -293,9 +294,20 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
 
     const updating = !!quizzId && mode !== "asNew"
     const resumed = templateMode || updating ? null : unconfirmedCreate.current
-    const snapshot = resumed?.snapshot ?? createSnapshot()
+    // A resumed create repeats exactly what was sent.
+    const entries = resumed ? [] : questions.map(adoptPendingEntry)
+    const refusedIndex = entries.findIndex(({ issue }) => issue)
+    const refused = entries[refusedIndex]?.issue
+    if (refused) {
+      blocker.reset?.()
+      setCurrentIndex(refusedIndex)
+      setIssue({ questionId: questions[refusedIndex].id, path: refused.path, message: t(refused.message) })
+      return
+    }
+    const completed = entries.map(({ question }) => question)
+    const snapshot = resumed?.snapshot ?? createSnapshot(completed)
     const clicked: { subject: string; themeId: string; questions: Question[] } =
-      resumed ? JSON.parse(resumed.snapshot) : { subject, themeId, questions }
+      resumed ? JSON.parse(resumed.snapshot) : { subject, themeId, questions: completed }
     const staleWordsIndex = clicked.questions.findIndex((question) =>
       question.type === "wortarten" &&
       !tokensMatchSentence(question.sentence ?? "", question.tokens ?? []),
@@ -403,6 +415,10 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
         }
       },
     }
+    // The editor shows what is being saved.
+    completed.forEach((question, index) => {
+      if (question !== questions[index]) updateQuestionById(question.id, question)
+    })
     pending.current = request
     transmit(request)
   }

@@ -125,9 +125,14 @@ const PrintCredentialsDialog = ({
   const selectedCount = students.filter(
     student => selectedIds.has(student.id) && student.classes.some(cls => cls.id === classId),
   ).length
-  // Without a ticked student in this class, "selected" would print nothing. Reset
-  // it, so that switching back to another class does not turn it on again.
-  if (scope === "selected" && selectedCount === 0) setScope("active")
+  // The selected students may leave the class while the dialog is open. The scope
+  // then stays and prints nobody: only the teacher may widen it to other PINs.
+  const selectionEmpty = scope === "selected" && selectedCount === 0
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open && selectionEmpty) setScope(initialScope)
+  }
 
   const filteredStudents = useMemo(() => {
     return students
@@ -262,10 +267,15 @@ const PrintCredentialsDialog = ({
                 checked={scope === "selected"}
                 onChange={(e) => setScope(e.target.value as "selected")}
                 data-testid="print-scope-selected"
-                disabled={selectedCount === 0}
+                disabled={selectedCount === 0 && !selectionEmpty}
                 label={`${t("manager:schueler.printScopeSelected")} (${selectedCount})`}
               />
             </div>
+            {selectionEmpty && (
+              <p role="status" className="mt-1 text-sm text-ink">
+                {t("manager:schueler.printSelectionEmpty")}
+              </p>
+            )}
           </fieldset>
 
           {/* Format */}

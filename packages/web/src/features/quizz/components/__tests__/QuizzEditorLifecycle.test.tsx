@@ -23,6 +23,7 @@ import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorConfig from "../QuestionEditor/QuestionEditorConfig"
 import QuestionEditorDropPin from "../QuestionEditor/QuestionEditorDropPin"
 import QuestionEditorMathe from "../QuestionEditor/QuestionEditorMathe"
+import QuestionEditorSentence from "../QuestionEditor/QuestionEditorSentence"
 import QuestionEditorSequencing from "../QuestionEditor/QuestionEditorSequencing"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
 import QuestionEditorVokabel from "../QuestionEditor/QuestionEditorVokabel"
@@ -155,6 +156,7 @@ vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
       {(type as string) === "vokabelliste" ? <QuestionEditorVokabel key={id} onReplaced={() => {}} />
         : type === "wortarten" ? <QuestionEditorWortarten />
         : type === "sequencing" ? <QuestionEditorSequencing key={id} />
+        : type === "sentence-builder" ? <QuestionEditorSentence key={id} />
         : type === "drop-pin" ? <QuestionEditorDropPin />
         : type === "mathematik" ? <QuestionEditorMathe />
         : <QuestionEditorAnswers />}
@@ -1882,6 +1884,88 @@ it("keeps a pending sequencing item with its slide and adds it on Enter", async 
   act(() => dispatch(input, "keydown", { key: "Enter", keyCode: 13 }))
   expect(editor.currentQuestion.items?.map(({ label }) => label)).toEqual(["First"])
   expect(inputs("placeholder", placeholder)[0].value).toBe("")
+})
+
+const openStored = async (stored: Partial<Question>) => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, {
+    ...quizz, questions: [{ question: "Q", cooldown: 5, time: 20, ...stored }],
+  }))
+}
+const expectHint = async (testId: string, message: string) => {
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  const field = descendants(container).find((node) => node.getAttribute("data-testid") === testId)!
+  expect(field.getAttribute("aria-invalid")).toBe("true")
+  expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe(`Slide 1: ${message}`)
+  await vi.waitFor(() => expect(document.activeElement).toBe(field))
+}
+const NEW_ITEM = "quizz:sequencing.newItemPlaceholder"
+const SENTENCE = "quizz:sentenceBuilder.sentencePlaceholder"
+const sequence = (...labels: string[]): Partial<Question> => ({
+  type: "sequencing",
+  items: labels.map((label) => ({ id: `id-${label}`, label })),
+  correctOrder: labels.map((label) => `id-${label}`),
+})
+
+it("saves a typed sequencing item that was not added yet and shows it as an item", async () => {
+  await openStored(sequence("First", "Second"))
+  typeInto(NEW_ITEM, " Third ")
+  act(pressSave)
+
+  const [update] = sent(EVENTS.QUIZZ.UPDATE)
+  const { items, correctOrder } = update.questions[0]
+  expect(items.map(({ label }: { label: string }) => label)).toEqual(["First", "Second", "Third"])
+  expect(correctOrder).toEqual(items.map(({ id }: { id: string }) => id))
+  await act(async () => reply(EVENTS.QUIZZ.UPDATE_SUCCESS, { id: "quiz-1", updatedAt: "v1", requestId: update.requestId }))
+  expect(editor.currentQuestion.items).toEqual(items)
+  expect(inputs("placeholder", NEW_ITEM)[0].value).toBe("")
+  expect(editor.isDirty).toBe(false)
+})
+
+it.each([
+  ["a repeated", sequence("First", "Second"), "First ", "errors:quizz.sequencingDuplicateLabel"],
+  ["a 17th", sequence(...Array.from({ length: 16 }, (_, i) => `Item ${i}`)), "One more", "errors:quizz.sequencingMaxItems"],
+])("points at %s sequencing item instead of saving without it", async (_name, stored, typed, message) => {
+  await openStored(stored)
+  typeInto(NEW_ITEM, typed)
+  act(pressSave)
+  await expectHint("sequencing-new-item", message)
+  expect(inputs("placeholder", NEW_ITEM)[0].value).toBe(typed)
+})
+
+it.each([
+  ["empty chunks", ["", ""]],
+  ["chunks made from the former sentence", ["Der", "Hund", "belt"]],
+])("splits a typed sentence on save over %s", async (_name, chunks) => {
+  await openStored({ type: "sentence-builder", chunks })
+  typeInto(SENTENCE, "Der Hund bellt")
+  act(pressSave)
+
+  const [update] = sent(EVENTS.QUIZZ.UPDATE)
+  expect(update.questions[0].chunks).toEqual(["Der", "Hund", "bellt"])
+  expect(update.questions[0]).not.toHaveProperty("sentenceDraft")
+  await act(async () => reply(EVENTS.QUIZZ.UPDATE_SUCCESS, { id: "quiz-1", updatedAt: "v1", requestId: update.requestId }))
+  expect(editor.currentQuestion.chunks).toEqual(["Der", "Hund", "bellt"])
+  expect(editor.isDirty).toBe(false)
+})
+
+it.each([
+  ["would replace chunks cut by hand", ["Der Hund", "bellt"], "Der Hund bellt laut", "errors:quizz.sentenceDraftPending"],
+  ["has a single word", ["", ""], "Hund", "errors:quizz.tooFewChunks"],
+])("points at a typed sentence that %s", async (_name, chunks, typed, message) => {
+  await openStored({ type: "sentence-builder", chunks })
+  typeInto(SENTENCE, typed)
+  act(pressSave)
+  await expectHint("sentence-builder-sentence", message)
+  expect(editor.currentQuestion.chunks).toEqual(chunks)
+})
+
+it("saves chunks cut by hand when their sentence is typed as well", async () => {
+  await openStored({ type: "sentence-builder", chunks: ["", ""] })
+  typeInto(SENTENCE, "Der Hund bellt")
+  act(() => editor.updateQuestion(0, { chunks: ["Der Hund", "bellt"] }))
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.UPDATE)[0].questions[0].chunks).toEqual(["Der Hund", "bellt"])
 })
 
 it("still finds a new quiz draft stored under the former key", async () => {

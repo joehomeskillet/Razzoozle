@@ -1,7 +1,8 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import type { Submission } from "@razzoozle/common/types/submission"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { useEffect } from "react"
+import { useCallback, useEffect } from "react"
 
 const CONFIG_REQUEST_TIMEOUT_MS = 5_000
 
@@ -11,6 +12,22 @@ export function useManagerConfig() {
   const setConfig = useManagerStore((state) => state.setConfig)
 
   useEvent(EVENTS.MANAGER.CONFIG, setConfig)
+
+  // The server sends no new config for a question that arrives meanwhile. The
+  // full list is newer, so the short list in the config follows it.
+  useEvent(
+    EVENTS.MANAGER.SUBMISSIONS_DATA,
+    useCallback((submissions: Submission[]) => {
+      const { config: current } = useManagerStore.getState()
+      if (!current) return
+      setConfig({
+        ...current,
+        submissions: submissions.map(({ id, submittedBy, submittedAt, status, question }) => ({
+          id, submittedBy, submittedAt, status, question: question.question,
+        })),
+      })
+    }, [setConfig]),
+  )
 
   useEffect(() => {
     if (!isConnected || config) return

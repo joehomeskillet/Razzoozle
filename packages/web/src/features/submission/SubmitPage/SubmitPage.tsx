@@ -19,6 +19,7 @@ import {
   QuizzEditorProvider,
   useQuizzEditor,
 } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { adoptPendingEntry } from "@razzoozle/web/features/quizz/pendingEntry"
 import { TYPE_META, type QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
 import QuestionMarksField from "@razzoozle/web/features/submission/QuestionMarksField"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
@@ -91,7 +92,9 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
   const awaiting = status === "awaiting" || status === "acknowledged"
 
   const prepareDraft = useCallback(() => {
-    const { id: _id, ...rest } = currentQuestion
+    const { id: _id, ...edited } = currentQuestion
+    const { question: rest, issue } = adoptPendingEntry(edited)
+    if (issue) return { ok: false as const, message: issue.message, path: ["question", ...issue.path] }
     // Trim unfilled answer slots (the editor defaults to four) so a 2–3 answer
     // question doesn't fail validation on the empty trailing slots.
     const question = dropEmptyAnswers(rest)
