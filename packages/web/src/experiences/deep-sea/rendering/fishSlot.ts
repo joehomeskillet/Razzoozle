@@ -680,7 +680,8 @@ export function createFishSlot(
     if (part === ensemble.namePill) break
     if (part !== ensemble.aura) body.addChild(part)
   }
-  ensemble.root.addChildAt(body, 0)
+  // Over the aura (index 0), under the name pill.
+  ensemble.root.addChildAt(body, 1)
   ensembleParts.set(slot, {
     body,
     flankStripe: ensemble.flankStripe,

@@ -10,8 +10,8 @@ import { vi } from "vitest"
 vi.mock("motion/react", () => ({
   useReducedMotion: () => false,
   motion: {
-    div: ({ children, className, "data-testid": testId }: any) => (
-      <div className={className} data-testid={testId}>
+    div: ({ children, className, transition, "data-testid": testId }: any) => (
+      <div className={className} data-testid={testId} data-delay={transition.delay}>
         {children}
       </div>
     ),
@@ -109,6 +109,22 @@ it("answers a tap in solo with the same press feedback as in a live game", () =>
   expect(tile("solo-", false)).toContain("active:scale-[0.97]")
   expect(tile("", false)).toContain("active:scale-[0.97]")
   expect(tile("solo-", true)).not.toContain("active:scale-[0.97]")
+})
+
+it("lets the solo tiles rise one after the other, 40 ms apart", () => {
+  const html = renderToStaticMarkup(
+    <ChoiceGrid
+      value={null}
+      onChange={() => {}}
+      onSubmit={() => {}}
+      disabled={false}
+      testIdPrefix="solo-"
+      answers={["Alpha", "Beta", "Gamma"]}
+    />,
+  )
+  expect(html.match(/data-delay="[^"]*"/g)).toEqual(
+    ['data-delay="0"', 'data-delay="0.04"', 'data-delay="0.08"'],
+  )
 })
 
 describe("ChoiceGrid — multiplayer shape icons during question (REQ-10/11)", () => {

@@ -247,6 +247,13 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
     }
   })
 
+  it("starts the title's entrance only once the award recap is over", () => {
+    const title = /<h2 class="[^"]*anim-show[^"]*">Quiz Night<\/h2>/
+    const superlatives = [{ key: "fastest_finger", winnerName: "Alice", value: 1200 }] as const
+    expect(render()).toMatch(title)
+    expect(render({ recap: { superlatives: [...superlatives] } })).not.toMatch(title)
+  })
+
   it("does not hide the podium behind the award recap under reduced motion", () => {
     const recap: Finished["recap"] = {
       superlatives: [{ key: "fastest_finger", winnerName: "Alice", value: 1200 }],

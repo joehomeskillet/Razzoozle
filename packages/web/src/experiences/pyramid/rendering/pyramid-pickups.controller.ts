@@ -147,6 +147,8 @@ export function createPickupsController(opts: {
   palette: PyramidPalette
   reducedMotion: boolean
   random: SeededRandom
+  /** Renders one frame: with reduced motion no ticker shows a late texture. */
+  redraw?: () => void
 }): PyramidPickupsController {
   const slots = new Map<number, PickupSlot>()
   let destroyed = false
@@ -204,14 +206,17 @@ export function createPickupsController(opts: {
 
         // Load texture asynchronously and update sprite when ready
         const showTexture = (texture: Texture) => {
-          if (view.destroyed) return
           const sprite = new Sprite(texture)
           sprite.setSize(PICKUP_DISPLAY_SIZE, PICKUP_DISPLAY_SIZE)
           sprite.anchor.set(0.5, 0.5)
           fallback.destroy()
           view.addChild(sprite)
         }
-        const cachedTexture = loadPickupTexture(itemId, showTexture)
+        const cachedTexture = loadPickupTexture(itemId, (texture) => {
+          if (view.destroyed) return
+          showTexture(texture)
+          if (opts.reducedMotion) opts.redraw?.()
+        })
         if (cachedTexture) showTexture(cachedTexture)
 
         slots.set(i, { spawnSeq, view, popElapsedMs: 0 })

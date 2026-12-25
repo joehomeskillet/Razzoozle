@@ -218,6 +218,7 @@ export interface PyramidPixiApplicationHandle {
     add?: (fn: (ticker: { deltaTime: number }) => void) => void
     remove?: (fn: (ticker: { deltaTime: number }) => void) => void
   }
+  readonly render?: () => void
 }
 
 /** Mirrors `pyramidLayers.ts`'s `hasUsableTexture` — kept local, no shared export exists yet. */
@@ -335,11 +336,13 @@ export function createPyramidScene(
   )
 
   // Item pickups on fixed terraces (WP items-render)
+  const redraw = () => app.render?.()
   let pickups: PyramidPickupsController = createPickupsController({
     container: layers.particles,
     palette,
     reducedMotion,
     random: createSeededRandom(Date.now()),
+    redraw,
   })
 
   let lastTeamIds: string[] = []
@@ -492,6 +495,7 @@ export function createPyramidScene(
           palette,
           reducedMotion,
           random: createSeededRandom(Date.now()),
+          redraw,
         })
 
         lastTeamStates.clear()

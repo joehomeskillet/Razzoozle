@@ -2,10 +2,7 @@
  * Ordered garden layers (WP-PIX-05A + WP-PRESENTER-3 + WP-19-LAYER-REFACTOR).
  *
  * - Child order is the z-order contract tested by GardenScene tests.
- * - 13 atmosphere layers per User-P0 Art-Direction:
- *     sky → distant-hills → distant-bushes → mid-trees → fence → grass
- *     → soil-plots → flower-teams → weather → powerup → ambient
- *     → presenter-hud → event-banner
+ * - `LAYER_LABELS` lists the layers from back to front.
  *
  * Layer order is bumpy depth (lighter → darker → interactive foreground).
  * All colors are pulled from the resolved `GardenPalette` (no hex literals).
@@ -233,8 +230,8 @@ export function buildSkyLayer(
   withFullBleedSprite(layer, "sky-sprite", assets?.sky, palette.sky)
 
   // Finale-Nacht (WP-SEASON-1B / SDD §14): pre-built night sky + static
-  // stars, hidden until `setSkyFinaleNight` toggles visibility. Hard cut,
-  // no rebuild-from-scratch on transition.
+  // stars, hidden until `setSkyFinaleNight` fades it in. No
+  // rebuild-from-scratch on transition.
   {
     const nightSky = new Container()
     nightSky.label = "night-sky"
@@ -336,7 +333,7 @@ export function buildSkyLayer(
   }
 
   // Moon: schlichte Scheibe mit dünner Kontur (SDD §14). Hidden by default;
-  // hard-cut toggle via setSkyFinaleNight (no crossfade).
+  // setSkyFinaleNight fades it in.
   {
     const moonGroup = new Container()
     moonGroup.label = "moon-group"
@@ -518,10 +515,11 @@ export function layoutSkyForVisibleRect(
 }
 
 /**
- * Finale-Nacht hard-cut (WP-SEASON-1B / SDD §14): swap day sky ↔ night sky
- * and sun children ↔ moon group inside the existing `sun-holder`. Does NOT
- * move `sun-holder` (layoutSkyForVisibleRect owns position). Pure visibility
- * toggle on pre-built children — no rebuild, no crossfade.
+ * Finale-Nacht (WP-SEASON-1B / SDD §14): swap day sky ↔ night sky and sun
+ * children ↔ moon group inside the existing `sun-holder`. `active` is a boolean
+ * for a hard cut or the night share from 0 to 1 for a crossfade. Does NOT move
+ * `sun-holder` (layoutSkyForVisibleRect owns position). Only visibility and
+ * alpha of pre-built children change — no rebuild.
  */
 export function setSkyFinaleNight(skyLayer: Container, active: boolean | number): void {
   const night = Number(active)

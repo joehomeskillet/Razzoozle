@@ -6,14 +6,14 @@
  *   ease-out-cubic, the same duration/easing as deep-sea's
  *   `FishReactionController.glideX()` (fishSlot.ts) — the pattern this
  *   borrows, per the design direction's "erst anschliessen" rule.
+ *   A step down or sideways takes 200ms ease-out-quad.
  * - A pose is a moment, not a state: `climb`/`cheer`/`rest` hold for a
  *   fixed duration, then the caller reads `currentPose()` back to `idle`.
  *   `ClimberView` itself stays state-machine-free (caller-driven, per its
  *   own docstring) — the moment/timer lives here, one layer up.
- * - `reducedMotion` disables the eased glide and the miss-wobble (mirrors
- *   `FishReactionController`), but the pose-hold-then-revert timer keeps
- *   running — a pose swap is an instant transform, not a tween, so it stays
- *   the readable-without-motion quittance (Design Prinzip 9).
+ * - `reducedMotion` disables the eased glide, the miss-wobble and every timed
+ *   pose: its ticker stands still, so a held pose would never revert. Only the
+ *   permanent `final` pose remains.
  * - `celebrate()` (WP pyrfin-1, Design §5 "Ein Schlussmoment") is the one
  *   exception to "a pose is a moment, not a state": the game is over, no
  *   later climb/cheer/miss can ever supersede it, so it holds `final`
@@ -69,7 +69,10 @@ export class ClimberReactionController {
     this.glideToY = initialY
   }
 
-  /** Edge trigger: the team's step increased. Glides to the new terrace and holds the `climb` pose for the glide's duration. */
+  /**
+   * Glides to a new place and holds a pose for the glide's duration: `climb` when
+   * the team's step increased, `idle` for any other move (`ascent` false).
+   */
   climbTo(toX: number, toY: number, ascent = true): void {
     if (this.glideToX === toX && this.glideToY === toY) return
     this.glideDuration = ascent ? CLIMB_GLIDE_DURATION_MS : 200
@@ -94,11 +97,11 @@ export class ClimberReactionController {
     this.glideActive = false
   }
 
-  /** Edge trigger: the team took the lead this update. */
   get moving(): boolean {
     return this.glideActive
   }
 
+  /** Edge trigger: the team gained a rank this update. During a glide it waits for the landing. */
   cheer(): void {
     if (this.reducedMotion) return
     if (this.glideActive) {

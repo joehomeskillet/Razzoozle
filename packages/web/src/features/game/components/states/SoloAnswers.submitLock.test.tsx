@@ -11,14 +11,16 @@ import SoloAnswers from "./SoloAnswers"
 const submitAnswer = vi.hoisted(() => vi.fn())
 const stopMusic = vi.hoisted(() => vi.fn())
 const pauseRing = vi.fn()
+const solo = vi.hoisted(() => ({
+  phase: "answering",
+  lastResult: null as null | { correct: boolean },
+}))
+const fireCenterSalvo = vi.hoisted(() => vi.fn())
 
 vi.mock("@razzoozle/web/features/game/stores/solo", () => ({
-  useSoloStore: () => ({
-    submitAnswer,
-    lastResult: null,
-    phase: "answering",
-  }),
+  useSoloStore: () => ({ submitAnswer, ...solo }),
 }))
+vi.mock("@razzoozle/web/features/game/utils/confetti", () => ({ fireCenterSalvo }))
 
 vi.mock("use-sound", () => ({
   default: () => [vi.fn(), { stop: stopMusic }],
@@ -159,6 +161,7 @@ afterEach(async () => {
   await flushAct(() => root.unmount())
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  Object.assign(solo, { phase: "answering", lastResult: null })
 })
 
 async function lockAnswer(prepare: () => void, submitTestId: string) {
@@ -168,6 +171,19 @@ async function lockAnswer(prepare: () => void, submitTestId: string) {
     onClick?.()
   })
 }
+
+it("clears the confetti when the next question comes", async () => {
+  const show = () => root.render(<SoloAnswers quizzId="quiz" question={fillBlank} />)
+  await flushAct(show)
+  Object.assign(solo, { phase: "result", lastResult: { correct: true } })
+  await flushAct(show)
+  const signal = fireCenterSalvo.mock.lastCall?.[2] as AbortSignal
+  expect(signal.aborted).toBe(false)
+
+  await flushAct(() => root.render(null))
+  expect(fireCenterSalvo).toHaveBeenCalledOnce()
+  expect(signal.aborted).toBe(true)
+})
 
 describe("SoloAnswers locks drop-pin and slot answers", () => {
   it("stops the timer, the music and a second slot submit", async () => {

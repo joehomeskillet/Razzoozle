@@ -4,6 +4,7 @@ import { StrictMode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { mount, resetHarness, unmount } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { fireTierConfetti } from "@razzoozle/web/features/game/utils/confetti"
 import Result from "./Result"
 
 const playerStore: {
@@ -141,8 +142,11 @@ it.each([
     await mount(<StrictMode><Result audience="player" data={data} /></StrictMode>)
     expect(audio.play.mock.calls).toEqual([[slot], ["tierDiamant"]])
     expect(audio.stop).not.toHaveBeenCalled()
+    const confetti = vi.mocked(fireTierConfetti).mock.lastCall?.[2]
+    expect(confetti?.aborted).toBe(false)
     await unmount()
     expect(audio.stop).toHaveBeenCalledTimes(2)
+    expect(confetti?.aborted).toBe(true)
   } finally {
     await resetHarness()
   }

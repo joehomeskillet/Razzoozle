@@ -58,6 +58,13 @@ it("keeps the rewards on the result screen", () => {
   expect(hasText(BONUS)).toBe(true)
 })
 
+// A phone has no hover to reveal it.
+it("shows the dismiss button wherever there is no hover", () => {
+  render(<RewardStack bonus achievementIds={[]} visible />)
+  const [dismiss] = findAll((p) => p["aria-label"] === "game:reward.dismiss")
+  expect(dismiss.className.split(" ")).toContain("[@media(hover:none)]:opacity-100")
+})
+
 it("still times out the solo toast", () => {
   render(<RewardStack bonus achievementIds={[]} visible tone="toast" />)
   expect(hasText(BONUS)).toBe(true)

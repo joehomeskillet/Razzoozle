@@ -120,6 +120,8 @@ interface PosOptionGridProps {
   testIdPrefix: string
   isSolo: boolean
   onSelect: (tokenIndex: number, pos: string) => void
+  /** Set while the sheet fades out: Enter still reaches the focused option. */
+  disabled?: boolean
   /** Extra classes for layout (sheet grid vs popover wrap). */
   className?: string
   firstOptionRef?: RefObject<HTMLButtonElement | null>
@@ -131,6 +133,7 @@ function PosOptionGrid({
   testIdPrefix,
   isSolo,
   onSelect,
+  disabled = false,
   className,
   firstOptionRef,
 }: PosOptionGridProps) {
@@ -142,6 +145,7 @@ function PosOptionGrid({
           key={pos}
           ref={index === 0 ? firstOptionRef : undefined}
           type="button"
+          disabled={disabled}
           data-testid={`${testIdPrefix}wortarten-pos-${tokenIndex}-${pos}`}
           onClick={() => onSelect(tokenIndex, pos)}
           className={clsx(
@@ -239,6 +243,7 @@ function MobileBottomSheet({
             testIdPrefix={testIdPrefix}
             isSolo={isSolo}
             onSelect={onSelect}
+            disabled={!open}
             firstOptionRef={firstOptionRef}
             className="grid grid-cols-2 gap-2 sm:grid-cols-3"
           />
@@ -387,12 +392,12 @@ export default function WortartenPicker({
 
   const handleSelectPos = useCallback(
     (tokenIndex: number, pos: string) => {
-      if (disabled) return
+      if (disabled || tokenIndex !== openTokenIndex) return
       const next = [...choices]
       next[tokenIndex] = pos
       onChange({ choices: next, openTokenIndex: null })
     },
-    [choices, disabled, onChange],
+    [choices, disabled, onChange, openTokenIndex],
   )
 
   // Every ACTIVE (non-disabled) token must have a choice before submit unlocks.
@@ -452,7 +457,8 @@ export default function WortartenPicker({
                   tokenRefs.current.set(i, el)
                   // First paint can open a token before this callback runs, so the
                   // popover's anchor must be updated here, not only during render.
-                  if (i === openTokenIndex) openTokenRef.current = el
+                  // React clears the former callback with null: the anchor stays.
+                  if (el && i === openTokenIndex) openTokenRef.current = el
                 }}
                 data-testid={`${testIdPrefix}wortarten-token-${i}`}
                 onClick={() =>

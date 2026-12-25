@@ -79,12 +79,15 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
           <p className="text-center text-sm text-[color:var(--color-field-ink)] opacity-70">
             {t("game:pause.resumeHint")}
           </p>
+          {/* Closed buttons are locked: Enter still reaches them while the dialog
+              fades out. */}
           <div className="flex w-full justify-center gap-3">
             {isPaused ? (
               <Button
                 variant="primary"
                 size="sm"
                 className="min-h-11 px-5"
+                disabled={!qrOpen}
                 onClick={resumeGame}
               >
                 <Play className="size-5" aria-hidden />
@@ -95,6 +98,7 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
                 variant="secondary"
                 size="sm"
                 className="min-h-11 px-5"
+                disabled={!qrOpen}
                 onClick={pauseGame}
               >
                 <Pause className="size-5" aria-hidden />

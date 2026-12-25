@@ -73,7 +73,7 @@ export default function ChoiceGrid({
               }}
               initial="hidden"
               animate={feedback && isPicked ? "popped" : "visible"}
-              transition={reveal.spring}
+              transition={{ ...reveal.spring, delay: reveal.reduced ? 0 : index * 0.04 }}
               className={clsx("relative flex", tileLayout)}
             >
               <AnswerButton

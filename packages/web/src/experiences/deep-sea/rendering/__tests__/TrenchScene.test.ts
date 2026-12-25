@@ -126,6 +126,18 @@ function mittelGroup(scene: { root: Container }): Container {
 }
 
 describe("createTrenchScene", () => {
+  it("draws the fish over its streak glow", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    scene.updateSnapshot({ players: [player({ streak: 3 })], background: BACKGROUND })
+
+    const fish = fishLayer(scene).children.find((c) => c.label === "fish-p1") as Container
+    const [glow, body] = fish.children as Container[]
+    expect(glow.label).toBe("bioGlow")
+    expect(body.children.map((c) => c.label)).toContain("fishBody")
+    scene.destroy()
+  })
+
   it("builds one root with layers in the TRENCH_LAYER_LABELS z-order", () => {
     const { app } = fakeApp()
     const scene = createTrenchScene(app, { palette: TEST_PALETTE })

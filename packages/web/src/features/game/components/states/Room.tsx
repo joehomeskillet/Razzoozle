@@ -31,8 +31,8 @@ const LOBBY_SLOTS = [
 ] as const
 
 /**
- * Lobby place per player id. A place stays with its player when others leave, and
- * a freed one goes to the next player who joins.
+ * Lobby place per player id. A place stays with its player when others leave. A
+ * freed one goes to the first stacked player, else to the next who joins.
  */
 function assignPlaces(places: Map<string, number>, ids: string[]) {
   const present = new Set(ids)
@@ -43,8 +43,11 @@ function assignPlaces(places: Map<string, number>, ids: string[]) {
   const taken = new Set(places.values())
   let next = 0
   for (const id of ids) {
-    if (places.has(id)) continue
+    const place = places.get(id)
+    if (place !== undefined && place < LOBBY_SLOTS.length) continue
     while (taken.has(next)) next += 1
+    // Still full: a stacked player stays where they are.
+    if (place !== undefined && next >= LOBBY_SLOTS.length) continue
     places.set(id, next)
     taken.add(next)
   }
@@ -392,8 +395,11 @@ const Room = ({ data, controls = true }: Props) => {
                 <button
                   type="button"
                   data-testid="kick-confirm-btn"
+                  // The button keeps the focus during the fade-out: Enter must
+                  // not kick after Escape.
+                  disabled={!kickOpen}
                   onClick={() => {
-                    if (kickTarget) kickPlayer(kickTarget.id)
+                    if (kickOpen && kickTarget) kickPlayer(kickTarget.id)
                   }}
                   className="min-h-11 rounded-md bg-[var(--state-wrong)] px-4 py-2 font-bold text-answer-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
                 >

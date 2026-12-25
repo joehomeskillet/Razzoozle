@@ -142,6 +142,15 @@ describe("lobby places", () => {
     expect(places()["Kid 3"]).toEqual(before["Kid 3"])
   })
 
+  it("moves a stacked player into the first place that becomes free", () => {
+    snapshot(...Array.from({ length: 22 }, (_, i) => player(i + 1)))
+    const before = places()
+
+    fire(EVENTS.MANAGER.REMOVE_PLAYER, "player-5")
+    const { "Kid 5": free, ...others } = before
+    expect(places()).toEqual({ ...others, "Kid 21": free })
+  })
+
   it("bobs only the avatars that have a place of their own", () => {
     snapshot(...Array.from({ length: 22 }, (_, i) => player(i + 1)))
     const bobbing = Object.values(places()).map((p) => p.bobs)

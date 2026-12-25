@@ -138,6 +138,8 @@ const ManagerGamePage = () => {
     setQuestionStates(null)
   }
 
+  const exitOpen = confirmExit || backConfirmation.status === "blocked"
+
   const handleExitDialogChange = (open: boolean) => {
     setConfirmExit(open)
 
@@ -293,12 +295,12 @@ const ManagerGamePage = () => {
         )}
 
         <AlertDialog.Root
-          open={confirmExit || backConfirmation.status === "blocked"}
+          open={exitOpen}
           onOpenChange={handleExitDialogChange}
         >
           <AlertDialog.Portal>
-            <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
-            <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-white p-6 shadow-xl">
+            <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/60" />
+            <AlertDialog.Content className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] bg-white p-6 shadow-xl">
               <AlertDialog.Title className="text-xl font-bold text-gray-900">
                 {t("manager:exit.title", {
                   defaultValue: "Spiel wirklich beenden?",
@@ -315,7 +317,12 @@ const ManagerGamePage = () => {
                   {t("common:cancel", { defaultValue: "Abbrechen" })}
                 </AlertDialog.Cancel>
                 <AlertDialog.Action
-                  onClick={performExit}
+                  // The button keeps the focus during the fade-out: Enter must
+                  // not end the game after Escape.
+                  disabled={!exitOpen}
+                  onClick={() => {
+                    if (exitOpen) performExit()
+                  }}
                   className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] bg-red-600 px-4 py-2 text-base font-semibold text-white hover:bg-red-700 focus-visible:ring-2 focus-visible:outline-none"
                 >
                   {t("manager:exit.confirm", { defaultValue: "Beenden" })}

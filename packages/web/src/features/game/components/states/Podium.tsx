@@ -580,11 +580,12 @@ const Podium = ({
             { "opacity-0": recapPending },
           )}
         >
-          {/* Unhiding restarts CSS animations: drop the entrance after a visit. */}
+          {/* Unhiding restarts CSS animations: drop the entrance after a visit.
+              Behind the recap it would run unseen. */}
           <h2
             className={clsx(
               "text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]",
-              !revisited && "anim-show",
+              !revisited && !recapPending && "anim-show",
             )}
           >
             {subject}
