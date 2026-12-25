@@ -606,6 +606,12 @@ it.each([undefined, "choice", "confidence", "micro-lesson"] as const)(
   },
 )
 
+it.each([undefined, []])("lets players complete an old lesson without lines (%s)", (answers) => {
+  const container = renderChoice({ type: "micro-lesson", answers })
+  act(() => byTestId(container, "microlesson-next").click())
+  expect(socketEmit.mock.calls.filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(1)
+})
+
 const setConnected = (isConnected: boolean, page = <Answers data={choiceQuestion} />) => {
   connection.isConnected = isConnected
   if (isConnected) connection.socket.id = "socket-2"
@@ -1453,7 +1459,9 @@ it.each([
     return
   }
   const cards = order.children[0].children
-  expect(cards.map((card) => card.textContent)).toEqual(placed.map((label, i) => `${i + 1}.${label}`))
+  expect(cards.map((card) => card.textContent)).toEqual(placed.map(
+    (label, i) => `${i + 1}. ${label}game:reveal.${states[i] === "correct" ? "partCorrect" : "partWrong"}`,
+  ))
   for (const [index, card] of cards.entries()) {
     const opposite = states[index] === "correct" ? "wrong" : "correct"
     expect(card.className.split(" ")).toContain(`bg-state-${states[index]}`)

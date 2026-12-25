@@ -777,8 +777,6 @@ pub async fn perform_reveal_and_broadcast(
                         "game:reveal.noAnswer"
                     } else if result.correct {
                         "game:correct"
-                    } else if result.points > 0 {
-                        "game:partlyCorrect"
                     } else {
                         "game:wrong"
                     })
@@ -1129,26 +1127,44 @@ mod tests {
         );
     }
 
+    /// Older tabs show `message` as it is and do not know "partly correct": they
+    /// keep "wrong", the flag tells the current client. Practice earns no points.
     #[tokio::test]
-    async fn partial_matching_reveals_earned_points_without_a_full_hit() {
-        let mut game = game_with_quiz(
-            r#"{"subject":"S","questions":[{"question":"Match","type":"matching","leftItems":[{"label":"Genf","options":["CH","IT"],"correctIndex":0},{"label":"Rom","options":["CH","IT"],"correctIndex":1}],"time":30,"cooldown":5}]}"#,
-        );
-        game.engine.start().unwrap();
-        game.engine.show_question(0).unwrap();
-        game.engine.open_answers().unwrap();
-        game.engine
-            .record_answer("client-1", None, None, Some("[0,0]".into()))
-            .unwrap();
-        let game_ref = Arc::new(Mutex::new(game));
-        let (_layer, io) = SocketIo::builder().build_layer();
-        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
-        perform_reveal_and_broadcast(game_ref.clone(), "game-rh".into(), io, false).await;
+    async fn partial_matching_is_flagged_with_and_without_points() {
+        for (practice, answer, partial) in [
+            (false, "[0,0]", true),
+            (true, "[0,0]", true),
+            (true, "[1,0]", false),
+            (true, "[0,1]", false),
+        ] {
+            let mut quiz = serde_json::json!({"subject":"S","questions":[{"question":"Match","type":"matching","leftItems":[{"label":"Genf","options":["CH","IT"],"correctIndex":0},{"label":"Rom","options":["CH","IT"],"correctIndex":1}],"time":30,"cooldown":5}]});
+            quiz["questions"][0]["practice"] = practice.into();
+            let mut game = game_with_quiz(&quiz.to_string());
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            game.engine
+                .record_answer("client-1", None, None, Some(answer.into()))
+                .unwrap();
+            let game_ref = Arc::new(Mutex::new(game));
+            let (_layer, io) = SocketIo::builder().build_layer();
+            io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+            perform_reveal_and_broadcast(game_ref.clone(), "game-rh".into(), io, false).await;
 
-        let game = game_ref.lock().unwrap();
-        let result = &game.last_show_result_data["player-socket"];
-        assert!(!result.correct && result.points > 0);
-        assert_eq!(result.message, "game:partlyCorrect");
+            let game = game_ref.lock().unwrap();
+            let result =
+                serde_json::to_value(&game.last_show_result_data["player-socket"]).unwrap();
+            let correct = answer == "[0,1]";
+            let message = if correct {
+                "game:correct"
+            } else {
+                "game:wrong"
+            };
+            assert_eq!(result["correct"], correct);
+            assert_eq!(result["points"] == 0, practice);
+            assert_eq!(result["message"], message);
+            assert_eq!(result.get("partial"), partial.then_some(&true.into()));
+        }
     }
 
     #[tokio::test]

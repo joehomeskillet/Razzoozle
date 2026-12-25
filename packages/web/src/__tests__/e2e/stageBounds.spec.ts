@@ -1868,7 +1868,9 @@ for (const viewport of PLAYER_VIEWPORTS) {
     for (const chip of ["Die", "Antwort", "Lösung"]) {
       const label = page.getByText(chip, { exact: true }).first()
       await expect(label).toBeVisible()
-      expect.soft(await contrast(label)).toBeGreaterThanOrEqual(4.5)
+      // The player's own chips wrap the text next to an icon.
+      const surface = label.locator("xpath=ancestor-or-self::*[contains(@class, 'bg-state-')][1]")
+      expect.soft(await contrast(surface)).toBeGreaterThanOrEqual(4.5)
     }
   })
 

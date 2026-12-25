@@ -261,6 +261,10 @@ pub struct ShowResultData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub poll: Option<bool>,
+    /// A part of the answer was right. Also in practice questions, which earn no points.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub partial: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub achievements: Option<Vec<String>>,
@@ -575,6 +579,7 @@ mod tests {
             practice: None,
             first_correct: None,
             poll: None,
+            partial: None,
             achievements: None,
             bonus_points: None,
             player_count: None,

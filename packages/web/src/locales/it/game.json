@@ -312,7 +312,8 @@
   "mathematik": {
     "decimalHint": "Cifre decimali: {{count}}",
     "correctAnswer": "Risposta corretta",
-    "inputAria": "Risposta numerica"
+    "inputAria": "Risposta numerica",
+    "toggleSign": "Cambia il segno"
   },
   "sentenceBuilder": {
     "answerBar": "La tua risposta",
@@ -771,7 +772,9 @@
     "yourValue": "Il tuo valore: {{value}}",
     "correctValue": "Valore corretto",
     "noAnswer": "Nessuna risposta inviata",
-    "noAnswers": "Nessuna risposta"
+    "noAnswers": "Nessuna risposta",
+    "partCorrect": "giusto",
+    "partWrong": "sbagliato"
   },
   "podium": {
     "firstPlace": "1º posto",

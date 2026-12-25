@@ -459,6 +459,7 @@ impl GameState {
             results.push(RoundResult {
                 client_id: player.client_id.clone(),
                 correct,
+                partial: !correct && base_factor > 0.0,
                 points,
                 streak: player.streak,
                 first_correct,

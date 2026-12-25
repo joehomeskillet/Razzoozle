@@ -5,10 +5,11 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { mount, resetHarness, unmount } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fireTierConfetti } from "@razzoozle/web/features/game/utils/confetti"
-import { hapticError } from "@razzoozle/web/features/game/utils/haptics"
+import { hapticError, hapticSuccess } from "@razzoozle/web/features/game/utils/haptics"
 import Result from "./Result"
 
 const playerStore: {
+  gameId?: string
   flowerBattlePlayerStatus: FlowerBattlePlayerStatus | null
   updatePoints: ReturnType<typeof vi.fn>
 } = {
@@ -157,6 +158,32 @@ it.each([
     expect(audio.stop).toHaveBeenCalledTimes(sounds.length)
     if (bursts) expect(confetti?.aborted).toBe(true)
   } finally {
+    await resetHarness()
+  }
+})
+
+it("celebrates a round once, also when a pause or a reconnect mounts its result again", async () => {
+  vi.clearAllMocks()
+  playerStore.gameId = "game-a"
+  const show = async (questionNumber: number) => {
+    await mount(
+      <Result audience="player" questionNumber={questionNumber} data={{ ...baseResult, achievements: ["perfect_game"] }} />,
+    )
+    await unmount()
+  }
+  try {
+    await show(1)
+    await show(1)
+    expect(audio.play.mock.calls.flat()).toEqual(["results", "tierDiamant"])
+    expect(hapticSuccess).toHaveBeenCalledOnce()
+    expect(fireTierConfetti).toHaveBeenCalledOnce()
+
+    await show(2)
+    playerStore.gameId = "game-b"
+    await show(2)
+    expect(hapticSuccess).toHaveBeenCalledTimes(3)
+  } finally {
+    playerStore.gameId = undefined
     await resetHarness()
   }
 })

@@ -278,10 +278,11 @@ const PlayerGamePage = () => {
     )
   }
 
-  // Two tabs must not take the game from each other on every network change.
+  // Two tabs must not take the game from each other on every network change, and
+  // a game that is over must not replace its end screen with a "not found".
   const openedInOtherTab = endedMessage === OPENED_IN_OTHER_TAB
   useEvent("connect", () => {
-    if (!openedInOtherTab) requestReconnect()
+    if (!endedMessage) requestReconnect()
   })
 
   // Coming back to the route on a live socket never re-fires `connect`. The same
@@ -545,6 +546,8 @@ const PlayerGamePage = () => {
   useEvent(EVENTS.GAME.RESET, (message) => {
     clearReconnectTimeout()
 
+    if (endedMessage && !openedInOtherTab) return
+
     if (message !== OPENED_IN_OTHER_TAB && usePlayerStore.getState().status?.name === STATUS.FINISHED) {
       return
     }
@@ -607,10 +610,11 @@ const PlayerGamePage = () => {
         : t(status.data.text)
     }
   } else if (!endedMessage && status?.name === STATUS.PAUSED) {
-    announcement = `${t("game:pause.paused")} — ${status.data.reason ?? t("game:pause.resumeHint")}`
+    announcement = `${t("game:pause.paused")} — ${t("game:pause.resumeHint")}`
   } else if (!endedMessage && status?.name === STATUS.SHOW_RESULT) {
-    const { message, poll, correctAnswer, correctChunks, correctOrder, items, correctTokenPos } = status.data
-    announcement = t(message)
+    const { message, correct, partial, points, poll, correctAnswer, correctChunks, correctOrder, items, correctTokenPos } = status.data
+    // Same rule as the headline in Result.
+    announcement = t(!poll && !correct && (partial || points > 0) ? "game:partlyCorrect" : message)
     if (!poll) {
       const solution =
         correctTokenPos?.map(({ token, pos }) => `${token}: ${posLabel(pos, t)}`).join(", ") ||

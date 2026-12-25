@@ -144,6 +144,35 @@ describe("Result localized messages", () => {
     expect(await renderResult("de", { ...data, points: 0, practice: true })).toContain("wrong-icon")
   })
 
+  it("names a partly right practice answer without points", async () => {
+    const html = await renderResult("de", {
+      correct: false, message: "game:wrong", points: 0, myPoints: 0, rank: 1, aheadOfMe: null,
+      practice: true, partial: true,
+    })
+    expect(html).toContain(deGame.partlyCorrect)
+    expect(html).not.toContain("wrong-icon")
+    expect(html).not.toContain("+0")
+  })
+
+  it.each([
+    ["blanks", ["Rom", "Bern"], { correctOptions: ["Rom", "Paris"] }],
+    ["sentence", ["Rom", "Bern"], { correctChunks: ["Rom", "Paris"] }],
+    ["order", ["a", "c"], {
+      correctOrder: ["a", "b"],
+      items: [{ id: "a", label: "Rom" }, { id: "b", label: "Paris" }, { id: "c", label: "Bern" }],
+    }],
+  ])("marks right and wrong parts without relying on colour (%s)", async (_type, chunks, solution) => {
+    answerStore.submittedChunks = chunks
+    const html = await renderResult("de", {
+      correct: false, message: "game:wrong", points: 500, myPoints: 500, rank: 1, aheadOfMe: null, partial: true,
+      ...solution,
+    })
+    const chip = (text: string) =>
+      new RegExp(`<svg[^>]*lucide-(check|x)[^>]*aria-hidden="true"(?:(?!<svg).)*[> ]${text}</span><span class="sr-only">(.*?)</span>`).exec(html)?.slice(1)
+    expect(chip("Rom")).toEqual(["check", deGame.reveal.partCorrect])
+    expect(chip("Bern")).toEqual(["x", deGame.reveal.partWrong])
+  })
+
   it("includes the full unit with the submitted value", async () => {
     answerStore.submittedNumber = 24
     expect(await renderResult("de", {

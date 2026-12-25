@@ -1,6 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { PowerupVoteAck } from "@razzoozle/common/types/game/socket"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { act, createElement, useEffect, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -540,6 +541,62 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
       id: "offer-2",
     })
     expect(mounted.cards()).toMatchObject({ expired: false, cardsDisabled: false })
+    mounted.unmount()
+  })
+
+  const pauseGame = (paused: boolean) =>
+    act(() => usePlayerStore.getState().setStatus(paused ? "PAUSED" : "SHOW_RESULT", {} as never))
+  const resumedOffer = () => ({
+    ...futureOffer("fertilizer,sunbeam,umbrella_shield"),
+    expiresAt: monoNow() + 5_000,
+  })
+
+  it("leaves the pause screen free and takes the vote up again after a long pause", () => {
+    vi.useFakeTimers()
+    const mounted = mountVote()
+    act(() => void vi.advanceTimersByTime(3_000))
+
+    pauseGame(true)
+    expect(mounted.isOpen()).toBe(false)
+    act(() => void vi.advanceTimersByTime(60_000))
+
+    pauseGame(false)
+    mounted.render(resumedOffer())
+    expect(mounted.cards()).toMatchObject({ expired: false, cardsDisabled: false, cooldownSec: 5 })
+    act(() => void vi.advanceTimersByTime(5_000))
+    expect(mounted.cards().expired).toBe(true)
+    mounted.unmount()
+  })
+
+  // A phone that was offline gets no PAUSED, only the extended offer.
+  it("reopens an expired vote when the server extends the same offer", () => {
+    vi.useFakeTimers()
+    const mounted = mountVote()
+    act(() => void vi.advanceTimersByTime(POWERUP_VOTE_WINDOW_MS))
+    act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))
+    expect(mounted.isOpen()).toBe(false)
+
+    mounted.render(resumedOffer())
+    expect(mounted.cards()).toMatchObject({ expired: false, cardsDisabled: false })
+    mounted.unmount()
+  })
+
+  it.each(["vote", "Escape"])("stays closed after a pause once the player is done with %s", (done) => {
+    vi.useFakeTimers()
+    const mounted = mountVote()
+    if (done === "vote") {
+      act(() => mounted.cards().onSelect("sunbeam"))
+      act(() => mounted.cards().onSubmit())
+      answerVote({ accepted: true })
+      act(() => void vi.advanceTimersByTime(VOTE_CLOSE_DELAY_MS))
+    } else {
+      act(() => dialogRef.onOpenChange?.(false))
+    }
+
+    pauseGame(true)
+    pauseGame(false)
+    mounted.render(resumedOffer())
+    expect(mounted.isOpen()).toBe(false)
     mounted.unmount()
   })
 
