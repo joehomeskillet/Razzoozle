@@ -713,6 +713,23 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     mounted.unmount()
   })
 
+  it("keeps the question usable when the status arrives without target teams", () => {
+    setupPyramidContext()
+    // An older server leaves the field out of the reconnect payload.
+    delete (
+      playerStoreState.pyramidPlayerStatus as { targetTeamIds?: string[] }
+    ).targetTeamIds
+    const mounted = mountButtons({ phase: "SELECT_ANSWER" })
+
+    expect(
+      mounted.findTestId("pyramid-item-btn-push-down").getAttribute("data-enabled"),
+    ).toBe("false")
+    mounted.click("pyramid-item-btn-skip")
+    expect(emitMock).toHaveBeenCalledTimes(1)
+
+    mounted.unmount()
+  })
+
   it("shows the push-down success toast only once the server accepts", () => {
     setupPyramidContext()
     const mounted = mountButtons({ phase: "SELECT_ANSWER" })
