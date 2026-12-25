@@ -261,10 +261,12 @@ pub async fn handle_create_template(
     )
 }
 
-fn validate_template_questions(questions: &mut [Value]) -> Result<(), (StatusCode, String)> {
+fn validate_template_questions(
+    questions: &mut [Value],
+    validate: fn(&mut Value) -> Result<(), &'static str>,
+) -> Result<(), (StatusCode, String)> {
     for q in questions.iter_mut() {
-        crate::socket::validation::validate_and_normalize_question(q)
-            .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+        validate(q).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
     }
     Ok(())
 }
@@ -282,7 +284,10 @@ fn quiz_questions_from_template(template: &Value) -> Result<Value, (StatusCode, 
             "errors:quizz.noQuestions".to_string(),
         ));
     }
-    validate_template_questions(&mut questions)?;
+    validate_template_questions(
+        &mut questions,
+        crate::socket::validation::normalize_question_for_read,
+    )?;
     Ok(Value::Array(questions))
 }
 
@@ -290,7 +295,10 @@ fn create_template_in_dir(
     dir: &std::path::Path,
     mut body: TemplateWriteBody,
 ) -> Result<(StatusCode, Json<TemplateFull>), (StatusCode, String)> {
-    validate_template_questions(&mut body.questions)?;
+    validate_template_questions(
+        &mut body.questions,
+        crate::socket::validation::validate_and_normalize_question,
+    )?;
 
     // Generate ID from name
     if body.name.trim().is_empty() {
@@ -385,7 +393,10 @@ fn update_template_in_dir(
         return Err((StatusCode::NOT_FOUND, "Template not found".to_string()));
     }
 
-    validate_template_questions(&mut body.questions)?;
+    validate_template_questions(
+        &mut body.questions,
+        crate::socket::validation::validate_and_normalize_question,
+    )?;
 
     // Build updated template object
     let template = serde_json::json!({
@@ -484,7 +495,10 @@ pub async fn handle_create_from_template(
             "errors:quizz.subjectEmpty".to_string(),
         ));
     }
-    if !RATE_LIMITER.check_game_create_rate(&format!("template-create:{}", user.user_id)) {
+    if RATE_LIMITER
+        .check_game_create_rate(&format!("template-create:{}", user.user_id))
+        .is_err()
+    {
         return Err((StatusCode::TOO_MANY_REQUESTS, String::new()));
     }
     safe_asset_id(&body.template_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
@@ -807,9 +821,7 @@ mod tests {
     async fn r1_template_route_persists_for_authenticated_owner() {
         use crate::db::{self, users};
 
-        let pool = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-            .await
-            .unwrap();
+        let pool = crate::migrate::tests::disposable_test_pool().await;
         let user_id = users::create_user(
             &pool,
             &format!("r1-{}", uuid::Uuid::new_v4()),
@@ -993,9 +1005,18 @@ mod tests {
             if path.extension().and_then(|x| x.to_str()) != Some("json") {
                 continue;
             }
-            let template = load_template_file(&path).unwrap();
-            if let Err(error) = super::quiz_questions_from_template(&template) {
-                panic!("{}: {error:?}", path.display());
+            let mut template = load_template_file(&path).unwrap();
+            let mut quiz_questions = super::quiz_questions_from_template(&template)
+                .unwrap_or_else(|error| panic!("{}: {error:?}", path.display()));
+            for questions in [
+                template["questions"].as_array_mut().unwrap(),
+                quiz_questions.as_array_mut().unwrap(),
+            ] {
+                super::validate_template_questions(
+                    questions,
+                    crate::socket::validation::validate_and_normalize_question,
+                )
+                .unwrap_or_else(|error| panic!("{}: {error:?}", path.display()));
             }
             checked += 1;
         }
@@ -1084,5 +1105,143 @@ mod tests {
         assert!(super::list_templates_in_dir(&dir)[0].can_use);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn aw2_quiz_templates_list_and_create_from_match_admin_and_teacher_with_two_owners() {
+        use crate::db::{self, users};
+        use crate::http::router;
+        use axum::body::{to_bytes, Body};
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let pool = crate::migrate::tests::disposable_test_pool().await;
+
+        let admin = users::create_user(
+            &pool,
+            &format!("aw2_qtpl_admin_{}", uuid::Uuid::new_v4().simple()),
+            "test-only",
+            "admin",
+        )
+        .await
+        .unwrap();
+        let teacher = users::create_user(
+            &pool,
+            &format!("aw2_qtpl_teacher_{}", uuid::Uuid::new_v4().simple()),
+            "test-only",
+            "lehrkraft",
+        )
+        .await
+        .unwrap();
+        let admin_session = users::mint_session(&pool, admin, 1).await.unwrap();
+        let teacher_session = users::mint_session(&pool, teacher, 1).await.unwrap();
+
+        let mut state = make_test_app_state().await;
+        state.db_pool = Some(pool.clone());
+        let app = router(state);
+
+        let list_for = |token: &str| {
+            let app = app.clone();
+            let token = token.to_owned();
+            async move {
+                let res = app
+                    .oneshot(
+                        Request::builder()
+                            .uri("/api/templates")
+                            .header("x-manager-token", token)
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(res.status(), StatusCode::OK);
+                let body = to_bytes(res.into_body(), 1024 * 1024).await.unwrap();
+                serde_json::from_slice::<Vec<super::TemplateMeta>>(&body).unwrap()
+            }
+        };
+
+        let admin_list = list_for(&admin_session).await;
+        let teacher_list = list_for(&teacher_session).await;
+        assert!(!admin_list.is_empty());
+        assert_eq!(
+            admin_list.iter().map(|t| &t.id).collect::<Vec<_>>(),
+            teacher_list.iter().map(|t| &t.id).collect::<Vec<_>>()
+        );
+
+        let teacher_create = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/templates")
+                    .header("content-type", "application/json")
+                    .header("x-manager-token", &teacher_session)
+                    .body(Body::from(
+                        serde_json::json!({
+                            "name": "Teacher Denied",
+                            "category": "math",
+                            "questions": []
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(teacher_create.status(), StatusCode::FORBIDDEN);
+
+        let create_from = |token: &str, subject: &str| {
+            let app = app.clone();
+            let token = token.to_owned();
+            let subject = subject.to_owned();
+            async move {
+                let res = app
+                    .oneshot(
+                        Request::builder()
+                            .method("POST")
+                            .uri("/api/templates/create-from")
+                            .header("content-type", "application/json")
+                            .header("x-manager-token", token)
+                            .body(Body::from(
+                                serde_json::json!({
+                                    "templateId": "tpl-boolean-mathematik",
+                                    "subject": subject
+                                })
+                                .to_string(),
+                            ))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(res.status(), StatusCode::OK);
+                let body = to_bytes(res.into_body(), 1024 * 1024).await.unwrap();
+                serde_json::from_slice::<serde_json::Value>(&body).unwrap()["id"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            }
+        };
+
+        let admin_quiz = create_from(&admin_session, "AW2 Admin Template Quiz").await;
+        let teacher_quiz = create_from(&teacher_session, "AW2 Teacher Template Quiz").await;
+        let admin_meta = db::get_quizzes_meta(&Some(pool.clone()), None).await;
+        let teacher_meta = db::get_quizzes_meta(&Some(pool.clone()), Some(teacher)).await;
+
+        sqlx::query("DELETE FROM quizzes WHERE id = ANY($1)")
+            .bind(&[admin_quiz.clone(), teacher_quiz.clone()])
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = ANY($1)")
+            .bind(&[admin, teacher])
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert!(admin_meta.iter().any(|q| q["id"] == admin_quiz));
+        assert!(admin_meta.iter().any(|q| q["id"] == teacher_quiz));
+        assert!(teacher_meta.iter().any(|q| q["id"] == teacher_quiz));
+        assert!(!teacher_meta.iter().any(|q| q["id"] == admin_quiz));
     }
 }

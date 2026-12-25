@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { flushAct } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import WortartenPicker from "./WortartenPicker"
 
+const dialog = vi.hoisted(() => ({ fadingOut: false }))
+
 // The sheet is the real Radix dialog. This node DOM cannot host its scroll
 // lock and focus guards, so the test mounts the same Content props directly.
 vi.mock("@radix-ui/react-dialog", async () => {
@@ -27,7 +29,7 @@ vi.mock("@radix-ui/react-dialog", async () => {
   }
   return {
     Root: ({ open, children }: { open?: boolean; children?: React.ReactNode }) =>
-      open ? React.createElement(React.Fragment, null, children) : null,
+      open || dialog.fadingOut ? React.createElement(React.Fragment, null, children) : null,
     Portal: ({ children }: { children?: React.ReactNode }) => children,
     Overlay: () => null,
     Content,
@@ -288,13 +290,11 @@ function installDom(width: number, height: number) {
   root = createRoot(container as unknown as HTMLElement)
 }
 
-async function renderOpen(width: number, height: number) {
-  installDom(width, height)
-  const onChange = vi.fn()
-  await flushAct(() => {
+const renderPicker = (openTokenIndex: number | null, onChange: () => void) =>
+  flushAct(() => {
     root.render(
       <WortartenPicker
-        value={{ choices: [null], openTokenIndex: 0 }}
+        value={{ choices: [null], openTokenIndex }}
         onChange={onChange}
         onSubmit={() => {}}
         disabled={false}
@@ -303,8 +303,16 @@ async function renderOpen(width: number, height: number) {
       />,
     )
   })
+
+async function renderOpen(width: number, height: number) {
+  installDom(width, height)
+  const onChange = vi.fn()
+  await renderPicker(0, onChange)
   return onChange
 }
+
+const propsOf = (node: Node): { disabled?: boolean; onClick: () => void } =>
+  Reflect.get(node, Object.keys(node).find((key) => key.startsWith("__reactProps$"))!)
 
 beforeEach(() => {
   vi.stubGlobal("MutationObserver", class {
@@ -320,11 +328,34 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  dialog.fadingOut = false
   if (root) await flushAct(() => root.unmount())
   vi.unstubAllGlobals()
 })
 
 describe("WortartenPicker", () => {
+  it.each([
+    [undefined, "game:sending"],
+    [{ correct: false }, "game:slider.submitted"],
+  ])("names the state of a locked solo answer with feedback %o", async (feedback, label) => {
+    installDom(1024, 800)
+    await flushAct(() => {
+      root.render(
+        <WortartenPicker
+          value={{ choices: ["Adverb"], openTokenIndex: null }}
+          onChange={() => {}}
+          onSubmit={() => {}}
+          disabled
+          feedback={feedback}
+          testIdPrefix="solo-"
+          tokens={["Heute"]}
+          posSet={["Adverb"]}
+        />,
+      )
+    })
+    expect(query(doc.body, "solo-wortarten-submit")?.textContent).toBe(label)
+  })
+
   it("focuses the first option and returns focus to the trigger on Escape", async () => {
     const onChange = await renderOpen(1024, 800)
     expect(query(doc.body, "wortarten-popover")).toBeDefined()
@@ -344,6 +375,24 @@ describe("WortartenPicker", () => {
     expect(query(doc.body, "wortarten-sheet")).toBeDefined()
     expect(query(doc.body, "wortarten-popover")).toBeUndefined()
     expect(doc.activeElement?.getAttribute("data-testid")).toBe("wortarten-pos-0-Adverb")
+  })
+
+  it("takes no choice while the sheet fades out, then focuses its word", async () => {
+    const onChange = await renderOpen(375, 667)
+    const option = () => propsOf(query(doc.body, "wortarten-pos-0-Adverb")!)
+    expect(option().disabled).toBe(false)
+
+    dialog.fadingOut = true
+    await renderPicker(null, onChange)
+    // Enter still reaches the focused button.
+    expect(option().disabled).toBe(true)
+    option().onClick()
+    expect(onChange).not.toHaveBeenCalled()
+
+    dialog.fadingOut = false
+    await renderPicker(null, onChange)
+    expect(query(doc.body, "wortarten-sheet")).toBeUndefined()
+    expect(doc.activeElement?.getAttribute("data-testid")).toBe("wortarten-token-0")
   })
 
   it("moves focus to the new token option on switch and restores it on Escape", async () => {

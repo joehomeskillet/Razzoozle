@@ -20,6 +20,7 @@ import type {
   ExperienceTransition,
   PyramidBackground,
   PyramidTeamState,
+  PyramidItemSpawn,
 } from "@razzoozle/common/types/game/experience"
 
 import {
@@ -30,6 +31,7 @@ import {
   type ExperienceScene,
 } from "../_core/pixi-host"
 import { useSceneAmbient } from "@razzoozle/web/features/game/hooks/useSceneAmbient"
+import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import {
   attachPyramidPixiApplication,
   PYRAMID_CANVAS_BACKGROUND,
@@ -58,6 +60,7 @@ const DEFAULT_PYRAMID_BACKGROUND: PyramidBackground = {
  */
 export interface PyramidSceneSnapshot {
   teamSteps: PyramidTeamState[]
+  itemSpawns?: PyramidItemSpawn[]
   stepCount: number
   background: PyramidBackground
   phase?: string
@@ -77,6 +80,7 @@ function createAdaptedScene(
     updateSnapshot(contractSnapshot: PyramidSceneSnapshot) {
       const internalSnapshot: PyramidSceneInternalSnapshot = {
         teamSteps: contractSnapshot.teamSteps,
+        itemSpawns: contractSnapshot.itemSpawns,
         stepCount: contractSnapshot.stepCount,
         background: contractSnapshot.background,
         phase: contractSnapshot.phase,
@@ -146,6 +150,7 @@ const attachPyramid: ExperienceAttachFn<
 export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: PyramidDisplayProps) {
   const climb = data.payload?.mode === "pyramid" ? data.payload.data : undefined
   const { t } = useTranslation()
+  const audience = useGameAudience()
   const wireTeamSteps = climb?.teamSteps
   // The server sends the team id as name. HUD, canvas and fallback all read the
   // name from here; `teamId` stays the stable identity.
@@ -165,8 +170,8 @@ export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: P
   useSceneAmbient("/sounds/ambient/pyramid-ambient.mp3")
 
   const snapshot = useMemo<PyramidSceneSnapshot>(
-    () => ({ teamSteps, stepCount, background, phase: data.phase }),
-    [teamSteps, stepCount, background, data.phase],
+    () => ({ teamSteps, stepCount, background, itemSpawns: climb?.itemSpawns, phase: data.phase }),
+    [teamSteps, stepCount, background, climb?.itemSpawns, data.phase],
   )
 
   const fallback = (
@@ -201,16 +206,10 @@ export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: P
       data-presenter-layout="experience-immersive"
       style={{
         background: "var(--pyramid-sky)",
-        ["--experience-safe-top" as string]:
-          "var(--experience-safe-top, 4.75rem)",
-        ["--experience-safe-bottom" as string]:
-          "var(--experience-safe-bottom, 7.5rem)",
+        // A paired display inherits the immersive layout but has no toolbar.
+        ["--experience-safe-top" as string]: audience === "display" ? "0.75rem" : undefined,
         ["--experience-safe-bottom-pad" as string]:
           "var(--experience-safe-bottom, 0.75rem)",
-        ["--experience-safe-left" as string]:
-          "var(--experience-safe-left, 0.75rem)",
-        ["--experience-safe-right" as string]:
-          "var(--experience-safe-right, 0.75rem)",
       }}
     >
       {/* z=0 full-bleed game canvas — never a flow sibling under HUD */}

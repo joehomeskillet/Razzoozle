@@ -49,7 +49,7 @@ vi.mock("react-i18next", async () => {
     useTranslation: () => ({
       t: (key: string, options?: { defaultValue?: string }) =>
         key.startsWith("errors:") || key.startsWith("manager:quizz.noResults")
-          ? i18n.t(key)
+          ? i18n.t(key, options)
           : (options?.defaultValue ?? key),
     }),
   }
@@ -157,7 +157,7 @@ vi.mock("@tanstack/react-router", () => ({
 }))
 
 const mockedEmit = vi.fn()
-const socketListeners = new Map<string, (payload: unknown) => void>()
+const socketListeners = new Map<string, (...payload: unknown[]) => void>()
 let setConnected: (isConnected: boolean) => void
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => {
@@ -491,11 +491,23 @@ it("reports why the server refused to open the game and allows another try", asy
     expect(creates()).toHaveLength(2)
     expect(creates()[1]).toEqual(creates()[0])
 
+    await React.act(async () =>
+      socketListeners.get(EVENTS.GAME.ERROR_MESSAGE)?.(
+        "errors:game.createLimit",
+        { minutes: 7 },
+      ),
+    )
+    expect(toast.error).toHaveBeenLastCalledWith(
+      errorsDe.game.createLimit.replace("{{minutes}}", "7"),
+    )
+    await clickOn(container, "quizz-start-btn")
+    expect(creates()).toHaveLength(3)
+
     // The answer to a request is lost together with the connection.
     await React.act(async () => setConnected(false))
     await React.act(async () => setConnected(true))
     await clickOn(container, "quizz-start-btn")
-    expect(creates()).toHaveLength(3)
+    expect(creates()).toHaveLength(4)
   } finally {
     await resetHarness()
   }
@@ -521,7 +533,7 @@ describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", 
     const panelStart = html.indexOf('data-testid="play-options-panel"')
     expect(panelStart).toBeGreaterThan(-1)
     const panelHtml = html.slice(panelStart)
-    expect(panelHtml).toContain('class="grid grid-cols-1 gap-3"')
+    expect(panelHtml).toContain('class="mt-4 grid grid-cols-1 gap-3"')
     expect(panelHtml).not.toContain("xl:grid-cols-2")
     expect(panelHtml).not.toContain("xl:gap-4")
   })
@@ -777,7 +789,7 @@ describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.m
     expect(headerHtml).toContain("manager:selectQuizz.optionsActivateHint")
   })
 
-  it("renders a footer with a ghost Abbrechen and a primary Optionen-übernehmen action, wrapped in the ConfigKlassen footer shell", () => {
+  it("renders Abbrechen and Optionen übernehmen in the shared dialog footer", () => {
     const html = renderPlay()
 
     expect(html).toContain('data-testid="play-options-cancel-btn"')
@@ -790,7 +802,7 @@ describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.m
 
     const wrapperOpen = html.lastIndexOf("<div", cancelIndex)
     expect(html.slice(wrapperOpen, cancelIndex)).toContain(
-      "mt-6 flex justify-end gap-2",
+      "mt-6 flex items-center justify-end gap-2",
     )
   })
 

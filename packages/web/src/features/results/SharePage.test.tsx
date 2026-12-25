@@ -1,4 +1,15 @@
-import { describe, expect, it, vi } from "vitest"
+import { EVENTS } from "@razzoozle/common/constants"
+import type { SharedResult } from "@razzoozle/common/types/game"
+import {
+  cleanup,
+  findAll,
+  fire,
+  hasText,
+  render as renderDom,
+  setupDom,
+} from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { act } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import SharePage, { shouldFireAwardReveal } from "./SharePage"
 
@@ -10,7 +21,7 @@ import SharePage, { shouldFireAwardReveal } from "./SharePage"
 // deliberately minimal (render-structure smoke test + the trigger predicate
 // as a pure logic test), mirroring Podium.test.tsx.
 //
-// `result` is only ever set from a socket event (mocked as a no-op below),
+// `result` is only ever set from a socket event (after mount),
 // so under renderToStaticMarkup the component only ever reaches its loading
 // branch — that's the one render-structure assertion this suite can make
 // without a DOM/effect runtime.
@@ -27,21 +38,43 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({
-    connect: vi.fn(),
-    isConnected: false,
-    socket: { emit: vi.fn() },
-  }),
-  useEvent: () => {},
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
+  const { socketContextMock } = await import(
+    "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+  )
+  const connect = vi.fn()
+  return { ...socketContextMock, useSocket: () => ({ ...socketContextMock.useSocket(), connect }) }
+})
+
+vi.mock("@razzoozle/web/experiences/shared/celebration/ConfettiAdapter", () => ({
+  dispatchCelebration: vi.fn(),
+}))
+
+vi.mock("@razzoozle/web/features/game/components/TrophySticker", () => ({
+  default: () => null,
 }))
 
 // __APP_VERSION__ is a vite `define` build-time global (see vite.config.ts) —
 // vitest.config.ts (the plain-node test runner) doesn't provide it. Stubbed
 // here only because Background.tsx (unrelated to this migration) reads it.
-vi.stubGlobal("__APP_VERSION__", "0.0.0-test")
+beforeEach(() => { vi.stubGlobal("__APP_VERSION__", "0.0.0-test") })
 
 const render = () => renderToStaticMarkup(<SharePage id="share-1" />)
+
+it("offers a way home after six seconds without a shared result", async () => {
+  vi.useFakeTimers()
+  setupDom()
+  try {
+    await renderDom(<SharePage id="share-1" />)
+    expect(hasText("common:home")).toBe(false)
+    await act(() => { vi.advanceTimersByTime(6000) })
+    expect(hasText("common:home")).toBe(true)
+  } finally {
+    cleanup()
+    vi.useRealTimers()
+  }
+})
 
 describe("SharePage (SSR regression, WP-KIT-14)", () => {
   it("renders the loading state without throwing (react-confetti's lazy+Suspense pattern is gone)", () => {
@@ -75,4 +108,33 @@ describe("shouldFireAwardReveal (Confetti-Trigger-Bedingung)", () => {
   it("treats a null reducedMotion (initial framer-motion value) as not-reduced", () => {
     expect(shouldFireAwardReveal(true, null)).toBe(true)
   })
+})
+
+it("renders the same rank and podium height for a four-way tie in a legacy shared result", async () => {
+  const result: SharedResult = {
+    id: "share-1",
+    subject: "Quiz",
+    date: "2026-12-25",
+    players: ["Ada", "Bo", "Cy", "Di"].map((username, index) => ({
+      username, points: 0, rank: index + 1,
+    })),
+  }
+  setupDom()
+  try {
+    await renderDom(<SharePage id={result.id} />)
+    await fire(EVENTS.RESULTS.SHARED_DATA, result)
+
+    // The primary fill follows the theme and may be light.
+    const primary = findAll((props) => props.className?.includes?.("bg-brand-primary"))
+    expect(primary).toHaveLength(2)
+    for (const { className } of primary) expect(className).toContain("text-primary-contrast-text")
+
+    expect(findAll(({ children }) => children === 1)).toHaveLength(3)
+    expect(hasText("1.")).toBe(true)
+
+    const columns = findAll((props) => props.style?.height?.endsWith?.("%"))
+    expect(columns.map((props) => props.style.height)).toEqual(["90%", "90%", "90%"])
+  } finally {
+    cleanup()
+  }
 })

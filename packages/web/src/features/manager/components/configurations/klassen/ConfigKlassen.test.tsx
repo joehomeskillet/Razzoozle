@@ -4,13 +4,15 @@ import Button from "@razzoozle/web/components/Button"
 import DateInput from "@razzoozle/web/components/DateInput"
 import Input from "@razzoozle/web/components/Input"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
+import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import { EmptyState, SearchField } from "@razzoozle/web/features/manager/components/console"
 import ListRow from "@razzoozle/web/features/manager/components/console/ListRow"
-import { Children, isValidElement, type ComponentProps, type ElementType, type ReactNode } from "react"
+import { Children, isValidElement, useEffect, type ComponentProps, type ElementType, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import ConfigSchueler from "../schueler/ConfigSchueler"
+import CreateStudentDialog from "../schueler/CreateStudentDialog"
 import StudentList from "../schueler/StudentList"
 import ClassList from "./ClassList"
 import ConfigKlassen from "./ConfigKlassen"
@@ -25,13 +27,19 @@ interface RenderState {
 
 const mocks = vi.hoisted(() => ({
   state: undefined as RenderState | undefined,
-  listeners: new Map<string, (data: unknown) => void>(),
+  listeners: new Map<string, Set<(data: unknown) => void>>(),
   reconnect: vi.fn(),
   socket: {
     connected: true,
     emit: vi.fn(),
-    on: vi.fn((event: string, handler: (data: unknown) => void) => { mocks.listeners.set(event, handler) }),
-    off: vi.fn((event: string) => { mocks.listeners.delete(event) }),
+    on: vi.fn((event: string, handler: (data: unknown) => void) => {
+      const listeners = mocks.listeners.get(event) ?? new Set()
+      listeners.add(handler)
+      mocks.listeners.set(event, listeners)
+    }),
+    off: vi.fn((event: string, handler: (data: unknown) => void) => {
+      mocks.listeners.get(event)?.delete(handler)
+    }),
   },
 }))
 
@@ -41,6 +49,17 @@ vi.mock("react", async (importOriginal) => {
   const react = await importOriginal<typeof import("react")>()
   return {
     ...react,
+    useCallback<T extends (...args: never[]) => unknown>(callback: T, deps: readonly unknown[]) {
+      const state = mocks.state
+      if (!state) return react.useCallback(callback, deps)
+      const index = state.index++
+      const previous = state.values[index] as { callback: T; deps: readonly unknown[] } | undefined
+      if (previous && deps.every((dep, i) => Object.is(dep, previous.deps[i]))) {
+        return previous.callback
+      }
+      state.values[index] = { callback, deps }
+      return callback
+    },
     useRef<T>(initial: T) {
       const state = mocks.state
       if (!state) return react.useRef(initial)
@@ -82,7 +101,10 @@ vi.mock("react", async (importOriginal) => {
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({ socket: mocks.socket, isConnected: mocks.socket.connected, reconnect: mocks.reconnect }),
   useEvent: (event: string, handler: (data: unknown) => void) => {
-    mocks.listeners.set(event, handler)
+    useEffect(() => {
+      mocks.socket.on(event, handler)
+      return () => { mocks.socket.off(event, handler) }
+    }, [event, handler])
   },
 }))
 vi.mock("../labels/useLabelManager", () => ({ useLabelManager: () => ({ labels: [] }) }))
@@ -143,17 +165,22 @@ const student = {
 }
 
 function receive(event: string, data: unknown) {
-  const handler = mocks.listeners.get(event)
-  if (!handler) throw new Error(`No handler for ${event}`)
-  handler(data)
+  const listeners = mocks.listeners.get(event)
+  if (!listeners?.size) throw new Error(`No handler for ${event}`)
+  for (const handler of listeners) handler(data)
 }
 
-function mountClasses() {
-  const state = createState()
+function mountClasses(state = createState()) {
   const render = () => renderComponent(state, ConfigKlassen)
   render()
   receive(EVENTS.CLASS.DATA, [class5a])
   return render
+}
+
+function submitDialog(dialog: ComponentProps<typeof DialogPanel>, action: string) {
+  const form = propsOf(dialog.children, "form")
+  expect(propsOf(form.children, Button, (p) => p.children === action).type).toBe("submit")
+  form.onSubmit?.({ preventDefault() {} } as never)
 }
 
 function openStudent(render: ReturnType<typeof mountClasses>, data: Student) {
@@ -184,6 +211,129 @@ describe("class management", () => {
   })
 
   afterEach(() => { vi.useRealTimers() })
+
+  it("submits creating and renaming a class from the input form", () => {
+    const render = mountClasses()
+    propsOf(render(), ActionFooterCompact).actions.find((action) => action.key === "classes-create")?.onClick?.()
+    const createDialog = () => propsOf(render(), DialogPanel, (p) => p.titleId === "create-class-dialog-title")
+    expect(createDialog().open).toBe(true)
+    propsOf(createDialog().children, Input).onChange?.({ target: { value: "6a" } } as never)
+    submitDialog(createDialog(), "common:create")
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.CREATE, { name: "6a" })
+    expect(createDialog().open).toBe(true)
+    receive(EVENTS.CLASS.CREATE_SUCCESS, { id: 2, name: "6a" })
+    expect(createDialog().open).toBe(false)
+
+    const page = render()
+    propsOf(page, ClassList).onEditClass(class5a)
+    const editDialog = () => propsOf(render(), DialogPanel, (p) => p.titleId === "edit-class-dialog-title")
+    expect(editDialog().open).toBe(true)
+    propsOf(editDialog().children, Input).onChange?.({ target: { value: "5b" } } as never)
+    submitDialog(editDialog(), "common:save")
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.UPDATE, { id: 1, name: "5b" })
+  })
+
+  it("does not let an earlier request or a foreign error settle a reopened form", () => {
+    const render = mountClasses()
+    const openForm = () =>
+      propsOf(render(), ActionFooterCompact).actions.find((action) => action.key === "classes-create")?.onClick?.()
+    const dialog = () => propsOf(render(), DialogPanel, (p) => p.titleId === "create-class-dialog-title")
+    const type = (name: string) =>
+      propsOf(dialog().children, Input).onChange?.({ target: { value: name } } as never)
+    const submit = () => propsOf(dialog().children, Button, (p) => p.children === "common:create")
+    const created = () => mocks.socket.emit.mock.calls.filter(([event]) => event === EVENTS.CLASS.CREATE)
+
+    openForm()
+    type("6a")
+    submitDialog(dialog(), "common:create")
+    dialog().onOpenChange(false)
+    openForm()
+    type("7a")
+    // One request at a time: the replies cannot be told apart.
+    expect(submit().disabled).toBe(true)
+    receive(EVENTS.CLASS.CREATE_SUCCESS, { id: 2, name: "6a" })
+    expect(dialog().open).toBe(true)
+    expect(submit().disabled).toBe(false)
+
+    submitDialog(dialog(), "common:create")
+    receive(EVENTS.CLASS.ERROR, "errors:class.deleteFailed")
+    expect(submit().disabled).toBe(true)
+    receive(EVENTS.CLASS.ERROR, "errors:class.createFailed")
+    expect(submit().disabled).toBe(false)
+    expect(dialog().open).toBe(true)
+    expect(created()).toHaveLength(2)
+
+    // No reply at all: unlock and reconnect.
+    submitDialog(dialog(), "common:create")
+    expect(submit().disabled).toBe(true)
+    vi.advanceTimersByTime(9_999)
+    expect(mocks.reconnect).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(mocks.reconnect).toHaveBeenCalledTimes(1)
+    expect(submit().disabled).toBe(false)
+  })
+
+  it.each([false, true])("reconnects on tab exit only if the create is unanswered (answered: %s)", (answered) => {
+    const state = createState()
+    const render = mountClasses(state)
+    propsOf(render(), ActionFooterCompact).actions.find((action) => action.key === "classes-create")?.onClick?.()
+    const dialog = () => propsOf(render(), DialogPanel, (p) => p.titleId === "create-class-dialog-title")
+    propsOf(dialog().children, Input).onChange?.({ target: { value: "6a" } } as never)
+    submitDialog(dialog(), "common:create")
+    render()
+    if (answered) receive(EVENTS.CLASS.CREATE_SUCCESS, { id: 2, name: "6a" })
+
+    for (const effect of state.effects) effect?.cleanup?.()
+    vi.advanceTimersByTime(10_000)
+    expect(mocks.reconnect).toHaveBeenCalledTimes(answered ? 0 : 1)
+  })
+
+  it("keeps the next student form open when a cancelled create is answered", () => {
+    const state = createState()
+    const render = () => renderComponent(state, ConfigSchueler)
+    const dialog = () => propsOf(render(), CreateStudentDialog)
+    const openForm = () =>
+      propsOf(render(), ActionFooterCompact).actions.find((action) => action.key === "schueler-create")?.onClick?.()
+    const creates = () => mocks.socket.emit.mock.calls
+      .filter(([event]) => event === EVENTS.CLASS.CREATE_STUDENT)
+      .map(([, payload]) => payload.firstName)
+    const answer = (id: number, firstName: string) =>
+      receive(EVENTS.CLASS.STUDENT_CREATED, {
+        id, displayName: firstName, firstName, lastName: null, birthdate: null,
+        pin: "", labels: [], classes: [],
+      })
+
+    openForm()
+    dialog().onCreate("Ada")
+    dialog().onClose()
+    openForm()
+    dialog().onCreate("Lin")
+    expect(dialog().saving).toBe(true)
+    expect(creates()).toEqual(["Ada"])
+
+    answer(1, "Ada")
+    expect(dialog().open).toBe(true)
+    expect(dialog().saving).toBe(false)
+    dialog().onCreate("Lin")
+    answer(2, "Lin")
+    expect(dialog().open).toBe(false)
+
+    openForm()
+    dialog().onCreate("Eva")
+    dialog().onClose()
+    openForm()
+    dialog().onCreate("Noa")
+    expect(creates()).toEqual(["Ada", "Lin", "Eva"])
+    receive(EVENTS.CLASS.ERROR, "errors:class.createStudentFailed")
+    expect(dialog().saving).toBe(false)
+    expect(dialog().open).toBe(true)
+    dialog().onCreate("Noa")
+    expect(dialog().saving).toBe(true)
+    receive(EVENTS.CLASS.ERROR, "errors:class.createStudentFailed")
+    expect(dialog().saving).toBe(false)
+    expect(creates()).toEqual(["Ada", "Lin", "Eva", "Noa"])
+    expect(dialog().open).toBe(true)
+  })
 
   it("requests an updated list after a rename succeeds", () => {
     const render = mountClasses()
@@ -235,6 +385,7 @@ describe("class management", () => {
 
     const dialog = () => propsOf(render(), AlertDialog, (p) => p.title === "manager:classes.deleteStudentTitle")
     expect(dialog().open).toBe(true)
+    expect(dialog().confirmLabel).toBe("manager:classes.removeStudent")
     mocks.socket.emit.mockClear()
     dialog().onConfirm()
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.REMOVE_FROM_CLASS, {
@@ -262,7 +413,7 @@ describe("class management", () => {
     expect(propsOf(dialog.children, Input, (p) => p.placeholder === "manager:schueler.firstNamePlaceholder").value).toBe("Anna Maria")
     expect(propsOf(dialog.children, Input, (p) => p.placeholder === "manager:schueler.lastNamePlaceholder").value).toBe("Müller")
     expect(propsOf(dialog.children, DateInput).value).toBe(student.birthdate)
-    propsOf(dialog.children, Button, (p) => p.children === "common:save").onClick?.({} as never)
+    submitDialog(dialog, "common:save")
     expect(mocks.socket.emit).not.toHaveBeenCalledWith(EVENTS.CLASS.UPDATE_STUDENT, expect.anything())
     receive(EVENTS.CLASS.STUDENT_UPDATED, {
       id: 7, displayName: student.displayName, firstName: "Anna Maria", lastName: "Müller",
@@ -276,7 +427,7 @@ describe("class management", () => {
     receive(EVENTS.CLASS.STUDENT_UPDATED, { ...student, lastName: "Meier", birthdate: "2014-06-07" })
     propsOf(dialog().children, Input, (p) => p.placeholder === "manager:schueler.firstNamePlaceholder")
       .onChange?.({ target: { value: " Anna " } } as never)
-    propsOf(dialog().children, Button, (p) => p.children === "common:save").onClick?.({} as never)
+    submitDialog(dialog(), "common:save")
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.UPDATE_STUDENT, {
       id: 7, firstName: "Anna",
     })
@@ -287,7 +438,7 @@ describe("class management", () => {
     const dialog = openStudent(render, { id: 7, displayName: "Anna Müller" })
     propsOf(dialog().children, Input, (p) => p.placeholder === "manager:schueler.lastNamePlaceholder")
       .onChange?.({ target: { value: "Meier" } } as never)
-    propsOf(dialog().children, Button, (p) => p.children === "common:save").onClick?.({} as never)
+    submitDialog(dialog(), "common:save")
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.UPDATE_STUDENT, { id: 7, lastName: "Meier" })
   })
 
@@ -298,7 +449,7 @@ describe("class management", () => {
     propsOf(dialog().children, Input, (p) => p.placeholder === "manager:schueler.lastNamePlaceholder")
       .onChange?.({ target: { value: "" } } as never)
     propsOf(dialog().children, DateInput).onChange?.({ target: { value: "" } } as never)
-    propsOf(dialog().children, Button, (p) => p.children === "common:save").onClick?.({} as never)
+    submitDialog(dialog(), "common:save")
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.UPDATE_STUDENT, {
       id: 7, lastName: "", birthdate: null,
     })
@@ -312,7 +463,7 @@ describe("class management", () => {
     const render = mountClasses()
     const dialog = openStudent(render, { ...student, birthdate: null })
     propsOf(dialog().children, DateInput).onChange?.({ target: { value: student.birthdate } } as never)
-    propsOf(dialog().children, Button, (p) => p.children === "common:save").onClick?.({} as never)
+    submitDialog(dialog(), "common:save")
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.UPDATE_STUDENT, { id: 7, birthdate: student.birthdate })
   })
 
@@ -366,7 +517,7 @@ describe("class management", () => {
       expect(mocks.reconnect).toHaveBeenCalledTimes(1)
     }
     mocks.socket.connected = false
-    mocks.listeners.get("disconnect")?.("transport close")
+    receive("disconnect", "transport close")
     expect(confirmation().confirmDisabled).toBe(true)
     mocks.socket.emit.mockClear()
     confirmation().onConfirm()
@@ -407,7 +558,7 @@ describe("class management", () => {
         expect(mocks.reconnect).toHaveBeenCalledTimes(1)
       }
       mocks.socket.connected = false
-      mocks.listeners.get("disconnect")?.("transport close")
+      receive("disconnect", "transport close")
       expect(deleteButton().disabled).toBe(true)
       confirmation().onConfirm()
       expect(mocks.socket.emit).not.toHaveBeenCalled()
@@ -425,6 +576,16 @@ describe("class management", () => {
     expect(propsOf(render(), StudentList).selectedIds).toEqual(new Set())
   })
 
+  it("locks the assignment button while there is no active class", () => {
+    const state = createState()
+    const render = () => renderComponent(state, ConfigSchueler)
+    render()
+    receive(EVENTS.CLASS.DATA, [{ ...class5a, active: false }])
+    receive(EVENTS.CLASS.ALL_STUDENTS_DATA, { students: [{ ...student, classes: [] }] })
+    propsOf(render(), StudentList).onToggleSelect?.(student.id)
+    expect(propsOf(render(), Button, (p) => p.children === "manager:schueler.assignDialogTitle").disabled).toBe(true)
+  })
+
   it("keeps selected students when one of several class assignments is rejected", () => {
     const state = createState()
     const render = () => renderComponent(state, ConfigSchueler)
@@ -435,7 +596,8 @@ describe("class management", () => {
       students: [{ ...student, classes: [class5a, class6a] }],
     })
     propsOf(render(), StudentList).onToggleSelect?.(student.id)
-    propsOf(render(), Button, (p) => p.children === "manager:schueler.addToClass").onClick?.({} as never)
+    expect(findProps(render(), Button, (p) => p.children === "manager:schueler.addToClass")).toBeUndefined()
+    propsOf(render(), Button, (p) => p.children === "manager:schueler.assignDialogTitle").onClick?.({} as never)
     const assign = () => propsOf(render(), Button, (p) => p.children === "common:add")
     expect(assign().disabled).toBe(false)
     assign().onClick?.({} as never)

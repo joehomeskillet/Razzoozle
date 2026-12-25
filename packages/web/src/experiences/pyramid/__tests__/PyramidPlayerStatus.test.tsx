@@ -97,7 +97,7 @@ describe("PyramidPlayerStatus (Player Client)", () => {
         <PyramidPlayerStatus teamState={baseTeamState({ score: 0 })} />,
       )
       expect(html).toContain('data-testid="pyramid-player-status-score-pill"')
-      expect(html).toContain(">0<")
+      expect(html).toContain("0 Punkte")
     })
 
     it("renders delta pill only if non-zero (positive delta)", () => {
@@ -125,13 +125,13 @@ describe("PyramidPlayerStatus (Player Client)", () => {
       )
     })
 
-    it("renders answered count ratio with aria-label", () => {
+    it("renders answered count ratio with visible label and aria-label", () => {
       const html = renderToStaticMarkup(
         <PyramidPlayerStatus teamState={baseTeamState({ answeredCount: 7, memberCount: 10 })} />,
       )
       expect(html).toContain('data-testid="pyramid-player-status-answered-count"')
-      expect(html).toContain(">7/10<")
-      expect(html).toContain('aria-label="7 von 10 Fragen beantwortet"')
+      expect(html).toContain("7/10 geantwortet")
+      expect(html).toContain('aria-label="7 von 10 im Team haben geantwortet"')
     })
   })
 
@@ -174,7 +174,7 @@ describe("PyramidPlayerStatus (Player Client)", () => {
       )
       expect(html).toContain("Stufe 0/10")
       expect(html).toContain("1. Platz")
-      expect(html).toContain(">0<")
+      expect(html).toContain("0 Punkte")
     })
   })
 

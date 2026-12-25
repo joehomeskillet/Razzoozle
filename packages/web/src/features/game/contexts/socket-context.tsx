@@ -327,6 +327,12 @@ const CONNECTION_NOTICE_THRESHOLD = 3
 const CONNECTION_TOAST_ID = "connection-status"
 const WAKE_PING_TIMEOUT_MS = 2_000
 
+// The server binds a display paired by code (game ID in the URL) to its current
+// socket. A new socket cannot pair again, so a slow pong must not replace it.
+const isCodePairedDisplay = () =>
+  window.location.pathname === "/display/play" &&
+  new URLSearchParams(window.location.search).has("gameId")
+
 const SocketContext = createContext<SocketContextValue>({
   socket: socketClient,
   isConnected: false,
@@ -443,7 +449,8 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
       const sentAt = monoNow()
       const timer = setTimeout(() => {
         wakePing = undefined
-        if (!socketClient.connected) return
+        // Engine.IO still closes a dead connection after its own ping timeout.
+        if (!socketClient.connected || isCodePairedDisplay()) return
         socketClient.disconnect()
         socketClient.connect()
       }, WAKE_PING_TIMEOUT_MS)
@@ -551,6 +558,7 @@ const CLOCK_SYNC_INTERVAL_MS = 250
 // Hard ceiling on a single round-trip; a pong slower than this is dropped as an
 // outlier rather than poisoning the offset estimate.
 const CLOCK_SYNC_TIMEOUT_MS = 2000
+const CLOCK_SYNC_WAKE_DRIFT_MS = 1000
 
 // UseClockSync — UI-only clock synchronisation for low-latency mode.
 //
@@ -565,141 +573,132 @@ export const useClockSync = (): void => {
   const { socket, isConnected } = useSocket()
   const active = useLowLatencyStore((s) => s.active)
   const setOffset = useLowLatencyStore((s) => s.setOffset)
-  // Guards against overlapping bursts (e.g. a re-render while one is in flight).
-  const runningRef = useRef(false)
 
   useEffect(() => {
     if (!active || !isConnected) {
       return
     }
 
-    if (runningRef.current) {
-      return
-    }
+    let stopBurst: (() => void) | undefined
+    let lastWallToMonoMs: number | undefined
 
-    runningRef.current = true
-
-    const samples: ClockSample[] = []
-    // Maps an in-flight ping's send timestamp by its clientSendMonoMs key so the
-    // pong handler can pair them and compute the recv timestamp.
-    const pending = new Map<number, number>()
-    let cancelled = false
-    let sent = 0
-    let intervalId: ReturnType<typeof setInterval> | undefined
-
-    const finish = () => {
-      if (cancelled) {
+    const startBurst = () => {
+      if (stopBurst) {
         return
       }
 
-      cancelled = true
+      const startedWallToMonoMs = Date.now() - monoNow()
+      const samples: ClockSample[] = []
+      const pending = new Set<number>()
+      let sent = 0
 
-      if (intervalId !== undefined) {
+      const stop = () => {
         clearInterval(intervalId)
+        clearTimeout(guardTimer)
+        socket.off(EVENTS.CLOCK.PONG, onPong)
+        stopBurst = undefined
       }
 
-      socket.off(EVENTS.CLOCK.PONG, onPong)
-      runningRef.current = false
-
-      const result = computeClockOffset(samples)
-
-      if (result) {
-        setOffset(result.offsetMs, result.rttMs)
-
-        // Observability: report the measured RTT + clock offset so the host's
-        // "Low Latency Health" widget can show room-wide percentiles. These are
-        // UI-derived measurements only; they never influence scoring. Guarded so
-        // a malformed result can't throw, and only sent in low-latency mode
-        // (this burst only runs when `active`).
-        if (Number.isFinite(result.rttMs)) {
-          socket.emit(EVENTS.METRICS.REPORT, {
-            kind: "rtt",
-            value: result.rttMs,
-          })
+      const finish = () => {
+        stop()
+        const wallToMonoMs = Date.now() - monoNow()
+        // A monotonic clock can pause during sleep. Discard samples spanning
+        // that discontinuity and start fresh if the page is already visible.
+        if (Math.abs(wallToMonoMs - startedWallToMonoMs) > CLOCK_SYNC_WAKE_DRIFT_MS) {
+          if (document.visibilityState === "visible") startBurst()
+          return
         }
 
-        if (Number.isFinite(result.offsetMs)) {
-          socket.emit(EVENTS.METRICS.REPORT, {
-            kind: "clockOffset",
-            value: result.offsetMs,
-          })
+        const result = computeClockOffset(samples)
+
+        if (result) {
+          lastWallToMonoMs = wallToMonoMs
+          setOffset(result.offsetMs, result.rttMs)
+
+          // Observability: report the measured RTT + clock offset so the host's
+          // "Low Latency Health" widget can show room-wide percentiles. These are
+          // UI-derived measurements only; they never influence scoring. Guarded so
+          // a malformed result can't throw, and only sent in low-latency mode
+          // (this burst only runs when `active`).
+          if (Number.isFinite(result.rttMs)) {
+            socket.emit(EVENTS.METRICS.REPORT, {
+              kind: "rtt",
+              value: result.rttMs,
+            })
+          }
+
+          if (Number.isFinite(result.offsetMs)) {
+            socket.emit(EVENTS.METRICS.REPORT, {
+              kind: "clockOffset",
+              value: result.offsetMs,
+            })
+          }
         }
       }
+
+      const onPong = (
+        data: Parameters<ServerToClientEvents[typeof EVENTS.CLOCK.PONG]>[0],
+      ) => {
+        // Crash-guard every field: a malformed/legacy pong must never throw.
+        const clientSendMonoMs = data?.clientSendMonoMs
+        const serverNowMs = data?.serverNowMs
+
+        if (
+          typeof clientSendMonoMs !== "number" ||
+          typeof serverNowMs !== "number" ||
+          !pending.delete(clientSendMonoMs)
+        ) {
+          return
+        }
+
+        const clientRecvMonoMs = monoNow()
+
+        // Drop a stale pong whose round-trip blew the timeout ceiling.
+        if (clientRecvMonoMs - clientSendMonoMs <= CLOCK_SYNC_TIMEOUT_MS) {
+          samples.push({ clientSendMonoMs, clientRecvMonoMs, serverNowMs })
+        }
+
+        if (samples.length >= CLOCK_SYNC_SAMPLES) {
+          finish()
+        }
+      }
+
+      const sendPing = () => {
+        sent += 1
+        if (sent >= CLOCK_SYNC_SAMPLES) clearInterval(intervalId)
+        const clientSendMonoMs = monoNow()
+        pending.add(clientSendMonoMs)
+        socket.emit(EVENTS.CLOCK.PING, { clientSendMonoMs })
+      }
+
+      stopBurst = stop
+      socket.on(EVENTS.CLOCK.PONG, onPong)
+      const intervalId = setInterval(sendPing, CLOCK_SYNC_INTERVAL_MS)
+      // Backstop: never leave the burst hanging if some pongs are lost.
+      const guardTimer = setTimeout(
+        finish,
+        CLOCK_SYNC_INTERVAL_MS * CLOCK_SYNC_SAMPLES + CLOCK_SYNC_TIMEOUT_MS,
+      )
+      // Fire the first ping immediately, then space out the rest.
+      sendPing()
     }
 
-    const onPong = (
-      data: Parameters<ServerToClientEvents[typeof EVENTS.CLOCK.PONG]>[0],
-    ) => {
-      // Crash-guard every field: a malformed/legacy pong must never throw.
-      const clientSendMonoMs = data?.clientSendMonoMs
-      const serverNowMs = data?.serverNowMs
-
+    const onVisibility = () => {
       if (
-        typeof clientSendMonoMs !== "number" ||
-        typeof serverNowMs !== "number"
+        document.visibilityState === "visible" &&
+        (lastWallToMonoMs === undefined ||
+          Math.abs(Date.now() - monoNow() - lastWallToMonoMs) > CLOCK_SYNC_WAKE_DRIFT_MS)
       ) {
-        return
-      }
-
-      const sendAt = pending.get(clientSendMonoMs)
-
-      if (sendAt === undefined) {
-        return
-      }
-
-      pending.delete(clientSendMonoMs)
-
-      const clientRecvMonoMs = monoNow()
-
-      // Drop a stale pong whose round-trip blew the timeout ceiling.
-      if (clientRecvMonoMs - sendAt <= CLOCK_SYNC_TIMEOUT_MS) {
-        samples.push({
-          clientSendMonoMs: sendAt,
-          clientRecvMonoMs,
-          serverNowMs,
-        })
-      }
-
-      // Finish as soon as we have a full set of answers (or have run dry).
-      if (samples.length >= CLOCK_SYNC_SAMPLES) {
-        finish()
+        startBurst()
       }
     }
 
-    socket.on(EVENTS.CLOCK.PONG, onPong)
-
-    const sendPing = () => {
-      if (cancelled) {
-        return
-      }
-
-      const clientSendMonoMs = monoNow()
-      pending.set(clientSendMonoMs, clientSendMonoMs)
-      socket.emit(EVENTS.CLOCK.PING, { clientSendMonoMs })
-      sent += 1
-
-      if (sent >= CLOCK_SYNC_SAMPLES && intervalId !== undefined) {
-        clearInterval(intervalId)
-        intervalId = undefined
-      }
-    }
-
-    // Fire the first ping immediately, then space out the rest.
-    sendPing()
-    intervalId = setInterval(sendPing, CLOCK_SYNC_INTERVAL_MS)
-
-    // Backstop: never leave the burst hanging if some pongs are lost.
-    const guardTimer = setTimeout(
-      finish,
-      CLOCK_SYNC_INTERVAL_MS * CLOCK_SYNC_SAMPLES + CLOCK_SYNC_TIMEOUT_MS,
-    )
+    document.addEventListener("visibilitychange", onVisibility)
+    startBurst()
 
     return () => {
-      clearTimeout(guardTimer)
-      finish()
+      document.removeEventListener("visibilitychange", onVisibility)
+      stopBurst?.()
     }
-    // We deliberately re-run only when activation / connection state flips, not
-    // on every render. setOffset/socket are stable.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [active, isConnected, socket, setOffset])
 }

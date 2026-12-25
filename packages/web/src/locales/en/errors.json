@@ -28,6 +28,8 @@
     "gameFull": "This game is full",
     "invalidAnswer": "Invalid answer",
     "answerTextTooLong": "Your answer is too long. Shorten it a bit.",
+    "answerTooLate": "The question was already over. Your answer was not confirmed.",
+    "openedInOtherTab": "Opened in another tab",
     "kickedByManager": "You have been kicked by the manager",
     "managerAlreadyConnected": "Manager already connected",
     "managerDisconnected": "Manager disconnected",
@@ -35,6 +37,8 @@
     "notFound": "Game not found",
     "playerAlreadyConnected": "Player already connected",
     "serverBusy": "Server busy, please try again later",
+    "commandOutdated": "Not carried out: the game has already moved on.",
+    "createLimit": "You have opened a lot of games in a short time. You can open the next one in {{minutes}} min.",
     "locked": "This game is locked — no new players can join.",
     "playerNotFound": "Game or player not found — please rejoin",
     "invalidCredentials": "Name or PIN doesn't match the class.",
@@ -156,6 +160,8 @@
     "sliderCorrect": "The correct answer must be within the slider range.",
     "sliderBounds": "Values must be between -9007199254740991 and 9007199254740991.",
     "sliderStepPositive": "Step size must be greater than 0",
+    "sliderStepRange": "The step size must not exceed the range.",
+    "sliderOffGrid": "The correct answer must be reachable with this step size.",
     "acceptedAnswersMin": "Provide at least one accepted answer.",
     "acceptedAnswersMax": "At most 20 accepted answers are allowed",
     "acceptedAnswerEmpty": "An accepted answer cannot be empty",
@@ -228,6 +234,7 @@
     "notFound": "Media not found.",
     "invalidCategory": "Invalid media category.",
     "invalidId": "The media ID is invalid.",
+    "loadFailed": "Could not load the media library. Try again later.",
     "saveFailed": "Could not save the media file."
   },
   "plugin": {
@@ -259,6 +266,8 @@
   "submission": {
     "rateLimited": "You've submitted too many questions. Please wait a moment.",
     "notFound": "Suggestion not found.",
+    "notPending": "This suggestion has already been decided and can no longer be edited.",
+    "conflict": "This id already belongs to a different suggestion.",
     "quizzNotFound": "Quiz not found.",
     "queueFull": "There are currently too many suggestions in moderation. Please try again later.",
     "imageLimitReached": "You've reached the hourly limit for AI images. Please try again later.",

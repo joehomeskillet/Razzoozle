@@ -56,7 +56,7 @@ export const SunbeamTiming = {
   /** Total duration: 200ms (3–5 rays staggered) */
   duration: 200,
   rayStartMs: (rayIndex: number): number => {
-    const offsets = [600, 630, 660, 690, 720] // ms offset from effect start
+    const offsets = [0, 15, 30, 45, 60] // ms offset from effect start
     return offsets[rayIndex] || offsets[0]
   },
   rayDurationMs: 140,

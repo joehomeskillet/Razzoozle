@@ -159,6 +159,17 @@ pub async fn assign_labels(
     // Begin transaction
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
 
+    // Two full replacements of one catalog entry must not both insert. Lock the
+    // parent row in this transaction so the second waits until the first commits.
+    // Quizzes and media stay unlocked: other handlers already lock those rows.
+    if entity_type == "catalog" {
+        sqlx::query_scalar::<_, String>("SELECT id FROM catalog_entries WHERE id = $1 FOR UPDATE")
+            .bind(entity_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+
     // Delete existing assignments
     let delete_query = format!("DELETE FROM {} WHERE {} = $1", table, entity_col);
     sqlx::query(&delete_query)
@@ -166,6 +177,11 @@ pub async fn assign_labels(
         .execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
+
+    #[cfg(test)]
+    if entity_type == "catalog" {
+        pause_overlapping_catalog_replace().await;
+    }
 
     // Insert new assignments (skip if empty)
     if !label_ids.is_empty() {
@@ -394,6 +410,80 @@ pub async fn class_is_visible(pool: &Option<PgPool>, class_id: i64, me: Option<i
     }
 }
 
+/// Test-only pause between the catalog delete and insert. The first caller
+/// waits; the second records that it already deleted and continues. Absent
+/// unless a test arms it, so production assigns are unchanged.
+#[cfg(test)]
+mod overlap {
+    use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    struct Gate {
+        entered: AtomicBool,
+        release: AtomicBool,
+        second_deleted: AtomicBool,
+        arrived: AtomicU8,
+    }
+
+    static GATE: Mutex<Option<Arc<Gate>>> = Mutex::new(None);
+
+    pub(super) struct Arm(Arc<Gate>);
+
+    impl Arm {
+        pub(super) fn new() -> Self {
+            let gate = Arc::new(Gate {
+                entered: AtomicBool::new(false),
+                release: AtomicBool::new(false),
+                second_deleted: AtomicBool::new(false),
+                arrived: AtomicU8::new(0),
+            });
+            *GATE.lock().expect("overlap gate") = Some(gate.clone());
+            Self(gate)
+        }
+
+        pub(super) fn entered(&self) -> bool {
+            self.0.entered.load(Ordering::SeqCst)
+        }
+
+        pub(super) fn second_deleted(&self) -> bool {
+            self.0.second_deleted.load(Ordering::SeqCst)
+        }
+
+        pub(super) fn release(&self) {
+            self.0.release.store(true, Ordering::SeqCst);
+        }
+    }
+
+    impl Drop for Arm {
+        fn drop(&mut self) {
+            self.0.release.store(true, Ordering::SeqCst);
+            *GATE.lock().expect("overlap gate") = None;
+        }
+    }
+
+    pub(super) async fn pause() {
+        let gate = GATE.lock().expect("overlap gate").clone();
+        let Some(gate) = gate else {
+            return;
+        };
+        let n = gate.arrived.fetch_add(1, Ordering::SeqCst);
+        if n == 0 {
+            gate.entered.store(true, Ordering::SeqCst);
+            while !gate.release.load(Ordering::SeqCst) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        } else {
+            gate.second_deleted.store(true, Ordering::SeqCst);
+        }
+    }
+}
+
+#[cfg(test)]
+async fn pause_overlapping_catalog_replace() {
+    overlap::pause().await;
+}
+
 #[cfg(test)]
 mod tests {
     /// Replace-set call sequence: set → change → empty. Without a pool each step errors
@@ -416,5 +506,107 @@ mod tests {
     async fn class_is_visible_without_pool_returns_false() {
         assert!(!super::class_is_visible(&None, 1, Some(1)).await);
         assert!(!super::class_is_visible(&None, 1, None).await);
+    }
+
+    /// Two overlapping full replacements must leave one set, not their union.
+    /// Without the catalog row lock both deletes land before either insert.
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn overlapping_catalog_label_replacements_keep_one_set() {
+        let url = std::env::var("DATABASE_URL")
+            .or_else(|_| std::env::var("TEST_DATABASE_URL"))
+            .expect("set disposable test DATABASE_URL");
+        std::env::set_var("DATABASE_URL", &url);
+        assert_eq!(crate::migrate::execute_migrate().await, 0);
+        let connection = sqlx::PgPool::connect(&url).await.unwrap();
+        let pool = Some(connection.clone());
+        let name = format!("rr5-{}", uuid::Uuid::new_v4());
+        let user = crate::db::users::create_user(&connection, &name, "test-only", "user")
+            .await
+            .unwrap();
+        let entry = crate::db::insert_catalog_entry(
+            &pool,
+            &serde_json::json!({
+                "question": "RR5?",
+                "answers": ["a"],
+                "solutions": [0],
+                "time": 20,
+                "cooldown": 5
+            }),
+            "manual",
+            chrono::Utc::now(),
+            Some(user),
+        )
+        .await
+        .unwrap();
+        let first_label = super::create_label(&pool, &format!("{name}-a"), "teal")
+            .await
+            .unwrap();
+        let second_label = super::create_label(&pool, &format!("{name}-b"), "teal")
+            .await
+            .unwrap();
+
+        let gate = super::overlap::Arm::new();
+        let first = tokio::spawn({
+            let pool = pool.clone();
+            let entry = entry.clone();
+            async move {
+                super::assign_labels(&pool, "catalog", &entry, &[first_label])
+                    .await
+                    .unwrap();
+            }
+        });
+        for _ in 0..300 {
+            if gate.entered() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(gate.entered(), "first replacement did not reach the pause");
+
+        let second = tokio::spawn({
+            let pool = pool.clone();
+            let entry = entry.clone();
+            async move {
+                super::assign_labels(&pool, "catalog", &entry, &[second_label])
+                    .await
+                    .unwrap();
+            }
+        });
+        for _ in 0..200 {
+            if gate.second_deleted() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        gate.release();
+        first.await.unwrap();
+        second.await.unwrap();
+
+        let stored: Vec<i64> = sqlx::query_scalar(
+            "SELECT label_id FROM catalog_labels WHERE catalog_id = $1 ORDER BY label_id",
+        )
+        .bind(&entry)
+        .fetch_all(&connection)
+        .await
+        .unwrap();
+
+        crate::db::delete_catalog_entry(&pool, &entry, None)
+            .await
+            .unwrap();
+        for label_id in [first_label, second_label] {
+            sqlx::query("DELETE FROM labels WHERE id = $1")
+                .bind(label_id)
+                .execute(&connection)
+                .await
+                .unwrap();
+        }
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user)
+            .execute(&connection)
+            .await
+            .unwrap();
+
+        assert_eq!(stored, vec![second_label]);
     }
 }

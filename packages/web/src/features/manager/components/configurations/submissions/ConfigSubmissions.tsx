@@ -14,9 +14,8 @@ import {
 import { EmptyState } from "@razzoozle/web/features/manager/components/console"
 import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
-import { useSelectConsoleTab } from "@razzoozle/web/features/manager/contexts/select-console-tab"
 import { CheckCircle2, Filter, Inbox, XCircle } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -33,9 +32,10 @@ interface ModerationResult {
 
 const ConfigSubmissions = () => {
   const { socket, isConnected } = useSocket()
-  const selectTab = useSelectConsoleTab()
   const { submissions, quizz: quizzList } = useConfig()
   const [statusFilter, setStatusFilter] = useState<SubmissionStatus>("pending")
+  const activeFilter = useRef<HTMLButtonElement>(null)
+  const focusAfterReject = useRef(false)
   const [approvingId, setApprovingId] = useState<string | null>(null)
   const [approveToCatalog, setApproveToCatalog] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -136,9 +136,15 @@ const ConfigSubmissions = () => {
     ]
 
   const visible = submissions.filter((s) => s.status === statusFilter)
+  // A draft whose card is gone (moderated elsewhere) must not keep blocking
+  // the other cards' Edit buttons.
+  const openDraftId = pending.some((s) => s.id === editingId) ? editingId : null
+  // Same filter as the play list: an archived quiz never shows up there.
+  const approvalTargets = quizzList.filter((quizz) => !quizz.archived)
 
+  // Approve and reject leave a draft alone: only its own card could lose it,
+  // and that card offers neither while the draft is open.
   const handleOpenApprove = (id: string) => () => {
-    setEditingId(null)
     setApproveToCatalog(false)
     setApprovingId((current) => (current === id ? null : id))
   }
@@ -164,13 +170,7 @@ const ConfigSubmissions = () => {
   const handleOpenEdit = (id: string, question: string) => () => {
     setApprovingId(null)
     setApproveToCatalog(false)
-
-    if (editingId === id) {
-      setEditingId(null)
-
-      return
-    }
-
+    if (rejectingId === id) handleCancelReject()
     setEditingId(id)
     setEditValue(question)
   }
@@ -214,7 +214,6 @@ const ConfigSubmissions = () => {
   const handleOpenReject = (id: string) => () => {
     setApprovingId(null)
     setApproveToCatalog(false)
-    setEditingId(null)
     setRejectReason("")
     setRejectCategory("")
     setRejectingId((current) => (current === id ? null : id))
@@ -225,6 +224,14 @@ const ConfigSubmissions = () => {
     setRejectReason("")
     setRejectCategory("")
   }
+
+  useEffect(() => {
+    if (!focusAfterReject.current) return
+    focusAfterReject.current = false
+    if (!document.activeElement || document.activeElement === document.body) {
+      activeFilter.current?.focus()
+    }
+  }, [rejectingId, submissions])
 
   const handleReject = (id: string) => () => {
     const trimmed = rejectReason.trim()
@@ -239,6 +246,7 @@ const ConfigSubmissions = () => {
           ...(rejectCategory ? { category: rejectCategory } : {}),
         }),
       () => {
+        focusAfterReject.current = true
         handleCancelReject()
         setPreviewId(null)
         toast.success(t("manager:submissions.rejected"))
@@ -262,11 +270,6 @@ const ConfigSubmissions = () => {
           <EmptyState
             icon={Inbox}
             headline={t("manager:submissions.emptyHeadline")}
-            hint={t("manager:submissions.empty")}
-            action={{
-              label: t("manager:tabs.catalog"),
-              onClick: () => selectTab("catalog"),
-            }}
           />
 
           <SubmitLinkCard />
@@ -292,6 +295,7 @@ const ConfigSubmissions = () => {
           {statusFilters.map((entry) => (
             <FilterPill
               key={entry.key}
+              ref={statusFilter === entry.key ? activeFilter : undefined}
               active={statusFilter === entry.key}
               count={entry.count}
               onClick={() => {
@@ -335,7 +339,7 @@ const ConfigSubmissions = () => {
               s={s}
               busy={busy}
               previewId={previewId}
-              editingId={editingId}
+              editingId={openDraftId}
               editValue={editValue}
               setEditValue={setEditValue}
               approvingId={approvingId}
@@ -346,7 +350,7 @@ const ConfigSubmissions = () => {
               setRejectReason={setRejectReason}
               rejectCategory={rejectCategory}
               setRejectCategory={setRejectCategory}
-              quizzList={quizzList}
+              quizzList={approvalTargets}
               fullById={fullById}
               recordById={recordById}
               handleOpenApprove={handleOpenApprove}

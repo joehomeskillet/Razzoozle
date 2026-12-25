@@ -57,7 +57,7 @@ export function AssignmentRunner({
         <div>
           <h2 className="text-xl font-bold text-[var(--ink)]">{title}</h2>
           <div className="mt-1 flex items-center gap-2 text-xs font-semibold text-[var(--ink-muted)]">
-            <Clock className="h-4 w-4 text-[var(--color-primary)]" />
+            <Clock className="text-primary-readable h-4 w-4" />
             <span>
               {t("game:assignment.deadline", {
                 defaultValue: "Fällig bis: {{date}}",

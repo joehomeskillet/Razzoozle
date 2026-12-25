@@ -3,11 +3,12 @@ import { popoverContentClass, popoverItemClass } from "@razzoozle/web/components
 import Button from "@razzoozle/web/components/Button"
 import Radio from "@razzoozle/web/components/Radio"
 import { useTranslation } from "react-i18next"
+import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import type { SchuelerStudent, StudentClassRef } from "./useSchuelerManager"
 import * as Select from "@radix-ui/react-select"
-import { Check, ChevronDown } from "lucide-react"
+import { Check, ChevronDown, Users } from "lucide-react"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { EVENTS } from "@razzoozle/common/constants"
 import toast from "react-hot-toast"
@@ -29,13 +30,18 @@ interface PrintCredentialsDialogProps {
   onOpenChange: (open: boolean) => void
   students: SchuelerStudent[]
   classes: StudentClassRef[]
+  /** Rows ticked in the student list. */
+  selectedIds?: Set<number>
 }
+
+const NONE = new Set<number>()
 
 const PrintCredentialsDialog = ({
   open,
   onOpenChange,
   students,
   classes,
+  selectedIds = NONE,
 }: PrintCredentialsDialogProps) => {
   const { t } = useTranslation()
   const { socket, isConnected } = useSocket()
@@ -44,7 +50,18 @@ const PrintCredentialsDialog = ({
   const [selectedClassId, setSelectedClassId] = useState<string>("")
   const [scope, setScope] = useState<"active" | "all" | "selected">("active")
   const [format, setFormat] = useState<"sheets" | "summary">("sheets")
-  const [isPrinting, setIsPrinting] = useState(false)
+  // What the print click asked for. A later reply (a finished bulk action clears
+  // the selection) must not change the print-out.
+  const [printJob, setPrintJob] = useState<{
+    students: SchuelerStudent[]
+    pins: Map<number, PrintPinEntry>
+    className: string
+    format: "sheets" | "summary"
+  } | null>(null)
+  const isPrinting = printJob !== null
+  const cancelPrintRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => cancelPrintRef.current?.(), [])
+
   // Local pin store for print dialog only — unicast PINS_DATA, not global STUDENT_PIN_DATA
   const [printPinData, setPrintPinData] = useState<PrintPinsData | null>(null)
   const [isLoadingPins, setIsLoadingPins] = useState(false)
@@ -103,22 +120,65 @@ const PrintCredentialsDialog = ({
     return new Map(pins?.map(pin => [pin.studentId, pin]))
   }, [classId, printPinData])
 
+  const selectedCount = students.filter(
+    student => selectedIds.has(student.id) && student.classes.some(cls => cls.id === classId),
+  ).length
+  // Without a ticked student in this class, "selected" would print nothing. Reset
+  // it, so that switching back to another class does not turn it on again.
+  if (scope === "selected" && selectedCount === 0) setScope("active")
+
   const filteredStudents = useMemo(() => {
     return students
       .filter(student => student.classes.some(cls => cls.id === classId))
       .map(student => ({ ...student, active: student.active ?? pinMap.get(student.id)?.active }))
-      .filter(student => scope !== "active" || student.active !== false)
-  }, [classId, students, pinMap, scope])
+      .filter(student =>
+        scope === "selected"
+          ? selectedIds.has(student.id)
+          : scope === "all" || student.active !== false)
+  }, [classId, students, pinMap, scope, selectedIds])
+
+  const sheet = printJob ?? {
+    students: filteredStudents,
+    pins: pinMap,
+    className: selectedClass?.name ?? "",
+    format,
+  }
 
   const handlePrint = useCallback(() => {
-    setIsPrinting(true)
-    // Use window.print() after render
-    setTimeout(() => {
-      window.print()
-      setIsPrinting(false)
+    if (cancelPrintRef.current) return
+    setPrintJob({
+      students: filteredStudents,
+      pins: pinMap,
+      className: selectedClass?.name ?? "",
+      format,
+    })
+
+    const cleanup = () => {
+      clearTimeout(timer)
+      window.removeEventListener("afterprint", finishPrint)
+      document.body.removeAttribute("data-print-credentials")
+      cancelPrintRef.current = null
+    }
+    const finishPrint = () => {
+      cleanup()
+      setPrintJob(null)
       onOpenChange(false)
+    }
+
+    // Use window.print() after render
+    const timer = setTimeout(() => {
+      document.body.setAttribute("data-print-credentials", "")
+      window.addEventListener("afterprint", finishPrint, { once: true })
+      try {
+        window.print()
+      } catch {
+        cleanup()
+        setPrintJob(null)
+        toast.error(t("errors:generic.description"))
+      }
     }, 100)
-  }, [onOpenChange])
+    cancelPrintRef.current = cleanup
+  }, [filteredStudents, pinMap, selectedClass, format, onOpenChange, t])
 
   return (
     <>
@@ -128,6 +188,9 @@ const PrintCredentialsDialog = ({
         titleId="print-credentials-dialog-title"
         title={t("manager:schueler.printDialogTitle")}
       >
+        {classesWithStudents.length === 0 ? (
+          <EmptyState icon={Users} headline={t("manager:schueler.printNoClass")} />
+        ) : (
         <div className="space-y-4">
           {/* Class Selection */}
           <div>
@@ -142,7 +205,7 @@ const PrintCredentialsDialog = ({
               <Select.Trigger
                 id={classSelectId}
                 data-testid="print-dialog-class-select"
-                className="inline-flex min-h-11 min-w-11 items-center gap-2 rounded-lg border border-(--border-hairline) bg-(--surface) px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="inline-flex min-h-11 w-full min-w-11 items-center justify-between gap-2 sm:w-72 rounded-lg border border-(--border-hairline) bg-(--surface) px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <Select.Value />
                 <ChevronDown className="size-4" />
@@ -197,8 +260,8 @@ const PrintCredentialsDialog = ({
                 checked={scope === "selected"}
                 onChange={(e) => setScope(e.target.value as "selected")}
                 data-testid="print-scope-selected"
-                disabled
-                label={`${t("manager:schueler.printScopeSelected")} (0)`}
+                disabled={selectedCount === 0}
+                label={`${t("manager:schueler.printScopeSelected")} (${selectedCount})`}
               />
             </div>
           </fieldset>
@@ -230,37 +293,40 @@ const PrintCredentialsDialog = ({
             <p className="text-sm text-[var(--ink-subtle)]">{t("common:loading")}</p>
           )}
         </div>
+        )}
 
         <div className="mt-6 flex justify-end gap-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             {t("common:cancel")}
           </Button>
-          <Button
-            variant="primary"
-            onClick={handlePrint}
-            disabled={
-              filteredStudents.length === 0 ||
-              isPrinting ||
-              isLoadingPins ||
-              printPinData?.classId !== classId
-            }
-          >
-            {t("manager:schueler.printCredentials")}
-          </Button>
+          {classesWithStudents.length > 0 && (
+            <Button
+              variant="primary"
+              onClick={handlePrint}
+              disabled={
+                filteredStudents.length === 0 ||
+                isPrinting ||
+                isLoadingPins ||
+                printPinData?.classId !== classId
+              }
+            >
+              {t("manager:schueler.printCredentials")}
+            </Button>
+          )}
         </div>
       </DialogPanel>
 
       {/* Hidden print container — portaled to <body> so the console-shell's
           @media-print display:none cannot swallow it (structural, not CSS). */}
       {createPortal(
-        <div className="print-only" style={{ display: "none" }}>
-          {format === "sheets" ? (
-            <PrintSheets students={filteredStudents} pins={pinMap} className={selectedClass?.name ?? ""} loginUrl={window.location.origin} />
+        <div className="print-only credential-print" style={{ display: "none" }}>
+          {sheet.format === "sheets" ? (
+            <PrintSheets students={sheet.students} pins={sheet.pins} className={sheet.className} loginUrl={window.location.origin} />
           ) : (
             <PrintSummary
-              students={filteredStudents}
-              pins={pinMap}
-              className={selectedClass?.name ?? ""}
+              students={sheet.students}
+              pins={sheet.pins}
+              className={sheet.className}
             />
           )}
         </div>,

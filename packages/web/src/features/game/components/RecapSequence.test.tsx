@@ -95,6 +95,18 @@ describe("RecapSequence", () => {
     expect(html).toContain('data-testid="recap-sequence"')
   })
 
+  it("twinkles the stars in CSS, each one already inside its loop", () => {
+    const html = renderToStaticMarkup(
+      <RecapSequence superlatives={mockSuperlatives} onComplete={() => {}} />
+    )
+    const stars = html.match(/<svg[^>]*animate-twinkle[^>]*>/g)
+    expect(stars).toHaveLength(6)
+    for (const star of stars!) {
+      expect(star).toMatch(/animation-delay:-/)
+      expect(star).not.toContain("drop-shadow")
+    }
+  })
+
   it("fireFeedback is mocked for call verification (progress-small, phase-complete)", () => {
     const html = renderToStaticMarkup(
       <RecapSequence superlatives={mockSuperlatives} onComplete={() => {}} />

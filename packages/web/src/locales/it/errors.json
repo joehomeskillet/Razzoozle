@@ -23,6 +23,8 @@
     "gameFull": "Questa partita è piena",
     "invalidAnswer": "Risposta non valida",
     "answerTextTooLong": "La tua risposta è troppo lunga. Accorciala un po'.",
+    "answerTooLate": "La domanda era già finita. La tua risposta non è stata confermata.",
+    "openedInOtherTab": "Aperto in un'altra scheda",
     "kickedByManager": "Sei stato espulso dal gestore",
     "managerAlreadyConnected": "Gestore già connesso",
     "managerDisconnected": "Gestore disconnesso",
@@ -30,6 +32,8 @@
     "notFound": "Partita non trovata",
     "playerAlreadyConnected": "Giocatore già connesso",
     "serverBusy": "Server occupato, riprova più tardi",
+    "commandOutdated": "Non eseguito: il gioco è già andato avanti.",
+    "createLimit": "Hai aperto molte partite in poco tempo. Potrai aprire la prossima tra {{minutes}} min.",
     "locked": "Questa partita è bloccata — non possono unirsi nuovi giocatori.",
     "playerNotFound": "Partita o giocatore non trovato — per favore, riprova a entrare",
     "invalidCredentials": "Il nome o il PIN non corrispondono alla classe.",
@@ -151,6 +155,8 @@
     "sliderCorrect": "La risposta corretta deve rientrare nell’intervallo del cursore.",
     "sliderBounds": "I valori devono essere compresi tra -9007199254740991 e 9007199254740991.",
     "sliderStepPositive": "Il passo deve essere maggiore di 0",
+    "sliderStepRange": "Il passo non deve superare l’intervallo.",
+    "sliderOffGrid": "La risposta corretta deve essere selezionabile con questo passo.",
     "acceptedAnswersMin": "Indica almeno una risposta accettata.",
     "acceptedAnswersMax": "Sono consentite al massimo 20 risposte accettate",
     "acceptedAnswerEmpty": "Una risposta accettata non può essere vuota",
@@ -223,6 +229,7 @@
     "notFound": "Media non trovato.",
     "invalidCategory": "Categoria di media non valida.",
     "invalidId": "L’ID del contenuto multimediale non è valido.",
+    "loadFailed": "Impossibile caricare la libreria multimediale. Riprova più tardi.",
     "saveFailed": "Impossibile salvare il file multimediale."
   },
   "plugin": {
@@ -254,6 +261,8 @@
   "submission": {
     "rateLimited": "Hai inviato troppe domande. Aspetta un attimo.",
     "notFound": "Proposta non trovata.",
+    "notPending": "Questa proposta è già stata decisa e non può più essere modificata.",
+    "conflict": "Questo identificativo appartiene già a un'altra proposta.",
     "quizzNotFound": "Quiz non trovato.",
     "queueFull": "Ci sono troppe proposte in moderazione al momento. Riprova più tardi.",
     "imageLimitReached": "Hai raggiunto il limite orario di immagini IA. Riprova più tardi.",

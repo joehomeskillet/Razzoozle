@@ -5,6 +5,7 @@ import {
   answerColor,
   answerLabel,
 } from "@razzoozle/web/features/game/utils/answers"
+import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import clsx from "clsx"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
@@ -15,6 +16,8 @@ interface Props {
 
 // Discrete-option types that preview as the answer-tile grid.
 const TILE_TYPES = ["choice", "boolean", "multiple-select", "poll"]
+const TEXT_TYPES = ["type-answer", "mathematik", "word-cloud", "brainstorm", "fill-blank"]
+const CHIP_TYPES = ["sentence-builder", "wortarten", "matching"]
 
 const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
   const { t } = useTranslation()
@@ -22,7 +25,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
 
   const tileGrid = (n: number) => (
     <motion.div
-      className={`grid aspect-square w-60 grid-cols-2 gap-4 p-5 md:w-60 ${ANSWER_TILE_SURFACE}`}
+      className={clsx("grid w-60 grid-cols-2 gap-4 p-5 md:w-60", n > 2 && "aspect-square", ANSWER_TILE_SURFACE)}
       variants={reveal.pop(0.92)}
       transition={reveal.spring}
     >
@@ -45,11 +48,12 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
   const sliderMini = (
     <motion.div
       aria-hidden="true"
+      data-testid="prepared-slider"
       variants={reveal.pop(0.92)}
       transition={reveal.spring}
       className={`flex aspect-[5/2] w-60 items-center px-6 ${ANSWER_TILE_SURFACE}`}
     >
-      <div className="relative h-2 w-full rounded-full bg-[color:var(--surface-muted)]/25">
+      <div className="relative h-2 w-full rounded-full bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--surface-muted)]/25">
         <span className="absolute top-1/2 left-1/2 size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--border-hairline)] bg-[var(--color-accent)] shadow-[var(--shadow-flat)]" />
       </div>
     </motion.div>
@@ -62,7 +66,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
       transition={reveal.spring}
       className={`flex aspect-[5/2] w-60 items-center gap-2 px-6 ${ANSWER_TILE_SURFACE}`}
     >
-      <span className="h-3 w-2/3 rounded-full bg-[color:var(--surface-muted)]/30" />
+      <span className="h-3 w-2/3 rounded-full bg-surface-5 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--surface-muted)]/30" />
       <motion.span
         className="h-7 w-0.5 rounded bg-[var(--color-accent)]"
         animate={reveal.reduced ? undefined : { opacity: [1, 0.2, 1] }}
@@ -109,13 +113,27 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
     </motion.div>
   )
 
+  // Types without a mini of their own show their type icon.
+  const TypeIcon = type && TYPE_META_BY_ID[type]?.icon
+
   const preview = () => {
     if (type === "slider") return sliderMini
-    if (type === "type-answer") return textMini
-    if (type === "sentence-builder") return chipsMini
+    if (type && TEXT_TYPES.includes(type)) return textMini
+    if (type && CHIP_TYPES.includes(type)) return chipsMini
     if (type === "sequencing") return sequencingMini
     if (type && TILE_TYPES.includes(type))
       return tileGrid(totalAnswers > 0 ? totalAnswers : 4)
+    if (TypeIcon)
+      return (
+        <motion.div
+          aria-hidden="true"
+          variants={reveal.pop(0.92)}
+          transition={reveal.spring}
+          className={clsx("flex aspect-[5/2] w-60 items-center justify-center text-field-ink", ANSWER_TILE_SURFACE)}
+        >
+          <TypeIcon className="size-14" />
+        </motion.div>
+      )
     // Fallback when type is absent (older payloads): previous behaviour.
     return totalAnswers > 0 ? tileGrid(totalAnswers) : sliderMini
   }

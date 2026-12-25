@@ -4,7 +4,7 @@ import { useResultModal } from "@razzoozle/web/features/manager/contexts/result-
 import Button from "@razzoozle/web/components/Button"
 import clsx from "clsx"
 import { Check, Eye, EyeOff, X } from "lucide-react"
-import { useRef, type UIEvent } from "react"
+import { useRef, useState, type UIEvent } from "react"
 import { useTranslation } from "react-i18next"
 
 const answerBadge =
@@ -18,9 +18,9 @@ const tableClass =
 const columns = (
   <colgroup>
     <col className="w-28 sm:w-40" />
-    <col className="w-36 sm:w-52" />
+    <col className="w-44 sm:w-52" />
     <col className="w-32 sm:w-36" />
-    <col className="w-32 sm:w-36" />
+    <col className="w-24 sm:w-36" />
   </colgroup>
 )
 
@@ -41,6 +41,7 @@ const ResultModalTable = () => {
   } = useResultModal()
   const { t } = useTranslation()
   const headRef = useRef<HTMLDivElement>(null)
+  const [scrollerFocusVisible, setScrollerFocusVisible] = useState(false)
 
   const followBody = (event: UIEvent<HTMLDivElement>) => {
     if (headRef.current) {
@@ -106,7 +107,10 @@ const ResultModalTable = () => {
         role="table"
         aria-label={t("manager:result.table.label")}
         // The pinned cells would cover the scroller's own focus outline.
-        className="relative after:pointer-events-none after:absolute after:inset-0 after:z-30 after:-outline-offset-2 after:outline-[var(--color-primary)] has-focus-visible:after:outline-2"
+        className={clsx(
+          "relative after:pointer-events-none after:absolute after:inset-0 after:z-30 after:-outline-offset-2 after:outline-[var(--color-primary)]",
+          scrollerFocusVisible && "after:outline-2",
+        )}
       >
         <div
           ref={headRef}
@@ -137,10 +141,11 @@ const ResultModalTable = () => {
                   className={clsx(
                     headCell,
                     pinnedHeadCell,
-                    "right-0 text-right",
+                    "right-0 text-right whitespace-nowrap",
                   )}
                 >
-                  {t("manager:result.table.totalPoints")}
+                  <span className="sm:hidden">{t("manager:result.table.points")}</span>
+                  <span className="hidden sm:inline">{t("manager:result.table.totalPoints")}</span>
                 </th>
               </tr>
             </thead>
@@ -151,6 +156,10 @@ const ResultModalTable = () => {
           tabIndex={0}
           aria-label={t("manager:result.table.label")}
           onScroll={followBody}
+          onFocus={(e) => {
+            setScrollerFocusVisible(e.target.matches(":focus-visible"))
+          }}
+          onBlur={() => setScrollerFocusVisible(false)}
           className="console-scroll overflow-x-auto overscroll-x-contain outline-none"
         >
           <table role="presentation" className={tableClass}>

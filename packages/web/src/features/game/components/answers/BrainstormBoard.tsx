@@ -1,7 +1,7 @@
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import clsx from "clsx"
-import { ThumbsUp, Plus } from "lucide-react"
+import { Plus } from "lucide-react"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ANSWERS_COLORS } from "@razzoozle/web/features/game/utils/answers"
@@ -19,7 +19,6 @@ export interface BrainstormIdea {
 export interface BrainstormBoardProps {
   ideas: BrainstormIdea[]
   onAddIdea?: (text: string) => void
-  onUpvoteIdea?: (ideaId: string) => void
   disabled?: boolean
   textField?: TextAnswerFieldProps
   maxIdeasPerPlayer?: number
@@ -30,7 +29,6 @@ export interface BrainstormBoardProps {
 export function BrainstormBoard({
   ideas,
   onAddIdea,
-  onUpvoteIdea,
   disabled = false,
   textField,
   testIdPrefix = "",
@@ -54,7 +52,7 @@ export function BrainstormBoard({
   return (
     <div
       className={clsx(
-        "mx-auto flex w-full max-w-4xl flex-col gap-6 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface-1)] p-6 shadow-[var(--shadow-flat)]",
+        "mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-6 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface-1)] p-4 shadow-[var(--shadow-flat)] sm:p-6",
         className,
       )}
       data-testid={`${testIdPrefix}brainstorm-board`}
@@ -101,7 +99,7 @@ export function BrainstormBoard({
       {/* Ideas Grid */}
       {sortedIdeas.length === 0 ? (
         <p
-          className="py-8 text-center text-sm font-medium text-[var(--ink-muted)]"
+          className="py-8 text-center text-sm font-medium text-[color:var(--game-fg)]/70"
           data-testid={`${testIdPrefix}brainstorm-empty`}
         >
           {t("game:brainstorm.emptyState", {
@@ -120,39 +118,25 @@ export function BrainstormBoard({
               <div
                 key={idea.id}
                 className={clsx(
-                  "flex flex-col justify-between rounded-xl p-4 shadow-sm transition-transform duration-200 hover:-translate-y-0.5",
+                  "flex min-w-0 flex-col justify-between rounded-xl p-4 shadow-sm",
                   cardColor,
                 )}
                 data-testid={`${testIdPrefix}brainstorm-card-${idea.id}`}
               >
-                <p className="mb-4 text-base font-semibold leading-snug">
+                <p
+                  className={clsx(
+                    "text-base font-semibold leading-snug wrap-anywhere",
+                    idea.authorName && "mb-4",
+                  )}
+                >
                   {idea.text}
                 </p>
 
-                <div className="flex items-center justify-between border-t border-black/10 pt-2 text-xs font-medium">
-                  {idea.authorName && <span>{idea.authorName}</span>}
-
-                  <button
-                    type="button"
-                    onClick={() => !disabled && onUpvoteIdea?.(idea.id)}
-                    disabled={disabled || idea.hasVoted}
-                    className={clsx(
-                      "ml-auto flex items-center gap-1.5 rounded-full px-3 py-1 font-bold transition-colors",
-                      idea.hasVoted
-                        ? "bg-black/20 text-white cursor-default"
-                        : "bg-black/10 hover:bg-black/20 text-white active:scale-95",
-                    )}
-                    data-testid={`${testIdPrefix}brainstorm-upvote-${idea.id}`}
-                    aria-label={t("game:brainstorm.upvoteAria", {
-                      defaultValue: "Idee '{{text}}' unterstützen ({{count}} Stimmen)",
-                      text: idea.text,
-                      count: idea.upvotes,
-                    })}
-                  >
-                    <ThumbsUp className="h-3.5 w-3.5" />
-                    <span>{idea.upvotes}</span>
-                  </button>
-                </div>
+                {idea.authorName && (
+                  <div className="flex items-center justify-between border-t border-black/10 pt-2 text-xs font-medium">
+                    <span>{idea.authorName}</span>
+                  </div>
+                )}
               </div>
             )
           })}

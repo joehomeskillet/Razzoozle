@@ -12,22 +12,25 @@ import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import common from "@razzoozle/web/locales/en/common.json"
 import errors from "@razzoozle/web/locales/en/errors.json"
 import game from "@razzoozle/web/locales/en/game.json"
+import quizz from "@razzoozle/web/locales/en/quizz.json"
 import { Route as AssignmentRoute } from "../assignment.$assignmentId"
 import StudyPage from "../study"
 
 const AssignmentPage = AssignmentRoute.options.component!
 const i18n = i18next.createInstance()
 const fetchMock = vi.fn<typeof fetch>()
+const navigate = vi.fn()
 const nameScreen = vi.fn<(props: { onStart: (name: string) => void }) => null>()
 const answersScreen = vi.fn<(props: { quizzId: string }) => null>()
 const updatePoints = vi.fn()
+const phaseKeys: string[] = []
 let params: { id: string; assignmentId: string }
 let container: DomElement
 let root: Root
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
   useParams: () => params,
 }))
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: i18n.t }) }))
@@ -42,7 +45,10 @@ vi.mock("@razzoozle/web/features/game/components/solo/SoloNameScreen", () => ({
   default: (props: { onStart: (name: string) => void }) => nameScreen(props),
 }))
 vi.mock("@razzoozle/web/features/game/components/solo/SoloShell", () => ({
-  default: ({ children }: { children: ReactNode }) => <>{children}</>,
+  default: ({ children, phaseKey }: { children: ReactNode; phaseKey: string }) => {
+    phaseKeys.push(phaseKey)
+    return children
+  },
 }))
 vi.mock("@razzoozle/web/features/game/components/states/SoloAnswers", () => ({
   default: (props: { quizzId: string }) => answersScreen(props),
@@ -71,12 +77,13 @@ function readText(element: DomElement): string {
 }
 
 beforeAll(async () => {
-  await i18n.init({ lng: "en", resources: { en: { common, errors, game } } })
+  await i18n.init({ lng: "en", resources: { en: { common, errors, game, quizz } } })
 })
 
 beforeEach(() => {
   params = { id: "quiz-a", assignmentId: "assignment-a" }
   fetchMock.mockReset()
+  navigate.mockClear()
   nameScreen.mockClear()
   answersScreen.mockClear()
   const document = createDomDocument()
@@ -140,6 +147,64 @@ it("sets the game foreground to the ink token on the study page", async () => {
   expect(setProperty).toHaveBeenCalledWith("--game-fg", "var(--color-field-ink)")
 })
 
+it.each(["unavailable", "empty", "assignment"])("offers a way home for %s quizzes", async (state) => {
+  if (state === "assignment") {
+    fetchMock.mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a" }))
+  }
+  fetchMock.mockResolvedValueOnce(state === "empty"
+    ? Response.json({ subject: "Demo", questions: [] })
+    : new Response(null, { status: 503 }))
+  await flushAct(() => root.render(state === "assignment" ? <AssignmentPage /> : <StudyPage />))
+  const home = findElement(container, (el) => el.tagName === "BUTTON" && readText(el).includes(common.home))
+  ok(home)
+  await flushAct(() => reactClick(home))
+  expect(navigate).toHaveBeenCalledWith({ to: "/" })
+})
+
+async function study(question: object) {
+  fetchMock.mockResolvedValue(Response.json({ subject: "Demo", questions: [{ question: "Test", ...question }] }))
+  await flushAct(() => root.render(<StudyPage />))
+  expect(fetchMock).toHaveBeenCalledWith("/api/quizz/quiz-a/study")
+  return findElement(container, (el) => el.getAttribute("data-testid") === "study-correct")
+}
+
+it.each([
+  [{ type: "matching", leftItems: [{ label: "Frankreich", options: ["Rom", "Paris"], correctIndex: 1 }] }, ["Frankreich → Paris"]],
+  [{ type: "fill-blank", slots: [{ options: ["grün", "blau"], correctIndex: 1 }] }, ["blau"]],
+  [{ type: "sequencing", items: [{ id: "b", label: "Ende" }, { id: "a", label: "Anfang" }], correctOrder: ["a", "b"] }, ["Anfang", "Ende"]],
+  [{ type: "wortarten", tokens: ["Der", "Ball"], posSet: ["Nomen", "Artikel"], disabledTokens: [0], solutions: [1, 0] }, ["Ball", "Noun"]],
+  [{ type: "slider", correct: 0, unit: "m" }, ["0 m"]],
+  [{ type: "mathematik", correct: 12, unit: "kg" }, ["12 kg"]],
+] as const)("shows the study solution for %o", async (question, labels) => {
+  const solution = await study(question)
+  ok(solution)
+  const text = readText(solution)
+  for (const label of labels) expect(text).toContain(label)
+  if (labels.length === 2) expect(text.indexOf(labels[0])).toBeLessThan(text.indexOf(labels[1]))
+  if (question.type === "wortarten") expect(text).not.toContain("Der")
+  expect(readText(container)).not.toContain(game.study.noExplanation)
+})
+
+it.each([
+  { type: "poll", answers: ["A", "B"], solutions: [0] },
+  { type: "choice", answers: ["A", "B"], solutions: [] },
+  { type: "drop-pin", hotspots: [] },
+])("omits missing or unscored solutions for $type", async (question) => {
+  expect(!!(await study(question))).toBe(false)
+  expect(readText(container)).not.toContain(game.study.correctAnswer)
+  expect(readText(container)).not.toContain(game.study.noExplanation)
+})
+
+it("marks only the correct choices accessibly and shows an explanation once", async () => {
+  await study({ type: "multiple-select", answers: ["A", "B", "C"], solutions: [0, 1], explanation: "Because" })
+  for (const i of [0, 1, 2]) {
+    const answer = findElement(container, (el) => el.getAttribute("data-testid") === `study-answer-${i}`)
+    ok(answer)
+    expect(readText(answer).includes(game.study.correctAnswer)).toBe(i !== 2)
+  }
+  expect(readText(container).split("Because")).toHaveLength(2)
+})
+
 it("rejects a mismatched assignment link and loads the quiz when the URL is corrected", async () => {
   params.id = "wrong-quiz"
   const assignment = { id: "assignment-a", quizzId: "quiz-a" }
@@ -163,17 +228,23 @@ it("rejects a mismatched assignment link and loads the quiz when the URL is corr
 it("loads, checks and submits using the assignment quiz ID", async () => {
   fetchMock
     .mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a" }))
-    .mockResolvedValueOnce(Response.json({ subject: "Demo", questions: [{ question: "Why?" }] }))
+    .mockResolvedValueOnce(
+      Response.json({ subject: "Demo", questions: [{ question: "Why?", cooldown: 60 }] }),
+    )
     .mockResolvedValueOnce(Response.json({ correct: true, points: 100 }))
     .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
 
   await flushAct(() => root.render(<AssignmentPage />))
   await flushAct(() => nameScreen.mock.lastCall![0].onStart("  "))
+  const questionKey = phaseKeys.at(-1)
   await flushAct(() => useSoloStore.setState({ phase: "answering" }))
+  const answersKey = phaseKeys.at(-1)
+  expect(answersKey).not.toBe(questionKey)
   const { quizzId } = answersScreen.mock.lastCall![0]
   await flushAct(async () => {
     await useSoloStore.getState().submitAnswer(quizzId, { answerId: 0 })
   })
+  expect(phaseKeys.at(-1)).toBe(answersKey)
   await flushAct(() => useSoloStore.getState().nextQuestion())
 
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([

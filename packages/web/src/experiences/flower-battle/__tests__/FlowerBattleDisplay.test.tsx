@@ -9,6 +9,7 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("motion/react", () => ({
+  AnimatePresence: ({ children }: { children?: React.ReactNode }) => children,
   useReducedMotion: () => true,
   useMotionValue: (initial: number) => {
     let current = initial
@@ -400,5 +401,17 @@ describe("FlowerBattleDisplay", () => {
       expect(html).not.toContain('data-testid="flower-battle-season-row-slot"')
       expect(html).not.toContain('data-testid="flower-battle-season-row"')
     })
+  })
+
+  it("selects low render quality automatically on weak hardware", () => {
+    vi.stubGlobal("navigator", { hardwareConcurrency: 4, deviceMemory: 2 })
+    try {
+      const html = renderToStaticMarkup(
+        <FlowerBattleDisplay data={flowerBattleEnvelope()} />,
+      )
+      expect(html).toContain('data-quality="low"')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

@@ -3,7 +3,7 @@
  * Node env + real Pixi Containers/Graphics (no WebGL Application required).
  * Pattern: flower-battle/rendering/__tests__/GardenScene.test.ts.
  */
-import { Container } from "pixi.js"
+import { Container, Text } from "pixi.js"
 import { describe, expect, it, vi } from "vitest"
 
 import type {
@@ -126,6 +126,60 @@ function mittelGroup(scene: { root: Container }): Container {
 }
 
 describe("createTrenchScene", () => {
+  it("draws standings above all moving layers and keeps them fixed as the camera pans", () => {
+    const { app, tick } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    const order: string[] = []
+    function visit(node: Container) {
+      order.push(node.label)
+      node.children.forEach(visit)
+    }
+    visit(scene.root)
+    const hud = scene.root.getChildByLabel("layer-presenter-hud", true)!
+    for (const layer of ["layer-player-fish", "layer-bubbles", "layer-particles"]) {
+      expect(order).toContain(layer)
+      expect(order.indexOf(hud.label)).toBeGreaterThan(order.indexOf(layer))
+    }
+    const x = hud.getGlobalTransform().tx
+    for (const progress of [0, 0.8]) {
+      scene.updateSnapshot({ players: [player({ progress })], background: BACKGROUND })
+      tick(10)
+    }
+    expect(scene.getE2EIdentity().cameraX).toBeGreaterThan(0)
+    expect(hud.getGlobalTransform().tx).toBe(x)
+    scene.destroy()
+  })
+
+  it.each([true, false])("uses Rubik for fish names only after the font loads (success %s)", async (success) => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    const load = vi.fn(() => success ? Promise.resolve([]) : Promise.reject(new Error("offline")))
+    vi.stubGlobal("document", { fonts: { load } })
+    try {
+      scene.updateSnapshot({ players: [player()], background: BACKGROUND })
+      const name = fishLayer(scene).getChildByLabel("fishNameLabel", true) as Text
+      expect(name.style.fontFamily).toBe("sans-serif")
+      expect(load).toHaveBeenCalledWith('600 18px "Rubik Variable"', "Player 1")
+      await Promise.resolve()
+      expect(name.style.fontFamily).toContain(success ? "Rubik Variable" : "sans-serif")
+    } finally {
+      vi.unstubAllGlobals()
+      scene.destroy()
+    }
+  })
+
+  it("draws the fish over its streak glow", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    scene.updateSnapshot({ players: [player({ streak: 3 })], background: BACKGROUND })
+
+    const fish = fishLayer(scene).children.find((c) => c.label === "fish-p1") as Container
+    const [glow, body] = fish.children as Container[]
+    expect(glow.label).toBe("bioGlow")
+    expect(body.children.map((c) => c.label)).toContain("fishBody")
+    scene.destroy()
+  })
+
   it("builds one root with layers in the TRENCH_LAYER_LABELS z-order", () => {
     const { app } = fakeApp()
     const scene = createTrenchScene(app, { palette: TEST_PALETTE })
@@ -186,15 +240,85 @@ describe("createTrenchScene", () => {
     scene.updateSnapshot({ players: [player({ progress: 0 })], background: BACKGROUND })
     expect(boostSpy).not.toHaveBeenCalled()
 
-    scene.updateSnapshot({ players: [player({ progress: 0.2 })], background: BACKGROUND })
+    scene.updateSnapshot({ players: [player({ progress: 0.08 })], phase: "resolution", background: BACKGROUND })
     expect(boostSpy).toHaveBeenCalledTimes(1)
 
     // Unchanged again at the new value — no repeat boost.
-    scene.updateSnapshot({ players: [player({ progress: 0.2 })], background: BACKGROUND })
+    scene.updateSnapshot({ players: [player({ progress: 0.08 })], phase: "resolution", background: BACKGROUND })
     expect(boostSpy).toHaveBeenCalledTimes(1)
 
     scene.destroy()
     boostSpy.mockRestore()
+  })
+
+  it("glides with the camera from answers_locked through an unchanged resolution", () => {
+    const { app, tick } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    scene.updateSnapshot({ players: [player({ progress: 0.4 })], background: BACKGROUND, phase: "question" })
+    const fish = fishLayer(scene).children[0]!
+    const start = fish.x
+    const screenX = start - scene.getE2EIdentity().cameraX
+    const target = worldXForProgress(0.45, 12)
+    const scored = { players: [player({ progress: 0.45, lastCorrect: true })], background: BACKGROUND }
+
+    scene.updateSnapshot({ ...scored, phase: "answers_locked" })
+    expect(fish.x).toBe(start)
+    tick(6)
+    expect(fish.x).toBeGreaterThan(start)
+    expect(fish.x).toBeLessThan(target)
+    expect(fish.x - scene.getE2EIdentity().cameraX).toBeCloseTo(screenX)
+    scene.updateSnapshot({ ...scored, phase: "resolution" })
+    expect(scene.arePlayersSettled()).toBe(false)
+    tick(6)
+    expect(fish.x).toBeLessThan(target)
+    expect(fish.x - scene.getE2EIdentity().cameraX).toBeCloseTo(screenX)
+    tick(6)
+    expect(scene.arePlayersSettled()).toBe(true)
+    expect(fish.x).toBeCloseTo(target)
+    expect(fish.x - scene.getE2EIdentity().cameraX).toBeCloseTo(screenX)
+    scene.destroy()
+  })
+
+  it("sinks while gliding back after a wrong answer", () => {
+    const { app, tick } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    scene.updateSnapshot({ players: [player({ progress: 0.45 })], background: BACKGROUND, phase: "question" })
+    const fish = fishLayer(scene).children[0]!
+    const { x, y } = fish
+    scene.updateSnapshot({
+      players: [player({ progress: 0.4, lastCorrect: false })], background: BACKGROUND, phase: "resolution",
+    })
+    tick(9)
+    expect(fish.x).toBeLessThan(x)
+    expect(fish.x).toBeGreaterThan(worldXForProgress(0.4, 12))
+    expect(fish.y).toBeGreaterThan(y)
+    tick(9)
+    expect(fish.x).toBeCloseTo(worldXForProgress(0.4, 12))
+    expect(fish.y).toBe(y)
+    scene.destroy()
+  })
+
+  it("keeps the leader in view on the first score and the label upright", () => {
+    const { app, tick } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    for (const progress of [0, 1]) {
+      scene.updateSnapshot({ players: [player({ progress })], background: BACKGROUND, phase: "resolution" })
+    }
+    tick(33)
+    const leader = fishLayer(scene).children[0]!
+    expect(leader.x - scene.getE2EIdentity().cameraX).toBeCloseTo(1280)
+    expect(leader.rotation).toBe(0)
+    scene.destroy()
+  })
+
+  it.each([[0.12, 12, 1152], [1, 20, 1280]])("keeps a jumping leader on screen at progress %s with %s sections", (progress, questionCount, screenX) => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    for (const value of [0, progress]) {
+      scene.updateSnapshot({ players: [player({ progress: value })], questionCount, background: BACKGROUND, phase: "resolution" })
+    }
+    expect(fishLayer(scene).children[0]!.x - scene.getE2EIdentity().cameraX).toBeCloseTo(screenX)
+    scene.destroy()
   })
 
   it("fires shake exactly once on a lastCorrect false flank", () => {
@@ -333,7 +457,7 @@ describe("createTrenchScene", () => {
     expect(scene.arePlayersSettled()).toBe(true)
 
     scene.updateSnapshot({
-      players: [player({ playerId: "a", progress: 0.4 })],
+      players: [player({ playerId: "a", progress: 0.08 })], phase: "resolution",
       background: BACKGROUND,
     })
     expect(scene.arePlayersSettled()).toBe(false)

@@ -54,27 +54,8 @@ async fn handle_login_impl(
     };
 
     // Attempt to find the user
-    let user_row = match db::users::find_user_for_login(pool, &req.username).await {
-        Ok(Some((user_id, hash, role, active))) => {
-            // User exists; verify password
-            if !active || !db::users::verify_password(&hash, &req.password) {
-                // Record failure and reject (same message as if user doesn't exist)
-                RATE_LIMITER.record_auth_failure_per_client(client_key);
-                return Err((
-                    StatusCode::UNAUTHORIZED,
-                    "Invalid username or password".to_string(),
-                ));
-            }
-            (user_id, role)
-        }
-        Ok(None) => {
-            // User not found; record failure and reject
-            RATE_LIMITER.record_auth_failure_per_client(client_key);
-            return Err((
-                StatusCode::UNAUTHORIZED,
-                "Invalid username or password".to_string(),
-            ));
-        }
+    let user = match db::users::find_user_for_login(pool, &req.username).await {
+        Ok(user) => user,
         Err(_) => {
             // DB error; fail closed
             return Err((
@@ -84,11 +65,25 @@ async fn handle_login_impl(
         }
     };
 
+    let user_row = check_credentials(user, &req.password, client_key).await?;
+
     // Mint a 7-day session token
-    let token = match db::users::mint_session(pool, user_row.0, 7).await {
-        Ok(t) => t,
-        Err(_) => {
+    let opened = {
+        let _cap = db::users::SESSION_CAP.write().await;
+        let (leading, away) = state.registry.read().await.hosting_sessions(&state.io);
+        db::users::open_session(pool, user_row.0, 7, &leading, &away).await
+    };
+    let token = match opened {
+        Ok(Some(t)) => t,
+        Ok(None) => {
+            return Err((
+                StatusCode::CONFLICT,
+                "Every session of this account is leading a game".to_string(),
+            ));
+        }
+        Err(e) => {
             // Failed to mint session; fail closed
+            tracing::warn!("session not created: {e}");
             return Err((
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to create session".to_string(),
@@ -101,6 +96,42 @@ async fn handle_login_impl(
         role: user_row.1,
         username: req.username.clone(),
     }))
+}
+
+async fn check_credentials(
+    user: Option<(i64, String, String, bool)>,
+    password: &str,
+    client_key: &str,
+) -> Result<(i64, String), (StatusCode, String)> {
+    // Check capacity before inspecting the account so 503 cannot reveal a username.
+    let unavailable = |_| {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Service unavailable".to_string(),
+        )
+    };
+    let permit = db::users::password_permit().await.map_err(unavailable)?;
+    let reject = || {
+        RATE_LIMITER.record_auth_failure_per_client(client_key);
+        (
+            StatusCode::UNAUTHORIZED,
+            "Invalid username or password".to_string(),
+        )
+    };
+    let Some((user_id, hash, role, active)) = user else {
+        // User not found; record failure and reject
+        return Err(reject());
+    };
+    // User exists; verify password
+    if !active
+        || !db::users::verify_password(permit, hash, password)
+            .await
+            .map_err(unavailable)?
+    {
+        // Record failure and reject (same message as if user doesn't exist)
+        return Err(reject());
+    }
+    Ok((user_id, role))
 }
 
 /// POST /api/login — authenticate with username and password (production handler).
@@ -139,4 +170,16 @@ pub async fn handle_login(
 ) -> Result<Json<LoginResponse>, (StatusCode, String)> {
     let client_key = format!("test-client:{}", req.username);
     handle_login_impl(&state, &client_key, &req).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn saturated_password_workers_return_503_for_known_and_unknown_users() {
+    let _held = db::users::PASSWORD_SLOTS.acquire_many(6).await.unwrap();
+    let account = (1, String::new(), "user".to_string(), true);
+    for user in [Some(account), None] {
+        let err = check_credentials(user, "test-only", "saturation-test")
+            .await
+            .unwrap_err();
+        assert_eq!(err.0, StatusCode::SERVICE_UNAVAILABLE);
+    }
 }

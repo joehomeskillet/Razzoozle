@@ -116,6 +116,19 @@ impl PyramidSpawnState {
     }
 }
 
+/// Progress of an answer window for the snapshot. Relative, because the clock
+/// runs on while the server is down. Nothing remaining means it was closed.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnswerWindow {
+    pub elapsed_ms: i64,
+    pub remaining_ms: i64,
+    /// Part of the remaining time an earlier restart added. It does not count as
+    /// response time.
+    #[serde(default)]
+    pub extra_ms: i64,
+}
+
 /// In-memory game state, wrapping the engine's GameState.
 #[derive(Debug)]
 pub struct Game {
@@ -127,6 +140,12 @@ pub struct Game {
     // verified manager:reconnect. `None` only ever for a Game built directly
     // via `Game::new()` in a test that doesn't set it.
     pub manager_client_id: Option<String>,
+    // Token hash of the login session that controls this game, set with
+    // manager_socket_id. Logins elsewhere must not sign it out. Not snapshotted:
+    // the host's reconnect after a restart sets it again.
+    pub manager_session: Option<String>,
+    // When the host explicitly returned to the console and left the game running.
+    pub console_detached_at_ms: Option<u64>,
     // W0-A3: Owner user ID (from authenticated creator). `None` for legacy games
     // created before this field existed or when created without auth.
     // Used with admin bypass for ownership checks via is_game_host.
@@ -214,6 +233,13 @@ pub struct Game {
     // (adjustTimer re-emitting SELECT_ANSWER) can report the true original
     // start alongside the shifted deadline instead of resetting it to "now".
     pub question_start_at_server_ms: i64,
+    // Set on restore until the question a restart interrupted is open again. Its
+    // confirmed answers are in the engine.
+    pub interrupted_question: Option<AnswerWindow>,
+    // Client IDs connected when the answer window closed. After a restart before
+    // the reveal exactly they count for FlowerBattle growth, whoever is connected
+    // by then. `None`: whoever is connected at the reveal.
+    pub window_participants: Option<HashSet<String>>,
     // Wakes lifecycle dwell pause-loops on resume (separate from cooldown_abort).
     pub pause_resume: Arc<tokio::sync::Notify>,
     // Per-player SHOW_RESULT payloads cached at reveal time — used by setAuto to
@@ -369,6 +395,8 @@ impl Game {
             invite_code,
             manager_socket_id,
             manager_client_id: None,
+            manager_session: None,
+            console_detached_at_ms: None,
             owner_user_id: None,
             class_id: None,
             host_token,
@@ -402,6 +430,8 @@ impl Game {
             deadline_ms: 0,
             deadline_instant: None,
             question_start_at_server_ms: 0,
+            interrupted_question: None,
+            window_participants: None,
             pause_resume: Arc::new(tokio::sync::Notify::new()),
             last_show_result_data: HashMap::new(),
             answer_count_push_pending: false,
@@ -466,6 +496,41 @@ impl Game {
         }
     }
 
+    /// True when a host command belongs to a screen this game has already left.
+    /// The host names the status and question it clicked on, so a click that was
+    /// delayed on the way cannot act on a later phase or round. A command that
+    /// names neither is not restricted. The engine changes its phase before the
+    /// new screen is sent, so the screen must match both. Only valid while the
+    /// caller keeps the lock it executes the command under.
+    pub fn is_outdated_host_command(&self, payload: &serde_json::Value) -> bool {
+        let screen_left = payload.get("screen").is_some_and(|screen| {
+            let Ok(screen) = Status::deserialize(screen) else {
+                return true;
+            };
+            let phase = match screen {
+                Status::ShowRoom | Status::Wait => GamePhase::ShowRoom,
+                Status::ShowStart => GamePhase::ShowStart,
+                Status::ShowPrepared | Status::ShowQuestion => GamePhase::ShowQuestion,
+                Status::SelectAnswer => GamePhase::SelectAnswer,
+                Status::ShowResult | Status::ShowResponses => GamePhase::ShowResult,
+                Status::ShowRoundRecap => GamePhase::ShowRoundRecap,
+                Status::ShowLeaderboard | Status::Paused => GamePhase::ShowLeaderboard,
+                Status::Finished => GamePhase::Finished,
+            };
+            phase != self.engine.phase
+                || self
+                    .last_manager_status
+                    .as_ref()
+                    .is_some_and(|(shown, _)| *shown != screen)
+        });
+        let question_left = payload
+            .get("questionIndex")
+            .and_then(|v| v.as_u64())
+            .is_some_and(|index| index != self.engine.current_question_index as u64);
+
+        screen_left || question_left
+    }
+
     /// Wire-format status name (e.g. `"SHOW_QUESTION"`) for reconnect payloads.
     pub fn status_wire_name(status: &Status) -> String {
         serde_json::to_value(status)
@@ -493,13 +558,26 @@ impl Game {
         self.engine.phase == GamePhase::Finished && !self.finish_broadcast_done
     }
 
+    /// A replayed SELECT_ANSWER holds the clock of the moment it was sent. The
+    /// deadline is absolute: with the current clock next to it the client knows
+    /// the time left before its first clock sync.
+    fn on_current_clock(mut data: serde_json::Value) -> serde_json::Value {
+        if data.get("serverNowMs").is_some() {
+            data["serverNowMs"] = serde_json::json!(get_now_ms());
+        }
+        data
+    }
+
     /// Status block for manager:successReconnect — last recorded manager status
     /// when available; otherwise phase wire-name + waitingForPlayers fallback.
     /// ShowRoom (lobby) without a recorded status returns SHOW_ROOM with invite
     /// + teamMode so the manager UI can restore the lobby, not a bare WAIT.
     pub fn manager_reconnect_status(&self) -> (String, serde_json::Value) {
         if let Some((s, data)) = self.reconnect_status() {
-            return (Self::status_wire_name(s), data.clone());
+            return (
+                Self::status_wire_name(s),
+                Self::on_current_clock(data.clone()),
+            );
         }
         if self.engine.phase == GamePhase::ShowRoom {
             return (
@@ -538,7 +616,7 @@ impl Game {
             // existed. A display that joins after restart must not receive it raw.
             return (
                 Self::status_wire_name(status),
-                Self::sanitize_projector_replay(data),
+                Self::on_current_clock(Self::sanitize_projector_replay(data)),
             );
         }
         if self.engine.phase == GamePhase::ShowRoom {
@@ -622,14 +700,13 @@ impl Game {
         }
     }
 
-    /// Rank follows the finale standings (`points` desc, `username` asc), which
-    /// is the order `display_results` was numbered in. A mismatch yields no
-    /// avatar rather than another child's picture.
+    /// Match the finale standings order to the engine players. A mismatch yields
+    /// no avatar rather than another child's picture.
     fn ranked_projector_avatar(
         ranked: &[&Player],
         result: &GameResultPlayerProjection,
+        index: usize,
     ) -> Option<String> {
-        let index = usize::try_from(result.rank).ok()?.checked_sub(1)?;
         let player = ranked.get(index)?;
         if player.username != result.username || player.points != result.points {
             return None;
@@ -654,7 +731,8 @@ impl Game {
             top: results
                 .display_results
                 .iter()
-                .map(|result| Player {
+                .enumerate()
+                .map(|(index, result)| Player {
                     id: String::new(),
                     client_id: String::new(),
                     connected: true,
@@ -663,7 +741,7 @@ impl Game {
                     streak: 0,
                     player_token: None,
                     is_bot: None,
-                    avatar: Self::ranked_projector_avatar(&ranked, result),
+                    avatar: Self::ranked_projector_avatar(&ranked, result, index),
                     achievements: None,
                     team_id: None,
                     identifier_hash: None,
@@ -708,12 +786,11 @@ impl Game {
                 )
             }
             Some((Status::SelectAnswer, data)) if phase == GamePhase::SelectAnswer => {
-                let mut data = data.clone();
                 // The deadline is absolute: with the current clock next to it the
                 // client knows the time left before its first clock sync.
-                if data.get("serverNowMs").is_some() {
-                    data["serverNowMs"] = serde_json::json!(get_now_ms());
-                }
+                let mut data = Self::on_current_clock(data.clone());
+                // Live the count only comes with the next answer.
+                data["answeredCount"] = serde_json::json!(self.completed_player_count());
                 (Self::status_wire_name(&Status::SelectAnswer), data)
             }
             Some((
@@ -767,7 +844,7 @@ impl Game {
         let (status, data) = self.last_manager_status.as_ref()?;
         let combined = serde_json::json!({
             "name": status,
-            "data": data,
+            "data": Self::on_current_clock(data.clone()),
         });
         match serde_json::from_value::<GameStatus>(combined) {
             Ok(game_status) => Some(game_status),
@@ -792,6 +869,15 @@ impl Game {
         if let Some(notify) = &self.cooldown_abort {
             notify.notify_one();
         }
+    }
+
+    /// [`Self::signal_abort`], but only in `expected_phase`. Returns whether it fired.
+    pub fn abort_phase(&self, expected_phase: GamePhase) -> bool {
+        if self.engine.phase != expected_phase {
+            return false;
+        }
+        self.signal_abort();
+        true
     }
 
     /// Seconds remaining until `deadline_instant` on tokio's clock — 0 if no
@@ -819,6 +905,38 @@ impl Game {
             && self
                 .deadline_instant
                 .is_some_and(|deadline| tokio::time::Instant::now() < deadline)
+    }
+
+    /// The answer window to continue after a restart, `None` outside a question.
+    pub fn answer_window(&self) -> Option<AnswerWindow> {
+        if self.engine.phase != GamePhase::SelectAnswer {
+            return self.interrupted_question;
+        }
+        let remaining = self.deadline_instant.map_or(Duration::ZERO, |deadline| {
+            deadline.saturating_duration_since(tokio::time::Instant::now())
+        });
+        let now = get_now_ms() as i64;
+        Some(AnswerWindow {
+            elapsed_ms: self.engine.response_time_at(now),
+            remaining_ms: remaining.as_millis() as i64,
+            extra_ms: self.engine.extra_time_left_at(now),
+        })
+    }
+
+    /// Players connected when the answer window closed, or now while it is open.
+    pub fn window_participants(&self) -> Option<HashSet<String>> {
+        if self.deadline_instant.is_none() {
+            return self.window_participants.clone();
+        }
+        let connected = self.players.iter().filter(|player| player.connected);
+        Some(connected.map(|player| player.client_id.clone()).collect())
+    }
+
+    /// Time is up: no more answers, even though the phase stays SelectAnswer until
+    /// the reveal (a FlowerBattle target vote holds it for 12 s).
+    pub fn close_answer_window(&mut self) {
+        self.window_participants = self.window_participants();
+        self.deadline_instant = None;
     }
 
     /// `manager:adjustTimer`: shifts BOTH clock representations of the current
@@ -927,6 +1045,11 @@ impl Game {
         rekey(&mut self.pyramid_confidence_votes, old, new);
         for vote in self.flower_battle_votes.values_mut() {
             rekey(&mut vote.votes, old, new);
+        }
+        if let Some(participants) = &mut self.window_participants {
+            if participants.remove(old) {
+                participants.insert(new.to_string());
+            }
         }
         for player in self.players.iter_mut().filter(|p| p.client_id == old) {
             player.client_id = new.to_string();

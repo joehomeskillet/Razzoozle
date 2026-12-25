@@ -1,6 +1,9 @@
 import Markdown from "@razzoozle/web/components/Markdown"
 import AnswerButton from "@razzoozle/web/features/game/components/AnswerButton"
-import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import {
+  tilePopped,
+  useReveal,
+} from "@razzoozle/web/features/game/animation/presets"
 import { ANSWERS_LABELS, answerOrder } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
 import { motion } from "motion/react"
@@ -66,13 +69,11 @@ export default function ChoiceGrid({
               data-testid={`solo-choice-tile-${key}`}
               variants={{
                 ...reveal.item(50),
-                popped: reveal.reduced
-                  ? { opacity: 1, y: 0 }
-                  : { opacity: 1, y: 0, scale: [1, 1.06, 1] },
+                popped: reveal.reduced ? { opacity: 1, y: 0 } : tilePopped,
               }}
               initial="hidden"
               animate={feedback && isPicked ? "popped" : "visible"}
-              transition={feedback && isPicked ? reveal.snap : reveal.spring}
+              transition={{ ...reveal.spring, delay: reveal.reduced ? 0 : index * 0.04 }}
               className={clsx("relative flex", tileLayout)}
             >
               <AnswerButton
@@ -80,9 +81,8 @@ export default function ChoiceGrid({
                 correct={feedback && isPicked ? feedback.correct : undefined}
                 className={clsx(
                   "w-full break-words hyphens-auto",
-                  !reveal.reduced &&
-                    !disabled &&
-                    "transition-transform hover:scale-[1.02] hover:ring-4 hover:ring-white/40",
+                  !disabled && PRESS_FEEDBACK,
+                  "enabled:hover:shadow-[var(--shadow-flat)] disabled:cursor-not-allowed",
                   disabled && value !== null && value !== key && "opacity-40",
                   disabled && isPicked && "ring-4 ring-[var(--ring-selected)]",
                 )}
@@ -104,6 +104,7 @@ export default function ChoiceGrid({
             className={clsx(
               tileLayout,
               "break-words hyphens-auto",
+              "enabled:hover:shadow-[var(--shadow-flat)] disabled:cursor-not-allowed",
               !disabled && PRESS_FEEDBACK,
               disabled && value !== null && value !== key && "opacity-40",
               disabled && isPicked && "ring-4 ring-[var(--ring-selected)]",

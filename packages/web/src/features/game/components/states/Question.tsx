@@ -1,5 +1,6 @@
 import { MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
+import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
@@ -51,26 +52,23 @@ const Question = ({
 
   const mediaNode =
     media?.type === MEDIA_TYPES.IMAGE ? (
-      <motion.img
-        alt={question}
-        src={media.url}
-        className="min-h-0 max-h-[28vh] w-auto rounded-md object-contain lg:max-h-[42vh]"
-        variants={reveal.item()}
-        transition={reveal.spring}
-      />
+      <QuestionMedia media={media} alt={question} reserveImageSpace />
     ) : undefined
 
   return (
     <QuestionStage
       question={question}
       media={mediaNode}
+      animateQuestion
       hud={
-        <CircularTimer
-          seconds={remaining}
-          total={cooldown}
-          size={140}
-          className="lg:size-[clamp(140px,18vh,220px)]!"
-        />
+        <div className="flex justify-center">
+          <CircularTimer
+            seconds={remaining}
+            total={cooldown}
+            size={140}
+            className="lg:size-[clamp(140px,18vh,220px)]!"
+          />
+        </div>
       }
     >
       {submittedBy && (

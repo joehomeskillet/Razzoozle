@@ -1,9 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import Button from "@razzoozle/web/components/Button"
 import NumberInput from "@razzoozle/web/components/NumberInput"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
@@ -15,7 +13,7 @@ import { useTranslation } from "react-i18next"
 
 const SimControl = () => {
   const { gameId, status } = useManagerStore()
-  const { socket } = useSocket()
+  const { sendCommand } = useHostCommand()
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState(5)
@@ -33,6 +31,15 @@ const SimControl = () => {
       restoreFocusRef.current = false
       setOpen(false)
     },
+  })
+  // Tabbing on to another control closes it too; the focus stays there.
+  useOnClickOutside({
+    ref: panelRef,
+    handler: () => {
+      restoreFocusRef.current = false
+      setOpen(false)
+    },
+    eventType: "focusin",
   })
 
   useEffect(() => {
@@ -61,15 +68,16 @@ const SimControl = () => {
     }, []),
   )
 
-  const addBots = () => {
+  const addBots = async () => {
     if (!gameId || count < 1 || windowOpen) {
       return
     }
 
     setError(null)
-    socket.emit(EVENTS.MANAGER.ADD_BOTS, { gameId, count })
-    restoreFocusRef.current = true
-    setOpen(false)
+    if (await sendCommand(EVENTS.MANAGER.ADD_BOTS, { gameId, count })) {
+      restoreFocusRef.current = true
+      setOpen(false)
+    }
   }
 
   return (
@@ -114,6 +122,12 @@ const SimControl = () => {
         <div
           id="sim-control-popover"
           role="dialog"
+          tabIndex={-1}
+          onClick={(event) => {
+            if (document.activeElement === document.body) {
+              event.currentTarget.focus({ preventScroll: true })
+            }
+          }}
           aria-label={t("manager:sim.button")}
           className="absolute right-0 z-30 mt-2 animate-menu-in w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-[var(--surface)] p-3 text-left text-[var(--ink)] shadow-[var(--shadow-flat)]"
         >

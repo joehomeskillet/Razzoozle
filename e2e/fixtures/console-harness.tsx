@@ -5,16 +5,27 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
+import Button from "@razzoozle/web/components/Button"
+import Checkbox from "@razzoozle/web/components/Checkbox"
+import DateInput from "@razzoozle/web/components/DateInput"
+import Input from "@razzoozle/web/components/Input"
+import Radio from "@razzoozle/web/components/Radio"
+import Select from "@razzoozle/web/components/Select"
+import Toaster from "@razzoozle/web/components/Toaster"
 import {
   socketClient,
   SocketContext,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import ManagerPassword from "@razzoozle/web/features/manager/components/ManagerPassword"
+import { Route as AuthLayout } from "@razzoozle/web/pages/(auth)/layout"
+import { Route as Join } from "@razzoozle/web/pages/(auth)/index"
 import Configurations from "@razzoozle/web/features/manager/components/configurations"
 import { applyTheme } from "@razzoozle/web/features/theme/apply"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
-import "@razzoozle/web/i18n"
+import { loadRouteTranslations } from "@razzoozle/web/i18n"
 import "@razzoozle/web/index.css"
+import { Route as TemplateRoute } from "@razzoozle/web/pages/manager/template.$templateId"
 import {
   createRootRoute,
   createRoute,
@@ -37,6 +48,7 @@ const data = {
   devMode: true,
   klassenEnabled: true,
   endScreenModes: "full",
+  ...(location.pathname === "/manager/config/play" ? { scoringMode: "speed" } : {}),
 } as ManagerConfig
 
 useManagerStore.setState({ role: "admin", username: "admin", config: data })
@@ -58,11 +70,33 @@ const serverEvent = (event: string, payload: unknown) => {
   }
 }
 
-Object.assign(window, { serverEvent })
+/** Replaces parts of the config, as the server's next manager:config would. */
+const setManagerConfig = (patch: Partial<ManagerConfig>) => {
+  useManagerStore.setState({
+    config: { ...useManagerStore.getState().config, ...patch } as ManagerConfig,
+  })
+}
+
+let replyToMediaList: ((_reply: unknown) => void) | undefined
+const replyMediaList = (items: unknown) => {
+  const reply = replyToMediaList
+  if (!reply) return false
+  replyToMediaList = undefined
+  reply(items)
+  return true
+}
+
+Object.assign(window, { serverEvent, setManagerConfig, replyMediaList })
 
 Object.assign(socketClient, {
   connected: true,
   emit: (event: string, ...args: unknown[]) => {
+    if (event === EVENTS.MEDIA.LIST) {
+      const acknowledge = args.at(-1)
+      if (typeof acknowledge === "function") {
+        replyToMediaList = (items) => acknowledge(null, items)
+      }
+    }
     if (event === EVENTS.USER.GET_AI_KEY_STATUS) {
       const acknowledge = args.at(-1) as (error: null, reply: unknown) => void
       acknowledge(null, { status: { openai: true } })
@@ -111,10 +145,64 @@ const tabRoute = createRoute({
   path: "/manager/config/$tab",
   component: Console,
 })
-const router = createRouter({ routeTree: rootRoute.addChildren([tabRoute]) })
+const authRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: "(auth)",
+  component: AuthLayout.options.component,
+})
+const joinRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: "/",
+  component: Join.options.component,
+})
+const loginRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: "/manager",
+  component: () => (
+    <>
+      <ManagerPassword onSubmit={noop} />
+      <Toaster />
+    </>
+  ),
+})
+const primitivesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/manager/fixture-controls",
+  component: () => (
+    <main className="space-y-4 p-6">
+      <Button>Stage primary</Button>
+      <div className="console-shell space-y-3 bg-surface p-4">
+        <Button>Console primary</Button>
+        <Checkbox label="Checkbox" defaultChecked />
+        <Radio label="Radio" defaultChecked />
+        <Input aria-label="Text" />
+        <Select aria-label="Select">
+          <option>Option</option>
+        </Select>
+        <DateInput aria-label="Date" />
+      </div>
+    </main>
+  ),
+})
+const templateRoute = TemplateRoute.update({
+  id: "/manager/template/$templateId",
+  path: "/manager/template/$templateId",
+  getParentRoute: () => rootRoute,
+} as never)
+const router = createRouter({
+  routeTree: rootRoute.addChildren([
+    tabRoute,
+    authRoute.addChildren([joinRoute, loginRoute]),
+    primitivesRoute,
+    templateRoute,
+  ]),
+})
+
+await loadRouteTranslations(location.pathname)
 
 createRoot(document.getElementById("root")!).render(
   <SocketContext.Provider value={connection}>
     <RouterProvider router={router} />
+    <Toaster />
   </SocketContext.Provider>,
 )

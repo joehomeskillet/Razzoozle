@@ -2,12 +2,24 @@ import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
+import { startLiveGame } from "../../../../../e2e/helpers/live-game"
+import { contrastRatio } from "../../features/manager/components/console/contrast"
 
 declare global {
   interface Window {
     __mountFixture: (name: string) => void
+    __displayPairCode: () => string | undefined
     __fireHealth: () => void
+    __firePinError: () => void
     __fireGameStatus: (name: string, data: unknown) => void
+    __fireQuestionUpdate: (current: number, total: number) => void
+    __firePlayerKicked: (playerId: string) => void
+    __fireStartWarning: () => void
+    __setManagerStatus: (name: string, data: unknown) => void
+    __setWortartenDisabled: (disabled: boolean) => void
+    __setWortartenDisabledTokens: (tokens: number[]) => void
+    __showScoreToast: () => void
+    __socketEmits: [string, unknown][]
   }
 }
 
@@ -96,7 +108,14 @@ test.beforeAll(async () => {
               export const socketClient = {
                 id: "sock-1",
                 connected: true,
+                sendBuffer: [],
                 emit: (ev, data) => emitLog.push([ev, data]),
+                timeout: () => ({
+                  emit: (ev, data, ack) => {
+                    socketClient.emit(ev, data)
+                    ack(null, true)
+                  },
+                }),
                 on: (ev, cb) => {
                   if (!listeners.has(ev)) listeners.set(ev, new Set())
                   listeners.get(ev).add(cb)
@@ -148,13 +167,20 @@ test.beforeAll(async () => {
             import EmojiPinInput from "@razzoozle/web/features/game/components/join/EmojiPinInput"
             import PlayerNameSelect from "@razzoozle/web/features/game/components/join/PlayerNameSelect"
             import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
+            import Toaster from "@razzoozle/web/components/Toaster"
+            import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
+            import AvatarPicker from "@razzoozle/web/features/game/components/join/AvatarPicker"
+            import FlowerBattlePlayerStatus from "@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus"
+            import PyramidPlayerStatus from "@razzoozle/web/experiences/pyramid/PyramidPlayerStatus"
+            import DeepSeaPlayerStatus from "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
             import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
-            import { fireSocketEvent } from "virtual:mock-socket-bus"
+            import { emitLog, fireSocketEvent } from "virtual:mock-socket-bus"
             import { EVENTS } from "@razzoozle/common/constants"
             import { STATUS } from "@razzoozle/common/types/game/status"
             import Room from "@razzoozle/web/features/game/components/states/Room"
+            import JoinRoom from "@razzoozle/web/features/game/components/join/Room"
             import { Route as PlayerGameRoute } from "@razzoozle/web/pages/party/$gameId"
             import { Route as ManagerGameRoute } from "@razzoozle/web/pages/party/manager/$gameId"
 
@@ -163,14 +189,81 @@ test.beforeAll(async () => {
 
             function WortartenHarness() {
               const [value, setValue] = useState({ choices: [null, null], openTokenIndex: null })
-              return createElement(WortartenPicker, {
-                value,
-                onChange: setValue,
-                onSubmit: () => {},
-                disabled: false,
-                tokens: ["Heute", "regnet"],
-                posSet: ["Adverb", "Verb"],
-              })
+              const [disabled, setDisabled] = useState(false)
+              const [disabledTokens, setDisabledTokens] = useState([])
+              window.__setWortartenDisabled = setDisabled
+              window.__setWortartenDisabledTokens = setDisabledTokens
+              return createElement("div", { "data-audience": "player", tabIndex: -1 },
+                createElement(WortartenPicker, {
+                  value,
+                  onChange: setValue,
+                  onSubmit: () => {},
+                  disabled,
+                  disabledTokens,
+                  tokens: ["Heute", "regnet"],
+                  posSet: ["Adverb", "Verb"],
+                }),
+              )
+            }
+
+            function RejoinPauseHarness() {
+              const statusName = useManagerStore((s) => s.status?.name ?? null)
+              return createElement(RejoinQrDialog, { inviteCode: "123456", statusName })
+            }
+
+            function LiveRegionsHarness() {
+              const [showScore, setShowScore] = useState(false)
+              window.__showScoreToast = () => setShowScore(true)
+              return createElement("div", null,
+                createElement(Toaster),
+                createElement(ScoreToast, { correct: true, points: 100, visible: showScore }),
+                createElement(AvatarPicker),
+                createElement(FlowerBattlePlayerStatus, {
+                  status: {
+                    gameId: "game-1",
+                    revision: "1",
+                    questionIndex: 0,
+                    teamId: "red",
+                    growthStage: 4,
+                    maxGrowthStage: 10,
+                    sunPoints: 2,
+                    activeEffects: [],
+                    victoryResolved: false,
+                    winnerTeamIds: [],
+                    isWinner: false,
+                  },
+                  season: {
+                    mode: "balanced",
+                    current: "winter",
+                    activeWeather: { kind: "snow", roundsRemaining: 2 },
+                  },
+                }),
+                createElement(PyramidPlayerStatus, {
+                  teamState: {
+                    teamId: "red",
+                    name: "Rot",
+                    rank: 1,
+                    score: 450,
+                    step: 4,
+                    delta: 25,
+                    answeredCount: 2,
+                    memberCount: 3,
+                  },
+                }),
+                createElement(DeepSeaPlayerStatus, {
+                  playerState: {
+                    playerId: "fish-1",
+                    name: "Finn der Fisch",
+                    avatar: "fish-01",
+                    teamId: undefined,
+                    rank: 3,
+                    score: 150,
+                    streak: 2,
+                    answered: true,
+                    progress: 0.65,
+                  },
+                }),
+              )
             }
 
             function ToolbarHarness() {
@@ -225,8 +318,16 @@ test.beforeAll(async () => {
             }
 
             function EmojiHarness() {
-              const [pin, setPin] = useState(["", "", "", ""])
-              return createElement(EmojiPinInput, { value: pin, onChange: setPin })
+              const [pin, setPin] = useState(["🐱", "🐶", "🐭", "🐹"])
+              const [joinClicks, setJoinClicks] = useState(0)
+              return createElement("div", null,
+                createElement("input", { id: "before-emoji", type: "text", "aria-label": "Before" }),
+                createElement(EmojiPinInput, { value: pin, onChange: setPin }),
+                createElement("button", {
+                  id: "after-emoji", type: "button",
+                  onClick: () => setJoinClicks((count) => count + 1),
+                }, "Beitreten (" + joinClicks + ")"),
+              )
             }
 
             function NameSelectHarness() {
@@ -241,6 +342,9 @@ test.beforeAll(async () => {
               })
             }
 
+            window.__displayPairCode = () =>
+              emitLog.find(([event]) => event === EVENTS.DISPLAY.PAIR)?.[1].code
+
             window.__fireHealth = () => {
               fireSocketEvent(EVENTS.METRICS.HEALTH, {
                 rtt: { p50: 10, p95: 20, count: 1 },
@@ -253,6 +357,26 @@ test.beforeAll(async () => {
 
             window.__fireGameStatus = (name, data) => {
               fireSocketEvent(EVENTS.GAME.STATUS, { name, data })
+            }
+            window.__fireQuestionUpdate = (current, total) => {
+              fireSocketEvent(EVENTS.GAME.UPDATE_QUESTION, { current, total })
+            }
+
+            window.__socketEmits = emitLog
+            window.__firePinError = () => {
+              fireSocketEvent(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound")
+            }
+
+            window.__firePlayerKicked = (playerId) => {
+              fireSocketEvent(EVENTS.MANAGER.PLAYER_KICKED, playerId)
+            }
+
+            window.__fireStartWarning = (reason = "teamSetupIncomplete") => {
+              fireSocketEvent(EVENTS.MANAGER.START_WARNING, { reason })
+            }
+
+            window.__setManagerStatus = (name, data = {}) => {
+              useManagerStore.setState({ status: { name, data } })
             }
 
             let root = null
@@ -267,7 +391,9 @@ test.beforeAll(async () => {
               usePlayerStore.getState().join("game-1")
               useQuestionStore.setState({ questionStates: { current: 1, total: 3 } })
 
-              if (name === "wortarten") {
+              if (name === "pin") {
+                root.render(createElement(JoinRoom))
+              } else if (name === "wortarten") {
                 root.render(createElement(WortartenHarness))
               } else if (name === "toolbar") {
                 root.render(createElement(ToolbarHarness))
@@ -303,7 +429,7 @@ test.beforeAll(async () => {
                 root.render(createElement(Room, {
                   data: { text: "game:waitingForPlayers", inviteCode: "123456" },
                 }))
-              } else if (name === "player-leave") {
+              } else if (name === "player-leave" || name === "player-leave-wortarten") {
                 usePlayerStore.getState().setPlayer({ username: "Ada", points: 0 })
                 usePlayerStore.getState().setStatus(STATUS.SELECT_ANSWER, {
                   question: "Was ist richtig?",
@@ -311,6 +437,12 @@ test.beforeAll(async () => {
                   time: 30,
                   totalPlayer: 1,
                   type: "choice",
+                  ...(name === "player-leave-wortarten" && {
+                    answers: [],
+                    type: "wortarten",
+                    tokens: ["Heute", "regnet"],
+                    posSet: ["Adverb", "Verb"],
+                  }),
                 })
                 root.render(createElement(PlayerGameRoute.component))
               } else if (name === "manager-exit") {
@@ -320,6 +452,26 @@ test.beforeAll(async () => {
                   status: { name: STATUS.WAIT, data: { text: "game:waitingForPlayers" } },
                 })
                 root.render(createElement(ManagerGameRoute.component))
+              } else if (name === "manager-room") {
+                useManagerStore.setState({
+                  gameId: "game-1",
+                  inviteCode: "123456",
+                  players: [
+                    { id: "p1", clientId: "c1", username: "Alice", points: 0, streak: 0, connected: true },
+                  ],
+                  status: { name: STATUS.SHOW_ROOM, data: { text: "game:waitingForPlayers", inviteCode: "123456" } },
+                })
+                root.render(createElement(ManagerGameRoute.component))
+              } else if (name === "rejoin-pause") {
+                useManagerStore.setState({
+                  gameId: "game-1",
+                  inviteCode: "123456",
+                  status: { name: STATUS.PAUSED, data: {} },
+                })
+                root.render(createElement(RejoinPauseHarness))
+              } else if (name === "live-regions") {
+                usePlayerStore.getState().setPlayer({ username: "Ada", points: 0 })
+                root.render(createElement(LiveRegionsHarness))
               }
             }
           `
@@ -357,6 +509,77 @@ test.beforeEach(async ({ page }) => {
   await page.goto("https://overlay-fixture.invalid/")
   await page.addScriptTag({ type: "module", content: script })
 })
+
+for (const inputMethod of ["keyboard", "text insertion"] as const) {
+  test(`PIN retry advances past unchanged digits using ${inputMethod}`, async ({ page }) => {
+    await page.evaluate(() => window.__mountFixture("pin"))
+    const first = page.getByTestId("pin-input-digit-0")
+    const submit = page.getByTestId("join-submit")
+    await first.click()
+    await page.keyboard.type("123456")
+    await submit.click()
+    await expect(submit).toBeDisabled()
+    await page.evaluate(() => window.__firePinError())
+    await expect(page.locator("[data-selected-all=true]")).toHaveCount(6)
+    await first.click()
+    for (const digit of "193456") {
+      if (inputMethod === "keyboard") await page.keyboard.press(digit)
+      else await page.keyboard.insertText(digit)
+    }
+    await submit.click()
+    const joins = await page.evaluate(() =>
+      window.__socketEmits.filter(([event]) => event === "player:join"),
+    )
+    expect(joins).toEqual([["player:join", "123456"], ["player:join", "193456"]])
+  })
+}
+
+for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], [440, 956, 3]]) {
+  test.describe(`${width}×${height}, DPR ${deviceScaleFactor}`, () => {
+    test.use({ viewport: { width, height }, deviceScaleFactor })
+
+    test("long word and idea fit the live player reveal", async ({ page }) => {
+      await page.evaluate(() => window.__mountFixture("player-leave"))
+      await expect(page.getByTestId("player-footer")).toBeVisible()
+
+      const word = "Rechtsschutzversicherungsgesellschaften"
+      for (const [index, [type, answer, message]] of [
+        ["word-cloud", word, "game:wordCloud.thanks"],
+        ["brainstorm", word.repeat(2), "game:brainstorm.thanks"],
+      ].entries()) {
+        await page.evaluate(({ type, current }) => {
+          window.__fireQuestionUpdate(current, 3)
+          window.__fireGameStatus("SELECT_ANSWER", {
+            question: "Was fällt dir ein?", answers: [], type, time: 30, totalPlayer: 1,
+          })
+        }, { type, current: index + 1 })
+        await page.getByTestId(`${type}-input`).fill(answer)
+        await page.getByTestId(`${type}-submit`).click()
+        const submission = await page.evaluate(() =>
+          window.__socketEmits.filter(([event]) => event === "player:selectedAnswer").at(-1),
+        )
+        expect(submission).toMatchObject(["player:selectedAnswer", { data: { answerText: answer } }])
+        await page.evaluate(({ answer, message }) => window.__fireGameStatus("SHOW_RESULT", {
+          correct: false, message, points: 0, myPoints: 0, rank: 1,
+          poll: true, textResponses: { [answer]: 1 },
+        }), { answer, message })
+
+        const result = page.getByTestId("answer-result")
+        const own = result.getByText(`Deine Antwort ${answer}`, { exact: true })
+        const cloud = result.getByTestId(`word-cloud-item-${answer}`)
+        for (const [label, text] of [["own answer", own], ["cloud", cloud]] as const) {
+          await expect(text).toBeVisible()
+          await expect.poll(() => text.evaluate((element) => {
+            const range = document.createRange()
+            range.selectNodeContents(element)
+            const { left, right } = range.getBoundingClientRect()
+            return left >= 0 && right <= window.innerWidth
+          }), { message: `${type} ${label} fits the viewport` }).toBe(true)
+        }
+      }
+    })
+  })
+}
 
 test("WortartenPicker desktop popover: focuses first option after becoming visible, restores focus on Escape, selection, and token switch", async ({
   page,
@@ -462,6 +685,11 @@ test("DisplayControl popover: focuses input on open, handles Escape from trigger
   const displayDialog = page.locator("#display-control-popover")
   await expect(displayDialog).toBeVisible()
   await expect(displayDialog.locator("input")).toBeFocused()
+  // Back past the copy button and display link to the trigger.
+  await page.keyboard.press("Shift+Tab")
+  await expect(displayDialog.getByRole("button", { name: "Kopieren" })).toBeFocused()
+  await page.keyboard.press("Shift+Tab")
+  await expect(displayDialog.getByRole("link")).toBeFocused()
   await page.keyboard.press("Shift+Tab")
   await expect(displayTrigger).toBeFocused()
   await page.keyboard.press("Escape")
@@ -477,6 +705,94 @@ test("DisplayControl popover: focuses input on open, handles Escape from trigger
   await expect(outsideBtn).toBeFocused()
 })
 
+test("DisplayControl and SimControl close when the focus moves on to another control", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+
+  for (const id of ["display-control-popover", "sim-control-popover"]) {
+    const trigger = page.locator(`button[aria-controls="${id}"]`)
+    const popover = page.locator(`#${id}`)
+    await trigger.focus()
+    await page.keyboard.press("Enter")
+    await expect(popover.locator("input")).toBeFocused()
+
+    // Forward out of the popover, whatever number of controls it holds.
+    for (let i = 0; i < 6 && (await popover.count()) > 0; i += 1) {
+      await page.keyboard.press("Tab")
+    }
+    await expect(popover).toHaveCount(0)
+    await expect(trigger).not.toBeFocused()
+    await expect(page.locator("button:focus")).toHaveCount(1)
+
+    // Backward past the trigger, except for the first control of the page.
+    if (id === "display-control-popover") continue
+    await trigger.focus()
+    await page.keyboard.press("Enter")
+    await expect(popover.locator("input")).toBeFocused()
+    await page.keyboard.press("Shift+Tab")
+    await expect(popover).toBeVisible()
+    await page.keyboard.press("Shift+Tab")
+    await expect(popover).toHaveCount(0)
+    await expect(trigger).not.toBeFocused()
+  }
+})
+
+test("DisplayControl stays open when its text is clicked", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+
+  await page.locator('button[aria-controls="display-control-popover"]').click()
+  const popover = page.locator("#display-control-popover")
+  await expect(popover.locator("input")).toBeFocused()
+  await popover.locator("p").first().click()
+  await expect(popover).toBeVisible()
+})
+
+test("DisplayControl pairs when a button click blurs the input without moving focus", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+
+  await page.locator('button[aria-controls="display-control-popover"]').click()
+  const popover = page.locator("#display-control-popover")
+  await popover.locator("input").fill("abc123")
+  const pairButton = popover.getByRole("button", { name: "Koppeln" })
+  // Safari can blur the input on mousedown without focusing the clicked button.
+  await pairButton.evaluate((button) => {
+    button.addEventListener("mousedown", (event) => {
+      event.preventDefault()
+      if (document.activeElement instanceof HTMLInputElement) {
+        document.activeElement.blur()
+      }
+    }, { once: true })
+  })
+
+  await pairButton.click()
+  await expect.poll(() => page.evaluate(() => window.__displayPairCode())).toBe("ABC123")
+})
+
+test("Toolbar popovers close when the window blurs", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+
+  for (const id of [
+    "display-control-popover",
+    "sim-control-popover",
+    "display-status-popover",
+    "low-latency-health-popover",
+  ]) {
+    if (id === "low-latency-health-popover") await page.evaluate(() => window.__fireHealth())
+    const trigger = page.locator(`button[aria-controls="${id}"]`)
+    const popover = page.locator(`#${id}`)
+    await trigger.focus()
+    await page.keyboard.press("Enter")
+    await expect(popover).toBeVisible()
+    await page.evaluate(() => window.dispatchEvent(new FocusEvent("blur")))
+    await expect(popover).toHaveCount(0)
+  }
+})
+
 test("DisplayStatusCard and RejoinQrDialog", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 })
   await page.evaluate(() => window.__mountFixture("toolbar"))
@@ -486,6 +802,7 @@ test("DisplayStatusCard and RejoinQrDialog", async ({ page }) => {
   await statusTrigger.focus()
   await page.keyboard.press("Enter")
   await expect(page.locator("#display-status-popover")).toBeVisible()
+  await expect(page.locator("#display-status-popover")).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(page.locator("#display-status-popover")).toHaveCount(0)
   await expect(statusTrigger).toBeFocused()
@@ -510,11 +827,12 @@ test("LowLatencyHealth popover: exposes aria-expanded, closes on Escape and outs
   await page.waitForTimeout(50)
   await page.evaluate(() => window.__fireHealth())
 
-  const healthTrigger = page.getByRole("button", { name: /Low-Latency/i })
+  const healthTrigger = page.getByRole("button", { name: /Schnellmodus/i })
   await expect(healthTrigger).toBeVisible()
   await healthTrigger.focus()
   await page.keyboard.press("Enter")
   await expect(healthTrigger).toHaveAttribute("aria-expanded", "true")
+  await expect(page.locator("#low-latency-health-popover")).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(healthTrigger).toHaveAttribute("aria-expanded", "false")
   await expect(healthTrigger).toBeFocused()
@@ -580,6 +898,36 @@ test("Vote dialogs (FlowerPowerupVote, TargetTeamVote) and PyramidItemTargetPick
   await expect(page.locator('[data-audience="player"]')).toBeFocused()
 })
 
+for (const [vote, width, height] of [
+  ["powerup", 375, 667], ["powerup", 390, 844], ["powerup", 440, 956],
+  ["target", 375, 667], ["target", 390, 844], ["target", 440, 956],
+] as const) {
+  test(`${vote} vote shows the remaining seconds readably on its card at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.evaluate((name) => window.__mountFixture(name), `${vote}-vote`)
+    await page.getByTestId("open-vote-btn").click()
+    const dialog = page.getByTestId(`flb-${vote}-vote`)
+    await expect(dialog).toBeVisible()
+    const { digits, card } = await dialog.evaluate((element) => {
+      const context = document.createElement("canvas").getContext("2d")!
+      const hex = (color: string) => {
+        context.fillStyle = color
+        return String(context.fillStyle)
+      }
+      const number = element.querySelector("[role=timer] > span")!
+      return {
+        digits: hex(getComputedStyle(number).color),
+        card: hex(getComputedStyle(element).backgroundColor),
+      }
+    })
+    if (process.env.STAGE_SHOTS_DIR) {
+      await page.waitForTimeout(500)
+      await page.screenshot({ path: `${process.env.STAGE_SHOTS_DIR}/${vote}-vote-${width}x${height}.png` })
+    }
+    expect(contrastRatio(digits, card)).toBeGreaterThanOrEqual(4.5)
+  })
+}
+
 test("Join overlays (EmojiPinInput, PlayerNameSelect, LanguageSwitcher)", async ({
   page,
 }) => {
@@ -634,7 +982,7 @@ test("Join overlays (EmojiPinInput, PlayerNameSelect, LanguageSwitcher)", async 
   await expect(page.getByRole("listbox")).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(search).toHaveValue("")
-  await expect(search).toHaveAttribute("placeholder", "Anna")
+  await expect(page.getByText("Anna", { exact: true })).toBeVisible()
   await expect(search).toBeFocused()
   await expect(page.getByRole("status")).toHaveCount(0)
 
@@ -646,7 +994,7 @@ test("Join overlays (EmojiPinInput, PlayerNameSelect, LanguageSwitcher)", async 
   await page.keyboard.press("Escape")
   await expect(page.getByRole("listbox")).toHaveCount(0)
   await expect(search).toHaveValue("")
-  await expect(search).toHaveAttribute("placeholder", "Anna")
+  await expect(page.getByText("Anna", { exact: true })).toBeVisible()
   await expect(search).toBeFocused()
 
   // LanguageSwitcher
@@ -689,6 +1037,15 @@ test("Room dialogs (QR enlarge + Kick confirm)", async ({ page }) => {
   await kickCancelBtn.click()
   await expect(kickDialog).toHaveCount(0)
   await expect(kickBtn).toBeFocused()
+
+  // The card of a removed player disappears: the focus goes to a control that stays.
+  await page.keyboard.press("Enter")
+  await expect(kickDialog).toBeVisible()
+  await page.getByTestId("kick-confirm-btn").click()
+  await expect(kickDialog).toHaveCount(0)
+  await page.evaluate(() => window.__firePlayerKicked("p1"))
+  await expect(kickBtn).toHaveCount(0)
+  await expect(qrTrigger).toBeFocused()
 })
 
 test("ManagerGamePage exit confirm AlertDialog: focuses Cancel on open and returns focus to Exit button on Escape", async ({
@@ -763,9 +1120,11 @@ test("Toolbar popovers (DisplayStatusCard + LowLatencyHealth): keyboard switch l
   await expect(healthPopover).toHaveCount(0)
   await expect(healthTrigger).toBeFocused()
 
-  // Reverse order: open LowLatencyHealth, Shift+Tab to DisplayStatusCard, open it -> only DisplayStatusCard stays open.
+  // Reverse order: Shift+Tab through the trigger to the preceding control.
   await page.keyboard.press("Enter")
-  await expect(healthPopover).toBeVisible()
+  await expect(healthPopover).toBeFocused()
+  await page.keyboard.press("Shift+Tab")
+  await expect(healthTrigger).toBeFocused()
   await page.keyboard.press("Shift+Tab")
   await expect(statusTrigger).toBeFocused()
   await page.keyboard.press("Enter")
@@ -818,4 +1177,372 @@ test("PlayerGamePage leave AlertDialog: Browser Back restores focus on Escape/Ca
   await page.keyboard.press("Escape")
   await expect(leaveDialog).toHaveCount(0)
   await expect(page.locator('[data-audience="player"]')).toBeFocused()
+})
+
+test("Escape closes only the topmost overlay: the leave dialog, not the picker below it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => {
+    window.__mountFixture("player-leave-wortarten")
+    history.pushState({ step: 1 }, "", "#q1")
+  })
+
+  await page.getByTestId("wortarten-token-0").click()
+  const popover = page.getByTestId("wortarten-popover")
+  const option = page.getByTestId("wortarten-pos-0-Adverb")
+  await expect(option).toBeFocused()
+
+  await page.goBack()
+  const leaveDialog = page.getByRole("alertdialog")
+  await expect(leaveDialog).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(leaveDialog).toHaveCount(0)
+  await expect(popover).toBeVisible()
+  await expect(option).toBeFocused()
+
+  await page.keyboard.press("Escape")
+  await expect(popover).toHaveCount(0)
+  await expect(page.getByTestId("wortarten-token-0")).toBeFocused()
+})
+
+test("WortartenPicker DesktopPopover traps Tab and restores focus when disabled", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("wortarten"))
+
+  const token0 = page.getByTestId("wortarten-token-0")
+  const token1 = page.getByTestId("wortarten-token-1")
+  const popover = page.getByTestId("wortarten-popover")
+  const adverb = page.getByTestId("wortarten-pos-0-Adverb")
+  const verb = page.getByTestId("wortarten-pos-0-Verb")
+
+  await token0.click()
+  await expect(popover).toBeVisible()
+  await expect(adverb).toBeFocused()
+
+  // Tab stays trapped inside DesktopPopover instead of leaking to token1 / after button.
+  await page.keyboard.press("Tab")
+  await expect(verb).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(adverb).toBeFocused()
+  await page.keyboard.press("Shift+Tab")
+  await expect(verb).toBeFocused()
+
+  await popover.focus()
+  await page.keyboard.press("Shift+Tab")
+  await expect(verb).toBeFocused()
+
+  await token0.evaluate((element) => (element as HTMLButtonElement).click())
+  await expect(popover).toHaveCount(0)
+  await expect(token0).toBeFocused()
+  await token0.click()
+  await expect(adverb).toBeFocused()
+
+  // If the open token becomes disabled, close picker and move focus to next enabled token.
+  await page.evaluate(() => window.__setWortartenDisabledTokens([0]))
+  await expect(popover).toHaveCount(0)
+  await expect(token1).toBeFocused()
+
+  // If the entire picker disables while open, fall back to player game root instead of body.
+  await token1.click()
+  await expect(popover).toBeVisible()
+  await page.evaluate(() => window.__setWortartenDisabled(true))
+  await expect(popover).toHaveCount(0)
+  await expect(page.locator('[data-audience="player"]')).toBeFocused()
+})
+
+test("WortartenPicker MobileBottomSheet restores focus to next meaningful control when trigger disables", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => window.__mountFixture("wortarten"))
+
+  const token0 = page.getByTestId("wortarten-token-0")
+  const token1 = page.getByTestId("wortarten-token-1")
+  const sheet = page.getByRole("dialog")
+
+  await token0.click()
+  await expect(sheet).toBeVisible()
+  await expect(page.getByTestId("wortarten-pos-0-Adverb")).toBeFocused()
+
+  await page.evaluate(() => window.__setWortartenDisabledTokens([0]))
+  await expect(sheet).toHaveCount(0)
+  await expect(token1).toBeFocused()
+
+  await token1.click()
+  await expect(sheet).toBeVisible()
+  await page.evaluate(() => window.__setWortartenDisabled(true))
+  await expect(sheet).toHaveCount(0)
+  await expect(page.locator('[data-audience="player"]')).toBeFocused()
+})
+
+test("DisplayControl and SimControl close on Escape after internal non-focusable text click and stay mutually exclusive on click", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+
+  const displayTrigger = page.locator('button[aria-controls="display-control-popover"]')
+  const simTrigger = page.locator('button[aria-controls="sim-control-popover"]')
+  const statusTrigger = page.locator('button[aria-controls="display-status-popover"]')
+  const displayPopover = page.locator("#display-control-popover")
+  const simPopover = page.locator("#sim-control-popover")
+  const statusPopover = page.locator("#display-status-popover")
+
+  // DisplayControl: click internal heading <p> (blurs input to body) then press Escape -> closes & restores trigger.
+  await displayTrigger.click()
+  await expect(displayPopover).toBeVisible()
+  await displayPopover.locator("p").first().click()
+  await expect(displayPopover).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(displayPopover).toHaveCount(0)
+  await expect(displayTrigger).toBeFocused()
+
+  // SimControl: click internal heading <p> (blurs input to body) then press Escape -> closes & restores trigger.
+  await simTrigger.click()
+  await expect(simPopover).toBeVisible()
+  await simPopover.locator("p").first().click()
+  await expect(simPopover).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(simPopover).toHaveCount(0)
+  await expect(simTrigger).toBeFocused()
+
+  // Programmatic click without focus/mousedown still dismisses open sibling popovers.
+  await statusTrigger.click()
+  await expect(statusPopover).toBeVisible()
+  await displayTrigger.evaluate((el) => (el as HTMLElement).click())
+  await expect(displayPopover).toBeVisible()
+  await expect(statusPopover).toHaveCount(0)
+
+  await simTrigger.evaluate((el) => (el as HTMLElement).click())
+  await expect(simPopover).toBeVisible()
+  await expect(displayPopover).toHaveCount(0)
+})
+
+test("RejoinQrDialog preserves focus inside open dialog when Resume button unmounts on phase transition", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("rejoin-pause"))
+
+  const qrTrigger = page.getByRole("button", { name: /Wieder rein/i })
+  await qrTrigger.click()
+  const qrDialog = page.getByRole("alertdialog")
+  await expect(qrDialog).toBeVisible()
+
+  const resumeBtn = qrDialog.getByRole("button", { name: /fortsetzen/i })
+  await resumeBtn.focus()
+  await expect(resumeBtn).toBeFocused()
+
+  await resumeBtn.click()
+  await page.evaluate(() => window.__setManagerStatus("SHOW_PREPARED", {}))
+
+  await expect(qrDialog).toBeVisible()
+  await expect(resumeBtn).toHaveCount(0)
+  await expect(qrDialog.getByRole("button").first()).toBeFocused()
+})
+
+test("ManagerGamePage exit AlertDialog falls back to Exit button when opener unmounts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => {
+    window.__mountFixture("manager-room")
+    history.pushState({ step: 1 }, "", "#room")
+  })
+
+  const visibleNext = page.locator('[data-testid="next-btn"]:visible').first()
+  await visibleNext.focus()
+  await expect(visibleNext).toBeFocused()
+
+  await page.goBack()
+  const confirmDialog = page.getByRole("alertdialog")
+  await expect(confirmDialog).toBeVisible()
+
+  // Remove next-btn from toolbar while AlertDialog is open.
+  await page.evaluate(() => window.__setManagerStatus("SHOW_ROUND_RECAP", { roundRecap: [] }))
+  await expect(page.locator('[data-testid="next-btn"]:visible')).toHaveCount(0)
+
+  await page.keyboard.press("Escape")
+  await expect(confirmDialog).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Beenden", exact: true })).toBeFocused()
+})
+
+test("ExperienceStartWarning restores focus to next-btn on touch open and falls back to Exit button when next-btn disappears", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("manager-room"))
+
+  const visibleNext = page.locator('[data-testid="next-btn"]:visible').first()
+  // Simulate Safari/touch tap where activeElement stayed on body before click.
+  await page.evaluate(() => {
+    const active = document.activeElement as HTMLElement | null
+    active?.blur?.()
+  })
+  await visibleNext.evaluate((el) => (el as HTMLElement).click())
+  await page.evaluate(() => window.__fireStartWarning())
+
+  const warningDialog = page.getByRole("alertdialog")
+  await expect(warningDialog).toBeVisible()
+
+  await page.keyboard.press("Escape")
+  await expect(warningDialog).toHaveCount(0)
+  await expect(visibleNext).toBeFocused()
+
+  // Now open warning again, unmount next-btn while dialog is open -> falls back to Exit button.
+  await visibleNext.evaluate((el) => (el as HTMLElement).click())
+  await page.evaluate(() => window.__fireStartWarning())
+  await expect(warningDialog).toBeVisible()
+  await page.evaluate(() => window.__setManagerStatus("SHOW_ROUND_RECAP", { roundRecap: [] }))
+
+  await page.keyboard.press("Escape")
+  await expect(warningDialog).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Beenden", exact: true })).toBeFocused()
+})
+
+test("startLiveGame confirms a delayed start warning", async ({ page }) => {
+  await page.evaluate(() => window.__mountFixture("manager-room"))
+  const startCommands = () =>
+    page.evaluate(() =>
+      window.__socketEmits
+        .filter(([event]) => event === "manager:startGame")
+        .map(([, payload]) => payload),
+    )
+
+  await Promise.all([
+    startLiveGame({ host: page }),
+    (async () => {
+      await expect.poll(startCommands).toHaveLength(1)
+      await page.evaluate(() => window.__fireStartWarning())
+    })(),
+  ])
+
+  expect(await startCommands()).toEqual([
+    expect.anything(),
+    expect.objectContaining({ confirmed: true }),
+  ])
+})
+
+test("EmojiPinInput closes picker when Tab or Shift+Tab moves focus outside widget", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => window.__mountFixture("emoji"))
+
+  const before = page.locator("#before-emoji")
+  const slot1 = page.locator("#emoji-pin-1")
+  const slot4 = page.locator("#emoji-pin-4")
+  const after = page.locator("#after-emoji")
+  const combo = page.getByRole("combobox")
+
+  // Tab out from combobox to following control closes picker.
+  await slot1.focus()
+  await page.keyboard.press("Enter")
+  await expect(combo).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(after).toBeFocused()
+  await expect(combo).toHaveCount(0)
+
+  // Shift+Tab into slot4 keeps picker open, then Shift+Tab to #before-emoji closes picker.
+  await slot1.focus()
+  await page.keyboard.press("Enter")
+  await expect(combo).toBeFocused()
+  await page.keyboard.press("Shift+Tab")
+  await expect(slot4).toBeFocused()
+  await expect(combo).toBeVisible()
+
+  await slot1.focus()
+  await page.keyboard.press("Shift+Tab")
+  await expect(before).toBeFocused()
+  await expect(combo).toHaveCount(0)
+})
+
+test("ScoreToast announces the final score once", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => window.__mountFixture("live-regions"))
+  await expect(page.getByTestId("flower-battle-player-status")).toBeVisible()
+  await page.evaluate(() => window.__showScoreToast())
+  const status = page.getByRole("status").filter({ hasText: "Richtig +100" })
+  await expect(status).toHaveText("Richtig +100")
+})
+
+test.describe("Emoji PIN join button below the open picker", () => {
+  test.use({ hasTouch: true })
+
+  for (const action of ["click", "tap"] as const) {
+    test(`receives exactly one ${action}`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.evaluate(() => window.__mountFixture("emoji"))
+      await page.locator("#emoji-pin-1").click()
+      const picker = page.getByRole("combobox")
+      await expect(picker).toBeFocused()
+
+      const join = page.locator("#after-emoji")
+      await join[action]()
+
+      await expect(picker).toHaveCount(0)
+      await expect(join).toHaveText("Beitreten (1)")
+    })
+  }
+})
+
+test("Pyramid player status announces the signed points change", async ({ page }) => {
+  await page.evaluate(() => window.__mountFixture("live-regions"))
+  const hud = page.getByTestId("pyramid-player-status")
+  await expect(hud.getByRole("status")).toContainText("+25 Punkte")
+})
+
+for (const [hudId, summary, statusCount] of [
+  ["flower-battle-player-status", /Blütenfortschritt/, 2],
+  ["pyramid-player-status", /Stufe 4 von/, 1],
+  ["deep-sea-player-status", /65% Fortschritt/, 1],
+] as const) {
+  test(`${hudId} announces its summary without nesting status regions or including visible pills`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.evaluate(() => window.__mountFixture("live-regions"))
+    const hud = page.getByTestId(hudId)
+    await expect(hud).not.toHaveAttribute("role", "status")
+    await expect(hud.getByRole("status")).toHaveCount(statusCount)
+    await expect(hud.getByRole("status").filter({ hasText: summary })).toHaveClass("sr-only")
+  })
+}
+
+test("AvatarPicker announces an oversize photo once", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => window.__mountFixture("live-regions"))
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "huge.png",
+    mimeType: "image/png",
+    buffer: Buffer.alloc(6 * 1024 * 1024, 1),
+  })
+  const message = "Das Bild ist zu gross"
+  await expect(page.getByRole("alert")).toHaveText(message)
+  await expect(page.getByText(message, { exact: true })).toHaveCount(1)
+})
+
+test("Player lobby moves focus into the avatar picker and back to Change Avatar", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.evaluate(() => window.__mountFixture("player-leave"))
+  await expect(page.getByTestId("answer-btn-0")).toBeVisible()
+  await page.evaluate(() =>
+    window.__fireGameStatus("WAIT", { text: "game:waitingForPlayers" }),
+  )
+
+  const lobby = page.getByTestId("waiting-room")
+  const change = lobby.getByRole("button", { name: "Avatar ändern" })
+  const done = lobby.getByRole("button", { name: "Fertig", exact: true })
+  await done.focus()
+  await page.keyboard.press("Enter")
+  await expect(change).toBeFocused()
+
+  await page.keyboard.press("Enter")
+  const selectedStyle = lobby.getByRole("group", { name: "Stil", exact: true }).getByRole("button", { pressed: true })
+  await expect(selectedStyle).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(change).toBeFocused()
+  await expect(selectedStyle).toHaveCount(0)
 })

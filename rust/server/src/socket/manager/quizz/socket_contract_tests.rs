@@ -147,9 +147,7 @@ async fn v2_config_refresh_without_session_emits_no_config() {
 #[tokio::test]
 #[ignore = "requires disposable PostgreSQL"]
 async fn v2_config_refresh_respects_current_session_and_role() {
-    let pool = PgPool::connect(&std::env::var("DATABASE_URL").expect("set test DATABASE_URL"))
-        .await
-        .expect("connect to disposable PostgreSQL");
+    let pool = crate::migrate::tests::disposable_test_pool().await;
     let fixture = Uuid::new_v4();
     let admin = users::create_user(&pool, &format!("v2-admin-{fixture}"), "test-only", "admin")
         .await
@@ -217,9 +215,7 @@ async fn v2_config_refresh_respects_current_session_and_role() {
 #[tokio::test]
 #[ignore = "requires R1 disposable PostgreSQL"]
 async fn r1_quiz_socket_emits_versioned_payloads_and_owner_errors() {
-    let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
+    let pool = crate::migrate::tests::disposable_test_pool().await;
     let router = quiz_router(Some(pool.clone())).await;
     let fixture = Uuid::new_v4();
     let mut clients = Vec::new();
@@ -340,9 +336,7 @@ async fn r1_quiz_socket_emits_versioned_payloads_and_owner_errors() {
 #[tokio::test]
 #[ignore = "requires R2 disposable PostgreSQL"]
 async fn r2_quiz_socket_persists_the_normalized_questions_and_limits_theme_id() {
-    let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
+    let pool = crate::migrate::tests::disposable_test_pool().await;
     let router = quiz_router(Some(pool.clone())).await;
     let user_id = users::create_user(
         &pool,
@@ -432,9 +426,7 @@ async fn r2_quiz_socket_persists_the_normalized_questions_and_limits_theme_id() 
 #[tokio::test]
 #[ignore = "requires R2 disposable PostgreSQL"]
 async fn r2_socket_normalizes_legacy_quiz_edits_and_catalog_adds() {
-    let pool = PgPool::connect(&std::env::var("DATABASE_URL").expect("set test DATABASE_URL"))
-        .await
-        .unwrap();
+    let pool = crate::migrate::tests::disposable_test_pool().await;
     let fixture = format!("r2-legacy-{}", Uuid::new_v4());
     let user = users::create_user(&pool, &fixture, "test-only", "user")
         .await
@@ -538,9 +530,7 @@ async fn q4_catalog_adds_a_request_once_and_never_reuses_an_entry_id() {
         }
     }
 
-    let pool = PgPool::connect(&std::env::var("DATABASE_URL").expect("set test DATABASE_URL"))
-        .await
-        .unwrap();
+    let pool = crate::migrate::tests::disposable_test_pool().await;
     let fixture = format!("q4-{}", Uuid::new_v4());
     let user = users::create_user(&pool, &fixture, "test-only", "user")
         .await
@@ -695,9 +685,7 @@ async fn q4_catalog_adds_a_request_once_and_never_reuses_an_entry_id() {
 #[tokio::test]
 #[ignore = "requires R2 disposable PostgreSQL"]
 async fn r2_quiz_duplicate_checks_and_stores_one_source_version() {
-    let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
+    let pool = crate::migrate::tests::disposable_test_pool().await;
     let db_pool = Some(pool.clone());
     let router = quiz_router(db_pool.clone()).await;
     let fixture = format!("r2-copy-{}", Uuid::new_v4());

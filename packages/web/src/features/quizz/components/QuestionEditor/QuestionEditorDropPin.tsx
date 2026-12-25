@@ -14,7 +14,6 @@ import { Minus, Plus } from "lucide-react"
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 import { useTranslation } from "react-i18next"
 import {
-  DISPLAY_ZONE,
   MIN_ZONE,
   TOUCH_TARGET,
   clampZone,
@@ -141,11 +140,10 @@ const QuestionEditorDropPin = () => {
   const [drag, setDrag] = useState<Drag | null>(null)
   const [selected, setSelected] = useState(0)
   const [announce, setAnnounce] = useState("")
-  // A draft of the placeholder belongs to no stored zone, so other actions drop it.
   const keptDraft = persisted.length > 0 ? keyDraft : null
   const zones = live
     ? placeLive(keptDraft ?? persisted, live)
-    : (keyDraft ?? (persisted.length > 0 ? persisted : [DISPLAY_ZONE]))
+    : (keptDraft ?? persisted)
   const boxes = ready ? zones.map((zone) => pinBoxToFrame(space, content, frame, zone)) : []
   const selectedBox = boxes[selected]
   const dropped =
@@ -322,7 +320,7 @@ const QuestionEditorDropPin = () => {
     })
 
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-xl bg-surface-3 p-4 shadow-sm">
+    <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-surface-3 p-4 shadow-[var(--shadow-flat)]">
       <p className="text-sm text-ink-medium">
         {t("dropPin.editorHint")}
       </p>
@@ -332,7 +330,7 @@ const QuestionEditorDropPin = () => {
       <div className="sr-only" aria-live="polite">
         {announce}
       </div>
-      {mediaUrl ? (
+      {mediaUrl && (
         // Room for the grips of a zone at the picture edge.
         <div className="p-5">
           <div
@@ -380,7 +378,7 @@ const QuestionEditorDropPin = () => {
                     className={clsx(
                       "absolute cursor-move border-2 border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
                       active ? "z-10 bg-primary/30" : "bg-primary/15",
-                      // Dashed: not stored (placeholder or keyboard draft).
+                      // Dashed: keyboard draft.
                       !live && !sameZone(zone, persisted[index]) && "border-dashed",
                     )}
                     style={{
@@ -435,17 +433,13 @@ const QuestionEditorDropPin = () => {
             {drag && <LiveReadout drag={drag} zones={zones} />}
           </div>
         </div>
-      ) : (
-        <p className="text-sm text-state-wrong">
-          {t("errors:quizz.dropPinMediaRequired")}
-        </p>
       )}
       {space !== "image" && ready && (
         <button
           type="button"
           data-testid="drop-pin-use-image-space"
           onClick={() => (dropped.length > 0 ? setConfirmSwitch(true) : switchToImageSpace())}
-          className="inline-flex min-h-11 items-center justify-center rounded-md border border-line px-3 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          className="inline-flex min-h-11 items-center justify-center rounded-md border border-line px-3 text-sm font-medium text-ink transition-colors enabled:hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         >
           {t("dropPin.useImageSpace")}
         </button>
@@ -462,7 +456,7 @@ const QuestionEditorDropPin = () => {
         onConfirm={switchToImageSpace}
       />
       {zones.map((zone, index) => (
-        <div key={index} className="grid grid-cols-2 gap-2 rounded-lg border border-line p-3 sm:grid-cols-5">
+        <div key={index} className="grid grid-cols-2 gap-2 rounded-lg border border-line p-3 lg:grid-cols-5">
           {(["x", "y", "w", "h"] as const).map((key) => {
             const fieldId = `${index}-${key}`
             const raw = rawFields[fieldId]
@@ -489,7 +483,10 @@ const QuestionEditorDropPin = () => {
                   <span className="flex items-baseline justify-between gap-2">
                     <span>{label}</span>
                     {percentSource !== null && (
-                      <span data-testid={`droppin-percent-${key}-${index}`}>
+                      <span
+                        data-testid={`droppin-percent-${key}-${index}`}
+                        className="whitespace-nowrap tabular-nums"
+                      >
                         {t("dropPin.percent", { value: percentText(percentSource) })}
                       </span>
                     )}
@@ -536,7 +533,7 @@ const QuestionEditorDropPin = () => {
                     id={rangeErrorId}
                     role="alert"
                     data-testid={`droppin-range-error-${fieldId}`}
-                    className="text-xs text-state-wrong"
+                    className="text-xs text-status-offline-text"
                   >
                     {t("dropPin.outOfRange", {
                       field: label,
@@ -552,7 +549,7 @@ const QuestionEditorDropPin = () => {
             type="button"
             onClick={() => apply((list) => list.filter((_, item) => item !== index))}
             disabled={zones.length <= 1}
-            className="inline-flex min-h-11 items-center justify-center rounded border border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-40"
+            className="inline-flex h-11 items-center justify-center self-end rounded-lg border border-line bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
             aria-label={t("dropPin.removeZone")}
           >
             <Minus className="h-4 w-4" />
@@ -562,7 +559,7 @@ const QuestionEditorDropPin = () => {
       <button
         type="button"
         onClick={() => apply(zonesAfterAdd)}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-dashed border-line text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-dashed border-line text-sm font-medium text-ink transition-colors enabled:hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         data-testid="droppin-add-zone"
       >
         <Plus className="h-4 w-4" />

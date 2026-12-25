@@ -42,6 +42,7 @@ import {
 } from "../../../_core/color/resolveThemeColor"
 import {
   ATMOSPHERE_HEIGHT,
+  EGGS_ENABLED,
   WIND_FIELD_FLIP_INTERVAL_RANGE,
   type WindFieldState,
 } from "./garden-atmosphere.constants"
@@ -225,17 +226,13 @@ export function createGardenAtmosphere(
     reducedMotion: options.prefersReducedMotion,
   })
   const windField = new GardenWindField(seed)
-  const eggContainer = options.eggContainer ?? new Container()
-  const eggShatterContainer =
-    options.eggShatterContainer ?? new Container()
-  const eggYolkContainer = options.eggYolkContainer ?? new Container()
-  const eggs = new GardenEggController({
-    eggContainer,
-    shatterContainer: eggShatterContainer,
-    yolkContainer: eggYolkContainer,
+  const eggs = EGGS_ENABLED ? new GardenEggController({
+    eggContainer: options.eggContainer ?? new Container(),
+    shatterContainer: options.eggShatterContainer ?? new Container(),
+    yolkContainer: options.eggYolkContainer ?? new Container(),
     flowerAnchors: options.flowerAnchors ?? [],
     seed,
-  })
+  }) : undefined
   const birds = new GardenBirdController({
     seed,
     quality: options.quality,
@@ -251,7 +248,7 @@ export function createGardenAtmosphere(
     // FU-R: wire bird drops into the egg controller. FU-EGGPROP: the
     // bird's own rendered width is threaded through so each egg is sized
     // relative to the specific bird that dropped it.
-    eggDropper: (x, y, birdWidthPx) => eggs.spawn(x, y, birdWidthPx),
+    eggDropper: (x, y, birdWidthPx) => eggs?.spawn(x, y, birdWidthPx),
   })
   // Ground hoppers — mounted on `layer-fence`, which sits after the tree
   // layers but before soil-plots and flower-teams in LAYER_LABELS. That band
@@ -301,7 +298,7 @@ export function createGardenAtmosphere(
     windField.update(clamped)
     birds.update(clamped)
     rabbits.update(clamped)
-    eggs.update(clamped)
+    eggs?.update(clamped)
     particles.update(clamped, sample)
     if (windLines) windLines.update(clamped, sample)
   }
@@ -311,7 +308,7 @@ export function createGardenAtmosphere(
     destroyed = true
     birds.destroy()
     rabbits.destroy()
-    eggs.destroy()
+    eggs?.destroy()
     particles.destroy()
     if (windLines) windLines.destroy()
   }
@@ -330,7 +327,7 @@ export function createGardenAtmosphere(
     getGustLeafCapacity: () => particles.getGustLeafCapacity(),
     getWindSample: () => wind.getSample(),
     getElapsedSeconds: () => wind.getElapsedSeconds(),
-    getEggStats: () => eggs.getStats(),
+    getEggStats: () => eggs?.getStats() ?? { activeEggs: 0, activeShatters: 0, activeYolks: 0 },
     setNightMode: (active) => particles.setNightMode(active),
     setSeasonalLeavesEnabled: (enabled) =>
       particles.setSeasonalLeavesEnabled(enabled),

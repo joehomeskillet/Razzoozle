@@ -41,7 +41,12 @@ const playerStore = vi.hoisted(() => ({
 const socketHandlers = vi.hoisted(
   () => new Map<string, (_payload: unknown) => void>(),
 )
-const socket = vi.hoisted(() => ({ emit: vi.fn(), connected: true }))
+const socket = vi.hoisted(() => ({
+  emit: vi.fn(),
+  connected: true,
+  sendBuffer: [],
+  timeout: (): unknown => socket,
+}))
 
 vi.mock("@razzoozle/web/features/game/stores/manager", async (importOriginal) => {
   const { useManagerStore: store } = await importOriginal<typeof import("@razzoozle/web/features/game/stores/manager")>()
@@ -316,7 +321,15 @@ it("replays the host finale and both toolbar toggles without remounting the podi
     expectNoJson(podiumHtml)
 
     await toggle()
-    expect(socket.emit).toHaveBeenLastCalledWith(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId: "private-finale" })
+    expect(socket.emit).toHaveBeenLastCalledWith(
+      EVENTS.MANAGER.SHOW_LEADERBOARD,
+      expect.objectContaining({
+        gameId: "private-finale",
+        screen: STATUS.FINISHED,
+        terminalView: "recap_leaderboard",
+      }),
+      expect.any(Function),
+    )
     await replay(2)
     expect(findById("podium")).toBe(podium)
     expect(podium?.parentNode?.hasAttribute("hidden")).toBe(true)
@@ -333,7 +346,15 @@ it("replays the host finale and both toolbar toggles without remounting the podi
     expectNoJson(standings)
 
     await toggle()
-    expect(socket.emit).toHaveBeenLastCalledWith(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId: "private-finale" })
+    expect(socket.emit).toHaveBeenLastCalledWith(
+      EVENTS.MANAGER.SHOW_LEADERBOARD,
+      expect.objectContaining({
+        gameId: "private-finale",
+        screen: STATUS.FINISHED,
+        terminalView: "final_results",
+      }),
+      expect.any(Function),
+    )
     await replay(3)
     expect(findById("podium")).toBe(podium)
     expect(podium?.parentNode?.hasAttribute("hidden")).toBe(false)
@@ -623,6 +644,19 @@ describe("player end screen in classic games", () => {
       expect(html).toContain("F1 Kurzquiz")
       expect(html).toContain("2. Platz")
       expect(html).toContain("1861 Pkt.")
+      expect(html).toContain(`>${gameDe.achievements.first_correct.name}<`)
+      if (endScreen === "full") {
+        expect(html).toContain(`>${gameDe.achievements.perfect_game.name}<`)
+      }
+      expect(html).toContain('href="/"')
+      expect(html).toContain(gameDe.finalResults.newGame)
+      const marker = 'data-testid="player-finished-new-game"'
+      const markerAt = html.indexOf(marker)
+      expect(markerAt).toBeGreaterThan(-1)
+      const newGameTag = html.slice(html.lastIndexOf("<", markerAt), html.indexOf(">", markerAt))
+      expect(newGameTag).toContain("hover:bg-field-cream")
+      expect(newGameTag).not.toContain("surface-2")
+      expect(html).toContain('href="/submit"')
       expect(html.includes("Fuchs")).toBe(endScreen === "full")
       // The experience block would push PlayerFinished off the screen.
       expect(html).not.toContain('data-testid="finale-container"')
@@ -658,8 +692,16 @@ describe.each(["classic", "flowerBattle", "pyramidClimb", "deepSeaEscape"])(
       for (const [index, { username }] of top.entries()) {
         expect(html.split(`>${username}<`)).toHaveLength(index < visible ? 2 : 1)
       }
-      expect(html).toContain("6. Platz")
-      expect(html).toContain("0 Pkt.")
+      expect(html.split("6. Platz")).toHaveLength(2)
+      // Experience modes: points are in the own row and in the name bar.
+      expect(html.includes("0 Pkt.")).toBe(mode === "classic")
+      expect(html).not.toContain(">#")
+
+      // Without an own rank in the projection the result card stays.
+      delete transition.resultsProjection.playerRank
+      const fallback = renderPage("player")
+      expect(fallback.split("6. Platz")).toHaveLength(2)
+      expect(fallback).toContain("0 Pkt.")
     })
   },
 )

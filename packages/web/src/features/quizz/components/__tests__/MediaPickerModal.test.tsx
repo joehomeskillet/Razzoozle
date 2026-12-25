@@ -1,0 +1,102 @@
+import { EVENTS } from "@razzoozle/common/constants"
+import type { ReactNode } from "react"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+
+import MediaPickerModal from "../MediaPickerModal"
+import {
+  button,
+  cleanup,
+  click,
+  find,
+  findAll,
+  fire,
+  focused,
+  hasText,
+  perform,
+  render,
+  setupDom,
+} from "./editorHarness"
+
+vi.mock("react-i18next", async () => (await import("./editorHarness")).i18nMock)
+vi.mock(
+  "@razzoozle/web/features/game/contexts/socket-context",
+  async () => (await import("./editorHarness")).socketContextMock,
+)
+vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
+  default: ({ open, children }: { open: boolean; children: ReactNode }) =>
+    open ? <div>{children}</div> : null,
+}))
+
+beforeEach(setupDom)
+afterEach(cleanup)
+
+const picker = <MediaPickerModal open onClose={() => {}} onSelect={() => {}} />
+const image = { id: "1", type: "image", filename: "hedgehog.webp", category: "questions", url: "/media/hedgehog.webp" }
+const search = () => find((p) => p.id === "media-picker-search")
+
+it("releases an image for picking only once it has loaded", () => {
+  const onSelect = vi.fn()
+  render(<MediaPickerModal open onClose={() => {}} onSelect={onSelect} />)
+  fire(EVENTS.MEDIA.DATA, [image])
+  const tile = () => find((p) => p.type === "button" && p.title === image.filename)
+
+  // Still loading: it may yet turn out to be missing.
+  expect(tile()["aria-disabled"]).toBe(true)
+  perform(() => tile().onClick?.({}))
+  expect(onSelect).not.toHaveBeenCalled()
+
+  perform(() => find((p) => p.src === image.url).onLoad())
+  expect(tile()["aria-disabled"]).toBeUndefined()
+  click(tile())
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith(image.url)
+})
+
+it("shows a loading state until the first reply, not an empty library", () => {
+  render(picker)
+
+  expect(find((p) => p.role === "status")["aria-label"]).toBe("common:loading")
+  expect(hasText("manager:mediaPicker.empty")).toBe(false)
+
+  fire(EVENTS.MEDIA.DATA, [])
+  expect(hasText("manager:mediaPicker.empty")).toBe(true)
+})
+
+it("shows the load error and lets the user clear the search when a matching file is missing", () => {
+  render(picker)
+  fire(EVENTS.MEDIA.DATA, [image])
+  perform(() => search().onChange({ target: { value: "hedge" } }))
+  perform(() => find((p) => p.src === image.url).onError())
+
+  expect(find((p) => p.type === "button" && p.title === image.filename).disabled).toBe(true)
+  expect(hasText("quizz:question.media.loadError")).toBe(true)
+  click(button("quizz:picker.clearSearch"))
+  expect(search().value).toBe("")
+  expect(hasText("quizz:question.media.loadError")).toBe(true)
+})
+
+it("says that the library could not be read instead of loading forever", () => {
+  render(picker)
+
+  fire(EVENTS.MEDIA.ERROR, "errors:media.loadFailed")
+  expect(hasText("errors:media.loadFailed")).toBe(true)
+  expect(findAll((p) => p.role === "status")).toEqual([])
+  expect(hasText("manager:mediaPicker.empty")).toBe(false)
+
+  fire(EVENTS.MEDIA.DATA, [image])
+  expect(hasText("errors:media.loadFailed")).toBe(false)
+  expect(findAll((p) => p.src === image.url)).toHaveLength(1)
+})
+
+it("clears a search without hits and brings the images back", () => {
+  render(picker)
+  fire(EVENTS.MEDIA.DATA, [image])
+  perform(() => search().onChange({ target: { value: "zzz" } }))
+  expect(findAll((p) => p.src === image.url)).toEqual([])
+  expect(hasText("manager:mediaPicker.noResults")).toBe(true)
+
+  click(button("quizz:picker.clearSearch"))
+
+  expect(search().value).toBe("")
+  expect(focused).toEqual(["media-picker-search"])
+  expect(findAll((p) => p.src === image.url)).toHaveLength(1)
+})

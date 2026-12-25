@@ -209,16 +209,17 @@ fn project_final_results(
     finished: &FinishedData,
     winner_team_ids: Option<Vec<String>>,
 ) -> FinalResultsProjection {
+    let ranks = razzoozle_engine::scoring::competition_ranks(finished.top.iter().map(|p| p.points));
     FinalResultsProjection {
         player_rank: finished.rank,
         display_results: finished
             .top
             .iter()
-            .enumerate()
-            .map(|(index, player)| GameResultPlayerProjection {
+            .zip(ranks)
+            .map(|(player, rank)| GameResultPlayerProjection {
                 username: player.username.clone(),
                 points: player.points,
-                rank: index as i32 + 1,
+                rank,
             })
             .collect(),
         team_standings: finished.team_standings.clone(),
@@ -267,12 +268,17 @@ pub(crate) fn build_player_finale_replay(
     // The safe results projection is cached from this exact ordered `top`
     // list. Deriving the player's rank from it keeps `playerRank` aligned with
     // `displayResults`, including any non-human leaderboard entries.
-    let (index, own) = finished
+    let own = finished
         .top
         .iter()
-        .enumerate()
-        .find(|(_, player)| player.client_id == client_id)?;
-    let rank = index as i32 + 1;
+        .find(|player| player.client_id == client_id)?;
+    // Counting strictly higher scores also works for ties and older snapshots.
+    let rank = finished
+        .top
+        .iter()
+        .take_while(|player| player.points > own.points)
+        .count() as i32
+        + 1;
     let private_result =
         (finished.end_screen == Some(EndScreen::Private)).then(|| GameResultPlayerProjection {
             username: own.username.clone(),
@@ -918,7 +924,8 @@ pub fn complete_manager_reconnect(
         None
     };
     let authoritative_status_allowed = authoritative_status_allowed && !paired_display;
-    if claim_manager && authoritative_status_allowed {
+    let has_control = claim_manager && authoritative_status_allowed;
+    if has_control {
         game.manager_socket_id = socket.id.to_string();
     }
 
@@ -930,7 +937,9 @@ pub fn complete_manager_reconnect(
     let status = if authoritative_status_allowed {
         let (name, data) = game.manager_reconnect_status();
         serde_json::json!({ "name": name, "data": data })
-    } else if !status_must_exclude_display_room(game.selected_modes.experience_mode) {
+    } else if game.engine.phase == GamePhase::ShowRoom
+        || !status_must_exclude_display_room(game.selected_modes.experience_mode)
+    {
         classic_display_snapshot(&game)
     } else {
         // Experience displays get their content-free game:experience replay.
@@ -944,6 +953,7 @@ pub fn complete_manager_reconnect(
     };
     let success_payload = serde_json::json!({
         "gameId": game_id,
+        "hasControl": has_control,
         "currentQuestion": {
             "current": game.engine.current_question_index + 1,
             "total": game.engine.quiz.questions.len(),
@@ -1094,23 +1104,27 @@ pub(crate) fn send_locked_status_to_manager(
     }
 }
 
-/// Toggle the cached terminal presentation and synchronize every display-room
+/// Set the cached terminal presentation and synchronize every display-room
 /// member. This is presentation-only: it reuses the cached projection and the
 /// current revision without reading FinishedData or advancing game state.
-pub fn toggle_terminal_view(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, game_id: &str) -> bool {
-    let mut game = game_ref.lock().unwrap();
+pub fn set_terminal_view(
+    io: &SocketIo,
+    game: &mut Game,
+    game_id: &str,
+    target: TerminalViewKind,
+) -> bool {
     if game.engine.phase != GamePhase::Finished || game.final_results_projection.is_none() {
         return false;
     }
-    game.terminal_view = Some(match game.terminal_view {
-        Some(TerminalViewKind::RecapLeaderboard) => TerminalViewKind::FinalResults,
-        _ => TerminalViewKind::RecapLeaderboard,
-    });
+    if game.terminal_view == Some(target) {
+        return true;
+    }
+    game.terminal_view = Some(target);
     let mode = game
         .selected_modes
         .experience_mode
         .unwrap_or(ExperienceMode::Classic);
-    let transition = build_experience_transition(&game, mode, ExperiencePhase::GameComplete, false);
+    let transition = build_experience_transition(game, mode, ExperiencePhase::GameComplete, false);
     emit_experience_to_display_room(io, game_id, &transition);
     true
 }
@@ -1722,7 +1736,7 @@ pub(crate) mod tests {
             );
             let mut players = vec![
                 final_result_player("Bob", 200, team_mode.then_some("red")),
-                final_result_player("Alice", 100, team_mode.then_some("blue")),
+                final_result_player("Alice", 200, team_mode.then_some("blue")),
                 final_result_player("Bot", 250, team_mode.then_some("red")),
                 final_result_player("Offline", 125, team_mode.then_some("blue")),
             ];
@@ -1746,7 +1760,7 @@ pub(crate) mod tests {
             sockets[2].emit("test:sentinel", &true).unwrap();
             sockets[3].emit("test:sentinel", &true).unwrap();
 
-            for (client_index, expected_rank) in [(0, 2), (1, 4)] {
+            for (client_index, expected_rank) in [(0, 2), (1, 2)] {
                 let events = clients[client_index].poll_events().await;
                 let status = events
                     .iter()
@@ -1933,7 +1947,7 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn finished_show_leaderboard_toggles_cached_view_for_host_display_and_satellite() {
+    async fn finished_show_leaderboard_sets_cached_view_for_host_display_and_satellite() {
         let game_id = "g-finale-audience";
         let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
         for socket in &sockets {
@@ -1968,7 +1982,10 @@ pub(crate) mod tests {
 
         assert!(
             crate::socket::manager::game_state::handle_show_leaderboard_action(
-                &io, &game_ref, game_id
+                &io,
+                &mut game_ref.lock().unwrap(),
+                game_id,
+                Some(TerminalViewKind::RecapLeaderboard),
             )
         );
         for client in &clients {
@@ -1984,7 +2001,10 @@ pub(crate) mod tests {
 
         assert!(
             crate::socket::manager::game_state::handle_show_leaderboard_action(
-                &io, &game_ref, game_id
+                &io,
+                &mut game_ref.lock().unwrap(),
+                game_id,
+                Some(TerminalViewKind::FinalResults),
             )
         );
         for client in &clients {
@@ -2845,33 +2865,43 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn satellite_classic_lobby_reconnect_sends_pin_and_count_without_roster() {
-        let (client, _io, socket, server) = PollingSocketClient::connect().await;
-        let mut game = flower_game(GamePhase::ShowRoom);
-        game.selected_modes.experience_mode = Some(ExperienceMode::Classic);
-        let mut player = final_result_player("Alice", 0, None);
-        player.client_id = "private-client-id".into();
-        player.identifier_hash = Some("private-identifier-hash".into());
-        game.players.push(player);
-        let game_ref = Arc::new(Mutex::new(game));
+    async fn satellite_lobby_reconnect_sends_pin_and_count_without_roster() {
+        for mode in [
+            ExperienceMode::Classic,
+            ExperienceMode::PyramidClimb,
+            ExperienceMode::FlowerBattle,
+            ExperienceMode::DeepSeaEscape,
+        ] {
+            let (client, _io, socket, server) = PollingSocketClient::connect().await;
+            let mut game = flower_game(GamePhase::ShowRoom);
+            game.selected_modes.experience_mode = Some(mode);
+            let mut player = final_result_player("Alice", 0, None);
+            player.client_id = "private-client-id".into();
+            player.identifier_hash = Some("private-identifier-hash".into());
+            game.players.push(player);
+            let game_ref = Arc::new(Mutex::new(game));
 
-        complete_manager_reconnect(&socket, &game_ref, false, false);
+            complete_manager_reconnect(&socket, &game_ref, false, false);
 
-        let events = client.poll_events().await;
-        let success = events
-            .iter()
-            .find(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
-            .map(|(_, payload)| payload)
-            .expect("successReconnect event");
-        assert_eq!(
-            success["status"],
-            serde_json::json!({
-                "name": "SHOW_ROOM",
-                "data": { "text": "game:waitingForPlayers", "inviteCode": "INV", "teamMode": null, "totalPlayers": 1 }
-            })
-        );
-        assert_eq!(success["players"], serde_json::json!([]));
-        server.abort();
+            let events = client.poll_events().await;
+            let success = events
+                .iter()
+                .find(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
+                .map(|(_, payload)| payload)
+                .expect("successReconnect event");
+            assert_eq!(
+                success["status"],
+                serde_json::json!({
+                    "name": "SHOW_ROOM",
+                    "data": { "text": "game:waitingForPlayers", "inviteCode": "INV", "teamMode": null, "totalPlayers": 1 }
+                })
+            );
+            assert_eq!(success["players"], serde_json::json!([]));
+            assert!(!events
+                .iter()
+                .any(|(event, _)| event == constants::experience::TRANSITION));
+            server.abort();
+        }
     }
 
     #[tokio::test]

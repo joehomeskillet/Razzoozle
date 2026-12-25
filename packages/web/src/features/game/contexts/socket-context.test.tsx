@@ -14,6 +14,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ServerToClientEvents } from "@razzoozle/common/types/game/socket"
 
+import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
+
 import {
   SocketContext,
   SocketProvider,
@@ -229,7 +231,12 @@ describe("useEvent", () => {
   })
 })
 
-it("probes on wake and online, reconnecting once only if the pong is missing", () => {
+it.each([
+  ["a player", "/party/game-1", "", 1],
+  ["the host", "/party/manager/game-1", "", 1],
+  ["a display paired by PIN", "/display/play", "", 1],
+  ["a display paired by code", "/display/play", "?gameId=game-1", 0],
+])("probes on wake and online, and handles a missing pong for %s", (_, pathname, search, reconnects) => {
   const doc = installDom()
   const visibility = new EventTarget()
   const network = new EventTarget()
@@ -239,6 +246,7 @@ it("probes on wake and online, reconnecting once only if the pong is missing", (
     removeEventListener: visibility.removeEventListener.bind(visibility),
   })
   Object.assign(doc.defaultView, {
+    location: { pathname, search },
     addEventListener: network.addEventListener.bind(network),
     removeEventListener: network.removeEventListener.bind(network),
   })
@@ -273,8 +281,13 @@ it("probes on wake and online, reconnecting once only if the pong is missing", (
     expect(disconnect).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
     vi.advanceTimersByTime(10_000)
-    expect(disconnect).toHaveBeenCalledTimes(1)
-    expect(connect).toHaveBeenCalledTimes(1)
+    expect(disconnect).toHaveBeenCalledTimes(reconnects)
+    expect(connect).toHaveBeenCalledTimes(reconnects)
+
+    // A display that kept its socket still reconnects once the socket is really gone.
+    socketClient.connected = false
+    network.dispatchEvent(new Event("online"))
+    expect(connect).toHaveBeenCalledTimes(reconnects + 1)
   } finally {
     act(() => root.unmount())
     socketClient.connected = false
@@ -282,6 +295,109 @@ it("probes on wake and online, reconnecting once only if the pong is missing", (
     vi.useRealTimers()
     vi.unstubAllGlobals()
   }
+})
+
+describe("useClockSync", () => {
+  function ClockProbe() {
+    useClockSync()
+    return null
+  }
+
+  it("resyncs after a short sleep that leaves the socket connected", () => {
+    const doc = installDom()
+    const visibility = new EventTarget()
+    Object.assign(doc, {
+      visibilityState: "visible",
+      addEventListener: visibility.addEventListener.bind(visibility),
+      removeEventListener: visibility.removeEventListener.bind(visibility),
+    })
+    const listeners = new Map<string, Set<(data: unknown) => void>>()
+    const pings: number[] = []
+    const socket = {
+      on(event: string, cb: (data: unknown) => void) {
+        const set = listeners.get(event) ?? new Set<(data: unknown) => void>()
+        set.add(cb)
+        listeners.set(event, set)
+        return socket
+      },
+      off(event: string, cb: (data: unknown) => void) {
+        listeners.get(event)?.delete(cb)
+        return socket
+      },
+      emit(event: string, payload?: { clientSendMonoMs?: number }) {
+        if (event !== EVENTS.CLOCK.PING || typeof payload?.clientSendMonoMs !== "number") {
+          return socket
+        }
+        pings.push(payload.clientSendMonoMs)
+        for (const cb of [...(listeners.get(EVENTS.CLOCK.PONG) ?? [])]) {
+          cb({ clientSendMonoMs: payload.clientSendMonoMs, serverNowMs: Date.now() })
+        }
+        return socket
+      },
+    }
+    let mono = 5_000
+    let wall = 1_700_000_000_000
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+    })
+    vi.spyOn(performance, "now").mockImplementation(() => mono)
+    vi.spyOn(Date, "now").mockImplementation(() => wall)
+    useLowLatencyStore.setState({ active: true, offsetMs: 0, rttMs: 0, synced: false })
+    const root = createRoot(doc.createElement("div") as unknown as HTMLElement)
+
+    const step = () => {
+      mono += 250
+      wall += 250
+      act(() => {
+        vi.advanceTimersByTime(250)
+      })
+    }
+
+    try {
+      act(() => {
+        root.render(
+          <SocketContext.Provider
+            value={{
+              socket: socket as unknown as SocketContextValue["socket"],
+              isConnected: true,
+              clientId: "client-1",
+              connect: () => {},
+              disconnect: () => {},
+              reconnect: () => {},
+            }}
+          >
+            <ClockProbe />
+          </SocketContext.Provider>,
+        )
+      })
+      for (let i = 0; i < 4; i += 1) step()
+      expect(pings).toHaveLength(5)
+      const offsetBefore = useLowLatencyStore.getState().offsetMs
+
+      const showPage = () => act(() => {
+        visibility.dispatchEvent(new Event("visibilitychange"))
+      })
+      showPage()
+      expect(pings).toHaveLength(5)
+
+      wall += 8_000
+      showPage()
+      showPage()
+      expect(pings).toHaveLength(6)
+      for (let i = 0; i < 4; i += 1) step()
+
+      expect(pings).toHaveLength(10)
+      expect(useLowLatencyStore.getState().offsetMs).toBe(offsetBefore + 8_000)
+      showPage()
+      expect(pings).toHaveLength(10)
+    } finally {
+      act(() => root.unmount())
+      useLowLatencyStore.getState().reset()
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
 })
 
 describe("socket handshake", () => {

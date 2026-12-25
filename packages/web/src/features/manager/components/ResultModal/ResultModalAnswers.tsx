@@ -9,7 +9,7 @@ import {
 } from "@razzoozle/web/features/game/utils/text-match"
 import { useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
 import clsx from "clsx"
-import { Check, Clock, ImageOff, Music, Video, X } from "lucide-react"
+import { Check, Clock, Music, Video, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 interface AnswerRow {
@@ -46,13 +46,7 @@ const MediaPreview = ({ media }: { media?: QuestionMedia }) => {
     )
   }
 
-  // No media: the placeholder only fills the desktop side column; on small
-  // screens it would take the height the player table needs.
-  return (
-    <div className="hidden items-center justify-center rounded-lg bg-[var(--surface-4)] md:flex md:h-38 md:w-full">
-      <ImageOff className="size-6 text-[var(--ink-faint)] md:size-10" />
-    </div>
-  )
+  return null
 }
 
 const ResultModalAnswers = () => {
@@ -132,10 +126,15 @@ const ResultModalAnswers = () => {
   ]
 
   return (
-    <div className="flex flex-col border-b border-[var(--line)] md:flex-row">
-      <div className="flex shrink-0 flex-row items-center gap-4 border-b border-[var(--line)] bg-[var(--surface-2)] px-4 py-2 md:w-66 md:flex-col md:justify-center md:border-r md:border-b-0 md:py-4">
+    <div className={clsx("flex flex-col border-b border-[var(--line)]", questionResult.media && "md:flex-row")}>
+      <div
+        className={clsx(
+          "flex shrink-0 flex-row items-center gap-4 border-b border-[var(--line)] bg-[var(--surface-2)] px-4 py-2",
+          questionResult.media && "md:w-66 md:flex-col md:justify-center md:border-r md:border-b-0 md:py-4",
+        )}
+      >
         <MediaPreview media={questionResult.media} />
-        <div className="flex items-center gap-1.5 text-xs text-[var(--ink-subtle)]">
+        <div className="flex items-center gap-1.5 text-xs text-ink-medium">
           <Clock className="size-3.5" />
           <span>
             {questionResult.time}
@@ -184,7 +183,7 @@ const ResultModalAnswers = () => {
             ))}
 
             {noAnswerCount > 0 && (
-              <div className="flex items-center justify-between px-3 py-2 text-[var(--ink-faint)]">
+              <div className="flex items-center justify-between px-3 py-2 text-ink-medium">
                 <span className="text-sm">{t("manager:result.noAnswer")}</span>
                 <span className="text-sm font-semibold">{noAnswerCount}</span>
               </div>
@@ -234,7 +233,7 @@ const ResultModalAnswers = () => {
 
                   <span
                     className={clsx("min-w-0 flex-1 truncate text-sm font-medium", {
-                      "text-[var(--ink-faint)]": !row.answerLabel,
+                      "text-ink-medium": !row.answerLabel,
                     })}
                   >
                     <Markdown>{row.label}</Markdown>

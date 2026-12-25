@@ -242,7 +242,7 @@ describe("stage color classes in the built CSS", () => {
     const surface = rootTokens.get("--surface")!
     rootTokens.delete("--surface")
     try {
-      expect(ineffectiveClasses(pyramidHud)).toEqual(["bg-[var(--surface)]"])
+      expect(ineffectiveClasses(pyramidHud)).toEqual(["bg-surface"])
     } finally {
       rootTokens.set("--surface", surface)
     }

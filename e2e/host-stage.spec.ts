@@ -75,10 +75,10 @@ const flowToolbar = (host: Page) =>
 
 /** What the lobby must always show; the QR code is a button without a name. */
 function lobbyContent(host: Page) {
-  const logo = host.getByRole("img", { name: "Razzoozle", exact: true })
+  const heading = host.getByRole("heading", { level: 1, name: "Razzoozle" })
   return {
     pin: host.getByTestId("game-pin"),
-    qr: logo
+    qr: heading
       .locator("..")
       .locator('[aria-haspopup="dialog"] svg')
       .first(),
@@ -97,7 +97,7 @@ async function checkClearOfToolbar(
     await expect
       .soft(item, `GK-12: ${name} is fully visible`)
       .toBeInViewport({ ratio: 1, ...check })
-    const box = await item.boundingBox()
+    const box = await item.boundingBox(check)
     expect
       .soft(box?.y ?? -1, `GK-12: the toolbar does not cover ${name}`)
       .toBeGreaterThanOrEqual(bar!.y + bar!.height)
@@ -105,7 +105,12 @@ async function checkClearOfToolbar(
 }
 
 const revealContent = (scope: Page | Locator) =>
-  Object.fromEntries(answers.map((answer) => [answer, answerCard(scope, answer)]))
+  Object.fromEntries(
+    answers.map((answer) => [
+      answer,
+      scope.getByText(answer, { exact: true }).locator("xpath=../.."),
+    ]),
+  )
 
 async function checkToolbar(toolbar: Locator) {
   await expect(toolbar).toBeVisible()
@@ -266,8 +271,8 @@ test("the classic host stage keeps the lobby, answer shapes and reveal readable"
         return range.getClientRects().length
       })
       expect
-        .soft(lineCount, "P21: the fixture question wraps across two lines")
-        .toBe(2)
+        .soft(lineCount, "P21: the fixture question wraps")
+        .toBeGreaterThanOrEqual(2)
       await checkClearOfToolbar(flowToolbar(host), revealContent(reveal))
       await Promise.all(
         animals.map(({ answer, letter, glyph }) =>

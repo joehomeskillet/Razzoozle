@@ -32,6 +32,7 @@ import type { DeepSeaPalette } from "./deepSeaPalette"
 import { laneSeed, laneYForPlayer } from "./fishLane"
 import { TRENCH_LOGICAL_HEIGHT } from "./trenchLayers"
 import { createSeededRandom } from "../../_core/random"
+import { FALLBACK_FONT, FONT_FAMILY } from "../../_core/presenter-hud"
 
 /* ─────────────────────────────────────────────────────────────────────────
  * Reaction FX — boost glide/hop, shake/sink, label bump.
@@ -98,16 +99,16 @@ export class FishReactionController {
   }
 
   /**
-   * Edge trigger: progress increased (correct answer). 300ms ease-out
-   * glide toward `toX`, plus a brief "happy" upward hop.
+   * Edge trigger: progress changed. 300ms ease-out glide toward `toX`,
+   * plus a brief "happy" upward hop only when progress increased.
    */
-  boost(fromX: number, toX: number): void {
+  boost(fromX: number, toX: number, gained: boolean): void {
     this.glideFromX = fromX
     this.glideToX = toX
     this.glideT = 0
     this.glideActive = !this.reducedMotion
     this.hopT = 0
-    this.hopActive = !this.reducedMotion
+    this.hopActive = gained && !this.reducedMotion
   }
 
   /** Non-increase progress change (defensive) — reposition without FX. */
@@ -273,7 +274,7 @@ const FISH_OUTLINE_ALPHA = 0.45
 const FISH_OUTLINE_WIDTH = 2.5
 const FISH_AURA_RADIUS = 46
 const FISH_LABEL_BASE_Y = -(FISH_BODY_HEIGHT / 2) - 20
-const FISH_SWAY_SPEED = 1.6
+const FISH_SWAY_SPEED = 3.4
 const FISH_SWAY_AMPLITUDE = 0.06
 /** Tail wedel-sway — faster flick than the idle body sway, phase-offset per fish. */
 const FISH_TAIL_WAG_SPEED = 3.4
@@ -305,6 +306,8 @@ interface FishEnsembleParts {
   namePill: Graphics
   answeredCheckmark: Graphics
   tailPhase: number
+  body: Container
+  labelKey?: string
   lastStripeRank: number
   bodyColor: number
   inkColor: number
@@ -523,7 +526,7 @@ function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): 
   const nameLabel = new Text({
     text: "",
     style: {
-      fontFamily: "inherit",
+      fontFamily: FALLBACK_FONT,
       fontSize: 18,
       fontWeight: "600",
       fill: palette.accentCyan,
@@ -596,7 +599,7 @@ function buildFishEnsemble(palette: DeepSeaPalette): FishEnsemble {
   const nameLabel = new Text({
     text: "",
     style: {
-      fontFamily: "inherit",
+      fontFamily: FALLBACK_FONT,
       fontSize: 18,
       fontWeight: "600",
       fill: palette.accentCyan,
@@ -609,6 +612,20 @@ function buildFishEnsemble(palette: DeepSeaPalette): FishEnsemble {
   root.addChild(nameLabel)
 
   return { root, aura, nameLabel, flankStripe, tail, namePill, answeredCheckmark }
+}
+
+export function setFishName(label: Text, name: string): void {
+  if (label.text === name) return
+  label.text = name
+  // Pixi caches metrics by font name, including those measured before Rubik loads.
+  label.style.fontFamily = FALLBACK_FONT
+  if (typeof document === "undefined" || !document.fonts) return
+  document.fonts.load('600 18px "Rubik Variable"', name).then(
+    () => {
+      if (!label.destroyed && label.text === name) label.style.fontFamily = FONT_FAMILY
+    },
+    () => { /* Keep the fallback when offline. */ },
+  )
 }
 
 export interface FishSlot {
@@ -673,7 +690,15 @@ export function createFishSlot(
   // Per-fish tail wag phase — a dedicated SeededRandom stream reseeded from
   // the same deterministic playerId hash as the lane (never Math.random).
   const tailPhase = createSeededRandom(laneSeed(playerId)).range(0, Math.PI * 2)
+  const body = new Container()
+  for (const part of ensemble.root.children.slice()) {
+    if (part === ensemble.namePill) break
+    if (part !== ensemble.aura) body.addChild(part)
+  }
+  // Over the aura (index 0), under the name pill.
+  ensemble.root.addChildAt(body, 1)
   ensembleParts.set(slot, {
+    body,
     flankStripe: ensemble.flankStripe,
     tail: ensemble.tail,
     namePill: ensemble.namePill,
@@ -719,6 +744,11 @@ export function syncFishTransform(slot: FishSlot): void {
   const shouldShowLabel = slot.lastRank > 0 && slot.lastRank <= LABEL_VISIBILITY_RANK_THRESHOLD
 
   // Dynamische Pill-Breite aus Textmetriken, begrenzt durch Prinzip 4 (safe-zones)
+  parts.answeredCheckmark.visible = slot.lastAnswered === true
+  parts.namePill.y = -bumpOffset
+  const labelKey = shouldShowLabel ? slot.nameLabel.style.styleKey + slot.nameLabel.text : ""
+  if (parts.labelKey === labelKey) return
+  parts.labelKey = labelKey
   let pillWidth = FISH_LABEL_PILL_MIN_WIDTH
   if (shouldShowLabel && slot.nameLabel.text && slot.nameLabel.text.length > 0) {
     // Nutze Textmetriken wenn verfügbar (Canvas/Browser), sonst Fallback auf glyph estimate
@@ -751,7 +781,7 @@ export function syncFishTransform(slot: FishSlot): void {
   if (shouldShowLabel) {
     parts.namePill.roundRect(
       -pillWidth / 2,
-      labelBaseY - bumpOffset - pillHeight + 4,
+      labelBaseY - pillHeight + 4,
       pillWidth,
       pillHeight,
       pillHeight / 2,
@@ -760,7 +790,6 @@ export function syncFishTransform(slot: FishSlot): void {
   }
 
   // Answered checkmark — static visibility only (no motion / reducedMotion path).
-  parts.answeredCheckmark.visible = slot.lastAnswered === true
 }
 
 /**
@@ -775,18 +804,7 @@ export function applyIdleSway(
   const parts = ensembleParts.get(slot)
   if (!parts) return
 
-  if (parts.isSprite) {
-    // Sprite fish have no drawn tail fin (drawTailFin never runs), so the
-    // tail-wag rotation goes on the root around the nose pivot: the whole
-    // sprite pivots at the head, sweeping its tail end naturally.
-    slot.root.rotation = reducedMotion
-      ? 0
-      : Math.sin((globalTimeSec + parts.tailPhase) * FISH_TAIL_WAG_SPEED) *
-        FISH_TAIL_WAG_AMPLITUDE
-    return
-  }
-
-  slot.root.rotation = reducedMotion
+  parts.body.rotation = reducedMotion
     ? 0
     : Math.sin((globalTimeSec + slot.swayPhase) * FISH_SWAY_SPEED) *
       FISH_SWAY_AMPLITUDE

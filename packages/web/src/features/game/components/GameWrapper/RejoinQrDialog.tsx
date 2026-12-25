@@ -3,13 +3,13 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { Status } from "@razzoozle/common/types/game/status"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { buildJoinUrl } from "@razzoozle/web/features/game/utils/joinUrl"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
 import { Pause, Play, QrCode, X } from "lucide-react"
 import QRCode from "@razzoozle/web/components/QRCode"
-import { useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 type Props = {
@@ -18,11 +18,12 @@ type Props = {
 }
 
 const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
-  const { socket } = useSocket()
+  const { sendCommand } = useHostCommand()
   const { gameId } = useManagerStore()
   const { t } = useTranslation()
   const [qrOpen, setQrOpen] = useState(false)
   const qrContentRef = useRef<HTMLDivElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
 
   useOnClickOutside({ ref: qrContentRef, handler: () => setQrOpen(false) })
 
@@ -31,11 +32,17 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
   // game is held in STATUS.PAUSED.
   const isPaused = statusName === STATUS.PAUSED
   const canPause = statusName === STATUS.SHOW_LEADERBOARD
+  const canChangePause = isPaused || canPause
+  useLayoutEffect(() => {
+    if (qrOpen && !canChangePause && document.activeElement === document.body) {
+      closeRef.current?.focus({ preventScroll: true })
+    }
+  }, [qrOpen, canChangePause])
   const pauseGame = () => {
-    socket.emit(EVENTS.MANAGER.PAUSE_GAME, { gameId: gameId ?? undefined })
+    void sendCommand(EVENTS.MANAGER.PAUSE_GAME, { gameId: gameId ?? undefined })
   }
   const resumeGame = () => {
-    socket.emit(EVENTS.MANAGER.RESUME_GAME, { gameId: gameId ?? undefined })
+    void sendCommand(EVENTS.MANAGER.RESUME_GAME, { gameId: gameId ?? undefined })
   }
 
   return (
@@ -53,11 +60,11 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
       </AlertDialog.Trigger>
 
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
+        <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
         <AlertDialog.Content
           ref={qrContentRef}
           aria-describedby={undefined}
-          className="fixed top-1/2 left-1/2 z-50 flex w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 text-[color:var(--color-field-ink)] shadow-[var(--shadow-flat)]"
+          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,28rem)] flex-col items-center gap-5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 text-[color:var(--color-field-ink)] shadow-[var(--shadow-flat)]"
         >
           <AlertDialog.Title className="text-2xl font-bold">
             {t("game:rejoin")}
@@ -65,6 +72,7 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
           {/* Cancel (not a bare button) so Radix moves focus here on open. */}
           <AlertDialog.Cancel asChild>
             <button
+              ref={closeRef}
               type="button"
               onClick={() => setQrOpen(false)}
               className="absolute -top-3 -right-3 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-flat)] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
@@ -81,17 +89,19 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
           <div className="font-mono text-3xl font-bold tracking-widest">
             {inviteCode}
           </div>
-          {(isPaused || canPause) && (
+          {canChangePause && (
             <>
               <p className="text-center text-sm text-[color:var(--color-field-ink)] opacity-70">
                 {t("game:pause.resumeHint")}
               </p>
               <div className="flex w-full justify-center gap-3">
                 {isPaused ? (
+                  // Locked once closed: Enter still reaches it during the fade-out.
                   <Button
                     variant="primary"
                     size="sm"
                     className="min-h-11 px-5"
+                    disabled={!qrOpen}
                     onClick={resumeGame}
                   >
                     <Play className="size-5" aria-hidden />
@@ -102,6 +112,7 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
                     variant="secondary"
                     size="sm"
                     className="min-h-11 px-5"
+                    disabled={!qrOpen}
                     onClick={pauseGame}
                   >
                     <Pause className="size-5" aria-hidden />

@@ -51,7 +51,15 @@ let root: Root
 let container: Node
 
 beforeEach(async () => {
-  const doc = Object.assign(createDomDocument(), {
+  const doc = createDomDocument()
+  const { createElement } = doc
+  Object.assign(doc, {
+    createElement: (tag: string) => {
+      const element = createElement(tag)
+      return Object.assign(element, {
+        focus: () => { doc.activeElement = element },
+      })
+    },
     createTextNode: (text: string) => ({ nodeType: 3, textContent: text }),
   })
   vi.stubGlobal("document", doc)

@@ -1,7 +1,10 @@
 import type { FlowerBattlePlayerStatus } from "@razzoozle/common/types/game/socket"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
+import { StrictMode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { mount, resetHarness, unmount } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { fireTierConfetti } from "@razzoozle/web/features/game/utils/confetti"
 import Result from "./Result"
 
 const playerStore: {
@@ -41,7 +44,15 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/utils/sfx", () => ({
-  useSoundUrl: () => "/sounds/mock.mp3",
+  useSoundUrl: (slot: string) => slot,
+}))
+
+const audio = vi.hoisted(() => ({ play: vi.fn(), stop: vi.fn() }))
+vi.mock("@razzoozle/web/features/game/utils/useSfx", () => ({
+  useSfx: (url: string) => () => {
+    audio.play(url)
+    return audio.stop
+  },
 }))
 
 vi.mock("@razzoozle/web/features/game/utils/firstCorrectSound", () => ({
@@ -49,6 +60,8 @@ vi.mock("@razzoozle/web/features/game/utils/firstCorrectSound", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/utils/haptics", () => ({
+  hapticTap: vi.fn(),
+  hapticCountdown: vi.fn(),
   hapticAchievement: vi.fn(),
   hapticError: vi.fn(),
   hapticSuccess: vi.fn(),
@@ -118,6 +131,29 @@ function makeFlowerStatus(victoryResolved: boolean): FlowerBattlePlayerStatus {
 function render(audience: Audience): string {
   return renderToStaticMarkup(<Result audience={audience} data={baseResult} />)
 }
+
+it.each([
+  { correct: true, firstCorrect: false, poll: false, sounds: ["results", "tierDiamant"], bursts: 1 },
+  { correct: false, firstCorrect: false, poll: false, sounds: ["boump", "tierDiamant"], bursts: 0 },
+  { correct: true, firstCorrect: true, poll: false, sounds: ["podiumFirst", "tierDiamant"], bursts: 1 },
+  { correct: false, firstCorrect: false, poll: true, sounds: ["tierDiamant"], bursts: 1 },
+])("plays $sounds and fires $bursts confetti bursts", async ({ correct, firstCorrect, poll, sounds, bursts }) => {
+  try {
+    vi.clearAllMocks()
+    const data = { ...baseResult, correct, firstCorrect, poll, achievements: ["first_correct", "perfect_game"] }
+    await mount(<StrictMode><Result audience="player" data={data} /></StrictMode>)
+    expect(audio.play.mock.calls.flat()).toEqual(sounds)
+    expect(audio.stop).not.toHaveBeenCalled()
+    expect(fireTierConfetti).toHaveBeenCalledTimes(bursts)
+    const confetti = vi.mocked(fireTierConfetti).mock.lastCall?.[2]
+    if (bursts) expect(confetti?.aborted).toBe(false)
+    await unmount()
+    expect(audio.stop).toHaveBeenCalledTimes(sounds.length)
+    if (bursts) expect(confetti?.aborted).toBe(true)
+  } finally {
+    await resetHarness()
+  }
+})
 
 describe("Result Flower Battle rank visibility", () => {
   beforeEach(() => {

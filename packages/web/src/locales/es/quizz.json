@@ -5,8 +5,8 @@
   "answersCountSuffix": " respuestas",
   "deleteQuestion": "Eliminar pregunta",
   "markAnswerCorrectLabel": "Marcar la respuesta {{label}} como correcta",
-  "noQuestionYet": "Aún no hay preguntas",
   "question": {
+    "removeOption": "Quitar opción",
     "addMediaHint": "Añade una imagen, video o audio a tu pregunta",
     "config": {
       "answerTime": "Tiempo de respuesta",
@@ -24,6 +24,7 @@
     "deleteQuestionConfirm": "¿Estás seguro de que quieres eliminar esta pregunta?",
     "inputLabel": "Pregunta",
     "media": {
+      "alt": "Imagen de la pregunta",
       "audio": "Audio",
       "image": "Imagen",
       "video": "Video",
@@ -44,7 +45,8 @@
       "editing": "Editando",
       "chooseTypeHint": "Elige imagen, vídeo o audio para adjuntar el medio.",
       "targetGone": "La pregunta de esta imagen ya no existe. La imagen no se ha aplicado.",
-      "targetChanged": "La nueva imagen no se ha insertado porque mientras tanto elegiste otra."
+      "targetChanged": "La nueva imagen no se ha insertado porque mientras tanto elegiste otra.",
+      "loadError": "No se puede cargar este medio."
     },
     "mediaUrlPlaceholder": "Introduce la URL...",
     "placeholder": "Empieza a escribir tu pregunta...",
@@ -65,6 +67,7 @@
   "subjectInputLabel": "Título del cuestionario",
   "titleQuizzPlaceholder": "Título del cuestionario...",
   "type": {
+    "unknown": "Tipo de pregunta desconocido",
     "bonusQuestion": "Pregunta bonus (puntos dobles)",
     "boolean": "Verdadero / Falso",
     "choice": "Selección",
@@ -106,7 +109,6 @@
     "selectType": "Seleccionar tipo de pregunta"
   },
   "multipleSelect": {
-    "minSolutionsHint": "Marcar al menos 2 respuestas correctas",
     "submitButton": "Enviar respuestas",
     "selectHint": "Selecciona todas las correctas"
   },
@@ -224,16 +226,21 @@
     "saveFailed": "No se pudo guardar el cuestionario.",
     "invalidField": "Comprueba el valor de este campo.",
     "draftFound": "Borrador local del {{date}}",
+    "draftLocked": "Elige qué hacer con el borrador antes de editar.",
+    "discardDraftTitle": "¿Descartar el borrador?",
+    "discardDraftDescription": "Se eliminará el borrador guardado en este dispositivo.",
+    "discardDraftConfirm": "Descartar borrador",
+    "slideError": "Diapositiva {{index}}: {{message}}",
     "restoreDraft": "Restaurar",
     "conflictTitle": "El cuestionario se modificó en otro lugar",
-    "conflictDescription": "Vuelve a cargar la versión actual o sobrescríbela con tus cambios.",
+    "conflictDescription": "«Volver a cargar» descarta tus cambios sin guardar. «Sobrescribir de todos modos» reemplaza la versión guardada.",
     "reload": "Volver a cargar",
     "overwrite": "Sobrescribir de todos modos",
     "testDirty": "La prueba abre la versión guardada. Guarda primero para probar tus cambios.",
     "templateDirty": "La plantilla usa la versión guardada. Guarda primero para incluir tus cambios.",
     "useSaved": "Usar la versión guardada",
     "saveReconciling": "Conexión interrumpida. El estado guardado se comprobará al reconectar.",
-    "sessionExpired": "Tu sesión ha caducado. Tu borrador sigue guardado en este dispositivo. Vuelve a iniciar sesión.",
+    "sessionExpired": "Tu sesión ya no está activa. Tu borrador sigue guardado en este dispositivo. Vuelve a iniciar sesión.",
     "deletedTitle": "Este cuestionario se ha eliminado",
     "deletedDescription": "Puedes guardar tu versión como un cuestionario nuevo.",
     "saveAsNew": "Guardar como cuestionario nuevo",
@@ -254,21 +261,25 @@
     "minItemsRequired": "Se requieren al menos 2 elementos"
   },
   "fillBlank": {
+    "groupLegend": "Hueco {{index}}",
     "addSlot": "Añadir hueco",
     "placeholder": "Texto o hueco",
     "optionPlaceholder": "Opción",
     "removeSlot": "Quitar hueco",
     "optionsLabel": "Opciones del hueco",
-    "correctOption": "Opción correcta",
+    "correctOption": "Opción correcta {{index}}",
+    "removeOption": "Quitar opción {{index}}",
     "minSlotsRequired": "Se requiere al menos 1 hueco"
   },
   "matching": {
+    "groupLegend": "Par {{index}}",
     "addItem": "Añadir par",
     "labelPlaceholder": "Etiqueta izquierda",
     "optionPlaceholder": "Opción derecha",
     "removeItem": "Quitar par",
     "optionsLabel": "Opciones",
-    "correctOption": "Opción correcta",
+    "correctOption": "Opción correcta {{index}}",
+    "removeOption": "Quitar opción {{index}}",
     "minItemsRequired": "Se requiere al menos 1 par"
   },
   "dropPin": {
@@ -356,5 +367,8 @@
   "preview": {
     "zoneCount_one": "{{count}} zona",
     "zoneCount_other": "{{count}} zonas"
+  },
+  "picker": {
+    "clearSearch": "Borrar búsqueda"
   }
 }

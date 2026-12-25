@@ -1,6 +1,7 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
+import Input from "@razzoozle/web/components/Input"
 import ConfigField from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigField"
 import ConfigNumberInput from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigNumberInput"
 import ConfigSection from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigSection"
@@ -11,8 +12,9 @@ import {
   buildTypePatch,
   getClearedNonEmptyFields,
 } from "@razzoozle/web/features/quizz/questionTypeTransition"
+import clsx from "clsx"
 import { Clock, Timer } from "lucide-react"
-import { useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
 
@@ -76,11 +78,16 @@ const FIELD_LABELS: Record<string, string> = {
 
 interface QuestionEditorConfigProps {
   excludeTypes?: QuestionTypeKey[]
+  section?: "type" | "details"
+  /** Validation error of one field here, shown at that field. */
+  issue?: { field: string; message: string }
 }
 
-const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
+const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorConfigProps) => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
   const { t } = useTranslation("quizz")
+  const sliderErrorId = useId()
+  const issueId = useId()
 
   const [pendingChange, setPendingChange] = useState<{
     questionId: string
@@ -182,14 +189,19 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
   const setUnit = (e: React.ChangeEvent<HTMLInputElement>) =>
     updateQuestion(currentIndex, { unit: e.target.value })
 
-  // Same limits as the validators: a number the answer protocol (f64) keeps exact.
-  const sliderOutOfRange = SLIDER_FIELDS.some(
-    ({ field }) => Math.abs(currentQuestion[field] ?? 0) > Number.MAX_SAFE_INTEGER,
+  const issueProps = (field: string) => ({
+    name: field,
+    "aria-invalid": issue?.field === field || undefined,
+    "aria-describedby": issue?.field === field ? issueId : undefined,
+  })
+  const issueText = (...fields: string[]) => issue && fields.includes(issue.field) && (
+    <p id={issueId} role="alert" className="text-xs font-medium text-status-offline-text">
+      {t(issue.message)}
+    </p>
   )
-  const sliderStepInvalid = (currentQuestion.step ?? 1) <= 0
 
-  return (
-    <aside className="z-10 m-4 flex shrink-0 flex-col gap-6 self-start overflow-visible rounded-2xl bg-white p-4 shadow-sm xl:mt-6 xl:w-72 xl:overflow-auto console-scroll">
+  const typePicker = section !== "details" && (
+    <>
       {/* Type Change Confirmation Dialog */}
       <AlertDialog
         open={pendingType !== null}
@@ -206,14 +218,29 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
         onConfirm={handleConfirmTypeChange}
       />
 
-      {/* Fragetyp Section */}
-      <ConfigSection title={t("quizz:question.config.questionType", { defaultValue: "Fragetyp" })}>
-        <QuestionTypeSelector
-          currentType={currentType}
-          onTypeChange={handleTypeChange}
-          excludeTypes={excludeTypes}
-        />
-      </ConfigSection>
+      <QuestionTypeSelector
+        currentType={currentType}
+        onTypeChange={handleTypeChange}
+        excludeTypes={excludeTypes}
+      />
+    </>
+  )
+
+  if (section === "type") return typePicker
+
+  return (
+    <aside
+      className={clsx(
+        "flex flex-col gap-6",
+        !section &&
+          "console-scroll z-10 m-4 min-h-0 shrink-0 rounded-2xl bg-surface p-4 shadow-sm sm:mx-6 xl:mx-4 xl:mt-6 xl:w-72 xl:overflow-y-auto",
+      )}
+    >
+      {typePicker && (
+        <ConfigSection title={t("quizz:question.config.questionType", { defaultValue: "Fragetyp" })}>
+          {typePicker}
+        </ConfigSection>
+      )}
 
       {/* Timings Section */}
       <ConfigSection title={t("quizz:question.config.timings")}>
@@ -230,7 +257,9 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
             min={COOLDOWN_MIN}
             max={COOLDOWN_MAX}
             onChange={handleUpdateQuestion("cooldown")}
+            {...issueProps("cooldown")}
           />
+          {issueText("cooldown")}
           <ConfigField.Description>
             {t("quizz:question.config.questionDisplayHint", {
               defaultValue: "Dauer bevor Antworten erscheinen ({{min}}–{{max}} Sek.).",
@@ -251,7 +280,9 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
             min={TIME_MIN}
             max={TIME_MAX}
             onChange={handleUpdateQuestion("time")}
+            {...issueProps("time")}
           />
+          {issueText("time")}
           <ConfigField.Description>
             {t("quizz:question.config.answerTimeHint", {
               defaultValue: "Zeit, die Spieler zum Antworten haben ({{min}}–{{max}} Sek.).",
@@ -266,62 +297,81 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
       {!isUnscoredQuestionType(currentQuestion.type) && (
         <ConfigSection title={t("quizz:question.config.options", { defaultValue: "Optionen" })}>
           {currentType === "slider" && (
-            <div className="flex flex-col gap-4 pb-4 border-b border-[var(--line)]">
-              <div className="grid gap-4 grid-cols-2">
-                {SLIDER_FIELDS.map(({ field, labelKey }) => (
-                  <label key={field} className="flex flex-col gap-2">
-                    <span className="text-xs font-semibold text-[var(--ink-muted)]">
-                      {t(labelKey)}
-                    </span>
-                    <input
-                      type="number"
-                      step="any"
-                      value={currentQuestion[field] ?? ""}
-                      onChange={setNum(field)}
-                      className="h-8 rounded-md border border-[var(--line)] px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
-                    />
-                  </label>
-                ))}
-                <label className="flex flex-col gap-2 col-span-2">
-                  <span className="text-xs font-semibold text-[var(--ink-muted)]">
-                    {t("quizz:slider.unit")}
-                  </span>
-                  <input
-                    type="text"
-                    value={currentQuestion.unit ?? ""}
-                    onChange={setUnit}
-                    placeholder={t("quizz:slider.unitPlaceholder")}
-                    className="h-8 rounded-md border border-[var(--line)] px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
-                  />
-                </label>
+            <div className="flex flex-col gap-4 border-b border-line pb-4">
+              <div className="grid grid-cols-2 gap-4">
+                {SLIDER_FIELDS.map(({ field, labelKey }) => {
+                  const value = currentQuestion[field]
+                  const stepError = field === "step" && (value ?? 1) <= 0
+                  // Same limit as the validators: a number the answer protocol (f64) keeps exact.
+                  const boundsError = Math.abs(value ?? 0) > Number.MAX_SAFE_INTEGER
+                  const stepErrorId = `${sliderErrorId}-step`
+                  const boundsErrorId = `${sliderErrorId}-${field}-bounds`
+                  const ownErrors = clsx(stepError && stepErrorId, boundsError && boundsErrorId)
+
+                  return (
+                    <div key={field} className="flex flex-col gap-2">
+                      <label className="flex flex-col gap-2">
+                        <span className="text-xs font-semibold text-ink-muted">{t(labelKey)}</span>
+                        <Input
+                          type="number"
+                          step="any"
+                          variant="sm"
+                          value={value ?? ""}
+                          onChange={setNum(field)}
+                          className="min-h-11 w-full"
+                          {...issueProps(field)}
+                          {...(ownErrors && { "aria-invalid": true, "aria-describedby": ownErrors })}
+                        />
+                      </label>
+                      {stepError && (
+                        <p id={stepErrorId} className="text-xs font-medium text-status-offline-text">
+                          {t("errors:quizz.sliderStepPositive")}
+                        </p>
+                      )}
+                      {boundsError && (
+                        <p id={boundsErrorId} className="text-xs font-medium text-status-offline-text">
+                          {t("errors:quizz.sliderBounds")}
+                        </p>
+                      )}
+                      {/* An error the field shows itself already reads the same. */}
+                      {!ownErrors && issueText(field)}
+                    </div>
+                  )
+                })}
               </div>
-              {sliderStepInvalid && (
-                <p className="text-xs text-ink-muted">{t("errors:quizz.sliderStepPositive")}</p>
-              )}
-              {sliderOutOfRange && (
-                <p className="text-xs text-ink-muted">{t("errors:quizz.sliderBounds")}</p>
-              )}
+              <label className="flex flex-col gap-2">
+                <span className="text-xs font-semibold text-ink-muted">{t("quizz:slider.unit")}</span>
+                <Input
+                  variant="sm"
+                  value={currentQuestion.unit ?? ""}
+                  onChange={setUnit}
+                  placeholder={t("quizz:slider.unitPlaceholder")}
+                  className="min-h-11 w-full"
+                  {...issueProps("unit")}
+                />
+              </label>
+              {issueText("unit")}
             </div>
           )}
 
           <div className="flex flex-col gap-3">
-            <label className="flex items-center gap-2 cursor-pointer">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
                 checked={currentQuestion.bonus ?? false}
                 onChange={toggleBonus}
-                className="h-4 w-4 rounded border-[var(--line)] accent-[var(--ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
+                className="size-4 cursor-pointer rounded border-line accent-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
               <span className="text-sm font-semibold text-[var(--ink)]">
                 {t("quizz:type.bonusQuestion")}
               </span>
             </label>
-            <label className="flex items-center gap-2 cursor-pointer">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
                 checked={currentQuestion.practice ?? false}
                 onChange={togglePractice}
-                className="h-4 w-4 rounded border-[var(--line)] accent-[var(--ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
+                className="size-4 cursor-pointer rounded border-line accent-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
               <span className="text-sm font-semibold text-[var(--ink)]">
                 {t("quizz:type.practiceQuestion")}

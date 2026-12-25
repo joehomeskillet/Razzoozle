@@ -26,6 +26,7 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
   useReveal: () => ({
     container: () => ({}),
     item: () => ({}),
+    tween: () => ({}),
     spring: {},
     reduced: false,
   }),
@@ -121,6 +122,18 @@ describe("Responses (registry wiring, MUI-02d)", () => {
     expect(html).toContain("Nomen")
   })
 
+  it("wortarten: pairs each word with its part of speech instead of the legacy list", () => {
+    const html = render({
+      type: "wortarten",
+      correctAnswer: "Artikel, Nomen",
+      correctTokenPos: [{ token: "Der", pos: "Artikel" }, { token: "Hund", pos: "Nomen" }],
+    })
+    expect(html).not.toContain("Artikel, Nomen")
+    for (const [word, pos] of [["Der", "Artikel"], ["Hund", "Nomen"]]) {
+      expect(html.split(`>${word}<`)[1]?.split("</div>")[0]).toContain(`>quizz:wortarten.pos.${pos}<`)
+    }
+  })
+
   it("fill-blank guard: WITH non-empty correctOptions renders the legend", () => {
     const html = render({
       type: "fill-blank",
@@ -209,6 +222,19 @@ describe("Responses (registry wiring, MUI-02d)", () => {
     const html = render({ type: "micro-lesson" })
     expect(html).toContain('data-testid="question-type-display-micro-lesson"')
     expect(html).toContain('data-testid="question-type-icon"')
+    expect(html).not.toContain("Option A")
+    expect(html).not.toContain("Option B")
+  })
+
+  it("confidence: shows the three fixed levels in submission order, including zero votes", () => {
+    const html = render({ type: "confidence" })
+    expect(html).not.toContain("Option A")
+    expect(html).toContain("grid-template-columns:repeat(3, 1fr)")
+    for (const [index, count] of [3, 1, 0].entries()) {
+      expect(html).toContain(`data-testid="distribution-bar-${index}"`)
+      expect(html).toContain(`>${count}<`)
+    }
+    expect(html).toMatch(/game:confidence.high.*game:confidence.medium.*game:confidence.low/s)
   })
 
   it("AnswerButton legend renders for bar-chart types (choice) but not for slider", () => {

@@ -84,21 +84,26 @@ const SUPERLATIVE_EMOJI: Record<SuperlativeKey, string> = {
 
 // Sensible per-card hold; cards auto-advance by default at this cadence.
 const DEFAULT_AUTO_MS = 4000
+// Flip out and in takes 0.5 s of this, which leaves 1.5 s to read the final cue.
+const FINAL_CUE_MS = 2000
 
 /**
  * Formats a superlative's numeric `value` for display.
- *   fastest_finger  → ms → "X.Xs"
+ *   fastest_finger  → ms → "X.X s"
  *   hardest_question→ correct% → "XX %"
- *   everything else → raw count.
+ *   climbs → places gained, everything else → count.
  */
 function formatSuperlativeValue(key: SuperlativeKey, value: number): string {
   if (key === "fastest_finger") {
-    return `${(value / 1000).toFixed(1)}s`
+    return `${(value / 1000).toFixed(1)} s`
   }
   if (key === "hardest_question") {
     return `${Math.round(value)} %`
   }
-  return `${value}`
+  if (key === "biggest_climber" || key === "comeback_kid") {
+    return `+${value}`
+  }
+  return `${value}×`
 }
 
 // Normalized card shape so the render path is agnostic to the data source.
@@ -206,7 +211,7 @@ const RecapSequence = ({
     // (below) lets the host skip the hold instead of waiting it out.
     if (isFinalCue) {
       if (!controls) return
-      const done = setTimeout(fireComplete, 1400)
+      const done = setTimeout(fireComplete, FINAL_CUE_MS)
       return () => clearTimeout(done)
     }
     // Per-card auto-advance runs by default (autoMode defaults to true) at
@@ -238,11 +243,12 @@ const RecapSequence = ({
   // card node, so AnimatePresence mode="wait" plays the OLD card's `exit`
   // (rotate away + fade) fully, then mounts the NEW card with `initial`→`animate`
   // (rotate in). The content therefore swaps at the midpoint of the flip while
-  // the card edge is turned toward the viewer. Reduced motion: no rotateY at all
+  // the card edge is turned toward the viewer. The exit accelerates into that
+  // edge and the entrance brakes out of it, so the card never stands still there. Reduced motion: no rotateY at all
   // — just an opacity crossfade (instant content swap, no fabricated spin).
   const flipTransition: Transition = reveal.reduced
     ? { duration: DURATION.instant }
-    : { duration: 0.5, ease: EASE.inOut }
+    : { duration: DURATION.base, ease: EASE.out }
   const flip = reveal.reduced
     ? {
         initial: { opacity: 0 },
@@ -252,7 +258,11 @@ const RecapSequence = ({
     : {
         initial: { opacity: 0, rotateY: 90 },
         animate: { opacity: 1, rotateY: 0 },
-        exit: { opacity: 0, rotateY: -90 },
+        exit: {
+          opacity: 0,
+          rotateY: -90,
+          transition: { duration: 0.18, ease: [0.4, 0, 1, 1] as const },
+        },
       }
 
   return (
@@ -261,7 +271,7 @@ const RecapSequence = ({
       role="region"
       aria-label={awardsTitle}
       aria-live="polite"
-      className="absolute inset-0 z-40 flex w-full flex-col items-center justify-center gap-6 px-6 text-center"
+      className="absolute inset-0 z-40 flex w-full flex-col items-center justify-start supports-[justify-content:safe_center]:justify-center-safe gap-6 overflow-y-auto px-6 text-center"
     >
       {/* Click-anywhere-to-advance — non-essential enhancement, hidden from AT
           (the Weiter button below is the accessible control). */}
@@ -306,7 +316,7 @@ const RecapSequence = ({
               exit={flip.exit}
               transition={flipTransition}
             >
-              {/* Award side — glyph gently pulses with twinkling sparkles (subtle, reduced-motion safe) */}
+              {/* Award side — glyph pulses once, sparkles twinkle in CSS (reduced-motion safe) */}
               <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
                 <span
                   className="relative flex size-24 items-center justify-center rounded-full border-4 border-[var(--border-hairline)] bg-white md:size-32"
@@ -314,34 +324,30 @@ const RecapSequence = ({
                 >
                   {!reveal.reduced &&
                     SPARKLES.map((s, i) => (
-                      <motion.svg
+                      <svg
                         key={i}
                         viewBox="0 0 24 24"
                         aria-hidden
                         className={clsx(
-                          "absolute text-[color:var(--color-accent)] drop-shadow",
+                          "absolute animate-twinkle text-[color:var(--color-accent)]",
                           s.size,
                         )}
-                        style={{ top: s.top, left: s.left }}
-                        initial={{ scale: 0, opacity: 0, rotate: 0 }}
-                        animate={{ scale: [0, 1, 0], opacity: [0, 1, 0], rotate: [0, 80] }}
-                        transition={{
-                          duration: 1.6,
-                          repeat: Infinity,
-                          repeatDelay: 0.6,
-                          delay: s.delay,
-                          ease: "easeInOut",
+                        // Negative delay: every star starts inside its loop.
+                        style={{
+                          top: s.top,
+                          left: s.left,
+                          animationDelay: `-${s.delay}s`,
                         }}
                       >
                         <path d={SPARKLE_PATH} fill="currentColor" />
-                      </motion.svg>
+                      </svg>
                     ))}
                   <motion.svg
                     viewBox={ICON_VIEWBOX}
-                    className="relative size-14 text-[color:var(--color-primary)] md:size-20"
+                    className="text-primary-readable relative size-14 md:size-20"
                     aria-hidden
                     animate={reveal.reduced ? undefined : { scale: [1, 1.08, 1] }}
-                    transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+                    transition={{ duration: 0.6, ease: "easeInOut" }}
                   >
                     <path d={ICON_PATHS[current.glyph]} fill="currentColor" />
                   </motion.svg>
@@ -387,7 +393,7 @@ const RecapSequence = ({
             >
               <svg
                 viewBox={ICON_VIEWBOX}
-                className="size-24 text-[color:var(--color-primary)] drop-shadow-lg md:size-28"
+                className="text-primary-readable size-24 drop-shadow-lg md:size-28"
                 aria-hidden
               >
                 <path d={ICON_PATHS[RECAP_FINAL_GLYPH]} fill="currentColor" />
@@ -449,7 +455,7 @@ const RecapSequence = ({
           )}
         </div>
       ) : (
-        // Final-cue advance: fires the same `fireComplete` the 1400ms auto-hold
+        // Final-cue advance: fires the same `fireComplete` the FINAL_CUE_MS auto-hold
         // timer uses, so the host isn't stuck waiting on it — a real click can
         // hand off immediately. Guarded above, so this can't double-fire even
         // if it lands right as the timer resolves.

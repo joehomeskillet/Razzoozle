@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import type { FinalResultsProjection } from "../../../../../../../rust/protocol/bindings/FinalResultsProjection"
 import gameDe from "../../../../locales/de/game.json"
+import gameEn from "../../../../locales/en/game.json"
 import PlayerFinalResults from "./PlayerFinalResults"
 
 vi.mock("motion/react", () => ({
@@ -32,17 +33,19 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
 const renderPlayer = async (
   projection: FinalResultsProjection,
   endScreen?: "full" | "top3" | "private",
+  playerName?: string,
+  locale: "de" | "en" = "de",
 ) => {
   const i18n = createInstance()
   await i18n.init({
-    lng: "de",
+    lng: locale,
     fallbackLng: false,
     ns: ["game"],
-    resources: { de: { game: gameDe } },
+    resources: { de: { game: gameDe }, en: { game: gameEn } },
   })
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <PlayerFinalResults projection={projection} endScreen={endScreen} />
+      <PlayerFinalResults projection={projection} endScreen={endScreen} playerName={playerName} />
     </I18nextProvider>,
   )
 }
@@ -64,6 +67,15 @@ describe("PlayerFinalResults", () => {
     expect(html).toContain("Deine Platzierung")
   })
 
+  it("shows Place 21 in English", async () => {
+    const html = await renderPlayer({
+      playerRank: 21,
+      displayResults: [{ username: "Bob", points: 450, rank: 21 }],
+    }, "private", "Bob", "en")
+
+    expect(html).toContain("Place 21")
+  })
+
   it("zeigt alle sechs Plätze im vollständigen Endbild", async () => {
     const html = await renderPlayer({
       playerRank: 3,
@@ -77,6 +89,8 @@ describe("PlayerFinalResults", () => {
       ],
     })
     expect(html).toContain("Endergebnisse")
+    expect(html).toContain(">6.<")
+    expect(html).not.toContain(">#")
     for (const name of ["Alice", "Bob", "Charlie", "David", "Eve", "Frank"]) {
       expect(html).toContain(name)
     }
@@ -97,6 +111,21 @@ describe("PlayerFinalResults", () => {
     // White text needs the default violet; the primary color is themeable.
     expect(html).not.toContain("text-white")
     expect(html).not.toContain("bg-primary")
+  })
+
+  it("hebt bei Gleichstand nur den eigenen Namen hervor", async () => {
+    const html = await renderPlayer({
+      playerRank: 1,
+      displayResults: [
+        { username: "Alice", points: 500, rank: 1 },
+        { username: "Bob", points: 500, rank: 1 },
+        { username: "Charlie", points: 400, rank: 3 },
+      ],
+    }, "full", "Bob")
+    const own = html.split('aria-current="true"')
+    expect(own).toHaveLength(2)
+    expect(own[0]).toContain("Alice")
+    expect(own[1]).toContain("Bob")
   })
 
   it("begrenzt die Liste nach endScreen und verbirgt sie bei private", async () => {

@@ -1,126 +1,87 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { EVENTS } from "@razzoozle/common/constants"
+import i18n from "@razzoozle/web/i18n"
+import toast from "react-hot-toast"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { ExperienceStartWarningView } from "./ExperienceStartWarning"
+import ExperienceStartWarning, { type StartWarningPayload } from "./ExperienceStartWarning"
+import { mount, reply, resetHarness } from "./testHarness"
 
-// Node-env SSR render (no jsdom — see vitest.config.ts). Same convention as
-// ParticipantCapSetting.test.tsx: i18next mocked to return the raw key (or
-// `defaultValue` when given).
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (key: string, options?: { defaultValue?: string }) =>
-      options?.defaultValue ?? key,
-  }),
-}))
+const showDialog = vi.hoisted(() => vi.fn())
 
-// AlertDialog wraps Radix's Portal-based primitive, which never renders its
-// content during renderToStaticMarkup (Portals target a real DOM node that
-// doesn't exist in SSR) — regardless of `open`. Mocked the same way
-// ChoiceGrid.test.tsx mocks motion/react: to a plain, inert stand-in that
-// exposes the exact props ExperienceStartWarningView computed, so the
-// component's OWN open/description/label logic stays testable.
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () =>
+  (await import("./testHarness")).socketContext,
+)
+vi.mock("react-hot-toast", () => ({ default: vi.fn() }))
+
+// The DOM shim has no portal support. Observe the props passed to Radix.
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
-  default: ({
-    open,
-    title,
-    description,
-    confirmLabel,
-  }: {
-    open?: boolean
-    title?: string
-    description?: string
-    confirmLabel?: string
-  }) =>
-    open ? (
-      <div data-testid="mock-alert-dialog">
-        <span data-testid="dialog-title">{title}</span>
-        <span data-testid="dialog-description">{description}</span>
-        <span data-testid="dialog-confirm-label">{confirmLabel}</span>
-      </div>
-    ) : null,
+  default: (props: { open: boolean }) => {
+    if (props.open) showDialog(props)
+    return null
+  },
 }))
 
-describe("ExperienceStartWarningView — dialog states (E-11rev)", () => {
-  it("stays closed when there is no warning", () => {
-    const html = renderToStaticMarkup(
-      <ExperienceStartWarningView
-        warning={null}
-        onConfirm={vi.fn()}
-        onDismiss={vi.fn()}
-      />,
+afterEach(resetHarness)
+
+const noticeKeys: Record<StartWarningPayload["reason"], string> = {
+  teamSetupIncomplete: "startWarning.teamSetupIncomplete",
+  unscoredFiltered: "selectQuizz.experienceMode.skippedQuestions",
+  seasonInsufficientQuestions: "startWarning.seasonInsufficientQuestions",
+}
+
+it.each(["de", "en", "es", "fr", "it", "zh"])(
+  "shows real text for every start warning in %s",
+  async (language) => {
+    await i18n.changeLanguage(language)
+    await i18n.loadNamespaces("manager")
+    for (const key of Object.values(noticeKeys)) {
+      const text = i18n.getResource(language, "manager", key)
+      expect(text, key).toEqual(expect.any(String))
+      expect(text.trim(), key).not.toBe("")
+      expect(text, key).not.toBe(key)
+      expect(text, key).not.toBe(`manager:${key}`)
+    }
+    const t = i18n.getFixedT(language, "manager")
+    await mount(<ExperienceStartWarning gameId="game-1" />)
+    expect(showDialog).not.toHaveBeenCalled()
+
+    await reply(EVENTS.MANAGER.START_WARNING, {
+      gameId: "game-1",
+      reason: "seasonInsufficientQuestions",
+      eligibleCount: 1,
+    })
+    expect(showDialog).not.toHaveBeenCalled()
+    expect(toast).toHaveBeenLastCalledWith(t(noticeKeys.seasonInsufficientQuestions))
+
+    await reply(EVENTS.MANAGER.START_WARNING, {
+      gameId: "game-1",
+      reason: "unscoredFiltered",
+      skipped: 3,
+      remaining: 1,
+    })
+    expect(showDialog).not.toHaveBeenCalled()
+    expect(toast).toHaveBeenLastCalledWith(t(noticeKeys.unscoredFiltered, { count: 3 }))
+
+    await reply(EVENTS.MANAGER.START_WARNING, {
+      gameId: "game-1",
+      reason: "teamSetupIncomplete",
+      confirmedRequired: true,
+    })
+    expect(showDialog).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        title: t("startWarning.title"),
+        description: t(noticeKeys.teamSetupIncomplete),
+        confirmLabel: t("startWarning.confirmAnyway"),
+        confirmVariant: "primary",
+      }),
     )
-
-    expect(html).toBe("")
-  })
-
-  it("opens with the teamSetupIncomplete description and confirm label", () => {
-    const html = renderToStaticMarkup(
-      <ExperienceStartWarningView
-        warning={{
-          gameId: "game-1",
-          reason: "teamSetupIncomplete",
-          confirmedRequired: true,
-        }}
-        onConfirm={vi.fn()}
-        onDismiss={vi.fn()}
-      />,
-    )
-
-    expect(html).toContain('data-testid="mock-alert-dialog"')
-    expect(html).toContain("manager:startWarning.title")
-    expect(html).toContain("manager:startWarning.teamSetupIncomplete")
-    expect(html).toContain("manager:startWarning.confirmAnyway")
-  })
-
-  it("falls back to the teamSetupIncomplete description for an unknown reason shape", () => {
-    // Defensive: unscoredFiltered never reaches the dialog in the real
-    // container (it's toast-only, see the container's useEvent branch), but
-    // the view must still degrade to *a* real description key rather than
-    // an undefined/broken one if it ever did.
-    const html = renderToStaticMarkup(
-      <ExperienceStartWarningView
-        warning={{
-          gameId: "game-1",
-          reason: "unscoredFiltered",
-          skipped: 3,
-          remaining: 7,
-        }}
-        onConfirm={vi.fn()}
-        onDismiss={vi.fn()}
-      />,
-    )
-
-    expect(html).toContain("manager:startWarning.unscoredFiltered")
-  })
-
-  it("falls back to the teamSetupIncomplete description for seasonMinEligibleNotMet", () => {
-    // Defensive: seasonMinEligibleNotMet never reaches the dialog in the real
-    // container (it's toast-only, see the container's useEvent branch), but
-    // the view must still carry a real description key for safe fallback.
-    const html = renderToStaticMarkup(
-      <ExperienceStartWarningView
-        warning={{
-          gameId: "game-1",
-          reason: "seasonMinEligibleNotMet",
-          remaining: 3,
-        }}
-        onConfirm={vi.fn()}
-        onDismiss={vi.fn()}
-      />,
-    )
-
-    expect(html).toContain("manager:startWarning.seasonMinEligibleNotMet")
-  })
-})
+  },
+)
 
 describe("skip-hint exact wording (E-12rev)", () => {
-  // Reads the real source locale directly — the toast call lives inside a
-  // useEffect-bound socket callback in the container component, which never
-  // runs during a static SSR render, so this is the most direct way to pin
-  // the spec's EXACT wording independent of react-i18next mocking.
   const managerDe = JSON.parse(
     readFileSync(
       join(import.meta.dirname, "../../../../locales/de/manager.json"),
@@ -154,36 +115,6 @@ describe("skip-hint exact wording (E-12rev)", () => {
     )
     expect(managerDe.selectQuizz.experienceMode).not.toHaveProperty(
       "skippedQuestions_other",
-    )
-  })
-})
-
-describe("seasonMinEligibleNotMet exact wording (E-12rev)", () => {
-  // Reads the real source locale directly — mirrors the exact wording test style
-  // in this file, so placeholder interpolation and no-pluralization are checked
-  // against committed locale sources.
-  const managerDe = JSON.parse(
-    readFileSync(
-      join(import.meta.dirname, "../../../../locales/de/manager.json"),
-      "utf-8",
-    ),
-  )
-
-  it("matches the spec wording exactly for N=3", () => {
-    const template: string = managerDe.startWarning.seasonMinEligibleNotMet
-    const rendered = template.replace("{{count}}", "3")
-
-    expect(rendered).toBe(
-      "Der Jahreszeiten-Modus braucht mindestens 4 gewertete Fragen — dieses Quiz hat nur 3.",
-    )
-  })
-
-  it("has no i18next plural-suffix variants that could change the wording by count", () => {
-    expect(managerDe.startWarning).not.toHaveProperty(
-      "seasonMinEligibleNotMet_one",
-    )
-    expect(managerDe.startWarning).not.toHaveProperty(
-      "seasonMinEligibleNotMet_other",
     )
   })
 })

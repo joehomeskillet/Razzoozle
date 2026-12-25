@@ -23,6 +23,8 @@
     "gameFull": "Cette partie est pleine",
     "invalidAnswer": "Réponse invalide",
     "answerTextTooLong": "Ta réponse est trop longue. Raccourcis-la un peu.",
+    "answerTooLate": "La question était déjà terminée. Ta réponse n'a pas été confirmée.",
+    "openedInOtherTab": "Ouvert dans un autre onglet",
     "kickedByManager": "Tu as été exclu de la partie par le responsable",
     "managerAlreadyConnected": "Un manager est déjà connecté",
     "managerDisconnected": "Le manager s'est déconnecté",
@@ -30,6 +32,8 @@
     "notFound": "Partie introuvable",
     "playerAlreadyConnected": "Ce joueur est déjà connecté",
     "serverBusy": "Le serveur est occupé. Réessaie plus tard.",
+    "commandOutdated": "Action non exécutée : le jeu est déjà passé à autre chose.",
+    "createLimit": "Tu as ouvert beaucoup de parties en peu de temps. Tu pourras ouvrir la prochaine dans {{minutes}} min.",
     "locked": "Cette partie est verrouillée — aucun nouveau joueur ne peut rejoindre.",
     "playerNotFound": "Partie ou joueur introuvable. Essaie de rejoindre à nouveau.",
     "invalidCredentials": "Le nom ou le PIN ne correspond pas à la classe.",
@@ -151,6 +155,8 @@
     "sliderCorrect": "La bonne réponse doit se trouver dans la plage du curseur.",
     "sliderBounds": "Les valeurs doivent être comprises entre -9007199254740991 et 9007199254740991.",
     "sliderStepPositive": "Le pas doit être supérieur à 0",
+    "sliderStepRange": "Le pas ne doit pas dépasser l’intervalle.",
+    "sliderOffGrid": "La bonne réponse doit pouvoir être sélectionnée avec ce pas.",
     "acceptedAnswersMin": "Indique au moins une réponse acceptée.",
     "acceptedAnswersMax": "Au maximum 20 réponses acceptées sont autorisées",
     "acceptedAnswerEmpty": "Une réponse acceptée ne peut pas être vide",
@@ -223,6 +229,7 @@
     "notFound": "Média introuvable.",
     "invalidCategory": "Catégorie de média non valide.",
     "invalidId": "L’identifiant du média est invalide.",
+    "loadFailed": "Impossible de charger la bibliothèque de médias. Réessaie plus tard.",
     "saveFailed": "Impossible d’enregistrer le fichier multimédia."
   },
   "plugin": {
@@ -254,6 +261,8 @@
   "submission": {
     "rateLimited": "Tu as envoyé trop de questions. Attends un instant.",
     "notFound": "Proposition non trouvée.",
+    "notPending": "Cette proposition a déjà été tranchée et ne peut plus être modifiée.",
+    "conflict": "Cet identifiant appartient déjà à une autre proposition.",
     "quizzNotFound": "Quiz non trouvé.",
     "queueFull": "Il y a actuellement trop de propositions en modération. Réessaie plus tard.",
     "imageLimitReached": "Tu as atteint la limite horaire d’images IA. Réessaie plus tard.",

@@ -215,7 +215,7 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
         aria-label={t("manager:quizz.moreActions")}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="shrink-0 text-[var(--ink-faint)] hover:bg-[var(--surface-3)] hover:text-[var(--ink-muted)]"
+        className="shrink-0 text-ink-muted"
       >
         <MoreVertical className="size-5" aria-hidden />
       </Button>

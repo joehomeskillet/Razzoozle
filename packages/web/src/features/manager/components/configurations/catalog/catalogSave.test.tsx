@@ -7,6 +7,7 @@ import {
   choice,
   cleanup,
   click,
+  dispatchAt,
   emitted,
   find,
   findAll,
@@ -16,12 +17,14 @@ import {
   setConnected,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import QuestionEditorDropPin from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorDropPin"
 import { QuestionTypeSelector } from "@razzoozle/web/features/quizz/components/QuestionTypeSelector"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CatalogQuestionModal } from "./CatalogQuestionModal"
+import ConfigCatalog from "./ConfigCatalog"
 import { useCatalogManager } from "./useCatalogManager"
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
@@ -56,6 +59,16 @@ vi.mock(
 )
 vi.mock("@razzoozle/web/components/labels/LabelChip", () => ({
   default: ({ label }: { label: { name: string } }) => label.name,
+}))
+vi.mock("@razzoozle/web/components/ui/ActionFooter.compact", () => ({
+  ActionFooterCompact: ({ actions }: import("@razzoozle/web/components/ui").CompactIconBarProps) =>
+    actions.map(({ key, onClick, testId }) => (
+      <button key={key} onClick={onClick} data-testid={testId} />
+    )),
+}))
+vi.mock("@radix-ui/react-select", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@radix-ui/react-select")>()),
+  Root: () => null,
 }))
 vi.mock("@radix-ui/react-dialog", () => ({
   Root: ({
@@ -108,11 +121,33 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
 }))
 
 let modalEditor: ReturnType<typeof useQuizzEditor>
+vi.mock(
+  "@razzoozle/web/features/game/components/answers/imageContain",
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useObjectContainBox: () => ({
+      content: { x: 400, y: 0, width: 200, height: 500 },
+      frame: { width: 1000, height: 500 },
+      ready: true,
+      measure: () => {},
+    }),
+  }),
+)
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
-  default: () => {
+  // The form hands its tags and labels to the editor as children.
+  default: ({ children }: { children?: ReactNode }) => {
     modalEditor = useQuizzEditor()
 
-    return <QuestionTypeSelector currentType="choice" onTypeChange={vi.fn()} />
+    return (
+      <>
+        {modalEditor.currentQuestion.type === "drop-pin" ? (
+          <QuestionEditorDropPin />
+        ) : (
+          <QuestionTypeSelector currentType="choice" onTypeChange={vi.fn()} />
+        )}
+        {children}
+      </>
+    )
   },
 }))
 
@@ -150,7 +185,9 @@ const toggleLabel = () =>
   click(
     find(
       (p) =>
-        p.onClick && p.type === "button" && /rounded-full/.test(p.className),
+        p.onClick &&
+        p.type === "button" &&
+        p.className?.includes("rounded-full px-3 py-1.5 text-xs"),
     ),
   )
 
@@ -263,10 +300,21 @@ describe("saving a catalog question", () => {
     expect(emitted(LABEL.ASSIGN)).toEqual([])
 
     fire(CATALOG.ADD_SUCCESS, { id: "winterschlaf", clientRef })
-    expect(isOpen()).toBe(false)
+    expect(isOpen()).toBe(true)
+    expect(toast.success).not.toHaveBeenCalled()
     expect(emitted(LABEL.ASSIGN)).toEqual([
       { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
     ])
+
+    fire(LABEL.ASSIGNED, {
+      entityType: "catalog",
+      entityId: "winterschlaf",
+      labelIds: [7],
+    })
+    expect(isOpen()).toBe(false)
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "manager:catalog.saved",
+    )
   })
 
   it("can be repeated after an error or a lost connection", () => {
@@ -314,6 +362,13 @@ describe("saving a catalog question", () => {
         id: "winterschlaf",
         clientRef: first.clientRef,
       })
+      expect(isOpen()).toBe(true)
+      expect(toast.success).not.toHaveBeenCalled()
+      fire(LABEL.ASSIGNED, {
+        entityType: "catalog",
+        entityId: "winterschlaf",
+        labelIds: [7],
+      })
       expect(isOpen()).toBe(false)
       expect(toast.success).toHaveBeenCalledExactlyOnceWith(
         "manager:catalog.saved",
@@ -356,6 +411,12 @@ describe("saving a catalog question", () => {
       expect(emitted(CATALOG.ADD)).toEqual([first, first, first])
 
       fire(CATALOG.ADD_SUCCESS, { id: "winterschlaf", clientRef: first.clientRef })
+      expect(isOpen()).toBe(true)
+      fire(LABEL.ASSIGNED, {
+        entityType: "catalog",
+        entityId: "winterschlaf",
+        labelIds: [7],
+      })
       expect(isOpen()).toBe(false)
       expect(emitted(LABEL.ASSIGN)).toEqual([
         { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
@@ -438,6 +499,88 @@ describe("saving a catalog question", () => {
     escape()
 
     expect(isOpen()).toBe(true)
+  })
+
+  it("ignores tag and label edits while the save is in flight", () => {
+    perform(() => manager.openEditModal(entry))
+    save()
+
+    const tags = find((props) => props.id === "catalog-tags")
+    expect(tags.disabled).toBe(true)
+    expect(tags.readOnly).toBe(true)
+    perform(() => tags.onChange({ target: { value: "neu" } }))
+    expect(find((props) => props.id === "catalog-tags").value).toBe("tiere")
+
+    const label = find(
+      (props) =>
+        props.onClick &&
+        props.type === "button" &&
+        /rounded-full/.test(props.className),
+    )
+    expect(label.disabled).toBe(true)
+    click(label)
+    expect(
+      find(
+        (props) =>
+          props.onClick &&
+          props.type === "button" &&
+          /rounded-full/.test(props.className),
+      ).className,
+    ).not.toContain("ring-2")
+
+    expect(
+      find(
+        (props) =>
+          typeof props.className === "string" &&
+          props.className.includes("min-h-0") &&
+          props.disabled === true,
+      ).disabled,
+    ).toBe(true)
+  })
+
+  it("keeps a drop-pin zone unchanged while the save is in flight", () => {
+    const zone = { x: 0.2, y: 0.2, w: 0.2, h: 0.2 }
+    const dropPin = {
+      ...entry,
+      id: "karte",
+      question: {
+        type: "drop-pin" as const,
+        question: "Wo?",
+        media: { type: "image" as const, url: "/media/karte.webp" },
+        hotspotSpace: "image" as const,
+        hotspots: [zone],
+        cooldown: 5,
+        time: 20,
+      },
+    }
+    perform(() => manager.openEditModal(dropPin))
+    save()
+    expect(button("common:save").disabled).toBe(true)
+
+    const at: (id: string) => Parameters<typeof dispatchAt>[0] =
+      (id) => (props) =>
+        props["data-testid"] === id
+    const pointer = (clientX: number, clientY: number) => ({
+      clientX,
+      clientY,
+      pointerId: 1,
+    })
+
+    dispatchAt(at("drop-pin-zone-0-resize-s"), "pointerdown", pointer(460, 200))
+    dispatchAt(at("drop-pin-canvas"), "pointermove", pointer(460, 250))
+    dispatchAt(at("drop-pin-canvas"), "pointerup", pointer(460, 250))
+    dispatchAt(at("drop-pin-zone-0"), "keydown", {
+      key: "ArrowRight",
+      shiftKey: false,
+      altKey: false,
+    })
+    dispatchAt(at("drop-pin-zone-0"), "keydown", {
+      key: "Enter",
+      shiftKey: false,
+      altKey: false,
+    })
+
+    expect(modalEditor.currentQuestion.hotspots).toEqual([zone])
   })
 })
 
@@ -529,9 +672,184 @@ describe("labels", () => {
     // UPDATE confirms without an id.
     fire(CATALOG.ADD_SUCCESS, {})
 
+    expect(isOpen()).toBe(true)
+    expect(toast.success).not.toHaveBeenCalled()
     expect(emitted(LABEL.ASSIGN)).toEqual([
       { entityType: "catalog", entityId: "igel", labelIds: [7] },
     ])
+
+    fire(LABEL.ASSIGNED, {
+      entityType: "catalog",
+      entityId: "igel",
+      labelIds: [7],
+    })
+    expect(isOpen()).toBe(false)
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "manager:catalog.updated",
+    )
+  })
+
+  it("stays open when the label assignment is refused", () => {
+    perform(() => manager.openEditModal(entry))
+    toggleLabel()
+    save()
+    fire(CATALOG.ADD_SUCCESS, {})
+
+    expect(isOpen()).toBe(true)
+    expect(toast.success).not.toHaveBeenCalled()
+    fire(LABEL.ASSIGNED, {
+      entityType: "catalog",
+      entityId: "other",
+      labelIds: [7],
+    })
+    fire(LABEL.ERROR, { message: "errors:label.assignFailed" })
+
+    expect(isOpen()).toBe(true)
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(button("common:save").disabled).toBe(false)
+    expect(
+      find(
+        (props) =>
+          props.onClick &&
+          props.type === "button" &&
+          /rounded-full/.test(props.className),
+      ).className,
+    ).toContain("ring-2")
+  })
+
+  const addWithLabel = (open = () => perform(() => manager.openAddModal())) => {
+    open()
+    perform(() => modalEditor.updateQuestion(0, choice("Winterschlaf?")))
+    toggleLabel()
+    save()
+
+    const [{ clientRef }] = emitted(CATALOG.ADD)
+    fire(CATALOG.ADD_SUCCESS, { id: "winterschlaf", clientRef })
+
+    return clientRef as string
+  }
+
+  it("updates the stored entry when the label assignment is refused", () => {
+    const clientRef = addWithLabel()
+    fire(LABEL.ERROR, { message: "errors:label.assignFailed" })
+    expect(isOpen()).toBe(true)
+
+    perform(() =>
+      find((props) => props.id === "catalog-tags").onChange({
+        target: { value: "wald" },
+      }),
+    )
+    save()
+
+    expect(emitted(CATALOG.ADD)).toHaveLength(1)
+    expect(emitted(CATALOG.ADD)[0].clientRef).toBe(clientRef)
+    expect(emitted(CATALOG.UPDATE)).toEqual([
+      expect.objectContaining({ id: "winterschlaf", tags: ["wald"] }),
+    ])
+  })
+
+  it.each([false, true])(
+    "lists the stored entry after a refused label assignment (initial list read failed: %s)",
+    (readFailed) => {
+      render(<ConfigCatalog />)
+      fire(CATALOG.DATA, [])
+      addWithLabel(() => click(find((props) => props["data-testid"] === "catalog-create-btn")))
+      expect(emitted(LABEL.ASSIGN)).toEqual([
+        { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
+      ])
+      const stored = { ...entry, id: "winterschlaf", question: choice("Winterschlaf?") }
+      const isStoredRow = (props: Record<string, unknown>) =>
+        props["data-testid"] === "catalog-row-winterschlaf"
+      const listRequests = emitted(CATALOG.LIST).length
+
+      if (readFailed) {
+        fire(CATALOG.ERROR, "errors:catalog.loadFailed")
+        expect(findAll(isStoredRow)).toHaveLength(0)
+      } else {
+        fire(CATALOG.DATA, [stored])
+      }
+      fire(LABEL.ERROR, { message: "errors:label.assignFailed" })
+      cancel()
+      click(find((props) => "data-discard" in props))
+
+      if (readFailed && emitted(CATALOG.LIST).length > listRequests) {
+        fire(CATALOG.DATA, [stored])
+      }
+      expect(isOpen()).toBe(false)
+      expect(findAll(isStoredRow)).toHaveLength(1)
+    },
+  )
+
+  it("updates the stored entry when the connection drops during label assignment", () => {
+    const clientRef = addWithLabel()
+    setConnected(false, () => manager.setSearch("x"))
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:catalog.saveFailed")
+    expect(isOpen()).toBe(true)
+    expect(button("common:save").disabled).toBe(false)
+    setConnected(true, () => manager.setSearch(""))
+    expect(emitted(CATALOG.ADD)).toHaveLength(1)
+    expect(emitted(CATALOG.ADD)[0].clientRef).toBe(clientRef)
+
+    perform(() =>
+      find((props) => props.id === "catalog-tags").onChange({
+        target: { value: "wald" },
+      }),
+    )
+    save()
+
+    expect(emitted(CATALOG.ADD)).toHaveLength(1)
+    expect(emitted(CATALOG.UPDATE)).toEqual([
+      expect.objectContaining({ id: "winterschlaf", tags: ["wald"] }),
+    ])
+  })
+
+  it.each(["add", "edit"])("replaces unconfirmed labels with an empty selection on %s retry", (mode) => {
+    const entityId = mode === "add" ? "winterschlaf" : entry.id
+    if (mode === "add") {
+      addWithLabel()
+    } else {
+      perform(() => manager.openEditModal(entry))
+      toggleLabel()
+      save()
+      fire(CATALOG.ADD_SUCCESS, {})
+    }
+    expect(emitted(LABEL.ASSIGN)).toEqual([
+      { entityType: "catalog", entityId, labelIds: [7] },
+    ])
+
+    setConnected(false, () => manager.setSearch("x"))
+    setConnected(true, () => manager.setSearch(""))
+    toggleLabel()
+    save()
+    expect(emitted(CATALOG.UPDATE).at(-1)).toMatchObject({ id: entityId })
+    fire(CATALOG.ADD_SUCCESS, {})
+
+    expect(emitted(LABEL.ASSIGN)).toEqual([
+      { entityType: "catalog", entityId, labelIds: [7] },
+      { entityType: "catalog", entityId, labelIds: [] },
+    ])
+    expect(isOpen()).toBe(true)
+    expect(toast.success).not.toHaveBeenCalled()
+    fire(LABEL.ASSIGNED, { entityType: "catalog", entityId, labelIds: [] })
+    expect(isOpen()).toBe(false)
+    expect(toast.success).toHaveBeenCalledOnce()
+  })
+
+  it("adds a new entry after that dialog is closed", () => {
+    const clientRef = addWithLabel()
+    fire(LABEL.ERROR, { message: "errors:label.assignFailed" })
+
+    cancel()
+    click(find((props) => "data-discard" in props))
+    expect(isOpen()).toBe(false)
+
+    perform(() => manager.openAddModal())
+    perform(() => modalEditor.updateQuestion(0, choice("Fuchs?")))
+    save()
+
+    expect(emitted(CATALOG.UPDATE)).toEqual([])
+    expect(emitted(CATALOG.ADD)).toHaveLength(2)
+    expect(emitted(CATALOG.ADD)[1].clientRef).not.toBe(clientRef)
   })
 })
 
@@ -637,6 +955,8 @@ describe("entries the signed-in person may not change", () => {
         entryId: "welt",
         question: entry.question,
         tags: [],
+        labelIds: [],
+        labelsChanged: false,
       }),
     )
     expect(emitted(CATALOG.UPDATE)).toEqual([])
@@ -645,5 +965,41 @@ describe("entries the signed-in person may not change", () => {
 
     perform(() => manager.openEditModal(entry))
     expect(manager.modalMode).toBe("edit")
+  })
+})
+
+describe("tags of an entry that can only be viewed", () => {
+  it("can be reached by keyboard outside of any disabled control", () => {
+    perform(() => manager.openEditModal({ ...entry, canEdit: false, tags: ["tiere", "winter"] }))
+
+    const tags = find((props) => props.id === "catalog-tags")
+    expect(tags.role).toBe("textbox")
+    expect(tags["aria-readonly"]).toBe(true)
+    expect(tags.tabIndex).toBe(0)
+    expect(tags.children).toBe("tiere, winter")
+    // The form itself stays locked.
+    expect(find((props) => props["aria-disabled"] === true).disabled).toBe(true)
+  })
+})
+
+describe("visibility scope filter", () => {
+  it("requests each scope from the server and keeps server entries and edit rights intact", () => {
+    expect(emitted(CATALOG.LIST)).toEqual([{ scope: "all" }])
+
+    perform(() => manager.setScope("own"))
+    expect(emitted(CATALOG.LIST)).toEqual([{ scope: "all" }, { scope: "own" }])
+    fire(CATALOG.DATA, [{ ...entry, id: "admin-own", canEdit: true }])
+    expect(manager.filteredEntries.map((item) => item.id)).toEqual(["admin-own"])
+
+    perform(() => manager.setScope("global"))
+    expect(emitted(CATALOG.LIST)).toEqual([
+      { scope: "all" },
+      { scope: "own" },
+      { scope: "global" },
+    ])
+    fire(CATALOG.DATA, [{ ...entry, id: "teacher-global", canEdit: false }])
+    expect(manager.filteredEntries.map((item) => ({ id: item.id, canEdit: item.canEdit }))).toEqual([
+      { id: "teacher-global", canEdit: false },
+    ])
   })
 })

@@ -14,7 +14,11 @@ use crate::db::pins::{
     solo_submission_is_stored, store_solo_result, SoloResult, SoloSubmitOutcome,
 };
 use crate::question_type_wire;
+use crate::socket::reveal_helpers::format_correct_answer;
 use crate::state::safe_asset_id;
+
+/// Well below the 5 s after which the browser gives up on check-answer.
+const SOLUTION_LOOKUP_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
 
 // ── Solo play types ─────────────────────────────────────────────────────────
 
@@ -291,6 +295,8 @@ pub struct CheckAnswerResponse {
     pub achievements: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poll: Option<bool>,
+    #[serde(rename = "correctAnswer", skip_serializing_if = "Option::is_none")]
+    pub correct_answer: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -407,6 +413,7 @@ pub async fn handle_get_quizzes(
 }
 
 pub async fn handle_get_quiz_solo(
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(quiz_id): Path<String>,
     axum::extract::State(state): axum::extract::State<AppState>,
@@ -414,8 +421,8 @@ pub async fn handle_get_quiz_solo(
     // Path-traversal protection
     safe_asset_id(&quiz_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
 
-    // Rate limiting (per client IP)
-    let client_ip = addr.ip().to_string();
+    // Rate limiting (per client throttle key)
+    let client_ip = super::request_throttle_key(addr, &headers);
     if !super::RATE_LIMITER.check_solo_rate(&client_ip) {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
@@ -511,6 +518,7 @@ pub async fn handle_get_quiz_solo(
 }
 
 pub async fn handle_check_answer(
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(quiz_id): Path<String>,
     axum::extract::State(state): axum::extract::State<AppState>,
@@ -519,8 +527,8 @@ pub async fn handle_check_answer(
     // Path-traversal protection
     safe_asset_id(&quiz_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
 
-    // Rate limiting (per client IP)
-    let client_ip = addr.ip().to_string();
+    // Rate limiting (per client throttle key)
+    let client_ip = super::request_throttle_key(addr, &headers);
     if !super::RATE_LIMITER.check_solo_rate(&client_ip) {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
@@ -532,6 +540,8 @@ pub async fn handle_check_answer(
     let quiz = registry
         .get_quiz_by_id(&quiz_id)
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Quiz not found".to_string()))?;
+
+    drop(registry);
 
     if payload.question_index >= quiz.questions.len() {
         return Err((
@@ -572,7 +582,22 @@ pub async fn handle_check_answer(
         accuracy: None,
         achievements: None,
         poll: if is_unscored { Some(true) } else { None },
+        correct_answer: None,
     };
+
+    // The verdict never waits long for the solution: a slow or failed lookup drops it.
+    if !eval_result.correct {
+        if let Some(solution) = format_correct_answer(question) {
+            let released = tokio::time::timeout(
+                SOLUTION_LOOKUP_TIMEOUT,
+                may_name_solution(&headers, &state.db_pool, &quiz_id),
+            )
+            .await;
+            if matches!(released, Ok(Ok(true))) {
+                response.correct_answer = Some(solution);
+            }
+        }
+    }
 
     // For slider questions, include accuracy
     if question.r#type.as_ref() == Some(&QuestionType::Slider) {
@@ -643,6 +668,125 @@ pub fn count_scored_questions(quiz: &Quizz) -> i32 {
         .count() as i32
 }
 
+/// Whether check-answer may name the solution after a miss. The route has no
+/// session, so a wrong guess must not reveal more than study mode, and a quiz
+/// with an open graded assignment keeps its solutions back for every caller:
+/// the client could otherwise simply leave the assignment out of the request.
+async fn may_name_solution(
+    headers: &HeaderMap,
+    db_pool: &Option<sqlx::PgPool>,
+    quiz_id: &str,
+) -> Result<bool, (StatusCode, String)> {
+    if let Some(pool) = db_pool {
+        let assignments: Vec<serde_json::Value> =
+            sqlx::query_scalar("SELECT metadata FROM assignments WHERE quiz_id = $1")
+                .bind(quiz_id)
+                .fetch_all(pool)
+                .await
+                .map_err(|e| {
+                    (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        format!("DB error: {}", e),
+                    )
+                })?;
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        if assignments
+            .iter()
+            .any(|metadata| !assignment_closed(metadata, now_ms))
+        {
+            return Ok(false);
+        }
+    }
+    // A shared solo link can start play for an org quiz, but answer feedback
+    // names the solution only for players who are also allowed to study it.
+    may_see_solutions(headers, db_pool, quiz_id).await
+}
+
+/// Whether this viewer may see the quiz's solutions (ADR §4.1 quiz.study action).
+/// Without a database there is no ownership to check.
+async fn may_see_solutions(
+    headers: &HeaderMap,
+    db_pool: &Option<sqlx::PgPool>,
+    quiz_id: &str,
+) -> Result<bool, (StatusCode, String)> {
+    let Some(pool) = db_pool else {
+        return Ok(true);
+    };
+    let (owner_user_id, organization_id, visibility_str): (
+        Option<i64>,
+        Option<i64>,
+        Option<String>,
+    ) = sqlx::query_as(
+        "SELECT owner_id, organization_id, CAST(visibility AS TEXT) FROM quizzes WHERE id = $1",
+    )
+    .bind(quiz_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("DB error: {}", e),
+        )
+    })?
+    .unwrap_or((None, None, Some("org".to_string())));
+    let visibility = visibility_str.map(|s| crate::db::types::QuizVisibility::from_str(&s));
+
+    let user_opt = if let Some(auth_header) = headers.get("authorization") {
+        if let Ok(auth_str) = auth_header.to_str() {
+            if let Some(token) = auth_str.strip_prefix("Bearer ") {
+                crate::db::users::session_user(pool, token)
+                    .await
+                    .ok()
+                    .flatten()
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else if let Some(token_header) = headers.get("x-manager-token") {
+        if let Ok(token_str) = token_header.to_str() {
+            crate::db::users::session_user(pool, token_str)
+                .await
+                .ok()
+                .flatten()
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let ctx = crate::auth::AuthContext {
+        actor_id: user_opt.as_ref().map(|u| u.user_id).unwrap_or(0),
+        actor_role: user_opt
+            .as_ref()
+            .map(|u| u.role.clone())
+            .unwrap_or_default(),
+        organization_id,
+        class_id: None,
+        student_id: None,
+    };
+
+    let resource = crate::auth::Resource {
+        resource_type: crate::auth::ResourceType::Quiz,
+        owner_user_id,
+        organization_id,
+        visibility,
+        class_id: None,
+        student_id: None,
+    };
+
+    Ok(matches!(
+        crate::auth::authorize(
+            &ctx,
+            &crate::auth::Action::Quiz(crate::auth::QuizAction::Study),
+            &resource,
+        ),
+        crate::auth::Decision::Allow
+    ))
+}
+
 /// Study mode: return quiz questions WITH solutions for free-paced review.
 /// Checks authorization via ADR §4.1 quiz.study action (WP-2b).
 pub async fn handle_get_quiz_study(
@@ -652,7 +796,7 @@ pub async fn handle_get_quiz_study(
     axum::extract::State(state): axum::extract::State<AppState>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
     safe_asset_id(&quiz_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    let client_ip = addr.ip().to_string();
+    let client_ip = super::request_throttle_key(addr, &headers);
     if !super::RATE_LIMITER.check_solo_rate(&client_ip) {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
@@ -666,82 +810,10 @@ pub async fn handle_get_quiz_study(
     drop(registry);
 
     // WP-2b: Check authorization before returning study mode (solutions/answers).
-    if let Some(pool) = &state.db_pool {
-        let (owner_user_id, organization_id, visibility_str): (
-            Option<i64>,
-            Option<i64>,
-            Option<String>,
-        ) = sqlx::query_as(
-            "SELECT owner_id, organization_id, CAST(visibility AS TEXT) FROM quizzes WHERE id = $1",
-        )
-        .bind(&quiz_id)
-        .fetch_optional(pool)
-        .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("DB error: {}", e),
-            )
-        })?
-        .unwrap_or((None, None, Some("org".to_string())));
-        let visibility = visibility_str.map(|s| crate::db::types::QuizVisibility::from_str(&s));
-
-        let user_opt = if let Some(auth_header) = headers.get("authorization") {
-            if let Ok(auth_str) = auth_header.to_str() {
-                if let Some(token) = auth_str.strip_prefix("Bearer ") {
-                    crate::db::users::session_user(pool, token)
-                        .await
-                        .ok()
-                        .flatten()
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        } else if let Some(token_header) = headers.get("x-manager-token") {
-            if let Ok(token_str) = token_header.to_str() {
-                crate::db::users::session_user(pool, token_str)
-                    .await
-                    .ok()
-                    .flatten()
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-
-        let ctx = crate::auth::AuthContext {
-            actor_id: user_opt.as_ref().map(|u| u.user_id).unwrap_or(0),
-            actor_role: user_opt
-                .as_ref()
-                .map(|u| u.role.clone())
-                .unwrap_or_default(),
-            organization_id,
-            class_id: None,
-            student_id: None,
-        };
-
-        let resource = crate::auth::Resource {
-            resource_type: crate::auth::ResourceType::Quiz,
-            owner_user_id,
-            organization_id,
-            visibility,
-            class_id: None,
-            student_id: None,
-        };
-
-        match crate::auth::authorize(
-            &ctx,
-            &crate::auth::Action::Quiz(crate::auth::QuizAction::Study),
-            &resource,
-        ) {
-            crate::auth::Decision::Allow => {}
-            crate::auth::Decision::DenyReason(_) => {
-                return Err((StatusCode::FORBIDDEN, "Access denied".to_string()));
-            }
-        }
+    // Study still serves public quizzes with open assignments. Ask the owner
+    // whether public quizzes should be eligible for graded assignments.
+    if !may_see_solutions(&headers, &state.db_pool, &quiz_id).await? {
+        return Err((StatusCode::FORBIDDEN, "Access denied".to_string()));
     }
 
     let questions = serde_json::to_value(&quiz.questions)
@@ -755,12 +827,13 @@ pub async fn handle_get_quiz_study(
 
 /// Practice mode score sink: never writes leaderboard entries.
 pub async fn handle_practice_score(
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(quiz_id): Path<String>,
     Json(_payload): Json<serde_json::Value>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
     safe_asset_id(&quiz_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    let client_ip = addr.ip().to_string();
+    let client_ip = super::request_throttle_key(addr, &headers);
     if !super::RATE_LIMITER.check_solo_rate(&client_ip) {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
@@ -782,6 +855,14 @@ pub async fn handle_practice_score(
 /// were still allowed.
 fn deadline_passed(deadline_ms: i64, now_ms: i64) -> bool {
     now_ms > deadline_ms
+}
+
+/// An assignment without a deadline stays open.
+fn assignment_closed(metadata: &serde_json::Value, now_ms: i64) -> bool {
+    metadata
+        .get("deadline")
+        .and_then(|v| v.as_i64())
+        .is_some_and(|deadline| deadline_passed(deadline, now_ms))
 }
 
 /// Checks the answers against the current quiz (SEC-05 DoS guards).
@@ -869,6 +950,7 @@ async fn confirm_stored_submission(
 }
 
 pub async fn handle_solo_score(
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(quiz_id): Path<String>,
     axum::extract::State(state): axum::extract::State<AppState>,
@@ -877,9 +959,9 @@ pub async fn handle_solo_score(
     // Path-traversal protection
     safe_asset_id(&quiz_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
 
-    // Rate limiting (per client IP) — check BEFORE structure validation to avoid
+    // Rate limiting (per client throttle key) — check BEFORE structure validation to avoid
     // using attacker-controlled data before vetting.
-    let client_ip = addr.ip().to_string();
+    let client_ip = super::request_throttle_key(addr, &headers);
     if !super::RATE_LIMITER.check_solo_rate(&client_ip) {
         warn!("solo_score: rate limit exceeded for IP {}", client_ip);
         return Err((
@@ -1028,10 +1110,7 @@ pub async fn handle_solo_score(
             return Err((StatusCode::NOT_FOUND, "Assignment not found".to_string()));
         };
 
-        past_deadline = metadata
-            .get("deadline")
-            .and_then(|v| v.as_i64())
-            .is_some_and(|deadline| deadline_passed(deadline, now.timestamp_millis()));
+        past_deadline = assignment_closed(&metadata, now.timestamp_millis());
 
         max_attempts = metadata.get("maxAttempts").and_then(|v| v.as_i64());
     }
@@ -1182,29 +1261,12 @@ mod tests {
         );
     }
 
-    /// Same throwaway rule as the state-test harness: local, non-default port,
-    /// database name testdb or rzz_*. Checked before any connection.
-    fn disposable_test_db(options: &sqlx::postgres::PgConnectOptions) -> bool {
-        matches!(options.get_host(), "127.0.0.1" | "localhost")
-            && options.get_socket().is_none()
-            && options.get_port() != 5432
-            && options
-                .get_database()
-                .is_some_and(|name| name == "testdb" || name.starts_with("rzz_"))
-    }
-
     #[tokio::test]
-    #[ignore = "requires disposable PostgreSQL (testdb or rzz_*)"]
+    #[ignore = "requires disposable PostgreSQL"]
     async fn p1_quiz_index_reads_visibility_rows() {
-        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL must point at a test DB");
-        let options: sqlx::postgres::PgConnectOptions = url.parse().expect("valid test DB URL");
-        assert!(
-            disposable_test_db(&options),
-            "refusing to write fixture rows outside a local throwaway database"
-        );
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(2)
-            .connect_with(options)
+            .connect(&crate::migrate::tests::test_database_url())
             .await
             .expect("test DB reachable");
 
@@ -1271,6 +1333,7 @@ mod tests {
         let Json(owned) =
             handle_get_quizzes(owner_headers, axum::extract::State(state.clone())).await;
         let solo = handle_get_quiz_solo(
+            HeaderMap::new(),
             ConnectInfo(SocketAddr::from(([10, 91, 0, 1], 1))),
             Path(foreign_id.clone()),
             axum::extract::State(state),
@@ -1407,6 +1470,7 @@ mod tests {
         let mut delivered = Vec::new();
         for i in 0..20 {
             let Json(response) = handle_get_quiz_solo(
+                HeaderMap::new(),
                 ConnectInfo(SocketAddr::from(([10, 77, 0, i], 1))),
                 Path("seq".to_string()),
                 axum::extract::State(state.clone()),
@@ -1537,6 +1601,7 @@ mod tests {
 
         for name in ["A", "  A  ", "\u{85}😀\u{85}"] {
             let result = handle_solo_score(
+                HeaderMap::new(),
                 ConnectInfo(std::net::SocketAddr::from(([10, 77, 9, 9], 1))),
                 Path("shortname".to_string()),
                 axum::extract::State(state.clone()),
@@ -1555,6 +1620,7 @@ mod tests {
 
         for name in ["  Al  ", "👍a"] {
             let long_enough = handle_solo_score(
+                HeaderMap::new(),
                 ConnectInfo(std::net::SocketAddr::from(([10, 77, 9, 10], 1))),
                 Path("shortname".to_string()),
                 axum::extract::State(state.clone()),
@@ -1591,6 +1657,7 @@ mod tests {
             (7, 1.5, 400, 400),
         ] {
             let check = handle_check_answer(
+                HeaderMap::new(),
                 ConnectInfo(SocketAddr::from(([10, 77, 1, 1], 1))),
                 Path("frac".to_string()),
                 axum::extract::State(state.clone()),
@@ -1606,6 +1673,7 @@ mod tests {
             assert_eq!(status, check_status, "check {question_index}/{answer_id}");
 
             let score = handle_solo_score(
+                HeaderMap::new(),
                 ConnectInfo(SocketAddr::from(([10, 77, 1, 2], 1))),
                 Path("frac".to_string()),
                 axum::extract::State(state.clone()),
@@ -1620,6 +1688,117 @@ mod tests {
             .await;
             let status = score.map_or_else(|e| e.0, |_| StatusCode::OK);
             assert_eq!(status, score_status, "score {question_index}/{answer_id}");
+        }
+    }
+
+    #[tokio::test]
+    async fn check_answer_names_the_solution_only_after_a_scored_miss() {
+        let mut choice = test_question(QuestionType::Choice);
+        choice.answers = Some(vec!["Basel".to_string(), "Bern".to_string()]);
+        choice.solutions = Some(vec![1]);
+        let mut poll = choice.clone();
+        poll.r#type = Some(QuestionType::Poll);
+        let mut sentence = test_question(QuestionType::SentenceBuilder);
+        sentence.chunks = Some(["Der", "Hund", "bellt."].map(String::from).to_vec());
+        let mut sequence = test_question(QuestionType::Sequencing);
+        sequence.items = serde_json::from_value(serde_json::json!([
+            { "id": "b", "label": "Ende" }, { "id": "a", "label": "Anfang" }
+        ]))
+        .unwrap();
+        sequence.correct_order = Some(["a", "b"].map(String::from).to_vec());
+        let mut quiz = test_quiz();
+        quiz.questions = vec![choice, poll, sentence, sequence];
+        let open = solo_test_state("solution", quiz).await;
+        // The visibility lookup fails here, so nothing may be revealed.
+        let mut unknown = open.clone();
+        unknown.db_pool = Some(
+            sqlx::postgres::PgPoolOptions::new()
+                .acquire_timeout(std::time::Duration::from_millis(200))
+                .connect_lazy("postgres://127.0.0.1:1/none")
+                .unwrap(),
+        );
+
+        for (state, question_index, answer_id, solution) in [
+            (&open, 0, Some(0), Some("Bern")),
+            (&open, 0, None, Some("Bern")),
+            (&open, 0, Some(1), None),
+            (&open, 1, Some(0), None),
+            (&open, 2, None, Some("Der Hund bellt.")),
+            (&open, 3, None, Some("Anfang → Ende")),
+            (&unknown, 0, Some(0), None),
+        ] {
+            let Json(response) = handle_check_answer(
+                HeaderMap::new(),
+                ConnectInfo(SocketAddr::from(([10, 77, 3, 1], 1))),
+                Path("solution".to_string()),
+                axum::extract::State(state.clone()),
+                Json(CheckAnswerRequest {
+                    question_index,
+                    answer_id: answer_id.map(f64::from),
+                    answer_ids: None,
+                    answer_text: None,
+                }),
+            )
+            .await
+            .expect("the verdict arrives with or without the solution");
+            assert_eq!(response.correct, answer_id == Some(1));
+            let wire = serde_json::to_value(&response).unwrap();
+            assert_eq!(
+                wire.get("correctAnswer").and_then(|value| value.as_str()),
+                solution,
+                "question {question_index}, answer {answer_id:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_silent_database_does_not_hold_up_the_verdict() {
+        // Accepts connections and never answers, like an overloaded PostgreSQL.
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = silent.local_addr().unwrap().port();
+        let mut choice = test_question(QuestionType::Choice);
+        choice.answers = Some(vec!["Basel".to_string(), "Bern".to_string()]);
+        choice.solutions = Some(vec![1]);
+        let mut quiz = test_quiz();
+        quiz.questions = vec![choice];
+        let mut state = solo_test_state("slow", quiz).await;
+        state.db_pool = Some(
+            sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy(&format!("postgres://127.0.0.1:{port}/none"))
+                .unwrap(),
+        );
+
+        // The browser gives up after 5 s and offers a retry.
+        let Json(response) = tokio::time::timeout(
+            std::time::Duration::from_secs(4),
+            handle_check_answer(
+                HeaderMap::new(),
+                ConnectInfo(SocketAddr::from(([10, 77, 3, 2], 1))),
+                Path("slow".to_string()),
+                axum::extract::State(state),
+                Json(
+                    serde_json::from_value(serde_json::json!({
+                        "questionIndex": 0, "answerId": 0
+                    }))
+                    .unwrap(),
+                ),
+            ),
+        )
+        .await
+        .expect("the verdict must not wait for the database")
+        .unwrap();
+        assert!(!response.correct);
+        assert_eq!(response.correct_answer, None);
+    }
+
+    #[test]
+    fn only_a_past_deadline_closes_an_assignment() {
+        for (metadata, closed) in [
+            (serde_json::json!({}), false),
+            (serde_json::json!({ "deadline": 10_000 }), false),
+            (serde_json::json!({ "deadline": 9_999 }), true),
+        ] {
+            assert_eq!(assignment_closed(&metadata, 10_000), closed, "{metadata}");
         }
     }
 
@@ -1644,6 +1823,7 @@ mod tests {
             ("An\0na".to_string(), 400),
         ] {
             let result = handle_solo_score(
+                HeaderMap::new(),
                 ConnectInfo(SocketAddr::from(([10, 77, 1, 3], 1))),
                 Path("unknown".to_string()),
                 axum::extract::State(state.clone()),
@@ -1681,6 +1861,7 @@ mod tests {
             accuracy: None,
             achievements: None,
             poll: Some(true),
+            correct_answer: None,
         };
 
         let json = serde_json::to_string(&response).unwrap();
@@ -1695,6 +1876,7 @@ mod tests {
             accuracy: None,
             achievements: None,
             poll: None,
+            correct_answer: None,
         };
 
         let json = serde_json::to_string(&response).unwrap();
@@ -2089,5 +2271,219 @@ mod tests {
         }))
         .expect("must accept explicit null");
         assert_eq!(req_null.student_token, None);
+    }
+
+    async fn solo_test_state(quiz_id: &str, quiz: Quizz) -> AppState {
+        let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([(quiz_id.to_string(), quiz)].into());
+        AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: None,
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        }
+    }
+
+    async fn send_router_request(
+        app: &axum::Router,
+        method: axum::http::Method,
+        uri: &str,
+        peer: SocketAddr,
+        xff: Option<&str>,
+        x_real_ip: Option<&str>,
+        json_body: Option<serde_json::Value>,
+    ) -> StatusCode {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let mut builder = Request::builder().method(method).uri(uri);
+        if let Some(v) = xff {
+            builder = builder.header("x-forwarded-for", v);
+        }
+        if let Some(v) = x_real_ip {
+            builder = builder.header("x-real-ip", v);
+        }
+        let body = match json_body {
+            Some(v) => {
+                builder = builder.header("content-type", "application/json");
+                Body::from(v.to_string())
+            }
+            None => Body::empty(),
+        };
+        let mut req = builder.body(body).unwrap();
+        req.extensions_mut().insert(ConnectInfo(peer));
+        app.clone().oneshot(req).await.unwrap().status()
+    }
+
+    #[tokio::test]
+    async fn classroom_behind_proxy_can_play_solo_without_throttling() {
+        use axum::http::Method;
+
+        let mut quiz = test_quiz();
+        let mut question = quiz.questions[0].clone();
+        question.answers = Some(vec!["Wrong".into(), "Right".into()]);
+        quiz.questions = vec![question; 30];
+        let app = super::super::router(solo_test_state("classroom-solo", quiz).await);
+        let proxy: SocketAddr = "127.0.0.1:40000".parse().unwrap();
+        let school_ip = Some("198.51.100.50");
+
+        // One 60-second window: 35 students × (1 load + 30 answers + 1 submission) = 1120 calls.
+        for student in 0..35 {
+            let status = send_router_request(
+                &app,
+                Method::GET,
+                "/api/quizz/classroom-solo/solo",
+                proxy,
+                school_ip,
+                None,
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "student {student} solo load");
+        }
+        for round in 0..30 {
+            for student in 0..35 {
+                let status = send_router_request(
+                    &app,
+                    Method::POST,
+                    "/api/quizz/classroom-solo/check-answer",
+                    proxy,
+                    school_ip,
+                    None,
+                    Some(serde_json::json!({ "questionIndex": round, "answerId": 1 })),
+                )
+                .await;
+                assert_eq!(
+                    status,
+                    StatusCode::OK,
+                    "student {student} round {round} check-answer"
+                );
+            }
+        }
+        let answers: Vec<_> = (0..30)
+            .map(|round| {
+                serde_json::json!({ "questionIndex": round, "answerId": 1, "correct": true })
+            })
+            .collect();
+        for student in 0..35 {
+            let status = send_router_request(
+                &app,
+                Method::POST,
+                "/api/quizz/classroom-solo/practice-score",
+                proxy,
+                school_ip,
+                None,
+                Some(serde_json::json!({
+                    "playerName": format!("Student {student}"),
+                    "score": 30_000,
+                    "answers": answers,
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "student {student} practice-score");
+        }
+    }
+
+    #[tokio::test]
+    async fn proxy_forwarded_clients_have_isolated_solo_quotas_across_all_endpoints() {
+        use axum::http::Method;
+
+        let app = super::super::router(solo_test_state("proxy-solo", test_quiz()).await);
+        let proxy: SocketAddr = "127.0.0.1:40001".parse().unwrap();
+        let client_a = Some("198.51.100.60");
+        let client_b = Some("198.51.100.61");
+
+        for i in 0..crate::state::SOLO_RATE_MAX_PER_CLIENT {
+            let status = send_router_request(
+                &app,
+                Method::POST,
+                "/api/quizz/proxy-solo/check-answer",
+                proxy,
+                None,
+                client_a,
+                Some(serde_json::json!({ "questionIndex": 0, "answerId": 1 })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "call {i} for client A");
+        }
+
+        // Abuse cap still fires on all 5 solo endpoints once client A exceeds the limit.
+        for (method, uri, body) in [
+            (Method::GET, "/api/quizz/proxy-solo/solo", None),
+            (
+                Method::POST,
+                "/api/quizz/proxy-solo/check-answer",
+                Some(serde_json::json!({ "questionIndex": 0, "answerId": 1 })),
+            ),
+            (Method::GET, "/api/quizz/proxy-solo/study", None),
+            (
+                Method::POST,
+                "/api/quizz/proxy-solo/practice-score",
+                Some(serde_json::json!({})),
+            ),
+            (
+                Method::POST,
+                "/api/quizz/proxy-solo/solo-score",
+                Some(serde_json::json!({ "playerName": "Alice" })),
+            ),
+        ] {
+            let status_a = send_router_request(
+                &app,
+                method.clone(),
+                uri,
+                proxy,
+                None,
+                client_a,
+                body.clone(),
+            )
+            .await;
+            assert_eq!(
+                status_a,
+                StatusCode::TOO_MANY_REQUESTS,
+                "client A must be throttled on {uri}"
+            );
+
+            let status_b =
+                send_router_request(&app, method, uri, proxy, None, client_b, body).await;
+            assert_ne!(
+                status_b,
+                StatusCode::TOO_MANY_REQUESTS,
+                "client B behind same proxy must remain unthrottled on {uri}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn untrusted_peer_cannot_bypass_solo_throttle_with_forwarded_headers() {
+        use axum::http::Method;
+
+        let app = super::super::router(solo_test_state("untrusted-solo", test_quiz()).await);
+        let untrusted_peer: SocketAddr = "203.0.113.70:40002".parse().unwrap();
+
+        for i in 0..crate::state::SOLO_RATE_MAX_PER_CLIENT {
+            let status = send_router_request(
+                &app,
+                Method::GET,
+                "/api/quizz/untrusted-solo/solo",
+                untrusted_peer,
+                Some("198.51.100.71"),
+                None,
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "call {i}");
+        }
+
+        let spoofed_status = send_router_request(
+            &app,
+            Method::GET,
+            "/api/quizz/untrusted-solo/solo",
+            untrusted_peer,
+            Some("198.51.100.72"),
+            Some("198.51.100.73"),
+            None,
+        )
+        .await;
+        assert_eq!(spoofed_status, StatusCode::TOO_MANY_REQUESTS);
     }
 }

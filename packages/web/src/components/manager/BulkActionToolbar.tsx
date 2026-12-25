@@ -41,7 +41,7 @@ const BulkActionToolbar = ({
       <span className="text-sm font-semibold text-[var(--ink-muted)]">
         {t("manager:bulk.selected", { count })}
       </span>
-      <div className="ml-auto flex flex-wrap items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:[&_button]:min-h-11">
         {children}
         <Button type="button" variant="ghost" size="sm" onClick={onClear}>
           <X className="size-4" aria-hidden />

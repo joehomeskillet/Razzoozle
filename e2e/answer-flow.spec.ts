@@ -27,8 +27,8 @@ const PLAYER2 = "Player2"
 const WORD_CLOUD_P1 = "Teamgeist"
 const WORD_CLOUD_P2 = "Flexibilität"
 const WORD_CLOUD_ITEMS = [
-  { id: "word-cloud-item-teamgeist", count: "(1)" },
-  { id: "word-cloud-item-flexibilitat", count: "(1)" },
+  { id: "word-cloud-item-Teamgeist", count: "(1)" },
+  { id: "word-cloud-item-Flexibilität", count: "(1)" },
 ] as const
 const E2E_USER = process.env.E2E_USER ?? "admin"
 const QUIZ_SUBJECT = quizFixture.subject

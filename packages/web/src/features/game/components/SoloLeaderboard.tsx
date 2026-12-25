@@ -29,11 +29,11 @@ const formatDate = (iso: string): string => {
   }
 }
 
-// Top-3 medal gradients (gold / silver / bronze) for the rank badge.
-const MEDAL_GRADIENT = [
-  "from-yellow-400 to-yellow-600", // 1st
-  "from-gray-300 to-gray-500",     // 2nd
-  "from-amber-600 to-amber-800",   // 3rd
+// Top-3 medal colours (gold / silver / bronze) for the rank badge.
+const MEDAL_COLORS = [
+  "bg-tier-gold text-field-ink", // 1st
+  "bg-tier-silver text-field-ink", // 2nd
+  "bg-tier-bronze text-white", // 3rd
 ]
 
 const SoloLeaderboard = ({ leaderboard, playerName, totalPoints }: Props) => {
@@ -66,7 +66,7 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints }: Props) => {
       ) : (
         <motion.ol
           className="flex flex-col gap-2"
-          variants={reveal.container()}
+          variants={reveal.container(undefined, undefined, sorted.length)}
           initial="hidden"
           animate="visible"
         >
@@ -76,10 +76,6 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints }: Props) => {
             return (
               <motion.li
                 key={`${entry.playerName}-${entry.answeredAt}-${i}`}
-                // `layout` makes rank shifts (entries reordering by score)
-                // glide on the lifecycle spring — a moment, not a hot-path tick.
-                // Gated: reduced motion skips the per-row layout measurement.
-                layout={!reveal.reduced}
                 variants={reveal.item()}
                 transition={reveal.spring}
                 className={clsx(
@@ -93,11 +89,11 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints }: Props) => {
                 {/* Rank */}
                 <span
                   className={clsx(
-                    "shrink-0 text-center font-bold",
+                    "shrink-0 text-center font-bold tabular-nums slashed-zero",
                     isMedal
-                      ? "flex size-8 items-center justify-center rounded-full bg-gradient-to-br text-base text-white shadow"
+                      ? "flex size-8 items-center justify-center rounded-full text-base shadow"
                       : "w-8 text-xl text-[color:var(--color-field-ink)]/50",
-                    isMedal && MEDAL_GRADIENT[i],
+                    isMedal && MEDAL_COLORS[i],
                   )}
                 >
                   {i + 1}{isMedal ? "" : "."}
@@ -119,8 +115,8 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints }: Props) => {
                   <p className="text-xs text-[color:var(--color-field-ink)]/50">{formatDate(entry.answeredAt)}</p>
                 </div>
 
-                {/* Score */}
-                <span className="shrink-0 rounded-lg bg-[color:var(--color-field-ink)]/5 px-3 py-1 font-mono text-lg font-bold tabular-nums text-[color:var(--color-field-ink)]">
+                {/* Score. Not on ink/5: Chrome 100 and iOS 16.0 paint it solid. */}
+                <span className="shrink-0 rounded-lg bg-field-cream supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/5 px-3 py-1 text-lg font-bold tabular-nums slashed-zero text-field-ink">
                   {entry.score}
                 </span>
               </motion.li>

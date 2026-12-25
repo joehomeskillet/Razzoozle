@@ -2,15 +2,18 @@ import { DoorOpen } from "lucide-react"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
+import Button from "@razzoozle/web/components/Button"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 
 interface Props {
   // The player route forwards the GAME.RESET payload.
   data?: { message?: string }
+  // The game goes on in another tab and can be taken back here.
+  onResume?: () => void
 }
 
 // Give players the same next step whenever the room has closed.
-const Ended = (_props: Props) => {
+const Ended = ({ onResume }: Props) => {
   const { t } = useTranslation()
   const reveal = useReveal()
 
@@ -29,15 +32,23 @@ const Ended = (_props: Props) => {
         variants={reveal.item()}
         transition={reveal.spring}
       >
-        {t("game:ended.byHost.title")}
+        {t(onResume ? "errors:game.openedInOtherTab" : "game:ended.byHost.title")}
       </motion.h2>
-      <motion.p
-        className="mt-4 text-center text-xl font-semibold text-[color:var(--game-fg)]/80"
-        variants={reveal.item()}
-        transition={reveal.spring}
-      >
-        {t("game:ended.byHost.hint")}
-      </motion.p>
+      {onResume ? (
+        <motion.div className="mt-6" variants={reveal.item()} transition={reveal.spring}>
+          <Button size="lg" onClick={onResume}>
+            {t("game:ended.resumeHere")}
+          </Button>
+        </motion.div>
+      ) : (
+        <motion.p
+          className="mt-4 text-center text-xl font-semibold text-[color:var(--game-fg)]/80"
+          variants={reveal.item()}
+          transition={reveal.spring}
+        >
+          {t("game:ended.byHost.hint")}
+        </motion.p>
+      )}
     </motion.section>
   )
 }

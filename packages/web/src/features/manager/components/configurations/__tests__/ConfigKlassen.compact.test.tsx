@@ -111,6 +111,7 @@ vi.mock("@radix-ui/react-dialog", () => {
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({ socket: { emit: vi.fn() } }),
+  useEvent: () => {},
 }))
 
 vi.mock("../klassen/useClassManager", () => ({

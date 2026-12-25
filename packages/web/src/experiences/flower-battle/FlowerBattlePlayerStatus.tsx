@@ -412,15 +412,22 @@ export function FlowerBattlePlayerStatus(props: FlowerBattlePlayerStatusProps) {
   // clutter. The sr-only sentence above still announces the zero state.
   const showGrowthPill = view.growthStage > 0
   const showSunPill = view.sunPoints > 0
+  const effectPills = displayedEffects.map((kind) => {
+    const meta = EFFECT_META[kind]
+    const inAfterglow = isAfterglowing(kind)
+    const name = t(meta.i18nKey, { defaultValue: meta.defaultValue })
+    const label = inAfterglow ? `${name}${t("flowerBattlePlayerStatus.ended")}` : name
+    return { kind, meta, inAfterglow, label }
+  })
 
   return (
     <div
       data-testid="flower-battle-player-status"
-      role="status"
-      aria-live="polite"
       className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1"
     >
-      <span className="sr-only">{srSummary}</span>
+      <span className="sr-only" role="status" aria-live="polite">
+        {[srSummary, ...effectPills.map(({ label }) => label)].join(" ")}
+      </span>
 
       {displayTeamName && (
         <span className="flex min-w-0 shrink items-center gap-1.5">
@@ -460,25 +467,17 @@ export function FlowerBattlePlayerStatus(props: FlowerBattlePlayerStatusProps) {
         </span>
       )}
 
-      {displayedEffects.map((kind) => {
-        const meta = EFFECT_META[kind]
-        const inAfterglow = isAfterglowing(kind)
-        const prefersReducedMotion =
-          typeof window !== "undefined" &&
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        const afterglowClass = inAfterglow
-          ? `opacity-50 ${!prefersReducedMotion ? "animate-pulse" : ""}`
-          : ""
-
+      {effectPills.map(({ kind, meta, inAfterglow, label }) => {
+        const afterglowClass = inAfterglow ? "opacity-50" : ""
         return (
           <span
             key={kind}
             data-testid={meta.testId}
             data-effect-kind={kind}
             data-afterglow={inAfterglow ? "true" : undefined}
-            className={`inline-flex shrink-0 items-center rounded-full bg-surface px-2 py-0.5 text-xs text-ink-subtle transition-opacity ${afterglowClass}`}
+            className={`inline-flex shrink-0 items-center rounded-full bg-surface px-2 py-0.5 text-xs text-ink-subtle motion-safe:transition-opacity motion-safe:duration-150 ${afterglowClass}`}
           >
-            {t(meta.i18nKey, { defaultValue: meta.defaultValue })}
+            {label}
           </span>
         )
       })}

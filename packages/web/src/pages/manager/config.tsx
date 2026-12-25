@@ -1,19 +1,17 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import Background from "@razzoozle/web/components/Background"
 import Loader from "@razzoozle/web/components/Loader"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { resolveDefaultManagerTab } from "@razzoozle/web/features/manager/components/configurations/tabRules"
+import { useManagerConfig } from "@razzoozle/web/features/manager/hooks/useManagerConfig"
 import {
   createFileRoute,
   Outlet,
   redirect,
   useNavigate,
+  useRouter,
 } from "@tanstack/react-router"
-import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
 
 /**
@@ -30,34 +28,27 @@ import { useTranslation } from "react-i18next"
  * but the manager store's `config` is in-memory only and starts null on every
  * fresh page load. Nothing on this route used to fetch it, so the child bounced
  * to `/manager`, which then redirected to the *bare* dashboard — discarding the
- * intended $tab and landing on "play". We emit GET_CONFIG here — mirroring the
- * `/manager/quizz` layout — so deep-links load config in place and keep their tab.
+ * intended $tab and landing on "play". The shared config hook loads config in
+ * place so deep-links keep their tab.
  */
 const ManagerConfigLayout = () => {
-  const { socket, isConnected } = useSocket()
-  const { config, setConfig } = useManagerStore()
   const navigate = useNavigate()
+  const router = useRouter()
   const { t } = useTranslation()
-
-  useEffect(() => {
-    if (isConnected && !config) {
-      socket.emit(EVENTS.MANAGER.GET_CONFIG)
-    }
-  }, [isConnected, socket, config])
-
-  useEvent(EVENTS.MANAGER.CONFIG, (data) => {
-    setConfig(data)
-  })
 
   // Expired/invalid token: the server denies GET_CONFIG with UNAUTHORIZED. Only
   // then bounce to the login page — a healthy session never reaches this.
   // Only quiz editors name their requests, so a refusal that names one answers
-  // the save of an editor that was already left.
+  // the save of an editor that was already left. The login leads back to the
+  // tab. Several requests may be refused at once; the first one navigates.
   useEvent(EVENTS.MANAGER.UNAUTHORIZED, (data?: { requestId?: string }) => {
     if (data?.requestId !== undefined) return
-    navigate({ to: "/manager", replace: true })
+    const { pathname } = router.latestLocation
+    if (!pathname.startsWith("/manager/config")) return
+    navigate({ to: "/manager", search: { redirect: pathname }, replace: true })
   })
 
+  const { config, isConnected } = useManagerConfig()
   if (!config) {
     return (
       <Background plain>

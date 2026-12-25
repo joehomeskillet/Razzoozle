@@ -3,6 +3,7 @@ import {
   flushAct,
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { paint } from "@razzoozle/web/__tests__/legacyPaint"
 import { act, type PropsWithChildren } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -12,8 +13,10 @@ import TemplatePickerDialog from "./TemplatePickerDialog"
 const api = vi.hoisted(() => ({
   createTemplate: vi.fn(),
   createQuizFromTemplate: vi.fn(),
+  formatTemplateApiError: (_error: unknown, _t: unknown, key: string) => key,
   listTemplates: vi.fn(),
   navigate: vi.fn(),
+  role: "admin" as "admin" | "user",
 }))
 const t = (key: string) => key
 
@@ -26,7 +29,7 @@ vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/manager/OverflowMenu", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
-  useManagerStore: (pick: (state: { role: string }) => unknown) => pick({ role: "admin" }),
+  useManagerStore: (pick: (state: { role: string }) => unknown) => pick({ role: api.role }),
 }))
 
 const template = { id: "draft", name: "Draft", category: "math", description: "", tags: [] }
@@ -44,11 +47,18 @@ const propsOf = (element: DomElement) => {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  api.role = "admin"
   const doc = createDomDocument()
   const createElement = doc.createElement
   Object.assign(doc, {
     createElement: (tag: string) => {
-      const element = Object.assign(createElement(tag), { focus: vi.fn() })
+      const element = Object.assign(createElement(tag), {
+        focus: vi.fn(),
+        insertBefore: (child: DomElement, next: DomElement) => {
+          child.parentNode = element
+          element.children.splice(element.children.indexOf(next), 0, child)
+        },
+      })
       if (tag === "select") Object.defineProperty(element, "options", { get: () => element.children })
       return element
     },
@@ -84,6 +94,23 @@ it("saves a new template as a draft and opens its editor", async () => {
   })
 })
 
+it("shows a readable server error on phones without color-mix()", async () => {
+  api.createTemplate.mockRejectedValue(new Error("offline"))
+  await flushAct(() => root.render(<TemplateMetaDialog open onOpenChange={vi.fn()} onSaved={vi.fn()} />))
+  const find = (test: (node: DomElement) => boolean) => descendants(container).find(test)!
+  act(() => propsOf(find((node) => node.getAttribute("id") === "template-name")).onChange({ target: { value: "Draft" } }))
+  await flushAct(() =>
+    propsOf(find((node) => node.getAttribute("data-testid") === "template-meta-form")).onSubmit({ preventDefault: vi.fn() }),
+  )
+
+  const error = propsOf(find((node) => node.tagName === "DIV" && propsOf(node).children === "templates.saveError"))
+  const { color, "background-color": background, "border-color": border } = await paint(error.className)
+  expect(color).toBeTruthy()
+  expect(background).toBeTruthy()
+  expect(background).not.toBe(color)
+  expect(border).toBe(color)
+})
+
 it("offers Edit for drafts and Use only for templates the server can turn into quizzes", async () => {
   api.listTemplates.mockResolvedValue([
     { ...template, questionCount: 0, canUse: false },
@@ -106,4 +133,48 @@ it("offers Edit for drafts and Use only for templates the server can turn into q
   await flushAct(() => propsOf(rowAction("ready", "use")!).onClick())
   expect(api.createQuizFromTemplate).toHaveBeenCalledExactlyOnceWith("ready")
   expect(api.navigate).toHaveBeenLastCalledWith({ to: "/manager/quizz/quiz-from-template" })
+})
+
+it("localizes the custom category in the template filter and in the list", async () => {
+  api.listTemplates.mockResolvedValue([{ ...template, category: "custom", questionCount: 1, canUse: true }])
+  await flushAct(() => root.render(<TemplatePickerDialog open onOpenChange={vi.fn()} onRename={vi.fn()} onCreate={vi.fn()} />))
+  const texts = descendants(container).flatMap((node) => [propsOf(node)?.children].flat())
+  expect(texts).toContain("manager:templates.categoryCustom")
+  expect(texts).toContain("manager:templates.categoryCustom · manager:templates.questionCount")
+})
+
+it("filters templates by category consistently and hides admin actions for teachers", async () => {
+  api.role = "user"
+  api.listTemplates.mockResolvedValue([
+    { ...template, id: "m1", name: "Algebra", category: "math", questionCount: 1, canUse: true },
+    { ...template, id: "s1", name: "Bio", category: "science", questionCount: 1, canUse: true },
+    { ...template, id: "d1", name: "Draft", category: "science", questionCount: 0, canUse: false },
+  ])
+  await flushAct(() => root.render(<TemplatePickerDialog open onOpenChange={vi.fn()} onRename={vi.fn()} onCreate={vi.fn()} />))
+
+  const rows = () => descendants(container).filter((node) => node.getAttribute("data-testid")?.startsWith("template-row-"))
+  const rowAction = (id: string, action: string) => {
+    const row = descendants(container).find((node) => node.getAttribute("data-testid") === `template-row-${id}`)!
+    return descendants(row).find((node) => node.getAttribute("aria-label") === `manager:templates.${action}`)
+  }
+
+  expect(rows().map((node) => node.getAttribute("data-testid"))).toEqual([
+    "template-row-m1",
+    "template-row-s1",
+    "template-row-d1",
+  ])
+  expect(rowAction("m1", "use")).toBeDefined()
+  expect(rowAction("d1", "edit")).toBeUndefined()
+  expect(descendants(container).find((node) => node.getAttribute("data-testid") === "template-create-btn")).toBeUndefined()
+
+  const sciencePill = descendants(container).find(
+    (node) =>
+      node.tagName === "BUTTON" &&
+      node.children.some((child) => (child as { nodeValue?: string }).nodeValue === "science"),
+  )!
+  act(() => propsOf(sciencePill).onClick())
+  expect(rows().map((node) => node.getAttribute("data-testid"))).toEqual([
+    "template-row-s1",
+    "template-row-d1",
+  ])
 })

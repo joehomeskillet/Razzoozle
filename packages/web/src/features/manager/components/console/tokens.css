@@ -40,6 +40,7 @@
  */
 .console-shell {
   --color-primary: #7c3aed;
+  --primary-contrast-text: white;
   --color-secondary: #2e1065;
   --color-accent: #ff9900;
   --radius-theme: 16px;

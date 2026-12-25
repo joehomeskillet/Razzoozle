@@ -2,9 +2,9 @@
  * RewardRow — one presentational, dismissible reward row atom.
  *
  * Used by <RewardStack> to render achievements and round bonuses in a single,
- * consistent visual language. Each row is dismissible three ways: a hover/focus
+ * consistent visual language. Each row is dismissible three ways: a visible
  * close button, a horizontal swipe (motion drag), and an auto-dismiss timer that
- * pauses while the row is hovered or focused.
+ * pauses while the row is hovered or focused (off when `durationMs` is 0).
  *
  * Titles are rendered in field ink on the flat white card. Accent only drives the
  * left border + leading wash.
@@ -21,8 +21,10 @@ import { motion } from "motion/react"
 import type { Transition } from "motion/react"
 import { X } from "lucide-react"
 import { useCallback, useEffect, useRef } from "react"
-import type { ReactNode } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import {
+  DURATION,
+  EASE,
   fadeUp,
   reducedVariants,
 } from "@razzoozle/web/features/game/animation/presets"
@@ -38,14 +40,16 @@ export const rewardCardClass = (tone: "compact" | "toast" = "compact") =>
   `relative flex items-center gap-3 overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)] ${tone === "toast" ? "px-5 py-3 shadow-xl" : "py-2.5 pr-3 pl-2.5 shadow-md"}`
 
 /**
- * Leading accent wash background. Normalized to `color-mix(in srgb, <accent>
- * 20%, transparent)` — a plain string-concat suffix (e.g. `${accent}33`)
- * silently breaks when accent is a `var(--token)` reference, since
- * `var(--x)33` is not valid CSS and the whole `background` declaration is
- * dropped.
+ * Leading accent wash background without color-mix() (unsupported in Chrome <111
+ * / Safari <16.2). Uses masked element opacity so CSS custom property accents
+ * fade cleanly on Chrome 100 and Safari 16.0 as well as modern browsers.
  */
-export const accentWash = (accent: string) =>
-  `linear-gradient(90deg, color-mix(in srgb, ${accent} 20%, transparent), transparent)`
+export const accentWashStyle = (accent: string): CSSProperties => ({
+  backgroundColor: accent,
+  opacity: 0.2,
+  WebkitMaskImage: "linear-gradient(to right, black, transparent)",
+  maskImage: "linear-gradient(to right, black, transparent)",
+})
 
 export interface RewardRowProps {
   id: string
@@ -80,7 +84,8 @@ const RewardRow = ({
   onDismiss,
 }: RewardRowProps) => {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pausedRef = useRef(false)
+  const hoveredRef = useRef(false)
+  const focusedRef = useRef(false)
 
   const clearTimer = () => {
     if (timerRef.current !== null) {
@@ -93,7 +98,7 @@ const RewardRow = ({
     clearTimer()
     // Reduced-motion: never auto-dismiss (WCAG 2.2.1) — the row persists until
     // the user dismisses it via the close button.
-    if (reduced || durationMs <= 0 || pausedRef.current) return
+    if (reduced || durationMs <= 0 || hoveredRef.current || focusedRef.current) return
     timerRef.current = setTimeout(() => onDismiss(id), durationMs)
     // onDismiss/id/durationMs are stable per row instance
     // oxlint-disable-next-line
@@ -103,15 +108,6 @@ const RewardRow = ({
     startTimer()
     return clearTimer
   }, [startTimer])
-
-  const pause = () => {
-    pausedRef.current = true
-    clearTimer()
-  }
-  const resume = () => {
-    pausedRef.current = false
-    startTimer()
-  }
 
   const handleDragEnd = (
     _e: MouseEvent | TouchEvent | PointerEvent,
@@ -127,29 +123,43 @@ const RewardRow = ({
 
   return (
     <motion.li
-      layout
+      layout={!reduced}
       variants={enterVariants}
       initial="hidden"
       animate="visible"
       transition={spring}
-      exit={reduced ? { opacity: 0 } : { opacity: 0, x: 60 }}
+      exit={
+        reduced
+          ? { opacity: 0 }
+          : {
+              opacity: 0,
+              x: 60,
+              transition: { duration: DURATION.fast, ease: EASE.out },
+            }
+      }
       drag={reduced ? false : "x"}
       dragSnapToOrigin
       dragConstraints={{ left: 0, right: 0 }}
       dragElastic={0.4}
       onDragEnd={reduced ? undefined : handleDragEnd}
-      onMouseEnter={pause}
-      onMouseLeave={resume}
-      onFocus={pause}
-      onBlur={resume}
-      className={`group pointer-events-auto ${rewardCardClass(tone)}`}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "touch" || !window.matchMedia("(hover: hover)").matches) return
+        hoveredRef.current = true
+        clearTimer()
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === "touch" || !hoveredRef.current) return
+        hoveredRef.current = false
+        startTimer()
+      }}
+      className={`pointer-events-auto ${rewardCardClass(tone)}`}
       style={{ borderLeft: `4px solid ${accent}` }}
     >
       {/* Leading accent wash */}
       <span
         aria-hidden
         className="pointer-events-none absolute inset-y-0 left-0 w-16"
-        style={{ background: accentWash(accent) }}
+        style={accentWashStyle(accent)}
       />
 
       {/* Icon slot */}
@@ -158,7 +168,7 @@ const RewardRow = ({
       </span>
 
       {/* Title — field ink on the flat white card */}
-      <span className="relative z-10 min-w-0 flex-1 truncate text-sm font-extrabold leading-tight">
+      <span className="relative z-10 min-w-0 flex-1 text-sm font-extrabold leading-tight wrap-anywhere">
         {title}
       </span>
 
@@ -176,12 +186,20 @@ const RewardRow = ({
         </span>
       )}
 
-      {/* Dismiss button — visible on hover/focus */}
+      {/* Dismiss button */}
       <button
         type="button"
         aria-label={dismissLabel ?? "Dismiss"}
         onClick={() => onDismiss(id)}
-        className="relative z-20 shrink-0 rounded-full p-1 text-[color:var(--color-field-ink)]/40 opacity-0 transition hover:bg-[var(--surface-muted)] hover:text-[color:var(--color-field-ink)] focus-visible:bg-[var(--surface-muted)] focus-visible:opacity-100 focus-visible:outline-none group-hover:opacity-100"
+        onFocus={() => {
+          focusedRef.current = true
+          clearTimer()
+        }}
+        onBlur={() => {
+          focusedRef.current = false
+          startTimer()
+        }}
+        className="relative z-20 flex size-11 shrink-0 items-center justify-center rounded-full text-field-ink transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
       >
         <X className="size-4" aria-hidden="true" />
       </button>

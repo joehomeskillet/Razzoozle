@@ -12,6 +12,9 @@ use super::{emoji_pin, json_error_response, AppState};
 use crate::db::users::AuthUser;
 use crate::state::{safe_asset_id, GameRegistry};
 
+/// Generated IDs have 12 characters.
+const MAX_ASSIGNMENT_ID_LEN: usize = 64;
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Assignment {
     pub id: String,
@@ -212,13 +215,28 @@ pub async fn handle_create_assignment(
 }
 
 pub async fn handle_validate_pin(
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(id): Path<String>,
     State(state): State<AppState>,
     Json(payload): Json<ValidatePinRequest>,
 ) -> Result<Json<ValidatePinResponse>, (StatusCode, Json<serde_json::Value>)> {
-    // Brute-force guard (F-08): 3 failed attempts / 60s per assignment+IP; failures recorded below
-    let rate_key = format!("{}:{}", id, addr.ip());
+    // Both IDs become part of a rate-limit key, so only plausible ones get that far.
+    if id.len() > MAX_ASSIGNMENT_ID_LEN || safe_asset_id(&id).is_err() || payload.student_id < 1 {
+        return Err(json_error_response(StatusCode::FORBIDDEN, "invalid"));
+    }
+
+    // Bounds how many students and assignments one client can try. Separate from the
+    // solo budget: wrong PINs must not keep a class on one school IP from playing.
+    if !super::RATE_LIMITER.check_pin_client_rate(&super::request_throttle_key(addr, &headers)) {
+        return Err(json_error_response(
+            StatusCode::TOO_MANY_REQUESTS,
+            "invalid",
+        ));
+    }
+
+    // F-08: Each student has a separate failure budget for each assignment.
+    let rate_key = format!("assignment:{id}:{}", payload.student_id);
     if !super::RATE_LIMITER.check_pin_rate(&rate_key, false) {
         return Err(json_error_response(
             StatusCode::TOO_MANY_REQUESTS,
@@ -231,11 +249,6 @@ pub async fn handle_validate_pin(
         super::RATE_LIMITER.check_pin_rate(&rate_key, true);
         return Err(json_error_response(StatusCode::BAD_REQUEST, "invalid"));
     }
-
-    safe_asset_id(&id).map_err(|_| {
-        super::RATE_LIMITER.check_pin_rate(&rate_key, true);
-        json_error_response(StatusCode::FORBIDDEN, "invalid")
-    })?;
 
     let pool = match &state.db_pool {
         Some(p) => p,
@@ -555,5 +568,200 @@ mod tests {
         assert!(!can_view_assignment_results("user", Some(42), 42));
         assert!(!can_view_assignment_results("moderator", Some(42), 42));
         assert!(!can_view_assignment_results("guest", None, 42));
+    }
+
+    async fn send_validate_pin(
+        app: &axum::Router,
+        assignment_id: &str,
+        student_id: i64,
+        forwarded_ip: &str,
+    ) -> StatusCode {
+        let uri = format!("/api/assignment/{assignment_id}/validate-pin");
+        let body = serde_json::json!({ "studentId": student_id, "pin": "invalid" });
+        send(app, "POST", uri, body, forwarded_ip).await
+    }
+
+    async fn send(
+        app: &axum::Router,
+        method: &str,
+        uri: String,
+        body: serde_json::Value,
+        forwarded_ip: &str,
+    ) -> StatusCode {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let mut req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json")
+            .header("x-forwarded-for", forwarded_ip)
+            .header("x-real-ip", forwarded_ip)
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let peer: SocketAddr = "127.0.0.1:40003".parse().unwrap();
+        req.extensions_mut().insert(ConnectInfo(peer));
+        app.clone().oneshot(req).await.unwrap().status()
+    }
+
+    async fn test_app() -> axum::Router {
+        solo_test_app("pin-solo", None).await
+    }
+
+    async fn solo_test_app(quiz_id: &str, db_pool: Option<sqlx::PgPool>) -> axum::Router {
+        let quiz: razzoozle_protocol::quizz::Quizz = serde_json::from_value(serde_json::json!({
+            "subject": "Test",
+            "questions": [{
+                "question": "Which answer is correct?", "type": "choice",
+                "answers": ["This one", "The other one"], "solutions": [0], "cooldown": 5, "time": 20
+            }]
+        }))
+        .unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([(quiz_id.to_string(), quiz)].into());
+        super::super::router(AppState {
+            registry: Arc::new(RwLock::new(registry)),
+            db_pool,
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        })
+    }
+
+    async fn exhaust_pin_budget(app: &axum::Router, assignment: &str, ip: &str) -> i64 {
+        let limit = i64::from(crate::state::PIN_CHECK_RATE_MAX_PER_CLIENT);
+        for student_id in 1..=limit {
+            assert_eq!(
+                send_validate_pin(app, assignment, student_id, ip).await,
+                StatusCode::BAD_REQUEST
+            );
+        }
+        assert_eq!(
+            send_validate_pin(app, assignment, limit + 1, ip).await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        limit + 1
+    }
+
+    /// The student ID comes from the request, so on its own it bounds nothing.
+    #[tokio::test]
+    async fn validate_pin_bounds_a_client_that_changes_the_student() {
+        let app = test_app().await;
+        let next_student = exhaust_pin_budget(&app, "assign-spray", "198.51.100.90").await;
+        assert_eq!(
+            send_validate_pin(&app, "assign-spray", next_student, "198.51.100.91").await,
+            StatusCode::BAD_REQUEST
+        );
+
+        // The class behind the exhausted address can still play.
+        for (method, path, body) in [
+            ("GET", "solo", serde_json::Value::Null),
+            (
+                "POST",
+                "check-answer",
+                serde_json::json!({ "questionIndex": 0, "answerId": 0 }),
+            ),
+            (
+                "POST",
+                "practice-score",
+                serde_json::json!({
+                    "playerName": "Alice", "answers": [{ "questionIndex": 0, "answerId": 0 }]
+                }),
+            ),
+        ] {
+            let uri = format!("/api/quizz/pin-solo/{path}");
+            assert_eq!(
+                send(&app, method, uri, body, "198.51.100.90").await,
+                StatusCode::OK,
+                "{path}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a migrated disposable PostgreSQL database in TEST_DATABASE_URL"]
+    async fn ranked_solo_score_succeeds_after_the_pin_budget_is_exhausted() {
+        let pool = sqlx::PgPool::connect(&crate::migrate::tests::test_database_url())
+            .await
+            .unwrap();
+        let quiz_id = format!("pin-solo-{}", uuid::Uuid::new_v4().simple());
+        sqlx::query(
+            "INSERT INTO quizzes (id, subject, questions) VALUES ($1, 'PIN quota test', '[]')",
+        )
+        .bind(&quiz_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let app = solo_test_app(&quiz_id, Some(pool.clone())).await;
+        let ip = "198.51.100.93";
+        exhaust_pin_budget(&app, &quiz_id, ip).await;
+
+        let status = send(
+            &app,
+            "POST",
+            format!("/api/quizz/{quiz_id}/solo-score"),
+            serde_json::json!({
+                "playerName": "Alice", "answers": [{ "questionIndex": 0, "answerId": 0 }]
+            }),
+            ip,
+        )
+        .await;
+        sqlx::query("DELETE FROM solo_results WHERE quiz_id = $1")
+            .bind(&quiz_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM quizzes WHERE id = $1")
+            .bind(&quiz_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(status, StatusCode::OK, "solo-score");
+    }
+
+    /// More attempts than the failure budget allows: nothing was counted, so nothing stored.
+    #[tokio::test]
+    async fn validate_pin_refuses_implausible_ids_before_counting_them() {
+        let app = test_app().await;
+        let long_id = "a".repeat(MAX_ASSIGNMENT_ID_LEN + 1);
+        for (assignment_id, student_id) in [
+            (long_id.as_str(), 1),
+            ("constructor", 1),
+            ("assign-ids", 0),
+            ("assign-ids", -1),
+        ] {
+            for _ in 0..=crate::state::PIN_RATE_MAX_PER_CLIENT + 1 {
+                assert_eq!(
+                    send_validate_pin(&app, assignment_id, student_id, "198.51.100.92").await,
+                    StatusCode::FORBIDDEN,
+                    "{assignment_id} {student_id}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn validate_pin_throttles_per_assignment_and_student() {
+        let app = test_app().await;
+        let school_ip = "198.51.100.80";
+
+        for _ in 0..=crate::state::PIN_RATE_MAX_PER_CLIENT {
+            assert_eq!(
+                send_validate_pin(&app, "assign-proxy-1", 1, school_ip).await,
+                StatusCode::BAD_REQUEST
+            );
+        }
+        assert_eq!(
+            [
+                send_validate_pin(&app, "assign-proxy-1", 1, "198.51.100.81").await,
+                send_validate_pin(&app, "assign-proxy-1", 2, school_ip).await,
+                send_validate_pin(&app, "assign-proxy-2", 1, school_ip).await,
+            ],
+            [
+                StatusCode::TOO_MANY_REQUESTS,
+                StatusCode::BAD_REQUEST,
+                StatusCode::BAD_REQUEST,
+            ],
+            "forwarded addresses must not affect the budget, and students and assignments have separate budgets"
+        );
     }
 }

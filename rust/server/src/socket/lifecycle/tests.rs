@@ -901,7 +901,7 @@ async fn pyramid_players_get_their_own_status_before_answers_open_on_wire() {
     game.engine.start().unwrap();
     let game_ref = Arc::new(Mutex::new(game));
 
-    assert!(open_question(&io, &game_ref, game_id, 0).await);
+    assert!(open_question(&io, &game_ref, game_id, 0).await.is_some());
 
     for (index, own, targets, skip) in [
         (0, "red", serde_json::json!(["blue"]), 0),
@@ -1146,7 +1146,9 @@ async fn open_question_replay_keeps_the_randomized_tile_order() {
     game.engine.start().unwrap();
     let game_ref = Arc::new(Mutex::new(game));
 
-    assert!(open_question(&io, &game_ref, "game-tile-order", 0).await);
+    assert!(open_question(&io, &game_ref, "game-tile-order", 0)
+        .await
+        .is_some());
 
     let game = game_ref.lock().unwrap();
     let order = game.engine.current_display_order.clone();
@@ -1198,6 +1200,19 @@ async fn pyramid_item_grant_sends_each_member_their_own_count_on_wire() {
         };
     }
 
+    for mode in [
+        None,
+        Some(ExperienceMode::FlowerBattle),
+        Some(ExperienceMode::DeepSeaEscape),
+    ] {
+        game.selected_modes.experience_mode = mode;
+        assert!(
+            evaluate_pyramid_item_grants(&mut game).is_empty(),
+            "{mode:?}"
+        );
+        assert_eq!(game.player_item_inventories["client-0"].skip, 0);
+    }
+    game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
     let events = evaluate_pyramid_item_grants(&mut game);
     emit_pyramid_item_grants(&io, "game-grant", &game, &events);
 
@@ -1433,7 +1448,7 @@ impl TargetVoteRound {
                 break true;
             }
             if events.iter().any(|(event, payload)| {
-                event == constants::game::ERROR_MESSAGE && payload == "errors:game.invalidAnswer"
+                event == constants::game::ERROR_MESSAGE && payload == "errors:game.answerTooLate"
             }) {
                 break false;
             }
@@ -1686,6 +1701,93 @@ async fn shortened_timer_never_reopens_the_closed_question() {
         // The next round opens its own socket in real time.
         tokio::time::resume();
     }
+}
+
+tokio::task_local! {
+    static OPEN_BARRIER: (tokio::sync::mpsc::Sender<i64>, std::sync::mpsc::Receiver<()>);
+}
+
+pub(super) fn before_open_status(deadline_ms: i64) {
+    let _ = OPEN_BARRIER.try_with(|(opened, go)| {
+        opened.try_send(deadline_ms).unwrap();
+        tokio::task::block_in_place(|| go.recv_timeout(Duration::from_secs(5))).unwrap();
+    });
+}
+
+/// The host moves the timer the moment the question opens. The opening status
+/// must reach the device before the adjustment, even with the request in flight.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_open_question_is_already_on_screen_with_its_deadline() {
+    use crate::socket::test_support::{connect_with_role, empty_registry};
+
+    let registry = empty_registry().await;
+    let (host, socket, ctx, server) = connect_with_role(1, "admin", "host", registry.clone()).await;
+    let io = ctx.io.clone();
+    crate::socket::manager::game_flow::register_adjust_timer(&socket, ctx);
+    let (game_id, _, token) = {
+        let mut registry = registry.write().await;
+        registry
+            .quizzes
+            .insert("quiz".into(), QuizFixture::load().unwrap());
+        registry
+            .create_game(
+                socket.id.to_string(),
+                Some("quiz".into()),
+                "host".into(),
+                Some(1),
+                false,
+                serde_json::Value::Null,
+                None,
+            )
+            .unwrap()
+    };
+    socket.join(game_id.clone()).unwrap();
+    let game_ref = registry.read().await.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.add_player("phone".into(), "ada".into(), "Ada".into(), None)
+            .unwrap();
+        game.engine.start().unwrap();
+    }
+    let (opened, mut deadline) = tokio::sync::mpsc::channel(1);
+    let (go, wait) = std::sync::mpsc::sync_channel(1);
+    let game = game_ref.clone();
+    let id = game_id.clone();
+    let opening = tokio::spawn(OPEN_BARRIER.scope((opened, wait), async move {
+        open_question(&io, &game, &id, 0).await
+    }));
+
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let original = deadline.recv().await.unwrap();
+        // If opening released the lock early, let the handler send first so the
+        // stale deadline will reliably be the last status on the wire.
+        let can_overtake = game_ref.try_lock().is_ok();
+        host.emit(
+            constants::manager::ADJUST_TIMER,
+            serde_json::json!({"gameId": game_id, "hostToken": token, "deltaSeconds": 5}),
+        )
+        .await;
+        let mut deadlines = Vec::new();
+        if !can_overtake {
+            go.send(()).unwrap();
+        }
+        while deadlines.len() < 2 {
+            for (event, status) in host.poll_events().await {
+                if event == constants::game::STATUS && status["name"] == "SELECT_ANSWER" {
+                    deadlines.push(status["data"]["answerDeadlineAtServerMs"].as_i64().unwrap());
+                    if can_overtake && deadlines.len() == 1 {
+                        go.send(()).unwrap();
+                    }
+                }
+            }
+        }
+        assert!(opening.await.unwrap().is_some());
+        assert_eq!(deadlines, [original, original + 5_000]);
+        assert_eq!(game_ref.lock().unwrap().deadline_ms, original + 5_000);
+    })
+    .await
+    .expect("opening and timer adjustment reach the host");
+    server.abort();
 }
 
 /// Live screens keep an open offer during "Question N of M" and drop it with the

@@ -132,12 +132,12 @@ const MediaInfoDialog = ({
         </Dialog.Trigger>
       )}
       <Dialog.Portal>
-        <Dialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out fixed inset-0 z-50 bg-black/40" />
+        <Dialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
         <Dialog.Content
           aria-describedby={undefined}
           onCloseAutoFocus={onCloseAutoFocus}
           // Portaled out of .console-shell: re-pin the console tokens here.
-          className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-full max-w-md rounded-[var(--radius-theme)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]"
+          className="console-shell console-scroll fixed dialog-center max-h-dvh overflow-y-auto data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! z-50 w-full max-w-md rounded-[var(--radius-theme)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]"
         >
           <div className="flex items-start justify-between gap-3">
             <Dialog.Title className="truncate text-lg font-semibold text-[var(--ink)]">
@@ -219,7 +219,7 @@ const MediaInfoDialog = ({
           </div>
 
           {/* Labels Section */}
-          {config.klassenEnabled && (
+          {config.klassenEnabled && labels.length > 0 && (
             <div className="mt-6 flex flex-col gap-4">
               <div className="flex flex-col gap-2">
                 <label className="text-sm font-semibold text-[var(--ink)]">

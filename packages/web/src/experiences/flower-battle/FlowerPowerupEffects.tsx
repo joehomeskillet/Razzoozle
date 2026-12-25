@@ -4,7 +4,7 @@
  * Timings: flower-battle-motion.ts only. WP #938.2 / WP-FLB-13b.
  */
 
-import { useEffect, useId } from "react"
+import { useEffect, useId, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import {
   animate,
@@ -50,6 +50,7 @@ const STATUS = [
 export interface FlowerPowerupEffectsProps {
   activeEffects: FlowerBattleActiveEffect[]
   /** Transient fertilizer replay key; not a persistent status. */
+  staticMode?: boolean
   fertilizerPlayKey?: number
   className?: string
 }
@@ -64,31 +65,29 @@ export function FertilizerEffect({ playKey, reduced }: { playKey: number; reduce
   const opacity = useMotionValue(0)
   const muted = useSoundStore((s) => s.muted)
   const fertilizerUrl = useSoundUrl("flowerFertilizer")
-  const [playFertilizerSound] = useSound(fertilizerUrl, {
+  const [playFertilizerSound, { sound, stop }] = useSound(fertilizerUrl, {
     volume: 0.2,
     soundEnabled: !muted,
   })
 
+  const played = useRef(0)
+  useEffect(() => {
+    if (played.current === playKey) return
+    if (playKey > 0 && !muted && !document.hidden && !sound) return
+    played.current = playKey
+    if (playKey > 0 && !muted && !document.hidden) playFertilizerSound()
+    return () => stop()
+  }, [playKey, playFertilizerSound, muted, sound, stop])
   useEffect(() => {
     if (playKey <= 0) { opacity.set(0); return }
-    playFertilizerSound()
-    const exitMs =
-      "phases" in timing && timing.phases && "Exit" in timing.phases
-        ? Number(timing.phases.Exit)
-        : timing.duration
-    if (reduced) {
-      opacity.set(1)
-      const c = animate(opacity, 0, { duration: timing.duration / 1000, delay: timing.duration / 2000 })
-      return () => c.stop()
-    }
-    opacity.set(0)
-    const enter = animate(opacity, 1, { duration: 0.1 })
-    const exit = animate(opacity, 0, {
-      duration: Math.max(0.02, (timing.duration - exitMs) / 1000),
-      delay: exitMs / 1000,
-    })
-    return () => { enter.stop(); exit.stop() }
-  }, [playKey, reduced, timing, opacity, playFertilizerSound])
+    const sequence = reduced
+      ? animate(opacity, [1, 0], { duration: 0.1 })
+      : animate(opacity, [0, 1, 1, 0], {
+          duration: timing.duration / 1000,
+          times: [0, 0.2, 0.9, 1],
+        })
+    return () => sequence.stop()
+  }, [playKey, reduced, timing, opacity])
   if (playKey <= 0) return null
   return (
     <motion.g data-testid="flower-powerup-fertilizer-effect" style={{ opacity }} className="text-ink">
@@ -112,14 +111,21 @@ export function SunbeamEffect({ reduced }: { reduced: boolean }) {
 
   const muted = useSoundStore((s) => s.muted)
   const sunbeamUrl = useSoundUrl("flowerSunbeam")
-  const [playSunbeamSound] = useSound(sunbeamUrl, {
+  const [playSunbeamSound, { sound, stop }] = useSound(sunbeamUrl, {
     volume: 0.2,
     soundEnabled: !muted,
   })
 
+  const played = useRef(false)
   useEffect(() => {
-    playSunbeamSound()
+    if (played.current || (!muted && !document.hidden && !sound)) return
+    played.current = true
+    if (!muted && !document.hidden) playSunbeamSound()
+    return () => stop()
+  }, [playSunbeamSound, muted, sound, stop])
+  useEffect(() => {
     if (reduced) {
+      for (const ray of rays) ray.set(0)
       r0.set(1)
       return
     }
@@ -131,7 +137,7 @@ export function SunbeamEffect({ reduced }: { reduced: boolean }) {
     })
     return () => { for (const c of ctrls) c.stop() }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- stable motion values
-  }, [reduced, timing, playSunbeamSound])
+  }, [reduced, timing])
   return (
     <motion.g data-testid="flower-powerup-sunbeam-effect" className="text-ink">
       <SvgIcon html={sunbeamInner} />
@@ -200,13 +206,19 @@ export function AcidRainEffect({ reduced }: { reduced: boolean }) {
 
   const muted = useSoundStore((s) => s.muted)
   const acidRainUrl = useSoundUrl("flowerAcidRain")
-  const [playAcidRainSound] = useSound(acidRainUrl, {
+  const [playAcidRainSound, { sound, stop }] = useSound(acidRainUrl, {
     volume: 0.2,
     soundEnabled: !muted,
   })
 
+  const played = useRef(false)
   useEffect(() => {
-    playAcidRainSound()
+    if (played.current || (!muted && !document.hidden && !sound)) return
+    played.current = true
+    if (!muted && !document.hidden) playAcidRainSound()
+    return () => stop()
+  }, [playAcidRainSound, muted, sound, stop])
+  useEffect(() => {
     if (reduced) {
       leafTilt.set(0)
       for (const d of drops) d.set(0)
@@ -222,7 +234,7 @@ export function AcidRainEffect({ reduced }: { reduced: boolean }) {
     })
     return () => { tilt.stop(); for (const c of dcs) c.stop() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reduced, timing, leafTilt, count, playAcidRainSound])
+  }, [reduced, timing, leafTilt, count])
   const pos: Array<[number, number]> = [[-14, 8], [-8, 12], [-2, 8], [4, 12], [10, 8], [-10, 16], [8, 16]]
   return (
     <motion.g data-testid="flower-powerup-acid-rain-effect" style={{ rotate: leafTilt }} className="text-ink">
@@ -253,9 +265,10 @@ function StatusLines({ activeEffects }: { activeEffects: FlowerBattleActiveEffec
 export function FlowerPowerupEffects({
   activeEffects,
   fertilizerPlayKey = 0,
+  staticMode = false,
   className = "",
 }: FlowerPowerupEffectsProps) {
-  const reduced = Boolean(useReducedMotion())
+  const reduced = Boolean(useReducedMotion()) || staticMode
   const labelId = useId()
   const { t } = useTranslation("game")
   const playFertilizer = fertilizerPlayKey > 0
@@ -284,10 +297,10 @@ export function FlowerPowerupEffects({
       </div>
       <svg viewBox="0 0 200 300" className="absolute inset-0 h-full w-full text-ink" aria-hidden="true" focusable="false">
         <g data-anchor="status-anchor" transform={`translate(${ax} ${ay})`}>
-          {playFertilizer ? <FertilizerEffect playKey={fertilizerPlayKey} reduced={reduced} /> : null}
-          {activeEffects.includes("sunbeam") ? <SunbeamEffect reduced={reduced} /> : null}
+          {!staticMode && playFertilizer ? <FertilizerEffect playKey={fertilizerPlayKey} reduced={reduced} /> : null}
+          {activeEffects.includes("sunbeam") && (staticMode ? <SvgIcon html={sunbeamInner} /> : <SunbeamEffect reduced={reduced} />)}
           {activeEffects.includes("umbrella_shield") ? <UmbrellaShieldEffect reduced={reduced} /> : null}
-          {activeEffects.includes("acid_rain") ? <AcidRainEffect reduced={reduced} /> : null}
+          {activeEffects.includes("acid_rain") && (staticMode ? <SvgIcon html={acidCloudInner} /> : <AcidRainEffect reduced={reduced} />)}
         </g>
       </svg>
     </div>

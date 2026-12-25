@@ -247,13 +247,13 @@ async function resolvePyramidSceneAssets(
 }
 
 /** Read the canvas's CSS pixel size for the renderer init/resize path. */
-function readCanvasSize(canvas: HTMLCanvasElement): {
+function readCanvasSize(box: HTMLElement): {
   width: number
   height: number
 } {
   return {
-    width: Math.max(1, canvas.clientWidth || 1),
-    height: Math.max(1, canvas.clientHeight || 1),
+    width: Math.max(1, box.clientWidth || 1),
+    height: Math.max(1, box.clientHeight || 1),
   }
 }
 
@@ -279,9 +279,11 @@ export async function attachPyramidPixiApplication(
 
   const resolution = Math.min(
     environment.devicePixelRatio || 1,
-    options.maxDpr ?? 3,
+    options.maxDpr ?? (options.quality === "low" ? 2 : 3),
   )
-  const { width, height } = readCanvasSize(canvas)
+  // Pixi autoDensity pins the canvas size inline. Only its host follows layout.
+  const box = canvas.parentElement ?? canvas
+  const { width, height } = readCanvasSize(box)
 
   const app = await createApplication({
     canvas,
@@ -306,7 +308,9 @@ export async function attachPyramidPixiApplication(
     if (environment.document.visibilityState === "hidden") {
       app.ticker.stop()
     } else {
-      app.ticker.start()
+      if (prefersReducedMotion) {
+        (app as { render?: () => void }).render?.()
+      } else app.ticker.start()
     }
   }
 
@@ -367,13 +371,16 @@ export async function attachPyramidPixiApplication(
 
     const resize = (): void => {
       if (cleanupRunning || cleanupComplete || !scene) return
-      const size = readCanvasSize(canvas)
+      const size = readCanvasSize(box)
       app.renderer.resize(size.width, size.height)
       scene.updateLayout(size.width, size.height)
+      if (prefersReducedMotion && environment.document.visibilityState !== "hidden") {
+        (app as { render?: () => void }).render?.()
+      }
     }
 
     resizeObserver = new environment.ResizeObserver(() => resize())
-    resizeObserver.observe(canvas)
+    resizeObserver.observe(box)
     observingCanvas = true
 
     environment.document.addEventListener(
@@ -383,7 +390,8 @@ export async function attachPyramidPixiApplication(
     visibilityListenerRegistered = true
 
     // Honour current hidden state (e.g. attach while backgrounded).
-    if (environment.document.visibilityState === "hidden") {
+    if (options.quality === "low") (app.ticker as { maxFPS?: number }).maxFPS = 30
+    if (prefersReducedMotion || environment.document.visibilityState === "hidden") {
       app.ticker.stop()
     }
 

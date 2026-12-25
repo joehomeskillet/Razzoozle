@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("motion/react", () => ({
+  AnimatePresence: ({ children }: { children?: React.ReactNode }) => children,
   useReducedMotion: () => true,
   useMotionValue: (initial: number) => {
     let current = initial
@@ -397,11 +398,16 @@ const makeTeam = (name: string): FlowerBattleTeamState => ({
 const TEAMS = [makeTeam("Violet"), makeTeam("Orange")]
 
 describe("resolveGardenRenderQuality", () => {
-  it("defaults to high and demotes high under reduced motion", () => {
-    expect(resolveGardenRenderQuality(undefined, false)).toBe("high")
-    expect(resolveGardenRenderQuality("high", true)).toBe("low")
-    expect(resolveGardenRenderQuality("medium", true)).toBe("medium")
-    expect(resolveGardenRenderQuality("static", true)).toBe("static")
+  it("defaults to high on capable hardware and demotes high under reduced motion", () => {
+    vi.stubGlobal("navigator", { hardwareConcurrency: 8, deviceMemory: 8 })
+    try {
+      expect(resolveGardenRenderQuality(undefined, false)).toBe("high")
+      expect(resolveGardenRenderQuality("high", true)).toBe("low")
+      expect(resolveGardenRenderQuality("medium", true)).toBe("medium")
+      expect(resolveGardenRenderQuality("static", true)).toBe("static")
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 

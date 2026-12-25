@@ -35,10 +35,11 @@ import {
   type TrenchLayerTextures,
 } from "./trenchLayers"
 import { worldXForProgress } from "./fishLane"
-import { createFishSlot, syncFishTransform, applyIdleSway, type FishSlot } from "./fishSlot"
+import { createFishSlot, setFishName, syncFishTransform, applyIdleSway, type FishSlot } from "./fishSlot"
 import {
   calculateTargetCameraX,
   createTrenchCamera,
+  shouldUpdateCameraForPhase,
   type TrenchCamera,
 } from "./trenchCamera"
 import { SECTION_WIDTH, visibleSectionIndices, worldWidth } from "./trenchWorld"
@@ -50,7 +51,6 @@ import type { DeepSeaSceneLoadedAssets } from "../assets/loadDeepSeaSceneAssets"
 import { createSharkView, type SharkView } from "./sharkView"
 import { createCelebrationSparklePool, type CelebrationPool } from "./deepsea-celebration-effect"
 import { createRoundStartEffectPool, type RoundStartEffectPool } from "./deepsea-roundstart-effect"
-import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 import {
   PresenterHud,
   createDeepSeaHudEntries,
@@ -75,14 +75,7 @@ const GAME_COMPLETE_PHASE = "game_complete"
  * `rust/server/src/socket/` and is intentionally out-of-scope here.
  */
 const SHARK_ENABLED = false
-/**
- * Default question count for the camera's static world width. The camera
- * clamps its X to `[0, worldWidth − viewportWidth]` at creation; if the
- * live quiz supplies a different `questionCount`, fish positions still
- * scale via `worldXForProgress`, but the camera scroll range stays pinned
- * to this default. ponytail: avoid a dynamic re-config API until a real
- * consumer needs it.
- */
+// Fallback for snapshots without a known quiz length.
 const DEFAULT_QUESTION_COUNT = 12
 /**
  * Parallax scroll factors (docs/design/deepsea-sidescroll.md §2). Each
@@ -222,14 +215,13 @@ export function createTrenchScene(
 
   // Layer parenting per design spec §2 (only-file constraint keeps builders
   // intact; Steine/Kelp ride with their parent layer):
-  //   viewport (0.0):  waterGradient, lightRays, presenterHud, bubbles (ambient FX, see below)
+  //   viewport (0.0):  waterGradient, lightRays, bubbles (ambient FX, see below)
   //   fern (0.15):     farRock — section-managed below, not parented here
   //   midwater (0.25): foreground (foreground haze; midwater controller reuses)
   //   mittel (0.45):   bioDecor — section-managed below, not parented here
   //   spielfeld (1.0): predators, playerFish, particles (playfield)
   groupViewport.addChild(layers.waterGradient)
   groupViewport.addChild(layers.lightRays)
-  groupViewport.addChild(layers.presenterHud)
   // Presenter standings strip (WP #1380) — viewport-fixed rank chips.
   const hudConfig: PresenterHudConfig = {
     sceneName: "deepSea",
@@ -272,6 +264,8 @@ export function createTrenchScene(
   worldRoot.addChild(groupMidwater)
   worldRoot.addChild(groupMittel)
   worldRoot.addChild(groupSpielfeld)
+  // Standings stay fixed above every parallax group, including fish and particles.
+  worldRoot.addChild(layers.presenterHud)
 
   root.addChild(worldRoot)
   app.stage?.addChild(root)
@@ -287,13 +281,12 @@ export function createTrenchScene(
   root.scale.set(letterbox.scale)
   root.position.set(letterbox.offsetX, letterbox.offsetY)
 
-  // Parallax camera (WP-DS-B3) — lerp-smooth follow of the leading fish,
-  // phase-gated inside the camera, snap-on-reduced-motion.
-  const camera: TrenchCamera = createTrenchCamera({
+  const cameraFor = (count: number): TrenchCamera => createTrenchCamera({
     viewportWidth: TRENCH_LOGICAL_WIDTH,
-    worldWidth: worldWidth(DEFAULT_QUESTION_COUNT),
+    worldWidth: worldWidth(count),
     reducedMotion,
   })
+  let camera = cameraFor(DEFAULT_QUESTION_COUNT)
 
   // Section manager (WP-DS-B3 §4 point 1) — one far-rock/bio-decor
   // container pair per section index currently inside the camera window,
@@ -404,6 +397,8 @@ export function createTrenchScene(
   let lastPlayerIds: string[] = []
   let destroyed = false
   let revision = 0
+  let fadeMs = 120
+  let drawnCameraX = -1
   let globalTimeSec = 0
   // Latest known question count (WP-DS-B3) — read by onTick's section-manager
   // call, updated whenever a snapshot supplies one.
@@ -417,17 +412,23 @@ export function createTrenchScene(
 
   const onTick = (ticker: { deltaTime: number }): void => {
     if (destroyed) return
-    const deltaMs = Math.min(50, Math.max(0, ticker.deltaTime * (1000 / 60)))
+    const deltaMs = Math.max(0, ticker.deltaTime * (1000 / 60))
+    fadeMs = Math.min(120, fadeMs + deltaMs)
+    worldRoot.alpha = fadeMs / 120
     globalTimeSec += deltaMs / 1000
 
     // WP-DS-B3: parallax advance (camera.tick runs first so the leader's
     // lerped X is fresh when we translate the groups this frame).
     camera.tick(deltaMs)
     const camX = camera.getCameraX()
-    updateVisibleSections(camX, currentQuestionCount)
+    if (drawnCameraX !== camX) {
+      updateVisibleSections(camX, currentQuestionCount)
+      drawnCameraX = camX
+    }
     groupViewport.x = -camX * PARALLAX_FACTOR_VIEWPORT
     groupFern.x = -camX * PARALLAX_FACTOR_FERN
     groupMidwater.x = -camX * PARALLAX_FACTOR_MIDWATER
+    groupMidwater.visible = groupMidwater.x > -TRENCH_LOGICAL_WIDTH
     groupMittel.x = -camX * PARALLAX_FACTOR_MITTEL
     groupSpielfeld.x = -camX * PARALLAX_FACTOR_SPIELFELD
 
@@ -437,6 +438,9 @@ export function createTrenchScene(
 
     for (const slot of slots.values()) {
       slot.reaction.update(deltaMs)
+      const screenX = slot.reaction.glideX() - camX
+      slot.root.visible = screenX >= -100 && screenX <= TRENCH_LOGICAL_WIDTH + 100
+      if (!slot.root.visible) continue
       syncFishTransform(slot)
       applyIdleSway(slot, globalTimeSec, reducedMotion)
     }
@@ -462,14 +466,27 @@ export function createTrenchScene(
       // world-scaled by questionCount so the camera tracks the actual race
       // position rather than the legacy 1920-px race field.
       const questionCount = snapshot.questionCount ?? DEFAULT_QUESTION_COUNT
+      const resized = currentQuestionCount !== questionCount
       currentQuestionCount = questionCount
-      let leaderProgress = 0
+      if (resized) drawnCameraX = -1
+      let leader = players[0]
       for (const p of players) {
-        if (p.progress > leaderProgress) leaderProgress = p.progress
+        if (!leader || p.progress > leader.progress) leader = p
       }
+      const leaderProgress = leader?.progress ?? 0
       const leaderWorldX = worldXForProgress(leaderProgress, questionCount)
+      const previousX = camera.getCameraX()
+      const startX = leader && slots.get(leader.playerId)?.reaction.glideX()
+      const leaderJump = startX != null && Math.abs(leaderWorldX - startX) > TRENCH_LOGICAL_WIDTH
+      if (resized || leaderJump) camera = cameraFor(questionCount)
       camera.updateTarget(calculateTargetCameraX(leaderWorldX, TRENCH_LOGICAL_WIDTH))
-      camera.updatePhase(snapshot.phase ?? "")
+      const phase = snapshot.phase ?? ""
+      camera.updatePhase(phase)
+      const camX = camera.getCameraX()
+      const jump = leaderJump || Math.abs(camX - previousX) > TRENCH_LOGICAL_WIDTH
+      const snap = jump || resized || reducedMotion || !shouldUpdateCameraForPhase(phase)
+      if (jump && !reducedMotion && lastPhase != null && phase !== GAME_COMPLETE_PHASE) fadeMs = 0
+      if (phase === GAME_COMPLETE_PHASE) fadeMs = 120
 
       // Game-end flank (WP dsfin-1) — fires exactly once, the
       // update the phase first reads `game_complete`. The leading fish (rank 1)
@@ -478,9 +495,6 @@ export function createTrenchScene(
         snapshot.phase === GAME_COMPLETE_PHASE && lastPhase !== GAME_COMPLETE_PHASE
       const isRoundStartEdge = snapshot.phase === "question" && lastPhase !== undefined && snapshot.phase !== lastPhase
 
-      if (isGameCompleteEdge) {
-        fireFeedback('game-win')
-      }
       const nextIds = new Set(players.map((p) => p.playerId))
       for (const [id, slot] of slots) {
         if (!nextIds.has(id)) {
@@ -520,7 +534,6 @@ export function createTrenchScene(
           )
           slots.set(player.playerId, slot)
           layers.playerFish.addChild(slot.root)
-          slot.nameLabel.text = player.name
           slot.lastProgress = player.progress
           slot.lastCorrect = player.lastCorrect
           slot.lastAnswered = player.answered
@@ -528,18 +541,12 @@ export function createTrenchScene(
           slot.aura.visible = slot.lastStreakActive
           slot.lastRank = player.rank
         } else {
-          slot.nameLabel.text = player.name
-
-          if (player.progress > slot.lastProgress) {
-            // Use the same X-scaling as `targetX` so the glide doesn't
-            // jump between the race-field scale and the world-field scale.
-            const startX = worldXForProgress(
-              slot.lastProgress,
-              snapshot.questionCount ?? DEFAULT_QUESTION_COUNT,
-            )
-            slot.reaction.boost(startX, targetX)
-          } else if (player.progress !== slot.lastProgress) {
+          const startX = slot.reaction.glideX()
+          if (snap || Math.abs(targetX - startX) > TRENCH_LOGICAL_WIDTH) {
             slot.reaction.snapTo(targetX)
+          } else if (player.progress !== slot.lastProgress) {
+            // Retarget from the visible position, including interrupted glides.
+            slot.reaction.boost(startX, targetX, player.progress > slot.lastProgress)
           }
           slot.lastProgress = player.progress
 
@@ -580,11 +587,12 @@ export function createTrenchScene(
             slot.reaction.bumpLabel()
             // Dramaturgie: Bubble-Burst beim Rangaufstieg (Überholmanöver)
             if (!reducedMotion && player.rank < slot.lastRank) {
-              atmosphere.burstBubbles(targetX, slot.laneY)
+              const x = slot.reaction.glideX() - camX
+              if (x >= 0 && x <= TRENCH_LOGICAL_WIDTH) atmosphere.burstBubbles(x, slot.laneY)
             }
             slot.lastRank = player.rank
           }
-          if (isRoundStartEdge && !reducedMotion) { roundStartPool.burst(targetX, slot.laneY) }
+
         }
 
         // Winner celebration (WP dsfin-1) — sparkle burst at the leading fish.
@@ -596,9 +604,18 @@ export function createTrenchScene(
           }
         }
 
+        setFishName(slot.nameLabel, player.name)
         syncFishTransform(slot)
       }
 
+      if (isRoundStartEdge && !reducedMotion) {
+        const visible = [...slots.values()].filter(slot => {
+          const x = slot.reaction.glideX() - camX
+          return x >= 0 && x <= TRENCH_LOGICAL_WIDTH
+        }).sort((a, b) => a.lastRank - b.lastRank || a.playerId.localeCompare(b.playerId))
+        visible.forEach((slot, i) => roundStartPool.burst(slot.reaction.glideX(), slot.laneY, i, visible.length))
+      }
+      onTick({ deltaTime: 0 })
       lastPlayerIds = players.map((p) => p.playerId)
       lastPhase = snapshot.phase
       revision += 1

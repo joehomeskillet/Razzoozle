@@ -18,8 +18,11 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import wortartenTemplate from "../../../../../../../config/templates/tpl-deutsch-wortarten.json"
 import QuizzEditorShell, { stageGeneratedQuizDraft } from "../QuizzEditorShell"
+import { slideElementId } from "../QuizzEditorCard"
 import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorConfig from "../QuestionEditor/QuestionEditorConfig"
+import QuestionEditorDropPin from "../QuestionEditor/QuestionEditorDropPin"
+import QuestionEditorSequencing from "../QuestionEditor/QuestionEditorSequencing"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
 import QuestionEditorVokabel from "../QuestionEditor/QuestionEditorVokabel"
 import QuestionEditorWortarten from "../QuestionEditor/QuestionEditorWortarten"
@@ -49,6 +52,8 @@ const io = vi.hoisted(() => ({
   createTemplate: vi.fn(),
   reload: vi.fn(),
   pressEscape: () => {},
+  fadeOut: false,
+  scrollSlide: vi.fn(),
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
@@ -73,8 +78,9 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 }))
 
 vi.mock("react-i18next", () => {
-  const t = (key: string | string[], options?: { label?: string; fields?: string; row?: number }) => {
+  const t = (key: string | string[], options?: { label?: string; fields?: string; row?: number; index?: number; message?: string }) => {
     const first = Array.isArray(key) ? key[0] : key
+    if (first === "quizz:editor.slideError") return `Slide ${options?.index}: ${options?.message}`
     const detail = options?.label ?? options?.fields ?? options?.row
     return detail ? `${first} ${detail}` : first
   }
@@ -94,7 +100,7 @@ vi.mock("@razzoozle/web/lib/templatesApi", async (importOriginal) => ({
 vi.mock("@radix-ui/react-alert-dialog", () => ({
   Root: ({ open, onOpenChange, children }: PropsWithChildren<{ open: boolean; onOpenChange: (open: boolean) => void }>) => {
     io.pressEscape = () => onOpenChange(false)
-    return open ? <div>{children}</div> : null
+    return open || io.fadeOut ? <div>{children}</div> : null
   },
   Portal: ({ children }: PropsWithChildren) => <div>{children}</div>,
   Overlay: () => null,
@@ -116,7 +122,22 @@ vi.mock("@radix-ui/react-alert-dialog", () => ({
   Cancel: ({ children }: PropsWithChildren) => children,
   Action: ({ children }: PropsWithChildren) => children,
 }))
-vi.mock("@razzoozle/web/features/quizz/components/QuizzEditorSidebar", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/quizz/components/QuizzEditorSidebar", () => ({
+  default: function SidebarProbe() {
+    return useQuizzEditor().questions.map(({ id }) => (
+      <button key={id} id={slideElementId(id)} />
+    ))
+  },
+}))
+vi.mock("@razzoozle/web/features/game/components/answers/imageContain", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useObjectContainBox: () => ({
+    content: { x: 0, y: 0, width: 500, height: 500 },
+    frame: { width: 500, height: 500 },
+    ready: true,
+    measure: () => {},
+  }),
+}))
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditorAIAssist", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/quizz/components/QuestionTypeSelector", () => ({
   QuestionTypeSelector: ({ onTypeChange }: { onTypeChange: (type: string) => void }) =>
@@ -131,7 +152,10 @@ vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
     return <>
       <QuestionEditorTitle />
       {(type as string) === "vokabelliste" ? <QuestionEditorVokabel key={id} onReplaced={() => {}} />
-        : type === "wortarten" ? <QuestionEditorWortarten /> : <QuestionEditorAnswers />}
+        : type === "wortarten" ? <QuestionEditorWortarten />
+        : type === "sequencing" ? <QuestionEditorSequencing key={id} />
+        : type === "drop-pin" ? <QuestionEditorDropPin />
+        : <QuestionEditorAnswers />}
       <QuestionEditorConfig />
     </>
   },
@@ -216,10 +240,13 @@ const click = (label: string) => {
   const node = button(container, label)
   expect(node, label).toBeDefined()
   const propsKey = Object.keys(node!).find((key) => key.startsWith("__reactProps"))!
-  Reflect.get(node!, propsKey).onClick()
+  Reflect.get(node!, propsKey).onClick({ currentTarget: node })
 }
 
-const hasText = (text: string) => descendants(container).some((node) => Reflect.get(node, "textContent") === text)
+const hasText = (text: string) => descendants(container).some((node) => {
+  const content = Reflect.get(node, "textContent")
+  return content === text || content === `Slide ${editor.currentIndex + 1}: ${text}`
+})
 const fillNewQuiz = (subject: string) => act(() => {
   editor.setSubject(subject)
   editor.updateQuestion(0, question)
@@ -243,6 +270,25 @@ const stubLocks = () => {
       },
     },
   })
+}
+/** Reports attribute writes like the browser does: at once to takeRecords, later to the callback. */
+class AttributeObserver {
+  private records: string[] = []
+  private readonly callback: () => void
+  constructor(callback: () => void) { this.callback = callback }
+  observe(node: DomElement, { attributeFilter }: { attributeFilter: string[] }) {
+    const record = (name: string) => {
+      if (!attributeFilter.includes(name)) return
+      this.records.push(name)
+      queueMicrotask(() => { if (this.takeRecords().length > 0) this.callback() })
+    }
+    const { setAttribute, removeAttribute } = node
+    node.setAttribute = (name, value) => { setAttribute(name, value); record(name) }
+    node.removeAttribute = (name) => { removeAttribute(name); record(name) }
+    this.disconnect = () => { Object.assign(node, { setAttribute, removeAttribute }) }
+  }
+  takeRecords() { return this.records.splice(0) }
+  disconnect() {}
 }
 /** The page ends without any event or cleanup that could still write a draft. */
 const crash = async () => {
@@ -288,7 +334,12 @@ const listeners = new WeakMap<object, Array<{ type: string; listener: Listener; 
 const dispatch = (target: DomElement, type: string, init: object = {}) => {
   const path: DomElement[] = []
   for (let node: DomElement | null = target; node; node = node.parentNode as DomElement | null) path.push(node)
-  const event = { type, target, bubbles: true, timeStamp: Date.now(), preventDefault: vi.fn(), ...init }
+  const event = {
+    type, target, bubbles: true, timeStamp: Date.now(), preventDefault: vi.fn(),
+    cancelBubble: false,
+    stopPropagation() { this.cancelBubble = true },
+    ...init,
+  }
   const run = (node: DomElement, capture: boolean) => {
     for (const entry of [...(listeners.get(node) ?? [])]) {
       if (entry.type === type && entry.capture === capture) entry.listener(event)
@@ -296,8 +347,14 @@ const dispatch = (target: DomElement, type: string, init: object = {}) => {
   }
   const early = keyboardCaptures
   if (type === "keydown" && early) keyboard?.(event as unknown as KeyboardEvent)
-  for (const node of [...path].reverse()) run(node, true)
-  for (const node of path) run(node, false)
+  for (const node of [...path].reverse()) {
+    run(node, true)
+    if (event.cancelBubble) return
+  }
+  for (const node of path) {
+    run(node, false)
+    if (event.cancelBubble) return
+  }
   if (type === "keydown" && !early) keyboard?.(event as unknown as KeyboardEvent)
 }
 
@@ -318,6 +375,7 @@ beforeEach(() => {
     createElement: (tag: string) => {
       const element = createElement(tag)
       Object.assign(element, {
+        scrollIntoView: (options: ScrollIntoViewOptions) => io.scrollSlide(element.getAttribute("id"), options),
         focus: () => {
           const previous = doc.activeElement as DomElement | null
           doc.activeElement = element
@@ -328,7 +386,7 @@ beforeEach(() => {
           listeners.set(element, [...(listeners.get(element) ?? []), { type, listener, capture }])
         },
         querySelectorAll: (selector: string) => descendants(element).filter((node) =>
-          selector === "[aria-label]" ? node.hasAttribute("aria-label") : node.tagName.toLowerCase() === selector),
+          selector === "[aria-label]" ? node.hasAttribute("aria-label") : node.tagName.toLowerCase() === selector.replace("aside ", "")),
         querySelector: (selector: string) => descendants(element).find((node) =>
           selector === `[data-testid="${node.getAttribute("data-testid")}"]` || node.tagName.toLowerCase() === selector) ?? null,
         insertBefore: (child: DomElement, sibling: DomElement) => {
@@ -359,6 +417,7 @@ beforeEach(() => {
   vi.stubGlobal("window", doc.defaultView)
   vi.stubGlobal("self", doc.defaultView)
   vi.stubGlobal("scrollTo", vi.fn())
+  vi.stubGlobal("MutationObserver", AttributeObserver)
   vi.stubGlobal("document", doc)
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => storage.get(key) ?? null,
@@ -390,14 +449,75 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it("requires a title before saving a new quiz", async () => {
-  Object.assign(document, { getElementById: () => null })
+it("reports a missing title and then a missing question once, at the field and without a toast", async () => {
   await mount("/manager/quizz/")
-  act(() => editor.updateQuestion(0, question))
+  const expectFieldError = (field: DomElement, message: string) => {
+    expect(field.getAttribute("aria-invalid")).toBe("true")
+    expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe(message)
+    expect(descendants(container).filter((node) => Reflect.get(node, "textContent") === message)).toHaveLength(1)
+  }
+  const field = (label: string) =>
+    descendants(container).find((node) => node.getAttribute("aria-label") === label)!
+
+  const title = field("quizz:subjectInputLabel")
+  act(pressSave)
+  expectFieldError(title, "errors:quizz.subjectEmpty")
+  expect(document.activeElement).toBe(title)
+
+  // Saving again with the same mistake leads back to the field.
+  Object.assign(document, { activeElement: null })
+  act(pressSave)
+  expect(document.activeElement).toBe(title)
+
+  act(() => editor.setSubject(quizz.subject))
+  act(pressSave)
+  const text = field("quizz:question.inputLabel")
+  expectFieldError(text, "Slide 1: errors:quizz.questionEmpty")
+  await vi.waitFor(() => expect(document.activeElement).toBe(text))
+
+  expect(io.toast.error).not.toHaveBeenCalled()
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+})
+
+it.each([
+  ["errors:quizz.questionEmpty", { ...question, question: "" }],
+  ["quizz:wortarten.tokensMismatch", {
+    type: "wortarten", question: "Words", sentence: "Der Hund rennt.", tokens: ["Der", "Hund", "bellt"],
+    posSet: ["Artikel", "Nomen", "Verb"], solutions: [0, 1, 2], cooldown: 5, time: 30,
+  }],
+])("reports %s of a resumed save in one replaceable toast", async (message, stale) => {
+  localStorage.setItem(JSON.stringify(["razzoozle:editor-draft", "test", "quiz", null, "draft-1"]), JSON.stringify({
+    savedAt: 1, updatedAt: null, subject: "Edited", themeId: "", questions: [question],
+    unconfirmedCreate: {
+      requestId: "request-1", snapshot: JSON.stringify({ subject: "Sent", themeId: "", questions: [stale] }),
+    },
+  }))
+  await mount("/manager/quizz/")
+  await act(async () => click("quizz:editor.restoreDraft"))
   act(pressSave)
 
-  expect(io.toast.error).toHaveBeenCalledWith("errors:quizz.subjectEmpty")
-  expect(io.emit.mock.calls.map(([event]) => event)).not.toContain(EVENTS.QUIZZ.SAVE)
+  expect(io.toast.error).toHaveBeenCalledExactlyOnceWith(message, { id: "editor-validation" })
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+})
+
+it("starts its headings with one h1 and lists the settings as h2", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  const headings = () => descendants(container).filter((node) => /^H\d$/.test(node.tagName))
+
+  expect(headings().map((node) => node.tagName)).toEqual(["H1", "H2", "H2", "H2"])
+  expect(Reflect.get(headings()[0], "textContent")).toBe("Quiz")
+  act(() => editor.setSubject(""))
+  expect(Reflect.get(headings()[0], "textContent")).toBe("quizz:subjectInputLabel")
+})
+
+it("leaves the arrow of the design choice to the select", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  const label = descendants(container).find((node) =>
+    node.tagName === "LABEL" && descendants(node).some((child) => child.tagName === "SELECT"))!
+
+  expect(descendants(label).map((node) => node.tagName.toUpperCase())).not.toContain("SVG")
 })
 
 it("requires an explicit answer on a new question and after removing its marked answer", async () => {
@@ -411,7 +531,13 @@ it("requires an explicit answer on a new question and after removing its marked 
   expect(mark("A")["aria-pressed"]).toBe(false)
   expect(hasText("errors:quizz.noSolution")).toBe(true)
   act(pressSave)
-  expect(io.toast.error).toHaveBeenCalledWith("errors:quizz.noSolution")
+  const messages = descendants(container).filter((node) =>
+    String(Reflect.get(node, "textContent")).endsWith("errors:quizz.noSolution") && node.tagName === "P" && !Reflect.get(node, "hidden"))
+  expect(messages.map((node) => Reflect.get(node, "textContent"))).toEqual(["errors:quizz.noSolution"])
+  const first = descendants(container).find((node) => node.getAttribute("aria-label") === "quizz:markAnswerCorrectLabel A")!
+  expect(first.getAttribute("aria-invalid")).toBe("true")
+  expect(first.getAttribute("aria-describedby")).toBe(messages[0].getAttribute("id"))
+  expect(io.toast.error).not.toHaveBeenCalled()
   expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
 
   act(() => mark("C").onClick())
@@ -444,11 +570,12 @@ it("blocks leaving with an unopened Wortarten slide until its words match the se
   expect(router.state.location.pathname).toBe("/manager/quizz/quiz-1")
   expect(editor.currentIndex).toBe(1)
   expect(button(container, "manager:editor.discard")).toBeUndefined()
-  expect(io.toast.error).toHaveBeenCalledWith("quizz:wortarten.tokensMismatch")
+  expect(io.toast.error).not.toHaveBeenCalled()
   const sentence = descendants(container).find((node) => propsOf(node)?.placeholder === "quizz:wortarten.sentencePlaceholder")!
   expect(sentence.getAttribute("aria-invalid")).toBe("true")
   const description = document.getElementById(sentence.getAttribute("aria-describedby")!)
-  expect(description?.textContent).toBe("quizz:wortarten.tokensMismatch")
+  expect(description?.textContent).toBe("Slide 2: quizz:wortarten.tokensMismatch")
+  expect(io.scrollSlide).toHaveBeenCalledWith(slideElementId(editor.currentQuestion.id), { block: "nearest", inline: "nearest" })
   await vi.waitFor(() => expect(document.activeElement).toBe(sentence))
 
   act(() => editor.updateQuestion(1, { tokens: ["Der", "Hund", "rennt"] }))
@@ -457,6 +584,73 @@ it("blocks leaving with an unopened Wortarten slide until its words match the se
   expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([expect.objectContaining({
     questions: [expect.objectContaining({ question: "Edited" }), expect.objectContaining({ tokens: ["Der", "Hund", "rennt"] })],
   })])
+})
+
+it("opens a legacy slider and flags its unreachable answer when saving", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, {
+    ...quizz, questions: [{ ...question, type: "slider", min: 0, max: 10, correct: 5, step: 3 }],
+  }))
+  expect(editor.currentQuestion.correct).toBe(5)
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(hasText("errors:quizz.sliderOffGrid")).toBe(true)
+  act(() => editor.updateQuestion(0, { correct: 6 }))
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([
+    expect.objectContaining({ questions: [expect.objectContaining({ correct: 6, step: 3 })] }),
+  ])
+})
+
+const sliderField = (name: string) => {
+  const label = descendants(container).find((node) => node.tagName === "LABEL" &&
+    descendants(node).some((child) => Reflect.get(child, "textContent") === `quizz:slider.${name}`))!
+  return descendants(label).find((node) => node.tagName === "INPUT")!
+}
+const changeSlider = (name: string, value: string) => act(() => {
+  propsOf(sliderField(name)).onChange({ target: { value } })
+})
+const describedTexts = (node: DomElement) => (node.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean)
+  .map((id) => document.getElementById(id)?.textContent)
+
+it("reuses the slider field error on save and keeps it until corrected", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, {
+    ...quizz, questions: [{ ...question, type: "slider", min: 0, max: 10, correct: 5, step: 1 }],
+  }))
+  const step = sliderField("step")
+  changeSlider("step", "0")
+  act(pressSave)
+  expect(step.getAttribute("aria-invalid")).toBe("true")
+  expect(describedTexts(step)).toEqual(["errors:quizz.sliderStepPositive"])
+
+  // Another field takes the save error away, but the step is still wrong.
+  changeSlider("max", "20")
+  expect(step.getAttribute("aria-invalid")).toBe("true")
+  expect(describedTexts(step)).toEqual(["errors:quizz.sliderStepPositive"])
+
+  act(pressSave)
+  changeSlider("step", "1")
+  expect(step.getAttribute("aria-invalid")).toBeNull()
+  expect(step.getAttribute("aria-describedby")).toBeNull()
+})
+
+it("keeps an error that the slider field gets while the save error is shown", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, {
+    ...quizz, questions: [{ ...question, type: "slider", min: 0, max: 10, correct: 5, step: 3 }],
+  }))
+  const correct = sliderField("correct")
+  act(pressSave)
+  expect(describedTexts(correct)).toEqual(["Slide 1: errors:quizz.sliderOffGrid"])
+
+  changeSlider("correct", "9007199254740993")
+  expect(correct.getAttribute("aria-invalid")).toBe("true")
+  expect(describedTexts(correct)).toEqual(["errors:quizz.sliderBounds"])
+
+  changeSlider("correct", "6")
+  expect(correct.getAttribute("aria-invalid")).toBeNull()
+  expect(correct.getAttribute("aria-describedby")).toBeNull()
 })
 
 it("saves a true/false question with an explicitly marked answer after a type switch", async () => {
@@ -704,7 +898,7 @@ it("drops the save error of a word list once its questions are created", async (
   typeInto(WORD, "Hund")
   typeInto(TRANSLATION, "chien")
   act(pressSave)
-  const [message] = io.toast.error.mock.lastCall!
+  const message = "errors:quizz.questionEmpty"
   expect(hasText(message)).toBe(true)
 
   press("quizz:vokabel.createQuestions")
@@ -717,7 +911,7 @@ it("keeps the save error of a slide while another slide is changed", async () =>
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, question: "" }, question] }))
   act(pressSave)
-  const [message] = io.toast.error.mock.lastCall!
+  const message = "errors:quizz.questionEmpty"
   expect(hasText(message)).toBe(true)
 
   act(() => editor.setCurrentIndex(1))
@@ -812,7 +1006,7 @@ it.each([
 
   act(pressSave)
 
-  expect(io.toast.error).toHaveBeenCalledWith("errors:quizz.answerEmpty")
+  expect(io.toast.error).not.toHaveBeenCalled()
   expect(answer.getAttribute("aria-invalid")).toBe("true")
   expect(title.getAttribute("aria-invalid")).toBeNull()
   const description = document.getElementById(answer.getAttribute("aria-describedby")!)
@@ -1136,6 +1330,25 @@ it.each(["common:save", "common:exit"])("returns the focus to %s when Escape clo
   await act(async () => io.pressEscape())
   expect(button(container, "common:cancel")).toBeUndefined()
   expect(document.activeElement === (opener as unknown)).toBe(true)
+})
+
+it("does not save from the exit dialog once Escape has cancelled it", async () => {
+  await mount("/manager/config/quiz", "/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
+  act(() => editor.setSubject("Edited"))
+  await act(async () => click("common:exit"))
+  const dialogSave = () => {
+    const dialog = descendants(container).find((node) => node.getAttribute("role") === "alertdialog")!
+    return button(dialog, "common:save") as unknown as DomElement
+  }
+  expect(propsOf(dialogSave()).disabled).toBe(false)
+  io.fadeOut = true
+  try {
+    await act(async () => io.pressEscape())
+    expect(propsOf(dialogSave()).disabled).toBe(true)
+  } finally {
+    io.fadeOut = false
+  }
 })
 
 it.each([true, false])("shows a conflict on a repeated update (correlated error: %s)", async (correlated) => {
@@ -1500,6 +1713,7 @@ it("keeps the drafts of new quizzes in two open tabs apart", async () => {
   act(() => root.render(null))
   await mount("/manager/quizz/")
   act(() => click("manager:editor.discard"))
+  act(() => click("quizz:editor.discardDraftConfirm"))
   expect(storedDrafts()).toEqual([])
 })
 
@@ -1584,6 +1798,41 @@ it("takes over the title of a generated quiz without questions", async () => {
 
   expect(editor.subject).toBe(subject)
   expect(editor.questions).toHaveLength(1)
+})
+
+it("shows the draft lock and asks before discarding the draft", async () => {
+  const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", null])
+  localStorage.setItem(key, JSON.stringify({
+    subject: "Former draft", themeId: "", questions: [question], savedAt: Date.now(), updatedAt: null,
+  }))
+  await mount("/manager/quizz/")
+  const locked = () => descendants(container).filter((node) => propsOf(node)?.inert)
+  expect(locked()).toHaveLength(2)
+  for (const node of locked()) expect(propsOf(node).className.split(" ")).toContain("opacity-50")
+  act(() => click("manager:editor.discard"))
+  expect(localStorage.getItem(key)).not.toBeNull()
+  act(io.pressEscape)
+  expect(localStorage.getItem(key)).not.toBeNull()
+  act(() => click("manager:editor.discard"))
+  act(() => click("quizz:editor.discardDraftConfirm"))
+  expect(localStorage.getItem(key)).toBeNull()
+  expect(locked()).toHaveLength(0)
+})
+
+it("keeps a pending sequencing item with its slide and adds it on Enter", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, {
+    ...quizz, questions: [{ ...question, type: "sequencing", items: [], correctOrder: [] }, question],
+  }))
+  const placeholder = "quizz:sequencing.newItemPlaceholder"
+  typeInto(placeholder, "First")
+  act(() => editor.setCurrentIndex(1))
+  act(() => editor.setCurrentIndex(0))
+  expect(inputs("placeholder", placeholder)[0].value).toBe("First")
+  const input = descendants(container).find((node) => propsOf(node)?.placeholder === placeholder)!
+  act(() => dispatch(input, "keydown", { key: "Enter", keyCode: 13 }))
+  expect(editor.currentQuestion.items?.map(({ label }) => label)).toEqual(["First"])
+  expect(inputs("placeholder", placeholder)[0].value).toBe("")
 })
 
 it("still finds a new quiz draft stored under the former key", async () => {
@@ -1755,7 +2004,8 @@ it("blocks a stale word list in template mode and accepts the shipped punctuatio
   act(pressSave)
   expect(io.updateTemplate).not.toHaveBeenCalled()
   expect(editor.currentIndex).toBe(1)
-  expect(io.toast.error).toHaveBeenCalledWith("quizz:wortarten.tokensMismatch")
+  expect(hasText("quizz:wortarten.tokensMismatch")).toBe(true)
+  expect(io.toast.error).not.toHaveBeenCalled()
 
   act(() => editor.updateQuestion(1, { sentence: questions[1].sentence }))
   act(pressSave)
@@ -1764,6 +2014,65 @@ it("blocks a stale word list in template mode and accepts the shipped punctuatio
   act(() => editor.setSubject("Edited again"))
   await act(async () => resolve())
   expect(editor.isDirty).toBe(true)
+})
+
+it("disables the editor while a draft is offered", async () => {
+  stubLocks()
+  await mount("/manager/quizz/")
+  fillNewQuiz("Tab A")
+  act(pressSave)
+  const tabA = openTab()
+  await mount("/manager/quizz/")
+
+  expect(button(container, "quizz:editor.restoreDraft")).toBeDefined()
+  const locked = descendants(container)
+    .filter((node) => node.tagName === "FIELDSET")
+    .map(propsOf)
+  expect(locked.length).toBeGreaterThan(0)
+  expect(locked.every((props) => props.disabled === true)).toBe(true)
+  await act(async () => tabA.unmount())
+})
+
+it.each(["pointer", "keyboard"])("blocks %s movement of a drop-pin zone while a draft is offered", async (input) => {
+  const zone = { x: 0.2, y: 0.2, w: 0.2, h: 0.2 }
+  const quiz = { ...quizz, questions: [{
+    type: "drop-pin", question: "Where?", time: 20, cooldown: 5,
+    media: { type: "image", url: "/map.webp" }, hotspotSpace: "image", hotspots: [zone],
+  }] }
+  const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", "quiz-1"])
+  localStorage.setItem(key, JSON.stringify({
+    ...quiz, subject: "Draft", themeId: "", savedAt: Date.now(), updatedAt: "v1",
+  }))
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quiz, updatedAt: "v2" }))
+  expect(button(container, "quizz:editor.restoreDraft")).toBeDefined()
+
+  const sendTo = (id: string, type: string, event: object) => {
+    const target = descendants(container).find((node) => node.getAttribute("data-testid") === id)!
+    act(() => dispatch(target, type, event))
+  }
+  const moveZone = () => {
+    if (input === "pointer") {
+      const canvas = descendants(container).find((node) => node.getAttribute("data-testid") === "drop-pin-canvas")!
+      Object.assign(canvas, {
+        setPointerCapture: vi.fn(),
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+      })
+      sendTo("drop-pin-zone-0-move", "pointerdown", { clientX: 150, clientY: 150, pointerId: 1 })
+      sendTo("drop-pin-canvas", "pointermove", { clientX: 200, clientY: 150, pointerId: 1 })
+      sendTo("drop-pin-canvas", "pointerup", { clientX: 200, clientY: 150, pointerId: 1 })
+    } else {
+      sendTo("drop-pin-zone-0", "keydown", { key: "ArrowRight" })
+      sendTo("drop-pin-zone-0", "keydown", { key: "Enter" })
+    }
+  }
+
+  moveZone()
+  expect(editor.currentQuestion.hotspots).toEqual([zone])
+
+  act(() => click("quizz:editor.restoreDraft"))
+  moveZone()
+  expect(editor.currentQuestion.hotspots?.[0].x).toBeGreaterThan(zone.x)
 })
 
 it("opens an empty template draft with an editable first question", async () => {

@@ -2,6 +2,7 @@
 //! Pure helpers — unit-tested without socket I/O.
 
 use razzoozle_protocol::game::{EndScreen, ExperienceMode, SelectedModes, TeamAssignment};
+use razzoozle_protocol::manager::StartWarningReason;
 use razzoozle_protocol::player::Player;
 use razzoozle_protocol::quizz::Question;
 use razzoozle_protocol::status::ScoringMode;
@@ -12,7 +13,7 @@ pub enum StartGateResult {
     /// Preconditions satisfied (or not applicable).
     Ok,
     /// Soft warning — manager must re-emit START_GAME with `confirmed: true`.
-    SoftWarning { reason: &'static str },
+    SoftWarning { reason: StartWarningReason },
     /// Hard block — cannot start.
     HardBlock { reason: &'static str },
 }
@@ -86,7 +87,7 @@ pub fn evaluate_experience_start_gate(
                 StartGateResult::Ok
             } else {
                 StartGateResult::SoftWarning {
-                    reason: "teamSetupIncomplete",
+                    reason: StartWarningReason::TeamSetupIncomplete,
                 }
             }
         }
@@ -250,7 +251,7 @@ mod tests {
                 false
             ),
             StartGateResult::SoftWarning {
-                reason: "teamSetupIncomplete"
+                reason: StartWarningReason::TeamSetupIncomplete
             }
         );
         // confirmed overrides
@@ -272,7 +273,7 @@ mod tests {
                 false
             ),
             StartGateResult::SoftWarning {
-                reason: "teamSetupIncomplete"
+                reason: StartWarningReason::TeamSetupIncomplete
             }
         );
         // 2 non-empty teams → ok

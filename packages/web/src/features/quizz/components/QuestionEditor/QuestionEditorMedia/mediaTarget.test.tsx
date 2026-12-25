@@ -11,6 +11,7 @@ import {
   find,
   findAll,
   fire,
+  focused,
   mountEditor,
   perform,
   render,
@@ -162,6 +163,24 @@ describe("generated and uploaded images", () => {
     expect(media()).toEqual([url, undefined])
   })
 
+  it("applies a stored upload although the library cannot be read", () => {
+    mountEditor(<QuestionEditorMedia />, [choice("A")])
+    chooseImage()
+    const [{ filename }] = emitted(EVENTS.MEDIA.UPLOAD) as { filename: string }[]
+    const url = `/media/questions/${filename.slice(0, -4)}-9ce1f56a.webp`
+
+    // The confirmation of another upload and a failed list change nothing.
+    fire(EVENTS.MEDIA.UPLOAD_SUCCESS, { url: "/media/generated/b-1.webp" })
+    fire(EVENTS.MEDIA.ERROR, "errors:media.loadFailed")
+    expect(media()).toEqual([undefined])
+
+    fire(EVENTS.MEDIA.UPLOAD_SUCCESS, { url })
+    fire(EVENTS.MEDIA.ERROR, "errors:media.loadFailed")
+    expect(media()).toEqual([url])
+    expect(emitted(EVENTS.MEDIA.LIST)).toEqual([])
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
   it("releases a manager upload when its asset does not arrive", () => {
     vi.useFakeTimers()
     mountEditor(<QuestionEditorMedia />, [choice("A")])
@@ -287,5 +306,55 @@ describe("media URL", () => {
     expect(
       findAll((p) => p.children === "quizz:question.media.chooseTypeHint"),
     ).toEqual([])
+  })
+})
+
+describe("broken media and rejected URL", () => {
+  const image = (url: string) => ({ media: { type: "image" as const, url } })
+  const alerts = () => findAll((p) => p.role === "alert")
+  const shows = (url: string) => findAll((p) => p.src === url).length > 0
+
+  it("replaces a medium that fails to load with a message until the URL changes", () => {
+    mountEditor(<QuestionEditorMedia />, [
+      choice("A", ["a", "b"], image("/media/gone.webp")),
+    ])
+    expect(alerts()).toEqual([])
+
+    perform(() => find((p) => !!p.onErrorCapture).onErrorCapture())
+
+    expect(alerts()).toHaveLength(1)
+    expect(shows("/media/gone.webp")).toBe(false)
+    // The way out stays.
+    expect(button("common:delete")).toBeDefined()
+
+    perform(() => editor.updateQuestion(0, image("/media/ok.webp")))
+
+    expect(alerts()).toEqual([])
+    expect(shows("/media/ok.webp")).toBe(true)
+  })
+
+  it("marks the URL field instead of asking to carry on", () => {
+    const URL_FIELD = "quizz:question.mediaUrlPlaceholder"
+    mountEditor(<QuestionEditorMedia />, [choice("A")])
+    typeUrl("abc")
+
+    click(button("quizz:question.media.image"))
+
+    const field = input(URL_FIELD)
+    expect(field["aria-invalid"]).toBe(true)
+    expect(field["aria-label"]).toBe(URL_FIELD)
+    expect(find((p) => p.id === field["aria-describedby"]).children).toBe(
+      "errors:quizz.invalidMediaUrl",
+    )
+    expect(
+      findAll((p) => p.children === "quizz:question.media.chooseTypeHint"),
+    ).toEqual([])
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(focused).toHaveLength(1)
+
+    typeUrl("abcd")
+
+    expect(input(URL_FIELD)["aria-invalid"]).toBeFalsy()
+    expect(input(URL_FIELD)["aria-describedby"]).toBeUndefined()
   })
 })

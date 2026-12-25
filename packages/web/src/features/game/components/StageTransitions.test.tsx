@@ -13,20 +13,23 @@ import RecapSequence from "./RecapSequence"
 import Leaderboard from "./states/Leaderboard"
 import Prepared from "./states/Prepared"
 
+const motionPref = vi.hoisted(() => ({ reduced: true }))
+
 vi.mock("motion/react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("motion/react")>()
   const { createElement } = await import("react")
   const element = (tag: string) => ({
-    animate: _animate, exit: _exit, initial: _initial, layout: _layout,
+    animate, exit: _exit, initial: _initial, layout: _layout,
     transition: _transition, variants: _variants, ...props
-  }: Record<string, unknown>) => createElement(tag, props)
+  }: Record<string, unknown>) =>
+    createElement(tag, { ...props, "data-animate": JSON.stringify(animate) })
 
   return {
     ...actual,
     AnimatePresence: ({ children }: { children: ReactNode }) => children,
     motion: { div: element("div"), h2: element("h2"), section: element("section"),
       span: element("span"), svg: element("svg") },
-    useReducedMotion: () => true,
+    useReducedMotion: () => motionPref.reduced,
   }
 })
 
@@ -73,6 +76,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  motionPref.reduced = true
   act(() => root.unmount())
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -101,11 +105,11 @@ function textOf(node: unknown): string {
 }
 
 it("shows the current places and both directions after the leaderboard reorders", async () => {
-  const player = (username: string): Player => ({
-    id: username, clientId: username, username, connected: true, points: 100, streak: 0,
+  const player = (username: string, points: number): Player => ({
+    id: username, clientId: username, username, connected: true, points, streak: 0,
   })
-  const oldLeaderboard = [player("Ada"), player("Bo"), player("Cy")]
-  const leaderboard = [oldLeaderboard[2], oldLeaderboard[1], oldLeaderboard[0]]
+  const oldLeaderboard = [player("Ada", 300), player("Bo", 200), player("Cy", 100)]
+  const leaderboard = [player("Cy", 500), player("Bo", 400), oldLeaderboard[0]]
   await render(<Leaderboard data={{ oldLeaderboard, leaderboard }} />)
   const row = (name: string) => find(container, "data-testid", `leaderboard-row-${name}`)!
 
@@ -124,6 +128,49 @@ it("shows the current places and both directions after the leaderboard reorders"
   expect(find(row("Bo"), "role", "status")).toBeUndefined()
 })
 
+it("reserves the banner's place from the start and flashes only the climber", async () => {
+  motionPref.reduced = false
+  const player = (username: string, points: number, achievements?: string[]): Player => ({
+    id: username, clientId: username, username, connected: true, points, streak: 0,
+    achievements,
+  })
+  const oldLeaderboard = [player("Ada", 100), player("Cy", 0)]
+  const leaderboard = [player("Cy", 200, ["perfect_round"]), oldLeaderboard[0]]
+  await render(<Leaderboard data={{ oldLeaderboard, leaderboard }} />)
+  const slot = () => find(container, "data-testid", "leaderboard-banner-slot")!
+  const flash = (name: string) =>
+    find(
+      find(container, "data-testid", `leaderboard-row-${name}`)!,
+      "data-testid",
+      "climber-flash",
+    )
+
+  // Rank, name and points, plus the empty line for the badges still to come.
+  const rowParts = (name: string) =>
+    find(container, "data-testid", `leaderboard-row-${name}`)!.children.length
+  expect(rowParts("Cy")).toBe(2)
+  expect(rowParts("Ada")).toBe(1)
+  expect(slot().children).toHaveLength(0)
+  expect(flash("Cy")).toBeUndefined()
+
+  act(() => vi.advanceTimersByTime(800))
+  expect(flash("Cy")).toBeDefined()
+  expect(flash("Ada")).toBeUndefined()
+  // Chrome 100 has no color-mix(): a tinted class would paint the row solid there.
+  expect(flash("Cy")!.getAttribute("class")?.split(" ")).toContain("bg-rank-up")
+  expect(JSON.parse(flash("Cy")!.getAttribute("data-animate")!)).toEqual({ opacity: [0, 0.25, 0] })
+
+  act(() => vi.advanceTimersByTime(600))
+  const banner = find(slot(), "role", "status")!
+  // The class sets the plain tier colour first; an inline color-mix() gradient
+  // would leave old browsers without any background.
+  expect(banner.getAttribute("class")?.split(" ")).toContain("tier-banner")
+  const propsKey = Object.keys(banner).find((key) => key.startsWith("__reactProps$"))!
+  const { style } = Reflect.get(banner, propsKey) as { style: Record<string, string> }
+  expect(style["--banner"]).toMatch(/^var\(--tier-\w+\)$/)
+  expect(JSON.stringify(style)).not.toContain("color-mix(")
+})
+
 it.each(["choice", "sentence-builder", "sequencing"] as const)(
   "renders the %s preview on a white hairline panel",
   async (type) => {
@@ -137,6 +184,16 @@ it.each(["choice", "sentence-builder", "sequencing"] as const)(
     ]))
   },
 )
+
+it("holds the podium cue for two seconds before it hands over", async () => {
+  const onComplete = vi.fn()
+  await render(<RecapSequence superlatives={[]} onComplete={onComplete} />)
+
+  act(() => vi.advanceTimersByTime(1999))
+  expect(onComplete).not.toHaveBeenCalled()
+  act(() => vi.advanceTimersByTime(1))
+  expect(onComplete).toHaveBeenCalledOnce()
+})
 
 it("updates the visible and announced award counter until the final cue", async () => {
   const superlatives: Superlative[] = [

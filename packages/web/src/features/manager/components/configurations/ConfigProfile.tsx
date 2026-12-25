@@ -214,7 +214,7 @@ const ConfigProfile = () => {
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 pb-20">
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
       <PageHeader
         title={`${t("manager:profile.welcome")}${username ? `, ${username}` : ""}`}
         subtitle={t("manager:profile.intro")}
@@ -241,7 +241,7 @@ const ConfigProfile = () => {
               value={currentPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="mt-1 min-h-11 sm:min-h-0"
+              className="mt-1 min-h-11 w-full sm:min-h-0 sm:w-72"
             />
           </div>
 
@@ -260,7 +260,7 @@ const ConfigProfile = () => {
               value={newPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="mt-1 min-h-11 sm:min-h-0"
+              className="mt-1 min-h-11 w-full sm:min-h-0 sm:w-72"
             />
           </div>
 
@@ -279,7 +279,7 @@ const ConfigProfile = () => {
               value={confirmPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="mt-1 min-h-11 sm:min-h-0"
+              className="mt-1 min-h-11 w-full sm:min-h-0 sm:w-72"
             />
           </div>
         </div>
@@ -418,9 +418,8 @@ const ConfigProfile = () => {
         AF-compact WP-41: replaces inline save button (password change form)
         with the icon-only ActionFooterCompact pattern.
         The shell-local ActionFooterHost portal target sits outside the
-        tabpanel scroller so the icon bar is always visible; pb-20 on the
-        inner column still keeps the last form field above the host band on
-        tall content. instanceId="profile" matches the tab key in
+        tabpanel scroller so the action bar is always visible.
+        instanceId="profile" matches the tab key in
         BUILTIN_TABS (single-instance registry contract AF04).
       */}
       <ActionFooterCompact
@@ -431,7 +430,7 @@ const ConfigProfile = () => {
             iconName: "Reset",
             intent: "secondary",
             testId: "profile-reset-btn",
-            label: t("manager:achievementsConfig.reset"),
+            label: t("manager:profile.clearInputs"),
             onClick: handleReset,
           },
           {
@@ -439,7 +438,7 @@ const ConfigProfile = () => {
             iconName: "Save",
             intent: "primary",
             testId: "profile-save-btn",
-            label: t("manager:achievementsConfig.save"),
+            label: t("manager:profile.changePassword.submit"),
             onClick: handleChangePassword,
             disabled: isChangingPassword || !currentPassword || !newPassword || !confirmPassword,
           },

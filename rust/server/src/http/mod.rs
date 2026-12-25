@@ -18,11 +18,13 @@ mod submit;
 pub(crate) use submit::submitted_by_rejected;
 mod templates;
 #[cfg(test)]
+mod tests_login_sessions;
+#[cfg(test)]
 mod tests_solo_score;
 mod users;
 
 use axum::{
-    extract::State,
+    extract::{Request, State},
     http::{HeaderMap, StatusCode},
     routing::{delete, get, post},
     Json, Router,
@@ -261,6 +263,13 @@ pub async fn handle_healthz() -> (StatusCode, &'static str) {
 
 // ── Static file helpers ─────────────────────────────────────────────────
 
+/// Derive per-client rate-limit key from peer address and trusted-proxy headers.
+pub(crate) fn request_throttle_key(addr: std::net::SocketAddr, headers: &HeaderMap) -> String {
+    let xff = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
+    let real_ip = headers.get("x-real-ip").and_then(|v| v.to_str().ok());
+    crate::state::client_throttle_key(addr.ip(), xff, real_ip)
+}
+
 pub fn get_config_path() -> String {
     if let Ok(config_path) = std::env::var("CONFIG_PATH") {
         config_path
@@ -382,15 +391,17 @@ pub fn router(state: AppState) -> Router {
         // Static file serving routes (added before fallback so explicit API routes take precedence)
         .route(
             "/sw.js",
-            get(|| async { static_files::handle_spa_static("sw.js").await }),
+            get(|request: Request| static_files::handle_spa_static("sw.js", request)),
         )
         .route(
             "/registerSW.js",
-            get(|| async { static_files::handle_spa_static("registerSW.js").await }),
+            get(|request: Request| static_files::handle_spa_static("registerSW.js", request)),
         )
         .route(
             "/manifest.webmanifest",
-            get(|| async { static_files::handle_spa_static("manifest.webmanifest").await }),
+            get(|request: Request| {
+                static_files::handle_spa_static("manifest.webmanifest", request)
+            }),
         )
         .route("/media/*path", get(static_files::handle_media_asset))
         .route("/assets/*path", get(static_files::handle_assets))
@@ -519,7 +530,7 @@ mod tests_security_headers {
         io
     }
 
-    async fn make_test_app_state() -> AppState {
+    pub(super) async fn make_test_app_state() -> AppState {
         let empty_quiz = razzoozle_protocol::quizz::Quizz {
             subject: "Test".to_string(),
             questions: vec![],

@@ -33,11 +33,14 @@ type Props = {
   onBack?: () => void
 }
 
+/** Three runs, then the page rests. */
+const REPEAT = 2
+
 const rand = (min: number, max: number) => min + Math.random() * (max - min)
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 404 — "verloren im Void": a small cluster of glyphs that drift and wander off,
-// looping. Reduced-motion → a single calm, static glyph.
+// 404 — "verloren im Void": a small cluster of glyphs that drift and wander off.
+// Reduced-motion → a single calm, static glyph.
 // ─────────────────────────────────────────────────────────────────────────────
 const DRIFTERS = ["?", "404", "·", "?", "·"] as const
 
@@ -61,7 +64,7 @@ const NotFoundAnim = ({ reduced }: { reduced: boolean }) => {
   if (reduced) {
     return (
       <div className="relative h-28 w-full" aria-hidden>
-        <Ghost className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-[var(--color-primary)] opacity-80" />
+        <Ghost className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-primary-readable opacity-80" />
       </div>
     )
   }
@@ -70,15 +73,15 @@ const NotFoundAnim = ({ reduced }: { reduced: boolean }) => {
     <div className="relative h-28 w-full overflow-hidden" aria-hidden>
       <motion.div
         className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
-        animate={{ y: [0, -8, 0], rotate: [-3, 3, -3] }}
-        transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+        animate={{ y: [0, -8, 0], rotate: [0, -3, 3, 0] }}
+        transition={{ duration: 4, repeat: REPEAT, ease: "easeInOut" }}
       >
-        <Ghost className="size-14 text-[var(--color-primary)]" />
+        <Ghost className="size-14 text-primary-readable" />
       </motion.div>
       {drifters.map((d) => (
         <motion.span
           key={d.key}
-          className="absolute font-extrabold text-[var(--color-primary)] opacity-70 select-none"
+          className="absolute font-extrabold text-primary-readable opacity-70 select-none"
           style={{
             left: `${d.left}%`,
             top: `${d.top}%`,
@@ -94,7 +97,7 @@ const NotFoundAnim = ({ reduced }: { reduced: boolean }) => {
           transition={{
             duration: d.duration,
             delay: d.delay,
-            repeat: Infinity,
+            repeat: REPEAT,
             ease: "easeInOut",
             times: [0, 0.2, 0.7, 1],
           }}
@@ -123,13 +126,13 @@ const ClientAnim = ({ reduced }: { reduced: boolean }) => {
       <motion.div
         className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
         animate={{
-          rotate: [-8, 8, -5, 6, -8],
+          rotate: [0, -8, 8, -5, 6, 0],
           x: [0, -3, 4, -2, 0],
           scale: [1, 1.04, 0.97, 1.02, 1],
         }}
         transition={{
           duration: 2.4,
-          repeat: Infinity,
+          repeat: REPEAT,
           ease: "easeInOut",
         }}
       >
@@ -140,7 +143,7 @@ const ClientAnim = ({ reduced }: { reduced: boolean }) => {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 5xx — "Kernel Panic": CRT-glitch / flicker plus a short shake.
+// 5xx — "Kernel Panic": flicker plus a short shake.
 // ─────────────────────────────────────────────────────────────────────────────
 const ServerAnim = ({ reduced }: { reduced: boolean }) => {
   if (reduced) {
@@ -153,31 +156,16 @@ const ServerAnim = ({ reduced }: { reduced: boolean }) => {
 
   return (
     <div className="relative h-28 w-full overflow-hidden" aria-hidden>
-      {/* CRT scanline flicker overlay */}
-      <motion.div
-        className="absolute inset-0"
-        style={{
-          backgroundImage:
-            "repeating-linear-gradient(0deg, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 3px)",
-        }}
-        animate={{ opacity: [0.2, 0.6, 0.15, 0.7, 0.3] }}
-        transition={{ duration: 0.5, repeat: Infinity, ease: "linear" }}
-      />
       <motion.div
         className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
         animate={{
           x: [0, -2, 3, -3, 2, 0],
           y: [0, 1, -2, 2, -1, 0],
           opacity: [1, 0.75, 1, 0.85, 1],
-          filter: [
-            "none",
-            "drop-shadow(2px 0 0 rgba(255,0,80,0.7)) drop-shadow(-2px 0 0 rgba(0,200,255,0.7))",
-            "none",
-          ],
         }}
         transition={{
           duration: 0.35,
-          repeat: Infinity,
+          repeat: REPEAT,
           repeatDelay: 1.2,
           ease: "easeInOut",
         }}
@@ -192,7 +180,7 @@ const GenericAnim = ({ reduced }: { reduced: boolean }) => {
   if (reduced) {
     return (
       <div className="relative h-28 w-full" aria-hidden>
-        <Bug className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-[var(--color-primary)] opacity-90" />
+        <Bug className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-primary-readable opacity-90" />
       </div>
     )
   }
@@ -202,9 +190,9 @@ const GenericAnim = ({ reduced }: { reduced: boolean }) => {
       <motion.div
         className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
         animate={{ rotate: [0, 12, -12, 0], y: [0, -6, 0] }}
-        transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+        transition={{ duration: 3, repeat: REPEAT, ease: "easeInOut" }}
       >
-        <Bug className="size-14 text-[var(--color-primary)]" />
+        <Bug className="size-14 text-primary-readable" />
       </motion.div>
     </div>
   )
@@ -263,7 +251,7 @@ const AnimatedErrorPage = ({
   }
 
   return (
-    <Background>
+    <Background scrollable>
       {/* Region semantics live on the inner <section> (Card takes no role
           props); see aria-labelledby below. */}
       <Card className="max-w-md items-center gap-4 text-center">
@@ -288,7 +276,7 @@ const AnimatedErrorPage = ({
           </div>
 
           <p className="text-base font-medium text-gray-600 italic">
-            {`„${quote}"`}
+            {quote}
           </p>
 
           {detail && (

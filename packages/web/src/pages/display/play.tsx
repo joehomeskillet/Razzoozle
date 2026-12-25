@@ -3,6 +3,7 @@ import {
   EVENTS,
 } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import { getCustomAppTitle } from "@razzoozle/common/types/theme"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import PinInput from "@razzoozle/web/components/PinInput"
@@ -19,7 +20,7 @@ import {
   isKeyOf,
 } from "@razzoozle/web/features/game/utils/constants"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
-import { createFileRoute, useSearch } from "@tanstack/react-router"
+import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router"
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -95,6 +96,7 @@ const hasResultRows = (transition: {
 
 const DisplayPlayPage = () => {
   const { gameId: gameIdParam } = useSearch({ from: "/display/play" })
+  const navigate = useNavigate()
   const { t } = useTranslation()
   const { socket, isConnected } = useSocket()
   const sessionToken = useManagerStore((s) => s.token)
@@ -233,7 +235,7 @@ const DisplayPlayPage = () => {
     }
 
     const name =
-      appTitle?.trim() ||
+      getCustomAppTitle(appTitle) ??
       t("display:defaultName", { defaultValue: "Beamer" })
 
     const id = setInterval(() => {
@@ -249,6 +251,9 @@ const DisplayPlayPage = () => {
 
   useEvent(EVENTS.GAME.RESET, () => {
     heldStatus.current = null
+    window.sessionStorage.removeItem(PIN_STORAGE_KEY)
+    window.sessionStorage.removeItem(PIN_GAME_STORAGE_KEY)
+    void navigate({ to: "/display", replace: true })
   })
 
   const { status, experienceTransition } = useManagerGameSession(undefined, {
@@ -309,7 +314,7 @@ const DisplayPlayPage = () => {
       <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] px-[5vw] text-center">
         <a
           href="/display"
-          className="focus-visible:outline-primary text-field-ink inline-flex min-h-11 max-w-3xl items-center justify-center rounded-lg px-4 text-center text-[3vh] font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="focus-visible:outline-primary bg-surface text-field-ink inline-flex min-h-11 max-w-3xl items-center justify-center rounded-lg px-4 py-2 text-center text-[3vh] font-bold shadow-sm hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           {t("display:pairingLost")}
         </a>

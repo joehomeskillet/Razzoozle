@@ -5,8 +5,8 @@
   "answersCountSuffix": " 个答案",
   "deleteQuestion": "删除题目",
   "markAnswerCorrectLabel": "将答案 {{label}} 标记为正确",
-  "noQuestionYet": "尚无题目",
   "question": {
+    "removeOption": "移除选项",
     "addMediaHint": "为你的题目添加图片、视频或音频",
     "config": {
       "answerTime": "作答时间",
@@ -24,6 +24,7 @@
     "deleteQuestionConfirm": "确定要删除这道题目吗？",
     "inputLabel": "题目",
     "media": {
+      "alt": "题目图片",
       "audio": "音频",
       "image": "图片",
       "video": "视频",
@@ -44,7 +45,8 @@
       "editing": "编辑中",
       "chooseTypeHint": "请选择图片、视频或音频以附加媒体。",
       "targetGone": "该图片对应的题目已不存在，图片未应用。",
-      "targetChanged": "新图片未插入，因为你在此期间已选择了另一张图片。"
+      "targetChanged": "新图片未插入，因为你在此期间已选择了另一张图片。",
+      "loadError": "无法加载此媒体文件。"
     },
     "mediaUrlPlaceholder": "输入网址…",
     "placeholder": "开始输入你的题目…",
@@ -65,6 +67,7 @@
   "subjectInputLabel": "测验标题",
   "titleQuizzPlaceholder": "测验标题…",
   "type": {
+    "unknown": "未知题型",
     "choice": "选择题",
     "boolean": "判断题",
     "slider": "滑块（数字）",
@@ -106,7 +109,6 @@
     "selectType": "选择题目类型"
   },
   "multipleSelect": {
-    "minSolutionsHint": "至少标记 2 个正确答案",
     "submitButton": "提交答案",
     "selectHint": "选择所有适用项"
   },
@@ -224,16 +226,21 @@
     "saveFailed": "无法保存测验。",
     "invalidField": "请检查此字段的值。",
     "draftFound": "{{date}}的本地草稿",
+    "draftLocked": "请先选择如何处理草稿，再继续编辑。",
+    "discardDraftTitle": "放弃草稿？",
+    "discardDraftDescription": "保存在此设备上的草稿将被删除。",
+    "discardDraftConfirm": "放弃草稿",
+    "slideError": "第 {{index}} 张幻灯片：{{message}}",
     "restoreDraft": "恢复",
     "conflictTitle": "此测验已在其他地方修改",
-    "conflictDescription": "请重新加载最新版本，或用你的修改覆盖它。",
+    "conflictDescription": "“重新加载”会放弃你未保存的修改。“仍然覆盖”会替换已保存的版本。",
     "reload": "重新加载",
     "overwrite": "仍然覆盖",
     "testDirty": "试玩使用已保存的版本。请先保存以测试你的修改。",
     "templateDirty": "模板使用已保存的版本。请先保存以纳入你的修改。",
     "useSaved": "使用已保存的版本",
     "saveReconciling": "连接已中断。重新连接后将核对保存状态。",
-    "sessionExpired": "你的会话已过期。草稿仍保存在此设备上。请重新登录。",
+    "sessionExpired": "你已退出登录。草稿仍保存在此设备上。请重新登录。",
     "deletedTitle": "此测验已被删除",
     "deletedDescription": "你可以将当前内容另存为新测验。",
     "saveAsNew": "另存为新测验",
@@ -254,21 +261,25 @@
     "minItemsRequired": "需要至少 2 个项目"
   },
   "fillBlank": {
+    "groupLegend": "第 {{index}} 个空格",
     "addSlot": "添加空格",
     "placeholder": "文本或空格",
     "optionPlaceholder": "选项",
     "removeSlot": "删除空格",
     "optionsLabel": "空格选项",
-    "correctOption": "正确选项",
+    "correctOption": "正确选项 {{index}}",
+    "removeOption": "移除选项 {{index}}",
     "minSlotsRequired": "至少需要 1 个空格"
   },
   "matching": {
+    "groupLegend": "第 {{index}} 对",
     "addItem": "添加配对",
     "labelPlaceholder": "左侧标签",
     "optionPlaceholder": "右侧选项",
     "removeItem": "删除配对",
     "optionsLabel": "选项",
-    "correctOption": "正确选项",
+    "correctOption": "正确选项 {{index}}",
+    "removeOption": "移除选项 {{index}}",
     "minItemsRequired": "至少需要 1 组配对"
   },
   "dropPin": {
@@ -356,5 +367,8 @@
   "preview": {
     "zoneCount_one": "{{count}} 个区域",
     "zoneCount_other": "{{count}} 个区域"
+  },
+  "picker": {
+    "clearSearch": "清除搜索"
   }
 }

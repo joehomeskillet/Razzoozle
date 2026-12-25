@@ -11,7 +11,7 @@ import {
   GAME_STATE_COMPONENTS_MANAGER,
   isKeyOf,
 } from "@razzoozle/web/features/game/utils/constants"
-import { useEffect } from "react"
+import { useCallback, useEffect, useRef } from "react"
 
 interface ManagerGameSessionOptions {
   // Extra work run inside the `connect` handler before the MANAGER.RECONNECT
@@ -20,10 +20,12 @@ interface ManagerGameSessionOptions {
   // What to do when the server pushes a full GAME.RESET. Defaults to clearing
   // the in-memory status + question state (the pure-display behaviour). The
   // host route overrides this to navigate back to its dashboard.
-  onReset?: (_message: string) => void
+  onReset?: (_message: string, _endedGameId?: string) => void
   // When true, also fire MANAGER.RECONNECT immediately on mount if the socket
   // is already connected (in-app navigation that skips a fresh `connect`).
   reconnectIfConnected?: boolean
+  // Only the host takes control. Kiosks and paired displays need just the state.
+  requestControl?: boolean
   // The game on screen when no `gameId` is passed: a PIN-paired display must not
   // send MANAGER.RECONNECT. Defaults to `gameId`.
   shownGameId?: string
@@ -48,12 +50,19 @@ export const useManagerGameSession = (
     onConnect,
     onReset,
     reconnectIfConnected,
+    requestControl,
     shownGameId = gameId,
   } = options
   const { socket } = useSocket()
-  const { status, experienceTransition, setGameId, setStatus, setPlayers, setTotalPlayers, resetStatus, setExperienceTransition, setFlowerBattleWinnerTeamIds } =
-    useManagerStore()
+  const {
+    status, experienceTransition, awaitingSync, setGameId, setStatus, setPlayers,
+    setTotalPlayers, resetStatus, setAwaitingSync, setExperienceTransition,
+    setFlowerBattleWinnerTeamIds,
+  } = useManagerStore()
   const { setQuestionStates } = useQuestionStore()
+  // The last connection the server confirmed to this tab. After a network drop it
+  // may still be alive there; naming it lets the new connection replace it.
+  const confirmedSocketIdRef = useRef(socket.id)
 
   useEvent(EVENTS.EXPERIENCE.TRANSITION, (data: ExperienceTransition) => {
     setExperienceTransition(data)
@@ -78,13 +87,32 @@ export const useManagerGameSession = (
     }
   })
 
+  const reconnect = useCallback(() => {
+    if (gameId && socket.connected) {
+      socket.emit(EVENTS.MANAGER.RECONNECT, {
+        gameId,
+        previousSocketId: confirmedSocketIdRef.current,
+      })
+    }
+  }, [gameId, socket])
+
   useEvent("connect", () => {
     onConnect?.()
 
     if (gameId) {
-      socket.emit(EVENTS.MANAGER.RECONNECT, { gameId })
+      setAwaitingSync(true)
+      reconnect()
     }
   })
+
+  // A connection can take control and drop before its reply arrives. Retry
+  // with the last confirmed ID until that half-open connection expires.
+  useEffect(() => {
+    if (!requestControl || !gameId || !awaitingSync) return
+    const timer = setInterval(reconnect, 5_000)
+
+    return () => clearInterval(timer)
+  }, [requestControl, gameId, awaitingSync, reconnect])
 
   // If we land here already connected (in-app navigation), reconnect right away
   // instead of waiting for the next `connect` event.
@@ -98,10 +126,13 @@ export const useManagerGameSession = (
     EVENTS.MANAGER.SUCCESS_RECONNECT,
     ({
       gameId: reconnectGameId,
+      hasControl,
       status: reconnectStatus,
       players,
       currentQuestion,
     }) => {
+      if (hasControl) confirmedSocketIdRef.current = socket.id
+      setAwaitingSync(Boolean(requestControl && !hasControl))
       setGameId(reconnectGameId)
       setStatus(reconnectStatus.name, reconnectStatus.data)
       setPlayers(players)
@@ -109,13 +140,16 @@ export const useManagerGameSession = (
     },
   )
 
+  // A mid-game display snapshot can arrive before GameWrapper mounts.
+  useEvent(EVENTS.GAME.UPDATE_QUESTION, setQuestionStates)
+
   // Recorded here, not in Room: right after a reconnect the total arrives before
   // the lobby is mounted.
   useEvent(EVENTS.GAME.TOTAL_PLAYERS, setTotalPlayers)
 
-  useEvent(EVENTS.GAME.RESET, (message) => {
+  useEvent(EVENTS.GAME.RESET, (message, endedGameId) => {
     if (onReset) {
-      onReset(message)
+      onReset(message, endedGameId)
 
       return
     }

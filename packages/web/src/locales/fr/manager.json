@@ -1,11 +1,16 @@
 {
   "auth": {
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "signIn": "Se connecter",
     "title": "Manager",
     "subtitle": "Connecte-toi pour gérer ta partie.",
+    "signedOut": "Ta session n’est plus active. Reconnecte-toi.",
     "usernameLabel": "Nom d'utilisateur",
     "usernamePlaceholder": "Nom d'utilisateur",
     "invalidInput": "Le nom d'utilisateur et le mot de passe sont requis",
     "invalidCredentials": "Nom d'utilisateur ou mot de passe invalide",
+    "sessionsFull": "Toutes les sessions de ce compte animent une partie en ce moment. Termine d’abord l’une de ces parties.",
     "passwordLabel": "Mot de passe",
     "error": "Authentification échouée",
     "networkError": "Erreur de connexion"
@@ -89,7 +94,8 @@
     "bulkSelected": "{{count}} sélectionnés",
     "bulkDelete": "Supprimer",
     "bulkDeleteTitle": "Supprimer les quizz",
-    "bulkDeleteConfirm": "{{count}} quizz sélectionnés seront définitivement supprimés.",
+    "bulkDeleteConfirm_one": "{{count}} quizz sélectionné sera définitivement supprimé.",
+    "bulkDeleteConfirm_other": "{{count}} quizz sélectionnés seront définitivement supprimés.",
     "selectQuiz": "Sélectionner « {{name}} »",
     "moreActions": "Plus d'options",
     "intro": "Crée, modifie et organise des quiz.",
@@ -127,7 +133,7 @@
     "emptyHeadline": "Aucun résultat pour l'instant",
     "open": "Ouvrir le résultat de \"{{name}}\"",
     "paginationOf": " sur ",
-    "searchPlaceholder": "Rechercher des résultats",
+    "searchPlaceholder": "Rechercher des résultats …",
     "dateFilter": "Filtrer par date",
     "noResults": "Aucun résultat correspondant",
     "noResultsHint": "Ajuste la recherche ou le filtre de date.",
@@ -175,7 +181,8 @@
       "json": "Exporter en JSON"
     },
     "intro": "Consulte les parties passées et partage les résultats.",
-    "bulkDeleteTitle": "Supprimer {{count}} résultats ?",
+    "bulkDeleteTitle_one": "Supprimer {{count}} résultat ?",
+    "bulkDeleteTitle_other": "Supprimer {{count}} résultats ?",
     "bulkDeleteWarning": "Cette action est irréversible.",
     "bulkDeleteFilterHint": "Filtre actif : {{filter}}",
     "confirmAllPhrase": "TOUT SUPPRIMER",
@@ -279,7 +286,7 @@
     "title": "Écran satellite",
     "codeLabel": "Code d'association",
     "description": "Branche un Raspberry Pi ou un PC-vidéoprojecteur comme grand écran. Le satellite affiche la vue hôte (salon, questions, résultats) sur le grand écran, pendant que tu pilotes toute la partie depuis ton téléphone. Pas besoin d'ordinateur portable.",
-    "howto": "Ouvre sur le vidéoprojecteur l’adresse de cette page, mais remplace /party et tout ce qui suit par /display. Saisis ici le code qui s’affiche.",
+    "howto": "Ouvre cette adresse sur le vidéoprojecteur ou scanne le code QR. Saisis ci-dessous le code de jumelage affiché à l’écran.",
     "codePlaceholder": "ABC123",
     "pair": "Associer",
     "openHere": "Ouvrir sur cet appareil",
@@ -372,7 +379,47 @@
     "answerColors": "Couleurs des réponses",
     "contrastNote": "Le contraste s’adapte automatiquement pour une bonne lisibilité.",
     "showFooter": "Afficher le pied de page",
+    "scrim": "Assombrir l’arrière-plan ({{value}} %)",
+    "tokens": {
+      "teamsTiers": {
+        "title": "Équipes et niveaux"
+      },
+      "statesMisc": {
+        "title": "États et autres couleurs"
+      },
+      "fields": {
+        "teamColors": {
+          "red": "Équipe rouge",
+          "blue": "Équipe bleue",
+          "green": "Équipe verte",
+          "yellow": "Équipe jaune"
+        },
+        "tierColors": {
+          "bronze": "Bronze",
+          "silver": "Argent",
+          "gold": "Or",
+          "diamant": "Diamant"
+        },
+        "stateColors": {
+          "correct": "Correct",
+          "wrong": "Incorrect"
+        },
+        "rankColors": {
+          "up": "Gain de place",
+          "down": "Perte de place"
+        },
+        "timerUrgent": "Alerte du minuteur",
+        "streakColor": "Badge de série",
+        "surfaceMuted": "Surface atténuée",
+        "footerColors": {
+          "bg": "Fond du pied de page",
+          "text": "Texte du pied de page"
+        }
+      }
+    },
     "preview": {
+      "sampleQuestion": "Quel signe vois-tu ?",
+      "sampleAnswer": "Réponse {{label}}",
       "openWindow": "Ouvrir la fenêtre d’aperçu",
       "join": "Rejoindre",
       "leaderboard": "Classement",
@@ -381,6 +428,9 @@
     },
     "templates": {
       "delete": "Supprimer le modèle",
+      "deleteConfirm": "Veux-tu vraiment supprimer \"{{name}}\" ? Cette action est irréversible.",
+      "importError": "Fichier de modèle non valide",
+      "readError": "Impossible de lire le fichier",
       "apply": "Appliquer",
       "edit": "Modifier",
       "emptyHeadline": "Pas encore de modèles",
@@ -410,7 +460,7 @@
       "intensity": "Intensité",
       "speed": "Vitesse",
       "slot": {
-        "auth": "Accueil / rejoindre une partie",
+        "auth": "Trophées, jeu solo et résultats",
         "managerGame": "Écran de l’hôte",
         "playerGame": "Téléphone du joueur"
       }
@@ -488,10 +538,11 @@
     "uploading": "Envoi…",
     "uploaded": "Média importé",
     "delete": "Supprimer",
-    "deleteConfirm": "Veux-tu vraiment supprimer ce média ?",
+    "deleteConfirm": "Supprimer le média « {{name}} » ?",
     "search": "Rechercher des médias",
-    "searchPlaceholder": "Rechercher des médias…",
+    "searchPlaceholder": "Rechercher des médias …",
     "noResults": "Aucun média correspondant",
+    "noResultsHint": "Ajuste ta recherche ou les filtres.",
     "tooLarge": "Le fichier est trop volumineux",
     "uploadFailed": "Échec de l'envoi",
     "filters": {
@@ -516,7 +567,8 @@
     "bulk": {
       "selected": "{{count}} sélectionnés",
       "delete": "Supprimer",
-      "deleteConfirm": "Supprimer vraiment {{count}} médias ?",
+      "deleteConfirm_one": "Supprimer vraiment {{count}} média ?",
+      "deleteConfirm_other": "Supprimer vraiment {{count}} médias ?",
       "toggle": "Sélectionner {{name}}"
     },
     "dropHint": "Dépose les fichiers ici pour les envoyer",
@@ -551,7 +603,7 @@
     "insertTitle": "Choisis une question dans le catalogue",
     "insertSuccess": "Question insérée",
     "delete": "Retirer du catalogue",
-    "deleteConfirm": "Veux-tu vraiment retirer cette question du catalogue ?",
+    "deleteConfirm": "Retirer la question « {{name}} » du catalogue ?",
     "deleted": "Question retirée",
     "edit": "Modifier",
     "view": "Voir",
@@ -559,8 +611,9 @@
     "tags": "Mots-clés",
     "tagsPlaceholder": "p. ex. géographie, facile",
     "search": "Rechercher",
-    "searchPlaceholder": "Rechercher dans le catalogue",
+    "searchPlaceholder": "Rechercher dans le catalogue …",
     "noResults": "Aucune question correspondante",
+    "noResultsHint": "Ajuste ta recherche ou les filtres.",
     "count": "{{count}} question",
     "count_other": "{{count}} questions",
     "source": {
@@ -584,7 +637,8 @@
     "bulkSelected": "{{count}} sélectionnés",
     "bulkDelete": "Supprimer",
     "bulkDeleteTitle": "Supprimer les questions",
-    "bulkDeleteConfirm": "{{count}} questions sélectionnées seront définitivement retirées du catalogue.",
+    "bulkDeleteConfirm_one": "{{count}} question sélectionnée sera définitivement retirée du catalogue.",
+    "bulkDeleteConfirm_other": "{{count}} questions sélectionnées seront définitivement retirées du catalogue.",
     "savedCount": "{{count}} questions enregistrées dans le catalogue",
     "discardDescription": "Tes modifications de cette question seront perdues."
   },
@@ -882,7 +936,8 @@
   "exit": {
     "title": "Vraiment mettre fin à la partie ?",
     "description": "Tous les joueurs seront notifiés et la partie prendra fin.",
-    "confirm": "Terminer"
+    "confirm": "Terminer",
+    "keepRunning": "Vers la console, la partie continue"
   },
   "classes": {
     "create": "Créer une classe",
@@ -913,6 +968,7 @@
     "studentUpdated": "Élève mis à jour",
     "deleteStudent": "Supprimer l'élève",
     "deleteStudentTitle": "Supprimer l'élève",
+    "removeStudent": "Retirer",
     "deleteStudentConfirm": "Veux-tu vraiment retirer \"{{name}}\" de la classe ?",
     "studentRemoved": "Élève supprimé",
     "noStudents": "Pas d'élèves dans cette classe",
@@ -955,7 +1011,7 @@
     "passwordLabel": "Mot de passe",
     "roleLabel": "Rôle",
     "emptyHeadline": "Aucun utilisateur pour l'instant",
-    "empty": "Crée le premier compte ci-dessus.",
+    "empty": "Crée ton premier compte.",
     "active": "Actif",
     "disabledStatus": "Désactivé",
     "disabled": "Utilisateur désactivé",
@@ -998,11 +1054,12 @@
     "statusAll": "Tous les statuts",
     "cannot_copy_self": "Tu ne peux pas copier ton propre compte",
     "bulkFailed": "Action groupée échouée",
-    "searchPlaceholder": "Rechercher par nom d'utilisateur...",
+    "searchPlaceholder": "Rechercher par nom d'utilisateur …",
     "usernamePlaceholder": "p. ex. max.mustermann",
     "passwordPlaceholder": "Au moins 6 caractères"
   },
   "profile": {
+    "clearInputs": "Vider les champs",
     "intro": "Ton profil et tes paramètres personnels.",
     "changePassword": {
       "title": "Modifier le mot de passe",
@@ -1038,11 +1095,13 @@
   "schueler": {
     "title": "Gestion des Élèves",
     "description": "Gère les élèves de toutes les classes et consulte leurs résultats de jeu en un coup d’œil.",
-    "empty": "Aucun élève pour l’instant. Crée le premier avec le bouton plus en bas à droite.",
+    "empty": "Aucun élève pour l’instant",
+    "emptyHint": "Ajoute le premier avec « Créer un élève ».",
     "create": "Créer un élève",
     "createTitle": "Créer un élève",
     "createDescription": "Crée un nouvel élève et affecte-le éventuellement à une ou plusieurs classes tout de suite.",
     "firstNamePlaceholder": "Prénom",
+    "firstNameInvalid": "Saisissez un prénom de 1 à 255 octets en UTF-8.",
     "lastNamePlaceholder": "Nom",
     "birthdateLabel": "Date de naissance (optionnel)",
     "selectClasses": "Classes (optionnel)",
@@ -1088,6 +1147,7 @@
     "printScopeActiveOnly": "Élèves actifs uniquement",
     "printScopeAll": "Tous les élèves",
     "printScopeSelected": "Sélection actuelle",
+    "printNoClass": "Attribue d’abord les élèves à une classe",
     "printFormatSheets": "Feuilles individuelles",
     "printFormatSummary": "Feuille récapitulative pour l’enseignant",
     "printConfidentialNote": "Confidentiel — ne pas diffuser.",
@@ -1099,7 +1159,7 @@
   "labels": {
     "title": "Étiquettes",
     "description": "Définis des étiquettes globales (matières) pour organiser les quiz, les médias et les entrées de catalogue.",
-    "emptyState": "Aucune étiquette définie pour l'instant. Crée ta première étiquette avec le bouton ci-dessous.",
+    "emptyState": "Saisis un nom ci-dessus et choisis ‹ Créer une étiquette ›.",
     "create": "Créer une étiquette",
     "namePlaceholder": "Nom de l'étiquette",
     "colorLabel": "Couleur",
@@ -1204,8 +1264,9 @@
     "draft": "Brouillon",
     "open": "À partir d’un modèle",
     "dialogTitle": "Choisir un modèle",
-    "searchPlaceholder": "Rechercher des modèles",
+    "searchPlaceholder": "Rechercher des modèles …",
     "allCategories": "Tous",
+    "categoryCustom": "Personnalisée",
     "questionCount_one": "{{count}} question",
     "questionCount_other": "{{count}} questions",
     "empty": {
@@ -1243,7 +1304,7 @@
     "teamSetupIncomplete": "Ce mode recommande au moins deux équipes. La répartition actuelle des équipes est incomplète.",
     "confirmAnyway": "Démarrer quand même",
     "unscoredFiltered": "Certaines questions seront ignorées dans ce mode.",
-    "seasonMinEligibleNotMet": "Le mode saisons nécessite au moins 4 questions évaluées — ce quiz n'en a que {{count}}."
+    "seasonInsufficientQuestions": "Les saisons nécessitent au moins 4 questions qui rapportent des points. Cette partie se joue sans saisons."
   },
   "cap": {
     "title": "Limite de participants",

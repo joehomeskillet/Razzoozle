@@ -25,7 +25,9 @@ pub async fn build_and_emit_config(socket: &SocketRef, ctx: &HandlerCtx) {
     let me = scope_me(&user);
 
     let quizz = build_quizz_with_ids(ctx, me).await;
-    let media = db::get_media_list(&ctx.db_pool, me, None).await;
+    let media = db::get_media_list(&ctx.db_pool, me, user.user_id, None)
+        .await
+        .unwrap_or_default();
     let results = db::get_results(&ctx.db_pool, me).await;
     let submissions = db::get_submissions(&ctx.db_pool, me).await;
     let theme_templates = db::get_themes(&ctx.db_pool, me).await;

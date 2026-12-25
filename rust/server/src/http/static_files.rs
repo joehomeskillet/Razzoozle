@@ -1,10 +1,13 @@
 use axum::{
     extract::{Path, Request},
-    http::{header, HeaderMap, HeaderValue, StatusCode, Uri},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
 };
 use std::fs;
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path as StdPath, PathBuf};
+use tokio::fs::File;
 use tower_http::services::ServeFile;
 
 use super::get_config_path;
@@ -55,10 +58,17 @@ fn mime_type_for_ext(ext: &str) -> &'static str {
     }
 }
 
-async fn canonical_static_path(
+/// Resolve an existing file below `base_dir`, rejecting traversal and symlink escapes.
+pub(super) async fn canonical_static_path(
     base_dir: &str,
     rel_path: &str,
 ) -> Result<PathBuf, (StatusCode, String)> {
+    if rel_path.starts_with('/') {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Absolute paths not allowed".to_string(),
+        ));
+    }
     // Validate the relative path components
     for component in rel_path.split('/').filter(|c| !c.is_empty()) {
         safe_path_component(component).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
@@ -67,12 +77,13 @@ async fn canonical_static_path(
     let file_path = StdPath::new(base_dir).join(rel_path);
 
     // Move blocking FS operations off-thread
-    let (canonical, base_canonical) = tokio::task::spawn_blocking({
+    let (canonical, base_canonical, is_file) = tokio::task::spawn_blocking({
         let base_dir = base_dir.to_string();
         move || {
             let canonical = file_path.canonicalize();
             let base_canonical = StdPath::new(&base_dir).canonicalize();
-            (canonical, base_canonical)
+            let is_file = canonical.as_ref().is_ok_and(|path| path.is_file());
+            (canonical, base_canonical, is_file)
         }
     })
     .await
@@ -95,11 +106,114 @@ async fn canonical_static_path(
     if !canonical.starts_with(&base_canonical) {
         return Err((StatusCode::FORBIDDEN, "Path traversal detected".to_string()));
     }
+    if !is_file {
+        return Err((StatusCode::NOT_FOUND, "File not found".to_string()));
+    }
 
     Ok(canonical)
 }
 
-/// Serve a static file with path-traversal protection
+pub(super) fn hide_symlink_escape(error: (StatusCode, String)) -> (StatusCode, String) {
+    if error.0 == StatusCode::FORBIDDEN {
+        (StatusCode::NOT_FOUND, "File not found".to_string())
+    } else {
+        error
+    }
+}
+
+/// Stream a file with byte ranges and an ETag.
+/// `path` must come from `canonical_static_path`.
+pub(super) async fn serve_file(
+    path: &StdPath,
+    request: Request,
+    cache_control: &'static str,
+) -> Result<Response, (StatusCode, String)> {
+    let file = File::open(path)
+        .await
+        .map_err(|_| (StatusCode::NOT_FOUND, "File not found".to_string()))?;
+    serve_open_file(path, file, request, cache_control).await
+}
+
+/// Stream a file already opened from a canonical path.
+pub(super) async fn serve_open_file(
+    path: &StdPath,
+    file: File,
+    mut request: Request,
+    cache_control: &'static str,
+) -> Result<Response, (StatusCode, String)> {
+    let etag = file_etag(&file)
+        .await
+        .map_err(|_| (StatusCode::NOT_FOUND, "File not found".to_string()))?;
+
+    // ServeFile only compares dates, so the ETag headers are handled here.
+    let headers = request.headers_mut();
+    let mut unchanged = false;
+    if headers.contains_key(header::IF_NONE_MATCH) {
+        unchanged = headers
+            .get_all(header::IF_NONE_MATCH)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(','))
+            .map(|tag| tag.trim().trim_start_matches("W/"))
+            .any(|tag| tag == "*" || etag == tag);
+        headers.remove(header::IF_MODIFIED_SINCE);
+    }
+    if headers.get(header::IF_RANGE).is_some_and(|tag| tag != etag) {
+        headers.remove(header::RANGE);
+    }
+
+    let mut response = if unchanged {
+        StatusCode::NOT_MODIFIED.into_response()
+    } else {
+        // Serve the open file, not the path: a replacement in between must not be sent
+        // under the ETag of its predecessor.
+        let open_file = format!("/dev/fd/{}", file.as_raw_fd());
+        call_serve_file(ServeFile::new(open_file), path, request).await?
+    };
+    if response.status().is_success() || response.status() == StatusCode::NOT_MODIFIED {
+        let headers = response.headers_mut();
+        headers.insert(header::ETAG, etag);
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static(cache_control),
+        );
+    }
+    Ok(response)
+}
+
+async fn file_etag(file: &File) -> std::io::Result<HeaderValue> {
+    let metadata = file.metadata().await?;
+    HeaderValue::from_str(&format!(
+        "\"{:x}-{:x}-{:x}-{:x}\"",
+        metadata.ino(),
+        metadata.mtime(),
+        metadata.mtime_nsec(),
+        metadata.len(),
+    ))
+    .map_err(std::io::Error::other)
+}
+
+async fn call_serve_file(
+    mut file: ServeFile,
+    path: &StdPath,
+    request: Request,
+) -> Result<Response, (StatusCode, String)> {
+    let mut response = file
+        .try_call(request)
+        .await
+        .map_err(|_| (StatusCode::NOT_FOUND, "File not found".to_string()))?
+        .into_response();
+    if response.headers().contains_key(header::CONTENT_TYPE) {
+        let extension = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
+        response.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static(mime_type_for_ext(extension)),
+        );
+    }
+    Ok(response)
+}
+
+/// Read the HTML shell with path-traversal protection
 async fn serve_static_file(
     base_dir: &str,
     rel_path: &str,
@@ -174,9 +288,9 @@ pub async fn handle_root() -> Result<impl IntoResponse, (StatusCode, String)> {
 }
 
 /// Handle SPA fallback for unknown routes
-pub async fn handle_spa_fallback(uri: Uri) -> Result<impl IntoResponse, (StatusCode, String)> {
+pub async fn handle_spa_fallback(request: Request) -> Result<Response, (StatusCode, String)> {
     // Extract path from URI and strip leading slash
-    let path = uri.path().trim_start_matches('/');
+    let path = request.uri().path().trim_start_matches('/');
 
     // Guard: never fallback paths starting with protected prefixes
     if path.starts_with("api/")
@@ -193,14 +307,9 @@ pub async fn handle_spa_fallback(uri: Uri) -> Result<impl IntoResponse, (StatusC
     // Without this, SPA index.html is returned as text/html for every unknown
     // path — browsers then reject PWA icons as "not a valid image".
     if !path.is_empty() && !path.ends_with('/') && path.contains('.') && !path.contains("..") {
-        if let Ok((status, mut headers, body)) = serve_static_file(&get_web_dist_path(), path).await
-        {
+        if let Ok(file) = canonical_static_path(&get_web_dist_path(), path).await {
             // Root statics (icons, manifest siblings) should revalidate.
-            headers.insert(
-                axum::http::header::CACHE_CONTROL,
-                "public, max-age=86400".parse().unwrap(),
-            );
-            return Ok((status, headers, body));
+            return serve_file(&file, request, "public, max-age=86400").await;
         }
     }
 
@@ -212,7 +321,7 @@ pub async fn handle_spa_fallback(uri: Uri) -> Result<impl IntoResponse, (StatusC
                 axum::http::header::CACHE_CONTROL,
                 "no-cache".parse().unwrap(),
             );
-            (status, headers, body)
+            (status, headers, body).into_response()
         })
 }
 
@@ -221,30 +330,30 @@ pub async fn handle_assets(Path(rel_path): Path<String>, request: Request) -> Re
     serve_asset(&get_web_dist_path(), &rel_path, request).await
 }
 
+const IMMUTABLE: &str = "public, max-age=31536000, immutable";
+
 async fn serve_asset(web_dist: &str, rel_path: &str, request: Request) -> Response {
     let full_path = format!("assets/{rel_path}");
     let extension = StdPath::new(rel_path)
         .extension()
         .and_then(|ext| ext.to_str());
-    let mut response = if matches!(extension, Some("js" | "css" | "svg")) {
-        let mut response = serve_precompressed_asset(web_dist, &full_path, request)
-            .await
-            .into_response();
+    if !matches!(extension, Some("js" | "css" | "svg")) {
+        return match canonical_static_path(web_dist, &full_path).await {
+            Ok(path) => serve_file(&path, request, IMMUTABLE).await.into_response(),
+            Err(error) => error.into_response(),
+        };
+    }
+
+    let mut response = serve_precompressed_asset(web_dist, &full_path, request)
+        .await
+        .into_response();
+    response
+        .headers_mut()
+        .append(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    if response.status().is_success() {
         response
             .headers_mut()
-            .append(header::VARY, HeaderValue::from_static("Accept-Encoding"));
-        response
-    } else {
-        serve_static_file(web_dist, &full_path)
-            .await
-            .into_response()
-    };
-
-    if response.status().is_success() {
-        response.headers_mut().insert(
-            header::CACHE_CONTROL,
-            HeaderValue::from_static("public, max-age=31536000, immutable"),
-        );
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static(IMMUTABLE));
     }
     response
 }
@@ -255,12 +364,6 @@ async fn serve_precompressed_asset(
     request: Request,
 ) -> Result<Response, (StatusCode, String)> {
     let path = canonical_static_path(web_dist, full_path).await?;
-    if !tokio::fs::metadata(&path)
-        .await
-        .is_ok_and(|metadata| metadata.is_file())
-    {
-        return Err((StatusCode::NOT_FOUND, "File not found".to_string()));
-    }
 
     let mut file = ServeFile::new(&path);
     if request.headers().contains_key(header::ACCEPT_ENCODING) {
@@ -273,19 +376,7 @@ async fn serve_precompressed_asset(
         }
     }
 
-    let mut response = file
-        .try_call(request)
-        .await
-        .map_err(|_| (StatusCode::NOT_FOUND, "File not found".to_string()))?
-        .into_response();
-    if response.headers().contains_key(header::CONTENT_TYPE) {
-        let extension = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
-        response.headers_mut().insert(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static(mime_type_for_ext(extension)),
-        );
-    }
-    Ok(response)
+    call_serve_file(file, &path, request).await
 }
 
 async fn is_regular_sidecar(path: &StdPath, suffix: &str) -> bool {
@@ -297,40 +388,29 @@ async fn is_regular_sidecar(path: &StdPath, suffix: &str) -> bool {
 }
 
 /// Handle specific SPA files: /sw.js, /registerSW.js, /manifest.webmanifest
-pub async fn handle_spa_static(filename: &str) -> Result<impl IntoResponse, (StatusCode, String)> {
-    let web_dist = get_web_dist_path();
-
-    serve_static_file(&web_dist, filename)
-        .await
-        .map(|(status, mut headers, body)| {
-            headers.insert(
-                axum::http::header::CACHE_CONTROL,
-                "no-cache".parse().unwrap(),
-            );
-            (status, headers, body)
-        })
+pub async fn handle_spa_static(
+    filename: &str,
+    request: Request,
+) -> Result<Response, (StatusCode, String)> {
+    let path = canonical_static_path(&get_web_dist_path(), filename).await?;
+    serve_file(&path, request, "no-cache").await
 }
 
 /// Handle /media/* (NEW in Rust — nginx served it before)
 pub async fn handle_media_asset(
     Path(rel_path): Path<String>,
-) -> Result<impl IntoResponse, (StatusCode, String)> {
-    // Validate path components
-    for component in rel_path.split('/').filter(|c| !c.is_empty()) {
-        safe_path_component(component).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    }
-
+    request: Request,
+) -> Result<Response, (StatusCode, String)> {
     let base_dir = format!("{}/media", get_config_path());
 
-    serve_static_file(&base_dir, &rel_path)
-        .await
-        .map(|(status, mut headers, body)| {
-            headers.insert(
-                axum::http::header::CACHE_CONTROL,
-                "public, max-age=86400".parse().unwrap(),
-            );
-            (status, headers, body)
-        })
+    let path = match canonical_static_path(&base_dir, &rel_path).await {
+        Err((StatusCode::NOT_FOUND, _)) if base_dir != "config/media" => {
+            canonical_static_path("config/media", &rel_path).await
+        }
+        result => result,
+    }
+    .map_err(hide_symlink_escape)?;
+    serve_file(&path, request, "public, max-age=86400").await
 }
 
 #[cfg(test)]
@@ -404,6 +484,97 @@ mod tests {
                 body::to_bytes(response.into_body(), 32).await.unwrap(),
                 expected
             );
+        }
+    }
+
+    #[tokio::test]
+    async fn fonts_are_streamed_with_ranges_and_an_etag() {
+        let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let assets = root.path().join("assets");
+        fs::create_dir(&assets).unwrap();
+        fs::write(assets.join("font.woff2"), "font data").unwrap();
+
+        let response = assets_router(root.path())
+            .oneshot(
+                Request::builder()
+                    .uri("/assets/font.woff2")
+                    .header(header::RANGE, "bytes=0-3")
+                    .body(body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "font/woff2");
+        assert!(response.headers().contains_key(header::ETAG));
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "public, max-age=31536000, immutable"
+        );
+        assert_eq!(
+            body::to_bytes(response.into_body(), 32).await.unwrap(),
+            "font"
+        );
+    }
+
+    #[tokio::test]
+    async fn root_files_are_streamed_and_other_routes_get_the_shell() {
+        let _guard = crate::state::tests::ConfigPathGuard::acquire().unwrap();
+        let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        fs::write(root.path().join("index.html"), "shell").unwrap();
+        fs::write(root.path().join("icon.png"), "icon data").unwrap();
+        fs::write(root.path().join("sw.js"), "worker").unwrap();
+        let previous = std::env::var_os("WEB_DIST");
+        std::env::set_var("WEB_DIST", root.path());
+
+        let state = crate::http::tests_security_headers::make_test_app_state().await;
+        let app = crate::http::router(state);
+        let send = |uri: &'static str, name, value: HeaderValue| {
+            let request = Request::builder()
+                .uri(uri)
+                .header(name, value)
+                .body(body::Body::empty())
+                .unwrap();
+            app.clone().oneshot(request)
+        };
+        let range = HeaderValue::from_static("bytes=0-3");
+        let mut responses = Vec::new();
+        let mut revalidated = Vec::new();
+        for uri in ["/icon.png", "/sw.js", "/join/1234", "/missing.png"] {
+            let response = send(uri, header::RANGE, range.clone()).await.unwrap();
+            let status = response.status();
+            let cache = response.headers()[header::CACHE_CONTROL].clone();
+            if let Some(etag) = response.headers().get(header::ETAG) {
+                let unchanged = send(uri, header::IF_NONE_MATCH, etag.clone());
+                revalidated.push((uri, unchanged.await.unwrap().status()));
+            }
+            let content = body::to_bytes(response.into_body(), 32).await.unwrap();
+            responses.push((status, cache, content));
+        }
+        match previous {
+            Some(path) => std::env::set_var("WEB_DIST", path),
+            None => std::env::remove_var("WEB_DIST"),
+        }
+
+        let files = [("public, max-age=86400", "icon"), ("no-cache", "work")];
+        for ((status, cache, content), expected) in responses.iter().zip(files) {
+            assert_eq!(*status, StatusCode::PARTIAL_CONTENT);
+            assert_eq!(
+                (cache.to_str().unwrap(), content.as_ref()),
+                (expected.0, expected.1.as_bytes())
+            );
+        }
+        assert_eq!(
+            revalidated,
+            [
+                ("/icon.png", StatusCode::NOT_MODIFIED),
+                ("/sw.js", StatusCode::NOT_MODIFIED)
+            ]
+        );
+        for (status, cache, content) in &responses[2..] {
+            assert_eq!(*status, StatusCode::OK);
+            assert_eq!(cache, "no-cache");
+            assert_eq!(content, "shell");
         }
     }
 

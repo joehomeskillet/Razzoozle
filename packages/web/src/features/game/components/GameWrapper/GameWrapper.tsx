@@ -12,7 +12,9 @@ import GameControlPanel from "./GameControlPanel"
 import LowLatencyHealth from "@razzoozle/web/features/game/components/LowLatencyHealth"
 import { getLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatencyPref"
 import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
+import { usePodiumSoundPreload } from "@razzoozle/web/features/game/utils/sfx"
 import { useAudioUnlock } from "@razzoozle/web/features/game/hooks/useAudioUnlock"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useWakeLock } from "@razzoozle/web/features/game/hooks/useWakeLock"
 import {
   useEvent,
@@ -22,19 +24,19 @@ import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { MANAGER_SKIP_BTN } from "@razzoozle/web/features/game/utils/constants"
-import { GameAudienceContext, audienceFromWrapperProps } from "../../audience"
-import clsx from "clsx"
-import { motion } from "motion/react"
 import {
-  useReveal,
-  DURATION,
-  EASE,
-} from "@razzoozle/web/features/game/animation/presets"
+  GameAudienceContext,
+  StickyActionsContext,
+  audienceFromWrapperProps,
+} from "../../audience"
+import clsx from "clsx"
 import { LogOut, Maximize } from "lucide-react"
 import {
   type MouseEvent,
   type PropsWithChildren,
   type ReactNode,
+  type RefObject,
+  useCallback,
   useEffect,
   useState,
   useRef,
@@ -50,19 +52,11 @@ type Props = PropsWithChildren & {
   // scenes (Flower/Pixi) survive Question → Result → next Question. When omitted,
   // falls back to statusName (classic remount / re-animation behavior).
   contentTransitionKey?: string
-  /**
-   * Optional player chrome rendered in the topbar region, outside the
-   * scrollable and animated game-content subtree.
-   */
-  playerTopbarReplacement?: ReactNode
-  /**
-   * WP-946-C3: hide the player top chrome (question progress + AV toggles)
-   * on Flower Battle gameplay. The compact FlowerBattlePlayerStatus HUD
-   * replaces it; classic/join/waiting keep the default top bar.
-   */
-  hidePlayerTopbar?: boolean
-  onNext?: () => void
+  // Resolves to true once the server has confirmed the advance. Until then the
+  // host may repeat it.
+  onNext?: (event: MouseEvent<HTMLButtonElement>) => Promise<boolean | null> | undefined
   onBack?: (event?: MouseEvent<HTMLButtonElement>) => void
+  exitButtonRef?: RefObject<HTMLButtonElement | null>
   /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode
   manager?: boolean
@@ -92,10 +86,9 @@ const GameWrapper = ({
   children,
   statusName,
   contentTransitionKey,
-  playerTopbarReplacement,
-  hidePlayerTopbar = false,
   onNext,
   onBack,
+  exitButtonRef,
   toolbarAction,
   manager,
   controls = true,
@@ -103,8 +96,9 @@ const GameWrapper = ({
   presenterLayout = "normal",
   fullBleedCanvas = false,
 }: Props) => {
-  const { isConnected, socket } = useSocket()
-  const { player } = usePlayerStore()
+  const { isConnected } = useSocket()
+  const { ready, sendCommand } = useHostCommand()
+  const { player, gameId: playerGameId } = usePlayerStore()
   const { gameId, inviteCode } = useManagerStore()
   const { questionStates, setQuestionStates } = useQuestionStore()
   // Host opt-in for the LowLatencyHealth diagnostic widget. Mirrors the
@@ -112,9 +106,15 @@ const GameWrapper = ({
   // since GameWrapper renders outside the manager ConfigProvider. Default off.
   const [lowLatencyEnabled] = useState(getLowLatencyPref)
   const { t } = useTranslation()
-  const reveal = useReveal()
+  // Players cannot answer again before the server has sent the current state.
+  const [playerSynced, setPlayerSynced] = useState(true)
+  const reconnecting = !isConnected || (!manager && !playerSynced)
   const [isDisabled, setIsDisabled] = useState(false)
   const [autoOn, setAutoOn] = useState(false)
+  const [stickyActionCount, setStickyActionCount] = useState(0)
+  const registerStickyAction = useCallback((active: boolean) => {
+    setStickyActionCount((count) => Math.max(0, count + (active ? 1 : -1)))
+  }, [])
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Unlock audio on first user gesture (bypass browser autoplay policy)
@@ -131,13 +131,13 @@ const GameWrapper = ({
     presenting && (manager === true || statusName !== STATUS.FINISHED)
   useWakeLock(keepScreenAwake)
 
-  const toggleAuto = () => {
+  const toggleAuto = async () => {
     const nextAuto = !autoOn
-    setAutoOn(nextAuto)
-    socket.emit(EVENTS.MANAGER.SET_AUTO, {
+    const sent = await sendCommand(EVENTS.MANAGER.SET_AUTO, {
       gameId: gameId ?? undefined,
       auto: nextAuto,
     })
+    if (sent) setAutoOn(nextAuto)
   }
 
   const toggleFullscreen = () => {
@@ -169,13 +169,22 @@ const GameWrapper = ({
   })
 
   useEffect(() => {
-    // Clear any pending timeout when status changes (action succeeded)
+    if (!isConnected) setPlayerSynced(false)
+  }, [isConnected])
+
+  useEvent(EVENTS.PLAYER.SUCCESS_RECONNECT, (state) => {
+    if (state.gameId === playerGameId) setPlayerSynced(true)
+  })
+
+  useEffect(() => {
+    // Clear any pending timeout when status changes (action succeeded) or the
+    // connection was replaced (a click lost with the old one can be repeated)
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current)
       timeoutRef.current = null
     }
     setIsDisabled(false)
-  }, [statusName])
+  }, [statusName, ready])
 
   // Preload the "champions" sting while the players answer: the result that may
   // need it comes next, and the lobby stays light.
@@ -183,7 +192,20 @@ const GameWrapper = ({
     if (statusName === STATUS.SELECT_ANSWER) preloadFirstCorrectSound()
   }, [statusName])
 
-  const handleNext = () => {
+  // The podium follows the last question and may play its fanfare at once. Only
+  // host and display show it, and the experience scenes have their own finale.
+  usePodiumSoundPreload(
+    manager === true &&
+      contentTransitionKey === undefined &&
+      questionStates != null &&
+      questionStates.current >= questionStates.total,
+  )
+
+  const handleNext = (event: MouseEvent<HTMLButtonElement>) => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current)
+    }
+
     setIsDisabled(true)
     // Arm a timeout: if no new status arrives within ~5s, re-enable the button
     // so the host can retry instead of being permanently stuck. Clear the
@@ -192,7 +214,9 @@ const GameWrapper = ({
       setIsDisabled(false)
       timeoutRef.current = null
     }, 5000)
-    onNext?.()
+    void onNext?.(event)?.then((sent) => {
+      if (!sent) setIsDisabled(false)
+    })
   }
 
   const audience = audienceFromWrapperProps(manager, controls)
@@ -294,8 +318,9 @@ const GameWrapper = ({
                   statusName is already set, so the full-screen connecting loader
                   above no longer fires) would otherwise be invisible. Show it
                   whenever the socket is down so players/host know the game is
-                  paused, and block answer interaction until it recovers. */}
-              {!isConnected && (
+                  paused. For players it stays until the current state is here,
+                  which is also when every answer type unlocks again. */}
+              {reconnecting && statusName && (
                 <div
                   role="status"
                   aria-live="polite"
@@ -306,35 +331,25 @@ const GameWrapper = ({
                 </div>
               )}
 
-              {/* Player topbar region stays outside the scrollable, animated
-                  content shell. Flower Battle supplies its compact HUD here;
-                  classic/join/waiting retain the default player chrome. */}
-              {!manager &&
-                (playerTopbarReplacement !== undefined ? (
-                  <div
-                    data-testid="player-topbar-replacement"
-                    className="w-full shrink-0 px-4 pt-[max(0.5rem,env(safe-area-inset-top))]"
-                  >
-                    {playerTopbarReplacement}
+              {/* Keep the player topbar outside the scrollable, animated content. */}
+              {!manager && (
+                <div
+                  data-testid="game-topbar"
+                  className="border-line bg-surface flex w-full items-center justify-between gap-2 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]"
+                >
+                  <div className="flex shrink-0 justify-start">
+                    {questionStates && (
+                      <div className="flex items-center gap-1 text-sm font-semibold text-[color:var(--game-fg)]">
+                        <span>{t("game:questionPrefix")}</span>
+                        <span>{`${questionStates.current} / ${questionStates.total}`}</span>
+                      </div>
+                    )}
                   </div>
-                ) : !hidePlayerTopbar ? (
-                  <div
-                    data-testid="game-topbar"
-                    className="border-line bg-surface flex w-full items-center justify-between gap-2 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]"
-                  >
-                    <div className="flex shrink-0 justify-start">
-                      {questionStates && (
-                        <div className="flex items-center gap-1 text-sm font-semibold text-[color:var(--game-fg)]">
-                          <span>{t("game:questionPrefix")}</span>
-                          <span>{`${questionStates.current} / ${questionStates.total}`}</span>
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <AvToggles />
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <AvToggles />
                   </div>
-                ) : null)}
+                </div>
+              )}
 
               {/* Presenter-Toolbar (flow): classic cream presenter only */}
               {showFlowToolbar && controls && (
@@ -346,16 +361,16 @@ const GameWrapper = ({
                     // FB-HUD4: fullBleedCanvas keeps the toolbar flush against
                     // the canvas (no cream margin between them). The chips
                     // still carry their own p-1 inside.
-                    fullBleedCanvas ? "p-2" : "p-4",
+                    fullBleedCanvas ? "p-2" : "p-2 sm:p-4",
                     // WP-F: classic mode owns an opaque `bg-surface` so the
                     // body cream never bleeds through the gaps between
-                    // buttons. fullBleedCanvas keeps the toolbar transparent
-                    // so the canvas shows through; the cream chip wrappers
+                    // buttons. From xl, fullBleedCanvas keeps the toolbar
+                    // transparent so the canvas shows through; the cream chip wrappers
                     // (hud-chip-cream) and the cream Progress chip
                     // (bg-surface-cream) are dropped in both modes — the
                     // cream visual identity belongs to the lobby content
                     // (Room / Wait), not the toolbar.
-                    fullBleedCanvas ? null : "bg-surface",
+                    fullBleedCanvas ? "bg-surface xl:bg-transparent" : "bg-surface",
                     // FB-HUD5 (WP-G): float the toolbar out of the flex flow so the
                     // content area takes the full section height and the
                     // canvas paints full-bleed behind the buttons. The scene
@@ -365,17 +380,19 @@ const GameWrapper = ({
                     // root owns the full section height, so the canvas
                     // extends behind the buttons without needing a
                     // padding-top to keep the scene clear of them).
-                    fullBleedCanvas && "absolute inset-x-0 top-0 z-20",
+                    // Below xl the bar takes two rows, which would cover the
+                    // season and team values: there it stays in the flow.
+                    fullBleedCanvas && "xl:absolute xl:inset-x-0 xl:top-0 xl:z-20",
                   )}
                 >
                   {/* GROUP A: Progress + Auto-Mode */}
                   <div
                     className={clsx(
-                      "flex shrink-0 items-center gap-2 p-0",
+                      "flex shrink-0 items-center gap-1 p-0 sm:gap-2",
                     )}
                   >
                     {questionStates && (
-                      <div className="flex min-h-11 items-center rounded-lg bg-surface px-4 text-lg font-bold text-ink">
+                      <div className="flex min-h-11 items-center rounded-lg bg-surface px-1 text-lg font-bold text-ink sm:px-4">
                         {`${questionStates.current} / ${questionStates.total}`}
                       </div>
                     )}
@@ -384,8 +401,8 @@ const GameWrapper = ({
                       size="sm"
                       onClick={toggleAuto}
                       aria-pressed={autoOn}
-                      className={clsx("min-h-11", {
-                        "bg-accent-tint text-accent-contrast hover:bg-accent-tint border-[var(--accent-tint)]":
+                      className={clsx("min-h-11 duration-150 max-sm:px-2", {
+                        "border-accent-tint bg-accent-tint! text-accent-contrast hover:border-accent-contrast":
                           autoOn,
                       })}
                       title={t("game:controls.autoTitle")}
@@ -395,7 +412,7 @@ const GameWrapper = ({
                           "relative h-5 w-9 rounded-full transition-colors",
                           autoOn
                             ? "bg-[var(--accent-contrast)]"
-                            : "bg-[color:var(--color-field-ink)]/20",
+                            : "bg-[var(--surface-4)] supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/20",
                         )}
                       >
                         <span
@@ -422,7 +439,8 @@ const GameWrapper = ({
                   {/* GROUP B: Media/Display Controls (Icon Buttons) */}
                   <div
                     className={clsx(
-                      "flex flex-1 flex-wrap items-center justify-center gap-2 p-0",
+                      // Phones and tablets: keep the primary action on the first row.
+                      "flex flex-1 flex-wrap items-center justify-center gap-2 p-0 max-xl:order-last max-xl:flex-none max-xl:basis-full max-sm:relative max-sm:gap-0.5",
                     )}
                   >
                     <AvToggles />
@@ -438,17 +456,10 @@ const GameWrapper = ({
                     {statusName !== STATUS.FINISHED && import.meta.env.DEV && (
                       <SimControl />
                     )}
-                    {statusName !== STATUS.FINISHED &&
-                      inviteCode &&
-                      statusName !== STATUS.SHOW_ROOM && (
-                        <RejoinQrDialog
-                          inviteCode={inviteCode}
-                          statusName={statusName}
-                        />
-                      )}
                     <Button
                       variant="secondary"
                       size="icon"
+                      className="max-sm:hidden"
                       onClick={toggleFullscreen}
                       title={t("game:controls.fullscreen")}
                       aria-label={t("game:controls.fullscreen")}
@@ -457,12 +468,17 @@ const GameWrapper = ({
                     </Button>
                   </div>
 
-                  {/* GROUP C: Phase Actions (Primary Next + Secondary Exit) */}
+                  {/* GROUP C: Phase Actions (Rejoin, Next, Exit) */}
                   <div
                     className={clsx(
-                      "flex shrink-0 items-center gap-2 p-0",
+                      "flex min-w-0 items-center justify-end gap-2 p-0 max-sm:flex-1 max-sm:gap-1",
                     )}
                   >
+                    {statusName !== STATUS.FINISHED &&
+                      inviteCode &&
+                      statusName !== STATUS.SHOW_ROOM && (
+                        <RejoinQrDialog inviteCode={inviteCode} statusName={statusName} />
+                      )}
                     {statusName !== STATUS.FINISHED &&
                       statusName !== STATUS.SHOW_ROUND_RECAP &&
                       next && (
@@ -470,7 +486,7 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className={clsx("min-h-11 px-5", {
+                          className={clsx("h-auto min-h-11 min-w-11 px-5 max-sm:px-2", {
                             "pointer-events-none": isDisabled,
                           })}
                           onClick={handleNext}
@@ -481,13 +497,15 @@ const GameWrapper = ({
                     {toolbarAction}
                     {onBack && (
                       <Button
+                        ref={exitButtonRef}
+                        aria-label={t("common:exit")}
                         variant="secondary"
                         size="sm"
-                        className="min-h-11"
+                        className="min-h-11 min-w-11 shrink-0"
                         onClick={onBack}
                       >
                         <LogOut className="size-5" aria-hidden />
-                        <span className="hidden sm:inline">
+                        <span className="sr-only sm:not-sr-only">
                           {t("common:exit")}
                         </span>
                       </Button>
@@ -506,11 +524,11 @@ const GameWrapper = ({
                     // WP-F: same opaque surface as the controls branch so the
                     // body cream never bleeds through the gaps between
                     // buttons in the display fallback either.
-                    fullBleedCanvas ? null : "bg-surface",
+                    fullBleedCanvas ? "bg-surface xl:bg-transparent" : "bg-surface",
                     // FB-HUD5: mirror the controls branch so the display
                     // fallback also floats above the canvas when the route
                     // is in fullBleedCanvas mode.
-                    fullBleedCanvas && "absolute inset-x-0 top-0 z-20",
+                    fullBleedCanvas && "xl:absolute xl:inset-x-0 xl:top-0 xl:z-20",
                   )}
                 >
                   <div className="flex shrink-0 justify-start p-0">
@@ -531,6 +549,7 @@ const GameWrapper = ({
                     <Button
                       variant="secondary"
                       size="icon"
+                      className="max-sm:hidden"
                       onClick={toggleFullscreen}
                       title={t("game:controls.fullscreen")}
                       aria-label={t("game:controls.fullscreen")}
@@ -554,6 +573,8 @@ const GameWrapper = ({
                       )}
                     {onBack && (
                       <Button
+                        ref={exitButtonRef}
+                        aria-label={t("common:exit")}
                         variant="secondary"
                         size="sm"
                         className="min-h-11"
@@ -578,13 +599,13 @@ const GameWrapper = ({
                 >
                   <div
                     className={clsx(
-                      "pointer-events-auto flex shrink-0 items-center gap-2 p-0",
+                      "pointer-events-auto flex shrink-0 items-center gap-1 p-0 sm:gap-2",
                     )}
                   >
-{questionStates && (
+                    {questionStates && (
                       <div
                         className={clsx(
-                          "flex min-h-11 items-center rounded-lg px-4 text-lg font-bold text-ink",
+                          "flex min-h-11 items-center rounded-lg px-1 text-lg font-bold text-ink sm:px-4",
                         )}
                       >
                         {`${questionStates.current} / ${questionStates.total}`}
@@ -595,8 +616,8 @@ const GameWrapper = ({
                       size="sm"
                       onClick={toggleAuto}
                       aria-pressed={autoOn}
-                      className={clsx("min-h-11", {
-                        "bg-accent-tint text-accent-contrast hover:bg-accent-tint border-[var(--accent-tint)]":
+                      className={clsx("min-h-11 duration-150 max-sm:px-2", {
+                        "border-accent-tint bg-accent-tint! text-accent-contrast hover:border-accent-contrast":
                           autoOn,
                       })}
                       title={t("game:controls.autoTitle")}
@@ -606,7 +627,7 @@ const GameWrapper = ({
                           "relative h-5 w-9 rounded-full transition-colors",
                           autoOn
                             ? "bg-[var(--accent-contrast)]"
-                            : "bg-[color:var(--color-field-ink)]/20",
+                            : "bg-[var(--surface-4)] supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/20",
                         )}
                       >
                         <span
@@ -632,7 +653,7 @@ const GameWrapper = ({
 
                   <div
                     className={clsx(
-                      "pointer-events-auto flex max-w-full flex-1 flex-wrap items-center justify-center gap-1.5 p-0 sm:gap-2",
+                      "pointer-events-auto flex max-w-full flex-1 flex-wrap items-center justify-center gap-2 p-0 max-xl:order-last max-xl:flex-none max-xl:basis-full max-sm:relative max-sm:gap-0.5",
                     )}
                   >
                     <AvToggles />
@@ -648,17 +669,10 @@ const GameWrapper = ({
                     {statusName !== STATUS.FINISHED && import.meta.env.DEV && (
                       <SimControl />
                     )}
-                    {statusName !== STATUS.FINISHED &&
-                      inviteCode &&
-                      statusName !== STATUS.SHOW_ROOM && (
-                        <RejoinQrDialog
-                          inviteCode={inviteCode}
-                          statusName={statusName}
-                        />
-                      )}
                     <Button
                       variant="secondary"
                       size="icon"
+                      className="max-sm:hidden"
                       onClick={toggleFullscreen}
                       title={t("game:controls.fullscreen")}
                       aria-label={t("game:controls.fullscreen")}
@@ -669,9 +683,14 @@ const GameWrapper = ({
 
                   <div
                     className={clsx(
-                      "pointer-events-auto flex shrink-0 items-center gap-2 p-0",
+                      "pointer-events-auto flex min-w-0 items-center justify-end gap-2 p-0 max-sm:flex-1 max-sm:gap-1",
                     )}
                   >
+                    {statusName !== STATUS.FINISHED &&
+                      inviteCode &&
+                      statusName !== STATUS.SHOW_ROOM && (
+                        <RejoinQrDialog inviteCode={inviteCode} statusName={statusName} />
+                      )}
                     {statusName !== STATUS.FINISHED &&
                       statusName !== STATUS.SHOW_ROUND_RECAP &&
                       next && (
@@ -679,7 +698,7 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className={clsx("min-h-11 px-5", {
+                          className={clsx("h-auto min-h-11 min-w-11 px-5 max-sm:px-2", {
                             "pointer-events-none": isDisabled,
                           })}
                           onClick={handleNext}
@@ -690,13 +709,15 @@ const GameWrapper = ({
                     {toolbarAction}
                     {onBack && (
                       <Button
+                        ref={exitButtonRef}
+                        aria-label={t("common:exit")}
                         variant="secondary"
                         size="sm"
-                        className="min-h-11"
+                        className="min-h-11 min-w-11 shrink-0"
                         onClick={onBack}
                       >
                         <LogOut className="size-5" aria-hidden />
-                        <span className="hidden sm:inline">
+                        <span className="sr-only sm:not-sr-only">
                           {t("common:exit")}
                         </span>
                       </Button>
@@ -712,11 +733,15 @@ const GameWrapper = ({
                   isContentFullBleed
                     ? "relative w-full overflow-hidden"
                     : manager
-                      ? "justify-center overflow-y-auto px-4 pt-2 pb-4"
+                      ? "justify-start overflow-y-auto px-4 pt-2 pb-4 supports-[justify-content:safe_center]:justify-center-safe"
                       // justify-center on the scrollport clips the top of a
                       // long grid. Short player screens center via my-auto
                       // on the content shell below.
                       : "overflow-y-auto px-4 pt-2",
+                  // On a short phone the lobby's QR preview yields space to the
+                  // toolbar. Its full-size dialog stays available above the fold.
+                  showFlowToolbar && controls && statusName === STATUS.SHOW_ROOM &&
+                    "[@media(height<42rem)]:max-sm:[&_section>div>button[aria-haspopup=dialog]>div:first-child]:max-w-24!",
                   // FB-HUD5 (WP-G): the toolbar is `absolute inset-x-0 top-0`
                   // AND the canvas now extends full-bleed behind it
                   // (FlowerBattleDisplay's root is `absolute inset-0`, no
@@ -738,42 +763,45 @@ const GameWrapper = ({
                 )}
               >
                 {/* Each game screen replaces the previous one in the same render
-                    and slides in, always at full opacity: the frame loop may
-                    stall (throttled tab, slow phone), so no screen may need a
-                    finished animation to leave or to become visible. That rules
-                    out AnimatePresence mode="wait" and a fade here.
+                    and fades in with CSS. The frame loop may stall (throttled
+                    tab, slow phone), so no screen may need a script frame to
+                    leave or to become visible. That rules out AnimatePresence
+                    mode="wait" and a scripted fade here: the element itself is
+                    opaque, only the keyframe starts transparent.
                     Default key is statusName so classic per-phase
                     remount/re-animation stays inside Question.tsx. Presenter
                     routes with a live non-classic experience pass
                     contentTransitionKey so the React/Pixi scene is not torn down
                     on Question → Result → next Question (WP-958F-W plant jump).
-                    Reduced motion -> no slide. */}
-                <motion.div
+                    Reduced motion -> no fade (global rule in index.css). */}
+                <div
                   key={screenKey}
                   data-content-transition-key={screenKey}
                   className={clsx(
-                    "flex w-full flex-col",
+                    "animate-screen-in flex w-full flex-col",
                     // my-auto centers a short player screen and collapses
                     // when the content is taller, so the scroller starts
                     // at the top. pb-4 is the player bottom pad (see the
                     // scrollport comment): it must not live on the scroller
                     // or sticky answer-actions float above the name bar.
-                    // A screen with an action row drops that pad and the
-                    // margin of the row's parent, so the row also sits on
-                    // the name bar at the end of the scroll.
+                    // A screen with an action row drops that pad so the row
+                    // also sits on the name bar at the end of the scroll.
+                    // The answer stage fills the scroller and ends with its own
+                    // action row, so it needs neither centering nor a pad.
                     // Manager keeps the flex-1 height chain and its own pad.
-                    !manager && !isContentFullBleed
-                      ? "my-auto justify-center pb-4 has-[[data-testid=answer-actions]]:pb-0 [&_div:has(>[data-testid=answer-actions])]:mb-0"
-                      : "min-h-0 flex-1",
+                    manager || isContentFullBleed
+                      ? "min-h-0 flex-1"
+                      : statusName === STATUS.SELECT_ANSWER
+                        ? "grow"
+                        : clsx("my-auto justify-center", stickyActionCount > 0 ? "pb-0" : "pb-4"),
                     isContentFullBleed && "h-full",
-                    manager && !isContentFullBleed && "justify-center",
+                    manager && !isContentFullBleed && "justify-start supports-[justify-content:safe_center]:justify-center-safe",
                   )}
-                  initial={reveal.reduced ? false : { y: 8 }}
-                  animate={{ y: 0 }}
-                  transition={{ duration: DURATION.base, ease: EASE.out }}
                 >
-                  {children}
-                </motion.div>
+                  <StickyActionsContext.Provider value={registerStickyAction}>
+                    {children}
+                  </StickyActionsContext.Provider>
+                </div>
               </div>
 
               {!manager && (

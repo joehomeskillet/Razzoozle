@@ -4,7 +4,18 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import CatalogPickerModal from "../CatalogPickerModal"
-import { cleanup, fire, hasText, render, setupDom } from "./editorHarness"
+import {
+  button,
+  cleanup,
+  click,
+  find,
+  fire,
+  focused,
+  hasText,
+  perform,
+  render,
+  setupDom,
+} from "./editorHarness"
 
 vi.mock("react-i18next", async () => (await import("./editorHarness")).i18nMock)
 vi.mock(
@@ -49,4 +60,31 @@ it.each(QUESTION_TYPES)("names the question type %s", (type) => {
   fire(EVENTS.CATALOG.DATA, [{ id: "1", question: { question: "Q", type } }])
 
   expect(hasText(TYPE_META_BY_ID[type].labelKey)).toBe(true)
+})
+
+it("shows a loading state until the first reply, not an empty catalog", () => {
+  render(<CatalogPickerModal open onClose={() => {}} onPick={() => {}} />)
+
+  expect(find((p) => p.role === "status")["aria-label"]).toBe("common:loading")
+  expect(hasText("manager:catalog.empty")).toBe(false)
+
+  fire(EVENTS.CATALOG.DATA, [])
+  expect(hasText("manager:catalog.empty")).toBe(true)
+})
+
+it.each([false, true])("clears a search without hits (load failure: %s)", (loadFailed) => {
+  const question = { question: "Capital of France" }
+  const search = () => find((p) => p.id === "catalog-picker-search")
+  render(<CatalogPickerModal open onClose={() => {}} onPick={() => {}} />)
+  fire(EVENTS.CATALOG.DATA, [{ id: "1", question }])
+  if (loadFailed) fire(EVENTS.CATALOG.ERROR, "errors:catalog.loadFailed")
+  perform(() => search().onChange({ target: { value: "zzz" } }))
+  expect(hasText(question.question)).toBe(false)
+  expect(hasText("errors:catalog.loadFailed")).toBe(loadFailed)
+
+  click(button("quizz:picker.clearSearch"))
+
+  expect(search().value).toBe("")
+  expect(focused).toEqual(["catalog-picker-search"])
+  expect(hasText(question.question)).toBe(true)
 })

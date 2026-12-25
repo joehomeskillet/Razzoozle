@@ -2,6 +2,7 @@ use crate::socket::lifecycle::PendingGameResult;
 use rand::Rng;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::quizz::Quizz;
+use socketioxide::SocketIo;
 use sqlx::PgPool;
 use std::collections::HashMap;
 use std::fs;
@@ -256,6 +257,24 @@ impl GameRegistry {
             .cloned()
     }
 
+    /// Token hashes of the login sessions that host a game: first those whose
+    /// host is connected and leads it, then those whose host is away.
+    pub fn hosting_sessions(&self, io: &SocketIo) -> (Vec<String>, Vec<String>) {
+        let (mut leading, mut away) = (Vec::new(), Vec::new());
+        for game_ref in self.games_by_id.values() {
+            let game = Self::lock_game_recover(game_ref);
+            let Some(session) = game.manager_session.clone() else {
+                continue;
+            };
+            let connected = game
+                .manager_socket_id
+                .parse()
+                .is_ok_and(|sid| io.get_socket(sid).is_some());
+            if connected { &mut leading } else { &mut away }.push(session);
+        }
+        (leading, away)
+    }
+
     /// Resolve a game by socket ID (clock_ping gate): uses the O(1) socket_to_game
     /// index, with fallback to a full scan if the index misses (graceful degradation).
     pub fn get_game_by_socket_id(&self, socket_id: &str) -> Option<Arc<Mutex<Game>>> {
@@ -395,7 +414,7 @@ impl GameRegistry {
         }
     }
 
-    /// Restore games from the snapshot, marking them as empty (for reconnect grace window).
+    /// Restore games from the snapshot and apply the reconnect grace window where applicable.
     /// Returns the `ResumePlan`s for games restored mid-flight so the caller can
     /// re-spawn their lifecycle tasks (BLOCKER #12).
     /// Crash-guarded: a snapshot load failure logs a warning but returns an empty Vec (never panics).
@@ -432,16 +451,14 @@ impl GameRegistry {
                 // Older terminal snapshots have no link to their random DB keys.
                 self.result_outbox.entry(game_id.clone()).or_insert(None);
             }
+            // The stale-game reaper owns the deadline for console-detached games.
+            if game.console_detached_at_ms.is_none() {
+                self.mark_game_as_empty(game_id.clone());
+            }
             let game = Arc::new(Mutex::new(game));
 
             self.games_by_code.insert(invite_code, Arc::clone(&game));
-            self.games_by_id.insert(game_id.clone(), game);
-
-            // Mark as empty so it's cleaned up if nobody reconnects within the grace window
-            self.empty_games.push(EmptyGame {
-                game_id,
-                marked_at_ms: crate::state::get_now_ms(),
-            });
+            self.games_by_id.insert(game_id, game);
 
             if let Some(plan) = plan {
                 plans.push(plan);

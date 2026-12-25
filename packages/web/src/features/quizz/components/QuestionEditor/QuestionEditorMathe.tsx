@@ -112,7 +112,7 @@ const QuestionEditorMathe = () => {
   }
 
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-xl bg-surface-3 p-4 shadow-sm">
+    <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-surface-3 p-4 shadow-[var(--shadow-flat)]">
       <label className="flex flex-col gap-2 text-sm font-semibold text-ink-muted">
         {t("mathematik.correct", { defaultValue: "Correct answer" })}
         <NumberInput
@@ -127,7 +127,7 @@ const QuestionEditorMathe = () => {
             write("correct", parseMatheCorrect(raw).value)
           }}
         />
-        <span id="mathe-correct-hint" className="text-xs font-normal text-state-wrong">
+        <span id="mathe-correct-hint" className="text-xs font-normal text-status-offline-text">
           {errorText(correct.error, "correct")}
         </span>
       </label>
@@ -147,7 +147,7 @@ const QuestionEditorMathe = () => {
             write("tolerance", parseMatheTolerance(raw).value)
           }}
         />
-        <span id="mathe-tolerance-hint" className="text-xs font-normal text-state-wrong">
+        <span id="mathe-tolerance-hint" className="text-xs font-normal text-status-offline-text">
           {errorText(tolerance.error, "tolerance")}
         </span>
       </label>
@@ -168,7 +168,7 @@ const QuestionEditorMathe = () => {
             write("decimals", parseMatheDecimals(raw).value)
           }}
         />
-        <span id="mathe-decimals-hint" className="text-xs font-normal text-state-wrong">
+        <span id="mathe-decimals-hint" className="text-xs font-normal text-status-offline-text">
           {errorText(decimals.error, "decimals")}
         </span>
       </label>

@@ -38,6 +38,7 @@ const DisplayStatusCard = () => {
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
   const panelRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const statusRef = useRef<HTMLDivElement>(null)
 
   useOnClickOutside({ ref: panelRef, handler: () => setOpen(false) })
   useOnClickOutside({
@@ -59,6 +60,7 @@ const DisplayStatusCard = () => {
 
   useEffect(() => {
     if (!open) return
+    statusRef.current?.focus({ preventScroll: true })
     if (
       typeof document.dispatchEvent === "function" &&
       typeof CustomEvent === "function"
@@ -70,7 +72,7 @@ const DisplayStatusCard = () => {
       )
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return
+      if (e.key !== "Escape" || e.defaultPrevented) return
       const active = document.activeElement
       if (
         active &&
@@ -120,7 +122,7 @@ const DisplayStatusCard = () => {
 
   return (
     <div
-      className="relative"
+      className="sm:relative"
       ref={panelRef}
     >
       <Button
@@ -132,8 +134,8 @@ const DisplayStatusCard = () => {
         aria-expanded={open}
         aria-controls="display-status-popover"
         aria-label={`${t("manager:display.status.title")} (${displays.length})`}
-        className={clsx("min-h-11", {
-          "border-[var(--state-correct)]/30 bg-[var(--state-correct)]/15 text-[var(--state-correct)] hover:bg-[var(--state-correct)]/25 active:bg-[var(--state-correct)]/25":
+        className={clsx("min-h-11 duration-150", {
+          "border-status-online-bg bg-status-online-bg! text-status-online-text hover:border-status-online-text":
             onlineCount > 0,
         })}
       >
@@ -146,9 +148,11 @@ const DisplayStatusCard = () => {
       {open && (
         <div
           id="display-status-popover"
+          ref={statusRef}
           role="region"
+          tabIndex={-1}
           aria-label={t("manager:display.status.title")}
-          className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-[var(--surface)] p-3 text-left text-[var(--ink-muted)] shadow-xl"
+          className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-[var(--surface)] p-3 text-left text-[var(--ink-muted)] shadow-xl max-sm:inset-x-0 max-sm:top-full max-sm:mx-auto"
         >
           <p className="text-sm font-bold">
             {t("manager:display.status.title")}
@@ -183,12 +187,8 @@ const DisplayStatusCard = () => {
                       </p>
                     </div>
                     <Badge
-                      className={clsx(
-                        "shrink-0",
-                        stale
-                          ? "bg-[var(--surface-4)] text-[var(--ink-medium)]"
-                          : "bg-[var(--state-correct)]/15 text-[var(--state-correct)]",
-                      )}
+                      tone={stale ? undefined : "success"}
+                      className={clsx("shrink-0", stale && "bg-surface-4 text-ink-medium")}
                     >
                       {stale
                         ? t("manager:display.status.stale")

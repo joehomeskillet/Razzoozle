@@ -13,6 +13,7 @@ import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { SoloQuestion } from "@razzoozle/common/types/game"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { GameHud } from "@razzoozle/web/features/game/components/stage/GameHud"
+import { AnswerRevealPanel, posLabel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import { QuestionStage } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { buildWortartenAnswer } from "@razzoozle/web/features/game/components/answers/buildWortartenAnswer"
@@ -107,11 +108,19 @@ function SoloQuestionClock({
     }
   }, [paused, endsAt])
 
-  return <CircularTimer seconds={seconds} total={totalSeconds} size={72} />
+  return (
+    <CircularTimer
+      seconds={seconds}
+      total={totalSeconds}
+      paused={paused}
+      endsAt={endsAt}
+      size={72}
+    />
+  )
 }
 
 const SoloAnswers = ({ quizzId, question }: Props) => {
-  const { submitAnswer, lastResult, phase, submissionId, currentIndex } = useSoloStore()
+  const { submitAnswer, lastResult, phase, submissionId, currentIndex, assignmentId } = useSoloStore()
   const muted = useSoundStore((s) => s.muted)
   const { t } = useTranslation()
   const reveal = useReveal()
@@ -218,6 +227,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   const [sliderValue, setSliderValue] = useState(
     isSlider ? sliderMidpoint(question.min ?? 0, question.max ?? 100, question.step) : 0,
   )
+  const [sliderTouched, setSliderTouched] = useState(false)
 
   // Sentence-builder: bank (shuffled chips) and placed (in tap order)
   const [bankChips, setBankChips] = useState<Chip[]>(() => {
@@ -263,6 +273,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       return
     }
     resultFiredRef.current = true
+    const confetti = new AbortController()
 
     // Ensure the answer music is silenced before the chime plays.
     stopMusic()
@@ -270,11 +281,14 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     if (lastResult.correct) {
       sfxCorrect()
       hapticSuccess()
-      fireCenterSalvo(reduced)
+      void fireCenterSalvo(reduced, undefined, confetti.signal)
     } else if (!isUnscored) {
       sfxWrong()
       hapticError()
     }
+
+    // The burst must not fall over the next question.
+    return () => confetti.abort()
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, lastResult])
 
@@ -292,7 +306,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   }
 
   const currentEntry = (): SoloAnswerPayload => {
-    if (isSlider) return { answerId: sliderValue }
+    if (isSlider) return sliderTouched ? { answerId: sliderValue } : {}
     if (isMultiSelect) return { answerIds: multiSelectedKeys }
     if (isTypeAnswer || isWordCloud || isBrainstorm) return { answerText: textAnswer.trim() }
     if (isSentenceBuilder) return { answerText: placedChips.map(c => c.text).join(" ") }
@@ -457,6 +471,13 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
 
   // Show result feedback inline when server responded (phase === "result")
   const resultReady = phase === "result" && lastResult !== null
+  // Assignments are graded and can be repeated, so they keep the solution back.
+  const correctAnswer = resultReady && !lastResult.correct && assignmentId === undefined
+    ? lastResult.correctAnswer
+    : undefined
+  const solution = correctAnswer && question.type === "wortarten"
+    ? correctAnswer.split(", ").map((pos) => posLabel(pos, t)).join(", ")
+    : correctAnswer
 
   // Format decimals hint for mathematik input
   const decimalsHint = question.decimals
@@ -479,13 +500,11 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           onExpire={handleExpire}
         />
       } />}
+      mediaType={question.media?.type}
       fitContent
     >
-      {/* Drop-pin shrinks its 16:9 frame first, so the frame and submit stay in view together. */}
       <div className={isDropPin
-        ? `h-full [&>div]:@container [&>div]:mb-0 [&>div]:h-full [&>div]:pb-2 [&>div>*]:shrink-0
-           [&_[role=application]]:min-h-[min(56.25cqw,12rem,45dvh)] [&_[role=application]]:w-auto
-           [&_[role=application]]:shrink [&_[role=application]]:basis-[min(56.25cqw,45dvh)] [&_[role=application]]:self-center`
+        ? "h-full"
         : `[&>div>form]:sticky [&>div>form]:top-0 [&>div>form]:z-10 [&>div>form]:bg-surface-1
            ${question.media ? "lg:[&_[data-testid^=solo-choice-tile-]>button]:py-1" : ""}`}>
         {checkRetry && (
@@ -624,9 +643,14 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
         ) : isSlider ? (
           <SliderInput
             value={sliderValue}
-            onChange={whileOpen(setSliderValue)}
+            onChange={whileOpen((value) => {
+              setSliderTouched(true)
+              setSliderValue(value)
+            })}
             onSubmit={submitSlider}
             disabled={locked}
+            submitted={resultReady}
+            sending={submitted}
             min={question.min ?? 0}
             max={question.max ?? 100}
             step={question.step}
@@ -661,9 +685,9 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           />
         ) : isMicroLesson ? (
           <MicroLessonViewer
-            className="mb-2 [&>[data-testid^=microlesson-slide-]]:min-h-0"
+            className="mb-2"
             slides={[
-              { id: "s1", title: question.question, content: question.answers?.join("\n") ?? "", type: "text" },
+              { id: "s1", title: "", content: question.answers?.join("\n") ?? "", type: "text" },
             ]}
             onComplete={() => {
               handleAnswer(0)()
@@ -682,6 +706,11 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             testIdPrefix="solo-"
             answers={question.answers}
           />
+        )}
+        {solution && (
+          <div data-testid="solo-solution" className="mx-auto mb-2 w-full max-w-xl px-4">
+            <AnswerRevealPanel variant="text" text={solution} className="text-center wrap-anywhere" />
+          </div>
         )}
       </div>
     </QuestionStage>

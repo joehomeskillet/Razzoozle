@@ -7,6 +7,9 @@
     "answerPlaceholder": "Risposta {{index}}",
     "correctAnswerLabel": "Risposta corretta",
     "submitButton": "Invia domanda",
+    "submitting": "Invio della domanda…",
+    "unconfirmed": "La conferma non è arrivata. La tua bozza è ancora qui.",
+    "retryButton": "Riprova",
     "section": {
       "name": "Il tuo nome",
       "question": "La tua domanda",

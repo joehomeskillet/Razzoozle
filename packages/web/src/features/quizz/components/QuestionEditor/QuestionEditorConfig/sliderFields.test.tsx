@@ -3,11 +3,13 @@ import {
   cleanup,
   editor,
   find,
+  findAll,
   hasText,
   mountEditor,
   perform,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { resolveInvalidTarget } from "@razzoozle/web/features/submission/SubmitPage/submitValidation"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import QuestionEditorConfig from "./index"
 
@@ -70,6 +72,41 @@ describe("slider number fields", () => {
     expect(hasText("errors:quizz.sliderBounds")).toBe(false)
 
     type(2147483650, "9007199254740993")
-    expect(hasText("errors:quizz.sliderBounds")).toBe(true)
+    const max = find((props) => props.type === "number" && props["aria-invalid"] === true)
+    expect(max.value).toBe(Number.MAX_SAFE_INTEGER + 1)
+    expect(find((props) => props.id === max["aria-describedby"]).children).toBe(
+      "errors:quizz.sliderBounds",
+    )
+  })
+
+  it.each(["min", "max", "correct", "step", "unit", "cooldown", "time"])(
+    "shows a validation error of %s at that field only",
+    (field) => {
+      expect(resolveInvalidTarget(["question", field], "errors:some")).toBe("settings")
+      mountEditor(
+        <QuestionEditorConfig section="details" issue={{ field, message: "errors:some" }} />,
+        [slider],
+      )
+
+      expect(findAll((props) => props["aria-invalid"] === true).map((props) => props.name)).toEqual([field])
+      const [message, ...others] = findAll((props) => props.children === "errors:some")
+      expect(others).toEqual([])
+      expect(find((props) => props.name === field)["aria-describedby"].split(" ")).toContain(message.id)
+    },
+  )
+
+  it("ties a zero step to the step field and leaves the other numbers valid", () => {
+    mountEditor(<QuestionEditorConfig />, [slider])
+
+    type(7, "0")
+
+    const step = find((props) => props.type === "number" && props.value === 0)
+    expect(step["aria-invalid"]).toBe(true)
+    const described = find((props) => props.id === step["aria-describedby"])
+    expect(String(described.children)).toContain("errors:quizz.sliderStepPositive")
+
+    for (const field of findAll((props) => props.type === "number" && props.value !== 0)) {
+      expect(field["aria-invalid"]).not.toBe(true)
+    }
   })
 })

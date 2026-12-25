@@ -12,6 +12,7 @@ import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import type { QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
 import { useEffect } from "react"
+import { useTranslation } from "react-i18next"
 
 interface Props {
   data: ManagerStatusDataMap["SHOW_RESPONSES"]
@@ -41,6 +42,7 @@ const Responses = ({
     acceptedAnswers,
     matchMode,
     correctChunks,
+    correctTokenPos,
     correctOrder,
     items,
     media,
@@ -51,6 +53,7 @@ const Responses = ({
     dropPin,
   },
 }: Props) => {
+  const { t } = useTranslation()
   const isSlider = type === "slider"
   const isTypeAnswer = type === "type-answer"
   const isSentenceBuilder = type === "sentence-builder"
@@ -64,7 +67,9 @@ const Responses = ({
   const isDropPin = type === "drop-pin"
   const isWordCloud = type === "word-cloud"
   const isBrainstorm = type === "brainstorm"
-  const answerList = answers ?? []
+  const answerList = type === "confidence"
+    ? [t("game:confidence.high"), t("game:confidence.medium"), t("game:confidence.low")]
+    : answers ?? []
   const solutionList = solutions ?? []
 
   const sfxResults = useSfx(useSoundUrl("results"), 0.2)
@@ -79,7 +84,7 @@ const Responses = ({
       className="flex h-full flex-1 flex-col justify-between"
     >
       <div className="mx-auto inline-flex h-full w-full max-w-7xl flex-1 flex-col items-center justify-center gap-5 lg:max-w-[85vw]">
-        <h2 className="text-center text-2xl font-bold text-[color:var(--game-fg)] drop-shadow-lg md:text-4xl lg:text-[clamp(2rem,5.5vh,6rem)]">
+        <h2 className="text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]">
           <Markdown>{question}</Markdown>
         </h2>
 
@@ -87,7 +92,7 @@ const Responses = ({
           question,
           responses,
           solutions,
-          answers,
+          answers: answerList,
           media,
           type,
           correct,
@@ -98,6 +103,7 @@ const Responses = ({
           acceptedAnswers,
           matchMode,
           correctChunks,
+          correctTokenPos,
           correctOrder,
           items,
           correctOptions,
@@ -118,9 +124,10 @@ const Responses = ({
         !isMatching &&
         !isDropPin &&
         !isWordCloud &&
+        type !== "micro-lesson" &&
         !isBrainstorm && (
           <div>
-            <div className="mx-auto mb-4 grid w-full max-w-7xl grid-cols-2 gap-1 rounded-full px-2 text-lg font-bold md:text-xl lg:max-w-[85vw] lg:text-[clamp(1.25rem,3vh,2.5rem)]">
+            <div className={`mx-auto mt-3 mb-4 grid w-full max-w-7xl gap-2 px-2 text-lg font-bold md:gap-3 md:text-xl lg:max-w-[85vw] lg:text-[clamp(1.25rem,3vh,2.5rem)] ${type === "confidence" ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
               {answerList.map((answer, key) => (
                 <AnswerButton
                   key={key}

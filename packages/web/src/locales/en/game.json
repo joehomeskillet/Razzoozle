@@ -23,11 +23,11 @@
     "1": "1st place",
     "2": "2nd place",
     "3": "3rd place",
-    "other": "{{rank}}th place"
+    "other": "Place {{rank}}"
   },
   "rankSuffix": " place",
   "resultBehind": ", behind ",
-  "resultTop": "You finished ",
+  "resultTop": "You're in ",
   "startGame": "Start Game",
   "streak": {
     "bonus": "Bonus ×2",
@@ -37,7 +37,7 @@
   },
   "usernameLabel": "Nickname",
   "usernamePlaceholder": "Username here",
-  "usernameRequired": "Please enter a nickname",
+  "usernameRequired": "Please enter a name",
   "waitingForAnswers": "Waiting for the players to answer",
   "waitingForPlayers": "Waiting for players",
   "waitingToContinue": "Continuing shortly",
@@ -54,6 +54,7 @@
     "inputAria": "Numeric answer"
   },
   "pollThanks": "Thanks for your vote",
+  "pollNoVote": "No vote submitted",
   "tier": {
     "bronze": "Bronze",
     "silver": "Silver",
@@ -203,7 +204,7 @@
     "rank": "Rank {{rank}}",
     "replay": "Play again",
     "trophies": "My trophies",
-    "noScores": "—"
+    "noScores": "No results yet"
   },
   "reward": {
     "bonusPoints": "Bonus",
@@ -213,7 +214,8 @@
     "byHost": {
       "title": "Your teacher ended the game.",
       "hint": "You can put your device away."
-    }
+    },
+    "resumeHere": "Continue here"
   },
   "recap": {
     "title": "Your recap",
@@ -221,6 +223,7 @@
       "accuracy": "Accuracy",
       "correct": "Correct",
       "wrong": "Wrong",
+      "missed": "Unanswered",
       "fastest": "Fastest answer",
       "peakStreak": "Longest streak",
       "noFastest": "—",
@@ -247,6 +250,7 @@
       "badgeAriaNew": "{{name}}, new, {{count}}×"
     },
     "sticker": {
+      "attribution": "Played with Razzoozle",
       "create": "Create sticker",
       "creating": "Creating sticker …",
       "shared": "Sticker shared.",
@@ -319,7 +323,6 @@
     "subheading": "Find yourself on the class list",
     "selectName": "Choose your name",
     "submit": "Join",
-    "submitAs": "Join as {{name}}",
     "error": "Name or PIN doesn't match — try again"
   },
   "emojiPin": {
@@ -744,13 +747,15 @@
     "rosterLabel": "Class list",
     "alreadyJoined": "Joined",
     "selectStudent": "Select {{name}}",
-    "empty": "No students found. Ask your teacher."
+    "empty": "No students found. Ask your teacher.",
+    "noMatch": "No name matches. Check the spelling or clear the search."
   },
   "reveal": {
     "correctAnswer": "Correct answer",
     "yourAnswer": "Your answer",
     "yourValue": "Your value",
-    "correctValue": "Correct value"
+    "correctValue": "Correct value",
+    "noAnswer": "No answer submitted"
   },
   "podium": {
     "firstPlace": "1st place",
@@ -766,6 +771,11 @@
   },
   "sliderAnswerLabel": "Answer",
   "join": {
+    "prompt": "Enter your game PIN",
+    "play": "Join game",
+    "checking": "Checking PIN …",
+    "incomplete": "Enter all six digits from the screen.",
+    "unknown": "PIN not found. Check all 6 digits.",
     "identifier": "Identifier (optional)",
     "identifierHint": "Optional for assignment tracking"
   },
@@ -791,7 +801,7 @@
     "slotWrong": "Wrong",
     "correctAnswer": "Correct answer: {{option}}",
     "selectOption": "Select option",
-    "fillAllSlots": "Please fill all blanks",
+    "fillAllSlots": "Please match each item",
     "correctMatches": "Correct matches"
   },
   "dropPin": {
@@ -810,7 +820,8 @@
     "reveal": "Correct zone",
     "correct": "Hit!",
     "incorrect": "Miss",
-    "correctLocation": "Correct location"
+    "correctLocation": "Correct location",
+    "markedOnScreen": "The targets are also marked on the main screen."
   },
   "study": {
     "badge": "Study",
@@ -827,18 +838,23 @@
     "notRanked": "Not ranked — practice only"
   },
   "wordCloud": {
+    "thanks": "Thanks for your word!",
+    "noAnswer": "No word submitted",
     "inputPlaceholder": "Enter a term...",
     "addWord": "Add word",
     "emptyHint": "Waiting for player responses...",
     "wordAria": "{{text}} ({{count}} mentions)"
   },
   "brainstorm": {
+    "thanks": "Thanks for your idea!",
+    "noIdea": "No idea submitted",
     "inputPlaceholder": "Share your idea...",
     "addIdea": "Add idea",
     "emptyState": "No ideas submitted yet. Be the first!",
     "upvoteAria": "Support idea '{{text}}' ({{count}} votes)"
   },
   "flowerBattlePlayerStatus": {
+    "ended": " (ended)",
     "effect": {
       "umbrellaShield": "☂ Shield active",
       "acidRain": "☁ Next growth −1",
@@ -1002,7 +1018,10 @@
   "pyramidPlayerStatus": {
     "srSummary": "Team {{teamName}}. Step {{step}} out of {{maxStep}}, rank {{rank}}.",
     "srSummaryNeutral": "Step {{step}} out of {{maxStep}}, rank {{rank}}.",
-    "stufenLabel": "Step"
+    "stufenLabel": "Step",
+    "scoreLabel": "{{score}} pts",
+    "answeredLabel": "{{answered}}/{{member}} answered",
+    "answeredAria": "{{answered}} of {{member}} team members answered"
   },
   "pyramid": {
     "item": {
@@ -1015,6 +1034,7 @@
         "label": "Push down",
         "description": "Push another team down one step."
       },
+      "collected": "Collected {{item}}! ({{amount}})",
       "denied": "{{item}} did not work.",
       "applied": "{{item}} used!"
     },
@@ -1025,8 +1045,8 @@
     "confidence": {
       "title": "How sure is your team?",
       "description": "Stake low, medium, or high before the climb resolves.",
-      "submit": "Lock stake",
-      "submitted": "Stake locked",
+      "submit": "Confirm choice",
+      "submitted": "Choice confirmed",
       "levels": {
         "high": "High",
         "medium": "Medium",
@@ -1034,7 +1054,7 @@
       },
       "status": {
         "selected": "{{level}} selected",
-        "submitted": "Stake submitted"
+        "submitted": "Choice confirmed"
       }
     }
   },
@@ -1048,10 +1068,13 @@
     "yourRank": "Your rank",
     "standings": "Final standings",
     "overall": "Overall standings",
+    "newGame": "New game",
     "points_one": "{{count}} point",
     "points_other": "{{count}} points"
   },
   "confidence": {
+    "thanks": "Thanks for sharing how sure you felt!",
+    "noAnswer": "No confidence answer submitted",
     "prompt": "How sure are you?",
     "high": "100% sure",
     "medium": "Unsure",
@@ -1062,6 +1085,8 @@
     "goToSlide": "Go to slide {{index}}",
     "prev": "Back",
     "next": "Next",
-    "complete": "Finish lesson"
+    "complete": "Finish lesson",
+    "done": "Lesson complete!",
+    "notCompleted": "Lesson not finished"
   }
 }

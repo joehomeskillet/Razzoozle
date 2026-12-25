@@ -5,8 +5,8 @@
   "answersCountSuffix": " réponses",
   "deleteQuestion": "Supprimer la question",
   "markAnswerCorrectLabel": "Marquer la réponse {{label}} comme correcte",
-  "noQuestionYet": "Aucune question pour l'instant",
   "question": {
+    "removeOption": "Retirer l’option",
     "addMediaHint": "Ajoute une image, une vidéo ou un audio à ta question",
     "config": {
       "answerTime": "Temps de réponse",
@@ -24,6 +24,7 @@
     "deleteQuestionConfirm": "Veux-tu vraiment supprimer cette question ?",
     "inputLabel": "Question",
     "media": {
+      "alt": "Image de la question",
       "audio": "Audio",
       "image": "Image",
       "video": "Vidéo",
@@ -44,7 +45,8 @@
       "editing": "Modification en cours",
       "chooseTypeHint": "Choisis image, vidéo ou audio pour joindre le média.",
       "targetGone": "La question liée à cette image n'existe plus. L'image n'a pas été appliquée.",
-      "targetChanged": "La nouvelle image n'a pas été insérée, car tu en as choisi une autre entre-temps."
+      "targetChanged": "La nouvelle image n'a pas été insérée, car tu en as choisi une autre entre-temps.",
+      "loadError": "Impossible de charger ce média."
     },
     "mediaUrlPlaceholder": "Saisis l'URL...",
     "placeholder": "Commence à écrire ta question...",
@@ -65,6 +67,7 @@
   "subjectInputLabel": "Titre du quizz",
   "titleQuizzPlaceholder": "Titre du quizz...",
   "type": {
+    "unknown": "Type de question inconnu",
     "choice": "Choix",
     "boolean": "Vrai / Faux",
     "slider": "Curseur (nombre)",
@@ -106,7 +109,6 @@
     "selectType": "Sélectionner le type de question"
   },
   "multipleSelect": {
-    "minSolutionsHint": "Marquer au moins 2 bonnes réponses",
     "submitButton": "Soumettre les réponses",
     "selectHint": "Plusieurs réponses possibles"
   },
@@ -224,16 +226,21 @@
     "saveFailed": "Impossible d’enregistrer le quiz.",
     "invalidField": "Vérifie la valeur de ce champ.",
     "draftFound": "Brouillon local du {{date}}",
+    "draftLocked": "Choisis quoi faire du brouillon avant de modifier le quiz.",
+    "discardDraftTitle": "Abandonner le brouillon ?",
+    "discardDraftDescription": "Le brouillon enregistré sur cet appareil sera supprimé.",
+    "discardDraftConfirm": "Abandonner le brouillon",
+    "slideError": "Diapositive {{index}} : {{message}}",
     "restoreDraft": "Restaurer",
     "conflictTitle": "Ce quiz a été modifié ailleurs",
-    "conflictDescription": "Recharge la dernière version ou remplace-la par tes modifications.",
+    "conflictDescription": "« Recharger » supprime tes modifications non enregistrées. « Remplacer quand même » remplace la version enregistrée.",
     "reload": "Recharger",
     "overwrite": "Remplacer quand même",
     "testDirty": "L’essai ouvre la version enregistrée. Enregistre d’abord pour tester tes modifications.",
     "templateDirty": "Le modèle utilise la version enregistrée. Enregistre d’abord pour inclure tes modifications.",
     "useSaved": "Utiliser la version enregistrée",
     "saveReconciling": "Connexion interrompue. L’état enregistré sera vérifié après la reconnexion.",
-    "sessionExpired": "Ta session a expiré. Ton brouillon reste enregistré sur cet appareil. Reconnecte-toi.",
+    "sessionExpired": "Ta session n’est plus active. Ton brouillon reste enregistré sur cet appareil. Reconnecte-toi.",
     "deletedTitle": "Ce quiz a été supprimé",
     "deletedDescription": "Tu peux enregistrer ta version comme nouveau quiz.",
     "saveAsNew": "Enregistrer comme nouveau quiz",
@@ -254,21 +261,25 @@
     "minItemsRequired": "Au moins 2 éléments sont requis"
   },
   "fillBlank": {
+    "groupLegend": "Trou {{index}}",
     "addSlot": "Ajouter un trou",
     "placeholder": "Texte ou trou",
     "optionPlaceholder": "Option",
     "removeSlot": "Supprimer le trou",
     "optionsLabel": "Options du trou",
-    "correctOption": "Option correcte",
+    "correctOption": "Option correcte {{index}}",
+    "removeOption": "Retirer l’option {{index}}",
     "minSlotsRequired": "Au moins 1 trou requis"
   },
   "matching": {
+    "groupLegend": "Paire {{index}}",
     "addItem": "Ajouter une paire",
     "labelPlaceholder": "Libellé gauche",
     "optionPlaceholder": "Option droite",
     "removeItem": "Supprimer la paire",
     "optionsLabel": "Options",
-    "correctOption": "Option correcte",
+    "correctOption": "Option correcte {{index}}",
+    "removeOption": "Retirer l’option {{index}}",
     "minItemsRequired": "Au moins 1 paire requise"
   },
   "dropPin": {
@@ -356,5 +367,8 @@
   "preview": {
     "zoneCount_one": "{{count}} zone",
     "zoneCount_other": "{{count}} zones"
+  },
+  "picker": {
+    "clearSearch": "Effacer la recherche"
   }
 }

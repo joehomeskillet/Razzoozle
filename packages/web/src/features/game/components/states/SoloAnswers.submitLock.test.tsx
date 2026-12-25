@@ -7,17 +7,27 @@ import {
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import SoloAnswers from "./SoloAnswers"
+import englishGame from "@razzoozle/web/locales/en/game.json"
+import englishQuizz from "@razzoozle/web/locales/en/quizz.json"
 
 const submitAnswer = vi.hoisted(() => vi.fn())
 const stopMusic = vi.hoisted(() => vi.fn())
+const pauseRing = vi.fn()
+const animateRing = vi.fn((_frames: { strokeDashoffset: number }[], _options: { duration: number }) => ({
+  cancel() {},
+  pause: pauseRing,
+}))
+const solo = vi.hoisted(() => ({
+  phase: "answering",
+  lastResult: null as null | { correct: boolean; correctAnswer?: string },
+  assignmentId: undefined as string | undefined,
+}))
+const fireCenterSalvo = vi.hoisted(() => vi.fn())
 
 vi.mock("@razzoozle/web/features/game/stores/solo", () => ({
-  useSoloStore: () => ({
-    submitAnswer,
-    lastResult: null,
-    phase: "answering",
-  }),
+  useSoloStore: () => ({ submitAnswer, ...solo }),
 }))
+vi.mock("@razzoozle/web/features/game/utils/confetti", () => ({ fireCenterSalvo }))
 
 vi.mock("use-sound", () => ({
   default: () => [vi.fn(), { stop: stopMusic }],
@@ -25,7 +35,14 @@ vi.mock("use-sound", () => ({
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key,
+    t: (key: string, fallback?: string | { defaultValue?: string }) => {
+      const labels: Record<string, string> = {
+        "game:reveal.correctAnswer": englishGame.reveal.correctAnswer,
+        "quizz:wortarten.pos.Artikel": englishQuizz.wortarten.pos.Artikel,
+        "quizz:wortarten.pos.Nomen": englishQuizz.wortarten.pos.Nomen,
+      }
+      return labels[key] ?? (typeof fallback === "string" ? fallback : fallback?.defaultValue) ?? key
+    },
   }),
 }))
 
@@ -89,13 +106,24 @@ function byTestId(testId: string): DomElement {
 beforeEach(() => {
   submitAnswer.mockReset()
   stopMusic.mockReset()
+  pauseRing.mockReset()
+  animateRing.mockClear()
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
   const document = createDomDocument()
   const createElement = document.createElement.bind(document)
   document.createElement = (tag: string) => {
     const element = createElement(tag)
     if (tag === "select") Object.assign(element, { options: [] })
+    // Only the timer ring runs a Web Animation here.
+    if (tag === "circle") {
+      Object.assign(element, { animate: animateRing })
+    }
     Object.assign(element, {
+      insertBefore(this: DomElement, child: DomElement, sibling: DomElement) {
+        child.parentNode?.removeChild(child)
+        child.parentNode = this
+        this.children.splice(this.children.indexOf(sibling), 0, child)
+      },
       querySelector: () => null,
       getBoundingClientRect: () => ({
         width: 0,
@@ -153,6 +181,7 @@ afterEach(async () => {
   await flushAct(() => root.unmount())
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  Object.assign(solo, { phase: "answering", lastResult: null, assignmentId: undefined })
 })
 
 async function lockAnswer(prepare: () => void, submitTestId: string) {
@@ -163,11 +192,81 @@ async function lockAnswer(prepare: () => void, submitTestId: string) {
   })
 }
 
+it.each([
+  ["wortarten", { tokens: ["Heute"], posSet: ["Adverb"], disabledTokens: [0] }, "game:submitAnswer"],
+  ["slider", { min: 0, max: 10 }, "game:slider.submit"],
+])("does not call a %s answer submitted while the request is still open", async (type, fields, submitLabel) => {
+  let fail = (_outcome: string) => {}
+  submitAnswer.mockReturnValue(new Promise((resolve) => (fail = resolve)))
+  const question = { question: "Q", type, time: 5, cooldown: 0, ...fields } as SoloQuestion
+  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={question} />))
+  const label = () => reactProps(byTestId(`solo-${type}-submit`))?.children
+  expect(label()).toBe(submitLabel)
+
+  await lockAnswer(() => {}, `solo-${type}-submit`)
+  expect(submitAnswer).toHaveBeenCalledOnce()
+  expect(label()).toBe("game:sending")
+
+  // No network: the request fails and the child can send again.
+  await flushAct(() => fail("retryable"))
+  expect(label()).toBe(submitLabel)
+})
+
+it("clears the confetti when the next question comes", async () => {
+  const show = () => root.render(<SoloAnswers quizzId="quiz" question={fillBlank} />)
+  await flushAct(show)
+  Object.assign(solo, { phase: "result", lastResult: { correct: true } })
+  await flushAct(show)
+  const signal = fireCenterSalvo.mock.lastCall?.[2] as AbortSignal
+  expect(signal.aborted).toBe(false)
+
+  await flushAct(() => root.render(null))
+  expect(fireCenterSalvo).toHaveBeenCalledOnce()
+  expect(signal.aborted).toBe(true)
+})
+
+it("shows the solution after a wrong solo answer, but not in an assignment", async () => {
+  const solution = async (state: Partial<typeof solo>) => {
+    Object.assign(solo, { phase: "result", assignmentId: undefined }, state)
+    await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={fillBlank} />))
+    return findElement(container, (node) => node.getAttribute("data-testid") === "solo-solution")
+  }
+  const wrong = { correct: false, correctAnswer: "blue" }
+
+  expect(await solution({ lastResult: wrong })).toBeDefined()
+  expect(await solution({ lastResult: wrong, assignmentId: "a1" })).toBeUndefined()
+  expect(await solution({ lastResult: { correct: false } })).toBeUndefined()
+  expect(await solution({ lastResult: { correct: true } })).toBeUndefined()
+})
+
+it("translates the revealed word classes and keeps a custom label", async () => {
+  const question: SoloQuestion = {
+    question: "Identify the word classes",
+    type: "wortarten",
+    time: 5,
+    cooldown: 0,
+    answers: [],
+    tokens: ["Der", "Hund", "bellt"],
+    posSet: ["Artikel", "Nomen", "Eigene Kategorie"],
+  }
+  Object.assign(solo, {
+    phase: "result",
+    lastResult: { correct: false, correctAnswer: "Artikel, Nomen, Eigene Kategorie" },
+  })
+
+  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={question} />))
+
+  const reveal = byTestId("solo-solution")
+  expect(findElement(reveal, (node) => reactProps(node)?.children === "Correct answer")).toBeDefined()
+  expect(findElement(reveal, (node) => reactProps(node)?.children === "Article, Noun, Eigene Kategorie")).toBeDefined()
+})
+
 describe("SoloAnswers locks drop-pin and slot answers", () => {
   it("stops the timer, the music and a second slot submit", async () => {
     await flushAct(() => {
       root.render(<SoloAnswers quizzId="quiz" question={fillBlank} />)
     })
+    expect(pauseRing).not.toHaveBeenCalled()
     await lockAnswer(() => {
       const onChange = reactProps(byTestId("solo-slot-select-0"))?.onChange as
         | ((event: { target: { value: string } }) => void)
@@ -178,6 +277,7 @@ describe("SoloAnswers locks drop-pin and slot answers", () => {
     expect(submitAnswer).toHaveBeenCalledTimes(1)
     expect(reactProps(byTestId("solo-slot-submit"))?.disabled).toBe(true)
     expect(stopMusic).toHaveBeenCalled()
+    expect(pauseRing).toHaveBeenCalled()
 
     await flushAct(() => {
       const onClick = reactProps(byTestId("solo-slot-submit"))?.onClick as (() => void) | undefined
@@ -188,6 +288,34 @@ describe("SoloAnswers locks drop-pin and slot answers", () => {
     })
 
     expect(submitAnswer).toHaveBeenCalledTimes(1)
+  })
+
+  it("runs the ring on from the deadline after a failed submit between two ticks", async () => {
+    const start = Date.now()
+    const clock = vi.spyOn(Date, "now").mockReturnValue(start)
+    let fail: (outcome: "retryable") => void = () => {}
+    submitAnswer.mockReturnValue(new Promise((resolve) => (fail = resolve)))
+    try {
+      await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={dropPin} />))
+      expect(animateRing.mock.lastCall?.[1].duration).toBe(5000)
+
+      clock.mockReturnValue(start + 300)
+      await lockAnswer(() => {
+        const onClick = reactProps(byTestId("solo-hotspot-moveUp"))?.onClick as (() => void) | undefined
+        onClick?.()
+      }, "solo-hotspot-submit")
+      expect(pauseRing).toHaveBeenCalled()
+
+      // Still the same displayed second.
+      clock.mockReturnValue(start + 700)
+      await flushAct(async () => fail("retryable"))
+      expect(animateRing).toHaveBeenCalledTimes(2)
+      const [frames, options] = animateRing.mock.lastCall!
+      expect(options.duration).toBe(4300)
+      expect(frames[0].strokeDashoffset / frames[1].strokeDashoffset).toBeCloseTo(0.14)
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it("stops the timer, the music and a second pin submit", async () => {

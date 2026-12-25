@@ -15,8 +15,7 @@ use std::collections::HashMap;
 type AwardedSuperlative = (String, Superlative);
 
 impl GameState {
-    /// Compute final_ranks (humans-only, sorted by points DESC then username
-    /// ASC) + the ordered list of (client_id, Superlative) awards + the
+    /// Compute shared final ranks + the ordered list of (client_id, Superlative) awards + the
     /// hardest-question detail. Shared by build_manager_recap (which only
     /// needs the Superlative list) and build_player_recap (which additionally
     /// needs the client_id to find each player's own highlight — Node parity:
@@ -29,22 +28,7 @@ impl GameState {
         Vec<AwardedSuperlative>,
         Option<HardestQuestion>,
     ) {
-        // Compute final_ranks: humans-only, sorted by points DESC then username ASC
-        let mut humans = self
-            .players
-            .iter()
-            .filter(|p| p.is_bot != Some(true))
-            .collect::<Vec<_>>();
-        humans.sort_by(|a, b| {
-            b.points
-                .cmp(&a.points)
-                .then_with(|| a.username.cmp(&b.username))
-        });
-        let final_ranks: HashMap<String, i32> = humans
-            .iter()
-            .enumerate()
-            .map(|(idx, p)| (p.client_id.clone(), (idx + 1) as i32))
-            .collect();
+        let final_ranks = self.ranks_by_client();
 
         let mut awards: Vec<AwardedSuperlative> = Vec::new();
 
@@ -297,8 +281,9 @@ impl GameState {
                 value: s.value,
             });
 
-        let accuracy_pct = if stat.answered > 0 {
-            (stat.correct as f64 / stat.answered as f64 * 100.0).round() as i32
+        let scored_questions = stat.answered + stat.missed;
+        let accuracy_pct = if scored_questions > 0 {
+            (stat.correct as f64 / scored_questions as f64 * 100.0).round() as i32
         } else {
             0
         };
@@ -309,6 +294,7 @@ impl GameState {
                 accuracy_pct,
                 correct: stat.correct,
                 wrong: stat.wrong,
+                missed: stat.missed,
                 fastest_ms: stat.fastest_ms,
                 peak_streak: stat.peak_streak,
                 achievements: stat.achievement_ids.clone(),

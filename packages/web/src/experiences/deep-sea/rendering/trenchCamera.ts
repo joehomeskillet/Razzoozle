@@ -5,7 +5,7 @@
  * - No Pixi dependency: state in, state out.
  * - Lerp-smoothed follow of the leader (60% viewport width bias).
  * - Deadzone to suppress idle-sway jitter.
- * - Phase-gated: only pans in Resolution/WorldTransition, frozen in Question.
+ * - Phase-gated: pans from AnswersLocked through WorldTransition, frozen in Question.
  *   GameComplete cuts to the leader: the end is celebrated there.
  * - Clamped to [0, worldWidth − viewportWidth].
  * - Reduced-motion: snap instead of lerp.
@@ -105,15 +105,15 @@ export function snapTo(
 
 /**
  * Determine if camera should pan during the given phase.
- * Only pans in Resolution and WorldTransition (after answer boost).
+ * AnswersLocked already carries the new scores, before Resolution and WorldTransition.
  * Frozen in Question (readability) and GameComplete (updatePhase cuts there).
  *
  * @param phase - Experience phase (snake_case from wire, e.g., "question", "resolution", "game_complete").
  * @returns true if camera should pan; false if frozen.
  */
 export function shouldUpdateCameraForPhase(phase: string): boolean {
-  // WP-DS-B3 FIX: Include "preview" for dev preview rendering; production phases: resolution, world_transition.
-  return phase === "resolution" || phase === "world_transition" || phase === "preview"
+  // WP-DS-B3 FIX: Include "preview" for dev preview rendering; production phases: answers_locked, resolution, world_transition.
+  return phase === "answers_locked" || phase === "resolution" || phase === "world_transition" || phase === "preview"
 }
 
 // ---------------------------------------------------------------------------
@@ -143,7 +143,8 @@ const normalizePhase = (phase: string): string =>
   phase.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase()
 
 export function createTrenchCamera(config: TrenchCameraConfig): TrenchCamera {
-  const lerp = config.cameraLerp ?? CAMERA_LERP
+  let fromX = 0
+  let elapsed = 0
   const deadzone = config.deadzone ?? CAMERA_DEADZONE
   const maxX = Math.max(0, config.worldWidth - config.viewportWidth)
   const clamp = (v: number): number => Math.min(Math.max(v, 0), maxX)
@@ -157,31 +158,28 @@ export function createTrenchCamera(config: TrenchCameraConfig): TrenchCamera {
   return {
     updateTarget(nextTargetX: number): void {
       const clamped = clamp(nextTargetX)
-      if (!initialized) {
+      if (initialized && clamped === targetX) return
+      if (!initialized || config.reducedMotion || Math.abs(clamped - cameraX) > config.viewportWidth) {
         cameraX = clamped
         targetX = clamped
         initialized = true
         return
       }
-      targetX = clamped
+      fromX = cameraX
+      elapsed = 0
+      targetX = Math.abs(clamped - cameraX) <= deadzone ? cameraX : clamped
     },
     updatePhase(nextPhase: ExperiencePhase): void {
       phase = normalizePhase(nextPhase)
       // Ticks may have been missing since the last points (background tab).
-      if (phase === "game_complete" && Math.abs(targetX - cameraX) > deadzone) {
+      if (!shouldUpdateCameraForPhase(phase)) {
         cameraX = targetX
       }
     },
-    tick(): void {
-      if (!shouldUpdateCameraForPhase(phase)) {
-        return
-      }
-      if (Math.abs(targetX - cameraX) <= deadzone) {
-        return
-      }
-      cameraX = config.reducedMotion
-        ? targetX
-        : clamp(cameraX + (targetX - cameraX) * lerp)
+    tick(deltaMs: number): void {
+      if (cameraX === targetX || !shouldUpdateCameraForPhase(phase)) return
+      elapsed = Math.min(300, elapsed + deltaMs)
+      cameraX = fromX + (targetX - fromX) * (1 - (1 - elapsed / 300) ** 3)
     },
     getCameraX(): number {
       return cameraX

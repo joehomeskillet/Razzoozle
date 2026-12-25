@@ -25,45 +25,44 @@ const SoloFooterControls = ({
   const reduced = useReducedMotion() ?? false
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center justify-between gap-3">
       <button
         type="button"
         aria-pressed={autoAdvance}
-        aria-label={t("game:solo.autoNextTitle", {
-          defaultValue: "Automatisch zur nächsten Frage",
-        })}
         onClick={toggleAutoAdvance}
         title={t("game:solo.autoNextTitle", {
           defaultValue: "Automatisch zur nächsten Frage",
         })}
-        className="flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100"
+        className="flex min-h-11 min-w-11 items-center gap-2 rounded-lg px-2 py-1 text-left text-sm font-semibold text-field-ink transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         <span
+          aria-hidden="true"
           className={
-            "relative h-5 w-9 rounded-full transition-colors " +
-            (autoAdvance ? "bg-primary" : "bg-[color:var(--color-field-ink)]/20")
+            "relative h-5 w-9 shrink-0 rounded-full transition-colors " +
+            (autoAdvance ? "bg-primary" : "bg-surface-5 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/20")
           }
         >
           <span
             className={
-              "absolute top-0.5 size-4 rounded-full bg-white transition-[left] " +
-              (autoAdvance ? "left-[18px]" : "left-0.5")
+              "absolute top-0.5 size-4 rounded-full transition-[left] " +
+              (autoAdvance ? "bg-primary-contrast-text left-[18px]" : "bg-white left-0.5")
             }
           />
         </span>
-        <span className="hidden sm:inline">
+        <span>
           {t("game:solo.autoNext")}{" "}
-          {autoAdvance
-            ? t("game:controls.autoOn")
-            : t("game:controls.autoOff")}
+          <span aria-hidden="true">
+            {autoAdvance ? t("game:controls.autoOn") : t("game:controls.autoOff")}
+          </span>
         </span>
       </button>
       <motion.div
+        className="shrink-0"
         animate={reduced ? undefined : { scale: [1, 1.05, 1] }}
         transition={
           reduced
             ? undefined
-            : { duration: 1.6, repeat: Infinity, ease: "easeInOut" }
+            : { duration: 1.6, repeat: 2, ease: "easeInOut" }
         }
       >
         <Button

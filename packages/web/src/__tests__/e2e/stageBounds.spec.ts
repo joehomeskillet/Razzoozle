@@ -10,16 +10,27 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import deCommon from "../../locales/de/common.json" with { type: "json" }
+import deDisplay from "../../locales/de/display.json" with { type: "json" }
 import deErrors from "../../locales/de/errors.json" with { type: "json" }
 import deGame from "../../locales/de/game.json" with { type: "json" }
+import deManager from "../../locales/de/manager.json" with { type: "json" }
+import enGame from "../../locales/en/game.json" with { type: "json" }
+import esGame from "../../locales/es/game.json" with { type: "json" }
+import frGame from "../../locales/fr/game.json" with { type: "json" }
+import itGame from "../../locales/it/game.json" with { type: "json" }
+import zhGame from "../../locales/zh/game.json" with { type: "json" }
 import { EVENTS } from "../../../../common/src/constants"
+import type { Theme } from "../../../../common/src/types/theme"
+import { contrastRatio } from "../../features/manager/components/console/contrast"
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://stage-fixture.invalid/"
 const ENTRY = "stage-bounds-fixture"
 const SOCKET = "stage-bounds-socket"
+const LIGHT_PRIMARY = { colorPrimary: "#ffffff" }
 
 const fixture = { js: "", css: "" }
+const gameLocales = { de: deGame, en: enGame, es: esGame, fr: frGame, it: itGame, zh: zhGame }
 
 test.use({ contextOptions: { reducedMotion: "reduce" } })
 
@@ -51,7 +62,19 @@ test.beforeAll(async () => {
             const emissions = []
             const handlers = new Map()
             const noop = () => {}
-            const socket = { connected: true, emit: (...args) => emissions.push(args), on: noop, off: noop }
+            const socket = {
+              connected: true,
+              sendBuffer: [],
+              emit: (...args) => emissions.push(args),
+              timeout: () => ({
+                emit: (event, data, ack) => {
+                  socket.emit(event, data)
+                  ack(null, true)
+                },
+              }),
+              on: noop,
+              off: noop,
+            }
             export const socketClient = socket
             export const getClientId = () => "client-0"
             export const useSocket = () => ({ socket, isConnected: true, clientId: "client-0" })
@@ -73,56 +96,121 @@ test.beforeAll(async () => {
           return `
           import "@fontsource-variable/rubik/wght.css"
           import "@razzoozle/web/index.css"
-          import { createElement } from "react"
+          import { createElement, Fragment, useState } from "react"
           import { createRoot } from "react-dom/client"
           import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
+          import Toaster from "@razzoozle/web/components/Toaster"
+          import { applyTheme } from "@razzoozle/web/features/theme/apply"
           import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
           import { FinalePresenter } from "@razzoozle/web/features/game/components/display/FinalePresenter"
           import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
+          import SoloFooterControls from "@razzoozle/web/features/game/components/solo/SoloFooterControls"
+          import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
+          import RewardRow from "@razzoozle/web/features/game/components/RewardRow"
+          import RewardStack from "@razzoozle/web/features/game/components/RewardStack"
+          import SoloRewardToast from "@razzoozle/web/features/game/components/SoloRewardToast"
+          import { BrainstormBoard } from "@razzoozle/web/features/game/components/answers/BrainstormBoard"
+          import { ConfidenceSelector } from "@razzoozle/web/features/game/components/answers/ConfidenceSelector"
+          import { WordCloudDisplay } from "@razzoozle/web/features/game/components/answers/WordCloudDisplay"
           import Answers from "@razzoozle/web/features/game/components/states/Answers"
+          import Prepared from "@razzoozle/web/features/game/components/states/Prepared"
+          import Question from "@razzoozle/web/features/game/components/states/Question"
           import Responses from "@razzoozle/web/features/game/components/states/Responses"
           import Room from "@razzoozle/web/features/game/components/states/Room"
           import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
           import Wait from "@razzoozle/web/features/game/components/states/Wait"
+          import { Route as DisplayRoute } from "@razzoozle/web/pages/display/index"
           import { Route as PlayerRoute } from "@razzoozle/web/pages/party/$gameId"
+          import { Route as StudyRoute } from "@razzoozle/web/pages/quizz/$id/study"
           import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
           import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
           import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
           import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
-          import i18n from "@razzoozle/web/i18n"
+          import { setLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatencyPref"
+          import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
           const noop = () => {}
+
+          function HoverFixture({ name }) {
+            const [toggled, setToggled] = useState(false)
+            if (name === "diamond") return createElement(SoloRewardToast, {
+              achievementIds: ["streak_10"], visible: true,
+            })
+            if (name === "reward") return createElement(RewardStack, {
+              bonus: true, achievementIds: [], visible: true, tone: "toast",
+            })
+            if (name === "reward-timer") return toggled ? null : createElement("ul", null,
+              createElement(RewardRow, {
+                id: "timed", title: "Timer", accent: "var(--color-primary)", reduced: false,
+                spring: { duration: 0 }, durationMs: 4000, onDismiss: () => setToggled(true),
+              }),
+            )
+            if (name === "footer" || name === "assignment-footer") {
+              const assignment = name === "assignment-footer"
+              return createElement(SoloShell, {
+                playerName: "Lena", totalPoints: 2750, phaseKey: 0,
+                variant: assignment ? "assignment" : "solo",
+                footerAction: createElement(SoloFooterControls, {
+                  autoAdvance: toggled, toggleAutoAdvance: () => setToggled(!toggled),
+                  nextQuestion: noop, currentIndex: assignment ? 1 : 0, questions: [1, 2],
+                }),
+              })
+            }
+            if (name.startsWith("confidence")) return createElement(ConfidenceSelector, {
+              value: "high", onChange: noop, disabled: name === "confidence-locked",
+            })
+            if (name === "words") return createElement(WordCloudDisplay, {
+              words: [{ text: "Sonnenschein", count: 2 }], disabled: true,
+            })
+            return createElement(BrainstormBoard, {
+              ideas: [{ id: "gold", text: "Sonnenschein", upvotes: 1 }],
+            })
+          }
 
           const screens = {
             FINISHED: FinalePresenter,
             SELECT_ANSWER: Answers,
+            SHOW_PREPARED: Prepared,
+            SHOW_QUESTION: Question,
             SHOW_RESPONSES: Responses,
             SHOW_ROOM: Room,
             WAIT: Wait,
           }
           // Same props as pages/quizz/$id/solo.tsx, pages/display/play.tsx (beamer)
           // and pages/party (host, player).
-          const stage = ({ status, data, manager, beamer, practice }) => {
-            if (status === "PARTY") {
+          const routes = {
+            PARTY: [PlayerRoute, "/party/$gameId", "/party/game-1"],
+            DISPLAY_REGISTER: [DisplayRoute, "/display/", "/display/"],
+            STUDY: [StudyRoute, "/quizz/$id/study", "/quizz/quiz-1/study"],
+          }
+          const stage = ({ status, data, manager, beamer, practice, canvas, overlay, presenterLayout, result }) => {
+            if (status === "HOVER") return createElement(HoverFixture, { name: data })
+            if (routes[status]) {
+              const [route, path, entry] = routes[status]
               const rootRoute = createRootRoute()
               const router = createRouter({
-                history: createMemoryHistory({ initialEntries: ["/party/game-1"] }),
-                routeTree: rootRoute.addChildren([PlayerRoute.update({
-                  id: "/party/$gameId", path: "/party/$gameId", getParentRoute: () => rootRoute,
+                history: createMemoryHistory({ initialEntries: [entry] }),
+                routeTree: rootRoute.addChildren([route.update({
+                  id: path, path, getParentRoute: () => rootRoute,
                 })]),
               })
-              return createElement(RouterProvider, { router })
+              // Same siblings as main.tsx.
+              return createElement(Fragment, null, createElement(RouterProvider, { router }), createElement(Toaster))
             }
             if (status === "SOLO") {
               return createElement(
                 SoloShell,
                 {
-                  questionCurrent: 1,
-                  questionTotal: 6,
+                  questionCurrent: result ? 10 : 1,
+                  questionTotal: result ? 12 : 6,
                   playerName: "Lena",
                   totalPoints: 0,
                   phaseKey: 0,
                   variant: "solo",
+                  resultToast: Boolean(result),
+                  footerAction: result && createElement(SoloFooterControls, {
+                    autoAdvance: false, toggleAutoAdvance: noop, nextQuestion: noop, currentIndex: 0, questions: [1, 2],
+                  }),
                 },
                 // Same notice as pages/quizz/$id/practice.tsx.
                 practice && createElement(
@@ -131,9 +219,13 @@ test.beforeAll(async () => {
                   i18n.t("game:practice.banner"),
                 ),
                 createElement(SoloAnswers, { quizzId: "quiz-1", question: data }),
+                result && createElement(ScoreToast, { correct: result.correct, points: result.points, visible: true }),
               )
             }
-            const content = createElement(screens[status], { data })
+            // The canvas and immersive layouts carry a scene that fills its box.
+            const content = canvas || overlay
+              ? createElement("div", { "data-testid": "scene", className: "absolute inset-0" })
+              : createElement(screens[status], { data, controls: !beamer })
             if (beamer) {
               return createElement(
                 "div",
@@ -151,14 +243,26 @@ test.beforeAll(async () => {
             }
             return createElement(
               GameWrapper,
-              { statusName: status, manager, onNext: noop, onBack: manager ? noop : undefined },
+              {
+                statusName: status,
+                manager,
+                onNext: async () => true,
+                onBack: manager ? noop : undefined,
+                fullBleedCanvas: canvas,
+                presenterLayout: overlay ? "experience-immersive" : presenterLayout,
+              },
               content,
             )
           }
           window.renderStage = async (options) => {
-            const { status, players = [] } = options
-            await i18n.changeLanguage("de")
+            const { status, players = [], locale = "de" } = options
+            await i18n.changeLanguage(locale)
+            if (options.theme) applyTheme(options.theme)
+            if (options.manager) await loadRouteTranslations("/party/manager")
+            if (options.lowLatency) setLowLatencyPref(true)
+            if (status === "DISPLAY_REGISTER") await loadRouteTranslations("/display/")
             useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players })
+            if (options.manager) useManagerStore.getState().setStatus(status, options.data)
             usePlayerStore.setState({ gameId: "game-1", player: { username: "Lena", points: 0 } })
             if (status === "PARTY") {
               localStorage.setItem("player_token:game-1", "fixture-token")
@@ -167,7 +271,9 @@ test.beforeAll(async () => {
             useQuestionStore.setState({
               questionStates: status === "SHOW_ROOM" || status === "WAIT" ? null : { current: 1, total: 6 },
             })
-            useSoloStore.setState({ phase: "answering", lastResult: null })
+            useSoloStore.setState({
+              phase: options.result ? "result" : "answering", lastResult: options.result ?? null,
+            })
             createRoot(document.getElementById("root")).render(stage(options))
             await document.fonts.ready
           }
@@ -190,14 +296,25 @@ test.beforeAll(async () => {
 })
 
 interface Stage {
-  status: "SELECT_ANSWER" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT" | "PARTY"
+  status: "SELECT_ANSWER" | "SHOW_PREPARED" | "SHOW_QUESTION" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT" | "PARTY" | "DISPLAY_REGISTER" | "HOVER" | "STUDY"
   data: unknown
   manager?: boolean
+  lowLatency?: boolean
   /** Paired display: full bleed, without the presenter toolbar. */
   beamer?: boolean
   /** Practice run: the notice above the solo board takes part in the layout. */
   practice?: boolean
+  /** Solo: the checked answer, with the result controls and the score toast. */
+  result?: { correct: boolean; points: number; correctAnswer?: string }
+  /** Flower Battle: the scene fills the stage behind the flow toolbar. */
+  canvas?: boolean
+  /** Immersive experience: floating toolbar over the scene. */
+  overlay?: boolean
+  presenterLayout?: "normal" | "experience-immersive"
   players?: unknown[]
+  locale?: string
+  /** Theme fields that differ from the default theme. */
+  theme?: Partial<Theme>
 }
 
 interface Viewport {
@@ -211,14 +328,24 @@ async function openStage(
   stage: Omit<Stage, "status"> & { status: Stage["status"] | "FINISHED" },
 ) {
   await page.setViewportSize(viewport)
-  await page.route(`${FIXTURE_URL}**`, (route) =>
-    route.request().url() === FIXTURE_URL
-      ? route.fulfill({
+  await page.route(`${FIXTURE_URL}**`, (route) => {
+    const url = route.request().url()
+    if (url === FIXTURE_URL) {
+      return route.fulfill({
           contentType: "text/html",
           body: '<!doctype html><html lang="de"><head><meta name="viewport" content="width=device-width"></head><body><div id="root"></div></body></html>',
         })
-      : route.fulfill({ status: 404 }),
-  )
+    }
+    if (stage.status === "STUDY" && url === `${FIXTURE_URL}api/quizz/quiz-1/study`) {
+      return route.fulfill({ json: stage.data })
+    }
+    return route.fulfill({ status: 404 })
+  })
+  // QuestionMedia tells the answering phone from the host by the route.
+  if (stage.status === "SOLO" || !(stage.manager || stage.beamer)) {
+    const path = stage.status === "SOLO" ? "/quizz/quiz-1/solo" : "/party/game-1"
+    await page.addInitScript((url) => history.replaceState(null, "", url), path)
+  }
   await page.goto(FIXTURE_URL)
   await page.addStyleTag({ content: fixture.css })
   await page.addScriptTag({ type: "module", content: fixture.js })
@@ -292,7 +419,192 @@ const STAGE_VIEWPORTS = [
   { width: 1920, height: 1080 },
 ]
 const PHONE = { width: 375, height: 667 }
-const PLAYER_VIEWPORTS = [PHONE, { width: 390, height: 844 }, { width: 440, height: 956 }]
+const PHONE_390 = { width: 390, height: 844 }
+const PLAYER_VIEWPORTS = [PHONE, PHONE_390, { width: 440, height: 956 }]
+
+async function hoverInPlace(target: Locator) {
+  await target.hover()
+  await target.evaluate(async (element) => {
+    getComputedStyle(element).backgroundColor
+    await Promise.all(element.getAnimations().map((animation) => animation.finished))
+  })
+}
+
+function textContrast(target: Locator) {
+  return target.evaluate((element) => {
+    const { color, backgroundColor } = getComputedStyle(element)
+    const canvas = document.createElement("canvas")
+    const context = canvas.getContext("2d", { willReadFrequently: true })!
+    const luminance = (paint: string) => {
+      context.fillStyle = paint
+      context.fillRect(0, 0, 1, 1)
+      const [red, green, blue] = Array.from(context.getImageData(0, 0, 1, 1).data, (n) => {
+        const s = n / 255
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!
+    }
+    const values = [luminance(color), luminance(backgroundColor)]
+    return (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05)
+  })
+}
+
+test.describe("HV3 touch actions", () => {
+  for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
+    test(`reward dismissal and full diamond title fit at ${viewport.width}px`, async ({ browser }) => {
+      const page = await browser.newPage({
+        hasTouch: true, isMobile: true, deviceScaleFactor: index === 0 ? 2 : 3,
+        reducedMotion: "reduce",
+      })
+      try {
+        await openStage(page, viewport, { status: "HOVER", data: "diamond" })
+        const title = page.getByRole("listitem").getByText(deGame.achievements.streak_10.name)
+        await expect(title).toBeVisible()
+        await page.evaluate(() => document.fonts.ready)
+        const overflow = await title.evaluate((el) => ({
+          width: el.scrollWidth - el.clientWidth,
+          height: el.scrollHeight - el.clientHeight,
+        }))
+        expect(overflow.width).toBeLessThanOrEqual(0)
+        expect(overflow.height).toBeLessThanOrEqual(1) // Fractional line height.
+        const dismiss = page.getByRole("button", { name: deGame.reward.dismiss })
+        await expect(dismiss).toHaveCSS("opacity", "1")
+        const target = await box(dismiss)
+        expect(target.width).toBeGreaterThanOrEqual(44)
+        expect(target.height).toBeGreaterThanOrEqual(44)
+        await dismiss.tap()
+        await expect(dismiss).toBeHidden()
+      } finally {
+        await page.close()
+      }
+    })
+
+    for (const [locale, game] of Object.entries(gameLocales)) {
+      test(`solo and assignment footers fit ${locale} at ${viewport.width}px`, async ({ browser }) => {
+        const page = await browser.newPage({
+          hasTouch: true, isMobile: true, deviceScaleFactor: index === 0 ? 2 : 3,
+          reducedMotion: "reduce",
+        })
+        try {
+          for (const [data, action] of [["footer", game.solo.next], ["assignment-footer", game.solo.finish]]) {
+            await openStage(page, viewport, { status: "HOVER", data, locale })
+            const toggle = page.getByRole("button", { name: game.solo.autoNext, exact: true })
+            const next = page.getByRole("button", { name: action, exact: true })
+            const score = page.getByText("2750", { exact: true })
+            const name = page.getByText("Lena", { exact: true })
+            for (const pressed of [false, true]) {
+              await expect(toggle).toHaveAttribute("aria-pressed", String(pressed))
+              const stateLabel = pressed ? game.controls.autoOn : game.controls.autoOff
+              await expect(toggle.getByText(stateLabel, { exact: true })).toBeVisible()
+              for (const [label, target] of [[action, next], ["score", score], ["name", name], ["auto-advance", toggle]] as const) {
+                await expect(target).toBeVisible()
+                const bounds = await box(target)
+                expect.soft(bounds.width, `${data} ${label} width, ${stateLabel}`).toBeGreaterThan(0)
+                expect.soft(bounds.x, `${data} ${label} left, ${stateLabel}`).toBeGreaterThanOrEqual(0)
+                expect.soft(bounds.right, `${data} ${label} right, ${stateLabel}`).toBeLessThanOrEqual(viewport.width)
+                expect.soft(await hiddenEdges(target), `${data} ${label} clipped, ${stateLabel}`).toEqual([])
+              }
+              expect.soft(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+              if (!pressed) {
+                expect((await box(toggle)).height).toBeGreaterThanOrEqual(44)
+                await toggle.tap()
+              }
+            }
+          }
+        } finally {
+          await page.close()
+        }
+      })
+    }
+  }
+
+  test("tapping a reward title does not pause auto-dismiss", async ({ browser }) => {
+    const page = await browser.newPage({ hasTouch: true, isMobile: true, reducedMotion: "no-preference" })
+    try {
+      await page.clock.install()
+      await openStage(page, PLAYER_VIEWPORTS[1]!, { status: "HOVER", data: "reward-timer" })
+      const title = page.getByRole("listitem").getByText("Timer")
+      await title.tap()
+      await page.clock.runFor(5_000)
+      await expect(title).toBeHidden()
+    } finally {
+      await page.close()
+    }
+  })
+})
+
+test("HV3 reward remains paused while its close button has keyboard focus", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.clock.install()
+  await openStage(page, PHONE, { status: "HOVER", data: "reward-timer" })
+  const dismiss = page.getByRole("button", { name: "Dismiss" })
+  await dismiss.hover()
+  await page.clock.runFor(5_000)
+  await expect(dismiss).toBeVisible()
+  await dismiss.focus()
+  await expect(dismiss).toBeFocused()
+  await page.mouse.move(0, 0)
+  await page.clock.runFor(5_000)
+  await expect(dismiss).toBeFocused()
+  await expect(dismiss).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Enter")
+  await page.clock.runFor(1_000)
+  await expect(dismiss).toBeHidden()
+})
+
+for (const viewport of PLAYER_VIEWPORTS) {
+  test.describe(`Hover states at ${viewport.width}px`, () => {
+    test("HV3 reward close keeps field ink and uses a single hover fill", async ({ page }) => {
+      await openStage(page, viewport, { status: "HOVER", data: "reward" })
+      const dismiss = page.getByRole("button", { name: deGame.reward.dismiss })
+      const ink = await dismiss.evaluate((element) => getComputedStyle(element.closest("li")!).color)
+      const cream = await dismiss.evaluate((element) => {
+        const probe = document.createElement("span")
+        probe.style.backgroundColor = "var(--color-field-cream)"
+        element.append(probe)
+        const color = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        return color
+      })
+      await expect(dismiss).toHaveCSS("color", ink)
+      await hoverInPlace(dismiss)
+      await expect(dismiss).toHaveCSS("background-color", cream)
+      await expect(dismiss).toHaveCSS("color", ink)
+      expect(await textContrast(dismiss)).toBeGreaterThanOrEqual(4.5)
+    })
+
+    test("HV3 static brainstorm cards stay in place on hover", async ({ page }) => {
+      await openStage(page, viewport, { status: "HOVER", data: "brainstorm" })
+      const card = page.getByTestId("brainstorm-card-gold")
+      const original = await box(card)
+      await hoverInPlace(card)
+      expect(await box(card)).toEqual(original)
+    })
+
+    test("HV3 static words and disabled confidence options stay visually fixed", async ({ page }) => {
+      await openStage(page, viewport, { status: "HOVER", data: "words" })
+      const word = page.getByTestId("word-cloud-item-Sonnenschein")
+      const original = await box(word)
+      await hoverInPlace(word)
+      expect(await box(word)).toEqual(original)
+
+      await openStage(page, viewport, { status: "HOVER", data: "confidence-locked" })
+      const option = page.getByTestId("confidence-option-medium")
+      await expect(option).toBeDisabled()
+      const fill = await option.evaluate((element) => getComputedStyle(element).backgroundColor)
+      await hoverInPlace(option)
+      await expect(option).toHaveCSS("background-color", fill)
+
+      await openStage(page, viewport, { status: "HOVER", data: "confidence-active" })
+      await page.mouse.move(0, 0)
+      await expect(option).toBeEnabled()
+      await hoverInPlace(option)
+      await expect(option).not.toHaveCSS("box-shadow", "none")
+      await expect(option).toHaveCSS("background-color", fill)
+      await expect(page.getByTestId("confidence-option-high")).toHaveAttribute("aria-checked", "true")
+    })
+  })
+}
 
 type StageSocket = {
   emissions: [string, unknown][]
@@ -319,6 +631,133 @@ const choiceQuestion = {
   time: 20, totalPlayer: 2,
 }
 
+const paint = (target: Locator) => target.evaluate((el) => {
+  const style = getComputedStyle(el)
+  return {
+    background: style.backgroundColor,
+    border: style.borderTopColor,
+    color: style.color,
+    opacity: style.opacity,
+  }
+})
+
+async function expectHover(target: Locator, change: "background" | "border") {
+  const before = await paint(target)
+  const bounds = await box(target)
+  await target.hover()
+  await expect.poll(async () => (await paint(target))[change], { timeout: 1000 }).not.toBe(before[change])
+  expect(await paint(target)).toEqual({ ...before, [change]: expect.any(String) })
+  expect(await box(target)).toEqual(bounds)
+}
+
+const contrast = (target: Locator) => target.evaluate((el) => {
+  const { color, backgroundColor } = getComputedStyle(el)
+  const ctx = document.createElement("canvas").getContext("2d")!
+  const luminance = (fill: string) => {
+    ctx.fillStyle = "white"
+    ctx.fillRect(0, 0, 1, 1)
+    ctx.fillStyle = fill
+    ctx.fillRect(0, 0, 1, 1)
+    const rgb = Array.from(ctx.getImageData(0, 0, 1, 1).data.subarray(0, 3), (value) => {
+      const channel = value / 255
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]! + 0.05
+  }
+  const text = luminance(color)
+  const background = luminance(backgroundColor)
+  return Math.max(text, background) / Math.min(text, background)
+})
+
+const lobby = { status: "SHOW_ROOM", data: { text: "game:waitingForPlayers", inviteCode: "123456" } } as const
+
+test("HV2 H16 paired satellite changes only the border on hover", async ({ page }) => {
+  await openStage(page, STAGE_VIEWPORTS[0]!, { ...lobby, manager: true })
+  const satellite = page.getByRole("button", { name: deManager.satellite.title })
+  await expect(satellite).toBeVisible()
+  const neutral = await paint(satellite)
+  await receive(page, EVENTS.DISPLAY.STATUS, { displays: [{ socketId: "fixture" }] })
+  await expect.poll(async () => (await paint(satellite)).background).not.toBe(neutral.background)
+  await expectHover(satellite, "border")
+})
+
+test("HV2 H17 display count and online badge meet AA contrast", async ({ page }) => {
+  await openStage(page, STAGE_VIEWPORTS[0]!, { ...lobby, manager: true })
+  const title = deManager.display.status.title
+  await expect(page.getByRole("button", { name: `${title} (0)`, exact: true })).toBeVisible()
+  await receive(page, EVENTS.DISPLAY.STATUS, {
+    displays: [{ socketId: "fixture", name: "Beamer", lastPingAt: Math.floor(Date.now() / 1000) }],
+  })
+  const status = page.getByRole("button", { name: `${title} (1)`, exact: true })
+  await expect(status).toBeVisible()
+  expect(await contrast(status)).toBeGreaterThanOrEqual(4.5)
+  await expectHover(status, "border")
+  expect(await contrast(status)).toBeGreaterThanOrEqual(4.5)
+  await status.click()
+  const badge = page.getByRole("region", { name: title }).getByText(deManager.display.status.online, { exact: true })
+  expect(await contrast(badge)).toBeGreaterThanOrEqual(4.5)
+})
+
+test("HV2 H19 roster and its confirmation buttons change only the background", async ({ page }) => {
+  await openStage(page, STAGE_VIEWPORTS[0]!, { ...lobby, manager: true, players: players(1) })
+  const avatar = page.getByTestId("kick-btn-player-0")
+  await expectHover(avatar, "background")
+  await avatar.click()
+  const dialog = page.getByRole("alertdialog")
+  const cancel = dialog.getByRole("button", { name: deCommon.cancel })
+  const confirm = dialog.getByRole("button", { name: deManager.kickPlayer.confirm })
+  await expect(cancel).toBeFocused()
+  await expectHover(cancel, "background")
+  await expectHover(confirm, "background")
+  expect(await contrast(confirm)).toBeGreaterThanOrEqual(4.5)
+  await cancel.click()
+  await expect(avatar).toBeFocused()
+})
+
+for (const presenterLayout of ["normal", "experience-immersive"] as const) {
+  test(`HV2 H20 active auto mode changes only its border (${presenterLayout})`, async ({ page }) => {
+    await openStage(page, STAGE_VIEWPORTS[0]!, { ...lobby, manager: true, presenterLayout })
+    const auto = page.getByRole("button", { name: deGame.controls.autoMode })
+    await expectHover(auto, "background")
+    await auto.click()
+    await expect(auto).toHaveAttribute("aria-pressed", "true")
+    await page.mouse.move(0, 0)
+    await expectHover(auto, "border")
+    await expect(auto).toHaveAttribute("aria-pressed", "true")
+  })
+}
+
+test.describe("HV2 touch lobby", () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  for (const viewport of PLAYER_VIEWPORTS) {
+    for (const beamer of [false, true]) {
+      test(`H21 ${beamer ? "display" : "host"} QR action is visible before tap at ${viewport.width}px`, async ({ page }) => {
+        await openStage(page, viewport, { ...lobby, manager: true, beamer })
+        expect(await page.evaluate(() => matchMedia("(hover: hover)").matches)).toBe(false)
+        const qr = page.getByRole("button", { name: deGame.enlargeQr })
+        const label = qr.getByText(deGame.enlargeQr, { exact: true })
+        await expect(label).toBeVisible({ timeout: 2000 })
+        await expect(qr.locator("svg:not([aria-hidden])")).toBeVisible()
+        expect(await hiddenEdges(label)).toEqual([])
+        await shoot(page, `lobby-qr-${beamer ? "display" : "host"}-${viewport.width}x${viewport.height}`)
+        await label.tap()
+        await expect(page.getByRole("alertdialog")).toBeVisible()
+      })
+    }
+  }
+})
+
+test("HV2 H21 QR trigger changes only the background on mouse hover", async ({ page }) => {
+  await openStage(page, STAGE_VIEWPORTS[0]!, { ...lobby, manager: true })
+  await expectHover(page.getByRole("button", { name: deGame.enlargeQr }), "background")
+})
+
+test("HV2 H22 kiosk fullscreen changes only the background", async ({ page }) => {
+  await openStage(page, STAGE_VIEWPORTS[0]!, { status: "DISPLAY_REGISTER", data: null })
+  await expectHover(page.getByRole("button", { name: deDisplay.fullscreen }), "background")
+})
+
 for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
   const size = `${viewport.width}x${viewport.height}`
 
@@ -331,16 +770,20 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
     await page.getByRole("button", { name: /Basel/ }).click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([
-      { gameId: "game-1", data: { answerKey: 0, playerToken: "fixture-token", questionIndex: 0 } },
+      { gameId: "game-1", data: { answerKey: 0, playerToken: "fixture-token", questionIndex: 0, clientMessageId: expect.any(String) } },
     ])
     await expect(selector).toHaveCount(0)
     await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
-    await expect(page.getByText(deGame.waitingForAnswers)).toBeVisible()
+    const waiting = page.getByRole("heading", { name: deGame.waitingForAnswers })
+    await expect(waiting).toBeVisible()
     await expect(selector).toBeVisible()
+    await shoot(page, `vote-wait-${size}`)
+    expect((await box(selector)).bottom).toBeLessThan((await box(waiting)).y)
     // The host changes the time: the same question comes again, still answered.
     await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
     await expect(page.getByRole("button", { name: /Basel/ })).toBeDisabled()
     await expect(selector).toBeVisible()
+    await shoot(page, `vote-answered-${size}`)
     await selector.getByRole("radio", { name: deGame.pyramid.confidence.levels.high }).click()
     await page.getByRole("button", { name: deGame.pyramid.confidence.submit }).click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECT_CONFIDENCE)).toEqual([
@@ -357,6 +800,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
       gameId: "game-1",
       status: { name: "SELECT_ANSWER", data: choiceQuestion },
       player: { username: "Lena", points: 0 },
+      currentQuestion: { current: 2, total: 2 },
       alreadyAnswered: true,
       pyramidPlayerStatus,
     })
@@ -371,7 +815,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     const oversized = "答".repeat(134)
     await input.fill(oversized)
     await submit.click()
-    await expect(input).toHaveAccessibleDescription(/400/)
+    await expect(input).toHaveAccessibleDescription(deErrors.game.answerTextTooLong)
     await expect(input).toHaveValue(oversized)
     expect(await sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([])
 
@@ -379,7 +823,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await input.fill(draft)
     await submit.click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([
-      { gameId: "game-1", data: { answerKey: -1, answerText: draft, questionIndex: 0 } },
+      { gameId: "game-1", data: { answerKey: -1, answerText: draft, questionIndex: 0, clientMessageId: expect.any(String) } },
     ])
     await expect(page.getByTestId("answer-submitted")).toHaveCount(0)
     await receive(page, EVENTS.GAME.ERROR_MESSAGE, "errors:game.invalidAnswer")
@@ -392,6 +836,154 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await expect(input).not.toHaveAttribute("aria-invalid", "true")
     await submit.click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(2)
+  })
+}
+
+for (const viewport of PLAYER_VIEWPORTS) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const delta of [0, 50]) {
+    test(`Pyramid status keeps points and answer count on one line at ${size} in French (delta ${delta})`, async ({ page }) => {
+      await openStage(page, viewport, { status: "PARTY", data: null, locale: "fr" })
+      await receive(page, EVENTS.PLAYER.PYRAMID_STATUS, { ...pyramidPlayerStatus, rank: 2, score: 50, delta })
+      const answered = page.getByTestId("pyramid-player-status-answered-count")
+      await expect(answered).toHaveText("0/1 ont répondu")
+      await shoot(page, `status-fr-delta${delta}-${size}`)
+      const middle = async (locator: Locator) => {
+        const { y, height } = await box(locator)
+        return y + height / 2
+      }
+      const score = await middle(page.getByTestId("pyramid-player-status-score-pill"))
+      expect(Math.abs((await middle(answered)) - score)).toBeLessThanOrEqual(2)
+    })
+  }
+
+  test(`collected Pyramid items are announced in German at ${size}`, async ({ page }) => {
+    await openStage(page, viewport, { status: "PARTY", data: null })
+    await receive(page, EVENTS.PLAYER.PYRAMID_STATUS, pyramidPlayerStatus)
+    await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_RESULT", data: {
+      correct: true, message: "game:correct", points: 50, myPoints: 50, rank: 1, aheadOfMe: null,
+    } })
+    for (const itemId of ["push-down", "skip"]) {
+      await receive(page, EVENTS.PLAYER.ITEM_GRANTED, { gameId: "game-1", itemId, newCount: 1, teamId: "blue" })
+    }
+    const notices = page.getByText(/gesammelt! \(1\)$/)
+    await expect(notices).toHaveCount(2)
+    for (const id of ["push-down", "skip"] as const) {
+      await expect(notices.filter({ hasText: deGame.pyramid.item[id].label })).toBeInViewport({ ratio: 1 })
+    }
+    await shoot(page, `items-${size}`)
+  })
+}
+
+async function openFinale(page: Page, viewport: Viewport, theme?: Partial<Theme>) {
+  await openStage(page, viewport, { status: "PARTY", data: null, theme })
+  await receive(page, EVENTS.EXPERIENCE.TRANSITION, {
+    mode: "pyramidClimb", phase: "game_complete", phaseStartedAtServerMs: 0, revision: 1, answered: 2, total: 2,
+    terminalView: "final_results",
+    resultsProjection: {
+      playerRank: 2,
+      displayResults: [
+        { username: "Spielerin 1", points: 24_000, rank: 1 },
+        { username: "Spielerin 2", points: 23_690, rank: 2 },
+        { username: "Lena", points: 23_690, rank: 2 },
+        { username: "Spielerin 4", points: 23_070, rank: 4 },
+      ],
+    },
+  })
+  await receive(page, EVENTS.GAME.STATUS, { name: "FINISHED", data: {
+    subject: "Wintertiere", rank: 2, endScreen: "full",
+    recap: { myRecap: { accuracyPct: 50, achievements: ["first_correct"], correct: 1, fastestMs: 1300, peakStreak: 1, rank: 2, wrong: 1 } },
+  } })
+  await expect(page.getByTestId("finale-container")).toBeVisible()
+}
+
+for (const viewport of [...PLAYER_VIEWPORTS, { width: 820, height: 1180 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  test(`an experience finale names the own rank once and leads on to the recap at ${size}`, async ({ page }) => {
+    await openFinale(page, viewport)
+    await expect(page.getByText("2. Platz", { exact: true })).toHaveCount(1)
+    const finale = page.getByTestId("finale-container")
+    await expect(finale.getByText("2.", { exact: true })).toHaveCount(2)
+    const ownRow = finale.locator('[aria-current="true"]')
+    await expect(ownRow).toHaveCount(1)
+    await expect(ownRow.getByText("Lena", { exact: true })).toBeVisible()
+    await expect(ownRow.getByText("2.", { exact: true })).toBeVisible()
+    await shoot(page, `finale-${size}`)
+    await page.locator('a[href="/submit"]').scrollIntoViewIfNeeded()
+    await shoot(page, `finale-end-${size}`)
+  })
+}
+
+test("the submit link of the finale stays readable with a white primary colour", async ({ page }) => {
+  await openFinale(page, PHONE, LIGHT_PRIMARY)
+  const link = page.locator('a[href="/submit"]')
+  await link.scrollIntoViewIfNeeded()
+  await expect(link).toHaveCSS("text-decoration-line", "underline")
+  await shoot(page, "finale-end-light-375x667")
+  await page.getByTestId("player-finished-new-game").focus()
+  await page.keyboard.press("Tab")
+  await expect(link).toBeFocused()
+  await expect(link).toHaveCSS("outline-width", "2px")
+  await shoot(page, "finale-end-light-focus-375x667")
+  const { text, outline, field } = await link.evaluate((el) => {
+    const context = document.createElement("canvas").getContext("2d")!
+    const hex = (color: string) => {
+      context.fillStyle = color
+      return String(context.fillStyle)
+    }
+    const style = getComputedStyle(el)
+    return {
+      text: hex(style.color),
+      outline: hex(style.outlineColor),
+      field: hex(getComputedStyle(document.documentElement).getPropertyValue("--color-field-cream").trim()),
+    }
+  })
+  expect(contrastRatio(text, field)).toBeGreaterThanOrEqual(4.5)
+  expect(contrastRatio(outline, field)).toBeGreaterThanOrEqual(3)
+})
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, ...PLAYER_VIEWPORTS]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  test(`player answer status is fully on screen at ${size}`, async ({ page }) => {
+    const question = { name: "SELECT_ANSWER", data: { ...choiceQuestion, totalPlayer: 30 } }
+    await openStage(page, viewport, { status: "PARTY", data: null })
+    await expect(page.getByTestId("waiting-room")).toBeVisible()
+    await receive(page, EVENTS.GAME.STATUS, question)
+    await page.getByRole("button", { name: /Basel/ }).click()
+
+    const sending = page.getByRole("status").filter({ hasText: deGame.sending })
+    await expect(sending).toBeVisible()
+    expect(await hiddenEdges(sending)).toEqual([])
+
+    // What the server sends for a counted answer, in this order.
+    const [answer] = await sent(page, EVENTS.PLAYER.SELECTED_ANSWER) as { data: { clientMessageId: string } }[]
+    await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
+    const waiting = page.locator("p").filter({ hasText: deGame.sending })
+    await expect(waiting).toBeVisible()
+    expect(await hiddenEdges(waiting)).toEqual([])
+    await receive(page, EVENTS.PLAYER.ANSWER_ACK, {
+      accepted: true, reason: "ok", serverReceivedAtMs: 1, clientMessageId: answer!.data.clientMessageId,
+    })
+    const saved = page.getByTestId("answer-submitted")
+    await expect(page.getByRole("heading", { name: deGame.waitingForAnswers })).toBeVisible()
+    await expect(saved).toHaveText(deGame.hud.answerSaved)
+    await shoot(page, `te1/answer-saved-wait-${size}`)
+    expect(await hiddenEdges(saved)).toEqual([])
+
+    // After a reload the open question comes back with the answer locked.
+    await receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
+      gameId: "game-1", status: question, player: { username: "Lena", points: 0 },
+      currentQuestion: { current: 1, total: 6 }, alreadyAnswered: true,
+    })
+    await expect(page.getByRole("button", { name: /Basel/ })).toBeDisabled()
+    await expect(saved).toHaveText(deGame.hud.answerSaved)
+    await shoot(page, `te1/answer-saved-${size}`)
+    for (const part of [saved, page.getByRole("timer"), page.getByText("0/30")]) {
+      expect(await hiddenEdges(part)).toEqual([])
+    }
   })
 }
 
@@ -416,7 +1008,7 @@ for (const viewport of STAGE_VIEWPORTS) {
       expect(await hiddenEdges(cards)).toEqual([])
     })
 
-    test(`${screen} reveal keeps all answer cards and vote counts visible at ${size}`, async ({ page }) => {
+    test(`HV2 H23 ${screen} reveal keeps answers static and vote counts visible at ${size}`, async ({ page }) => {
       await openStage(page, viewport, {
         status: "SHOW_RESPONSES",
         manager: screen === "host",
@@ -432,8 +1024,13 @@ for (const viewport of STAGE_VIEWPORTS) {
         },
       })
       const view = page.getByTestId("responses-view")
-      const cards = view.getByRole("button")
+      const cards = view.getByText(/^(Merkur|Saturn|Mars|Venus)$/).locator("xpath=../..")
       await expect(cards).toHaveCount(4)
+      await expect(view.getByRole("button")).toHaveCount(0, { timeout: 1000 })
+      for (const card of await cards.all()) {
+        expect(await card.evaluate((el: HTMLElement) => el.tabIndex)).toBe(-1)
+        await expect(card).toHaveCSS("cursor", "auto")
+      }
       // The question really takes two lines.
       const heading = view.getByRole("heading")
       const lineHeight = await heading.evaluate((el) =>
@@ -502,7 +1099,7 @@ for (const viewport of STAGE_VIEWPORTS) {
     const qr = page.getByRole("button", { name: deGame.enlargeQr })
     const counter = page.getByText(`${deGame.playersJoined}6`)
     await expect(counter).toBeVisible()
-    await expect(qr.locator("svg").first()).toBeVisible()
+    await expect(qr.locator("svg:not([aria-hidden])")).toBeVisible()
     await shoot(page, `ag02/lobby-${size}`)
 
     for (const part of [
@@ -636,6 +1233,83 @@ const openBoard = (
     data: { time: 30, totalPlayer: 3, ...question },
   })
 
+for (const viewport of PLAYER_VIEWPORTS) {
+  test.describe(`Answer hover states at ${viewport.width}px`, () => {
+    test("HV3 a choice tile adds a shadow without moving, scaling or changing its fill", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" })
+      await openBoard(page, viewport, "solo", { question: "Wähle die Hauptstadt", type: "choice", answers: ["Bern", "Paris"] })
+      const tile = page.getByTestId("solo-choice-tile-0").getByRole("button")
+      await tile.hover()
+      await page.mouse.move(0, 0)
+      const initial = await box(tile)
+      const fill = await tile.evaluate((element) => getComputedStyle(element).backgroundColor)
+      await hoverInPlace(tile)
+      expect(await box(tile)).toEqual(initial)
+      await expect(tile).not.toHaveCSS("box-shadow", "none")
+      await expect(tile).toHaveCSS("background-color", fill)
+    })
+
+    test("HV3 confirm actions only change fill when enabled", async ({ page }) => {
+      await openBoard(page, viewport, "solo", {
+        question: "Die Hauptstadt ist …",
+        type: "fill-blank",
+        segments: ["Die Hauptstadt ist", "."],
+        slots: [{ options: ["Bern", "Rom"] }],
+      })
+      const submit = page.getByTestId("solo-slot-submit")
+      await expect(submit).toBeDisabled()
+      const fill = () => submit.evaluate((element) => getComputedStyle(element).backgroundColor)
+      const disabledFill = await fill()
+      await hoverInPlace(submit)
+      expect(await fill()).toBe(disabledFill)
+      await page.getByRole("combobox").selectOption({ label: "Bern" })
+      await expect(submit).toBeEnabled()
+      await page.mouse.move(0, 0)
+      const enabledFill = await fill()
+      const enabledBox = await box(submit)
+      await hoverInPlace(submit)
+      expect(await fill()).not.toBe(enabledFill)
+      expect(await box(submit)).toEqual(enabledBox)
+
+      await openBoard(page, viewport, "solo", { question: "Wähle einen Wert", type: "slider", min: 0, max: 100 })
+      await page.mouse.move(0, 0)
+      const slider = page.getByTestId("solo-slider-submit")
+      await expect(slider).toBeEnabled()
+      const sliderFill = await slider.evaluate((element) => getComputedStyle(element).backgroundColor)
+      await hoverInPlace(slider)
+      await expect(slider).not.toHaveCSS("background-color", sliderFill)
+      await page.mouse.down()
+      await expect(slider).toHaveCSS("scale", "none")
+      await page.mouse.move(0, 0)
+      await page.mouse.up()
+    })
+
+    test("HV3 study navigation gives hover feedback until it reaches a limit", async ({ page }) => {
+      await openStage(page, viewport, {
+        status: "STUDY",
+        data: { subject: "Lernen", questions: [{ question: "Erste Frage" }, { question: "Zweite Frage" }] },
+      })
+      const prev = page.getByTestId("study-prev")
+      const next = page.getByTestId("study-next")
+      const fill = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor)
+      await expect(prev).toBeDisabled()
+      const inactivePrev = await fill(prev)
+      await hoverInPlace(prev)
+      await expect(prev).toHaveCSS("background-color", inactivePrev)
+      const activeNext = await fill(next)
+      await hoverInPlace(next)
+      await expect(next).not.toHaveCSS("background-color", activeNext)
+      await next.click()
+      await expect(page.getByTestId("study-question")).toHaveText("Zweite Frage")
+      await expect(next).toBeDisabled()
+      await expect(next).toHaveCSS("background-color", activeNext)
+      await expect(prev).toBeEnabled()
+      await hoverInPlace(prev)
+      await expect(prev).not.toHaveCSS("background-color", inactivePrev)
+    })
+  })
+}
+
 const fixtureImage = (width: number, height: number) => ({
   type: "image",
   url: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="navy"/></svg>`)}`,
@@ -670,6 +1344,175 @@ async function expectMediaLoaded(player: Locator, media: string) {
 
 const twoLines = "Welche dieser Städte liegen direkt an der Aare?"
 const threeLines = "Welche dieser vier Schweizer Städte liegen direkt an der Aare und haben eine alte Holzbrücke?"
+
+const LAPTOP_PREVIEW_VIEWPORTS = [
+  { width: 1366, height: 650 },
+  { width: 1280, height: 720 },
+  { width: 1024, height: 768 },
+]
+
+for (const { role, path, viewports } of [
+  { role: "player", path: "/party/game-1", viewports: [...PLAYER_VIEWPORTS, ...LAPTOP_PREVIEW_VIEWPORTS] },
+  { role: "manager", path: "/party/manager/game-1", viewports: [...STAGE_VIEWPORTS, ...LAPTOP_PREVIEW_VIEWPORTS] },
+  { role: "beamer", path: "/display/play", viewports: [...STAGE_VIEWPORTS, ...LAPTOP_PREVIEW_VIEWPORTS, { width: 800, height: 768 }, { width: 3840, height: 2160 }] },
+]) {
+  for (const viewport of viewports) {
+    const phone = PLAYER_VIEWPORTS.includes(viewport)
+    const size = `${viewport.width}x${viewport.height}`
+    test.describe(`question preview for ${role} at ${size}`, () => {
+      test.use({ deviceScaleFactor: phone ? viewport === PHONE ? 2 : 3 : 1 })
+
+      const questions = phone ? [threeLines] : [choiceQuestion.question, "Welche dieser vier Schweizer Städte  \nliegen direkt an der Aare?"]
+      for (const [index, question] of questions.entries()) {
+        const shape = phone ? "long" : index === 0 ? "single-line" : "two-line"
+        test(`keeps the ${shape} question, image and timer visible while loading`, async ({ page }) => {
+          const url = "https://slow-media.invalid/preview.svg"
+          let release = () => {}
+          const imagePending = new Promise<void>((resolve) => { release = resolve })
+          await page.route(url, async (route) => {
+            await imagePending
+            await route.fulfill({
+              contentType: "image/svg+xml",
+              body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="100%" height="100%" fill="navy"/></svg>',
+            })
+          })
+          if (role !== "player") await page.addInitScript((url) => history.replaceState(null, "", url), path)
+          await openStage(page, viewport, {
+            status: "SHOW_QUESTION",
+            manager: role === "manager",
+            beamer: role === "beamer",
+            data: { question, cooldown: 5, media: { type: "image", url } },
+          })
+          const heading = page.getByTestId("question-text")
+          const image = heading.locator("..").locator("img")
+          const timer = page.getByRole("timer")
+          await expect(image).toBeVisible()
+          await expect(image).toHaveJSProperty("naturalWidth", 0)
+          await page.evaluate(() => document.fonts.ready)
+          const parts = [heading, image, timer]
+          const before = await Promise.all(parts.map(box))
+          const hiddenBefore = (await Promise.all(parts.map(hiddenEdges))).flat()
+          release()
+
+          await expectMediaLoaded(image, "image")
+          expect(hiddenBefore).toEqual([])
+          expect((await Promise.all(parts.map(hiddenEdges))).flat()).toEqual([])
+          expect(await Promise.all(parts.map(box))).toEqual(before)
+          if (role !== "player") {
+            const heightRatio = viewport.width >= 1024 ? 0.42 : 0.28
+            expect(before[1]!.height).toBeCloseTo(viewport.height * heightRatio, 0)
+          }
+        })
+      }
+    })
+  }
+}
+
+// Chrome 100 drops every rule with :has(), which came with Chrome 105.
+test("the solo image keeps its place without :has() at 375x667", async ({ page }) => {
+  const css = fixture.css
+  fixture.css = css.replaceAll(":has(", ":unknown-has(")
+  try {
+    await openBoard(page, PHONE, "solo", { ...choiceQuestion, question: threeLines, media: mediaFixtures.image })
+  } finally {
+    fixture.css = css
+  }
+  const player = page.getByTestId("question-text").locator("..").locator("img")
+  await expectMediaLoaded(player, "image")
+  expect((await box(player)).height).toBeGreaterThanOrEqual(96)
+  expect(await hiddenEdges(player)).toEqual([])
+})
+
+for (const viewport of [...PLAYER_VIEWPORTS, { width: 375, height: 553 }, { width: 320, height: 568 }, { width: 667, height: 375 }, { width: 844, height: 390 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const mode of MODES) {
+    test(`a slow image does not move the ${mode} answers at ${size}`, async ({ page }) => {
+      const slowUrl = "https://slow-media.invalid/q.svg"
+      let release = () => {}
+      const held = new Promise<void>((resolve) => { release = resolve })
+      await page.route(slowUrl, async (route) => {
+        await held
+        await route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"/>',
+        })
+      })
+      await openBoard(page, viewport, mode, { ...choiceQuestion, question: threeLines, media: { type: "image", url: slowUrl } })
+      const answers = page.getByRole("button", { name: /Basel|Bern|Genf|Lugano/ })
+      const image = page.getByRole("img", { name: threeLines })
+      await expect(answers).toHaveCount(4)
+      const before = await box(answers.first())
+      release()
+      await expectMediaLoaded(image, "image")
+      expect((await box(answers.first())).y).toBe(before.y)
+    })
+  }
+
+  for (const media of ["image", "video"]) {
+    test(`live ${media} leaves room for the answers at ${size}`, async ({ page }) => {
+      await openBoard(page, viewport, "live", { ...choiceQuestion, question: threeLines, media: mediaFixtures[media] })
+      const player = page.getByTestId("question-text").locator("..").locator(media === "image" ? "img" : media)
+      await expectMediaLoaded(player, media)
+      if (viewport.width < viewport.height) expect((await box(player)).height).toBeGreaterThanOrEqual(96)
+      const answers = page.getByRole("button", { name: /Basel|Bern|Genf|Lugano/ })
+      await expect(answers).toHaveCount(4)
+      await shoot(page, `s10/live-${media}-${size}`)
+      for (const part of [player, page.getByTestId("question-text"), page.getByRole("timer"), answers]) {
+        expect(await hiddenEdges(part)).toEqual([])
+        expect(await scrollOffset(part.first())).toBe(0)
+      }
+      for (const answer of await answers.all()) {
+        expect((await box(answer)).height).toBeGreaterThanOrEqual(44)
+        // A trial click checks that the tile takes a tap where it is now.
+        await answer.click({ trial: true, timeout: 4000 })
+      }
+      expect(await scrollOffset(answers.first())).toBe(0)
+      await answers.last().click()
+      await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(1)
+    })
+  }
+}
+
+for (const [width, height] of [[375, 553], [360, 560], [320, 568]]) {
+  test(`live image shows long answers above the name bar at ${width}x${height}`, async ({ page }) => {
+    const labels = [
+      "Basel am Rhein im Nordwesten",
+      "Bern an der Aare in der Mitte",
+      "Genf am Genfersee ganz im Westen",
+      "Lugano am Luganersee im Süden",
+    ]
+    await openBoard(page, { width, height }, "live", {
+      ...choiceQuestion, question: threeLines, answers: labels, media: mediaFixtures.image,
+    })
+    const image = page.getByRole("img", { name: threeLines })
+    await expectMediaLoaded(image, "image")
+    const media = await box(image)
+    expect(media.height).toBeGreaterThanOrEqual(96)
+    expect(media.width).toBeGreaterThanOrEqual(128)
+    const answers = page.getByRole("button", { name: /Basel|Bern|Genf|Lugano/ })
+    await expect(answers).toHaveCount(4)
+    expect(await hiddenEdges(answers)).toEqual([])
+    for (const part of [page.getByRole("timer"), page.getByText(deGame.hud.answers, { exact: true })]) {
+      await expect(part).toBeVisible()
+      expect(await hiddenEdges(part)).toEqual([])
+    }
+  })
+}
+
+test("reduced motion drops the backdrop blur and its layers while the page is open", async ({ page }) => {
+  await openStage(page, PHONE, { status: "WAIT", data: { text: "game:waitingForPlayers" } })
+  const styles = () => page.evaluate(() =>
+    ["cb-blob", "cb-ico", "cb-brand-bubble", "cb-brand-sparkle"].map((name) => {
+      const el = document.body.appendChild(Object.assign(document.createElement("i"), { className: name }))
+      const { display, willChange } = getComputedStyle(el)
+      el.remove()
+      return display === "none" ? "none" : willChange
+    }))
+  expect(await styles()).toEqual(["none", "auto", "auto", "auto"])
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  expect(await styles()).toEqual(["transform", "transform", "transform", "transform, opacity"])
+})
 
 const checkAnswerUrl = `${FIXTURE_URL}api/quizz/quiz-1/check-answer`
 
@@ -1232,10 +2075,322 @@ for (const mode of MODES) {
       await shoot(page, `ag03/zuordnen-${mode}-${size}`)
 
       expect(await hiddenEdges(slots)).toEqual([])
-      await expectReachableSubmit(page, submit, board, 48)
+      await expectReachableSubmit(page, submit, board, 52)
     })
   }
 }
+
+const overlaps = async (parts: Record<string, Locator>) => {
+  const rects = await Promise.all(
+    Object.entries(parts).map(async ([name, part]) => ({ name, ...(await box(part)) })),
+  )
+  return rects.flatMap((a, i) =>
+    rects.slice(i + 1)
+      .filter((b) => a.x < b.right - 1 && b.x < a.right - 1 && a.y < b.bottom - 1 && b.y < a.bottom - 1)
+      .map((b) => `${a.name} x ${b.name}`),
+  )
+}
+
+const pictureQuestion = {
+  ...choiceQuestion,
+  question: "Welcher der folgenden Planeten unseres Sonnensystems hat die meisten bekannten Monde und ein Ringsystem?",
+  answers: ["Merkur", "Saturn", "Mars", "Venus"],
+  media: fixtureImage(1600, 1600),
+}
+const phoneSize = `${PHONE.width}x${PHONE.height}`
+
+for (const status of ["SELECT_ANSWER", "SHOW_ROOM"] as const) {
+  test(`the presenter popovers fit on a ${phoneSize} phone in ${status}`, async ({ page }) => {
+    await openStage(page, PHONE, {
+      status, manager: true, lowLatency: true, data: status === "SELECT_ANSWER" ? pictureQuestion : lobby.data,
+    })
+    await expect(page.getByTestId("presenter-toolbar")).toBeVisible()
+    await receive(page, EVENTS.METRICS.HEALTH, { rtt: { p50: 25, p95: 40, count: 10 } })
+    for (const id of ["display-control-popover", "display-status-popover", "low-latency-health-popover"]) {
+      const trigger = page.locator(`button[aria-controls="${id}"]`)
+      const popover = page.locator(`#${id}`)
+      await trigger.click()
+      await expect(popover).toBeVisible()
+      expect.soft(await hiddenEdges(popover), id).toEqual([])
+      await trigger.press("Escape")
+      await expect(popover).toBeHidden()
+    }
+  })
+}
+
+test.describe("answer phase without overlaps", () => {
+  for (const viewport of [STAGE_VIEWPORTS[0]!, { width: 1366, height: 650 }, STAGE_VIEWPORTS[2]!]) {
+    const size = `${viewport.width}x${viewport.height}`
+
+    for (const screen of ["host", "beamer"]) {
+      test(`${screen} keeps question, picture, clock and tiles apart at ${size}`, async ({ page }) => {
+        await openStage(page, viewport, {
+          status: "SELECT_ANSWER", manager: true, beamer: screen === "beamer", data: pictureQuestion,
+        })
+        const heading = page.getByTestId("question-text")
+        const picture = page.getByRole("img", { name: pictureQuestion.question })
+        const timer = page.getByRole("timer")
+        const tiles = page.locator('[data-testid^="answer-btn-"]')
+        await expect(tiles).toHaveCount(4)
+        await expect.poll(() => picture.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1600)
+        await shoot(page, `bildfrage-${screen}-${size}`)
+        expect(await overlaps({
+          heading, picture, timer, first: tiles.nth(0), second: tiles.nth(1), third: tiles.nth(2), last: tiles.nth(3),
+        })).toEqual([])
+        for (const part of [heading, picture, timer]) expect(await hiddenEdges(part)).toEqual([])
+        // The question wraps, and a class can still make out the picture.
+        expect((await box(heading)).height).toBeGreaterThan(viewport.height * 0.1)
+        expect((await box(picture)).height).toBeGreaterThanOrEqual(160)
+        // Nobody can scroll the beamer.
+        if (screen === "beamer") expect(await hiddenEdges(tiles)).toEqual([])
+      })
+    }
+  }
+
+  test(`host phone shows a long question and the clock apart at ${phoneSize}`, async ({ page }) => {
+    await openStage(page, PHONE, {
+      status: "SELECT_ANSWER", manager: true, data: { ...choiceQuestion, question: pictureQuestion.question },
+    })
+    const heading = page.getByTestId("question-text")
+    const timer = page.getByRole("timer")
+    await expect(timer).toBeVisible()
+    await shoot(page, `lange-frage-host-${phoneSize}`)
+    expect(await hiddenEdges(timer)).toEqual([])
+    // The first line starts in view, and the text never runs under the clock.
+    const shown = await heading.evaluate((el) => {
+      const text = el.getBoundingClientRect()
+      const area = el.parentElement!.getBoundingClientRect()
+      return { top: text.top - area.top, bottom: Math.min(text.bottom, area.bottom) }
+    })
+    expect(shown.top).toBeGreaterThanOrEqual(0)
+    expect(shown.bottom).toBeLessThanOrEqual((await box(timer)).y)
+    expect((await box(heading)).y).toBeGreaterThanOrEqual((await box(page.getByTestId("presenter-toolbar"))).bottom)
+  })
+
+  for (const viewport of PLAYER_VIEWPORTS) {
+    const size = `${viewport.width}x${viewport.height}`
+
+    test(`player picture is centred and every tile is in view at ${size}`, async ({ page }) => {
+      await openStage(page, viewport, { status: "PARTY", data: null })
+      await expect(page.getByTestId("waiting-room")).toBeVisible()
+      await receive(page, EVENTS.GAME.STATUS, {
+        name: "SELECT_ANSWER",
+        data: {
+          ...choiceQuestion, question: twoLines, media: fixtureImage(1600, 1600),
+          serverSeq: 1, answerDeadlineAtServerMs: Date.now() + 60_000,
+        },
+      })
+      const picture = page.getByRole("img", { name: twoLines })
+      const tiles = page.locator('[data-testid^="answer-btn-"]')
+      await expect(tiles).toHaveCount(4)
+      await expect.poll(() => picture.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1600)
+      await shoot(page, `bildfrage-player-${size}`)
+      const { x, width, height } = await box(picture)
+      expect(Math.abs(x + width / 2 - viewport.width / 2)).toBeLessThanOrEqual(2)
+      expect(height).toBeGreaterThanOrEqual(96)
+      expect(await overlaps({ picture, timer: page.getByRole("timer"), first: tiles.first() })).toEqual([])
+      expect(await scrollOffset(tiles.first())).toBe(0)
+      for (const part of [page.getByTestId("question-text"), picture, tiles]) expect(await hiddenEdges(part)).toEqual([])
+      // The confirmation must not push the picture aside.
+      await tiles.first().click()
+      await expect(page.getByRole("status").filter({ hasText: deGame.sending })).toBeVisible()
+      await expect(page.getByTestId("answer-submitted")).toHaveCount(0)
+      const [answer] = await sent(page, EVENTS.PLAYER.SELECTED_ANSWER) as { data: { clientMessageId: string } }[]
+      await receive(page, EVENTS.PLAYER.ANSWER_ACK, {
+        accepted: true, reason: "ok", serverReceivedAtMs: 1, clientMessageId: answer!.data.clientMessageId,
+      })
+      await expect(page.getByTestId("answer-submitted")).toBeVisible()
+      expect((await box(picture)).width).toBeCloseTo(width, 0)
+    })
+  }
+
+  test(`live sentence builder shows its submit before scrolling at ${phoneSize}`, async ({ page }) => {
+    await openBoard(page, PHONE, "live", {
+      question: twoLines, type: "sentence-builder", shuffledChunks: ["Die", "Hauptstadt", "der", "Schweiz", "ist", "Bern"],
+    })
+    const submit = page.getByTestId("sentence-submit")
+    await expect(submit).toBeVisible()
+    await shoot(page, `satzbau-player-${phoneSize}`)
+    expect(await scrollOffset(submit)).toBe(0)
+    expect(await hiddenEdges(submit)).toEqual([])
+  })
+
+  test("live drop-pin fits the whole picture above submit at 1280x720", async ({ page }) => {
+    await openBoard(page, { width: 1280, height: 720 }, "live", {
+      question: "Wo liegt Bern?", type: "drop-pin", media: fixtureImage(1600, 900),
+    })
+    const frame = page.getByTestId("hotspot-image")
+    const submit = page.getByTestId("hotspot-submit")
+    await expect.poll(() => frame.locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1600)
+    await shoot(page, "bildziel-player-1280x720")
+    const { width, height, bottom } = await box(frame)
+    expect(width / height).toBeCloseTo(16 / 9, 1)
+    expect(bottom).toBeLessThanOrEqual((await box(submit)).y)
+    expect(await hiddenEdges(frame)).toEqual([])
+    expect(await hiddenEdges(submit)).toEqual([])
+  })
+
+  for (const viewport of PLAYER_VIEWPORTS) {
+    const size = `${viewport.width}x${viewport.height}`
+
+    for (const mode of MODES) {
+      test(`${mode} lesson names the question once and shows its action at ${size}`, async ({ page }) => {
+        await openBoard(page, viewport, mode, {
+          question: twoLines, type: "micro-lesson", answers: ["Bern und Aarau liegen an der Aare."],
+        })
+        await expect(page.getByText(twoLines, { exact: true })).toHaveCount(1)
+        const next = page.getByTestId("microlesson-next")
+        await expect(next).toBeVisible()
+        await shoot(page, `lektion-${mode}-${size}`)
+        expect(await scrollOffset(next)).toBe(0)
+        expect(await hiddenEdges(next)).toEqual([])
+        const slide = page.getByTestId("microlesson-slide-s1")
+        expect(await slide.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
+        expect((await box(slide)).height).toBeLessThan(120)
+      })
+    }
+  }
+
+  test(`the live action row reads as a bar at ${phoneSize}`, async ({ page }) => {
+    await openBoard(page, PHONE, "live", {
+      question: "Ordne die Zahlen der Grösse nach.",
+      type: "sequencing",
+      shuffledItems: ["3", "1", "4", "2"].map((label) => ({ id: label, label })),
+    })
+    const row = page.getByTestId("stage-action-row")
+    await expect(row.getByTestId("sequencing-submit")).toBeVisible()
+    await shoot(page, `aktionszeile-player-${phoneSize}`)
+    await expect(row).toHaveCSS("border-top-width", "1px")
+    // The scroll area pads 16px left and right.
+    expect((await box(row)).width).toBe(PHONE.width - 32)
+    await expect(page.getByTestId("answer-actions")).toBeHidden()
+  })
+
+  for (const { name, event, status, testId } of [
+    { name: "pyramid", event: EVENTS.PLAYER.PYRAMID_STATUS, status: pyramidPlayerStatus, testId: "pyramid-player-status" },
+    {
+      name: "deep-sea",
+      event: EVENTS.PLAYER.DEEP_SEA_STATUS,
+      status: { gameId: "game-1", playerId: "client-0", rank: 1, score: 974, streak: 1, progress: 0.44 },
+      testId: "deep-sea-player-status",
+    },
+    {
+      name: "flower",
+      event: EVENTS.FLOWER_BATTLE.PLAYER_STATUS,
+      status: {
+        gameId: "game-1", revision: "1", questionIndex: 0, teamId: "blue", growthStage: 3, maxGrowthStage: 10,
+        sunPoints: 1, activeEffects: [], victoryResolved: false, winnerTeamIds: [], isWinner: false,
+      },
+      testId: "flower-battle-player-status",
+    },
+  ]) {
+    test(`${name} player reaches status, tiles and the top bar at ${phoneSize}`, async ({ page }) => {
+      await openStage(page, PHONE, { status: "PARTY", data: null })
+      await expect(page.getByTestId("waiting-room")).toBeVisible()
+      await receive(page, event, status)
+      await receive(page, EVENTS.GAME.UPDATE_QUESTION, { current: 1, total: 2 })
+      await receive(page, EVENTS.GAME.STATUS, {
+        name: "SELECT_ANSWER", data: { ...choiceQuestion, question: pictureQuestion.question },
+      })
+      const hud = page.getByTestId(testId)
+      const scroller = page.locator("[aria-disabled=false]")
+      await expect(hud).toBeVisible()
+      await expect(page.getByTestId("answer-btn-3")).toBeVisible()
+      await shoot(page, `modus-${name}-${phoneSize}`)
+      const bar = page.getByTestId("game-topbar")
+      await expect(bar).toContainText(/1 \/ 2/)
+      await expect(bar.getByRole("button")).toHaveCount(2)
+      await expect(bar).toBeInViewport({ ratio: 1 })
+      expect(await scrollOffset(hud)).toBe(0)
+      expect((await box(hud)).y).toBeGreaterThanOrEqual((await box(scroller)).y)
+      expect(await overlaps({ hud, heading: page.getByTestId("question-text"), timer: page.getByRole("timer") })).toEqual([])
+      await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+      expect(await hiddenEdges(page.getByTestId("answer-btn-3"))).toEqual([])
+    })
+  }
+})
+
+test.describe("presenter toolbar on small screens", () => {
+  const layouts = { classic: {}, canvas: { canvas: true }, overlay: { overlay: true } }
+
+  for (const [layout, options] of Object.entries(layouts)) {
+    for (const viewport of [PHONE, { width: 820, height: 1180 }]) {
+      const size = `${viewport.width}x${viewport.height}`
+
+      for (const status of ["SHOW_ROOM", "SELECT_ANSWER"] as const) {
+        test(`${layout} toolbar stays compact in ${status} at ${size}`, async ({ page }) => {
+          await openStage(page, viewport, {
+            status, manager: true, ...options,
+            data: status === "SHOW_ROOM" ? { text: "game:waitingForPlayers", inviteCode: "123456" } : choiceQuestion,
+          })
+          const toolbar = page.getByTestId("presenter-toolbar")
+          const next = page.getByTestId("next-btn")
+          await expect(next).toBeVisible()
+          await shoot(page, `leiste-${layout}-${status}-${size}`)
+          const buttons = await Promise.all(
+            (await toolbar.getByRole("button").filter({ visible: true }).all()).map(async (button) => ({
+              name: await button.getAttribute("aria-label") ?? await button.textContent(), ...(await box(button)),
+            })),
+          )
+          expect(buttons.filter(({ width, height }) => width < 44 || height < 44)).toEqual([])
+          // Two rows of 44px buttons, their gap and the padding of the bar.
+          expect((await box(toolbar)).height).toBeLessThanOrEqual(viewport === PHONE ? 124 : 128)
+          // Auto mode, main action and exit share the first row.
+          const centre = async (part: Locator) => { const { y, height } = await box(part); return y + height / 2 }
+          const auto = await centre(toolbar.getByRole("button").first())
+          const exit = toolbar.getByRole("button", { name: deCommon.exit, exact: true })
+          expect(await centre(next)).toBeCloseTo(auto, 0)
+          expect(await centre(exit)).toBeCloseTo(auto, 0)
+          expect((await box(exit)).x - (await box(next)).right).toBeLessThanOrEqual(8)
+          // Flower Battle draws its season and team values at the top of the scene.
+          if (layout === "canvas") {
+            expect((await box(page.getByTestId("scene"))).y).toBeGreaterThanOrEqual((await box(toolbar)).bottom)
+          }
+        })
+      }
+    }
+  }
+
+  for (const [layout, options] of Object.entries(layouts)) {
+    for (const [viewport, locale] of [[PHONE, "es"], [PHONE_390, "fr"], [{ width: 820, height: 1180 }, "es"]] as const) {
+      const size = `${viewport.width}x${viewport.height}`
+
+      test(`${layout} toolbar fits low latency and long labels at ${size}`, async ({ page }) => {
+        await page.addInitScript(() => localStorage.setItem("razzoozle_low_latency_enabled", "1"))
+        await openStage(page, viewport, { ...options, status: "SELECT_ANSWER", manager: true, locale, data: choiceQuestion })
+        const toolbar = page.getByTestId("presenter-toolbar")
+        const auto = toolbar.getByRole("button").first()
+        const next = toolbar.getByTestId("next-btn")
+        await expect.poll(() => sent(page, EVENTS.METRICS.SUBSCRIBE)).toHaveLength(1)
+        await receive(page, EVENTS.METRICS.HEALTH, { rtt: { p95: 42 } })
+        await expect(toolbar.locator('[aria-controls="low-latency-health-popover"]')).toBeVisible()
+        await expect(toolbar.getByTestId("game-control-panel").getByRole("button")).toHaveCount(2)
+        await auto.click()
+        await expect(auto).toHaveAttribute("aria-pressed", "true")
+        await expect(next).toHaveText(gameLocales[locale].controls.revealAnswer)
+        await shoot(page, `leiste-schnell-${layout}-${locale}-${size}`)
+
+        const buttons = toolbar.getByRole("button").filter({ visible: true })
+        expect(await hiddenEdges(buttons)).toEqual([])
+        const rows = new Set(await Promise.all((await buttons.all()).map(async (button) => {
+          const { width, height, y } = await box(button)
+          expect(width).toBeGreaterThanOrEqual(44)
+          expect(height).toBeGreaterThanOrEqual(44)
+          return Math.round(y + height / 2)
+        })))
+        expect(rows.size).toBeLessThanOrEqual(2)
+        expect((await box(next)).y).toBeCloseTo((await box(auto)).y, 0)
+        await next.click({ trial: true })
+      })
+    }
+  }
+
+  test("the canvas toolbar still floats above the scene at 1280x800", async ({ page }) => {
+    await openStage(page, STAGE_VIEWPORTS[1]!, { status: "SELECT_ANSWER", manager: true, canvas: true, data: choiceQuestion })
+    await expect(page.getByTestId("presenter-toolbar")).toHaveCSS("position", "absolute")
+    expect((await box(page.getByTestId("scene"))).y).toBe(0)
+  })
+})
 
 const longLabel = (n: number) => `Schritt ${n}: ${"ein langer Text auf dem Kärtchen ".repeat(5)}`
 
@@ -1257,7 +2412,7 @@ for (const viewport of [...PLAYER_VIEWPORTS, { width: 667, height: 375 }]) {
     test(`long ${board.type} keeps submit on the name bar at ${size}`, async ({ page }) => {
       const { submit: submitId, ...question } = board
       await openBoard(page, viewport, "live", { question: "Was gehört wohin?", ...question })
-      const row = page.getByTestId("answer-actions")
+      const row = page.getByTestId("stage-action-row")
       const submit = page.getByTestId(submitId)
       const footer = page.getByTestId("player-footer")
       const scroller = page.locator("[aria-disabled=false]")
@@ -1329,3 +2484,280 @@ for (const viewport of PLAYER_VIEWPORTS) {
     })
   }
 }
+
+test.describe("DP8 answer boards and tiles", () => {
+  const LONG_WORD = "Donaudampfschifffahrtsgesellschaftskapitän"
+  const centre = async (locator: Locator) => {
+    const rect = await box(locator)
+    return (rect.x + rect.right) / 2
+  }
+
+  for (const [screen, viewport, word] of [
+    ["host", PHONE, "Berufsbildungszusammenarbeit"],
+    ["host", STAGE_VIEWPORTS[0]!, LONG_WORD],
+    ["beamer", STAGE_VIEWPORTS[2]!, LONG_WORD],
+  ] as const) {
+    const size = `${viewport.width}x${viewport.height}`
+
+    test(`G11 ${screen} reveal keeps long words and marks inside their tiles at ${size}`, async ({ page }) => {
+      const stage = { manager: screen === "host", beamer: screen === "beamer" }
+      const answers = [word, "Bern", word, "Genf"]
+      await openStage(page, viewport, { status: "SELECT_ANSWER", ...stage, data: { ...choiceQuestion, answers } })
+      const titleStyle = (locator: Locator) => locator.evaluate((el) => {
+        const { fontSize, filter, textShadow } = getComputedStyle(el)
+        return { fontSize, filter, textShadow }
+      })
+      const asked = await titleStyle(page.getByTestId("question-text"))
+
+      await openStage(page, viewport, {
+        status: "SHOW_RESPONSES",
+        ...stage,
+        data: { type: "choice", question: choiceQuestion.question, answers, responses: { 0: 2, 1: 5, 2: 1, 3: 1 }, solutions: [1] },
+      })
+      const view = page.getByTestId("responses-view")
+      const marks = view.locator("svg.lucide-check, svg.lucide-x")
+      const tiles = marks.locator("xpath=..")
+      await expect(marks).toHaveCount(4)
+      await shoot(page, `g11-aufloesung-${screen}-${size}`)
+
+      expect(await titleStyle(view.getByRole("heading"))).toEqual(asked)
+      for (const text of await tiles.locator(":scope > p").all()) {
+        expect(await text.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+      }
+      for (const [i, mark] of (await marks.all()).entries()) {
+        const rect = await box(mark)
+        const tile = await box(tiles.nth(i))
+        expect(rect.width).toBeGreaterThanOrEqual(16)
+        expect(rect.height).toBeGreaterThanOrEqual(16)
+        expect(rect.x).toBeGreaterThanOrEqual(tile.x)
+        expect(rect.right).toBeLessThanOrEqual(tile.right)
+      }
+      // The presenter toolbar wraps on a phone, so the reveal scrolls there.
+      for (const tile of await tiles.all()) {
+        if (viewport === PHONE) await tile.scrollIntoViewIfNeeded()
+        expect(await hiddenEdges(tile)).toEqual([])
+      }
+      const bar = await box(view.getByTestId("distribution-bar-0"))
+      expect((await box(tiles.first())).y - bar.bottom).toBeGreaterThanOrEqual(8)
+    })
+  }
+
+  test("G18 confidence spreads three equal answers over the beamer", async ({ page }) => {
+    await openStage(page, STAGE_VIEWPORTS[2]!, {
+      status: "SELECT_ANSWER",
+      beamer: true,
+      data: { ...choiceQuestion, type: "confidence", question: "Der Mond ist kleiner als die Erde.", answers: undefined },
+    })
+    const options = page.getByRole("radio")
+    await expect(options).toHaveCount(3)
+    await shoot(page, "g18-selbsteinschaetzung-beamer-1920x1080")
+    const rects = await Promise.all((await options.all()).map(box))
+    const widths = rects.map((rect) => rect.width)
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(2)
+    expect(Math.abs((rects[0]!.x + rects[2]!.right) / 2 - 960)).toBeLessThanOrEqual(2)
+    for (const option of await options.all()) {
+      expect(await option.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(28)
+    }
+  })
+
+  for (const [locale, game] of Object.entries(gameLocales)) {
+    test(`G18 confidence answers stay whole on a phone (${locale})`, async ({ page }) => {
+      await openStage(page, PHONE, {
+        status: "SELECT_ANSWER",
+        locale,
+        data: { ...choiceQuestion, type: "confidence", answers: undefined },
+      })
+      const options = page.getByRole("radio")
+      await expect(options).toHaveText([game.confidence.high, game.confidence.medium, game.confidence.low])
+      await shoot(page, `g18-selbsteinschaetzung-${locale}-375x667`)
+      expect(await hiddenEdges(options)).toEqual([])
+      for (const option of await options.all()) {
+        expect((await box(option)).height).toBeGreaterThanOrEqual(44)
+        expect(await option.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+      }
+    })
+  }
+
+  test("G18 lesson card on the beamer and the phone", async ({ page }) => {
+    const data = { ...choiceQuestion, type: "micro-lesson", question: "Wasser", answers: ["Wasser kocht bei 100 Grad."] }
+    for (const [name, viewport, beamer] of [["beamer", STAGE_VIEWPORTS[0]!, true], ["player", PHONE, false]] as const) {
+      await openStage(page, viewport, { status: "SELECT_ANSWER", beamer, data })
+      await expect(page.getByTestId("microlesson-container")).toBeVisible()
+      await shoot(page, `g18-lektion-${name}-${viewport.width}`)
+      expect(await hiddenEdges(page.getByTestId("microlesson-next"))).toEqual([])
+    }
+  })
+
+  test.describe("G19 slider touch target", () => {
+    test.use({ hasTouch: true, isMobile: true })
+    for (const viewport of PLAYER_VIEWPORTS) {
+      test(`a tap 16px above the track changes the value at ${viewport.width}px`, async ({ page }) => {
+        await openBoard(page, viewport, "live", { type: "slider", question: "Wie viele?", min: 0, max: 100 })
+        const input = page.getByTestId("slider-input")
+        await shoot(page, `g19-schieber-${viewport.width}x${viewport.height}`)
+        const rect = await box(input)
+        expect(rect.height).toBeGreaterThanOrEqual(44)
+        await expect(input).toHaveValue("50")
+        await page.touchscreen.tap(rect.x + rect.width * 0.2, rect.y + rect.height / 2 - 16)
+        await expect.poll(async () => Number(await input.inputValue())).toBeLessThan(30)
+      })
+    }
+  })
+
+  test("G20 both text fields share one focus style", async ({ page }) => {
+    const focusStyle = async (type: string) => {
+      await openBoard(page, PHONE, "live", { type, question: "Wie viele?" })
+      const input = page.getByTestId(`${type}-input`)
+      await input.focus()
+      await shoot(page, `g20-fokus-${type}-375x667`)
+      return input.evaluate((el) => {
+        const { outlineColor, outlineWidth, outlineStyle, outlineOffset, boxShadow, borderColor } = getComputedStyle(el)
+        return { outlineColor, outlineWidth, outlineStyle, outlineOffset, boxShadow, borderColor }
+      })
+    }
+    expect(await focusStyle("mathematik")).toEqual(await focusStyle("type-answer"))
+  })
+
+  test("submit buttons match across the answer boards on a phone", async ({ page }) => {
+    const boards = [
+      { type: "type-answer", submit: "type-answer-submit" },
+      { type: "slider", min: 0, max: 100, submit: "slider-submit" },
+      { type: "matching", matchItems: [{ label: "Schweiz", options: ["Bern", "Paris"] }], submit: "slot-submit" },
+      { type: "sequencing", shuffledItems: [{ id: "a", label: "1" }, { id: "b", label: "2" }], submit: "sequencing-submit" },
+    ]
+    const sizes = []
+    for (const { submit, ...question } of boards) {
+      await openStage(page, PHONE, {
+        status: "SELECT_ANSWER", theme: LIGHT_PRIMARY,
+        data: { time: 30, totalPlayer: 3, question: "Welche Antwort passt?", ...question },
+      })
+      const button = page.getByTestId(submit)
+      if (submit === "slot-submit") {
+        await page.getByRole("combobox").selectOption({ label: "Bern" })
+        await expect(button).toBeEnabled()
+        await expect(button).toHaveCSS("background-color", "rgb(255, 255, 255)")
+        expect(await contrast(button)).toBeGreaterThanOrEqual(4.5)
+      }
+      const { width, height } = await box(button)
+      const fontSize = await button.evaluate((el) => getComputedStyle(el).fontSize)
+      sizes.push({ submit, width, height, fontSize })
+    }
+    for (const size of sizes) {
+      expect.soft(Math.abs(size.width - sizes[0]!.width), size.submit).toBeLessThanOrEqual(2)
+      expect.soft(Math.abs(size.height - sizes[0]!.height), size.submit).toBeLessThanOrEqual(2)
+      expect.soft(size.fontSize, size.submit).toBe(sizes[0]!.fontSize)
+    }
+  })
+
+  for (const [screen, viewport] of [["player", PHONE], ["beamer", STAGE_VIEWPORTS[0]!]] as const) {
+    test(`slot selects keep their arrow clear of the text on the ${screen}`, async ({ page }) => {
+      for (const question of [
+        { type: "fill-blank", segments: ["Die Hauptstadt ist", "."], slotOptions: [["Bern", "Rom"]] },
+        { type: "matching", matchItems: [{ label: "Schweiz", options: ["Bern", "Paris"] }] },
+      ]) {
+        await openStage(page, viewport, {
+          status: "SELECT_ANSWER",
+          beamer: screen === "beamer",
+          data: { ...choiceQuestion, answers: undefined, ...question },
+        })
+        const select = page.getByRole("combobox")
+        await shoot(page, `auswahl-${question.type}-${screen}`)
+        const { padding, room, text } = await select.evaluate((el: HTMLSelectElement) => {
+          const style = getComputedStyle(el)
+          const context = document.createElement("canvas").getContext("2d")!
+          context.font = style.font
+          return {
+            padding: parseFloat(style.paddingRight),
+            room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+            text: context.measureText(el.selectedOptions[0]!.text).width,
+          }
+        })
+        expect(padding).toBeGreaterThanOrEqual(36)
+        expect(text).toBeLessThanOrEqual(room)
+      }
+    })
+  }
+
+  for (const type of ["word-cloud", "brainstorm"]) {
+    test(`the empty ${type} hint uses the stage text colour`, async ({ page }) => {
+      await openStage(page, STAGE_VIEWPORTS[0]!, {
+        status: "SELECT_ANSWER",
+        beamer: true,
+        data: { ...choiceQuestion, type, answers: [] },
+      })
+      const hint = page.getByTestId(`${type}-empty`)
+      const [color, expected] = await hint.evaluate((el) => {
+        const probe = document.createElement("span")
+        probe.style.color = "color-mix(in oklab, var(--game-fg) 70%, transparent)"
+        el.append(probe)
+        return [getComputedStyle(el).color, getComputedStyle(probe).color]
+      })
+      expect(color).toBe(expected)
+    })
+  }
+
+  test("G13 the question image and its clock sit in the middle of the beamer", async ({ page }) => {
+    await openStage(page, STAGE_VIEWPORTS[0]!, {
+      status: "SHOW_QUESTION",
+      beamer: true,
+      data: { question: "Welcher Berg ist das?", cooldown: 5, media: mediaFixtures.image },
+    })
+    const image = page.getByTestId("question-text").locator("..").locator("img")
+    await expect(image).toBeVisible()
+    await shoot(page, "g13-bildfrage-beamer-1366x768")
+    expect(Math.abs(await centre(image) - 683)).toBeLessThanOrEqual(2)
+    expect(Math.abs(await centre(page.getByRole("timer")) - 683)).toBeLessThanOrEqual(2)
+  })
+
+  test("G15 two announced answers are square tiles", async ({ page }) => {
+    for (const type of ["boolean", "mathematik", "confidence", "drop-pin"]) {
+      await openStage(page, PHONE, {
+        status: "SHOW_PREPARED",
+        data: { totalAnswers: type === "boolean" ? 2 : 0, questionNumber: 1, type },
+      })
+      await expect(page.getByRole("heading")).toBeVisible()
+      await shoot(page, `g15-vorbereitung-${type}-375x667`)
+      if (type !== "boolean") continue
+      for (const letter of ["A", "B"]) {
+        const tile = await box(page.getByText(letter, { exact: true }).locator(".."))
+        expect(tile.height).toBeLessThanOrEqual(tile.width * 1.1)
+      }
+    }
+  })
+
+  const soloQuestion = {
+    type: "choice", question: "Was ist die Hauptstadt der Schweiz?", answers: ["Basel", "Bern", "Genf", "Lugano"], time: 20,
+  }
+
+  for (const result of [{ correct: true, points: 1000 }, { correct: false, points: 0 }]) {
+    const verdict = result.correct ? deGame.correct : deGame.wrong
+
+    test(`the solo toast "${verdict}" covers neither the header nor the question`, async ({ page }) => {
+      await openStage(page, PHONE, { status: "SOLO", data: soloQuestion, result })
+      await expect(page.getByRole("status").filter({ hasText: verdict })).toHaveText(
+        result.correct ? `${verdict} +${result.points}` : verdict,
+      )
+      const toast = page.getByTestId("solo-score-toast")
+      await expect(toast.getByText(verdict, { exact: true })).toBeVisible()
+      if (result.correct) await expect(toast).toContainText("+1000")
+      await shoot(page, `solo-meldung-${result.correct ? "richtig" : "falsch"}-375x667`)
+      const card = await box(toast)
+      for (const label of ["10 / 12", deGame.badge.solo]) {
+        expect(card.y, label).toBeGreaterThanOrEqual((await box(page.getByText(label, { exact: true }))).bottom)
+      }
+      expect(card.bottom).toBeLessThanOrEqual((await box(page.getByTestId("question-text"))).y)
+    })
+  }
+
+  test("solo shows the solution after a wrong answer", async ({ page }) => {
+    await openStage(page, PHONE, {
+      status: "SOLO",
+      data: soloQuestion,
+      result: { correct: false, points: 0, correctAnswer: "Bern" },
+    })
+    const solution = page.getByTestId("solo-solution")
+    await expect(solution).toContainText("Bern")
+    await shoot(page, "solo-aufloesung-falsch-375x667")
+    expect(await hiddenEdges(solution.locator(":scope > div"))).toEqual([])
+  })
+})

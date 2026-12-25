@@ -3,6 +3,7 @@ import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { ReactNode } from "react"
 import type { QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import { calculatePercentages } from "@razzoozle/web/features/game/utils/score"
 import { motion } from "motion/react"
 import { AnswerDistributionDisplay } from "./AnswerDistributionDisplay"
@@ -55,11 +56,17 @@ export type QuestionTypeDisplay = (
  * shell here (rather than inside the individual display components, which
  * are frozen 1:1 extractions) preserves that always-present layout wrapper.
  */
-function ResultShell({ children }: { children: ReactNode }) {
+function ResultShell({
+  children,
+  maxWidthClass = "max-w-3xl",
+}: {
+  children: ReactNode
+  maxWidthClass?: string
+}) {
   const reveal = useReveal()
   return (
     <motion.div
-      className="mx-auto flex w-full max-w-3xl flex-col items-center gap-4 px-4"
+      className={`mx-auto flex w-full ${maxWidthClass} flex-col items-center gap-4 px-4`}
       variants={reveal.container()}
       initial="hidden"
       animate="visible"
@@ -130,7 +137,11 @@ export const QUESTION_TYPE_DISPLAYS: Partial<
     />
   ),
   mathematik: mathematikWortarten,
-  wortarten: mathematikWortarten,
+  wortarten: (props) => props.correctTokenPos?.length ? (
+    <ResultShell maxWidthClass="max-w-7xl lg:max-w-[85vw]">
+      <AnswerRevealPanel variant="tokenPos" tokenPos={props.correctTokenPos} />
+    </ResultShell>
+  ) : mathematikWortarten(props),
   "fill-blank": (props) => (
     <ResultShell>
       <FillBlankDisplay correctOptions={props.correctOptions} />
@@ -167,6 +178,7 @@ export const QUESTION_TYPE_DISPLAYS: Partial<
   choice: answerDistribution,
   boolean: answerDistribution,
   poll: answerDistribution,
+  confidence: answerDistribution,
   "multiple-select": answerDistribution,
 }
 

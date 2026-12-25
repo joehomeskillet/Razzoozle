@@ -2,7 +2,7 @@
 //
 // Star-brand rollout (star-brand.md §Brand-Backdrop: Login, Spieler-Lobby,
 // Presenter-Lobby):
-//  - auth slot ("/")             → motif="brand", full dosage (login hero)
+//  - public entry ("/", "/manager") → flat field even before the theme loads
 //  - presenter stage             → motif="brand", data-density="stage"
 //    (/party/manager/* is the projected SHOW_ROOM lobby; /display/* is the
 //    kiosk twin — both are beamer/TV surfaces where PIN/QR must dominate,
@@ -18,26 +18,56 @@
 // renderToStaticMarkup + module mocks (vitest node env), mirrors the
 // established pattern in party/__tests__/$gameId.test.tsx. No jsdom.
 
+import { createInstance } from "i18next"
+import { MotionConfigContext } from "motion/react"
+import { useContext, type ComponentType } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { I18nextProvider } from "react-i18next"
 import { describe, expect, it, vi } from "vitest"
+
+import commonFr from "../../locales/fr/common.json"
 
 let mockPathname = "/"
 let loaded = true
 
 vi.mock("@tanstack/react-router", () => ({
   createRootRoute: (opts: unknown) => opts,
-  Outlet: () => null,
+  Outlet: () => <i data-motion={useContext(MotionConfigContext).reducedMotion} />,
   useRouterState: () => mockPathname,
 }))
 
 vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: () => ({
-    theme: loaded ? { backgrounds: { animated: {}, animatedCss: undefined } } : null,
+    theme: { backgrounds: { animated: {}, animatedCss: undefined } },
+    loaded,
     setTheme: vi.fn(),
   }),
 }))
 
-const { ThemedBackdrop } = await import("../__root")
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
+  SocketProvider: ({ children }: { children: React.ReactNode }) => children,
+  useEvent: () => {},
+  useSocket: () => ({ isConnected: true, connect: vi.fn() }),
+}))
+
+const { Route, ThemedBackdrop } = await import("../__root")
+
+it("lets every page follow the system's reduced-motion setting", () => {
+  const { component: Root } = Route as unknown as { component: ComponentType }
+  expect(renderToStaticMarkup(<Root />)).toContain('data-motion="user"')
+})
+
+it("offers the skip link in the page language", async () => {
+  const i18n = createInstance()
+  await i18n.init({ lng: "fr", ns: ["common"], defaultNS: "common", resources: { fr: { common: commonFr } } })
+  const { component: Root } = Route as unknown as { component: ComponentType }
+  const html = renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <Root />
+    </I18nextProvider>,
+  )
+  expect(html).toMatch(/^<a href="#main"[^>]*>Aller au contenu<\/a>/)
+})
 
 describe("ThemedBackdrop route wiring", () => {
   it.each(["/manager/config", "/manager/config/media", "/manager/quizz/new", "/manager/template/1"])(
@@ -54,11 +84,13 @@ describe("ThemedBackdrop route wiring", () => {
     },
   )
 
-  it("forwards motif=\"brand\" (full dosage) to CreamBackdrop on the auth slot", () => {
-    mockPathname = "/"
-    const html = renderToStaticMarkup(<ThemedBackdrop />)
-    expect(html).toContain('data-testid="cream-backdrop-brand"')
-    expect(html).toContain('data-density="full"')
+  it.each(["/", "/manager", "/manager/"])("omits backdrop work on %s", (path) => {
+    mockPathname = path
+    loaded = false
+    const firstPaint = renderToStaticMarkup(<ThemedBackdrop />)
+    loaded = true
+    expect(firstPaint).toBe("")
+    expect(renderToStaticMarkup(<ThemedBackdrop />)).toBe("")
   })
 
   it("renders the brand motif in stage dosage on the presenter lobby (/party/manager/*)", () => {
@@ -86,5 +118,4 @@ describe("ThemedBackdrop route wiring", () => {
     const html = renderToStaticMarkup(<ThemedBackdrop />)
     expect(html).toContain('data-testid="cream-backdrop-brand"')
     expect(html).toContain('data-density="phone"')
-  })
-})
+  })})

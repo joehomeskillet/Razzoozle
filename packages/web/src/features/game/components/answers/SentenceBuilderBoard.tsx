@@ -66,10 +66,12 @@ export default function SentenceBuilderBoard({
         {...(isSolo && { "data-testid": "solo-sentence-builder-answer-bar" })}
       >
         {value.placed.length === 0 ? (
-          <p className="text-sm text-[color:var(--game-fg)]/60">
-            {t("game:sentenceBuilder.tapHint", {
-              defaultValue: "Tap the words below to build your answer",
-            })}
+          <p className={clsx("text-sm", feedback ? "text-answer-text" : "text-[color:var(--game-fg)]/60")}>
+            {feedback
+              ? t("game:reveal.noAnswer")
+              : t("game:sentenceBuilder.tapHint", {
+                  defaultValue: "Tap the words below to build your answer",
+                })}
           </p>
         ) : (
           value.placed.map((chip, idx) => (
@@ -139,8 +141,7 @@ export default function SentenceBuilderBoard({
           disabled={disabled || !isComplete}
           data-testid={isSolo ? "solo-sentence-builder-submit" : "sentence-submit"}
           className={clsx(
-            "bg-[var(--color-primary)] rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-primary-contrast-text disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
-            !disabled && PRESS_FEEDBACK,
+            "button-primary bg-brand-primary rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-primary-contrast-text transition duration-150 motion-safe:enabled:active:scale-[0.97] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
           )}
         >
           {t("game:sentenceBuilder.submit")}

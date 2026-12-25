@@ -113,7 +113,7 @@ describe("Wind Sampler", () => {
 
     // Sample during and after gust
     sampler.sample(1500) // Should trigger gust start
-    sampler.sample(1700) // In the gust
+    expect(sampler.sample(1700).dirX).not.toBe(computeWindSample(1.7, 0, 0, 0)) // In the gust
     const afterGust = sampler.sample(4000) // Gust should be over
 
     // All samples should be in valid range

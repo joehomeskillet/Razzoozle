@@ -16,12 +16,13 @@ function parseName(value: string) {
 
 interface NameScreenProps {
   subject: string
+  hint?: string
   /** Stored name the server refuses. The quiz is over, only the score waits. */
   invalidName?: string
   onStart: (name: string) => void
 }
 
-const NameScreen = ({ subject, invalidName, onStart }: NameScreenProps) => {
+const NameScreen = ({ subject, hint, invalidName, onStart }: NameScreenProps) => {
   const correcting = invalidName !== undefined
   const [name, setName] = useState(invalidName ?? "")
   const [errorKey, setErrorKey] = useState(correcting ? parseName(invalidName).errorKey : null)
@@ -56,7 +57,7 @@ const NameScreen = ({ subject, invalidName, onStart }: NameScreenProps) => {
   }
 
   return (
-    <section className="relative flex min-h-dvh flex-col items-center justify-center">
+    <section className="relative flex h-dvh touch-pan-y flex-col overflow-y-auto px-4 py-6">
       <motion.div
         initial={reduced ? { opacity: 0 } : { opacity: 0, y: 24 }}
         animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
@@ -65,13 +66,13 @@ const NameScreen = ({ subject, invalidName, onStart }: NameScreenProps) => {
             ? { duration: 0.3 }
             : { type: "spring", stiffness: 300, damping: 30 }
         }
-        className="relative z-10 mx-auto w-full max-w-md rounded-3xl border border-[var(--border-hairline)] bg-white p-10 shadow-lg"
+        className="relative z-10 m-auto w-full max-w-md shrink-0 rounded-[var(--radius-theme)] border border-hairline bg-surface p-5 shadow-[var(--shadow-flat)] sm:p-8"
       >
-        <h1 className="mb-2 text-center text-4xl font-bold text-[color:var(--color-field-ink)]">
+        <h1 className="mb-2 max-w-full text-center text-3xl font-bold wrap-anywhere hyphens-auto text-field-ink sm:text-4xl">
           {subject}
         </h1>
         <p className="mb-6 text-center text-lg text-[color:var(--color-field-ink)]/70">
-          {t(correcting ? "game:solo.enterName" : "game:solo.play")}
+          {correcting ? t("game:solo.enterName") : hint ?? t("game:solo.play")}
         </p>
 
         <form
@@ -94,7 +95,7 @@ const NameScreen = ({ subject, invalidName, onStart }: NameScreenProps) => {
               autoComplete="off"
               aria-invalid={errorKey !== null}
               aria-describedby={errorKey ? "name-error" : undefined}
-              className="w-full bg-gray-50 border-2 border-[var(--border-hairline)] text-[color:var(--color-field-ink)] placeholder-gray-500 focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/30 transition-all duration-300 rounded-2xl px-6 py-4 text-2xl text-center font-bold outline-none"
+              className="w-full rounded-[var(--radius-theme)] border border-hairline bg-surface px-4 py-3 text-center text-2xl font-bold text-field-ink placeholder:text-ink-subtle supports-[color:color-mix(in_oklab,black,white)]:placeholder:text-field-ink/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             />
             {errorKey && (
               <p id="name-error" className="text-sm font-medium text-status-offline-text">

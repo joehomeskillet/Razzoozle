@@ -2,7 +2,10 @@ import {
   createDomDocument,
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS, type Status } from "@razzoozle/common/types/game/status"
+import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -23,14 +26,28 @@ const frames = vi.hoisted(() => {
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
+const connection = vi.hoisted(() => ({
+  isConnected: true,
+  socket: {
+    emit: vi.fn((_event: string, _payload: unknown, ack: (error: null, done: boolean) => void) =>
+      ack(null, true),
+    ),
+    connected: true,
+    sendBuffer: [],
+    timeout: (): unknown => connection.socket,
+  },
+}))
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ isConnected: true, socket: { emit: vi.fn() } }),
+  useSocket: () => ({ ...connection }),
   useEvent: vi.fn(),
 }))
 vi.mock("@razzoozle/web/features/game/utils/firstCorrectSound", () => ({
   preloadFirstCorrectSound: vi.fn(),
 }))
 vi.mock("./AvToggles", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/manager/components/DisplayControl", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/manager/components/DisplayStatusCard", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/manager/components/SimControl", () => ({ default: () => null }))
 
 import GameWrapper from "./GameWrapper"
 
@@ -130,6 +147,25 @@ it("keeps a status visible when the frames stop during its entrance", async () =
   expect(screens()[0]).toBe(entering)
 })
 
+it("fades each new status in without moving the frame", async () => {
+  await show(STATUS.SHOW_QUESTION)
+  await wait(500)
+  const [question] = screens()
+  await show(STATUS.SELECT_ANSWER)
+  const [answers] = screens()
+  // A new element restarts the CSS animation.
+  expect(answers).not.toBe(question)
+  expect(answers.getAttribute("class")?.split(" ")).toContain("animate-screen-in")
+  for (let frame = 0; frame < 30; frame += 1) {
+    expect((answers.style as unknown as { transform?: string }).transform).toBeUndefined()
+    await wait(16)
+  }
+
+  // An update of the same status does not fade again.
+  await show(STATUS.SELECT_ANSWER)
+  expect(screens()[0]).toBe(answers)
+})
+
 it("follows status changes in quick succession", async () => {
   await show(STATUS.SHOW_RESULT)
   await wait(100)
@@ -137,4 +173,87 @@ it("follows status changes in quick succession", async () => {
   await wait(32)
   await show(STATUS.SELECT_ANSWER)
   await expectOnly(STATUS.SELECT_ANSWER)
+})
+
+type ButtonProps = { onClick: () => void; className: string; "aria-pressed"?: boolean }
+
+/** React props of the first host button whose props match. */
+const hostButton = (name: string, node: DomElement = container): ButtonProps | undefined => {
+  if (node.nodeType !== 1) return undefined
+  const key = Object.keys(node).find((candidate) => candidate.startsWith("__reactProps"))
+  const props = (key ? Reflect.get(node, key) : {}) as ButtonProps
+  if (name in props && node.tagName === "BUTTON") return props
+  for (const child of node.children) {
+    const found = hostButton(name, child as DomElement)
+    if (found) return found
+  }
+
+  return undefined
+}
+
+it("sends no host command while offline and lets a lost click be repeated", async () => {
+  const onNext = vi.fn(async () => connection.isConnected)
+  const showHost = (isConnected: boolean) => {
+    connection.isConnected = isConnected
+
+    return act(async () =>
+      root.render(<GameWrapper statusName={STATUS.SHOW_LEADERBOARD} manager onNext={onNext} />),
+    )
+  }
+  const auto = () => hostButton("aria-pressed")!
+  const next = () => hostButton("data-testid")!
+  const nextBlocked = () => next().className.includes("pointer-events-none")
+
+  await showHost(false)
+  await act(async () => auto().onClick())
+  expect(connection.socket.emit).not.toHaveBeenCalled()
+  expect(auto()["aria-pressed"]).toBe(false)
+  await act(async () => next().onClick())
+  expect(onNext).toHaveBeenCalledOnce()
+  expect(nextBlocked()).toBe(false)
+
+  await showHost(true)
+  await act(async () => auto().onClick())
+  expect(connection.socket.emit).toHaveBeenCalledOnce()
+  expect(auto()["aria-pressed"]).toBe(true)
+  await act(async () => next().onClick())
+  expect(nextBlocked()).toBe(true)
+
+  // That click was lost with the connection; the button must not stay blocked.
+  await showHost(false)
+  await showHost(true)
+  expect(nextBlocked()).toBe(false)
+})
+
+it("tells a player about the lost connection until the server has sent the current state", async () => {
+  usePlayerStore.getState().setGameId("game-a")
+  const text = (node: DomElement): string =>
+    node.nodeType === 3 ? String(Reflect.get(node, "nodeValue")) : (node.children ?? []).map((child) => text(child as DomElement)).join("")
+  const banner = () => text(container).includes("common:reconnecting")
+  const showPlayer = (isConnected: boolean) => {
+    connection.isConnected = isConnected
+
+    return show(STATUS.SELECT_ANSWER)
+  }
+  const stateReply = (gameId: string) => {
+    const handler = vi
+      .mocked(useEvent)
+      .mock.calls.filter(([event]) => event === EVENTS.PLAYER.SUCCESS_RECONNECT)
+      .at(-1)?.[1] as unknown as (_state: { gameId: string }) => void
+
+    return act(async () => handler({ gameId }))
+  }
+
+  await showPlayer(true)
+  expect(banner()).toBe(false)
+  await showPlayer(false)
+  expect(banner()).toBe(true)
+
+  // Answers stay locked here, whatever the question type.
+  await showPlayer(true)
+  expect(banner()).toBe(true)
+  await stateReply("game-b")
+  expect(banner()).toBe(true)
+  await stateReply("game-a")
+  expect(banner()).toBe(false)
 })

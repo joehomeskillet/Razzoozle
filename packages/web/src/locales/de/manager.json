@@ -1,11 +1,16 @@
 {
   "auth": {
+    "showPassword": "Passwort zeigen",
+    "hidePassword": "Passwort verbergen",
+    "signIn": "Anmelden",
     "title": "Manager",
     "subtitle": "Melde dich an, um dein Spiel zu verwalten.",
+    "signedOut": "Du bist nicht mehr angemeldet. Melde dich neu an.",
     "usernameLabel": "Benutzername",
     "usernamePlaceholder": "Benutzername",
     "invalidInput": "Benutzername und Passwort erforderlich",
     "invalidCredentials": "Ungültiger Benutzername oder Passwort",
+    "sessionsFull": "Alle Anmeldungen dieses Kontos leiten gerade ein Spiel. Beende zuerst eines dieser Spiele.",
     "passwordLabel": "Passwort",
     "error": "Authentifizierung fehlgeschlagen",
     "networkError": "Verbindungsfehler"
@@ -89,7 +94,8 @@
     "bulkSelected": "{{count}} ausgewählt",
     "bulkDelete": "Löschen",
     "bulkDeleteTitle": "Quizze löschen",
-    "bulkDeleteConfirm": "{{count}} ausgewählte Quizze werden dauerhaft gelöscht.",
+    "bulkDeleteConfirm_one": "{{count}} ausgewähltes Quiz wird dauerhaft gelöscht.",
+    "bulkDeleteConfirm_other": "{{count}} ausgewählte Quizze werden dauerhaft gelöscht.",
     "selectQuiz": "«{{name}}» auswählen",
     "moreActions": "Weitere Optionen",
     "intro": "Quizze erstellen, bearbeiten und organisieren.",
@@ -122,7 +128,7 @@
     "emptyHeadline": "Noch keine Ergebnisse",
     "open": "Ergebnis für «{{name}}» öffnen",
     "paginationOf": " von ",
-    "searchPlaceholder": "Ergebnisse durchsuchen",
+    "searchPlaceholder": "Ergebnisse durchsuchen …",
     "dateFilter": "Nach Datum filtern",
     "noResults": "Keine passenden Ergebnisse",
     "noResultsHint": "Suche oder Datumsfilter anpassen.",
@@ -175,7 +181,8 @@
       "json": "Als JSON exportieren"
     },
     "intro": "Vergangene Spiele ansehen und teilen.",
-    "bulkDeleteTitle": "{{count}} Ergebnisse löschen?",
+    "bulkDeleteTitle_one": "{{count}} Ergebnis löschen?",
+    "bulkDeleteTitle_other": "{{count}} Ergebnisse löschen?",
     "bulkDeleteWarning": "Diese Aktion kann nicht rückgängig gemacht werden.",
     "bulkDeleteFilterHint": "Aktiver Filter: {{filter}}",
     "confirmAllPhrase": "ALLE LÖSCHEN",
@@ -188,11 +195,11 @@
     "ki": "KI",
     "results": "Ergebnisse",
     "design": "Design",
-    "satellite": "Satellit",
+    "satellite": "Anzeige",
     "submissions": "Vorschläge",
     "media": "Medien",
     "gamemode": "Modus",
-    "achievements": "Achievements",
+    "achievements": "Erfolge",
     "running": "Laufende Spiele",
     "dev": "Dev",
     "klassen": "Klassen",
@@ -238,7 +245,7 @@
       "rejected": "Abgelehnte Antworten",
       "answerLatency": "Antwort-Latenz",
       "metricsOffTitle": "Metriken inaktiv",
-      "metricsOffHint": "Low-Latency-Modus ist aus.",
+      "metricsOffHint": "Schnellmodus ist aus.",
       "noDisplays": "Keine Displays gekoppelt",
       "eventCatalog": "Ereignis-Katalog",
       "sampledRedacted": "gesampelt & redigiert",
@@ -284,10 +291,11 @@
     "uploading": "Wird hochgeladen…",
     "uploaded": "Medium hochgeladen",
     "delete": "Löschen",
-    "deleteConfirm": "Dieses Medium wirklich löschen?",
+    "deleteConfirm": "Medium «{{name}}» wirklich löschen?",
     "search": "Medien durchsuchen",
-    "searchPlaceholder": "Medien durchsuchen…",
+    "searchPlaceholder": "Medien durchsuchen …",
     "noResults": "Keine passenden Medien",
+    "noResultsHint": "Suche oder Filter anpassen.",
     "tooLarge": "Datei ist zu gross",
     "uploadFailed": "Hochladen fehlgeschlagen",
     "filters": {
@@ -312,7 +320,8 @@
     "bulk": {
       "selected": "{{count}} ausgewählt",
       "delete": "Löschen",
-      "deleteConfirm": "{{count}} Medien wirklich löschen?",
+      "deleteConfirm_one": "{{count}} Medium wirklich löschen?",
+      "deleteConfirm_other": "{{count}} Medien wirklich löschen?",
       "toggle": "{{name}} auswählen"
     },
     "dropHint": "Dateien hier ablegen zum Hochladen",
@@ -347,7 +356,7 @@
     "insertTitle": "Frage aus Katalog wählen",
     "insertSuccess": "Frage eingefügt",
     "delete": "Aus Katalog entfernen",
-    "deleteConfirm": "Diese Frage wirklich aus dem Katalog entfernen?",
+    "deleteConfirm": "Frage «{{name}}» wirklich aus dem Katalog entfernen?",
     "deleted": "Frage entfernt",
     "edit": "Bearbeiten",
     "view": "Ansehen",
@@ -355,8 +364,9 @@
     "tags": "Schlagwörter",
     "tagsPlaceholder": "z. B. Geografie, leicht",
     "search": "Suchen",
-    "searchPlaceholder": "Katalog durchsuchen",
+    "searchPlaceholder": "Katalog durchsuchen …",
     "noResults": "Keine passenden Fragen",
+    "noResultsHint": "Suche oder Filter anpassen.",
     "count": "{{count}} Frage",
     "count_other": "{{count}} Fragen",
     "source": {
@@ -380,7 +390,8 @@
     "bulkSelected": "{{count}} ausgewählt",
     "bulkDelete": "Löschen",
     "bulkDeleteTitle": "Fragen löschen",
-    "bulkDeleteConfirm": "{{count}} ausgewählte Fragen werden dauerhaft aus dem Katalog entfernt.",
+    "bulkDeleteConfirm_one": "{{count}} ausgewählte Frage wird dauerhaft aus dem Katalog entfernt.",
+    "bulkDeleteConfirm_other": "{{count}} ausgewählte Fragen werden dauerhaft aus dem Katalog entfernt.",
     "savedCount": "{{count}} Fragen im Katalog gespeichert",
     "discardDescription": "Deine Änderungen an dieser Frage gehen verloren."
   },
@@ -473,9 +484,9 @@
     }
   },
   "satellite": {
-    "title": "Satelliten-Anzeige",
-    "description": "Schliess einen Raspberry Pi oder einen Beamer-PC als grosse Anzeige an. Der Satellit zeigt die Host-Ansicht (Lobby, Fragen, Resultate) auf dem grossen Bildschirm – gesteuert wird das Spiel komplett von deinem Handy. Du brauchst keinen Laptop am Fest.",
-    "howto": "Öffne auf dem Beamer die Adresse dieser Seite, ersetze darin aber /party und alles danach durch /display. Gib den Code, der dort erscheint, hier ein.",
+    "title": "Anzeige",
+    "description": "Schliess einen Raspberry Pi oder einen Beamer-PC als grosse Anzeige an. Die Anzeige zeigt die Host-Ansicht (Lobby, Fragen, Resultate) auf dem grossen Bildschirm – gesteuert wird das Spiel komplett von deinem Handy. Du brauchst keinen Laptop am Fest.",
+    "howto": "Öffne diese Adresse auf dem Beamer oder scanne den QR-Code. Gib den angezeigten Kopplungscode unten ein.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Kopplungscode",
     "pair": "Koppeln",
@@ -485,7 +496,7 @@
     "step3": "Dein Handy bleibt die Fernbedienung: Starten, Weiter und Auto-Modus steuerst du von hier.",
     "hint": "Die Kopplung ist erst möglich, sobald ein Spiel läuft – der Code braucht das laufende Spiel und dein Manager-Passwort.",
     "step1Result": "Du siehst dann auf dem grossen Bildschirm einen 6-stelligen Code wie «ABC123».",
-    "step2Enter": "Starte ein Spiel und tippe oben im Spielkopf auf «Satellit». Gib dort den Code ein, der auf dem grossen Bildschirm steht.",
+    "step2Enter": "Starte ein Spiel und tippe oben im Spielkopf auf «Anzeige». Gib dort den Code ein, der auf dem grossen Bildschirm steht.",
     "step2Result": "Tippe auf «Koppeln», um die Verbindung zu testen. Klappt es, erscheint «Anzeige gekoppelt».",
     "troubleCode": "«Ungültiger oder abgelaufener Code»: Der Code stimmt nicht oder ist zu alt (er gilt nur 5 Minuten). Lade die /display-Seite auf dem grossen Bildschirm neu – sie zeigt dann einen frischen Code – und tippe ihn genau so ab, wie er dort steht.",
     "troubleNotConnected": "«Anzeige nicht verbunden»: Der Beamer oder Pi hat die Verbindung verloren. Prüfe, ob er noch im Internet ist, und lade die /display-Seite neu. Bei einem eigenen Netzwerk kann eine Firewall blockieren – dann müssen die Ports für den Razzoozle-Server freigegeben sein.",
@@ -499,7 +510,7 @@
     "windowHint": "Bots in der Lobby oder zwischen Fragen hinzufügen"
   },
   "lowLatency": {
-    "title": "Low-Latency-Status",
+    "title": "Schnellmodus-Status",
     "p50p95": "p50 / p95",
     "rtt": "Latenz (RTT)",
     "clockOffset": "Uhr-Versatz",
@@ -569,7 +580,47 @@
     "answerColors": "Antwortfarben",
     "contrastNote": "Der Kontrast wird automatisch für gute Lesbarkeit angepasst.",
     "showFooter": "Fusszeile anzeigen",
+    "scrim": "Hintergrund abdunkeln ({{value}} %)",
+    "tokens": {
+      "teamsTiers": {
+        "title": "Teams und Stufen"
+      },
+      "statesMisc": {
+        "title": "Spielzustände und weitere Farben"
+      },
+      "fields": {
+        "teamColors": {
+          "red": "Team Rot",
+          "blue": "Team Blau",
+          "green": "Team Grün",
+          "yellow": "Team Gelb"
+        },
+        "tierColors": {
+          "bronze": "Bronze",
+          "silver": "Silber",
+          "gold": "Gold",
+          "diamant": "Diamant"
+        },
+        "stateColors": {
+          "correct": "Richtig",
+          "wrong": "Falsch"
+        },
+        "rankColors": {
+          "up": "Aufstieg",
+          "down": "Abstieg"
+        },
+        "timerUrgent": "Zeitwarnung",
+        "streakColor": "Serienabzeichen",
+        "surfaceMuted": "Gedämpfte Fläche",
+        "footerColors": {
+          "bg": "Fussleistenhintergrund",
+          "text": "Fussleistentext"
+        }
+      }
+    },
     "preview": {
+      "sampleQuestion": "Welches Symbol siehst du?",
+      "sampleAnswer": "Antwort {{label}}",
       "openWindow": "Vorschau-Fenster öffnen",
       "join": "Beitreten",
       "leaderboard": "Rangliste",
@@ -578,6 +629,9 @@
     },
     "templates": {
       "delete": "Vorlage löschen",
+      "deleteConfirm": "Möchtest du «{{name}}» wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
+      "importError": "Ungültige Vorlagen-Datei",
+      "readError": "Datei konnte nicht gelesen werden",
       "apply": "Anwenden",
       "edit": "Bearbeiten",
       "emptyHeadline": "Noch keine Vorlagen",
@@ -607,7 +661,7 @@
       "intensity": "Intensität",
       "speed": "Geschwindigkeit",
       "slot": {
-        "auth": "Start / Beitritt",
+        "auth": "Trophäen, Solo und Ergebnisse",
         "managerGame": "Host-Ansicht",
         "playerGame": "Spieler-Handy"
       }
@@ -711,7 +765,7 @@
       "autoHint": "Server teilt dem kleinsten Team zu"
     },
     "experienceMode": {
-      "label": "Experience-Modus",
+      "label": "Spielwelt",
       "options": {
         "classic": {
           "name": "Klassisch",
@@ -734,12 +788,12 @@
       "previewPlaceholder": "Vorschau folgt",
       "teamsRequiredHint": "Dieser Modus funktioniert am besten mit mindestens zwei Teams.",
       "skippedQuestions": "{{count}} Fragen können in diesem Modus nicht verwendet werden und werden übersprungen",
-      "lockedHint": "Gesperrt — im Tab «Modus» unter «Experience-Modi» freischalten."
+      "lockedHint": "Gesperrt — im Tab «Modus» unter «Spielwelten» freischalten."
     }
   },
   "achievementsConfig": {
     "title": "Achievements konfigurieren",
-    "hint": "Hier kannst du Badges aktivieren oder deaktivieren, ihre Namen und Beschreibungen anpassen und die Schwellenwerte für numerische Bedingungen festlegen.",
+    "hint": "Hier kannst du Trophäen aktivieren oder deaktivieren, ihre Namen und Beschreibungen anpassen und die Schwellenwerte für numerische Bedingungen festlegen.",
     "enabled": "Aktiviert",
     "name": "Name",
     "description": "Beschreibung",
@@ -769,12 +823,12 @@
     "teamMode": "Team-Modus",
     "teamModeEnabled": "Team-Modus aktiviert",
     "teamModeDisabled": "Team-Modus deaktiviert",
-    "lowLatency": "Low-Latency-Modus",
+    "lowLatency": "Schnellmodus",
     "lowLatencyDescription": "Optimiert das Timing fürs schnelle Spielen: Uhr-Synchronisierung, Antwort-Bestätigung und gedrosselte Ranglisten-Updates. Blendet zudem die Latenz-Anzeige für den Host ein.",
-    "lowLatencyEnabled": "Low-Latency-Modus aktiviert",
-    "lowLatencyDisabled": "Low-Latency-Modus deaktiviert",
+    "lowLatencyEnabled": "Schnellmodus aktiviert",
+    "lowLatencyDisabled": "Schnellmodus deaktiviert",
     "klassenTitle": "Klassen-Modus",
-    "klassenDescription": "Aktiviert den Klassen-Modus, in dem Spieler aus einem von der Lehrkraft verwalteten Schülerverzeichnis beitreten können.",
+    "klassenDescription": "Aktiviert den Klassen-Modus, in dem Spieler aus einem von der Lehrperson verwalteten Schülerverzeichnis beitreten können.",
     "klassenMode": "Klassen-Modus verfügbar",
     "klassenEnabled": "Klassen-Modus verfügbar",
     "klassenDisabled": "Klassen-Modus deaktiviert",
@@ -804,7 +858,7 @@
       "scoring": "Wertung",
       "school": "Schule",
       "endScreen": "Endbildschirm",
-      "experience": "Experience-Modi",
+      "experience": "Spielwelten",
       "flowerBattle": "Blüten-Battle"
     },
     "endScreenModeDescription": {
@@ -813,10 +867,10 @@
       "private": "Die Kinder sehen am Schluss auf ihrem Gerät keine Rangliste. Auf deinem Bildschirm und am Beamer bleibt sie sichtbar."
     },
     "endScreenMinOneActive": "Mindestens eine Endbildschirm-Option muss aktiv bleiben.",
-    "experienceModesTitle": "Experience-Modi",
-    "experienceModesDescription": "Schaltet alternative Präsentationsmodi frei, die im Spielmodus-Tab ausgewählt werden können. Fragen erscheinen dabei nur auf den Spieler-Geräten.",
-    "experienceModesEnabled": "Experience-Modi aktiviert",
-    "experienceModesDisabled": "Experience-Modi deaktiviert",
+    "experienceModesTitle": "Spielwelten",
+    "experienceModesDescription": "Schaltet alternative Spielwelten frei, die im Spielmodus-Tab ausgewählt werden können. Fragen erscheinen dabei nur auf den Spieler-Geräten.",
+    "experienceModesEnabled": "Spielwelten aktiviert",
+    "experienceModesDisabled": "Spielwelten deaktiviert",
     "flowerBattle": {
       "name": "Blüten-Battle",
       "description": "Teams lassen ihre Pflanzen wachsen, indem sie Fragen richtig beantworten — wer zuerst die Zielstufe erreicht, gewinnt die Runde.",
@@ -882,7 +936,8 @@
   "exit": {
     "title": "Spiel wirklich beenden?",
     "description": "Alle Spieler werden benachrichtigt und das Spiel wird beendet.",
-    "confirm": "Beenden"
+    "confirm": "Beenden",
+    "keepRunning": "Zur Konsole, Spiel läuft weiter"
   },
   "classes": {
     "create": "Klasse erstellen",
@@ -914,6 +969,7 @@
     "studentUpdated": "Schüler aktualisiert",
     "deleteStudent": "Schüler entfernen",
     "deleteStudentTitle": "Schüler entfernen",
+    "removeStudent": "Entfernen",
     "deleteStudentConfirm": "Möchtest du «{{name}}» wirklich aus der Klasse entfernen?",
     "studentRemoved": "Schüler entfernt",
     "noStudents": "Keine Schüler in dieser Klasse",
@@ -944,7 +1000,7 @@
   },
   "users": {
     "title": "Nutzerverwaltung",
-    "intro": "Verwalte Nutzer, Lehrkräfte und Administratoren.",
+    "intro": "Verwalte Nutzer, Lehrpersonen und Administratoren.",
     "createTitle": "Neuen Benutzer anlegen",
     "created": "Nutzer angelegt",
     "loadFailed": "Nutzer konnten nicht geladen werden",
@@ -955,7 +1011,7 @@
     "passwordLabel": "Passwort",
     "roleLabel": "Rolle",
     "emptyHeadline": "Noch keine Benutzer",
-    "empty": "Lege oben das erste Konto an.",
+    "empty": "Erstelle dein erstes Konto.",
     "active": "Aktiv",
     "disabledStatus": "Deaktiviert",
     "disabled": "Nutzer deaktiviert",
@@ -972,13 +1028,13 @@
     "role": {
       "user": "Nutzer",
       "admin": "Admin",
-      "lehrkraft": "Lehrkraft"
+      "lehrkraft": "Lehrperson"
     },
     "create": "Erstellen",
     "delete": "Löschen",
     "deleteConfirmTitle": "Benutzer löschen?",
     "deleteConfirmDescription": "{{name}} wird endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
-    "deleteConfirmCascade": "Achtung: Alle Klassen und Schüler dieser Lehrkraft werden ebenfalls gelöscht.",
+    "deleteConfirmCascade": "Achtung: Alle Klassen und Schüler dieser Lehrperson werden ebenfalls gelöscht.",
     "deleted": "{{name}} wurde gelöscht",
     "deleteFailed": "Löschen fehlgeschlagen",
     "cannot_modify_own_account": "Du kannst dein eigenes Konto nicht ändern",
@@ -994,7 +1050,7 @@
     "noMatchesHeadline": "Keine Treffer",
     "noMatches": "Passe Suche oder Filter an.",
     "selectUser": "Benutzer auswählen: {{name}}",
-    "searchPlaceholder": "Nach Benutzername suchen...",
+    "searchPlaceholder": "Nach Benutzername suchen …",
     "roleFilter": "Rollenfilter",
     "statusFilter": "Statusfilter",
     "roleAll": "Alle Rollen",
@@ -1003,6 +1059,7 @@
     "passwordPlaceholder": "Mindestens 6 Zeichen"
   },
   "profile": {
+    "clearInputs": "Eingaben leeren",
     "intro": "Dein Profil und deine persönlichen Einstellungen.",
     "changePassword": {
       "title": "Passwort ändern",
@@ -1038,11 +1095,13 @@
   "schueler": {
     "title": "Schülerverwaltung",
     "description": "Verwalte Schüler klassenübergreifend und sieh ihre Spielergebnisse im Überblick.",
-    "empty": "Noch keine Schüler erfasst. Lege mit dem Plus unten rechts den ersten Schüler an.",
+    "empty": "Noch keine Schüler erfasst",
+    "emptyHint": "Lege den ersten Schüler mit «Schüler anlegen» an.",
     "create": "Schüler anlegen",
     "createTitle": "Schüler anlegen",
     "createDescription": "Lege einen neuen Schüler an und weise ihn optional direkt einer oder mehreren Klassen zu.",
     "firstNamePlaceholder": "Vorname",
+    "firstNameInvalid": "Gib einen Vornamen mit 1 bis 255 UTF-8-Bytes ein.",
     "lastNamePlaceholder": "Nachname",
     "birthdateLabel": "Geburtsdatum (optional)",
     "selectClasses": "Klassen (optional)",
@@ -1088,6 +1147,7 @@
     "printScopeActiveOnly": "Nur aktive Schüler",
     "printScopeAll": "Alle Schüler",
     "printScopeSelected": "Aktuell ausgewählte",
+    "printNoClass": "Ordne die Schüler zuerst einer Klasse zu",
     "printFormatSheets": "Einzelblätter",
     "printFormatSummary": "Gesamtblatt für Lehrperson",
     "printConfidentialNote": "Vertraulich — nicht weitergeben.",
@@ -1099,7 +1159,7 @@
   "labels": {
     "title": "Fächerverwaltung",
     "description": "Definiere globale Fächer zur Kategorisierung von Quizzen, Medien und Katalogeinträgen.",
-    "emptyState": "Noch keine Fächer definiert. Erstelle dein erstes Fach mit dem Button unten.",
+    "emptyState": "Gib oben einen Namen ein und wähle ‹Fach erstellen›.",
     "create": "Fach erstellen",
     "namePlaceholder": "Name des Fachs",
     "colorLabel": "Farbe",
@@ -1204,8 +1264,9 @@
     "draft": "Entwurf",
     "open": "Aus Vorlage",
     "dialogTitle": "Vorlage wählen",
-    "searchPlaceholder": "Vorlage suchen",
+    "searchPlaceholder": "Vorlage suchen …",
     "allCategories": "Alle",
+    "categoryCustom": "Benutzerdefiniert",
     "questionCount_one": "{{count}} Frage",
     "questionCount_other": "{{count}} Fragen",
     "empty": {
@@ -1243,7 +1304,7 @@
     "teamSetupIncomplete": "Für diesen Modus werden mindestens zwei Teams empfohlen. Die aktuelle Team-Aufteilung ist unvollständig.",
     "confirmAnyway": "Trotzdem starten",
     "unscoredFiltered": "Einige Fragen werden in diesem Modus übersprungen.",
-    "seasonMinEligibleNotMet": "Der Jahreszeiten-Modus braucht mindestens 4 gewertete Fragen — dieses Quiz hat nur {{count}}."
+    "seasonInsufficientQuestions": "Jahreszeiten brauchen mindestens 4 gewertete Fragen. Dieses Spiel läuft ohne Jahreszeiten."
   },
   "cap": {
     "title": "Teilnehmer-Limit",

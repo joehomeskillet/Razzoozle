@@ -1,7 +1,7 @@
 //! state.rs — IO-free game phase state machine.
 
 use crate::eval::{self, AnswerInput};
-use crate::scoring::{apply_first_correct_bonus, calculate_points};
+use crate::scoring::{apply_first_correct_bonus, calculate_points, competition_ranks};
 use razzoozle_protocol::player::Player;
 use razzoozle_protocol::quizz::{Question, QuestionType, Quizz};
 use razzoozle_protocol::status::{
@@ -114,6 +114,8 @@ pub struct GameState {
     pub scoring_mode: ScoringMode,
     pub clock_ms: i64,
     question_opened_at_ms: i64,
+    /// Least response time of a new answer, see [`Self::reopen_answers`].
+    response_floor_ms: i64,
     pub last_round_rank_before: HashMap<String, i32>,
     pub game_counters: HashMap<String, GameCounter>,
     pub recap_stats: HashMap<String, RecapStat>,
@@ -138,6 +140,7 @@ impl GameState {
             scoring_mode: ScoringMode::Speed,
             clock_ms: 0,
             question_opened_at_ms: 0,
+            response_floor_ms: 0,
             last_round_rank_before: HashMap::new(),
             game_counters: HashMap::new(),
             recap_stats: HashMap::new(),
@@ -249,6 +252,14 @@ impl GameState {
     }
 
     pub fn open_answers(&mut self) -> Result<(), GameError> {
+        self.reopen_answers(0, 0)
+    }
+
+    /// Continue an answer window a restart interrupted after `elapsed_ms`.
+    /// During `extra_ms`, time on top of what was left, the response time stands
+    /// still: a new answer is neither faster than an earlier one nor too late to
+    /// score.
+    pub fn reopen_answers(&mut self, elapsed_ms: i64, extra_ms: i64) -> Result<(), GameError> {
         if self.phase != GamePhase::ShowQuestion {
             return Err(GameError::InvalidTransition {
                 from: self.phase,
@@ -256,9 +267,20 @@ impl GameState {
             });
         }
 
-        self.question_opened_at_ms = self.clock_ms;
+        self.question_opened_at_ms = self.clock_ms - elapsed_ms + extra_ms;
+        self.response_floor_ms = elapsed_ms;
         self.phase = GamePhase::SelectAnswer;
         Ok(())
+    }
+
+    /// Response time of an answer to the open question that arrives at `now_ms`.
+    pub fn response_time_at(&self, now_ms: i64) -> i64 {
+        (now_ms - self.question_opened_at_ms).max(self.response_floor_ms)
+    }
+
+    /// Extra time left at `now_ms`, during which the response time stands still.
+    pub fn extra_time_left_at(&self, now_ms: i64) -> i64 {
+        (self.question_opened_at_ms + self.response_floor_ms - now_ms).max(0)
     }
 
     pub fn record_answer(
@@ -340,7 +362,7 @@ impl GameState {
             answer_input.answer_key = answer_input.answer_index().map(f64::from);
         }
 
-        let response_time_ms = self.clock_ms - self.question_opened_at_ms;
+        let response_time_ms = self.response_time_at(self.clock_ms);
         self.current_answers.insert(
             client_id.to_string(),
             Answer {
@@ -350,6 +372,18 @@ impl GameState {
         );
         self.answer_order.push(client_id.to_string());
         Ok(())
+    }
+
+    /// Whether this very answer already counts for the current question, as with
+    /// a repeated delivery. `record_answer_input` stores option keys as indices.
+    pub fn is_recorded_answer(&self, client_id: &str, input: &AnswerInput) -> bool {
+        self.current_answers.get(client_id).is_some_and(|answer| {
+            let recorded = &answer.answer_input;
+            recorded.answer_keys == input.answer_keys
+                && recorded.answer_text == input.answer_text
+                && (recorded.answer_key == input.answer_key
+                    || recorded.answer_key == input.answer_index().map(f64::from))
+        })
     }
 
     pub fn reveal(&mut self, scoring_mode: ScoringMode) -> Result<Vec<RoundResult>, GameError> {
@@ -378,17 +412,11 @@ impl GameState {
             None
         };
 
-        // STEP 2: Snapshot rankBefore (pre-scoring rank order, by points descending)
-        let mut rank_before_vec: Vec<(String, i32)> = self
-            .players
-            .iter()
-            .map(|p| (p.client_id.clone(), p.points))
-            .collect();
-        rank_before_vec.sort_by(|a, b| b.1.cmp(&a.1));
-        self.last_round_rank_before.clear();
-        for (idx, (client_id, _)) in rank_before_vec.iter().enumerate() {
-            self.last_round_rank_before
-                .insert(client_id.clone(), (idx + 1) as i32);
+        // STEP 2: Snapshot ranks before scoring.
+        self.last_round_rank_before = self.ranks_by_client();
+        if self.current_question_index > 0 {
+            // The client derives shared places from the scores on each board.
+            self.old_leaderboard = self.sorted_leaderboard();
         }
 
         let mut results = Vec::new();
@@ -471,17 +499,7 @@ impl GameState {
         // achievement-awards.ts gates this fold on `row.aScored`, WP-H gap 3).
         if scored {
             // Compute rank_after map (from PRE-bonus points — N3 bonus fold runs after)
-            let mut rank_after_vec: Vec<(String, i32)> = self
-                .players
-                .iter()
-                .map(|p| (p.client_id.clone(), p.points))
-                .collect();
-            rank_after_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-            let rank_after_map: HashMap<String, i32> = rank_after_vec
-                .iter()
-                .enumerate()
-                .map(|(idx, (cid, _))| (cid.clone(), (idx + 1) as i32))
-                .collect();
+            let rank_after_map = self.ranks_by_client();
 
             // Fold per-player recap_stats + question_stats
             for (i, player) in self.players.iter().enumerate() {
@@ -508,6 +526,7 @@ impl GameState {
                         correct: 0,
                         wrong: 0,
                         answered: 0,
+                        missed: 0,
                         best_climb: 0,
                         worst_rank_ever: 0,
                         achievement_ids: Vec::new(),
@@ -528,6 +547,8 @@ impl GameState {
                     } else {
                         stat.wrong += 1;
                     }
+                } else {
+                    stat.missed += 1;
                 }
                 // lucky_guess: a correct answer landing in the last ~10% of the timer.
                 if result.answered
@@ -718,11 +739,9 @@ impl GameState {
         // First leaderboard has no prior ranking — everyone started tied — so use
         // the current order as `old` to avoid spurious rank arrows on round 1
         // (matches the Node twin). Round 2+ keeps the previous round's sorted order.
-        self.old_leaderboard = if self.current_question_index == 0 {
-            leaderboard.clone()
-        } else {
-            self.players.clone()
-        };
+        if self.current_question_index == 0 {
+            self.old_leaderboard = leaderboard.clone();
+        }
         self.players = leaderboard.clone();
 
         // Last round: Node's showLeaderboard() (round-manager.ts:1778-1882)
@@ -825,6 +844,17 @@ impl GameState {
                 .then_with(|| a.username.cmp(&b.username))
         });
         ranked
+    }
+
+    pub fn ranks_by_client(&self) -> HashMap<String, i32> {
+        let mut players: Vec<_> = self.players.iter().collect();
+        players.sort_unstable_by_key(|p| std::cmp::Reverse(p.points));
+        let ranks = competition_ranks(players.iter().map(|p| p.points));
+        players
+            .iter()
+            .zip(ranks)
+            .map(|(p, rank)| (p.client_id.clone(), rank))
+            .collect()
     }
 
     fn build_show_question_data(&self) -> ShowQuestionData {

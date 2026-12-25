@@ -1,5 +1,6 @@
 // Unit tests for DeepSeaDisplay component.
 
+import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -162,6 +163,18 @@ describe("DeepSeaDisplay canvas host (SSR shell)", () => {
     expect(markup).toContain('data-testid="deep-sea-standings"')
     expect(markup).not.toContain('data-testid="deep-sea-pixi-canvas"')
   })
+
+  it("selects low render quality automatically on weak hardware", () => {
+    vi.stubGlobal("navigator", { hardwareConcurrency: 8, deviceMemory: 2 })
+    try {
+      const markup = renderToStaticMarkup(
+        <DeepSeaDisplay data={{ mode: "deepSea", phase: "racing" }} />,
+      )
+      expect(markup).toContain('data-quality="low"')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
 
 describe("DeepSeaDisplay canvas host (mounted)", () => {
@@ -205,7 +218,7 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
 
   it.each(["clock sync", "health timestamp"])("uses %s for the reduced-motion countdown and urgency", async (source) => {
     const serverNow = 1_700_000_000_000
-    vi.useFakeTimers({ toFake: ["Date", "performance", "setInterval", "clearInterval"] })
+    vi.useFakeTimers({ toFake: ["Date", "performance", "setTimeout", "clearTimeout"] })
     vi.setSystemTime(serverNow + 15_000)
     const fetchHealth = vi.fn(async () =>
       Response.json({ ts: new Date(serverNow).toISOString() }),
@@ -220,11 +233,11 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
     const root = createRoot(container as unknown as HTMLElement)
 
     try {
-      await flushAct(() => root.render(
+      await act(() => root.render(
         <DeepSeaDisplay quality="static" data={{
           mode: "deepSeaEscape",
           phase: "question",
-          phaseStartedAtServerMs: serverNow - 14_000,
+          phaseStartedAtServerMs: serverNow - 14_750,
           phaseDurationMs: 20_000,
         }} />,
       ))
@@ -242,14 +255,14 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
         expect(fetchHealth).not.toHaveBeenCalled()
       }
 
-      await flushAct(() => { vi.advanceTimersByTime(1000) })
+      await act(() => { vi.advanceTimersByTime(250) })
       expect(number?.textContent).toBe("5")
       expect(number?.getAttribute("class")).toContain("text-[var(--timer-urgent)]")
 
-      await flushAct(() => { vi.advanceTimersByTime(6000) })
+      await act(() => { vi.advanceTimersByTime(6000) })
       expect(number?.textContent).toBe("0")
     } finally {
-      await flushAct(() => root.unmount())
+      await act(() => root.unmount())
     }
   })
 

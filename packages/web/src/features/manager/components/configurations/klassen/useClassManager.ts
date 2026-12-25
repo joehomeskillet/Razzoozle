@@ -37,11 +37,16 @@ export interface AllStudent {
   birthdate?: string | null
 }
 
-interface UseClassManagerOptions { onBulkSettled?: (success: boolean) => void }
+interface UseClassManagerOptions {
+  onBulkSettled?: (success: boolean) => void
+  /** A create or rename was answered with the saved form, or a class error
+   *  arrived that may belong to another action. */
+  onFormSettled?: (saved?: "create" | "edit", error?: string) => void
+}
 
 export const useClassManager = (options: UseClassManagerOptions = {}) => {
   const { socket, isConnected } = useSocket()
-  const { onBulkSettled } = options
+  const { onBulkSettled, onFormSettled } = options
   const { t } = useTranslation()
 
   const [classes, setClasses] = useState<Class[]>([])
@@ -104,12 +109,14 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
       }
       setClasses((prev) => [newClass, ...prev])
       toast.success(t("manager:classes.created"))
+      onFormSettled?.("create")
     }
   )
 
   useEvent(EVENTS.CLASS.UPDATE_SUCCESS, () => {
     socket.emit(EVENTS.CLASS.LIST)
     toast.success(t("manager:classes.updated"))
+    onFormSettled?.("edit")
   })
 
   useEvent(EVENTS.CLASS.DELETE_SUCCESS, (data: { id: number }) => {
@@ -297,6 +304,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
 
   useEvent(EVENTS.CLASS.ERROR, (message: string) => {
     toast.error(t(message))
+    onFormSettled?.(undefined, message)
     if ([
       "errors:class.bulkEmpty",
       "errors:class.bulkTooMany",

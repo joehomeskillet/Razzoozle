@@ -8,6 +8,7 @@ export type SlotDraft = {
 
 type Props = {
   slot: SlotDraft
+  groupIndex: number
   onChange: (next: SlotDraft) => void
   i18nPrefix?: "fillBlank" | "matching"
   testIdPrefix?: string
@@ -16,6 +17,7 @@ type Props = {
 /** Shared options + correctIndex picker for fill-blank and matching editors. */
 export function QuestionEditorSlotOptions({
   slot,
+  groupIndex,
   onChange,
   i18nPrefix = "fillBlank",
   testIdPrefix = "slot",
@@ -47,22 +49,26 @@ export function QuestionEditorSlotOptions({
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
-      <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+    <fieldset className="flex min-w-0 flex-col gap-2 rounded-lg border border-line bg-surface-2 p-3">
+      <legend className="sr-only">
+        {t(`quizz:${i18nPrefix}.groupLegend`, { index: groupIndex + 1 })}
+      </legend>
+      <span className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">
         {t(`quizz:${i18nPrefix}.optionsLabel`, { defaultValue: "Options" })}
       </span>
       {options.map((opt, idx) => (
         <div key={idx} className="flex items-center gap-2">
-          <input
-            type="radio"
-            name={`${testIdPrefix}-correct`}
-            checked={slot.correctIndex === idx}
-            onChange={() => onChange({ options, correctIndex: idx })}
-            aria-label={t(`quizz:${i18nPrefix}.correctOption`, {
-              defaultValue: "Correct option",
-            })}
-            data-testid={`${testIdPrefix}-correct-${idx}`}
-          />
+          <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+            <input
+              type="radio"
+              name={`${testIdPrefix}-correct`}
+              checked={slot.correctIndex === idx}
+              onChange={() => onChange({ options, correctIndex: idx })}
+              aria-label={t(`quizz:${i18nPrefix}.correctOption`, { index: idx + 1 })}
+              className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              data-testid={`${testIdPrefix}-correct-${idx}`}
+            />
+          </label>
           <input
             type="text"
             value={opt}
@@ -70,17 +76,15 @@ export function QuestionEditorSlotOptions({
             placeholder={t(`quizz:${i18nPrefix}.optionPlaceholder`, {
               defaultValue: "Option",
             })}
-            className="min-h-10 flex-1 rounded-md border border-gray-200 px-3 text-sm"
+            className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             data-testid={`${testIdPrefix}-opt-${idx}`}
           />
           <button
             type="button"
             onClick={() => removeOption(idx)}
             disabled={options.length <= 2}
-            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md border border-gray-200 disabled:opacity-40"
-            aria-label={t(`quizz:${i18nPrefix}.removeOption`, {
-              defaultValue: "Remove option",
-            })}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-line bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+            aria-label={t(`quizz:${i18nPrefix}.removeOption`, { index: idx + 1 })}
           >
             <Minus className="h-4 w-4" />
           </button>
@@ -90,13 +94,13 @@ export function QuestionEditorSlotOptions({
         type="button"
         onClick={addOption}
         disabled={options.length >= 12}
-        className="inline-flex min-h-10 items-center justify-center gap-1 rounded-md border border-dashed border-gray-300 text-sm font-medium text-gray-700 disabled:opacity-40"
+        className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg border border-dashed border-line text-sm font-medium text-ink-muted transition-colors enabled:hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         data-testid={`${testIdPrefix}-add-opt`}
       >
         <Plus className="h-4 w-4" />
         {t(`quizz:${i18nPrefix}.optionPlaceholder`, { defaultValue: "Option" })}
       </button>
-    </div>
+    </fieldset>
   )
 }
 

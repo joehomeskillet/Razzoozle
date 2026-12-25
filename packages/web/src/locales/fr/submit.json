@@ -7,6 +7,9 @@
     "answerPlaceholder": "Réponse {{index}}",
     "correctAnswerLabel": "Bonne réponse",
     "submitButton": "Envoyer la question",
+    "submitting": "Envoi de la question…",
+    "unconfirmed": "La confirmation n’est pas arrivée. Ton brouillon est toujours là.",
+    "retryButton": "Réessayer",
     "section": {
       "name": "Ton nom",
       "question": "Ta question",

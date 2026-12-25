@@ -1,15 +1,13 @@
 //! DB tests for POST /api/quizz/:id/solo-score: assignment binding, student
 //! tokens and attempt limits.
-//! Requires a migrated throwaway Postgres database (`DATABASE_URL`) named
-//! `testdb` (scripts/test-postgres-harness.sh) or `rzz_*`; any other name is
-//! refused before the fixture writes its rows.
+//! Requires a migrated disposable PostgreSQL database (`TEST_DATABASE_URL`).
 //! Run with: `cargo test tests_solo_score -- --ignored --test-threads=1`.
 
 use super::assignments::{
     handle_get_assignment_results, handle_validate_pin, GetAssignmentResultsResponse,
     ValidatePinRequest,
 };
-use super::solo::{handle_solo_score, SoloScoreRequest, SoloScoreResponse};
+use super::solo::{handle_check_answer, handle_solo_score, SoloScoreRequest, SoloScoreResponse};
 use super::AppState;
 use crate::db::pins::{create_solo_session, store_solo_result, SoloResult, SoloSubmitOutcome};
 use crate::state::GameRegistry;
@@ -46,7 +44,7 @@ struct Fixture {
 impl Fixture {
     /// Quizzes X and Y; assignments LIMITED (max 1 attempt) and OPEN, both for X.
     async fn new() -> Self {
-        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL must point to a test DB");
+        let url = crate::migrate::tests::test_database_url();
         let suffix = uuid::Uuid::new_v4().simple().to_string();
         let key = |label| format!("{label}_{suffix}");
         let options: sqlx::postgres::PgConnectOptions = url.parse().expect("valid test DB URL");
@@ -55,14 +53,6 @@ impl Fixture {
             .connect_with(options.application_name(&suffix))
             .await
             .expect("test DB reachable");
-        let database: String = sqlx::query_scalar("SELECT current_database()::text")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        assert!(
-            is_throwaway_database(&database),
-            "refusing to write fixture rows in database {database:?}"
-        );
         let owner = crate::db::users::create_user(&pool, &key(OWNER), "irrelevant-pw", "lehrkraft")
             .await
             .unwrap();
@@ -195,6 +185,7 @@ impl Fixture {
         }))
         .unwrap();
         handle_solo_score(
+            HeaderMap::new(),
             ConnectInfo(SocketAddr::from(([10, 78, 0, client], 1))),
             Path(self.key(quiz_id)),
             State(self.state.clone()),
@@ -220,18 +211,6 @@ impl Fixture {
         .await
         .unwrap()
     }
-}
-
-fn is_throwaway_database(name: &str) -> bool {
-    name == "testdb" || name.starts_with("rzz_")
-}
-
-#[test]
-fn fixture_only_accepts_throwaway_databases() {
-    assert!(is_throwaway_database("testdb"));
-    assert!(is_throwaway_database("rzz_r3"));
-    assert!(!is_throwaway_database("razzoozle"));
-    assert!(!is_throwaway_database("postgres"));
 }
 
 fn error(result: SubmitResult) -> (StatusCode, String) {
@@ -663,6 +642,50 @@ async fn parallel_submissions_cannot_exceed_the_limit() {
     fx.cleanup().await;
 }
 
+/// check-answer has no session: a public quiz names its solutions only while no
+/// assignment for it is open, whatever the caller says about the run.
+#[tokio::test]
+#[ignore]
+async fn check_answer_keeps_the_solution_back_while_an_assignment_is_open() {
+    let fx = Fixture::new().await;
+    sqlx::query("UPDATE quizzes SET visibility = 'public' WHERE id = ANY($1)")
+        .bind([fx.key(QUIZ_X), fx.key(QUIZ_Y)])
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+    let solution = |quiz_id: &str| {
+        let answer = handle_check_answer(
+            HeaderMap::new(),
+            ConnectInfo(SocketAddr::from(([10, 78, 1, 1], 1))),
+            Path(fx.key(quiz_id)),
+            State(fx.state.clone()),
+            Json(serde_json::from_value(json!({"questionIndex": 0, "answerId": 0})).unwrap()),
+        );
+        async {
+            let Json(response) = answer.await.unwrap();
+            let body = serde_json::to_value(&response).unwrap();
+            assert_eq!(body["correct"], false);
+            body.get("correctAnswer").cloned()
+        }
+    };
+
+    assert_eq!(solution(QUIZ_X).await, None);
+    assert_eq!(solution(QUIZ_Y).await, Some(json!("b")));
+
+    // One assignment past its deadline is not enough, both are.
+    for (label, expected) in [(OPEN, None), (LIMITED, Some(json!("b")))] {
+        sqlx::query(
+            "UPDATE assignments SET metadata = metadata || '{\"deadline\": 1}' WHERE id = $1",
+        )
+        .bind(fx.key(label))
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+        assert_eq!(solution(QUIZ_X).await, expected);
+    }
+    fx.cleanup().await;
+}
+
 /// The leaderboard answers every submitter, so it must not reveal who is behind
 /// a token. Only the teacher's results name the verified student.
 #[tokio::test]
@@ -723,7 +746,8 @@ async fn foreign_teacher_cannot_mint_or_see_the_student_identity() {
         .unwrap();
     let validate = |assignment: &str| {
         handle_validate_pin(
-            ConnectInfo(SocketAddr::from(([10, 79, 0, 1], 1))),
+            HeaderMap::new(),
+            ConnectInfo(SocketAddr::from(([10, 78, 1, 1], 1))),
             Path(fx.key(assignment)),
             State(fx.state.clone()),
             Json(ValidatePinRequest {

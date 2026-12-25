@@ -548,6 +548,7 @@ describe("WP-PUFF: growth-stage puff wiring", () => {
 
     // 0 -> 1: both "seedling" (plantMacroStageForGrowth <= 1) — full puff
     // purely via the stage-0 special case (no macro change here).
+    scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
     scene.updateSnapshot({ teams: [team("A", 1), team("B", 0)] })
     expect(spawnSpy).toHaveBeenNthCalledWith(1, 0, 0, 1)
 
@@ -1454,6 +1455,22 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
       expect(unique.size).toBeGreaterThan(1) // distinct slots -> distinct geometry
     })
 
+    it("uses the team's bloom colour even after a reorder or a shrink", () => {
+      const scene = createGardenScene(fakeApp(), {
+        palette: TEST_PALETTE,
+        plantVariants: makeVariants(),
+        resolveColor: (token) => token === "--team-blue" ? TEST_PALETTE.sky : TEST_PALETTE.sun,
+      })
+      for (const order of [["blue", "green", "red", "yellow"], ["red", "blue", "green", "yellow"], ["yellow", "blue"]]) {
+        scene.updateSnapshot({ teams: order.map((name) => team(name, 10)) })
+        const roots = scene.getE2EIdentity().actorPlants as Container[]
+        const blooms = roots[order.indexOf("blue")]!.getChildByLabel("plant-blooms") as Graphics
+        const fill = blooms.context.instructions.find((instruction) => instruction.action === "fill")
+        expect(fill?.data.style).toMatchObject({ color: TEST_PALETTE.sky })
+      }
+      scene.destroy()
+    })
+
     it("keeps plant root identity stable across stage changes", () => {
       const app = fakeApp()
       const scene = createGardenScene(app, {
@@ -1577,6 +1594,8 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
         palette: TEST_PALETTE,
         plantVariants: makeRegisteredVariants(),
       })
+      scene.updateSnapshot({ teams: [team("A", 2), team("B", 2)] })
+      expect(scene.arePlantTransitionsSettled()).toBe(true)
       scene.updateSnapshot({ teams: [team("A", 5), team("B", 5)] })
       expect(scene.arePlantTransitionsSettled()).toBe(false)
 
@@ -1699,7 +1718,7 @@ describe("atmosphere safe zones wiring (Minor-5 / FU-C)", () => {
     scene.destroy()
   })
 
-  it("keeps a fresh safeZones list on every team-count change", () => {
+  it("refreshes the atmosphere's safeZones in place when team count changes", () => {
     const app = fakeApp()
     const scene = createGardenScene(app, {
       palette: TEST_PALETTE,
@@ -1716,8 +1735,8 @@ describe("atmosphere safe zones wiring (Minor-5 / FU-C)", () => {
     })
     const fourZones = scene.getAtmosphereSafeZones()
     expect(fourZones).toHaveLength(4)
-    // The list is rebuilt — not the same array reference.
-    expect(fourZones).not.toBe(twoZones)
+    // Controllers retain this reference throughout the scene.
+    expect(fourZones).toBe(twoZones)
 
     scene.destroy()
   })

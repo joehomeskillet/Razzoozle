@@ -1,10 +1,22 @@
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import {
+  button,
+  cleanup,
+  hasText,
+  perform,
+  render,
+  setupDom,
+} from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import AlertDialog from "./AlertDialog"
 
 const contentProps = vi.hoisted(() => ({
   onCloseAutoFocus: undefined as ((event: Event) => void) | undefined,
+}))
+/** What Radix calls for the trigger, Escape, Cancel and Confirm. */
+const root = vi.hoisted(() => ({
+  onOpenChange: undefined as ((open: boolean) => void) | undefined,
 }))
 
 vi.mock("react-i18next", () => ({
@@ -12,7 +24,16 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("@radix-ui/react-alert-dialog", () => ({
-  Root: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Root: ({
+    children,
+    onOpenChange,
+  }: {
+    children?: ReactNode
+    onOpenChange?: (open: boolean) => void
+  }) => {
+    root.onOpenChange = onOpenChange
+    return <div>{children}</div>
+  },
   Trigger: ({ children }: { children?: ReactNode }) => <>{children}</>,
   Portal: ({ children }: { children?: ReactNode }) => <>{children}</>,
   Overlay: () => null,
@@ -38,6 +59,61 @@ vi.mock("@radix-ui/react-alert-dialog", () => ({
   Action: ({ children }: { children?: ReactNode }) => <>{children}</>,
 }))
 
+describe("AlertDialog while it fades out", () => {
+  afterEach(cleanup)
+
+  it("keeps the text of the target its caller has already cleared", () => {
+    setupDom()
+    const dialog = (target: string | null) => (
+      <AlertDialog
+        open={target !== null}
+        title="Delete"
+        description={target ? `Delete ${target}?` : "Delete ?"}
+        onConfirm={() => {}}
+      />
+    )
+    render(dialog("Quiz A"))
+    render(dialog(null))
+    expect(hasText("Delete Quiz A?")).toBe(true)
+
+    render(dialog("Quiz B"))
+    expect(hasText("Delete Quiz B?")).toBe(true)
+  })
+
+  // Enter still reaches the focused button while the dialog fades out.
+  const confirmDisabled = () => button("common:confirm").disabled
+
+  it("locks the confirm button at once when its caller closes it", () => {
+    setupDom()
+    const dialog = (open: boolean) => (
+      <AlertDialog open={open} title="Delete" description="Sure?" onConfirm={() => {}} />
+    )
+    render(dialog(true))
+    expect(confirmDisabled()).toBe(false)
+    render(dialog(false))
+    expect(confirmDisabled()).toBe(true)
+  })
+
+  it("locks the confirm button at once when it opens and closes on its own", () => {
+    setupDom()
+    const onOpenChange = vi.fn()
+    render(
+      <AlertDialog
+        trigger={<button type="button">open</button>}
+        title="Delete"
+        description="Sure?"
+        onConfirm={() => {}}
+        onOpenChange={onOpenChange}
+      />,
+    )
+    perform(() => root.onOpenChange?.(true))
+    expect(confirmDisabled()).toBe(false)
+    perform(() => root.onOpenChange?.(false))
+    expect(confirmDisabled()).toBe(true)
+    expect(onOpenChange.mock.calls).toEqual([[true], [false]])
+  })
+})
+
 describe("AlertDialog", () => {
   it("keeps console ink outside the game theme", () => {
     const html = renderToStaticMarkup(
@@ -46,7 +122,7 @@ describe("AlertDialog", () => {
     expect(html).toContain("text-[var(--ink)]")
     expect(html).toContain("text-[var(--ink-subtle)]")
     expect(html).toContain("text-[var(--ink-muted)]")
-    expect(html).toContain("hover:bg-[var(--surface-2)]")
+    expect(html).toContain("button-secondary")
     expect(html).toContain("console-shell")
   })
 
@@ -63,11 +139,11 @@ describe("AlertDialog", () => {
     )
     expect(html).toContain("text-field-ink")
     expect(html).toContain("text-field-ink/70")
-    expect(html).toContain("hover:bg-field-cream")
+    expect(html).toContain("button-stage")
     expect(html).not.toContain("text-[var(--ink)]")
     expect(html).not.toContain("text-[var(--ink-subtle)]")
     expect(html).not.toContain("text-[var(--ink-muted)]")
-    expect(html).not.toContain("hover:bg-[var(--surface-2)]")
+    expect(html).not.toContain("button-secondary")
     expect(html).not.toContain("active:bg-[var(--surface-3)]")
     expect(html).not.toContain('class="console-shell')
     expect(contentProps.onCloseAutoFocus).toBe(onCloseAutoFocus)

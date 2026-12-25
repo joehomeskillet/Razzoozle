@@ -3,8 +3,8 @@
   "addQuestion": "Aggiungi domanda",
   "answersCountSuffix": " risposte",
   "deleteQuestion": "Elimina domanda",
-  "noQuestionYet": "Nessuna domanda ancora",
   "question": {
+    "removeOption": "Rimuovi opzione",
     "addMediaHint": "Aggiungi un'immagine, video o audio alla tua domanda",
     "config": {
       "answerTime": "Tempo di risposta",
@@ -21,6 +21,7 @@
     "deleteQuestion": "Elimina domanda",
     "deleteQuestionConfirm": "Sei sicuro di voler eliminare questa domanda?",
     "media": {
+      "alt": "Immagine della domanda",
       "audio": "Audio",
       "image": "Immagine",
       "video": "Video",
@@ -41,7 +42,8 @@
       "editing": "Modifica in corso",
       "chooseTypeHint": "Scegli immagine, video o audio per allegare il contenuto.",
       "targetGone": "La domanda di questa immagine non esiste più. L'immagine non è stata applicata.",
-      "targetChanged": "La nuova immagine non è stata inserita perché nel frattempo ne hai scelta un'altra."
+      "targetChanged": "La nuova immagine non è stata inserita perché nel frattempo ne hai scelta un'altra.",
+      "loadError": "Impossibile caricare questo contenuto multimediale."
     },
     "mediaUrlPlaceholder": "Inserisci URL...",
     "placeholder": "Inizia a scrivere la tua domanda...",
@@ -57,6 +59,7 @@
   "slideLabel": "Diapositiva {{index}}",
   "reorderSlideLabel": "Sposta la diapositiva {{index}}",
   "type": {
+    "unknown": "Tipo di domanda sconosciuto",
     "choice": "Scelta",
     "boolean": "Vero / Falso",
     "slider": "Slider (numero)",
@@ -106,7 +109,6 @@
     "unitPlaceholder": "es. kWh"
   },
   "multipleSelect": {
-    "minSolutionsHint": "Seleziona almeno 2 risposte corrette",
     "submitButton": "Invia le risposte",
     "selectHint": "Più risposte possibili"
   },
@@ -224,16 +226,21 @@
     "saveFailed": "Impossibile salvare il quiz.",
     "invalidField": "Controlla il valore in questo campo.",
     "draftFound": "Bozza locale del {{date}}",
+    "draftLocked": "Scegli come procedere con la bozza prima di modificare il quiz.",
+    "discardDraftTitle": "Scartare la bozza?",
+    "discardDraftDescription": "La bozza salvata su questo dispositivo verrà eliminata.",
+    "discardDraftConfirm": "Scarta la bozza",
+    "slideError": "Diapositiva {{index}}: {{message}}",
     "restoreDraft": "Ripristina",
     "conflictTitle": "Il quiz è stato modificato altrove",
-    "conflictDescription": "Ricarica l’ultima versione o sovrascrivila con le tue modifiche.",
+    "conflictDescription": "«Ricarica» elimina le tue modifiche non salvate. «Sovrascrivi comunque» sostituisce la versione salvata.",
     "reload": "Ricarica",
     "overwrite": "Sovrascrivi comunque",
     "testDirty": "La prova apre la versione salvata. Salva prima per provare le modifiche.",
     "templateDirty": "Il modello usa la versione salvata. Salva prima per includere le tue modifiche.",
     "useSaved": "Usa la versione salvata",
     "saveReconciling": "Connessione interrotta. Lo stato salvato verrà verificato dopo la riconnessione.",
-    "sessionExpired": "La tua sessione è scaduta. La bozza resta salvata su questo dispositivo. Accedi di nuovo.",
+    "sessionExpired": "La tua sessione non è più attiva. La bozza resta salvata su questo dispositivo. Accedi di nuovo.",
     "deletedTitle": "Questo quiz è stato eliminato",
     "deletedDescription": "Puoi salvare la tua versione come nuovo quiz.",
     "saveAsNew": "Salva come nuovo quiz",
@@ -254,21 +261,25 @@
     "minItemsRequired": "Sono richiesti almeno 2 elementi"
   },
   "fillBlank": {
+    "groupLegend": "Spazio {{index}}",
     "addSlot": "Aggiungi spazio",
     "placeholder": "Testo o spazio",
     "optionPlaceholder": "Opzione",
     "removeSlot": "Rimuovi spazio",
     "optionsLabel": "Opzioni dello spazio",
-    "correctOption": "Opzione corretta",
+    "correctOption": "Opzione corretta {{index}}",
+    "removeOption": "Rimuovi opzione {{index}}",
     "minSlotsRequired": "Serve almeno 1 spazio"
   },
   "matching": {
+    "groupLegend": "Coppia {{index}}",
     "addItem": "Aggiungi coppia",
     "labelPlaceholder": "Etichetta sinistra",
     "optionPlaceholder": "Opzione destra",
     "removeItem": "Rimuovi coppia",
     "optionsLabel": "Opzioni",
-    "correctOption": "Opzione corretta",
+    "correctOption": "Opzione corretta {{index}}",
+    "removeOption": "Rimuovi opzione {{index}}",
     "minItemsRequired": "Serve almeno 1 coppia"
   },
   "dropPin": {
@@ -356,5 +367,8 @@
   "preview": {
     "zoneCount_one": "{{count}} zona",
     "zoneCount_other": "{{count}} zone"
+  },
+  "picker": {
+    "clearSearch": "Cancella ricerca"
   }
 }

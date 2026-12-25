@@ -1,23 +1,22 @@
 /**
  * /quizz/:id/study — free-paced review with answers visible (no scoring).
  */
+import { isUnscoredQuestionType } from "@razzoozle/common/constants"
+import type { Question } from "@razzoozle/common/types/game"
+import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
+import { DropPinDisplay } from "@razzoozle/web/features/game/components/displays/DropPinDisplay"
+import { FillBlankDisplay } from "@razzoozle/web/features/game/components/displays/FillBlankDisplay"
+import { MatchingDisplay } from "@razzoozle/web/features/game/components/displays/MatchingDisplay"
+import { SequencingDisplay } from "@razzoozle/web/features/game/components/displays/SequencingDisplay"
+import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
+import { Check } from "lucide-react"
 import { useEffect, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 
-type StudyQuestion = {
-  question: string
-  type?: string
-  answers?: string[]
-  solutions?: number[]
-  correct?: number
-  acceptedAnswers?: string[]
-  chunks?: string[]
-  media?: { type?: "image" | "video" | "audio"; url: string }
-  explanation?: string
-}
+type StudyQuestion = Question & { explanation?: string }
 
 const StudyPage = () => {
   const { id } = useParams({ from: "/quizz/$id/study" })
@@ -60,58 +59,81 @@ const StudyPage = () => {
     }
   }, [id])
 
-  if (loading) return <Loader />
-  if (error) {
-    return (
-      <div className="p-6 text-center text-field-ink" data-testid="study-error" role="alert">
-        {t(`errors:game.${error}`)}
-      </div>
-    )
-  }
+  if (loading) return <Loader className="mx-auto h-20" />
   const q = questions[index]
-  if (!q) {
+  const goHome = () => void navigate({ to: "/" })
+  if (error || !q) {
     return (
-      <div className="p-6 text-center text-field-ink" data-testid="study-empty">
-        {t("game:study.empty", { defaultValue: "No questions" })}
-      </div>
+      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream px-6 text-center">
+        <p
+          className="text-2xl font-bold text-field-ink"
+          data-testid={error ? "study-error" : "study-empty"}
+          role={error ? "alert" : "status"}
+        >
+          {error ? t(`errors:game.${error}`) : t("game:study.empty")}
+        </p>
+        <Button onClick={goHome}>{t("common:home")}</Button>
+      </section>
     )
   }
 
-  const correctLabels = (() => {
-    if (q.answers && q.solutions) {
-      return q.solutions
-        .map((i) => q.answers?.[i])
-        .filter(Boolean)
-        .join(", ")
+  const unscored = isUnscoredQuestionType(q.type)
+  const solution = (() => {
+    if (unscored) return null
+    switch (q.type) {
+      case "matching": {
+        const pairs = q.leftItems?.map<[string, string]>(({ label, options, correctIndex }) => [
+          label, options[correctIndex],
+        ])
+        return pairs?.length && pairs.every(([, option]) => option)
+          ? <MatchingDisplay correctMatchPairs={pairs} />
+          : null
+      }
+      case "fill-blank": {
+        const options = q.slots?.map((slot) => slot.options[slot.correctIndex])
+        return options?.length && options.every(Boolean)
+          ? <FillBlankDisplay correctOptions={options} />
+          : null
+      }
+      case "sequencing":
+        return q.correctOrder?.length && q.items?.length
+          ? <SequencingDisplay correctOrder={q.correctOrder} items={q.items} />
+          : null
+      case "wortarten": {
+        const tokenPos = q.tokens?.flatMap((token, i) => {
+          if (q.disabledTokens?.includes(i) || q.solutions?.[i] == null) return []
+          const pos = q.posSet?.[q.solutions[i]]
+          return pos ? [{ token, pos }] : []
+        })
+        return tokenPos?.length ? <AnswerRevealPanel variant="tokenPos" tokenPos={tokenPos} /> : null
+      }
+      case "drop-pin":
+        return q.media?.url && q.hotspots?.length
+          ? <DropPinDisplay dropPin={{ imageUrl: q.media.url, hotspots: q.hotspots, hotspotSpace: q.hotspotSpace }} />
+          : null
     }
     if (q.acceptedAnswers?.length) return q.acceptedAnswers.join(" / ")
-    if (q.correct != null) return String(q.correct)
+    if (q.correct != null) return q.unit ? `${q.correct} ${q.unit}` : String(q.correct)
     if (q.chunks?.length) return q.chunks.join(" ")
-    return t("game:study.noExplanation", {
-      defaultValue: "See question payload",
-    })
+    return q.solutions?.map((i) => q.answers?.[i]).filter(Boolean).join(", ")
   })()
 
   return (
     <div
-      className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-4 p-4"
+      className="mx-auto flex h-dvh max-w-2xl touch-pan-y flex-col gap-4 overflow-y-auto p-4 wrap-anywhere *:shrink-0"
       style={{ "--game-fg": "var(--color-field-ink)", color: "var(--game-fg)" } as CSSProperties}
       data-testid="study-page"
     >
       <header className="flex items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-wide opacity-60">
             {t("game:study.badge", { defaultValue: "Study" })}
           </p>
-          <h1 className="text-lg font-bold">{subject}</h1>
+          <h1 className="max-w-full text-lg font-bold wrap-anywhere hyphens-auto">{subject}</h1>
         </div>
-        <button
-          type="button"
-          className="min-h-11 rounded-lg border px-3 text-sm"
-          onClick={() => void navigate({ to: "/" as never })}
-        >
+        <Button variant="stage" className="shrink-0" onClick={goHome}>
           {t("common:home")}
-        </button>
+        </Button>
       </header>
 
       <p className="text-sm opacity-70" data-testid="study-progress">
@@ -122,68 +144,68 @@ const StudyPage = () => {
         })}
       </p>
 
-      <section className="rounded-2xl border bg-white p-4 shadow-sm">
+      <section className="rounded-[var(--radius-theme)] border border-hairline bg-surface p-4 shadow-[var(--shadow-flat)]">
         <h2 className="text-xl font-semibold" data-testid="study-question">
           {q.question}
         </h2>
-        {q.media?.url && (
+        {q.media?.url && !(q.type === "drop-pin" && solution) && (
           <div className="mt-3">
-            <QuestionMedia media={q.media as never} />
+            <QuestionMedia media={q.media} />
           </div>
         )}
         {q.answers && (
           <ul className="mt-4 flex flex-col gap-2">
             {q.answers.map((a, i) => {
-              const ok = q.solutions?.includes(i)
+              const ok = !unscored && q.solutions?.includes(i)
               return (
                 <li
                   key={i}
-                  className={
-                    ok
-                      ? "rounded-lg border border-state-correct bg-state-correct-soft px-3 py-2"
-                      : "rounded-lg border px-3 py-2"
-                  }
+                  className={`flex items-center gap-2 rounded-lg border border-hairline px-3 py-2 ${ok ? "bg-state-correct-soft" : ""}`}
                   data-testid={`study-answer-${i}`}
                 >
-                  {a}
+                  {ok && (
+                    <>
+                      <Check className="size-5 shrink-0" aria-hidden />
+                      <span className="sr-only">{t("game:study.correctAnswer")}</span>
+                    </>
+                  )}
+                  <span>{a}</span>
                 </li>
               )
             })}
           </ul>
         )}
-        <div className="mt-4 rounded-lg bg-primary/10 p-3 text-sm">
-          <p className="font-semibold">
-            {t("game:study.correctAnswer", { defaultValue: "Correct answer" })}
-          </p>
-          <p data-testid="study-correct">{correctLabels}</p>
-          <p className="mt-2 opacity-70">
-            {q.explanation ??
-              t("game:study.noExplanation", {
-                defaultValue: "No explanation available",
-              })}
-          </p>
-        </div>
+        {solution && (
+          <div className="mt-4" data-testid="study-correct">
+            {typeof solution === "string" ? (
+              <div className="rounded-lg bg-state-correct-soft p-3 text-sm">
+                <p className="font-semibold">{t("game:study.correctAnswer")}</p>
+                <p>{solution}</p>
+              </div>
+            ) : solution}
+          </div>
+        )}
+        {q.explanation?.trim() && <p className="mt-2 text-sm opacity-70">{q.explanation}</p>}
       </section>
 
       <footer className="mt-auto flex gap-2">
-        <button
-          type="button"
+        <Button
+          variant="stage"
           disabled={index <= 0}
-          className="min-h-12 flex-1 rounded-xl border disabled:opacity-40"
+          className="min-h-12 flex-1"
           onClick={() => setIndex((i) => Math.max(0, i - 1))}
           data-testid="study-prev"
         >
           {t("game:study.prev", { defaultValue: "Previous" })}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
           disabled={index >= questions.length - 1}
-          className="min-h-12 flex-1 rounded-xl bg-primary text-white disabled:opacity-40"
+          className="min-h-12 flex-1"
           onClick={() => setIndex((i) => Math.min(questions.length - 1, i + 1))}
           data-testid="study-next"
         >
           {t("game:study.next", { defaultValue: "Next" })}
-        </button>
+        </Button>
       </footer>
     </div>
   )

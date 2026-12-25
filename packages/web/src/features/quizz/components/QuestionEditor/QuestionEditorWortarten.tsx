@@ -85,7 +85,7 @@ const QuestionEditorWortarten = () => {
   }
 
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-xl bg-surface p-4 shadow-sm">
+    <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]">
       <div className="flex flex-col gap-3">
         <label htmlFor={sentenceId} className="text-sm font-semibold text-ink">
           {t("quizz:wortarten.sentence")}
@@ -100,7 +100,7 @@ const QuestionEditorWortarten = () => {
           }}
           onBlur={() => { sentenceEdit.current = null }}
           placeholder={t("quizz:wortarten.sentencePlaceholder")}
-          className="rounded-lg border border-hairline bg-surface px-3 py-2 text-ink outline-none placeholder:text-ink-muted focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
+          className="rounded-lg border border-hairline bg-surface px-3 py-2 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
           rows={3}
         />
       </div>
@@ -114,7 +114,7 @@ const QuestionEditorWortarten = () => {
               sentenceEdit.current = null
               updateSentence(sentence)
             }}
-            className="min-h-11 rounded-lg border border-hairline bg-surface px-3 font-semibold text-ink hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-primary"
+            className="min-h-11 rounded-lg border border-hairline bg-surface px-3 font-semibold text-ink hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
           >
             {t("quizz:wortarten.rebuildTokens")}
           </button>
@@ -129,7 +129,7 @@ const QuestionEditorWortarten = () => {
 
           {toastError && (
             <div
-              className="rounded-lg border border-hairline bg-state-wrong-soft px-3 py-2 text-sm text-ink"
+              className="rounded-lg border border-hairline bg-status-offline-bg px-3 py-2 text-sm text-status-offline-text"
               role="alert"
             >
               {toastError}
@@ -142,12 +142,12 @@ const QuestionEditorWortarten = () => {
               return (
                 <div
                   key={i}
-                  className={`flex items-center gap-3 rounded-lg border border-hairline bg-surface px-3 py-2 ${
+                  className={`flex flex-wrap items-center gap-3 rounded-lg border border-hairline bg-surface px-3 py-2 ${
                     isDisabled ? "opacity-50" : ""
                   }`}
                 >
                   <span
-                    className={`min-w-0 flex-1 truncate font-semibold ${
+                    className={`min-w-0 basis-full font-semibold wrap-anywhere lg:flex-1 lg:basis-0 ${
                       isDisabled
                         ? "text-ink-muted"
                         : "text-ink"
@@ -161,7 +161,7 @@ const QuestionEditorWortarten = () => {
                     onChange={(e) => handlePosChange(i, Number(e.target.value))}
                     aria-label={`${t("quizz:wortarten.selectLabel")}: ${token}`}
                     disabled={isDisabled}
-                    className={`min-h-11 min-w-11 rounded-lg border border-hairline bg-surface py-2 pr-9 pl-2 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 ${
+                    className={`min-h-11 min-w-11 flex-1 rounded-lg border border-hairline bg-surface py-2 pr-9 pl-2 text-sm lg:flex-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
                       isDisabled
                         ? "cursor-not-allowed text-ink-muted"
                         : "text-ink"
@@ -188,11 +188,11 @@ const QuestionEditorWortarten = () => {
                             "Wort deaktivieren",
                           )
                     }
-                    className={`flex size-11 shrink-0 items-center justify-center rounded-lg border border-hairline text-sm font-semibold transition-colors outline-none ${
+                    className={`flex size-11 shrink-0 items-center justify-center rounded-lg border border-hairline text-sm font-semibold transition-colors ${
                       isDisabled
                         ? "bg-surface-3 text-ink hover:bg-surface-4"
                         : "bg-surface text-ink hover:bg-surface-2"
-                    } focus-visible:border-primary focus-visible:ring-primary/30 focus-visible:ring-2`}
+                    } focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]`}
                     title={
                       isDisabled
                         ? t(
