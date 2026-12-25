@@ -1445,8 +1445,8 @@ it.each([
   expect(cards.map((card) => card.textContent)).toEqual(placed.map((label, i) => `${i + 1}.${label}`))
   for (const [index, card] of cards.entries()) {
     const opposite = states[index] === "correct" ? "wrong" : "correct"
-    expect(card.className.split(" ")).toContain(`bg-[var(--state-${states[index]})]`)
-    expect(card.className.split(" ")).not.toContain(`bg-[var(--state-${opposite})]`)
+    expect(card.className.split(" ")).toContain(`bg-state-${states[index]}`)
+    expect(card.className.split(" ")).not.toContain(`bg-state-${opposite}`)
   }
 })
 

@@ -137,7 +137,7 @@ describe("after a reload on the result screen", () => {
 
   it("marks the chosen tile and hides the clock", () => {
     showResult(ask("choice", { answers: ["Bern", "Basel"] }), { correct: true, points: 1000, answerId: 1 })
-    expect(tiles().map((p) => p.className.includes("--state-correct"))).toEqual([false, true])
+    expect(tiles().map((p) => p.className.includes("bg-state-correct"))).toEqual([false, true])
     expect(hasText("game:hud.time")).toBe(false)
   })
 

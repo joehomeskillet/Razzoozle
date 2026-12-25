@@ -58,7 +58,7 @@ describe("MultiSelectGrid — Parity RED Characterization (Issue #319 / WP #435)
     expect(show(false).match(/ring-\(--game-fg\)/g)).toHaveLength(2)
     expect(show(false)).toContain("svg]:invisible")
     expect(show(true)).not.toContain("svg]:invisible")
-    expect(show(true).match(/state-correct/g)).toHaveLength(2)
+    expect(show(true).match(/bg-state-correct/g)).toHaveLength(2)
   })
 
   describe("Passing baseline characterization", () => {
@@ -145,7 +145,7 @@ describe("MultiSelectGrid — Parity RED Characterization (Issue #319 / WP #435)
       },
     )
 
-    test("2. Disabled state maintains selected emphasis (ring) and dims ONLY unselected tiles", () => {
+    test("2. Locked tiles have a solid muted fill and keep the selection ring", () => {
       const html = renderToStaticMarkup(
         <MultiSelectGrid
           value={[0]}
@@ -156,21 +156,17 @@ describe("MultiSelectGrid — Parity RED Characterization (Issue #319 / WP #435)
         />
       )
 
-      // Tile 0 (selected) must keep selection ring and NOT receive unselected dimming (opacity-40)
       const tile0Match = /<button[^>]*data-testid="answer-btn-0"[^>]*>/.exec(html)
       expect(tile0Match).toBeTruthy()
       const tile0Tag = tile0Match![0]
 
       expect(tile0Tag).toContain("ring-(--game-fg)")
-      // Selected tile must NOT be dimmed with opacity-50 or opacity-40
-      expect(tile0Tag).not.toContain("opacity-50")
-      expect(tile0Tag).not.toContain("opacity-40")
+      expect(tile0Tag).toContain("bg-surface-3 text-ink-muted")
 
-      // Tile 1 (unselected) must receive opacity-40 dimming
       const tile1Match = /<button[^>]*data-testid="answer-btn-1"[^>]*>/.exec(html)
       expect(tile1Match).toBeTruthy()
       const tile1Tag = tile1Match![0]
-      expect(tile1Tag).toContain("opacity-40")
+      expect(tile1Tag).toContain("bg-surface-3 text-ink-muted")
     })
 
     test("3. Geometry parity with ChoiceGrid (min-h-14/min-h-16, col-span-2 on 3-item 3rd tile, break-words)", () => {

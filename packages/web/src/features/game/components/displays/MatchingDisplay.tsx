@@ -64,7 +64,7 @@ export function MatchingDisplay({ correctMatches, correctMatchPairs, correctAnsw
         {chips.map((match, i) => (
           <span
             key={`${match}-${i}`}
-            className="text-answer-text inline-flex min-h-11 max-w-full items-center wrap-anywhere rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--state-correct)] px-3 py-2 text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
+            className="text-state-correct-text inline-flex min-h-11 max-w-full items-center wrap-anywhere rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--state-correct)] px-3 py-2 text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
           >
             {match}
           </span>

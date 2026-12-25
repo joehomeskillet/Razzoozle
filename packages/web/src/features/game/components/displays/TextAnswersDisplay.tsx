@@ -33,7 +33,7 @@ const TextAnswersDisplay = ({
           {(acceptedAnswers ?? []).map((a) => (
             <span
               key={a}
-              className="text-answer-text rounded-full bg-[var(--state-correct-soft)] px-4 py-2 text-base font-semibold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
+              className="text-field-ink rounded-full bg-[var(--state-correct-soft)] px-4 py-2 text-base font-semibold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
             >
               {a}
             </span>
@@ -64,7 +64,7 @@ const TextAnswersDisplay = ({
                 className={clsx(
                   "flex items-center justify-between rounded-xl px-5 py-3 text-lg md:px-6 md:py-4 md:text-2xl lg:text-[clamp(1.25rem,3vh,2.5rem)]",
                   isMatch
-                    ? "text-answer-text bg-[var(--state-correct-soft)]"
+                    ? "text-field-ink bg-[var(--state-correct-soft)]"
                     : "border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)]/70",
                 )}
               >
@@ -92,7 +92,7 @@ const TextAnswersDisplay = ({
             {correctChunks.map((chunk, i) => (
               <span
                 key={`${chunk}-${i}`}
-                className="text-answer-text inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--state-correct)] px-3 py-2 text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
+                className="text-state-correct-text inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--state-correct)] px-3 py-2 text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
               >
                 {chunk}
               </span>

@@ -117,9 +117,11 @@ test.beforeAll(async () => {
           import Prepared from "@razzoozle/web/features/game/components/states/Prepared"
           import Question from "@razzoozle/web/features/game/components/states/Question"
           import Responses from "@razzoozle/web/features/game/components/states/Responses"
+          import Result from "@razzoozle/web/features/game/components/states/Result"
           import Room from "@razzoozle/web/features/game/components/states/Room"
           import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
           import Wait from "@razzoozle/web/features/game/components/states/Wait"
+          import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
           import { Route as DisplayRoute } from "@razzoozle/web/pages/display/index"
           import { Route as PlayerRoute } from "@razzoozle/web/pages/party/$gameId"
           import { Route as StudyRoute } from "@razzoozle/web/pages/quizz/$id/study"
@@ -177,6 +179,7 @@ test.beforeAll(async () => {
             SHOW_PREPARED: Prepared,
             SHOW_QUESTION: Question,
             SHOW_RESPONSES: Responses,
+            SHOW_RESULT: Result,
             SHOW_ROOM: Room,
             WAIT: Wait,
           }
@@ -262,6 +265,7 @@ test.beforeAll(async () => {
             const { status, players = [], locale = "de" } = options
             await i18n.changeLanguage(locale)
             if (options.theme) applyTheme(options.theme)
+            if (options.submittedChunks) useAnswerStore.getState().setSubmittedChunks(options.submittedChunks)
             if (options.manager) await loadRouteTranslations("/party/manager")
             if (options.lowLatency) setLowLatencyPref(true)
             if (status === "DISPLAY_REGISTER") await loadRouteTranslations("/display/")
@@ -300,7 +304,7 @@ test.beforeAll(async () => {
 })
 
 interface Stage {
-  status: "SELECT_ANSWER" | "SHOW_PREPARED" | "SHOW_QUESTION" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT" | "PARTY" | "DISPLAY_REGISTER" | "HOVER" | "STUDY"
+  status: "SELECT_ANSWER" | "SHOW_PREPARED" | "SHOW_QUESTION" | "SHOW_RESPONSES" | "SHOW_RESULT" | "SHOW_ROOM" | "SOLO" | "WAIT" | "PARTY" | "DISPLAY_REGISTER" | "HOVER" | "STUDY"
   data: unknown
   manager?: boolean
   lowLatency?: boolean
@@ -310,6 +314,7 @@ interface Stage {
   practice?: boolean
   /** Solo: the checked answer, with the result controls and the score toast. */
   result?: { correct: boolean; points: number; correctAnswer?: string }
+  submittedChunks?: string[]
   /** Flower Battle: the scene fills the stage behind the flow toolbar. */
   canvas?: boolean
   /** Immersive experience: floating toolbar over the scene. */
@@ -678,8 +683,9 @@ async function expectHover(target: Locator, change: "background" | "border") {
   expect(await box(target)).toEqual(bounds)
 }
 
-const contrast = (target: Locator) => target.evaluate((el) => {
-  const { color, backgroundColor } = getComputedStyle(el)
+const contrast = (target: Locator, foreground?: string) => target.evaluate((el, foreground) => {
+  const { backgroundColor } = getComputedStyle(el)
+  const { color } = getComputedStyle(foreground ? el.querySelector(foreground)! : el)
   const ctx = document.createElement("canvas").getContext("2d")!
   const luminance = (fill: string) => {
     ctx.fillStyle = "white"
@@ -695,7 +701,7 @@ const contrast = (target: Locator) => target.evaluate((el) => {
   const text = luminance(color)
   const background = luminance(backgroundColor)
   return Math.max(text, background) / Math.min(text, background)
-})
+}, foreground)
 
 const lobby = { status: "SHOW_ROOM", data: { text: "game:waitingForPlayers", inviteCode: "123456" } } as const
 
@@ -1569,14 +1575,239 @@ test("reduced motion drops the backdrop blur and its layers while the page is op
 
 const checkAnswerUrl = `${FIXTURE_URL}api/quizz/quiz-1/check-answer`
 
+const lightAnswers = {
+  answerTextColor: "#ffffff",
+  answerColors: ["#142432", "#142432", "#142432", "#142432"],
+} satisfies Partial<Theme>
+
+async function expectLockedField(field: Locator, text?: string) {
+  await expect(field).toBeDisabled()
+  const tokenPaint = await field.evaluate(el => {
+    const probe = document.createElement("span")
+    probe.style.backgroundColor = "var(--surface-3)"
+    probe.style.color = "var(--ink-muted)"
+    el.after(probe)
+    const { backgroundColor, color } = getComputedStyle(probe)
+    probe.remove()
+    return { backgroundColor, color }
+  })
+  await expect.soft(field).toHaveCSS("opacity", "1", { timeout: 1000 })
+  await expect.soft(field).toHaveCSS("background-color", tokenPaint.backgroundColor, { timeout: 1000 })
+  await expect.soft(text ? field.locator(text) : field).toHaveCSS("color", tokenPaint.color, { timeout: 1000 })
+  expect.soft(await contrast(field, text)).toBeGreaterThanOrEqual(4.5)
+}
+
+async function expectVisibleFocus(field: Locator) {
+  await field.focus()
+  await expect(field).toBeFocused()
+  await expect.soft(field).toHaveCSS("outline-style", "solid")
+  await expect.soft(field).toHaveCSS("outline-width", "2px")
+  expect.soft(await field.evaluate(el => {
+    const style = getComputedStyle(el)
+    const top = el.getBoundingClientRect().top - parseFloat(style.outlineWidth) - parseFloat(style.outlineOffset)
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      if (getComputedStyle(parent).overflowY !== "visible" &&
+        top < parent.getBoundingClientRect().top + parent.clientTop) return false
+    }
+    return top >= 0
+  })).toBe(true)
+}
+
 for (const viewport of PLAYER_VIEWPORTS) {
   const size = `${viewport.width}x${viewport.height}`
 
+  test(`NB23 live multi-select keeps text in place and locks every tile at ${size}`, async ({ page }) => {
+    await openStage(page, viewport, {
+      status: "SELECT_ANSWER", theme: lightAnswers,
+      data: { ...choiceQuestion, type: "multiple-select", answers: ["Die Schweiz liegt in Europa", "Kanada", "Japan", "Kenia"] },
+    })
+    const picked = page.getByTestId("answer-btn-0")
+    const other = page.getByTestId("answer-btn-1")
+    const label = picked.getByText("Die Schweiz liegt in Europa")
+    await expect(picked).toBeEnabled()
+    await page.evaluate(() => document.fonts.ready)
+    const before = await box(label)
+    await picked.click()
+    await expect(picked).toHaveAttribute("aria-pressed", "true")
+    await expect.soft(picked.locator(":scope > svg.lucide-check")).toBeVisible({ timeout: 1000 })
+    expect.soft(await box(label)).toEqual(before)
+    await page.getByTestId("multi-select-submit").click()
+    await expectLockedField(other, "p")
+    await expectLockedField(picked, "p")
+    await expect(picked).toHaveAttribute("aria-pressed", "true")
+    expect(await box(label)).toEqual(before)
+  })
+
+  test(`NB23 live choice stays locked and marked while the next message is pending at ${size}`, async ({ page }) => {
+    await openStage(page, viewport, { status: "SELECT_ANSWER", theme: lightAnswers, data: choiceQuestion })
+    const picked = page.getByTestId("answer-btn-0")
+    const other = page.getByTestId("answer-btn-1")
+    await expect(picked).toBeEnabled()
+    await page.evaluate(() => document.fonts.ready)
+    const before = await box(picked)
+    await picked.click()
+    await expectLockedField(other, "p")
+    await expectLockedField(picked, "p")
+    await expect(picked).toHaveAttribute("aria-pressed", "true")
+    await expect(picked).not.toHaveCSS("box-shadow", "none")
+    expect(await box(picked)).toEqual(before)
+  })
+
+  test(`NB23 live slider keeps its position and displays a solid locked field at ${size}`, async ({ page }) => {
+    await openBoard(page, viewport, "live", { type: "slider", question: "Wie viele?", min: 0, max: 100 })
+    const field = page.getByTestId("slider-input")
+    await expect(field).toBeEnabled()
+    await page.evaluate(() => document.fonts.ready)
+    await field.press("ArrowRight")
+    await expect(field).toHaveValue("51")
+    const before = await box(field)
+    const value = await field.inputValue()
+    await receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId: "game-1", alreadyAnswered: true })
+    await expectLockedField(field)
+    await expect(field).toHaveValue(value)
+    expect(await box(field)).toEqual(before)
+  })
+
+  for (const type of ["choice", "boolean", "poll", "multiple-select", "confidence"]) {
+    test(`NB23 live ${type} reconnect locks every option without a local draft at ${size}`, async ({ page }) => {
+      await openStage(page, viewport, {
+        status: "SELECT_ANSWER", theme: lightAnswers,
+        data: { ...choiceQuestion, type, answers: type === "boolean" ? ["Ja", "Nein"] : choiceQuestion.answers },
+      })
+      const fields = type === "confidence" ? page.getByRole("radio") : page.getByTestId(/^answer-btn-/)
+      await expect(fields.first()).toBeEnabled()
+      await receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId: "game-1", alreadyAnswered: true })
+      for (const field of await fields.all()) await expectLockedField(field, type === "confidence" ? "span" : "p")
+    })
+  }
+
+  for (const mode of MODES) {
+    test(`NB23 ${mode} word types keep the selected label and mute locked words at ${size}`, async ({ page }) => {
+      const prefix = mode === "solo" ? "solo-" : ""
+      await openBoard(page, viewport, mode, {
+        type: "wortarten", question: "Welche Wortart?", tokens: ["Hund", "."], posSet: ["Nomen"], disabledTokens: [1],
+      })
+      await page.route(checkAnswerUrl, route => route.fulfill({ json: { correct: true, points: 100 } }))
+      const word = page.getByTestId(`${prefix}wortarten-token-0`)
+      await expectLockedField(page.getByTestId(`${prefix}wortarten-token-1`))
+      await expectVisibleFocus(word)
+      await page.keyboard.press("Enter")
+      const option = page.getByTestId(`${prefix}wortarten-pos-0-Nomen`)
+      await expectVisibleFocus(option)
+      await page.keyboard.press("Enter")
+      const label = word.getByText("Nomen")
+      await expect(label).toBeVisible()
+      const before = await box(word)
+      await page.getByTestId(`${prefix}wortarten-submit`).click()
+      await expectLockedField(word, "span:last-child")
+      await expect(label).toBeVisible()
+      expect((await box(word)).height).toBe(before.height)
+    })
+
+    test(`NB23 ${mode} drop-pin locks the controls and keeps the image and pin opaque at ${size}`, async ({ page }) => {
+      const prefix = mode === "solo" ? "solo-" : ""
+      await openBoard(page, viewport, mode, {
+        type: "drop-pin", question: "Wo liegt Bern?", media: fixtureImage(400, 225),
+      })
+      await page.route(checkAnswerUrl, route => route.fulfill({ json: { correct: true, points: 100 } }))
+      await page.getByTestId(`${prefix}hotspot-moveRight`).click()
+      const image = page.getByTestId(`${prefix}hotspot-image`)
+      const pin = page.getByTestId(`${prefix}hotspot-pin`)
+      await expect(pin).toBeVisible()
+      const before = await box(image)
+      await page.getByTestId(`${prefix}hotspot-submit`).click()
+      for (const control of ["moveUp", "moveDown", "moveLeft", "moveRight", "fineSteps"]) {
+        await expectLockedField(page.getByTestId(`${prefix}hotspot-${control}`))
+      }
+      await expect.soft(image).toHaveCSS("opacity", "1")
+      await expect(pin).toBeVisible()
+      expect((await box(image)).height).toBe(before.height)
+    })
+  }
+
+  for (const type of ["choice", "confidence", "sequencing", "sentence-builder"]) {
+    test(`NB23 solo ${type} is readable after a timeout with no answer at ${size}`, async ({ page }) => {
+      await page.clock.install()
+      await openStage(page, viewport, {
+        status: "SOLO", theme: lightAnswers,
+        data: { ...choiceQuestion, type, shuffledItems: [{ id: "a", label: "A" }], shuffledChunks: ["A"] },
+      })
+      await page.route(checkAnswerUrl, route => route.fulfill({ json: { correct: false, points: 0 } }))
+      await expect(page.getByTestId("question-text")).toBeVisible()
+      await page.clock.fastForward(21_000)
+      if (type === "choice" || type === "confidence") {
+        const options = type === "choice" ? page.getByTestId(/^solo-choice-tile-/).getByRole("button") : page.getByRole("radio")
+        await expect(options).toHaveCount(type === "choice" ? 4 : 3)
+        for (const option of await options.all()) await expectLockedField(option, type === "choice" ? "p" : "span")
+      } else {
+        const bar = page.getByTestId(`solo-${type}-answer-bar`)
+        await expect(bar).toContainText(deGame.reveal.noAnswer)
+        expect(await contrast(bar, "p")).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+  }
+
+  test(`NB23 live result text and solution chips stay readable with themed answer ink at ${size}`, async ({ page }) => {
+    await openStage(page, viewport, {
+      status: "SHOW_RESULT", theme: { ...lightAnswers, stateColors: { correct: "#142432", wrong: "#ef4444" } },
+      data: { correct: false, points: 0, correctChunks: ["Die", "Lösung"] },
+      submittedChunks: ["Die", "Antwort"],
+    })
+    for (const chip of ["Die", "Antwort", "Lösung"]) {
+      const label = page.getByText(chip, { exact: true }).first()
+      await expect(label).toBeVisible()
+      expect.soft(await contrast(label)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  test(`NB23 keyboard focus clears answer scrollers and outlines sentence chips at ${size}`, async ({ page }) => {
+    for (const [type, field, extra] of [
+      ["choice", "solo-choice-tile-0", {}],
+      ["mathematik", "mathematik-input", {}],
+      ["sentence-builder", /^solo-sentence-builder-bank-0-/, { shuffledChunks: ["Bern", "liegt"] }],
+    ] as const) {
+      await openBoard(page, viewport, "solo", { ...choiceQuestion, type, ...extra })
+      await page.keyboard.press("Tab")
+      const target = page.getByTestId(field)
+      const control = type === "choice" ? target.getByRole("button") : target
+      await expectVisibleFocus(control)
+      if (type === "sentence-builder") {
+        await page.keyboard.press("Enter")
+        const placed = page.getByTestId(/^solo-sentence-builder-placed-0-/)
+        await expectVisibleFocus(placed)
+        await page.route(checkAnswerUrl, route => route.fulfill({ json: { correct: true, points: 100 } }))
+        await page.getByTestId(/^solo-sentence-builder-bank-1-/).click()
+        await page.getByTestId("solo-sentence-builder-submit").click()
+        await expectLockedField(placed)
+      }
+    }
+  })
+
+  test(`NB23 input placeholders use a direct readable token at ${size}`, async ({ page }) => {
+    for (const type of ["type-answer", "mathematik"]) {
+      await openBoard(page, viewport, "live", { type, question: "Wie viele?" })
+      const input = page.getByTestId(`${type}-input`)
+      await expect(input).toBeEnabled()
+      const colors = await input.evaluate(el => {
+        const probe = document.createElement("span")
+        probe.style.color = "var(--ink-subtle)"
+        el.after(probe)
+        const token = getComputedStyle(probe).color
+        probe.remove()
+        const placeholder = getComputedStyle(el, "::placeholder")
+        return { color: placeholder.color, opacity: placeholder.opacity, value: getComputedStyle(el).color, token }
+      })
+      expect.soft(colors.color).toBe(colors.token)
+      expect.soft(colors.color).not.toBe(colors.value)
+      expect.soft(colors.opacity).toBe("1")
+    }
+  })
+
   test(`NB22 solo multi-select keeps the check out of the answer text at ${size}`, async ({ page }) => {
-    await openBoard(page, viewport, "solo", {
-      type: "multiple-select",
-      question: "Welches Land passt?",
-      answers: ["Die Schweiz liegt in Europa", "Kanada", "Japan", "Kenia"],
+    await openStage(page, viewport, {
+      status: "SOLO", theme: lightAnswers,
+      data: { type: "multiple-select", time: 30, question: "Welches Land passt?",
+        answers: ["Die Schweiz liegt in Europa", "Kanada", "Japan", "Kenia"] },
     })
     await page.route(checkAnswerUrl, route => route.fulfill({ json: { correct: true, points: 100 } }))
     const tile = page.getByTestId("solo-multiple-select-tile-0").getByRole("button")
@@ -1594,6 +1825,7 @@ for (const viewport of PLAYER_VIEWPORTS) {
     expect(selected.height).toBe(before.height)
     expect((await box(tile)).height).toBe(selected.height)
     await expect(tile.locator(":scope > svg.lucide-check")).toBeVisible()
+    expect(await contrast(tile, "p")).toBeGreaterThanOrEqual(4.5)
   })
 
   test(`NB22 live text answer has room for the focus outline at ${size}`, async ({ page }) => {
@@ -2676,6 +2908,7 @@ test.describe("DP8 answer boards and tiles", () => {
       await openStage(page, viewport, {
         status: "SHOW_RESPONSES",
         ...stage,
+        theme: lightAnswers,
         data: { type: "choice", question: choiceQuestion.question, answers, responses: { 0: 2, 1: 5, 2: 1, 3: 1 }, solutions: [1] },
       })
       const view = page.getByTestId("responses-view")
@@ -2700,6 +2933,8 @@ test.describe("DP8 answer boards and tiles", () => {
       for (const tile of await tiles.all()) {
         if (viewport === PHONE) await tile.scrollIntoViewIfNeeded()
         expect(await hiddenEdges(tile)).toEqual([])
+        expect.soft(await contrast(tile, "p")).toBeGreaterThanOrEqual(4.5)
+        expect.soft(await contrast(tile, ":scope > svg")).toBeGreaterThanOrEqual(4.5)
       }
       const bar = await box(view.getByTestId("distribution-bar-0"))
       expect((await box(tiles.first())).y - bar.bottom).toBeGreaterThanOrEqual(8)

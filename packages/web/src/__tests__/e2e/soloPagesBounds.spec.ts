@@ -103,6 +103,12 @@ test.beforeAll(async () => {
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
+            window.applyLightAnswerTheme = () => {
+              const theme = { ...DEFAULT_THEME, answerTextColor: "#ffffff", answerColors: Array(4).fill("#142432") }
+              useThemeStore.getState().setTheme(theme)
+              applyTheme(theme)
+            }
+
             window.renderPage = async ({ path, subject, colorPrimary }) => {
               await i18n.changeLanguage("de")
               await loadRouteTranslations(path === "/host-wait" ? "/party/manager/fixture" : path)
@@ -626,6 +632,34 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           await shoot(page, "points-" + path.split("/")[3])
           const card = (await toast.boundingBox())!
           expect((await page.getByTestId("question-text").boundingBox())!.y).toBeGreaterThanOrEqual(card.y + card.height)
+        })
+      }
+      for (const [mode, path] of [["solo", "/quizz/demo/solo"], ["practice", "/quizz/demo/practice"], ["assignment", "/quizz/long/assignment/long"]]) {
+        test(`NB23 ${mode} wrong answers retain readable marks and stable tiles with white answer ink`, async ({ page }) => {
+          await open(page, path)
+          await page.evaluate(() => (window as unknown as { applyLightAnswerTheme: () => void }).applyLightAnswerTheme())
+          await page.route("**/check-answer", route => route.fulfill({ json: { correct: false, points: 0, correctAnswer: "Paris" } }))
+          await page.getByRole("textbox").fill("Lena")
+          await page.getByRole("button", { name: game.startGame }).click()
+          const cells = page.getByTestId(/^solo-choice-tile-/).getByRole("button")
+          const picked = cells.nth(1)
+          await expect(picked).toBeEnabled()
+          await page.evaluate(() => document.fonts.ready)
+          const before = await picked.boundingBox()
+          await picked.click()
+          await expect(picked.locator(":scope > svg.lucide-x")).toBeVisible()
+          await expect(picked).toHaveAttribute("aria-pressed", "true")
+          expect((await picked.boundingBox())!.height).toBe(before!.height)
+          for (const tile of await cells.all()) {
+            await expect(tile).toBeDisabled()
+            await expect(tile).toHaveCSS("opacity", "1")
+            await checkControlContrast(tile, "locked")
+          }
+          if (mode !== "assignment") {
+            const solution = page.getByTestId("solo-solution")
+            await expect(solution).toContainText("Paris")
+            await checkControlContrast(solution, "solution")
+          }
         })
       }
     }
