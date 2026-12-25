@@ -159,6 +159,29 @@ it("celebrates the winner in the scene, then shows the results", async () => {
   expect(shows("finale-container")).toBe(true)
 })
 
+it("shows the winner and the celebration if no frame ran since the first points", async () => {
+  // A background tab gets no frames: the camera is still at the start.
+  const withoutPoints = race("question")
+  if (withoutPoints.payload?.mode !== "deepSea") throw new Error("no race")
+  for (const player of withoutPoints.payload.data.players) {
+    Object.assign(player, { score: 0, progress: 0 })
+  }
+  await open(withoutPoints)
+  await receive(race("resolution"))
+  await receive(finale("final_results"))
+  await renderFrame()
+
+  const winner = (attached.scene as TrenchScene).root.getChildByLabel("fish-p1", true)!
+  expect(sparkles().length).toBeGreaterThan(0)
+  for (const shown of [winner, ...sparkles()]) {
+    const { x, y } = shown.getGlobalPosition()
+    expect(x).toBeGreaterThan(0)
+    expect(x).toBeLessThan(1920)
+    expect(y).toBeGreaterThan(0)
+    expect(y).toBeLessThan(1080)
+  }
+})
+
 it("counts from the first frame of the end when the scene loads slowly", async () => {
   let finishLoading = () => {}
   attached.loaded = new Promise((resolve) => (finishLoading = resolve))
