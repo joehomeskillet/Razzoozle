@@ -146,7 +146,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
             className={clsx(
               "min-h-11 flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
               direction === "word-to-translation"
-                ? "bg-[color-mix(in_srgb,var(--color-primary),white_92%)] text-accent-contrast"
+                ? "bg-accent-tint text-accent-contrast"
                 : "bg-surface-2 text-ink-muted hover:bg-surface-3",
             )}
           >
@@ -158,7 +158,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
             className={clsx(
               "min-h-11 flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
               direction === "translation-to-word"
-                ? "bg-[color-mix(in_srgb,var(--color-primary),white_92%)] text-accent-contrast"
+                ? "bg-accent-tint text-accent-contrast"
                 : "bg-surface-2 text-ink-muted hover:bg-surface-3",
             )}
           >

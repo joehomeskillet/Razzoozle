@@ -183,6 +183,23 @@ for (const viewport of [phone, { width: 820, height: 1180 }]) {
   })
 }
 
+for (const status of ["SHOW_LEADERBOARD", "FINISHED"]) {
+  test(`multiword names use the full line on ${status}`, async ({ page }) => {
+    const username = "Mia Zimmermann-Keller"
+    const leaderboard = players(12)
+    leaderboard[0].username = username
+    await openStage(page, { width: 768, height: 1024 }, status === "SHOW_LEADERBOARD"
+      ? { leaderboard, oldLeaderboard: [...leaderboard.slice(1), leaderboard[0]] }
+      : { ...finished(12), top: leaderboard, terminalView: "recap_leaderboard" },
+    { status })
+    const name = page.locator("span[title]").getByText(username, { exact: true })
+    await expect(name).toHaveCSS("white-space", "nowrap")
+    await expect(name).toHaveCSS("text-overflow", "ellipsis")
+    await page.setViewportSize({ width: 639, height: 1024 })
+    await expect(name).toHaveCSS("-webkit-line-clamp", "2")
+  })
+}
+
 test("a tall round recap starts at the title and scrolls to the controls", async ({ page }) => {
   await openStage(page, phone, {
     roundRecap: [{ key: "fastest_finger", winnerName: names[0], value: 1500 }],
@@ -198,10 +215,13 @@ test("a tall round recap starts at the title and scrolls to the controls", async
 for (const viewport of [phone, { width: 390, height: 844 }, { width: 440, height: 956 }, laptop, projector]) {
   test(`all podium columns and sticker actions at ${viewport.width}`, async ({ page }) => {
     const data = finished(10)
-    await openStage(page, viewport, data)
+    data.top[2].username = "DZ-Harald Zimmermann"
+    const top = data.top.map((player, i) => i < 3 ? { ...player, achievements: ["first_correct"] } : player)
+    await openStage(page, viewport, { ...data, top })
     const podium = page.getByTestId("podium")
     const buttons = podium.getByRole("button", { name: "Sticker erstellen" })
     await expect(buttons).toHaveCount(3)
+    await expect(podium.getByRole("img", { name: /first correct|Erster Treffer/ })).toHaveCount(3)
     await shoot(page, "podium")
     if (viewport === laptop) {
       expect(await podium.locator("h2").evaluate(el =>
@@ -214,13 +234,41 @@ for (const viewport of [phone, { width: 390, height: 844 }, { width: 440, height
         await expectVisible(field)
       }
     }
+    const pedestals = await buttons.evaluateAll(els => els.map(el => {
+      const { top, bottom } = el.parentElement!.getBoundingClientRect()
+      return { top, overflow: el.getBoundingClientRect().bottom - bottom }
+    }))
+    expect(pedestals.map(({ overflow }) => Math.max(0, Math.round(overflow)))).toEqual([0, 0, 0])
     await expectVisible(buttons)
-    const [silver, gold, bronze] = await buttons.evaluateAll(els =>
-      els.map(el => el.parentElement!.getBoundingClientRect().top))
-    expect(gold).toBeLessThan(silver)
-    expect(silver).toBeLessThan(bronze)
+    const [silver, gold, bronze] = pedestals
+    expect(gold.top).toBeLessThan(silver.top)
+    expect(silver.top).toBeLessThan(bronze.top)
   })
 }
+
+test("a long winner name is capped at two lines", async ({ page }) => {
+  const data = finished(3)
+  data.top[0].username = "W".repeat(20)
+  await openStage(page, phone, data)
+  const name = page.getByTestId("podium-winner-name").getByText(data.top[0].username)
+  expect(await name.evaluate(el => {
+    const lineHeight = parseFloat(getComputedStyle(el).lineHeight)
+    return Math.round(el.getBoundingClientRect().height / lineHeight)
+  })).toBe(2)
+})
+
+test("tied players share a podium level", async ({ page }) => {
+  const data = finished(3)
+  data.top[2].points = data.top[1].points
+  const top = data.top.map(player => ({ ...player, achievements: ["first_correct"] }))
+  await openStage(page, laptop, { ...data, top })
+  const buttons = page.getByTestId("podium").getByRole("button", { name: "Sticker erstellen" })
+  await expect(buttons).toHaveCount(3)
+  const [left, centre, right] = await buttons.evaluateAll(els =>
+    els.map(el => el.parentElement!.getBoundingClientRect().top))
+  expect(centre).toBeLessThan(left)
+  expect(left).toBeCloseTo(right, 0)
+})
 
 for (const count of [3, 10]) {
   test(`spotlight centres on first place with ${count} people`, async ({ page }) => {

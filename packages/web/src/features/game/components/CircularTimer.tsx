@@ -1,6 +1,6 @@
 import clsx from "clsx"
 import { useReducedMotion } from "motion/react"
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
@@ -132,13 +132,15 @@ const CircularTimer = ({ seconds, total, paused = false, endsAt, size = 88, clas
     [],
   )
 
+  const timerSize = typeof size === "number" ? `${size}px` : size
+
   return (
     <div
       className={clsx(
         "relative inline-flex shrink-0 items-center justify-center",
         className,
       )}
-      style={{ width: size, height: size, containerType: "inline-size" }}
+      style={{ width: size, height: size, containerType: "inline-size", "--timer-size": timerSize } as CSSProperties}
       role="timer"
       aria-live="off"
       aria-label={t("game:timer.remaining", { count: displaySeconds })}
@@ -177,13 +179,12 @@ const CircularTimer = ({ seconds, total, paused = false, endsAt, size = 88, clas
       </svg>
       <span
         className={clsx(
-          "absolute font-bold tabular-nums drop-shadow",
+          "circular-timer-label absolute font-bold tabular-nums drop-shadow",
           // Number tracks the ring colour for a redundant (non-colour-only)
           // urgency cue; instant under reduced motion via the global rule.
           isUrgent ? "text-[var(--timer-urgent)]" : "text-[color:var(--game-fg)]",
           "transition-colors duration-300 motion-reduce:transition-none",
         )}
-        style={{ fontSize: "max(14px, 34cqw)" }}
         aria-hidden="true"
       >
         {/* The key restarts the tick each second. */}

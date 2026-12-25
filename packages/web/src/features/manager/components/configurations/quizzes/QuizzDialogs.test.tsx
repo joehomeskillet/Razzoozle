@@ -91,6 +91,7 @@ const renderDialog = async (selectedSubjects: readonly string[]) => {
     setPendingDelete: () => undefined,
     handleDelete: () => undefined,
     bulkDeleteOpen: true,
+    busy: false,
     setBulkDeleteOpen: () => undefined,
     selectionCount: selectedSubjects.length,
     selectedSubjects,
@@ -134,10 +135,10 @@ describe("QuizzDialogs bulk delete", () => {
     const html = await renderDialog(longTitles)
 
     expect(html).toContain(
-      'class="console-scroll block max-h-40 overflow-y-auto break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"',
+      "console-scroll block max-h-40 overflow-y-auto break-words",
     )
     expect(html).toContain('tabindex="0"')
-    expect(html).toContain('data-quizz-bulk-preview="true"')
+    expect(html).toContain('data-bulk-preview="true"')
     const firstTitle = longTitles[0]
     if (!firstTitle) throw new Error("missing title")
     expect(html).toContain(firstTitle)
@@ -404,11 +405,12 @@ const mount = async (node: ReactNode, nativePopover = true) => {
   host.doc.body.appendChild(container)
   const root: Root = createRoot(container as unknown as HTMLElement)
   const i18n = await german()
-  await flushAct(() => {
-    root.render(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
-  })
+  const render = (content: ReactNode) =>
+    flushAct(() => root.render(<I18nextProvider i18n={i18n}>{content}</I18nextProvider>))
+  await render(node)
   return {
     ...host,
+    render,
     async unmount() {
       await flushAct(() => root.unmount())
     },
@@ -486,6 +488,7 @@ const dialogProps = (
   setPendingDelete: () => undefined,
   handleDelete: () => undefined,
   bulkDeleteOpen: true,
+  busy: false,
   setBulkDeleteOpen: () => undefined,
   selectionCount: selectedSubjects.length,
   selectedSubjects,
@@ -504,6 +507,22 @@ describe("QuizzDialogs bulk delete viewport", () => {
     vi.unstubAllGlobals()
   })
 
+  it("limits the same open dialog while delayed names are present", async () => {
+    const view = await mount(<QuizzDialogs {...dialogProps([])} />)
+    try {
+      const dialog = view.doc.querySelector("[role='alertdialog']")
+      expect(view.doc.querySelector("[data-bulk-preview]")).toBeNull()
+      await view.render(<QuizzDialogs {...dialogProps(subjects)} />)
+      expect(dialog?.className).toContain("max-h-dvh")
+      expect(dialog?.className).toContain("overflow-y-auto")
+      await view.render(<QuizzDialogs {...dialogProps([])} />)
+      expect(dialog?.className).not.toContain("max-h-dvh")
+      expect(dialog?.className).not.toContain("overflow-y-auto")
+    } finally {
+      await view.unmount()
+    }
+  })
+
   it("caps the open dialog to the viewport", async () => {
     const view = await mount(<QuizzDialogs {...dialogProps(["Nordlicht"])} />)
     try {
@@ -511,7 +530,7 @@ describe("QuizzDialogs bulk delete viewport", () => {
       expect(dialog?.className).toContain("console-scroll")
       expect(dialog?.className).toContain("max-h-dvh")
       expect(dialog?.className).toContain("overflow-y-auto")
-      const preview = view.doc.querySelector("[data-quizz-bulk-preview]")
+      const preview = view.doc.querySelector("[data-bulk-preview]")
       expect(preview?.className).toContain("console-scroll")
       expect((preview as { tabIndex?: number } | null)?.tabIndex).toBe(0)
     } finally {

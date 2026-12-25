@@ -77,29 +77,31 @@ interface CreateStudentPayload {
 interface UseSchuelerManagerOptions {
   /** Called after a bulk op settles (success or partial failure ack). Pattern E5. */
   onBulkSettled?: () => void
+  onCreateSucceeded?: () => void
 }
 
 const BULK_TIMEOUT_MS = 8_000
+const CREATE_TIMEOUT_MS = 10_000
 
-// Create replies carry no request id. These are the failures the create
-// handler emits for the payload itself. The oldest in-flight create is retired
-// because the error does not name the request. Pin failures are not in this set.
+// Create replies carry no request id. These errors settle the one pending create.
 const CREATE_STUDENT_FAILURES = new Set([
   "errors:class.createStudentFailed",
   "errors:class.invalidName",
   "errors:class.invalidBirthdate",
   "errors:class.birthdateInFuture",
   "errors:class.classNotOwned",
+  "errors:class.unauthorized",
 ])
 
 type PendingCreate = {
   key: string
   generation: number
   order: number
+  timeout: ReturnType<typeof setTimeout>
+  dismissed?: boolean
 }
 
-// Echoed fields the server returns unchanged. Identical in-flight creates stay
-// in send order; different students stay paired when replies arrive swapped.
+// Match replies using the values echoed by the server.
 const studentIdentityKey = (
   firstName?: string | null,
   lastName?: string | null,
@@ -116,7 +118,7 @@ const studentIdentityKey = (
 export const useSchuelerManager = (
   options: UseSchuelerManagerOptions = {},
 ) => {
-  const { onBulkSettled } = options
+  const { onBulkSettled, onCreateSucceeded } = options
   const { socket, isConnected, reconnect } = useSocket()
   const { t } = useTranslation()
 
@@ -143,9 +145,11 @@ export const useSchuelerManager = (
   // Bumped for every pin query and regen. A create stores the value at send
   // time; a smaller value must not take the dialog.
   const requestGeneration = useRef(0)
-  // The server answers creates in parallel and assigns the id itself.
+  // Only one create may wait for a reply, even when its dialog was dismissed.
   const createOrder = useRef(0)
-  const pendingCreates = useRef<PendingCreate[]>([])
+  const pendingCreate = useRef<PendingCreate | null>(null)
+  const [createPending, setCreatePending] = useState(false)
+  const [firstNameInvalid, setFirstNameInvalid] = useState(false)
   // Highest create order whose PIN is already on screen.
   const shownCreateOrder = useRef(0)
   // Survives closing the dialog: a confirmed regen still shows its new PIN
@@ -201,14 +205,31 @@ export const useSchuelerManager = (
     if (!pending.rejected) onBulkSettled?.()
   }
 
+  const resetCreate = useCallback(() => {
+    const pending = pendingCreate.current
+    if (!pending) return null
+    clearTimeout(pending.timeout)
+    pendingCreate.current = null
+    setCreatePending(false)
+    return pending
+  }, [])
+
   useEffect(() => {
     const onDisconnect = () => {
       resetBulk()
-      pendingCreates.current = []
+      resetCreate()
     }
     socket.on("disconnect", onDisconnect)
-    return () => { socket.off("disconnect", onDisconnect) }
-  }, [socket, resetBulk])
+    return () => {
+      socket.off("disconnect", onDisconnect)
+      const abandoned = pendingCreate.current
+      if (!abandoned) return
+      clearTimeout(abandoned.timeout)
+      pendingCreate.current = null
+      // The next tab mount must not receive the old request's reply.
+      if (socket.connected) reconnect()
+    }
+  }, [socket, resetBulk, resetCreate, reconnect])
 
   useEffect(() => {
     if (!bulkOperationLoading) return
@@ -294,12 +315,11 @@ export const useSchuelerManager = (
         data.birthdate,
         data.classes.map((cls) => cls.id),
       )
-      const index = pendingCreates.current.findIndex((entry) => entry.key === key)
-      const matched = index >= 0 ? pendingCreates.current.splice(index, 1)[0] : undefined
+      const matched = pendingCreate.current?.key === key ? resetCreate() : null
       // A create sent before the latest pin query, or before a create that is
       // already on screen, only updates the list.
       if (
-        matched !== undefined &&
+        matched &&
         matched.generation >= requestGeneration.current &&
         matched.order >= shownCreateOrder.current
       ) {
@@ -316,6 +336,7 @@ export const useSchuelerManager = (
         })
       }
       toast.success(t("manager:schueler.created"))
+      if (matched && !matched.dismissed) onCreateSucceeded?.()
     },
   )
 
@@ -503,8 +524,14 @@ export const useSchuelerManager = (
   )
 
   useEvent(EVENTS.CLASS.ERROR, (message: string) => {
-    toast.error(t(message))
-    if (CREATE_STUDENT_FAILURES.has(message)) pendingCreates.current.shift()
+    const failed = CREATE_STUDENT_FAILURES.has(message)
+      ? resetCreate()
+      : null
+    if (failed && message === "errors:class.invalidName") {
+      if (!failed.dismissed) setFirstNameInvalid(true)
+    } else {
+      toast.error(t(message))
+    }
     const pending = pendingBulk.current
     if (!pending) return
     const isClassMembershipAction = pending.reply === EVENTS.CLASS.BULK_STUDENT_ASSIGNED ||
@@ -528,25 +555,33 @@ export const useSchuelerManager = (
 
   // ---- Handlers ----
 
+  const dismissCreateForm = () => {
+    if (pendingCreate.current) pendingCreate.current.dismissed = true
+    setFirstNameInvalid(false)
+  }
+
   const handleCreateStudent = useCallback(
     (firstName: string, lastName?: string | null, classIds?: number[], birthdate?: string): void => {
-      if (!firstName.trim()) {
-        toast.error(t("manager:classes.errorEmptyName"))
+      if (pendingCreate.current || !isConnected || !socket.connected) return
+      const givenName = firstName.trim()
+      // The Rust handler limits the trimmed name in bytes.
+      if (!givenName || new TextEncoder().encode(givenName).length > 255) {
+        setFirstNameInvalid(true)
         return
       }
       // Dual-payload pattern: send computed displayName alongside firstName/lastName
       // so wire works with today's contract (uses displayName) and future v3 (uses firstName/lastName).
-      const computedDisplayName = [firstName.trim(), lastName?.trim()]
+      const computedDisplayName = [givenName, lastName?.trim()]
         .filter(Boolean)
         .join(" ")
       const payload: CreateStudentPayload = {
         displayName: computedDisplayName,
-        firstName: firstName.trim(),
+        firstName: givenName,
         ...(lastName && lastName.trim() ? { lastName: lastName.trim() } : {}),
         ...(classIds && classIds.length > 0 ? { classIds } : {}),
         ...(birthdate ? { birthdate } : {}),
       }
-      pendingCreates.current.push({
+      pendingCreate.current = {
         key: studentIdentityKey(
           payload.firstName,
           payload.lastName,
@@ -555,10 +590,17 @@ export const useSchuelerManager = (
         ),
         generation: requestGeneration.current,
         order: ++createOrder.current,
-      })
+        timeout: setTimeout(() => {
+          resetCreate()
+          toast.error(t("errors:connection.timeout"))
+          // Reconnect before a retry can receive the old request's reply.
+          reconnect()
+        }, CREATE_TIMEOUT_MS),
+      }
+      setCreatePending(true)
       socket.emit(EVENTS.CLASS.CREATE_STUDENT, payload)
     },
-    [socket, t],
+    [isConnected, socket, t, reconnect, resetCreate],
   )
 
   const handleShowPin = useCallback(
@@ -696,6 +738,10 @@ export const useSchuelerManager = (
     setPendingRemoveFromClass,
     pendingRegenPin,
     setPendingRegenPin,
+    createPending,
+    firstNameInvalid,
+    clearFirstNameError: () => setFirstNameInvalid(false),
+    dismissCreateForm,
     handleCreateStudent,
     handleShowPin,
     handleRegenPin,
@@ -705,6 +751,7 @@ export const useSchuelerManager = (
     handleSetStudentActive,
     bulkOperationLoading,
     bulkActionsDisabled: bulkOperationLoading || !isConnected,
+    isConnected,
     handleBulkSetStudentActive,
     handleBulkDeleteStudents,
     handleBulkAssignStudents,

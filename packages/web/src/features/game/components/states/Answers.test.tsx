@@ -1,9 +1,13 @@
-import { act, useLayoutEffect } from "react"
+import { once } from "node:events"
+import { createServer } from "node:http"
+import { createRequire } from "node:module"
+import type { AddressInfo } from "node:net"
+import { act, type ComponentType, type ReactNode, useEffect, useLayoutEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
+import { io, type Socket } from "socket.io-client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { EVENTS } from "@razzoozle/common/constants"
 import { GameAudienceContext } from "../../audience"
-import { useEvent } from "../../contexts/socket-context"
 import { useAnswerStore } from "../../stores/answer"
 import { useLowLatencyStore } from "../../stores/lowLatency"
 import { usePlayerStore } from "../../stores/player"
@@ -12,13 +16,44 @@ import ReactMarkdown from "react-markdown"
 import ChoiceGrid from "../answers/ChoiceGrid"
 import { GameHud } from "../stage/GameHud"
 import { QuestionStage } from "../stage/QuestionStage"
+import { Route } from "@razzoozle/web/pages/party/$gameId"
 import Answers from "./Answers"
 import Result from "./Result"
 
+type Handler = (_payload: unknown) => void
+
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useEvent: vi.fn(),
-  useSocket: () => ({ socket: { emit: socketEmit }, ...connection }),
+  socketClient: { emit: vi.fn() },
+  useClockSync: () => {},
+  useEvent: (event: string, handler: Handler) => {
+    useEffect(() => {
+      const listeners = handlers.get(event) ?? new Set()
+      listeners.add(handler)
+      handlers.set(event, listeners)
+      return () => void listeners.delete(handler)
+    }, [event, handler])
+  },
+  useSocket: () => ({ socket: connection.live ?? connection.socket, isConnected: connection.isConnected }),
 }))
+
+// The player page around the answer screen: only its shell is replaced.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  createFileRoute: () => (options: object) => options,
+  useNavigate: () => vi.fn(),
+  useParams: () => ({ gameId: "game-1" }),
+  useBlocker: () => ({ status: "idle" }),
+}))
+vi.mock("../GameWrapper", () => ({
+  default: ({ children }: { children?: ReactNode }) => children,
+}))
+vi.mock("../PluginRenderSlot", () => ({ default: () => null }))
+vi.mock("./Ended", () => ({
+  default: ({ onResume }: { onResume?: () => void }) => (
+    <button type="button" data-testid="play-here" onClick={onResume} />
+  ),
+}))
+vi.mock("@razzoozle/web/components/AlertDialog", () => ({ default: () => null }))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -40,22 +75,16 @@ vi.mock("../answers/ChoiceGrid", async (importOriginal) => {
   return { ...actual, default: vi.fn(actual.default) }
 })
 
-vi.mock("../../stores/player", async (importOriginal) => {
-  const { usePlayerStore: store } = await importOriginal<typeof import("../../stores/player")>()
-  return {
-    usePlayerStore: Object.assign((select = (state: ReturnType<typeof store.getState>) => state) => select(store.getState()), store),
-  }
-})
+vi.mock("react-hot-toast", () => ({ default: { error: toastError } }))
 
-vi.mock("../../stores/answer", async (importOriginal) => {
-  const { useAnswerStore: store } = await importOriginal<typeof import("../../stores/answer")>()
-  return {
-    useAnswerStore: Object.assign((select: (state: ReturnType<typeof store.getState>) => unknown) => select(store.getState()), store),
-  }
-})
-
+const toastError = vi.hoisted(() => vi.fn())
 const socketEmit = vi.hoisted(() => vi.fn())
-const connection = vi.hoisted(() => ({ isConnected: true }))
+const connection = vi.hoisted(() => ({
+  live: undefined as Socket | undefined,
+  isConnected: true,
+  socket: { emit: socketEmit, connected: true, id: "socket-1" },
+}))
+const handlers = vi.hoisted(() => new Map<string, Set<(_payload: unknown) => void>>())
 
 type ListenerEntry = { fn: (ev: DomEvent) => void; capture: boolean }
 
@@ -354,7 +383,7 @@ function createTestDom(): { doc: DomDoc; container: DomNode } {
 
   function matchesSelector(element: DomNode, selector: string): boolean {
     if (element.nodeType !== 1) return false
-    if (selector === "button") return element.tagName === "BUTTON"
+    if (selector === "button" || selector === "p") return element.tagName === selector.toUpperCase()
     if (selector.startsWith("[") && selector.endsWith("]")) {
       const inner = selector.slice(1, -1)
       const eq = inner.indexOf("=")
@@ -515,6 +544,7 @@ afterEach(() => {
   useLowLatencyStore.getState().reset()
   useQuestionStore.getState().setQuestionStates(null)
   connection.isConnected = true
+  connection.socket.id = "socket-1"
 })
 
 const choiceQuestion = {
@@ -530,16 +560,21 @@ const renderChoice = (data: Partial<Parameters<typeof Answers>[0]["data"]> = {})
   usePlayerStore.getState().setGameId("game-1")
   usePlayerStore.getState().setPlayer({ username: "Ada" })
   socketEmit.mockClear()
-  vi.mocked(useEvent).mockClear()
+  toastError.mockClear()
   act(() => activeRoot?.render(<Answers data={{ ...choiceQuestion, ...data }} />))
   return container
 }
 
-const receive = (event: string, payload: unknown) => {
-  const handler = vi.mocked(useEvent).mock.calls.filter(([name]) => name === event).at(-1)?.[1]
-  if (!handler) throw new Error(`no handler for ${event}`)
-  act(() => (handler as unknown as (_payload: unknown) => void)(payload))
-}
+/** Deliver events in one go: React renders only after the last one. */
+const receiveAll = (...events: [event: string, payload: unknown][]) =>
+  act(() => {
+    for (const [event, payload] of events) {
+      const listeners = [...(handlers.get(event) ?? [])]
+      if (!listeners.length) throw new Error(`no handler for ${event}`)
+      for (const handler of listeners) handler(payload)
+    }
+  })
+const receive = (event: string, payload: unknown) => receiveAll([event, payload])
 
 // The editor leaves out the type of a plain choice question.
 it.each([undefined, "choice", "confidence", "micro-lesson"] as const)(
@@ -556,40 +591,357 @@ it.each([undefined, "choice", "confidence", "micro-lesson"] as const)(
   },
 )
 
-const setConnected = (isConnected: boolean) => {
+const setConnected = (isConnected: boolean, page = <Answers data={choiceQuestion} />) => {
   connection.isConnected = isConnected
-  act(() => activeRoot?.render(<Answers data={choiceQuestion} />))
+  if (isConnected) connection.socket.id = "socket-2"
+  act(() => activeRoot?.render(page))
 }
-const stateReply = (alreadyAnswered: boolean, gameId = "game-1") =>
-  receive(EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId, alreadyAnswered })
-const sentAnswers = () =>
+const stateReply = (
+  alreadyAnswered: boolean,
+  {
+    gameId = "game-1", name = "SELECT_ANSWER", current = 3,
+    skipped = undefined as true | undefined,
+    data = undefined as Parameters<typeof Answers>[0]["data"] | undefined,
+  } = {},
+): [string, unknown] => [
+  EVENTS.PLAYER.SUCCESS_RECONNECT,
+  {
+    gameId,
+    alreadyAnswered,
+    skipped,
+    status: { name, data: data ?? (name === "SELECT_ANSWER" ? choiceQuestion : { text: "game:waitingForAnswers" }) },
+    player: { username: "Ada", points: 0 },
+    currentQuestion: { current, total: 5 },
+  },
+]
+const answerStatus = (container: DomNode) =>
+  container.querySelectorAll('[role="status"]').at(-1)!.textContent
+const sentMessages = () =>
   socketEmit.mock.calls
     .filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)
-    .map(([, message]) => (message as { data: unknown }).data)
+    .map(([, message]) => (message as { data: { clientMessageId: string } }).data)
+const sentAnswers = () =>
+  sentMessages().map(({ clientMessageId, ...answer }) => {
+    expect(clientMessageId).toEqual(expect.any(String))
+    return answer
+  })
 
-it("lets a player answer again when the first answer was lost with the connection", () => {
-  const container = renderChoice()
-  const tile = () => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!
-  act(() => tile().click())
-  setConnected(false)
-  setConnected(true)
+const PlayerPage = (Route as unknown as { component: ComponentType }).component
+const status = (name: string, data: unknown = choiceQuestion): [string, unknown] => [
+  EVENTS.GAME.STATUS,
+  { name, data },
+]
+const waiting = status("WAIT", { text: "game:waitingForAnswers" })
+const verdict = (reason: "ok" | "too_late", tap = 0): [string, unknown] => [
+  EVENTS.PLAYER.ANSWER_ACK,
+  {
+    accepted: reason === "ok",
+    reason,
+    serverReceivedAtMs: 1,
+    clientMessageId: sentMessages()[tap]!.clientMessageId,
+  },
+]
+const saved = (container: DomNode) =>
+  container.querySelectorAll('[data-testid="answer-submitted"]').map((pill) => pill.textContent)
 
-  stateReply(false, "other-game")
-  expect(tile().disabled).toBe(true)
-  stateReply(false)
-  expect(tile().disabled).toBe(false)
+/** The real player page with question 3 of 5 open. */
+const renderPage = (data: Partial<Parameters<typeof Answers>[0]["data"]> = {}) => {
+  const container = installAnswerDom()
+  usePlayerStore.getState().setGameId("game-1")
+  usePlayerStore.getState().setPlayer({ username: "Ada" })
+  usePlayerStore.getState().setStatus("SELECT_ANSWER", { ...choiceQuestion, ...data })
+  useQuestionStore.getState().setQuestionStates({ current: 3, total: 5 })
+  socketEmit.mockClear()
+  toastError.mockClear()
+  act(() => activeRoot?.render(<PlayerPage />))
+  return container
+}
+const tapLosingConnection = () => {
+  const container = renderPage()
+  act(() => byTestId(container, "answer-btn-1").click())
+  setConnected(false, <PlayerPage />)
+  setConnected(true, <PlayerPage />)
+  return container
+}
+const openNextQuestion = () => {
+  act(() => useQuestionStore.getState().setQuestionStates({ current: 4, total: 5 }))
+  receive(...status("SHOW_QUESTION", { question: "Welcher Fluss?" }))
+  receive(...status("SELECT_ANSWER"))
+}
+const lostAnswer = { answerKey: 1, questionIndex: 2 }
+
+it("shows an answer as sending until the server confirms it, never as saved", () => {
+  const container = renderPage()
+  expect(answerStatus(container)).toBe("")
+  act(() => byTestId(container, "answer-btn-1").click())
+  expect(answerStatus(container)).toBe("game:sending")
+  expect(saved(container)).toEqual([])
+
+  receive(...verdict("ok"))
+  expect(answerStatus(container)).toBe("game:hud.answerSaved")
+
+  // A late rejection of a copy does not take back a confirmed answer.
+  receive(EVENTS.GAME.ERROR_MESSAGE, "errors:game.invalidAnswer")
+  receive(...verdict("too_late"))
+  expect(byTestId(container, "answer-btn-1").disabled).toBe(true)
+  expect(answerStatus(container)).toBe("game:hud.answerSaved")
+  expect(toastError).not.toHaveBeenCalled()
+})
+
+// The order of rust/server/src/socket/player/answer.rs in every mode.
+it("confirms the saved answer on the waiting screen that replaces the question", () => {
+  const container = renderPage()
+  act(() => byTestId(container, "answer-btn-1").click())
+  receive(...waiting)
+  expect(container.querySelectorAll('[data-testid="answer-btn-1"]')).toEqual([])
+  expect(saved(container)).toEqual([])
+  expect(container.querySelectorAll('[role="status"]')[0]!.textContent).toBe(
+    "game:sending. game:waitingForAnswers",
+  )
+  expect(container.querySelectorAll("p").map((p) => p.textContent)).toContain("game:sending")
+
+  receive(...verdict("ok"))
+  expect(saved(container)).toEqual(["game:hud.answerSaved"])
+  expect(container.querySelectorAll('[role="status"]')[0]!.textContent).toBe(
+    "game:hud.answerSaved. game:waitingForAnswers",
+  )
+
+  openNextQuestion()
+  expect(saved(container)).toEqual([])
+  receive(...waiting)
+  expect(saved(container)).toEqual([])
+  expect(container.textContent).not.toContain("game:sending")
+})
+
+it("keeps the next question open when a positive ACK arrives after the change", () => {
+  const container = renderPage()
+  act(() => byTestId(container, "answer-btn-1").click())
+  receive(...waiting)
+  openNextQuestion()
+  receive(...verdict("ok"))
+
+  expect(saved(container)).toEqual([])
+  expect(byTestId(container, "answer-btn-0").disabled).toBe(false)
+  act(() => byTestId(container, "answer-btn-0").click())
+  expect(sentAnswers()).toEqual([lostAnswer, { answerKey: 0, questionIndex: 3 }])
+  receive(...verdict("ok", 1))
+  expect(answerStatus(container)).toBe("game:hud.answerSaved")
+})
+
+it.each(["closed", "expired"])("sends one answer over Socket.IO when the transport has %s at tap time", async (loss) => {
+  const requireCommon = createRequire(new URL("../../../../../../common/package.json", import.meta.url))
+  const { Server } = requireCommon("socket.io")
+  const http = createServer()
+  const server = new Server(http)
+  const answers: unknown[] = []
+  server.on("connection", (peer: { on: (event: string, handler: (value: unknown) => void) => void }) => {
+    peer.on(EVENTS.PLAYER.SELECTED_ANSWER, (message) => answers.push(message))
+    peer.on("test:done", (ack) => (ack as () => void)())
+  })
+  http.listen(0, "127.0.0.1")
+  await once(http, "listening")
+  const { port } = http.address() as AddressInfo
+  const client = io(`http://127.0.0.1:${port}`, { transports: ["websocket"], reconnection: false })
+  try {
+    await vi.waitFor(() => expect(client.connected).toBe(true), 4000)
+    connection.live = client
+    const container = renderPage()
+    // React still shows enabled tiles. Socket.IO would buffer the tap.
+    const tap = () => act(() => byTestId(container, "answer-btn-1").click())
+    if (loss === "closed") {
+      client.io.engine.transport.close()
+      expect(client.connected).toBe(false)
+      tap()
+    } else {
+      // After sleep the ping deadline has passed but the timer has not fired.
+      const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000)
+      try {
+        tap()
+      } finally {
+        clock.mockRestore()
+      }
+      await vi.waitFor(() => expect(client.connected).toBe(false), 4000)
+    }
+    expect(client.sendBuffer).toHaveLength(0)
+    client.connect()
+    await vi.waitFor(() => expect(client.connected).toBe(true), 4000)
+    receive(...stateReply(false))
+    await client.timeout(3000).emitWithAck("test:done")
+    expect(answers).toEqual([expect.objectContaining({ data: expect.objectContaining(lostAnswer) })])
+  } finally {
+    connection.live = undefined
+    client.disconnect()
+    await server.close()
+  }
+})
+
+it("sends an answer lost with the connection again, once, while the question is open", () => {
+  const container = tapLosingConnection()
+  expect(sentAnswers()).toEqual([lostAnswer])
+
+  receive(...stateReply(false, { gameId: "other-game" }))
+  expect(sentAnswers()).toHaveLength(1)
+  // Two replies before React renders, then a third one.
+  receiveAll(stateReply(false), stateReply(false))
+  receive(...stateReply(false))
+  expect(sentAnswers()).toEqual([lostAnswer, lostAnswer])
+  expect(sentMessages()[1]).toEqual(sentMessages()[0])
+  expect(byTestId(container, "answer-btn-1").disabled).toBe(true)
+  expect(answerStatus(container)).toBe("game:sending")
+  expect(toastError).not.toHaveBeenCalled()
+
+  receive(...verdict("ok"))
+  expect(answerStatus(container)).toBe("game:hud.answerSaved")
+})
+
+it("reports a repeated answer that reaches the server after the next question opened", () => {
+  const container = tapLosingConnection()
+  receive(...stateReply(false))
+  expect(sentAnswers()).toHaveLength(2)
+
+  openNextQuestion()
+  expect(toastError).not.toHaveBeenCalled()
+  receiveAll(verdict("too_late"), verdict("too_late"))
+  expect(toastError).toHaveBeenCalledExactlyOnceWith("errors:game.answerTooLate")
+
+  // It is the verdict on question 3: question 4 can still be answered.
+  expect(answerStatus(container)).toBe("")
+  act(() => byTestId(container, "answer-btn-0").click())
+  expect(sentAnswers()).toEqual([lostAnswer, lostAnswer, { answerKey: 0, questionIndex: 3 }])
+  receive(...verdict("ok", 2))
+  expect(answerStatus(container)).toBe("game:hud.answerSaved")
+})
+
+it("does not send an answer again that arrived before the connection was lost", () => {
+  const container = tapLosingConnection()
+  receive(...stateReply(true))
+
+  expect(sentAnswers()).toHaveLength(1)
+  expect(answerStatus(container)).toBe("game:hud.answerSaved")
+  expect(toastError).not.toHaveBeenCalled()
+})
+
+it("does not call a skipped question saved after a reload", () => {
+  const container = renderPage()
+  setConnected(false, <PlayerPage />)
+  setConnected(true, <PlayerPage />)
+  receive(...stateReply(true, { skipped: true }))
+
+  expect(byTestId(container, "answer-btn-1").disabled).toBe(true)
+  expect(answerStatus(container)).toBe("")
+})
+
+it("tells the player that the lost answer is too late when the question is closed", () => {
+  const container = tapLosingConnection()
+  const state = { name: "WAIT" }
+  receiveAll(stateReply(false, state), stateReply(false, state))
+
+  expect(sentAnswers()).toHaveLength(1)
+  expect(toastError).toHaveBeenCalledExactlyOnceWith("errors:game.answerTooLate")
+  expect(saved(container)).toEqual([])
+  expect(container.textContent).not.toContain("game:sending")
+})
+
+it("gets the verdict on the previous question after reconnect without locking the new one", () => {
+  const container = tapLosingConnection()
+  const next = stateReply(false, { current: 4 })
+  const [tap] = sentMessages()
+  receiveAll(next, next)
+  expect(sentMessages()).toEqual([tap, tap])
+  receive(...verdict("ok"))
+  expect(toastError).not.toHaveBeenCalled()
+  expect(answerStatus(container)).toBe("")
+  expect(byTestId(container, "answer-btn-1").disabled).toBe(false)
+})
+
+it("stays quiet when the lost connection hid the result of a counted answer", () => {
+  tapLosingConnection()
+  receive(...stateReply(true, { name: "WAIT" }))
+
+  expect(sentAnswers()).toHaveLength(1)
+  expect(toastError).not.toHaveBeenCalled()
+})
+
+it("keeps the tiles locked when the server says the answer came too late", () => {
+  const container = renderPage()
+  act(() => byTestId(container, "answer-btn-1").click())
+  receive(...verdict("too_late"))
+
+  expect(toastError).toHaveBeenCalledExactlyOnceWith("errors:game.answerTooLate")
+  expect(byTestId(container, "answer-btn-1").disabled).toBe(true)
+  expect(answerStatus(container)).toBe("")
+})
+
+it("lets the player answer again after another tab had the game", () => {
+  const container = renderPage()
+  act(() => byTestId(container, "answer-btn-1").click())
+  receive(EVENTS.GAME.RESET, "errors:game.openedInOtherTab")
+  act(() => byTestId(container, "play-here").click())
+  expect(socketEmit).toHaveBeenCalledWith(EVENTS.PLAYER.RECONNECT, expect.objectContaining({ automatic: false }))
+  receive(...stateReply(false))
+
+  expect(byTestId(container, "answer-btn-1").disabled).toBe(false)
+  expect(answerStatus(container)).toBe("")
+  expect(sentAnswers()).toHaveLength(1)
+})
+
+it("resumes after RESET followed by a successful reconnect in the same tab", () => {
+  const container = renderPage()
+  receive("connect", undefined)
+  expect(socketEmit).toHaveBeenCalledWith(EVENTS.PLAYER.RECONNECT, expect.objectContaining({ automatic: true }))
+  receive(EVENTS.GAME.RESET, "errors:game.openedInOtherTab")
+  receive(...stateReply(false))
+  expect(container.querySelectorAll('[data-testid="play-here"]')).toEqual([])
+  expect(byTestId(container, "answer-btn-1").disabled).toBe(false)
+})
+
+it("identifies a reconnect from the same tab and resends its pending answer", () => {
+  const container = renderPage()
+  receive(...stateReply(false))
+  act(() => byTestId(container, "answer-btn-1").click())
+  setConnected(false, <PlayerPage />)
+  setConnected(true, <PlayerPage />)
+  receive("connect", undefined)
+
+  expect(socketEmit).toHaveBeenLastCalledWith(
+    EVENTS.PLAYER.RECONNECT,
+    expect.objectContaining({ automatic: true, previousSocketId: "socket-1" }),
+  )
+  receive(...stateReply(false))
+  expect(sentAnswers()).toEqual([lostAnswer, lostAnswer])
+  receive(...verdict("ok"))
+  expect(answerStatus(container)).toBe("game:hud.answerSaved")
+
+  connection.socket.id = "socket-3"
+  receive("connect", undefined)
+  expect(socketEmit).toHaveBeenLastCalledWith(
+    EVENTS.PLAYER.RECONNECT,
+    expect.objectContaining({ automatic: true, previousSocketId: "socket-2" }),
+  )
+})
+
+it("starts a replayed question with the answers given so far", () => {
+  const container = renderChoice({ totalPlayer: 6, answeredCount: 3 })
+  expect(container.textContent).toContain("3/6")
+  receive(EVENTS.GAME.PLAYER_ANSWER, 4)
+  expect(container.textContent).toContain("4/6")
+
+  act(() => activeRoot?.render(
+    <Answers data={{ ...choiceQuestion, totalPlayer: 6, answeredCount: 5 }} />,
+  ))
+  expect(container.textContent).toContain("5/6")
 })
 
 it("keeps the answer locked when a state reply from before the answer arrives late", () => {
   const container = renderChoice()
   const tile = () => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!
-  stateReply(false)
+  receive(...stateReply(false))
   act(() => tile().click())
 
-  stateReply(false)
+  receive(...stateReply(false))
   expect(tile().disabled).toBe(true)
-  stateReply(true)
-  stateReply(false)
+  receive(...stateReply(true))
+  receive(...stateReply(false))
   expect(tile().disabled).toBe(true)
 })
 
@@ -605,55 +957,52 @@ it("sends no answer between a connection loss and the server's current state", (
   tap()
   expect(sentAnswers()).toEqual([])
 
-  stateReply(false)
+  receive(...stateReply(false))
   tap()
   expect(sentAnswers()).toEqual([{ answerKey: 1, questionIndex: 2 }])
 })
 
 it("calls a slider answer submitted only once the server has it", () => {
-  const slider = { ...choiceQuestion, type: "slider" as const, min: 0, max: 10 }
-  const container = renderChoice(slider)
-  const label = () => byTestId(container, "slider-submit").textContent
-  const setSliderConnected = (isConnected: boolean) => {
-    connection.isConnected = isConnected
-    act(() => activeRoot?.render(<Answers data={slider} />))
+  const slider: Parameters<typeof Answers>[0]["data"] = {
+    ...choiceQuestion, type: "slider", min: 0, max: 10,
   }
+  const container = renderPage(slider)
+  const label = () => byTestId(container, "slider-submit").textContent
   expect(label()).toBe("game:slider.submit")
 
-  setSliderConnected(false)
+  setConnected(false, <PlayerPage />)
   expect(byTestId(container, "slider-submit").disabled).toBe(true)
   expect(label()).toBe("common:reconnecting")
 
-  setSliderConnected(true)
-  stateReply(false)
+  setConnected(true, <PlayerPage />)
+  receive(...stateReply(false, { data: slider }))
   act(() => byTestId(container, "slider-submit").click())
   expect(label()).toBe("game:sending")
 
-  // The network breaks while the answer is on its way, and it is lost.
-  setSliderConnected(false)
-  expect(label()).toBe("common:reconnecting")
-  setSliderConnected(true)
-  expect(label()).toBe("common:reconnecting")
-  stateReply(false)
-  expect(label()).toBe("game:slider.submit")
+  // The connection drops before the server gets the answer.
+  setConnected(false, <PlayerPage />)
+  expect(label()).toBe("game:sending")
+  setConnected(true, <PlayerPage />)
+  connection.socket.id = "socket-3"
+  receive(...stateReply(false, { data: slider }))
+  expect(label()).toBe("game:sending")
+  const [answer] = sentMessages()
+  expect(sentMessages()).toEqual([answer, answer])
 
-  // The second one arrives, only its confirmation is lost.
-  act(() => byTestId(container, "slider-submit").click())
-  setSliderConnected(false)
-  setSliderConnected(true)
-  stateReply(true)
+  receive(...verdict("ok"))
   expect(label()).toBe("game:slider.submitted")
-  expect(sentAnswers()).toHaveLength(2)
 })
 
 it("reports an answer as saved only after the server has accepted it", () => {
-  const container = renderChoice({ serverSeq: 1, answerDeadlineAtServerMs: Date.now() + 20_000 })
-  const saved = () => container.querySelectorAll('[data-testid="answer-submitted"]').length
+  const container = renderPage({ serverSeq: 1, answerDeadlineAtServerMs: Date.now() + 20_000 })
   act(() => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!.click())
-  expect(saved()).toBe(0)
+  expect(saved(container)).toHaveLength(0)
 
+  // A receipt without the tap's id cannot confirm this answer.
   receive(EVENTS.PLAYER.ANSWER_ACK, { accepted: true })
-  expect(saved()).toBe(1)
+  expect(saved(container)).toHaveLength(0)
+  receive(...verdict("ok"))
+  expect(saved(container)).toHaveLength(1)
 })
 
 it("orders the tiles as the question says, for players only", () => {
@@ -867,25 +1216,23 @@ it("uses the extended deadline for both the seconds and the timer ring", () => {
 })
 
 it.each([
-  ["expects no ack in normal mode, even after a low-latency game", undefined, false],
-  ["waits for the ack in low-latency mode", 1, true],
-])("%s", (_title, serverSeq, waits) => {
-  vi.useFakeTimers()
-  try {
-    useLowLatencyStore.getState().setActive(true)
-    const container = renderChoice({
-      serverSeq,
-      serverNowMs: 1_700_000_000_000,
-      answerDeadlineAtServerMs: 1_700_000_020_000,
-    })
-    act(() => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!.click())
-    act(() => void vi.advanceTimersByTime(1000))
+  ["reports no ack latency in normal mode, even after a low-latency game", undefined, 0],
+  ["reports the ack latency in low-latency mode", 1, 1],
+])("%s", (_title, serverSeq, reports) => {
+  const container = renderPage()
+  useLowLatencyStore.getState().setActive(true)
+  receive(...status("SELECT_ANSWER", {
+    ...choiceQuestion,
+    serverSeq,
+    serverNowMs: 1_700_000_000_000,
+    answerDeadlineAtServerMs: 1_700_000_020_000,
+  }))
+  act(() => byTestId(container, "answer-btn-1").click())
+  receiveAll(waiting, verdict("ok"))
 
-    expect(container.textContent?.includes("game:sending")).toBe(waits)
-    expect("clientMessageId" in (sentAnswers()[0] as object)).toBe(waits)
-  } finally {
-    vi.useRealTimers()
-  }
+  expect(
+    socketEmit.mock.calls.filter(([event]) => event === EVENTS.METRICS.REPORT),
+  ).toHaveLength(reports)
 })
 
 it.each([

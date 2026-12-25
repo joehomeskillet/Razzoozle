@@ -1,13 +1,18 @@
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
-import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
+import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import {
   EmptyState,
   ListRow,
 } from "@razzoozle/web/features/manager/components/console"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
-import { Plus, SquarePen, Tags, Trash2 } from "lucide-react"
+import { EVENTS } from "@razzoozle/common/constants"
+import {
+  useEvent,
+  useSocket,
+} from "@razzoozle/web/features/game/contexts/socket-context"
+import { SquarePen, Tags, Trash2 } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -30,12 +35,29 @@ const ConfigLabels = () => {
   const [pendingEditLabel, setPendingEditLabel] = useState<Label | null>(null)
   const [createInput, setCreateInput] = useState("")
 
+  // The name that waits for the server. The input keeps it until the label list
+  // contains it, so that an error loses nothing.
+  const [pendingName, setPendingName] = useState<string | null>(null)
+  const { isConnected } = useSocket()
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  useEvent(EVENTS.LABEL.ERROR as any, () => setPendingName(null))
+  if (pendingName !== null) {
+    const created = labels.some((label) => label.name === pendingName)
+    if (created && createInput.trim() === pendingName) setCreateInput("")
+    if (created || !isConnected) setPendingName(null)
+  }
+
+  const createLabel = () => {
+    const name = createInput.trim()
+    if (!name || name === pendingName) return
+    // A name that is already listed gets an error, never a confirmation.
+    const exists = labels.some((label) => label.name === name)
+    if (handleCreateLabel(name) && !exists) setPendingName(name)
+  }
+
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!createInput.trim()) return
-    if (handleCreateLabel(createInput)) {
-      setCreateInput("")
-    }
+    createLabel()
   }
 
   return (
@@ -46,8 +68,8 @@ const ConfigLabels = () => {
           subtitle={t("manager:labels.description")}
         />
 
-        {/* Create Form */}
-        <form onSubmit={handleCreateSubmit} className="flex shrink-0 gap-2">
+        {/* Enter creates; the button sits in the footer (design.md D14). */}
+        <form onSubmit={handleCreateSubmit} className="flex shrink-0">
           <Input
             value={createInput}
             onChange={(e) => setCreateInput(e.target.value)}
@@ -55,17 +77,6 @@ const ConfigLabels = () => {
             className="min-h-11 flex-1 rounded-[var(--radius-theme)]"
             autoFocus
           />
-          <Button
-            type="submit"
-            variant="primary"
-            className="shrink-0 rounded-[var(--radius-theme)]"
-            aria-label={t("manager:labels.create")}
-          >
-            <Plus className="size-5" aria-hidden strokeWidth={2.5} />
-            <span className="hidden sm:inline">
-              {t("manager:labels.create")}
-            </span>
-          </Button>
         </form>
 
         {hasLabels ? (
@@ -132,6 +143,20 @@ const ConfigLabels = () => {
           onConfirm={handleDeleteLabel}
         />
       </div>
+
+      <ActionFooterCompact
+        instanceId="labels"
+        actions={[
+          {
+            key: "labels-create",
+            iconName: "Plus",
+            intent: "primary",
+            label: t("manager:labels.create"),
+            disabled: !createInput.trim() || createInput.trim() === pendingName,
+            onClick: createLabel,
+          },
+        ]}
+      />
     </>
   )
 }
