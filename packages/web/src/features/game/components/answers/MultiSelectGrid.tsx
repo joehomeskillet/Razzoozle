@@ -61,7 +61,7 @@ export default function MultiSelectGrid({
   const isBoolean = renderOrder.length === 2
 
   return (
-    <div className="mx-auto mb-4 flex w-full max-w-7xl flex-col gap-4 px-2 lg:max-w-[85vw]">
+    <div className="mx-auto mb-2 flex w-full max-w-7xl flex-col gap-2 px-2 sm:mb-4 sm:gap-4 lg:max-w-[85vw]">
       <p className="text-center text-sm font-medium text-[color:var(--game-fg)]/80">
         {t("quizz:multipleSelect.selectHint")}
       </p>

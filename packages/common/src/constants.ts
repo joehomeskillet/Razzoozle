@@ -269,6 +269,9 @@ export const EVENTS = {
     PAIR_SUCCESS: "display:pairSuccess",
     PAIR_ERROR: "display:pairError",
     PIN_JOIN: "display:pinJoin", // WP-6c: C2S display joins by game PIN
+    RECONNECT: "display:reconnect", // C2S code-paired display returns with its token
+    SET_MUTED: "display:setMuted", // C2S sound switch of the host
+    MUTED: "display:muted", // S2C the same switch, to the displays of the game
     DISCONNECT: "display:disconnect",
     PING: "display:ping", // WP-15 C2S periodic heartbeat
     STATUS: "display:status", // WP-15 S2C manager-facing live status
@@ -454,6 +457,9 @@ export const DEFAULT_MANAGER_PASSWORD = "PASSWORD"
 // joins the game room. Codes expire after this many minutes.
 export const DISPLAY_PAIRING_TTL_MINUTES = 5
 
+// sessionStorage: brings a display paired by code back to its game.
+export const DISPLAY_TOKEN_STORAGE_KEY = "display.token"
+
 // WP-15 — display heartbeat. Client ping cadence (reuses the WS ping cadence) and
 // the staleness window past which the manager card marks a display offline.
 export const DISPLAY_HEARTBEAT_INTERVAL_MS = 10_000
@@ -476,10 +482,7 @@ export const AVATAR_MAX_BYTES = 4_000_000
 // verbatim and sends it to every player.
 export const AVATAR_MAX_CHARS = 64 * 1024
 
-// Max decoded size for a public /submit image upload (8 MB, matching the
-// background cap). Enforced server-side before saveMediaFile; mirrored client-side
-// as a pre-emit guard. saveMediaFile/mediaUploadValidator enforce NO size on their
-// own, so this is the byte cap for the public upload path (#23).
+// Maximum decoded media upload size (8 MB), mirrored by the Rust handlers.
 export const MEDIA_UPLOAD_MAX_BYTES = 8_000_000
 
 // Media-manager storage categories (subdirs under config/media/).

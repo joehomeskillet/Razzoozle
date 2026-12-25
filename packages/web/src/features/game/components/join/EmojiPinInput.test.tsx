@@ -52,7 +52,7 @@ it.each([
       <EmojiPinInput value={["", "", "", ""]} onChange={vi.fn()} />
     </I18nextProvider>,
   )
-  expect(html).toContain(`>${name}</span>`)
+  expect(html).toContain(`aria-label="${name}"`)
   const slotLabel = i18n.t("game:emojiPin.slotAria", { slot: 1, emoji: game.emojiPin.emptySlot })
   expect(html).toContain(`aria-label="${slotLabel}"`)
 })
@@ -67,7 +67,7 @@ it("finds león when the search is leon", async () => {
       <EmojiPinInput value={["", "", "", ""]} onChange={vi.fn()} />
     </I18nextProvider>,
   )
-  expect(html).toContain(">león</span>")
+  expect(html).toContain('aria-label="león"')
 })
 
 it("finds a name that uses a typographic apostrophe", async () => {
@@ -80,7 +80,7 @@ it("finds a name that uses a typographic apostrophe", async () => {
       <EmojiPinInput value={["", "", "", ""]} onChange={vi.fn()} />
     </I18nextProvider>,
   )
-  expect(html).toContain(`>${fr.emojiPin.names["🥇"]}</span>`)
+  expect(html).toContain(`aria-label="${fr.emojiPin.names["🥇"]}"`)
 })
 
 it("finds Fussball when the search uses ß or ẞ", async () => {
@@ -95,7 +95,7 @@ it("finds Fussball when the search uses ß or ẞ", async () => {
         <EmojiPinInput value={["", "", "", ""]} onChange={vi.fn()} />
       </I18nextProvider>,
     )
-    expect(html).toContain(`>${de.emojiPin.names["⚽"]}</span>`)
+    expect(html).toContain(`aria-label="${de.emojiPin.names["⚽"]}"`)
   }
 })
 

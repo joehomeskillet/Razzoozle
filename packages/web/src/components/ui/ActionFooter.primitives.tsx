@@ -366,7 +366,7 @@ export function IconBarButton({
         "transition-colors duration-150 motion-reduce:transition-none",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
         action.disabled
-          ? "cursor-not-allowed border border-dashed border-current text-[var(--ink-muted)]"
+          ? "cursor-not-allowed bg-surface-3 text-ink-medium"
           : action.active
             ? "bg-[var(--accent-contrast)] text-[var(--surface)]"
             : ICON_BAR_INTENT_CLASSES[intent],

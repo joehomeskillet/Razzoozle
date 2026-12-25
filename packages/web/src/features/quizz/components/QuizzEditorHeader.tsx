@@ -487,29 +487,31 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
   return (
     <header className="z-20 flex shrink-0 flex-wrap items-start gap-2 border-b border-[var(--line)] bg-[var(--surface-2)] px-2 py-2 sm:gap-4 sm:px-4">
       <h1 className="sr-only">{subject || t("quizz:subjectInputLabel")}</h1>
-      <div className="flex min-w-0 basis-full flex-col lg:flex-1">
-        <Input
-          id={SUBJECT_INPUT_ID}
-          variant="sm"
-          className="min-h-11 w-full lg:max-w-xs"
-          value={subject}
-          onChange={(event) => {
-            setSubject(event.target.value)
-            setSubjectError(null)
-          }}
-          placeholder={t("quizz:titleQuizzPlaceholder")}
-          aria-label={t("quizz:subjectInputLabel")}
-          aria-invalid={subjectError ? true : undefined}
-          aria-describedby={subjectError ? SUBJECT_ERROR_ID : undefined}
-        />
-        {subjectError && (
-          <span id={SUBJECT_ERROR_ID} className="mt-1 text-xs font-semibold text-status-offline-text">
-            {subjectError.message}
-          </span>
-        )}
+      <div className="flex min-w-0 basis-full flex-col lg:flex-1 xl:flex-row xl:items-start xl:gap-4">
+        <div className="min-w-0 xl:w-80">
+          <Input
+            id={SUBJECT_INPUT_ID}
+            variant="sm"
+            className="min-h-11 w-full lg:max-w-xs"
+            value={subject}
+            onChange={(event) => {
+              setSubject(event.target.value)
+              setSubjectError(null)
+            }}
+            placeholder={t("quizz:titleQuizzPlaceholder")}
+            aria-label={t("quizz:subjectInputLabel")}
+            aria-invalid={subjectError ? true : undefined}
+            aria-describedby={subjectError ? SUBJECT_ERROR_ID : undefined}
+          />
+          {subjectError && (
+            <span id={SUBJECT_ERROR_ID} className="mt-1 text-xs font-semibold text-status-offline-text">
+              {subjectError.message}
+            </span>
+          )}
+        </div>
 
         {!templateMode && (
-          <label className="mt-1 flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--ink-muted)] sm:flex-row sm:items-center">
+          <label className="mt-1 flex min-w-0 flex-col gap-1 text-xs font-medium text-ink-muted sm:flex-row sm:items-center xl:mt-0 xl:shrink-0">
             {t("quizz:themePicker.label")}
             <span className="w-full min-w-0 sm:w-auto sm:max-w-xs">
               <Select
@@ -614,16 +616,16 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
                 : saveButton.current
               target?.focus()
             }}
-            className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-11/12 max-w-lg rounded-[var(--radius-theme)] bg-surface-4 p-5 shadow-xl"
+            className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 max-h-dvh w-11/12 max-w-xl overflow-y-auto rounded-theme border border-hairline bg-surface p-6 shadow-[var(--shadow-flat)]"
           >
             <RadixAlertDialog.Title className="text-lg font-semibold text-[var(--ink)]">
               {t(dialogTitle)}
             </RadixAlertDialog.Title>
-            <RadixAlertDialog.Description className="mt-2 text-[var(--ink-muted)]">
+            <RadixAlertDialog.Description className="mt-2 max-w-lg text-ink-muted">
               {t(dialogDescription)}
             </RadixAlertDialog.Description>
 
-            <div className="mt-6 flex flex-wrap justify-end gap-2">
+            <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">
               <RadixAlertDialog.Cancel asChild>
                 <Button variant="secondary">{t("common:cancel")}</Button>
               </RadixAlertDialog.Cancel>

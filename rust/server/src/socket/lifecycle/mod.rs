@@ -22,6 +22,7 @@ use crate::question_type_wire;
 use crate::state::{Game, GameRegistry};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
+use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::game::GameUpdateQuestion;
 use razzoozle_protocol::quizz::Question;
 use razzoozle_protocol::status::{
@@ -71,6 +72,55 @@ const RECONNECT_GRACE: Duration = Duration::from_secs(10);
 /// Code path preserved for future re-enablement. Set to `true` to restore.
 const PER_ROUND_RECAP_ENABLED: bool = false;
 
+/// END_GAME removes the game without waking its timers. Keep the original
+/// deadline and abort notification across checks, including a manual dwell.
+async fn wait_in_game(
+    registry: &RwLock<GameRegistry>,
+    game_id: &str,
+    wait: impl std::future::Future<Output = ()>,
+) {
+    tokio::pin!(wait);
+    while tokio::time::timeout(Duration::from_secs(1), &mut wait)
+        .await
+        .is_err()
+    {
+        if registry.read().await.get_game_by_id(game_id).is_none() {
+            return;
+        }
+    }
+}
+
+/// Check the registry and the round again after a wait, under the same locks
+/// as the transition. END_GAME removes the entry without changing the phase.
+async fn active_round<'a>(
+    registry: &'a RwLock<GameRegistry>,
+    game_ref: &'a Arc<Mutex<Game>>,
+    game_id: &str,
+    index: usize,
+    phase: GamePhase,
+) -> Option<(
+    tokio::sync::RwLockReadGuard<'a, GameRegistry>,
+    std::sync::MutexGuard<'a, Game>,
+)> {
+    loop {
+        let resume = {
+            let registry = registry.read().await;
+            if !Arc::ptr_eq(&registry.get_game_by_id(game_id)?, game_ref) {
+                return None;
+            }
+            let game = game_ref.lock().unwrap();
+            if game.engine.phase != phase || game.engine.current_question_index != index {
+                return None;
+            }
+            if !game.paused {
+                return Some((registry, game));
+            }
+            game.pause_resume.clone()
+        };
+        wait_in_game(registry, game_id, resume.notified()).await;
+    }
+}
+
 /// Open question `index`: transitions the engine ShowStart/ShowLeaderboard ->
 /// ShowQuestion -> SelectAnswer, emitting UPDATE_QUESTION, SHOW_PREPARED,
 /// SHOW_QUESTION and SELECT_ANSWER in that order (node `newQuestion()`).
@@ -81,6 +131,7 @@ const PER_ROUND_RECAP_ENABLED: bool = false;
 /// path) — the caller should stop.
 async fn open_question(
     io: &SocketIo,
+    registry: &RwLock<GameRegistry>,
     game_ref: &Arc<Mutex<Game>>,
     game_id: &str,
     index: usize,
@@ -159,14 +210,42 @@ async fn open_question(
 
     tokio::time::sleep(Duration::from_secs(PREPARED_DWELL_SECS)).await;
 
-    let show_question_status = GameStatus::ShowQuestion(show_data);
-    broadcast_status(io, game_ref, game_id, &show_question_status);
-    emit_plugin_lifecycle(io, game_id, "onQuestionShown", "SHOW_QUESTION");
+    {
+        let (_active, mut game) =
+            active_round(registry, game_ref, game_id, index, GamePhase::ShowQuestion).await?;
+        let mut show_data = show_data;
+        show_data.cooldown = if game.interrupted_question.is_some() {
+            0
+        } else {
+            show_data.cooldown.max(0)
+        };
+        game.deadline_instant =
+            Some(tokio::time::Instant::now() + Duration::from_secs(show_data.cooldown as u64));
+        super::status_emit::broadcast_status_locked(
+            io,
+            &mut game,
+            game_id,
+            &GameStatus::ShowQuestion(show_data),
+            &[],
+        );
+        emit_plugin_lifecycle(io, game_id, "onQuestionShown", "SHOW_QUESTION");
+    }
 
     // One lock from opening to sending: manager:adjustTimer moves the deadline of an
     // open question, and the one sent here must not replace its new one.
     let (question, abort) = {
-        let mut game = game_ref.lock().unwrap();
+        let (_active, mut game) = loop {
+            let deadline = {
+                let (active, game) =
+                    active_round(registry, game_ref, game_id, index, GamePhase::ShowQuestion)
+                        .await?;
+                match game.deadline_instant {
+                    Some(deadline) if deadline > tokio::time::Instant::now() => deadline,
+                    _ => break (active, game),
+                }
+            };
+            wait_in_game(registry, game_id, tokio::time::sleep_until(deadline)).await;
+        };
         let server_now_ms = timing::now_ms();
         game.engine.set_clock_ms(server_now_ms);
         let question = game.engine.current_question().clone();
@@ -372,7 +451,8 @@ async fn run_lifecycle_from(
             let abort = game_ref.lock().unwrap().arm_abort();
             let _ = tokio::time::timeout(RECONNECT_GRACE, abort.notified()).await;
             abort
-        } else if let Some(abort) = open_question(&io, &game_ref, &game_id, index).await {
+        } else if let Some(abort) = open_question(&io, &registry, &game_ref, &game_id, index).await
+        {
             abort
         } else {
             return;
@@ -494,38 +574,36 @@ async fn run_lifecycle_from(
             result_resolution_window.complete();
             return;
         }
+        // Resolve confidence wagers (WP conf-1). Votes collected during SELECT_ANSWER phase.
+        // Confidence delta applied to pyramid_confidence_points; step recalc includes it.
+        if game_mode == Some(ExperienceMode::PyramidClimb) {
+            let mut game = game_ref.lock().unwrap();
+            crate::socket::manager::game_flow::pyramid_confidence::resolve_pyramid_confidence(
+                &mut game,
+            );
+            // Evaluate pyramid item grants and respawn (WP W2-A/W2-B, R-1 through R-7).
+            let grant_events =
+                crate::socket::manager::game_flow::pyramid_items::evaluate_pyramid_item_grants(
+                    &mut game,
+                );
+            if !grant_events.is_empty() {
+                emit_pyramid_item_grants(&io, &game_id, &game, &grant_events);
+            }
+        }
+
+        // The first resolution already includes the wager and item grants.
         emit_post_reveal_resolution(&io, &game_ref, &game_id);
         result_resolution_window.complete();
 
         // RESULT dwell: host betrachtet die Result-Screens (SHOW_RESULT/SHOW_RESPONSES)
         // before the leaderboard. The abort Notify was armed WITH the reveal
         // above, so no showLeaderboard signal can be lost in the reveal window.
-        dwell_auto_or_manual(&game_ref, 3600, RESULT_DWELL_SECS, abort_result).await;
-
-        // Resolve confidence wagers (WP conf-1). Votes collected during SELECT_ANSWER phase.
-        // Confidence delta applied to pyramid_confidence_points; step recalc includes it.
-        {
-            let mut game = game_ref.lock().unwrap();
-            crate::socket::manager::game_flow::pyramid_confidence::resolve_pyramid_confidence(
-                &mut game,
-            );
-        }
-
-        // Evaluate pyramid item grants and respawn (WP W2-A/W2-B, R-1 through R-7).
-        // Collect events while holding the game lock, then emit with game reference.
-        let grant_events = {
-            let mut game = game_ref.lock().unwrap();
-            crate::socket::manager::game_flow::pyramid_items::evaluate_pyramid_item_grants(
-                &mut game,
-            )
-        };
-        if !grant_events.is_empty() {
-            let game = game_ref.lock().unwrap();
-            emit_pyramid_item_grants(&io, &game_id, &game, &grant_events);
-        }
-
-        // Re-emit Resolution so teamSteps/spawns reflect confidence_result + grant respawns.
-        emit_post_reveal_resolution(&io, &game_ref, &game_id);
+        wait_in_game(
+            &registry,
+            &game_id,
+            dwell_auto_or_manual(&game_ref, 3600, RESULT_DWELL_SECS, abort_result),
+        )
+        .await;
 
         // SHOW_ROUND_RECAP: per-round awards screen (manager-only), one per round except the last.
         // Inserted between RESULT dwell and SHOW_LEADERBOARD, executed only if temp_round_recap
@@ -545,7 +623,12 @@ async fn run_lifecycle_from(
             // The abort for the recap dwell is armed under the same lock: a late
             // click on the result screen would otherwise end the recap unseen.
             let abort_recap = {
-                let mut game = game_ref.lock().unwrap();
+                let Some((_active, mut game)) =
+                    active_round(&registry, &game_ref, &game_id, index, GamePhase::ShowResult)
+                        .await
+                else {
+                    return;
+                };
                 let abort = game.arm_abort();
                 game.engine.phase = GamePhase::ShowRoundRecap;
                 game.last_show_result_data.clear();
@@ -584,7 +667,11 @@ async fn run_lifecycle_from(
         // ein request_abort der phase==ShowLeaderboard sieht, landet garantiert auf DIESEM
         // Notify, ein verspaeteter Klick auf den Ergebnisbildschirm nie).
         let (abort_leaderboard, leaderboard_result, phase_after_leaderboard) = {
-            let mut game = game_ref.lock().unwrap();
+            let Some((_active, mut game)) =
+                active_round(&registry, &game_ref, &game_id, index, GamePhase::ShowResult).await
+            else {
+                return;
+            };
             let abort = game.arm_abort();
             let result = game.engine.leaderboard_view();
             let phase = game.engine.phase;
@@ -611,35 +698,28 @@ async fn run_lifecycle_from(
         // no next_or_finish() call (which would reject: phase is no longer
         // ShowLeaderboard).
         if phase_after_leaderboard == GamePhase::Finished {
-            // Last-round finish can skip the post-dwell re-emit path above when
-            // leaderboard_view races; resolve again is idempotent (WP conf-1).
-            {
-                let mut game = game_ref.lock().unwrap();
-                crate::socket::manager::game_flow::pyramid_confidence::resolve_pyramid_confidence(
-                    &mut game,
-                );
-            }
             flower_battle_tick::finish_once(&io, &game_ref, &game_id, Some(&registry)).await;
             return;
         }
 
         // Emit SHOW_LEADERBOARD to manager socket only
         // Augment payload with auto_advance_ms and round_recap from Game state
-        let (auto_advance_ms, round_recap_opt) = {
+        let classic = matches!(game_mode, None | Some(ExperienceMode::Classic));
+        let (auto_advance_ms, round_recap_opt, team_standings) = {
             let game = game_ref.lock().unwrap();
-            let auto_ms = if game.auto_mode {
+            let auto_ms = if classic && game.auto_mode {
                 Some(LEADERBOARD_DWELL_SECS * 1000)
             } else {
                 None
             };
             let recap = game.temp_round_recap.clone();
-            (auto_ms, recap)
+            (auto_ms, recap, payloads::team_standings(&game))
         };
 
         let augmented_leaderboard_data = razzoozle_protocol::status::ShowLeaderboardData {
             old_leaderboard: leaderboard_data.old_leaderboard,
             leaderboard: leaderboard_data.leaderboard,
-            team_standings: leaderboard_data.team_standings,
+            team_standings,
             auto_advance_ms,
             round_recap: round_recap_opt,
         };
@@ -658,23 +738,28 @@ async fn run_lifecycle_from(
 
         // Leaderboard dwell: host may cut it short via manager:nextQuestion.
         // Notify already armed before leaderboard_view() phase flip (L105-Race safe).
-        dwell_auto_or_manual(&game_ref, 3600, LEADERBOARD_DWELL_SECS, abort_leaderboard).await;
+        if classic {
+            wait_in_game(
+                &registry,
+                &game_id,
+                dwell_auto_or_manual(&game_ref, 3600, LEADERBOARD_DWELL_SECS, abort_leaderboard),
+            )
+            .await;
+        }
 
-        // The 5s dwell does not watch pause. Recheck under the same lock as
-        // the advance, and drop that lock while waiting for resume — holding
-        // it across the wait would stop resume from taking it.
-        let next_phase = loop {
-            let resume = {
-                let mut game = game_ref.lock().unwrap();
-                if game.paused {
-                    Some(game.pause_resume.clone())
-                } else {
-                    break game.engine.next_or_finish();
-                }
+        let next_phase = {
+            let Some((_active, mut game)) = active_round(
+                &registry,
+                &game_ref,
+                &game_id,
+                index,
+                GamePhase::ShowLeaderboard,
+            )
+            .await
+            else {
+                return;
             };
-            if let Some(resume) = resume {
-                resume.notified().await;
-            }
+            game.engine.next_or_finish()
         };
 
         match next_phase {

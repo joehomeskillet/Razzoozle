@@ -100,4 +100,20 @@ describe("QuestionStage", () => {
     expect(html).toContain("[@media(height&lt;40rem)]:max-sm:grid-cols-stage-media-low")
     expect(html).not.toContain("max-sm:contents")
   })
+
+  it("shares row 1 with the timer on low phones without media and adds top ring clearance", () => {
+    const html = renderToStaticMarkup(
+      <QuestionStage
+        fitContent
+        question="Bestimme die Wortarten."
+        hud={<div role="timer">60</div>}
+      >
+        <div>Antworten</div>
+      </QuestionStage>,
+    )
+
+    expect(html).toContain("max-sm:[@media(height&lt;42rem)]:grid-cols-stage-media")
+    expect(html).toContain("max-sm:[@media(height&lt;42rem)]:contents")
+    expect(html).toContain("-mt-1 w-full overflow-y-auto pt-1")
+  })
 })

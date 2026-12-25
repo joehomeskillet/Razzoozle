@@ -91,7 +91,7 @@ afterEach(async () => {
 
 it("reserves the QR space and loads the renderer only on mount", async () => {
   const html = renderToStaticMarkup(<QRCode value={VALUE} size={240} />)
-  expect(html).toContain("width:240px")
+  expect(html).toContain("width:15rem")
   expect(html).toContain("aspect-ratio:1")
   expect(html).toContain(VALUE)
   expect(downloads).toHaveLength(0)

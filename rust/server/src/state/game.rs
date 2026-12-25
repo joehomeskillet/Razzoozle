@@ -1,7 +1,7 @@
 use crate::bot::BotManager;
 use rand::Rng;
 use razzoozle_engine::flower_battle::{EffectsState, OfferCacheKey, SeasonState, VoteState};
-use razzoozle_engine::state::{GamePhase, GameState};
+use razzoozle_engine::state::{GameError, GamePhase, GameState};
 use razzoozle_protocol::experience::{
     FinalResultsProjection, GameResultPlayerProjection, PowerupOffer, PyramidConfidenceOutcome,
     TerminalViewKind,
@@ -10,7 +10,7 @@ use razzoozle_protocol::game::SelectedModes;
 use razzoozle_protocol::player::{ItemTypeId, Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
 use razzoozle_protocol::status::{
-    FinishedData, GameStatus, RoundRecapAward, ShowResultData, Status,
+    FinishedData, GameStatus, RoundRecapAward, ShowResultData, ShowStartData, Status,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -21,7 +21,8 @@ use tokio::task::JoinHandle;
 use tracing::warn;
 use uuid::Uuid;
 
-use super::{get_now_ms, GAME_EVICTION_TTL_MS};
+use super::{get_now_ms, GAME_EVICTION_TTL_MS, TEAMS};
+use crate::db::users::hash_token;
 use crate::socket::lifecycle::flower_battle_emit::migrate_socket_keyed_cache as rekey;
 
 fn new_player_token() -> String {
@@ -30,6 +31,19 @@ fn new_player_token() -> String {
     (0..43)
         .map(|_| URLSAFE[rng.gen_range(0..URLSAFE.len())] as char)
         .collect()
+}
+
+/// A display paired by code. Its token lets the same browser come back after a
+/// dropped connection. The server keeps the hash only, and it goes with the game.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayPairing {
+    token_hash: String,
+    client_id: String,
+    pub name: String,
+    /// The connection that last used the token: one display at a time.
+    #[serde(skip)]
+    pub socket_id: String,
 }
 
 /// Server-authoritative PyramidClimb inventory for one real player.
@@ -194,8 +208,8 @@ pub struct Game {
     pub cooldown_abort: Option<Arc<tokio::sync::Notify>>,
     // Pause state: when true, the game is paused; paused_state holds the pre-pause status to resume from
     pub paused: bool,
-    // Snapshot of the status + data at the time of pause, for replay on resume
-    pub paused_state: Option<(Status, serde_json::Value)>,
+    // Status to replay and remaining reading time, if paused before answers open.
+    pub paused_state: Option<(GameStatus, Option<Duration>)>,
     // Last status broadcast to the manager room (mirrors Node's lastBroadcastStatus),
     // replayed on manager:reconnect so status.data is not an empty object.
     pub last_manager_status: Option<(Status, serde_json::Value)>,
@@ -224,8 +238,8 @@ pub struct Game {
     // `tokio::time::pause()` (as the test suite drives time), `SystemTime` never
     // moves while `tokio::time::Instant` advances with the virtual clock, so a
     // wall-clock deadline would desync from the tick loop and hang forever.
-    // `None` while no question is live; set alongside `deadline_ms` when a
-    // question opens, shifted alongside it by adjustTimer.
+    // During ShowQuestion this holds the reading deadline. SelectAnswer sets
+    // it alongside `deadline_ms`, and adjustTimer shifts both answer clocks.
     pub deadline_instant: Option<tokio::time::Instant>,
     // Wall-clock moment (ms since UNIX epoch) the CURRENT question's answer
     // window opened. Immutable for the life of the question — unlike
@@ -338,6 +352,12 @@ pub struct Game {
     /// Cached shuffled question indices (if seed is Some).
     /// Permutation of 0..questions.len(); None = natural order.
     pub shuffled_question_indices: Option<Vec<usize>>,
+    /// Teams occupied at the start, in TEAMS order.
+    pub starting_teams: [bool; TEAMS.len()],
+    /// Displays paired by code, including their reconnect credentials.
+    pub display_pairings: Vec<DisplayPairing>,
+    /// Sound switch of the host, repeated to the displays. `None`: never sent.
+    pub display_muted: Option<bool>,
 }
 
 impl Game {
@@ -471,7 +491,52 @@ impl Game {
             ],
             question_order_seed: None,
             shuffled_question_indices: None,
+            starting_teams: [false; TEAMS.len()],
+            display_pairings: Vec::new(),
+            display_muted: None,
         }
+    }
+
+    pub fn start(&mut self) -> Result<ShowStartData, GameError> {
+        let data = self.engine.start()?;
+        // A sleeping phone keeps its seat and its team, so it counts as well.
+        self.starting_teams = TEAMS.map(|team| {
+            self.players
+                .iter()
+                .any(|player| player.team_id.as_deref() == Some(team))
+        });
+        Ok(data)
+    }
+
+    /// Remember a display paired by code and return its reconnect token.
+    pub fn add_display_pairing(
+        &mut self,
+        client_id: String,
+        socket_id: String,
+        name: String,
+    ) -> String {
+        let token = new_player_token();
+        self.display_pairings
+            .retain(|pairing| pairing.socket_id != socket_id);
+        self.display_pairings.push(DisplayPairing {
+            token_hash: hash_token(&token),
+            client_id,
+            name,
+            socket_id,
+        });
+        token
+    }
+
+    /// The pairing this token was issued for, in the same browser only.
+    pub fn display_pairing_mut(
+        &mut self,
+        token: &str,
+        client_id: &str,
+    ) -> Option<&mut DisplayPairing> {
+        let token_hash = hash_token(token);
+        self.display_pairings
+            .iter_mut()
+            .find(|pairing| pairing.token_hash == token_hash && pairing.client_id == client_id)
     }
 
     /// Record the last status payload broadcast to the manager room.
@@ -514,7 +579,9 @@ impl Game {
                 Status::SelectAnswer => GamePhase::SelectAnswer,
                 Status::ShowResult | Status::ShowResponses => GamePhase::ShowResult,
                 Status::ShowRoundRecap => GamePhase::ShowRoundRecap,
-                Status::ShowLeaderboard | Status::Paused => GamePhase::ShowLeaderboard,
+                Status::ShowLeaderboard => GamePhase::ShowLeaderboard,
+                Status::Paused if self.paused => self.engine.phase,
+                Status::Paused => return true,
                 Status::Finished => GamePhase::Finished,
             };
             phase != self.engine.phase
@@ -568,16 +635,20 @@ impl Game {
         data
     }
 
+    fn replay_data(&self, status: &Status, mut data: serde_json::Value) -> serde_json::Value {
+        if *status == Status::SelectAnswer {
+            data["answeredCount"] = serde_json::json!(self.completed_player_count());
+        }
+        Self::on_current_clock(data)
+    }
+
     /// Status block for manager:successReconnect — last recorded manager status
     /// when available; otherwise phase wire-name + waitingForPlayers fallback.
     /// ShowRoom (lobby) without a recorded status returns SHOW_ROOM with invite
     /// + teamMode so the manager UI can restore the lobby, not a bare WAIT.
     pub fn manager_reconnect_status(&self) -> (String, serde_json::Value) {
         if let Some((s, data)) = self.reconnect_status() {
-            return (
-                Self::status_wire_name(s),
-                Self::on_current_clock(data.clone()),
-            );
+            return (Self::status_wire_name(s), self.replay_data(s, data.clone()));
         }
         if self.engine.phase == GamePhase::ShowRoom {
             return (
@@ -616,7 +687,7 @@ impl Game {
             // existed. A display that joins after restart must not receive it raw.
             return (
                 Self::status_wire_name(status),
-                Self::on_current_clock(Self::sanitize_projector_replay(data)),
+                self.replay_data(status, Self::sanitize_projector_replay(data)),
             );
         }
         if self.engine.phase == GamePhase::ShowRoom {
@@ -715,10 +786,24 @@ impl Game {
     }
 
     /// FINISHED payload for a display, from the results projection: no client
-    /// ids, student ids or recap. DiceBear ids are copied from the ranked
+    /// ids, student ids or private recap fields. DiceBear ids are copied from the ranked
     /// player; photos and data-URLs stay unset.
     fn display_finished_data(&self) -> Option<FinishedData> {
         let results = self.final_results_projection.as_ref()?;
+        let recap = self
+            .last_manager_status
+            .as_ref()
+            .and_then(|(status, data)| {
+                if *status != Status::Finished {
+                    return None;
+                }
+                let mut awards: Vec<razzoozle_protocol::results_display::Superlative> =
+                    serde_json::from_value(data.get("recap")?.get("superlatives")?.clone()).ok()?;
+                for award in &mut awards {
+                    award.winner_avatar = Self::projector_avatar(award.winner_avatar.as_deref());
+                }
+                (!awards.is_empty()).then(|| serde_json::json!({ "superlatives": awards }))
+            });
         let mut ranked: Vec<&Player> = self.engine.players.iter().collect();
         ranked.sort_by(|left, right| {
             right
@@ -749,7 +834,7 @@ impl Game {
                 .collect(),
             rank: None,
             team_standings: results.team_standings.clone(),
-            recap: None,
+            recap,
             auto_mode: None,
             end_screen: self.selected_modes.end_screen,
         })
@@ -788,9 +873,8 @@ impl Game {
             Some((Status::SelectAnswer, data)) if phase == GamePhase::SelectAnswer => {
                 // The deadline is absolute: with the current clock next to it the
                 // client knows the time left before its first clock sync.
-                let mut data = Self::on_current_clock(data.clone());
                 // Live the count only comes with the next answer.
-                data["answeredCount"] = serde_json::json!(self.completed_player_count());
+                let data = self.replay_data(&Status::SelectAnswer, data.clone());
                 (Self::status_wire_name(&Status::SelectAnswer), data)
             }
             Some((
@@ -888,6 +972,9 @@ impl Game {
     /// Rounded up like the clients' own countdown: 0 means the time is really
     /// over, never up to 999 ms early.
     pub fn remaining_answer_secs(&self) -> i32 {
+        if self.engine.phase == GamePhase::ShowQuestion {
+            return 0;
+        }
         match self.deadline_instant {
             Some(deadline) => deadline
                 .saturating_duration_since(tokio::time::Instant::now())
@@ -925,7 +1012,7 @@ impl Game {
 
     /// Players connected when the answer window closed, or now while it is open.
     pub fn window_participants(&self) -> Option<HashSet<String>> {
-        if self.deadline_instant.is_none() {
+        if self.engine.phase == GamePhase::ShowQuestion || self.deadline_instant.is_none() {
             return self.window_participants.clone();
         }
         let connected = self.players.iter().filter(|player| player.connected);
@@ -1418,6 +1505,18 @@ mod tests {
             winner_team_ids: None,
         });
 
+        game.last_manager_status = Some((
+            Status::Finished,
+            serde_json::json!({
+                "recap": {
+                    "superlatives": [
+                        {"key":"fastest_finger","winnerName":"Ada","winnerAvatar":kept,"value":42,"clientId":"client-ada"},
+                        {"key":"most_correct","winnerName":"Bea","winnerAvatar":"data:image/png;base64,AAAA","value":3,"studentId":"student-Bea"}
+                    ],
+                    "hardestQuestion":{"questionIndex":1,"correctPct":20}
+                }
+            }),
+        ));
         let (name, data) = game.display_join_status();
         assert_eq!(name, "FINISHED");
         let top = data["top"].as_array().unwrap();
@@ -1443,7 +1542,13 @@ mod tests {
             assert!(!wire.contains(client_id), "{wire}");
             assert!(!wire.contains(&format!("student-{username}")), "{wire}");
         }
-        assert!(data.get("recap").is_none());
+        assert_eq!(
+            data["recap"],
+            serde_json::json!({"superlatives":[
+                {"key":"fastest_finger","winnerName":"Ada","winnerAvatar":kept,"value":42.0},
+                {"key":"most_correct","winnerName":"Bea","value":3.0}
+            ]})
+        );
     }
 
     /// A snapshot saved before the projector filter still holds photos. Replay

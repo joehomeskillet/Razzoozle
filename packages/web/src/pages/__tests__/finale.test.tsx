@@ -13,6 +13,7 @@ import type { Player } from "@razzoozle/common/types/game"
 import { STATUS, type Status } from "@razzoozle/common/types/game/status"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import PlayerFinished from "@razzoozle/web/features/game/components/states/PlayerFinished"
 import { mount, resetHarness } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import gameDe from "@razzoozle/web/locales/de/game.json"
 import managerDe from "@razzoozle/web/locales/de/manager.json"
@@ -108,6 +109,7 @@ vi.mock("@razzoozle/web/experiences/shared/test-utils/dom-shim", async (importOr
         createElementNS: (_namespace: string, tag: string) => createElement(tag),
         createElement: (tag: string) =>
           Object.assign(createElement(tag), {
+            compareDocumentPosition: () => 0,
             insertBefore(this: DomElement, child: DomElement, sibling: DomElement) {
               child.parentNode?.removeChild(child)
               child.parentNode = this
@@ -657,7 +659,8 @@ describe("player end screen in classic games", () => {
       expect(newGameTag).toContain("hover:bg-field-cream")
       expect(newGameTag).not.toContain("surface-2")
       expect(html).toContain('href="/submit"')
-      expect(html.includes("Fuchs")).toBe(endScreen === "full")
+      expect(html).not.toContain("Fuchs")
+      expect(html.includes("Rangliste anzeigen")).toBe(endScreen === "full")
       // The experience block would push PlayerFinished off the screen.
       expect(html).not.toContain('data-testid="finale-container"')
       expect(html).not.toContain("displayResults")
@@ -672,7 +675,7 @@ describe.each(["classic", "flowerBattle", "pyramidClimb", "deepSeaEscape"])(
       ["full", 6],
       ["top3", 3],
       ["private", 0],
-    ] as const)("shows %s as one list with %i rows", (endScreen, visible) => {
+    ] as const)("shows %s as one list with %i rows", async (endScreen, visible) => {
       const top = [...PLAYERS, player("Reh", 0)]
       const transition = envelope(mode, "final_results")
       const status = finished({ top, endScreen, rank: 6 })
@@ -689,8 +692,25 @@ describe.each(["classic", "flowerBattle", "pyramidClimb", "deepSeaEscape"])(
       playerStore.experienceTransition = transition
       const html = renderPage("player")
 
-      for (const [index, { username }] of top.entries()) {
-        expect(html.split(`>${username}<`)).toHaveLength(index < visible ? 2 : 1)
+      if (mode === "classic" && visible) {
+        expect(html).not.toContain("Fuchs")
+        const container = await mount(
+          <I18nextProvider i18n={i18n}>
+            <PlayerFinished data={{ subject: FINISHED.subject, top, endScreen, rank: 6 }} />
+          </I18nextProvider>,
+        )
+        try {
+          await click(findElement(container, (node) => node.getAttribute("aria-expanded") === "false"))
+          for (const [index, { username }] of top.entries()) {
+            expect(!!findElement(container, (node) => Reflect.get(node, "textContent") === username)).toBe(index < visible)
+          }
+        } finally {
+          await resetHarness()
+        }
+      } else {
+        for (const [index, { username }] of top.entries()) {
+          expect(html.split(`>${username}<`)).toHaveLength(index < visible ? 2 : 1)
+        }
       }
       expect(html.split("6. Platz")).toHaveLength(2)
       // Experience modes: points are in the own row and in the name bar.

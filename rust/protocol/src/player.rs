@@ -141,6 +141,8 @@ pub struct PlayerReconnectInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub avatar: Option<String>,
+    /// Always sent: `null` clears a team the phone still remembers.
+    pub team_id: Option<String>,
 }
 
 /// Leaderboard update payload.
@@ -458,6 +460,7 @@ mod tests {
                 username: "Bob".to_string(),
                 points: 50,
                 avatar: Some("dicebear:micah:Bob".to_string()),
+                team_id: Some("red".to_string()),
             },
             current_question: GameUpdateQuestion {
                 current: 2,

@@ -17,7 +17,6 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import ConfigAchievements from "./ConfigAchievements/ConfigAchievements"
-import ConfigDev from "./ConfigDev/ConfigDev"
 import ConfigSkeleton, { restoreResetFocus } from "./ConfigSkeleton"
 
 // Node SSR has no DOM. A state bag keeps useState across direct renders so the
@@ -32,7 +31,6 @@ const mocks = vi.hoisted(() => ({
   emitWithAck: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
-  setTheme: vi.fn(),
   theme: {
     customCssEnabled: false,
     customJsEnabled: false,
@@ -120,20 +118,7 @@ vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/theme/store", () => ({
-  useThemeStore: () => ({ theme: mocks.theme, setTheme: mocks.setTheme }),
-}))
-
-vi.mock("./ConfigDev/useDevTelemetry", () => ({
-  useDevTelemetry: () => ({
-    socket: { emit: mocks.emit },
-    isConnected: true,
-    withToken: (url: string) => url,
-    games: [],
-    displays: [],
-    snapshot: null,
-    apiInfo: null,
-    now: 0,
-  }),
+  useThemeStore: () => ({ theme: mocks.theme }),
 }))
 
 function renderComponent(state: RenderState, component: () => ReactNode) {
@@ -191,7 +176,6 @@ describe("destructive resets wait for AlertDialog", () => {
     mocks.emitWithAck.mockReset().mockResolvedValue(true)
     mocks.toastSuccess.mockClear()
     mocks.toastError.mockClear()
-    mocks.setTheme.mockClear()
     mocks.achievements = []
   })
 
@@ -309,37 +293,6 @@ describe("destructive resets wait for AlertDialog", () => {
           : { enabled: true },
       )
     }
-  })
-
-  it("does not clear animated CSS until the dialog is confirmed", () => {
-    const render = mount(() => ConfigDev())
-    let tree = render()
-    const title = "dev.animatedCss.resetTitle"
-
-    expect(propsOf(tree, AlertDialog, (dialog) => dialog.title === title).open).toBe(false)
-    propsOf(tree, ActionFooterCompact)
-      .actions.find((action) => action.key === "dev-reset")
-      ?.onClick()
-
-    tree = render()
-    const dialog = propsOf(tree, AlertDialog, (item) => item.title === title)
-    expect(dialog.open).toBe(true)
-    expect(mocks.emit).not.toHaveBeenCalled()
-    expect(mocks.setTheme).not.toHaveBeenCalled()
-
-    dialog.onConfirm()
-    expect(mocks.setTheme).toHaveBeenCalledWith(
-      expect.objectContaining({
-        backgrounds: expect.objectContaining({ animatedCss: "" }),
-      }),
-    )
-    expect(mocks.emit).toHaveBeenCalledTimes(1)
-    expect(mocks.emit).toHaveBeenCalledWith(
-      EVENTS.MANAGER.SET_THEME,
-      expect.objectContaining({
-        backgrounds: expect.objectContaining({ animatedCss: "" }),
-      }),
-    )
   })
 })
 

@@ -2,6 +2,7 @@
 //! Ported from packages/socket/src/services/game/bot-manager.ts.
 
 use crate::socket::items::maybe_advance_pyramid;
+use crate::socket::lifecycle::pyramid_items_emit::emit_pyramid_player_statuses;
 use crate::state::Game;
 use rand::Rng;
 use razzoozle_engine::eval::SLIDER_TOLERANCE_FRACTION;
@@ -350,18 +351,16 @@ async fn submit_bot_answer(
         return;
     }
 
-    let answer_count = {
-        let game = game_ref.lock().unwrap();
-        game.engine.current_answers.len() as i32
-    };
-    io.to(game_id)
+    let game = game_ref.lock().unwrap();
+    let answer_count = game.completed_player_count() as i32;
+    io.to(game_id.clone())
         .emit(
             razzoozle_protocol::constants::game::PLAYER_ANSWER,
             &answer_count,
         )
         .ok();
+    emit_pyramid_player_statuses(&io, &game_id, &game);
 
-    let game = game_ref.lock().unwrap();
     if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
         maybe_advance_pyramid(&game);
     } else if game.engine.phase == GamePhase::SelectAnswer
@@ -491,6 +490,72 @@ mod tests {
                 answers
             );
         }
+    }
+
+    /// The team counter on the phones comes from the pyramid status only.
+    #[tokio::test]
+    async fn pyramid_bot_answer_updates_the_team_counter_on_the_phones() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use razzoozle_protocol::constants;
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let mut game = Game::new(
+            "game".into(),
+            "ABCD".into(),
+            "manager".into(),
+            "quiz".into(),
+            razzoozle_protocol::quizz::Quizz {
+                subject: "Simulation".into(),
+                questions: vec![test_question(QuestionType::Choice)],
+                archived: None,
+                theme_id: None,
+            },
+        );
+        game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+        game.add_player(socket.id.to_string(), "ada".into(), "Ada".into(), None)
+            .unwrap();
+        game.add_player("bot-socket".into(), "bot".into(), "Bot".into(), None)
+            .unwrap();
+        for players in [&mut game.players, &mut game.engine.players] {
+            players[0].team_id = Some("red".into());
+            players[1].team_id = Some("red".into());
+            players[1].is_bot = Some(true);
+        }
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(10));
+        socket.join("game");
+
+        submit_bot_answer(
+            Arc::new(Mutex::new(game)),
+            io,
+            "game".into(),
+            "bot".into(),
+            Some(0),
+            None,
+            None,
+        )
+        .await;
+        socket.emit("test:done", &true).unwrap();
+
+        let mut events = Vec::new();
+        while !events.iter().any(|(name, _)| name == "test:done") {
+            events.extend(client.poll_events().await);
+        }
+        let names: Vec<_> = events.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                constants::game::PLAYER_ANSWER,
+                constants::player::PYRAMID_STATUS,
+                "test:done"
+            ]
+        );
+        assert_eq!(events[0].1, 1);
+        assert_eq!(events[1].1["answeredCount"], 1);
+        assert_eq!(events[1].1["memberCount"], 2);
+        server.abort();
     }
 
     fn test_question(q_type: QuestionType) -> Question {

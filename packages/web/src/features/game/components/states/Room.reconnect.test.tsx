@@ -97,7 +97,7 @@ const cards = () =>
 
 beforeEach(() => {
   setupDom()
-  Object.assign(document, { documentElement: {} })
+  Object.assign(document, { documentElement: { style: {} } })
   vi.stubGlobal("location", { hash: "" })
   Object.assign(window, { location })
   useManagerStore.getState().reset()

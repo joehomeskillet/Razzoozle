@@ -26,8 +26,9 @@ export const rowFocusState = "focus-visible:outline-[var(--color-primary)] focus
 export const rowBodyFocusState = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-primary)]"
 // Below sm two similar names must stay distinguishable (design.md D13): wrap to two lines, truncate from sm.
 export const rowTitleClass = "min-w-0 max-sm:line-clamp-2 max-sm:break-words sm:truncate text-sm leading-5 font-semibold text-[var(--ink)]"
-// Below sm every row reserves both title lines, so its height does not depend on the title length.
-export const rowTitleSlotClass = "flex min-w-0 flex-col justify-center max-sm:min-h-10"
+// Title and meta stay together. Below sm the block reserves two title lines (min-h-10, with a meta
+// line min-h-14), so the row height does not depend on the title length.
+export const rowTextClass = "flex min-w-0 flex-1 flex-col justify-center"
 export const rowMetaClass = "text-xs leading-4 font-normal text-[var(--ink-subtle)]"
 export const rowLeadingClass = "flex shrink-0 items-center text-[var(--ink-muted)]"
 export const rowActionGroupClass = "flex shrink-0 items-center gap-1 max-sm:ml-auto"

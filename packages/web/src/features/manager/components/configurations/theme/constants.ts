@@ -1,10 +1,5 @@
 import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
 
-// Match the server's hard cap in saveBackgroundImage so we reject oversized
-// files client-side before pushing megabytes over the socket. AssetPreview
-// also guards client-side; this stays as a second line of defence.
-export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
-
 // Registry-driven token pickers (contract §10). The two cards below render every
 // THEME_TOKENS entry as a color input bound to its dot-path; grouping the doc's
 // five `group`s into two cards keeps the editor compact. Order within a card

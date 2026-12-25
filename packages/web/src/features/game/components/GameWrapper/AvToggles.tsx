@@ -8,7 +8,7 @@ import {
 import { Vibrate, VibrateOff, Volume2, VolumeX } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-const AvToggles = () => {
+const AvToggles = ({ onMuteChange }: { onMuteChange?: (_muted: boolean) => void }) => {
   const { muted, toggle: toggleMuted } = useSoundStore()
   const { enabled: hapticsEnabled, toggle: toggleHaptics } = useHapticsStore()
   const hapticsSupported = isHapticsSupported()
@@ -23,7 +23,10 @@ const AvToggles = () => {
         variant="secondary"
         size="icon"
         className="min-h-11 min-w-11"
-        onClick={toggleMuted}
+        onClick={() => {
+          toggleMuted()
+          onMuteChange?.(useSoundStore.getState().muted)
+        }}
         aria-pressed={muted}
         title={t(muted ? "game:controls.unmute" : "game:controls.mute")}
         aria-label={t(

@@ -309,14 +309,6 @@ export function QuestionTypeSelector({
 
   return (
     <div className="min-w-0">
-      {/* Visible hint label (trigger keeps aria-label with label + current value) */}
-      <div
-        aria-hidden="true"
-        className="mb-2 py-1 text-xs font-semibold text-[var(--ink-subtle)]"
-      >
-        {selectTypeLabel}
-      </div>
-
       {/* Trigger Button */}
       <button
         ref={triggerRef}

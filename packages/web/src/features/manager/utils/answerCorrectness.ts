@@ -93,15 +93,11 @@ export const isAnswerCorrect = (
       return false
     }
 
-    const solutions = question.solutions ?? []
+    // Older questions can list a solution twice. Rust compares sets as well.
+    const solutions = new Set(question.solutions)
+    const selected = new Set(pa.answerIds)
 
-    if (pa.answerIds.length !== solutions.length) {
-      return false
-    }
-
-    const selectedSet = new Set(pa.answerIds)
-
-    return solutions.every((s) => selectedSet.has(s))
+    return selected.size === solutions.size && [...solutions].every((s) => selected.has(s))
   }
 
   if (pa.answerId === null) {
@@ -173,6 +169,8 @@ const formatSequence = (question: QuestionResult, order: unknown[]) => {
 }
 
 export const formatResultAnswer = (question: QuestionResult, pa: PlayerAnswerRecord, t: TFunction, correct: boolean): string => {
+  if (question.type === "micro-lesson") return pa.answerId != null ? t("game:microLesson.done") : ""
+
   if (pa.answerText != null || (question.type === "sequencing" && pa.answerOrder?.length)) {
     switch (question.type) {
       case "mathematik":

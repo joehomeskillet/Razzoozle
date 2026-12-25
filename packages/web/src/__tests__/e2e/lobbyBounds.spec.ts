@@ -77,8 +77,10 @@ test.beforeAll(async () => {
             import { createRoot } from "react-dom/client"
             import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
             import AlertDialog from "@razzoozle/web/components/AlertDialog"
+            import { FlowerGardenScene } from "@razzoozle/web/experiences/flower-battle/FlowerGardenScene"
             import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
             import Wait from "@razzoozle/web/features/game/components/states/Wait"
+            import { useDisplayTypeScale } from "@razzoozle/web/features/game/hooks/useDisplayTypeScale"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
             import { applyTheme } from "@razzoozle/web/features/theme/apply"
@@ -100,16 +102,25 @@ test.beforeAll(async () => {
                 id: "/party/manager/$gameId", path: "/party/manager/$gameId", getParentRoute: () => root,
               }),
             ])
+            // The garden a display shows when its canvas cannot start.
+            const StaticGarden = ({ teams }) => {
+              useDisplayTypeScale()
+              return createElement("div", { className: "h-dvh" },
+                createElement(FlowerGardenScene, { staticMode: true, seed: "1", recipeVersion: 1, teams }))
+            }
             const components = {
+              garden: (teams) => createElement(StaticGarden, { teams }),
               wait: () => createElement(GameWrapper, { statusName: "WAIT" },
                 createElement(Wait, { data: { text: "game:waitingForPlayers" } })),
+              teams: () => createElement(GameWrapper, { statusName: "WAIT" },
+                createElement(Wait, { data: { text: "game:waitingForPlayers", teamMode: true } })),
               leave: () => createElement(AlertDialog, {
                 open: true, gameTheme: true, title: "Spiel verlassen?", description: "Du bist mitten im Spiel.",
                 onConfirm: () => {},
               }),
             }
-            window.renderPage = async ({ path, component, players = [], avatar, appTitle, colorPrimary }) => {
-              await i18n.changeLanguage("de")
+            window.renderPage = async ({ path, component, players = [], avatar, appTitle, colorPrimary, lang = "de", teams }) => {
+              await i18n.changeLanguage(lang)
               await loadRouteTranslations("/party/manager")
               await loadRouteTranslations("/display/")
               if (appTitle || colorPrimary) {
@@ -123,7 +134,7 @@ test.beforeAll(async () => {
               })
               usePlayerStore.setState({ gameId: "game-1", player: { username: "Lena", points: 0, avatar } })
               createRoot(document.getElementById("root")).render(component
-                ? components[component]()
+                ? components[component](teams)
                 : createElement(RouterProvider, {
                     router: createRouter({ history: createMemoryHistory({ initialEntries: [path] }), routeTree }),
                   }))
@@ -160,6 +171,7 @@ const TABLET = { width: 820, height: 1180 }
 const SHORT_DISPLAY = { width: 1024, height: 500 }
 const LAPTOP = { width: 1366, height: 768 }
 const FULL_HD = { width: 1920, height: 1080 }
+const UHD = { width: 3840, height: 2160 }
 const sizeOf = ({ width, height }: Viewport) => `${width}x${height}`
 
 async function openPage(
@@ -167,11 +179,13 @@ async function openPage(
   viewport: Viewport,
   options: {
     path?: string
-    component?: "wait" | "leave"
+    component?: "wait" | "teams" | "leave" | "garden"
     players?: unknown[]
     avatar?: string
     appTitle?: string
     colorPrimary?: string
+    lang?: string
+    teams?: unknown[]
   },
 ) {
   await page.setViewportSize(viewport)
@@ -480,9 +494,113 @@ for (const viewport of [PHONE, PHONES[1]!, LAPTOP]) {
   })
 }
 
+for (const viewport of PHONES) {
+  test(`all four teams are in view before scrolling at ${sizeOf(viewport)}`, async ({ page }) => {
+    await openPage(page, viewport, { component: "teams" })
+    const done = page.getByTestId("answer-actions")
+    await expect(done).toBeInViewport({ ratio: 1 })
+    await shoot(page, `teamwahl-${sizeOf(viewport)}`)
+    const teams = page.getByRole("group", { name: deGame.teams.pick }).getByRole("button")
+    await expect(teams).toHaveCount(4)
+    for (const team of await teams.all()) {
+      await expect(team).toBeInViewport({ ratio: 1 })
+      expect(overlaps(await box(team), await box(done))).toBe(false)
+    }
+  })
+}
+
+test("the paired display looks the same in 4K as in Full HD, only larger", async ({ page }) => {
+  await openPage(page, FULL_HD, { path: BEAMER, players: players(6) })
+  const { avatars, pin, qr } = lobbyParts(page, 6)
+  await expect(avatars).toHaveCount(6)
+  const measure = async () => {
+    const sizes = []
+    for (const part of [avatars.first(), pin, qr]) {
+      const { width, height } = await box(part)
+      const font = await part.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+      sizes.push(width, height, font)
+    }
+    return sizes
+  }
+  const small = await measure()
+  await shoot(page, "lobby-beamer-1920x1080")
+  await page.evaluate(async () => {
+    if (document.fullscreenElement) await document.exitFullscreen()
+  })
+  await page.setViewportSize(UHD)
+  await expect.poll(async () =>
+    (await measure()).map((size, i) => Math.round((size / small[i]!) * 10) / 10),
+  ).toEqual(small.map(() => 2))
+  await shoot(page, "lobby-beamer-3840x2160")
+})
+
+const gardenTeams = ["red", "blue", "green", "yellow"].map((name) => ({
+  name, members: [], hp: 0, shield: 0, effects: ["sunbeam"], growthStage: 10, sunPoints: 3,
+}))
+
+async function expectWholeCards(cards: Locator) {
+  await expect(cards).toHaveCount(4)
+  for (const card of await cards.all()) {
+    await expect(card).toBeInViewport({ ratio: 1 })
+    const texts = await card.locator("span:not(.sr-only)").filter({ hasText: /./ }).evaluateAll((spans) =>
+      spans.map((el) => ({
+        text: el.textContent,
+        cut: el.scrollWidth > el.clientWidth,
+        share: (parseFloat(getComputedStyle(el).fontSize) / innerHeight) * 100,
+      })))
+    expect(texts).toHaveLength(4)
+    expect(texts.filter(({ cut }) => cut)).toEqual([])
+    // Share of the screen height: every projector shows the cards equally large.
+    expect(Math.min(...texts.map(({ share }) => share))).toBeGreaterThan(1.6)
+  }
+}
+
+for (const viewport of [{ width: 1280, height: 720 }, FULL_HD, UHD]) {
+  for (const lang of ["de", "fr", "es"]) {
+    test(`garden team cards are large and whole at ${sizeOf(viewport)} (${lang})`, async ({ page }) => {
+      await openPage(page, viewport, { path: BEAMER, lang })
+      await expect(page.getByTestId("game-pin")).toBeVisible()
+      await page.evaluate(
+        ([event, data]) =>
+          (window as unknown as { receive: (_: string, __: unknown) => number }).receive(event, data),
+        [EVENTS.EXPERIENCE.TRANSITION, {
+          mode: "flowerBattle", phase: "question",
+          payload: { mode: "flowerBattle", data: { state: {
+            phase: "round1", teams: gardenTeams, background: { seed: "1", recipeVersion: 1 }, powerups: [],
+          } } },
+        }] as const,
+      )
+      const overlay = page.getByTestId("garden-team-overlay")
+      const cards = overlay.getByTestId("plant-team-card")
+      await expectWholeCards(cards)
+      await page.locator("[data-scene-running]").waitFor()
+      await shoot(page, `garten-${lang}-${sizeOf(viewport)}`)
+
+      // Timer and answer count stand on this line, the cards stay below it.
+      const hudLine = await page.getByTestId("flower-battle-presenter-hud").evaluate((el) => {
+        const probe = document.createElement("i")
+        probe.style.cssText = "position:absolute;bottom:var(--experience-safe-bottom-pad)"
+        el.append(probe)
+        const { bottom } = probe.getBoundingClientRect()
+        probe.remove()
+        return bottom
+      })
+      for (const card of await cards.all()) expect((await box(card)).y).toBeGreaterThanOrEqual(hudLine)
+    })
+  }
+
+  test(`static garden team cards show large, uncut text at ${sizeOf(viewport)}`, async ({ page }) => {
+    await openPage(page, viewport, { component: "garden", lang: "fr", teams: gardenTeams })
+    const cards = page.getByTestId("plant-team-card")
+    await expect(cards).toHaveCount(4)
+    await shoot(page, `garten-statisch-${sizeOf(viewport)}`)
+    await expectWholeCards(cards)
+  })
+}
+
 const LONG_APP_TITLE = "Ａ".repeat(40)
 
-for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
+for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP, FULL_HD, UHD]) {
   test(`pairing code fits the display at ${sizeOf(viewport)}`, async ({ page }) => {
     await openPage(page, viewport, {
       path: "/display/",
@@ -499,6 +617,10 @@ for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP,
     await expect(code).toBeInViewport({ ratio: 1 })
     const qr = page.locator("svg[viewBox^='0 0 320']")
     await expect(qr).toBeVisible()
+    const frame = await box(qr.locator("xpath=ancestor::div[contains(@class, 'bg-white')][1]"))
+    const drawn = await box(qr)
+    // The same white margin on both sides, on every screen.
+    expect(Math.abs(drawn.x - frame.x - (frame.right - drawn.right))).toBeLessThan(2)
     await shoot(page, `anzeige-code-${sizeOf(viewport)}`)
 
     const card = await box(code.locator(".."))

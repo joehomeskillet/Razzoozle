@@ -1515,7 +1515,9 @@ test.describe("Emoji PIN join button below the open picker", () => {
       await page.evaluate(() => window.__mountFixture("emoji"))
       await page.locator("#emoji-pin-1").click()
       const picker = page.getByRole("combobox")
-      await expect(picker).toBeFocused()
+      await expect(picker).toBeVisible()
+      // A focused search would open the keyboard over the symbols.
+      await expect(picker).not.toBeFocused()
 
       const join = page.locator("#after-emoji")
       await join[action]()

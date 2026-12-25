@@ -156,6 +156,8 @@ export interface CreateStudentPayload {
   lastName?: string;
   classIds?: number[];
   birthdate?: string;
+  /** Stable for one student. A repeat with the same id returns the same student. */
+  requestId?: string;
 }
 
 export interface StudentCreatedData {
@@ -557,7 +559,8 @@ export interface ServerToClientEvents {
   [EVENTS.PLAYER.SUCCESS_RECONNECT]: (_data: {
     gameId: string
     status: { name: Status; data: StatusDataMap[Status] }
-    player: { username: string; points: number; avatar?: string }
+    // teamId is null without a team, so that an outdated one goes away.
+    player: { username: string; points: number; avatar?: string; teamId?: string | null }
     currentQuestion: GameUpdateQuestion
     // True if this player already answered or skipped the current question
     // (resume shows "answered" instead of re-enabling buttons).
@@ -585,6 +588,7 @@ export interface ServerToClientEvents {
   [EVENTS.MANAGER.SUCCESS_RECONNECT]: (_data: {
     gameId: string
     hasControl: boolean
+    autoMode?: boolean
     status: { name: Status; data: StatusDataMap[Status] }
     players: Player[]
     currentQuestion: GameUpdateQuestion
@@ -711,8 +715,10 @@ export interface ServerToClientEvents {
 
   // Display (satellite) events
   [EVENTS.DISPLAY.REGISTERED]: (_data: { code: string }) => void
-  [EVENTS.DISPLAY.PAIR_SUCCESS]: (_data: { gameId: string }) => void
+  // displayToken: only for a display paired by code, to come back on its own.
+  [EVENTS.DISPLAY.PAIR_SUCCESS]: (_data: { gameId: string; displayToken?: string }) => void
   [EVENTS.DISPLAY.PAIR_ERROR]: (_message: string) => void
+  [EVENTS.DISPLAY.MUTED]: (_data: { gameId: string; muted: boolean }) => void
 
   // WP-15 — display live status (manager-facing). lastPingAt is epoch seconds
   // (dayjs().unix()), matching DisplayPairing.createdAt; manager renders relative.
@@ -893,6 +899,9 @@ export interface ClientToServerEvents {
   // gameId: the game the display expects behind the PIN. PINs are reused, so an
   // old satellite link may name a different game.
   [EVENTS.DISPLAY.PIN_JOIN]: (_data: { pin: string; gameId?: string }) => void
+  [EVENTS.DISPLAY.RECONNECT]: (_data: { gameId: string; token: string }) => void
+  // Host only: the displays of the game follow the host's sound switch.
+  [EVENTS.DISPLAY.SET_MUTED]: (_data: { gameId: string; muted: boolean; initialize?: boolean }) => void
   // WP-15 — display heartbeat (C2S). name optional; clamped server-side.
   [EVENTS.DISPLAY.PING]: (_data: { gameId: string; name?: string }) => void
 

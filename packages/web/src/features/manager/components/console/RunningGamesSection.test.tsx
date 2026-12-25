@@ -13,6 +13,7 @@ import { afterEach, expect, it, vi } from "vitest"
 
 const ui = vi.hoisted(() => ({
   end: undefined as undefined | (() => void),
+  labelled: [] as string[],
   confirm: undefined as undefined | (() => void),
 }))
 
@@ -42,7 +43,8 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
 }))
 vi.mock("@razzoozle/web/features/manager/components/console", () => ({
   EmptyState: () => null,
-  ListRow: ({ actions }: { actions: { key: string; onClick: () => void }[] }) => {
+  ListRow: ({ actions }: { actions: { key: string; showLabel?: boolean; onClick: () => void }[] }) => {
+    ui.labelled = actions.filter(({ showLabel }) => showLabel).map(({ key }) => key)
     ui.end = actions.find(({ key }) => key === "end")?.onClick
 
     return null
@@ -57,6 +59,12 @@ const endGame = async () => {
   await act(async () => ui.end?.())
   await act(async () => ui.confirm?.())
 }
+
+it("names the way back into the game, not the end action", async () => {
+  await mount(<RunningGamesSection />)
+  await reply(EVENTS.MANAGER.GAMES_DATA, [{ gameId: "game-a", subject: "Quiz", inviteCode: "1" }])
+  expect(ui.labelled).toEqual(["takeover"])
+})
 
 it("says a game has ended only once the server has confirmed it", async () => {
   await mount(<RunningGamesSection />)

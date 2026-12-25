@@ -7,10 +7,8 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
-import {
-  GAME_STATE_COMPONENTS_MANAGER,
-  isKeyOf,
-} from "@razzoozle/web/features/game/utils/constants"
+import { isKeyOf } from "@razzoozle/web/features/game/utils/constants"
+import { GAME_STATE_COMPONENTS_MANAGER } from "@razzoozle/web/features/game/utils/presenterStates"
 import { useCallback, useEffect, useRef } from "react"
 
 interface ManagerGameSessionOptions {

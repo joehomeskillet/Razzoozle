@@ -118,11 +118,13 @@ export const useMediaGeneration = () => {
   const [editPrompt, setEditPrompt] = useState("")
 
   // Prompts describe one question's image; never carry them to the next slide.
-  useEffect(() => {
+  const [promptQuestionId, setPromptQuestionId] = useState(questionId)
+  if (promptQuestionId !== questionId) {
+    setPromptQuestionId(questionId)
     setAiPrompt("")
     setEditPrompt("")
     setEnhancedPrompt(null)
-  }, [questionId])
+  }
 
   // A reply to the old connection never arrives, so release the lock.
   useEffect(() => {
@@ -249,10 +251,10 @@ export const useMediaGeneration = () => {
       return
     }
 
-    if (file.size >= MEDIA_UPLOAD_MAX_BYTES) {
+    if (file.size > MEDIA_UPLOAD_MAX_BYTES) {
       toast.error(
         t("errors:media.tooLarge", {
-          defaultValue: "Das Bild ist zu groß. Maximal 8 MB.",
+          defaultValue: "Das Bild ist zu gross. Maximal 8 MB.",
         }),
       )
 

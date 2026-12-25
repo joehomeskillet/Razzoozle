@@ -5,10 +5,12 @@ import {
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS, type Status } from "@razzoozle/common/types/game/status"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 // Real motion/react on a frame loop the test can stop: a stopped loop is an
 // animation that never ends.
@@ -29,8 +31,8 @@ vi.mock("react-i18next", () => ({
 const connection = vi.hoisted(() => ({
   isConnected: true,
   socket: {
-    emit: vi.fn((_event: string, _payload: unknown, ack: (error: null, done: boolean) => void) =>
-      ack(null, true),
+    emit: vi.fn((_event: string, _payload: unknown, ack?: (error: null, done: boolean) => void) =>
+      ack?.(null, true),
     ),
     connected: true,
     sendBuffer: [],
@@ -44,7 +46,6 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 vi.mock("@razzoozle/web/features/game/utils/firstCorrectSound", () => ({
   preloadFirstCorrectSound: vi.fn(),
 }))
-vi.mock("./AvToggles", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/DisplayControl", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/DisplayStatusCard", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/SimControl", () => ({ default: () => null }))
@@ -178,13 +179,13 @@ it("follows status changes in quick succession", async () => {
 type ButtonProps = { onClick: () => void; className: string; "aria-pressed"?: boolean }
 
 /** React props of the first host button whose props match. */
-const hostButton = (name: string, node: DomElement = container): ButtonProps | undefined => {
+const hostButton = (name: string, node: DomElement = container, value?: string): ButtonProps | undefined => {
   if (node.nodeType !== 1) return undefined
   const key = Object.keys(node).find((candidate) => candidate.startsWith("__reactProps"))
   const props = (key ? Reflect.get(node, key) : {}) as ButtonProps
-  if (name in props && node.tagName === "BUTTON") return props
+  if (name in props && node.tagName === "BUTTON" && (value === undefined || Reflect.get(props, name) === value)) return props
   for (const child of node.children) {
-    const found = hostButton(name, child as DomElement)
+    const found = hostButton(name, child as DomElement, value)
     if (found) return found
   }
 
@@ -223,6 +224,87 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
   await showHost(false)
   await showHost(true)
   expect(nextBlocked()).toBe(false)
+})
+
+describe("beamer sound", () => {
+  const render = (props: { manager?: boolean; controls?: boolean } = { manager: true }) =>
+    act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_ROOM} {...props} />))
+  const sent = () => connection.socket.emit.mock.calls
+    .filter(([event]) => event === EVENTS.DISPLAY.SET_MUTED)
+    .map(([, payload]) => payload)
+  const click = (action: "mute" | "unmute") =>
+    act(async () => hostButton("aria-label", container, `game:controls.${action}`)!.onClick())
+
+  beforeEach(() => {
+    connection.isConnected = true
+    connection.socket.connected = true
+    connection.socket.emit.mockClear()
+    useManagerStore.setState({ gameId: "game-a", awaitingSync: false })
+    useSoundStore.setState({ muted: true, localMuted: true })
+  })
+
+  afterEach(() => {
+    act(() => {
+      useSoundStore.setState({ muted: false, localMuted: false })
+      useManagerStore.setState({ gameId: null, awaitingSync: false })
+    })
+  })
+
+  it("offers the local mute preference as an initial value once when the host opens the game", async () => {
+    await render({})
+    await render({ manager: true, controls: false })
+    expect(sent()).toEqual([])
+
+    await render()
+    await render()
+    expect(sent()).toEqual([{ gameId: "game-a", muted: true, initialize: true }])
+  })
+
+  it("sends an explicit offline switch once after host synchronization", async () => {
+    await render()
+    await click("unmute")
+    expect(sent().at(-1)).toEqual({ gameId: "game-a", muted: false })
+    connection.socket.emit.mockClear()
+
+    connection.isConnected = false
+    connection.socket.connected = false
+    await act(async () => useManagerStore.setState({ awaitingSync: true }))
+    await click("mute")
+    expect(sent()).toEqual([])
+
+    connection.isConnected = true
+    connection.socket.connected = true
+    await render()
+    expect(sent()).toEqual([])
+    await act(async () => useManagerStore.setState({ awaitingSync: false }))
+    await render()
+    expect(sent()).toEqual([{ gameId: "game-a", muted: true }])
+  })
+})
+
+it("reads auto mode when the reconnect status mounts the toolbar", async () => {
+  const data = { question: "Quiz", responses: {}, solutions: [], answers: [], autoMode: true }
+  useManagerStore.getState().setStatus(STATUS.SHOW_RESPONSES, data)
+  await act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_RESPONSES} manager />))
+  expect(hostButton("aria-pressed")?.["aria-pressed"]).toBe(true)
+  useManagerStore.getState().reset()
+})
+
+it("restores auto mode on reconnect so the first click switches it off", async () => {
+  useManagerStore.getState().setGameId("game-a")
+  connection.socket.emit.mockClear()
+  await act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_RESPONSES} manager />))
+  const handler = vi.mocked(useEvent).mock.calls
+    .filter(([event]) => event === EVENTS.MANAGER.SUCCESS_RECONNECT)
+    .at(-1)?.[1] as unknown as (_state: { gameId: string; autoMode: boolean }) => void
+  await act(async () => handler({ gameId: "game-a", autoMode: true }))
+  expect(hostButton("aria-pressed")?.["aria-pressed"]).toBe(true)
+  await act(async () => hostButton("aria-pressed")!.onClick())
+  expect(connection.socket.emit).toHaveBeenCalledWith(
+    EVENTS.MANAGER.SET_AUTO, expect.objectContaining({ auto: false }), expect.any(Function),
+  )
+  expect(hostButton("aria-pressed")?.["aria-pressed"]).toBe(false)
+  useManagerStore.getState().reset()
 })
 
 it("tells a player about the lost connection until the server has sent the current state", async () => {

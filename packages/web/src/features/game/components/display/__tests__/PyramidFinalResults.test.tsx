@@ -52,6 +52,7 @@ describe("PyramidFinalResults", () => {
     expect(markup).toContain('<span class="sr-only">Platz 1</span>')
     expect(markup).toContain('<span class="sr-only">Punkte: 600</span>')
     expect(markup).not.toContain("Hidden player")
+    expect(markup).toContain(gameDe.finalResults.pyramidRanking)
   })
 
   it.each(teamFallbackCases)(
@@ -68,6 +69,7 @@ describe("PyramidFinalResults", () => {
 
       expect(markup.indexOf("Winner")).toBeLessThan(markup.indexOf("Ada"))
       expect(markup.indexOf("Ada")).toBeLessThan(markup.indexOf("Zed"))
+      expect(markup).not.toContain(gameDe.finalResults.pyramidRanking)
     },
   )
 

@@ -238,7 +238,6 @@ describe("RejoinQrDialog", () => {
   it.each([
     STATUS.SHOW_START,
     STATUS.SHOW_PREPARED,
-    STATUS.SHOW_QUESTION,
     STATUS.SELECT_ANSWER,
     STATUS.SHOW_RESPONSES,
     STATUS.FINISHED,
@@ -256,12 +255,26 @@ describe("RejoinQrDialog", () => {
     )
   })
 
-  it("renders Pause on SHOW_LEADERBOARD and emits manager:pauseGame", () => {
+  it.each([
+    [STATUS.SHOW_LEADERBOARD, undefined],
+    [STATUS.SHOW_QUESTION, undefined],
+    [STATUS.SHOW_RESPONSES, "flowerBattle"],
+    [STATUS.SHOW_RESPONSES, "deepSeaEscape"],
+    [STATUS.SHOW_RESPONSES, "pyramidClimb"],
+  ] as const)("renders Pause on %s in %s and emits manager:pauseGame", (statusName, mode) => {
+    const { setStatus } = useManagerStore.getState()
+    if (mode) {
+      useManagerStore.setState({
+        experienceTransition: { mode, phase: "resolution", phaseStartedAtServerMs: 0 },
+      })
+      setStatus(statusName, { question: "Q", responses: {}, solutions: [], answers: [] })
+    } else if (statusName === STATUS.SHOW_QUESTION) {
+      setStatus(statusName, { question: "Q", cooldown: 15 })
+    } else {
+      setStatus(statusName, { oldLeaderboard: [], leaderboard: [] })
+    }
     const host = mount(
-      <RejoinQrDialog
-        inviteCode="123456"
-        statusName={STATUS.SHOW_LEADERBOARD}
-      />,
+      <RejoinQrDialog inviteCode="123456" statusName={statusName} />,
     )
     const pauseButton = walk(host).find(
       (node) =>
@@ -273,12 +286,13 @@ describe("RejoinQrDialog", () => {
     expect(emit).toHaveBeenCalledTimes(1)
     expect(emit).toHaveBeenCalledWith(
       EVENTS.MANAGER.PAUSE_GAME,
-      expect.objectContaining({ gameId: "gp1-game" }),
+      expect.objectContaining({ gameId: "gp1-game", screen: statusName }),
       expect.any(Function),
     )
   })
 
   it("renders Resume on PAUSED and emits manager:resumeGame", () => {
+    useManagerStore.getState().setStatus(STATUS.PAUSED, {})
     const host = mount(
       <RejoinQrDialog inviteCode="123456" statusName={STATUS.PAUSED} />,
     )
@@ -294,7 +308,7 @@ describe("RejoinQrDialog", () => {
     expect(emit).toHaveBeenCalledTimes(1)
     expect(emit).toHaveBeenCalledWith(
       EVENTS.MANAGER.RESUME_GAME,
-      expect.objectContaining({ gameId: "gp1-game" }),
+      expect.objectContaining({ gameId: "gp1-game", screen: STATUS.PAUSED }),
       expect.any(Function),
     )
   })

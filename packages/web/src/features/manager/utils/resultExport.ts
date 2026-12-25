@@ -108,7 +108,7 @@ export const exportResultJson = (
     players: result.players.map(({ username, rank, points }) => ({
       username: displayName(username), rank, points,
     })),
-    questions: result.questions.map((question) => ({
+    questions: result.questions.map(({ submittedBy: _, ...question }) => ({
       ...question,
       playerAnswers: question.playerAnswers.map(({
         playerName, answerId, answerIds, answerText, answerOrder, responseMs, correct,

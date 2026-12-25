@@ -7,7 +7,6 @@ import { I18nextProvider } from "react-i18next"
 import { describe, expect, it, vi } from "vitest"
 import { ActionFooterOptionsDisclosure } from "@razzoozle/web/components/ui/ActionFooter.primitives"
 import {
-  ACTION_FOOTER_GRADIENT_CLASS,
   ActionFooterHostProvider,
   ActionFooterHostSlot,
   createActionFooterRegistry,
@@ -115,7 +114,7 @@ describe("ActionFooterHostSlot (SSR markup)", () => {
     expect(html).toContain('data-registered="0"')
   })
 
-  it("uses a solid surface below the gradient header and reserves the band", () => {
+  it("uses the same flat surface for header and footer and reserves the band", () => {
     const footerHtml = renderToStaticMarkup(
       <ActionFooterHostProvider activeKey="play" strict={false}>
         <ActionFooterHostSlot />
@@ -134,12 +133,13 @@ describe("ActionFooterHostSlot (SSR markup)", () => {
     )
     const headerClass = /<header[^>]*class="([^"]+)"/.exec(shellHtml)?.[1]
 
-    expect(ACTION_FOOTER_GRADIENT_CLASS).toBe(
-      "bg-gradient-to-r from-[var(--accent-tint)] to-[var(--surface)]",
-    )
     expect(footerHtml).toContain("bg-[var(--surface)]")
     expect(footerHtml).not.toContain("bg-gradient-to-r")
-    expect(headerClass).toContain(ACTION_FOOTER_GRADIENT_CLASS)
+    expect(headerClass?.split(" ")).toContain("bg-surface")
+    expect(headerClass).not.toContain("gradient")
+    // The page title comes from PageHeader. The shell only uses it as a name.
+    expect(shellHtml).toContain('aria-label="Manager"')
+    expect(shellHtml).not.toContain(">Manager<")
     expect(footerHtml).toContain("border-t")
     expect(footerHtml).toContain("border-[var(--line)]")
     expect(footerHtml).toContain("shadow-[var(--shadow-flat)]")

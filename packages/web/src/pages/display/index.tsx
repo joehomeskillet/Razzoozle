@@ -1,4 +1,7 @@
-import { EVENTS } from "@razzoozle/common/constants"
+import {
+  DISPLAY_TOKEN_STORAGE_KEY,
+  EVENTS,
+} from "@razzoozle/common/constants"
 import { getCustomAppTitle } from "@razzoozle/common/types/theme"
 import Loader from "@razzoozle/web/components/Loader"
 import { Brand } from "@razzoozle/web/components/Background"
@@ -23,6 +26,10 @@ import { useTranslation } from "react-i18next"
 // admin. When the server pairs the display to a live game it pushes
 // DISPLAY.PAIR_SUCCESS with the gameId; we then hand off to `/display/play`,
 // which renders the game fullscreen.
+
+// The server drops a pairing code after 10 minutes (CODE_TTL_MS in display.rs).
+const CODE_REFRESH_MS = 9 * 60_000
+const CODE_CHECK_MS = 30_000
 
 const DisplayRegisterPage = () => {
   const navigate = useNavigate()
@@ -59,12 +66,29 @@ const DisplayRegisterPage = () => {
 
   // Register as a display as soon as the socket is connected. The server replies
   // with a pairing code. Re-runs on reconnect so a flaky network re-registers.
+  // A screen that waits longer gets a new code in time. It checks the age, because
+  // a sleeping screen runs no timers.
   useEffect(() => {
     if (!isConnected) {
       return
     }
 
-    socket.emit(EVENTS.DISPLAY.REGISTER, { name: displayName })
+    let registeredAt = 0
+    const refresh = () => {
+      if (Date.now() - registeredAt >= CODE_REFRESH_MS) {
+        registeredAt = Date.now()
+        socket.emit(EVENTS.DISPLAY.REGISTER, { name: displayName })
+      }
+    }
+
+    refresh()
+    const id = setInterval(refresh, CODE_CHECK_MS)
+    document.addEventListener("visibilitychange", refresh)
+
+    return () => {
+      clearInterval(id)
+      document.removeEventListener("visibilitychange", refresh)
+    }
   }, [socket, isConnected, displayName])
 
   // Some server builds hand the pairing code back synchronously in the ack of
@@ -82,9 +106,14 @@ const DisplayRegisterPage = () => {
   })
 
   // Manager paired us to a game from their phone → render the game fullscreen.
-  useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, ({ gameId }) => {
+  useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, ({ gameId, displayToken }) => {
     if (!gameId) {
       return
+    }
+
+    // The game view returns with it after an outage or a reload.
+    if (displayToken) {
+      window.sessionStorage.setItem(DISPLAY_TOKEN_STORAGE_KEY, displayToken)
     }
 
     // The stage replays the new snapshot after navigation. Discard any state

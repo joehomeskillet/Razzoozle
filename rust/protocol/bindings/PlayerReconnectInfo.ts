@@ -3,4 +3,8 @@
 /**
  * Minimal player info in reconnect.
  */
-export type PlayerReconnectInfo = { username: string, points: number, avatar?: string, };
+export type PlayerReconnectInfo = { username: string, points: number, avatar?: string, 
+/**
+ * Always sent: `null` clears a team the phone still remembers.
+ */
+teamId: string | null, };

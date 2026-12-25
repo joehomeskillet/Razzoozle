@@ -164,6 +164,7 @@ const RunningGamesSection = () => {
                   key: "takeover",
                   icon: LogIn,
                   label: t("manager:runningGames.takeOver"),
+                  showLabel: true,
                   onClick: handleTakeOver(game),
                 },
                 {

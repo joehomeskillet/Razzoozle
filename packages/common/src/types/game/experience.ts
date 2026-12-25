@@ -127,6 +127,8 @@ export interface FlowerBattleState {
   background: FlowerBattleBackground
   powerups: FlowerBattlePowerupOffer[]
   season?: FlowerBattleSeasonState
+  /** Players done with the current question; older servers do not send it. */
+  answeredCount?: number
 }
 
 /** Hand-mirrored from rust/protocol/bindings/DeepSeaPlayerState.ts. */

@@ -14,6 +14,7 @@ import { type ReactNode, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import toast from "react-hot-toast"
 
+import { useAckQueue } from "../useAckQueue"
 import { ApiExplorerCard } from "./ApiExplorerCard"
 import { LogsCard } from "./LogsCard"
 import { ObservabilityCard } from "./ObservabilityCard"
@@ -48,35 +49,40 @@ const ConfigDev = () => {
     now,
   } = useDevTelemetry()
 
-  // Live theme + local mirror of animated-background CSS. Persists via the
-  // same MANAGER.SET_THEME flow AnimatedBackgroundControls uses.
-  const { theme, setTheme } = useThemeStore()
+  const theme = useThemeStore((state) => state.theme)
+  const { busy, enqueue } = useAckQueue(EVENTS.MANAGER.THEME_ERROR)
   const [animatedCss, setAnimatedCss] = useState(
     theme.backgrounds.animatedCss ?? "",
   )
   const [confirmingReset, setConfirmingReset] = useState(false)
   const resetTriggerRef = useRef<HTMLElement | null>(null)
 
-  const saveAnimatedCss = (css: string) => {
-    setAnimatedCss(css)
-    const next = {
-      ...theme,
-      backgrounds: { ...theme.backgrounds, animatedCss: css },
-    }
-    setTheme(next)
-    socket.emit(EVENTS.MANAGER.SET_THEME, next)
-    toast.success(t("manager:common.saved"))
-  }
-
-  const resetAnimatedCss = () => {
-    setAnimatedCss("")
-    const next = {
-      ...theme,
-      backgrounds: { ...theme.backgrounds, animatedCss: "" },
-    }
-    setTheme(next)
-    socket.emit(EVENTS.MANAGER.SET_THEME, next)
-    toast.success(t("manager:common.reset"))
+  const saveAnimatedCss = (css: string, successKey: string) => {
+    enqueue(
+      [{
+        send: () => {
+          const current = useThemeStore.getState().theme
+          socket.emit(EVENTS.MANAGER.SET_THEME, {
+            ...current,
+            backgrounds: { ...current.backgrounds, animatedCss: css },
+          })
+        },
+        replies: {
+          [EVENTS.MANAGER.SET_THEME_SUCCESS]: (saved) => {
+            useThemeStore.getState().setTheme(saved)
+            setAnimatedCss((draft) => draft === animatedCss ? saved.backgrounds.animatedCss ?? "" : draft)
+            return true
+          },
+        },
+        onLate: (error) => {
+          if (error && error !== "errors:connection.interrupted") toast.error(t(error))
+        },
+      }],
+      ({ error }) => {
+        if (error) toast.error(t(error))
+        else toast.success(t(successKey))
+      },
+    )
   }
 
   const isDirty = useMemo(
@@ -162,6 +168,7 @@ const ConfigDev = () => {
             intent: "secondary",
             testId: "dev-reset-btn",
             label: t("manager:achievementsConfig.reset"),
+            disabled: busy,
             onClick: (event?: { currentTarget: EventTarget | null }) => {
               resetTriggerRef.current = resetTriggerFromClick(event)
               setConfirmingReset(true)
@@ -173,8 +180,8 @@ const ConfigDev = () => {
             intent: "primary",
             testId: "dev-save-btn",
             label: t("manager:achievementsConfig.save"),
-            onClick: () => saveAnimatedCss(animatedCss),
-            disabled: !isDirty,
+            onClick: () => saveAnimatedCss(animatedCss, "manager:theme.toast.saved"),
+            disabled: busy || !isDirty,
             disabledReason: !isDirty
               ? t("manager:achievementsConfig.saved", {
                   defaultValue: "Saved",
@@ -194,9 +201,10 @@ const ConfigDev = () => {
         title={t("dev.animatedCss.resetTitle")}
         description={t("dev.animatedCss.resetDescription")}
         confirmLabel={t("dev.animatedCss.resetConfirm")}
+        confirmDisabled={busy}
         onConfirm={() => {
           setConfirmingReset(false)
-          resetAnimatedCss()
+          saveAnimatedCss("", "manager:achievementsConfig.resetDone")
         }}
       />
     </>

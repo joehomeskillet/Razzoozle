@@ -45,7 +45,8 @@ const CreateStudentDialog = ({
     if (open && firstNameInvalid) firstNameInput.current?.focus()
   }, [open, firstNameInvalid])
 
-  // Every opening starts empty. Not on close: the form is still fading out.
+  // Every opening starts empty, except for the classes: a whole class is entered
+  // one student after the other. Not on close: the form is still fading out.
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
@@ -53,7 +54,7 @@ const CreateStudentDialog = ({
       setFirstName("")
       setLastName("")
       setBirthdate("")
-      setSelectedClassIds([])
+      setSelectedClassIds((prev) => prev.filter((id) => classes.some((c) => c.id === id)))
     }
   }
 

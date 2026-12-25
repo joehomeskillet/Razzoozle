@@ -36,10 +36,8 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 }))
 
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import {
-  MANAGER_SKIP_BTN,
-  MANAGER_SKIP_EVENTS,
-} from "@razzoozle/web/features/game/utils/constants"
+import { MANAGER_SKIP_BTN } from "@razzoozle/web/features/game/utils/constants"
+import { MANAGER_SKIP_EVENTS } from "@razzoozle/web/features/game/utils/presenterStates"
 import GameControlPanel from "./GameControlPanel"
 
 // Client render: zustand 5's server snapshot is getInitialState(), so

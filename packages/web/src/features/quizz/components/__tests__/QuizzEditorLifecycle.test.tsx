@@ -1674,7 +1674,7 @@ it.each(["quiz-2", "quiz-1"])("saves a deleted quiz as a new one with the ID %s"
   act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound", update.requestId))
   expect(hasText("quizz:editor.deletedTitle")).toBe(true)
   const dialog = descendants(container).find((node) => node.getAttribute("role") === "alertdialog")
-  expect(dialog?.getAttribute("class")?.split(" ")).toContain("bg-surface-4")
+  expect(dialog?.getAttribute("class")?.split(" ")).toContain("bg-surface")
   act(() => click("common:save"))
   expect(sent(EVENTS.QUIZZ.UPDATE)).toHaveLength(1)
 

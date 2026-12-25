@@ -889,13 +889,19 @@ pub async fn delete_user_guarded(
 /// making the request is preserved so the caller isn't logged out by their own
 /// password change. When None (admin reset), all existing sessions are revoked.
 ///
-/// Returns Ok(()) on success (transaction committed), Err on failure (rolled back).
+/// `verified_hash` is the hash the caller checked the current password against.
+/// The password only changes while that hash is still stored, so a self-service
+/// change cannot overwrite an admin reset that was committed in between.
+///
+/// Returns Ok(true) on success (transaction committed), Ok(false) when
+/// `verified_hash` is outdated (nothing changed), Err on failure (rolled back).
 pub async fn set_password_and_revoke(
     pool: &PgPool,
     user_id: i64,
     new_password: &str,
     keep_token: Option<&str>,
-) -> Result<(), PasswordError> {
+    verified_hash: Option<&str>,
+) -> Result<bool, PasswordError> {
     // Hash password using argon2 (same pattern as set_password and create_user).
     let password_hash = hash_password(new_password).await?;
 
@@ -906,12 +912,20 @@ pub async fn set_password_and_revoke(
         .map_err(|e| format!("Failed to begin transaction: {}", e))?;
 
     // Update password_hash for the user
-    sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
-        .bind(&password_hash)
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| format!("Failed to update password: {}", e))?;
+    let updated = sqlx::query(
+        "UPDATE users SET password_hash = $1 \
+         WHERE id = $2 AND ($3::text IS NULL OR password_hash = $3)",
+    )
+    .bind(&password_hash)
+    .bind(user_id)
+    .bind(verified_hash)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| format!("Failed to update password: {}", e))?;
+    if verified_hash.is_some() && updated.rows_affected() == 0 {
+        // Dropping the transaction rolls it back.
+        return Ok(false);
+    }
 
     // Revoke sessions (keeping one if specified)
     match keep_token {
@@ -938,7 +952,7 @@ pub async fn set_password_and_revoke(
         .await
         .map_err(|e| format!("Failed to commit transaction: {}", e))?;
 
-    Ok(())
+    Ok(true)
 }
 /// Bootstrap the admin user if the database is empty and env vars are set.
 /// Checks count_users() == 0; if true and BOOTSTRAP_ADMIN_USER and BOOTSTRAP_ADMIN_PASSWORD

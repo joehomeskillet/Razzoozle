@@ -867,7 +867,7 @@ impl GameState {
             display_order: self.current_display_order.clone(),
             media: question.media.clone(),
             cooldown: question.cooldown,
-            submitted_by: question.submitted_by.clone(),
+            submitted_by: None,
         }
     }
 }

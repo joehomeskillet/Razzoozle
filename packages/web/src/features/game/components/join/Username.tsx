@@ -297,7 +297,10 @@ const Username = () => {
             <PlayerNameSelect
               roster={roster}
               value={selectedStudentId}
-              onChange={setSelectedStudentId}
+              onChange={(studentId) => {
+                setSelectedStudentId(studentId)
+                setKlassErrorKey(null)
+              }}
               disabled={isSubmitting}
               describedBy={
                 klassError && selectedStudentId === null ? CLASS_ROSTER_ERROR_ID : undefined
@@ -311,7 +314,10 @@ const Username = () => {
             <div>
               <EmojiPinInput
                 value={emojiPin}
-                onChange={setEmojiPin}
+                onChange={(next) => {
+                  setEmojiPin(next)
+                  setKlassErrorKey(null)
+                }}
                 error={klassError || undefined}
                 disabled={isSubmitting}
               />

@@ -6,6 +6,30 @@ import { describe, expect, it } from "vitest"
 
 import AnimatedBackgroundControls from "./AnimatedBackgroundControls"
 
+it("offers only controls that affect each slot's backdrop", async () => {
+  const i18n = await managerI18n("en")
+  const html = renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <AnimatedBackgroundControls
+        hideCssEditor
+        value={DEFAULT_THEME.backgrounds.animated}
+        onChange={() => undefined}
+        cssValue=""
+        onCssChange={() => undefined}
+      />
+    </I18nextProvider>,
+  )
+  expect(html).not.toContain('type="color"')
+  for (const id of [
+    "anim-bg-auth-speed", "anim-bg-auth-intensity",
+    "anim-bg-managerGame-speed", "anim-bg-managerGame-intensity", "anim-bg-managerGame-iconCount",
+    "anim-bg-playerGame-intensity",
+  ]) expect(html).toContain(`id="${id}"`)
+  for (const id of ["auth-iconCount", "playerGame-iconCount", "playerGame-speed"]) {
+    expect(html).not.toContain(`id="anim-bg-${id}"`)
+  }
+})
+
 async function managerI18n(language: string) {
   const i18n = createInstance()
   await i18n.init({

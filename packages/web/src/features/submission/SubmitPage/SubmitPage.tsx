@@ -67,9 +67,11 @@ const EXCLUDED_TYPES = TYPE_META.map((meta) => meta.id).filter(
 
 interface SubmitInnerProps {
   onReset: () => void
+  /** Names the teacher who receives the question. Without it only admins see it. */
+  token?: string
 }
 
-const SubmitInner = ({ onReset }: SubmitInnerProps) => {
+const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
   const { currentQuestion } = useQuizzEditor()
   const { theme } = useThemeStore()
   const { socket, isConnected } = useSocket()
@@ -195,7 +197,11 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
       attempt.current = { id: newSubmissionId(), content }
     }
     setStatus("awaiting")
-    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, { ...prepared.body, id: attempt.current.id })
+    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, {
+      ...prepared.body,
+      id: attempt.current.id,
+      ...(token === undefined ? {} : { token }),
+    })
   }
 
   const handleReset = () => {
@@ -247,7 +253,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
       className="relative z-10 flex max-h-[92vh] min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-3xl bg-gray-50 shadow-2xl supports-[height:100svh]:max-h-[92svh]"
     >
       {/* Branded header band — same treatment as the /manager/config console. */}
-      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 bg-gradient-to-r from-[var(--accent-tint)] to-white px-4 py-3 sm:px-6">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex min-w-0 items-center gap-2 font-bold text-gray-900">
             <Brand theme={theme} compact />
@@ -458,7 +464,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   )
 }
 
-const SubmitPage = () => {
+const SubmitPage = ({ token }: { token?: string }) => {
   const [formKey, setFormKey] = useState(0)
 
   return (
@@ -473,7 +479,7 @@ const SubmitPage = () => {
       <QuestionMarksField />
 
       <QuizzEditorProvider key={formKey} isManager={false}>
-        <SubmitInner onReset={() => setFormKey((k) => k + 1)} />
+        <SubmitInner token={token} onReset={() => setFormKey((k) => k + 1)} />
       </QuizzEditorProvider>
     </div>
   )

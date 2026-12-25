@@ -15,6 +15,7 @@ import { ConfidenceSelector } from "./answers/ConfidenceSelector"
 import MathematikInput from "./answers/MathematikInput"
 import { MicroLessonViewer } from "./answers/MicroLessonViewer"
 import SentenceBuilderBoard from "./answers/SentenceBuilderBoard"
+import { WordCloudDisplay } from "./answers/WordCloudDisplay"
 import { PyramidPlayerStatus } from "@razzoozle/web/experiences/pyramid/PyramidPlayerStatus"
 
 const catalogs = {
@@ -190,5 +191,26 @@ describe("Spieltexte aus den Locale-Dateien", () => {
     expect(`${deGame.resultTop}${deGame.rank["1"]}`).toBe("Du bist auf dem 1. Platz")
     expect(deGame.pyramid.confidence.submit).not.toContain("sperren")
     expect(deGame.pyramid.confidence.submitted).not.toContain("gesperrt")
+  })
+
+  it("beugt wordCloud.wordAria nach Anzahl in allen sechs Sprachen", async () => {
+    const words = [
+      { text: "Schnee", count: 1 },
+      { text: "Eis", count: 3 },
+    ]
+    for (const lng of ["de", "en", "es", "fr", "it", "zh"] as const) {
+      const html = await renderGame(lng, <WordCloudDisplay words={words} />)
+      const catalog = catalogs[lng].wordCloud
+      const oneTemplate = "wordAria_one" in catalog ? catalog.wordAria_one : catalog.wordAria_other
+      expect(html).toContain(
+        `aria-label="${fill(oneTemplate, { text: "Schnee", count: "1" })}"`,
+      )
+      expect(html).toContain(
+        `aria-label="${fill(catalog.wordAria_other, { text: "Eis", count: "3" })}"`,
+      )
+    }
+    const deHtml = await renderGame("de", <WordCloudDisplay words={words} />)
+    expect(deHtml).toContain('aria-label="Schnee (1 Nennung)"')
+    expect(deHtml).not.toContain("1 Nennungen")
   })
 })

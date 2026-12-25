@@ -1,4 +1,4 @@
-import { EVENTS } from "@razzoozle/common/constants"
+import { EVENTS, MEDIA_UPLOAD_MAX_BYTES } from "@razzoozle/common/constants"
 import { act } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 
@@ -42,16 +42,19 @@ it("sends only formats the server accepts", async () => {
   expect(media().uploading).toBe(false)
 })
 
-it("includes the filename when a selected file exceeds the size limit", async () => {
+it("accepts the size limit and includes the filename when a file is one byte larger", async () => {
   const media = await mountHook(useUpload)
   const huge = png("riesig.png")
-  Object.defineProperty(huge, "size", { value: 9 * 1024 * 1024 })
+  const limit = png("limit.png")
+  Object.defineProperty(huge, "size", { value: MEDIA_UPLOAD_MAX_BYTES + 1 })
+  Object.defineProperty(limit, "size", { value: MEDIA_UPLOAD_MAX_BYTES })
   const i18nMod = await import("react-i18next")
   const spy = vi.spyOn(i18nMod, "useTranslation")
-  await upload(media, huge)
+  await upload(media, huge, limit)
 
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:media.tooLarge")
-  expect(sent(EVENTS.MEDIA.UPLOAD)).toEqual([])
+  expect(sent(EVENTS.MEDIA.UPLOAD)).toEqual([expect.objectContaining({ filename: "limit.png" })])
+  await acknowledge(EVENTS.MEDIA.UPLOAD, true)
   spy.mockRestore()
   const locales = ["de", "en", "es", "fr", "it", "zh"] as const
   for (const locale of locales) {

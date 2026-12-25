@@ -17,6 +17,7 @@ import { twMerge } from "tailwind-merge"
  * button doesn't trigger the button's onClick.
  */
 const ALLOWED_ELEMENTS = ["strong", "em", "del", "a", "code", "br", "p"]
+const MARKDOWN_SYNTAX = /[\r\n\t\0*_~`\[\]<>\\&]|^(?:[-+#=]|\d{1,9}[.)](?: |$))/u
 
 const InlineLink = ({
   children,
@@ -38,6 +39,12 @@ interface Props {
 }
 
 const Markdown = ({ children, className }: Props) => {
+  // Plain single-line quiz labels render as escaped React text. Send anything
+  // that could affect formatting to the existing restricted parser.
+  if (children === children.trim() && !MARKDOWN_SYNTAX.test(children)) {
+    return <span className={twMerge(className)}>{children}</span>
+  }
+
   return (
     <span className={twMerge(className)}>
       <ReactMarkdown

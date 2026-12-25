@@ -19,7 +19,8 @@ type Props = {
 
 const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
   const { sendCommand } = useHostCommand()
-  const { gameId } = useManagerStore()
+  const { gameId, experienceTransition } = useManagerStore()
+  const mode = experienceTransition?.mode
   const { t } = useTranslation()
   const [qrOpen, setQrOpen] = useState(false)
   const qrContentRef = useRef<HTMLDivElement>(null)
@@ -27,11 +28,11 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
 
   useOnClickOutside({ ref: qrContentRef, handler: () => setQrOpen(false) })
 
-  // Pause is only meaningful on the leaderboard between questions; the server
-  // rejects it in every other phase. The button flips to Resume while the
-  // game is held in STATUS.PAUSED.
   const isPaused = statusName === STATUS.PAUSED
-  const canPause = statusName === STATUS.SHOW_LEADERBOARD
+  const canPause =
+    statusName === STATUS.SHOW_QUESTION ||
+    statusName === STATUS.SHOW_LEADERBOARD ||
+    (statusName === STATUS.SHOW_RESPONSES && !!mode && mode !== "classic")
   const canChangePause = isPaused || canPause
   useLayoutEffect(() => {
     if (qrOpen && !canChangePause && document.activeElement === document.body) {

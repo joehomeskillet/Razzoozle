@@ -857,7 +857,8 @@
     "inputPlaceholder": "Saisis un terme...",
     "addWord": "Ajouter un mot",
     "emptyHint": "En attente des réponses des joueurs...",
-    "wordAria": "{{text}} ({{count}} mentions)"
+    "wordAria_one": "{{text}} ({{count}} mention)",
+    "wordAria_other": "{{text}} ({{count}} mentions)"
   },
   "brainstorm": {
     "thanks": "Merci pour ton idée !",
@@ -1083,6 +1084,8 @@
     "flowerRanking": "Si plusieurs équipes atteignent le niveau 10, celle qui a le plus de points au quiz gagne.",
     "yourRank": "Ton rang",
     "standings": "Résultats finaux",
+    "showStandings": "Afficher le classement",
+    "hideStandings": "Masquer le classement",
     "overall": "Classement général",
     "newGame": "Nouvelle partie",
     "points_one": "{{count}} point",
@@ -1091,7 +1094,7 @@
   "confidence": {
     "thanks": "Merci d’avoir indiqué ton niveau de confiance !",
     "noAnswer": "Aucun niveau de confiance indiqué",
-    "prompt": "À quel point êtes-vous sûr ?",
+    "prompt": "À quel point es-tu sûr(e) ?",
     "high": "100 % sûr",
     "medium": "Incertain",
     "low": "Au hasard"

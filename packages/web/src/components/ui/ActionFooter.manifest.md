@@ -44,8 +44,8 @@ Im Host-Container (`ActionFooterHostSlot`): `pb-[calc(0.75rem+env(safe-area-inse
 ActionFooterHost-Registry erlaubt nur 1 Footer pro Tab (`action-footer-host-context.tsx:99`). Compact-Variante darf NICHT parallel zu Default-Variante auf demselben Tab laufen.
 
 ### Chrome Source-of-Truth
-- Der einzige Gradient-Chrome bleibt `ACTION_FOOTER_GRADIENT_CLASS` im `ActionFooterHost` (`ActionFooterHost-Context`).
-- `ActionFooterCompact` trägt selbst keine Header-/Gradient-Bindings außer Host-Props.
+- Kopf (`ConsoleShell`) und Fuss (`ActionFooterHostSlot`) nutzen dieselbe flache Fläche `surface`, ohne Verlauf.
+- `ActionFooterCompact` trägt selbst keine Header-/Flächen-Bindings ausser Host-Props.
 
 ### Sample-Tab
 `users` Tab (`ConfigUsers`) — ActionFooter hat nur eine "Create user"-Action (Plus-Icon), keine inline Config-Controls im Footer.

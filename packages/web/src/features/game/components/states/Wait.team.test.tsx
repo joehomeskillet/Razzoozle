@@ -1,0 +1,94 @@
+// Which team the phone marks. Real component and player store; the server is a
+// fake socket.
+import { EVENTS } from "@razzoozle/common/constants"
+import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import {
+  byLabel,
+  cleanup,
+  click,
+  emitted,
+  findAll,
+  fire,
+  render,
+  setupDom,
+} from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+
+vi.mock("react-i18next", async () => {
+  const { i18nMock } = await import(
+    "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+  )
+
+  return i18nMock
+})
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
+  const { socketContextMock } = await import(
+    "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+  )
+  const context = socketContextMock.useSocket()
+  Object.assign(context.socket, { id: "mia" })
+
+  return { ...socketContextMock, useSocket: () => context }
+})
+vi.mock("@razzoozle/web/features/game/components/join/AvatarPicker", () => ({
+  default: () => <div data-testid="avatar-picker" />,
+}))
+
+import Wait from "./Wait"
+
+const marked = () =>
+  findAll((p) => p["aria-pressed"] === true).map((p) => p["aria-label"])
+const roster = (teamId?: string) =>
+  fire(EVENTS.PLAYER.UPDATE_LEADERBOARD, {
+    leaderboard: [
+      { id: "noah", username: "Noah", connected: true, points: 0, streak: 0, teamId: "yellow" },
+      { id: "mia", username: "Mia", connected: true, points: 0, streak: 0, teamId },
+    ],
+  })
+
+const mount = () => {
+  setupDom()
+  // Wait looks for the first avatar style; the DOM shim has no selectors.
+  const create = document.createElement.bind(document)
+  document.createElement = ((tag: string) =>
+    Object.assign(create(tag), { querySelector: () => null })) as typeof create
+  render(<Wait data={{ text: "game:waitingForPlayers", teamMode: true }} />)
+}
+
+beforeEach(() => usePlayerStore.getState().reset())
+afterEach(cleanup)
+
+it("follows the server when the host balances the teams", () => {
+  mount()
+  expect(marked()).toEqual([])
+
+  click(byLabel("game:teams.red"))
+  expect(emitted(EVENTS.PLAYER.SELECT_TEAM)).toEqual([{ teamId: "red" }])
+  expect(marked()).toEqual(["game:teams.red"])
+
+  roster("green")
+  expect(marked()).toEqual(["game:teams.green"])
+
+  roster()
+  expect(marked()).toEqual([])
+})
+
+it("marks the team again after a reload, but not in another game", () => {
+  usePlayerStore.getState().setPlayer({ username: "Mia", teamId: "blue" })
+  mount()
+  expect(marked()).toEqual(["game:teams.blue"])
+
+  cleanup()
+  usePlayerStore.getState().join("next-game")
+  mount()
+  expect(marked()).toEqual([])
+})
+
+it("offers the teams before the avatar, which fills a small phone", () => {
+  mount()
+  const order = findAll(
+    (p) => p["aria-label"] === "game:teams.pick" || p["data-testid"] === "avatar-picker",
+  ).map((p) => p["data-testid"] ?? "teams")
+
+  expect(order).toEqual(["teams", "avatar-picker"])
+})
