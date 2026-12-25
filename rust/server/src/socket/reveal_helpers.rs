@@ -85,8 +85,13 @@ pub fn format_correct_answer(question: &Question) -> Option<String> {
             .as_ref()
             .and_then(|a| a.first().cloned()),
         Some(QuestionType::Mathematik) => question.correct.map(|c| {
-            let decimals = question.decimals.unwrap_or(2) as usize;
-            let formatted = format!("{:.prec$}", c, prec = decimals);
+            let decimals = question.decimals.unwrap_or(2).clamp(0, 6) as usize;
+            let mut formatted = format!("{:.prec$}", c, prec = decimals);
+            // Never show a rounded value that the server itself would reject.
+            let rejected = |shown: f64| question.tolerance.is_some_and(|t| (shown - c).abs() > t);
+            if formatted.parse().is_ok_and(rejected) {
+                formatted = c.to_string();
+            }
             match &question.unit {
                 Some(u) => format!("{} {}", formatted, u),
                 None => formatted,
@@ -1160,6 +1165,32 @@ mod tests {
         q.r#type = Some(QuestionType::Poll);
         let result = format_correct_answer(&q);
         assert_eq!(result, None, "poll returns None");
+    }
+
+    #[test]
+    fn shown_mathematik_solution_is_one_the_server_accepts() {
+        for (correct, tolerance, decimals, shown) in [
+            (1.24, 0.0, Some(1), "1.24"),
+            (1.234, 0.0, None, "1.234"),
+            (1.24, 0.05, Some(1), "1.2"),
+            (1.5, 0.0, Some(2), "1.50"),
+            (4.0, 0.0, Some(-1), "4"),
+        ] {
+            let question: razzoozle_protocol::quizz::Question =
+                serde_json::from_value(serde_json::json!({
+                    "question": "?", "type": "mathematik", "correct": correct,
+                    "tolerance": tolerance, "decimals": decimals, "time": 30, "cooldown": 5
+                }))
+                .unwrap();
+            let solution = format_correct_answer(&question).unwrap();
+            assert_eq!(solution, shown);
+            let answer = razzoozle_engine::eval::AnswerInput {
+                answer_key: None,
+                answer_keys: None,
+                answer_text: Some(solution),
+            };
+            assert!(razzoozle_engine::eval::evaluate_answer(&question, &answer).correct);
+        }
     }
 
     #[test]

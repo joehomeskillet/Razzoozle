@@ -556,7 +556,7 @@ async fn reset_password_after_auth(
 
     // SEC-M1: atomically update password and revoke all sessions (admin reset).
     // Both operations commit together — there's no window for old tokens to work.
-    db::users::set_password_and_revoke(pool, id, new_password, None)
+    db::users::set_password_and_revoke(pool, id, new_password, None, None)
         .await
         .map_err(|e| match e {
             PasswordError::Unavailable => password_unavailable(),
@@ -626,7 +626,7 @@ async fn change_password_after_auth(
     };
 
     // Fetch current password hash for this user
-    let hash = sqlx::query_as::<_, (String,)>(
+    let (hash,) = sqlx::query_as::<_, (String,)>(
         "SELECT password_hash FROM users WHERE id = $1 AND active = true",
     )
     .bind(user_id)
@@ -644,7 +644,7 @@ async fn change_password_after_auth(
     let permit = db::users::password_permit()
         .await
         .map_err(|_| password_unavailable())?;
-    if !db::users::verify_password(permit, hash.0, &req.currentPassword)
+    if !db::users::verify_password(permit, hash.clone(), &req.currentPassword)
         .await
         .map_err(|_| password_unavailable())?
     {
@@ -657,15 +657,28 @@ async fn change_password_after_auth(
     // SEC-M1: atomically update password and revoke other sessions (self-service change).
     // Both operations commit together — there's no window for old tokens to work.
     // The current session is preserved via keep_token.
-    db::users::set_password_and_revoke(pool, user_id, &req.newPassword, Some(current_token))
-        .await
-        .map_err(|e| match e {
-            PasswordError::Unavailable => password_unavailable(),
-            PasswordError::Failed(e) => json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Failed to change password and revoke sessions: {}", e),
-            ),
-        })?;
+    let changed = db::users::set_password_and_revoke(
+        pool,
+        user_id,
+        &req.newPassword,
+        Some(current_token),
+        Some(&hash),
+    )
+    .await
+    .map_err(|e| match e {
+        PasswordError::Unavailable => password_unavailable(),
+        PasswordError::Failed(e) => json_error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Failed to change password and revoke sessions: {}", e),
+        ),
+    })?;
+    if !changed {
+        // Another change or an admin reset came first.
+        return Err(json_error_response(
+            StatusCode::FORBIDDEN,
+            "Current password is incorrect",
+        ));
+    }
 
     Ok(StatusCode::OK)
 }
@@ -749,6 +762,91 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.0, StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn a_password_change_never_overwrites_a_concurrent_admin_reset() {
+        use std::time::Duration;
+
+        let request = |current: &str, new: &str| ChangePasswordRequest {
+            currentPassword: current.to_string(),
+            newPassword: new.to_string(),
+        };
+        let pool = crate::migrate::tests::disposable_test_pool().await;
+        let db_pool = Some(pool.clone());
+        let username = format!("test_change_race_{}", uuid::Uuid::new_v4());
+        let user_id =
+            crate::db::users::create_user(&pool, &username, "first-password", "lehrkraft")
+                .await
+                .unwrap();
+        let token = crate::db::users::mint_session(&pool, user_id, 7)
+            .await
+            .unwrap();
+        let undisturbed = change_password_after_auth(
+            &db_pool,
+            user_id,
+            &token,
+            request("first-password", "second-password"),
+        )
+        .await;
+
+        // The admin reset is written but not committed: the change still reads
+        // and accepts the old password, then waits for the locked row.
+        let mut reset = pool.begin().await.unwrap();
+        sqlx::query("UPDATE users SET password_hash = 'admin-reset' WHERE id = $1")
+            .bind(user_id)
+            .execute(&mut *reset)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+            .bind(user_id)
+            .execute(&mut *reset)
+            .await
+            .unwrap();
+        let commit_reset = async {
+            let mut waiting = false;
+            while !waiting {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                waiting = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+                     WHERE datname = current_database() AND wait_event_type = 'Lock' \
+                     AND query LIKE 'UPDATE users SET password_hash%')",
+                )
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            }
+            reset.commit().await.unwrap();
+        };
+        let raced = tokio::time::timeout(Duration::from_secs(30), async {
+            tokio::join!(
+                change_password_after_auth(
+                    &db_pool,
+                    user_id,
+                    &token,
+                    request("second-password", "third-password"),
+                ),
+                commit_reset,
+            )
+            .0
+        })
+        .await;
+
+        let stored: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(undisturbed.unwrap(), StatusCode::OK);
+        assert_eq!(stored, "admin-reset", "the change overwrote the reset");
+        let rejected = raced.expect("the change never reached the locked row");
+        assert_eq!(rejected.unwrap_err().0, StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]

@@ -136,6 +136,7 @@
   {
     "name": "choice solution index out of bounds",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.invalidSolutionIndex",
     "question": {
       "question": "2+2?",
@@ -149,6 +150,7 @@
   {
     "name": "choice solution exceeds i32",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.integerOutOfRange",
     "question": {
       "question": "2+2?",
@@ -175,6 +177,7 @@
   {
     "name": "multiple-select out of bounds index rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.invalidSolutionIndex",
     "question": {
       "question": "Pick two",
@@ -229,6 +232,7 @@
   {
     "name": "mathematik missing correct",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.mathematikCorrectMissing",
     "question": {
       "question": "What is 2+2?",
@@ -242,6 +246,7 @@
   {
     "name": "mathematik missing tolerance",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.mathematikToleranceMissing",
     "question": {
       "question": "What is 2+2?",
@@ -255,6 +260,7 @@
   {
     "name": "mathematik negative tolerance",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.mathematikToleranceNegative",
     "question": {
       "question": "What is 2+2?",
@@ -269,6 +275,7 @@
   {
     "name": "mathematik decimals > 6",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.mathematikDecimalsRange",
     "question": {
       "question": "What is 2+2?",
@@ -283,6 +290,7 @@
   {
     "name": "mathematik decimals < 0",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.mathematikDecimalsRange",
     "question": {
       "question": "What is 2+2?",
@@ -297,6 +305,7 @@
   {
     "name": "mathematik decimals exceeds i32",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.integerOutOfRange",
     "question": {
       "question": "What is 2+2?",
@@ -356,6 +365,7 @@
   {
     "name": "wortarten whitespace sentence",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.sentenceEmpty",
     "question": {
       "question": "Bestimme die Wortarten",
@@ -371,6 +381,7 @@
   {
     "name": "wortarten empty tokens",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.wortartenTokensEmpty",
     "question": {
       "question": "Bestimme die Wortarten",
@@ -385,6 +396,7 @@
   {
     "name": "wortarten empty posSet",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.wortartenPosSetEmpty",
     "question": {
       "question": "Bestimme die Wortarten",
@@ -400,6 +412,7 @@
   {
     "name": "wortarten solutions length mismatch",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.wortartenSolutionsLength",
     "question": {
       "question": "Bestimme die Wortarten",
@@ -415,6 +428,7 @@
   {
     "name": "wortarten solution index out of posSet bounds",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.invalidSolutionIndex",
     "question": {
       "question": "Bestimme die Wortarten",
@@ -446,6 +460,7 @@
   {
     "name": "wortarten out of bounds disabledToken",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.invalidDisabledToken",
     "question": {
       "question": "Bestimme die Wortarten",
@@ -494,6 +509,7 @@
   {
     "name": "wortarten disabledToken exceeds i32",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.integerOutOfRange",
     "question": {
       "question": "Bestimme die Wortarten",
@@ -593,6 +609,7 @@
   {
     "name": "type-answer whitespace acceptedAnswer rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.acceptedAnswerEmpty",
     "question": {
       "question": "Capital of Switzerland?",
@@ -620,6 +637,7 @@
   {
     "name": "sequencing duplicate item ids rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.sequencingDuplicateItemId",
     "question": {
       "question": "Order",
@@ -636,6 +654,7 @@
   {
     "name": "sequencing duplicate in correctOrder rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.sequencingOrderInvalid",
     "question": {
       "question": "Order",
@@ -652,6 +671,7 @@
   {
     "name": "sequencing unknown id in correctOrder rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.sequencingOrderInvalid",
     "question": {
       "question": "Order",
@@ -668,6 +688,7 @@
   {
     "name": "fill-blank whitespace option rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.slotOptionEmpty",
     "question": {
       "question": "Fill",
@@ -743,6 +764,7 @@
   {
     "name": "matching empty label rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.matchingLabelEmpty",
     "question": {
       "question": "Match",
@@ -757,6 +779,7 @@
   {
     "name": "matching empty option rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.slotOptionEmpty",
     "question": {
       "question": "Match",
@@ -815,6 +838,7 @@
   {
     "name": "drop-pin video media rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.dropPinMediaRequired",
     "question": {
       "question": "Pin",
@@ -828,6 +852,7 @@
   {
     "name": "drop-pin media without type rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.dropPinMediaRequired",
     "question": {
       "question": "Pin",
@@ -868,6 +893,7 @@
   {
     "name": "wortarten missing solutions rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.wortartenSolutionsLength",
     "question": {
       "question": "Bestimme die Wortarten",
@@ -882,6 +908,7 @@
   {
     "name": "type-answer BOM whitespace acceptedAnswer rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.acceptedAnswerEmpty",
     "question": {
       "question": "Capital of Switzerland?",
@@ -921,6 +948,7 @@
   {
     "name": "multiple-select duplicate solutions rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.solutionsMin2",
     "question": {
       "question": "Pick two",
@@ -1156,6 +1184,7 @@
   {
     "name": "micro-lesson without lines rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.answerEmpty",
     "question": {
       "question": "Weather",
@@ -1167,6 +1196,7 @@
   {
     "name": "micro-lesson with only blank lines rejected",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.answerEmpty",
     "question": {
       "question": "Weather",
@@ -1268,6 +1298,7 @@
   {
     "name": "mathematik decimals beyond the safe integer range",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.integerOutOfRange",
     "question": {
       "question": "2+2?",
@@ -1846,6 +1877,7 @@
   {
     "name": "slider beyond the exact number range",
     "valid": false,
+    "readable": true,
     "expectedError": "errors:quizz.sliderBounds",
     "question": {
       "question": "Age?",
