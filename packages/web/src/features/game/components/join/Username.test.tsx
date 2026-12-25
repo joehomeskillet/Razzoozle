@@ -593,7 +593,7 @@ describe("PlayerAuthPage error messages", () => {
   })
 
   it.each([
-    ["errors:game.alreadyJoined", gameDe.classJoin.error],
+    ["errors:game.alreadyJoined", errorsDe.game.alreadyJoined],
     ["errors:game.duplicateName", gameDe.classJoin.error],
     ["errors:game.locked", errorsDe.game.locked],
     ["errors:game.gameFull", errorsDe.game.gameFull],

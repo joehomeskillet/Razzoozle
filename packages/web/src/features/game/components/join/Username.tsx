@@ -23,10 +23,9 @@ const USERNAME_MAX_LENGTH = 20
 const GENERAL_JOIN_ERROR_KEY = "game:joinTimeout"
 const CLASS_JOIN_ERROR_KEY = "game:classJoin.error"
 const ERRORS_KEY = /^errors:[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/
-// These confirm or deny that a name is on the class list. Game state stays specific.
+// Keep credential failures generic in class mode.
 const CLASS_CREDENTIAL_KEYS = new Set([
   "errors:game.invalidCredentials",
-  "errors:game.alreadyJoined",
   "errors:game.duplicateName",
 ])
 
