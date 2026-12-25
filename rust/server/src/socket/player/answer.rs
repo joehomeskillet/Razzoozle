@@ -136,9 +136,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 return;
                             }
 
-                            // The lifecycle clears the deadline when time is up. The phase
-                            // stays SelectAnswer while a FlowerBattle target vote runs.
-                            if game.deadline_instant.is_none() {
+                            if !game.answer_window_open() {
                                 drop(game);
                                 tracing::warn!(
                                     "answer denied: answer window closed (game={}, client_id={})",
@@ -254,8 +252,6 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
                                     maybe_advance_pyramid(&game);
                                 } else if game.engine.phase == GamePhase::SelectAnswer
-                                    // Closed since this answer was recorded: nothing left to cut short.
-                                    && game.deadline_instant.is_some()
                                     // Fire only if all players (including disconnected) have answered and we have at least 1 player
                                     && !game.players.is_empty()
                                     && game.completed_player_count() >= game.players.len()
@@ -267,7 +263,8 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     // broadcast, so a natural timeout racing this all-answered
                                     // signal can never double-reveal (engine.reveal() is also
                                     // phase-guarded as a second line of defence).
-                                    // Same lock as the checks, so the signal cannot reach a later wait.
+                                    // Same lock as the checks: while the phase is SelectAnswer
+                                    // the signal cannot reach the result dwell.
                                     game.signal_abort();
                                 }
                             }
