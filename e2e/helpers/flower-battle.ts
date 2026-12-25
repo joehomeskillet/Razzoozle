@@ -57,13 +57,21 @@ export async function managerLogin(host: Page) {
   await host.getByTestId("login-username").waitFor({ state: "detached", timeout: 30_000 })
 }
 
-/** Enable the experience-modes allow-list toggle (idempotent). Reads
-    current aria-checked first; only clicks when off, and then returns only
-    once the server has confirmed the save. The value is persisted
-    server-side, so a previous run may already have it on. */
-export async function ensureExperienceModesEnabled(host: Page) {
+/** Enable the experience-modes allow-list toggle (idempotent). */
+export const ensureExperienceModesEnabled = (host: Page) =>
+  ensureGameModeSwitch(host, "setting-experience-modes")
+
+/** Enable class mode, which unlocks the vocabulary list type (idempotent). */
+export const ensureKlassenModeEnabled = (host: Page) =>
+  ensureGameModeSwitch(host, "setting-klassen-mode")
+
+/** Turn on a game-mode switch. Reads current aria-checked first; only clicks
+    when off, and then returns only once the server has confirmed the save.
+    The value is persisted server-side, so a previous run may already have
+    it on. */
+async function ensureGameModeSwitch(host: Page, settingId: string) {
   await host.goto("/manager/config/gamemode")
-  const toggle = host.locator("#setting-experience-modes [role='switch']")
+  const toggle = host.locator(`#${settingId} [role='switch']`)
   await expect(toggle).toBeVisible({ timeout: 30_000 })
   const checked = await toggle.getAttribute("aria-checked")
   if (checked !== "true") {

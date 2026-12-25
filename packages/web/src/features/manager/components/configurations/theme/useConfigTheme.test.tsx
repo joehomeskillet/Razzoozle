@@ -101,3 +101,93 @@ it("ends a running image upload on a disconnect", async () => {
   expect(theme().pendingSlot).toBeNull()
   expect(theme().slotErrors.logo).toBe("errors:connection.interrupted")
 })
+
+it("does not queue a save while a logo upload is running", async () => {
+  useThemeStore.setState({ theme: { ...saved, logo: "/media/backgrounds/logo-old.png" } })
+  const tab = await mountHook(useConfigTheme)
+  vi.stubGlobal("FileReader", FakeFileReader)
+  await act(async () => {
+    tab().handleUpload("logo")(new File(["x"], "logo.png", { type: "image/png" }))
+    tab().handleSave()
+  })
+  expect(tab().uploading).toBe(true)
+  await reply(EVENTS.MANAGER.BACKGROUND_UPLOADED, { slot: "logo", path: "/media/backgrounds/logo-new.png" })
+  expect(sent(EVENTS.MANAGER.SET_THEME)).toEqual([])
+  expect(tab().uploading).toBe(false)
+
+  await act(async () => tab().handleSave())
+  expect(sent(EVENTS.MANAGER.SET_THEME)).toEqual([
+    expect.objectContaining({ logo: "/media/backgrounds/logo-new.png" }),
+  ])
+  await reply(EVENTS.MANAGER.SET_THEME_SUCCESS, tab().draft)
+})
+
+it.each([true, false])("restores the uploaded background as an unsaved change (return before reply: %s)", async (returnBeforeReply) => {
+  const slot = "auth"
+  const path = "/media/backgrounds/auth-new.png"
+  let tab = await mountHook(useConfigTheme)
+  vi.stubGlobal("FileReader", FakeFileReader)
+  await act(async () => {
+    tab().handleUpload(slot)(new File(["x"], "background.png", { type: "image/png" }))
+  })
+  expect(sent(EVENTS.MANAGER.UPLOAD_BACKGROUND)).toHaveLength(1)
+  await unmount()
+
+  if (returnBeforeReply) {
+    tab = await mountHook(useConfigTheme)
+    await act(async () => tab().preview({ ...tab().draft, appTitle: "Neu" }))
+    expect(tab().uploading).toBe(true)
+    await act(async () => tab().handleSave())
+  }
+  await reply(EVENTS.MANAGER.BACKGROUND_UPLOADED, { slot, path })
+  if (!returnBeforeReply) tab = await mountHook(useConfigTheme)
+
+  expect(sent(EVENTS.MANAGER.SET_THEME)).toEqual([])
+  expect(mocks.shouldBlock(leaving)).toBe(true)
+  expect(useThemeStore.getState().theme.backgrounds[slot]).toBe(saved.backgrounds[slot])
+  await act(async () => tab().handleSave())
+  expect(sent(EVENTS.MANAGER.SET_THEME)).toEqual([
+    expect.objectContaining({
+      appTitle: returnBeforeReply ? "Neu" : saved.appTitle,
+      backgrounds: expect.objectContaining({ [slot]: path }),
+    }),
+  ])
+  await reply(EVENTS.MANAGER.SET_THEME_SUCCESS, tab().draft)
+})
+
+it.each([true, false])("retains an uploaded sound across tab changes (return before reply: %s)", async (returnBeforeReply) => {
+  const slot = "answersMusic"
+  const assetRef = "/theme/new.mp3"
+  useThemeStore.setState({
+    theme: { ...saved, sounds: { ...saved.sounds, [slot]: "/theme/old.mp3" } },
+  })
+  let tab = await mountHook(useConfigTheme)
+  vi.stubGlobal("FileReader", FakeFileReader)
+  let upload!: Promise<string | null>
+  await act(async () => {
+    upload = tab().setSoundSlot(slot, new File(["x"], "sound.mp3", { type: "audio/mpeg" }))
+  })
+  expect(sent(EVENTS.MANAGER.UPLOAD_SOUND)).toHaveLength(1)
+  expect(mocks.shouldBlock(leaving)).toBe(false)
+  await unmount()
+
+  if (returnBeforeReply) {
+    tab = await mountHook(useConfigTheme)
+    await act(async () => tab().preview({ ...tab().draft, appTitle: "Neu" }))
+    await act(async () => tab().handleSave())
+  }
+
+  await reply(EVENTS.MANAGER.SOUND_UPLOADED, { slot, assetRef })
+  await expect(upload).resolves.toBeNull()
+  expect(sent(EVENTS.MANAGER.SET_THEME)).toEqual([])
+  expect(useThemeStore.getState().theme.sounds[slot]).toBe(assetRef)
+  if (!returnBeforeReply) tab = await mountHook(useConfigTheme)
+
+  await act(async () => tab().handleSave())
+  expect(sent(EVENTS.MANAGER.SET_THEME)).toEqual([
+    expect.objectContaining({
+      appTitle: returnBeforeReply ? "Neu" : saved.appTitle,
+      sounds: expect.objectContaining({ [slot]: assetRef }),
+    }),
+  ])
+})

@@ -1,5 +1,5 @@
-use super::{register, write_once, WriteSuccess, STORAGE_FAILED, WRITE_REQUESTS};
-use crate::db::users;
+use super::{register, write_once, write_quiz, WriteSuccess, STORAGE_FAILED, WRITE_REQUESTS};
+use crate::db::users::{self, AuthUser};
 use crate::http::{solo::handle_get_quiz_solo, AppState};
 use crate::socket::HandlerCtx;
 use crate::state::GameRegistry;
@@ -64,6 +64,36 @@ fn quiz(subject: &str) -> Value {
             "cooldown": 5, "time": 20
         }]
     })
+}
+
+#[tokio::test]
+async fn quiz_writes_reject_blank_subjects_before_storage() {
+    let (_, io) = SocketIo::builder().build_layer();
+    let fixture = serde_json::from_value(quiz("Test")).unwrap();
+    let ctx = HandlerCtx {
+        registry: Arc::new(RwLock::new(GameRegistry::new(&None, fixture).await)),
+        io,
+        client_id: "quiz-subject-test".into(),
+        db_pool: None,
+        session_token: None,
+        satellite_token: None,
+        user_cache: Arc::new(RwLock::new(None)),
+    };
+    let owner = AuthUser {
+        user_id: 1,
+        role: "user".into(),
+    };
+    for subject in [" ", "\t\n\u{feff}", ""] {
+        let mut payload = quiz(subject);
+        payload["id"] = json!("some-quiz");
+        for update in [false, true] {
+            assert_eq!(
+                write_quiz(&ctx, &payload, &owner, update).await.err(),
+                Some("errors:quizz.subjectEmpty"),
+                "subject={subject:?}, update={update}"
+            );
+        }
+    }
 }
 
 async fn quiz_router(pool: Option<PgPool>) -> (Router, Arc<RwLock<GameRegistry>>) {

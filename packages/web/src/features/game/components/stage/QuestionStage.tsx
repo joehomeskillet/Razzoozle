@@ -29,6 +29,7 @@ export interface QuestionStageProps {
    * Fit the available stage height: question and answers scroll separately.
    * With media, or on low screens, the caller's container scrolls the whole stage
    * instead, so the answers keep their full height. The action row stays in view.
+   * On phones the media shares one row with the HUD to leave the height to the answers.
    */
   fitContent?: boolean
 }
@@ -52,6 +53,8 @@ export function QuestionStage({
       ? "text-2xl font-bold md:text-4xl"
       : "text-3xl font-bold md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]"
 
+  const sharedRow = fitContent && media
+
   // Three lines stay visible for a question that wraps past two on a phone.
   const reservedLines = question.length > 50 ? "min-h-24 md:min-h-30" : "min-h-16 md:min-h-24"
 
@@ -59,6 +62,11 @@ export function QuestionStage({
     <div className={`flex flex-1 flex-col justify-between gap-(--game-space-4) ${
       !fitContent ? "min-h-full" : media ? "min-h-min" : "min-h-0 [@media(height<40rem)]:min-h-min"
     }`}>
+      {/* No box of its own, except on phones with media: question, media | HUD, answers. */}
+      <div className={sharedRow
+        ? `contents max-sm:grid max-sm:min-h-min max-sm:flex-1 max-sm:grid-cols-[minmax(0,1fr)_auto]
+           max-sm:grid-rows-[min-content_minmax(min-content,1fr)] max-sm:items-start max-sm:gap-(--game-space-2)`
+        : "contents"}>
       {/* Question + optional media — reveal container animates on question change */}
       <motion.div
         key={`question-reveal-${question}`}
@@ -70,7 +78,7 @@ export function QuestionStage({
           !fitContent
             ? "min-h-0 justify-center"
             : media
-              ? "min-h-min justify-center gap-2 [&>*]:shrink-0 [&>h2]:max-h-[calc(3lh+0.25rem)] [&>h2]:overflow-y-auto [&>h2]:pb-1 [@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(5lh+0.25rem)]"
+              ? "min-h-min justify-center gap-2 max-sm:contents max-sm:[&>h2]:col-span-2 [&>*]:shrink-0 [&>h2]:max-h-[calc(3lh+0.25rem)] [&>h2]:overflow-y-auto [&>h2]:pb-1 [@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(5lh+0.25rem)]"
               : `${reservedLines} justify-center-safe overflow-y-auto overscroll-contain [&>*]:shrink-0
                  [@media(height<40rem)]:min-h-min [@media(height<40rem)]:overflow-visible
                  [@media(height<40rem)]:[&>h2]:max-h-[5lh] [@media(height<40rem)]:[&>h2]:overflow-y-auto`
@@ -94,7 +102,7 @@ export function QuestionStage({
                  [@media(height>=34rem)]:sm:has-[>:is(img,video)]:min-h-[clamp(6rem,calc(140dvh-45.5rem),15rem)]
                  [&>:is(img,video)]:absolute [&>:is(img,video)]:inset-0 [&>:is(img,video)]:m-auto
                  [&>:is(img,video)]:h-full [&>:is(img,video)]:max-w-full [&>:is(img,video)]:object-contain
-                 [&>video]:p-0 [&>audio]:mx-auto [&>audio]:my-0 [&>audio]:block [&>audio]:w-full [&>audio]:max-w-75`
+                 max-sm:has-[>:is(img,video)]:h-full                 [&>video]:p-0 [&>audio]:mx-auto [&>audio]:my-0 [&>audio]:block [&>audio]:w-full [&>audio]:max-w-75`
               : "w-full"}
           >
             {media}
@@ -105,18 +113,19 @@ export function QuestionStage({
       {/* HUD + interaction + actions */}
       <div className={!fitContent
         ? "space-y-(--game-space-5)"
-        : `flex flex-col gap-(--game-space-3) ${media ? "shrink-0" : "min-h-0"}`}>
+        : `flex flex-col gap-(--game-space-3) ${media ? "shrink-0 max-sm:contents" : "min-h-0"}`}>
         {hud}
 
         {children && (
           <div className={fitContent && !media
             ? "w-full overflow-y-auto overscroll-contain [@media(height<40rem)]:overflow-visible"
-            : "w-full"}>
+            : `w-full ${sharedRow ? "max-sm:col-span-2" : ""}`}>
             <ActionRowContext value={actionRow}>{children}</ActionRowContext>
           </div>
         )}
 
-        {actions && <div className="w-full">{actions}</div>}
+        {actions && <div className={`w-full ${sharedRow ? "max-sm:col-span-2" : ""}`}>{actions}</div>}
+      </div>
       </div>
 
       {/* Direct child of the stage, so it sticks to the bottom at every scroll position. */}

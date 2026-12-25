@@ -44,6 +44,12 @@ async function loadFixture(
           const socket = {
             connected: true,
             emit: (...args) => window.recordSocketEmit(args),
+            timeout: () => ({
+              emitWithAck: (...args) => new Promise((resolve) => {
+                window.addEventListener("socket-ack", ({ detail }) => resolve(detail), { once: true })
+                window.recordSocketEmit(args)
+              }),
+            }),
             on: (event, callback) => {
               window.addEventListener(event, ({ detail }) => callback(detail))
             },
@@ -154,7 +160,7 @@ test("rolls back an optimistic game setting when the server rejects it", async (
   await expect(page.getByText("Low-latency mode enabled", { exact: true })).toBeVisible()
 })
 
-test("restores the achievement draft after the server rejects a reset", async ({ page }) => {
+test("keeps the achievement draft when the server rejects a reset", async ({ page }) => {
   const emitted = await loadFixture(page, "ConfigAchievements/ConfigAchievements")
   const name = page.locator("#ach-name-streak_3")
   const threshold = page.locator("#ach-thresh-streak_3")
@@ -175,18 +181,18 @@ test("restores the achievement draft after the server rejects a reset", async ({
       { config: expect.objectContaining({ streak_3: { enabled: true, threshold: 3 } }) },
     ],
   ])
-  await expect(threshold).toHaveValue("3")
+  await expect(threshold).toHaveValue("7")
   await expect(name).toHaveValue("Draft streak")
+  await expect(page.getByTestId("achievements-reset-btn")).toBeDisabled()
+  const success = page.getByRole("status").filter({ hasText: "Reset to defaults" })
+  await expect(success).not.toBeVisible()
 
-  await page.evaluate((event) => {
-    window.dispatchEvent(
-      new CustomEvent(event, { detail: "errors:manager.saveFailed" }),
-    )
-  }, EVENTS.MANAGER.ERROR_MESSAGE)
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent("socket-ack", { detail: false }))
+  })
   await expect(page.getByText("Could not save the settings.", { exact: true })).toBeVisible()
   await expect(threshold).toHaveValue("7")
   await expect(name).toHaveValue("Draft streak")
-  await expect(
-    page.getByRole("status").filter({ hasText: "Reset to defaults" }),
-  ).not.toBeVisible()
+  await expect(page.getByTestId("achievements-reset-btn")).toBeEnabled()
+  await expect(success).not.toBeVisible()
 })
