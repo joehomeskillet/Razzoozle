@@ -90,6 +90,7 @@ const SoloPlayPage = () => {
     submitError,
     isSubmittingScore,
     loadQuiz,
+    resumePendingScore,
     setPlayerName,
     startGame,
     nextQuestion,
@@ -110,7 +111,7 @@ const SoloPlayPage = () => {
     const controller = new AbortController()
     loadAbortRef.current = controller
     finishedRef.current = false
-    void loadQuiz(id, controller.signal)
+    if (!resumePendingScore(id)) void loadQuiz(id, controller.signal)
     return () => {
       loadAbortRef.current?.abort()
       loadAbortRef.current = null

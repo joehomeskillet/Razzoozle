@@ -26,6 +26,7 @@ interface MockSoloStoreState {
   isSubmittingScore: boolean
   autoAdvance: boolean
   loadQuiz: ReturnType<typeof vi.fn>
+  resumePendingScore: ReturnType<typeof vi.fn>
   setPlayerName: ReturnType<typeof vi.fn>
   startGame: ReturnType<typeof vi.fn>
   nextQuestion: ReturnType<typeof vi.fn>
@@ -51,6 +52,7 @@ const mockStore: MockSoloStoreState = {
   isSubmittingScore: false,
   autoAdvance: false,
   loadQuiz: vi.fn(),
+  resumePendingScore: vi.fn(),
   setPlayerName: vi.fn(),
   startGame: vi.fn(),
   nextQuestion: vi.fn(),
@@ -101,6 +103,7 @@ beforeEach(() => {
   mockStore.submitError = null
   mockStore.isSubmittingScore = false
   mockStore.loadQuiz.mockReset()
+  mockStore.resumePendingScore.mockReset()
   mockStore.finishGame.mockReset()
   mockStore.reset.mockReset()
 })
@@ -258,6 +261,25 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it("sends a pending score instead of loading the quiz again", async () => {
+    const domDocument = (globalThis as unknown as { document: ReturnType<typeof createDomDocument> })
+      .document
+    const container = domDocument.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+    mockStore.resumePendingScore.mockReturnValue(true)
+
+    await flushAct(() => {
+      root.render(<SoloPlayPage />)
+    })
+
+    expect(mockStore.resumePendingScore).toHaveBeenCalledWith("quiz-a")
+    expect(mockStore.loadQuiz).not.toHaveBeenCalled()
+    expect(mockStore.finishGame).toHaveBeenCalledExactlyOnceWith("quiz-a")
+    await flushAct(() => {
+      root.unmount()
+    })
   })
 
   it("resets finishedRef on route id change so finishGame runs once per quiz with the matching id", async () => {

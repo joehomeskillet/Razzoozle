@@ -118,6 +118,7 @@ const AssignmentPlayPage = () => {
     submitError,
     isSubmittingScore,
     loadQuiz,
+    resumePendingScore,
     setPlayerName,
     setAssignmentId,
     startGame,
@@ -165,7 +166,7 @@ const AssignmentPlayPage = () => {
         }
 
         setAssignmentId(assignment.id)
-        void loadQuiz(assignment.quizzId)
+        if (!resumePendingScore(assignment.quizzId)) void loadQuiz(assignment.quizzId)
         setLoaded({ ...route, quizzId: assignment.quizzId })
       } catch (err) {
         if (!cancelled) {
@@ -182,7 +183,7 @@ const AssignmentPlayPage = () => {
       finishedRef.current = false
       reset()
     }
-  }, [assignmentId, id, loadQuiz, reset, setAssignmentId])
+  }, [assignmentId, id, loadQuiz, resumePendingScore, reset, setAssignmentId])
 
   // 2. When phase = "finished", submit score with assignmentId
   useEffect(() => {
