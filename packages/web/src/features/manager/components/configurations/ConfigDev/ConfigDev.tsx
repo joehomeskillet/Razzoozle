@@ -102,7 +102,7 @@ const ConfigDev = () => {
         />
       </div>
 
-      <div className="space-y-6 pb-20">
+      <div className="space-y-6">
         {/* ── Debug & Diagnose ─────────────────────────────────────────
             ObservabilityCard: live games, displays, health, metrics.
             Metrics (perf) live inside this card — no separate perf card. */}

@@ -7,8 +7,10 @@ declare global {
   interface Window {
     __mountFixture: (name: string) => void
     __fireHealth: () => void
+    __firePinError: () => void
     __fireGameStatus: (name: string, data: unknown) => void
     __firePlayerKicked: (playerId: string) => void
+    __socketEmits: [string, unknown][]
   }
 }
 
@@ -152,10 +154,11 @@ test.beforeAll(async () => {
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
             import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
-            import { fireSocketEvent } from "virtual:mock-socket-bus"
+            import { emitLog, fireSocketEvent } from "virtual:mock-socket-bus"
             import { EVENTS } from "@razzoozle/common/constants"
             import { STATUS } from "@razzoozle/common/types/game/status"
             import Room from "@razzoozle/web/features/game/components/states/Room"
+            import JoinRoom from "@razzoozle/web/features/game/components/join/Room"
             import { Route as PlayerGameRoute } from "@razzoozle/web/pages/party/$gameId"
             import { Route as ManagerGameRoute } from "@razzoozle/web/pages/party/manager/$gameId"
 
@@ -256,6 +259,11 @@ test.beforeAll(async () => {
               fireSocketEvent(EVENTS.GAME.STATUS, { name, data })
             }
 
+            window.__socketEmits = emitLog
+            window.__firePinError = () => {
+              fireSocketEvent(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound")
+            }
+
             window.__firePlayerKicked = (playerId) => {
               fireSocketEvent(EVENTS.MANAGER.PLAYER_KICKED, playerId)
             }
@@ -272,7 +280,9 @@ test.beforeAll(async () => {
               usePlayerStore.getState().join("game-1")
               useQuestionStore.setState({ questionStates: { current: 1, total: 3 } })
 
-              if (name === "wortarten") {
+              if (name === "pin") {
+                root.render(createElement(JoinRoom))
+              } else if (name === "wortarten") {
                 root.render(createElement(WortartenHarness))
               } else if (name === "toolbar") {
                 root.render(createElement(ToolbarHarness))
@@ -368,6 +378,74 @@ test.beforeEach(async ({ page }) => {
   await page.goto("https://overlay-fixture.invalid/")
   await page.addScriptTag({ type: "module", content: script })
 })
+
+for (const inputMethod of ["keyboard", "text insertion"] as const) {
+  test(`PIN retry advances past unchanged digits using ${inputMethod}`, async ({ page }) => {
+    await page.evaluate(() => window.__mountFixture("pin"))
+    const first = page.getByTestId("pin-input-digit-0")
+    const submit = page.getByTestId("join-submit")
+    await first.click()
+    await page.keyboard.type("123456")
+    await submit.click()
+    await expect(submit).toBeDisabled()
+    await page.evaluate(() => window.__firePinError())
+    await expect(page.locator("[data-selected-all=true]")).toHaveCount(6)
+    await first.click()
+    for (const digit of "193456") {
+      if (inputMethod === "keyboard") await page.keyboard.press(digit)
+      else await page.keyboard.insertText(digit)
+    }
+    await submit.click()
+    const joins = await page.evaluate(() =>
+      window.__socketEmits.filter(([event]) => event === "player:join"),
+    )
+    expect(joins).toEqual([["player:join", "123456"], ["player:join", "193456"]])
+  })
+}
+
+for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], [440, 956, 3]]) {
+  test.describe(`${width}×${height}, DPR ${deviceScaleFactor}`, () => {
+    test.use({ viewport: { width, height }, deviceScaleFactor })
+
+    test("long word and idea fit the live player reveal", async ({ page }) => {
+      await page.evaluate(() => window.__mountFixture("player-leave"))
+      await expect(page.getByTestId("player-footer")).toBeVisible()
+
+      const word = "Rechtsschutzversicherungsgesellschaften"
+      for (const [type, answer, message] of [
+        ["word-cloud", word, "game:wordCloud.thanks"],
+        ["brainstorm", word.repeat(2), "game:brainstorm.thanks"],
+      ]) {
+        await page.evaluate((type) => window.__fireGameStatus("SELECT_ANSWER", {
+          question: "Was fällt dir ein?", answers: [], type, time: 30, totalPlayer: 1,
+        }), type)
+        await page.getByTestId(`${type}-input`).fill(answer)
+        await page.getByTestId(`${type}-submit`).click()
+        const submission = await page.evaluate(() =>
+          window.__socketEmits.filter(([event]) => event === "player:selectedAnswer").at(-1),
+        )
+        expect(submission).toMatchObject(["player:selectedAnswer", { data: { answerText: answer } }])
+        await page.evaluate(({ answer, message }) => window.__fireGameStatus("SHOW_RESULT", {
+          correct: false, message, points: 0, myPoints: 0, rank: 1,
+          poll: true, textResponses: { [answer]: 1 },
+        }), { answer, message })
+
+        const result = page.getByTestId("answer-result")
+        const own = result.getByText(`Deine Antwort ${answer}`, { exact: true })
+        const cloud = result.getByTestId(`word-cloud-item-${answer}`)
+        for (const [label, text] of [["own answer", own], ["cloud", cloud]] as const) {
+          await expect(text).toBeVisible()
+          await expect.poll(() => text.evaluate((element) => {
+            const range = document.createRange()
+            range.selectNodeContents(element)
+            const { left, right } = range.getBoundingClientRect()
+            return left >= 0 && right <= window.innerWidth
+          }), { message: `${type} ${label} fits the viewport` }).toBe(true)
+        }
+      }
+    })
+  })
+}
 
 test("WortartenPicker desktop popover: focuses first option after becoming visible, restores focus on Escape, selection, and token switch", async ({
   page,
@@ -555,7 +633,7 @@ test("LowLatencyHealth popover: exposes aria-expanded, closes on Escape and outs
   await page.waitForTimeout(50)
   await page.evaluate(() => window.__fireHealth())
 
-  const healthTrigger = page.getByRole("button", { name: /Low-Latency/i })
+  const healthTrigger = page.getByRole("button", { name: /Schnellmodus/i })
   await expect(healthTrigger).toBeVisible()
   await healthTrigger.focus()
   await page.keyboard.press("Enter")

@@ -8,8 +8,8 @@
 
 Flat **"cream"** design. Two-field system:
 
-- **Cream (front-of-house)** — `--color-field-cream: #F4F1EA`. Landing, lobby, player phone, trophies, join/auth.
-- **Ink (stage)** — `--color-field-ink: #0E1120`. Stage token for shared result `/r/:id`. **NOTE (ground truth):** manager / display / podium / recap are now **CREAM-converted** — `GameWrapper` forces ink `--game-fg` (`#0E1120`, `GameWrapper.tsx:229`) and a fixed `h-dvh overflow-hidden` frame for **both player and manager** (`GameWrapper.tsx:222-224`; the legacy `.cream-field` underlay was removed from `GameWrapper`, while `.cream-field { background: transparent }` stays in `index.css:541-543` for display/submission pages). The older "manager/kiosk stays dark, `--game-fg` = white" model is **superseded**.
+- **Cream (front-of-house)** — `--color-field-cream: #F4F1EA`. Landing, lobby, player phone, trophies, join/auth, shared result `/r/:id`.
+- **Ink (stage)** — `--color-field-ink: #0E1120`. Text color on cream; no longer the field of the shared result `/r/:id`. **NOTE (ground truth):** manager / display / podium / recap are now **CREAM-converted** — `GameWrapper` forces ink `--game-fg` (`#0E1120`, `GameWrapper.tsx:229`) and a fixed `h-dvh overflow-hidden` frame for **both player and manager** (`GameWrapper.tsx:222-224`; the legacy `.cream-field` underlay was removed from `GameWrapper`, while `.cream-field { background: transparent }` stays in `index.css:541-543` for display/submission pages). The older "manager/kiosk stays dark, `--game-fg` = white" model is **superseded**.
 
 Identity comes from the **violet brand**, the **"Zig" logo motif**, and **motion** — NOT from glass/blur. The app is **flat only**; the glass/liquid-glass theme system was **fully removed** (2026-07-17, deep-removal — see §6). Do not reintroduce it.
 
@@ -335,6 +335,8 @@ Legacy ring variants (`:ring`, `:ring-primary`, etc.) migrate to this outline fo
 
 **D11 — Primitives mandatory.** Compose from existing inventory: ListRow (table rows), SectionCard (section containers), EmptyState (zero-state screens), FilterPill (filter/tag UI), Badge/StatusBadge (labels), PageHeader (page titles), NavItem (navigation), SubGroup (nav grouping). No handmade row lookalikes or card re-implementations. Adopt vs. refactor; migrate ClassList + StudentList to ListRow (D13, W5).
 
+Console search uses `SearchField` with a linked label and a leading search icon. Localised search placeholders end in a space followed by `…`.
+
 **D12 — Mobile-nav grouping (IA structure).** Below 600px breakpoint: Drawer/Sheet navigation with 4 grouped sections + SubGroup primitive. **Groups + Items (exact ordering for W0-1 documentation):**
 1. **Spielbetrieb/Operations** — Play, Running Games, Results, Achievements
 2. **Inhalte/Content** — Quiz, Catalog, Media, Suggestions
@@ -587,6 +589,8 @@ Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 
 12. **Chip/Label-Kanon.** Zuordnungs-Chips (z.B. Klassen an Schülern) nutzen Badge-Komponente: ~28px Höhe, text-xs, px-2 py-0.5, flex-wrap. Keine 44px-Pills pro Zuordnung. Entfernen-× mit sichtbarem Fokus + aria-label.
 
 13. **Dialog-Kanon (Bulk) & Server-Bestätigung.** AlertDialog immer mit title + description (Namens-Vorschau max 5 + manager:bulk.andNMore) + confirmDisabled während laufender Operation. Loading-Flags via Settled-Callbacks zurückgesetzt. Schreib-, Lösch-, Logout- und KI-Key-Aktionen bestätigen erst nach passender Serverantwort (`useAckQueue.ts:138-288`, `requestId` in `quizz.rs:165-193`, `clientRef`/Tuple-Bestätigung `(catalog, id)` in `catalog.rs:294,321-355`, `results:bulkDeleted` in `ConfigResults.tsx:107-135`, `emitWithAck` für persönliche KI-Keys in `ConfigProfile.tsx:26-34,119-165`); wenn ein Request (auch mit `requestId`) nach dem Timeout noch als `overdue` aussteht oder ein verworfener `requestId` wiederholt wird, wird vor dem nächsten Request neu verbunden (`useAckQueue.ts:142-170,226-234`). Das Teilen eines öffentlichen Ergebnis-Links verlangt vor dem Kopieren eine ausdrückliche `AlertDialog`-Bestätigung (`ConfigResults.tsx:177-212`), und Dialoge (`ConfigResults`, `CatalogQuestionModal`, `ConfigSkeleton`) geben den Fokus beim Schliessen an den geklickten Auslöser zurück.
+
+    Die Sammellöschung nennt neben der Namensvorschau auch die Löschfolgen für verknüpfte Daten. Bei Lehrpersonen warnt der Dialog vor dem Mitlöschen von Klassen und Schülern. Der Bestätigungsknopf heisst «Ausgewählte löschen».
 
 14. **Select-Breiten.** Formulare/Settings-Selects nie full-width auf Desktop — `w-full sm:w-72` (bzw. max-w-sm) rechtsbündig in der Control-Spalte.
 
