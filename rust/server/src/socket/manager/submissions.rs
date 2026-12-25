@@ -208,14 +208,7 @@ fn register_approve_submission(socket: &SocketRef, ctx: HandlerCtx) {
 
                 // Approve-to-catalog path
                 if to_catalog {
-                    match approve_submission_to_catalog(
-                        &ctx.db_pool,
-                        &id,
-                        &submission,
-                        user.user_id,
-                        me,
-                    )
-                    .await
+                    match approve_submission_to_catalog(&ctx.db_pool, &id, user.user_id, me).await
                     {
                         Ok(()) => {
                             config_helper::build_and_emit_config(&socket, &ctx).await;
@@ -383,48 +376,19 @@ fn register_reject_submission(socket: &SocketRef, ctx: HandlerCtx) {
     });
 }
 
-async fn approve_submission_to_catalog(
+pub(crate) async fn approve_submission_to_catalog(
     pool: &Option<sqlx::PgPool>,
     id: &str,
-    submission: &serde_json::Value,
     user_id: i64,
     me: Option<i64>,
 ) -> Result<(), String> {
-    let mut question = submission
-        .get("question")
-        .cloned()
-        .unwrap_or(serde_json::json!({}));
-    validation::validate_and_normalize_question(&mut question).map_err(str::to_string)?;
-
-    db::approve_submission_to_catalog(pool, id, &question, user_id, me).await
+    db::approve_submission_to_catalog(pool, id, user_id, me).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::approve_submission_to_catalog;
     use serde_json::json;
-
-    #[tokio::test]
-    async fn approve_submission_to_catalog_rejects_slider_step_zero() {
-        let submission = json!({
-            "id": "sub-1",
-            "question": {
-                "question": "Guess?",
-                "type": "slider",
-                "min": 0,
-                "max": 10,
-                "correct": 5,
-                "step": 0,
-                "cooldown": 5,
-                "time": 20
-            }
-        });
-
-        let err = approve_submission_to_catalog(&None, "sub-1", &submission, 1, None)
-            .await
-            .unwrap_err();
-        assert_eq!(err, "errors:quizz.sliderStepPositive");
-    }
 
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
@@ -445,12 +409,9 @@ mod tests {
         crate::db::insert_submission(&pool, &id, "Author", &question, None, owner_scope)
             .await
             .unwrap();
-        let submission = crate::db::get_submission_by_id(&pool, &id, owner_scope)
-            .await
-            .unwrap();
 
         assert_eq!(
-            approve_submission_to_catalog(&pool, &id, &submission, -owner, owner_scope)
+            approve_submission_to_catalog(&pool, &id, -owner, owner_scope)
                 .await
                 .unwrap_err(),
             "errors:catalog.saveFailed"
@@ -462,7 +423,7 @@ mod tests {
             "pending"
         );
 
-        let approve = || approve_submission_to_catalog(&pool, &id, &submission, owner, owner_scope);
+        let approve = || approve_submission_to_catalog(&pool, &id, owner, owner_scope);
         match tokio::join!(approve(), approve()) {
             (Ok(()), Err(error)) | (Err(error), Ok(())) => {
                 assert_eq!(error, "errors:submission.notFound");
@@ -539,16 +500,20 @@ mod tests {
         .unwrap_err();
         assert_eq!(direct_err, "errors:quizz.sliderStepPositive");
 
-        let sub_err = approve_submission_to_catalog(
-            &opt_pool,
-            "r2-nonexistent-sub",
-            &json!({ "question": bad_question }),
-            1,
-            None,
-        )
-        .await
-        .unwrap_err();
+        let sub_id = format!("r2-step-{}", uuid::Uuid::new_v4().simple());
+        crate::db::insert_submission(&opt_pool, &sub_id, "Author", &bad_question, None, None)
+            .await
+            .unwrap();
+        let sub_err = approve_submission_to_catalog(&opt_pool, &sub_id, 1, None)
+            .await
+            .unwrap_err();
         assert_eq!(sub_err, "errors:quizz.sliderStepPositive");
+        assert_eq!(
+            crate::db::get_submission_by_id(&opt_pool, &sub_id, None)
+                .await
+                .unwrap()["status"],
+            "pending"
+        );
 
         let count: (i64,) =
             sqlx::query_as("SELECT COUNT(*) FROM catalog_entries WHERE question->>'question' = $1")
@@ -557,5 +522,10 @@ mod tests {
                 .await
                 .expect("count catalog entries");
         assert_eq!(count.0, 0);
+        sqlx::query("DELETE FROM submissions WHERE id = $1")
+            .bind(&sub_id)
+            .execute(&pool)
+            .await
+            .expect("delete submission");
     }
 }

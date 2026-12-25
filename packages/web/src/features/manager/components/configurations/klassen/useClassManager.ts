@@ -55,6 +55,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   const [pendingDeleteStudent, setPendingDeleteStudent] = useState<{
     studentId: number
     studentName: string
+    classId: number
   } | null>(null)
 
   const filteredClasses = useMemo(() => {
@@ -164,6 +165,41 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
     setPendingDeleteStudent(null)
     toast.success(t("manager:classes.studentRemoved"))
   })
+
+  // Class view unlinks this class only (`class:removeFromClass`). The student
+  // row and every other class stay. Permanent delete is the student screen.
+  useEvent(
+    EVENTS.CLASS.REMOVED_FROM_CLASS,
+    (data: { studentId: number; classId: number }) => {
+      setClasses((prev) =>
+        prev.map((c) => {
+          if (c.id !== data.classId) {
+            return c
+          }
+          const hadStudent = (c.students ?? []).some((s) => s.id === data.studentId)
+          return {
+            ...c,
+            studentCount: hadStudent
+              ? Math.max(0, (c.studentCount ?? (c.students ?? []).length) - 1)
+              : c.studentCount,
+            students: (c.students ?? []).filter((s) => s.id !== data.studentId),
+          }
+        }),
+      )
+      setAllStudents((prev) =>
+        prev.map((s) =>
+          s.id === data.studentId
+            ? { ...s, classes: s.classes.filter((c) => c.id !== data.classId) }
+            : s,
+        ),
+      )
+      setPendingDeleteStudent(null)
+      // The add-student picker is the permission-filtered roster. A foreign
+      // student with no shared class left must disappear; only the reload knows.
+      socket.emit(EVENTS.CLASS.LIST_ALL_STUDENTS)
+      toast.success(t("manager:schueler.removedFromClass"))
+    },
+  )
 
   useEvent(
     EVENTS.CLASS.STUDENT_MOVED,
@@ -312,7 +348,10 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
 
   const handleDeleteStudent = (): void => {
     if (pendingDeleteStudent) {
-      socket.emit(EVENTS.CLASS.REMOVE_STUDENT, pendingDeleteStudent.studentId)
+      socket.emit(EVENTS.CLASS.REMOVE_FROM_CLASS, {
+        studentId: pendingDeleteStudent.studentId,
+        classId: pendingDeleteStudent.classId,
+      })
     }
   }
 
