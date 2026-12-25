@@ -1,7 +1,7 @@
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
+import BulkNamePreview from "@razzoozle/web/components/manager/BulkNamePreview"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
-import { useLayoutEffect } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { useQuizzManager } from "./useQuizzManager"
@@ -21,6 +21,7 @@ type QuizzDialogsProps = Pick<
   | "dismissImportPreview"
 > & {
   importPreviewId: string
+  busy: boolean
   selectionCount: number
   /** Subjects of the selected quizzes, in list order. */
   selectedSubjects: readonly string[]
@@ -34,6 +35,7 @@ const QuizzDialogs = ({
   handleDelete,
   bulkDeleteOpen,
   setBulkDeleteOpen,
+  busy,
   selectionCount,
   selectedSubjects,
   handleBulkDelete,
@@ -47,44 +49,6 @@ const QuizzDialogs = ({
   dismissImportPreview,
 }: QuizzDialogsProps) => {
   const { t } = useTranslation()
-  // Same preview as ConfigUsers: the first five names, then bulk.andNMore.
-  const listedSubjects = selectedSubjects.slice(0, 5)
-  const remainingSubjects = selectedSubjects.length - listedSubjects.length
-  const subjectPreview =
-    remainingSubjects > 0
-      ? `${listedSubjects.join(", ")} ${t("manager:bulk.andNMore", { count: remainingSubjects })}`
-      : listedSubjects.join(", ")
-  const confirmText = t("manager:quizz.bulkDeleteConfirm", {
-    count: selectionCount,
-  })
-  // Five allowed titles (255 characters) wrap onto many lines. The preview is
-  // its own keyboard scrollport (D28). AlertDialog has no max height, so the
-  // open dialog is capped to the viewport; otherwise the actions sit outside
-  // a short screen with nothing to scroll.
-  useLayoutEffect(() => {
-    if (!bulkDeleteOpen || typeof document === "undefined") return
-    const preview = document.querySelector("[data-quizz-bulk-preview]")
-    const dialog = preview?.closest("[role='alertdialog']")
-    if (!dialog) return
-    dialog.classList.add("console-scroll", "max-h-dvh", "overflow-y-auto")
-    return () => {
-      dialog.classList.remove("console-scroll", "max-h-dvh", "overflow-y-auto")
-    }
-  }, [bulkDeleteOpen])
-  const bulkDeleteDescription = subjectPreview ? (
-    <>
-      <span
-        tabIndex={0}
-        data-quizz-bulk-preview="true"
-        className="console-scroll block max-h-40 overflow-y-auto break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-      >
-        {subjectPreview}
-      </span>
-      <span className="mt-4 block">{confirmText}</span>
-    </>
-  ) : (
-    confirmText
-  )
 
   return (
     <>
@@ -108,8 +72,13 @@ const QuizzDialogs = ({
         open={bulkDeleteOpen}
         onOpenChange={setBulkDeleteOpen}
         title={t("manager:quizz.bulkDeleteTitle")}
-        description={bulkDeleteDescription}
-        confirmLabel={t("common:delete")}
+        description={
+          <BulkNamePreview items={selectedSubjects} getName={(subject) => subject}>
+            {t("manager:quizz.bulkDeleteConfirm", { count: selectionCount })}
+          </BulkNamePreview>
+        }
+        confirmLabel={t("manager:bulk.deleteSelected")}
+        confirmDisabled={busy}
         onConfirm={handleBulkDelete}
       />
 

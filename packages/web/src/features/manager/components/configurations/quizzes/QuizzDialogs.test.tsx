@@ -91,6 +91,7 @@ const renderDialog = async (selectedSubjects: readonly string[]) => {
     setPendingDelete: () => undefined,
     handleDelete: () => undefined,
     bulkDeleteOpen: true,
+    busy: false,
     setBulkDeleteOpen: () => undefined,
     selectionCount: selectedSubjects.length,
     selectedSubjects,
@@ -134,10 +135,10 @@ describe("QuizzDialogs bulk delete", () => {
     const html = await renderDialog(longTitles)
 
     expect(html).toContain(
-      'class="console-scroll block max-h-40 overflow-y-auto break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"',
+      "console-scroll block max-h-40 overflow-y-auto break-words",
     )
     expect(html).toContain('tabindex="0"')
-    expect(html).toContain('data-quizz-bulk-preview="true"')
+    expect(html).toContain('data-bulk-preview="true"')
     const firstTitle = longTitles[0]
     if (!firstTitle) throw new Error("missing title")
     expect(html).toContain(firstTitle)
@@ -486,6 +487,7 @@ const dialogProps = (
   setPendingDelete: () => undefined,
   handleDelete: () => undefined,
   bulkDeleteOpen: true,
+  busy: false,
   setBulkDeleteOpen: () => undefined,
   selectionCount: selectedSubjects.length,
   selectedSubjects,
@@ -511,7 +513,7 @@ describe("QuizzDialogs bulk delete viewport", () => {
       expect(dialog?.className).toContain("console-scroll")
       expect(dialog?.className).toContain("max-h-dvh")
       expect(dialog?.className).toContain("overflow-y-auto")
-      const preview = view.doc.querySelector("[data-quizz-bulk-preview]")
+      const preview = view.doc.querySelector("[data-bulk-preview]")
       expect(preview?.className).toContain("console-scroll")
       expect((preview as { tabIndex?: number } | null)?.tabIndex).toBe(0)
     } finally {

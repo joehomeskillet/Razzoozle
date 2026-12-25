@@ -11,7 +11,7 @@ interface FilterPillProps {
 }
 
 const filterPillBase =
-  "inline-flex min-h-9 items-center gap-2 rounded-full px-3.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]" // token-ok: toolbar-density-36
+  "inline-flex min-h-9 max-sm:min-h-11 max-sm:min-w-11 items-center gap-2 rounded-full px-3.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]" // token-ok: toolbar-density-36
 
 const FilterPill = ({ active, onClick, children, count, activeClassName }: FilterPillProps) => {
   const activeColors =

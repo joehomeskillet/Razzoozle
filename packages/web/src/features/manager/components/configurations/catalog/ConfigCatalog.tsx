@@ -1,9 +1,11 @@
 import * as Select from "@radix-ui/react-select"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
+import Button from "@razzoozle/web/components/Button"
 import Badge, {
   assignTriggerClass,
 } from "@razzoozle/web/components/manager/Badge"
 import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
+import BulkNamePreview from "@razzoozle/web/components/manager/BulkNamePreview"
 import FilterGroup from "@razzoozle/web/components/manager/FilterGroup"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
@@ -103,7 +105,7 @@ const ConfigCatalog = () => {
             ))}
           </FilterGroup>
 
-          {klassenEnabled && (
+          {klassenEnabled && labels.length > 0 && (
             <FilterGroup label={t("manager:tabs.labels")}>
               <LabelFilterPills
                 labels={labels}
@@ -120,7 +122,17 @@ const ConfigCatalog = () => {
             label={t("manager:catalog.bulkSelected", { count: selectionCount })}
             onClear={selection.clear}
           >
-            {null}
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              disabled={deleting}
+              onClick={() => setBulkDeleteOpen(true)}
+              data-testid="catalog-bulk-delete-btn"
+            >
+              <Trash2 className="size-4" aria-hidden />
+              {t("manager:bulk.deleteSelected")}
+            </Button>
           </BulkActionToolbar>
         )}
 
@@ -136,7 +148,14 @@ const ConfigCatalog = () => {
           <EmptyState
             icon={SearchX}
             headline={t("manager:catalog.noResults")}
-            hint={t("manager:catalog.search")}
+            hint={t("manager:catalog.noResultsHint")}
+            action={{
+              label: t("manager:classes.resetFilters"),
+              onClick: () => {
+                setSearch("")
+                setSelectedLabelId(null)
+              },
+            }}
           />
         ) : (
           <>
@@ -364,7 +383,12 @@ const ConfigCatalog = () => {
             }
           }}
           title={t("manager:catalog.delete")}
-          description={t("manager:catalog.deleteConfirm")}
+          description={
+            <span className="break-words">
+              {t("manager:catalog.deleteConfirm", { name: pendingDelete?.question ?? "" })}
+            </span>
+          }
+          confirmDisabled={deleting}
           confirmLabel={t("common:delete")}
           onConfirm={handleDelete}
         />
@@ -373,41 +397,33 @@ const ConfigCatalog = () => {
           open={bulkDeleteOpen}
           onOpenChange={setBulkDeleteOpen}
           title={t("manager:catalog.bulkDeleteTitle")}
-          description={t("manager:catalog.bulkDeleteConfirm", {
-            count: selectionCount,
-          })}
-          confirmLabel={t("common:delete")}
+          description={bulkDeleteOpen && (
+            <BulkNamePreview
+              items={filteredEntries.filter((entry) => selection.isSelected(entry.id))}
+              getName={(entry) => entry.question.question}
+            >
+              {t("manager:catalog.bulkDeleteConfirm", { count: selectionCount })}
+            </BulkNamePreview>
+          )}
+          confirmLabel={t("manager:bulk.deleteSelected")}
+          confirmDisabled={deleting || !selectionActive}
           onConfirm={handleBulkDelete}
         />
       </div>
 
       <ActionFooterCompact
         instanceId="catalog"
-        actions={
-          selectionActive
-            ? [
-                {
-                  key: "delete",
-                  iconName: "Delete",
-                  intent: "danger",
-                  label: t("manager:catalog.bulkDelete"),
-                  disabled: deleting,
-                  onClick: () => setBulkDeleteOpen(true),
-                  testId: "catalog-bulk-delete-btn",
-                },
-              ]
-            : [
-                {
-                  key: "create",
-                  iconName: "Create",
-                  intent: "primary",
-                  label: t("manager:catalog.addManual"),
-                  disabled: deleting,
-                  onClick: openAddModal,
-                  testId: "catalog-create-btn",
-                },
-              ]
-        }
+        actions={[
+          {
+            key: "create",
+            iconName: "Create",
+            intent: "primary",
+            label: t("manager:catalog.addManual"),
+            disabled: deleting,
+            onClick: openAddModal,
+            testId: "catalog-create-btn",
+          },
+        ]}
       />
     </>
   )
