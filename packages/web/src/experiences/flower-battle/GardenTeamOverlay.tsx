@@ -229,7 +229,7 @@ export const GardenTeamOverlay = ({
               height: `calc(${100 - cardTopPercent - OVERLAY_CARD_BOTTOM_INSET_PERCENT}% )`,
             }}
           >
-            <div className="pointer-events-auto w-full max-w-[clamp(168px,14vw,230px)] pb-2">
+            <div className="pointer-events-auto w-full max-w-[clamp(10.5rem,14vw,16.8rem)] pb-2">
               <PlantTeamCard {...cardProps} />
             </div>
           </div>
