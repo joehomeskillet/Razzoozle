@@ -251,7 +251,7 @@ const AnimatedErrorPage = ({
   }
 
   return (
-    <Background>
+    <Background scrollable>
       {/* Region semantics live on the inner <section> (Card takes no role
           props); see aria-labelledby below. */}
       <Card className="max-w-md items-center gap-4 text-center">
@@ -276,7 +276,7 @@ const AnimatedErrorPage = ({
           </div>
 
           <p className="text-base font-medium text-gray-600 italic">
-            {`„${quote}"`}
+            {quote}
           </p>
 
           {detail && (

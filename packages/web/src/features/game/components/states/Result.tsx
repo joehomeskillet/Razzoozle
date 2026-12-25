@@ -1,7 +1,7 @@
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { matchingRevealChips } from "@razzoozle/web/features/game/components/displays/MatchingDisplay"
 import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
-import { DropPinReveal } from "@razzoozle/web/features/game/components/stage/DropPinReveal"
+import { dropPinAnswer, DropPinReveal } from "@razzoozle/web/features/game/components/stage/DropPinReveal"
 import CricleCheck from "@razzoozle/web/features/game/components/icons/CricleCheck"
 import CricleXmark from "@razzoozle/web/features/game/components/icons/CricleXmark"
 import RewardStack from "@razzoozle/web/features/game/components/RewardStack"
@@ -105,6 +105,7 @@ const Result = ({
 
   // Hide points display for players only; managers/presenters always see them
   const showPoints = audience !== "player"
+  const VerdictIcon = correct ? CricleCheck : CricleXmark
 
   // W1-D FIX 2: only show the place/rank label when the player actually scored
   // (score > 0) AND it is a real multiplayer game (more than one player).
@@ -158,7 +159,7 @@ const Result = ({
       if (!top) return
       hapticAchievement(top)
       stopTier = playTier()
-      void fireTierConfetti(ids, reduced, controller.signal)
+      if (correct || poll) void fireTierConfetti(ids, reduced, controller.signal)
     })
     return () => {
       controller.abort()
@@ -188,11 +189,7 @@ const Result = ({
           animate="visible"
           transition={reveal.snap}
         >
-          {correct ? (
-            <CricleCheck className="aspect-square max-h-60 w-full" />
-          ) : (
-            <CricleXmark className="aspect-square max-h-60 w-full" />
-          )}
+          <VerdictIcon className={clsx("aspect-square w-full", dropPin ? "max-h-36 sm:max-h-60" : "max-h-60")} />
         </motion.div>
       )}
       <h2 className="mt-1 text-center text-4xl font-bold text-[color:var(--game-fg)] md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]">
@@ -200,14 +197,14 @@ const Result = ({
       </h2>
 
       {/* client reveal: type-answer slider mathematik fill-blank matching */}
-      <div className="mx-auto mb-4 flex max-w-3xl flex-col items-center justify-center gap-2 px-4 text-center">
+      <div className="mx-auto mb-4 flex w-full max-w-3xl flex-col items-center justify-center gap-2 px-4 text-center">
         {submittedNumber != null && (
           <div className="text-[color:var(--game-fg)] tabular-nums">
             {t("game:reveal.yourValue")} {submittedNumber}
           </div>
         )}
         {submittedText && (
-          <div className="text-lg text-[color:var(--game-fg)]">
+          <div className="max-w-full text-lg text-[color:var(--game-fg)] wrap-anywhere">
             {t("game:reveal.yourAnswer")} {submittedText}
           </div>
         )}
@@ -391,7 +388,12 @@ const Result = ({
           />
         </motion.div>
       ) : !poll && dropPin ? (
-        <DropPinReveal {...dropPin} className="mt-4 px-4" />
+        <>
+          <DropPinReveal {...dropPin} className="mt-4 px-4" />
+          {audience === "player" && (
+            <p className="mt-1 text-center text-sm text-field-ink">{t("game:dropPin.markedOnScreen")}</p>
+          )}
+        </>
       ) : !poll && correctHotspotIndex != null ? (
         // Index-only result from an older server.
         <motion.div
@@ -404,7 +406,7 @@ const Result = ({
           <AnswerRevealPanel
             variant="text"
             title={t("game:dropPin.correctLocation")}
-            text={correctAnswer ?? `#${correctHotspotIndex + 1}`}
+            text={correctAnswer ? dropPinAnswer(correctAnswer, t) : `#${correctHotspotIndex + 1}`}
           />
         </motion.div>
       ) : (

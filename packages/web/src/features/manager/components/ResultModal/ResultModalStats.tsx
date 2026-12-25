@@ -1,3 +1,4 @@
+import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import { useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
 import { summarizeResponseTimes } from "@razzoozle/web/features/manager/utils/responseTimeStats"
 import { Timer, Users } from "lucide-react"
@@ -8,6 +9,7 @@ const ResultModalStats = () => {
   const { correctPct, answeredCount, totalPlayers, questionResult } =
     useResultModal()
   const { t } = useTranslation()
+  const isUnscored = isUnscoredQuestionType(questionResult.type)
 
   const timeSummary = useMemo(
     () => summarizeResponseTimes(questionResult ? [questionResult] : []),
@@ -19,41 +21,43 @@ const ResultModalStats = () => {
 
   return (
     <div className="flex shrink-0 divide-x divide-[var(--line)] border-b border-[var(--line)] bg-[var(--surface-2)]">
-      <div className="flex min-w-0 flex-1 flex-col justify-between gap-1 px-2 py-2 sm:flex-row sm:items-center sm:px-5 sm:py-3">
-        <p className="text-xs text-[var(--ink-subtle)]">
-          {t("manager:result.stats.correctAnswers")}
-        </p>
-        <div className="flex items-center gap-2">
-          <div className="relative size-6">
-            <svg className="size-6 -rotate-90" viewBox="0 0 36 36">
-              <circle
-                cx="18"
-                cy="18"
-                r="15"
-                fill="none"
-                stroke="var(--line)"
-                strokeWidth="6"
-                strokeLinecap="round"
-                strokeDasharray={`${94 - correctPct * 0.94 - 2} 94`}
-                strokeDashoffset={`${-(correctPct * 0.94 + 1)}`}
-              />
-              <circle
-                cx="18"
-                cy="18"
-                r="15"
-                fill="none"
-                stroke="var(--status-online-text)"
-                strokeWidth="6"
-                strokeLinecap="round"
-                strokeDasharray={`${correctPct * 0.94} 94`}
-              />
-            </svg>
+      {!isUnscored && (
+        <div className="flex min-w-0 flex-1 flex-col justify-between gap-1 px-2 py-2 sm:flex-row sm:items-center sm:px-5 sm:py-3">
+          <p className="text-xs text-[var(--ink-subtle)]">
+            {t("manager:result.stats.correctAnswers")}
+          </p>
+          <div className="flex items-center gap-2">
+            <div className="relative size-6">
+              <svg className="size-6 -rotate-90" viewBox="0 0 36 36">
+                <circle
+                  cx="18"
+                  cy="18"
+                  r="15"
+                  fill="none"
+                  stroke="var(--line)"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray={`${94 - correctPct * 0.94 - 2} 94`}
+                  strokeDashoffset={`${-(correctPct * 0.94 + 1)}`}
+                />
+                <circle
+                  cx="18"
+                  cy="18"
+                  r="15"
+                  fill="none"
+                  stroke="var(--status-online-text)"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray={`${correctPct * 0.94} 94`}
+                />
+              </svg>
+            </div>
+            <span className="text-sm font-semibold tabular-nums">
+              {correctPct}%
+            </span>
           </div>
-          <span className="text-sm font-semibold tabular-nums">
-            {correctPct}%
-          </span>
         </div>
-      </div>
+      )}
 
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-1 px-2 py-2 sm:flex-row sm:items-center sm:px-5 sm:py-3">
         <p className="text-xs text-[var(--ink-subtle)]">

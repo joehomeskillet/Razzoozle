@@ -52,8 +52,9 @@ const Background = ({
     // h-dvh keeps scrolling inside this root or its children because the
     // body uses touch-none. justify-center-safe keeps overflowing content
     // reachable from the top.
-    // /trophies (align="top") supplies its own internal scroll container as
-    // a direct flex child after the logo (flex min-h-0 flex-1 overflow-y-auto).
+    // align="top" pages (/trophies, /r/:id) supply their own scroll container
+    // as a direct flex child after the logo (min-h-0 flex-1 overflow-y-auto).
+    // It ends above the version link, so the link never covers content.
     <section
       className={`relative flex h-dvh flex-col items-center ${
         scrollable ? "touch-pan-y overflow-x-hidden overflow-y-auto px-4 py-6 *:shrink-0" : "overflow-hidden"
@@ -62,7 +63,7 @@ const Background = ({
       }`}
       style={isCream ? { color: "var(--color-field-ink)" } : undefined}
     >
-      <h1 className="z-10 mb-10 flex h-24 w-4/5 max-w-md items-center justify-center text-center text-4xl font-extrabold tracking-tight text-field-ink md:h-28">
+      <h1 className="z-10 mb-10 flex min-h-24 w-4/5 max-w-md items-center justify-center text-center text-3xl font-extrabold tracking-tight text-field-ink wrap-anywhere hyphens-auto *:whitespace-normal sm:text-4xl md:min-h-28 md:text-5xl">
         <Brand theme={theme} />
       </h1>
       {children}
@@ -72,8 +73,12 @@ const Background = ({
           href="https://github.com/joehomeskillet/Razzoozle"
           target="_blank"
           rel="noopener noreferrer"
-          className={`z-10 flex items-center gap-1.5 text-sm font-semibold text-primary transition hover:brightness-125 ${
-            scrollable ? "mt-4" : "absolute bottom-4 left-1/2 -translate-x-1/2"
+          className={`z-10 flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary transition hover:brightness-125 ${
+            scrollable
+              ? "mt-4"
+              : align === "top"
+                ? "shrink-0"
+                : "absolute bottom-1 left-1/2 -translate-x-1/2"
           }`}
         >
           <GithubIcon size={14} />

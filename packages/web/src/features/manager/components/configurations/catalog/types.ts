@@ -12,8 +12,8 @@ export interface CatalogSaveRequest {
   entryId?: string
   question: Question
   tags?: string[]
-  /** Labels to assign once the entry is saved; absent when unchanged. */
-  labelIds?: number[]
+  labelIds: number[]
+  labelsChanged: boolean
 }
 
 export interface CatalogQuestionFormProps {

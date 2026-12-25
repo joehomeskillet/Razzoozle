@@ -10,6 +10,8 @@ import { ArrowLeft, Info, MessageCircleQuestionMark, Monitor, Trophy } from "luc
 import { useLayoutEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
+const sourceUrl = "https://github.com/joehomeskillet/Razzoozle"
+
 const AuthLayout = () => {
   const { isConnected } = useSocket()
   const { t } = useTranslation()
@@ -20,6 +22,8 @@ const AuthLayout = () => {
   const showPin = !manager && !player
   const entry = useRef<HTMLElement>(null)
   const about = useRef<HTMLDialogElement>(null)
+  // oxlint-disable-next-line no-undef
+  const version = `Razzoozle - v${__APP_VERSION__}`
 
   // iOS keeps the layout viewport tall when its keyboard covers the form.
   useLayoutEffect(() => {
@@ -28,12 +32,19 @@ const AuthLayout = () => {
     const resize = () => {
       const height = viewport?.height ?? window.innerHeight
       node.style.height = `${height}px`
-      node.toggleAttribute("data-compact", height < 525 && window.innerWidth < 960)
+      node.toggleAttribute(
+        "data-compact",
+        height < 525 && window.innerWidth < 960 && !!node.querySelector("input:focus"),
+      )
     }
     resize()
+    node.addEventListener("focusin", resize)
+    node.addEventListener("focusout", resize)
     viewport?.addEventListener("resize", resize)
     window.addEventListener("resize", resize)
     return () => {
+      node.removeEventListener("focusin", resize)
+      node.removeEventListener("focusout", resize)
       viewport?.removeEventListener("resize", resize)
       window.removeEventListener("resize", resize)
     }
@@ -53,6 +64,12 @@ const AuthLayout = () => {
       <div
         className="entry-body"
         data-pin={showPin || undefined}
+        onMouseDown={(event) => {
+          // Keep the button under the pointer until click, even with the keyboard open.
+          if (entry.current?.hasAttribute("data-compact") && (event.target as Element).closest("button")) {
+            event.preventDefault()
+          }
+        }}
         onFocus={({ target, currentTarget }) => {
           const digit = target.dataset.pinDigit
           if (digit !== undefined) currentTarget.style.setProperty("--gaze", `${Number(digit) * 2 - 5}px`)
@@ -78,19 +95,23 @@ const AuthLayout = () => {
         )}
         {theme.showBranding && (
           <>
-            <Button
-              variant="ghost"
-              size="icon"
+            <a
+              href={sourceUrl}
               className="entry-info"
-              aria-label={t("common:entry.about")}
-              onClick={() => about.current?.showModal()}
+              aria-label={`${t("common:entry.about")} · ${version}`}
+              aria-haspopup="dialog"
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                event.preventDefault()
+                about.current?.showModal()
+              }}
             >
               <Info aria-hidden />
-            </Button>
+            </a>
             <dialog ref={about} aria-label={t("common:entry.about")} className="m-auto rounded-2xl bg-surface p-6 text-center">
               {/* oxlint-disable-next-line no-undef */}
               <p className="text-lg font-bold">Razzoozle · v{__APP_VERSION__}</p>
-              <a href="https://github.com/joehomeskillet/Razzoozle" target="_blank" rel="noopener noreferrer">
+              <a href={sourceUrl} target="_blank" rel="noopener noreferrer">
                 {t("common:entry.source")}
               </a>
               <Button className="entry-send" onClick={() => about.current?.close()}>{t("common:close")}</Button>

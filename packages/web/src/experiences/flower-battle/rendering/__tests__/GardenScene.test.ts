@@ -1455,6 +1455,22 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
       expect(unique.size).toBeGreaterThan(1) // distinct slots -> distinct geometry
     })
 
+    it("uses the team's bloom colour even after a reorder or a shrink", () => {
+      const scene = createGardenScene(fakeApp(), {
+        palette: TEST_PALETTE,
+        plantVariants: makeVariants(),
+        resolveColor: (token) => token === "--team-blue" ? TEST_PALETTE.sky : TEST_PALETTE.sun,
+      })
+      for (const order of [["blue", "green", "red", "yellow"], ["red", "blue", "green", "yellow"], ["yellow", "blue"]]) {
+        scene.updateSnapshot({ teams: order.map((name) => team(name, 10)) })
+        const roots = scene.getE2EIdentity().actorPlants as Container[]
+        const blooms = roots[order.indexOf("blue")]!.getChildByLabel("plant-blooms") as Graphics
+        const fill = blooms.context.instructions.find((instruction) => instruction.action === "fill")
+        expect(fill?.data.style).toMatchObject({ color: TEST_PALETTE.sky })
+      }
+      scene.destroy()
+    })
+
     it("keeps plant root identity stable across stage changes", () => {
       const app = fakeApp()
       const scene = createGardenScene(app, {

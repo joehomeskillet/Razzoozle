@@ -24,6 +24,7 @@ const Room = () => {
   const [invitation, setInvitation] = useState("")
   const [isJoining, setIsJoining] = useState(false)
   const [error, setError] = useState("")
+  const [selectAllSignal, setSelectAllSignal] = useState(0)
   const { pin } = useSearch({ from: "/(auth)/" })
   const hasJoinedRef = useRef(false)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -58,13 +59,13 @@ const Room = () => {
     [clearJoinTimeout, socket],
   )
 
-  const handleJoin = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  const handleJoin = (event?: FormEvent<HTMLFormElement | HTMLButtonElement>) => {
+    event?.preventDefault()
     if (isJoining) return
     if (cleanPin.length !== PIN_LENGTH) {
       setError("game:join.incomplete")
       const missing = invitation.padEnd(PIN_LENGTH).indexOf(" ")
-      event.currentTarget.querySelector<HTMLInputElement>(`[data-pin-digit="${missing}"]`)?.focus()
+      event?.currentTarget.closest("form")?.querySelector<HTMLInputElement>(`[data-pin-digit="${missing}"]`)?.focus()
       return
     }
 
@@ -104,6 +105,7 @@ const Room = () => {
     clearJoinTimeout()
     setIsJoining(false)
     setError(message === "errors:game.notFound" ? "game:join.unknown" : message)
+    setSelectAllSignal((count) => count + 1)
   })
 
   useEffect(() => {
@@ -127,6 +129,7 @@ const Room = () => {
         className="entry-pin"
         placeholder="–"
         value={invitation}
+        selectAllSignal={selectAllSignal}
         invalid={invalid}
         errorId={error ? "join-error" : undefined}
         readOnly={isJoining}
@@ -143,6 +146,7 @@ const Room = () => {
       <Button
         data-testid="join-submit"
         type="submit"
+        onClick={handleJoin}
         className="entry-send"
         disabled={isJoining}
         aria-busy={isJoining}

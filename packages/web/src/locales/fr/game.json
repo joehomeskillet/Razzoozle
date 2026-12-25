@@ -19,14 +19,14 @@
   "questionPrefix": "Question",
   "rejoin": "Revenir",
   "rank": {
-    "1": "1er",
+    "1": "1re place",
     "2": "2ème place",
     "3": "3ème place",
     "other": "{{rank}}ème place"
   },
   "rankSuffix": "e place",
   "resultBehind": ", derrière ",
-  "resultTop": "Tu es ",
+  "resultTop": "Tu es à la ",
   "startGame": "Démarrer la partie",
   "usernamePlaceholder": "Pseudo",
   "waitingForAnswers": "En attente des réponses des joueurs",
@@ -46,8 +46,9 @@
     "streakValue": "+{{percent}}%"
   },
   "usernameLabel": "Pseudo",
-  "usernameRequired": "Saisis un pseudo",
+  "usernameRequired": "Saisis un nom",
   "pollThanks": "Merci pour ton vote",
+  "pollNoVote": "Aucun vote envoyé",
   "submittedBy": "proposée par {{name}}",
   "typeAnswerPlaceholder": "Saisis ta réponse...",
   "submitAnswer": "Envoyer",
@@ -198,7 +199,7 @@
     "rank": "Place {{rank}}",
     "replay": "Rejouer",
     "trophies": "Mes trophées",
-    "noScores": "—"
+    "noScores": "Aucun résultat pour le moment"
   },
   "reward": {
     "bonusPoints": "Bonus",
@@ -216,6 +217,7 @@
       "accuracy": "Précision",
       "correct": "Bonnes",
       "wrong": "Mauvaises",
+      "missed": "Sans réponse",
       "fastest": "Réponse la plus rapide",
       "peakStreak": "Meilleure série",
       "noFastest": "—",
@@ -797,7 +799,7 @@
     "slotWrong": "Faux",
     "correctAnswer": "Bonne réponse : {{option}}",
     "selectOption": "Choisir une option",
-    "fillAllSlots": "Remplis tous les trous",
+    "fillAllSlots": "Associe chaque élément à une option",
     "correctMatches": "Correspondances correctes"
   },
   "dropPin": {
@@ -816,7 +818,8 @@
     "reveal": "Zone correcte",
     "correct": "Touché !",
     "incorrect": "Raté",
-    "correctLocation": "Bonne position"
+    "correctLocation": "Bonne position",
+    "markedOnScreen": "Les cibles sont aussi indiquées sur le grand écran."
   },
   "study": {
     "badge": "Étude",
@@ -833,12 +836,16 @@
     "notRanked": "Non classé — entraînement seul"
   },
   "wordCloud": {
+    "thanks": "Merci pour ton mot !",
+    "noAnswer": "Aucun mot envoyé",
     "inputPlaceholder": "Saisis un terme...",
     "addWord": "Ajouter un mot",
     "emptyHint": "En attente des réponses des joueurs...",
     "wordAria": "{{text}} ({{count}} mentions)"
   },
   "brainstorm": {
+    "thanks": "Merci pour ton idée !",
+    "noIdea": "Aucune idée envoyée",
     "inputPlaceholder": "Partage ton idée...",
     "addIdea": "Ajouter une idée",
     "emptyState": "Aucune idée soumise pour le moment. Sois le premier!",
@@ -1009,7 +1016,10 @@
   "pyramidPlayerStatus": {
     "srSummary": "Équipe {{teamName}}. Étape {{step}} sur {{maxStep}}, rang {{rank}}.",
     "srSummaryNeutral": "Étape {{step}} sur {{maxStep}}, rang {{rank}}.",
-    "stufenLabel": "Étape"
+    "stufenLabel": "Étape",
+    "scoreLabel": "{{score}} pts",
+    "answeredLabel": "{{answered}}/{{member}} ont répondu",
+    "answeredAria": "{{answered}} sur {{member}} dans l'équipe ont répondu"
   },
   "pyramid": {
     "item": {
@@ -1022,6 +1032,7 @@
         "label": "Faire descendre",
         "description": "Fais descendre une autre équipe d'une marche."
       },
+      "collected": "Objet récupéré : {{item}} ({{amount}})",
       "denied": "{{item}} : ça n'a pas marché.",
       "applied": "{{item}} : utilisé !"
     },
@@ -1032,8 +1043,8 @@
     "confidence": {
       "title": "Ton équipe est sûre ?",
       "description": "Mise bas, moyen ou haut avant la résolution de l'ascension.",
-      "submit": "Verrouiller la mise",
-      "submitted": "Mise verrouillée",
+      "submit": "Confirmer le choix",
+      "submitted": "Choix confirmé",
       "levels": {
         "high": "Élevé",
         "medium": "Moyen",
@@ -1041,7 +1052,7 @@
       },
       "status": {
         "selected": "{{level}} sélectionné",
-        "submitted": "Mise envoyée"
+        "submitted": "Choix confirmé"
       }
     }
   },
@@ -1055,10 +1066,13 @@
     "yourRank": "Ton rang",
     "standings": "Résultats finaux",
     "overall": "Classement général",
+    "newGame": "Nouvelle partie",
     "points_one": "{{count}} point",
     "points_other": "{{count}} points"
   },
   "confidence": {
+    "thanks": "Merci d’avoir indiqué ton niveau de confiance !",
+    "noAnswer": "Aucun niveau de confiance indiqué",
     "prompt": "À quel point êtes-vous sûr ?",
     "high": "100 % sûr",
     "medium": "Incertain",
@@ -1069,6 +1083,8 @@
     "goToSlide": "Aller à la diapositive {{index}}",
     "prev": "Retour",
     "next": "Suivant",
-    "complete": "Terminer la leçon"
+    "complete": "Terminer la leçon",
+    "done": "Leçon terminée !",
+    "notCompleted": "Leçon non terminée"
   }
 }

@@ -13,6 +13,7 @@ import {
   loadAchievementMeta,
 } from "@razzoozle/web/features/game/utils/achievements"
 import type { AchievementTier } from "@razzoozle/web/features/game/utils/achievements"
+import { competitionRanks } from "@razzoozle/web/features/game/utils/rank"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { type CSSProperties, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -260,12 +261,15 @@ const Leaderboard = ({
     }
   }, [oldLeaderboard, leaderboard])
 
-  // Climber / faller emphasis — rank delta (old index → new index) per player.
+  const displayedRanks = useMemo(() => competitionRanks(displayedLeaderboard), [displayedLeaderboard])
+
+  // Climber / faller emphasis — change in shared place per player.
   // Cheap O(n) map built once per leaderboard change; consulted with a Map lookup
   // in render so a top-5 (server-sliced) list stays light (no per-row .findIndex scans).
   const rankMoves = useMemo(() => {
     const oldRank = new Map<string, number>()
-    oldLeaderboard.forEach((p, i) => oldRank.set(p.id, i))
+    competitionRanks(oldLeaderboard).forEach((rank, index) => oldRank.set(oldLeaderboard[index].id, rank))
+    const newRanks = competitionRanks(leaderboard)
 
     const moves = new Map<string, { move: RankMove; delta: number }>()
     leaderboard.forEach((p, newIndex) => {
@@ -274,7 +278,7 @@ const Leaderboard = ({
         moves.set(p.id, { move: "same", delta: 0 })
         return
       }
-      const diff = prev - newIndex
+      const diff = prev - newRanks[newIndex]
       moves.set(p.id, {
         move: diff > 0 ? "up" : diff < 0 ? "down" : "same",
         delta: Math.abs(diff),
@@ -424,9 +428,9 @@ const Leaderboard = ({
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="shrink-0 tabular-nums">
                         <span className="sr-only">
-                          {t("game:leaderboard.place", { rank: index + 1 })}
+                          {t("game:leaderboard.place", { rank: displayedRanks[index] })}
                         </span>
-                        <span aria-hidden="true">{index + 1}</span>
+                        <span aria-hidden="true">{displayedRanks[index]}</span>
                       </span>
                       <Avatar src={avatar} name={username} size={36} />
                       <span className="truncate" title={username}>{username}</span>

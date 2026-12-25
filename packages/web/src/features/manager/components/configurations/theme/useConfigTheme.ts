@@ -139,8 +139,7 @@ export const useConfigTheme = () => {
             replies: {
               [EVENTS.MANAGER.SOUND_UPLOADED]: (uploaded) => {
                 if (uploaded.slot !== slot) return false
-                const { theme, setTheme } = useThemeStore.getState()
-                setTheme(withSound(slot, uploaded.assetRef)(theme))
+                useThemeStore.getState().setSound(slot, uploaded.assetRef)
                 return true
               },
             },

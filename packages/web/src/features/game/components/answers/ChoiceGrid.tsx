@@ -82,9 +82,7 @@ export default function ChoiceGrid({
                 className={clsx(
                   "w-full break-words hyphens-auto",
                   !disabled && PRESS_FEEDBACK,
-                  !reveal.reduced &&
-                    !disabled &&
-                    "hover:scale-[1.02] hover:ring-4 hover:ring-white/40",
+                  "enabled:hover:shadow-[var(--shadow-flat)] disabled:cursor-not-allowed",
                   disabled && value !== null && value !== key && "opacity-40",
                   disabled && isPicked && "ring-4 ring-[var(--ring-selected)]",
                 )}
@@ -106,6 +104,7 @@ export default function ChoiceGrid({
             className={clsx(
               tileLayout,
               "break-words hyphens-auto",
+              "enabled:hover:shadow-[var(--shadow-flat)] disabled:cursor-not-allowed",
               !disabled && PRESS_FEEDBACK,
               disabled && value !== null && value !== key && "opacity-40",
               disabled && isPicked && "ring-4 ring-[var(--ring-selected)]",

@@ -30,8 +30,8 @@ vi.mock(
 vi.mock(
   "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig",
   () => ({
-    default: ({ excludeTypes = [] }: { excludeTypes?: string[] }) => {
-      config.excludeTypes = excludeTypes
+    default: ({ excludeTypes = [], section }: { excludeTypes?: string[]; section?: string }) => {
+      if (section === "type") config.excludeTypes = excludeTypes
 
       return null
     },

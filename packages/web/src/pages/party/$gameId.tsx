@@ -118,6 +118,7 @@ const PlayerGamePage = () => {
   const { gameId: gameIdParam } = useParams({ from: "/party/$gameId" })
   const {
     status,
+    player,
     setPlayer,
     setGameId,
     setStatus,
@@ -590,6 +591,7 @@ const PlayerGamePage = () => {
         {experienceFinalResults && (
           <PlayerFinalResults
             projection={experienceFinalResults}
+            playerName={player?.username}
             endScreen={
               (status.data as CommonStatusDataMap["FINISHED"]).endScreen
             }

@@ -235,7 +235,7 @@ describe("ConfigCatalog compact footer", () => {
     expect(html).not.toContain('data-testid="catalog-body-action"')
     expect(html).toContain('data-testid="catalog-bulk-delete-btn"')
     expect(html).toContain('data-action-key="delete"')
-    expect(html).toContain("text-[var(--state-wrong)]")
+    expect(html).toContain("text-status-offline-text")
     expect(html).not.toContain('data-testid="catalog-create-btn"')
   })
 

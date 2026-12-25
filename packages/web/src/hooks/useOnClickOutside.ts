@@ -46,12 +46,17 @@ export const useOnClickOutside = <T extends HTMLElement = HTMLElement>({
       eventListenerOptions,
     )
 
+    // A window blur has no matching document focusin event.
+    const view = eventType === "focusin" ? document.defaultView : null
+    view?.addEventListener("blur", handler)
+
     return () => {
       document.removeEventListener(
         eventType,
         listener as EventListener,
         eventListenerOptions,
       )
+      view?.removeEventListener("blur", handler)
     }
   }, [ref, handler, eventType, eventListenerOptions])
 }

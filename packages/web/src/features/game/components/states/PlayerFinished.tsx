@@ -13,7 +13,7 @@ import {
   TIER_TEXT,
   type AchievementTier,
 } from "@razzoozle/web/features/game/utils/achievements"
-import { rankKeyFor } from "@razzoozle/web/features/game/utils/rank"
+import { competitionRanks, rankKeyFor } from "@razzoozle/web/features/game/utils/rank"
 import { safeHex } from "@razzoozle/web/features/game/utils/color"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
 import clsx from "clsx"
@@ -71,6 +71,7 @@ const TopThreeLeaderboard = ({
   }
 
   const displayPlayers = topThree ? topPlayers.slice(0, 3) : topPlayers
+  const ranks = competitionRanks(displayPlayers)
 
   return (
     <motion.section
@@ -94,7 +95,7 @@ const TopThreeLeaderboard = ({
         animate="visible"
       >
         {displayPlayers.map((player, idx) => {
-          const rank = idx + 1
+          const rank = ranks[idx]
           return (
             <motion.div
               key={player.id}
@@ -144,6 +145,9 @@ const MyRecapCard = ({ myRecap }: { myRecap: PlayerRecap["myRecap"] }) => {
     },
     { label: t("game:recap.myCard.correct"), value: `${myRecap.correct}` },
     { label: t("game:recap.myCard.wrong"), value: `${myRecap.wrong}` },
+    ...(myRecap.missed === undefined
+      ? []
+      : [{ label: t("game:recap.myCard.missed"), value: `${myRecap.missed}` }]),
     { label: t("game:recap.myCard.fastest"), value: fastest },
     {
       label: t("game:recap.myCard.peakStreak"),
@@ -306,6 +310,14 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
                     )}
                   >
                     <AchievementMedal id={id} tier={tier} size="sm" />
+                    <span
+                      className={clsx(
+                        "w-full text-center text-[11px] font-bold leading-tight wrap-anywhere",
+                        isNew ? TIER_TEXT[tier] : "text-[color:var(--game-fg)]",
+                      )}
+                    >
+                      {name}
+                    </span>
                     {count > 1 && (
                       <span
                         className={clsx(
@@ -514,6 +526,21 @@ const PlayerFinished = ({ data, showStandings = true }: Props) => {
             />
           </motion.div>
         )}
+
+        <motion.a
+          href="/"
+          data-testid="player-finished-new-game"
+          className={clsx(
+            "focus-visible:ring-primary/60 inline-flex min-h-11 items-center justify-center rounded-[var(--radius-theme)] px-5 py-2.5 text-base font-bold focus-visible:ring-2 focus-visible:outline-none",
+            isTopThree !== null && playerRecap
+              ? "border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)] shadow-md hover:bg-field-cream"
+              : "bg-primary text-white shadow-lg drop-shadow-lg",
+          )}
+          variants={reveal.item()}
+          transition={reveal.spring}
+        >
+          {t("game:finalResults.newGame")}
+        </motion.a>
 
         <motion.a
           href="/submit"

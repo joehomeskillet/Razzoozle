@@ -26,6 +26,7 @@ use socketioxide::extract::{Data, SocketRef};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 use tracing;
 
 /// Simple base64 encoder (no external dependency)
@@ -138,13 +139,48 @@ fn parse_installed_plugin(v: &Value) -> Option<InstalledPlugin> {
     })
 }
 
+// shortcut: all mutations use write_plugins_index, add external invalidation if another writer is introduced.
+static PLUGIN_INDEX: RwLock<Option<(PathBuf, Vec<InstalledPlugin>)>> = RwLock::new(None);
+
 /// Read config/plugins/index.json → Vec<InstalledPlugin>. A missing, corrupt
 /// or non-array file yields [] (Node readPlugins never throws).
 pub(crate) fn read_plugins_index() -> Vec<InstalledPlugin> {
-    let Ok(raw) = fs::read_to_string(plugin_index_file()) else {
-        return Vec::new();
+    let path = plugin_index_file();
+    if let Ok(cache) = PLUGIN_INDEX.try_read() {
+        if let Some((file, plugins)) = &*cache {
+            if file == &path {
+                return plugins.clone();
+            }
+        }
+    }
+
+    // Lifecycle hooks are synchronous. Yield the Tokio worker on a cold or contested read.
+    let load = || {
+        let mut cache = PLUGIN_INDEX.write().unwrap_or_else(|e| e.into_inner());
+        if let Some((file, plugins)) = &*cache {
+            if file == &path {
+                return plugins.clone();
+            }
+        }
+        let plugins = match fs::read_to_string(&path) {
+            Ok(raw) => parse_plugins_index(&raw),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(_) => return Vec::new(),
+        };
+        *cache = Some((path, plugins.clone()));
+        plugins
     };
-    let Ok(parsed) = serde_json::from_str::<Value>(&raw) else {
+    if tokio::runtime::Handle::try_current()
+        .is_ok_and(|h| h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread)
+    {
+        tokio::task::block_in_place(load)
+    } else {
+        load()
+    }
+}
+
+fn parse_plugins_index(raw: &str) -> Vec<InstalledPlugin> {
+    let Ok(parsed) = serde_json::from_str::<Value>(raw) else {
         return Vec::new();
     };
     let Some(arr) = parsed.as_array() else {
@@ -166,7 +202,11 @@ pub(super) fn write_plugins_index(plugins: &[InstalledPlugin]) -> std::io::Resul
     fs::create_dir_all(plugins_root())?;
     let json = serde_json::to_string_pretty(plugins)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-    fs::write(plugin_index_file(), json)
+    let path = plugin_index_file();
+    let mut cache = PLUGIN_INDEX.write().unwrap_or_else(|e| e.into_inner());
+    fs::write(&path, json)?;
+    *cache = Some((path, plugins.to_vec()));
+    Ok(())
 }
 
 /// Recursively walk plugin_dir and collect files with relative paths.

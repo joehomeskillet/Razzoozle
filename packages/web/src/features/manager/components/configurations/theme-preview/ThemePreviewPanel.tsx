@@ -1,6 +1,8 @@
 import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
 import { Brand } from "@razzoozle/web/components/Background"
 import CreamBackdrop from "@razzoozle/web/components/CreamBackdrop"
+import { ShapeIcon } from "@razzoozle/web/features/game/components/AnswerButton"
+import { answerColor, ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/answers"
 import { primaryContrast } from "@razzoozle/web/features/theme/apply"
 import { sanitizeAnimatedCss } from "@razzoozle/web/features/theme/sanitizeAnimatedCss"
 import clsx from "clsx"
@@ -16,8 +18,6 @@ export interface ThemePreviewPanelProps {
 
 // Static mock data — NO game state, sockets, player names or secrets. Pure
 // cosmetics so the admin sees how the draft theme reads before saving.
-const MOCK_QUESTION = "Welche Farbe hat der Himmel?"
-const MOCK_ANSWERS = ["Blau", "Grün", "Rot", "Gelb"]
 const MOCK_PODIUM: Array<{ rank: number; score: number }> = [
   { rank: 1, score: 980 },
   { rank: 2, score: 740 },
@@ -192,19 +192,19 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
             }
           >
             <p className="w-full rounded-md bg-[var(--surface)]/90 px-2 py-1 text-center text-xs font-bold text-[var(--ink)]">
-              {MOCK_QUESTION}
+              {t("manager:theme.preview.sampleQuestion")}
             </p>
             <div className="grid w-full grid-cols-2 gap-1.5">
-              {MOCK_ANSWERS.map((answer, index) => (
+              {ANSWERS_LABELS.map((label, index) => (
                 <span
-                  key={answer}
-                  className="truncate rounded-md px-2 py-1.5 text-xs font-bold"
-                  style={{
-                    background: `var(--answer-${index + 1})`,
-                    color: "var(--answer-text)",
-                  }}
+                  key={label}
+                  className={clsx(
+                    "flex items-center gap-1.5 rounded-[var(--radius-theme)] border border-hairline px-2 py-1.5 text-xs font-bold",
+                    answerColor(index),
+                  )}
                 >
-                  {answer}
+                  <ShapeIcon colorIndex={index} className="size-3 shrink-0" />
+                  {t("manager:theme.preview.sampleAnswer", { label })}
                 </span>
               ))}
             </div>

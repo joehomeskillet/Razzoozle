@@ -378,7 +378,7 @@ const ConfigAI = () => {
         />
       </div>
 
-      <div className="flex flex-1 flex-col gap-4 pb-20">
+      <div className="flex flex-1 flex-col gap-4">
         {/* ── Text-Provider ───────────────────────────────────────── */}
         <TextProviderSection
           t={t}
