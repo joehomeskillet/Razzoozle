@@ -182,7 +182,7 @@ const QuizzEditorCard = ({
         <div className="relative z-10 flex shrink-0 items-baseline gap-1">
           <span className="text-xs font-semibold text-ink">{index + 1}</span>
           <p className="min-w-0 flex-1 truncate text-left text-xs font-semibold text-gray-700">
-            {question.question || t(TYPE_META_BY_ID[question.type ?? "choice"].labelKey)}
+            {question.question || t(TYPE_META_BY_ID[question.type ?? "choice"]?.labelKey ?? "quizz:type.unknown")}
           </p>
         </div>
 

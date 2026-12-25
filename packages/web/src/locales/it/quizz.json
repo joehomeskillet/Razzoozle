@@ -59,6 +59,7 @@
   "slideLabel": "Diapositiva {{index}}",
   "reorderSlideLabel": "Sposta la diapositiva {{index}}",
   "type": {
+    "unknown": "Tipo di domanda sconosciuto",
     "choice": "Scelta",
     "boolean": "Vero / Falso",
     "slider": "Slider (numero)",

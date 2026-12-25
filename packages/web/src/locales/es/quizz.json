@@ -67,6 +67,7 @@
   "subjectInputLabel": "Título del cuestionario",
   "titleQuizzPlaceholder": "Título del cuestionario...",
   "type": {
+    "unknown": "Tipo de pregunta desconocido",
     "bonusQuestion": "Pregunta bonus (puntos dobles)",
     "boolean": "Verdadero / Falso",
     "choice": "Selección",

@@ -67,6 +67,7 @@
   "subjectInputLabel": "测验标题",
   "titleQuizzPlaceholder": "测验标题…",
   "type": {
+    "unknown": "未知题型",
     "choice": "选择题",
     "boolean": "判断题",
     "slider": "滑块（数字）",

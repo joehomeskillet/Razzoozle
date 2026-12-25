@@ -346,9 +346,6 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
       ?.scrollIntoView?.({ block: "nearest", inline: "nearest" })
     const [field, position] = activeIssue.path
     const index = typeof position === "number" ? position : 0
-    const answerLabel = ANSWERS_LABELS[index]
-    const label = field === "solutions" ? t("quizz:markAnswerCorrectLabel", { label: answerLabel }) :
-      t("quizz:question.inputLabel")
     const labelled = (name: string) => Array.from(frame.querySelectorAll<HTMLElement>("[aria-label]"))
       .find((item) => item.getAttribute("aria-label") === name)
     const byPlaceholder = (key: string) => Array.from(frame.querySelectorAll<HTMLInputElement>("input[placeholder]"))
@@ -358,6 +355,9 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     let control: HTMLElement | undefined
     if (field === "answers") {
       control = byTestId(`answer-input-${index}`)
+    } else if (field === "solutions") {
+      if (position === undefined) control = frame.querySelector<HTMLElement>("button[data-field-message]") ?? undefined
+      control ??= labelled(t("quizz:markAnswerCorrectLabel", { label: ANSWERS_LABELS[index] }))
     } else if (field === "cooldown" || field === "time") {
       control = frame.querySelectorAll<HTMLInputElement>("aside input[type=number]")[field === "time" ? 1 : 0]
     } else if (field === "min" || field === "max" || field === "correct" || field === "step" || field === "unit") {
@@ -392,14 +392,14 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     } else if (field === "media") {
       control = byTestId("media-url-input") ?? byTestId("media-upload")
     } else {
-      control = labelled(label)
+      control = labelled(t("quizz:question.inputLabel"))
     }
     control ??= frame.querySelector<HTMLElement>("input") ?? undefined
     if (!control) return
     const descriptions = control.getAttribute("aria-describedby")?.split(/\s+/) ?? []
     // Reuse the field message only when it describes this save error.
-    const fieldMessageId = control.getAttribute("data-field-message") ?? descriptions.find((id) =>
-      document.getElementById(id)?.textContent === activeIssue.message,
+    const fieldMessageId = [control.getAttribute("data-field-message"), ...descriptions].find((id) =>
+      id && document.getElementById(id)?.textContent === activeIssue.message,
     )
     const messageId = fieldMessageId ?? issueId
     const summary = document.getElementById(issueId)

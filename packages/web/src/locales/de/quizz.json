@@ -59,6 +59,7 @@
   "subjectInputLabel": "Quiz-Titel",
   "titleQuizzPlaceholder": "Quiz-Titel...",
   "type": {
+    "unknown": "Unbekannter Fragetyp",
     "choice": "Auswahl",
     "boolean": "Wahr / Falsch",
     "slider": "Slider (Zahl)",

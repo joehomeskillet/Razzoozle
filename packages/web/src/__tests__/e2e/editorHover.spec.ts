@@ -80,7 +80,7 @@ test.beforeAll(async () => {
                 el(Select, { "data-testid": "select" }, el("option", null, "One")),
                 el(Select, { "data-testid": "select-locked", disabled: true }, el("option", null, "One")),
                 el(QuizzEditorSidebar),
-                el(QuestionEditor),
+                el("main", null, el(QuestionEditor)),
               ),
             )
           }

@@ -168,10 +168,16 @@ test.beforeAll(async () => {
             }
 
             // The whole editor of a stored quiz. Every save ends in a conflict.
-            window.renderShell = async ({ subject, questions }) => {
+            window.renderShell = async ({ subject, questions, draftQuestions }) => {
               await prepare()
               replies[EVENTS.QUIZZ.UPDATE] = [EVENTS.QUIZZ.ERROR, "errors:quizz.conflict"]
               useManagerStore.setState({ username: "test", role: "admin", config: { themeTemplates: [] } })
+              if (draftQuestions) {
+                const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", "quiz-1"])
+                localStorage.setItem(key, JSON.stringify({
+                  subject, questions: draftQuestions, themeId: "", savedAt: Date.now(), updatedAt: null,
+                }))
+              }
               const router = createRouter({
                 history: createMemoryHistory(),
                 routeTree: createRootRoute({
@@ -778,6 +784,13 @@ const fieldCases = [
     fix: (page: Page) => page.getByRole("button", { name: /Antwort B .*richtig/ }).click(),
   },
   {
+    name: "missing second solution",
+    question: { ...choice, type: "multiple-select", answers: ["Leise", "Laut", "", " "], solutions: [0, 3] },
+    message: "Wähle mindestens zwei richtige Antworten aus.",
+    field: (page: Page) => page.getByRole("button", { name: /Antwort B .*richtig/ }),
+    fix: (page: Page) => page.getByRole("button", { name: /Antwort B .*richtig/ }).click(),
+  },
+  {
     name: "blank line",
     question: { ...choice, type: "brainstorm", answers: ["Leise", ""], solutions: [] },
     message: "Eine Antwort darf nicht leer sein",
@@ -791,6 +804,8 @@ const fieldCases = [
     field: (page: Page) => page.getByTestId("media-url-input"),
     fix: async (page: Page) => {
       await page.getByTestId("media-url-input").fill(`${FIXTURE_URL}star.svg`)
+      await expect(page.getByText("Bild erforderlich", { exact: true })).toBeVisible()
+      await page.getByRole("button", { name: "Bild", exact: true }).click()
     },
   },
   {
@@ -820,10 +835,50 @@ for (const { name, question, message, field, fix } of fieldCases) {
 
       await fix(page)
       await expect(shown).toHaveCount(0)
-      await expect(control).not.toHaveAttribute("aria-invalid", "true")
+      await expect(control.and(page.locator('[aria-invalid="true"]'))).toHaveCount(0)
     })
   }
 }
+
+test("a rejected drop-pin URL keeps the image requirement at the field until attachment", async ({ page }) => {
+  await openFixture(page, { width: 390, height: 844 }, "renderShell", {
+    subject: TITLE, questions: [{ ...dropPin, media: undefined }],
+  })
+  const address = page.getByTestId("media-url-input")
+  const image = page.getByRole("button", { name: "Bild", exact: true })
+  const required = page.getByText("Bild erforderlich", { exact: true })
+  const invalidUrl = "Die Medien-URL muss eine gültige URL sein"
+  await address.fill("not a URL")
+  await image.click()
+  await saveButton(page).click()
+  await expect(address).toBeFocused()
+  await expect(address).toHaveAccessibleDescription(new RegExp(`${invalidUrl}.*Bild erforderlich`))
+  await expect(required).toBeVisible()
+  await expect(page.getByText("Bild erforderlich").filter({ visible: true })).toHaveCount(1)
+
+  await address.fill(dropPin.media.url)
+  await expect(address).toHaveAccessibleDescription("Bild erforderlich")
+  await expect(address).toHaveAttribute("aria-invalid", "true")
+  await expect(required).toBeVisible()
+  await image.click()
+  await expect(required).toHaveCount(0)
+  await expect(slides(page).locator("img")).toHaveAttribute("src", dropPin.media.url)
+})
+
+test("a restored draft with an unknown type and empty title remains editable", async ({ page }) => {
+  await openFixture(page, { width: 390, height: 844 }, "renderShell", {
+    subject: TITLE, questions: [choice], draftQuestions: [{ ...choice, type: "retired-type", question: "" }],
+  })
+  await page.getByRole("button", { name: "Wiederherstellen", exact: true }).click()
+  await expect(slides(page)).toContainText("Unbekannter Fragetyp")
+  const title = page.getByRole("textbox", { name: "Frage", exact: true })
+  await title.fill("Wiederhergestellte Frage")
+  await page.getByTestId("question-type-trigger").click()
+  await page.getByTestId("question-type-option-choice").click()
+  await expect(slides(page)).toContainText("Wiederhergestellte Frage")
+  await saveButton(page).click()
+  await expect(page.getByRole("alertdialog")).toContainText("Quiz wurde zwischenzeitlich geändert")
+})
 
 test("a drop-pin question with a video leads to the upload button", async ({ page }) => {
   await openFixture(page, { width: 390, height: 844 }, "renderShell", {

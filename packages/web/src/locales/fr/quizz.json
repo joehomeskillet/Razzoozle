@@ -67,6 +67,7 @@
   "subjectInputLabel": "Titre du quizz",
   "titleQuizzPlaceholder": "Titre du quizz...",
   "type": {
+    "unknown": "Type de question inconnu",
     "choice": "Choix",
     "boolean": "Vrai / Faux",
     "slider": "Curseur (nombre)",

@@ -70,7 +70,7 @@ const MediaEmptyCard = ({
   const { t } = useTranslation("quizz")
   const urlErrorId = useId()
   const requiredId = useId()
-  const showRequired = imageRequired && !urlError && !mediaUrl.trim()
+  const description = [urlError && urlErrorId, imageRequired && requiredId].filter(Boolean).join(" ")
 
   return (
     <Card className="my-auto flex max-h-150 w-full max-w-xl flex-1 flex-col items-center justify-center gap-2 overflow-y-auto bg-white">
@@ -81,13 +81,12 @@ const MediaEmptyCard = ({
       <Input
         ref={urlInputRef}
         data-testid="media-url-input"
-        data-field-message={showRequired ? requiredId : undefined}
         variant="sm"
         className="min-h-11 w-full max-w-md shrink-0"
         placeholder={t("quizz:question.mediaUrlPlaceholder")}
         aria-label={t("quizz:question.mediaUrlPlaceholder")}
-        aria-invalid={urlError ? true : undefined}
-        aria-describedby={urlError ? urlErrorId : showRequired ? requiredId : undefined}
+        aria-invalid={urlError || imageRequired ? true : undefined}
+        aria-describedby={description || undefined}
         value={mediaUrl}
         onChange={handleChangeMedia}
       />
@@ -99,16 +98,16 @@ const MediaEmptyCard = ({
         >
           {t(urlError)}
         </p>
-      ) : showRequired ? (
+      ) : null}
+      {imageRequired && (
         <p id={requiredId} className="text-sm text-status-offline-text">
           {t("errors:quizz.dropPinMediaRequired")}
         </p>
-      ) : (
-        mediaUrl.trim() && (
-          <p role="status" className="text-sm text-[var(--ink-medium)]">
-            {t("quizz:question.media.chooseTypeHint")}
-          </p>
-        )
+      )}
+      {!urlError && mediaUrl.trim() && (
+        <p role="status" className="text-sm text-[var(--ink-medium)]">
+          {t("quizz:question.media.chooseTypeHint")}
+        </p>
       )}
       <div className="flex flex-wrap justify-center gap-2">
         <Button

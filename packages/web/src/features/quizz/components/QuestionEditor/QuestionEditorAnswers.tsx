@@ -157,11 +157,14 @@ const QuestionEditorAnswers = () => {
     }
   }
 
-  const solutionHint = isMultiSelect && solutions.length < 2
-    ? "quizz:multipleSelect.minSolutionsHint"
+  const solutionHint = isMultiSelect && new Set(solutions.filter((index) => answers[index]?.trim())).size < 2
+    ? "errors:quizz.solutionsMin2"
     : isSingleSolution && !solutions.some((index) => answers[index]?.trim())
       ? "errors:quizz.noSolution"
       : null
+  const solutionHintIndex = isMultiSelect && solutionHint
+    ? Math.max(0, answers.findIndex((answer, i) => answer.trim() && !solutions.includes(i)))
+    : 0
 
   return (
     <div className="z-10 flex flex-col gap-3">
@@ -190,17 +193,6 @@ const QuestionEditorAnswers = () => {
           </button>
         </div>
       </div>
-
-      {/* Above the answers, so it shares a small screen with the first button to press. */}
-      {solutionHint && (
-        <p
-          id={solutionHintId}
-          role="status"
-          className="w-fit rounded-lg bg-status-pending-bg px-3 py-1.5 text-sm font-medium text-status-pending-text"
-        >
-          {t(solutionHint)}
-        </p>
-      )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {answers.map((answer, i) => {
@@ -259,7 +251,7 @@ const QuestionEditorAnswers = () => {
                     aria-pressed={isSelected}
                     aria-label={t("quizz:markAnswerCorrectLabel", { label })}
                     aria-describedby={solutionHint ? solutionHintId : undefined}
-                    data-field-message={solutionHint ? solutionHintId : undefined}
+                    data-field-message={solutionHint && i === solutionHintIndex ? solutionHintId : undefined}
                     className="group flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <span
@@ -276,6 +268,15 @@ const QuestionEditorAnswers = () => {
                   </button>
                 )}
               </div>
+              {solutionHint && i === solutionHintIndex && (
+                <p
+                  id={solutionHintId}
+                  role="status"
+                  className="w-full rounded-lg bg-status-pending-bg px-3 py-1.5 text-sm font-medium text-status-pending-text"
+                >
+                  {t(solutionHint)}
+                </p>
+              )}
               {answer.trim() !== "" && (
                 <div
                   hidden
