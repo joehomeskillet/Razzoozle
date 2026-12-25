@@ -29,7 +29,7 @@ const ManagerPassword = ({ onSubmit, signedOut = false }: Props) => {
   const { setToken, setRole, setUsername: setStoreUsername } = useManagerStore()
 
   useEffect(() => {
-    // In a shorter window, focusing scrolls header and footer out of view.
+    // In a shorter window, a focused field hides header and footer (data-compact).
     if (window.matchMedia?.("(pointer: fine) and (min-height: 525px)").matches) usernameRef.current?.focus()
   }, [])
 

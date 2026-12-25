@@ -21,7 +21,7 @@ use uuid::Uuid;
 mod files;
 mod validate;
 
-// Keep the event replies for the editor and picker, which send no acknowledgement ID.
+// Keep the event replies for the editor, which sends no acknowledgement ID.
 struct MediaAck(Option<AckSender>);
 
 impl FromMessageParts<LocalAdapter> for MediaAck {
