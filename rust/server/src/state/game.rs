@@ -493,13 +493,26 @@ impl Game {
         self.engine.phase == GamePhase::Finished && !self.finish_broadcast_done
     }
 
+    /// A replayed SELECT_ANSWER holds the clock of the moment it was sent. The
+    /// deadline is absolute: with the current clock next to it the client knows
+    /// the time left before its first clock sync.
+    fn on_current_clock(mut data: serde_json::Value) -> serde_json::Value {
+        if data.get("serverNowMs").is_some() {
+            data["serverNowMs"] = serde_json::json!(get_now_ms());
+        }
+        data
+    }
+
     /// Status block for manager:successReconnect — last recorded manager status
     /// when available; otherwise phase wire-name + waitingForPlayers fallback.
     /// ShowRoom (lobby) without a recorded status returns SHOW_ROOM with invite
     /// + teamMode so the manager UI can restore the lobby, not a bare WAIT.
     pub fn manager_reconnect_status(&self) -> (String, serde_json::Value) {
         if let Some((s, data)) = self.reconnect_status() {
-            return (Self::status_wire_name(s), data.clone());
+            return (
+                Self::status_wire_name(s),
+                Self::on_current_clock(data.clone()),
+            );
         }
         if self.engine.phase == GamePhase::ShowRoom {
             return (
@@ -538,7 +551,7 @@ impl Game {
             // existed. A display that joins after restart must not receive it raw.
             return (
                 Self::status_wire_name(status),
-                Self::sanitize_projector_replay(data),
+                Self::on_current_clock(Self::sanitize_projector_replay(data)),
             );
         }
         if self.engine.phase == GamePhase::ShowRoom {
@@ -707,15 +720,10 @@ impl Game {
                     serde_json::json!({ "text": "game:waitingForAnswers" }),
                 )
             }
-            Some((Status::SelectAnswer, data)) if phase == GamePhase::SelectAnswer => {
-                let mut data = data.clone();
-                // The deadline is absolute: with the current clock next to it the
-                // client knows the time left before its first clock sync.
-                if data.get("serverNowMs").is_some() {
-                    data["serverNowMs"] = serde_json::json!(get_now_ms());
-                }
-                (Self::status_wire_name(&Status::SelectAnswer), data)
-            }
+            Some((Status::SelectAnswer, data)) if phase == GamePhase::SelectAnswer => (
+                Self::status_wire_name(&Status::SelectAnswer),
+                Self::on_current_clock(data.clone()),
+            ),
             Some((
                 status @ (Status::ShowStart
                 | Status::ShowPrepared
@@ -767,7 +775,7 @@ impl Game {
         let (status, data) = self.last_manager_status.as_ref()?;
         let combined = serde_json::json!({
             "name": status,
-            "data": data,
+            "data": Self::on_current_clock(data.clone()),
         });
         match serde_json::from_value::<GameStatus>(combined) {
             Ok(game_status) => Some(game_status),

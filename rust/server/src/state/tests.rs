@@ -1306,6 +1306,43 @@ fn player_reconnect_replays_the_open_question_on_the_current_server_clock() {
 }
 
 #[test]
+fn host_and_display_replay_the_open_question_on_the_current_server_clock() {
+    use razzoozle_protocol::status::Status;
+
+    let mut game = Game::new(
+        "game-host-open-question".into(),
+        "INVITE".into(),
+        "manager-socket".into(),
+        "test-quiz".into(),
+        test_quiz(),
+    );
+    game.engine.phase = GamePhase::SelectAnswer;
+    let stored = Some((
+        Status::SelectAnswer,
+        serde_json::json!({
+            "question": "Q",
+            "time": 20,
+            "totalPlayer": 1,
+            "serverNowMs": 1_000,
+            "answerDeadlineAtServerMs": 21_000
+        }),
+    ));
+    game.last_manager_status = stored.clone();
+    game.last_display_status = stored;
+
+    let resent = serde_json::to_value(game.last_manager_game_status().unwrap()).unwrap();
+    for (name, data) in [
+        game.manager_reconnect_status(),
+        game.display_join_status(),
+        ("SELECT_ANSWER".to_string(), resent["data"].clone()),
+    ] {
+        assert_eq!(name, "SELECT_ANSWER");
+        assert_eq!(data["answerDeadlineAtServerMs"], 21_000);
+        assert!(data["serverNowMs"].as_i64().unwrap() > 1_000, "{data}");
+    }
+}
+
+#[test]
 fn g1_rejoin_during_resolution_sends_personal_show_result() {
     use razzoozle_protocol::status::Status;
 

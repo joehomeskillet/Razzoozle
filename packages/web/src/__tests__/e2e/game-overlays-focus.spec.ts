@@ -522,6 +522,34 @@ test("DisplayControl and SimControl close when the focus moves on to another con
   }
 })
 
+test("Toolbar popovers close when focus leaves the document", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+
+  for (const id of [
+    "display-control-popover",
+    "sim-control-popover",
+    "display-status-popover",
+    "low-latency-health-popover",
+  ]) {
+    if (id === "low-latency-health-popover") await page.evaluate(() => window.__fireHealth())
+    const trigger = page.locator(`button[aria-controls="${id}"]`)
+    const popover = page.locator(`#${id}`)
+    await trigger.focus()
+    await page.keyboard.press("Enter")
+    await expect(popover).toBeVisible()
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+    await expect(popover).toHaveCount(0)
+    await expect(trigger).not.toBeFocused()
+
+    await trigger.focus()
+    await page.keyboard.press("Enter")
+    await expect(popover).toBeVisible()
+    await page.evaluate(() => window.dispatchEvent(new FocusEvent("blur")))
+    await expect(popover).toHaveCount(0)
+  }
+})
+
 test("DisplayStatusCard and RejoinQrDialog", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 })
   await page.evaluate(() => window.__mountFixture("toolbar"))

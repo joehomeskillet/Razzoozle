@@ -5,8 +5,9 @@ use crate::http::RATE_LIMITER;
 use crate::socket::status_emit;
 use crate::state::{socket_role, Game, GameRegistry};
 use lazy_static::lazy_static;
+use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
-use razzoozle_protocol::game::ExperienceMode;
+use razzoozle_protocol::game::{ExperienceMode, GameUpdateQuestion};
 use socketioxide::extract::{Data, SocketRef, TryData};
 use socketioxide::SocketIo;
 use std::collections::HashMap;
@@ -307,6 +308,22 @@ fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
             );
         }
         _ => {
+            // A display that joins after the live event needs the current question
+            // to preload the podium sounds during the last round.
+            if !matches!(
+                game.engine.phase,
+                GamePhase::ShowRoom | GamePhase::ShowStart
+            ) {
+                socket
+                    .emit(
+                        constants::game::UPDATE_QUESTION,
+                        &GameUpdateQuestion {
+                            current: game.engine.current_question_index as i32 + 1,
+                            total: game.engine.quiz.questions.len() as i32,
+                        },
+                    )
+                    .ok();
+            }
             socket
                 .emit(
                     constants::game::STATUS,
@@ -1440,16 +1457,21 @@ mod tests {
                 )
                 .unwrap();
             let game_ref = registry.get_game_by_id(&game_id).unwrap();
-            if name == "SHOW_ROOM" {
+            let progress = if name == "SHOW_ROOM" {
                 fixed.as_mut().unwrap()["data"]["inviteCode"] = serde_json::json!(invite_code);
                 game_ref
                     .lock()
                     .unwrap()
                     .add_player("socket-a".into(), "client-a".into(), "Alice".into(), None)
                     .unwrap();
+                None
             } else {
-                game_ref.lock().unwrap().engine.phase = GamePhase::ShowQuestion;
-            }
+                let mut game = game_ref.lock().unwrap();
+                game.engine.phase = GamePhase::ShowQuestion;
+                let total = game.engine.quiz.questions.len();
+                game.engine.current_question_index = total - 1;
+                Some(json!({ "current": total, "total": total }))
+            };
             sockets[3].join(game_id.clone()).unwrap();
             sockets[3].join(format!("display:{game_id}")).unwrap();
             for &(room_wide, status) in &sent {
@@ -1537,6 +1559,10 @@ mod tests {
                 .await;
             let by_pin = wait_for(&clients[1], constants::display::PAIR_SUCCESS).await;
             assert_eq!(payload(&by_pin, constants::game::STATUS), Some(&expected));
+            assert_eq!(
+                payload(&by_pin, constants::game::UPDATE_QUESTION),
+                progress.as_ref()
+            );
             // The finale reaches displays as a transition.
             assert_eq!(
                 payload(&by_pin, constants::experience::TRANSITION).map(|t| &t["phase"]),
@@ -1562,6 +1588,10 @@ mod tests {
                 .await;
             let by_code = wait_for(&clients[2], constants::display::PAIR_SUCCESS).await;
             assert_eq!(payload(&by_code, constants::game::STATUS), Some(&expected));
+            assert_eq!(
+                payload(&by_code, constants::game::UPDATE_QUESTION),
+                progress.as_ref()
+            );
 
             // The game view mounts after PAIR_SUCCESS and only then listens. It
             // reconnects without any token and must get the snapshot again.
@@ -1574,6 +1604,10 @@ mod tests {
                     .await;
                 let replay = wait_for(client, constants::game::STATUS).await;
                 assert_eq!(payload(&replay, constants::game::STATUS), Some(&expected));
+                assert_eq!(
+                    payload(&replay, constants::game::UPDATE_QUESTION),
+                    progress.as_ref()
+                );
                 for refused in [
                     constants::manager::UNAUTHORIZED,
                     constants::manager::SUCCESS_RECONNECT,
