@@ -193,6 +193,42 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
     })
 
     if (width === 1366) {
+      test("presenter shows all 16 long word pairs in two columns at readable size", async ({ page }) => {
+        const words = [
+          "Donaudampfschifffahrtsgesellschaft", "Rindfleischetikettierungsüberwachungsaufgaben",
+          "Verkehrsinfrastrukturfinanzierung", "Geschwindigkeitsbegrenzungsschild",
+          "Kraftfahrzeughaftpflichtversicherung", "Wohngebäudeversicherungspolice",
+          "Wasseraufbereitungsanlagenüberwachung", "Lebensmittelunverträglichkeitsprüfung",
+          "Elektrizitätsversorgungsunternehmen", "Telekommunikationsdienstleistungen",
+          "Kindertagesstättenverwaltung", "Schulbibliotheksbenutzungsordnung",
+          "Binnenschifffahrtsverkehrsregelung", "Photovoltaikanlagenbetreiber",
+          "Stromnetzanschlussbedingungen", "Rettungshubschrauberlandeplatz",
+        ]
+        const question = "Welche Wortarten gehören zu diesen langen zusammengesetzten Wörtern?"
+        await show(page, "SHOW_RESPONSES", {
+          ...responses, question, type: "wortarten",
+          correctTokenPos: words.map(token => ({ token, pos: "Substantiv" })),
+        }, true)
+        await page.evaluate(() => document.fonts.ready)
+        await expect(page.getByRole("heading", { name: question })).toBeInViewport({ ratio: 1 })
+        const revealTitle = page.getByText(de.reveal.correctAnswer, { exact: true })
+        await expect(revealTitle.locator("..")).toBeInViewport({ ratio: 1 })
+
+        const columns = new Set<number>()
+        for (const token of words) {
+          const word = page.getByText(token, { exact: true })
+          const pair = word.locator("..")
+          const pos = pair.getByText("Substantiv", { exact: true })
+          for (const item of [word, pos]) {
+            await expect(item).toBeInViewport({ ratio: 1 })
+            expect(await item.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(24)
+          }
+          columns.add((await pair.boundingBox())!.x)
+        }
+        expect(columns.size).toBe(2)
+        expect(await page.locator(".display-kiosk").evaluate(el => el.scrollHeight)).toBe(height)
+      })
+
       test("presenter fits a 16-word wortarten reveal at 1366x768 without clipping", async ({ page }) => {
         const longSentence = [
           { token: "Der", pos: "Artikel" },

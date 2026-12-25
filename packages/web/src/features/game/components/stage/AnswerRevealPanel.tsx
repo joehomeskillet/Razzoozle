@@ -34,7 +34,9 @@ export function AnswerRevealPanel({
   const audience = useGameAudience()
 
   const isPresenter = audience !== "player"
-  const baseClasses = `${ANSWER_TILE_SURFACE} p-[var(--game-space-4)] rounded-[var(--radius-theme)] ${className || ""}`.trim()
+  const compactPairs = isPresenter && variant === "tokenPos" && tokenPos && tokenPos.length >= 8
+    && tokenPos.some(({ token, pos }) => token.length + pos.length >= 28)
+  const baseClasses = `${ANSWER_TILE_SURFACE} p-[var(--game-space-4)] rounded-[var(--radius-theme)] ${compactPairs ? "w-full " : ""}${className || ""}`.trim()
   const titleClasses = isPresenter ? "text-base" : "text-sm"
   const contentClasses = isPresenter
     ? "text-4xl md:text-5xl"
@@ -78,15 +80,17 @@ export function AnswerRevealPanel({
       {variant === "tokenPos" && tokenPos && (
         <div
           className={
-            isPresenter
-              ? `flex flex-wrap justify-center ${presenterTokenPosClasses(tokenPos.length)}`
-              : "space-y-2"
+            !isPresenter
+              ? "space-y-2"
+              : compactPairs
+                ? "grid gap-x-4 gap-y-1 text-xl leading-tight sm:grid-cols-2 md:text-2xl"
+                : `flex flex-wrap justify-center ${presenterTokenPosClasses(tokenPos.length)}`
           }
         >
           {tokenPos.map((pair, idx) => (
-            <div key={idx} className="flex flex-wrap items-center gap-2 wrap-anywhere">
+            <div key={idx} className={compactPairs ? "min-w-0 wrap-anywhere" : "flex flex-wrap items-center gap-2 wrap-anywhere"}>
               <span className="font-semibold">{pair.token}</span>
-              <span className="opacity-50">·</span>
+              <span className="opacity-50"> · </span>
               <span className={isPresenter ? "opacity-70" : "text-sm opacity-70"}>{pair.pos}</span>
             </div>
           ))}
