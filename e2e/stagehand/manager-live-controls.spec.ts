@@ -116,10 +116,11 @@ type DeadlineWindow = Window & { r7Deadlines: number[] };
 
 /** Read the player's SELECT_ANSWER packets before the browser rounds the timer. */
 async function captureDeadlines(page: Page) {
-  await page.addInitScript(() => {
-    const deadlines: number[] = [];
-    (window as DeadlineWindow).r7Deadlines = deadlines;
-    const record = (data: string) => {
+  // Send plain JavaScript so tsx's keepNames helpers stay out of the browser.
+  await page.addInitScript(String.raw`(() => {
+    const deadlines = [];
+    window.r7Deadlines = deadlines;
+    const record = (data) => {
       for (const packet of data.split('\x1e')) {
         if (!packet.startsWith('42["game:status",')) continue;
         const [, status] = JSON.parse(packet.slice(2));
@@ -132,7 +133,7 @@ async function captureDeadlines(page: Page) {
     };
 
     window.WebSocket = class extends WebSocket {
-      constructor(url: string | URL, protocols?: string | string[]) {
+      constructor(url, protocols) {
         super(url, protocols);
         if (this.url.includes('/socket.io/')) {
           this.addEventListener('message', ({ data }) => {
@@ -151,7 +152,7 @@ async function captureDeadlines(page: Page) {
         });
       }
     };
-  });
+  })()`);
 }
 
 const readDeadlines = (page: Page) => page.evaluate(() => (window as DeadlineWindow).r7Deadlines);
