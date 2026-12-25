@@ -1,12 +1,12 @@
 // @vitest-environment node
 /**
  * The server sends `game_complete` and the results in one envelope. The beamer
- * has to show the end of the race before it replaces the scene with the results:
+ * has to show the end of the game before it replaces the scene with the results:
  * the winner celebration only starts when the mounted scene sees that phase.
- * Real ExperienceDisplay → DeepSeaDisplay → TrenchScene; only WebGL is replaced.
+ * Real ExperienceDisplay, mode displays and Pixi scenes; only WebGL is replaced.
  */
 import { Container, Ticker, UPDATE_PRIORITY } from "pixi.js"
-import { act, useState } from "react"
+import { act, StrictMode, useState } from "react"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
@@ -16,6 +16,9 @@ import {
   type TrenchScene,
 } from "@razzoozle/web/experiences/deep-sea/rendering/TrenchScene"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { createPyramidScene } from "@razzoozle/web/experiences/pyramid/rendering/PyramidScene"
+import { createGardenScene } from "@razzoozle/web/experiences/flower-battle/rendering/GardenScene"
+import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 import {
   mount,
   resetHarness,
@@ -28,6 +31,7 @@ const attached = vi.hoisted(() => ({
   loaded: Promise.resolve(),
   render: vi.fn(),
   dispose: vi.fn(),
+  fanfare: vi.fn(),
 }))
 
 vi.mock("react-i18next", async () =>
@@ -39,6 +43,50 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () =>
 vi.mock("@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService", () => ({
   fireFeedback: vi.fn(),
 }))
+vi.mock("../../../utils/finaleFanfareSound", () => ({
+  playFinaleFanfareSound: attached.fanfare,
+}))
+
+function createApp() {
+  // The test drives the frames. Like Application, render at low priority.
+  const ticker = new Ticker()
+  ticker.add(attached.render, undefined, UPDATE_PRIORITY.LOW)
+  attached.ticker = ticker
+  return {
+    renderer: { width: 1920, height: 1080, resize: vi.fn() },
+    stage: new Container(),
+    ticker,
+    canvas: {} as HTMLCanvasElement,
+    destroy: vi.fn(),
+  }
+}
+
+vi.mock("@razzoozle/web/experiences/pyramid/attachPyramidPixiApplication", async (original) => ({
+  ...await original<object>(),
+  attachPyramidPixiApplication: async () => {
+    const app = createApp()
+    const scene = Object.assign(createPyramidScene(app, {
+      palette: new Proxy({}, { get: () => 0x808080 }),
+      resolveColor: () => 0x808080,
+    }), { updateLayout: vi.fn() })
+    return { app, scene, dispose: () => scene.destroy() }
+  },
+}))
+vi.mock("@razzoozle/web/experiences/flower-battle/attachGardenPixiApplication", async (original) => ({
+  ...await original<object>(),
+  attachGardenPixiApplication: async (
+    _canvas: unknown,
+    options: { onReady?: (_handle: never, _scene: never) => void },
+  ) => {
+    const app = createApp()
+    const scene = createGardenScene(app, {
+      palette: new Proxy({}, { get: () => 0x808080 }),
+      resolveColor: () => 0x808080,
+    })
+    options.onReady?.(app as never, scene as never)
+    return { app, scene, dispose: () => scene.destroy() }
+  },
+}))
 vi.mock("@razzoozle/web/experiences/deep-sea/attachTrenchPixiApplication", async (original) => ({
   ...(await original<object>()),
   attachTrenchPixiApplication: async (
@@ -46,15 +94,7 @@ vi.mock("@razzoozle/web/experiences/deep-sea/attachTrenchPixiApplication", async
     options: { onReady?: (_handle: never, _scene: never) => void },
   ) => {
     await attached.loaded
-    // The test drives the frames. Like Application, render at low priority.
-    const ticker = new Ticker()
-    ticker.add(attached.render, undefined, UPDATE_PRIORITY.LOW)
-    attached.ticker = ticker
-    const app = {
-      renderer: { width: 1920, height: 1080 },
-      stage: new Container(),
-      ticker,
-    }
+    const app = createApp()
     // There are no theme tokens here: every palette color is the same.
     const palette = new Proxy({}, { get: () => 0x808080 }) as DeepSeaPalette
     const scene = Object.assign(createTrenchScene(app, { palette }), {
@@ -100,13 +140,13 @@ const finale = (
 let screen: DomElement
 let receive: (_data: ExperienceTransition) => Promise<void>
 
-const open = async (first: ExperienceTransition) => {
+const open = async (first: ExperienceTransition, strict = false) => {
   const Screen = () => {
     const [data, setData] = useState(first)
     receive = (next) => act(async () => setData(next))
     return <ExperienceDisplay data={data} />
   }
-  screen = await mount(<Screen />)
+  screen = await mount(strict ? <StrictMode><Screen /></StrictMode> : <Screen />)
   // From here on the test moves the clock.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
 }
@@ -141,13 +181,91 @@ const renderFrame = () =>
   })
 
 beforeAll(async () => {
-  await import("@razzoozle/web/experiences/deep-sea/DeepSeaDisplay")
+  await Promise.all([
+    import("@razzoozle/web/experiences/deep-sea/DeepSeaDisplay"),
+    import("@razzoozle/web/experiences/pyramid/PyramidDisplay"),
+    import("@razzoozle/web/experiences/flower-battle/FlowerBattleDisplay"),
+  ])
 })
 beforeEach(() => {
   attached.scene = null
   attached.loaded = Promise.resolve()
 })
 afterEach(resetHarness)
+
+const climb: ExperienceTransition = {
+  mode: "pyramidClimb", phase: "resolution",
+  payload: { mode: "pyramid", data: {
+    teamSteps: [{ teamId: "red", name: "Rot", rank: 1, score: 200, step: 10,
+      delta: 0, answeredCount: 2, memberCount: 1 }],
+    stepCount: 10, background: { seed: "1", recipeVersion: 1 },
+  } },
+}
+const garden: ExperienceTransition = {
+  mode: "flowerBattle", phase: "resolution",
+  payload: { mode: "flowerBattle", data: { state: {
+    phase: "results", powerups: [], background: { seed: "1", recipeVersion: 1 },
+    teams: [{ name: "red", members: [], hp: 1, shield: 0, effects: [],
+      growthStage: 10, sunPoints: 0 }],
+  } } },
+}
+
+it.each([
+  { running: climb, canvas: "pyramid-pixi-canvas", cue: "game-win" },
+  { running: garden, canvas: "garden-pixi-canvas", cue: "achievement" },
+] as const)("shows the winner cue and two seconds of the final frame for $running.mode", async ({ running, canvas, cue }) => {
+  await open(running)
+  expect(shows(canvas)).toBe(true)
+  expect(fireFeedback).not.toHaveBeenCalledWith(cue)
+  const complete = {
+    ...running, phase: "game_complete", terminalView: "final_results" as const,
+    resultsProjection: { displayResults: [], winnerTeamIds: ["red"] },
+  }
+  await receive(complete)
+  expect(shows(canvas)).toBe(true)
+  expect(shows("finale-container")).toBe(false)
+  expect(fireFeedback).toHaveBeenCalledExactlyOnceWith(cue)
+  await wait(2500)
+  expect(shows(canvas)).toBe(true)
+  await renderFrame()
+  await receive({ ...complete })
+  await wait(1999)
+  expect(shows(canvas)).toBe(true)
+  await wait(1)
+  expect(shows("finale-container")).toBe(true)
+  expect(fireFeedback).toHaveBeenCalledExactlyOnceWith(cue)
+})
+
+it("plays the Flower Battle fanfare once per game across remounts of the results", async () => {
+  const complete: ExperienceTransition = {
+    ...garden, phase: "game_complete", terminalView: "final_results",
+    resultsProjection: { displayResults: [], winnerTeamIds: ["red"] },
+  }
+  await open(complete, true)
+  expect(shows("finale-container")).toBe(true)
+  expect(attached.fanfare).toHaveBeenCalledTimes(1)
+
+  await receive({ ...complete, terminalView: "recap_leaderboard" })
+  await receive(complete)
+  expect(shows("finale-container")).toBe(true)
+  expect(attached.fanfare).toHaveBeenCalledTimes(1)
+
+  await receive(garden)
+  await receive(complete)
+  await renderFrame()
+  await wait(2000)
+  expect(shows("finale-container")).toBe(true)
+  expect(attached.fanfare).toHaveBeenCalledTimes(2)
+})
+
+it.each([climb, garden])("shows the results immediately when opening ended $mode", async (running) => {
+  await open({
+    ...running, phase: "game_complete", terminalView: "final_results",
+    resultsProjection: { displayResults: [], winnerTeamIds: ["red"] },
+  })
+  expect(shows("finale-container")).toBe(true)
+  expect(fireFeedback).not.toHaveBeenCalled()
+})
 
 it("celebrates the winner in the scene, then shows the results", async () => {
   await open(race("resolution"))

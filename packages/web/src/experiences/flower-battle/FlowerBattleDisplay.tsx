@@ -5,8 +5,9 @@ import type { ExperienceTransition } from "@razzoozle/common/types/game/experien
 import { CURRENT_GARDEN_RECIPE_VERSION } from "./background"
 import { FlowerBattlePresenterHud } from "./FlowerBattlePresenterHud"
 import { GardenBattleCanvasHost } from "./GardenBattleCanvasHost"
+import type { ExperienceFinaleCallbacks } from "../_core/pixi-host"
 
-export interface FlowerBattleDisplayProps {
+export interface FlowerBattleDisplayProps extends ExperienceFinaleCallbacks {
   data: ExperienceTransition
 }
 
@@ -25,8 +26,9 @@ export interface FlowerBattleDisplayProps {
  * latest envelope prop, so a reconnect that hands in a fresh envelope never
  * shows a stale mid-animation snapshot.
  */
-export function FlowerBattleDisplay({ data }: FlowerBattleDisplayProps) {
-  const winnerTeamIds = useManagerStore((s) => s.flowerBattleWinnerTeamIds)
+export function FlowerBattleDisplay({ data, onSceneReady, onFinaleShown }: FlowerBattleDisplayProps) {
+  const storedWinnerTeamIds = useManagerStore((s) => s.flowerBattleWinnerTeamIds)
+  const winnerTeamIds = data.resultsProjection?.winnerTeamIds ?? storedWinnerTeamIds
   const state =
     data.payload?.mode === "flowerBattle" ? data.payload.data?.state : undefined
   const season = state?.season
@@ -63,6 +65,8 @@ export function FlowerBattleDisplay({ data }: FlowerBattleDisplayProps) {
         phase={data.phase}
         season={season}
         winnerTeamIds={winnerTeamIds ?? undefined}
+        onSceneReady={onSceneReady}
+        onFinaleShown={onFinaleShown}
         className="absolute inset-0 z-0 h-full w-full"
       />
 

@@ -333,6 +333,8 @@ export class GardenRabbitController {
       }
       slot.sprite.destroy()
     }
+    this.sitTexture.destroy(true)
+    this.hopTexture.destroy(true)
     this.pool.length = 0
   }
 }

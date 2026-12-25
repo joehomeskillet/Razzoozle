@@ -11,7 +11,9 @@
  */
 
 import { renderToStaticMarkup } from "react-dom/server"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { createInstance } from "i18next"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import de from "../../../locales/de/game.json"
 
 vi.mock("motion/react", () => ({
   useReducedMotion: () => true,
@@ -36,21 +38,11 @@ vi.mock("motion/react", () => ({
   },
 }))
 
+const i18n = createInstance()
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (
-      key: string,
-      options?: { defaultValue?: string; teamName?: string; powerupName?: string },
-    ) => {
-      if (options?.defaultValue) {
-        return options.defaultValue
-          .replace("{{teamName}}", options.teamName ?? "")
-          .replace("{{powerupName}}", options.powerupName ?? "")
-      }
-      return key
-    },
-  }),
+  useTranslation: () => ({ t: i18n.getFixedT("de", "game") }),
 }))
+beforeAll(() => i18n.init({ lng: "de", resources: { de: { game: de } } }))
 
 import { createElement } from "react"
 import {
@@ -105,8 +97,7 @@ describe("FlowerEventBubble", () => {
     expect(html).toContain('data-powerup-type="acid_rain"')
     expect(html).toContain('aria-live="polite"')
     expect(html).toContain('role="status"')
-    expect(html).toContain("Team Blau")
-    expect(html).toContain("Saurer Regen")
+    expect(html).toContain(">Team Blau setzt Saurer Regen ein</span>")
   })
 
   it("renders the locust_swarm powerup name from the event payload", () => {
