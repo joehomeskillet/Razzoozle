@@ -103,6 +103,8 @@ test.beforeAll(async () => {
             const components = {
               wait: () => createElement(GameWrapper, { statusName: "WAIT" },
                 createElement(Wait, { data: { text: "game:waitingForPlayers" } })),
+              teams: () => createElement(GameWrapper, { statusName: "WAIT" },
+                createElement(Wait, { data: { text: "game:waitingForPlayers", teamMode: true } })),
               leave: () => createElement(AlertDialog, {
                 open: true, gameTheme: true, title: "Spiel verlassen?", description: "Du bist mitten im Spiel.",
                 onConfirm: () => {},
@@ -160,6 +162,7 @@ const TABLET = { width: 820, height: 1180 }
 const SHORT_DISPLAY = { width: 1024, height: 500 }
 const LAPTOP = { width: 1366, height: 768 }
 const FULL_HD = { width: 1920, height: 1080 }
+const UHD = { width: 3840, height: 2160 }
 const sizeOf = ({ width, height }: Viewport) => `${width}x${height}`
 
 async function openPage(
@@ -167,7 +170,7 @@ async function openPage(
   viewport: Viewport,
   options: {
     path?: string
-    component?: "wait" | "leave"
+    component?: "wait" | "teams" | "leave"
     players?: unknown[]
     avatar?: string
     appTitle?: string
@@ -480,9 +483,49 @@ for (const viewport of [PHONE, PHONES[1]!, LAPTOP]) {
   })
 }
 
+for (const viewport of PHONES) {
+  test(`all four teams are in view before scrolling at ${sizeOf(viewport)}`, async ({ page }) => {
+    await openPage(page, viewport, { component: "teams" })
+    const done = page.getByTestId("answer-actions")
+    await expect(done).toBeInViewport({ ratio: 1 })
+    await shoot(page, `teamwahl-${sizeOf(viewport)}`)
+    const teams = page.getByRole("group", { name: deGame.teams.pick }).getByRole("button")
+    await expect(teams).toHaveCount(4)
+    for (const team of await teams.all()) {
+      await expect(team).toBeInViewport({ ratio: 1 })
+      expect(overlaps(await box(team), await box(done))).toBe(false)
+    }
+  })
+}
+
+test("the paired display looks the same in 4K as in Full HD, only larger", async ({ page }) => {
+  await openPage(page, FULL_HD, { path: BEAMER, players: players(6) })
+  const { avatars, pin, qr } = lobbyParts(page, 6)
+  await expect(avatars).toHaveCount(6)
+  const measure = async () => {
+    const sizes = []
+    for (const part of [avatars.first(), pin, qr]) {
+      const { width, height } = await box(part)
+      const font = await part.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+      sizes.push(width, height, font)
+    }
+    return sizes
+  }
+  const small = await measure()
+  await shoot(page, "lobby-beamer-1920x1080")
+  await page.evaluate(async () => {
+    if (document.fullscreenElement) await document.exitFullscreen()
+  })
+  await page.setViewportSize(UHD)
+  await expect.poll(async () =>
+    (await measure()).map((size, i) => Math.round((size / small[i]!) * 10) / 10),
+  ).toEqual(small.map(() => 2))
+  await shoot(page, "lobby-beamer-3840x2160")
+})
+
 const LONG_APP_TITLE = "Ａ".repeat(40)
 
-for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
+for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP, FULL_HD, UHD]) {
   test(`pairing code fits the display at ${sizeOf(viewport)}`, async ({ page }) => {
     await openPage(page, viewport, {
       path: "/display/",
@@ -499,6 +542,10 @@ for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP,
     await expect(code).toBeInViewport({ ratio: 1 })
     const qr = page.locator("svg[viewBox^='0 0 320']")
     await expect(qr).toBeVisible()
+    const frame = await box(qr.locator("xpath=ancestor::div[contains(@class, 'bg-white')][1]"))
+    const drawn = await box(qr)
+    // The same white margin on both sides, on every screen.
+    expect(Math.abs(drawn.x - frame.x - (frame.right - drawn.right))).toBeLessThan(2)
     await shoot(page, `anzeige-code-${sizeOf(viewport)}`)
 
     const card = await box(code.locator(".."))

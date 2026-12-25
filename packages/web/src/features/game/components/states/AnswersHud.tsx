@@ -159,7 +159,7 @@ const AnswersHud = ({
       // Kahoot-style circular countdown. `cooldown` is the remaining
       // seconds (driven by the normal-mode broadcast OR the low-latency
       // server-clock path above); `totalTime` includes any host adjustments.
-      timer={<CircularTimer seconds={cooldown} total={totalTime} endsAt={ringEnd} size={audience === "player" ? 72 : "clamp(96px, 14vh, 180px)"} />}
+      timer={<CircularTimer seconds={cooldown} total={totalTime} endsAt={ringEnd} size={audience === "player" ? 72 : "clamp(6rem, 14vh, 11.25rem)"} />}
       answered={totalAnswer}
       total={totalPlayer}
       sending={sending}

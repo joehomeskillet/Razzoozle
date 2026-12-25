@@ -547,6 +547,16 @@ describe("display/play reconnect", () => {
     expect(stored).not.toHaveBeenCalled()
   })
 
+  it("scales the type with the screen on display pages only", () => {
+    const { style } = document.documentElement
+    act(() => root.render(createElement(Layout)))
+    expect(style.fontSize).toContain("vh")
+
+    act(() => root.unmount())
+    root = createRoot(container as unknown as HTMLElement)
+    expect(style.fontSize ?? "").toBe("")
+  })
+
   it("drops the previous game stage before opening a new code pairing", () => {
     socket.connected = true
     mount()

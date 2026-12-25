@@ -118,7 +118,7 @@ describe("PIN satellite wake lock", () => {
     const doc = createDomDocument()
     const request = vi.fn(() => Promise.resolve({ release: () => Promise.resolve() }))
     Object.assign(doc, {
-      documentElement: { requestFullscreen: () => Promise.resolve() },
+      documentElement: { requestFullscreen: () => Promise.resolve(), style: {} },
     })
     Object.assign(doc.defaultView, {
       location: {

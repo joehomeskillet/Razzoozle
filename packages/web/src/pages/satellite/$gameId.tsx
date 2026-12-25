@@ -11,6 +11,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useDisplayTypeScale } from "@razzoozle/web/features/game/hooks/useDisplayTypeScale"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
@@ -45,6 +46,7 @@ function SatelliteManagerPage() {
   const appTitle = useThemeStore((s) => s.theme.appTitle)
   const [pin] = useState(readPin)
   const [pairedGameId, setPairedGameId] = useState<string | null>(null)
+  useDisplayTypeScale()
 
   // Drive the TV into fullscreen on the Pi's kiosk browser. Best-effort: some
   // browsers require a user gesture, but Chromium kiosk mode (--kiosk) already

@@ -143,8 +143,9 @@ const QRCode = ({ value, size, className }: Props) => {
   return (
     <div
       className={clsx("relative", className)}
-      // `size` is the upper bound: narrow containers scale the code down.
-      style={{ width: size, maxWidth: "100%", height: "auto", aspectRatio: 1 }}
+      // `size` is the upper bound: narrow containers scale the code down. In rem, so
+      // that it grows with the type on a 4K beamer.
+      style={{ width: `${size / 16}rem`, maxWidth: "100%", height: "auto", aspectRatio: 1 }}
     >
       <div ref={ref} className="[&>svg]:block [&>svg]:h-auto [&>svg]:w-full" />
       {!drawn && (
